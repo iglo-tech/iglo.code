@@ -95,9 +95,12 @@ const WEBAUTHN_PROBE = `(async () => {
   return {
     get,
     create,
-    otherCredentialApis: ["IdentityCredential", "IdentityProvider", "DigitalCredential"].filter(
-      (name) => name in globalThis,
-    ),
+    otherCredentialApis: [
+      ...["IdentityCredential", "IdentityProvider", "DigitalCredential"].filter(
+        (name) => name in globalThis,
+      ),
+      ...document.featurePolicy.features().filter((name) => name.startsWith("digital-credentials")),
+    ],
     platform: await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(),
     conditional: await PublicKeyCredential.isConditionalMediationAvailable(),
     capabilities: [
@@ -495,11 +498,14 @@ describe("ServerBrowserContexts", () => {
   ])("rejects WebAuthn requests at once in every frame of %s", async (_label, profileId) => {
     const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-webauthn-"));
     launches.launch.mockImplementation((launchOptions) =>
-      launchChromium({ args: launchOptions?.args ?? [], headless: true }),
+      launchChromium({
+        args: [...(launchOptions?.args ?? []), "--site-per-process"],
+        headless: true,
+      }),
     );
     launches.persistent.mockImplementation((userDataDir, launchOptions) =>
       launchPersistentChromium(userDataDir, {
-        args: launchOptions?.args ?? [],
+        args: [...(launchOptions?.args ?? []), "--site-per-process"],
         viewport: launchOptions?.viewport ?? null,
         headless: true,
       }),
@@ -523,6 +529,8 @@ describe("ServerBrowserContexts", () => {
       await page.goto(`http://localhost:${port}/`);
       const frame = page.frames().find((candidate) => candidate.url().endsWith("/frame"));
       expect(frame).toBeDefined();
+      // Only an out-of-process frame has its own CDP target.
+      await (await context.newCDPSession(frame!)).detach();
       for (const target of [page.mainFrame(), frame!]) {
         expect(await target.evaluate(WEBAUTHN_PROBE)).toEqual({
           get: "NotAllowedError",
