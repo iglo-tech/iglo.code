@@ -452,11 +452,13 @@ async function checkMcp(fixture: EnvironmentFixture) {
 
 /** The compiled CLI must find the monitor it ships beside the executable, not in `/$bunfs`. */
 async function expectResourceMonitorRunning(fixture: EnvironmentFixture) {
-  const monitorDir = NodePath.join(fixture.installDir!, "resource-monitor") + NodePath.sep;
+  // Bun resolves symlinks in execPath (macOS tmpdir lives under /var -> /private/var).
+  const monitorDir =
+    NodePath.join(await NodeFSP.realpath(fixture.installDir!), "resource-monitor") + NodePath.sep;
   // The server starts the monitor in the background, so allow it about 15 seconds.
   for (let attempt = 0; ; attempt += 1) {
-    const processes = await run("/bin/ps", ["-A", "-o", "args="], fixture.scratch);
-    if (processes.split("\n").some((line) => line.trim().startsWith(monitorDir))) return;
+    const processes = await run("/bin/ps", ["-A", "-ww", "-o", "args="], fixture.scratch);
+    if (processes.includes(monitorDir)) return;
     NodeAssert.ok(
       attempt < 60,
       `The server must start the bundled resource monitor from ${monitorDir}.\n${fixture.log}`,

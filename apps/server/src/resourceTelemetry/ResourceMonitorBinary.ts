@@ -144,15 +144,14 @@ export const make = Effect.fn("resourceTelemetry.resourceMonitorBinary.make")(fu
   const bundledCandidates =
     platformKey === undefined || rustTarget === undefined
       ? []
-      : [
-          ...(executableDirectory === undefined
-            ? []
-            : [path.join(executableDirectory, "resource-monitor", platformKey, executableName)]),
-          path.resolve(import.meta.dirname, "resource-monitor", platformKey, executableName),
-          path.resolve(import.meta.dirname, "resource-monitor", executableName),
-          path.resolve(import.meta.dirname, "../resource-monitor", executableName),
-          ...sourceCandidates,
-        ];
+      : executableDirectory !== undefined
+        ? [path.join(executableDirectory, "resource-monitor", platformKey, executableName)]
+        : [
+            path.resolve(import.meta.dirname, "resource-monitor", platformKey, executableName),
+            path.resolve(import.meta.dirname, "resource-monitor", executableName),
+            path.resolve(import.meta.dirname, "../resource-monitor", executableName),
+            ...sourceCandidates,
+          ];
   if (overrideCandidates.length === 0 && bundledCandidates.length === 0) {
     return ResourceMonitorBinary.of({
       resolve: Effect.fail(

@@ -8,6 +8,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
+import * as ServerConfig from "../config.ts";
 import * as ResourceMonitorBinary from "../resourceTelemetry/ResourceMonitorBinary.ts";
 import * as HostHealthCollector from "./HostHealthCollector.ts";
 
@@ -24,14 +25,16 @@ const SENSORS_OUTPUT = JSON.stringify({
 describe("HostHealthCollector", () => {
   // regression: the compiled CLI never found the bundled monitor, so macOS showed no temperatures.
   // Live clock: the collector's command timeouts must be able to fire around real subprocesses.
-  it.live.skipIf(windowsHost)("reports darwin temperatures from the resource monitor", () =>
+  it.live.skipIf(windowsHost)("reports darwin temperatures from the bundled monitor", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const directory = yield* fileSystem.makeTempDirectoryScoped({
+      const installDirectory = yield* fileSystem.makeTempDirectoryScoped({
         prefix: "iglo-code-host-health-",
       });
-      const binaryPath = path.join(directory, "iglo-code-resource-monitor");
+      const binaryDirectory = path.join(installDirectory, "resource-monitor", "darwin-arm64");
+      const binaryPath = path.join(binaryDirectory, "iglo-code-resource-monitor");
+      yield* fileSystem.makeDirectory(binaryDirectory, { recursive: true });
       yield* fileSystem.writeFileString(
         binaryPath,
         `#!/bin/sh\n[ "$1" = sensors ] && printf '%s\\n' '${SENSORS_OUTPUT}'\n`,
@@ -41,14 +44,8 @@ describe("HostHealthCollector", () => {
       const collector = yield* HostHealthCollector.HostHealthCollector.pipe(
         Effect.provide(
           HostHealthCollector.layer.pipe(
-            Layer.provide(
-              Layer.succeed(
-                ResourceMonitorBinary.ResourceMonitorBinary,
-                ResourceMonitorBinary.ResourceMonitorBinary.of({
-                  resolve: Effect.succeed(binaryPath),
-                }),
-              ),
-            ),
+            Layer.provide(ResourceMonitorBinary.layer),
+            Layer.provide(ServerConfig.layerTest(installDirectory, installDirectory)),
             Layer.provide(
               Layer.succeed(
                 HttpClient.HttpClient,
@@ -63,6 +60,10 @@ describe("HostHealthCollector", () => {
         ),
         Effect.provideService(HostProcess.Platform, "darwin"),
         Effect.provideService(HostProcess.Architecture, "arm64"),
+        Effect.provideService(HostProcess.Environment, {}),
+        // A compiled CLI ships the monitor beside its executable.
+        Effect.provideService(HostProcess.IsExecutable, true),
+        Effect.provideService(HostProcess.ExecutablePath, path.join(installDirectory, "iglo.code")),
       );
       const snapshot = yield* collector.collect;
 
