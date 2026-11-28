@@ -24,34 +24,49 @@ const BADGE_STUB = `if (typeof WorkerNavigator === "function") for (const name o
 // cancels, so sites fall back to their other sign-in methods.
 const WEBAUTHN_UNAVAILABLE_SCRIPT = `(() => {
   if (typeof CredentialsContainer !== "function") return;
+  const define = (target, name, value) =>
+    Object.defineProperty(target, name, { configurable: true, writable: true, value });
   const proto = CredentialsContainer.prototype;
-  const unavailable = () =>
-    Promise.reject(new DOMException("Passkeys and security keys are not available in this browser.", "NotAllowedError"));
   for (const name of ["get", "create"]) {
     const original = proto[name];
     if (typeof original !== "function") continue;
-    Object.defineProperty(proto, name, {
-      configurable: true,
-      writable: true,
-      value: { [name](options) {
-        return options && options.publicKey ? unavailable() : original.apply(this, arguments);
-      } }[name],
-    });
-  }
-  if (typeof PublicKeyCredential === "function") {
-    for (const name of ["isUserVerifyingPlatformAuthenticatorAvailable", "isConditionalMediationAvailable"]) {
-      if (typeof PublicKeyCredential[name] === "function") {
-        Object.defineProperty(PublicKeyCredential, name, {
-          configurable: true,
-          writable: true,
-          value: { [name]() { return Promise.resolve(false); } }[name],
-        });
+    define(proto, name, { [name]() {
+      try {
+        const options = arguments[0];
+        if (!options || !options.publicKey) return original.apply(this, arguments);
+        if (options.signal && options.signal.aborted) return Promise.reject(options.signal.reason);
+        return Promise.reject(new DOMException(
+          "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.",
+          "NotAllowedError",
+        ));
+      } catch (error) {
+        return Promise.reject(error);
       }
+    } }[name]);
+  }
+  if (typeof PublicKeyCredential !== "function") return;
+  for (const name of ["isUserVerifyingPlatformAuthenticatorAvailable", "isConditionalMediationAvailable"]) {
+    if (typeof PublicKeyCredential[name] === "function") {
+      define(PublicKeyCredential, name, { [name]() { return Promise.resolve(false); } }[name]);
     }
+  }
+  const getClientCapabilities = PublicKeyCredential.getClientCapabilities;
+  if (typeof getClientCapabilities === "function") {
+    define(PublicKeyCredential, "getClientCapabilities", { getClientCapabilities() {
+      return getClientCapabilities.call(PublicKeyCredential).then((capabilities) => ({
+        ...capabilities,
+        conditionalCreate: false,
+        conditionalGet: false,
+        hybridTransport: false,
+        immediateGet: false,
+        passkeyPlatformAuthenticator: false,
+        userVerifyingPlatformAuthenticator: false,
+      }));
+    } }.getClientCapabilities);
   }
 })();`;
 
-const prepareContext = async (context: BrowserContext) => {
+const disableWebAuthn = async (context: BrowserContext) => {
   try {
     await context.addInitScript(WEBAUTHN_UNAVAILABLE_SCRIPT);
     return context;
@@ -198,7 +213,7 @@ export class ServerBrowserContexts {
     try {
       const context = await (await launched).newContext(options);
       context.on("close", () => this.retireWhenIdle(launched));
-      return await prepareContext(context);
+      return await disableWebAuthn(context);
     } finally {
       this.pendingSharedContexts--;
       this.retireWhenIdle(launched);
@@ -273,7 +288,7 @@ export class ServerBrowserContexts {
       }),
     );
     stubWorkerBadges(context);
-    return prepareContext(context);
+    return disableWebAuthn(context);
   }
 
   private profileDirectory(profileId: string) {

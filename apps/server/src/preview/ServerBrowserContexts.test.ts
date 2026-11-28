@@ -18,6 +18,7 @@ const launches = vi.hoisted(() => ({
   mkdir: vi.fn().mockResolvedValue(undefined),
   rm: vi.fn().mockResolvedValue(undefined),
 }));
+const launchChromium = chromium.launch.bind(chromium);
 const launchPersistentChromium = chromium.launchPersistentContext.bind(chromium);
 vi.spyOn(chromium, "launch").mockImplementation(launches.launch);
 vi.spyOn(chromium, "launchPersistentContext").mockImplementation(launches.persistent);
@@ -74,15 +75,38 @@ const makeBrowser = () => {
 
 // Server code has no DOM types, so the in-page probe is source text. The abort only
 // bounds a hang: an unpatched headed Chrome leaves the request pending indefinitely.
+// Server code has no DOM types, so the in-page probe is source text. The abort only
+// bounds a hang: an unpatched headed Chrome leaves these requests pending indefinitely.
 const WEBAUTHN_PROBE = `(async () => {
-  const publicKey = { challenge: new Uint8Array(32), rpId: location.hostname, userVerification: "preferred" };
-  const get = await navigator.credentials
-    .get({ publicKey, signal: AbortSignal.timeout(2000) })
-    .then(() => "resolved", (error) => error.name);
+  const challenge = new Uint8Array(32);
+  const settle = (request) => request.then(() => "resolved", (error) => error.name);
+  const get = await settle(navigator.credentials.get({
+    publicKey: { challenge, rpId: location.hostname, userVerification: "preferred" },
+    signal: AbortSignal.timeout(2000),
+  }));
+  const create = await settle(navigator.credentials.create({
+    publicKey: {
+      challenge,
+      rp: { name: "test" },
+      user: { id: new Uint8Array(16), name: "test", displayName: "test" },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+    },
+    signal: AbortSignal.timeout(2000),
+  }));
+  const capabilities = await PublicKeyCredential.getClientCapabilities();
   return {
     get,
+    create,
     platform: await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(),
     conditional: await PublicKeyCredential.isConditionalMediationAvailable(),
+    capabilities: [
+      "conditionalCreate",
+      "conditionalGet",
+      "hybridTransport",
+      "immediateGet",
+      "passkeyPlatformAuthenticator",
+      "userVerifyingPlatformAuthenticator",
+    ].filter((name) => capabilities[name]),
   };
 })()`;
 
@@ -464,8 +488,12 @@ describe("ServerBrowserContexts", () => {
     expect(browser.created[0]?.close).toHaveBeenCalled();
   });
 
-  it("rejects WebAuthn requests at once in every frame instead of leaving them pending", async () => {
+  it.each([
+    ["a saved profile", "default"],
+    ["an incognito tab", INCOGNITO_BROWSER_PROFILE_ID],
+  ])("rejects WebAuthn requests at once in every frame of %s", async (_label, profileId) => {
     const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-webauthn-"));
+    launches.launch.mockImplementation(() => launchChromium({ headless: true }));
     launches.persistent.mockImplementation((userDataDir, launchOptions) =>
       launchPersistentChromium(userDataDir, {
         viewport: launchOptions?.viewport ?? null,
@@ -486,7 +514,7 @@ describe("ServerBrowserContexts", () => {
     try {
       await new Promise<void>((resolve) => server.listen(0, resolve));
       const { port } = server.address() as NodeNet.AddressInfo;
-      const context = await pool.contextFor("default");
+      const context = await pool.contextFor(profileId);
       const page = await context.newPage();
       await page.goto(`http://localhost:${port}/`);
       const frame = page.frames().find((candidate) => candidate.url().endsWith("/frame"));
@@ -494,8 +522,10 @@ describe("ServerBrowserContexts", () => {
       for (const target of [page.mainFrame(), frame!]) {
         expect(await target.evaluate(WEBAUTHN_PROBE)).toEqual({
           get: "NotAllowedError",
+          create: "NotAllowedError",
           platform: false,
           conditional: false,
+          capabilities: [],
         });
       }
     } finally {
