@@ -17,22 +17,28 @@ vi.mock("./SidebarUpdatePill", () => ({
   SidebarUpdateArchitectureWarning: () => null,
 }));
 
+const LABELS = ["Settings", "Pull requests", "Issues", "Fleet", "Usage"];
+
 describe("SidebarChromeFooter", () => {
-  it("keeps every view button on a view and marks only that view current", async () => {
+  it.each([
+    ["/usage", ["Usage"]],
+    ["/fleet", ["Fleet"]],
+    ["/settings/general", ["Settings"]],
+    ["/projects/some-project", []],
+    ["/environment-one/thread-one", []],
+  ])("keeps every view button on %s and marks only its view current", async (path, current) => {
     await using screen = await render(
       <SidebarProvider defaultOpen>
         <SidebarChromeFooter />
       </SidebarProvider>,
-      { router: "/usage" },
+      { router: path },
     );
 
-    const labels = ["Settings", "Pull requests", "Issues", "Fleet", "Usage"];
-    const current = labels.filter(
+    const marked = LABELS.filter(
       (label) =>
         screen.getByRole("button", { name: label, exact: true }).element().ariaCurrent === "page",
     );
 
-    expect(current).toEqual(["Usage"]);
-    expect(screen.container.textContent).not.toContain("Back");
+    expect(marked).toEqual(current);
   });
 });

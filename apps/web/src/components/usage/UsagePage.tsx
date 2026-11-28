@@ -66,6 +66,7 @@ import {
 } from "../ui/menu";
 import { ScrollArea } from "../ui/scroll-area";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { useRouter } from "@tanstack/react-router";
 import { isElectron } from "~/env";
 import { useNavigateToMainApp } from "../sidebar/mainAppLocation";
 import { SidebarInset } from "../ui/sidebar";
@@ -208,6 +209,7 @@ export function UsagePage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
+  const router = useRouter();
   const navigateToMainApp = useNavigateToMainApp();
   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
@@ -299,7 +301,9 @@ export function UsagePage() {
     if (command === "usage.open") {
       event.preventDefault();
       event.stopPropagation();
-      void navigateToMainApp();
+      // Step back like the default `navigation.back` toggle, so repeated toggles add no history.
+      if (router.history.canGoBack()) router.history.back();
+      else void navigateToMainApp();
       return;
     }
     const metricOption = METRIC_OPTIONS.find((option) => option.command === command);
