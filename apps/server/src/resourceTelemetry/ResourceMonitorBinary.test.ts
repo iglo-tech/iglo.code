@@ -150,15 +150,6 @@ describe("ResourceMonitorBinary", () => {
       yield* fileSystem.chmod(binaryPath, 0o755);
 
       const service = yield* ResourceMonitorBinary.make().pipe(
-        Effect.provideService(Path.Path, {
-          ...path,
-          resolve: (...segments) =>
-            path.resolve(
-              ...segments.map((segment) =>
-                segment === import.meta.dirname ? "/$bunfs/root" : segment,
-              ),
-            ),
-        }),
         Effect.provide(ServerConfig.layerTest(baseDir, baseDir)),
         Effect.provideService(HostProcess.Platform, "darwin"),
         Effect.provideService(HostProcess.Architecture, "arm64"),
