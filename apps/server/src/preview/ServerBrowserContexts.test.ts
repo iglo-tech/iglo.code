@@ -41,6 +41,7 @@ const makeContext = (pages: ReadonlyArray<ReturnType<typeof makePage>> = []) => 
   return {
     on: vi.fn((event: string, listener: () => void) => events.on(event, listener)),
     pages: vi.fn(() => pages),
+    addInitScript: vi.fn(async () => {}),
     newPage: vi.fn(async () => ({ once: vi.fn() })),
     isClosed: () => closed,
     close: vi.fn(async () => {
@@ -70,6 +71,20 @@ const makeBrowser = () => {
     }),
   };
 };
+
+// Server code has no DOM types, so the in-page probe is source text. The abort only
+// bounds a hang: an unpatched headed Chrome leaves the request pending indefinitely.
+const WEBAUTHN_PROBE = `(async () => {
+  const publicKey = { challenge: new Uint8Array(32), rpId: location.hostname, userVerification: "preferred" };
+  const get = await navigator.credentials
+    .get({ publicKey, signal: AbortSignal.timeout(2000) })
+    .then(() => "resolved", (error) => error.name);
+  return {
+    get,
+    platform: await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(),
+    conditional: await PublicKeyCredential.isConditionalMediationAvailable(),
+  };
+})()`;
 
 const options = () => ({
   profilesDir: "/test/profiles",
@@ -447,6 +462,47 @@ describe("ServerBrowserContexts", () => {
     await pool.close();
     expect(browser.close).toHaveBeenCalledTimes(1);
     expect(browser.created[0]?.close).toHaveBeenCalled();
+  });
+
+  it("rejects WebAuthn requests at once in every frame instead of leaving them pending", async () => {
+    const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-webauthn-"));
+    launches.persistent.mockImplementation((userDataDir, launchOptions) =>
+      launchPersistentChromium(userDataDir, {
+        viewport: launchOptions?.viewport ?? null,
+        headless: true,
+      }),
+    );
+    const pool = new ServerBrowserContexts({ ...options(), profilesDir: directory });
+    // The frame's other origin puts it in its own process, as on real sign-in pages.
+    const server = NodeHttp.createServer((request, response) => {
+      const { port } = server.address() as NodeNet.AddressInfo;
+      response.setHeader("content-type", "text/html");
+      response.end(
+        request.url === "/frame"
+          ? "<p>frame</p>"
+          : `<iframe src="http://127.0.0.1:${port}/frame"></iframe>`,
+      );
+    });
+    try {
+      await new Promise<void>((resolve) => server.listen(0, resolve));
+      const { port } = server.address() as NodeNet.AddressInfo;
+      const context = await pool.contextFor("default");
+      const page = await context.newPage();
+      await page.goto(`http://localhost:${port}/`);
+      const frame = page.frames().find((candidate) => candidate.url().endsWith("/frame"));
+      expect(frame).toBeDefined();
+      for (const target of [page.mainFrame(), frame!]) {
+        expect(await target.evaluate(WEBAUTHN_PROBE)).toEqual({
+          get: "NotAllowedError",
+          platform: false,
+          conditional: false,
+        });
+      }
+    } finally {
+      await pool.close();
+      await new Promise((resolve) => server.close(resolve));
+      NodeFS.rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it("uploads a file over 50 MB to a desktop tab, which shares the server's filesystem", async () => {

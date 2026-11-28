@@ -18,6 +18,49 @@ const loadPlaywright = () =>
 
 const BADGE_STUB = `if (typeof WorkerNavigator === "function") for (const name of ["setAppBadge", "clearAppBadge"]) WorkerNavigator.prototype[name] = () => Promise.resolve();`;
 
+// Chrome shows its passkey and security-key prompts as browser UI that the pane's
+// screencast never captures, and that sheet blocks input to the tab until dismissed.
+// Every WebAuthn request therefore rejects at once, as Chrome does when the user
+// cancels, so sites fall back to their other sign-in methods.
+const WEBAUTHN_UNAVAILABLE_SCRIPT = `(() => {
+  if (typeof CredentialsContainer !== "function") return;
+  const proto = CredentialsContainer.prototype;
+  const unavailable = () =>
+    Promise.reject(new DOMException("Passkeys and security keys are not available in this browser.", "NotAllowedError"));
+  for (const name of ["get", "create"]) {
+    const original = proto[name];
+    if (typeof original !== "function") continue;
+    Object.defineProperty(proto, name, {
+      configurable: true,
+      writable: true,
+      value: { [name](options) {
+        return options && options.publicKey ? unavailable() : original.apply(this, arguments);
+      } }[name],
+    });
+  }
+  if (typeof PublicKeyCredential === "function") {
+    for (const name of ["isUserVerifyingPlatformAuthenticatorAvailable", "isConditionalMediationAvailable"]) {
+      if (typeof PublicKeyCredential[name] === "function") {
+        Object.defineProperty(PublicKeyCredential, name, {
+          configurable: true,
+          writable: true,
+          value: { [name]() { return Promise.resolve(false); } }[name],
+        });
+      }
+    }
+  }
+})();`;
+
+const prepareContext = async (context: BrowserContext) => {
+  try {
+    await context.addInitScript(WEBAUTHN_UNAVAILABLE_SCRIPT);
+    return context;
+  } catch (cause) {
+    await context.close().catch(constVoid);
+    throw cause;
+  }
+};
+
 interface CdpSession {
   send(method: string, params?: object): Promise<unknown>;
   createChildSession(...args: ReadonlyArray<unknown>): CdpSession;
@@ -155,7 +198,7 @@ export class ServerBrowserContexts {
     try {
       const context = await (await launched).newContext(options);
       context.on("close", () => this.retireWhenIdle(launched));
-      return context;
+      return await prepareContext(context);
     } finally {
       this.pendingSharedContexts--;
       this.retireWhenIdle(launched);
@@ -230,7 +273,7 @@ export class ServerBrowserContexts {
       }),
     );
     stubWorkerBadges(context);
-    return context;
+    return prepareContext(context);
   }
 
   private profileDirectory(profileId: string) {
