@@ -105,6 +105,12 @@ current when an authorized change replaces a decision.
   monitoring, and signing. Packaging remains available for manual use through
   [CLI staging](../../../scripts/lib/cli-stage.ts) and
   [manual release procedures](../../../docs/operations/03_release.md).
+  In the compiled CLI `import.meta.dirname` is Bun's virtual `/$bunfs/root` and
+  `createRequire(import.meta.url)` resolves from the working directory, so
+  anything shipped beside the executable (resource monitor, client, disk-backed
+  packages such as `ffi-rs`) resolves from `dirname(process.execPath)` or through
+  `HostProcess.resolveHostModuleUrl`. Recheck upstream imports for new
+  `import.meta`-relative lookups; the archive smoke asserts the resource monitor runs.
 - **Bun compatibility boundaries.** Retain working Node-compatible APIs and
   Effect services. Keep Bun PTY selection, SQLite boolean normalization, and
   supported stall diagnostics rather than restoring Node-only assumptions.

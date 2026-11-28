@@ -29,7 +29,7 @@ export const CheckoutCloner = Context.Reference<
 >("t3/vcs/CheckoutCloner", { defaultValue: () => undefined });
 
 // A single-executable server resolves packages on disk only through `require`.
-const requireForFfi = NodeModule.createRequire(import.meta.url);
+const requireForFfi = NodeModule.createRequire(HostProcess.resolveHostModuleUrl(import.meta.url));
 
 /** macOS `clonefile(2)`, which clones a folder hierarchy in the kernel; elsewhere nothing. */
 export const layer = Layer.effect(
