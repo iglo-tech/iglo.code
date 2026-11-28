@@ -786,7 +786,8 @@ it.live("adopts a layout command's worktree in a reftable repository", (ctx) =>
         path.join(mono, "iglo.code.json"),
         JSON.stringify({
           worktreeLayout: {
-            create: 'git worktree add -q -b "$IGLO_CODE_WORKTREE_BRANCH" "$IGLO_CODE_WORKTREE_PROJECT_PATH"',
+            create:
+              'git worktree add -q -b "$IGLO_CODE_WORKTREE_BRANCH" "$IGLO_CODE_WORKTREE_PROJECT_PATH"',
           },
         }),
       );
