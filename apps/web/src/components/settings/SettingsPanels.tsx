@@ -549,6 +549,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.sidebarProjectSortOrder !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder
       ? [gt("Project order")]
       : []),
+    ...(settings.sidebarProjectAutoSettleAfterDays !==
+    DEFAULT_UNIFIED_SETTINGS.sidebarProjectAutoSettleAfterDays
+      ? [gt("Auto-settle inactive projects")]
+      : []),
     ...(settings.sidebarWorkingShelfEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled
       ? [gt("Working section")]
       : []),
@@ -750,6 +754,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
+      sidebarProjectAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarProjectAutoSettleAfterDays,
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
@@ -812,6 +817,23 @@ export function useSettingsRestore(onRestored?: () => void) {
 const AUTO_SETTLE_DEFAULT_DAYS = DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays ?? 7;
 
 const IDLE_BACKGROUND_WORK_STOP_OFF = "off";
+
+const PROJECT_AUTO_SETTLE_OFF = "off";
+const PROJECT_AUTO_SETTLE_PRESET_DAYS = [3, 7, 14, 30] as const;
+
+/** The presets, plus a hand-edited value so the picker can still show it. */
+function projectAutoSettleOptions(current: number | null): Array<number | null> {
+  const days: number[] = [...PROJECT_AUTO_SETTLE_PRESET_DAYS];
+  if (current !== null && !days.includes(current)) days.push(current);
+  return [null, ...days.toSorted((left, right) => left - right)];
+}
+
+function projectAutoSettleLabel(days: number | null, gt: ReturnType<typeof useGT>): string {
+  if (days === null) return gt("Never");
+  return gt("{count, plural, one {After {count} day} other {After {count} days}}", {
+    count: days,
+  });
+}
 
 function idleBackgroundWorkStopLabel(minutes: number | null, gt: ReturnType<typeof useGT>): string {
   if (minutes === null) return gt("Never");
@@ -944,7 +966,12 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...setting("project-order")}
-          description={<T>Order of projects in the sidebar project picker and command palette.</T>}
+          description={
+            <T>
+              Order of projects in the command palette. The project rail always lists the most
+              recent activity first.
+            </T>
+          }
           resetAction={
             settings.sidebarProjectSortOrder !==
             DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder ? (
@@ -978,6 +1005,63 @@ export function GeneralSettingsPanel() {
                     {m(SIDEBAR_PROJECT_SORT_ORDER_LABELS[sortOrder])}
                   </SelectItem>
                 ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
+        <SettingsRow
+          {...setting("auto-settle-inactive-projects")}
+          description={
+            <T>
+              Hide projects from the project rail after this long without activity. Settled projects
+              stay one click away at the end of the rail and come back on new activity.
+            </T>
+          }
+          resetAction={
+            settings.sidebarProjectAutoSettleAfterDays !==
+            DEFAULT_UNIFIED_SETTINGS.sidebarProjectAutoSettleAfterDays ? (
+              <SettingResetButton
+                ariaLabel={gt("Reset auto-settle inactive projects to default")}
+                onClick={() =>
+                  updateSettings({
+                    sidebarProjectAutoSettleAfterDays:
+                      DEFAULT_UNIFIED_SETTINGS.sidebarProjectAutoSettleAfterDays,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={String(settings.sidebarProjectAutoSettleAfterDays ?? PROJECT_AUTO_SETTLE_OFF)}
+              onValueChange={(value) => {
+                updateSettings({
+                  sidebarProjectAutoSettleAfterDays:
+                    value === PROJECT_AUTO_SETTLE_OFF ? null : Number(value),
+                });
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="w-full sm:w-44"
+                aria-label={gt("Auto-settle inactive projects")}
+              >
+                <SelectValue>
+                  {projectAutoSettleLabel(settings.sidebarProjectAutoSettleAfterDays, gt)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                {projectAutoSettleOptions(settings.sidebarProjectAutoSettleAfterDays).map(
+                  (days) => (
+                    <SelectItem
+                      hideIndicator
+                      key={days ?? PROJECT_AUTO_SETTLE_OFF}
+                      value={String(days ?? PROJECT_AUTO_SETTLE_OFF)}
+                    >
+                      {projectAutoSettleLabel(days, gt)}
+                    </SelectItem>
+                  ),
+                )}
               </SelectPopup>
             </Select>
           }

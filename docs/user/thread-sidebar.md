@@ -171,11 +171,22 @@ thread: turn it on or off, run it now, or edit and save it there. Create tasks i
 
 ### Switch projects
 
-The left rail of the sidebar lets you switch between projects quickly.
+The left rail of the sidebar lets you switch between projects quickly. Pinned projects come
+first, then the rest by their latest activity, yours or an agent's. Each machine's **No project**
+shares one icon.
+Below **All projects**, the bell lists every thread that needs you, from any project: a question
+or approval waiting, a failure, or a usage limit. Its red count shows how many.
 Click any project icon to switch the sidebar to that project, or click the top **All projects** icon to show
 threads across all projects. **Shift-click** a project icon or press **Shift-Enter** on a focused project to toggle multi-project selection. Right-click a project
 icon to pin it, open its settings, or copy its path. A short mark beside an icon means a thread there finished
 unread, a red count shows how many threads need your input or failed, and a blue dot means work is running.
+
+Projects with no activity for a week settle off the rail. Change or turn off the wait in
+**Settings → General → Auto-settle inactive projects**; each device keeps its own choice. To settle
+one now, right-click it and choose **Settle project**. A settled project comes back as soon as
+something happens in it, and pinned projects never settle. The button at the end of the rail lists
+settled projects. Pick one to open it; to keep it on the rail, right-click its icon and choose
+**Un-settle project**.
 
 ### Group threads by project (beta)
 

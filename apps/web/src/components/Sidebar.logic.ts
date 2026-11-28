@@ -1116,6 +1116,46 @@ export function groupSidebarRailThreadsByProject<
 
 const NEEDS_YOU_ROW_STATUSES = new Set(["input", "approval", "request", "limited", "failed"]);
 
+/**
+ * Keys of the threads the rail's attention entry lists: the same open rows its project badges
+ * count, across every project.
+ */
+export function selectSidebarAttentionThreadKeys<
+  T extends Parameters<typeof groupSidebarRailThreadsByProject>[0][number] &
+    ThreadStatusInput &
+    SidebarThreadStatusInput,
+>(input: {
+  readonly threads: readonly T[];
+  readonly projectGroups: Parameters<typeof groupSidebarRailThreadsByProject>[1];
+  readonly delegatedUnderParent: ReadonlySet<string>;
+  readonly now: string;
+  readonly localLastVisitedAtByKey: Readonly<Record<string, string | undefined>>;
+}): Set<string> {
+  const keys = new Set<string>();
+  const byProject = groupSidebarRailThreadsByProject(
+    input.threads,
+    input.projectGroups,
+    input.delegatedUnderParent,
+    input.now,
+  );
+  for (const threads of byProject.values()) {
+    for (const thread of threads) {
+      const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+      const lastVisitedAt = resolveThreadLastVisitedAt(
+        thread.lastVisitedAt,
+        input.localLastVisitedAtByKey[key],
+      );
+      if (sidebarThreadNeedsYou({ ...thread, lastVisitedAt })) keys.add(key);
+    }
+  }
+  return keys;
+}
+
+/** Whether a sidebar row waits on the user: a question, an approval, a guest, a limit, a failure. */
+function sidebarThreadNeedsYou(thread: ThreadStatusInput & SidebarThreadStatusInput) {
+  return NEEDS_YOU_ROW_STATUSES.has(resolveSidebarRowStatus(thread));
+}
+
 /** The project rail's marks: a badge counting threads that need you, an unread pill, a working dot. */
 export function resolveSidebarProjectActivity(
   threads: ReadonlyArray<ThreadStatusInput & SidebarThreadStatusInput>,

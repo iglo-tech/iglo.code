@@ -146,6 +146,29 @@ export function isScratchProject(
   );
 }
 
+/**
+ * Like `isScratchProject`, but an environment that has not told this client its scratch folder
+ * (not connected yet, or an older server) still has its No project recognized by what the server
+ * gives it: a `scratch` folder with the dashed chat icon. Without this, each such environment's
+ * No project gets its own place in the project rail.
+ */
+export function isScratchProjectOrDefault(
+  project: {
+    readonly workspaceRoot: string;
+    readonly isScratch?: true;
+    readonly projectIcon?: { readonly kind: string; readonly name?: string } | null | undefined;
+  },
+  scratchWorkspaceRoot: string | null | undefined,
+): boolean {
+  if (isScratchProject(project, scratchWorkspaceRoot)) return true;
+  return (
+    scratchWorkspaceRoot == null &&
+    project.projectIcon?.kind === "lucide" &&
+    project.projectIcon.name === "message-square-dashed" &&
+    /[\\/]scratch[\\/]?$/.test(project.workspaceRoot)
+  );
+}
+
 export function inferProjectTitleFromPath(value: string): string {
   const normalized = normalizeProjectPathForDispatch(value);
   const absolutePath = splitAbsolutePath(normalized);

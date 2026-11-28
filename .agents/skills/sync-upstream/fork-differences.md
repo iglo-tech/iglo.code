@@ -316,8 +316,21 @@ current when an authorized change replaces a decision.
     selected; the list has no scrollbar gutter so pills sit flush. A red count
     badges threads that need input or failed, and a blue dot marks running work
     ([resolveSidebarProjectActivity](../../../apps/web/src/components/Sidebar.logic.ts)).
-    Buttons are tinted with the project icon's colour, not a grey fill. Upstream's
-    combobox pieces (`ProjectComboboxRow.tsx`, `filterSidebarProjectScopeItems`,
+    Buttons are tinted with the project icon's colour, not a grey fill; an image
+    icon tints with its own dominant colour
+    ([projectImageTint.ts](../../../apps/web/src/components/sidebar/projectImageTint.ts)).
+    Projects settle off the rail after `sidebarProjectAutoSettleAfterDays` without
+    activity (client setting, default 7) or by hand from the rail menu, until new
+    activity; selected, pinned, and attention-needing projects stay, and an Archive
+    button at the end of the rail lists the rest
+    ([projectSettling.ts](../../../apps/web/src/components/sidebar/projectSettling.ts)).
+    The rail ignores `sidebarProjectSortOrder`: pinned first, then latest activity, where
+    agent runs count as well as the user's messages (`sortProjectsByLastActivity`). A
+    **Needs you** button under All projects counts and lists, across every project, the
+    rows the project badges count (`selectSidebarAttentionThreadKeys`). A No project whose
+    environment has not reported its scratch root still merges into the one No project
+    entry (`isScratchProjectOrDefault`).
+    Upstream's combobox pieces (`ProjectComboboxRow.tsx`, `filterSidebarProjectScopeItems`,
     `reduceSidebarProjectScopeMenuState`) stay removed.
   - **New thread.** The header is the search field with a ghost pencil icon beside
     it, with no Add project or filter buttons (adding lives in the rail). A

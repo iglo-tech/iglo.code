@@ -10,7 +10,7 @@ import { Atom } from "effect/reactivity";
 
 import type { EnvironmentProject } from "./models.ts";
 import { scopeProject } from "./models.ts";
-import { isScratchProject } from "./projects.ts";
+import { isScratchProjectOrDefault } from "./projects.ts";
 import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
 import { arrayElementsEqual, parseProjectKey, projectKey, projectRefsEqual } from "./entities.ts";
 
@@ -67,7 +67,7 @@ export function createEnvironmentProjectAtoms(input: {
       const source = get(environmentProjectIndexAtom(ref.environmentId)).get(ref.projectId) ?? null;
       const scratch =
         source !== null &&
-        isScratchProject(
+        isScratchProjectOrDefault(
           source,
           input.serverConfigValueAtom
             ? get(input.serverConfigValueAtom(ref.environmentId))?.scratchWorkspaceRoot

@@ -486,6 +486,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("sort projects sidebar manual created recent")],
   },
   {
+    id: "auto-settle-inactive-projects",
+    title: msg("Auto-settle inactive projects"),
+    to: "/settings/general",
+    searchTerms: [msg("hide idle old projects rail sidebar settled inactivity days")],
+  },
+  {
     id: "snooze-options",
     title: msg("Snooze options"),
     to: "/settings/threads",

@@ -1,6 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { LayersIcon, PinIcon, PlusIcon } from "lucide-react";
+import { ArchiveIcon, BellIcon, LayersIcon, PinIcon, PlusIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 
@@ -11,6 +11,7 @@ import { projectIconColorClassName } from "../../projectIconColors";
 import { deriveProjectIdentity } from "../../projectIdentity";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useUiStateStore } from "../../uiStateStore";
+import { useClientSettings } from "../../hooks/useSettings";
 import {
   groupSidebarRailThreadsByProject,
   resolveSidebarProjectActivity,
@@ -20,11 +21,21 @@ import {
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { SidebarTrigger } from "../ui/sidebar";
+import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { useProjectImageTint } from "./projectImageTint";
+import {
+  resolveProjectLastActivity,
+  resolveSettledProjectKeys,
+  sortProjectsByLastActivity,
+} from "./projectSettling";
 
 export interface SidebarProjectSwitcherProps {
   readonly projectGroups: ReadonlyArray<SidebarProjectSnapshot>;
   readonly selectedProjectKeys: ReadonlyArray<string>;
+  readonly attentionSelected: boolean;
+  readonly attentionCount: number;
+  readonly onSelectAttention: () => void;
   readonly onSelectAll: () => void;
   readonly onSelectProject: (projectKey: string) => void;
   readonly onToggleProject: (projectKey: string) => void;
@@ -33,6 +44,7 @@ export interface SidebarProjectSwitcherProps {
     project: SidebarProjectSnapshot,
     position: { x: number; y: number },
     source: ContextMenuSource,
+    settled: boolean,
   ) => void;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly delegatedUnderParent: ReadonlySet<string>;
@@ -46,9 +58,14 @@ function projectTintColor(project: SidebarProjectSnapshot): ProjectIconColor | n
   return deriveProjectIdentity(project.title).color;
 }
 
+type ProjectActivity = ReturnType<typeof resolveSidebarProjectActivity>;
+
 export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
   projectGroups,
   selectedProjectKeys,
+  attentionSelected,
+  attentionCount,
+  onSelectAttention,
   onSelectAll,
   onSelectProject,
   onToggleProject,
@@ -60,14 +77,56 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
   const gt = useGT();
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const snoozeWakeClock = useSnoozeWakeClock(threads);
+  const autoSettleAfterDays = useClientSettings((s) => s.sidebarProjectAutoSettleAfterDays);
+  const settlements = useClientSettings((s) => s.sidebarProjectSettlements);
 
-  const isAllSelected = selectedProjectKeys.length === 0;
+  const isAllSelected = selectedProjectKeys.length === 0 && !attentionSelected;
 
   const threadsByProjectKey = groupSidebarRailThreadsByProject(
     threads,
     projectGroups,
     delegatedUnderParent,
     new Date(snoozeWakeClock).toISOString(),
+  );
+  const activityByProjectKey = new Map(
+    projectGroups.map((project) => [
+      project.projectKey,
+      resolveSidebarProjectActivity(
+        (threadsByProjectKey.get(project.projectKey) ?? []).map((thread) => ({
+          ...thread,
+          lastVisitedAt: resolveThreadLastVisitedAt(
+            thread.lastVisitedAt,
+            localLastVisitedAtById[
+              scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))
+            ],
+          ),
+        })),
+      ),
+    ]),
+  );
+  const lastActivityByProjectKey = resolveProjectLastActivity(projectGroups, threads);
+  const settledProjectKeys = resolveSettledProjectKeys({
+    groups: projectGroups,
+    activityByProjectKey: lastActivityByProjectKey,
+    settlements,
+    autoSettleAfterDays,
+    // oxlint-disable-next-line react/purity -- Day-scale cutoff; any render that moves threads or settings re-reads the clock.
+    now: Date.now(),
+  });
+  // A settled project still shows while it is selected or something in it wants attention.
+  const isHidden = (project: SidebarProjectSnapshot) => {
+    if (!settledProjectKeys.has(project.projectKey)) return false;
+    if (selectedProjectKeys.includes(project.projectKey)) return false;
+    const activity = activityByProjectKey.get(project.projectKey);
+    return !(activity && (activity.needsYouCount > 0 || activity.unread || activity.working));
+  };
+  const shownProjects = sortProjectsByLastActivity(
+    projectGroups.filter((project) => !isHidden(project)),
+    lastActivityByProjectKey,
+  );
+  const settledProjects = sortProjectsByLastActivity(
+    projectGroups.filter(isHidden),
+    lastActivityByProjectKey,
   );
 
   return (
@@ -114,157 +173,83 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
         </Tooltip>
       </div>
 
+      <div className="group/item relative flex w-full items-center justify-center py-0.5">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "absolute left-0 w-1 rounded-r-full bg-sidebar-foreground transition-[height] duration-200",
+            attentionSelected ? "h-10" : "h-0 group-hover/item:h-5",
+          )}
+        />
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                aria-label={
+                  attentionCount > 0
+                    ? gt(
+                        "{count, plural, one {Needs you: {count} thread} other {Needs you: {count} threads}}",
+                        { count: attentionCount },
+                      )
+                    : gt("Needs you")
+                }
+                aria-pressed={attentionSelected}
+                onClick={onSelectAttention}
+                className={cn(
+                  "relative flex size-10 items-center justify-center transition-[border-radius,background-color,color,box-shadow] duration-200 outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  attentionSelected
+                    ? "rounded-2xl bg-destructive text-white"
+                    : cn(
+                        "rounded-3xl bg-sidebar-control-surface hover:rounded-2xl hover:bg-sidebar-row-hover",
+                        attentionCount > 0
+                          ? "text-destructive"
+                          : "text-sidebar-foreground/60 hover:text-sidebar-foreground",
+                      ),
+                )}
+              >
+                <BellIcon className="size-5" />
+                {attentionCount > 0 && !attentionSelected ? (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -right-1 -bottom-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-3xs leading-none font-semibold text-white tabular-nums ring-2 ring-sidebar"
+                  >
+                    {attentionCount > 99 ? "99+" : attentionCount}
+                  </span>
+                ) : null}
+              </button>
+            }
+          />
+          <TooltipPopup side="right" sideOffset={12}>
+            <div className="flex flex-col gap-0.5">
+              <span className="font-medium">
+                <T>Needs you</T>
+              </span>
+              <span className="text-2xs text-muted-foreground">
+                <T>Questions, approvals, failures and usage limits across all projects</T>
+              </span>
+            </div>
+          </TooltipPopup>
+        </Tooltip>
+      </div>
+
       {/* Divider */}
       <div className="my-1.5 h-0.5 w-8 shrink-0 rounded-full bg-sidebar-border" />
 
       {/* Projects list */}
       <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-x-hidden overflow-y-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {projectGroups.map((project) => {
-          const isSelected = selectedProjectKeys.includes(project.projectKey);
-
-          const tint = projectTintColor(project);
-          const projectThreads = threadsByProjectKey.get(project.projectKey) ?? [];
-          const activity = resolveSidebarProjectActivity(
-            projectThreads.map((thread) => ({
-              ...thread,
-              lastVisitedAt: resolveThreadLastVisitedAt(
-                thread.lastVisitedAt,
-                localLastVisitedAtById[
-                  scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))
-                ],
-              ),
-            })),
-          );
-          const activityStatus =
-            activity.needsYouCount > 0
-              ? gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
-                  count: activity.needsYouCount,
-                })
-              : activity.unread
-                ? gt("Done")
-                : activity.working
-                  ? gt("Working")
-                  : null;
-          const activityLabel = activityStatus ? `, ${activityStatus.toLowerCase()}` : "";
-
-          return (
-            <div
-              key={project.projectKey}
-              className="group/item relative flex w-full items-center justify-center"
-            >
-              {/* Discord left indicator pill */}
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "absolute left-0 w-1 rounded-r-full bg-sidebar-foreground transition-[height] duration-200",
-                  isSelected
-                    ? "h-10"
-                    : activity.unread
-                      ? "h-2 group-hover/item:h-5"
-                      : "h-0 group-hover/item:h-5",
-                )}
-              />
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <button
-                      type="button"
-                      aria-label={`${project.displayName}${activityLabel}`}
-                      aria-pressed={isSelected}
-                      onClick={(event) => {
-                        if (event.shiftKey) {
-                          onToggleProject(project.projectKey);
-                        } else {
-                          onSelectProject(project.projectKey);
-                        }
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" && event.shiftKey) {
-                          event.preventDefault();
-                          onToggleProject(project.projectKey);
-                        }
-                      }}
-                      onContextMenu={(event) => {
-                        if (onContextMenu) {
-                          event.preventDefault();
-                          onContextMenu(
-                            project,
-                            { x: event.clientX, y: event.clientY },
-                            contextMenuSourceOf(event.nativeEvent),
-                          );
-                        }
-                      }}
-                      className={cn(
-                        "relative flex size-10 items-center justify-center transition-[border-radius,background-color,color,box-shadow] duration-200 outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                        isSelected ? "rounded-2xl" : "rounded-3xl hover:rounded-2xl",
-                        tint
-                          ? // The button carries the monogram's tint, so its own inner tile goes clear.
-                            cn(
-                              projectIconColorClassName(tint),
-                              "[&_[data-slot=project-monogram]_svg]:bg-transparent!",
-                            )
-                          : isSelected
-                            ? "bg-sidebar-row-selected text-sidebar-foreground"
-                            : "bg-sidebar-control-surface text-sidebar-foreground hover:bg-sidebar-row-hover",
-                      )}
-                      style={
-                        tint
-                          ? {
-                              backgroundColor: `color-mix(in srgb, currentColor ${isSelected ? 24 : 14}%, var(--sidebar))`,
-                            }
-                          : undefined
-                      }
-                    >
-                      <ProjectFavicon
-                        project={project}
-                        fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
-                        className="size-5 shrink-0"
-                      />
-
-                      {/* Pin indicator */}
-                      {project.pinned ? (
-                        <span className="pointer-events-none absolute -top-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-sidebar ring-1 ring-sidebar-border">
-                          <PinIcon className="size-2 rotate-45 text-muted-foreground" />
-                        </span>
-                      ) : null}
-
-                      {activity.needsYouCount > 0 ? (
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute -right-1 -bottom-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-3xs leading-none font-semibold text-white tabular-nums ring-2 ring-sidebar"
-                        >
-                          {activity.needsYouCount > 9 ? "9+" : activity.needsYouCount}
-                        </span>
-                      ) : activity.working ? (
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
-                        />
-                      ) : null}
-                    </button>
-                  }
-                />
-                <TooltipPopup side="right" sideOffset={12}>
-                  <div className="flex flex-col gap-0.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-medium">{project.displayName}</span>
-                      {project.remoteEnvironmentLabels.length > 0 ? (
-                        <span className="rounded-xs bg-muted px-1 text-2xs text-muted-foreground">
-                          {project.remoteEnvironmentLabels.join(", ")}
-                        </span>
-                      ) : null}
-                    </div>
-                    <span className="text-2xs text-muted-foreground">
-                      {project.pinned ? `${gt("Pinned")} • ` : ""}
-                      {activityStatus ? `${activityStatus} • ` : ""}
-                      <T>Click to switch • Shift+click to toggle</T>
-                    </span>
-                  </div>
-                </TooltipPopup>
-              </Tooltip>
-            </div>
-          );
-        })}
+        {shownProjects.map((project) => (
+          <SidebarProjectRailItem
+            key={project.projectKey}
+            project={project}
+            isSelected={selectedProjectKeys.includes(project.projectKey)}
+            isSettled={settledProjectKeys.has(project.projectKey)}
+            activity={activityByProjectKey.get(project.projectKey) ?? NO_ACTIVITY}
+            onSelectProject={onSelectProject}
+            onToggleProject={onToggleProject}
+            onContextMenu={onContextMenu}
+          />
+        ))}
 
         {/* Add Project button (Discord style green plus) */}
         <div className="group/item relative flex w-full items-center justify-center pt-1">
@@ -286,7 +271,235 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
             </TooltipPopup>
           </Tooltip>
         </div>
+
+        {settledProjects.length > 0 ? (
+          <SettledProjectsButton projects={settledProjects} onSelectProject={onSelectProject} />
+        ) : null}
       </div>
     </nav>
   );
 });
+
+const NO_ACTIVITY: ProjectActivity = { needsYouCount: 0, unread: false, working: false };
+
+function SidebarProjectRailItem({
+  project,
+  isSelected,
+  isSettled,
+  activity,
+  onSelectProject,
+  onToggleProject,
+  onContextMenu,
+}: {
+  readonly project: SidebarProjectSnapshot;
+  readonly isSelected: boolean;
+  readonly isSettled: boolean;
+  readonly activity: ProjectActivity;
+  readonly onSelectProject: (projectKey: string) => void;
+  readonly onToggleProject: (projectKey: string) => void;
+  readonly onContextMenu: SidebarProjectSwitcherProps["onContextMenu"];
+}) {
+  const gt = useGT();
+  const imageTint = useProjectImageTint(project);
+  const tint = imageTint === undefined ? projectTintColor(project) : null;
+  const tintPercent = isSelected ? 24 : 14;
+  const activityStatus =
+    activity.needsYouCount > 0
+      ? gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
+          count: activity.needsYouCount,
+        })
+      : activity.unread
+        ? gt("Done")
+        : activity.working
+          ? gt("Working")
+          : null;
+  const activityLabel = activityStatus ? `, ${activityStatus.toLowerCase()}` : "";
+
+  return (
+    <div className="group/item relative flex w-full items-center justify-center">
+      {/* Discord left indicator pill */}
+      <span
+        aria-hidden="true"
+        className={cn(
+          "absolute left-0 w-1 rounded-r-full bg-sidebar-foreground transition-[height] duration-200",
+          isSelected
+            ? "h-10"
+            : activity.unread
+              ? "h-2 group-hover/item:h-5"
+              : "h-0 group-hover/item:h-5",
+        )}
+      />
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <button
+              type="button"
+              aria-label={`${project.displayName}${activityLabel}`}
+              aria-pressed={isSelected}
+              onClick={(event) => {
+                if (event.shiftKey) {
+                  onToggleProject(project.projectKey);
+                } else {
+                  onSelectProject(project.projectKey);
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && event.shiftKey) {
+                  event.preventDefault();
+                  onToggleProject(project.projectKey);
+                }
+              }}
+              onContextMenu={(event) => {
+                if (onContextMenu) {
+                  event.preventDefault();
+                  onContextMenu(
+                    project,
+                    { x: event.clientX, y: event.clientY },
+                    contextMenuSourceOf(event.nativeEvent),
+                    isSettled,
+                  );
+                }
+              }}
+              className={cn(
+                "relative flex size-10 items-center justify-center transition-[border-radius,background-color,color,box-shadow,opacity] duration-200 outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                isSelected ? "rounded-2xl" : "rounded-3xl hover:rounded-2xl",
+                isSettled && "opacity-60 hover:opacity-100",
+                tint
+                  ? // The button carries the monogram's tint, so its own inner tile goes clear.
+                    cn(
+                      projectIconColorClassName(tint),
+                      "[&_[data-slot=project-monogram]_svg]:bg-transparent!",
+                    )
+                  : imageTint
+                    ? null
+                    : isSelected
+                      ? "bg-sidebar-row-selected text-sidebar-foreground"
+                      : "bg-sidebar-control-surface text-sidebar-foreground hover:bg-sidebar-row-hover",
+              )}
+              style={
+                tint || imageTint
+                  ? {
+                      backgroundColor: `color-mix(in srgb, ${imageTint ?? "currentColor"} ${tintPercent}%, var(--sidebar))`,
+                    }
+                  : undefined
+              }
+            >
+              <ProjectFavicon
+                project={project}
+                fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
+                className="size-5 shrink-0"
+              />
+
+              {/* Pin indicator */}
+              {project.pinned ? (
+                <span className="pointer-events-none absolute -top-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-sidebar ring-1 ring-sidebar-border">
+                  <PinIcon className="size-2 rotate-45 text-muted-foreground" />
+                </span>
+              ) : null}
+
+              {activity.needsYouCount > 0 ? (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-1 -bottom-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-3xs leading-none font-semibold text-white tabular-nums ring-2 ring-sidebar"
+                >
+                  {activity.needsYouCount > 9 ? "9+" : activity.needsYouCount}
+                </span>
+              ) : activity.working ? (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
+                />
+              ) : null}
+            </button>
+          }
+        />
+        <TooltipPopup side="right" sideOffset={12}>
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-center gap-1.5">
+              <span className="font-medium">{project.displayName}</span>
+              {project.remoteEnvironmentLabels.length > 0 ? (
+                <span className="rounded-xs bg-muted px-1 text-2xs text-muted-foreground">
+                  {project.remoteEnvironmentLabels.join(", ")}
+                </span>
+              ) : null}
+            </div>
+            <span className="text-2xs text-muted-foreground">
+              {project.pinned ? `${gt("Pinned")} • ` : ""}
+              {isSettled ? `${gt("Settled")} • ` : ""}
+              {activityStatus ? `${activityStatus} • ` : ""}
+              <T>Click to switch • Shift+click to toggle</T>
+            </span>
+          </div>
+        </TooltipPopup>
+      </Tooltip>
+    </div>
+  );
+}
+
+function SettledProjectsButton({
+  projects,
+  onSelectProject,
+}: {
+  readonly projects: ReadonlyArray<SidebarProjectSnapshot>;
+  readonly onSelectProject: (projectKey: string) => void;
+}) {
+  const gt = useGT();
+  const label = gt(
+    "{count, plural, one {{count} settled project} other {{count} settled projects}}",
+    {
+      count: projects.length,
+    },
+  );
+  return (
+    <div className="group/item relative flex w-full items-center justify-center">
+      <Menu>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <MenuTrigger
+                render={
+                  <button
+                    type="button"
+                    aria-label={label}
+                    className="relative flex size-10 items-center justify-center rounded-3xl bg-sidebar-control-surface text-sidebar-foreground/70 transition-[border-radius,background-color,color,box-shadow] duration-200 outline-hidden hover:rounded-2xl hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:rounded-2xl data-popup-open:bg-sidebar-row-hover"
+                  >
+                    <ArchiveIcon className="size-5" />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-1 -bottom-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-sidebar-row-selected px-1 text-3xs leading-none font-semibold text-sidebar-foreground tabular-nums ring-2 ring-sidebar"
+                    >
+                      {projects.length > 99 ? "99+" : projects.length}
+                    </span>
+                  </button>
+                }
+              />
+            }
+          />
+          <TooltipPopup side="right" sideOffset={12}>
+            {label}
+          </TooltipPopup>
+        </Tooltip>
+        <MenuPopup side="right" align="end">
+          <MenuGroup>
+            <MenuGroupLabel>
+              <T>Settled projects</T>
+            </MenuGroupLabel>
+            {projects.map((project) => (
+              <MenuItem
+                key={project.projectKey}
+                onClick={() => onSelectProject(project.projectKey)}
+              >
+                <ProjectFavicon
+                  project={project}
+                  fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
+                  className="size-4 shrink-0"
+                />
+                <span className="min-w-0 truncate">{project.displayName}</span>
+              </MenuItem>
+            ))}
+          </MenuGroup>
+        </MenuPopup>
+      </Menu>
+    </div>
+  );
+}

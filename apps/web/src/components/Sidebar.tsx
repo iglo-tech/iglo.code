@@ -132,6 +132,7 @@ import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerSettleAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { useClientSettings } from "../hooks/useSettings";
+import { setSidebarProjectSettled } from "./sidebar/setSidebarProjectSettled";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { SidebarScheduledShelf, type SidebarScheduledEntry } from "./sidebar/SidebarScheduledShelf";
@@ -209,6 +210,7 @@ import {
   sortThreadsForSidebar,
   sortWorkingThreadsBySend,
   useSnoozeWakeClock,
+  selectSidebarAttentionThreadKeys,
   threadShortcutContext,
   useThreadJumpHintsVisible,
   type SidebarListItem,
@@ -334,6 +336,7 @@ const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
 const SCHEDULED_SHELF_EXPANDED_KEY = "t3code:sidebar:scheduled-expanded";
+const ATTENTION_SCOPE_KEY = "iglo-code:sidebar:attention-scope";
 
 const inboxReturns = createInboxReturnTracker();
 
@@ -1062,10 +1065,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   // A selection made under one scope can hold threads the next scope hides.
   // The viewport outlives the scope and does not anchor, so a new list starts at the top.
+  const [attentionScope, setAttentionScope] = useLocalStorage(
+    ATTENTION_SCOPE_KEY,
+    false,
+    Schema.Boolean,
+  );
   const setProjectScopeKeys = (keys: readonly string[]) => {
     clearSelection();
+    setAttentionScope(false);
     setPersistedProjectScopeKeys(keys);
     scrollSidebarToTop(sidebarContentRef.current);
+  };
+  const selectAttentionScope = () => {
+    setProjectScopeKeys([]);
+    setAttentionScope(true);
   };
   // A scope whose project is gone reads as all projects once every snapshot has
   // loaded. The stored keys are left alone, so the scope returns with its project.
@@ -1107,6 +1120,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeThreadRef === null
       ? null
       : scopedThreadKey(resolveListedAncestorThreadRef(routeThreadRef, threads));
+  const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
+  const attentionWakeClock = useSnoozeWakeClock(threads);
+  const attentionThreadKeys = selectSidebarAttentionThreadKeys({
+    threads,
+    projectGroups: scopeGroups,
+    delegatedUnderParent,
+    now: new Date(attentionWakeClock).toISOString(),
+    localLastVisitedAtByKey: localLastVisitedAtById,
+  });
+  // The open thread stays listed, so answering it does not pull the row out from under you.
+  const scopedListedThreads = attentionScope
+    ? listedThreads.filter((thread) => {
+        const key = threadShellKey(thread);
+        return attentionThreadKeys.has(key) || key === routeRowThreadKey;
+      })
+    : listedThreads;
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
@@ -1252,6 +1281,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       group: SidebarProjectSnapshot,
       position: { x: number; y: number },
       source: ContextMenuSource,
+      // Only the project rail settles projects; folder headers leave it undefined.
+      railSettled?: boolean,
     ) => {
       const api = readLocalApi();
       if (!api) return;
@@ -1268,6 +1299,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       : { id: "pin", label: gt("Pin project"), icon: "pin" },
                   ]
                 : []),
+              ...(railSettled === undefined || group.pinned
+                ? []
+                : [
+                    railSettled
+                      ? { id: "unsettle", label: gt("Un-settle project"), icon: "circle-check" }
+                      : { id: "settle", label: gt("Settle project"), icon: "circle-check" },
+                  ]),
               { id: "project-settings", label: gt("Project settings"), icon: "settings" },
             ],
             position,
@@ -1285,6 +1323,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "pin":
           case "unpin":
             setProjectGroupPinned(group, clicked.value === "pin");
+            return;
+          case "settle":
+          case "unsettle":
+            void setSidebarProjectSettled(group.projectKey, clicked.value === "settle");
             return;
           case "project-settings":
             openProjectSettings(group);
@@ -1337,7 +1379,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads: listedThreads,
+    threads: scopedListedThreads,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -3102,6 +3144,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarProjectSwitcher
             projectGroups={scopeGroups}
             selectedProjectKeys={projectScopeKeys}
+            attentionSelected={attentionScope}
+            attentionCount={attentionThreadKeys.size}
+            onSelectAttention={selectAttentionScope}
             onSelectAll={() => setProjectScopeKeys([])}
             onSelectProject={(key) => setProjectScopeKeys([key])}
             onToggleProject={toggleProjectScopeKey}

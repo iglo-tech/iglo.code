@@ -98,6 +98,13 @@ export const SidebarAutoSettleAfterDays = Schema.Number.check(
 );
 export type SidebarAutoSettleAfterDays = typeof SidebarAutoSettleAfterDays.Type;
 const DEFAULT_SIDEBAR_AUTO_SETTLE_AFTER_DAYS: SidebarAutoSettleAfterDays = 7;
+
+/** A manual settle or unsettle of a sidebar project. Activity after `at` outranks a settle. */
+export const SidebarProjectSettlement = Schema.Struct({
+  settled: Schema.Boolean,
+  at: Schema.String,
+});
+export type SidebarProjectSettlement = typeof SidebarProjectSettlement.Type;
 // The server releases a session holding background work after about four idle hours,
 // which ends that work anyway, so longer choices would never fire.
 export const IDLE_BACKGROUND_WORK_STOP_AFTER_MINUTES = [15, 30, 60, 120, 240] as const;
@@ -582,6 +589,14 @@ export const ClientSettingsSchema = Schema.Struct({
   ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   sidebarProjectSortOrder: SidebarProjectSortOrder.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_PROJECT_SORT_ORDER)),
+  ),
+  /** Projects without activity for this long leave the project rail; null keeps them all. */
+  sidebarProjectAutoSettleAfterDays: Schema.NullOr(SidebarAutoSettleAfterDays).pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_AUTO_SETTLE_AFTER_DAYS)),
+  ),
+  /** Keyed by sidebar project key. */
+  sidebarProjectSettlements: Schema.Record(TrimmedNonEmptyString, SidebarProjectSettlement).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
   ),
   sidebarThreadSortOrder: SidebarThreadSortOrder.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_THREAD_SORT_ORDER)),
@@ -2213,6 +2228,10 @@ export const ClientSettingsPatch = Schema.Struct({
     Schema.Record(TrimmedNonEmptyString, SidebarProjectGroupingMode),
   ),
   sidebarProjectSortOrder: Schema.optionalKey(SidebarProjectSortOrder),
+  sidebarProjectAutoSettleAfterDays: Schema.optionalKey(Schema.NullOr(SidebarAutoSettleAfterDays)),
+  sidebarProjectSettlements: Schema.optionalKey(
+    Schema.Record(TrimmedNonEmptyString, SidebarProjectSettlement),
+  ),
   sidebarThreadSortOrder: Schema.optionalKey(SidebarThreadSortOrder),
   timestampFormat: Schema.optionalKey(TimestampFormat),
   voiceMicrophone: Schema.optionalKey(Schema.String),

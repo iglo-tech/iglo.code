@@ -38,6 +38,7 @@ import {
   resolveSidebarDropVerb,
   groupSidebarThreadsByProject,
   groupSidebarRailThreadsByProject,
+  selectSidebarAttentionThreadKeys,
   resolveSidebarFolderDot,
   sidebarFolderExpansionKeys,
   withoutRemovedCheckout,
@@ -879,6 +880,45 @@ describe("groupSidebarRailThreadsByProject", () => {
 
     expect([...grouped.keys()]).toEqual(["key-1"]);
     expect(grouped.get("key-1")?.map((thread) => thread.id)).toEqual([parent.id, snoozeOver.id]);
+  });
+});
+
+describe("selectSidebarAttentionThreadKeys", () => {
+  it("lists open rows that need the user across projects, not settled or quiet ones", () => {
+    const question = makeThread({
+      id: ThreadId.make("thread-question"),
+      hasPendingUserInput: true,
+    });
+    const approval = makeThread({
+      id: ThreadId.make("thread-approval"),
+      projectId: ProjectId.make("project-2"),
+      hasPendingApprovals: true,
+    });
+    const quiet = makeThread({ id: ThreadId.make("thread-quiet") });
+    const settledQuestion = makeThread({
+      id: ThreadId.make("thread-settled"),
+      hasPendingUserInput: true,
+      settledOverride: "settled",
+      settledAt: "2026-03-09T10:06:00.000Z",
+    });
+    const memberOf = (projectId: string) => ({
+      projectKey: projectId,
+      memberProjects: [{ environmentId: localEnvironmentId, id: ProjectId.make(projectId) }],
+    });
+
+    const keys = selectSidebarAttentionThreadKeys({
+      threads: [question, approval, quiet, settledQuestion],
+      projectGroups: [memberOf("project-1"), memberOf("project-2")],
+      delegatedUnderParent: new Set(),
+      now: "2026-03-09T10:10:00.000Z",
+      localLastVisitedAtByKey: {},
+    });
+
+    expect([...keys].toSorted()).toEqual(
+      [question, approval]
+        .map((thread) => scopedThreadKey(scopeThreadRef(localEnvironmentId, thread.id)))
+        .toSorted(),
+    );
   });
 });
 
