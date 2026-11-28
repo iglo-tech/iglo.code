@@ -115,6 +115,11 @@ export const make = Effect.fn("resourceTelemetry.resourceMonitorBinary.make")(fu
   const architecture = yield* HostProcess.Architecture;
   const environment = yield* HostProcess.Environment;
   const linuxLibc = platform === "linux" ? yield* HostProcess.LinuxLibc : undefined;
+  // A compiled CLI's import.meta.dirname is Bun's virtual /$bunfs/root; the archive ships the
+  // monitor on disk beside the executable instead.
+  const executableDirectory = (yield* HostProcess.IsExecutable)
+    ? path.dirname(yield* HostProcess.ExecutablePath)
+    : undefined;
   const executableName = binaryName(platform);
   const platformKey = resourceMonitorPlatformKey(platform, architecture);
   const rustTarget = resourceMonitorRustTarget(platform, architecture, linuxLibc);
@@ -140,6 +145,9 @@ export const make = Effect.fn("resourceTelemetry.resourceMonitorBinary.make")(fu
     platformKey === undefined || rustTarget === undefined
       ? []
       : [
+          ...(executableDirectory === undefined
+            ? []
+            : [path.join(executableDirectory, "resource-monitor", platformKey, executableName)]),
           path.resolve(import.meta.dirname, "resource-monitor", platformKey, executableName),
           path.resolve(import.meta.dirname, "resource-monitor", executableName),
           path.resolve(import.meta.dirname, "../resource-monitor", executableName),

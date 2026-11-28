@@ -133,6 +133,44 @@ describe("ResourceMonitorBinary", () => {
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
+  // regression: a compiled CLI's import.meta.dirname is /$bunfs/root, so bundled lookups missed
+  // the monitor shipped beside the executable.
+  it.effect.skipIf(windowsHost)("resolves the monitor beside a compiled executable", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "iglo-code-resource-monitor-binary-",
+      });
+      const installDirectory = path.join(baseDir, "versions", "1.0.19");
+      const binaryDirectory = path.join(installDirectory, "resource-monitor", "darwin-arm64");
+      const binaryPath = path.join(binaryDirectory, "iglo-code-resource-monitor");
+      yield* fileSystem.makeDirectory(binaryDirectory, { recursive: true });
+      yield* fileSystem.writeFileString(binaryPath, "binary");
+      yield* fileSystem.chmod(binaryPath, 0o755);
+
+      const service = yield* ResourceMonitorBinary.make().pipe(
+        Effect.provideService(Path.Path, {
+          ...path,
+          resolve: (...segments) =>
+            path.resolve(
+              ...segments.map((segment) =>
+                segment === import.meta.dirname ? "/$bunfs/root" : segment,
+              ),
+            ),
+        }),
+        Effect.provide(ServerConfig.layerTest(baseDir, baseDir)),
+        Effect.provideService(HostProcess.Platform, "darwin"),
+        Effect.provideService(HostProcess.Architecture, "arm64"),
+        Effect.provideService(HostProcess.Environment, {}),
+        Effect.provideService(HostProcess.IsExecutable, true),
+        Effect.provideService(HostProcess.ExecutablePath, path.join(installDirectory, "iglo.code")),
+      );
+
+      assert.equal(yield* service.resolve, binaryPath);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("rejects bundled glibc binaries on musl Linux hosts", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

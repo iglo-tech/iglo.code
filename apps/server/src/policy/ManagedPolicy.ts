@@ -210,7 +210,7 @@ const make = Effect.gen(function* () {
 });
 
 // A single-executable server resolves packages on disk only through `require`.
-const requireForFfi = NodeModule.createRequire(import.meta.url);
+const requireForFfi = NodeModule.createRequire(HostProcess.resolveHostModuleUrl(import.meta.url));
 
 export const layer = Layer.effect(ManagedPolicy, make).pipe(
   Layer.provide(

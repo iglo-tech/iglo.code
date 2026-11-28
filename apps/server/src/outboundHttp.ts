@@ -1,10 +1,11 @@
 import * as NodeModule from "node:module";
 import * as NodeNet from "node:net";
 
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import type * as Undici from "undici";
 
 // undici is external to the CLI bundle; Node single-executables can load it from disk only with require.
-const requireUndici = NodeModule.createRequire(import.meta.url);
+const requireUndici = NodeModule.createRequire(HostProcess.resolveHostModuleUrl(import.meta.url));
 
 /** Node 26 bundles h2-capable undici 8; Node 22/24 and Electron stay on HTTP/1.1 with 6/7. */
 export const builtinFetchUsesHttp2 = (bundledUndiciVersion: string | undefined) =>
