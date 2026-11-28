@@ -276,6 +276,7 @@ export async function createEnvironmentFixture(
     home,
     workspace,
     input,
+    installDir: input.kind === "archive" ? cwd : undefined,
     get origin() {
       return new URL(pairingUrl).origin;
     },
@@ -449,6 +450,21 @@ async function checkMcp(fixture: EnvironmentFixture) {
   });
 }
 
+/** The compiled CLI must find the monitor it ships beside the executable, not in `/$bunfs`. */
+async function expectResourceMonitorRunning(fixture: EnvironmentFixture) {
+  const monitorDir = NodePath.join(fixture.installDir!, "resource-monitor") + NodePath.sep;
+  // The server starts the monitor in the background, so allow it about 15 seconds.
+  for (let attempt = 0; ; attempt += 1) {
+    const processes = await run("/bin/ps", ["-A", "-o", "args="], fixture.scratch);
+    if (processes.split("\n").some((line) => line.trim().startsWith(monitorDir))) return;
+    NodeAssert.ok(
+      attempt < 60,
+      `The server must start the bundled resource monitor from ${monitorDir}.\n${fixture.log}`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
 /** Exercises the public transport/persistence boundary in both launch forms. */
 export async function checkEnvironment(fixture: EnvironmentFixture) {
   if (process.env.T3_SMOKE_DEBUG) console.error("[environment-smoke] checking transport");
@@ -479,6 +495,7 @@ export async function checkEnvironment(fixture: EnvironmentFixture) {
       headers: { "accept-encoding": "gzip" },
     });
     NodeAssert.equal(head.headers.get("content-encoding"), "gzip");
+    await expectResourceMonitorRunning(fixture);
   }
   const cors = await fixture.request(new URL("/api/auth/session", fixture.serverOrigin).href, {
     method: "OPTIONS",
