@@ -1,6 +1,6 @@
-import { ArrowLeftIcon, ChartNoAxesColumnIcon, ServerIcon, SettingsIcon } from "lucide-react";
+import { ChartNoAxesColumnIcon, ServerIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { T, useGT } from "gt-react";
+import { useGT } from "gt-react";
 import { memo } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 
@@ -17,7 +17,6 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
 import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { useFleetAvailable } from "../fleet/useHostHealth";
-import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
@@ -27,17 +26,25 @@ import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 function SidebarUtilityItem({
   icon,
   label,
+  active = false,
   onClick,
 }: {
   icon: ReactNode;
   label: string;
+  active?: boolean;
   onClick: () => void;
 }) {
   return (
     <SidebarMenuItem className="shrink-0">
       <SharedTooltipTrigger
         render={
-          <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">
+          <SidebarMenuButton
+            aria-label={label}
+            aria-current={active ? "page" : undefined}
+            isActive={active}
+            onClick={onClick}
+            size="icon"
+          >
             {icon}
           </SidebarMenuButton>
         }
@@ -49,12 +56,9 @@ function SidebarUtilityItem({
 
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigate = useNavigate();
-  const navigateToMainApp = useNavigateToMainApp();
   const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebar();
-  const isOnUtilityPage = useLocation({
-    select: (location) => isSidebarUtilityPage(location.pathname),
-  });
+  const pathname = useLocation({ select: (location) => location.pathname });
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const fleetAvailable = useFleetAvailable();
@@ -84,63 +88,48 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   };
 
   const handleUsageClick = () => {
-    if (isMobile) {
-      setOpenMobile(false);
-    }
-    void navigate({ to: "/usage" });
-  };
-
-  const handleBackClick = () => {
     closeMobileSidebar();
-    void navigateToMainApp();
+    void navigate({ to: "/usage" });
   };
 
   return (
     <SidebarMenu className="flex-row items-center">
-      {isOnUtilityPage ? (
-        <SidebarMenuItem className="min-w-0 flex-1">
-          <SidebarMenuButton onClick={handleBackClick}>
-            <ArrowLeftIcon />
-            <span>
-              <T>Back</T>
-            </span>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-      ) : (
-        <>
-          <SidebarUtilityItem
-            icon={<SettingsIcon />}
-            label={gt("Settings")}
-            onClick={handleSettingsClick}
-          />
-          {pullRequestsSupported ? (
-            <SidebarUtilityItem
-              icon={<PullRequestGlyph.pullRequest />}
-              label={gt("Pull requests")}
-              onClick={handlePullRequestsClick}
-            />
-          ) : null}
-          {issuesSupported ? (
-            <SidebarUtilityItem
-              icon={<IssueGlyph.issue />}
-              label={gt("Issues", { $context: "sidebar link to the list of issues" })}
-              onClick={handleIssuesClick}
-            />
-          ) : null}
-          {fleetAvailable ? (
-            <SidebarUtilityItem
-              icon={<ServerIcon />}
-              label={gt("Fleet")}
-              onClick={handleFleetClick}
-            />
-          ) : null}
-          <SidebarUtilityItem
-            icon={<ChartNoAxesColumnIcon />}
-            label={gt("Usage")}
-            onClick={handleUsageClick}
-          />
-        </>
-      )}
+      <SidebarUtilityItem
+        icon={<SettingsIcon />}
+        label={gt("Settings")}
+        active={pathname === "/settings" || pathname.startsWith("/settings/")}
+        onClick={handleSettingsClick}
+      />
+      {pullRequestsSupported ? (
+        <SidebarUtilityItem
+          icon={<PullRequestGlyph.pullRequest />}
+          label={gt("Pull requests")}
+          active={pathname === "/pull-requests"}
+          onClick={handlePullRequestsClick}
+        />
+      ) : null}
+      {issuesSupported ? (
+        <SidebarUtilityItem
+          icon={<IssueGlyph.issue />}
+          label={gt("Issues", { $context: "sidebar link to the list of issues" })}
+          active={pathname === "/issues"}
+          onClick={handleIssuesClick}
+        />
+      ) : null}
+      {fleetAvailable ? (
+        <SidebarUtilityItem
+          icon={<ServerIcon />}
+          label={gt("Fleet")}
+          active={pathname === "/fleet"}
+          onClick={handleFleetClick}
+        />
+      ) : null}
+      <SidebarUtilityItem
+        icon={<ChartNoAxesColumnIcon />}
+        label={gt("Usage")}
+        active={pathname === "/usage"}
+        onClick={handleUsageClick}
+      />
       <SidebarThreadUndoNotice />
       <SidebarUpdatePill />
     </SidebarMenu>

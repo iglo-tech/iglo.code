@@ -156,7 +156,7 @@ export function closeThreadFindIn(threadKey: string): void {
 
 /**
  * Find belongs to the thread it was opened in: a route showing anything else
- * closes it. Settings and Usage draw over the thread, so they keep it, and a
+ * closes it. Settings draws over the thread, so it keeps it, and a
  * side chat is shown by its parent's route while its pane is open there.
  */
 export function retainThreadFindForRoute(route: {

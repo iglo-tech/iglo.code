@@ -345,6 +345,12 @@ current when an authorized change replaces a decision.
     block that holds its own rows, so upstream changes to the sidebar markers or drag
     projection must keep it
     ([SidebarScheduledShelf.tsx](../../../apps/web/src/components/sidebar/SidebarScheduledShelf.tsx)).
+  - **Views, not modals.** Usage is a normal page in the main pane like Fleet,
+    not an `AppRouteModal`; only Settings stays a modal (`isAppModalPage`). The
+    footer view buttons stay visible on every view, with the open one marked
+    active, and there is no sidebar **Back** button: users leave a view by
+    picking a thread, project, or another view, or with history back
+    ([SidebarChrome.tsx](../../../apps/web/src/components/sidebar/SidebarChrome.tsx)).
 - **Idle background work stops.** Background commands an agent left running stop
   after a set idle time (Settings > Threads, `idleBackgroundWorkStopAfterMinutes`),
   with inferred waits, pinned threads, and open parents exempt, and the chat

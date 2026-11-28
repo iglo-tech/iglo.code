@@ -52,14 +52,14 @@ async function settled(router: AnyRouter, navigation: Promise<void>) {
 }
 
 describe("main app return location", () => {
-  it("closes Usage without leaving the current document when the app started with history", async () => {
+  it("closes Settings without leaving the current document when the app started with history", async () => {
     await using screen = await render(<ReturnControls />, { router: "/" });
     const router = screen.router!;
     await settled(router, router.navigate({ href: THREAD_PATH }));
     using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
     using go = vi.spyOn(router.history, "go");
 
-    await settled(router, router.navigate({ href: "/usage" }));
+    await settled(router, router.navigate({ href: "/settings" }));
     await userEvent.click(screen.getByRole("button", { name: "Close modal" }));
     await vi.waitFor(() => expect(router.state.location.pathname).toBe(THREAD_PATH));
     expect(go).not.toHaveBeenCalled();
@@ -79,11 +79,11 @@ describe("main app return location", () => {
       return router.state.location.href;
     };
 
-    const closingUsage = await returnLocation("/usage", "Close modal");
-    const sidebarBack = await returnLocation("/pull-requests", "Back to app");
+    const closingSettings = await returnLocation("/settings", "Close modal");
+    const sidebarBack = await returnLocation("/usage", "Back to app");
 
-    expect({ closingUsage, sidebarBack }).toEqual({
-      closingUsage: THREAD_PATH,
+    expect({ closingSettings, sidebarBack }).toEqual({
+      closingSettings: THREAD_PATH,
       sidebarBack: THREAD_PATH,
     });
   });

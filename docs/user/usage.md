@@ -1,7 +1,8 @@
 # Usage and limits
 
 Open **Usage** from the sidebar or the command palette, or press `mod+u` when the
-terminal is not focused. Press it again to close Usage. Customize **Usage: Toggle** in
+terminal is not focused. Usage opens as a page in the main view. Press `mod+u` again, use your
+browser's back button, or pick a thread or project to leave it. Customize **Usage: Toggle** in
 **Settings → Keybindings**.
 
 ## Understand your usage

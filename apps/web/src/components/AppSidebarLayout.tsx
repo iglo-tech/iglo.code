@@ -226,7 +226,7 @@ const MODIFIER_KEYS = new Set(["Alt", "Control", "Meta", "Shift"]);
 // hold must survive whatever that re-renders.
 let heldUndoKey: string | null = null;
 
-// Undoes the thread actions in the sidebar's notice. Settings and Usage own
+// Undoes the thread actions in the sidebar's notice. Settings owns
 // mod+z while open. Captured so mod+z reaches it before the composer's own
 // undo handler consumes the key.
 function registerThreadUndoCommands(
