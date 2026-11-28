@@ -287,9 +287,12 @@ async function waitForAuthenticatedSessionAfterBootstrap(): Promise<AuthSessionS
 const TRANSIENT_BOOTSTRAP_STATUS_CODES = new Set([502, 503, 504]);
 const BOOTSTRAP_RETRY_TIMEOUT_MS = 15_000;
 const BOOTSTRAP_RETRY_STEP_MS = 500;
+const BOOTSTRAP_RETRY_MAX_STEP_MS = 4_000;
 
 async function retryTransientBootstrap<T>(operation: () => Promise<T>): Promise<T> {
   const startedAt = Date.now();
+  // Backs off so a device that stays offline (Tailscale off) does not poll twice a second.
+  let retryStepMs = BOOTSTRAP_RETRY_STEP_MS;
   while (true) {
     try {
       return await operation();
@@ -302,7 +305,8 @@ async function retryTransientBootstrap<T>(operation: () => Promise<T>): Promise<
         throw error;
       }
 
-      await waitForBootstrapRetry(BOOTSTRAP_RETRY_STEP_MS);
+      await waitForBootstrapRetry(retryStepMs);
+      retryStepMs = Math.min(retryStepMs * 2, BOOTSTRAP_RETRY_MAX_STEP_MS);
     }
   }
 }

@@ -9,6 +9,7 @@ import {
   useLocation,
   useNavigate,
   useRouter,
+  useRouterState,
 } from "@tanstack/react-router";
 import { isTailnetHost } from "@t3tools/shared/hostClassification";
 import { msg, T, useGT, Var } from "gt-react";
@@ -261,6 +262,7 @@ const SERVER_UNREACHABLE_RETRY_MS = 10_000;
 function ServerUnreachableView({ kind }: { readonly kind: "no-response" | "not-responding" }) {
   const router = useRouter();
   const gt = useGT();
+  const retrying = useRouterState({ select: (state) => state.isLoading });
   const host = window.location.hostname;
   // Nothing answering a tailnet address almost always means Tailscale is off on this device.
   const tailscaleDown = kind === "no-response" && isTailnetHost(host);
@@ -307,8 +309,8 @@ function ServerUnreachableView({ kind }: { readonly kind: "no-response" | "not-r
         />
       )}
       <div className="mt-5 flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => void router.invalidate()}>
-          <T>Try again</T>
+        <Button size="sm" disabled={retrying} onClick={() => void router.invalidate()}>
+          {retrying ? <T>Reconnecting…</T> : <T>Try again</T>}
         </Button>
       </div>
     </StandalonePage>
