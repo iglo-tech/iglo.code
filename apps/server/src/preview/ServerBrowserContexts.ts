@@ -18,6 +18,64 @@ const loadPlaywright = () =>
 
 const BADGE_STUB = `if (typeof WorkerNavigator === "function") for (const name of ["setAppBadge", "clearAppBadge"]) WorkerNavigator.prototype[name] = () => Promise.resolve();`;
 
+// Chrome shows its passkey and security-key prompts as browser UI that the pane's
+// screencast never captures, and that sheet blocks input to the tab until dismissed.
+// Every WebAuthn request therefore rejects at once, as Chrome does when the user
+// cancels, so sites fall back to their other sign-in methods.
+const WEBAUTHN_UNAVAILABLE_SCRIPT = `(() => {
+  if (typeof CredentialsContainer !== "function") return;
+  const define = (target, name, value) =>
+    Object.defineProperty(target, name, { configurable: true, writable: true, value });
+  const proto = CredentialsContainer.prototype;
+  for (const name of ["get", "create"]) {
+    const original = proto[name];
+    if (typeof original !== "function") continue;
+    define(proto, name, { [name]() {
+      try {
+        const options = arguments[0];
+        if (!options || !options.publicKey) return original.apply(this, arguments);
+        if (options.signal && options.signal.aborted) return Promise.reject(options.signal.reason);
+        return Promise.reject(new DOMException(
+          "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.",
+          "NotAllowedError",
+        ));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    } }[name]);
+  }
+  if (typeof PublicKeyCredential !== "function") return;
+  for (const name of ["isUserVerifyingPlatformAuthenticatorAvailable", "isConditionalMediationAvailable"]) {
+    if (typeof PublicKeyCredential[name] === "function") {
+      define(PublicKeyCredential, name, { [name]() { return Promise.resolve(false); } }[name]);
+    }
+  }
+  const getClientCapabilities = PublicKeyCredential.getClientCapabilities;
+  if (typeof getClientCapabilities === "function") {
+    define(PublicKeyCredential, "getClientCapabilities", { getClientCapabilities() {
+      return getClientCapabilities.call(PublicKeyCredential).then((capabilities) => ({
+        ...capabilities,
+        conditionalCreate: false,
+        conditionalGet: false,
+        hybridTransport: false,
+        immediateGet: false,
+        passkeyPlatformAuthenticator: false,
+        userVerifyingPlatformAuthenticator: false,
+      }));
+    } }.getClientCapabilities);
+  }
+})();`;
+
+const disableWebAuthn = async (context: BrowserContext) => {
+  try {
+    await context.addInitScript(WEBAUTHN_UNAVAILABLE_SCRIPT);
+    return context;
+  } catch (cause) {
+    await context.close().catch(constVoid);
+    throw cause;
+  }
+};
+
 interface CdpSession {
   send(method: string, params?: object): Promise<unknown>;
   createChildSession(...args: ReadonlyArray<unknown>): CdpSession;
@@ -99,7 +157,9 @@ export class ServerBrowserContexts {
       args: [
         "--disable-gpu",
         "--force-device-scale-factor=2",
-        "--disable-blink-features=AutomationControlled",
+        // FedCM and digital-credential requests wait on browser UI the screencast never
+        // shows, as passkey prompts do; without these features they reject at once.
+        "--disable-blink-features=AutomationControlled,FedCm,WebIdentityDigitalCredentials,WebIdentityDigitalCredentialsCreation",
         // Linux: keep the keyring off the bus and let the window open on either X11 or Wayland.
         ...((this.options.platform ?? HostProcess.Platform.defaultValue()) === "linux"
           ? ["--password-store=basic", "--ozone-platform-hint=auto"]
@@ -155,7 +215,7 @@ export class ServerBrowserContexts {
     try {
       const context = await (await launched).newContext(options);
       context.on("close", () => this.retireWhenIdle(launched));
-      return context;
+      return await disableWebAuthn(context);
     } finally {
       this.pendingSharedContexts--;
       this.retireWhenIdle(launched);
@@ -230,7 +290,7 @@ export class ServerBrowserContexts {
       }),
     );
     stubWorkerBadges(context);
-    return context;
+    return disableWebAuthn(context);
   }
 
   private profileDirectory(profileId: string) {

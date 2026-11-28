@@ -18,6 +18,7 @@ const launches = vi.hoisted(() => ({
   mkdir: vi.fn().mockResolvedValue(undefined),
   rm: vi.fn().mockResolvedValue(undefined),
 }));
+const launchChromium = chromium.launch.bind(chromium);
 const launchPersistentChromium = chromium.launchPersistentContext.bind(chromium);
 vi.spyOn(chromium, "launch").mockImplementation(launches.launch);
 vi.spyOn(chromium, "launchPersistentContext").mockImplementation(launches.persistent);
@@ -41,6 +42,7 @@ const makeContext = (pages: ReadonlyArray<ReturnType<typeof makePage>> = []) => 
   return {
     on: vi.fn((event: string, listener: () => void) => events.on(event, listener)),
     pages: vi.fn(() => pages),
+    addInitScript: vi.fn(async () => {}),
     newPage: vi.fn(async () => ({ once: vi.fn() })),
     isClosed: () => closed,
     close: vi.fn(async () => {
@@ -70,6 +72,47 @@ const makeBrowser = () => {
     }),
   };
 };
+
+// Server code has no DOM types, so the in-page probe is source text. The abort only
+// bounds a hang: an unpatched headed Chrome leaves these requests pending indefinitely.
+const WEBAUTHN_PROBE = `(async () => {
+  const challenge = new Uint8Array(32);
+  const settle = (request) => request.then(() => "resolved", (error) => error.name);
+  const get = await settle(navigator.credentials.get({
+    publicKey: { challenge, rpId: location.hostname, userVerification: "preferred" },
+    signal: AbortSignal.timeout(2000),
+  }));
+  const create = await settle(navigator.credentials.create({
+    publicKey: {
+      challenge,
+      rp: { name: "test" },
+      user: { id: new Uint8Array(16), name: "test", displayName: "test" },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+    },
+    signal: AbortSignal.timeout(2000),
+  }));
+  const capabilities = await PublicKeyCredential.getClientCapabilities();
+  return {
+    get,
+    create,
+    otherCredentialApis: [
+      ...["IdentityCredential", "IdentityProvider", "DigitalCredential"].filter(
+        (name) => name in globalThis,
+      ),
+      ...document.featurePolicy.features().filter((name) => name.startsWith("digital-credentials")),
+    ],
+    platform: await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(),
+    conditional: await PublicKeyCredential.isConditionalMediationAvailable(),
+    capabilities: [
+      "conditionalCreate",
+      "conditionalGet",
+      "hybridTransport",
+      "immediateGet",
+      "passkeyPlatformAuthenticator",
+      "userVerifyingPlatformAuthenticator",
+    ].filter((name) => capabilities[name]),
+  };
+})()`;
 
 const options = () => ({
   profilesDir: "/test/profiles",
@@ -447,6 +490,62 @@ describe("ServerBrowserContexts", () => {
     await pool.close();
     expect(browser.close).toHaveBeenCalledTimes(1);
     expect(browser.created[0]?.close).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a saved profile", "default"],
+    ["an incognito tab", INCOGNITO_BROWSER_PROFILE_ID],
+  ])("rejects WebAuthn requests at once in every frame of %s", async (_label, profileId) => {
+    const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-webauthn-"));
+    launches.launch.mockImplementation((launchOptions) =>
+      launchChromium({
+        args: [...(launchOptions?.args ?? []), "--site-per-process"],
+        headless: true,
+      }),
+    );
+    launches.persistent.mockImplementation((userDataDir, launchOptions) =>
+      launchPersistentChromium(userDataDir, {
+        args: [...(launchOptions?.args ?? []), "--site-per-process"],
+        viewport: launchOptions?.viewport ?? null,
+        headless: true,
+      }),
+    );
+    const pool = new ServerBrowserContexts({ ...options(), profilesDir: directory });
+    // The frame's other origin puts it in its own process, as on real sign-in pages.
+    const server = NodeHttp.createServer((request, response) => {
+      const { port } = server.address() as NodeNet.AddressInfo;
+      response.setHeader("content-type", "text/html");
+      response.end(
+        request.url === "/frame"
+          ? "<p>frame</p>"
+          : `<iframe src="http://127.0.0.1:${port}/frame" allow="publickey-credentials-get *; publickey-credentials-create *"></iframe>`,
+      );
+    });
+    try {
+      await new Promise<void>((resolve) => server.listen(0, resolve));
+      const { port } = server.address() as NodeNet.AddressInfo;
+      const context = await pool.contextFor(profileId);
+      const page = await context.newPage();
+      await page.goto(`http://localhost:${port}/`);
+      const frame = page.frames().find((candidate) => candidate.url().endsWith("/frame"));
+      expect(frame).toBeDefined();
+      // Only an out-of-process frame has its own CDP target.
+      await (await context.newCDPSession(frame!)).detach();
+      for (const target of [page.mainFrame(), frame!]) {
+        expect(await target.evaluate(WEBAUTHN_PROBE)).toEqual({
+          get: "NotAllowedError",
+          create: "NotAllowedError",
+          otherCredentialApis: [],
+          platform: false,
+          conditional: false,
+          capabilities: [],
+        });
+      }
+    } finally {
+      await pool.close();
+      await new Promise((resolve) => server.close(resolve));
+      NodeFS.rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it("uploads a file over 50 MB to a desktop tab, which shares the server's filesystem", async () => {
