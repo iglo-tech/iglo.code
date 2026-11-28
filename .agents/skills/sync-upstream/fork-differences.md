@@ -181,7 +181,9 @@ current when an authorized change replaces a decision.
   platform, conditional-mediation, or hybrid support (including in
   `getClientCapabilities`): headed Chrome's passkey sheet is
   browser UI the screencast never shows, and it blocks the tab, so keep that
-  script when importing upstream context changes. A Linux host without a display gets one from
+  script when importing upstream context changes. For the same reason the
+  launch disables the `FedCm` and `WebIdentityDigitalCredentials` Blink
+  features alongside `AutomationControlled`. A Linux host without a display gets one from
   [XvfbServer.ts](../../../apps/server/src/preview/XvfbServer.ts), started on
   demand and closed with the server; a missing Xvfb is a hard
   `PreviewBrowserDisplayError`. `iglo.code browser setup` owns the host story: it

@@ -157,7 +157,9 @@ export class ServerBrowserContexts {
       args: [
         "--disable-gpu",
         "--force-device-scale-factor=2",
-        "--disable-blink-features=AutomationControlled",
+        // FedCM and digital-credential sheets are the same invisible, tab-blocking browser UI
+        // as passkey prompts; without the features their requests reject at once.
+        "--disable-blink-features=AutomationControlled,FedCm,WebIdentityDigitalCredentials",
         // Linux: keep the keyring off the bus and let the window open on either X11 or Wayland.
         ...((this.options.platform ?? HostProcess.Platform.defaultValue()) === "linux"
           ? ["--password-store=basic", "--ozone-platform-hint=auto"]

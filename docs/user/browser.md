@@ -6,7 +6,7 @@ iglo.code includes a built-in preview browser beside your conversation so you an
 
 - Open the right panel in a thread and choose **Browser** (or click a running dev server in the thread's **Servers** list).
 - **Where tabs run**: Tabs stream from the host's Chromium (about a 200 MB one-time download; see [Browser on a remote environment](./remote-access.md#browser-on-a-remote-environment) and [Browser host setup](./remote-access.md#browser-host-setup)). Browser tabs belong to the environment, so you and your agents see the same tabs from any device.
-- **Passkeys and security keys**: The built-in browser can't use passkeys or security keys. Sign-in pages that ask for one fall back to their other methods, such as **Try another way** on Google.
+- **Passkeys and browser sign-in prompts**: The built-in browser can't use passkeys, security keys, browser account pickers (FedCM), or digital ID wallets. Sign-in pages that ask for one fall back to their other methods, such as **Try another way** on Google.
 - **Find on page**: Press `mod+f` inside a browser tab (or use its **⋮** menu if the page intercepts `mod+f`).
 
 ## Profiles, viewports, and settings

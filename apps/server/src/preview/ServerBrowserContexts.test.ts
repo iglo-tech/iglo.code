@@ -74,8 +74,6 @@ const makeBrowser = () => {
 };
 
 // Server code has no DOM types, so the in-page probe is source text. The abort only
-// bounds a hang: an unpatched headed Chrome leaves the request pending indefinitely.
-// Server code has no DOM types, so the in-page probe is source text. The abort only
 // bounds a hang: an unpatched headed Chrome leaves these requests pending indefinitely.
 const WEBAUTHN_PROBE = `(async () => {
   const challenge = new Uint8Array(32);
@@ -97,6 +95,9 @@ const WEBAUTHN_PROBE = `(async () => {
   return {
     get,
     create,
+    otherCredentialApis: ["IdentityCredential", "IdentityProvider", "DigitalCredential"].filter(
+      (name) => name in globalThis,
+    ),
     platform: await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(),
     conditional: await PublicKeyCredential.isConditionalMediationAvailable(),
     capabilities: [
@@ -493,9 +494,12 @@ describe("ServerBrowserContexts", () => {
     ["an incognito tab", INCOGNITO_BROWSER_PROFILE_ID],
   ])("rejects WebAuthn requests at once in every frame of %s", async (_label, profileId) => {
     const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-webauthn-"));
-    launches.launch.mockImplementation(() => launchChromium({ headless: true }));
+    launches.launch.mockImplementation((launchOptions) =>
+      launchChromium({ args: launchOptions?.args ?? [], headless: true }),
+    );
     launches.persistent.mockImplementation((userDataDir, launchOptions) =>
       launchPersistentChromium(userDataDir, {
+        args: launchOptions?.args ?? [],
         viewport: launchOptions?.viewport ?? null,
         headless: true,
       }),
@@ -508,7 +512,7 @@ describe("ServerBrowserContexts", () => {
       response.end(
         request.url === "/frame"
           ? "<p>frame</p>"
-          : `<iframe src="http://127.0.0.1:${port}/frame"></iframe>`,
+          : `<iframe src="http://127.0.0.1:${port}/frame" allow="publickey-credentials-get *; publickey-credentials-create *"></iframe>`,
       );
     });
     try {
@@ -523,6 +527,7 @@ describe("ServerBrowserContexts", () => {
         expect(await target.evaluate(WEBAUTHN_PROBE)).toEqual({
           get: "NotAllowedError",
           create: "NotAllowedError",
+          otherCredentialApis: [],
           platform: false,
           conditional: false,
           capabilities: [],
