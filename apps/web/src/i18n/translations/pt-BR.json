@@ -2605,6 +2605,7 @@
   "fcaffe60c85338e2": "Não foi possível carregar threads mais antigas. Tentar novamente",
   "6392f9e0f61ae70c": "Nenhum projeto ainda",
   "19df05d390e2c3ae": "Mostrar todos os projetos",
+  "7c5a3071fb7d9f14": "Nada precisa de você",
   "84fa7d3765db7e84": "Nenhuma thread ainda",
   "e8347ce8761562be": "{count, plural, one {{count} solicitação aguardando} other {{count} solicitações aguardando}} há mais de {thresholdSeconds}s.",
   "16def5c06e932801": "Ocultar solicitações",

@@ -327,7 +327,7 @@ current when an authorized change replaces a decision.
     ([projectImageTint.ts](../../../apps/web/src/components/sidebar/projectImageTint.ts)).
     Projects settle off the rail after `sidebarProjectAutoSettleAfterDays` without
     activity (client setting, default 7) or by hand from the rail menu, until new
-    activity; selected, pinned, and attention-needing projects stay, and an Archive
+    activity; selected, pinned, needs-you and running projects stay, and an Archive
     button at the end of the rail lists the rest
     ([projectSettling.ts](../../../apps/web/src/components/sidebar/projectSettling.ts)).
     The rail ignores `sidebarProjectSortOrder`: pinned first, then latest activity, where

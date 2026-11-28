@@ -2605,6 +2605,7 @@
   "fcaffe60c85338e2": "Ältere Threads konnten nicht geladen werden. Erneut versuchen",
   "6392f9e0f61ae70c": "Noch keine Projekte",
   "19df05d390e2c3ae": "Alle Projekte anzeigen",
+  "7c5a3071fb7d9f14": "Nichts braucht dich",
   "84fa7d3765db7e84": "Noch keine Threads",
   "e8347ce8761562be": "{count, plural, one {{count} Anfrage wartet} other {{count} Anfragen warten}} länger als {thresholdSeconds} s.",
   "16def5c06e932801": "Anfragen ausblenden",

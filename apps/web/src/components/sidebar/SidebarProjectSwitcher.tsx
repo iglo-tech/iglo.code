@@ -113,12 +113,13 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
     // oxlint-disable-next-line react/purity -- Day-scale cutoff; any render that moves threads or settings re-reads the clock.
     now: Date.now(),
   });
-  // A settled project still shows while it is selected or something in it wants attention.
+  // A settled project still shows while it is selected, needs you, or has work running. An
+  // unread finish does not hold it, or settling a project that just finished would do nothing.
   const isHidden = (project: SidebarProjectSnapshot) => {
     if (!settledProjectKeys.has(project.projectKey)) return false;
     if (selectedProjectKeys.includes(project.projectKey)) return false;
     const activity = activityByProjectKey.get(project.projectKey);
-    return !(activity && (activity.needsYouCount > 0 || activity.unread || activity.working));
+    return !(activity && (activity.needsYouCount > 0 || activity.working));
   };
   const shownProjects = sortProjectsByLastActivity(
     projectGroups.filter((project) => !isHidden(project)),

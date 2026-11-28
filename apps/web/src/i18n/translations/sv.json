@@ -2605,6 +2605,7 @@
   "fcaffe60c85338e2": "Kunde inte läsa in äldre trådar. Försök igen",
   "6392f9e0f61ae70c": "Inga projekt än",
   "19df05d390e2c3ae": "Visa alla projekt",
+  "7c5a3071fb7d9f14": "Inget behöver dig",
   "84fa7d3765db7e84": "Inga trådar än",
   "e8347ce8761562be": "{count, plural, one {{count} begäran} other {{count} begäranden}} har väntat längre än {thresholdSeconds} s.",
   "16def5c06e932801": "Dölj begäranden",

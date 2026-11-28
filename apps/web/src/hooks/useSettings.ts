@@ -812,10 +812,6 @@ export function updateClientSettings(patch: ClientSettingsPatch): Promise<void> 
   return persistClientSettingsPatch(patch);
 }
 
-export function readClientSettings(): ClientSettings {
-  return getClientSettingsSnapshot();
-}
-
 export function __resetClientSettingsPersistenceForTests(): void {
   clientSettingsHydrationGeneration += 1;
   clientSettingsSnapshot = DEFAULT_CLIENT_SETTINGS;

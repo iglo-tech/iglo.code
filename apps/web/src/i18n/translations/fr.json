@@ -2605,6 +2605,7 @@
   "fcaffe60c85338e2": "Impossible de charger les fils plus anciens. Réessayer",
   "6392f9e0f61ae70c": "Pas encore de projet",
   "19df05d390e2c3ae": "Afficher tous les projets",
+  "7c5a3071fb7d9f14": "Rien n'a besoin de vous",
   "84fa7d3765db7e84": "Aucun fil pour l’instant",
   "e8347ce8761562be": "{count, plural, one {{count} requête attend} other {{count} requêtes attendent}} depuis plus de {thresholdSeconds} s.",
   "16def5c06e932801": "Masquer les requêtes",

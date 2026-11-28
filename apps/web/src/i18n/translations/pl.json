@@ -2605,6 +2605,7 @@
   "fcaffe60c85338e2": "Nie udało się wczytać starszych wątków. Ponów",
   "6392f9e0f61ae70c": "Nie ma jeszcze projektów",
   "19df05d390e2c3ae": "Pokaż wszystkie projekty",
+  "7c5a3071fb7d9f14": "Nic nie wymaga Twojej uwagi",
   "84fa7d3765db7e84": "Nie ma jeszcze wątków",
   "e8347ce8761562be": "{count, plural, one {{count} żądanie czeka dłużej niż {thresholdSeconds} s.} few {{count} żądania czekają dłużej niż {thresholdSeconds} s.} many {{count} żądań czeka dłużej niż {thresholdSeconds} s.} other {{count} żądań czeka dłużej niż {thresholdSeconds} s.}}",
   "16def5c06e932801": "Ukryj żądania",

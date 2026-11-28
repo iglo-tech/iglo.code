@@ -133,6 +133,7 @@ import { registerSettleAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { useClientSettings } from "../hooks/useSettings";
 import { setSidebarProjectSettled } from "./sidebar/setSidebarProjectSettled";
+import { resolveProjectLastActivity } from "./sidebar/projectSettling";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { SidebarScheduledShelf, type SidebarScheduledEntry } from "./sidebar/SidebarScheduledShelf";
@@ -1154,7 +1155,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     delegatedUnderParent,
     findThread: (key) => threads.find((candidate) => threadShellKey(candidate) === key),
   });
-  const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
+  const projectScopeKeys = revealWidensScope || attentionScope ? [] : chosenProjectScopeKeys;
   const projectScopeKey = projectScopeKeys.length === 0 ? null : projectScopeKeys.join("\n");
   const toggleProjectScopeKey = (key: string) =>
     setProjectScopeKeys(
@@ -1180,9 +1181,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const departRouteThread = (threadKey: string) => setDepartingThreadKey(threadKey);
   const stayOnRouteThread = (threadKey: string) =>
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
-  const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
+  const scopedProjectGroups = revealWidensScope || attentionScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  const scopedProjectKeys = revealWidensScope || attentionScope ? null : chosenScopeProjectKeys;
   const [scheduledShelfExpanded, setScheduledShelfExpanded] = useLocalStorage(
     SCHEDULED_SHELF_EXPANDED_KEY,
     true,
@@ -1326,7 +1327,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "settle":
           case "unsettle":
-            void setSidebarProjectSettled(group.projectKey, clicked.value === "settle");
+            void setSidebarProjectSettled(
+              group.projectKey,
+              clicked.value === "settle",
+              resolveProjectLastActivity([group], threads).get(group.projectKey),
+            );
             return;
           case "project-settings":
             openProjectSettings(group);
@@ -3312,6 +3317,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             : gt("No threads in {project} yet", {
                                 project: scopedProjectGroups[0]!.displayName,
                               })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setProjectScopeKeys([])}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                      >
+                        <T>Show all projects</T>
+                      </button>
+                    </>
+                  ) : attentionScope ? (
+                    <>
+                      <span>
+                        <T>Nothing needs you</T>
                       </span>
                       <button
                         type="button"
