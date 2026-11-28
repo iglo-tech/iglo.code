@@ -214,6 +214,28 @@ describe("resolveInitialServerAuthGateState", () => {
     expect(testApi.calls.browserSession).toEqual([{ credential: "desktop-bootstrap-token" }]);
   });
 
+  it("reports an unreachable server as unreachable, not as HTTP 500", async () => {
+    const connectionRefused = new HttpClientError.HttpClientError({
+      reason: new HttpClientError.TransportError({
+        request: HttpClientRequest.get("http://localhost:3773/api/auth/session"),
+        cause: new TypeError("Failed to fetch"),
+      }),
+    });
+    __setPrimaryHttpRunnerForTests(() => Promise.reject(connectionRefused));
+
+    const { isPrimaryEnvironmentUnreachableError, resolveInitialServerAuthGateState } =
+      await import("./environments/primary");
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const result = resolveInitialServerAuthGateState().catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(16_000);
+    const error = await result;
+
+    expect(isPrimaryEnvironmentUnreachableError(error)).toBe(true);
+    expect(error).toMatchObject({ status: 0 });
+    expect((error as Error).message).toBe("Couldn't reach the server during fetch-session-state.");
+  });
+
   it("takes a pairing token from the location hash and strips it immediately", async () => {
     const testWindow = installTestBrowser("http://localhost/#token=pairing-token");
     const { takePairingTokenFromUrl } = await import("./environments/primary");

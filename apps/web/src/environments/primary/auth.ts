@@ -53,7 +53,8 @@ export class PrimaryEnvironmentRequestError extends Schema.TaggedError<PrimaryEn
     readonly pairingLinkId?: string;
     readonly sessionId?: string;
   }): PrimaryEnvironmentRequestError {
-    const status = readHttpApiStatus(input.cause) ?? 500;
+    // Status 0 marks a request that never got a response (server unreachable).
+    const status = readHttpApiStatus(input.cause) ?? (isTransportError(input.cause) ? 0 : 500);
     return new PrimaryEnvironmentRequestError({
       operation: input.operation,
       status,
@@ -64,6 +65,9 @@ export class PrimaryEnvironmentRequestError extends Schema.TaggedError<PrimaryEn
   }
 
   override get message(): string {
+    if (this.status === 0) {
+      return m(msg("Couldn't reach the server during {operation}.", { operation: this.operation }));
+    }
     return m(
       msg("Primary environment request failed during {operation} (HTTP {status}).", {
         operation: this.operation,
@@ -74,6 +78,13 @@ export class PrimaryEnvironmentRequestError extends Schema.TaggedError<PrimaryEn
 }
 
 const isPrimaryEnvironmentRequestError = Schema.is(PrimaryEnvironmentRequestError);
+
+export function isPrimaryEnvironmentUnreachableError(error: unknown): boolean {
+  return (
+    isPrimaryEnvironmentRequestError(error) &&
+    (error.status === 0 || TRANSIENT_BOOTSTRAP_STATUS_CODES.has(error.status))
+  );
+}
 
 export class PrimaryEnvironmentPairingCredentialRejectedError extends Schema.TaggedError<PrimaryEnvironmentPairingCredentialRejectedError>()(
   "PrimaryEnvironmentPairingCredentialRejectedError",

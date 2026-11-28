@@ -13,7 +13,8 @@ current when an authorized change replaces a decision.
   attribution exceptions only). The igloo icon set
   (`assets/iglo`, `apps/web/public` favicons, 192/512 px app icons, and
   `manifest.webmanifest`) replaces upstream's T3 icons; keep the installable web
-  app's manifest entries. Upstream attribution
+  app's manifest entries. Standalone pages (`ui/standalone-page.tsx`: error,
+  pairing, connect) show the `iglo.code` name, not upstream's `T3Wordmark`. Upstream attribution
   and internal code names that never leave the process (`@t3tools/*` packages,
   the `t3` workspace package, TypeScript identifiers, source file names) remain
   valid; renaming them only causes merge conflicts.

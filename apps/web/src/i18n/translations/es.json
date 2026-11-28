@@ -3104,6 +3104,8 @@
   "83a174f9e78fe2f1": "Archivos",
   "9c867852bab1ce60": "La API del portapapeles no está disponible al copiar el informe de error.",
   "a270f51c3f95de49": "No se pudo copiar el informe de error al portapapeles.",
+  "165d397b9105cf04": "No se puede conectar con {app}",
+  "50ef1536503cca94": "Comprueba tu conexión de red. Si te conectas en remoto, asegúrate de que Tailscale o tu VPN estén activos. Esta página se reconectará automáticamente.",
   "09675b4ac9f858dc": "Se produjo un error inesperado en el enrutador.",
   "0dacfa40a5cba9c0": "Algo salió mal.",
   "734e1a4760896054": "Copiar error",
@@ -13153,6 +13155,7 @@
     },
     "."
   ],
+  "a74cc43d888dae63": "No se pudo conectar con el servidor durante {operation}.",
   "8367779e149f723b": "Falló una solicitud al entorno principal durante {operation} (HTTP {status}).",
   "c5cd027743a2b5a6": "El token de emparejamiento no es válido. Revísalo e inténtalo de nuevo.",
   "0e4b49c8203aae81": "Se agotó el tiempo de espera de la sesión autenticada tras el arranque.",

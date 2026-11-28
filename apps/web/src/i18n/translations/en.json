@@ -3104,6 +3104,8 @@
   "83a174f9e78fe2f1": "Files",
   "9c867852bab1ce60": "Clipboard API is unavailable while copying error-report.",
   "a270f51c3f95de49": "Failed to copy error-report to the clipboard.",
+  "165d397b9105cf04": "Can't reach {app}",
+  "50ef1536503cca94": "Check your network connection. If you connect remotely, make sure Tailscale or your VPN is on. This page reconnects automatically.",
   "09675b4ac9f858dc": "An unexpected router error occurred.",
   "0dacfa40a5cba9c0": "Something went wrong.",
   "734e1a4760896054": "Copy error",
@@ -13167,6 +13169,7 @@
     },
     "."
   ],
+  "a74cc43d888dae63": "Couldn't reach the server during {operation}.",
   "8367779e149f723b": "Primary environment request failed during {operation} (HTTP {status}).",
   "c5cd027743a2b5a6": "Invalid pairing token. Check the token and try again.",
   "0e4b49c8203aae81": "Timed out waiting for authenticated session after bootstrap.",

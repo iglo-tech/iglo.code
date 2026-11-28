@@ -14,7 +14,7 @@ import { msg, T, useGT, Var } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
+import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_VERSION } from "../branding";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
 import { CommandPalette } from "../components/CommandPalette";
 import { CustomSnoozeDialogHost } from "../components/CustomSnoozeDialog";
@@ -52,7 +52,10 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import { useUiStateStore } from "../uiStateStore";
 import { configureClientTracing } from "../observability/clientTracing";
-import { resolveInitialServerAuthGateState } from "../environments/primary";
+import {
+  isPrimaryEnvironmentUnreachableError,
+  resolveInitialServerAuthGateState,
+} from "../environments/primary";
 import { GUEST_PAGE_PATH } from "../guestPage";
 import { hasHostedPairingRequest, isHostedStaticApp } from "../hostedPairing";
 import { useHostedPromptLinkLanding } from "../components/promptLinks/HostedPromptLinkLanding";
@@ -252,7 +255,50 @@ function RootRouteBranch() {
   );
 }
 
+const SERVER_UNREACHABLE_RETRY_MS = 10_000;
+
+function ServerUnreachableView() {
+  const router = useRouter();
+  const gt = useGT();
+  const retry = useEffectEvent(() => {
+    if (document.visibilityState === "visible") void router.invalidate();
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer and online/visibility listeners re-run the router load so the page reconnects once the network, Tailscale, or the server is back
+  useEffect(() => {
+    const interval = window.setInterval(retry, SERVER_UNREACHABLE_RETRY_MS);
+    window.addEventListener("online", retry);
+    document.addEventListener("visibilitychange", retry);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("online", retry);
+      document.removeEventListener("visibilitychange", retry);
+    };
+  }, []);
+
+  return (
+    <StandalonePage>
+      <StandalonePageHeader
+        title={gt("Can't reach {app}", { app: APP_BASE_NAME })}
+        description={gt(
+          "Check your network connection. If you connect remotely, make sure Tailscale or your VPN is on. This page reconnects automatically.",
+        )}
+      />
+      <div className="mt-5 flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => void router.invalidate()}>
+          <T>Try again</T>
+        </Button>
+      </div>
+    </StandalonePage>
+  );
+}
+
 function RootRouteErrorView({ error }: ErrorComponentProps) {
+  if (isPrimaryEnvironmentUnreachableError(error)) return <ServerUnreachableView />;
+  return <RootRouteCrashView error={error} />;
+}
+
+function RootRouteCrashView({ error }: { readonly error: unknown }) {
   const router = useRouter();
   const gt = useGT();
   const message = errorMessage(error) ?? gt("An unexpected router error occurred.");

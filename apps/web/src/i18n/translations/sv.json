@@ -3104,6 +3104,8 @@
   "83a174f9e78fe2f1": "Filer",
   "9c867852bab1ce60": "Urklipps-API:t är inte tillgängligt vid kopiering av felrapporten.",
   "a270f51c3f95de49": "Kunde inte kopiera felrapporten till urklipp.",
+  "165d397b9105cf04": "Det går inte att nå {app}",
+  "50ef1536503cca94": "Kontrollera nätverksanslutningen. Om du ansluter på distans, se till att Tailscale eller ditt VPN är på. Sidan återansluter automatiskt.",
   "09675b4ac9f858dc": "Ett oväntat routerfel uppstod.",
   "0dacfa40a5cba9c0": "Något gick fel.",
   "734e1a4760896054": "Kopiera fel",
@@ -13166,6 +13168,7 @@
     },
     "."
   ],
+  "a74cc43d888dae63": "Kunde inte nå servern under {operation}.",
   "8367779e149f723b": "Begäran till den primära miljön misslyckades under {operation} (HTTP {status}).",
   "c5cd027743a2b5a6": "Ogiltig parkopplingstoken. Kontrollera token och försök igen.",
   "0e4b49c8203aae81": "Tidsgränsen överskreds i väntan på en autentiserad session efter uppstart.",

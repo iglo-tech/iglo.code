@@ -3104,6 +3104,8 @@
   "83a174f9e78fe2f1": "Arquivos",
   "9c867852bab1ce60": "A API da área de transferência não está disponível ao copiar o relatório de erro.",
   "a270f51c3f95de49": "Falha ao copiar o relatório de erro para a área de transferência.",
+  "165d397b9105cf04": "Não foi possível acessar o {app}",
+  "50ef1536503cca94": "Verifique sua conexão de rede. Se você se conecta remotamente, confira se o Tailscale ou sua VPN está ativo. Esta página se reconecta automaticamente.",
   "09675b4ac9f858dc": "Ocorreu um erro inesperado no roteador.",
   "0dacfa40a5cba9c0": "Algo deu errado.",
   "734e1a4760896054": "Copiar erro",
@@ -13158,6 +13160,7 @@
     },
     "."
   ],
+  "a74cc43d888dae63": "Não foi possível acessar o servidor durante {operation}.",
   "8367779e149f723b": "A requisição ao ambiente principal falhou durante {operation} (HTTP {status}).",
   "c5cd027743a2b5a6": "Token de pareamento inválido. Verifique o token e tente novamente.",
   "0e4b49c8203aae81": "Tempo esgotado aguardando a sessão autenticada após a inicialização.",

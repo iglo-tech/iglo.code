@@ -3105,6 +3105,8 @@
   "83a174f9e78fe2f1": "Dateien",
   "9c867852bab1ce60": "Die Zwischenablage-API ist beim Kopieren des Fehlerberichts nicht verfügbar.",
   "a270f51c3f95de49": "Der Fehlerbericht konnte nicht in die Zwischenablage kopiert werden.",
+  "165d397b9105cf04": "{app} nicht erreichbar",
+  "50ef1536503cca94": "Prüfe deine Netzwerkverbindung. Wenn du dich aus der Ferne verbindest, stelle sicher, dass Tailscale oder dein VPN aktiv ist. Diese Seite verbindet sich automatisch neu.",
   "09675b4ac9f858dc": "Ein unerwarteter Router-Fehler ist aufgetreten.",
   "0dacfa40a5cba9c0": "Etwas ist schiefgelaufen.",
   "734e1a4760896054": "Fehler kopieren",
@@ -13160,6 +13162,7 @@
     },
     "."
   ],
+  "a74cc43d888dae63": "Server während {operation} nicht erreichbar.",
   "8367779e149f723b": "Anfrage an die primäre Umgebung während {operation} fehlgeschlagen (HTTP {status}).",
   "c5cd027743a2b5a6": "Ungültiges Kopplungstoken. Prüfe das Token und versuch es erneut.",
   "0e4b49c8203aae81": "Zeitüberschreitung beim Warten auf eine authentifizierte Sitzung nach dem Bootstrap.",
