@@ -170,6 +170,11 @@ current when an authorized change replaces a decision.
   local, LAN, Tailscale, and SSH connections. Device tool installation and execution
   use the supported Bun interpreter, including remote version checks; removing
   native T3 clients must not remove users' device-project support.
+- **Fleet page.** `/fleet` is fork-only: host health for every connected or linked
+  machine. Its overview is a map of servers only, with no browser or route column
+  (that stays in the Settings map): each card branches off one backbone from a
+  Fleet node, and links are summarised as counts, with only troubled links
+  named. See [FleetMap.tsx](../../../apps/web/src/components/fleet/FleetMap.tsx).
 - **Headed full-Chrome browser pane.** The pane and HTML renders share one
   pinned full Chrome for Testing (`chrome` flavor, never upstream's
   `chrome-headless-shell`), installed under `tools/chrome/<platform>/<version>`
