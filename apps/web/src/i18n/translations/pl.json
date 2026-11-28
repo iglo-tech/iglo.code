@@ -3104,6 +3104,12 @@
   "83a174f9e78fe2f1": "Pliki",
   "9c867852bab1ce60": "Clipboard API jest niedostępne podczas kopiowania raportu o błędach.",
   "a270f51c3f95de49": "Nie udało się skopiować raportu o błędach do schowka.",
+  "dffef85e18a3ca8c": "Tailscale nie jest połączony",
+  "58c58bc73ca0299f": "{host} jest w Twoim tailnecie, ale nic nie odpowiedziało. Włącz Tailscale na tym urządzeniu. Ta strona połączy się ponownie automatycznie.",
+  "16cea54faea5a477": "{app} nie odpowiada",
+  "423b7e0ea6657b03": "{host} odpowiedział, ale serwer {app} za nim nie. Może się restartować albo jest zatrzymany. Ta strona połączy się ponownie automatycznie.",
+  "165d397b9105cf04": "Nie można połączyć się z {app}",
+  "50ef1536503cca94": "Sprawdź połączenie sieciowe. Jeśli łączysz się zdalnie, upewnij się, że Tailscale lub VPN jest włączony. Ta strona połączy się ponownie automatycznie.",
   "09675b4ac9f858dc": "Wystąpił nieoczekiwany błąd routera.",
   "0dacfa40a5cba9c0": "Coś poszło nie tak.",
   "734e1a4760896054": "Kopiuj błąd",
@@ -3118,6 +3124,7 @@
     ". Wróć na stronę główną, aby wybrać projekt lub rozpocząć wątek."
   ],
   "a76e3ae104cb075e": "Wróć na stronę główną",
+  "43b6273a36bbbd78": "Łączenie ponownie…",
   "32f0bf2767460473": "Odśwież aplikację",
   "e1ee7933d7e81c9e": "Raport o błędach",
   "9fee8d9244661fdf": "Strona główna",
@@ -13167,6 +13174,7 @@
     },
     "."
   ],
+  "a74cc43d888dae63": "Nie udało się połączyć z serwerem podczas {operation}.",
   "8367779e149f723b": "Żądanie do głównego środowiska nie powiodło się podczas {operation} (HTTP {status}).",
   "c5cd027743a2b5a6": "Nieprawidłowy token parowania. Sprawdź token i spróbuj ponownie.",
   "0e4b49c8203aae81": "Przekroczono limit czasu oczekiwania na uwierzytelnioną sesję po bootstrapie.",
