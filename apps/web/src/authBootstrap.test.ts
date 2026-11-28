@@ -223,7 +223,7 @@ describe("resolveInitialServerAuthGateState", () => {
     });
     __setPrimaryHttpRunnerForTests(() => Promise.reject(connectionRefused));
 
-    const { isPrimaryEnvironmentUnreachableError, resolveInitialServerAuthGateState } =
+    const { primaryEnvironmentUnreachableKind, resolveInitialServerAuthGateState } =
       await import("./environments/primary");
 
     vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
@@ -231,7 +231,7 @@ describe("resolveInitialServerAuthGateState", () => {
     await vi.advanceTimersByTimeAsync(16_000);
     const error = await result;
 
-    expect(isPrimaryEnvironmentUnreachableError(error)).toBe(true);
+    expect(primaryEnvironmentUnreachableKind(error)).toBe("no-response");
     expect(error).toMatchObject({ status: 0 });
     expect((error as Error).message).toBe("Couldn't reach the server during fetch-session-state.");
   });

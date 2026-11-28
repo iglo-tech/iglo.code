@@ -1,5 +1,5 @@
 export {
-  isPrimaryEnvironmentUnreachableError,
+  primaryEnvironmentUnreachableKind,
   peekPairingTokenFromUrl,
   PrimaryEnvironmentPairingCredentialRejectedError,
   PrimaryEnvironmentRequestError,

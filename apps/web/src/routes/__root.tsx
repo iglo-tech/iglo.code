@@ -10,6 +10,7 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
+import { isTailnetHost } from "@t3tools/shared/hostClassification";
 import { msg, T, useGT, Var } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -53,7 +54,7 @@ import {
 import { useUiStateStore } from "../uiStateStore";
 import { configureClientTracing } from "../observability/clientTracing";
 import {
-  isPrimaryEnvironmentUnreachableError,
+  primaryEnvironmentUnreachableKind,
   resolveInitialServerAuthGateState,
 } from "../environments/primary";
 import { GUEST_PAGE_PATH } from "../guestPage";
@@ -257,9 +258,12 @@ function RootRouteBranch() {
 
 const SERVER_UNREACHABLE_RETRY_MS = 10_000;
 
-function ServerUnreachableView() {
+function ServerUnreachableView({ kind }: { readonly kind: "no-response" | "not-responding" }) {
   const router = useRouter();
   const gt = useGT();
+  const host = window.location.hostname;
+  // Nothing answering a tailnet address almost always means Tailscale is off on this device.
+  const tailscaleDown = kind === "no-response" && isTailnetHost(host);
   const retry = useEffectEvent(() => {
     if (document.visibilityState === "visible") void router.invalidate();
   });
@@ -278,12 +282,30 @@ function ServerUnreachableView() {
 
   return (
     <StandalonePage>
-      <StandalonePageHeader
-        title={gt("Can't reach {app}", { app: APP_BASE_NAME })}
-        description={gt(
-          "Check your network connection. If you connect remotely, make sure Tailscale or your VPN is on. This page reconnects automatically.",
-        )}
-      />
+      {tailscaleDown ? (
+        <StandalonePageHeader
+          title={gt("Tailscale isn't connected")}
+          description={gt(
+            "{host} is on your tailnet, but nothing answered. Turn on Tailscale on this device. This page reconnects automatically.",
+            { host },
+          )}
+        />
+      ) : kind === "not-responding" ? (
+        <StandalonePageHeader
+          title={gt("{app} isn't responding", { app: APP_BASE_NAME })}
+          description={gt(
+            "{host} answered, but the {app} server behind it did not. It may be restarting or stopped. This page reconnects automatically.",
+            { host, app: APP_BASE_NAME },
+          )}
+        />
+      ) : (
+        <StandalonePageHeader
+          title={gt("Can't reach {app}", { app: APP_BASE_NAME })}
+          description={gt(
+            "Check your network connection. If you connect remotely, make sure Tailscale or your VPN is on. This page reconnects automatically.",
+          )}
+        />
+      )}
       <div className="mt-5 flex flex-wrap gap-2">
         <Button size="sm" onClick={() => void router.invalidate()}>
           <T>Try again</T>
@@ -294,7 +316,8 @@ function ServerUnreachableView() {
 }
 
 function RootRouteErrorView({ error }: ErrorComponentProps) {
-  if (isPrimaryEnvironmentUnreachableError(error)) return <ServerUnreachableView />;
+  const unreachableKind = primaryEnvironmentUnreachableKind(error);
+  if (unreachableKind) return <ServerUnreachableView kind={unreachableKind} />;
   return <RootRouteCrashView error={error} />;
 }
 

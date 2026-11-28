@@ -79,11 +79,13 @@ export class PrimaryEnvironmentRequestError extends Schema.TaggedError<PrimaryEn
 
 const isPrimaryEnvironmentRequestError = Schema.is(PrimaryEnvironmentRequestError);
 
-export function isPrimaryEnvironmentUnreachableError(error: unknown): boolean {
-  return (
-    isPrimaryEnvironmentRequestError(error) &&
-    (error.status === 0 || TRANSIENT_BOOTSTRAP_STATUS_CODES.has(error.status))
-  );
+/** `no-response`: nothing answered. `not-responding`: a proxy answered, the server behind it did not. */
+export function primaryEnvironmentUnreachableKind(
+  error: unknown,
+): "no-response" | "not-responding" | null {
+  if (!isPrimaryEnvironmentRequestError(error)) return null;
+  if (error.status === 0) return "no-response";
+  return TRANSIENT_BOOTSTRAP_STATUS_CODES.has(error.status) ? "not-responding" : null;
 }
 
 export class PrimaryEnvironmentPairingCredentialRejectedError extends Schema.TaggedError<PrimaryEnvironmentPairingCredentialRejectedError>()(
