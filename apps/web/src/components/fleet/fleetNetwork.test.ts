@@ -48,7 +48,12 @@ describe("fleetNetwork", () => {
     expect(network.links).toBe(12);
     expect(network.fullyLinked).toBe(true);
     expect(network.problems).toEqual([]);
-    expect(fleetHostNetwork(network, id("a"))).toEqual({ peers: 3, problems: [], tone: "ok" });
+    expect(fleetHostNetwork(network, id("a"))).toEqual({
+      peers: 3,
+      known: true,
+      problems: [],
+      tone: "ok",
+    });
   });
 
   it("does not claim a full mesh while one machine's links are unread", () => {
@@ -56,7 +61,7 @@ describe("fleetNetwork", () => {
     lists.set(id("c"), { state: "error" });
     const network = fleetNetwork({ hosts: ["a", "b", "c"].map(host), lists, now });
     expect(network.fullyLinked).toBe(false);
-    expect(network.unreadable).toEqual(["c"]);
+    expect(network.unreadable).toEqual([{ environmentId: id("c"), label: "c" }]);
     // Others' links still say who c is linked with.
     expect(fleetHostNetwork(network, id("c")).peers).toBe(2);
   });
@@ -84,6 +89,22 @@ describe("fleetNetwork", () => {
     expect(fleetHostNetwork(network, id("b")).tone).toBe("critical");
     expect(fleetHostNetwork(network, id("c")).tone).toBe("warning");
     expect(fleetHostNetwork(network, id("a")).problems).toHaveLength(2);
+  });
+
+  it("does not call a machine unlinked before any list names it", () => {
+    const lists = new Map<EnvironmentId, FleetLinkList>([
+      [id("a"), { state: "loading" }],
+      [id("b"), { state: "error" }],
+    ]);
+    const network = fleetNetwork({ hosts: ["a", "b"].map(host), lists, now });
+    expect(fleetHostNetwork(network, id("a")).known).toBe(false);
+    expect(fleetHostNetwork(network, id("b")).known).toBe(false);
+    const read = fleetNetwork({
+      hosts: ["a", "b"].map(host),
+      lists: new Map([[id("a"), loaded()]]),
+      now,
+    });
+    expect(fleetHostNetwork(read, id("a"))).toMatchObject({ known: true, peers: 0 });
   });
 
   it("counts a repeated link and ignores one to itself", () => {

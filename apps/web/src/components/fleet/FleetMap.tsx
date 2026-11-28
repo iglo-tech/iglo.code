@@ -67,6 +67,8 @@ const DOT: Record<WireTone, string> = {
 };
 
 const PROBLEMS_SHOWN = 5;
+/** How far left of a card a branch's label may reach: short of the trunk in the gutter. */
+const PILL_REACH = CARDS_X - TRUNK_X - 8;
 
 export function FleetMap({
   hosts,
@@ -77,12 +79,15 @@ export function FleetMap({
 }) {
   const network = useFleetNetwork(hosts);
   const [rowsElement, setRowsElement] = useState<HTMLDivElement | null>(null);
-  const [width, setWidth] = useState<number | null>(null);
+  // Only the column count is kept, so dragging the window re-renders the map at breakpoints only.
+  const [columns, setColumns] = useState<number | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the column count follows the canvas width, which only ResizeObserver reports
   useEffect(() => {
     if (rowsElement === null) return;
     return observeResize(rowsElement, ([entry]) => {
-      if (entry !== undefined) setWidth(entry.contentRect.width);
+      if (entry !== undefined) {
+        setColumns(fleetMapColumns(entry.contentRect.width - CARDS_X, MIN_CARD, GAP));
+      }
     });
   }, [rowsElement]);
 
@@ -93,8 +98,7 @@ export function FleetMap({
       </p>
     );
   }
-  const columns = width === null ? 1 : fleetMapColumns(width - CARDS_X, MIN_CARD, GAP);
-  const rows = fleetMapRows(hosts, columns);
+  const rows = fleetMapRows(hosts, columns ?? 1);
   const backbone: WireTone = hosts.some((host) => host.availability === "live") ? "ok" : "offline";
 
   return (
@@ -108,7 +112,7 @@ export function FleetMap({
       >
         <FleetHub hosts={hosts} network={network} backbone={backbone} />
         <div ref={setRowsElement}>
-          {width === null
+          {columns === null
             ? null
             : rows.map((row, rowIndex) => (
                 <FleetMapRow
@@ -219,10 +223,11 @@ function wireTone(
 ): WireTone {
   if (host.availability === "offline") return "offline";
   if (host.availability !== "live") return "muted";
-  const health = snapshot === null ? "ok" : hostHealthStatus(snapshot);
+  const health = snapshot === null ? null : hostHealthStatus(snapshot);
   if (health === "critical" || network.tone === "critical") return "critical";
   if (health === "warning" || network.tone === "warning") return "warning";
-  return "ok";
+  // Still reading, or the read failed: green would claim a health nobody has seen.
+  return health === null ? "muted" : "ok";
 }
 
 function FleetMapCell({
@@ -265,7 +270,12 @@ function FleetMapCell({
       <FleetWirePill
         host={host}
         network={network}
-        style={{ left: STUB_X, top: -(STUB_DROP - RADIUS) / 2 }}
+        style={{
+          left: STUB_X,
+          top: -(STUB_DROP - RADIUS) / 2,
+          // Centred on the branch, but a long label never reaches back over the trunk.
+          transform: `translate(max(-50%, -${STUB_X + PILL_REACH}px), -50%)`,
+        }}
       />
       <FleetHostCard host={host} health={health} network={network} onOpen={onOpen} />
     </div>
@@ -273,7 +283,7 @@ function FleetMapCell({
 }
 
 const PILL =
-  "absolute z-1 flex h-5 -translate-x-1/2 -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-full border bg-background px-2 text-2xs leading-none";
+  "absolute z-1 flex h-5 items-center gap-1 whitespace-nowrap rounded-full border bg-background px-2 text-2xs leading-none";
 
 /** What the card's branch says about its links: a count when they work, trouble when not. */
 function FleetWirePill({
@@ -312,6 +322,7 @@ function FleetWirePill({
       </span>
     );
   }
+  if (!network.known) return null;
   if (network.peers === 0) {
     return (
       <span className={cn(PILL, "text-muted-foreground")} style={style}>
@@ -319,6 +330,10 @@ function FleetWirePill({
       </span>
     );
   }
+  const linked = gt(
+    "{count, plural, one {Linked with {count} machine} other {Linked with {count} machines}}",
+    { count: network.peers },
+  );
   return (
     <Tooltip>
       <TooltipTrigger
@@ -326,16 +341,12 @@ function FleetWirePill({
         render={
           <span className={cn(PILL, "border-success/60 font-medium text-foreground")} style={style}>
             <ArrowLeftRightIcon aria-hidden className="size-3 text-success" />
-            {network.peers}
+            <span aria-hidden>{network.peers}</span>
+            <span className="sr-only">{linked}</span>
           </span>
         }
       />
-      <TooltipPopup>
-        {gt(
-          "{count, plural, one {Linked with {count} machine} other {Linked with {count} machines}}",
-          { count: network.peers },
-        )}
-      </TooltipPopup>
+      <TooltipPopup>{linked}</TooltipPopup>
     </Tooltip>
   );
 }
@@ -386,7 +397,7 @@ function FleetHub({
               })}
             </span>
           ) : null}
-          {network.problems.length === 0 && network.links > 0 ? (
+          {network.problems.length === 0 && network.links > 0 && !network.checking ? (
             <span className="flex h-5 items-center gap-1 rounded-full border border-success/60 px-2 text-2xs text-foreground">
               <ArrowLeftRightIcon aria-hidden className="size-3 text-success" />
               {network.fullyLinked
@@ -401,7 +412,7 @@ function FleetHub({
                   })}
             </span>
           ) : null}
-          {network.checking && network.links === 0 ? (
+          {network.checking ? (
             <span className="flex h-5 items-center rounded-full border px-2 text-2xs text-muted-foreground">
               {gt("Checking links…")}
             </span>
@@ -432,9 +443,9 @@ function FleetProblems({ network }: { readonly network: FleetNetwork }) {
           {gt("{count, plural, one {and {count} more} other {and {count} more}}", { count: more })}
         </p>
       ) : null}
-      {network.unreadable.map((label) => (
-        <p key={label} className="text-2xs text-muted-foreground">
-          {gt("Could not read the links on {machine}.", { machine: label })}
+      {network.unreadable.map((machine) => (
+        <p key={machine.environmentId} className="text-2xs text-muted-foreground">
+          {gt("Could not read the links on {machine}.", { machine: machine.label })}
         </p>
       ))}
       <Link

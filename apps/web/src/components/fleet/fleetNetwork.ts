@@ -24,6 +24,8 @@ export interface FleetLinkProblem {
 export interface FleetHostNetwork {
   /** Machines it links to or is linked from, as far as the loaded lists tell. */
   readonly peers: number;
+  /** Its own list was read, or another read list names it: `peers` is not a guess. */
+  readonly known: boolean;
   /** Links from or to it that need attention, worst first. */
   readonly problems: ReadonlyArray<FleetLinkProblem>;
   readonly tone: FleetNetworkTone;
@@ -36,11 +38,14 @@ export interface FleetNetwork {
   readonly fullyLinked: boolean;
   readonly checking: boolean;
   /** Machines whose links could not be read: their trouble would not show. */
-  readonly unreadable: ReadonlyArray<string>;
+  readonly unreadable: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly label: string;
+  }>;
   readonly byHost: ReadonlyMap<EnvironmentId, FleetHostNetwork>;
 }
 
-const NO_NETWORK: FleetHostNetwork = { peers: 0, problems: [], tone: "ok" };
+const NO_NETWORK: FleetHostNetwork = { peers: 0, known: false, problems: [], tone: "ok" };
 
 /**
  * Expired and failing links are broken. A link not answering usually means the machine is off,
@@ -73,7 +78,7 @@ export function fleetNetwork(input: {
   const seen = new Set<string>();
   const problems: FleetLinkProblem[] = [];
   let checking = false;
-  const unreadable: string[] = [];
+  const unreadable: Array<{ environmentId: EnvironmentId; label: string }> = [];
   const peer = (from: EnvironmentId, to: EnvironmentId) => {
     const set = peers.get(from);
     if (set === undefined) peers.set(from, new Set([to]));
@@ -81,7 +86,9 @@ export function fleetNetwork(input: {
   };
   for (const [fromId, list] of input.lists) {
     if (list.state === "loading") checking = true;
-    if (list.state === "error") unreadable.push(labels.get(fromId) ?? fromId);
+    if (list.state === "error") {
+      unreadable.push({ environmentId: fromId, label: labels.get(fromId) ?? fromId });
+    }
     if (list.state !== "loaded") continue;
     for (const link of list.links) {
       const key = `${fromId}>${link.environmentId}`;
@@ -115,6 +122,8 @@ export function fleetNetwork(input: {
     );
     byHost.set(host.environmentId, {
       peers: peers.get(host.environmentId)?.size ?? 0,
+      known:
+        input.lists.get(host.environmentId)?.state === "loaded" || peers.has(host.environmentId),
       problems: own,
       tone: own.reduce<FleetNetworkTone>((tone, problem) => worse(tone, problem.tone), "ok"),
     });
