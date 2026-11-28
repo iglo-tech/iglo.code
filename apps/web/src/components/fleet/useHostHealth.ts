@@ -1,20 +1,27 @@
-import { useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import {
   AuthDiagnosticsReadScope,
+  type EnvironmentId,
   type HostHealthHistory,
   type HostHealthRange,
   type HostHealthSnapshot,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { useMessages } from "gt-react";
+import { useContext } from "react";
+
+import { useLiveRefresh } from "../../hooks/useLiveRefresh";
+import { useNowMinute } from "../../hooks/useNowMinute";
 
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
-import { peerLinkEnvironment } from "../../state/peerLinks";
+import { peerLinkEnvironment, peerLinkListsAtom, usePeerLinkHosts } from "../../state/peerLinks";
 import { type EnvironmentQueryView, useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentsWithScope } from "../../state/session";
 import { type FleetHost, fleetHosts } from "./fleetHosts";
+import { type FleetLinkList, fleetNetwork } from "./fleetNetwork";
 
 // Names only: listing links would probe every linked machine on each read.
 const linkNamesAtom = environmentAtomList("fleet:link-names", (environmentId) =>
@@ -115,4 +122,42 @@ export function useHostHealthHistory(
     resolve,
   );
   return host?.viaEnvironmentId === null ? direct : linked;
+}
+
+/**
+ * The links between the machines, with their health. Listing probes every linked machine, so it
+ * is read when the view opens or comes back into sight, never on a timer: the Settings map's rule.
+ */
+export function useFleetNetwork(hosts: ReadonlyArray<FleetHost>) {
+  const sources = usePeerLinkHosts();
+  const nowMinute = useNowMinute();
+  const key = environmentIdsKey(sources.map((source) => source.environmentId));
+  const lists = useAtomValue(peerLinkListsAtom(key));
+  const registry = useContext(RegistryContext);
+  useLiveRefresh(
+    () => {
+      for (const source of sources) {
+        const list = peerLinkEnvironment.list({ environmentId: source.environmentId, input: {} });
+        if (!registry.get(list).waiting) registry.refresh(list);
+      }
+    },
+    { key: `fleet:links:${key}`, intervalMs: null, refreshOnShow: true },
+  );
+  return fleetNetwork({
+    hosts,
+    lists: new Map(
+      sources.map((source, index): [EnvironmentId, FleetLinkList] => {
+        const list = lists[index];
+        return [
+          source.environmentId,
+          list?._tag === "Success"
+            ? { state: "loaded", links: list.value.links }
+            : list?._tag === "Failure"
+              ? { state: "error" }
+              : { state: "loading" },
+        ];
+      }),
+    ),
+    now: DateTime.makeUnsafe(nowMinute),
+  });
 }
