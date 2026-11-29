@@ -532,3 +532,42 @@ it.effect("profile import stops owned sessions and gates access until credential
     );
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
+
+it.effect("an agent caller's terminal sign-in fails before any session stops", () =>
+  Effect.gen(function* () {
+    let stopped = false;
+    let authenticated = false;
+    const controller = yield* ProviderAuthFlow.make({
+      instanceId,
+      credentialBinding: { owner: "provider", key: "terminal-agent" },
+      // Discovery still pending when start is called: only the flow knows the default method.
+      methods: Effect.succeed([
+        { id: "cli-login", name: "Terminal", description: null, type: "terminal" as const },
+        method,
+      ]),
+      authenticate: () =>
+        Effect.sync(() => {
+          authenticated = true;
+        }),
+      logout: Effect.void,
+    });
+    yield* controller.start(
+      "owner",
+      Effect.sync(() => {
+        stopped = true;
+      }),
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
+    const ended = yield* controller.subscribe("owner").pipe(
+      Stream.filter((state) => state.phase === "failed"),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+    );
+    assert.include(ended.message ?? "", "Browser");
+    assert.isFalse(stopped);
+    assert.isFalse(authenticated);
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);

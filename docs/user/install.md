@@ -145,6 +145,40 @@ For provider-specific setup and accounts, see [Codex](./providers-codex.md),
 [Pi](./providers-pi.md), [Muse Code](./providers-muse.md), [fx](./providers-fx.md), and
 [ACP Registry agents](./providers-acp.md).
 
+### Set up providers from an agent or the command line
+
+An agent with full access can check, install, update, remove, enable, and sign
+providers in or out for you, on this environment or on a [linked one](./remote-access.md#link-another-environment).
+Ask it, for example, to install Antigravity on your workstation. It cannot
+enter passwords or API keys: for a browser sign-in it gives you the link (and
+code) to open, and you hand back a code or redirect address if the sign-in
+page shows one. API keys stay in **Settings → Providers**. Signing a provider in
+or out stops its running threads, so an agent cannot change the sign-in of the
+provider it is running on.
+
+From a terminal on the server, `iglo.code provider` does the same against the
+running server:
+
+```sh
+iglo.code provider list
+iglo.code provider install antigravity
+iglo.code provider login antigravity
+iglo.code provider check antigravity
+```
+
+Add `--environment <id>` to act on a linked environment, and `--json` for
+scripts. `enable`, `disable`, and `logout` do what their names say. `login --method <id>`
+picks a sign-in method; without it the provider's default is used, except
+that a provider whose methods include a terminal sign-in asks you to choose
+and names the ids. `login --paste` lets you
+paste the address a sign-in page redirected to when that page cannot load, as
+on a server on another machine. If `login` stops before it finishes, it cancels
+the sign-in so you can start again anywhere. Sign-ins that run in a terminal
+start only from **Settings → Providers**. `install`, `remove`, and `update` manage the runtimes iglo.code installs
+itself (Antigravity, and Codex connected through ChatGPT); `update` also runs a
+CLI's own update when its provider card offers one. For other providers, install
+the CLI on that machine and run `iglo.code provider check`.
+
 ### Provider check timeouts
 
 If a provider works in its CLI but iglo.code reports a timeout while checking it,

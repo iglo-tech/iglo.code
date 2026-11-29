@@ -43,6 +43,10 @@ export class ProviderInstallation extends Context.Service<
     readonly subscribe: (
       input: ProviderSetupInput,
     ) => Stream.Stream<ProviderInstallState, ProviderSetupError>;
+    /** The current state and its changes, without the update lookup `subscribe` starts. */
+    readonly changes: (
+      input: ProviderSetupInput,
+    ) => Stream.Stream<ProviderInstallState, ProviderSetupError>;
     readonly remove: (
       input: ProviderSetupInput,
     ) => Effect.Effect<ProviderInstallState, ProviderSetupError>;
@@ -195,6 +199,13 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
       .pipe(Effect.mapError(failure(input.instanceId)));
   });
 
+  const changes = (input: ProviderSetupInput) =>
+    Stream.unwrap(
+      requireInstance(input.instanceId, "observe-install").pipe(
+        Effect.map(({ installation }) => installation.changes),
+      ),
+    );
+
   // Watching an installation is when its owner can act on an update, so the
   // lookup runs then, in the background, unless update checks are off.
   const subscribe = (input: ProviderSetupInput) =>
@@ -249,7 +260,7 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
     return yield* installation.state;
   });
 
-  return { start, cancel, subscribe, remove };
+  return { start, cancel, subscribe, changes, remove };
 });
 
 export const layer = Layer.effect(ProviderInstallation, make());
