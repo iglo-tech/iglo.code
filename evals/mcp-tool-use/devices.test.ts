@@ -113,7 +113,7 @@ it.effect("keeps a POSIX case's launcher paths on a Windows evaluator host", () 
     const opened = json((yield* tools.call("device_open", { hostId: MAC, deviceId: IPHONE })).text);
     assert.match(
       opened.agentDevice.command,
-      /^\/home\/user\/\.t3\/userdata\/device\/.+\/agent-device$/,
+      /^\/home\/user\/\.iglo\.code\/userdata\/device\/.+\/agent-device$/,
     );
   }).pipe(
     Effect.scoped,

@@ -325,7 +325,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       "skips a port the OS reserves with %s while other ports still bind",
       (code) =>
         Effect.gen(function* () {
-          const reservedPort = 13_773;
+          const reservedPort = 23_773;
           const spy = vi.spyOn(NodeNet.Server.prototype, "listen").mockImplementation(function (
             this: NodeNet.Server,
             ...args
