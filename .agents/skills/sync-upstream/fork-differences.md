@@ -316,7 +316,9 @@ current when an authorized change replaces a decision.
   width do not come back. The rest of the sidebar keeps these decisions:
   - **Project rail.** A 56px (`w-14`) Discord-style rail
     ([SidebarProjectSwitcher.tsx](../../../apps/web/src/components/sidebar/SidebarProjectSwitcher.tsx))
-    replaces upstream's project filter combobox. Click switches the scope,
+    replaces upstream's project filter combobox. The sidebar's default and minimum
+    widths are upstream's plus the rail's 56px, so upstream tests that size the sidebar
+    (`w-64`) take the fork's default (`w-78`) to keep upstream's list width. Click switches the scope,
     Shift-click toggles multi-selection, right-click opens the project menu. The
     edge pill is short for an unread finish, medium on hover, and tall when
     selected; the list has no scrollbar gutter so pills sit flush. A red count
