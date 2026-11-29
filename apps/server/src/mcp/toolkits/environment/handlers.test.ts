@@ -159,3 +159,40 @@ it("keeps agent feedback out of the preferences agents read and write", () => {
     Object.keys(EnvironmentToolkit.tools.t3_environment_preferences_update.parametersSchema.fields),
   ).not.toContain("agentFeedback");
 });
+
+it.effect("keeps only synced providers local, and saves provider sync preferences", () =>
+  Effect.gen(function* () {
+    const saved = yield* Ref.make<ReadonlyArray<unknown>>([]);
+    yield* Effect.gen(function* () {
+      const toolkit = yield* EnvironmentToolkit;
+      const call = (params: Record<string, unknown>) =>
+        toolkit.handle("t3_environment_preferences_update", params as never).pipe(
+          Stream.unwrap,
+          Stream.runCollect,
+          Effect.map((parts) => parts.at(-1)?.result),
+        );
+      expect(yield* call({ providerFleetSyncLocalOnly: ["cursor"] })).toMatchObject({
+        code: "invalid_request",
+      });
+      expect(yield* Ref.get(saved)).toEqual([]);
+      yield* call({ providerFleetSync: false, providerFleetSyncLocalOnly: ["antigravity"] });
+      expect(yield* Ref.get(saved)).toEqual([
+        { providerFleetSync: false, providerFleetSyncLocalOnly: ["antigravity"] },
+      ]);
+    }).pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
+          Layer.provideMerge(
+            layerEnvironment({
+              getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
+              updateSettings: (patch) =>
+                Ref.update(saved, (all) => [...all, patch]).pipe(
+                  Effect.as(DEFAULT_SERVER_SETTINGS),
+                ),
+            }),
+          ),
+        ),
+      ),
+    );
+  }),
+);

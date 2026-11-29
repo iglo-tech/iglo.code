@@ -770,6 +770,14 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
+    "Check\nChecking\nChecked\nproviders across environments",
+    {
+      detail: msg(
+        "{status, select, inProgress {Checking providers across environments} completed {Checked providers across environments} failed {Failed to check providers across environments} declined {Declined to check providers across environments} stopped {Stopped checking providers across environments} other {Checking providers across environments}}",
+      ),
+    },
+  ],
+  [
     "Check\nChecking\nChecked\nproviders",
     {
       detail: msg(

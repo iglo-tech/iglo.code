@@ -2896,6 +2896,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__iglo-code__t3_environment_links",
   "mcp__iglo-code__t3_theme_read",
   "mcp__iglo-code__t3_provider_status",
+  "mcp__iglo-code__t3_provider_fleet",
   "mcp__iglo-code__html_preview",
   "mcp__iglo-code__html_render",
   "mcp__iglo-code__send_to_user",

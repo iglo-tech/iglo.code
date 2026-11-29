@@ -16,17 +16,23 @@ import * as Stream from "effect/Stream";
 
 import * as ServerSettings from "../../../serverSettings.ts";
 import { deriveProviderInstanceConfigMap } from "../../../provider/ProviderInstanceRegistryHydration.ts";
+import * as PeerLinks from "../../../peer/PeerLinks.ts";
+import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as ProviderAuthService from "../../../provider/ProviderAuthService.ts";
+import * as ProviderFleetSync from "../../../provider/ProviderFleetSync.ts";
 import * as ProviderInstallation from "../../../provider/providerInstallation.ts";
 import * as ProviderInstanceRegistry from "../../../provider/ProviderInstanceRegistry.ts";
 import * as ProviderMaintenanceRunner from "../../../provider/providerMaintenanceRunner.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import { fencingLinkOrigin } from "../../linkOrigin.ts";
+import { readCaller } from "../../threadAccess.ts";
 import { ProviderToolkit } from "./tools.ts";
 
 const DEFAULT_WAIT_MS = 30_000;
 const RECONCILE_WAIT_MS = 10_000;
+const PEER_TIMEOUT = "20 seconds";
 const MAX_WAIT_MS = 45_000;
 const waitMs = (timeoutMs: number | undefined) =>
   Math.min(MAX_WAIT_MS, timeoutMs ?? DEFAULT_WAIT_MS);
@@ -373,6 +379,72 @@ const refuseOwnProvider = Effect.fn("ProviderMcp.refuseOwnProvider")(function* (
 });
 
 export const layer = McpToolAccess.toLayer(ProviderToolkit, {
+  t3_provider_fleet: McpToolAccess.reads(({ recheck }) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const registry = yield* ProviderRegistry.ProviderRegistry;
+      const links = yield* PeerLinks.PeerLinks;
+      const here = {
+        environmentId: scope.environmentId,
+        label: "This environment",
+        here: true,
+        sync: yield* (yield* ProviderFleetSync.ProviderFleetSync).state,
+        providers: (recheck === true
+          ? yield* registry.refresh()
+          : yield* registry.getProviders
+        ).map(summarize),
+      };
+      // A caller fenced by a lower-access link may not learn this machine's other links.
+      const fenced = fencingLinkOrigin(yield* readCaller()) !== undefined;
+      const linked =
+        fenced || scope.linkedEnvironments === false || !(yield* links.enabled)
+          ? []
+          : yield* links.names.pipe(Effect.orElseSucceed(() => []));
+      // Through the same forwarding as every linked read, so a fenced caller is refused per peer.
+      const forwarding = yield* PeerForwarding.PeerForwarding;
+      const others = yield* Effect.forEach(
+        linked,
+        (link) =>
+          forwarding
+            .call(scope, ProviderToolkit.tools.t3_provider_status, link.environmentId, {
+              environmentId: link.environmentId,
+              ...(recheck === true ? { recheck: true } : {}),
+            })
+            .pipe(
+              Effect.timeoutOrElse({
+                duration: PEER_TIMEOUT,
+                orElse: () =>
+                  Effect.fail(
+                    new OrchestratorMcpFailure({
+                      code: "orchestration_error",
+                      message: "The linked environment did not answer in time.",
+                    }),
+                  ),
+              }),
+              Effect.zip(links.holdsSessionHere(link.environmentId)),
+              Effect.map(([result, followed]) => ({
+                environmentId: link.environmentId,
+                label: link.label,
+                here: false,
+                followed,
+                ...(result.sync === undefined ? {} : { sync: result.sync }),
+                providers: result.providers,
+              })),
+              Effect.catch((error) =>
+                Effect.succeed({
+                  environmentId: link.environmentId,
+                  label: link.label,
+                  here: false,
+                  error: error.message,
+                  providers: [],
+                }),
+              ),
+            ),
+        { concurrency: 4 },
+      );
+      return { environments: [here, ...others] };
+    }),
+  ),
   t3_provider_status: McpToolAccess.reads(({ instanceId, recheck }) =>
     Effect.gen(function* () {
       const registry = yield* ProviderRegistry.ProviderRegistry;
@@ -382,7 +454,8 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
           : instanceId === undefined
             ? yield* registry.refresh()
             : yield* recheckInstance(instanceId);
-      if (instanceId === undefined) return { providers: providers.map(summarize) };
+      const sync = yield* (yield* ProviderFleetSync.ProviderFleetSync).state;
+      if (instanceId === undefined) return { providers: providers.map(summarize), sync };
       const provider = yield* findProvider(instanceId, providers);
       const install = provider.setup?.canInstall
         ? Option.flatten(yield* currentInstall(instanceId).pipe(Effect.option))
@@ -390,6 +463,7 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
       return {
         providers: [summarize(provider)],
         ...(Option.isSome(install) ? { install: install.value } : {}),
+        sync,
       };
     }),
   ),

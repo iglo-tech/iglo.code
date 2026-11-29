@@ -266,3 +266,93 @@ it.effect("a login that does not finish cancels its flow, so another client can 
     assert.deepStrictEqual(actions, ["start", "cancel"]);
   }).pipe(Effect.scoped, Effect.provide(cliLayer)),
 );
+
+it.effect("fleet prints each environment's providers and sync problems", () =>
+  Effect.gen(function* () {
+    const baseDir = yield* runningServer;
+    using _session = vi.spyOn(McpBridge, "mcpToolSession").mockReturnValue(
+      Effect.succeed({
+        call: () =>
+          Effect.succeed({
+            structuredContent: {
+              environments: [
+                {
+                  environmentId: "environment:here",
+                  label: "This environment",
+                  here: true,
+                  sync: { enabled: true, localOnly: [], records: [], outcomes: [] },
+                  providers: [summary],
+                },
+                {
+                  environmentId: "environment:workhorse",
+                  label: "Workhorse",
+                  here: false,
+                  sync: {
+                    enabled: true,
+                    localOnly: [],
+                    records: [],
+                    outcomes: [
+                      {
+                        driver: "antigravity",
+                        changedAt: "2026-11-28T10:00:00.000Z",
+                        result: "failed",
+                        detail: "No build for this platform.",
+                        attempts: 3,
+                      },
+                    ],
+                  },
+                  providers: [
+                    { ...summary, installed: false, version: null, auth: { status: "unknown" } },
+                  ],
+                },
+              ],
+            },
+          }),
+      }),
+    );
+    yield* Command.runWith(providerCommand, { version: "0.0.0" })(["fleet", "--base-dir", baseDir]);
+    const lines = (yield* TestConsole.logLines).map(String);
+    assert.includeMembers(lines, [
+      "This environment (environment:here)  provider sync on",
+      "  antigravity  installed 2.0.0  signed in as user@example.com",
+      "Workhorse (environment:workhorse)  provider sync on",
+      "  antigravity  not installed  sign-in unchecked",
+      "  sync antigravity: failed (2026-11-28T10:00:00.000Z): No build for this platform.",
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(cliLayer)),
+);
+
+it.effect("sync turns provider sync off and keeps a provider local", () =>
+  Effect.gen(function* () {
+    const baseDir = yield* runningServer;
+    const calls: Array<[string, Record<string, unknown>]> = [];
+    using _session = vi.spyOn(McpBridge, "mcpToolSession").mockReturnValue(
+      Effect.succeed({
+        call: (tool, args) => {
+          calls.push([tool, args]);
+          return Effect.succeed({
+            structuredContent: { providerFleetSync: false, providerFleetSyncLocalOnly: ["codex"] },
+          });
+        },
+      }),
+    );
+    yield* Command.runWith(providerCommand, { version: "0.0.0" })([
+      "sync",
+      "off",
+      "--local-only",
+      "codex",
+      "--base-dir",
+      baseDir,
+    ]);
+    assert.deepStrictEqual(calls, [
+      [
+        "t3_environment_preferences_update",
+        { providerFleetSync: false, providerFleetSyncLocalOnly: ["codex"] },
+      ],
+    ]);
+    assert.includeMembers((yield* TestConsole.logLines).map(String), [
+      "Provider sync: off",
+      "Kept local: codex",
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(cliLayer)),
+);

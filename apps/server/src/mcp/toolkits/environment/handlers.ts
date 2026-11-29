@@ -4,6 +4,7 @@ import * as Environment from "../../../environment/ServerEnvironment.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as Settings from "../../../serverSettings.ts";
+import { SYNCED_DRIVERS } from "../../../provider/ProviderFleetSync.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { readCaller, unavailable } from "../../threadAccess.ts";
@@ -14,6 +15,8 @@ export function preferences(settings: ServerSettings) {
     defaultThreadEnvMode,
     newWorktreesStartFromOrigin,
     enableProviderUpdateChecks,
+    providerFleetSync,
+    providerFleetSyncLocalOnly,
     backgroundActivity,
     sourceControlWritingStyle,
   } = settings;
@@ -22,6 +25,8 @@ export function preferences(settings: ServerSettings) {
     defaultThreadEnvMode,
     newWorktreesStartFromOrigin,
     enableProviderUpdateChecks,
+    providerFleetSync,
+    providerFleetSyncLocalOnly,
     backgroundActivity: { profile: backgroundActivity.profile },
     sourceControlWritingStyle: {
       ...sourceControlWritingStyle,
@@ -85,6 +90,15 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
   ),
   t3_environment_preferences_update: McpToolAccess.writesEnvironment((patch, check) =>
     Effect.gen(function* () {
+      const unsynced = (patch.providerFleetSyncLocalOnly ?? []).filter(
+        (driver) => !SYNCED_DRIVERS.has(driver),
+      );
+      if (unsynced.length > 0) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: `Provider sync only covers ${[...SYNCED_DRIVERS].join(" and ")}; ${unsynced.join(", ")} cannot be kept local.`,
+        });
+      }
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const executor = yield* ThreadCommandExecutor.ThreadCommandExecutor;
       const update = Effect.gen(function* () {
