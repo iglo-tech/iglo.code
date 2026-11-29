@@ -78,6 +78,11 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
   lock, and access that outlives the session's revocation. Where the session
   can obtain that shell, file contents are within its reach, so reading a file
   via a route that does not check `filesystem:read` crosses no boundary.
+- A peer holding a full-access link session here can make this machine install
+  or remove the managed Antigravity and Codex runtimes through provider sync,
+  as it could through `t3_provider_install`. Records are passed on, so a change
+  reaches every machine linked through such peers. Sign-ins and credentials
+  never travel, and opting out in Settings stops it.
 - The default grant includes `access:write`, so a full-scope session can mint
   more pairing links and sessions. They appear in Sharing & access, and "revoke
   all others" removes them.

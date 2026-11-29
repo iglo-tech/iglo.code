@@ -399,6 +399,47 @@ current when an authorized change replaces a decision.
   link-only health checks (`linkOnly` in `provider-core/src/server/usageLimits.ts`).
   The link card reads "Used by {provider} on {environment}".
 
+- **Provider setup through MCP and the CLI.** Agents check, install, update,
+  remove, and sign in providers with `t3_provider_status`, `t3_provider_install`,
+  and `t3_provider_sign_in`
+  ([toolkits/provider](../../../apps/server/src/mcp/toolkits/provider/)), which
+  take `environmentId` and so route to linked environments like the project
+  tools. They call the same `ProviderInstallation`, `ProviderAuthService`,
+  `ProviderMaintenanceRunner`, and `ProviderRegistry` services as the
+  `provider.install.*` and `provider.auth.*` RPCs; changes need full access
+  (`writesEnvironment`), the MCP counterpart of `providers:manage`, and sign-in
+  hands back only URLs (without account hints such as `id_token_hint`), device
+  codes, and non-secret codes. `t3_provider_install` also enables or disables an
+  instance and `t3_provider_sign_in` signs out; agents cannot change the
+  sign-in of the provider they run on. `iglo.code provider`
+  ([cli/provider.ts](../../../apps/server/src/cli/provider.ts)) drives those
+  tools over the server's MCP endpoint, as `iglo.code thread` does. Result
+  schemas live in
+  [contracts providerMcp.ts](../../../packages/contracts/src/providerMcp.ts).
+  Upstream has no equivalent; if it adds its own, keep one set of tools.
+- **Provider sync across linked environments.**
+  [ProviderFleetSync.ts](../../../apps/server/src/provider/ProviderFleetSync.ts)
+  keeps one newest-wins record per managed runtime (Antigravity, managed Codex)
+  in `<stateDir>/provider-fleet-sync.json`. `ProviderInstallation.subscribeLocalChanges`
+  reports installs that added a runtime and removals that removed one, from any
+  surface; sync's own calls pass `fromSync`, and updates are not reported.
+  Every ten minutes it reads the optional `sync` block of `t3_provider_status`
+  from peers whose bound session here is live and spent from a full-access
+  peer-link grant (`peerSessionHereIsFullAccess` in PeerLinks.ts) and that
+  advertise the `providerFleetSync` capability; it adopts newer records (not
+  more than a day ahead) and applies them. It never creates or enables an
+  instance it does not manage (custom binary paths excluded), enables only after
+  installing, leaves an already installed provider's enabled state alone, and
+  does not act on a removal for a driver it had no record of. Turning sync off
+  or keeping a driver local forgets that driver's records at once (settings
+  subscription), so rejoining installs what the fleet has but never removes.
+  Adopted records are re-shared, so changes spread fleet-wide.
+  Records name a driver, a time and an origin only; removal deletes only
+  `<baseDir>/tools/<runtime>`, never a `local` install. Platform, custom-path and
+  not-managed refusals are final; other failures back off (8 tries). Settings
+  `providerFleetSync` and `providerFleetSyncLocalOnly` (Settings switch,
+  `iglo.code provider sync`, `t3_environment_preferences_update`);
+  `t3_provider_fleet` and `iglo.code provider fleet` show the matrix.
 - **Move a thread between projects.** A thread's context menu (sidebar row and
   chat header share one builder) offers **Move to project** with a destination
   submenu: project identity (a custom monogram icon, else the title monogram)

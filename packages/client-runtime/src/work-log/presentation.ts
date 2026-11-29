@@ -756,6 +756,8 @@ function summaryActionPriority(action: ToolGroupAction | T3McpToolSummaryAction)
     case "project-clone":
     case "environment-update":
     case "theme-set":
+    case "provider-install":
+    case "provider-sign-in":
     case "attachment-prepare":
     case "attachment-discard":
     case "attachment-send":

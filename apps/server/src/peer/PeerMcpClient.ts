@@ -319,8 +319,16 @@ const make = Effect.gen(function* () {
         ),
       );
       if (body.error !== undefined) {
+        // Effect's MCP server words an unknown tool this way; the peer runs an older iglo.code.
+        const missing = /^Tool '(.+)' not found$/.exec(body.error.message);
         return Result.fail(
-          new OrchestratorMcpFailure({ code: "invalid_request", message: body.error.message }),
+          new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message:
+              missing === null
+                ? body.error.message
+                : `The linked environment's iglo.code has no ${missing[1]} tool. Update iglo.code there.`,
+          }),
         );
       }
       if (body.result === undefined) {

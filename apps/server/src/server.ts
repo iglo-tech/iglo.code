@@ -106,6 +106,7 @@ import * as PeerForwarding from "./peer/PeerForwarding.ts";
 import * as RemoteDelegation from "./peer/RemoteDelegation.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerLinkKeepAlive from "./peer/PeerLinkKeepAlive.ts";
+import * as ProviderFleetSync from "./provider/ProviderFleetSync.ts";
 import * as PeerClientPairingHttp from "./peer/http.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
@@ -987,6 +988,8 @@ const layerMakeRoutes = Layer.mergeAll(
       PeerHostHealthRelay.layer,
       PeerClientPairing.layer,
       PeerLinkKeepAlive.layer,
+      // Follows linked environments' managed provider runtimes; never their sign-ins.
+      ProviderFleetSync.layerLoop.pipe(Layer.provideMerge(ProviderFleetSync.layer)),
     ).pipe(Layer.provideMerge(PeerMcpClient.layer), Layer.provideMerge(PeerLinks.layer)),
   ),
   Layer.provide(

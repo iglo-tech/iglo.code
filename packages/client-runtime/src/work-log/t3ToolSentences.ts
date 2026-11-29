@@ -770,6 +770,38 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
+    "Check\nChecking\nChecked\nproviders across environments",
+    {
+      detail: msg(
+        "{status, select, inProgress {Checking providers across environments} completed {Checked providers across environments} failed {Failed to check providers across environments} declined {Declined to check providers across environments} stopped {Stopped checking providers across environments} other {Checking providers across environments}}",
+      ),
+    },
+  ],
+  [
+    "Check\nChecking\nChecked\nproviders",
+    {
+      detail: msg(
+        "{status, select, inProgress {Checking providers} completed {Checked providers} failed {Failed to check providers} declined {Declined to check providers} stopped {Stopped checking providers} other {Checking providers}}",
+      ),
+    },
+  ],
+  [
+    "Manage\nManaging\nManaged\na provider runtime",
+    {
+      detail: msg(
+        "{status, select, inProgress {Managing a provider runtime} completed {Managed a provider runtime} failed {Failed to manage a provider runtime} declined {Declined to manage a provider runtime} stopped {Stopped managing a provider runtime} other {Managing a provider runtime}}",
+      ),
+    },
+  ],
+  [
+    "Run\nRunning\nRan\na provider sign-in",
+    {
+      detail: msg(
+        "{status, select, inProgress {Running a provider sign-in} completed {Ran a provider sign-in} failed {Failed to run a provider sign-in} declined {Declined to run a provider sign-in} stopped {Stopped running a provider sign-in} other {Running a provider sign-in}}",
+      ),
+    },
+  ],
+  [
     "Launch\nLaunching\nLaunched\na project thread",
     {
       detail: msg(

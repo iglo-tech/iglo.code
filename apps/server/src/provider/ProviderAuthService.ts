@@ -38,6 +38,7 @@ export class ProviderAuthService extends Context.Service<
     readonly start: (
       input: ProviderAuthStartInput,
       ownerSessionId: string,
+      options?: { readonly refuseTerminal?: boolean },
     ) => Effect.Effect<ProviderAuthState, ProviderSetupError>;
     readonly complete: (
       input: ProviderAuthTarget & { readonly flowId: string; readonly callbackUrl: string },
@@ -231,7 +232,7 @@ export const makeProviderAuthService = Effect.gen(function* () {
         }),
       );
     }),
-    start: Effect.fn("ProviderAuthService.start")(function* (input, ownerSessionId) {
+    start: Effect.fn("ProviderAuthService.start")(function* (input, ownerSessionId, startOptions) {
       return yield* credentialChanges.withPermit(
         Effect.gen(function* () {
           const auth = yield* getController(input.instanceId, "start");
@@ -242,6 +243,7 @@ export const makeProviderAuthService = Effect.gen(function* () {
             input.methodId,
             input.returnUrl,
             input.callbackMode,
+            startOptions?.refuseTerminal,
           );
         }),
       );

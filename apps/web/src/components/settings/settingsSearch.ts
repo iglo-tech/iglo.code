@@ -886,6 +886,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     scope: "environment-defaults",
   },
   {
+    id: "provider-fleet-sync",
+    title: msg("Provider sync"),
+    to: "/settings/maintenance",
+    searchTerms: [msg("linked environments fleet install remove antigravity codex runtime sync")],
+    scope: "environment-defaults",
+  },
+  {
     id: "continue-threads-after-server-update",
     title: msg("Continue threads after restarts"),
     to: "/settings/maintenance",

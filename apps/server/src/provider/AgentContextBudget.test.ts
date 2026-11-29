@@ -54,6 +54,12 @@ import { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import { buildCodexAdditionalContext } from "./CodexDeveloperInstructions.ts";
 import { DocumentText } from "./DocumentText.ts";
 import { EnvironmentThemeService } from "../environmentTheme.ts";
+import { PeerMcpClient } from "../peer/PeerMcpClient.ts";
+import { ProviderAuthService } from "./ProviderAuthService.ts";
+import { ProviderFleetSync } from "./ProviderFleetSync.ts";
+import { ProviderInstallation } from "./providerInstallation.ts";
+import { ProviderInstanceRegistry } from "./ProviderInstanceRegistry.ts";
+import { ProviderMaintenanceRunner } from "./providerMaintenanceRunner.ts";
 import { ProviderRegistry } from "./ProviderRegistry.ts";
 import budget from "./agentContextBudget.json" with { type: "json" };
 
@@ -64,6 +70,12 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(DeviceService)({}),
   Layer.mock(DocumentText)({}),
   Layer.mock(EnvironmentThemeService)({}),
+  Layer.mock(ProviderAuthService)({}),
+  Layer.mock(ProviderFleetSync)({}),
+  Layer.mock(PeerMcpClient)({}),
+  Layer.mock(ProviderInstallation)({}),
+  Layer.mock(ProviderInstanceRegistry)({}),
+  Layer.mock(ProviderMaintenanceRunner)({}),
   Layer.mock(GitVcsDriver)({}),
   Layer.mock(GitWorkflowService)({}),
   Layer.mock(HostResources)({}),

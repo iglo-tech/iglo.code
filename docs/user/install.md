@@ -145,6 +145,78 @@ For provider-specific setup and accounts, see [Codex](./providers-codex.md),
 [Pi](./providers-pi.md), [Muse Code](./providers-muse.md), [fx](./providers-fx.md), and
 [ACP Registry agents](./providers-acp.md).
 
+### Set up providers from an agent or the command line
+
+An agent with full access can check, install, update, remove, enable, and sign
+providers in or out for you, on this environment or on a [linked one](./remote-access.md#link-another-environment).
+Ask it, for example, to install Antigravity on your workstation. It cannot
+enter passwords or API keys: for a browser sign-in it gives you the link (and
+code) to open, and you hand back a code or redirect address if the sign-in
+page shows one. API keys stay in **Settings → Providers**. Signing a provider in
+or out stops its running threads, so an agent cannot change the sign-in of the
+provider it is running on.
+
+From a terminal on the server, `iglo.code provider` does the same against the
+running server:
+
+```sh
+iglo.code provider list
+iglo.code provider install antigravity
+iglo.code provider login antigravity
+iglo.code provider check antigravity
+```
+
+Add `--environment <id>` to act on a linked environment, and `--json` for
+scripts. `enable`, `disable`, and `logout` do what their names say. `login --method <id>`
+picks a sign-in method; without it the provider's default is used, except
+that a provider whose methods include a terminal sign-in asks you to choose
+and names the ids. `login --paste` lets you
+paste the address a sign-in page redirected to when that page cannot load, as
+on a server on another machine. If `login` stops before it finishes, it cancels
+the sign-in so you can start again anywhere. Sign-ins that run in a terminal
+start only from **Settings → Providers**. `install`, `remove`, and `update` manage the runtimes iglo.code installs
+itself (Antigravity, and Codex connected through ChatGPT); `update` also runs a
+CLI's own update when its provider card offers one. For other providers, install
+the CLI on that machine and run `iglo.code provider check`.
+
+### Keep providers in sync across linked environments
+
+When you install or remove Antigravity, or Codex connected through ChatGPT, on
+one machine, your other [linked environments](./remote-access.md#link-another-environment)
+do the same within about ten minutes. A machine that installs a provider this
+way enables it once the install works. Updates are not passed on, and disabling
+a provider stays on the machine where you do it. Only an install that added a
+runtime, or a removal that removed one, is passed on.
+
+Sign-ins never sync. Each machine signs in on its own: after a synced install
+the provider shows as installed but not signed in there. Run
+`iglo.code provider fleet` (or ask an agent) to see every machine's providers,
+what sync did there, and what still needs a sign-in, then
+`iglo.code provider login <id> --environment <id>`.
+
+Removing a provider removes only the runtime iglo.code installed. Sign-ins stay,
+and a provider you installed yourself (a custom binary path, or a CLI on `PATH`)
+is never touched by sync. A runtime still in use is tried again later, for
+about a day. When two machines change the same provider, the latest change
+wins. A machine that has just joined, or turned sync back on, installs what the
+rest of the fleet has but keeps everything it has, never acting on a removal
+that happened while it was out.
+
+A machine follows another only while that machine holds a full-access link to
+it: link both ways for both to follow each other. Changes spread through the
+whole fleet, so a machine also passes on what it followed from others. `iglo.code provider fleet`
+marks the ones a machine does not follow. Revoking a link in
+**Sharing & access** stops it, and a link made before this version needs
+linking again. Machines on an older iglo.code are left out. A machine where a
+provider has no build for its platform reports it and does not retry until the
+next change; a failed download is retried, further apart each time.
+
+Turn off **Provider sync** in **Settings → Maintenance**, or run
+`iglo.code provider sync off`, to keep a machine out of it entirely: what you
+change there while it is off is never passed on, even after you turn it back
+on, and turning it back on can install providers the fleet added meanwhile. `iglo.code provider sync --local-only antigravity` keeps only that
+provider to itself; `--local-only ""` clears the list.
+
 ### Provider check timeouts
 
 If a provider works in its CLI but iglo.code reports a timeout while checking it,

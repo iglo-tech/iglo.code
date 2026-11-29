@@ -25,11 +25,12 @@ See [Install iglo.code](./install.md#command-line) for installation.
 
 ## Threads, projects, and workflows
 
-| Command              | Description                                                                                                                                                                                                       |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `iglo.code thread`   | Script threads on the host (`start`, `send`, `show`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Scripts on the host](./outside-agents.md#scripts-on-the-host). |
-| `iglo.code project`  | Manage projects on the host (`add`, `remove`, `rename`).                                                                                                                                                          |
-| `iglo.code workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                            |
+| Command              | Description                                                                                                                                                                                                                                                                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `iglo.code thread`   | Script threads on the host (`start`, `send`, `show`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Scripts on the host](./outside-agents.md#scripts-on-the-host).                                                                                                                         |
+| `iglo.code project`  | Manage projects on the host (`add`, `remove`, `rename`).                                                                                                                                                                                                                                                                                  |
+| `iglo.code provider` | Check, install, update, remove, and sign in providers (`list`, `status`, `check`, `install`, `update`, `remove`, `enable`, `disable`, `login`, `logout`, `fleet`, `sync`; supports `--environment`, `--json`). See [Set up providers from an agent or the command line](./install.md#set-up-providers-from-an-agent-or-the-command-line). |
+| `iglo.code workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                                                                                                                                    |
 
 ## Environments, auth, themes, and policy
 
