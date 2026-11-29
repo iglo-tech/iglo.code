@@ -1,6 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { ArchiveIcon, BellIcon, LayersIcon, PinIcon, PlusIcon } from "lucide-react";
+import { ArchiveIcon, BellIcon, LayersIcon, PinIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 
@@ -39,7 +39,6 @@ export interface SidebarProjectSwitcherProps {
   readonly onSelectAll: () => void;
   readonly onSelectProject: (projectKey: string) => void;
   readonly onToggleProject: (projectKey: string) => void;
-  readonly onNewProject: () => void;
   readonly onContextMenu?: (
     project: SidebarProjectSnapshot,
     position: { x: number; y: number },
@@ -69,7 +68,6 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
   onSelectAll,
   onSelectProject,
   onToggleProject,
-  onNewProject,
   onContextMenu,
   threads,
   delegatedUnderParent,
@@ -251,32 +249,14 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
             onContextMenu={onContextMenu}
           />
         ))}
-
-        {/* Add Project button (Discord style green plus) */}
-        <div className="group/item relative flex w-full items-center justify-center pt-1">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label={gt("Add project")}
-                  onClick={onNewProject}
-                  className="flex size-10 items-center justify-center rounded-3xl bg-sidebar-control-surface text-success transition-[border-radius,background-color,color,box-shadow] duration-200 outline-hidden hover:rounded-2xl hover:bg-success hover:text-success-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                >
-                  <PlusIcon className="size-5" />
-                </button>
-              }
-            />
-            <TooltipPopup side="right" sideOffset={12}>
-              <T>Add project</T>
-            </TooltipPopup>
-          </Tooltip>
-        </div>
-
-        {settledProjects.length > 0 ? (
-          <SettledProjectsButton projects={settledProjects} onSelectProject={onSelectProject} />
-        ) : null}
       </div>
+
+      {settledProjects.length > 0 ? (
+        <>
+          <div className="my-1.5 h-0.5 w-8 shrink-0 rounded-full bg-sidebar-border" />
+          <SettledProjectsButton projects={settledProjects} onSelectProject={onSelectProject} />
+        </>
+      ) : null}
     </nav>
   );
 });

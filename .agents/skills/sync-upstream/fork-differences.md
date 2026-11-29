@@ -330,7 +330,8 @@ current when an authorized change replaces a decision.
     Projects settle off the rail after `sidebarProjectAutoSettleAfterDays` without
     activity (client setting, default 7) or by hand from the rail menu, until new
     activity; selected, pinned, needs-you and running projects stay, and an Archive
-    button at the end of the rail lists the rest
+    button pinned below a divider at the rail's bottom lists the rest. The rail has no
+    Add project button
     ([projectSettling.ts](../../../apps/web/src/components/sidebar/projectSettling.ts)).
     The rail ignores `sidebarProjectSortOrder`: pinned first, then latest activity, where
     agent runs count as well as the user's messages (`sortProjectsByLastActivity`). A
@@ -341,7 +342,7 @@ current when an authorized change replaces a decision.
     Upstream's combobox pieces (`ProjectComboboxRow.tsx`, `filterSidebarProjectScopeItems`,
     `reduceSidebarProjectScopeMenuState`) stay removed.
   - **New thread.** The header is the search field with a ghost pencil icon beside
-    it, with no Add project or filter buttons (adding lives in the rail). A
+    it, with no Add project or filter buttons (adding lives in the command palette). A
     one-project rail scope starts the thread there, preferring the open thread's
     environment member; All projects always opens the picker, even with one open
     project (upstream starts in that project). The button and the `chat.new`

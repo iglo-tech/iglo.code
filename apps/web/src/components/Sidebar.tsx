@@ -3158,7 +3158,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             onSelectAll={() => setProjectScopeKeys([])}
             onSelectProject={(key) => setProjectScopeKeys([key])}
             onToggleProject={toggleProjectScopeKey}
-            onNewProject={openAddProjectCommandPalette}
             onContextMenu={handleProjectFolderContextMenu}
             threads={threads}
             delegatedUnderParent={delegatedUnderParent}
