@@ -1153,6 +1153,57 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "provider-status": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg(
+              "{count, plural, one {Checked providers {count} time} other {Checked providers {count} times}}",
+              { count },
+            ),
+          )
+        : resolve(
+            msg(
+              "{count, plural, one {Tried to check providers {count} time} other {Tried to check providers {count} times}}",
+              { count },
+            ),
+          );
+      break;
+    }
+    case "provider-install": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg(
+              "{count, plural, one {Managed a provider runtime {count} time} other {Managed a provider runtime {count} times}}",
+              { count },
+            ),
+          )
+        : resolve(
+            msg(
+              "{count, plural, one {Tried to manage a provider runtime {count} time} other {Tried to manage a provider runtime {count} times}}",
+              { count },
+            ),
+          );
+      break;
+    }
+    case "provider-sign-in": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg(
+              "{count, plural, one {Ran a provider sign-in {count} time} other {Ran a provider sign-in {count} times}}",
+              { count },
+            ),
+          )
+        : resolve(
+            msg(
+              "{count, plural, one {Tried to run a provider sign-in {count} time} other {Tried to run a provider sign-in {count} times}}",
+              { count },
+            ),
+          );
+      break;
+    }
     case "theme-read": {
       const count = selected.length;
       label = done

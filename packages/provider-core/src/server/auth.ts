@@ -37,6 +37,8 @@ export interface ProviderAuthController {
     methodId?: string,
     returnUrl?: string,
     callbackMode?: "server" | "client",
+    /** Fail before stopping sessions when the chosen method runs in a terminal (agent callers). */
+    refuseTerminal?: boolean,
   ) => Effect.Effect<ProviderAuthState, ProviderSetupError>;
   readonly complete: (
     ownerSessionId: string,

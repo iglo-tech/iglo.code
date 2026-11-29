@@ -250,7 +250,14 @@ export const make = Effect.fn("ProviderAuthFlow.make")(function* (options: {
           );
         }),
       ),
-    start: (owner, stopSessions = Effect.void, selectedMethodId, returnUrl, callbackMode) =>
+    start: (
+      owner,
+      stopSessions = Effect.void,
+      selectedMethodId,
+      returnUrl,
+      callbackMode,
+      refuseTerminal,
+    ) =>
       lock.withPermit(
         Effect.gen(function* () {
           if (operation === "auth" && active?.owner === owner) return snapshot.value.state;
@@ -297,6 +304,19 @@ export const make = Effect.fn("ProviderAuthFlow.make")(function* (options: {
                 operation: "start",
                 detail: "The provider did not advertise this sign-in method.",
               });
+            const chosen = methods.find((method) => method.id === methodId);
+            if (refuseTerminal === true && chosen?.type === "terminal") {
+              const others = methods.filter((method) => method.type !== "terminal");
+              return yield* new ProviderSetupError({
+                instanceId: options.instanceId,
+                operation: "start",
+                detail:
+                  // Everyone watching the flow sees this, including a person in Settings.
+                  others.length === 0
+                    ? "This sign-in runs in a terminal. Start it from Settings → Providers."
+                    : `This sign-in runs in a terminal. Start it from Settings → Providers, or choose ${others.map((method) => method.name).join(" or ")}.`,
+              });
+            }
             yield* stopSessions.pipe(Effect.ensuring(stopOwnedSessions));
             yield* options.authenticate(methodId, {
               flowId: id,

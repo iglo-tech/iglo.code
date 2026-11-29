@@ -399,6 +399,24 @@ current when an authorized change replaces a decision.
   link-only health checks (`linkOnly` in `provider-core/src/server/usageLimits.ts`).
   The link card reads "Used by {provider} on {environment}".
 
+- **Provider setup through MCP and the CLI.** Agents check, install, update,
+  remove, and sign in providers with `t3_provider_status`, `t3_provider_install`,
+  and `t3_provider_sign_in`
+  ([toolkits/provider](../../../apps/server/src/mcp/toolkits/provider/)), which
+  take `environmentId` and so route to linked environments like the project
+  tools. They call the same `ProviderInstallation`, `ProviderAuthService`,
+  `ProviderMaintenanceRunner`, and `ProviderRegistry` services as the
+  `provider.install.*` and `provider.auth.*` RPCs; changes need full access
+  (`writesEnvironment`), the MCP counterpart of `providers:manage`, and sign-in
+  hands back only URLs (without account hints such as `id_token_hint`), device
+  codes, and non-secret codes. `t3_provider_install` also enables or disables an
+  instance and `t3_provider_sign_in` signs out; agents cannot change the
+  sign-in of the provider they run on. `iglo.code provider`
+  ([cli/provider.ts](../../../apps/server/src/cli/provider.ts)) drives those
+  tools over the server's MCP endpoint, as `iglo.code thread` does. Result
+  schemas live in
+  [contracts providerMcp.ts](../../../packages/contracts/src/providerMcp.ts).
+  Upstream has no equivalent; if it adds its own, keep one set of tools.
 - **Move a thread between projects.** A thread's context menu (sidebar row and
   chat header share one builder) offers **Move to project** with a destination
   submenu: project identity (a custom monogram icon, else the title monogram)
