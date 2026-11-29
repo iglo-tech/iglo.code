@@ -58,6 +58,7 @@ export type T3McpToolSummaryAction =
   | "theme-read"
   | "theme-set"
   | "provider-status"
+  | "provider-fleet"
   | "provider-install"
   | "provider-sign-in"
   | "attachment-prepare"
@@ -425,6 +426,10 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   ),
   t3_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   t3_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
+  t3_provider_fleet: tool(
+    ["Check", "Checking", "Checked", "providers across environments"],
+    "provider-fleet",
+  ),
   t3_provider_status: tool(["Check", "Checking", "Checked", "providers"], "provider-status"),
   t3_provider_install: tool(
     ["Manage", "Managing", "Managed", "a provider runtime"],

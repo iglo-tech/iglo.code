@@ -107,6 +107,7 @@ const DISPLAY_NAMES: ReadonlyMap<string, string> = new Map([
   ["Read themes", msg("Read themes")],
   ["Set the theme", msg("Set the theme")],
   ["Check providers", msg("Check providers")],
+  ["Check providers across environments", msg("Check providers across environments")],
   ["Manage a provider runtime", msg("Manage a provider runtime")],
   ["Run a provider sign-in", msg("Run a provider sign-in")],
   ["Launch a project thread", msg("Launch a project thread")],

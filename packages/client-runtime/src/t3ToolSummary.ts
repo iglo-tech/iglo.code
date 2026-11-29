@@ -1153,6 +1153,23 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "provider-fleet": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg(
+              "{count, plural, one {Checked providers across environments {count} time} other {Checked providers across environments {count} times}}",
+              { count },
+            ),
+          )
+        : resolve(
+            msg(
+              "{count, plural, one {Tried to check providers across environments {count} time} other {Tried to check providers across environments {count} times}}",
+              { count },
+            ),
+          );
+      break;
+    }
     case "provider-status": {
       const count = selected.length;
       label = done

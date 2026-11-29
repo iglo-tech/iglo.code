@@ -82,6 +82,14 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   layout command still runs only with a person's approval of its text, and for an agent only from
   a thread in Full access, both checked in
   [`TaskFolders`](../../apps/server/src/workspace/TaskFolders.ts) at every run.
+- **Links drive managed provider runtimes, never credentials.**
+  [`ProviderFleetSync`](../../apps/server/src/provider/ProviderFleetSync.ts) follows a peer only
+  while that peer holds a live full-access link session here (`PeerLinks.holdsSessionHere`), and
+  only peers advertising the `providerFleetSync` capability are asked. What travels is a record of
+  driver, time and origin; this machine applies it through its own installer, enables an instance
+  it already has only after the install works, and removes only a managed runtime directory.
+  Adopted records are shared on, so a change spreads through every machine that follows another,
+  not only pairwise.
 - **Namespace idempotency keys.** All callers on the linking side share one session on the receiving
   side, so idempotency keys must be hashed with the caller's namespace before forwarding.
 - **Clients read linked threads as standard thread streams.**

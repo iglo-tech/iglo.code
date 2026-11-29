@@ -126,7 +126,7 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
           calls.push("cancel");
           return state;
         }),
-      state: Effect.succeed(state),
+      state: SubscriptionRef.get(installationState),
       changes: all.some((entry) => entry.refreshModels)
         ? SubscriptionRef.changes(installationState).pipe(
             Stream.onStart(
@@ -277,6 +277,44 @@ describe("provider installation routing", () => {
         assert.deepEqual(harness.refreshedInstances, [work.instanceId, personal.instanceId]);
         assert.strictEqual(harness.watches(), 1);
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect.each([
+    { case: "a new install", fromSync: false, before: null, reported: true },
+    { case: "provider sync's own install", fromSync: true, before: null, reported: false },
+    {
+      case: "an update of a runtime already here",
+      fromSync: false,
+      before: "1.5.0",
+      reported: false,
+    },
+  ] as const)("reports $case only if it added a runtime", ({ fromSync, before, reported }) =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        instance: Object.assign(instance(), { enabled: true, refreshModels: () => Effect.void }),
+      });
+      yield* SubscriptionRef.set(harness.installationState, { ...state, installedVersion: before });
+      const changes = yield* harness.router.subscribeLocalChanges;
+      yield* harness.router.start({ instanceId }, { fromSync });
+      yield* Deferred.await(harness.listening);
+      yield* SubscriptionRef.set(harness.installationState, {
+        ...state,
+        operationId: "install-1",
+        phase: "succeeded",
+        installedVersion: "1.5.8",
+      });
+      yield* Deferred.await(harness.observed);
+      // The install's report comes from its watch; wait for it where one is due.
+      if (reported) {
+        const installed = yield* changes.pipe(Stream.take(1), Stream.runCollect);
+        assert.deepEqual(Array.from(installed), [{ driver, present: true }]);
+      }
+      // A removal of the managed runtime is always reported. Where no install report is due, it
+      // must be the first one.
+      yield* harness.router.remove({ instanceId });
+      const next = yield* changes.pipe(Stream.take(1), Stream.runCollect);
+      assert.deepEqual(Array.from(next), [{ driver, present: false }]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.effect("keeps external installs manual without hiding shared install status", () =>

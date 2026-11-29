@@ -1,4 +1,5 @@
 import {
+  ProviderMcpFleetResult,
   ProviderMcpInstallResult,
   ProviderMcpSignInResult,
   ProviderMcpStatusResult,
@@ -8,6 +9,7 @@ import {
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import { Argument, Command, Flag } from "effect/cli";
@@ -310,9 +312,125 @@ const providerLogoutCommand = Command.make("logout", {
   ),
 );
 
+const providerFleetCommand = Command.make("fleet", {
+  ...projectLocationFlags,
+  json: jsonFlag,
+  recheck: Flag.Boolean("recheck").pipe(
+    Flag.withDescription("Check every environment's providers again first."),
+    Flag.withDefault(false),
+  ),
+}).pipe(
+  Command.withDescription(
+    "Show every provider on this server and its linked environments: installed, version, sign-in, and provider sync.",
+  ),
+  Command.withHandler((flags) =>
+    withProviderTools({ ...flags, environment: Option.none() }, (tools) =>
+      Effect.gen(function* () {
+        const result = yield* tools.call(
+          "t3_provider_fleet",
+          flags.recheck ? { recheck: true } : {},
+          ProviderMcpFleetResult,
+        );
+        if (flags.json) return yield* printJson(result);
+        for (const environment of result.environments) {
+          const sync =
+            environment.sync === undefined
+              ? "provider sync unsupported"
+              : !environment.sync.enabled
+                ? "provider sync off"
+                : environment.followed === false
+                  ? "provider sync on, not followed here (it holds no full-access link to this machine)"
+                  : "provider sync on";
+          yield* Console.log(
+            `${environment.label} (${environment.environmentId})  ${environment.error === undefined ? sync : `unreachable: ${environment.error}`}`,
+          );
+          for (const provider of environment.providers) {
+            yield* Console.log(
+              `  ${[
+                provider.instanceId,
+                provider.installed
+                  ? `installed${provider.version === null ? "" : ` ${provider.version}`}`
+                  : "not installed",
+                authLabel(provider),
+              ].join("  ")}`,
+            );
+          }
+          for (const outcome of environment.sync?.outcomes ?? []) {
+            if (outcome.result === "unchanged") continue;
+            const origin = environment.sync?.records.find(
+              (entry) => entry.driver === outcome.driver,
+            )?.origin;
+            yield* Console.log(
+              `  sync ${outcome.driver}: ${outcome.result} (${outcome.changedAt}${origin === undefined ? "" : `, from ${origin}`})${outcome.detail === undefined ? "" : `: ${outcome.detail}`}`,
+            );
+          }
+        }
+      }),
+    ),
+  ),
+);
+
+const SyncPreferences = Schema.Struct({
+  providerFleetSync: Schema.Boolean,
+  providerFleetSyncLocalOnly: Schema.Array(Schema.String),
+});
+
+const providerSyncCommand = Command.make("sync", {
+  ...sharedFlags,
+  set: Argument.Literals("state", ["on", "off"]).pipe(
+    Argument.withDescription("Turn provider sync on or off here."),
+    Argument.optional,
+  ),
+  localOnly: Flag.String("local-only").pipe(
+    Flag.withDescription(
+      "Comma-separated providers this environment keeps to itself (antigravity, codex); empty for none.",
+    ),
+    Flag.optional,
+  ),
+}).pipe(
+  Command.withDescription(
+    "Show or change whether this environment follows linked environments' managed provider installs and removals. Sign-ins never sync.",
+  ),
+  Command.withHandler((flags) =>
+    withProviderTools(flags, (tools, target) =>
+      Effect.gen(function* () {
+        const patch = {
+          ...Option.match(flags.set, {
+            onNone: () => ({}),
+            onSome: (state) => ({ providerFleetSync: state === "on" }),
+          }),
+          ...Option.match(flags.localOnly, {
+            onNone: () => ({}),
+            onSome: (list) => ({
+              providerFleetSyncLocalOnly: list
+                .split(",")
+                .map((entry) => entry.trim())
+                .filter((entry) => entry.length > 0),
+            }),
+          }),
+        };
+        const result = yield* Object.keys(patch).length === 0
+          ? tools
+              .call("t3_environment_read", target, Schema.Struct({ preferences: SyncPreferences }))
+              .pipe(Effect.map((read) => read.preferences))
+          : tools.call(
+              "t3_environment_preferences_update",
+              { ...target, ...patch },
+              SyncPreferences,
+            );
+        if (flags.json) return yield* printJson(result);
+        yield* Console.log(`Provider sync: ${result.providerFleetSync ? "on" : "off"}`);
+        yield* Console.log(
+          `Kept local: ${result.providerFleetSyncLocalOnly.length === 0 ? "none" : result.providerFleetSyncLocalOnly.join(", ")}`,
+        );
+      }),
+    ),
+  ),
+);
+
 export const providerCommand = Command.make("provider").pipe(
   Command.withDescription(
-    "Inspect, install, update, remove, enable, and sign in providers on the running server or a linked environment.",
+    "Inspect, install, update, remove, enable, and sign in providers on the running server or a linked environment, and see them across linked environments.",
   ),
   Command.withSubcommands([
     providerListCommand,
@@ -325,5 +443,7 @@ export const providerCommand = Command.make("provider").pipe(
     providerInstallCommand("disable"),
     providerLoginCommand,
     providerLogoutCommand,
+    providerFleetCommand,
+    providerSyncCommand,
   ]),
 );

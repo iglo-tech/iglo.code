@@ -203,7 +203,7 @@ function ProviderSetupActions({
   async function removeRuntime() {
     const confirmed = await ensureLocalApi().dialogs.confirm(
       gt(
-        "Remove the downloaded Antigravity runtime from {environment}? Google sign-in and thread history are kept.",
+        "Remove the downloaded Antigravity runtime from {environment}? Google sign-in and thread history are kept. With provider sync on, linked environments remove their runtime too.",
         { environment: environmentLabel },
       ),
     );

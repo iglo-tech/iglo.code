@@ -3,6 +3,7 @@ import {
   OrchestratorMcpFailure,
   PositiveInt,
   ProviderInstanceId,
+  ProviderMcpFleetResult,
   ProviderMcpInstallResult,
   ProviderMcpSignInResult,
   ProviderMcpStatusResult,
@@ -12,7 +13,10 @@ import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
 
 import * as ServerSettings from "../../../serverSettings.ts";
+import * as PeerLinks from "../../../peer/PeerLinks.ts";
+import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as ProviderAuthService from "../../../provider/ProviderAuthService.ts";
+import * as ProviderFleetSync from "../../../provider/ProviderFleetSync.ts";
 import * as ProviderInstallation from "../../../provider/providerInstallation.ts";
 import * as ProviderInstanceRegistry from "../../../provider/ProviderInstanceRegistry.ts";
 import * as ProviderMaintenanceRunner from "../../../provider/providerMaintenanceRunner.ts";
@@ -32,6 +36,7 @@ const shared = {
     ThreadManagementService.ThreadManagementService,
     ProviderRegistry.ProviderRegistry,
     ProviderInstanceRegistry.ProviderInstanceRegistry,
+    ProviderFleetSync.ProviderFleetSync,
   ],
 };
 
@@ -53,7 +58,7 @@ const ProviderStatusTool = Tool.make("t3_provider_status", {
 const ProviderInstallTool = Tool.make("t3_provider_install", {
   ...shared,
   description:
-    "Install, update, remove, or cancel a provider runtime, or enable or disable the provider, only when the user asks. Waits for the result; on `done: false` call again with `install.operationId`.",
+    "Install, update, remove, or cancel a provider runtime, or enable or disable the provider, only when the user asks. With provider sync on, linked environments follow installs and removals. Waits for the result; on `done: false` call again with `install.operationId`.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     instanceId: ProviderInstanceId,
@@ -107,7 +112,19 @@ const ProviderSignInTool = Tool.make("t3_provider_sign_in", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
 
+const ProviderFleetTool = Tool.make("t3_provider_fleet", {
+  ...shared,
+  description:
+    "Providers on this and every linked environment: installed, version, sign-in, and provider sync state. Shows what still needs a sign-in where. `recheck` probes each first.",
+  parameters: Schema.Struct({ recheck: Schema.optional(Schema.Boolean) }),
+  success: ProviderMcpFleetResult,
+  dependencies: [...shared.dependencies, PeerLinks.PeerLinks, PeerForwarding.PeerForwarding],
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false);
+
 export const ProviderToolkit = Toolkit.make(
+  ProviderFleetTool,
   ProviderStatusTool,
   ProviderInstallTool,
   ProviderSignInTool,

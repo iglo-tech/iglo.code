@@ -14,6 +14,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
+import type * as Scope from "effect/Scope";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -31,11 +33,26 @@ const hasBinaryPath = Schema.is(Schema.Struct({ binaryPath: Schema.String }));
 const decodeCodexSettings = Schema.decodeUnknownEffect(CodexSettings);
 const decodeAntigravitySettings = Schema.decodeUnknownEffect(AntigravitySettings);
 
+export interface ChangeOptions {
+  /** Provider sync applying a linked environment's change, not a person or agent here. */
+  readonly fromSync?: boolean;
+}
+
+export interface LocalRuntimeChange {
+  readonly driver: ProviderDriverKind;
+  readonly present: boolean;
+}
+
+/** Whether a managed runtime is installed, as opposed to a CLI on PATH or a custom path. */
+export const hasManagedRuntime = (state: ProviderInstallState) =>
+  state.installedVersion !== null && state.source !== "local";
+
 export class ProviderInstallation extends Context.Service<
   ProviderInstallation,
   {
     readonly start: (
       input: ProviderSetupInput,
+      options?: ChangeOptions,
     ) => Effect.Effect<ProviderInstallState, ProviderSetupError>;
     readonly cancel: (
       input: ProviderInstallCancelInput,
@@ -49,7 +66,17 @@ export class ProviderInstallation extends Context.Service<
     ) => Stream.Stream<ProviderInstallState, ProviderSetupError>;
     readonly remove: (
       input: ProviderSetupInput,
+      options?: ChangeOptions,
     ) => Effect.Effect<ProviderInstallState, ProviderSetupError>;
+    /**
+     * A person or agent here installed (once it succeeded) or removed a managed runtime.
+     * Changes made for provider sync are left out, so they are never shared back.
+     */
+    readonly subscribeLocalChanges: Effect.Effect<
+      Stream.Stream<LocalRuntimeChange>,
+      never,
+      Scope.Scope
+    >;
   }
 >()("t3/provider/providerInstallation") {}
 
@@ -62,8 +89,10 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const scope = yield* Effect.scope;
-  // A start during a running install joins it, so one operation is checked once whichever instance asked.
-  let accountCheckOperation: string | undefined;
+  const localChanges = yield* PubSub.unbounded<LocalRuntimeChange>();
+  // A start during a running install joins it, so one operation is watched once whichever
+  // instance asked.
+  const watchedOperations = new Map<string, { local: boolean; readonly newRuntime: boolean }>();
 
   const readEntries = Effect.fn("ProviderInstallation.readEntries")(function* (
     instanceId: ProviderInstanceId,
@@ -157,35 +186,57 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
     }
   });
 
-  const start = Effect.fn("ProviderInstallation.start")(function* (input: ProviderSetupInput) {
+  const start = Effect.fn("ProviderInstallation.start")(function* (
+    input: ProviderSetupInput,
+    options?: ChangeOptions,
+  ) {
     const { installation, driver } = yield* requireInstance(input.instanceId, "install", true);
+    // An update or re-check of a runtime already here is not a change worth sharing.
+    const hadRuntime = hasManagedRuntime(yield* installation.state);
     const started = yield* installation.start.pipe(Effect.mapError(failure(input.instanceId)));
-    if (
-      driver === ANTIGRAVITY &&
-      started.operationId !== null &&
-      accountCheckOperation !== started.operationId
-    ) {
-      accountCheckOperation = started.operationId;
-      // Installation outlives the request and may finish while every client is disconnected.
-      yield* installation.changes.pipe(
-        Stream.filter(
-          (state) =>
-            state.operationId !== started.operationId ||
-            state.phase === "succeeded" ||
-            state.phase === "failed" ||
-            state.phase === "cancelled",
-        ),
-        Stream.runHead,
-        Effect.flatMap((result) =>
-          Option.isSome(result) &&
-          result.value.operationId === started.operationId &&
-          result.value.phase === "succeeded"
-            ? checkManagedRuntimeInstances(input.instanceId)
-            : Effect.void,
-        ),
-        Effect.ignore({ log: true }),
-        Effect.forkIn(scope),
-      );
+    const operationId = started.operationId;
+    if (operationId !== null) {
+      const watching = watchedOperations.get(operationId);
+      if (watching !== undefined) {
+        // A start during a running install joins it; a person or agent joining makes it local.
+        if (options?.fromSync !== true) watching.local = true;
+      } else {
+        const watch = { local: options?.fromSync !== true, newRuntime: !hadRuntime };
+        watchedOperations.set(operationId, watch);
+        // One watch per install, which outlives the request and may finish while every client
+        // is disconnected.
+        yield* installation.changes.pipe(
+          Stream.filter(
+            (state) =>
+              state.operationId !== operationId ||
+              state.phase === "succeeded" ||
+              state.phase === "failed" ||
+              state.phase === "cancelled",
+          ),
+          Stream.runHead,
+          Effect.flatMap((result) =>
+            Option.isSome(result) &&
+            result.value.operationId === operationId &&
+            result.value.phase === "succeeded"
+              ? Effect.all(
+                  [
+                    // Shared only once it worked, so a failed or cancelled install spreads nowhere.
+                    watch.local && watch.newRuntime
+                      ? PubSub.publish(localChanges, { driver, present: true })
+                      : Effect.void,
+                    driver === ANTIGRAVITY
+                      ? checkManagedRuntimeInstances(input.instanceId)
+                      : Effect.void,
+                  ],
+                  { discard: true },
+                )
+              : Effect.void,
+          ),
+          Effect.ignore({ log: true }),
+          Effect.ensuring(Effect.sync(() => watchedOperations.delete(operationId))),
+          Effect.forkIn(scope),
+        );
+      }
     }
     return started;
   });
@@ -225,7 +276,10 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
       ),
     );
 
-  const remove = Effect.fn("ProviderInstallation.remove")(function* (input: ProviderSetupInput) {
+  const remove = Effect.fn("ProviderInstallation.remove")(function* (
+    input: ProviderSetupInput,
+    options?: ChangeOptions,
+  ) {
     const { installation, driver } = yield* requireInstance(
       input.instanceId,
       "remove-install",
@@ -248,9 +302,14 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
         return resolved === null ? [binaryPath] : [binaryPath, resolved];
       }),
     );
+    const hadManagedRuntime = hasManagedRuntime(yield* installation.state);
     yield* installation
       .remove(protectedPaths.flat())
       .pipe(Effect.mapError(failure(input.instanceId)));
+    // Only a removal that removed something is shared.
+    if (options?.fromSync !== true && hadManagedRuntime) {
+      yield* PubSub.publish(localChanges, { driver, present: false });
+    }
     const allInstances = yield* instances.listInstances;
     yield* Effect.forEach(
       allInstances.filter((instance) => instance.driverKind === driver),
@@ -260,7 +319,15 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
     return yield* installation.state;
   });
 
-  return { start, cancel, subscribe, changes, remove };
+  return {
+    start,
+    cancel,
+    subscribe,
+    changes,
+    remove,
+    // Subscribed when called, so nothing published after it is missed.
+    subscribeLocalChanges: Effect.map(PubSub.subscribe(localChanges), Stream.fromSubscription),
+  };
 });
 
 export const layer = Layer.effect(ProviderInstallation, make());

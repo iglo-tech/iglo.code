@@ -2,6 +2,9 @@ import { expect, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
+  OrchestratorMcpFailure,
+  type PeerLinkSummary,
+  type ProviderFleetSyncState,
   ProviderDriverKind,
   type ProviderAuthState,
   type ProviderInstallState,
@@ -20,7 +23,10 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
+import * as PeerLinks from "../../../peer/PeerLinks.ts";
+import * as PeerMcpClient from "../../../peer/PeerMcpClient.ts";
 import * as ProviderAuthService from "../../../provider/ProviderAuthService.ts";
+import * as ProviderFleetSync from "../../../provider/ProviderFleetSync.ts";
 import * as ProviderInstallation from "../../../provider/providerInstallation.ts";
 import * as ProviderInstanceRegistry from "../../../provider/ProviderInstanceRegistry.ts";
 import * as ProviderMaintenanceRunner from "../../../provider/providerMaintenanceRunner.ts";
@@ -83,7 +89,20 @@ interface Harness {
   readonly authChanges?: ReadonlyArray<ProviderAuthState>;
   readonly client?: McpInvocationContext.McpClientCaller;
   readonly updateState?: ServerProvider["updateState"];
+  readonly links?: ReadonlyArray<PeerLinkSummary>;
+  readonly linkOrigin?: {
+    readonly sessionId: string;
+    readonly label: string;
+    readonly access: "auto-accept-edits";
+  };
 }
+
+const SYNC_STATE: ProviderFleetSyncState = {
+  enabled: true,
+  localOnly: [],
+  records: [],
+  outcomes: [],
+};
 
 const run = <A>(
   harness: Harness,
@@ -111,9 +130,10 @@ const run = <A>(
     }),
     Layer.mock(ThreadManagement.ThreadManagementService)({
       getThreadShell: () =>
-        Effect.succeed(
-          liveThreadShell(threadId, { runtimeMode: harness.runtimeMode ?? "full-access" }),
-        ),
+        Effect.succeed({
+          ...liveThreadShell(threadId, { runtimeMode: harness.runtimeMode ?? "full-access" }),
+          ...(harness.linkOrigin === undefined ? {} : { linkOrigin: harness.linkOrigin }),
+        }),
     }),
     Layer.mock(ProviderRegistry.ProviderRegistry)({
       getProviders: Effect.succeed(harness.providers),
@@ -208,14 +228,47 @@ const run = <A>(
           return authState({ phase: "idle", message: "Signed out." });
         }),
     }),
+    Layer.mock(ProviderFleetSync.ProviderFleetSync)({
+      state: Effect.succeed(SYNC_STATE),
+      recordLocalChange: (driver, present) =>
+        Effect.sync(() => void log.push(`record:${driver}:${present}`)),
+    }),
+    Layer.mock(PeerLinks.PeerLinks)({
+      enabled: Effect.succeed(true),
+      names: Effect.succeed(
+        (harness.links ?? []).map(({ environmentId, label }) => ({ environmentId, label })),
+      ),
+      // Only the reachable link holds a full-access session here in these tests.
+      holdsSessionHere: (environmentId) => Effect.succeed(environmentId === linkedEnvironmentId),
+    }),
+    Layer.mock(PeerMcpClient.PeerMcpClient)({
+      call: (input) =>
+        input.environmentId === linkedEnvironmentId
+          ? Effect.succeed({ providers: [], sync: { ...SYNC_STATE, enabled: false } } as never)
+          : Effect.fail(
+              new OrchestratorMcpFailure({
+                code: "orchestration_error",
+                message: "stopped answering",
+              }),
+            ),
+    }),
     Layer.mock(PeerForwarding.PeerForwarding)({
       call: (_scope, tool, target, params) =>
-        Effect.sync(() => {
-          log.push(`forward:${tool.name}:${target}:${JSON.stringify(params)}`);
-          return (
-            tool.name === "t3_provider_install" ? { done: true } : { providers: [] }
-          ) as never;
-        }),
+        target === EnvironmentId.make("environment:laptop")
+          ? Effect.fail(
+              new OrchestratorMcpFailure({
+                code: "orchestration_error",
+                message: "stopped answering",
+              }),
+            )
+          : Effect.sync(() => {
+              log.push(`forward:${tool.name}:${target}:${JSON.stringify(params)}`);
+              return (
+                tool.name === "t3_provider_install"
+                  ? { done: true }
+                  : { providers: [], sync: { ...SYNC_STATE, enabled: false } }
+              ) as never;
+            }),
     }),
   );
   return Effect.gen(function* () {
@@ -273,6 +326,7 @@ it.effect("lists providers with what is missing and the next step", () =>
     (call) =>
       Effect.gen(function* () {
         expect(yield* call("t3_provider_status", {})).toEqual({
+          sync: SYNC_STATE,
           providers: [
             expect.objectContaining({
               instanceId: antigravity,
@@ -1035,4 +1089,74 @@ it.effect("enable waits through a rebuild, while the instance is briefly missing
       ),
     );
   }),
+);
+
+it.effect("shows every linked environment's providers, and why one could not answer", () =>
+  run(
+    {
+      providers: [provider({ instanceId: antigravity, auth: { status: "unauthenticated" } })],
+      links: [
+        {
+          environmentId: linkedEnvironmentId,
+          label: "Workhorse",
+          urls: ["https://workhorse.example"],
+          access: "full-access",
+          status: "reachable",
+        },
+        {
+          environmentId: EnvironmentId.make("environment:laptop"),
+          label: "Laptop",
+          urls: ["https://laptop.example"],
+          access: "full-access",
+          status: "unreachable",
+        },
+      ] as never,
+    },
+    (call) =>
+      Effect.gen(function* () {
+        expect(yield* call("t3_provider_fleet", {})).toMatchObject({
+          environments: [
+            {
+              environmentId,
+              here: true,
+              sync: SYNC_STATE,
+              providers: [{ instanceId: antigravity, auth: { status: "unauthenticated" } }],
+            },
+            {
+              environmentId: linkedEnvironmentId,
+              label: "Workhorse",
+              followed: true,
+              sync: { enabled: false },
+            },
+            { label: "Laptop", error: "stopped answering", providers: [] },
+          ],
+        });
+      }),
+  ),
+);
+
+it.effect("a caller fenced by a lower-access link sees only this environment", () =>
+  run(
+    {
+      providers: [provider({ instanceId: antigravity })],
+      linkOrigin: { sessionId: "link-1", label: "Laptop", access: "auto-accept-edits" },
+      links: [
+        {
+          environmentId: linkedEnvironmentId,
+          label: "Workhorse",
+          urls: ["https://workhorse.example"],
+          access: "full-access",
+          status: "reachable",
+        },
+      ] as never,
+    },
+    (call, log) =>
+      Effect.gen(function* () {
+        const result = (yield* call("t3_provider_fleet", {})) as {
+          readonly environments: ReadonlyArray<unknown>;
+        };
+        expect(result.environments).toHaveLength(1);
+        expect(log.some((entry) => entry.startsWith("forward:"))).toBe(false);
+      }),
+  ),
 );

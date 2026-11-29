@@ -1,4 +1,5 @@
 import {
+  AuthOrchestrationOperateScope,
   AuthMcpClientAccess,
   AuthMcpRegistrationError,
   AuthMcpTokenError,
@@ -54,6 +55,7 @@ import * as HttpApiClient from "effect/http-api/HttpApiClient";
 import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassification";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import { PEER_LINK_PAIRING_SUBJECT_PREFIX } from "../persistence/AuthPairingLinks.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -109,6 +111,26 @@ export const LINK_CLIENT_NAME_PREFIX = "iglo.code · ";
 
 export const LINKED_ENVIRONMENTS_OFF =
   "Linked environments is off on this machine. Turn it on in Settings → Labs.";
+
+/** A peer's bound session here, as `holdsSessionHere` reads it. */
+export interface PeerSessionRow {
+  readonly scopes: string;
+  readonly expires_at: string;
+  readonly revoked_at: string | null;
+  readonly grant_subject: string | null;
+}
+
+/**
+ * Live, and spent from a peer-link grant at full access. A session without a grant (an approval
+ * made another way) or with a lower-access grant fails: lower access levels share the operate
+ * scope, so the scope alone cannot tell them apart.
+ */
+export const peerSessionHereIsFullAccess = (session: PeerSessionRow | undefined, nowMs: number) =>
+  session !== undefined &&
+  session.revoked_at === null &&
+  Date.parse(session.expires_at) > nowMs &&
+  session.grant_subject === `${PEER_LINK_PAIRING_SUBJECT_PREFIX}full-access` &&
+  session.scopes.includes(AuthOrchestrationOperateScope);
 
 /**
  * Links from this environment to others: an outside-agent OAuth sign-in to the
@@ -182,6 +204,11 @@ export class PeerLinks extends Context.Service<
      * leaves the record as it was.
      */
     readonly check: (environmentId: EnvironmentId) => Effect.Effect<PeerLinkSummary, PeerLinkError>;
+    /**
+     * Whether the peer still holds the full-access link session bound to its row here: a link
+     * that runs only from here, or whose session was revoked or expired, does not.
+     */
+    readonly holdsSessionHere: (environmentId: EnvironmentId) => Effect.Effect<boolean>;
     /**
      * A linked peer saying where it answers now. Its addresses that answer as it join
      * the link this environment holds to it, when that link is bound to the calling
@@ -1617,8 +1644,25 @@ const make = Effect.gen(function* () {
       WHERE environment_id = ${environmentId} AND expires_at < ${DateTime.formatIso(expiresAt)}
     `.pipe(Effect.asVoid, Effect.ignoreCause({ log: true }));
 
+  const holdsSessionHere: PeerLinks["Service"]["holdsSessionHere"] = Effect.fn(
+    "PeerLinks.holdsSessionHere",
+  )(
+    function* (environmentId) {
+      const rows = yield* sql<PeerSessionRow>`
+        SELECT s.scopes, s.expires_at, s.revoked_at, g.subject AS grant_subject
+        FROM peer_environment_links l
+        JOIN auth_sessions s ON s.session_id = l.peer_session_id
+        LEFT JOIN auth_pairing_links g ON g.id = s.pairing_grant_id
+        WHERE l.environment_id = ${environmentId}
+      `.pipe(NodeSqliteClient.readOnly);
+      return peerSessionHereIsFullAccess(rows[0], DateTime.toEpochMillis(yield* DateTime.now));
+    },
+    Effect.orElseSucceed(() => false),
+  );
+
   return PeerLinks.of({
     enabled,
+    holdsSessionHere,
     link,
     linkUnlessLinked,
     list,
