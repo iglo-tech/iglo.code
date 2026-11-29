@@ -107,15 +107,26 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer))("t3 uninstall com
   it.effect.each([
     {
       label: "names another home's service it leaves installed",
+      installedBaseDir: "/home/me/.iglo.code",
       otherFromRead: 1,
       removed: [],
       output: "--base-dir '/home/me/.iglo.code'",
     },
     {
       label: "leaves a service that serves another home by the time it is removed",
+      installedBaseDir: "/home/me/.iglo.code",
       otherFromRead: 2,
       removed: [],
       output: "Left the background service: it now serves another iglo.code home.",
+    },
+    {
+      // A unit that names no home iglo.code can read, such as a quoted Environment= line.
+      label: "names a service whose home it cannot read instead of saying nothing is installed",
+      installedBaseDir: undefined,
+      otherFromRead: Infinity,
+      removed: [],
+      output:
+        "An iglo.code service definition was found, but its iglo.code home could not be determined, so it was not removed. Check /home/me/.config/systemd/user/iglo.code.service.",
     },
   ])("$label", (input) =>
     Effect.gen(function* () {
@@ -131,7 +142,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer))("t3 uninstall com
               supported: true,
               installed: true,
               current: true,
-              installedBaseDir: "/home/me/.iglo.code",
+              ...(input.installedBaseDir === undefined
+                ? {}
+                : { installedBaseDir: input.installedBaseDir }),
               ...(++reads >= input.otherFromRead ? { otherBaseDir: "/home/me/.iglo.code" } : {}),
               unitPath: "/home/me/.config/systemd/user/iglo.code.service",
               logPath: "/home/me/.iglo.code/userdata/logs/boot-service.log",

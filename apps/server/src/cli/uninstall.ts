@@ -39,6 +39,8 @@ export class CliUninstallError extends Schema.TaggedError<CliUninstallError>()(
 export interface UninstallPlan {
   readonly service: boolean;
   readonly otherHomeService: string | undefined;
+  /** The unit of an installed service whose iglo.code home could not be read. */
+  readonly unknownHomeService: string | undefined;
   readonly versionsDir: string;
   readonly launchers: ReadonlyArray<string>;
   readonly runtimeDir: string | undefined;
@@ -168,6 +170,10 @@ const planUninstall = Effect.fn("cli.uninstall.plan")(function* (input: {
   const plan: UninstallPlan = {
     service: servesThisHome,
     otherHomeService: servesThisHome ? undefined : installedBaseDir,
+    unknownHomeService:
+      status.supported && status.installed && installedBaseDir === undefined
+        ? status.unitPath
+        : undefined,
     versionsDir,
     launchers: [
       ...new Set([
@@ -207,12 +213,16 @@ export const uninstallCommand = Command.make("uninstall", {
   ),
 );
 
-const logOtherHomeService = (plan: UninstallPlan) =>
-  plan.otherHomeService === undefined
-    ? Effect.void
-    : Console.log(
-        `The iglo.code service serves ${plan.otherHomeService}, so it was not removed. Pass \`${BootService.formatBootServiceBaseDirOption(plan.otherHomeService)}\` to remove it.`,
-      );
+const logLeftService = (plan: UninstallPlan) =>
+  plan.unknownHomeService !== undefined
+    ? Console.log(
+        `An iglo.code service definition was found, but its iglo.code home could not be determined, so it was not removed. Check ${plan.unknownHomeService}.`,
+      )
+    : plan.otherHomeService === undefined
+      ? Effect.void
+      : Console.log(
+          `The iglo.code service serves ${plan.otherHomeService}, so it was not removed. Pass \`${BootService.formatBootServiceBaseDirOption(plan.otherHomeService)}\` to remove it.`,
+        );
 
 const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
   readonly baseDir: string;
@@ -231,7 +241,7 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
         "  This iglo.code runs from a Bun script built from source. Remove its checkout to uninstall it.",
       );
     }
-    yield* logOtherHomeService(plan);
+    yield* logLeftService(plan);
     return;
   }
 
@@ -307,5 +317,5 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
   }
   yield* Console.log("");
   yield* Console.log("iglo.code is uninstalled. Thanks for trying iglo.code.");
-  yield* logOtherHomeService(plan);
+  yield* logLeftService(plan);
 });

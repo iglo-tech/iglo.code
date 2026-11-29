@@ -72,6 +72,11 @@ to override its environment defaults. Worktree directories keep their original n
 If generation fails, or a custom name is invalid or already taken, the temporary
 branch name remains.
 
+A project folder that sits inside a repository without being committed to it can't
+start a worktree; iglo.code names that repository's root instead of checking out the
+whole parent tree. Add the repository root as the project, or run `git init` in the
+folder and create an initial commit.
+
 ## Recurring automations
 
 An automation bound to a thread keeps one outstanding automatic check. If that
