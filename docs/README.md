@@ -21,6 +21,7 @@
 - [Voice input](./user/voice-input.md)
 - [Text generation models](./user/text-generation.md)
 - [Visual replies](./user/html-renders.md)
+- [MCP servers and skills](./user/tools.md)
 - [Devices](./user/devices.md)
 - [Usage and limits](./user/usage.md)
 - [Fleet: machine health](./user/fleet.md)
