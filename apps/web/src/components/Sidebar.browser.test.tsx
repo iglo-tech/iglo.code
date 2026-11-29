@@ -1059,8 +1059,8 @@ describe("sidebar thread card layout", () => {
     });
     await using screen = await render(
       <SidebarProvider>
-        {/* The app sidebar's width, so crowded lines have to fit it. */}
-        <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+        {/* The app sidebar's default width (the rail takes 56px of it), so crowded lines have to fit it. */}
+        <div className="flex w-78 min-w-0 flex-col overflow-hidden">
           <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
         </div>
       </SidebarProvider>,
