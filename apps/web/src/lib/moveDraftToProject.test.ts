@@ -10,6 +10,17 @@ import { moveDraftToProject } from "./moveDraftToProject";
 const destinationWorkspace = vi.hoisted(() => ({
   read: null as Promise<{ envMode?: "local" | "worktree" }> | null,
 }));
+const defaultMachine = vi.hoisted(() => ({
+  ref: null as { environmentId: string; projectId: string } | null,
+  projects: [] as unknown[],
+}));
+vi.mock("./projectDefaultEnvironment", () => ({
+  resolveProjectDefaultEnvironmentRef: () => defaultMachine.ref,
+}));
+vi.mock("../state/entities", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../state/entities")>()),
+  readProjects: () => defaultMachine.projects,
+}));
 vi.mock("./retargetDraftWorkspace", () => ({
   retargetDraftWorkspace: () => destinationWorkspace.read ?? Promise.resolve({}),
 }));
@@ -38,6 +49,8 @@ const addedRef = scopeProjectRef(environmentId, added.id);
 
 beforeEach(() => {
   destinationWorkspace.read = null;
+  defaultMachine.ref = null;
+  defaultMachine.projects = [];
   useComposerDraftStore.setState({
     draftsByThreadKey: {},
     draftThreadsByThreadKey: {},
@@ -80,5 +93,38 @@ describe("moveDraftToProject", () => {
     read.resolve({ envMode: "worktree" });
     await sendWaits;
     expect(store.getDraftSession(draftId)?.envMode).toBe("worktree");
+  });
+
+  describe("for a project picked without naming a machine", () => {
+    const remoteEnvironmentId = EnvironmentId.make("environment-remote");
+    const onDefault = { ...makeProject("added-remote"), environmentId: remoteEnvironmentId };
+    const onDefaultRef = scopeProjectRef(remoteEnvironmentId, onDefault.id);
+
+    beforeEach(() => {
+      defaultMachine.ref = onDefaultRef;
+      defaultMachine.projects = [added, onDefault];
+      useComposerDraftStore.getState().setPrompt(draftId, "Plan the next project");
+    });
+
+    it("moves the draft to the project's default machine, kept there over load balancing", () => {
+      expect(moveDraftToProject(draftId, added, { followDefaultMachine: true })).toBe(true);
+
+      const session = useComposerDraftStore.getState().getDraftSession(draftId);
+      expect(session).toMatchObject({
+        environmentId: remoteEnvironmentId,
+        projectId: onDefault.id,
+        environmentSelection: "manual",
+        loadBalancedEnvironmentId: null,
+      });
+    });
+
+    it("keeps a machine the caller chose", () => {
+      moveDraftToProject(draftId, added);
+
+      expect(useComposerDraftStore.getState().getDraftSession(draftId)).toMatchObject({
+        environmentId,
+        projectId: added.id,
+      });
+    });
   });
 });

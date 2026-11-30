@@ -171,7 +171,7 @@ export function DraftHeroHeadline({
       return;
     }
     pendingScratchRef.current = null;
-    if (!moveDraftToProject(draftId, project)) {
+    if (!moveDraftToProject(draftId, project, { followDefaultMachine: true })) {
       void openProjectDraft(scopeProjectRef(project.environmentId, project.id));
     }
   };

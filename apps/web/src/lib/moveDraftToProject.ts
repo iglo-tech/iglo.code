@@ -11,6 +11,10 @@ import {
   useComposerDraftStore,
 } from "../composerDraftStore";
 import { getClientSettings } from "../hooks/useSettings";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { readProjects } from "../state/entities";
+import { environmentSummaries } from "../state/presentation";
+import { resolveProjectDefaultEnvironmentRef } from "./projectDefaultEnvironment";
 import { trackPendingWorkspaceDefault } from "./draftWorkspaceDefaults";
 import { retargetDraftWorkspace } from "./retargetDraftWorkspace";
 import { seedDraftModelSelection } from "./seedDraftModelSelection";
@@ -18,9 +22,14 @@ import { seedDraftModelSelection } from "./seedDraftModelSelection";
 /**
  * Moves an unsent draft the user wrote in to `project`, keeping its content. Returns false for an
  * empty draft, which the caller should leave alone and open the project's own draft instead:
- * moving it would replace that draft and strand browser tabs on it.
+ * moving it would replace that draft and strand browser tabs on it. With `followDefaultMachine`,
+ * a project picked without naming a machine lands on its default machine, like a new thread does.
  */
-export function moveDraftToProject(draftId: DraftId, project: EnvironmentProject): boolean {
+export function moveDraftToProject(
+  draftId: DraftId,
+  requestedProject: EnvironmentProject,
+  options?: { readonly followDefaultMachine?: boolean },
+): boolean {
   const store = useComposerDraftStore.getState();
   const session = store.getDraftSession(draftId);
   if (
@@ -30,14 +39,35 @@ export function moveDraftToProject(draftId: DraftId, project: EnvironmentProject
   ) {
     return false;
   }
+  const clientSettings = getClientSettings();
+  const groupingSettings = selectProjectGroupingSettings(clientSettings);
+  const projects = readProjects();
+  const defaultRef = options?.followDefaultMachine
+    ? resolveProjectDefaultEnvironmentRef({
+        projectRef: scopeProjectRef(requestedProject.environmentId, requestedProject.id),
+        projects,
+        groupingSettings,
+        defaultEnvironments: clientSettings.projectDefaultEnvironments,
+        connectedEnvironmentIds: appAtomRegistry.get(
+          environmentSummaries.connectedEnvironmentIdsAtom,
+        ),
+      })
+    : null;
+  const project =
+    (defaultRef &&
+      projects.find(
+        (candidate) =>
+          candidate.environmentId === defaultRef.environmentId &&
+          candidate.id === defaultRef.projectId,
+      )) ||
+    requestedProject;
   const projectRef = scopeProjectRef(project.environmentId, project.id);
   store.setLogicalProjectDraftThreadId(
-    deriveLogicalProjectKeyFromSettings(
-      project,
-      selectProjectGroupingSettings(getClientSettings()),
-    ),
+    deriveLogicalProjectKeyFromSettings(project, groupingSettings),
     projectRef,
     draftId,
+    // Load balancing must not move the draft off the project's default machine.
+    defaultRef ? { environmentSelection: "manual", loadBalancedEnvironmentId: null } : undefined,
   );
   if (session.environmentId !== project.environmentId || session.projectId !== project.id) {
     const current = { envMode: session.envMode, startFromOrigin: session.startFromOrigin };
