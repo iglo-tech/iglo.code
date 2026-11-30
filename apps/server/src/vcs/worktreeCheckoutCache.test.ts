@@ -286,10 +286,10 @@ describe.skipIf(!symlinksSupported)("worktree checkout cache", () => {
       sh(fixture.repo, [...allowFile, "submodule", "add", "-q", library, "lib"]);
       // T3's own submodule step can't clone a local path, so the test checks it out like a setup script.
       NodeFS.writeFileSync(
-        NodePath.join(fixture.repo, "t3.json"),
+        NodePath.join(fixture.repo, "iglo.code.json"),
         JSON.stringify({ worktreeSubmodules: "none" }),
       );
-      sh(fixture.repo, ["add", "t3.json"]);
+      sh(fixture.repo, ["add", "iglo.code.json"]);
       sh(fixture.repo, ["commit", "-qm", "add submodule"]);
       // Set in the repository rather than globally, because the fixture ignores global config.
       sh(fixture.repo, ["config", "submodule.recurse", "true"]);

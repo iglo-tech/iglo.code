@@ -93,7 +93,9 @@ current when an authorized change replaces a decision.
   dev setup, CI setup, and packaging when intentionally bumping Bun.
   Read the pin from the checkout; an upstream Node pin or older Bun pin must not
   downgrade it. Vite+/pnpm and their Node contributor toolchain remain separate
-  from the installed application's runtime.
+  from the installed application's runtime. Upstream's `packages/shared/src/nodeRuntime.ts`
+  (helper Node lookup) is replaced by `resolveBunExecutable` in bunRuntime.ts and stays
+  deleted; port its lookup fixes there (such as skipping PATH aliases of the standalone app).
 - **Standalone distribution.** Keep Bun executable archives and the packaged
   `runtime/bun` interpreter for helpers. Installed execution works without system
   Node, npm, or Bun. Preserve shared source/compiled self-invocation and service
@@ -218,7 +220,9 @@ current when an authorized change replaces a decision.
   sends `reciprocal: true` (there is no one-way opt-out; unset on the wire still
   means one way for older clients). Every link is full access:
   the access choice (picker, `--access`, the `t3_environment_link` access
-  parameter) is removed and the server ignores any access a caller sends (the client
+  parameter, and the access picker on the thread-move card in
+  [HandoffRequestCard.tsx](../../../apps/web/src/components/chat/HandoffRequestCard.tsx))
+  is removed and the server ignores any access a caller sends (the client
   RPC inputs keep an optional `access` that clients still send, because an older
   server requires it), while
   an accepted reciprocal offer and stored rows keep an older peer's lower access. The offered link-back addresses

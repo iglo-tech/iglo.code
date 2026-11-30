@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  HANDOFF_LINK_DEFAULT_ACCESS,
   handoffLinkCandidates,
   handoffRequestDisplay,
   type HandoffRequestItem,
@@ -13,7 +12,6 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthAccessWriteScope,
-  type AuthMcpClientAccess,
   type EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
   type ProjectId,
@@ -31,7 +29,6 @@ import { canMoveThreadsAtom, threadHandoffEnvironment } from "~/state/threadHand
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
-import { LinkAccessPicker } from "../settings/LinkAccessPicker";
 import { useHandoffProject } from "./useHandoffProject";
 import { WorkLogRow } from "./WorkLog";
 
@@ -85,7 +82,6 @@ function PendingHandoffRequest(props: {
     reportDefect: false,
   });
   const [picked, setPicked] = useState<EnvironmentId | null>(null);
-  const [access, setAccess] = useState<AuthMcpClientAccess>(HANDOFF_LINK_DEFAULT_ACCESS);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Two clicks can land before a render.
@@ -149,7 +145,7 @@ function PendingHandoffRequest(props: {
   const linkTo = async (machine: (typeof linkable)[number]): Promise<unknown> => {
     const [url, ...alternateUrls] = machine.urls;
     if (url === undefined) return "interrupted";
-    const code = await mintPairingCodeOn(machine.environmentId, access);
+    const code = await mintPairingCodeOn(machine.environmentId);
     if (Result.isFailure(code)) return code.failure;
     const linked = await link({
       environmentId: props.environmentId,
@@ -157,7 +153,8 @@ function PendingHandoffRequest(props: {
         url,
         ...(alternateUrls.length === 0 ? {} : { alternateUrls }),
         pairingCode: code.success,
-        access,
+        access: "full-access",
+        reciprocal: true,
         expectedEnvironmentId: machine.environmentId,
         expectedLabel: machine.label,
       },
@@ -244,11 +241,10 @@ function PendingHandoffRequest(props: {
         <div className="flex min-w-0 flex-col gap-2">
           <p className="text-xs text-muted-foreground">
             {gt(
-              "This machine is not linked to {machine} yet. Moving the thread links them first, with a code this device creates there. Choose what agents here may do there.",
+              "This machine is not linked to {machine} yet. Moving the thread links them first, with a code this device creates there.",
               { machine: toLink.label },
             )}
           </p>
-          <LinkAccessPicker value={access} onChange={setAccess} disabled={disabled} forWriting />
         </div>
       ) : null}
       {project.picker}

@@ -172,7 +172,10 @@ describe("Bun helper runtime selection", () => {
         const directory = yield* fs.makeTempDirectoryScoped();
         const platform = yield* HostProcess.Platform;
         const bunName = platform === "win32" ? "bun.exe" : "bun";
-        const executable = path.join(directory, platform === "win32" ? "iglo.code.exe" : "iglo.code");
+        const executable = path.join(
+          directory,
+          platform === "win32" ? "iglo.code.exe" : "iglo.code",
+        );
         const symlinkDir = path.join(directory, "symlink");
         const hardlinkDir = path.join(directory, "hardlink");
         const realDir = path.join(directory, "real");

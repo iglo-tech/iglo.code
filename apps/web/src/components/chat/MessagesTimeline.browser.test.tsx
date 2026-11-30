@@ -325,7 +325,7 @@ describe("MessagesTimeline work rows", () => {
       });
       const projectedItem = v2Item("dynamic_tool", {
         runId: null,
-        toolName: "mcp__t3-code__t3_thread_read",
+        toolName: "mcp__iglo-code__t3_thread_read",
         input: { threadId: "older-thread" },
         output: {
           thread: {

@@ -1,10 +1,6 @@
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
-import type {
-  AuthMcpClientAccess,
-  EnvironmentId,
-  OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+import type { EnvironmentId, OrchestrationV2TurnItem } from "@t3tools/contracts";
 
 import type { LinkableMachine } from "./linkRequest.ts";
 
@@ -44,9 +40,6 @@ export function handoffRequestDisplay(
       return { kind: "answered", accepted: false, label: resolve(msg("Closed")) };
   }
 }
-
-/** What a link made from the move card lets agents here do there, until the user picks. */
-export const HANDOFF_LINK_DEFAULT_ACCESS: AuthMcpClientAccess = "approval-required";
 
 /**
  * Machines the thread's environment has no link to yet, which this client is connected to and

@@ -114,7 +114,7 @@ it("uses a thread read's saved link and keeps unfinished calls in their requeste
   const read = {
     ...toolItem(undefined),
     type: "dynamic_tool",
-    toolName: "mcp__t3-code__t3_thread_read",
+    toolName: "mcp__iglo-code__t3_thread_read",
     input: { args: { threadId, environmentId: remote } },
   } as Extract<OrchestrationV2TurnItem, { type: "dynamic_tool" }>;
   expect(threadReadTarget(read, source)).toEqual({
