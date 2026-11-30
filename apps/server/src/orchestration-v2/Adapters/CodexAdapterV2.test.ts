@@ -5791,6 +5791,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           undefined,
           undefined,
           undefined,
+          undefined,
           Effect.succeed<ReadonlyArray<ServerProviderModel>>([
             {
               slug: CODEX_TEST_MODEL_SELECTION.model,

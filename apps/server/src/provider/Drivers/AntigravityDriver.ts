@@ -253,7 +253,6 @@ export const AntigravityDriver: ProviderDriver<
       {
         readonly executable: AntigravityInstallation.AntigravityExecutable;
         readonly spawn: AcpSessionRuntime.AcpSpawnInput;
-        readonly runtimeTempDirectory: string;
       },
       AcpErrors.AcpError | ProviderSetupError,
       Scope.Scope
@@ -299,7 +298,6 @@ export const AntigravityDriver: ProviderDriver<
       );
       return {
         executable,
-        runtimeTempDirectory,
         spawn: buildAntigravityAcpSpawnInput({
           installation: executable,
           profile,
@@ -653,8 +651,11 @@ export const AntigravityDriver: ProviderDriver<
     // `agy -p /usage` reads ~/.gemini/antigravity-cli, so it runs with a home that links there
     // to this instance's profile.
     const readUsage = Effect.gen(function* () {
-      const { spawn, runtimeTempDirectory } = yield* prepareSpawn(directories.runtimeTemp, {
-        ...processEnvironment,
+      const { spawn } = yield* prepareSpawn(directories.runtimeTemp, { ...processEnvironment });
+      yield* fileSystem.makeDirectory(directories.runtimeTemp, { recursive: true });
+      const runtimeTempDirectory = yield* fileSystem.makeTempDirectoryScoped({
+        directory: directories.runtimeTemp,
+        prefix: "run-",
       });
       const gemini = path.join(runtimeTempDirectory, "home", ".gemini");
       const links = [

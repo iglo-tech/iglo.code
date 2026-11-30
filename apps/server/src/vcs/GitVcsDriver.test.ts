@@ -3126,7 +3126,7 @@ it.effect("deletes checkpoint refs without walking submodules in a repository th
 
     yield* driver.checkpoints.deleteCheckpointRefs({ cwd, checkpointRefs: [checkpointRef] });
 
-    assert.strictEqual((yield* git(["for-each-ref", "refs/t3"])).stdout, "");
+    assert.strictEqual((yield* git(["for-each-ref", "refs/iglo.code"])).stdout, "");
     assert.deepStrictEqual(
       commands.filter((args) => args.includes("submodule")),
       [],
