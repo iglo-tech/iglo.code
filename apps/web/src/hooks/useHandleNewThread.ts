@@ -45,6 +45,7 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { peekT3ProjectFile, readT3ProjectFile } from "../lib/t3ProjectFileDefaults";
+import { resolveProjectDefaultEnvironmentRef } from "../lib/projectDefaultEnvironment";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSummaries } from "../state/presentation";
 import { environmentServerConfigsAtom } from "../state/server";
@@ -104,8 +105,10 @@ export function createNewThreadHandler(router: AnyRouter) {
   };
 
   return (
-    projectRef: ScopedProjectRef,
+    requestedProjectRef: ScopedProjectRef,
     options?: {
+      /** Opens on `requestedProjectRef`'s machine even when the project has a default machine. */
+      exactEnvironment?: boolean;
       branch?: string | null;
       worktreePath?: string | null;
       envMode?: DraftThreadEnvMode;
@@ -116,11 +119,8 @@ export function createNewThreadHandler(router: AnyRouter) {
     },
   ): Promise<{ draftId: DraftId; threadId: ThreadId } | null> => {
     const projects = readProjects();
-    const projectGroupingSettings = selectProjectGroupingSettings(getClientSettings());
-    // Read at call time; status pushes replace the config map and would recreate every sidebar handler.
-    const environmentServerConfigs = appAtomRegistry.get(environmentServerConfigsAtom);
-    const targetServerSettings =
-      environmentServerConfigs.get(projectRef.environmentId)?.settings ?? DEFAULT_SERVER_SETTINGS;
+    const clientSettings = getClientSettings();
+    const projectGroupingSettings = selectProjectGroupingSettings(clientSettings);
     const {
       getComposerDraft,
       getDraftSessionByLogicalProjectKey,
@@ -132,6 +132,51 @@ export function createNewThreadHandler(router: AnyRouter) {
       setModelSelection,
       setPrompt,
     } = useComposerDraftStore.getState();
+    // A branch or worktree exists on one machine, and a manual pick on the project's draft wins.
+    const defaultEnvironmentRef =
+      options?.exactEnvironment ||
+      options?.branch !== undefined ||
+      options?.worktreePath !== undefined
+        ? null
+        : resolveProjectDefaultEnvironmentRef({
+            projectRef: requestedProjectRef,
+            projects,
+            groupingSettings: projectGroupingSettings,
+            defaultEnvironments: clientSettings.projectDefaultEnvironments,
+            connectedEnvironmentIds: appAtomRegistry.get(
+              environmentSummaries.connectedEnvironmentIdsAtom,
+            ),
+          });
+    const manualDraft = (() => {
+      const requested = projects.find(
+        (candidate) =>
+          candidate.environmentId === requestedProjectRef.environmentId &&
+          candidate.id === requestedProjectRef.projectId,
+      );
+      if (!requested || defaultEnvironmentRef === null) return false;
+      const draft = getDraftSessionByLogicalProjectKey(
+        deriveLogicalProjectKeyFromSettings(requested, projectGroupingSettings),
+      );
+      // Only the empty draft that gets reused can carry the user's pick; one with text is left as is.
+      return (
+        draft != null &&
+        draft.promotedTo == null &&
+        draft.environmentSelection === "manual" &&
+        draft.environmentId !== defaultEnvironmentRef.environmentId &&
+        !composerDraftHasUserContent(getComposerDraft(draft.draftId))
+      );
+    })();
+    const projectRef =
+      defaultEnvironmentRef !== null && !manualDraft ? defaultEnvironmentRef : requestedProjectRef;
+    // Load balancing must not move a thread off the project's default machine.
+    const defaultEnvironmentSelection =
+      defaultEnvironmentRef !== null && !manualDraft
+        ? { environmentSelection: "manual" as const, loadBalancedEnvironmentId: null }
+        : {};
+    // Read at call time; status pushes replace the config map and would recreate every sidebar handler.
+    const environmentServerConfigs = appAtomRegistry.get(environmentServerConfigsAtom);
+    const targetServerSettings =
+      environmentServerConfigs.get(projectRef.environmentId)?.settings ?? DEFAULT_SERVER_SETTINGS;
     // Never over text the user wrote: a draft can gain some while this awaits.
     const seedPrompt = (draftId: DraftId) => {
       if (options?.prompt === undefined) return;
@@ -340,6 +385,7 @@ export function createNewThreadHandler(router: AnyRouter) {
           emptyStoredDraftThread.draftId,
           {
             threadId: emptyStoredDraftThread.threadId,
+            ...defaultEnvironmentSelection,
             ...workspaceContext,
             ...(!isDraftAlreadyOpen ? { runtimeMode: defaultRuntimeMode } : {}),
             ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
@@ -387,6 +433,7 @@ export function createNewThreadHandler(router: AnyRouter) {
         createdAt: latestActiveDraftThread.createdAt,
         runtimeMode: latestActiveDraftThread.runtimeMode,
         interactionMode: latestActiveDraftThread.interactionMode,
+        ...defaultEnvironmentSelection,
         ...pickExplicitWorkspaceOptions(options),
       });
       seedPrompt(currentRouteTarget.draftId);
@@ -405,6 +452,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, draftId, {
         threadId,
         createdAt,
+        ...defaultEnvironmentSelection,
         branch: options?.branch ?? null,
         worktreePath: options?.worktreePath ?? null,
         envMode: initialEnvMode,

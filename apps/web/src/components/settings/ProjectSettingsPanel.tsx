@@ -63,6 +63,7 @@ import {
   scopeProjectSettingsGroup,
 } from "./ProjectSettingsPanel.logic";
 import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
+import { withProjectDefaultEnvironment } from "../../lib/projectDefaultEnvironment";
 import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
 import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -146,6 +147,72 @@ function CheckoutGroupingSelect({ member }: { member: SidebarProjectGroupMember 
         <SelectItem hideIndicator value="separate">
           {m(PROJECT_GROUPING_MODE_LABELS.separate)}
         </SelectItem>
+      </SelectPopup>
+    </Select>
+  );
+}
+
+const AUTOMATIC_MACHINE = "automatic";
+
+// A client setting like load balancing, so it stays editable without project write access.
+function DefaultMachineSelect({
+  projectKey,
+  environmentIds,
+  environmentLabel,
+}: {
+  projectKey: string;
+  environmentIds: ReadonlyArray<EnvironmentId>;
+  environmentLabel: (environmentId: EnvironmentId) => string;
+}) {
+  const gt = useGT();
+  const selection = useClientSettings(
+    (settings) => settings.projectDefaultEnvironments[projectKey] ?? AUTOMATIC_MACHINE,
+  );
+  return (
+    <Select
+      value={selection}
+      onValueChange={(value) => {
+        if (typeof value !== "string") return;
+        const environmentId =
+          value === AUTOMATIC_MACHINE
+            ? null
+            : (environmentIds.find((candidate) => candidate === value) ?? null);
+        persistClientSettingsUpdate((current) => ({
+          ...current,
+          projectDefaultEnvironments: withProjectDefaultEnvironment(
+            current.projectDefaultEnvironments,
+            projectKey,
+            environmentId,
+          ),
+        })).catch((error) => {
+          console.error("Failed to save default machine", error);
+          toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title: gt("Could not save default machine"),
+              description:
+                error instanceof Error
+                  ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+                  : gt("An error occurred."),
+            }),
+          );
+        });
+      }}
+    >
+      <SelectTrigger size="sm" className="w-full sm:w-64" aria-label={gt("Default machine")}>
+        <SelectValue>
+          {selection === AUTOMATIC_MACHINE ? gt("Automatic") : environmentLabel(selection)}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectPopup align="end" alignItemWithTrigger={false}>
+        <SelectItem hideIndicator value={AUTOMATIC_MACHINE}>
+          {gt("Automatic")}
+        </SelectItem>
+        {environmentIds.map((environmentId) => (
+          <SelectItem hideIndicator key={environmentId} value={environmentId}>
+            {environmentLabel(environmentId)}
+          </SelectItem>
+        ))}
       </SelectPopup>
     </Select>
   );
@@ -352,6 +419,17 @@ function ProjectDetail({
   };
 
   const hasMultipleCheckouts = group.memberProjects.length > 1;
+  const defaultMachineIds = [...new Set(allMembers.map((member) => member.environmentId))];
+  const environmentLabel = (environmentId: EnvironmentId) => {
+    const environment = environmentById.get(environmentId);
+    return environment
+      ? settingsScopeEnvironmentLabels(environment, environments).primary
+      : (allMembers.find((member) => member.environmentId === environmentId)?.environmentLabel ??
+          environmentId);
+  };
+  const hasDefaultMachine = useClientSettings(
+    (settings) => settings.projectDefaultEnvironments[group.projectKey] !== undefined,
+  );
   const canResetScratchTitle =
     group.memberProjects.every((member) => member.isScratch) &&
     group.memberProjects.some((member) => member.title !== SCRATCH_PROJECT_TITLE);
@@ -642,6 +720,21 @@ function ProjectDetail({
               </div>
             }
           />
+          {defaultMachineIds.length > 1 || hasDefaultMachine ? (
+            <SettingsRow
+              title={gt("Default machine")}
+              description={gt(
+                "New threads in this project start on this machine. You can still switch before sending.",
+              )}
+              control={
+                <DefaultMachineSelect
+                  projectKey={group.projectKey}
+                  environmentIds={defaultMachineIds}
+                  environmentLabel={environmentLabel}
+                />
+              }
+            />
+          ) : null}
           {canOrganize ? (
             <>
               <SettingsRow

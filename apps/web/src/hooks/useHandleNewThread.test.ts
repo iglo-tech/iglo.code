@@ -25,7 +25,9 @@ const testState = vi.hoisted(() => {
     readonly environmentId: string;
     readonly promotedTo: null;
     readonly threadId: string;
+    readonly environmentSelection?: "manual";
   } | null = null;
+  let defaultEnvironmentRef: { environmentId: string; projectId: string } | null = null;
   let openDraftRoute: { readonly kind: "draft"; readonly draftId: string } | null = null;
   const router = {
     state: {
@@ -77,6 +79,12 @@ const testState = vi.hoisted(() => {
       draftSession = { ...draftSession, environmentId: "environment-primary" };
     },
     draftStore,
+    get defaultEnvironmentRef() {
+      return defaultEnvironmentRef;
+    },
+    setDefaultEnvironmentRef(ref: typeof defaultEnvironmentRef) {
+      defaultEnvironmentRef = ref;
+    },
     get projectFileRead() {
       return projectFileRead;
     },
@@ -103,6 +111,7 @@ const testState = vi.hoisted(() => {
       },
     ) {
       storedDraft = nextStoredDraft;
+      defaultEnvironmentRef = null;
       openDraftRoute = null;
       draftSession = {
         environmentId: "environment-ssh",
@@ -267,6 +276,9 @@ vi.mock("../uiStateStore", () => ({
   useUiStateStore: () => [],
 }));
 vi.mock("./useSettings", () => ({ getClientSettings: () => ({}) }));
+vi.mock("../lib/projectDefaultEnvironment", () => ({
+  resolveProjectDefaultEnvironmentRef: () => testState.defaultEnvironmentRef,
+}));
 
 import { readPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { resolveDefaultProjectRef, useNewThreadHandler } from "./useHandleNewThread";
@@ -412,6 +424,59 @@ describe("useNewThreadHandler", () => {
 
     expect(opened).toEqual({ draftId: "draft-delayed", threadId: "thread-delayed" });
     expect(testState.router.navigate).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a project's default machine", () => {
+  const requested = { environmentId: "environment-ssh", projectId: "project-remote" };
+  const onDefault = { environmentId: "environment-primary", projectId: "project-primary" };
+
+  it("opens the new draft on the default machine, kept there over load balancing", async () => {
+    testState.reset(null);
+    testState.setDefaultEnvironmentRef(onDefault);
+    await useNewThreadHandler()(requested as never);
+
+    expect(testState.draftStore.setLogicalProjectDraftThreadId).toHaveBeenCalledWith(
+      expect.any(String),
+      onDefault,
+      "draft-delayed",
+      expect.objectContaining({ environmentSelection: "manual", loadBalancedEnvironmentId: null }),
+    );
+  });
+
+  it("keeps a machine the user picked for the project's draft", async () => {
+    testState.reset({
+      draftId: "draft-existing",
+      environmentId: "environment-ssh",
+      promotedTo: null,
+      threadId: "thread-existing",
+      environmentSelection: "manual",
+    });
+    testState.setDefaultEnvironmentRef(onDefault);
+    await useNewThreadHandler()(requested as never);
+
+    expect(testState.draftStore.setLogicalProjectDraftThreadId).toHaveBeenCalledWith(
+      "remote-project",
+      requested,
+      "draft-existing",
+      expect.not.objectContaining({ environmentSelection: "manual" }),
+    );
+  });
+
+  it.each([
+    ["an exact machine", { exactEnvironment: true }],
+    ["a worktree", { worktreePath: "/remote/project/.worktrees/a", branch: "a" }],
+  ])("stays on the requested machine for %s", async (_, options) => {
+    testState.reset(null);
+    testState.setDefaultEnvironmentRef(onDefault);
+    await useNewThreadHandler()(requested as never, options);
+
+    expect(testState.draftStore.setLogicalProjectDraftThreadId).toHaveBeenCalledWith(
+      "remote-project",
+      requested,
+      "draft-delayed",
+      expect.not.objectContaining({ environmentSelection: "manual" }),
+    );
   });
 });
 

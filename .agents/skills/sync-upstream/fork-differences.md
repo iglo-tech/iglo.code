@@ -475,6 +475,18 @@ current when an authorized change replaces a decision.
   threadActionMenu.logic.test.ts, commandPermissions.test.ts). Upstream has no
   equivalent yet; if it ships its own move, reconcile the contracts, menu, and
   dispatch semantics rather than carrying both paths.
+- **Per-project default machine.** The `projectDefaultEnvironments` client
+  setting (logical project key → environment) picks the machine new threads in
+  a grouped project start on. `createNewThreadHandler` in
+  [useHandleNewThread.ts](../../../apps/web/src/hooks/useHandleNewThread.ts)
+  retargets through
+  [projectDefaultEnvironment.ts](../../../apps/web/src/lib/projectDefaultEnvironment.ts)
+  and marks the draft's environment selection manual so load balancing leaves
+  it alone; callers tied to one machine (add-to-machine, pull request handoff,
+  branch or worktree options) bypass it with `exactEnvironment` or by passing
+  workspace options. The **Default machine** row lives in
+  [ProjectSettingsPanel.tsx](../../../apps/web/src/components/settings/ProjectSettingsPanel.tsx).
+  Upstream has no equivalent; keep it when importing new-thread changes.
 - **Versioned fork server defaults.** `FORK_SERVER_DEFAULTS_STEPS` in
   [contracts forkSettingsDefaults.ts](../../../packages/contracts/src/forkSettingsDefaults.ts)
   holds iglo.code's server defaults (step 2 turns on `autoResumeLimitedThreads`,

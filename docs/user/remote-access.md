@@ -108,6 +108,15 @@ a specific machine to override it. Choosing a branch or worktree also keeps the 
 on that machine. Existing threads stay where they started. If resource checks are
 unavailable or all eligible machines are full, choose a machine manually to continue.
 
+### Choose a project's default machine
+
+To always start a project's new threads on one machine, open the project's
+settings and pick it under **Default machine**. It overrides auto balance for
+that project, and you can still switch machines in the composer before sending.
+If that machine is offline or has no checkout of the project, new threads start
+as if no default were set. Like load balancing, the choice is saved separately in
+each client.
+
 ### Tailscale HTTPS
 
 Join both devices to the same tailnet.
