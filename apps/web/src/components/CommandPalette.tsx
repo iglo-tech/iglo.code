@@ -650,7 +650,7 @@ function OpenCommandPaletteDialog(props: {
     if (!projectOpen.isCurrent()) return;
     if (project !== null && (await moveDraftToAddedProject(project, projectOpen.pathname))) return;
     if (router.latestLocation.pathname === projectOpen.pathname) {
-      await handleNewThread(projectRef);
+      await handleNewThread(projectRef, { exactEnvironment: true });
     }
   };
   const openAddedProject = async (
@@ -2168,7 +2168,9 @@ function OpenCommandPaletteDialog(props: {
         });
       } else {
         const navigationResult = await settlePromise(() =>
-          handleNewThread(scopeProjectRef(existing.environmentId, existing.id)),
+          handleNewThread(scopeProjectRef(existing.environmentId, existing.id), {
+            exactEnvironment: true,
+          }),
         );
         if (navigationResult._tag === "Failure") {
           const error = squashAtomCommandFailure(navigationResult);

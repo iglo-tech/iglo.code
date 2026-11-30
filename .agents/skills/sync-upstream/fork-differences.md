@@ -484,7 +484,7 @@ current when an authorized change replaces a decision.
   and marks the draft's environment selection manual so load balancing leaves
   it alone; callers tied to one machine (add-to-machine, pull request handoff in
   the actions hook and the detail panel, opening a local folder, the clone
-  toast, branch or worktree options) bypass it with `exactEnvironment` or by
+  toast, the command palette's add/clone/create project flows, branch or worktree options) bypass it with `exactEnvironment` or by
   passing workspace options. Scratch projects never take a default. The **Default machine** row lives in
   [ProjectSettingsPanel.tsx](../../../apps/web/src/components/settings/ProjectSettingsPanel.tsx).
   Upstream has no equivalent; keep it when importing new-thread changes.
