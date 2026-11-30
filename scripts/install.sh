@@ -386,7 +386,8 @@ fi
 first_t3="$(command -v iglo.code 2>/dev/null | tr -s / || true)"
 case "$first_t3" in "" | "${bin_dir}/iglo.code") first_t3= ;; esac
 if [ -n "$first_t3" ]; then
-  printf '  Another iglo.code at %s runs first, so run %s%s/iglo.code%s to use this one.\n\n' "$first_t3" "$bold" "$bin_dir" "$reset"
+  shown="$(printf '%sx' "${bin_dir}/iglo.code" | sed "s/'/'\\\\''/g")"
+  printf "  Another iglo.code at %s runs first, so run %s'%s'%s to use this one.\\n\\n" "$first_t3" "$bold" "${shown%x}" "$reset"
 else
   case ":${PATH}:" in
     *":${bin_dir}:"* | *":${bin_dir}/:"*) printf '  Run %siglo.code%s to use iglo.code here, or %siglo.code up%s to use it from your other devices.\n\n' "$bold" "$reset" "$bold" "$reset" ;;
