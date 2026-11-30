@@ -43,12 +43,17 @@ describe("composerPromptLink", () => {
 });
 
 describe("promptLinkFor", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("offers no link for a prompt of only hidden characters, which the receiver rejects", () => {
     expect(promptLinkFor("\u200B")).toBeNull();
     expect(promptLinkFor(" \u200B\u2060 ")).toBeNull();
   });
 
   it("still offers a link for visible text mixed with hidden characters", () => {
+    vi.stubGlobal("window", { location: { origin: "http://localhost:4773" } });
     const mixed = promptLinkFor("Fix\u200B the bug");
     expect(parseNewThreadLink(new URL(mixed!).search)).toMatchObject({
       ok: true,
