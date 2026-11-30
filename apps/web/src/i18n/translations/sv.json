@@ -530,7 +530,6 @@
   "f5bf314f4bd18441": "Den här enheten väntar på godkännande på värden.",
   "94c2caab0a9d17a6": "Miljön kunde inte auktorisera anslutningen.",
   "d084f7f88e5bf041": "{host} frös i {seconds} s",
-  "ca97b6934f016952": "Processorn är överbelastad (belastning {load} på {cpuCount} kärnor).",
   "e0ca0c2c751ab215": "iglo.code på {host} var för upptagen för att svara.",
   "5c5941732d5dfac6": "Uppgifterna för parkopplingen är ogiltiga.",
   "b8ca23ad7dda376e": "Den adressen leder till {host}, en annan dator. Lägg till den som en egen miljö i stället.",
@@ -3319,7 +3318,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "på datorn som öppnade den här sidan"]
+      "c": [
+        " ",
+        "på datorn som öppnade den här sidan"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3331,7 +3333,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· den som kör den får den här åtkomsten"]
+      "c": [
+        " ",
+        "· den som kör den får den här åtkomsten"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
@@ -13401,5 +13406,54 @@
   "faa3bb26abb39c93": "Granskningsguiden misslyckades",
   "b7df38b7d8792d78": "Öppna guiden",
   "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
-  "cf52a36d7e3addbc": "Avfärda meddelandet"
+  "cf52a36d7e3addbc": "Avfärda meddelandet",
+  "08b9f06856f3c309": "Processorn är överbelastad (belastning {load} på {cpuCount, plural, one {{cpuCount} kärna} other {{cpuCount} kärnor}}).",
+  "d709a32da2c8bdac": "Fortsätt på en annan dator…",
+  "ebbd5bb8cf5fcaf3": "Tilldelade: {names}",
+  "4c31fb11f7b5721e": "Flyttas till {machine}",
+  "73a8d7a040b51158": "Fortsätter på {machine}",
+  "8f46ca44db8b107b": "Flyttas till {machine} när den här omgången är klar",
+  "b3da0064b6c4d977": "Om du skickar ett meddelande stannar den här i stället.",
+  "cc93bcdd28a2223e": "Det gick inte att avbryta flytten",
+  "00de64d19d985ed3": "Behåll den här",
+  "e7ba3939542e8ee1": "Flyttas till {machine}…",
+  "c3f86e567586e075": "Den här tråden fortsätter på {machine}",
+  "6de54bd779ddbea2": "Den här kopian är skrivskyddad.",
+  "0cb6363ad389e8e3": "{machine} (inte länkad än)",
+  "8a86ede7e9633733": "Den här maskinen är inte länkad till {machine} än. När tråden flyttas länkas de först, med en kod som den här enheten skapar där. Välj vad agenter här får göra där.",
+  "8d565e4ae2a09706": "Länka och flytta",
+  "26aeccb614ec69f1": "Godkänd",
+  "71b73be0c5a65a98": "Godkänd för {machine}",
+  "7f7f6116f1c8f3a9": "Stängd",
+  "b06ef4b2859a190c": "Flytta den här tråden",
+  "d390f18edf064da1": "Tråden kunde inte flyttas.",
+  "f857fb59247dda45": "Flytta den här tråden till en annan maskin?",
+  "6b2743e5e1d65c18": "Bara den som kan köra agenter på den här datorn kan flytta tråden eller avböja.",
+  "3f20afb36f9e7ad5": "Frågar länkade maskiner…",
+  "599ad83173ef7607": "Flytta",
+  "1ad453f8658db1fe": "Den flyttas med sin konversation och sin kod, även ändringar som inte har committats. Den här kopian blir skrivskyddad.",
+  "b5ff56c423bb517c": "Tråd flyttad",
+  "df81ee52b275f2cb": "Tråd flyttad från",
+  "fa7716793d9cd5e6": "från en annan dator",
+  "6ef05430a4278089": "Öppna på {machine}",
+  "7417d72c5c18c78f": "Det gick inte att flytta till {machine}",
+  "0d99aa07d84da48f": "Det gick inte att flytta tråden till {machine}",
+  "16f8dc3158c3bb13": "Den här datorn har inga länkade datorer.",
+  "d5d1c6fe8ec7b980": "Länka en i Inställningar",
+  "b7e27e07d1d142cc": "Dator att fortsätta på",
+  "24b1927fc2e8a7a9": "Flytta tråd",
+  "b86bf0a7bb25c28a": "Flytta till {machine}",
+  "5c22704c8f35eb62": "Fortsätt på en annan dator",
+  "f174b5d3c91658f9": "Tråden flyttas med sin konversation och sin kod, inklusive commits som du inte har pushat och ändringar som inte är committade. Den här kopian blir skrivskyddad.",
+  "619892264737e0aa": "Frågar länkade datorer…",
+  "e5096c7976a98844": "{label} kopia",
+  "4a791f69eb18bcd7": "Den här tråden flyttades hit via en begränsad länk",
+  "50f243621ea03356": "Agenten kan bara ändra det som {origin} startade här och kan inte använda den här maskinens länkar förrän du gör den till en vanlig tråd.",
+  "c9df28d0ed60a48e": "Det gick inte att göra den till en vanlig tråd",
+  "028a5f6cf861a4da": "Gör till vanlig tråd",
+  "ebf7cdb4da8f6c59": "Det finns inget tillgängligt projekt på den här maskinen.",
+  "38785e57e9d383b9": "Lägg till projekt och flytta",
+  "47d674b1232b75b5": "{count, plural, =1 {Sökte efter pull requests} other {Sökte efter pull requests {count} gånger}}",
+  "bd9130b2a7ca2500": "{count, plural, =1 {Försökte söka efter pull requests} other {Försökte söka efter pull requests {count} gånger}}",
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Söker efter pull requests} completed {Sökte efter pull requests} failed {Det gick inte att söka efter pull requests} declined {Sökning efter pull requests nekades} stopped {Sökning efter pull requests stoppades} other {Söker efter pull requests}}"
 }

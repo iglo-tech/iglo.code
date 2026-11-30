@@ -530,7 +530,6 @@
   "f5bf314f4bd18441": "To urządzenie czeka na zatwierdzenie na hoście.",
   "94c2caab0a9d17a6": "Środowisko nie mogło autoryzować połączenia.",
   "d084f7f88e5bf041": "{host} zawiesił się na {seconds} s",
-  "ca97b6934f016952": "Jego procesor jest przeciążony (obciążenie {load} na {cpuCount} rdzeni).",
   "e0ca0c2c751ab215": "iglo.code na {host} był zbyt zajęty, by odpowiedzieć.",
   "5c5941732d5dfac6": "Dane parowania są nieprawidłowe.",
   "b8ca23ad7dda376e": "Ten adres prowadzi do {host}, innej maszyny. Dodaj go zamiast tego jako osobne środowisko.",
@@ -3319,7 +3318,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "na komputerze, który otworzył tę stronę"]
+      "c": [
+        " ",
+        "na komputerze, który otworzył tę stronę"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3331,7 +3333,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· dostęp otrzymuje każdy, kto go uruchamia"]
+      "c": [
+        " ",
+        "· dostęp otrzymuje każdy, kto go uruchamia"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Zatwierdzaj tylko logowanie, które właśnie rozpocząłeś.",
@@ -13402,5 +13407,54 @@
   "faa3bb26abb39c93": "Przewodnik przeglądu nie powiódł się",
   "b7df38b7d8792d78": "Otwórz przewodnik",
   "9e91e9a77b664e4e": "Nie udało się rozpocząć przewodnika przeglądu",
-  "cf52a36d7e3addbc": "Odrzuć powiadomienie"
+  "cf52a36d7e3addbc": "Odrzuć powiadomienie",
+  "08b9f06856f3c309": "Jego procesor jest przeciążony (obciążenie {load} na {cpuCount, plural, one {{cpuCount} rdzeń} few {{cpuCount} rdzenie} many {{cpuCount} rdzeni} other {{cpuCount} rdzenia}}).",
+  "ebbd5bb8cf5fcaf3": "Przypisani: {names}",
+  "e5096c7976a98844": "{label} (kopia)",
+  "d709a32da2c8bdac": "Kontynuuj na innym komputerze…",
+  "4c31fb11f7b5721e": "Przenoszenie na {machine}",
+  "73a8d7a040b51158": "Ciąg dalszy na {machine}",
+  "8f46ca44db8b107b": "Przeniesienie na {machine} po zakończeniu tej tury",
+  "b3da0064b6c4d977": "Wysłanie wiadomości zostawi go tutaj.",
+  "cc93bcdd28a2223e": "Nie udało się anulować przeniesienia",
+  "00de64d19d985ed3": "Zostaw tutaj",
+  "e7ba3939542e8ee1": "Przenoszenie na {machine}…",
+  "c3f86e567586e075": "Ten wątek jest kontynuowany na {machine}",
+  "6de54bd779ddbea2": "Ta kopia jest tylko do odczytu.",
+  "0cb6363ad389e8e3": "{machine} (jeszcze niepowiązany)",
+  "8a86ede7e9633733": "Ten komputer nie jest jeszcze powiązany z {machine}. Przeniesienie wątku najpierw je powiąże, używając kodu, który to urządzenie tam utworzy. Wybierz, co agenci stąd mogą tam robić.",
+  "8d565e4ae2a09706": "Powiąż i przenieś",
+  "26aeccb614ec69f1": "Zaakceptowano",
+  "71b73be0c5a65a98": "Zaakceptowano dla {machine}",
+  "7f7f6116f1c8f3a9": "Zamknięto",
+  "b06ef4b2859a190c": "Przenieś ten wątek",
+  "d390f18edf064da1": "Nie udało się przenieść wątku.",
+  "f857fb59247dda45": "Przenieść ten wątek na inny komputer?",
+  "6b2743e5e1d65c18": "Tylko osoba, która może uruchamiać agentów na tym komputerze, może go przenieść lub odmówić.",
+  "3f20afb36f9e7ad5": "Odpytywanie powiązanych komputerów…",
+  "599ad83173ef7607": "Przenieś",
+  "1ad453f8658db1fe": "Przenosi się z rozmową i kodem, łącznie z niezatwierdzonymi zmianami. Ta kopia staje się tylko do odczytu.",
+  "b5ff56c423bb517c": "Wątek przeniesiony",
+  "df81ee52b275f2cb": "Wątek przeniesiony z",
+  "fa7716793d9cd5e6": "z innego komputera",
+  "6ef05430a4278089": "Otwórz na {machine}",
+  "7417d72c5c18c78f": "Nie udało się przenieść na {machine}",
+  "0d99aa07d84da48f": "Nie udało się przenieść wątku na {machine}",
+  "16f8dc3158c3bb13": "Ten komputer nie ma powiązanych komputerów.",
+  "d5d1c6fe8ec7b980": "Powiąż jeden w Ustawieniach",
+  "b7e27e07d1d142cc": "Komputer, na którym kontynuować",
+  "24b1927fc2e8a7a9": "Przenieś wątek",
+  "b86bf0a7bb25c28a": "Przenieś na {machine}",
+  "5c22704c8f35eb62": "Kontynuuj na innym komputerze",
+  "f174b5d3c91658f9": "Wątek przenosi się z rozmową i kodem, łącznie z niewypchniętymi commitami i niezatwierdzonymi zmianami. Ta kopia staje się tylko do odczytu.",
+  "619892264737e0aa": "Odpytywanie powiązanych komputerów…",
+  "4a791f69eb18bcd7": "Ten wątek został tu przeniesiony przez ograniczone powiązanie",
+  "50f243621ea03356": "Jego agent może zmieniać tylko to, co {origin} tutaj uruchomił, i nie może używać powiązań tego komputera, dopóki nie zmienisz go w zwykły wątek.",
+  "c9df28d0ed60a48e": "Nie udało się zmienić go w zwykły wątek",
+  "028a5f6cf861a4da": "Zmień w zwykły wątek",
+  "ebf7cdb4da8f6c59": "Na tej maszynie nie ma dostępnego projektu.",
+  "38785e57e9d383b9": "Dodaj projekt i przenieś",
+  "47d674b1232b75b5": "{count, plural, =1 {Wyszukano pull requesty} other {Wyszukano pull requesty {count} razy}}",
+  "bd9130b2a7ca2500": "{count, plural, =1 {Podjęto próbę wyszukania pull requestów} few {Podjęto {count} próby wyszukania pull requestów} other {Podjęto {count} prób wyszukania pull requestów}}",
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Wyszukiwanie pull requestów} completed {Wyszukano pull requesty} failed {Nie udało się wyszukać pull requestów} declined {Odrzucono wyszukiwanie pull requestów} stopped {Przerwano wyszukiwanie pull requestów} other {Wyszukiwanie pull requestów}}"
 }

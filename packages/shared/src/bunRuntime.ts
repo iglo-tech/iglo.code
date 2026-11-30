@@ -19,7 +19,7 @@ export const isSupportedBunVersion = (version: string | undefined): boolean => {
 };
 
 import * as HostProcess from "./HostProcess.ts";
-import { CommandResolutionCache, resolveCommandPath } from "./shell.ts";
+import { resolveCommandPaths } from "./shell.ts";
 
 const BunRuntimeFeature = Schema.Literals([
   "Local device support",
@@ -86,37 +86,39 @@ export const resolveBunExecutable = Effect.fn("bunRuntime.resolveBunExecutable")
   const path = yield* Path.Path;
   const env = environment ?? (yield* HostProcess.Environment);
   const bundledRuntime = path.join(path.dirname(executablePath), "runtime", "bun");
-  const configuredBunPath = env.IGLO_CODE_BUN_EXECUTABLE
-    ? env.IGLO_CODE_BUN_EXECUTABLE
+  const candidates = env.IGLO_CODE_BUN_EXECUTABLE
+    ? [env.IGLO_CODE_BUN_EXECUTABLE]
     : (yield* fs
           .exists(bundledRuntime)
           .pipe(Effect.mapError((cause) => new BunRuntimeUnavailableError({ feature, cause }))))
-      ? bundledRuntime
-      : yield* resolveCommandPath("bun", { env }).pipe(
-          Effect.provideService(CommandResolutionCache, new Map()),
-        );
-  if (configuredBunPath === null) return yield* new BunRuntimeUnavailableError({ feature });
-  const bunPath = path.resolve(configuredBunPath);
-  // A launcher or symlink named bun must not point back at the standalone app.
-  const resolvedPath = yield* fs
-    .realPath(bunPath)
-    .pipe(Effect.mapError((cause) => new BunRuntimeUnavailableError({ feature, cause })));
-  if (resolvedPath === executablePath) return yield* new BunRuntimeUnavailableError({ feature });
-  const [hostInfo, bunInfo] = yield* Effect.all([
-    fs.stat(executablePath).pipe(Effect.option),
-    fs.stat(bunPath).pipe(Effect.option),
-  ]);
-  if (
-    Option.isSome(hostInfo) &&
-    Option.isSome(bunInfo) &&
-    hostInfo.value.dev === bunInfo.value.dev &&
-    Option.isSome(hostInfo.value.ino) &&
-    Option.isSome(bunInfo.value.ino) &&
-    hostInfo.value.ino.value > 0n &&
-    hostInfo.value.ino.value === bunInfo.value.ino.value
-  ) {
-    return yield* new BunRuntimeUnavailableError({ feature });
+      ? [bundledRuntime]
+      : yield* resolveCommandPaths("bun", { env, until: () => false });
+  const hostInfo = yield* fs.stat(executablePath).pipe(Effect.option);
+  let bunPath: string | undefined;
+  for (const candidate of candidates) {
+    const candidatePath = path.resolve(candidate);
+    // A launcher or symlink named bun must not point back at the standalone app.
+    const resolvedPath = yield* fs
+      .realPath(candidatePath)
+      .pipe(Effect.mapError((cause) => new BunRuntimeUnavailableError({ feature, cause })));
+    if (resolvedPath === executablePath) continue;
+    // A hardlink to the standalone binary is the app itself, not Bun.
+    const bunInfo = yield* fs.stat(candidatePath).pipe(Effect.option);
+    if (
+      Option.isSome(hostInfo) &&
+      Option.isSome(bunInfo) &&
+      hostInfo.value.dev === bunInfo.value.dev &&
+      Option.isSome(hostInfo.value.ino) &&
+      Option.isSome(bunInfo.value.ino) &&
+      hostInfo.value.ino.value > 0n &&
+      hostInfo.value.ino.value === bunInfo.value.ino.value
+    ) {
+      continue;
+    }
+    bunPath = candidatePath;
+    break;
   }
+  if (bunPath === undefined) return yield* new BunRuntimeUnavailableError({ feature });
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const version = yield* spawner
     .string(

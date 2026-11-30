@@ -163,6 +163,38 @@ describe("Bun helper runtime selection", () => {
     ),
   );
 
+  it.effect.skipIf(!symlinksSupported)(
+    "skips Bun aliases pointing back at the standalone app for a later real Bun",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const directory = yield* fs.makeTempDirectoryScoped();
+        const platform = yield* HostProcess.Platform;
+        const bunName = platform === "win32" ? "bun.exe" : "bun";
+        const executable = path.join(directory, platform === "win32" ? "iglo.code.exe" : "iglo.code");
+        const symlinkDir = path.join(directory, "symlink");
+        const hardlinkDir = path.join(directory, "hardlink");
+        const realDir = path.join(directory, "real");
+        yield* Effect.forEach([symlinkDir, hardlinkDir, realDir], (dir) => fs.makeDirectory(dir));
+        yield* fs.writeFileString(executable, "standalone executable fixture");
+        yield* fs.chmod(executable, 0o755);
+        yield* fs.symlink(executable, path.join(symlinkDir, bunName));
+        yield* fs.link(executable, path.join(hardlinkDir, bunName));
+        const bun = path.join(realDir, bunName);
+        yield* fs.symlink(bunExecutable, bun);
+        expect(
+          yield* resolveBunExecutable("Local device support", {
+            PATH: [symlinkDir, hardlinkDir, realDir].join(platform === "win32" ? ";" : ":"),
+          }).pipe(Effect.provideService(HostProcess.ExecutablePath, executable)),
+        ).toBe(bun);
+      }).pipe(
+        Effect.scoped,
+        Effect.provideService(HostProcess.IsExecutable, true),
+        Effect.provide(NodeServices.layer),
+      ),
+  );
+
   it.effect.skipIf(!symlinksSupported)("preserves the Bun alias used by runtime launchers", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

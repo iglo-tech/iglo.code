@@ -530,7 +530,6 @@
   "f5bf314f4bd18441": "This device is waiting for approval on the host.",
   "94c2caab0a9d17a6": "The environment could not authorize the connection.",
   "d084f7f88e5bf041": "{host} froze for {seconds}s",
-  "ca97b6934f016952": "Its CPU is overloaded (load {load} on {cpuCount} cores).",
   "e0ca0c2c751ab215": "iglo.code on {host} was too busy to answer.",
   "5c5941732d5dfac6": "The pairing details are invalid.",
   "b8ca23ad7dda376e": "That address reaches {host}, a different machine. Add it as its own environment instead.",
@@ -3319,7 +3318,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "on the computer that opened this page"]
+      "c": [
+        " ",
+        "on the computer that opened this page"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3331,7 +3333,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· whoever runs it gets this access"]
+      "c": [
+        " ",
+        "· whoever runs it gets this access"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -13402,5 +13407,54 @@
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
   "9e91e9a77b664e4e": "Could not start a review guide",
-  "cf52a36d7e3addbc": "Dismiss notice"
+  "cf52a36d7e3addbc": "Dismiss notice",
+  "08b9f06856f3c309": "Its CPU is overloaded (load {load} on {cpuCount, plural, one {{cpuCount} core} other {{cpuCount} cores}}).",
+  "d709a32da2c8bdac": "Continue on another machine…",
+  "ebbd5bb8cf5fcaf3": "Assignees: {names}",
+  "4c31fb11f7b5721e": "Moving to {machine}",
+  "73a8d7a040b51158": "Continues on {machine}",
+  "8f46ca44db8b107b": "Moving to {machine} when this turn ends",
+  "b3da0064b6c4d977": "Sending a message keeps it here instead.",
+  "cc93bcdd28a2223e": "Could not cancel the move",
+  "00de64d19d985ed3": "Keep it here",
+  "e7ba3939542e8ee1": "Moving to {machine}…",
+  "c3f86e567586e075": "This thread continues on {machine}",
+  "6de54bd779ddbea2": "This copy is read-only.",
+  "0cb6363ad389e8e3": "{machine} (not linked yet)",
+  "8a86ede7e9633733": "This machine is not linked to {machine} yet. Moving the thread links them first, with a code this device creates there. Choose what agents here may do there.",
+  "8d565e4ae2a09706": "Link and move",
+  "26aeccb614ec69f1": "Accepted",
+  "71b73be0c5a65a98": "Accepted for {machine}",
+  "7f7f6116f1c8f3a9": "Closed",
+  "b06ef4b2859a190c": "Move this thread",
+  "d390f18edf064da1": "The thread could not be moved.",
+  "f857fb59247dda45": "Move this thread to another machine?",
+  "6b2743e5e1d65c18": "Only someone who can run agents on this machine can move it or decline.",
+  "3f20afb36f9e7ad5": "Asking linked machines…",
+  "599ad83173ef7607": "Move",
+  "1ad453f8658db1fe": "It moves with its conversation and its code, uncommitted changes included. This copy becomes read-only.",
+  "b5ff56c423bb517c": "Thread moved",
+  "df81ee52b275f2cb": "Thread moved from",
+  "fa7716793d9cd5e6": "from another machine",
+  "6ef05430a4278089": "Open on {machine}",
+  "7417d72c5c18c78f": "Could not move to {machine}",
+  "0d99aa07d84da48f": "Could not move the thread to {machine}",
+  "16f8dc3158c3bb13": "This machine has no linked machines.",
+  "d5d1c6fe8ec7b980": "Link one in Settings",
+  "b7e27e07d1d142cc": "Machine to continue on",
+  "24b1927fc2e8a7a9": "Move thread",
+  "b86bf0a7bb25c28a": "Move to {machine}",
+  "5c22704c8f35eb62": "Continue on another machine",
+  "f174b5d3c91658f9": "The thread moves with its conversation and its code, including commits you have not pushed and uncommitted changes. This copy becomes read-only.",
+  "619892264737e0aa": "Asking linked machines…",
+  "e5096c7976a98844": "{label} copy",
+  "4a791f69eb18bcd7": "This thread was moved here over a limited link",
+  "50f243621ea03356": "Its agent can change only what {origin} started here and cannot use this machine's links, until you make it a normal thread.",
+  "c9df28d0ed60a48e": "Could not make it a normal thread",
+  "028a5f6cf861a4da": "Make it a normal thread",
+  "ebf7cdb4da8f6c59": "No project is available on this machine.",
+  "38785e57e9d383b9": "Add project and move",
+  "47d674b1232b75b5": "{count, plural, =1 {Searched pull requests} other {Searched pull requests {count} times}}",
+  "bd9130b2a7ca2500": "{count, plural, =1 {Tried to search pull requests} other {Tried to search pull requests {count} times}}",
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Searching pull requests} completed {Searched pull requests} failed {Failed to search pull requests} declined {Declined to search pull requests} stopped {Stopped searching pull requests} other {Searching pull requests}}"
 }
