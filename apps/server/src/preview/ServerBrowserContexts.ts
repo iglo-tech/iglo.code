@@ -16,6 +16,20 @@ const requirePlaywright = NodeModule.createRequire(
 const loadPlaywright = () =>
   requirePlaywright("playwright-core") as typeof import("playwright-core");
 
+const UA_SYSTEMS: Partial<Record<NodeJS.Platform, string>> = {
+  darwin: "Macintosh; Intel Mac OS X 10_15_7",
+  win32: "Windows NT 10.0; Win64; x64",
+};
+
+/** Headless Chrome names itself HeadlessChrome; sites that block it see plain Chrome instead. */
+const headlessUserAgent = (version: string, platform: NodeJS.Platform) => {
+  const major = /^\d+/.exec(version)?.[0];
+  const system = UA_SYSTEMS[platform];
+  return major && system
+    ? `Mozilla/5.0 (${system}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`
+    : null;
+};
+
 const BADGE_STUB = `if (typeof WorkerNavigator === "function") for (const name of ["setAppBadge", "clearAppBadge"]) WorkerNavigator.prototype[name] = () => Promise.resolve();`;
 
 // Chrome shows its passkey and security-key prompts as browser UI that the pane's
@@ -121,6 +135,8 @@ interface Options {
   readonly env?: () => NodeJS.ProcessEnv | Promise<NodeJS.ProcessEnv>;
   /** The host running the server; Linux launches add display and keyring flags. */
   readonly platform?: NodeJS.Platform;
+  /** The pinned Chrome version, named in the headless user agent off Linux. */
+  readonly chromeVersion: string;
   /**
    * A path that starts `executable`, such as one that moves Chrome out of the server's cgroup.
    * Released after the whole launch call, since Playwright retries the same path after a glibc race.
@@ -151,6 +167,10 @@ export class ServerBrowserContexts {
     // A missing display fails fast, before the first-launch browser download starts.
     const env = await (this.options.env?.() ?? process.env);
     const executable = await this.options.executable();
+    const platform = this.options.platform ?? HostProcess.Platform.defaultValue();
+    // Only Linux has Xvfb to hold a headed window; elsewhere it would land on the user's desktop.
+    const headed = platform === "linux";
+    const userAgent = headed ? null : headlessUserAgent(this.options.chromeVersion, platform);
     return {
       executable,
       env,
@@ -161,14 +181,14 @@ export class ServerBrowserContexts {
         // shows, as passkey prompts do; without these features they reject at once.
         "--disable-blink-features=AutomationControlled,FedCm,WebIdentityDigitalCredentials,WebIdentityDigitalCredentialsCreation",
         // Linux: keep the keyring off the bus and let the window open on either X11 or Wayland.
-        ...((this.options.platform ?? HostProcess.Platform.defaultValue()) === "linux"
-          ? ["--password-store=basic", "--ozone-platform-hint=auto"]
-          : []),
+        ...(headed ? ["--password-store=basic", "--ozone-platform-hint=auto"] : []),
+        // A page's override never reaches its workers, so the browser itself must name Chrome.
+        ...(userAgent ? [`--user-agent=${userAgent}`] : []),
       ],
       ignoreDefaultArgs: ["--enable-automation"],
-      // Full Chrome with a real window: sign-in flows, such as Google's, reject
-      // headless builds, and desktop-class quality is the point of the pane.
-      headless: false,
+      // Full Chrome, never the headless shell: sign-in flows, such as Google's, reject
+      // the shell. Off Linux it runs headless, as upstream does, so no window appears.
+      headless: !headed,
       // Only an explicit operator opt-out disables sandboxing. Launch errors never do.
       chromiumSandbox: !sandboxDisabled(env),
     };
@@ -252,7 +272,7 @@ export class ServerBrowserContexts {
           if (this.contexts.get(key) === pending) this.contexts.delete(key);
           this.options.onContextClose?.(context);
         });
-        // Headed Chrome exits when its last tab closes on Linux and Windows, so keep one blank anchor page.
+        // Headed Chrome (Linux) exits when its last tab closes, so keep one blank anchor page.
         const [anchor, ...extraPages] = context.pages();
         for (const page of extraPages) await page.close().catch(constVoid);
         if (anchor && anchor.url() !== "about:blank") {

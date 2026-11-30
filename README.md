@@ -33,7 +33,7 @@ iglo.code keeps T3 Code's familiar feel while stripping away everything outside 
 
 ### A real Browser pane that doesn't trip over headless quirks
 
-- **Headed full Chrome for Testing.** The Browser pane and visual HTML renders run full Chrome in headed mode instead of a stripped-down headless shell — avoiding sites, auth flows, and dev tools that break under headless browsers.
+- **Full Chrome for Testing.** The Browser pane and visual HTML renders run full Chrome instead of a stripped-down headless shell — avoiding sites, auth flows (such as Google sign-in), and dev tools that break under the shell. On Linux the pane runs headed; on macOS and Windows it runs without a window, so nothing lands on your desktop.
 - **Headless Linux servers supported out of the box.** On Linux hosts without a display, iglo.code starts Xvfb on demand and cleans it up on exit. Run `iglo.code browser setup` once to install the required display, libraries, and AppArmor profile.
 
 ### A faster sidebar built for juggling many projects

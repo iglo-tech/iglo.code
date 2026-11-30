@@ -185,12 +185,16 @@ current when an authorized change replaces a decision.
   Upstream pins and bumps the shell: port a bump as a full-Chrome re-pin with
   fresh sizes and SHA-256 from the Chrome for Testing index, not by restoring
   the shell release table, its `tools/chrome-headless-shell` install root, or
-  the UA-spoofing `presentAsChrome` path this fork deleted. The pane always
+  the UA-spoofing `presentAsChrome` path this fork deleted. On Linux the pane
   launches headed (`headless: false` in
   [ServerBrowserContexts.ts](../../../apps/server/src/preview/ServerBrowserContexts.ts));
-  there is no headless fallback, and persistent contexts keep one blank anchor
+  there is no headless fallback. macOS and Windows have no Xvfb, and Chrome
+  ignores `--window-position` there and keeps at least 40 px of any window on a
+  display, so those hosts run the same full Chrome headless, as upstream does,
+  with a `--user-agent` that names plain `Chrome/<major>` instead of
+  `HeadlessChrome`. Persistent contexts keep one blank anchor
   page open instead of closing all initial pages so headed Chrome does not exit
-  on Linux and Windows before `newPage()` runs. Every context also gets an init
+  on Linux before `newPage()` runs. Every context also gets an init
   script that rejects WebAuthn requests with `NotAllowedError` and reports no
   platform, conditional-mediation, or hybrid support (including in
   `getClientCapabilities`): headed Chrome's passkey sheet is browser UI the

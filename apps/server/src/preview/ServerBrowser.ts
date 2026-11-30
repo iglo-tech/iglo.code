@@ -738,7 +738,7 @@ const make = Effect.gen(function* () {
   let hostConnectionId: string | null = null;
   let viewerResizeOrder = 0;
 
-  // The pane is headed Chrome; a Linux host without a display gets one from Xvfb.
+  // On Linux the pane is headed Chrome; a host without a display gets one from Xvfb.
   const xvfb = new XvfbServer({ setupCommand });
   const browserEnv = async (): Promise<NodeJS.ProcessEnv> => {
     // A missing Xvfb surfaces as acquire's own error, so reachability stays its call.
@@ -756,6 +756,7 @@ const make = Effect.gen(function* () {
     executable: () => runPromise(previewBrowser.executable),
     env: () => browserEnv(),
     platform: host.platform,
+    chromeVersion: PreviewBrowser.VERSION,
     // An agent scope keeps Chrome out of the server's memory protection and OOM score.
     launcher: async (executable) => {
       const launch = await runPromise(

@@ -25,7 +25,7 @@ import { openZipArchive } from "../zipArchive.ts";
 // https://googlechromelabs.github.io/chrome-for-testing/known-good-versions-with-downloads.json
 // Never pin below 156.0.8078.70: Chrome for Testing ships without a CRLSet and
 // older SPKI blocklists trust compromised eMudhra intermediates (crrev.com/c/8627687).
-const VERSION = "158.0.8127.36";
+export const VERSION = "158.0.8127.36";
 const ARCHIVES = {
   linux64: {
     bytes: 208_062_943,

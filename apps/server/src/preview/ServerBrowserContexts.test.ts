@@ -116,6 +116,7 @@ const WEBAUTHN_PROBE = `(async () => {
 
 const options = () => ({
   profilesDir: "/test/profiles",
+  chromeVersion: "158.0.8127.36",
   executable: vi.fn(async () => "/test/chromium"),
   env: () => ({}),
 });
@@ -406,13 +407,14 @@ describe("ServerBrowserContexts", () => {
     await pool.close();
   });
 
-  it("launches the browser headed with the display the environment resolver supplies", async () => {
+  it("launches the browser headed on Linux with the display the environment resolver supplies", async () => {
     const browser = makeBrowser();
     const human = makeContext();
     launches.launch.mockResolvedValue(browser as unknown as Browser);
     launches.persistent.mockResolvedValue(human as unknown as BrowserContext);
     const pool = new ServerBrowserContexts({
       ...options(),
+      platform: "linux",
       env: () => ({ DISPLAY: ":42" }),
     });
     await pool.contextFor(INCOGNITO_BROWSER_PROFILE_ID);
@@ -428,7 +430,7 @@ describe("ServerBrowserContexts", () => {
     await pool.close();
   });
 
-  it("adds Linux display and keyring flags only on Linux", async () => {
+  it("adds Linux display flags on Linux and runs headless as plain Chrome elsewhere", async () => {
     const browser = makeBrowser();
     launches.launch.mockResolvedValue(browser as unknown as Browser);
     const pool = new ServerBrowserContexts({ ...options(), platform: "linux" });
@@ -436,13 +438,25 @@ describe("ServerBrowserContexts", () => {
     expect(launches.launch.mock.calls[0]?.[0]).toMatchObject({
       args: expect.arrayContaining(["--password-store=basic", "--ozone-platform-hint=auto"]),
     });
+    expect(launches.launch.mock.calls[0]?.[0]?.args?.join(" ")).not.toContain("--user-agent");
     await pool.close();
 
     launches.launch.mockClear();
     launches.launch.mockResolvedValue(makeBrowser() as unknown as Browser);
+    launches.persistent.mockResolvedValue(makeContext() as unknown as BrowserContext);
     const other = new ServerBrowserContexts({ ...options(), platform: "darwin" });
     await other.contextFor(INCOGNITO_BROWSER_PROFILE_ID);
-    expect(launches.launch.mock.calls[0]?.[0]?.args).not.toContain("--password-store=basic");
+    await other.contextFor("default");
+    const userAgent =
+      "--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
+    for (const launched of [
+      launches.launch.mock.calls[0]?.[0],
+      launches.persistent.mock.calls.at(-1)?.[1],
+    ]) {
+      expect(launched).toMatchObject({ headless: true });
+      expect(launched?.args).toContain(userAgent);
+      expect(launched?.args).not.toContain("--password-store=basic");
+    }
     await other.close();
   });
 

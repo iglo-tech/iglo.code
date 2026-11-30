@@ -180,9 +180,11 @@ administrator can also turn it off with a
 
 The first tab downloads a full Chrome, about 200 MB, into the iglo.code home. It
 is the same browser [HTML renders](html-renders.md) use, so a host downloads it
-only once. The browser runs as a real window — on the host's display, or on a
-virtual one the server starts itself — which is what lets you sign in to
-accounts such as Google and stay signed in. Some Linux hosts need
+only once. It is full Chrome rather than a stripped-down headless shell, which is what
+lets you sign in to accounts such as Google and stay signed in. On Linux it
+runs as a real window, on the host's display or on a virtual one the server
+starts itself; on macOS and Windows it runs without a window, so nothing
+appears on your desktop. Some Linux hosts need
 [setup](#browser-host-setup) before it can start.
 
 Agent tabs have separate storage and share a Chromium process. Take control before
