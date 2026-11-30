@@ -65,7 +65,7 @@ import {
 import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
 import { withProjectDefaultEnvironment } from "../../lib/projectDefaultEnvironment";
 import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
-import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
+import { settingsScopeEnvironmentLabel, settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const ProjectIconPickerDialog = lazy(() =>
@@ -423,7 +423,7 @@ function ProjectDetail({
   const environmentLabel = (environmentId: EnvironmentId) => {
     const environment = environmentById.get(environmentId);
     return environment
-      ? settingsScopeEnvironmentLabels(environment, environments).primary
+      ? settingsScopeEnvironmentLabel(environment, environments)
       : (allMembers.find((member) => member.environmentId === environmentId)?.environmentLabel ??
           environmentId);
   };
