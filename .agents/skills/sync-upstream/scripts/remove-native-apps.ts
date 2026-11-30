@@ -51,6 +51,8 @@ const viteConfig = (text: string) =>
         : match,
     )
     .replace(/^[ \t]+"apps\/mobile\/[^\n]+\n/gm, "")
+    // native/kde-snap-shot belongs to the removed desktop app.
+    .replace(/^.*native\/kde-snap-shot.*\n/gm, "")
     .replaceAll("apps/{web,mobile,desktop}/src/**", "apps/{web,desktop}/src/**")
     .replaceAll(
       "session metadata, device streams, and an Expo update adapter.",
@@ -146,6 +148,9 @@ export const prune = (root: string) => {
   edit("vite.config.ts", viteConfig);
   edit("oxlint-plugin-t3code/index.ts", (text) =>
     text.replace(/^.*(?:noMobileUniwindThemeEscapeHatches|noHermesUnsupportedApis).*\n/gm, ""),
+  );
+  edit("scripts/knip-check.ts", (text) =>
+    text.replace(/^ {2}"apps\/(?:desktop|mobile|marketing)",\n/gm, ""),
   );
   edit("knip.jsonc", (text) =>
     text

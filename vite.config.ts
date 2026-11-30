@@ -2,6 +2,7 @@ import "vite-plus/test/config";
 import { defineConfig, type Plugin } from "vite-plus";
 import * as NodeModule from "node:module";
 import * as NodeURL from "node:url";
+import { cliTestFiles } from "./scripts/lib/cli-test-files.ts";
 
 const TEST_EXCLUDE = [
   "**/.repos/**",
@@ -20,6 +21,18 @@ const TEST_CONFIG_PACKAGES = ["apps/server", "apps/web", "packages/client-runtim
 // config. Packages that borrow this config (`--config ../../vite.config.ts`) run
 // from their own directory, as CI does, so they keep one plain project.
 const isRepoRootTestRun = process.cwd() === import.meta.dirname;
+
+// Setting up every package's project costs 5-20 s; a run that names test files
+// only needs the projects that own them.
+const ownedTestProjects = await (async () => {
+  const files = isRepoRootTestRun ? await cliTestFiles() : undefined;
+  if (!files) return undefined;
+  const owner = (file: string) => {
+    return TEST_CONFIG_PACKAGES.find((dir) => file.startsWith(`${dir}/`)) ?? "root";
+  };
+  return new Set(files.map(owner));
+})();
+const includesTestProject = (project: string) => ownedTestProjects?.has(project) ?? true;
 
 const RESTRICTED_IMPORT_PATHS = [
   {
@@ -164,14 +177,18 @@ export default defineConfig({
     ...(isRepoRootTestRun
       ? {
           projects: [
-            ...TEST_CONFIG_PACKAGES,
-            {
-              extends: true,
-              test: {
-                name: "root",
-                exclude: [...TEST_EXCLUDE, ...TEST_CONFIG_PACKAGES.map((dir) => `${dir}/**`)],
-              },
-            },
+            ...TEST_CONFIG_PACKAGES.filter(includesTestProject),
+            ...(includesTestProject("root")
+              ? [
+                  {
+                    extends: true,
+                    test: {
+                      name: "root",
+                      exclude: [...TEST_EXCLUDE, ...TEST_CONFIG_PACKAGES.map((dir) => `${dir}/**`)],
+                    },
+                  },
+                ]
+              : []),
           ],
         }
       : {}),

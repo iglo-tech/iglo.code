@@ -113,6 +113,7 @@ function PendingHandoffRequest(props: {
     target?.environmentId,
     needsProject,
     submitting || !canMove,
+    chosen?.projectChoices,
   );
 
   const answer = async (send: () => ReturnType<typeof start> | ReturnType<typeof cancel>) => {
