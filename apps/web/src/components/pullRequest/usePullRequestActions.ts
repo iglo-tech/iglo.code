@@ -414,7 +414,7 @@ export function usePullRequestHandoffs({
   ): Promise<{ draftId: DraftId } | null> => {
     const session =
       opened ??
-      (await newThread(projectRef).then(
+      (await newThread(projectRef, { exactEnvironment: true }).then(
         (result) => result,
         () => null,
       ));
@@ -481,7 +481,7 @@ export function usePullRequestHandoffs({
     });
     const projectRef = scopeProjectRef(environmentId, detail.projectId);
     // Checkout setup requires the thread to exist first.
-    const opened = await newThread(projectRef).then(
+    const opened = await newThread(projectRef, { exactEnvironment: true }).then(
       (session) => session,
       () => null,
     );
