@@ -482,9 +482,10 @@ current when an authorized change replaces a decision.
   retargets through
   [projectDefaultEnvironment.ts](../../../apps/web/src/lib/projectDefaultEnvironment.ts)
   and marks the draft's environment selection manual so load balancing leaves
-  it alone; callers tied to one machine (add-to-machine, pull request handoff,
-  branch or worktree options) bypass it with `exactEnvironment` or by passing
-  workspace options. The **Default machine** row lives in
+  it alone; callers tied to one machine (add-to-machine, pull request handoff in
+  the actions hook and the detail panel, opening a local folder, the clone
+  toast, branch or worktree options) bypass it with `exactEnvironment` or by
+  passing workspace options. Scratch projects never take a default. The **Default machine** row lives in
   [ProjectSettingsPanel.tsx](../../../apps/web/src/components/settings/ProjectSettingsPanel.tsx).
   Upstream has no equivalent; keep it when importing new-thread changes.
 - **Versioned fork server defaults.** `FORK_SERVER_DEFAULTS_STEPS` in

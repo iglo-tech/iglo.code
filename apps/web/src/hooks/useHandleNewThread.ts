@@ -133,6 +133,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       setPrompt,
     } = useComposerDraftStore.getState();
     // A branch or worktree exists on one machine, and a manual pick on the project's draft wins.
+    // Passing either option, even null (a background send's next draft), keeps the requested machine.
     const defaultEnvironmentRef =
       options?.exactEnvironment ||
       options?.branch !== undefined ||

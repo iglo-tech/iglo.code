@@ -419,7 +419,16 @@ function ProjectDetail({
   };
 
   const hasMultipleCheckouts = group.memberProjects.length > 1;
-  const defaultMachineIds = [...new Set(allMembers.map((member) => member.environmentId))];
+  // Scratch threads never follow a default machine, and an archived checkout cannot take one.
+  const defaultMachineIds = allMembers.some((member) => member.isScratch)
+    ? []
+    : [
+        ...new Set(
+          allMembers
+            .filter((member) => member.archivedAt == null)
+            .map((member) => member.environmentId),
+        ),
+      ];
   const environmentLabel = (environmentId: EnvironmentId) => {
     const environment = environmentById.get(environmentId);
     return environment

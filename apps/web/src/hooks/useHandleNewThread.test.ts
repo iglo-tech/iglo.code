@@ -252,7 +252,10 @@ vi.mock("../state/entities", () => {
     defaultModelSelection: null,
   };
   return {
-    readProjects: () => [project],
+    readProjects: () => [
+      project,
+      { ...project, id: "project-primary", environmentId: "environment-primary" },
+    ],
     readThreadShell: () => null,
     readThreadShells: () => [],
     useProjects: () => [],
@@ -437,9 +440,23 @@ describe("a project's default machine", () => {
     await useNewThreadHandler()(requested as never);
 
     expect(testState.draftStore.setLogicalProjectDraftThreadId).toHaveBeenCalledWith(
-      expect.any(String),
+      "remote-project",
       onDefault,
       "draft-delayed",
+      expect.objectContaining({ environmentSelection: "manual", loadBalancedEnvironmentId: null }),
+    );
+  });
+
+  it("moves the empty draft that is already open onto the default machine", async () => {
+    testState.reset(null);
+    testState.openEmptyDraft("draft-open");
+    testState.setDefaultEnvironmentRef(onDefault);
+    await useNewThreadHandler()(requested as never);
+
+    expect(testState.draftStore.setLogicalProjectDraftThreadId).toHaveBeenCalledWith(
+      "remote-project",
+      onDefault,
+      "draft-open",
       expect.objectContaining({ environmentSelection: "manual", loadBalancedEnvironmentId: null }),
     );
   });

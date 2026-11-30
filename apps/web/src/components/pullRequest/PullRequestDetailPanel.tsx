@@ -1024,7 +1024,7 @@ export function PullRequestDetailPanel({
   ): Promise<{ draftId: DraftId } | null> => {
     const session =
       opened ??
-      (await newThread(projectRef).then(
+      (await newThread(projectRef, { exactEnvironment: true }).then(
         (result) => result,
         () => null,
       ));
@@ -1147,7 +1147,7 @@ export function PullRequestDetailPanel({
       acting?.projectId ?? handoffSummary.projectId,
     );
     // Checkout setup requires the thread to exist first.
-    const opened = await newThread(projectRef).then(
+    const opened = await newThread(projectRef, { exactEnvironment: true }).then(
       (session) => session,
       () => null,
     );
