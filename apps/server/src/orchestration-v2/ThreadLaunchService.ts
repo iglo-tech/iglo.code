@@ -274,6 +274,13 @@ export class ThreadLaunchService extends Context.Service<
     >;
     /** True only when the project's folder is known not to be a Git repository. */
     readonly isNonGitProject: (projectId: ProjectId) => Effect.Effect<boolean>;
+    /**
+     * A person's worktree request runs in the folder when the project is a plain folder with no
+     * repository to check out; agents keep the not-a-repository error from `checkWorktreeBase`.
+     */
+    readonly resolveClientWorkspaceStrategy: (
+      input: Pick<ThreadLaunchInput, "projectId" | "workspaceStrategy">,
+    ) => Effect.Effect<ThreadLaunchWorkspaceStrategy>;
     readonly retryPreparation: (
       input: ThreadLaunchPreparationInput,
     ) => Effect.Effect<
@@ -1835,22 +1842,24 @@ const make = Effect.gen(function* () {
             .pipe(Effect.mapError(mapError(input, "provision-worktree", threadId))))
             ? { baseRef: workspaceStrategy.baseRef }
             : undefined;
-        // A retry prepares the worktree the accepted launch asked for, not the
+        // A retry prepares the workspace the accepted launch asked for, not the
         // retry's own strategy, whose defaults may resolve differently.
         const accepted = launchRuns.find((run) => run.id === runId)?.workspacePreparation;
+        const retryStrategy =
+          Option.isSome(launchReceipt) && accepted?.type === "root" ? accepted : workspaceStrategy;
         const preparationStrategy: ThreadLaunchWorkspaceStrategy =
           Option.isSome(launchReceipt) &&
           (accepted?.type === "worktree" || accepted?.type === "existing_worktree")
             ? accepted
             : Option.isSome(launchReceipt) &&
-                (workspaceStrategy.type === "root" || reusedWorktree !== undefined) &&
+                (retryStrategy.type === "root" || reusedWorktree !== undefined) &&
                 boundWorktreePath !== null
               ? {
                   type: "existing_worktree",
                   worktreePath: boundWorktreePath,
-                  branch: launchThread.branch ?? workspaceStrategy.branch,
+                  branch: launchThread.branch ?? retryStrategy.branch,
                 }
-              : workspaceStrategy;
+              : retryStrategy;
         if (shouldSchedule) {
           const ownsPreparation = yield* reservePreparation(input.commandId);
           if (ownsPreparation) {
@@ -2023,10 +2032,22 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const resolveClientWorkspaceStrategy: ThreadLaunchService["Service"]["resolveClientWorkspaceStrategy"] =
+    Effect.fn("ThreadLaunchService.resolveClientWorkspaceStrategy")(function* (input) {
+      const strategy = input.workspaceStrategy;
+      if (strategy.type !== "worktree" || (strategy.repositories ?? []).length > 0) return strategy;
+      if (!(yield* isNonGitProject(input.projectId))) return strategy;
+      const taskPlan = yield* taskFolders
+        .plan({ projectId: input.projectId })
+        .pipe(Effect.orElseSucceed(() => undefined));
+      return taskPlan === null ? { type: "root" } : strategy;
+    });
+
   return ThreadLaunchService.of({
     launch,
     checkWorktreeBase,
     isNonGitProject,
+    resolveClientWorkspaceStrategy,
     retryPreparation,
     prepareRun,
   });
