@@ -134,7 +134,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           alert={machineUnresponsive}
           label={
             machineUnresponsive
-              ? gt("Fleet: a machine running agents stopped responding")
+              ? gt("Fleet: work is stuck on a machine that stopped responding")
               : gt("Fleet")
           }
           active={pathname === "/fleet"}
