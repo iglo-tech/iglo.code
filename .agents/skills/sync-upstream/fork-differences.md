@@ -186,6 +186,14 @@ current when an authorized change replaces a decision.
   (that stays in the Settings map): each card branches off one backbone from a
   Fleet node, and links are summarised as counts, with only troubled links
   named. See [FleetMap.tsx](../../../apps/web/src/components/fleet/FleetMap.tsx).
+- **No host-pressure warnings in the sidebar.** Upstream's footer pill ("X is
+  overloaded", with its dismissals in `client-runtime/hostPressureDismissals`) and
+  the per-thread pressure icon are removed; load stays on the Fleet page and in
+  thread details. The sidebar speaks up only when work on a reachable machine is
+  stuck behind an unreachable one (a delegated task still working there, or a
+  thread moving there) past a grace period: a red dot on the Fleet button. A
+  machine that is simply off never raises it. See
+  [unresponsiveMachines.ts](../../../apps/web/src/components/fleet/unresponsiveMachines.ts).
 - **Headed full-Chrome browser pane.** The pane and HTML renders share one
   pinned full Chrome for Testing (`chrome` flavor, never upstream's
   `chrome-headless-shell`), installed under `tools/chrome/<platform>/<version>`

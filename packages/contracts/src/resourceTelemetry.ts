@@ -71,11 +71,6 @@ export function worstHostPressureLevel(pressure: HostPressure): HostPressureLeve
   );
 }
 
-/** Most actionable first: memory and disk failures end turns, overload only slows them. */
-export function severeHostPressureKinds(pressure: HostPressure): ReadonlyArray<HostPressureKind> {
-  return HOST_PRESSURE_KINDS.filter((kind) => pressure[kind] === "severe");
-}
-
 /** What `heaviestAgents` is ranked by: the more pressured of memory and CPU, memory on a tie. */
 export function hostPressureRanking(pressure: HostPressure): "memory" | "cpu" {
   return HOST_PRESSURE_RANK[pressure.cpu] > HOST_PRESSURE_RANK[pressure.memory] ? "cpu" : "memory";
