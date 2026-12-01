@@ -13446,5 +13446,11 @@
   "27d76249d09eb69f": "Review-Leitfaden bereit",
   "faa3bb26abb39c93": "Review-Leitfaden fehlgeschlagen",
   "b7df38b7d8792d78": "Leitfaden öffnen",
-  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden"
+  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden",
+  "d149ada86af5b474": "Übersprungene Runden werden geladen…",
+  "10eae1717513e34e": "Übersprungene Runden laden",
+  "38705c4188d2be27": "Fragen nach Art",
+  "fe58cbefbe807434": "Versuche fehlgeschlagene Datei-Uploads erneut oder entferne sie, bevor du diesen Prompt ablegst",
+  "987dc6b9898eff50": "Workflow-Lauf",
+  "cc33fdbe7deb587e": "Wähle zuerst einen Lauf aus"
 }

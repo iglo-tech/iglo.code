@@ -135,6 +135,8 @@ current when an authorized change replaces a decision.
   stays out with it: agent CLIs are direct children of the server here.
   Upstream's `NodePtyAdapter` and its node-pty tests stay pruned in `fork-scope.ts`; terminals
   spawn through `BunPtyAdapter`.
+  Upstream's Node watcher `apps/server/scripts/dev.ts` (and its test) stays pruned in `fork-scope.ts`;
+  the server's `dev` script is `bun --watch src/bin.ts`.
   Server tests run under `bun --bun`; the `vitest@5.1.1` patch makes Vitest's watchdog skip
   the IPC channel `unref()` Bun lacks, without which every forks worker fails to start. Move it
   to each Vitest bump or drop it once Vitest guards the call.

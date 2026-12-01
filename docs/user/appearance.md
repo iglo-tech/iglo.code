@@ -40,9 +40,10 @@ without replaying its transitions.
 
 ## Custom themes
 
-Choose **Create theme** to adjust a palette, or import an iglo.code or VS Code
-theme. The theme editor's color picker lets you select an area of the app to find the color to
-change. Export your theme as JSON to share it.
+In **Settings → Appearance**, choose **Create theme** to edit a palette, import an iglo.code or VS Code
+theme, or export your theme as JSON. An imported VS Code theme also colors code with its syntax
+colors. The theme editor's color picker lets you select an area of the app to find the color to
+change.
 
 ### Custom CSS
 

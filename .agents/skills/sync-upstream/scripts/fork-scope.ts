@@ -79,6 +79,8 @@ export const REMOVED_PATHS = [
   // node-pty adapter and tests; the fork's server spawns terminals through BunPtyAdapter.
   "apps/server/src/terminal/NodePtyAdapter.*",
   "apps/server/src/terminal/nodePty*.test.ts",
+  // Node --watch replacement for the dev server; the fork runs `bun --watch src/bin.ts`.
+  "apps/server/scripts/dev.*",
   // Upstream's e2e scenarios drive the mobile simulator as well as the web client.
   "scripts/scenarios",
   "scripts/e2e.config.*",

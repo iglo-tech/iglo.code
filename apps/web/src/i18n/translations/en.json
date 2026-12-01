@@ -13454,5 +13454,11 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide"
+  "9e91e9a77b664e4e": "Could not start a review guide",
+  "d149ada86af5b474": "Loading skipped turns…",
+  "10eae1717513e34e": "Load skipped turns",
+  "38705c4188d2be27": "Questions by kind",
+  "fe58cbefbe807434": "Retry or remove failed file uploads before stashing this prompt",
+  "987dc6b9898eff50": "Workflow run",
+  "cc33fdbe7deb587e": "Select a run first"
 }

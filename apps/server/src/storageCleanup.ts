@@ -786,9 +786,11 @@ const make = Effect.gen(function* () {
   });
 
   // Use two small Git reads: statusDetailsLocal also diffs and counts for every worktree.
+  // Task-folder checkouts pass undefined to accept any branch: no thread branch follows them,
+  // and removal keeps branches.
   const branchChanged = Effect.fn("StorageCleanup.branchChanged")(function* (
     cwd: string,
-    branch: string | null,
+    branch: string | null | undefined,
   ) {
     const failure = (detail: string) =>
       new GitCommandError({
@@ -862,7 +864,7 @@ const make = Effect.gen(function* () {
     }
     const ref = trimAsciiWhitespace(head.stdout);
     const name = ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null;
-    return name !== branch;
+    return branch !== undefined && name !== branch;
   });
 
   // Nothing watches an idle worktree, so its threads still record the branch it left.
@@ -1425,13 +1427,14 @@ const make = Effect.gen(function* () {
     const inspectCheckout = Effect.fn("StorageCleanup.inspectCheckout")(
       function* (
         checkoutPath: string,
-        branch: string | null,
         rules: WorktreeCleanupRules,
         settingsChanged: Effect.Effect<boolean, ServerSettingsError>,
       ) {
         const reason =
           (yield* worktreePathReason(checkoutPath)) ??
-          ((yield* branchChanged(checkoutPath, branch)) ? "repository or branch changed" : null) ??
+          ((yield* branchChanged(checkoutPath, undefined))
+            ? "repository or branch changed"
+            : null) ??
           (yield* localChangesReason(checkoutPath, rules));
         if (reason !== null) return { keep: reason, force: false, bytes: null };
         const { bytes, reason: measureReason } = yield* measureWorktreeBounded(checkoutPath, true);
@@ -1954,7 +1957,6 @@ const make = Effect.gen(function* () {
                     Effect.andThen(
                       inspectCheckout(
                         checkout.worktreePath,
-                        thread.branch,
                         // Task folders remove each checkout unforced, so they cannot save work first.
                         keepUncommitted(settings),
                         settingsChangedSinceCheck,

@@ -13446,5 +13446,11 @@
   "27d76249d09eb69f": "Guia de revisão pronto",
   "faa3bb26abb39c93": "O guia de revisão falhou",
   "b7df38b7d8792d78": "Abrir guia",
-  "9e91e9a77b664e4e": "Não foi possível iniciar um guia de revisão"
+  "9e91e9a77b664e4e": "Não foi possível iniciar um guia de revisão",
+  "d149ada86af5b474": "Carregando turnos ignorados…",
+  "10eae1717513e34e": "Carregar turnos ignorados",
+  "38705c4188d2be27": "Perguntas por tipo",
+  "fe58cbefbe807434": "Tente novamente ou remova os uploads de arquivos que falharam antes de guardar este prompt",
+  "987dc6b9898eff50": "Execução do fluxo de trabalho",
+  "cc33fdbe7deb587e": "Selecione uma execução primeiro"
 }
