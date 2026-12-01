@@ -41,6 +41,7 @@
     "packages/shared/src/HostProcess.ts": ["exports"],
     "packages/shared/src/cliRelease.ts": ["exports"],
     "packages/shared/src/codexAuthCallback.ts": ["exports"],
+    "packages/shared/src/composerContextReferences.ts": ["exports"],
     "packages/shared/src/databaseMigrationLog.ts": ["exports"],
     "packages/shared/src/fileLinks.ts": ["exports"],
     "packages/shared/src/htmlRender.ts": ["exports"],
