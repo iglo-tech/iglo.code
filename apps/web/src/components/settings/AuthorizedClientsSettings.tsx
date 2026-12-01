@@ -2,7 +2,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { AUTH_SCOPE_OPTIONS as PAIRING_SCOPE_OPTIONS } from "@t3tools/shared/authScopeOptions";
-import { PlugIcon, PlusIcon, QrCodeIcon } from "lucide-react";
+import { PlugIcon, QrCodeIcon } from "lucide-react";
 import { type ReactNode, memo, useId, useRef, useState } from "react";
 import { T, useGT, useMessages } from "gt-react";
 import {
@@ -636,19 +636,18 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
     }
   };
 
-  const handleCreatePairingLink = async () => {
+  const createLink = async (scopes: ReadonlyArray<AuthGrantScope>, label: string) => {
     if (
-      selectedScopes.length === 0 ||
+      scopes.length === 0 ||
       !readEnvironmentScope(environmentId, AuthAccessWriteScope) ||
-      !selectedScopes.every((scope) => readEnvironmentScope(environmentId, scope))
+      !scopes.every((scope) => readEnvironmentScope(environmentId, scope))
     )
       return;
     const dialogSession = pairingDialogSessionRef.current;
     setIsCreatingPairingLink(true);
-    const trimmedLabel = pairingLabel.trim();
     const result = await createPairingCredential({
       environmentId,
-      input: { ...(trimmedLabel ? { label: trimmedLabel } : {}), scopes: selectedScopes },
+      input: { ...(label ? { label } : {}), scopes },
     });
     if (result._tag === "Success") {
       onPairingLinkCreated(result.value);
@@ -671,6 +670,13 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
     }
     setIsCreatingPairingLink(false);
   };
+  const handleCreatePairingLink = () => createLink(selectedScopes, pairingLabel.trim());
+  // The usual case: a device of your own, with what this session may hand out.
+  const handlePairDevice = () =>
+    createLink(
+      AuthStandardClientScopes.filter((scope) => delegatableScopes.includes(scope)),
+      "",
+    );
 
   const togglePairingScope = (scope: AuthGrantScope, checked: boolean) => {
     setPairingScopes((current) => togglePairingScopeSelection(current, scope, checked));
@@ -695,8 +701,8 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
       {pairingDenial !== undefined ? (
         <ManagedControl reason={pairingDenial}>
           <Button size="xs" variant="default" disabled>
-            <PlusIcon className="size-3" />
-            <T>Create link</T>
+            <QrCodeIcon className="size-3" />
+            <T>Pair device</T>
           </Button>
         </ManagedControl>
       ) : null}
@@ -705,14 +711,22 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
         onOpenChange={handlePairingDialogOpenChange}
       >
         {pairingDenial === undefined ? (
-          <DialogTrigger
-            render={
-              <Button size="xs" variant="default">
-                <PlusIcon className="size-3" />
-                <T>Create link</T>
-              </Button>
-            }
-          />
+          <>
+            <DialogTrigger
+              render={<Button size="xs" variant="outline" disabled={isCreatingPairingLink} />}
+            >
+              <T>Custom link</T>
+            </DialogTrigger>
+            <Button
+              size="xs"
+              variant="default"
+              disabled={isCreatingPairingLink}
+              onClick={() => void handlePairDevice()}
+            >
+              <QrCodeIcon className="size-3" />
+              {isCreatingPairingLink ? gt("Creating…") : gt("Pair device")}
+            </Button>
+          </>
         ) : null}
         <DialogPopup className="max-w-md">
           <DialogHeader>

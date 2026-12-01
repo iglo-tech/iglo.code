@@ -33,7 +33,7 @@ const tailscaleCommandForPlatform = (platform: NodeJS.Platform): "tailscale" | "
 
 const TailscaleCommandContext = {
   executable: Schema.Literals(["tailscale", "tailscale.exe"]),
-  subcommand: Schema.Literals(["status", "serve", "debug"]),
+  subcommand: Schema.Literals(["status", "serve", "debug", "whois"]),
   argumentCount: Schema.Number,
 };
 
@@ -242,7 +242,7 @@ export const parseTailscaleStatus = (
   );
 
 const readTailscaleOutput = Effect.fn("tailscale.readTailscaleOutput")(function* (
-  subcommand: "status" | "serve" | "debug",
+  subcommand: "status" | "serve" | "debug" | "whois",
   args: readonly string[],
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -307,6 +307,78 @@ const readTailscaleOutput = Effect.fn("tailscale.readTailscaleOutput")(function*
 export const readTailscaleStatus = readTailscaleOutput("status", ["status", "--json"]).pipe(
   Effect.flatMap(parseTailscaleStatus),
 );
+
+const TailscaleOwnerJson = Schema.Struct({
+  Self: Schema.optional(
+    Schema.Struct({
+      UserID: Schema.optional(Schema.Unknown),
+      Tags: Schema.optional(Schema.Unknown),
+    }),
+  ),
+});
+
+const decodeTailscaleOwnerJson = Schema.decodeEffect(Schema.fromJsonString(TailscaleOwnerJson));
+
+const isTagged = (tags: unknown) => Array.isArray(tags) && tags.length > 0;
+
+/**
+ * The Tailscale user who owns this machine, or null when nobody does: a tagged node belongs to
+ * its tags, not to the person who added it.
+ */
+export const parseTailscaleOwner = (
+  rawStatusJson: string,
+): Effect.Effect<number | null, TailscaleStatusParseError> =>
+  decodeTailscaleOwnerJson(rawStatusJson).pipe(
+    Effect.mapError((cause) => new TailscaleStatusParseError({ cause })),
+    Effect.map(({ Self }) =>
+      typeof Self?.UserID === "number" && !isTagged(Self.Tags) ? Self.UserID : null,
+    ),
+  );
+
+export const readTailscaleOwner = readTailscaleOutput("status", ["status", "--json"]).pipe(
+  Effect.flatMap(parseTailscaleOwner),
+);
+
+const TailscaleWhoisJson = Schema.Struct({
+  Node: Schema.optional(
+    Schema.Struct({
+      User: Schema.optional(Schema.Unknown),
+      Tags: Schema.optional(Schema.Unknown),
+      ComputedName: Schema.optional(Schema.Unknown),
+      Name: Schema.optional(Schema.Unknown),
+    }),
+  ),
+});
+
+const decodeTailscaleWhoisJson = Schema.decodeEffect(Schema.fromJsonString(TailscaleWhoisJson));
+
+export interface TailscalePeerIdentity {
+  /** The owning user; null for a tagged node, which no user owns. */
+  readonly userId: number | null;
+  /** The machine name in the tailnet, such as `pixel-9`. */
+  readonly machineName: string | null;
+}
+
+export const parseTailscaleWhois = (
+  rawWhoisJson: string,
+): Effect.Effect<TailscalePeerIdentity, TailscaleStatusParseError> =>
+  decodeTailscaleWhoisJson(rawWhoisJson).pipe(
+    Effect.mapError((cause) => new TailscaleStatusParseError({ cause })),
+    Effect.map(({ Node }) => {
+      const computed = typeof Node?.ComputedName === "string" ? Node.ComputedName.trim() : "";
+      const dnsLabel = typeof Node?.Name === "string" ? (Node.Name.split(".")[0] ?? "") : "";
+      return {
+        userId: typeof Node?.User === "number" && !isTagged(Node.Tags) ? Node.User : null,
+        machineName: computed || dnsLabel || null,
+      };
+    }),
+  );
+
+/** Who `address` is on this tailnet. Fails when tailscaled does not know the address. */
+export const readTailscaleWhois = (address: string) =>
+  readTailscaleOutput("whois", ["whois", "--json", address]).pipe(
+    Effect.flatMap(parseTailscaleWhois),
+  );
 
 const TailscaleExitNodeJson = Schema.Struct({
   ExitNodeStatus: Schema.optional(Schema.Struct({ Online: Schema.optional(Schema.Unknown) })),

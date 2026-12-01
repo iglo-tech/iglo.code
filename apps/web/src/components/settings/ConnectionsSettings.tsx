@@ -1294,6 +1294,7 @@ function ConnectionsSettingsContent({
     (accessPolicy !== undefined && isManagedSettingPath(accessPolicy, "enablePreviewTunnel")
       ? gt("Managed by {organization}.", { organization: accessPolicy.organization })
       : undefined);
+  const tailnetTrustDenial = managedCapabilityDenial(accessPolicy, "remoteClients", m);
   const primarySettings = (
     <>
       {accessEnvironmentPicker}
@@ -1415,6 +1416,28 @@ function ConnectionsSettingsContent({
             ) : null}
             {isPrimaryAccess && accessEnvironment ? (
               <LocalEnvironmentMcpUrlRow entry={accessEnvironment.entry} />
+            ) : null}
+            {accessServerConfig?.environment.capabilities.tailnetTrustSetting ? (
+              <SettingsRow
+                title={searchableSetting("tailnet-trust").title}
+                description={gt(
+                  "Browsers on devices signed in to Tailscale as this machine's owner join without a pairing link.",
+                )}
+                managed={tailnetTrustDenial}
+                control={
+                  <Switch
+                    checked={
+                      accessServerConfig.settings.trustTailnetDevices &&
+                      tailnetTrustDenial === undefined
+                    }
+                    disabled={!canWriteAccess || tailnetTrustDenial !== undefined}
+                    aria-label={gt("Trust my Tailscale devices")}
+                    onCheckedChange={(enabled) =>
+                      void updateAccessSettings({ trustTailnetDevices: enabled })
+                    }
+                  />
+                }
+              />
             ) : null}
             {accessServerConfig?.environment.capabilities.previewTunnelSetting ? (
               <SettingsRow

@@ -74,14 +74,14 @@ describe("AuthorizedClientsHeaderAction", () => {
     await using screen = await renderHeader(serviceId);
 
     await expect.element(screen.getByRole("group", { name: denial })).toBeVisible();
-    await expect.element(screen.getByRole("button", { name: "Create link" })).toBeDisabled();
+    await expect.element(screen.getByRole("button", { name: "Pair device" })).toBeDisabled();
   });
 
   it("leaves pairing open on an unmanaged service when the primary is managed", async () => {
     setup([[localId, remoteClientsOff]]);
     await using screen = await renderHeader(serviceId);
 
-    await expect.element(screen.getByRole("button", { name: "Create link" })).toBeEnabled();
+    await expect.element(screen.getByRole("button", { name: "Pair device" })).toBeEnabled();
     expect(screen.getByRole("group", { name: denial }).query()).toBeNull();
   });
 
@@ -99,7 +99,7 @@ describe("AuthorizedClientsHeaderAction", () => {
         delegatableScopes={[...AuthStandardClientScopes]}
       />,
     );
-    await screen.getByRole("button", { name: "Create link" }).click();
+    await screen.getByRole("button", { name: "Custom link" }).click();
     const label = screen.getByPlaceholder("e.g. Living room iPad");
     await expect.element(label).toHaveFocus();
     await userEvent.keyboard("iPad{Enter}");
@@ -108,5 +108,28 @@ describe("AuthorizedClientsHeaderAction", () => {
     expect(state.createPairingCredential).toHaveBeenCalledWith(
       expect.objectContaining({ input: expect.objectContaining({ label: "iPad" }) }),
     );
+  });
+
+  it("pairs a device in one click with the standard permissions this session can hand out", async () => {
+    setup([]);
+    state.createPairingCredential.mockReset();
+    state.createPairingCredential.mockReturnValue(new Promise(() => {}));
+    await using screen = await render(
+      <AuthorizedClientsHeaderAction
+        environmentId={localId}
+        onPairingLinkCreated={() => {}}
+        clientSessions={null}
+        isRevokingOtherClients={false}
+        onRevokeOtherClients={() => {}}
+        delegatableScopes={[...AuthStandardClientScopes]}
+      />,
+    );
+    await screen.getByRole("button", { name: "Pair device" }).click();
+
+    await vi.waitFor(() => expect(state.createPairingCredential).toHaveBeenCalledTimes(1));
+    expect(state.createPairingCredential).toHaveBeenCalledWith({
+      environmentId: localId,
+      input: { scopes: [...AuthStandardClientScopes] },
+    });
   });
 });

@@ -43,6 +43,20 @@ model.
 
 ## Non-standard principals
 
+- **The owner's own Tailscale devices need no pairing (fork).** A browser on a device that
+  `tailscale whois` attributes to the same Tailscale user as this machine gets a browser
+  session with the standard client scopes ([TailnetTrust](../../apps/server/src/auth/TailnetTrust.ts)).
+  The tailnet already authenticated that device as the owner; a pairing code on top only locked
+  the owner out of their own machines. Tagged nodes have no owner, so a tagged host trusts nobody
+  and a tagged peer is never trusted; nodes shared in from another account belong to another user.
+  An address in 100.64.0.0/10 proves nothing by itself (other VPNs use it), so only whois decides.
+  Serve proxies from loopback and `whois` cannot see through it (no port mapping for HTTP
+  handlers), so the caller comes from the last `X-Forwarded-For` entry. Any local process could
+  send that header, so it counts only when the connecting socket belongs to root or to the
+  server's own user, read from `/proc/net/tcp` on Linux; other platforms never believe it, and
+  their devices join over the machine's tailnet address instead. Unreadable settings and managed
+  policies without remote clients refuse it.
+
 - **Guest links are not sessions.** [GuestShareService](../../apps/server/src/guest/GuestShareService.ts)
   issues HMAC tokens bound to one share in the thread projection—never `SessionStore` rows—so no
   RPC, WebSocket, or MCP route can accept one. Closing, replacing, or archiving the share revokes

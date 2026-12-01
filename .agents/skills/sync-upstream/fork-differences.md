@@ -172,6 +172,15 @@ current when an authorized change replaces a decision.
   local, LAN, Tailscale, and SSH connections. Device tool installation and execution
   use the supported Bun interpreter, including remote version checks; removing
   native T3 clients must not remove users' device-project support.
+- **Tailscale devices join without pairing.** A browser on a device Tailscale
+  says belongs to the same Tailscale user as the host signs in with the standard
+  client scopes through `POST /api/auth/tailnet-session`
+  ([TailnetTrust.ts](../../../apps/server/src/auth/TailnetTrust.ts)), which the
+  web client tries before showing the pairing page. The `trustTailnetDevices`
+  server setting (on by default, a switch in Sharing & access) turns it off, and
+  a managed policy without remote clients refuses it. Sharing & access makes a
+  pairing link in one click (**Pair device**, standard scopes, QR shown); the
+  label and scope picker moved to **Custom link**.
 - **Fleet page.** `/fleet` is fork-only: host health for every connected or linked
   machine. Its overview is a map of servers only, with no browser or route column
   (that stays in the Settings map): each card branches off one backbone from a

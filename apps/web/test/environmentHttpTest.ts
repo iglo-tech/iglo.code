@@ -14,7 +14,7 @@ import {
   type AuthPairingCredentialResult,
   type AuthSessionState,
   type ExecutionEnvironmentDescriptor,
-  type EnvironmentAuthInvalidError,
+  EnvironmentAuthInvalidError,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import type * as Context from "effect/Context";
@@ -35,6 +35,11 @@ interface EnvironmentHttpTestScenario {
   readonly descriptor?: () => Effect.Effect<ExecutionEnvironmentDescriptor>;
   readonly session?: () => Effect.Effect<AuthSessionState>;
   readonly browserSession?: BrowserSessionHandler;
+  /** Absent: the browser is not on one of the owner's Tailscale devices. */
+  readonly tailnetSession?: () => Effect.Effect<
+    AuthBrowserSessionResult,
+    EnvironmentAuthInvalidError
+  >;
   readonly pairingCredential?: (
     payload: AuthCreatePairingCredentialInput,
   ) => Effect.Effect<AuthPairingCredentialResult>;
@@ -44,6 +49,7 @@ export interface EnvironmentHttpTestCalls {
   descriptor: number;
   session: number;
   browserSession: Array<AuthBrowserSessionRequest>;
+  tailnetSession: number;
   pairingCredential: Array<AuthCreatePairingCredentialInput>;
 }
 
@@ -79,6 +85,7 @@ export async function installEnvironmentHttpTest(scenario: EnvironmentHttpTestSc
     descriptor: 0,
     session: 0,
     browserSession: [],
+    tailnetSession: 0,
     pairingCredential: [],
   };
 
@@ -112,6 +119,22 @@ export async function installEnvironmentHttpTest(scenario: EnvironmentHttpTestSc
                 calls.browserSession.push(payload);
                 return yield* (
                   scenario.browserSession?.(payload) ?? unexpectedEndpoint("auth.browserSession")
+                );
+              }),
+            )
+            .handle(
+              "tailnetSession",
+              Effect.fn("test.environment.auth.tailnetSession")(function* () {
+                calls.tailnetSession += 1;
+                return yield* (
+                  scenario.tailnetSession?.() ??
+                  Effect.fail(
+                    new EnvironmentAuthInvalidError({
+                      code: "auth_invalid",
+                      reason: "invalid_credential",
+                      traceId: "test-trace",
+                    }),
+                  )
                 );
               }),
             )

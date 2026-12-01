@@ -1528,6 +1528,20 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "pair-device",
+    title: msg("Pair a device"),
+    to: "/settings/access",
+    targetId: "authorized-clients",
+    searchTerms: [msg("phone tablet pairing link code QR connect add device")],
+  },
+  {
+    id: "tailnet-trust",
+    title: msg("Trust my Tailscale devices"),
+    to: "/settings/access",
+    targetId: "connections-environment",
+    searchTerms: [msg("tailnet phone pair pairing code sign in automatically join")],
+  },
+  {
     id: "connections-environment",
     title: msg("This machine"),
     to: "/settings/access",
