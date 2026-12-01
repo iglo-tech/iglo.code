@@ -4242,10 +4242,15 @@ describe("UsageService", () => {
       const { open: realOpen } = yield* Effect.promise(() =>
         vi.importActual<typeof NodeFSP>("node:fs/promises"),
       );
+      // The service may open the resolved path (macOS temp dirs sit behind /var -> /private/var).
+      const transcriptPaths = [
+        transcript,
+        yield* Effect.promise(() => NodeFSP.realpath(transcript)),
+      ];
       let held = false;
       const open = vi.spyOn(NodeFSP, "open").mockImplementation(async (path, flags, mode) => {
         const handle = await realOpen(path, flags, mode);
-        if (path === transcript && !held) {
+        if (transcriptPaths.includes(String(path)) && !held) {
           held = true;
           opened.resolve();
           await release.promise;
