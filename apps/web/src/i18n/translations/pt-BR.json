@@ -3865,15 +3865,15 @@
     " que outra máquina consiga acessar. Informe o endereço https ou do Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Código de pareamento",
-  "e8235ebb43ad7228": "Crie um link em uma máquina: Configurações → Compartilhamento e acesso → Clientes autorizados → Criar link e cole o código aqui.",
-  "a974e6c3c613e452": [
+  "8d28c624b4d83e99": "Crie um link em uma máquina: Configurações → Compartilhamento e acesso → Clientes autorizados → Parear dispositivo e cole o código aqui.",
+  "16d008ed17b41170": [
     "Crie um link em ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    ": Configurações → Compartilhamento → Clientes autorizados → Criar link e cole o código aqui."
+    ": Configurações → Compartilhamento → Clientes autorizados → Parear dispositivo e cole o código aqui."
   ],
   "a28790f24d566c00": "This environment runs a version that links one way only. Update it to link back automatically.",
   "01e11e81b6a6e923": [

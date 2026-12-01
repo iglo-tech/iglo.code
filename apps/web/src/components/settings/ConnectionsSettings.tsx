@@ -1294,7 +1294,12 @@ function ConnectionsSettingsContent({
     (accessPolicy !== undefined && isManagedSettingPath(accessPolicy, "enablePreviewTunnel")
       ? gt("Managed by {organization}.", { organization: accessPolicy.organization })
       : undefined);
-  const tailnetTrustDenial = managedCapabilityDenial(accessPolicy, "remoteClients", m);
+  const tailnetRemoteDenial = managedCapabilityDenial(accessPolicy, "remoteClients", m);
+  const tailnetTrustDenial =
+    tailnetRemoteDenial ??
+    (accessPolicy !== undefined && isManagedSettingPath(accessPolicy, "trustTailnetDevices")
+      ? gt("Managed by {organization}.", { organization: accessPolicy.organization })
+      : undefined);
   const primarySettings = (
     <>
       {accessEnvironmentPicker}
@@ -1428,7 +1433,7 @@ function ConnectionsSettingsContent({
                   <Switch
                     checked={
                       accessServerConfig.settings.trustTailnetDevices &&
-                      tailnetTrustDenial === undefined
+                      tailnetRemoteDenial === undefined
                     }
                     disabled={!canWriteAccess || tailnetTrustDenial !== undefined}
                     aria-label={gt("Trust my Tailscale devices")}

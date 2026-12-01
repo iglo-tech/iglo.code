@@ -3865,15 +3865,15 @@
     " osiągalnego z innego komputera. Podaj jej adres https lub Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Kod parowania",
-  "e8235ebb43ad7228": "Utwórz link parowania na komputerze: Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz link parowania, a potem wklej tutaj jego kod.",
-  "a974e6c3c613e452": [
+  "8d28c624b4d83e99": "Utwórz link parowania na komputerze: Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Sparuj urządzenie, a potem wklej tutaj jego kod.",
+  "16d008ed17b41170": [
     "Utwórz link parowania na ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    ": Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz link parowania, a potem wklej tutaj jego kod."
+    ": Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Sparuj urządzenie, a potem wklej tutaj jego kod."
   ],
   "a28790f24d566c00": "To środowisko działa na wersji, która wiąże tylko w jedną stronę. Zaktualizuj je, aby powiązać z powrotem automatycznie.",
   "01e11e81b6a6e923": [

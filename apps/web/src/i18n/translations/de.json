@@ -3866,15 +3866,15 @@
     ", die ein anderer Rechner erreichen kann. Gib die https- oder Tailscale-Adresse ein."
   ],
   "7ebb23e6bf9b19e8": "Kopplungscode",
-  "e8235ebb43ad7228": "Erstelle auf einem Rechner einen Link: Einstellungen → Freigabe & Zugriff → Autorisierte Clients → Link erstellen, und füge dann seinen Code hier ein.",
-  "a974e6c3c613e452": [
+  "8d28c624b4d83e99": "Erstelle auf einem Rechner einen Link: Einstellungen → Freigabe & Zugriff → Autorisierte Clients → Gerät koppeln, und füge dann seinen Code hier ein.",
+  "16d008ed17b41170": [
     "Erstelle einen Link auf ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    ": Einstellungen → Freigabe & Zugriff → Autorisierte Clients → Link erstellen, und füge den Code dann hier ein."
+    ": Einstellungen → Freigabe & Zugriff → Autorisierte Clients → Gerät koppeln, und füge den Code dann hier ein."
   ],
   "a28790f24d566c00": "This environment runs a version that links one way only. Update it to link back automatically.",
   "01e11e81b6a6e923": [

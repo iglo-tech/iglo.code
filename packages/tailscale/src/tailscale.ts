@@ -309,6 +309,7 @@ export const readTailscaleStatus = readTailscaleOutput("status", ["status", "--j
 );
 
 const TailscaleOwnerJson = Schema.Struct({
+  BackendState: Schema.optional(Schema.Unknown),
   Self: Schema.optional(
     Schema.Struct({
       UserID: Schema.optional(Schema.Unknown),
@@ -321,6 +322,10 @@ const decodeTailscaleOwnerJson = Schema.decodeEffect(Schema.fromJsonString(Tails
 
 const isTagged = (tags: unknown) => Array.isArray(tags) && tags.length > 0;
 
+// Go's zero UserID means no user; real ones are positive.
+const userIdOf = (id: unknown, tags: unknown): number | null =>
+  typeof id === "number" && Number.isSafeInteger(id) && id > 0 && !isTagged(tags) ? id : null;
+
 /**
  * The Tailscale user who owns this machine, or null when nobody does: a tagged node belongs to
  * its tags, not to the person who added it.
@@ -330,8 +335,8 @@ export const parseTailscaleOwner = (
 ): Effect.Effect<number | null, TailscaleStatusParseError> =>
   decodeTailscaleOwnerJson(rawStatusJson).pipe(
     Effect.mapError((cause) => new TailscaleStatusParseError({ cause })),
-    Effect.map(({ Self }) =>
-      typeof Self?.UserID === "number" && !isTagged(Self.Tags) ? Self.UserID : null,
+    Effect.map(({ BackendState, Self }) =>
+      BackendState === "Running" ? userIdOf(Self?.UserID, Self?.Tags) : null,
     ),
   );
 
@@ -368,7 +373,7 @@ export const parseTailscaleWhois = (
       const computed = typeof Node?.ComputedName === "string" ? Node.ComputedName.trim() : "";
       const dnsLabel = typeof Node?.Name === "string" ? (Node.Name.split(".")[0] ?? "") : "";
       return {
-        userId: typeof Node?.User === "number" && !isTagged(Node.Tags) ? Node.User : null,
+        userId: userIdOf(Node?.User, Node?.Tags),
         machineName: computed || dnsLabel || null,
       };
     }),
@@ -376,7 +381,7 @@ export const parseTailscaleWhois = (
 
 /** Who `address` is on this tailnet. Fails when tailscaled does not know the address. */
 export const readTailscaleWhois = (address: string) =>
-  readTailscaleOutput("whois", ["whois", "--json", address]).pipe(
+  readTailscaleOutput("whois", ["whois", "--json", "--", address]).pipe(
     Effect.flatMap(parseTailscaleWhois),
   );
 

@@ -107,10 +107,18 @@ describe("tailscale", () => {
   it.effect("names the user who owns this machine, and nobody for a tagged one", () =>
     Effect.gen(function* () {
       assert.strictEqual(
-        yield* parseTailscaleOwner(`{"Self":{"UserID":42,"DNSName":"box.tail.ts.net."}}`),
+        yield* parseTailscaleOwner(
+          `{"BackendState":"Running","Self":{"UserID":42,"DNSName":"box.tail.ts.net."}}`,
+        ),
         42,
       );
-      assert.isNull(yield* parseTailscaleOwner(`{"Self":{"UserID":7,"Tags":["tag:server"]}}`));
+      assert.isNull(
+        yield* parseTailscaleOwner(
+          `{"BackendState":"Running","Self":{"UserID":7,"Tags":["tag:server"]}}`,
+        ),
+      );
+      assert.isNull(yield* parseTailscaleOwner(`{"BackendState":"Stopped","Self":{"UserID":42}}`));
+      assert.isNull(yield* parseTailscaleOwner(`{"BackendState":"Running","Self":{"UserID":0}}`));
       assert.isNull(yield* parseTailscaleOwner(`{}`));
     }),
   );
@@ -129,6 +137,7 @@ describe("tailscale", () => {
         ),
         { userId: null, machineName: "runner" },
       );
+      assert.strictEqual((yield* parseTailscaleWhois(`{"Node":{"User":0}}`)).userId, null);
     }),
   );
 

@@ -3865,15 +3865,15 @@
     " aucune adresse joignable par une autre machine. Saisissez son adresse https ou Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Code d’appairage",
-  "e8235ebb43ad7228": "Créez un lien sur une machine : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici.",
-  "a974e6c3c613e452": [
+  "8d28c624b4d83e99": "Créez un lien sur une machine : Paramètres → Partage et accès → Clients autorisés → Associer un appareil, puis collez son code ici.",
+  "16d008ed17b41170": [
     "Créez un lien sur ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici."
+    " : Paramètres → Partage et accès → Clients autorisés → Associer un appareil, puis collez son code ici."
   ],
   "a28790f24d566c00": "This environment runs a version that links one way only. Update it to link back automatically.",
   "01e11e81b6a6e923": [

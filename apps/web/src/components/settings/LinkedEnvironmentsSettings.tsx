@@ -577,7 +577,7 @@ export function LinkEnvironmentDialog({
                   <span className="block text-xs text-muted-foreground">
                     <T>
                       Create a link on <Var>{machine.label}</Var>: Settings → Sharing & access →
-                      Authorized clients → Create link, then paste its code here.
+                      Authorized clients → Pair device, then paste its code here.
                     </T>
                   </span>
                 ) : null}

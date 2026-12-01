@@ -438,12 +438,12 @@ function LinkRequestDialog(props: {
                           {unnamed ? (
                             <T>
                               Create a link on a machine: Settings → Sharing & access → Authorized
-                              clients → Create link, then paste its code here.
+                              clients → Pair device, then paste its code here.
                             </T>
                           ) : (
                             <T>
                               Create a link on <Var>{targetName}</Var>: Settings → Sharing & access
-                              → Authorized clients → Create link, then paste its code here.
+                              → Authorized clients → Pair device, then paste its code here.
                             </T>
                           )}
                         </span>

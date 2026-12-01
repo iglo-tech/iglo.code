@@ -50,12 +50,16 @@ model.
   the owner out of their own machines. Tagged nodes have no owner, so a tagged host trusts nobody
   and a tagged peer is never trusted; nodes shared in from another account belong to another user.
   An address in 100.64.0.0/10 proves nothing by itself (other VPNs use it), so only whois decides.
-  Serve proxies from loopback and `whois` cannot see through it (no port mapping for HTTP
-  handlers), so the caller comes from the last `X-Forwarded-For` entry. Any local process could
-  send that header, so it counts only when the connecting socket belongs to root or to the
-  server's own user, read from `/proc/net/tcp` on Linux; other platforms never believe it, and
-  their devices join over the machine's tailnet address instead. Unreadable settings and managed
-  policies without remote clients refuse it.
+  Only literal tailnet IPs go to whois, never names. Serve proxies from loopback and `whois`
+  cannot see through it (no port mapping for HTTP handlers), so the caller comes from the last
+  `X-Forwarded-For` entry. A local port forwarder (`ssh -R`, socat, a dev proxy) passes a remote
+  caller's own header through, even one running as the server's user, so the header counts only
+  on a connection tailscaled made: every loopback socket on that port pair in `/proc/net/tcp`
+  owned by root (Linux only; other platforms never believe it, and their devices join over the
+  machine's tailnet address), carrying Serve's `Tailscale-User-Login`, to a port Serve routes
+  here. A root-run raw forwarder on a Serve-routed port would still pass; nothing short of reading
+  root's file descriptors tells them apart. Checks share a small semaphore since each forks
+  `tailscale`. Unreadable settings and managed policies without remote clients refuse it.
 
 - **Guest links are not sessions.** [GuestShareService](../../apps/server/src/guest/GuestShareService.ts)
   issues HMAC tokens bound to one share in the thread projection—never `SessionStore` rows—so no

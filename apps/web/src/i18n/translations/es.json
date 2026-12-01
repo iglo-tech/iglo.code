@@ -3865,15 +3865,15 @@
     " a la que pueda acceder otra máquina. Introduce su dirección https o de Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Código de emparejamiento",
-  "e8235ebb43ad7228": "Crea un enlace en una máquina: Ajustes → Compartir y acceso → Clientes autorizados → Crear enlace, y pega aquí su código.",
-  "a974e6c3c613e452": [
+  "8d28c624b4d83e99": "Crea un enlace en una máquina: Ajustes → Compartir y acceso → Clientes autorizados → Vincular dispositivo, y pega aquí su código.",
+  "16d008ed17b41170": [
     "Crea un enlace en ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    ": Ajustes → Compartir y acceso → Clientes autorizados → Crear enlace, y pega aquí su código."
+    ": Ajustes → Compartir y acceso → Clientes autorizados → Vincular dispositivo, y pega aquí su código."
   ],
   "a28790f24d566c00": "This environment runs a version that links one way only. Update it to link back automatically.",
   "01e11e81b6a6e923": [

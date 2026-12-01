@@ -3865,15 +3865,15 @@
     " that another machine can reach. Enter its https or Tailscale address."
   ],
   "7ebb23e6bf9b19e8": "Pairing code",
-  "e8235ebb43ad7228": "Create a link on a machine: Settings → Sharing & access → Authorized clients → Create link, then paste its code here.",
-  "a974e6c3c613e452": [
+  "8d28c624b4d83e99": "Create a link on a machine: Settings → Sharing & access → Authorized clients → Pair device, then paste its code here.",
+  "16d008ed17b41170": [
     "Create a link on ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    ": Settings → Sharing & access → Authorized clients → Create link, then paste its code here."
+    ": Settings → Sharing & access → Authorized clients → Pair device, then paste its code here."
   ],
   "a28790f24d566c00": "This environment runs a version that links one way only. Update it to link back automatically.",
   "01e11e81b6a6e923": [
