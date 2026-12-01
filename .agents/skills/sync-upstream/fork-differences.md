@@ -374,6 +374,11 @@ current when an authorized change replaces a decision.
   offers **Turn it back on**
   ([IdleBackgroundWork.ts](../../../apps/server/src/orchestration-v2/IdleBackgroundWork.ts)).
   Upstream has no equivalent yet (its issue 35223); reconcile if it ships one.
+- **Idle compaction defaults to before the cache expires.** The legacy
+  `compactIdleThreads` switch defaults to `true` in
+  [settings.ts](../../../packages/contracts/src/settings.ts), so Claude threads
+  compact before the prompt cache expires unless the user picks another mode.
+  Upstream defaults to **When you return**; keep the fork's default on sync.
 - **Worktree cleanup saves work and clears agent leftovers.** In
   [storageCleanup.ts](../../../apps/server/src/storageCleanup.ts), the
   `save-changes` keep-when value ("Nothing, save changes first") commits a due
