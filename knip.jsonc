@@ -46,6 +46,7 @@
     "packages/shared/src/htmlRender.ts": ["exports"],
     "packages/shared/src/filePreview.ts": ["exports"],
     "packages/shared/src/markdownLinks.ts": ["exports"],
+    "packages/shared/src/markdownScriptPunctuationAutolinks.ts": ["exports"],
     "packages/shared/src/remote.ts": ["exports"],
     "packages/shared/src/shell.ts": ["exports"],
     "packages/shared/src/textDirection.ts": ["exports"],
