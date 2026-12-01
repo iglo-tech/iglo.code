@@ -73,6 +73,8 @@ it.effect("applies v1 fork defaults on a fresh server and persists the version m
       assert.strictEqual(settings.workflowsEnabled, true);
       assert.strictEqual(settings.promptSuggestionsEnabled, true);
       assert.strictEqual(settings.autoResumeLimitedThreads, true);
+      assert.strictEqual(settings.idleCompaction, "beforeCacheExpires");
+      assert.strictEqual(settings.compactIdleThreads, true);
 
       const versionRaw = yield* fs.readFileString(
         forkDefaultsVersionPath(config.settingsPath, path),
@@ -96,6 +98,7 @@ it.effect("applies fork defaults once on an existing server and preserves later 
         worktreesDirectory: "/custom/worktrees",
         defaultThreadEnvMode: "local",
         storageCleanup: { logsAfterDays: 14 },
+        idleCompaction: "onReturn",
       }),
     );
 
@@ -109,6 +112,9 @@ it.effect("applies fork defaults once on an existing server and preserves later 
       assert.strictEqual(initial.defaultThreadEnvMode, "worktree");
       assert.strictEqual(initial.workflowsEnabled, true);
       assert.strictEqual(initial.defaultAutoPull, true);
+      // Fork defaults replace a choice the user saved before them.
+      assert.strictEqual(initial.idleCompaction, "beforeCacheExpires");
+      assert.strictEqual(initial.compactIdleThreads, true);
 
       yield* service.updateSettings({
         workflowsEnabled: false,

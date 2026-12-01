@@ -497,7 +497,8 @@ current when an authorized change replaces a decision.
 - **Versioned fork server defaults.** `FORK_SERVER_DEFAULTS_STEPS` in
   [contracts forkSettingsDefaults.ts](../../../packages/contracts/src/forkSettingsDefaults.ts)
   holds iglo.code's server defaults (step 2 turns on `autoResumeLimitedThreads`,
-  so limited threads always continue at their reset). Never edit or renumber a shipped step;
+  so limited threads always continue at their reset; step 4 sets `idleCompaction`
+  to `beforeCacheExpires`). Never edit or renumber a shipped step;
   append a higher version. The server wraps `ServerSettings.layer` with
   `withForkSettingsDefaults` from
   [forkSettingsDefaults.ts](../../../apps/server/src/forkSettingsDefaults.ts) in
