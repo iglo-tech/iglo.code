@@ -3327,7 +3327,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "na komputerze, który otworzył tę stronę"]
+      "c": [
+        " ",
+        "na komputerze, który otworzył tę stronę"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3339,7 +3342,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· dostęp otrzymuje każdy, kto go uruchamia"]
+      "c": [
+        " ",
+        "· dostęp otrzymuje każdy, kto go uruchamia"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Zatwierdzaj tylko logowanie, które właśnie rozpocząłeś.",
@@ -6832,7 +6838,6 @@
   "849af2fa824fea55": "Nie udało się rozpocząć nagrywania",
   "a271b4b0bc0bba8e": "Zapisano zrzut ekranu",
   "796eb1e3dbd2359e": "Nie udało się skopiować ścieżki zrzutu ekranu",
-  "ae32c462968b0f93": "Nie udało się skopiować zrzutu ekranu",
   "d96a16d699f1a6df": "Nie udało się przechwycić zrzutu ekranu",
   "b18dda39d9585f3e": "Nie udało się przechwycić wybranego elementu",
   "cd312dae87fc794f": "Adnotacja została zachowana bez zrzutu ekranu.",
@@ -9939,7 +9944,6 @@
   "0e6c155d1fa85649": "Zmniejsz interwał sprawdzania kondycji dostawcy",
   "aca42a9ff5f0242d": "Interwał sprawdzania kondycji dostawcy w sekundach",
   "6d23b21d23259063": "Zwiększ interwał sprawdzania kondycji dostawcy",
-  "8188ba79577edefb": "Konto Cursor",
   "bf587581b2a3d24d": "Używa CURSOR_API_KEY. Usuń go ze środowiska tego dostawcy, aby użyć logowania przez przeglądarkę.",
   "b0481e41f335f1d2": "Przywróć domyślne ustawienia dostawcy {provider}",
   "1a0c999db1e9896a": "Dodaj dostawcę",
@@ -12647,7 +12651,6 @@
   "5c3e33c17a1c7cf2": "Obudź",
   "f8fec76a8dea38d4": "Niewysłany szkic",
   "b0b811c800c8af57": "Odepnij wątek",
-  "461acc49f173eb0b": "Przypnij wątek",
   "4851fe12e61ec84b": "Ukryj powiadomienie o obudzeniu",
   "4fca00950ff1db87": "Ponowne generowanie tytułu",
   "6bf3499c98fc67f2": "Obudzony",
@@ -12784,7 +12787,6 @@
   "d0eb90f0a42166b7": "Nie zezwalaj",
   "c23c1f8ee3808edb": "Zezwól",
   "bdce0ad68690fdc1": "Odczytuje historię sesji oraz dane logowania, aby przypisać limity do Twojego konta i zapytać Anthropic o Twoje kredyty resetu.",
-  "845c5d64893a2cd1": "Odczytuje historię sesji oraz dane logowania, aby zapytać xAI o Twoje kredyty.",
   "693a46777fff9c2c": "Odczytuje bazę danych użycia oraz klucz Go, aby zapytać OpenCode o Twoje limity Go.",
   "53e3445f40979e50": "Odczytuje historię konwersacji.",
   "1cc6ca12e8c1e2ee": "Pyta Cursor o użycie Twojego konta przy użyciu klucza API podanego w iglo.code.",
@@ -13454,5 +13456,10 @@
   "27d76249d09eb69f": "Przewodnik przeglądu gotowy",
   "faa3bb26abb39c93": "Przewodnik przeglądu nie powiódł się",
   "b7df38b7d8792d78": "Otwórz przewodnik",
-  "9e91e9a77b664e4e": "Nie udało się rozpocząć przewodnika przeglądu"
+  "9e91e9a77b664e4e": "Nie udało się rozpocząć przewodnika przeglądu",
+  "a315f1af55e1949b": "Nie udało się wczytać komentarzy.",
+  "83913345842665dd": "Konto Grok Build",
+  "c28218a21b0c1bc4": "Pyta Grok Build o użycie Twojego konta przy użyciu klucza API podanego w T3 Code.",
+  "0ab16faca23d31b4": "Załącz do czatu",
+  "5fa1bf9356566f49": "Otwórz czat, z którego pochodzi ten zrzut ekranu lub nagranie, i spróbuj ponownie."
 }

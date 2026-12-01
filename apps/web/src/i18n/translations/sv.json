@@ -3327,7 +3327,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "på datorn som öppnade den här sidan"]
+      "c": [
+        " ",
+        "på datorn som öppnade den här sidan"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3339,7 +3342,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· den som kör den får den här åtkomsten"]
+      "c": [
+        " ",
+        "· den som kör den får den här åtkomsten"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
@@ -6831,7 +6837,6 @@
   "849af2fa824fea55": "Det gick inte att starta inspelningen",
   "a271b4b0bc0bba8e": "Skärmbilden sparades",
   "796eb1e3dbd2359e": "Det gick inte att kopiera skärmbildens sökväg",
-  "ae32c462968b0f93": "Det gick inte att kopiera skärmbilden",
   "d96a16d699f1a6df": "Det gick inte att ta en skärmbild",
   "b18dda39d9585f3e": "Kunde inte fånga det valda elementet",
   "cd312dae87fc794f": "Anteckningen behölls utan skärmbilden.",
@@ -9938,7 +9943,6 @@
   "0e6c155d1fa85649": "Minska intervall för leverantörens hälsokontroll",
   "aca42a9ff5f0242d": "Intervall för leverantörens hälsokontroll i sekunder",
   "6d23b21d23259063": "Öka intervall för leverantörens hälsokontroll",
-  "8188ba79577edefb": "Cursor-konto",
   "bf587581b2a3d24d": "Använder CURSOR_API_KEY. Ta bort den från leverantörens miljö för att logga in via webbläsaren.",
   "b0481e41f335f1d2": "Återställ leverantörsinställningar för {provider} till standard",
   "1a0c999db1e9896a": "Lägg till leverantör",
@@ -12646,7 +12650,6 @@
   "5c3e33c17a1c7cf2": "Väck",
   "f8fec76a8dea38d4": "Ej skickat utkast",
   "b0b811c800c8af57": "Lossa tråd",
-  "461acc49f173eb0b": "Fäst tråd",
   "4851fe12e61ec84b": "Stäng aviseringen Väckt",
   "4fca00950ff1db87": "Genererar om titeln",
   "6bf3499c98fc67f2": "Väckt",
@@ -12783,7 +12786,6 @@
   "d0eb90f0a42166b7": "Tillåt inte",
   "c23c1f8ee3808edb": "Tillåt",
   "bdce0ad68690fdc1": "Läser sessionshistoriken och inloggningen för att koppla gränserna till ditt konto och fråga Anthropic om dina återställningskrediter.",
-  "845c5d64893a2cd1": "Läser sessionshistoriken och inloggningen för att fråga xAI om dina krediter.",
   "693a46777fff9c2c": "Läser användningsdatabasen och Go-nyckeln för att fråga OpenCode om dina Go-gränser.",
   "53e3445f40979e50": "Läser konversationshistoriken.",
   "1cc6ca12e8c1e2ee": "Frågar Cursor om kontots användning med API-nyckeln du gav iglo.code.",
@@ -13453,5 +13455,10 @@
   "27d76249d09eb69f": "Granskningsguiden är klar",
   "faa3bb26abb39c93": "Granskningsguiden misslyckades",
   "b7df38b7d8792d78": "Öppna guiden",
-  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide"
+  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
+  "a315f1af55e1949b": "Kommentarerna kunde inte läsas in.",
+  "83913345842665dd": "Grok Build-konto",
+  "c28218a21b0c1bc4": "Frågar Grok Build om kontots användning med API-nyckeln du gav T3 Code.",
+  "0ab16faca23d31b4": "Bifoga i chatten",
+  "5fa1bf9356566f49": "Öppna chatten som den här skärmbilden eller inspelningen kommer från och försök igen."
 }

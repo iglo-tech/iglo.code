@@ -3327,7 +3327,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "sur l’ordinateur qui a ouvert cette page"]
+      "c": [
+        " ",
+        "sur l’ordinateur qui a ouvert cette page"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3339,7 +3342,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· quiconque l’exécute obtient cet accès"]
+      "c": [
+        " ",
+        "· quiconque l’exécute obtient cet accès"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "N’approuvez qu’une connexion que vous venez de lancer.",
@@ -6830,7 +6836,6 @@
   "849af2fa824fea55": "Impossible de démarrer l’enregistrement",
   "a271b4b0bc0bba8e": "Capture d’écran enregistrée",
   "796eb1e3dbd2359e": "Impossible de copier le chemin de la capture d’écran",
-  "ae32c462968b0f93": "Impossible de copier la capture d’écran",
   "d96a16d699f1a6df": "Impossible de prendre la capture d’écran",
   "b18dda39d9585f3e": "Impossible de capturer l’élément sélectionné",
   "cd312dae87fc794f": "L’annotation a été conservée sans la capture d’écran.",
@@ -9932,7 +9937,6 @@
   "0e6c155d1fa85649": "Diminuer l’intervalle de vérification de l’état des fournisseurs",
   "aca42a9ff5f0242d": "Intervalle de vérification de l’état des fournisseurs en secondes",
   "6d23b21d23259063": "Augmenter l’intervalle de vérification de l’état des fournisseurs",
-  "8188ba79577edefb": "Compte Cursor",
   "bf587581b2a3d24d": "Utilise CURSOR_API_KEY. Retirez-la de l’environnement de ce fournisseur pour vous connecter via le navigateur.",
   "b0481e41f335f1d2": "Réinitialiser les paramètres du fournisseur {provider} à la valeur par défaut",
   "1a0c999db1e9896a": "Ajouter un fournisseur",
@@ -12638,7 +12642,6 @@
   "5c3e33c17a1c7cf2": "Réveiller",
   "f8fec76a8dea38d4": "Brouillon non envoyé",
   "b0b811c800c8af57": "Désépingler le fil",
-  "461acc49f173eb0b": "Épingler le fil",
   "4851fe12e61ec84b": "Ignorer la notification Réveillé",
   "4fca00950ff1db87": "Régénération du titre",
   "6bf3499c98fc67f2": "Réveillé",
@@ -12775,7 +12778,6 @@
   "d0eb90f0a42166b7": "Ne pas autoriser",
   "c23c1f8ee3808edb": "Autoriser",
   "bdce0ad68690fdc1": "Lit son historique de sessions, ainsi que sa connexion pour rattacher les limites à votre compte et demander à Anthropic vos crédits de réinitialisation.",
-  "845c5d64893a2cd1": "Lit son historique de sessions, ainsi que sa connexion pour demander à xAI vos crédits.",
   "693a46777fff9c2c": "Lit sa base de données d’utilisation, ainsi que sa clé Go pour demander à OpenCode vos limites Go.",
   "53e3445f40979e50": "Lit son historique de conversations.",
   "1cc6ca12e8c1e2ee": "Demande à Cursor l’utilisation de votre compte, avec la clé d’API fournie à iglo.code.",
@@ -13446,5 +13448,10 @@
   "27d76249d09eb69f": "Guide de revue prêt",
   "faa3bb26abb39c93": "Échec du guide de revue",
   "b7df38b7d8792d78": "Ouvrir le guide",
-  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue"
+  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue",
+  "a315f1af55e1949b": "Impossible de charger les commentaires.",
+  "83913345842665dd": "Compte Grok Build",
+  "c28218a21b0c1bc4": "Demande à Grok Build l’utilisation de votre compte, avec la clé d’API fournie à T3 Code.",
+  "0ab16faca23d31b4": "Joindre au chat",
+  "5fa1bf9356566f49": "Ouvrez le chat d’où provient cette capture, puis réessayez."
 }

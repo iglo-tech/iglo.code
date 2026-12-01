@@ -5,7 +5,7 @@ iglo.code can run installed ACP commands or coding agents from the official
 own models, tools, and sign-in, while iglo.code provides projects, threads, checkpoints, and task
 delegation.
 
-Agents that iglo.code supports as their own providers, such as Codex, Claude, Cursor, Grok, OpenCode,
+Agents that iglo.code supports as their own providers, such as Codex, Claude, Grok Build, OpenCode,
 Pi, and [Antigravity](./providers-antigravity.md), don't appear in the Registry list. Enable them in
 **Settings → Providers** instead.
 

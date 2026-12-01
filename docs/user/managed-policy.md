@@ -230,7 +230,7 @@ so restart iglo.code after that.
 ### Providers
 
 `providers.allowedDrivers` lists the providers that may run, by ID: `codex` (Codex),
-`claudeAgent` (Claude), `cursor` (Cursor), `grok` (Grok), `opencode` (OpenCode), `antigravity`
+`claudeAgent` (Claude), `cursor` (Grok Build), `opencode` (OpenCode), `antigravity`
 (Antigravity), `fx` (fx), `kiro` (Kiro), `pi` (Pi), `muse` (Muse Code), and `acpRegistry` (ACP
 Registry).
 `iglo.code policy check` rejects an ID this version does not know. Threads on other providers stay,

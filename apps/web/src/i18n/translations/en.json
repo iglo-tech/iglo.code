@@ -3327,7 +3327,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "on the computer that opened this page"]
+      "c": [
+        " ",
+        "on the computer that opened this page"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3339,7 +3342,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· whoever runs it gets this access"]
+      "c": [
+        " ",
+        "· whoever runs it gets this access"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -6832,7 +6838,6 @@
   "849af2fa824fea55": "Unable to start recording",
   "a271b4b0bc0bba8e": "Screenshot saved",
   "796eb1e3dbd2359e": "Unable to copy screenshot path",
-  "ae32c462968b0f93": "Unable to copy screenshot",
   "d96a16d699f1a6df": "Unable to capture screenshot",
   "b18dda39d9585f3e": "Could not capture the picked element",
   "cd312dae87fc794f": "The annotation was kept without the screenshot.",
@@ -9939,7 +9944,6 @@
   "0e6c155d1fa85649": "Decrease provider health check interval",
   "aca42a9ff5f0242d": "Provider health check interval in seconds",
   "6d23b21d23259063": "Increase provider health check interval",
-  "8188ba79577edefb": "Cursor account",
   "bf587581b2a3d24d": "Using CURSOR_API_KEY. Remove it from this provider's environment to use browser sign-in.",
   "b0481e41f335f1d2": "Reset {provider} provider settings to default",
   "1a0c999db1e9896a": "Add provider",
@@ -12647,7 +12651,6 @@
   "5c3e33c17a1c7cf2": "Wake",
   "f8fec76a8dea38d4": "Unsent draft",
   "b0b811c800c8af57": "Unpin thread",
-  "461acc49f173eb0b": "Pin thread",
   "4851fe12e61ec84b": "Dismiss Woke notification",
   "4fca00950ff1db87": "Regenerating title",
   "6bf3499c98fc67f2": "Woke",
@@ -12784,7 +12787,6 @@
   "d0eb90f0a42166b7": "Don't allow",
   "c23c1f8ee3808edb": "Allow",
   "bdce0ad68690fdc1": "Reads its session history, and its sign-in to match limits to your account and ask Anthropic for your reset credits.",
-  "845c5d64893a2cd1": "Reads its session history, and its sign-in to ask xAI for your credits.",
   "693a46777fff9c2c": "Reads its usage database, and its Go key to ask OpenCode for your Go limits.",
   "53e3445f40979e50": "Reads its conversation history.",
   "1cc6ca12e8c1e2ee": "Asks Cursor for your account's usage, using the API key you gave iglo.code.",
@@ -13454,5 +13456,10 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide"
+  "9e91e9a77b664e4e": "Could not start a review guide",
+  "a315f1af55e1949b": "Comments could not be loaded.",
+  "83913345842665dd": "Grok Build account",
+  "c28218a21b0c1bc4": "Asks Grok Build for your account's usage, using the API key you gave T3 Code.",
+  "0ab16faca23d31b4": "Attach to chat",
+  "5fa1bf9356566f49": "Open the chat this capture came from and try again."
 }

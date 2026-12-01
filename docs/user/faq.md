@@ -14,7 +14,7 @@ them, and hands the results back. Claude Code and Codex each pair an interface
 with a harness underneath. iglo.code uses those harnesses; it does not work
 without one.
 
-Bring your own: Claude Code, Codex, Cursor, Grok Build, OpenCode, Google
+Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google
 Antigravity, Kiro, Pi, Muse Code, or fx. [Provider setup](./install.md#providers)
 
 ## Can I use it with my Claude Code subscription?

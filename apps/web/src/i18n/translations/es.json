@@ -3327,7 +3327,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "en el ordenador que abrió esta página"]
+      "c": [
+        " ",
+        "en el ordenador que abrió esta página"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3339,7 +3342,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· quien lo ejecute obtiene este acceso"]
+      "c": [
+        " ",
+        "· quien lo ejecute obtiene este acceso"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
@@ -6829,7 +6835,6 @@
   "849af2fa824fea55": "No se puede iniciar la grabación",
   "a271b4b0bc0bba8e": "Captura de pantalla guardada",
   "796eb1e3dbd2359e": "No se puede copiar la ruta de la captura de pantalla",
-  "ae32c462968b0f93": "No se puede copiar la captura de pantalla",
   "d96a16d699f1a6df": "No se puede capturar la pantalla",
   "b18dda39d9585f3e": "No se pudo capturar el elemento seleccionado",
   "cd312dae87fc794f": "La anotación se conservó sin la captura de pantalla.",
@@ -9930,7 +9935,6 @@
   "0e6c155d1fa85649": "Reducir el intervalo de comprobación de estado de proveedores",
   "aca42a9ff5f0242d": "Intervalo de comprobación de estado de proveedores en segundos",
   "6d23b21d23259063": "Aumentar el intervalo de comprobación de estado de proveedores",
-  "8188ba79577edefb": "Cuenta de Cursor",
   "bf587581b2a3d24d": "Usando CURSOR_API_KEY. Quítala del entorno de este proveedor para iniciar sesión en el navegador.",
   "b0481e41f335f1d2": "Restablecer los ajustes del proveedor {provider} al valor predeterminado",
   "1a0c999db1e9896a": "Añadir proveedor",
@@ -12633,7 +12637,6 @@
   "5c3e33c17a1c7cf2": "Reactivar",
   "f8fec76a8dea38d4": "Borrador sin enviar",
   "b0b811c800c8af57": "Desfijar hilo",
-  "461acc49f173eb0b": "Fijar hilo",
   "4851fe12e61ec84b": "Descartar notificación de reactivación",
   "4fca00950ff1db87": "Regenerando título",
   "6bf3499c98fc67f2": "Reactivado",
@@ -12770,7 +12773,6 @@
   "d0eb90f0a42166b7": "No permitir",
   "c23c1f8ee3808edb": "Permitir",
   "bdce0ad68690fdc1": "Lee su historial de sesiones y su inicio de sesión para asociar los límites a tu cuenta y consultar a Anthropic tus créditos de reinicio.",
-  "845c5d64893a2cd1": "Lee su historial de sesiones y su inicio de sesión para consultar a xAI tus créditos.",
   "693a46777fff9c2c": "Lee su base de datos de uso y su clave de Go para consultar a OpenCode tus límites de Go.",
   "53e3445f40979e50": "Lee su historial de conversaciones.",
   "1cc6ca12e8c1e2ee": "Consulta a Cursor el uso de tu cuenta con la clave de API que diste a iglo.code.",
@@ -13441,5 +13443,10 @@
   "27d76249d09eb69f": "Guía de revisión lista",
   "faa3bb26abb39c93": "Falló la guía de revisión",
   "b7df38b7d8792d78": "Abrir guía",
-  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión"
+  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión",
+  "a315f1af55e1949b": "No se pudieron cargar los comentarios.",
+  "83913345842665dd": "Cuenta de Grok Build",
+  "c28218a21b0c1bc4": "Consulta a Grok Build el uso de tu cuenta con la clave de API que diste a T3 Code.",
+  "0ab16faca23d31b4": "Adjuntar al chat",
+  "5fa1bf9356566f49": "Abre el chat del que procede esta captura e inténtalo de nuevo."
 }
