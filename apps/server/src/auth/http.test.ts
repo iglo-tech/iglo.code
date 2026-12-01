@@ -12,6 +12,7 @@ import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Etag from "effect/http/Etag";
@@ -27,6 +28,7 @@ import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import { makeDpopKey } from "./dpop.testkit.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
 import * as AuthHttp from "./http.ts";
+import * as TailnetTrust from "./TailnetTrust.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 
 const DEV_TOKEN = "reusable-dev-auth-token-that-is-long-enough";
@@ -52,8 +54,22 @@ const layerEnvironmentAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(ServerEnvironment.layerIdentity),
   Layer.provide(layerConfig),
 );
+// Stands in for Tailscale: a request marked with this header comes from the owner's phone.
+const TAILNET_TEST_HEADER = "x-test-tailnet-device";
+const layerTailnetTrust = Layer.succeed(
+  TailnetTrust.TailnetTrust,
+  TailnetTrust.TailnetTrust.of({
+    identify: (request) =>
+      Effect.succeed(
+        request.headers[TAILNET_TEST_HEADER] === undefined
+          ? Option.none()
+          : Option.some({ machineName: request.headers[TAILNET_TEST_HEADER] }),
+      ),
+  }),
+);
+
 const layerRoutes = HttpApiBuilder.layer(AuthTestApi).pipe(
-  Layer.provide(AuthHttp.layer),
+  Layer.provide(AuthHttp.layer.pipe(Layer.provide(layerTailnetTrust))),
   Layer.provide(AuthHttp.layerAuthenticatedAuth),
   Layer.provideMerge(layerEnvironmentAuth),
   Layer.provide(layerConfig),
@@ -262,6 +278,79 @@ it.live("checks token-endpoint DPoP proofs without writing replay state", () =>
           expect(badProof.status).toBe(401);
           expect(badProof.headers.get("www-authenticate")).toBe("DPoP");
           expect(written).toEqual([]);
+        }),
+      (environment) => Effect.promise(() => environment.dispose()),
+    );
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.effect("signs in a browser on the owner's tailnet device without pairing", () =>
+  Effect.gen(function* () {
+    const random = yield* SecureRandom.SecureRandom;
+    const requestContext = Context.make(SecureRandom.SecureRandom, random).pipe(
+      Context.add(
+        ServerSecretStore.ServerSecretStore,
+        ServerSecretStore.ServerSecretStore.of({
+          get: () => Effect.succeedNone,
+          set: () => Effect.void,
+          create: () => Effect.void,
+          getOrCreateRandom: () => Effect.die("Not used by these routes."),
+          remove: () => Effect.void,
+        }),
+      ),
+    );
+    return yield* Effect.acquireUseRelease(
+      Effect.sync(() => HttpRouter.toWebHandler(layerRoutes, { disableLogger: true })),
+      (environment) =>
+        Effect.promise(async () => {
+          const stranger = await environment.handler(
+            new Request("http://127.0.0.1/api/auth/tailnet-session", { method: "POST" }),
+            requestContext,
+          );
+          expect(stranger.status).toBe(401);
+          expect(stranger.headers.getSetCookie()).toEqual([]);
+
+          // Another site's page on the owner's phone must not mint a session for it.
+          const crossSite = await environment.handler(
+            new Request("http://127.0.0.1/api/auth/tailnet-session", {
+              method: "POST",
+              headers: {
+                [TAILNET_TEST_HEADER]: "pixel",
+                origin: "https://evil.example",
+                "sec-fetch-site": "cross-site",
+              },
+            }),
+            requestContext,
+          );
+          expect(crossSite.status).toBe(401);
+          expect(crossSite.headers.getSetCookie()).toEqual([]);
+
+          const phone = await environment.handler(
+            new Request("http://127.0.0.1/api/auth/tailnet-session", {
+              method: "POST",
+              headers: { [TAILNET_TEST_HEADER]: "pixel" },
+            }),
+            requestContext,
+          );
+          expect(phone.status).toBe(200);
+          expect(await phone.json()).toMatchObject({
+            authenticated: true,
+            sessionMethod: "browser-session-cookie",
+          });
+          const cookie = phone.headers
+            .getSetCookie()
+            .find((value) => value.startsWith("iglo_code_session_"));
+          expect(cookie).toContain("HttpOnly");
+
+          const session = await environment.handler(
+            new Request("http://127.0.0.1/api/auth/session", {
+              headers: { cookie: cookie!.split(";")[0]! },
+            }),
+            requestContext,
+          );
+          const state = (await session.json()) as { readonly scopes: ReadonlyArray<string> };
+          expect(state).toMatchObject({ authenticated: true });
+          expect(state.scopes).toContain("access:write");
         }),
       (environment) => Effect.promise(() => environment.dispose()),
     );

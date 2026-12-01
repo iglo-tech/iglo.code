@@ -10,7 +10,6 @@ vi.mock("../../state/environments", () => ({
 }));
 vi.mock("../fleet/useHostHealth", () => ({ useFleetAvailable: () => true }));
 vi.mock("./SidebarThreadUndoNotice", () => ({ SidebarThreadUndoNotice: () => null }));
-vi.mock("./SidebarHostPressureWarning", () => ({ SidebarHostPressureWarning: () => null }));
 vi.mock("./SidebarProviderUpdatePill", () => ({ SidebarProviderUpdatePill: () => null }));
 vi.mock("./SidebarUpdatePill", () => ({
   SidebarUpdatePill: () => null,

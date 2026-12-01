@@ -174,11 +174,28 @@ current when an authorized change replaces a decision.
   local, LAN, Tailscale, and SSH connections. Device tool installation and execution
   use the supported Bun interpreter, including remote version checks; removing
   native T3 clients must not remove users' device-project support.
+- **Tailscale devices join without pairing.** A browser on a device Tailscale
+  says belongs to the same Tailscale user as the host signs in with the standard
+  client scopes through `POST /api/auth/tailnet-session`
+  ([TailnetTrust.ts](../../../apps/server/src/auth/TailnetTrust.ts)), which the
+  web client tries before showing the pairing page. The `trustTailnetDevices`
+  server setting (on by default, a switch in Sharing & access) turns it off, and
+  a managed policy without remote clients refuses it. Sharing & access makes a
+  pairing link in one click (**Pair device**, standard scopes, QR shown); the
+  label and scope picker moved to **Custom link**.
 - **Fleet page.** `/fleet` is fork-only: host health for every connected or linked
   machine. Its overview is a map of servers only, with no browser or route column
   (that stays in the Settings map): each card branches off one backbone from a
   Fleet node, and links are summarised as counts, with only troubled links
   named. See [FleetMap.tsx](../../../apps/web/src/components/fleet/FleetMap.tsx).
+- **No host-pressure warnings in the sidebar.** Upstream's footer pill ("X is
+  overloaded", with its dismissals in `client-runtime/hostPressureDismissals`) and
+  the per-thread pressure icon are removed; load stays on the Fleet page and in
+  thread details. The sidebar speaks up only when work on a reachable machine is
+  stuck behind an unreachable one (a delegated task still working there, or a
+  thread moving there) past a grace period: a red dot on the Fleet button. A
+  machine that is simply off never raises it. See
+  [unresponsiveMachines.ts](../../../apps/web/src/components/fleet/unresponsiveMachines.ts).
 - **Headed full-Chrome browser pane.** The pane and HTML renders share one
   pinned full Chrome for Testing (`chrome` flavor, never upstream's
   `chrome-headless-shell`), installed under `tools/chrome/<platform>/<version>`

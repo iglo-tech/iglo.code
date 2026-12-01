@@ -107,7 +107,10 @@ history. Moving the token into a query parameter would disclose it to whatever o
 
 ## Access and process ownership are separate
 
-- Tailscale supplies an endpoint for normal pairing; auth remains the environment's responsibility.
+- Tailscale supplies an endpoint, and the environment decides who gets in: it lets in the
+  owner's own Tailscale devices without pairing
+  ([Environment authentication](./04_environment-auth.md#non-standard-principals)) and pairs
+  everyone else.
 - SSH reaches a server through a port the user forwards to a server they started there. The browser has
   no SSH launcher: upstream's desktop app owned that lifecycle, and the
   [launcher](../../packages/ssh/src/tunnel.ts) has no caller here. The server uses only

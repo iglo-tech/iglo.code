@@ -17,8 +17,8 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
 import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { useFleetAvailable } from "../fleet/useHostHealth";
+import { useUnresponsiveMachineAlert } from "../fleet/useUnresponsiveMachines";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
-import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
@@ -27,11 +27,14 @@ function SidebarUtilityItem({
   icon,
   label,
   active = false,
+  alert = false,
   onClick,
 }: {
   icon: ReactNode;
   label: string;
   active?: boolean;
+  /** A red dot on the icon's corner, for something that needs the user. */
+  alert?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -44,8 +47,16 @@ function SidebarUtilityItem({
             isActive={active}
             onClick={onClick}
             size="icon"
+            className="relative"
           >
             {icon}
+            {alert ? (
+              <span
+                aria-hidden="true"
+                data-sidebar-alert
+                className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
+              />
+            ) : null}
           </SidebarMenuButton>
         }
         label={label}
@@ -62,6 +73,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const fleetAvailable = useFleetAvailable();
+  const machineUnresponsive = useUnresponsiveMachineAlert();
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
@@ -119,7 +131,12 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
       {fleetAvailable ? (
         <SidebarUtilityItem
           icon={<ServerIcon />}
-          label={gt("Fleet")}
+          alert={machineUnresponsive}
+          label={
+            machineUnresponsive
+              ? gt("Fleet: work is stuck on a machine that stopped responding")
+              : gt("Fleet")
+          }
           active={pathname === "/fleet"}
           onClick={handleFleetClick}
         />
@@ -141,7 +158,6 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
     <SidebarFooter>
       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
       <div className="-mb-1 flex flex-col gap-2 empty:hidden">
-        <SidebarHostPressureWarning />
         <SidebarProviderUpdatePill />
         <SidebarUpdateArchitectureWarning />
       </div>

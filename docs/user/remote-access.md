@@ -26,13 +26,25 @@ With network access on, iglo.code accepts connections from your local network
 and tailnet, so a pairing code is all that keeps other devices on them out. It
 does not answer on public addresses.
 
+## Your Tailscale devices
+
+A phone or computer signed in to Tailscale as the same user as the host needs no
+pairing: open the host's address and you are in. That works on
+[Tailscale HTTPS](#tailscale-https) and on the host's tailnet address; a host
+that is not on Linux trusts only its tailnet address. Devices tagged in
+Tailscale, devices shared from another account, and every device when the host
+itself is tagged still pair as below. Each device appears in
+**Settings → Sharing & access** like a paired one. To require pairing for
+everyone, turn off **Trust my Tailscale devices** there.
+
+Once a device is in, it also joins every machine the host is
+[linked to](./fleet.md), so one address brings in your whole fleet.
+
 ## Pair a device
 
-If a server is already running, generate a fresh link without restarting it:
-
-```bash
-iglo.code pair
-```
+In **Settings → Sharing & access**, choose **Pair device** and scan the QR code
+on your phone. **Custom link** picks a label and narrower permissions. From a
+terminal on the host, `iglo.code pair` does the same.
 
 Scan the QR code on your phone, or paste the pairing URL into a browser that can
 reach the host or into **Add environment** in another iglo.code web app.

@@ -578,6 +578,13 @@ class EnvironmentAuthHttpApi extends HttpApiGroup.make("auth")
     }),
   )
   .add(
+    // Signs in a browser on one of this machine's owner's own Tailscale devices; refused otherwise.
+    HttpApiEndpoint.post("tailnetSession", "/api/auth/tailnet-session", {
+      success: AuthBrowserSessionResult,
+      error: EnvironmentSessionCreationErrors,
+    }),
+  )
+  .add(
     HttpApiEndpoint.post("token", "/oauth/token", {
       headers: OptionalDpopProofHeaders,
       payload: AuthTokenExchangeRequest,

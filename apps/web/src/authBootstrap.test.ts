@@ -97,6 +97,7 @@ async function installAuthApi(input: {
   readonly browserSession?: (
     credential: string,
   ) => Effect.Effect<AuthBrowserSessionResult, EnvironmentAuthInvalidError>;
+  readonly tailnetSession?: () => Effect.Effect<AuthBrowserSessionResult>;
   readonly pairingCredential?: (payload: AuthCreatePairingCredentialInput) => Effect.Effect<{
     readonly id: string;
     readonly credential: string;
@@ -109,6 +110,7 @@ async function installAuthApi(input: {
     ...(input.browserSession
       ? { browserSession: (payload) => input.browserSession!(payload.credential) }
       : {}),
+    ...(input.tailnetSession ? { tailnetSession: input.tailnetSession } : {}),
     ...(input.pairingCredential
       ? { pairingCredential: (payload) => input.pairingCredential!(payload) }
       : {}),
@@ -164,6 +166,34 @@ describe("resolveInitialServerAuthGateState", () => {
 
     expect(testApi.calls.session).toBe(2);
     expect(testApi.calls.browserSession).toEqual([{ credential: "desktop-bootstrap-token" }]);
+  });
+
+  it("signs in without pairing on one of the owner's Tailscale devices", async () => {
+    const testApi = await installAuthApi({
+      session: sequence(unauthenticatedSession(LOOPBACK_AUTH), authenticatedSession(LOOPBACK_AUTH)),
+      tailnetSession: () => Effect.succeed(browserSession(["orchestration:read", "access:write"])),
+    });
+
+    const { resolveInitialServerAuthGateState } = await import("./environments/primary");
+
+    await expect(resolveInitialServerAuthGateState()).resolves.toEqual({
+      status: "authenticated",
+    });
+    expect(testApi.calls.tailnetSession).toBe(1);
+  });
+
+  it("asks for a pairing link when the server does not vouch for the device", async () => {
+    const testApi = await installAuthApi({
+      session: () => unauthenticatedSession(LOOPBACK_AUTH),
+    });
+
+    const { resolveInitialServerAuthGateState } = await import("./environments/primary");
+
+    await expect(resolveInitialServerAuthGateState()).resolves.toEqual({
+      status: "requires-auth",
+      auth: LOOPBACK_AUTH,
+    });
+    expect(testApi.calls.tailnetSession).toBe(1);
   });
 
   it("retries the desktop bootstrap while the backend is still unreachable", async () => {

@@ -263,6 +263,19 @@ async function exchangeBootstrapCredential(credential: string): Promise<AuthBrow
   });
 }
 
+/** Servers refuse this unless Tailscale says the device belongs to the machine's owner. */
+async function signInAsTailnetDevice(): Promise<boolean> {
+  try {
+    await runPrimaryHttp(
+      PrimaryEnvironmentHttpClient.pipe(Effect.flatMap((client) => client.auth.tailnetSession())),
+    );
+    await waitForAuthenticatedSessionAfterBootstrap();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function waitForAuthenticatedSessionAfterBootstrap(): Promise<AuthSessionState> {
   const startedAt = Date.now();
 
@@ -341,10 +354,9 @@ async function bootstrapServerAuth(urlCredential: string | null): Promise<Server
 
   const bootstrapCredential = urlCredential ?? getDesktopBootstrapCredential();
   if (!bootstrapCredential) {
-    return {
-      status: "requires-auth",
-      auth: currentSession.auth,
-    };
+    return (await signInAsTailnetDevice())
+      ? { status: "authenticated" }
+      : { status: "requires-auth", auth: currentSession.auth };
   }
 
   try {

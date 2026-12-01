@@ -95,6 +95,7 @@ const PEER_LINK_RENEWAL_STEP = Duration.days(1);
 const RENEWABLE_ACCESS_TOKEN_TTL = Duration.hours(1);
 const RENEWABLE_SESSION_WINDOW = Duration.days(30);
 const PAIRING_LINK_SUBJECT = "one-time-token";
+const TAILNET_DEVICE_SUBJECT = "tailnet-device";
 
 export interface McpClientSession {
   readonly sessionId: AuthSessionId;
@@ -518,6 +519,25 @@ export class EnvironmentAuth extends Context.Service<
         readonly sessionToken: string;
         readonly cookieName?: string;
         readonly expireNormalCookie?: boolean;
+      },
+      ServerAuthInvalidCredentialError | ServerAuthInternalError
+    >;
+    /** False for a browser request sent from a page outside this app's own origins. */
+    readonly allowsBrowserOrigin: (
+      request: HttpServerRequest.HttpServerRequest,
+    ) => Effect.Effect<boolean>;
+    /**
+     * A browser session for a device Tailscale vouches for, granted the standard client scopes.
+     * The caller has already established who the device is; see `TailnetTrust`.
+     */
+    readonly createTailnetBrowserSession: (
+      device: { readonly machineName: string | null },
+      requestMetadata: AuthClientMetadata,
+      previousSessionToken?: string,
+    ) => Effect.Effect<
+      {
+        readonly response: AuthBrowserSessionResult;
+        readonly sessionToken: string;
       },
       ServerAuthInvalidCredentialError | ServerAuthInternalError
     >;
@@ -1050,6 +1070,55 @@ export const make = Effect.gen(function* () {
       sessionToken: session.token,
     } satisfies BootstrapExchangeResult;
   });
+
+  const createTailnetBrowserSession: EnvironmentAuth["Service"]["createTailnetBrowserSession"] =
+    Effect.fn("EnvironmentAuth.createTailnetBrowserSession")(
+      function* (device, requestMetadata, previousSessionToken) {
+        if (!ManagedLimits.allowsRemoteClients(managedPolicy)) {
+          return yield* new ServerAuthInvalidCredentialError({
+            diagnostic: "Managed policy does not allow other devices to connect.",
+          });
+        }
+        const revocationsAtStart = yield* Ref.get(otherSessionRevocations);
+        const previousSession =
+          previousSessionToken === undefined
+            ? undefined
+            : yield* sessions.verify(previousSessionToken).pipe(
+                Effect.catchIf(SessionStore.isSessionCredentialInvalidError, () => Effect.void),
+                Effect.mapError(
+                  (cause) => new ServerAuthSessionCredentialValidationError({ cause }),
+                ),
+              );
+        const session = yield* issueUnlessOthersRevokedSince(
+          revocationsAtStart,
+          sessions
+            .issue({
+              method: "browser-session-cookie",
+              subject: TAILNET_DEVICE_SUBJECT,
+              scopes: AuthStandardClientScopes,
+              ...(previousSession?.method === "browser-session-cookie"
+                ? { replaceSessionId: previousSession.sessionId }
+                : {}),
+              client: {
+                ...requestMetadata,
+                ...(device.machineName ? { label: device.machineName } : {}),
+              },
+            })
+            .pipe(
+              Effect.mapError((cause) => new ServerAuthAuthenticatedSessionIssueError({ cause })),
+            ),
+        );
+        return {
+          response: {
+            authenticated: true,
+            ...authScopeResponse(session.scopes),
+            sessionMethod: session.method,
+            expiresAt: DateTime.toUtc(session.expiresAt),
+          } satisfies AuthBrowserSessionResult,
+          sessionToken: session.token,
+        };
+      },
+    );
 
   type ResolvedBootstrapGrant = Pick<
     PairingGrantStore.BootstrapGrant,
@@ -1788,6 +1857,10 @@ export const make = Effect.gen(function* () {
     }),
     getSessionState,
     createBrowserSession,
+    allowsBrowserOrigin: Effect.fn("EnvironmentAuth.allowsBrowserOrigin")(function* (request) {
+      return isBrowserOriginAllowed(request, trustedBrowserOrigins);
+    }),
+    createTailnetBrowserSession,
     exchangeBootstrapCredentialForAccessToken,
     renewAccessToken,
     createPairingLink,

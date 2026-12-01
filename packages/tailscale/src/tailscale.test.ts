@@ -15,6 +15,8 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   ensureTailscaleServe,
   parseTailscaleExitNode,
+  parseTailscaleOwner,
+  parseTailscaleWhois,
   parseTailscaleServeRootHolders,
   parseTailscaleServeRoutesTo,
   parseTailscaleSshEnabled,
@@ -102,6 +104,43 @@ function layerMockSpawner(
 }
 
 describe("tailscale", () => {
+  it.effect("names the user who owns this machine, and nobody for a tagged one", () =>
+    Effect.gen(function* () {
+      assert.strictEqual(
+        yield* parseTailscaleOwner(
+          `{"BackendState":"Running","Self":{"UserID":42,"DNSName":"box.tail.ts.net."}}`,
+        ),
+        42,
+      );
+      assert.isNull(
+        yield* parseTailscaleOwner(
+          `{"BackendState":"Running","Self":{"UserID":7,"Tags":["tag:server"]}}`,
+        ),
+      );
+      assert.isNull(yield* parseTailscaleOwner(`{"BackendState":"Stopped","Self":{"UserID":42}}`));
+      assert.isNull(yield* parseTailscaleOwner(`{"BackendState":"Running","Self":{"UserID":0}}`));
+      assert.isNull(yield* parseTailscaleOwner(`{}`));
+    }),
+  );
+
+  it.effect("reads who a tailnet peer is", () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(
+        yield* parseTailscaleWhois(
+          `{"Node":{"User":42,"Name":"pixel-9.tail.ts.net.","ComputedName":"pixel-9"},"UserProfile":{"ID":42}}`,
+        ),
+        { userId: 42, machineName: "pixel-9" },
+      );
+      assert.deepStrictEqual(
+        yield* parseTailscaleWhois(
+          `{"Node":{"User":7,"Tags":["tag:ci"],"Name":"runner.tail.ts.net."}}`,
+        ),
+        { userId: null, machineName: "runner" },
+      );
+      assert.strictEqual((yield* parseTailscaleWhois(`{"Node":{"User":0}}`)).userId, null);
+    }),
+  );
+
   it.effect("does not treat a non-T3 response on the HTTPS probe path as reachable", () =>
     Effect.gen(function* () {
       for (const [body, status] of [

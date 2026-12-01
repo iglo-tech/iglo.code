@@ -37,6 +37,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as SessionStore from "./SessionStore.ts";
+import * as TailnetTrust from "./TailnetTrust.ts";
 import { traceAuthenticatedRelayRequest, traceRelayRequest } from "../cloud/traceRelayRequest.ts";
 import { deriveAuthClientMetadata } from "./utils.ts";
 import { checkRequestDpopProof } from "./dpop.ts";
@@ -289,6 +290,7 @@ export const layer = HttpApiBuilder.group(
   Effect.fnUntraced(function* (handlers) {
     const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
     const sessions = yield* SessionStore.SessionStore;
+    const tailnetTrust = yield* TailnetTrust.TailnetTrust;
 
     return handlers
       .handle(
@@ -371,6 +373,50 @@ export const layer = HttpApiBuilder.group(
               EnvironmentAuth.serverAuthCredentialReason(error),
               EnvironmentAuth.serverAuthDpopFailureReason(error),
             ),
+          ),
+          Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
+            failEnvironmentInternal("browser_session_issuance_failed", error),
+          ),
+        ),
+      )
+      .handle(
+        "tailnetSession",
+        Effect.fn("environment.auth.tailnetSession")(
+          function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.name);
+            const request = yield* HttpServerRequest.HttpServerRequest;
+            // No credential is sent, so another site's page could otherwise mint the cookie.
+            if (!(yield* serverAuth.allowsBrowserOrigin(request))) {
+              return yield* failEnvironmentAuthInvalid("invalid_credential");
+            }
+            const device = yield* tailnetTrust.identify(request);
+            if (Option.isNone(device)) {
+              return yield* failEnvironmentAuthInvalid("invalid_credential");
+            }
+            const previousCredential = EnvironmentAuth.selectRequestCredential(
+              request,
+              sessions.cookieName,
+              sessions.legacyCookieName,
+            );
+            const result = yield* serverAuth.createTailnetBrowserSession(
+              device.value,
+              deriveAuthClientMetadata({ request }),
+              previousCredential &&
+                EnvironmentAuth.isBrowserCookieCredential(previousCredential.source)
+                ? previousCredential.token
+                : undefined,
+            );
+            yield* appendSessionCookie(
+              request,
+              sessions.cookieName,
+              result.sessionToken,
+              result.response.expiresAt,
+            );
+            yield* appendCredentialResponseHeaders;
+            return result.response;
+          },
+          Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
+            failEnvironmentAuthInvalid(EnvironmentAuth.serverAuthCredentialReason(error)),
           ),
           Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
             failEnvironmentInternal("browser_session_issuance_failed", error),

@@ -151,7 +151,16 @@ function inferOs(userAgent: string | undefined): string | undefined {
   return undefined;
 }
 
-function readRemoteAddressFromSource(source: unknown): string | undefined {
+/** The connection a request arrived on, as the HTTP server's socket reports it. */
+export function readRequestSocket(request: HttpServerRequest.HttpServerRequest):
+  | {
+      readonly remoteAddress: string;
+      readonly remotePort: number | undefined;
+      readonly localAddress: string | undefined;
+      readonly localPort: number | undefined;
+    }
+  | undefined {
+  const source = request.source;
   if (!source || typeof source !== "object") {
     return undefined;
   }
@@ -160,10 +169,22 @@ function readRemoteAddressFromSource(source: unknown): string | undefined {
     readonly remoteAddress?: string | null;
     readonly socket?: {
       readonly remoteAddress?: string | null;
+      readonly remotePort?: number | null;
+      readonly localAddress?: string | null;
+      readonly localPort?: number | null;
     };
   };
 
-  return normalizeIpAddress(candidate.socket?.remoteAddress ?? candidate.remoteAddress);
+  const remoteAddress = normalizeIpAddress(
+    candidate.socket?.remoteAddress ?? candidate.remoteAddress,
+  );
+  if (!remoteAddress) return undefined;
+  return {
+    remoteAddress,
+    remotePort: candidate.socket?.remotePort ?? undefined,
+    localAddress: normalizeIpAddress(candidate.socket?.localAddress),
+    localPort: candidate.socket?.localPort ?? undefined,
+  };
 }
 
 const isLoopbackIpAddress = (address: string): boolean =>
@@ -171,7 +192,7 @@ const isLoopbackIpAddress = (address: string): boolean =>
 
 // A loopback peer is a local reverse proxy (Tailscale Serve); trust only the entry it appended.
 function resolveClientIpAddress(request: HttpServerRequest.HttpServerRequest): string | undefined {
-  const peer = readRemoteAddressFromSource(request.source);
+  const peer = readRequestSocket(request)?.remoteAddress;
   if (!peer || !isLoopbackIpAddress(peer)) {
     return peer;
   }

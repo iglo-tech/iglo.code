@@ -563,6 +563,7 @@ function decodeSettingsFile(
           usageHistoryRetentionDays: "unlimited",
           requireConnectDeviceApproval: true,
           enablePreviewTunnel: false,
+          trustTailnetDevices: false,
           enableAgentBrowserAccess: false,
           defaultRuntimeMode: "approval-required",
           sidebarAutoSettleAfterDays: null,
