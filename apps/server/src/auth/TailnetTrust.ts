@@ -15,7 +15,6 @@ import * as Semaphore from "effect/Semaphore";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import { ChildProcessSpawner } from "effect/process";
 
-import * as ServerConfig from "../config.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { allowsRemoteClients } from "../policy/managedLimits.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
@@ -92,7 +91,6 @@ const CONCURRENT_CHECKS = 2;
 const make = Effect.gen(function* () {
   const settings = yield* ServerSettingsService;
   const policy = yield* ManagedPolicy.ManagedPolicy;
-  const config = yield* ServerConfig.ServerConfig;
   const fileSystem = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const platform = yield* HostProcess.Platform;
@@ -106,7 +104,7 @@ const make = Effect.gen(function* () {
   const servedByTailscale = Effect.fn("TailnetTrust.servedByTailscale")(function* (
     request: HttpServerRequest.HttpServerRequest,
     clientPort: number,
-    serverPort: number,
+    server: { readonly address: string; readonly port: number },
   ) {
     if (platform !== "linux" || request.headers["tailscale-user-login"] === undefined) {
       return false;
@@ -114,11 +112,12 @@ const make = Effect.gen(function* () {
     const tables = yield* Effect.forEach(["/proc/net/tcp", "/proc/net/tcp6"], (path) =>
       fileSystem.readFileString(path).pipe(Effect.orElseSucceed(() => "")),
     );
-    const uids = procNetClientUids(tables, clientPort, serverPort);
+    const uids = procNetClientUids(tables, clientPort, server.port);
     if (uids.length === 0 || uids.some((uid) => uid !== 0)) return false;
+    // The loopback address Serve dialed, not the bind host: 0.0.0.0 is not what a route names.
     const routes = yield* readTailscaleServeRoutesTo({
-      host: config.host ?? "127.0.0.1",
-      port: serverPort,
+      host: server.address,
+      port: server.port,
     }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
     return routes.some((route) => route.mount !== undefined);
   });
@@ -135,7 +134,10 @@ const make = Effect.gen(function* () {
     const forwarded = tailnetIpAddress(request.headers["x-forwarded-for"]?.split(",").at(-1));
     if (forwarded === undefined) return undefined;
     if (socket.remotePort === undefined || socket.localPort === undefined) return undefined;
-    return (yield* servedByTailscale(request, socket.remotePort, socket.localPort))
+    return (yield* servedByTailscale(request, socket.remotePort, {
+      address: socket.localAddress ?? "127.0.0.1",
+      port: socket.localPort,
+    }))
       ? forwarded
       : undefined;
   });

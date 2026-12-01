@@ -9,7 +9,6 @@ import * as Stream from "effect/Stream";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import { ChildProcessSpawner } from "effect/process";
 
-import * as ServerConfig from "../config.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TailnetTrust from "./TailnetTrust.ts";
@@ -152,9 +151,6 @@ function layerFor(scenario: Scenario) {
           trustTailnetDevices: scenario.trust ?? true,
         }),
         ManagedPolicy.layerTest(scenario.policy),
-        Layer.succeed(ServerConfig.ServerConfig, {
-          host: undefined,
-        } as unknown as ServerConfig.ServerConfig["Service"]),
         FileSystem.layerNoop({
           readFileString: (path) =>
             Effect.succeed(path === "/proc/net/tcp" ? `${HEADER}\n${proxyRow}` : HEADER),
@@ -180,7 +176,12 @@ const request = (input: {
   ({
     headers: input.headers ?? {},
     source: {
-      socket: { remoteAddress: input.peer, remotePort: PROXY_PORT, localPort: SERVER_PORT },
+      socket: {
+        remoteAddress: input.peer,
+        remotePort: PROXY_PORT,
+        localAddress: "127.0.0.1",
+        localPort: SERVER_PORT,
+      },
     },
   }) as unknown as HttpServerRequest.HttpServerRequest;
 

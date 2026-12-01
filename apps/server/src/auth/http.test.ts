@@ -310,6 +310,21 @@ it.effect("signs in a browser on the owner's tailnet device without pairing", ()
           expect(stranger.status).toBe(401);
           expect(stranger.headers.getSetCookie()).toEqual([]);
 
+          // Another site's page on the owner's phone must not mint a session for it.
+          const crossSite = await environment.handler(
+            new Request("http://127.0.0.1/api/auth/tailnet-session", {
+              method: "POST",
+              headers: {
+                [TAILNET_TEST_HEADER]: "pixel",
+                origin: "https://evil.example",
+                "sec-fetch-site": "cross-site",
+              },
+            }),
+            requestContext,
+          );
+          expect(crossSite.status).toBe(401);
+          expect(crossSite.headers.getSetCookie()).toEqual([]);
+
           const phone = await environment.handler(
             new Request("http://127.0.0.1/api/auth/tailnet-session", {
               method: "POST",

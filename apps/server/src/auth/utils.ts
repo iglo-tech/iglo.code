@@ -156,6 +156,7 @@ export function readRequestSocket(request: HttpServerRequest.HttpServerRequest):
   | {
       readonly remoteAddress: string;
       readonly remotePort: number | undefined;
+      readonly localAddress: string | undefined;
       readonly localPort: number | undefined;
     }
   | undefined {
@@ -169,6 +170,7 @@ export function readRequestSocket(request: HttpServerRequest.HttpServerRequest):
     readonly socket?: {
       readonly remoteAddress?: string | null;
       readonly remotePort?: number | null;
+      readonly localAddress?: string | null;
       readonly localPort?: number | null;
     };
   };
@@ -180,6 +182,7 @@ export function readRequestSocket(request: HttpServerRequest.HttpServerRequest):
   return {
     remoteAddress,
     remotePort: candidate.socket?.remotePort ?? undefined,
+    localAddress: normalizeIpAddress(candidate.socket?.localAddress),
     localPort: candidate.socket?.localPort ?? undefined,
   };
 }

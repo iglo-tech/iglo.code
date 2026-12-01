@@ -385,6 +385,10 @@ export const layer = HttpApiBuilder.group(
           function* (args) {
             yield* annotateEnvironmentRequest(args.endpoint.name);
             const request = yield* HttpServerRequest.HttpServerRequest;
+            // No credential is sent, so another site's page could otherwise mint the cookie.
+            if (!(yield* serverAuth.allowsBrowserOrigin(request))) {
+              return yield* failEnvironmentAuthInvalid("invalid_credential");
+            }
             const device = yield* tailnetTrust.identify(request);
             if (Option.isNone(device)) {
               return yield* failEnvironmentAuthInvalid("invalid_credential");
