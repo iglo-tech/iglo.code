@@ -522,14 +522,14 @@ export class EnvironmentAuth extends Context.Service<
       },
       ServerAuthInvalidCredentialError | ServerAuthInternalError
     >;
-    /**
-     * A browser session for a device Tailscale vouches for, granted the standard client scopes.
-     * The caller has already established who the device is; see `TailnetTrust`.
-     */
     /** False for a browser request sent from a page outside this app's own origins. */
     readonly allowsBrowserOrigin: (
       request: HttpServerRequest.HttpServerRequest,
     ) => Effect.Effect<boolean>;
+    /**
+     * A browser session for a device Tailscale vouches for, granted the standard client scopes.
+     * The caller has already established who the device is; see `TailnetTrust`.
+     */
     readonly createTailnetBrowserSession: (
       device: { readonly machineName: string | null },
       requestMetadata: AuthClientMetadata,
