@@ -33,7 +33,6 @@
         "@t3tools/provider-core": "workspace:*",
         "@t3tools/provider-cursor": "workspace:*",
         "@t3tools/provider-fx": "workspace:*",
-        "@t3tools/provider-grok": "workspace:*",
         "@t3tools/provider-kiro": "workspace:*",
         "@t3tools/provider-muse": "workspace:*",
         "@t3tools/provider-opencode": "workspace:*",
@@ -228,7 +227,6 @@
         "@t3tools/provider-core": "workspace:*",
         "@t3tools/provider-cursor": "workspace:*",
         "@t3tools/provider-fx": "workspace:*",
-        "@t3tools/provider-grok": "workspace:*",
         "@t3tools/provider-kiro": "workspace:*",
         "@t3tools/provider-muse": "workspace:*",
         "@t3tools/provider-opencode": "workspace:*",
@@ -375,24 +373,6 @@
     },
     "packages/provider-fx": {
       "name": "@t3tools/provider-fx",
-      "dependencies": {
-        "@t3tools/contracts": "workspace:*",
-        "@t3tools/provider-acp": "workspace:*",
-        "@t3tools/provider-core": "workspace:*",
-        "@t3tools/shared": "workspace:*",
-        "effect": "catalog:",
-      },
-      "devDependencies": {
-        "@effect/platform-node": "catalog:",
-        "@effect/vitest": "catalog:",
-        "@t3tools/provider-testing": "workspace:*",
-        "@types/node": "catalog:",
-        "effect-acp": "workspace:*",
-        "vite-plus": "catalog:",
-      },
-    },
-    "packages/provider-grok": {
-      "name": "@t3tools/provider-grok",
       "dependencies": {
         "@t3tools/contracts": "workspace:*",
         "@t3tools/provider-acp": "workspace:*",
@@ -1648,7 +1628,6 @@
 
     "@t3tools/provider-fx": ["@t3tools/provider-fx@workspace:packages/provider-fx"],
 
-    "@t3tools/provider-grok": ["@t3tools/provider-grok@workspace:packages/provider-grok"],
 
     "@t3tools/provider-kiro": ["@t3tools/provider-kiro@workspace:packages/provider-kiro"],
 

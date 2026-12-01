@@ -10,7 +10,7 @@ Run your favorite coding agents on your Mac, Linux workstation, home server, or 
 
 Powered by T3 Code's architecture and bring-your-own-subscription model:
 
-- **One workspace for all your agents.** Drive Claude Code, Codex, Cursor, OpenCode, Google Antigravity, Grok Build, Kiro, Pi, Muse Code, fx, and ACP registry agents using the CLIs and logins you already have — including multiple accounts or API-key instances side by side.
+- **One workspace for all your agents.** Drive Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Kiro, Pi, Muse Code, fx, and ACP registry agents using the CLIs and logins you already have — including multiple accounts or API-key instances side by side.
 - **Isolated git worktrees, diffs & checkpoints.** Spin up parallel tasks without colliding in your working tree, inspect diffs and pull requests in place, and roll back cleanly with git checkpoints.
 - **Work from any device.** Host the server where your code lives and open the installable web app from a laptop or phone over `localhost`, LAN, Tailscale HTTPS, or SSH.
 - **Built-in Browser, Terminal & Device panels.** Preview live web apps, drop into terminals, and stream iOS Simulators or Android Emulators right beside your threads.

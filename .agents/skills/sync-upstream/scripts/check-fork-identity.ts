@@ -97,11 +97,6 @@ const ALLOW: [string, string, string][] = [
   ],
   ["patches/", "product name", "upstream patch comments; editing changes the lockfile patch hash"],
   [
-    "packages/provider-grok/src/server/driver.test.ts",
-    "npx t3 command",
-    "describes the npm user agent Grok sees when any npx-launched server starts it",
-  ],
-  [
     "packages/client-runtime/src/state/filesystem.test.ts",
     "~/.t3 or worktree .t3 path",
     "folder-name fixture for add-project search; never read as a T3 home",

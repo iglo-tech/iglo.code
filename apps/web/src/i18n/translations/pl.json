@@ -3327,10 +3327,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "na komputerze, który otworzył tę stronę"
-      ]
+      "c": [" ", "na komputerze, który otworzył tę stronę"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3342,10 +3339,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· dostęp otrzymuje każdy, kto go uruchamia"
-      ]
+      "c": [" ", "· dostęp otrzymuje każdy, kto go uruchamia"]
     }
   ],
   "c54cc9c75db9dc58": "Zatwierdzaj tylko logowanie, które właśnie rozpocząłeś.",
@@ -3479,6 +3473,7 @@
   "6b240ec60d6e7114": "Ten wątek przekracza limit rozmiaru załącznika. Wypróbuj krótszy wątek.",
   "e8e73f3ce06abbce": "Sprawdź, czy jego środowisko jest połączone i aktualne, a następnie spróbuj ponownie.",
   "6b45252b76f5ca2e": "Nie udało się dodać wątku",
+  "830b6f7255a7ca18": "Ten serwer nie obsługuje załączników plików.",
   "da13069e7a3a8ffd": "Rozwiń kompozytor",
   "d3356b4524173b25": "Włącz dostawcę w Ustawieniach",
   "3d3f30f1a1c4fc52": "Zapytaj o cokolwiek...",
@@ -4997,7 +4992,6 @@
   "52d1d17102318779": "Nie udało się przywrócić stanu wątku.",
   "08160f331ed1531c": "Dostawca dla {model} jest niedostępny.",
   "59362fd6489ab5f9": "Nie udało się przesłać załącznika ''{name}''.",
-  "830b6f7255a7ca18": "Ten serwer nie obsługuje załączników plików.",
   "4111d144e35b80bd": "Nie udało się wczytać cytowanej odpowiedzi",
   "246274846dd07daa": "Wczytaj wcześniejsze tury, a potem kliknij cytat, aby spróbować ponownie. Zapisany cytat jest bez zmian.",
   "d9649e703b414b67": "Cytowana odpowiedź jest niedostępna",
@@ -5135,8 +5129,8 @@
   "06cdf54d45b0a187": "Zadanie w tle nie powiodło się",
   "d769a69cec09af0b": "Nie udało się uruchomić wątku",
   "4c13b543b99e5fac": "Otwórz wersję roboczą",
-  "850da199488a3ccb": "Odłożonych komputerów nie można użyć w odpowiedzi",
   "2f011c299e8b8542": "Przywróć ten prompt po udzieleniu odpowiedzi na pytanie agenta.",
+  "850da199488a3ccb": "Odłożonych komputerów nie można użyć w odpowiedzi",
   "93e1adec217df51c": "Odłożone pliki należą do innego środowiska",
   "76397941c373a853": "Przywróć ten prompt w środowisku, które otrzymało jego pliki.",
   "8c8ed1f4569eb83a": "Przywrócony prompt może ponownie pojawić się w schowku",
@@ -6316,6 +6310,7 @@
   "fd93f4720ff70aaf": "Brak",
   "b6a29fff7c7c0808": "Brak",
   "54420465784bb1bd": "Wczytaj starsze komentarze",
+  "a315f1af55e1949b": "Nie udało się wczytać komentarzy.",
   "9d82ebf35bfb4043": "Nic się tutaj jeszcze nie stało.",
   "b5ddadeb0810688c": "Stan",
   "93c1fc19d9bf1db0": "Udział",
@@ -6832,12 +6827,14 @@
   "6232b16804aa22c2": "Otwórz na tym komputerze",
   "4bfd0547f8b625bf": "Nie udało się przenieść karty przeglądarki",
   "a3aa54c6c5bd04e0": "Nie udało się zaktualizować odpiętego podglądu",
-  "7588b19c1e03be40": "Nie udało się skopiować ścieżki nagrania",
+  "5fa1bf9356566f49": "Otwórz czat, z którego pochodzi ten zrzut ekranu lub nagranie, i spróbuj ponownie.",
+  "a271b4b0bc0bba8e": "Zapisano zrzut ekranu",
   "f1307c250974b2ba": "Zapisano nagranie",
+  "0ab16faca23d31b4": "Załącz do czatu",
+  "796eb1e3dbd2359e": "Nie udało się skopiować ścieżki zrzutu ekranu",
+  "7588b19c1e03be40": "Nie udało się skopiować ścieżki nagrania",
   "7dfffc5a635f6c7f": "Nie udało się zatrzymać nagrywania",
   "849af2fa824fea55": "Nie udało się rozpocząć nagrywania",
-  "a271b4b0bc0bba8e": "Zapisano zrzut ekranu",
-  "796eb1e3dbd2359e": "Nie udało się skopiować ścieżki zrzutu ekranu",
   "d96a16d699f1a6df": "Nie udało się przechwycić zrzutu ekranu",
   "b18dda39d9585f3e": "Nie udało się przechwycić wybranego elementu",
   "cd312dae87fc794f": "Adnotacja została zachowana bez zrzutu ekranu.",
@@ -9944,6 +9941,7 @@
   "0e6c155d1fa85649": "Zmniejsz interwał sprawdzania kondycji dostawcy",
   "aca42a9ff5f0242d": "Interwał sprawdzania kondycji dostawcy w sekundach",
   "6d23b21d23259063": "Zwiększ interwał sprawdzania kondycji dostawcy",
+  "83913345842665dd": "Konto Grok Build",
   "bf587581b2a3d24d": "Używa CURSOR_API_KEY. Usuń go ze środowiska tego dostawcy, aby użyć logowania przez przeglądarkę.",
   "b0481e41f335f1d2": "Przywróć domyślne ustawienia dostawcy {provider}",
   "1a0c999db1e9896a": "Dodaj dostawcę",
@@ -12789,7 +12787,7 @@
   "bdce0ad68690fdc1": "Odczytuje historię sesji oraz dane logowania, aby przypisać limity do Twojego konta i zapytać Anthropic o Twoje kredyty resetu.",
   "693a46777fff9c2c": "Odczytuje bazę danych użycia oraz klucz Go, aby zapytać OpenCode o Twoje limity Go.",
   "53e3445f40979e50": "Odczytuje historię konwersacji.",
-  "1cc6ca12e8c1e2ee": "Pyta Cursor o użycie Twojego konta przy użyciu klucza API podanego w iglo.code.",
+  "1beb661bbcb53f3f": "Pyta Grok Build o użycie Twojego konta przy użyciu klucza API podanego w iglo.code.",
   "dd05e52097323d6a": "Odczytuje historię sesji.",
   "5434b97f68b55d8f": "Przed tempem: zużywanie szybciej niż mija okno",
   "4e518c48e00f45a9": "W tempie okna",
@@ -13456,10 +13454,5 @@
   "27d76249d09eb69f": "Przewodnik przeglądu gotowy",
   "faa3bb26abb39c93": "Przewodnik przeglądu nie powiódł się",
   "b7df38b7d8792d78": "Otwórz przewodnik",
-  "9e91e9a77b664e4e": "Nie udało się rozpocząć przewodnika przeglądu",
-  "a315f1af55e1949b": "Nie udało się wczytać komentarzy.",
-  "83913345842665dd": "Konto Grok Build",
-  "c28218a21b0c1bc4": "Pyta Grok Build o użycie Twojego konta przy użyciu klucza API podanego w T3 Code.",
-  "0ab16faca23d31b4": "Załącz do czatu",
-  "5fa1bf9356566f49": "Otwórz czat, z którego pochodzi ten zrzut ekranu lub nagranie, i spróbuj ponownie."
+  "9e91e9a77b664e4e": "Nie udało się rozpocząć przewodnika przeglądu"
 }

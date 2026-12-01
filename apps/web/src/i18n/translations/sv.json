@@ -3327,10 +3327,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "på datorn som öppnade den här sidan"
-      ]
+      "c": [" ", "på datorn som öppnade den här sidan"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3342,10 +3339,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· den som kör den får den här åtkomsten"
-      ]
+      "c": [" ", "· den som kör den får den här åtkomsten"]
     }
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
@@ -3479,6 +3473,7 @@
   "6b240ec60d6e7114": "Den här tråden överskrider storleksgränsen för bilagor. Prova en kortare tråd.",
   "e8e73f3ce06abbce": "Kontrollera att dess miljö är ansluten och uppdaterad och försök sedan igen.",
   "6b45252b76f5ca2e": "Det gick inte att lägga till tråden",
+  "830b6f7255a7ca18": "Den här servern stöder inte filbilagor.",
   "da13069e7a3a8ffd": "Expandera inmatningsfältet",
   "d3356b4524173b25": "Aktivera en leverantör i Inställningar",
   "3d3f30f1a1c4fc52": "Fråga vad som helst...",
@@ -4996,7 +4991,6 @@
   "52d1d17102318779": "Det gick inte att återställa trådens tillstånd.",
   "08160f331ed1531c": "Leverantören för {model} är inte tillgänglig.",
   "59362fd6489ab5f9": "Bilagan ''{name}'' kunde inte laddas upp.",
-  "830b6f7255a7ca18": "Den här servern stöder inte filbilagor.",
   "4111d144e35b80bd": "Kunde inte läsa in det citerade svaret",
   "246274846dd07daa": "Läs in tidigare omgångar och klicka sedan på citatet för att försöka igen. Ditt sparade citat är oförändrat.",
   "d9649e703b414b67": "Det citerade svaret är inte tillgängligt",
@@ -5134,8 +5128,8 @@
   "06cdf54d45b0a187": "Bakgrundsuppgiften misslyckades",
   "d769a69cec09af0b": "Kunde inte starta tråden",
   "4c13b543b99e5fac": "Öppna utkast",
-  "850da199488a3ccb": "Undanlagda datorer kan inte ingå i ett svar",
   "2f011c299e8b8542": "Återställ den här prompten när agentens fråga har besvarats.",
+  "850da199488a3ccb": "Undanlagda datorer kan inte ingå i ett svar",
   "93e1adec217df51c": "Undanlagda filer tillhör en annan miljö",
   "76397941c373a853": "Återställ den här prompten i miljön som tog emot dess filer.",
   "8c8ed1f4569eb83a": "Den återställda prompten kan dyka upp bland de undanlagda igen",
@@ -6315,6 +6309,7 @@
   "fd93f4720ff70aaf": "Inga",
   "b6a29fff7c7c0808": "Ingen",
   "54420465784bb1bd": "Läs in äldre kommentarer",
+  "a315f1af55e1949b": "Kommentarerna kunde inte läsas in.",
   "9d82ebf35bfb4043": "Inget har hänt här än.",
   "b5ddadeb0810688c": "Status",
   "93c1fc19d9bf1db0": "Inblandning",
@@ -6831,12 +6826,14 @@
   "6232b16804aa22c2": "Öppna på den här datorn",
   "4bfd0547f8b625bf": "Det gick inte att flytta webbläsarfliken",
   "a3aa54c6c5bd04e0": "Det gick inte att uppdatera den utbrutna förhandsvisningen",
-  "7588b19c1e03be40": "Det gick inte att kopiera inspelningens sökväg",
+  "5fa1bf9356566f49": "Öppna chatten som den här skärmbilden eller inspelningen kommer från och försök igen.",
+  "a271b4b0bc0bba8e": "Skärmbilden sparades",
   "f1307c250974b2ba": "Inspelningen sparades",
+  "0ab16faca23d31b4": "Bifoga i chatten",
+  "796eb1e3dbd2359e": "Det gick inte att kopiera skärmbildens sökväg",
+  "7588b19c1e03be40": "Det gick inte att kopiera inspelningens sökväg",
   "7dfffc5a635f6c7f": "Det gick inte att stoppa inspelningen",
   "849af2fa824fea55": "Det gick inte att starta inspelningen",
-  "a271b4b0bc0bba8e": "Skärmbilden sparades",
-  "796eb1e3dbd2359e": "Det gick inte att kopiera skärmbildens sökväg",
   "d96a16d699f1a6df": "Det gick inte att ta en skärmbild",
   "b18dda39d9585f3e": "Kunde inte fånga det valda elementet",
   "cd312dae87fc794f": "Anteckningen behölls utan skärmbilden.",
@@ -9943,6 +9940,7 @@
   "0e6c155d1fa85649": "Minska intervall för leverantörens hälsokontroll",
   "aca42a9ff5f0242d": "Intervall för leverantörens hälsokontroll i sekunder",
   "6d23b21d23259063": "Öka intervall för leverantörens hälsokontroll",
+  "83913345842665dd": "Grok Build-konto",
   "bf587581b2a3d24d": "Använder CURSOR_API_KEY. Ta bort den från leverantörens miljö för att logga in via webbläsaren.",
   "b0481e41f335f1d2": "Återställ leverantörsinställningar för {provider} till standard",
   "1a0c999db1e9896a": "Lägg till leverantör",
@@ -12788,7 +12786,7 @@
   "bdce0ad68690fdc1": "Läser sessionshistoriken och inloggningen för att koppla gränserna till ditt konto och fråga Anthropic om dina återställningskrediter.",
   "693a46777fff9c2c": "Läser användningsdatabasen och Go-nyckeln för att fråga OpenCode om dina Go-gränser.",
   "53e3445f40979e50": "Läser konversationshistoriken.",
-  "1cc6ca12e8c1e2ee": "Frågar Cursor om kontots användning med API-nyckeln du gav iglo.code.",
+  "1beb661bbcb53f3f": "Frågar Grok Build om kontots användning med API-nyckeln du gav iglo.code.",
   "dd05e52097323d6a": "Läser sessionshistoriken.",
   "5434b97f68b55d8f": "Före takten: förbrukar snabbare än fönstret löper",
   "4e518c48e00f45a9": "I takt med fönstret",
@@ -13455,10 +13453,5 @@
   "27d76249d09eb69f": "Granskningsguiden är klar",
   "faa3bb26abb39c93": "Granskningsguiden misslyckades",
   "b7df38b7d8792d78": "Öppna guiden",
-  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
-  "a315f1af55e1949b": "Kommentarerna kunde inte läsas in.",
-  "83913345842665dd": "Grok Build-konto",
-  "c28218a21b0c1bc4": "Frågar Grok Build om kontots användning med API-nyckeln du gav T3 Code.",
-  "0ab16faca23d31b4": "Bifoga i chatten",
-  "5fa1bf9356566f49": "Öppna chatten som den här skärmbilden eller inspelningen kommer från och försök igen."
+  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide"
 }
