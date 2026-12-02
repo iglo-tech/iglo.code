@@ -112,25 +112,125 @@ let evaluatingUnderBun: Evaluation | undefined;
 let loads = 0;
 const required = NodeModule.createRequire(import.meta.url);
 
+interface BunPluginRuntime {
+  readonly plugin: (plugin: {
+    readonly name: string;
+    readonly setup: (build: {
+      readonly onResolve: (
+        options: { readonly filter: RegExp },
+        callback: (args: {
+          readonly path: string;
+          readonly importer: string;
+        }) => { readonly path: string; readonly namespace?: string } | undefined,
+      ) => void;
+      readonly onLoad: (
+        options: { readonly filter: RegExp; readonly namespace?: string },
+        callback: (args: { readonly path: string }) => {
+          readonly contents: string;
+          readonly loader: "ts" | "tsx" | "js" | "jsx";
+        },
+      ) => void;
+    }) => void;
+  }) => void;
+  readonly resolveSync: (specifier: string, root: string) => string;
+}
+
+const bunRuntime = (): BunPluginRuntime | undefined =>
+  (globalThis as { readonly Bun?: BunPluginRuntime }).Bun;
+
+const WORKFLOW_RELOAD_NAMESPACE = "workflow-reload";
+let bunReloadRegistered = false;
+let bunReloadGeneration = 0;
+let bunResolving = false;
+
+const bunLoaderForPath = (filePath: string): "ts" | "tsx" | "js" | "jsx" => {
+  if (filePath.endsWith(".tsx")) return "tsx";
+  if (filePath.endsWith(".jsx")) return "jsx";
+  if (filePath.endsWith(".ts") || filePath.endsWith(".mts") || filePath.endsWith(".cts")) {
+    return "ts";
+  }
+  return "js";
+};
+
+const dirnameOf = (filePath: string): string => {
+  const slash = Math.max(filePath.lastIndexOf("/"), filePath.lastIndexOf("\\"));
+  return slash > 0 ? filePath.slice(0, slash) : "/";
+};
+
 // A load's `?n` reaches only the file itself, so a file it imports would keep its first version.
 // Packages keep theirs: they do not change while the server runs.
+// Bun has no `node:module` `registerHooks`, so a Bun.plugin namespace reloads imported helpers.
 let reloadingImports: NodeModule.ModuleHooks | undefined;
 const reloadImports = () => {
-  reloadingImports ??= NodeModule.registerHooks({
-    resolve(specifier, context, next) {
-      const resolved = next(specifier, context);
-      const load = context.parentURL?.startsWith("file:")
-        ? /\?\d+$/.exec(context.parentURL)?.[0]
-        : undefined;
-      if (
-        load === undefined ||
-        !resolved.url.startsWith("file:") ||
-        resolved.url.includes("?") ||
-        resolved.url.includes("/node_modules/")
-      ) {
-        return resolved;
-      }
-      return { ...resolved, url: resolved.url + load };
+  if (typeof NodeModule.registerHooks === "function") {
+    reloadingImports ??= NodeModule.registerHooks({
+      resolve(specifier, context, next) {
+        const resolved = next(specifier, context);
+        const load = context.parentURL?.startsWith("file:")
+          ? /\?\d+$/.exec(context.parentURL)?.[0]
+          : undefined;
+        if (
+          load === undefined ||
+          !resolved.url.startsWith("file:") ||
+          resolved.url.includes("?") ||
+          resolved.url.includes("/node_modules/")
+        ) {
+          return resolved;
+        }
+        return { ...resolved, url: resolved.url + load };
+      },
+    });
+    return;
+  }
+  const bun = bunRuntime();
+  if (bun === undefined || bunReloadRegistered) return;
+  bunReloadRegistered = true;
+  bun.plugin({
+    name: "iglo-workflow-reload-imports",
+    setup(build) {
+      build.onResolve({ filter: /.*/ }, (args) => {
+        if (bunReloadGeneration === 0 || bunResolving) return undefined;
+        if (
+          !args.path.startsWith(".") &&
+          !args.path.startsWith("/") &&
+          !args.path.startsWith("file:")
+        ) {
+          return undefined;
+        }
+        if (
+          args.importer.includes("/node_modules/") ||
+          args.importer.includes("\\node_modules\\")
+        ) {
+          return undefined;
+        }
+        const base = args.importer
+          .replace(new RegExp(`^${WORKFLOW_RELOAD_NAMESPACE}:`), "")
+          .replace(/\?\d+$/, "");
+        const specifier = args.path.startsWith("file:")
+          ? NodeURL.fileURLToPath(args.path.replace(/\?\d+$/, ""))
+          : args.path;
+        bunResolving = true;
+        let resolved: string;
+        try {
+          resolved = bun.resolveSync(specifier, dirnameOf(base));
+        } finally {
+          bunResolving = false;
+        }
+        if (resolved.includes("/node_modules/") || resolved.includes("\\node_modules\\")) {
+          return undefined;
+        }
+        return {
+          path: `${resolved}?${bunReloadGeneration}`,
+          namespace: WORKFLOW_RELOAD_NAMESPACE,
+        };
+      });
+      build.onLoad({ filter: /.*/, namespace: WORKFLOW_RELOAD_NAMESPACE }, (args) => {
+        const realPath = args.path.replace(/\?\d+$/, "");
+        return {
+          contents: NodeFS.readFileSync(realPath, "utf8"),
+          loader: bunLoaderForPath(realPath),
+        };
+      });
     },
   });
 };
@@ -154,7 +254,11 @@ const within = <A>(work: Promise<A>, ms: number): Promise<A | undefined> => {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 };
 
-const evaluate = async (url: string, evaluation: Evaluation): Promise<ReadonlyArray<unknown>> => {
+const evaluate = async (
+  url: string,
+  evaluation: Evaluation,
+  bunLoad: number,
+): Promise<ReadonlyArray<unknown>> => {
   const api = await import("./api.ts");
   const { Duration, Effect: effect, Option: option, Schedule, Schema: schema, ...t3 } = api;
   const workflow = ((...input: Parameters<typeof api.workflow>) => {
@@ -177,9 +281,11 @@ const evaluate = async (url: string, evaluation: Evaluation): Promise<ReadonlyAr
     Schedule,
   });
   evaluatingUnderBun = evaluation;
+  if (bunLoad > 0) bunReloadGeneration = bunLoad;
   const loaded = (await evaluating
     .run(evaluation, () => import(url))
     .finally(() => {
+      if (bunLoad > 0 && bunReloadGeneration === bunLoad) bunReloadGeneration = 0;
       if (evaluatingUnderBun === evaluation) evaluatingUnderBun = undefined;
     })) as {
     readonly default?: unknown;
@@ -226,12 +332,14 @@ export const loadDefinitions = Effect.fn("WorkflowRuntime.loadDefinitions")(func
   const path = yield* Path.Path;
   const file = path.resolve(module);
   const url = NodeURL.pathToFileURL(file).href + (load === 0 ? "" : `?${load}`);
+  const bunLoad =
+    typeof NodeModule.registerHooks !== "function" && bunRuntime() !== undefined ? load : 0;
   const definitions = yield* Effect.tryPromise({
     try: () => {
       const evaluation: Evaluation = { registered: [], open: true };
       forget(file);
       reloadImports();
-      return within(evaluate(url, evaluation), deadlineMs).finally(() => {
+      return within(evaluate(url, evaluation, bunLoad), deadlineMs).finally(() => {
         evaluation.open = false;
         forget(file);
       });

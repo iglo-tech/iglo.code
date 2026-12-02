@@ -125,7 +125,9 @@ current when an authorized change replaces a decision.
   Bun carries no `AsyncLocalStorage` store into module evaluation, so
   [WorkflowRuntime](../../../apps/server/src/workflows/WorkflowRuntime.ts) keeps its
   `evaluatingUnderBun` fallback for the load in progress; without it every
-  `T3.workflow(…)` call in a definition file fails. Upstream's benchmarks (`scripts/metrics`: Node/V8-inspector server, web and
+  `T3.workflow(…)` call in a definition file fails. Bun also lacks
+  `node:module` `registerHooks`, so `WorkflowRuntime` reloads imported helpers
+  under Bun through a `Bun.plugin` namespace. Upstream's benchmarks (`scripts/metrics`: Node/V8-inspector server, web and
   mobile) stay removed: they build on the removed e2e scenarios and Playwright.
   Upstream's Linux `ProcessLauncher` (`process/ProcessLauncher.ts`, now Effect's
   `NodeChildProcessProxy`, with its `__process-launcher` dispatch in `bin.ts` and its
