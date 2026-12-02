@@ -94,6 +94,7 @@ await Effect.runPromise(
     let buffer = Buffer.alloc(0);
     let upgraded = false;
     let close: { code: number; reason: string } | undefined;
+    const messages: string[] = [];
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         const socket = NodeNet.connect(Number(origin.port), origin.hostname);
@@ -123,6 +124,17 @@ await Effect.runPromise(
               NodeAssert.match(buffer.subarray(0, end).toString(), /^HTTP\/1\.1 101 /u);
               buffer = buffer.subarray(end + 4);
               upgraded = true;
+            }
+            // The full setup command arrives first as an unmasked text frame.
+            while (buffer.byteLength >= 2 && buffer[0] === 0x81) {
+              const short = buffer[1]!;
+              NodeAssert.ok(short < 127, "Text frames here fit a 16-bit length");
+              const header = short === 126 ? 4 : 2;
+              if (buffer.byteLength < header) return;
+              const size = short === 126 ? buffer.readUInt16BE(2) : short;
+              if (buffer.byteLength < header + size) return;
+              messages.push(buffer.subarray(header, header + size).toString());
+              buffer = buffer.subarray(header + size);
             }
             if (buffer.byteLength < 2) return;
             NodeAssert.equal(buffer[0], 0x88, "The server must send a valid WebSocket close frame");
@@ -154,6 +166,10 @@ await Effect.runPromise(
       (socket) => Effect.sync(() => socket.destroy()),
     );
     const result = yield* Effect.promise(() => closed.promise);
+    NodeAssert.deepStrictEqual(
+      messages.map((message) => JSON.parse(message)),
+      [{ type: "hostSetup", need: "sandbox", command: "sudo iglo.code browser setup" }],
+    );
     NodeAssert.strict.equal(result.code, PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE);
     NodeAssert.strict.equal(
       result.reason,
