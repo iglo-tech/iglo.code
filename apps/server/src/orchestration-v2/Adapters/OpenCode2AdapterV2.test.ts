@@ -6167,7 +6167,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           browserToolsAvailable: false,
         });
         yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
-        const server = "iglo-code-thread_opencode2-adapter";
+        const server = "iglo-code-c26f2f1fb6fbbcc2";
         const { runtime, thread } = yield* resumed([
           out("mcp.add", {
             server,
