@@ -99,12 +99,12 @@ export function hostHealthAlertText(alert: HostHealthAlert, resolve: MessageReso
   const value = alert.value.toFixed(alert.kind === "temperature" ? 1 : 0);
   switch (alert.kind) {
     case "memory":
-      return resolve(msg("Memory is {value}% used", { value }));
+      return resolve(msg`Memory is ${{ value }}% used`);
     case "disk":
-      return resolve(msg("{mount} is {value}% full", { mount: alert.subject, value }));
+      return resolve(msg`${{ mount: alert.subject }} is ${{ value }}% full`);
     case "temperature":
-      return resolve(msg("{sensor} is at {value} °C", { sensor: alert.subject, value }));
+      return resolve(msg`${{ sensor: alert.subject }} is at ${{ value }} °C`);
     case "fan":
-      return resolve(msg("{sensor} stopped (0 RPM)", { sensor: alert.subject }));
+      return resolve(msg`${{ sensor: alert.subject }} stopped (0 RPM)`);
   }
 }

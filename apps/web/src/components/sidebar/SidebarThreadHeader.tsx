@@ -49,10 +49,10 @@ export function SidebarThreadHeader({
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
   const newThreadTitle = newThreadProjectName
-    ? gt("New thread in {project}", { project: newThreadProjectName })
-    : gt("New thread");
+    ? gt`New thread in ${{ project: newThreadProjectName }}`
+    : gt`New thread`;
   const newThreadLabel = newThreadShortcutLabel
-    ? gt("{title} ({shortcut})", { title: newThreadTitle, shortcut: newThreadShortcutLabel })
+    ? gt`${{ title: newThreadTitle }} (${{ shortcut: newThreadShortcutLabel }})`
     : newThreadTitle;
 
   return (
@@ -66,8 +66,8 @@ export function SidebarThreadHeader({
           value={searchQuery}
           onChange={(event) => onSearchQueryChange(event.currentTarget.value)}
           onKeyDown={onSearchKeyDown}
-          placeholder={gt("Search", { $context: "search field placeholder" })}
-          aria-label={gt("Search threads")}
+          placeholder={gt({ context: "search field placeholder" })`Search`}
+          aria-label={gt`Search threads`}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={resultsVisible}
@@ -85,7 +85,7 @@ export function SidebarThreadHeader({
             size="icon-micro"
             variant="ghost-muted"
             className="shrink-0"
-            aria-label={gt("Clear thread search")}
+            aria-label={gt`Clear thread search`}
             onClick={() => {
               onClearSearch();
               searchInputRef.current?.focus();
@@ -113,10 +113,8 @@ export function SidebarThreadHeader({
                 <span>{newThreadLabel}</span>
                 <span className="text-muted-foreground">
                   {newThreadInProjectShortcutLabel
-                    ? gt("New thread in current project: Shift+click ({shortcut})", {
-                        shortcut: newThreadInProjectShortcutLabel,
-                      })
-                    : gt("New thread in current project: Shift+click")}
+                    ? gt`New thread in current project: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
+                    : gt`New thread in current project: Shift+click`}
                 </span>
               </span>
             ) : (

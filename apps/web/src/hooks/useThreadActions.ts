@@ -208,7 +208,7 @@ async function requestThreadUnpinConfirmation(input: {
       [
         input.title === null
           ? m(msg('Unpin thread "this thread"?'))
-          : m(msg('Unpin thread "{title}"?', { title: input.title })),
+          : m(msg`Unpin thread "${{ title: input.title }}"?`),
         m(msg("This will move the thread out of your pinned section.")),
       ].join("\n"),
     ),
@@ -352,7 +352,7 @@ export function useThreadActions() {
   const createProjectFromThread = useAtomCommand(projectEnvironment.createFromThread, {
     reportFailure: false,
   });
-  const moveThreadToProjectMutation = useAtomCommand(projectEnvironment.moveThread, {
+  const moveThreadToProjectMutation = useAtomCommand(projectEnvironment.moveThreadWorkspace, {
     reportFailure: false,
   });
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
@@ -740,10 +740,7 @@ export function useThreadActions() {
             : m(msg("Worktree deleted, but Git status refresh failed")),
           description: removalFailed
             ? m(
-                msg("Could not remove {path}. {message}", {
-                  path: displayWorktreePath ?? orphanedWorktreePath,
-                  message,
-                }),
+                msg`Could not remove ${{ path: displayWorktreePath ?? orphanedWorktreePath }}. ${{ message }}`,
               )
             : message,
         }),
@@ -1055,7 +1052,7 @@ export function useThreadActions() {
           [
             title === null
               ? m(msg('Delete thread "this thread"?'))
-              : m(msg('Delete thread "{title}"?', { title })),
+              : m(msg`Delete thread "${{ title }}"?`),
             m(msg("This permanently clears conversation history for this thread.")),
           ].join("\n"),
           { variant: "destructive" },
@@ -1104,7 +1101,7 @@ export function useThreadActions() {
       const claim = ThreadUndo.begin("move", scopedThreadKey(target));
       const result = await moveThreadToProjectMutation({
         environmentId: target.environmentId,
-        input: { threadId: target.threadId, projectId },
+        input: { threadId: target.threadId, target: { type: "project", projectId } },
       });
       if (
         result._tag === "Failure" ||
@@ -1120,7 +1117,10 @@ export function useThreadActions() {
         undo: async () => {
           const movedBack = await moveThreadToProjectMutation({
             environmentId: target.environmentId,
-            input: { threadId: target.threadId, projectId: previousProjectId },
+            input: {
+              threadId: target.threadId,
+              target: { type: "project", projectId: previousProjectId },
+            },
           });
           if (movedBack._tag === "Failure") return movedBack;
           if (

@@ -87,7 +87,7 @@ function CrossTrackNote() {
   const gt = useGT();
   return (
     <span className="text-muted-foreground text-xs">
-      {gt("Switch tracks with `iglo.code update --channel` on the server")}
+      {gt`Switch tracks with \`iglo.code update --channel\` on the server`}
     </span>
   );
 }
@@ -132,7 +132,7 @@ export function useServerUpdate() {
       if (!quiet) {
         toastManager.add({
           type: "error",
-          title: m(msg("{serverLabel} not updated", { serverLabel })),
+          title: m(msg`${{ serverLabel }} not updated`),
           description: denial,
         });
       }
@@ -161,7 +161,7 @@ export function useServerUpdate() {
       if (!quiet) {
         toastManager.add({
           type: "error",
-          title: m(msg("{serverLabel} update failed", { serverLabel })),
+          title: m(msg`${{ serverLabel }} update failed`),
           description: message,
         });
       }
@@ -170,17 +170,11 @@ export function useServerUpdate() {
     if (!quiet) {
       toastManager.add({
         type: "success",
-        title: m(msg("{serverLabel} updated", { serverLabel })),
+        title: m(msg`${{ serverLabel }} updated`),
         description:
           selfUpdate === "desktop-managed"
-            ? m(
-                msg("Desktop app relaunched on {version}.", {
-                  version: result.value.targetVersion,
-                }),
-              )
-            : m(
-                msg("Reconnected on iglo.code@{version}.", { version: result.value.targetVersion }),
-              ),
+            ? m(msg`Desktop app relaunched on ${{ version: result.value.targetVersion }}.`)
+            : m(msg`Reconnected on iglo.code@${{ version: result.value.targetVersion }}.`),
       });
     }
     return { status: "updated" };
@@ -222,10 +216,7 @@ export function ServerUpdatesAction({
       if (desktopTargets.length > 0) {
         const confirmed =
           (await requestConfirmDialog(
-            gt(
-              "Update the iglo.code desktop apps on {servers}? They will close and relaunch on those machines.",
-              { servers: desktopTargets.map((target) => target.serverLabel).join(", ") },
-            ),
+            gt`Update the iglo.code desktop apps on ${{ servers: desktopTargets.map((target) => target.serverLabel).join(", ") }}? They will close and relaunch on those machines.`,
             { initialFocus: "confirm" },
           )) ?? true;
         if (!confirmed) return;
@@ -243,7 +234,7 @@ export function ServerUpdatesAction({
       disabled={isPending || eligible.length === 0}
       onClick={() => void handleUpdate()}
     >
-      {label ?? gt("Update all")}
+      {label ?? gt`Update all`}
     </Button>
   );
 }
@@ -313,17 +304,14 @@ export function ServerUpdateAction({
     onCopy: ({ command }) => {
       toastManager.add({
         type: "success",
-        title: gt("Update command copied"),
-        description: gt(
-          "Stop iglo.code on {serverLabel}, run `{command}`, then restart iglo.code with your usual options.",
-          { command, serverLabel },
-        ),
+        title: gt`Update command copied`,
+        description: gt`Stop iglo.code on ${{ serverLabel }}, run \`${{ command }}\`, then restart iglo.code with your usual options.`,
       });
     },
     onError: (error) => {
       toastManager.add({
         type: "error",
-        title: gt("Could not copy update command"),
+        title: gt`Could not copy update command`,
         description: error.message,
       });
     },
@@ -339,10 +327,7 @@ export function ServerUpdateAction({
     if (isDesktopAppUpdate) {
       const confirmed =
         (await requestConfirmDialog(
-          gt(
-            "Update the iglo.code desktop app that runs the {serverLabel}? It will close and relaunch on that machine.",
-            { serverLabel },
-          ),
+          gt`Update the iglo.code desktop app that runs the ${{ serverLabel }}? It will close and relaunch on that machine.`,
           { initialFocus: "confirm" },
         )) ?? true;
       if (!confirmed) {
@@ -386,8 +371,8 @@ export function ServerUpdateAction({
   const manualCommand = selfUpdate === null ? manualServerUpdateCommand(targetVersion) : null;
   const actionLabel =
     manualCommand !== null
-      ? gt("Copy update command")
-      : (label ?? gt("Update", { $context: "verb, updates the server" }));
+      ? gt`Copy update command`
+      : (label ?? gt({ context: "verb, updates the server" })`Update`);
   const onClick =
     manualCommand !== null
       ? () => copyToClipboard(manualCommand, { command: manualCommand })
@@ -401,7 +386,7 @@ export function ServerUpdateAction({
             size="icon-xs"
             variant="ghost-muted"
             className={className}
-            aria-label={gt("{action} for {serverLabel}", { action: actionLabel, serverLabel })}
+            aria-label={gt`${{ action: actionLabel }} for ${{ serverLabel }}`}
             disabled={manualCommand === null && !canUpdate}
             onClick={onClick}
           />
@@ -455,17 +440,15 @@ export function OutdatedServerUpdateAction({
       if (isAtomCommandInterrupted(result)) return;
       toastManager.add({
         type: "error",
-        title: m(msg("{serverLabel} update failed", { serverLabel })),
+        title: m(msg`${{ serverLabel }} update failed`),
         description: updateFailureMessage(squashAtomCommandFailure(result)),
       });
       return;
     }
     toastManager.add({
       type: "success",
-      title: m(msg("{serverLabel} updated", { serverLabel })),
-      description: m(
-        msg("Reconnected on iglo.code@{version}.", { version: result.value.targetVersion }),
-      ),
+      title: m(msg`${{ serverLabel }} updated`),
+      description: m(msg`Reconnected on iglo.code@${{ version: result.value.targetVersion }}.`),
     });
   };
   if (fromVersion !== undefined && crossesReleaseTrack(fromVersion, targetVersion)) {
@@ -473,7 +456,7 @@ export function OutdatedServerUpdateAction({
   }
   return (
     <Button size="xs" variant="outline" onClick={() => void handleUpdate()}>
-      {label ?? gt("Update", { $context: "verb, updates the server" })}
+      {label ?? gt({ context: "verb, updates the server" })`Update`}
     </Button>
   );
 }

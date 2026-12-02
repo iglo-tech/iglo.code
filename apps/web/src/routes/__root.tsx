@@ -21,6 +21,7 @@ import { AppSidebarLayout } from "../components/AppSidebarLayout";
 import { CommandPalette } from "../components/CommandPalette";
 import { CustomSnoozeDialogHost } from "../components/CustomSnoozeDialog";
 import { GuestShareDialogHost } from "../components/chat/GuestShareControls";
+import { ThreadWorkspaceDialogHost } from "../components/chat/ThreadWorkspaceDialog";
 import { ThreadHandoffDialogHost } from "../components/chat/ThreadHandoffDialog";
 import { UseInAnotherAppDialogHost } from "../components/mcp/UseInAnotherAppDialog";
 import { LinkedEnvironmentsAutoConnect } from "../components/LinkedEnvironmentsAutoConnect";
@@ -216,6 +217,7 @@ function RootRouteBranch() {
       <CustomSnoozeDialogHost />
       <GuestShareDialogHost />
       <ThreadHandoffDialogHost />
+      <ThreadWorkspaceDialogHost />
       <ProjectCloneToastCoordinator />
       <ConnectDeviceApprovalCoordinator />
       <AddProjectToMachineDialogHost />
@@ -288,26 +290,18 @@ function ServerUnreachableView({ kind }: { readonly kind: "no-response" | "not-r
     <StandalonePage>
       {tailscaleDown ? (
         <StandalonePageHeader
-          title={gt("Tailscale isn't connected")}
-          description={gt(
-            "{host} is on your tailnet, but nothing answered. Turn on Tailscale on this device. This page reconnects automatically.",
-            { host },
-          )}
+          title={gt`Tailscale isn't connected`}
+          description={gt`${{ host }} is on your tailnet, but nothing answered. Turn on Tailscale on this device. This page reconnects automatically.`}
         />
       ) : kind === "not-responding" ? (
         <StandalonePageHeader
-          title={gt("{app} isn't responding", { app: APP_BASE_NAME })}
-          description={gt(
-            "{host} answered, but the {app} server behind it did not. It may be restarting or stopped. This page reconnects automatically.",
-            { host, app: APP_BASE_NAME },
-          )}
+          title={gt`${{ app: APP_BASE_NAME }} isn't responding`}
+          description={gt`${{ host }} answered, but the ${{ app: APP_BASE_NAME }} server behind it did not. It may be restarting or stopped. This page reconnects automatically.`}
         />
       ) : (
         <StandalonePageHeader
-          title={gt("Can't reach {app}", { app: APP_BASE_NAME })}
-          description={gt(
-            "Check your network connection. If you connect remotely, make sure Tailscale or your VPN is on. This page reconnects automatically.",
-          )}
+          title={gt`Can't reach ${{ app: APP_BASE_NAME }}`}
+          description={gt`Check your network connection. If you connect remotely, make sure Tailscale or your VPN is on. This page reconnects automatically.`}
         />
       )}
       <div className="mt-5 flex flex-wrap gap-2">
@@ -328,14 +322,14 @@ function RootRouteErrorView({ error }: ErrorComponentProps) {
 function RootRouteCrashView({ error }: { readonly error: unknown }) {
   const router = useRouter();
   const gt = useGT();
-  const message = errorMessage(error) ?? gt("An unexpected router error occurred.");
+  const message = errorMessage(error) ?? gt`An unexpected router error occurred.`;
   // Router pathname rather than window.location: desktop uses hash history, where the window path is always "/".
   const pathname = useLocation({ select: (location) => location.pathname });
   const report = errorReport(error, pathname);
 
   return (
     <StandalonePage>
-      <StandalonePageHeader title={gt("Something went wrong.")} description={message} />
+      <StandalonePageHeader title={gt`Something went wrong.`} description={message} />
 
       <div className="mt-5 flex flex-wrap gap-2">
         <Button
@@ -377,7 +371,7 @@ function CopyErrorButton({ report }: { report: string }) {
   return (
     <Button size="sm" variant="outline" onClick={() => copyToClipboard(report)}>
       {isCopied ? <CheckIcon className="text-success" /> : <CopyIcon />}
-      {isCopied ? gt("Copied") : gt("Copy error")}
+      {isCopied ? gt`Copied` : gt`Copy error`}
     </Button>
   );
 }

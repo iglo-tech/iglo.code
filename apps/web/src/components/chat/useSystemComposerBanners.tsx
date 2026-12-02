@@ -147,8 +147,8 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
       : null;
   const versionMismatchServerLabel =
     versionMismatchServerName !== null
-      ? gt("{environment} server", { environment: versionMismatchServerName })
-      : gt("server", { $context: "noun, the iglo.code server" });
+      ? gt`${{ environment: versionMismatchServerName }} server`
+      : gt({ context: "noun, the iglo.code server" })`server`;
   const serverUpdateEnvironmentId = activeThreadEnvironmentId;
   const versionMismatchSelfUpdate = resolveServerSelfUpdateCapability(serverConfig);
   const versionMismatchDesktopAppUpdate = supportsDesktopAppUpdate(serverConfig);
@@ -171,7 +171,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
           size="xs"
           variant="ghost"
           disabled={disconnectingEnvironment}
-          title={gt("Hide this server's threads. Switch it on again in Environments.")}
+          title={gt`Hide this server's threads. Switch it on again in Environments.`}
           onClick={() =>
             void handleDisconnectActiveEnvironmentStable(
               activeEnvironmentUnavailableState.environmentId,
@@ -201,16 +201,10 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         group: "environment",
         icon: <WifiOffIcon />,
         title: awaitingApproval
-          ? gt("{environment} is waiting to approve this device", {
-              environment: activeEnvironmentUnavailableState.label,
-            })
+          ? gt`${{ environment: activeEnvironmentUnavailableState.label }} is waiting to approve this device`
           : environmentReconnecting
-            ? gt("{environment} is reconnecting", {
-                environment: activeEnvironmentUnavailableState.label,
-              })
-            : gt("{environment} is offline", {
-                environment: activeEnvironmentUnavailableState.label,
-              }),
+            ? gt`${{ environment: activeEnvironmentUnavailableState.label }} is reconnecting`
+            : gt`${{ environment: activeEnvironmentUnavailableState.label }} is offline`,
         description: awaitingApproval ? (
           (unavailableConnection.error ?? undefined)
         ) : activeEnvironment ? (
@@ -228,7 +222,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
                   )
                 }
               >
-                {environmentReconnecting ? gt("Retry now") : gt("Reconnect")}
+                {environmentReconnecting ? gt`Retry now` : gt`Reconnect`}
               </Button>
             ) : null}
             {disconnectAction}
@@ -253,13 +247,11 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         title:
           versionMismatchServerName !== null
             ? updateFailed
-              ? gt("Could not update {environment} server", {
-                  environment: versionMismatchServerName,
-                })
-              : gt("Updating {environment} server", { environment: versionMismatchServerName })
+              ? gt`Could not update ${{ environment: versionMismatchServerName }} server`
+              : gt`Updating ${{ environment: versionMismatchServerName }} server`
             : updateFailed
-              ? gt("Could not update server")
-              : gt("Updating server"),
+              ? gt`Could not update server`
+              : gt`Updating server`,
         description:
           serverUpdateState.status === "failed"
             ? serverUpdateState.message
@@ -275,13 +267,13 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
             selfUpdate={versionMismatchSelfUpdate}
             desktopAppUpdate={versionMismatchDesktopAppUpdate}
             targetVersion={versionMismatch.clientVersion}
-            label={gt("Retry", { $context: "verb, retries the server update" })}
+            label={gt({ context: "verb, retries the server update" })`Retry`}
             variant="ghost"
           />
         ),
         ...(updateFailed
           ? {
-              dismissLabel: gt("Dismiss update notice"),
+              dismissLabel: gt`Dismiss update notice`,
               onDismiss: () => {
                 dismissServerUpdateFailure(serverUpdateState);
                 setDismissedServerUpdateState(serverUpdateState);

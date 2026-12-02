@@ -171,8 +171,8 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
   // replaces the runtime behind all of their model lists, not only the instance that asked.
   const checkManagedRuntimeInstances = Effect.fn(
     "ProviderInstallation.checkManagedRuntimeInstances",
-  )(function* (instanceId: ProviderInstanceId) {
-    const entries = yield* readEntries(instanceId, "install");
+  )(function* () {
+    const entries = deriveProviderInstanceConfigMap(yield* settings.getSettings);
     for (const instance of yield* instances.listInstances) {
       if (instance.driverKind !== ANTIGRAVITY || !instance.enabled || !instance.refreshModels) {
         continue;
@@ -185,6 +185,15 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
       yield* providers.refreshInstance(instance.instanceId);
     }
   });
+
+  // Watched for the server's lifetime: the provider update flow starts installs too, and one
+  // can finish while every client is disconnected. An operation is checked once.
+  yield* antigravityInstallation.changes.pipe(
+    Stream.filter((state) => state.operationId !== null && state.phase === "succeeded"),
+    Stream.changesWith((previous, next) => previous.operationId === next.operationId),
+    Stream.runForEach(() => checkManagedRuntimeInstances().pipe(Effect.ignore({ log: true }))),
+    Effect.forkIn(scope),
+  );
 
   const start = Effect.fn("ProviderInstallation.start")(function* (
     input: ProviderSetupInput,
@@ -217,19 +226,11 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
           Effect.flatMap((result) =>
             Option.isSome(result) &&
             result.value.operationId === operationId &&
-            result.value.phase === "succeeded"
-              ? Effect.all(
-                  [
-                    // Shared only once it worked, so a failed or cancelled install spreads nowhere.
-                    watch.local && watch.newRuntime
-                      ? PubSub.publish(localChanges, { driver, present: true })
-                      : Effect.void,
-                    driver === ANTIGRAVITY
-                      ? checkManagedRuntimeInstances(input.instanceId)
-                      : Effect.void,
-                  ],
-                  { discard: true },
-                )
+            result.value.phase === "succeeded" &&
+            watch.local &&
+            watch.newRuntime
+              ? // Shared only once it worked, so a failed or cancelled install spreads nowhere.
+                PubSub.publish(localChanges, { driver, present: true })
               : Effect.void,
           ),
           Effect.ignore({ log: true }),

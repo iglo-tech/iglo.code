@@ -33,6 +33,7 @@ import { copyThreadReference } from "../lib/copyThreadReference";
 import { m } from "../i18n/messages";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import { readCanMoveThreadWorkspace } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
 import { threadEnvironment } from "../state/threads";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
@@ -41,7 +42,6 @@ import {
   readEnvironmentScratchWorkspaceRoot,
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
-  readEnvironmentSupportsThreadProjectMove,
   readThreadShell,
   useProjects,
 } from "../state/entities";
@@ -140,7 +140,11 @@ export function useThreadActionMenu(input: {
     };
     const isRegeneratingTitle = thread.titleRegeneration != null;
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId);
-    const moveTargets = readEnvironmentSupportsThreadProjectMove(threadRef.environmentId)
+    const canMoveWorkspace =
+      thread.lineage.relationshipToParent !== "subagent" &&
+      threadCanStartHandoff(thread.handoff) &&
+      readCanMoveThreadWorkspace(threadRef.environmentId);
+    const moveTargets = canMoveWorkspace
       ? buildThreadProjectMoveTargets({
           projects,
           environmentId: threadRef.environmentId,
@@ -353,7 +357,7 @@ export function useThreadActionMenu(input: {
         case "archive": {
           if (confirmThreadArchive) {
             const confirmed = await settlePromise(() =>
-              api.dialogs.confirm(m(msg('Archive thread "{title}"?', { title: thread.title }))),
+              api.dialogs.confirm(m(msg`Archive thread "${{ title: thread.title }}"?`)),
             );
             if (confirmed._tag === "Failure" || !confirmed.value) return;
           }
@@ -378,7 +382,7 @@ export function useThreadActionMenu(input: {
             const confirmed = await settlePromise(() =>
               api.dialogs.confirm(
                 [
-                  m(msg('Delete thread "{title}"?', { title: thread.title })),
+                  m(msg`Delete thread "${{ title: thread.title }}"?`),
                   m(msg("This permanently clears conversation history for this thread.")),
                 ].join("\n"),
                 { variant: "destructive" },

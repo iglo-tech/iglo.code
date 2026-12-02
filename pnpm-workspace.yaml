@@ -175,8 +175,6 @@ patchedDependencies:
   "@cursor/sdk@1.5.3": patches/@cursor__sdk@1.5.3.patch
   # The MCP Events extension (SEP-3415) on effect/ai, until Effect ships it.
   effect@4.1.6: patches/effect@4.1.6.patch
-  "@generaltranslation/format@0.1.9": patches/@generaltranslation__format@0.1.9.patch
-  gt-i18n@1.0.40: patches/gt-i18n@1.0.40.patch
   # Bun child processes have an IPC channel without unref(); Vitest 5.1 calls it when starting its
   # watchdog, which fails every forks worker when tests run under `bun --bun`.
   vitest@5.1.1: patches/vitest@5.1.1.patch
@@ -186,9 +184,6 @@ patchedDependencies:
   "@vitest/browser@5.1.1": patches/@vitest__browser@5.1.1.patch
   # Hermes cannot parse the computed import for optional external codecs. Built-in ZIP codecs still work.
   "@zip.js/zip.js@2.25.0": patches/@zip.js__zip.js@2.25.0.patch
-  # Every translated string reparsed its message and re-resolved its locale on each render; cache
-  # both per locale.
-  "@generaltranslation/icu@0.1.2": patches/@generaltranslation__icu@0.1.2.patch
   # knip --cache: plugins reading one config file overwrote each other's cached result, so warm
   # runs reported setup files and their packages unused, and a cached config ignored edits to
   # the files it imports. Config files are now loaded on every run. The cache also re-added each
@@ -266,3 +261,18 @@ minimumReleaseAgeExclude:
   - "@clerk/electron@0.1.20"
   - "@clerk/react@6.19.6"
   - "@clerk/shared@4.49.0"
+  - "@generaltranslation/api@0.7.0-samsara.4"
+  - "@generaltranslation/auth@0.1.0-samsara.3"
+  - "@generaltranslation/compiler@2.0.0-samsara.14"
+  - "@generaltranslation/format@1.0.0-samsara.13"
+  - "@generaltranslation/icu@1.0.0-samsara.11"
+  - "@generaltranslation/python-extractor@1.0.0-samsara.8"
+  - "@generaltranslation/react-core@12.0.0-samsara.15"
+  - "@generaltranslation/supported-locales@2.1.49-samsara.6"
+  - "@generaltranslation/svelte-extractor@1.0.0-samsara.15"
+  - "@generaltranslation/vue-extractor@1.0.0-samsara.7"
+  - generaltranslation@10.0.0-samsara.14
+  - gt-i18n@2.0.0-samsara.15
+  - gt-react-native@12.0.0-samsara.15
+  - gt-react@12.0.0-samsara.15
+  - gt@3.0.0-samsara.16

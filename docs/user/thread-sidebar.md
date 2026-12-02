@@ -75,6 +75,12 @@ few seconds from the undo notice, which also restores a worktree thread's branch
 and pull request links. For a No-project thread whose own folder should become a
 project, use **Turn into project** instead.
 
+If a turn fails because the thread's folder is missing, sending pauses and the end of
+the conversation offers recovery: **Change project folder** points the project at a
+folder you pick on the thread's machine (for a thread in a missing worktree, **Choose
+folder** changes only that thread), and **Continue without project** moves the thread
+to an empty No-project folder. If you restore the folder yourself, use **Check again**.
+
 ## Pin and reorder threads
 
 Pin a thread from its menu to keep it above your active work.

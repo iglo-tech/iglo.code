@@ -111,7 +111,7 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
               const setup = hostSetup(error.cause);
               return setup === undefined
                 ? Effect.fail(error)
-                : Effect.succeed({ _tag: "hostSetup" as const, reason: encodeHostSetup(setup) });
+                : Effect.succeed({ _tag: "hostSetup" as const, setup });
             },
           }),
         );
@@ -123,8 +123,12 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
         return HttpServerResponse.empty();
       }
       if (attached._tag === "hostSetup") {
+        yield* writer.write(encodeJson({ type: "hostSetup", ...attached.setup }));
         yield* writer.write(
-          new Socket.CloseEvent(PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE, attached.reason),
+          new Socket.CloseEvent(
+            PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
+            encodeHostSetup(attached.setup),
+          ),
         );
         return HttpServerResponse.empty();
       }
@@ -242,7 +246,9 @@ const isSandboxError = Schema.is(PreviewBrowserHost.PreviewBrowserSandboxError);
 const isLibrariesError = Schema.is(PreviewBrowserHost.PreviewBrowserLibrariesError);
 const isDisplayError = Schema.is(PreviewBrowserHost.PreviewBrowserDisplayError);
 const encodeHostSetupJson = Schema.encodeSync(Schema.fromJsonString(PreviewStreamHostSetup));
-// A close reason holds at most 123 bytes; a long install path falls back to the PATH command.
+const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+// ws throws on a close reason over 123 bytes, so a long install path falls back to the PATH command;
+// the full command goes ahead as a message.
 const MAX_CLOSE_REASON_BYTES = 123;
 const encodeHostSetup = (setup: PreviewStreamHostSetup) => {
   const reason = encodeHostSetupJson(setup);

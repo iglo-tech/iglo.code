@@ -66,13 +66,10 @@ export class PrimaryEnvironmentRequestError extends Schema.TaggedError<PrimaryEn
 
   override get message(): string {
     if (this.status === 0) {
-      return m(msg("Couldn't reach the server during {operation}.", { operation: this.operation }));
+      return m(msg`Couldn't reach the server during ${{ operation: this.operation }}.`);
     }
     return m(
-      msg("Primary environment request failed during {operation} (HTTP {status}).", {
-        operation: this.operation,
-        status: this.status,
-      }),
+      msg`Primary environment request failed during ${{ operation: this.operation }} (HTTP ${{ status: this.status }}).`,
     );
   }
 }

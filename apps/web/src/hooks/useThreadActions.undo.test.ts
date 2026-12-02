@@ -106,7 +106,7 @@ vi.mock("../state/use-atom-command", () => ({
         return commands.unsnooze;
       case threadEnvironment.reorderActive:
         return commands.reorderActive;
-      case projectEnvironment.moveThread:
+      case projectEnvironment.moveThreadWorkspace:
         return commands.moveThread;
       default:
         return vi.fn();
@@ -195,13 +195,16 @@ describe("move Undo", () => {
     await actions.moveThreadToProject(target, destination);
     expect(commands.moveThread).toHaveBeenCalledExactlyOnceWith({
       environmentId: target.environmentId,
-      input: { threadId: target.threadId, projectId: destination },
+      input: { threadId: target.threadId, target: { type: "project", projectId: destination } },
     });
     expect(useThreadUndoNotice.getState().notice).toMatchObject({ action: "Moved", count: 1 });
     await currentUndo()();
     expect(commands.moveThread).toHaveBeenNthCalledWith(2, {
       environmentId: target.environmentId,
-      input: { threadId: target.threadId, projectId: threadShell.projectId },
+      input: {
+        threadId: target.threadId,
+        target: { type: "project", projectId: threadShell.projectId },
+      },
     });
   });
 
@@ -214,7 +217,10 @@ describe("move Undo", () => {
     await currentUndo()();
     expect(commands.moveThread).toHaveBeenNthCalledWith(3, {
       environmentId: target.environmentId,
-      input: { threadId: target.threadId, projectId: threadShell.projectId },
+      input: {
+        threadId: target.threadId,
+        target: { type: "project", projectId: threadShell.projectId },
+      },
     });
 
     shellLoaded.current = false;
@@ -235,7 +241,10 @@ describe("move Undo", () => {
     await currentUndo()();
     expect(commands.moveThread).toHaveBeenNthCalledWith(2, {
       environmentId: target.environmentId,
-      input: { threadId: target.threadId, projectId: threadShell.projectId },
+      input: {
+        threadId: target.threadId,
+        target: { type: "project", projectId: threadShell.projectId },
+      },
     });
     expect(commands.updateMetadata).toHaveBeenCalledExactlyOnceWith({
       environmentId: target.environmentId,

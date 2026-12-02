@@ -1,7 +1,7 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ScheduledTask, ScheduledTaskId } from "@t3tools/contracts";
 import { CalendarClockIcon } from "lucide-react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, select, part } from "gt-react";
 import { memo } from "react";
 import { useLocation } from "@tanstack/react-router";
 
@@ -44,15 +44,7 @@ const SidebarScheduledRow = memo(function SidebarScheduledRow(props: {
         data-sidebar-parent="shelf:scheduled"
         data-testid="sidebar-scheduled-row"
         aria-current={props.isActive ? "page" : undefined}
-        aria-label={gt(
-          "{title}, scheduled task{project, select, none {} other { in {project}}}, {status}{failed, select, true {, last run failed} other {}}",
-          {
-            title: task.title,
-            project: props.projectDisplayName || "none",
-            status: props.status,
-            failed: failed ? "true" : "false",
-          },
-        )}
+        aria-label={gt`${{ title: task.title }}, scheduled task${select({ project: props.projectDisplayName || "none" }, { none: "", other: part` in ${{ project: props.projectDisplayName || "none" }}` })}, ${{ status: props.status }}${select({ failed: failed ? "true" : "false" }, { true: ", last run failed", other: "" })}`}
         onClick={() => props.onOpen(environmentId, task.id)}
         className={cn(
           "w-full cursor-pointer rounded-md px-(--sidebar-row-content-inset) py-(--sidebar-content-inset) text-left text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",

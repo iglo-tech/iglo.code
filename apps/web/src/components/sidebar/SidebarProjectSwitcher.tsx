@@ -1,7 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ArchiveIcon, BellIcon, LayersIcon, PinIcon } from "lucide-react";
-import { T, useGT } from "gt-react";
+import { T, useGT, plural, part } from "gt-react";
 import { memo } from "react";
 
 import type { ContextMenuSource, ProjectIconColor } from "@t3tools/contracts";
@@ -130,12 +130,12 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
 
   return (
     <nav
-      aria-label={gt("Projects")}
+      aria-label={gt`Projects`}
       className="relative flex h-full w-14 shrink-0 flex-col items-center border-r border-sidebar-border bg-sidebar/70 py-2 select-none [-webkit-app-region:no-drag]"
     >
       {/* The phone sheet's only close control, where the chat header's toggle sits. */}
       <div className="flex w-full items-center justify-center pb-2 md:hidden">
-        <SidebarTrigger aria-label={gt("Close sidebar")} />
+        <SidebarTrigger aria-label={gt`Close sidebar`} />
       </div>
       {/* Top: All Projects button (Discord Home / DM style) */}
       <div className="group/item relative flex w-full items-center justify-center py-0.5">
@@ -152,7 +152,7 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
             render={
               <button
                 type="button"
-                aria-label={gt("All projects")}
+                aria-label={gt`All projects`}
                 aria-pressed={isAllSelected}
                 onClick={onSelectAll}
                 className={cn(
@@ -187,11 +187,8 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
                 type="button"
                 aria-label={
                   attentionCount > 0
-                    ? gt(
-                        "{count, plural, one {Needs you: {count} thread} other {Needs you: {count} threads}}",
-                        { count: attentionCount },
-                      )
-                    : gt("Needs you")
+                    ? gt`${plural({ count: attentionCount }, { one: part`Needs you: ${{ count: attentionCount }} thread`, other: part`Needs you: ${{ count: attentionCount }} threads` })}`
+                    : gt`Needs you`
                 }
                 aria-pressed={attentionSelected}
                 onClick={onSelectAttention}
@@ -286,13 +283,11 @@ function SidebarProjectRailItem({
   const tintPercent = isSelected ? 24 : 14;
   const activityStatus =
     activity.needsYouCount > 0
-      ? gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
-          count: activity.needsYouCount,
-        })
+      ? gt`${plural({ count: activity.needsYouCount }, { one: part`${{ count: activity.needsYouCount }} needs you`, other: part`${{ count: activity.needsYouCount }} need you` })}`
       : activity.unread
-        ? gt("Done")
+        ? gt`Done`
         : activity.working
-          ? gt("Working")
+          ? gt`Working`
           : null;
   const activityLabel = activityStatus ? `, ${activityStatus.toLowerCase()}` : "";
 
@@ -405,8 +400,8 @@ function SidebarProjectRailItem({
               ) : null}
             </div>
             <span className="text-2xs text-muted-foreground">
-              {project.pinned ? `${gt("Pinned")} • ` : ""}
-              {isSettled ? `${gt("Settled")} • ` : ""}
+              {project.pinned ? `${gt`Pinned`} • ` : ""}
+              {isSettled ? `${gt`Settled`} • ` : ""}
               {activityStatus ? `${activityStatus} • ` : ""}
               <T>Click to switch • Shift+click to toggle</T>
             </span>
@@ -425,12 +420,7 @@ function SettledProjectsButton({
   readonly onSelectProject: (projectKey: string) => void;
 }) {
   const gt = useGT();
-  const label = gt(
-    "{count, plural, one {{count} settled project} other {{count} settled projects}}",
-    {
-      count: projects.length,
-    },
-  );
+  const label = gt`${plural({ count: projects.length }, { one: part`${{ count: projects.length }} settled project`, other: part`${{ count: projects.length }} settled projects` })}`;
   return (
     <div className="group/item relative flex w-full items-center justify-center">
       <Menu>

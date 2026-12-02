@@ -449,11 +449,13 @@ it.effect.each([
     const server = Context.get(services, HttpServer.HttpServer);
     const origin = HttpServer.formatAddress(server.address).replace(/^http/, "ws");
     const closed = Promise.withResolvers<{ code: number; reason: string }>();
+    const messages: string[] = [];
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         const socket = new WebSocket(
           `${origin}/api/preview-stream/ws?threadId=thread&tabId=tab&wsTicket=one-use-ticket`,
         );
+        socket.addEventListener("message", (event) => messages.push(String(event.data)));
         socket.addEventListener("close", (event) =>
           closed.resolve({ code: event.code, reason: event.reason }),
         );
@@ -467,5 +469,8 @@ it.effect.each([
       need,
       command: "sudo iglo.code browser setup",
     });
+    expect(messages.map((message) => JSON.parse(message))).toEqual([
+      { type: "hostSetup", need, command: error.setupCommand },
+    ]);
   }),
 );

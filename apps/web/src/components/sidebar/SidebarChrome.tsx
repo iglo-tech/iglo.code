@@ -108,14 +108,14 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     <SidebarMenu className="flex-row items-center">
       <SidebarUtilityItem
         icon={<SettingsIcon />}
-        label={gt("Settings")}
+        label={gt`Settings`}
         active={pathname === "/settings" || pathname.startsWith("/settings/")}
         onClick={handleSettingsClick}
       />
       {pullRequestsSupported ? (
         <SidebarUtilityItem
           icon={<PullRequestGlyph.pullRequest />}
-          label={gt("Pull requests")}
+          label={gt`Pull requests`}
           active={pathname === "/pull-requests"}
           onClick={handlePullRequestsClick}
         />
@@ -123,7 +123,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
       {issuesSupported ? (
         <SidebarUtilityItem
           icon={<IssueGlyph.issue />}
-          label={gt("Issues", { $context: "sidebar link to the list of issues" })}
+          label={gt({ context: "sidebar link to the list of issues" })`Issues`}
           active={pathname === "/issues"}
           onClick={handleIssuesClick}
         />
@@ -134,8 +134,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           alert={machineUnresponsive}
           label={
             machineUnresponsive
-              ? gt("Fleet: work is stuck on a machine that stopped responding")
-              : gt("Fleet")
+              ? gt`Fleet: work is stuck on a machine that stopped responding`
+              : gt`Fleet`
           }
           active={pathname === "/fleet"}
           onClick={handleFleetClick}
@@ -143,7 +143,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
       ) : null}
       <SidebarUtilityItem
         icon={<ChartNoAxesColumnIcon />}
-        label={gt("Usage")}
+        label={gt`Usage`}
         active={pathname === "/usage"}
         onClick={handleUsageClick}
       />

@@ -13,7 +13,7 @@ export function HostStatusBadge({ snapshot }: { readonly snapshot: HostHealthSna
     return (
       <Badge variant="success">
         <CheckIcon />
-        {gt("Healthy", { $context: "host health status" })}
+        {gt({ context: "host health status" })`Healthy`}
       </Badge>
     );
   }
@@ -21,8 +21,8 @@ export function HostStatusBadge({ snapshot }: { readonly snapshot: HostHealthSna
     <Badge variant={status === "critical" ? "error" : "warning"}>
       <AlertTriangleIcon />
       {status === "critical"
-        ? gt("Critical · {count}", { count, $context: "host health status with alert count" })
-        : gt("Warning · {count}", { count, $context: "host health status with alert count" })}
+        ? gt({ context: "host health status with alert count" })`Critical · ${{ count }}`
+        : gt({ context: "host health status with alert count" })`Warning · ${{ count }}`}
     </Badge>
   );
 }

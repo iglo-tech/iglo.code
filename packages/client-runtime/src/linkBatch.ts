@@ -9,7 +9,7 @@ import {
 } from "@t3tools/contracts";
 import * as Result from "effect/Result";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import type { LinkableMachine } from "./linkRequest.ts";
 
@@ -66,10 +66,7 @@ export const linkBatchCandidates = (
                 : null,
   }));
 
-export const linkBatchBlockLabel = (
-  blocked: LinkBatchBlock,
-  resolve: MFunctionType = mFallback,
-): string => {
+export const linkBatchBlockLabel = (blocked: LinkBatchBlock, resolve: M = mFallback): string => {
   switch (blocked) {
     case "links_unknown":
       return resolve(msg("Not known yet whether it is linked"));
@@ -152,7 +149,7 @@ export type LinkBatchOutcome = LinkAttemptOutcome;
 
 export const linkBatchFailureLabel = (
   failure: LinkBatchFailure,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string => {
   switch (failure) {
     case "unreachable":

@@ -169,7 +169,7 @@ export function DotMatrixChart({
           {[1, 0.75, 0.5, 0.25].map((fraction) => (
             <span key={fraction}>{agoLabel((toMs - fromMs) * fraction, gt)}</span>
           ))}
-          <span>{gt("now", { $context: "right edge of a time chart" })}</span>
+          <span>{gt({ context: "right edge of a time chart" })`now`}</span>
         </div>
       )}
     </div>
@@ -182,10 +182,10 @@ const DAY = 24 * HOUR;
 
 function agoLabel(ms: number, gt: ReturnType<typeof useGT>): string {
   if (ms >= 2 * DAY) {
-    return gt("−{count}d", { count: Number((ms / DAY).toFixed(1)), $context: "days ago, short" });
+    return gt({ context: "days ago, short" })`−${{ count: Number((ms / DAY).toFixed(1)) }}d`;
   }
   if (ms >= 2 * HOUR) {
-    return gt("−{count}h", { count: Math.round(ms / HOUR), $context: "hours ago, short" });
+    return gt({ context: "hours ago, short" })`−${{ count: Math.round(ms / HOUR) }}h`;
   }
-  return gt("−{count}m", { count: Math.round(ms / MINUTE), $context: "minutes ago, short" });
+  return gt({ context: "minutes ago, short" })`−${{ count: Math.round(ms / MINUTE) }}m`;
 }

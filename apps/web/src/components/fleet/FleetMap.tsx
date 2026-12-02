@@ -1,6 +1,6 @@
 import type { HostHealthSnapshot } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 import { ArrowLeftRightIcon, ChevronRightIcon, NetworkIcon, ServerIcon } from "lucide-react";
 import { type CSSProperties, useEffect, useState } from "react";
 
@@ -299,7 +299,7 @@ function FleetWirePill({
   if (host.availability === "offline") {
     return (
       <span className={cn(PILL, "border-dashed text-muted-foreground")} style={style}>
-        {gt("Offline", { $context: "machine status" })}
+        {gt({ context: "machine status" })`Offline`}
       </span>
     );
   }
@@ -316,9 +316,7 @@ function FleetWirePill({
         style={style}
       >
         <HealthGlyph health={worst.health} />
-        {gt("{count, plural, one {{count} link issue} other {{count} link issues}}", {
-          count: network.problems.length,
-        })}
+        {gt`${plural({ count: network.problems.length }, { one: part`${{ count: network.problems.length }} link issue`, other: part`${{ count: network.problems.length }} link issues` })}`}
       </span>
     );
   }
@@ -326,14 +324,11 @@ function FleetWirePill({
   if (network.peers === 0) {
     return (
       <span className={cn(PILL, "text-muted-foreground")} style={style}>
-        {gt("Not linked", { $context: "machine has no links to other machines" })}
+        {gt({ context: "machine has no links to other machines" })`Not linked`}
       </span>
     );
   }
-  const linked = gt(
-    "{count, plural, one {Linked with {count} machine} other {Linked with {count} machines}}",
-    { count: network.peers },
-  );
+  const linked = gt`${plural({ count: network.peers }, { one: part`Linked with ${{ count: network.peers }} machine`, other: part`Linked with ${{ count: network.peers }} machines` })}`;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -376,45 +371,31 @@ function FleetHub({
             <T>Fleet</T>
           </h2>
           <p className="truncate text-2xs text-muted-foreground">
-            {gt(
-              "{count, plural, one {{count} machine} other {{count} machines}} · {online} online",
-              { count: hosts.length, online },
-            )}
+            {gt`${plural({ count: hosts.length }, { one: part`${{ count: hosts.length }} machine`, other: part`${{ count: hosts.length }} machines` })} · ${{ online }} online`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 sm:ml-4">
           {critical > 0 ? (
             <span className="flex h-5 items-center rounded-full border border-destructive/60 px-2 text-2xs text-destructive">
-              {gt("{count, plural, one {{count} broken link} other {{count} broken links}}", {
-                count: critical,
-              })}
+              {gt`${plural({ count: critical }, { one: part`${{ count: critical }} broken link`, other: part`${{ count: critical }} broken links` })}`}
             </span>
           ) : null}
           {warning > 0 ? (
             <span className="flex h-5 items-center rounded-full border border-warning/60 px-2 text-2xs text-warning">
-              {gt("{count, plural, one {{count} link to check} other {{count} links to check}}", {
-                count: warning,
-              })}
+              {gt`${plural({ count: warning }, { one: part`${{ count: warning }} link to check`, other: part`${{ count: warning }} links to check` })}`}
             </span>
           ) : null}
           {network.problems.length === 0 && network.links > 0 && !network.checking ? (
             <span className="flex h-5 items-center gap-1 rounded-full border border-success/60 px-2 text-2xs text-foreground">
               <ArrowLeftRightIcon aria-hidden className="size-3 text-success" />
               {network.fullyLinked
-                ? gt(
-                    "{count, plural, one {Fully linked · {count} link} other {Fully linked · {count} links}}",
-                    {
-                      count: network.links,
-                    },
-                  )
-                : gt("{count, plural, one {{count} link working} other {{count} links working}}", {
-                    count: network.links,
-                  })}
+                ? gt`${plural({ count: network.links }, { one: part`Fully linked · ${{ count: network.links }} link`, other: part`Fully linked · ${{ count: network.links }} links` })}`
+                : gt`${plural({ count: network.links }, { one: part`${{ count: network.links }} link working`, other: part`${{ count: network.links }} links working` })}`}
             </span>
           ) : null}
           {network.checking ? (
             <span className="flex h-5 items-center rounded-full border px-2 text-2xs text-muted-foreground">
-              {gt("Checking links…")}
+              {gt`Checking links…`}
             </span>
           ) : null}
         </div>
@@ -440,12 +421,12 @@ function FleetProblems({ network }: { readonly network: FleetNetwork }) {
       ))}
       {more > 0 ? (
         <p className="text-2xs text-muted-foreground">
-          {gt("{count, plural, one {and {count} more} other {and {count} more}}", { count: more })}
+          {gt`${plural({ count: more }, { one: part`and ${{ count: more }} more`, other: part`and ${{ count: more }} more` })}`}
         </p>
       ) : null}
       {network.unreadable.map((machine) => (
         <p key={machine.environmentId} className="text-2xs text-muted-foreground">
-          {gt("Could not read the links on {machine}.", { machine: machine.label })}
+          {gt`Could not read the links on ${{ machine: machine.label }}.`}
         </p>
       ))}
       <Link
@@ -501,16 +482,15 @@ function FleetHostCard({
     snapshot === null
       ? host.viaLabel === null
         ? null
-        : gt("Linked through {environment}", { environment: host.viaLabel })
+        : gt`Linked through ${{ environment: host.viaLabel }}`
       : [
           snapshot.metadata.osVersion,
-          gt("up {uptime}", { uptime: formatUptime(snapshot.metadata.uptimeSeconds, resolve) }),
+          gt`up ${{ uptime: formatUptime(snapshot.metadata.uptimeSeconds, resolve) }}`,
           host.viaLabel === null
             ? null
-            : gt("via {environment}", {
-                environment: host.viaLabel,
-                $context: "machine read through another environment",
-              }),
+            : gt({
+                context: "machine read through another environment",
+              })`via ${{ environment: host.viaLabel }}`,
         ]
           .filter((part) => part !== null && part !== "")
           .join(" · ");
@@ -564,14 +544,8 @@ function FleetHostCard({
               <HealthGlyph health={problem.health} />
               <span className="truncate">
                 {problem.fromId === host.environmentId
-                  ? gt("Link to {machine}: {status}", {
-                      machine: problem.toLabel,
-                      status: healthLabel(problem.health, gt),
-                    })
-                  : gt("Link from {machine}: {status}", {
-                      machine: problem.fromLabel,
-                      status: healthLabel(problem.health, gt),
-                    })}
+                  ? gt`Link to ${{ machine: problem.toLabel }}: ${{ status: healthLabel(problem.health, gt) }}`
+                  : gt`Link from ${{ machine: problem.fromLabel }}: ${{ status: healthLabel(problem.health, gt) }}`}
               </span>
             </p>
           ))}
@@ -613,7 +587,7 @@ function FleetHostSummary({
         <div className="flex min-w-0 flex-col gap-2">
           <HealthCard.Hero
             size="md"
-            label={<span className={HEALTH_TONES.cpu.title}>{gt("CPU")}</span>}
+            label={<span className={HEALTH_TONES.cpu.title}>{gt`CPU`}</span>}
             value={formatPercent(snapshot.cpu.utilizationPercent)}
           />
           <DotMatrixChart
@@ -623,7 +597,7 @@ function FleetHostSummary({
             formatValue={formatPercent}
             series={[
               {
-                label: gt("CPU"),
+                label: gt`CPU`,
                 values: points.map((point) => point.cpuPercent),
                 dotClassName: HEALTH_TONES.cpu.dot,
                 swatchClassName: HEALTH_TONES.cpu.swatch,
@@ -634,7 +608,7 @@ function FleetHostSummary({
         <div className="flex min-w-0 flex-col gap-2">
           <HealthCard.Hero
             size="md"
-            label={<span className={HEALTH_TONES.memory.title}>{gt("Memory")}</span>}
+            label={<span className={HEALTH_TONES.memory.title}>{gt`Memory`}</span>}
             value={formatPercent(usedPercent(snapshot.memory.usedBytes, memoryTotal))}
           />
           <DotMatrixChart
@@ -644,7 +618,7 @@ function FleetHostSummary({
             formatValue={formatBytes}
             series={[
               {
-                label: gt("Used", { $context: "memory in use" }),
+                label: gt({ context: "memory in use" })`Used`,
                 values: points.map((point) => point.memoryUsedBytes),
                 dotClassName: HEALTH_TONES.memory.dot,
                 swatchClassName: HEALTH_TONES.memory.swatch,
@@ -655,20 +629,20 @@ function FleetHostSummary({
       </div>
       <HealthCard.Stats>
         <HealthCard.Stat
-          label={root === null ? gt("Disk") : gt("Disk {mount}", { mount: root.mountPoint })}
+          label={root === null ? gt`Disk` : gt`Disk ${{ mount: root.mountPoint }}`}
           value={root === null ? "–" : formatPercent(root.usedPercent)}
         />
         <HealthCard.Stat
-          label={gt("Network")}
+          label={gt`Network`}
           value={`↓ ${formatRate(snapshot.network.rxBytesPerSec)}`}
         />
         {hottest === null ? (
           <HealthCard.Stat
-            label={gt("Load", { $context: "system load average" })}
+            label={gt({ context: "system load average" })`Load`}
             value={snapshot.cpu.load1m.toFixed(2)}
           />
         ) : (
-          <HealthCard.Stat label={gt("Temperature")} value={`${hottest.value.toFixed(0)} °C`} />
+          <HealthCard.Stat label={gt`Temperature`} value={`${hottest.value.toFixed(0)} °C`} />
         )}
       </HealthCard.Stats>
     </div>

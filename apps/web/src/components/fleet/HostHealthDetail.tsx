@@ -1,5 +1,5 @@
 import type { HostHealthHistory, HostHealthRange, HostHealthSnapshot } from "@t3tools/contracts";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 import type { ReactNode } from "react";
 import {
   ActivityIcon,
@@ -174,10 +174,8 @@ function HostHeading({
           {[
             metadata.osVersion,
             metadata.cpuModel,
-            gt("up {uptime}", { uptime: formatUptime(metadata.uptimeSeconds, resolve) }),
-            host.viaLabel === null
-              ? null
-              : gt("read through {environment}", { environment: host.viaLabel }),
+            gt`up ${{ uptime: formatUptime(metadata.uptimeSeconds, resolve) }}`,
+            host.viaLabel === null ? null : gt`read through ${{ environment: host.viaLabel }}`,
           ]
             .filter((part) => part !== null && part !== "")
             .join(" · ")}
@@ -225,26 +223,24 @@ function CpuCard({ snapshot, charts }: CardProps) {
       <HealthCard.Header
         tone={tone}
         icon={CpuIcon}
-        title={gt("CPU")}
-        aside={gt("{count, plural, one {{count} core} other {{count} cores}}", {
-          count: metadata.cpuCores,
-        })}
+        title={gt`CPU`}
+        aside={gt`${plural({ count: metadata.cpuCores }, { one: part`${{ count: metadata.cpuCores }} core`, other: part`${{ count: metadata.cpuCores }} cores` })}`}
       />
       <HealthCard.Hero
-        label={gt("Now", { $context: "current host health values" })}
+        label={gt({ context: "current host health values" })`Now`}
         value={formatPercent(cpu.utilizationPercent)}
       />
       <HealthCard.Stats>
         <HealthCard.Stat
-          label={gt("Load", { $context: "system load average" })}
+          label={gt({ context: "system load average" })`Load`}
           value={cpu.load1m.toFixed(2)}
         />
         <HealthCard.Stat
-          label={gt("Per core", { $context: "load average divided by cores" })}
+          label={gt({ context: "load average divided by cores" })`Per core`}
           value={metadata.cpuCores > 0 ? (cpu.load1m / metadata.cpuCores).toFixed(2) : "–"}
         />
         <HealthCard.Stat
-          label={gt("Temperature")}
+          label={gt`Temperature`}
           value={hottest === null ? "–" : `${hottest.value.toFixed(0)} °C`}
         />
       </HealthCard.Stats>
@@ -255,7 +251,7 @@ function CpuCard({ snapshot, charts }: CardProps) {
         formatValue={formatPercent}
         series={(points) => [
           {
-            label: gt("CPU"),
+            label: gt`CPU`,
             values: points.map((point) => point.cpuPercent),
             dotClassName: tone.dot,
             swatchClassName: tone.swatch,
@@ -277,17 +273,17 @@ function MemoryCard({ snapshot, charts }: CardProps) {
       <HealthCard.Header
         tone={tone}
         icon={MemoryStickIcon}
-        title={gt("Memory")}
+        title={gt`Memory`}
         aside={formatPercent(usedPercent(memory.usedBytes, memory.totalBytes))}
       />
       <HealthCard.Hero
-        label={gt("In use of {total}", { total: formatBytes(memory.totalBytes) })}
+        label={gt`In use of ${{ total: formatBytes(memory.totalBytes) }}`}
         value={formatBytes(memory.usedBytes)}
       />
       <HealthCard.Stats>
-        <HealthCard.Stat label={gt("Available")} value={formatBytes(memory.availableBytes)} />
+        <HealthCard.Stat label={gt`Available`} value={formatBytes(memory.availableBytes)} />
         <HealthCard.Stat
-          label={gt("Swap")}
+          label={gt`Swap`}
           value={memory.swapTotalBytes > 0 ? formatBytes(memory.swapUsedBytes) : "–"}
         />
         <HealthCard.Stat
@@ -302,13 +298,13 @@ function MemoryCard({ snapshot, charts }: CardProps) {
         {...(total > 0 ? { minMax: total } : {})}
         series={(points) => [
           {
-            label: gt("Used", { $context: "memory in use" }),
+            label: gt({ context: "memory in use" })`Used`,
             values: points.map((point) => point.memoryUsedBytes),
             dotClassName: tone.dot,
             swatchClassName: tone.swatch,
           },
           {
-            label: gt("Swap"),
+            label: gt`Swap`,
             values: points.map((point) => point.swapUsedBytes),
             dotClassName: SECONDARY_SERIES.amber.dot,
             swatchClassName: SECONDARY_SERIES.amber.swatch,
@@ -329,22 +325,22 @@ function LoadCard({ snapshot, charts }: CardProps) {
       <HealthCard.Header
         tone={tone}
         icon={ActivityIcon}
-        title={gt("Load average")}
+        title={gt`Load average`}
         aside={
           pressure === null
             ? undefined
             : pressure >= 1
-              ? gt("Busy", { $context: "system load level" })
+              ? gt({ context: "system load level" })`Busy`
               : pressure >= 0.7
-                ? gt("Moderate", { $context: "system load level" })
-                : gt("Light", { $context: "system load level" })
+                ? gt({ context: "system load level" })`Moderate`
+                : gt({ context: "system load level" })`Light`
         }
       />
-      <HealthCard.Hero label={gt("Last minute")} value={cpu.load1m.toFixed(2)} />
+      <HealthCard.Hero label={gt`Last minute`} value={cpu.load1m.toFixed(2)} />
       <HealthCard.Stats>
-        <HealthCard.Stat label={gt("5 minutes")} value={cpu.load5m.toFixed(2)} />
-        <HealthCard.Stat label={gt("15 minutes")} value={cpu.load15m.toFixed(2)} />
-        <HealthCard.Stat label={gt("Cores")} value={metadata.cpuCores} />
+        <HealthCard.Stat label={gt`5 minutes`} value={cpu.load5m.toFixed(2)} />
+        <HealthCard.Stat label={gt`15 minutes`} value={cpu.load15m.toFixed(2)} />
+        <HealthCard.Stat label={gt`Cores`} value={metadata.cpuCores} />
       </HealthCard.Stats>
       <HistoryChart
         charts={charts}
@@ -352,7 +348,7 @@ function LoadCard({ snapshot, charts }: CardProps) {
         formatValue={(value) => value.toFixed(2)}
         series={(points) => [
           {
-            label: gt("Load", { $context: "system load average" }),
+            label: gt({ context: "system load average" })`Load`,
             values: points.map((point) => point.load1m),
             dotClassName: tone.dot,
             swatchClassName: tone.swatch,
@@ -369,32 +365,29 @@ function DiskIoCard({ snapshot, charts }: CardProps) {
   const root = snapshot.disks[0] ?? null;
   return (
     <HealthCard.Root>
-      <HealthCard.Header tone={tone} icon={HardDriveIcon} title={gt("Disk")} />
+      <HealthCard.Header tone={tone} icon={HardDriveIcon} title={gt`Disk`} />
       {root === null ? (
         <HealthCard.Hero
-          label={gt("Reading", { $context: "disk read rate" })}
+          label={gt({ context: "disk read rate" })`Reading`}
           value={formatRate(snapshot.diskIo.readBytesPerSec)}
         />
       ) : (
         <HealthCard.Hero
-          label={gt("Free of {total} on {mount}", {
-            total: formatBytes(root.totalBytes),
-            mount: root.mountPoint,
-          })}
+          label={gt`Free of ${{ total: formatBytes(root.totalBytes) }} on ${{ mount: root.mountPoint }}`}
           value={formatBytes(root.availableBytes)}
         />
       )}
       <HealthCard.Stats>
         <HealthCard.Stat
-          label={gt("Reading", { $context: "disk read rate" })}
+          label={gt({ context: "disk read rate" })`Reading`}
           value={formatRate(snapshot.diskIo.readBytesPerSec)}
         />
         <HealthCard.Stat
-          label={gt("Writing", { $context: "disk write rate" })}
+          label={gt({ context: "disk write rate" })`Writing`}
           value={formatRate(snapshot.diskIo.writeBytesPerSec)}
         />
         <HealthCard.Stat
-          label={gt("Used", { $context: "disk space used" })}
+          label={gt({ context: "disk space used" })`Used`}
           value={root === null ? "–" : formatPercent(root.usedPercent)}
         />
       </HealthCard.Stats>
@@ -404,13 +397,13 @@ function DiskIoCard({ snapshot, charts }: CardProps) {
         formatValue={formatRate}
         series={(points) => [
           {
-            label: gt("Read", { $context: "disk bytes read" }),
+            label: gt({ context: "disk bytes read" })`Read`,
             values: points.map((point) => point.diskReadBytesPerSec),
             dotClassName: tone.dot,
             swatchClassName: tone.swatch,
           },
           {
-            label: gt("Write", { $context: "disk bytes written" }),
+            label: gt({ context: "disk bytes written" })`Write`,
             values: points.map((point) => point.diskWriteBytesPerSec),
             dotClassName: SECONDARY_SERIES.blue.dot,
             swatchClassName: SECONDARY_SERIES.blue.swatch,
@@ -431,22 +424,22 @@ function NetworkCard({ snapshot, charts }: CardProps) {
   }
   return (
     <HealthCard.Root>
-      <HealthCard.Header tone={tone} icon={NetworkIcon} title={gt("Network")} />
+      <HealthCard.Header tone={tone} icon={NetworkIcon} title={gt`Network`} />
       <HealthCard.Hero
-        label={gt("Downloading", { $context: "network download rate" })}
+        label={gt({ context: "network download rate" })`Downloading`}
         value={formatRate(snapshot.network.rxBytesPerSec)}
       />
       <HealthCard.Stats>
         <HealthCard.Stat
-          label={gt("Uploading", { $context: "network upload rate" })}
+          label={gt({ context: "network upload rate" })`Uploading`}
           value={formatRate(snapshot.network.txBytesPerSec)}
         />
         <HealthCard.Stat
-          label={gt("Peak in", { $context: "highest download rate in the chart range" })}
+          label={gt({ context: "highest download rate in the chart range" })`Peak in`}
           value={formatRate(peak)}
         />
         <HealthCard.Stat
-          label={gt("Total now", { $context: "download plus upload rate" })}
+          label={gt({ context: "download plus upload rate" })`Total now`}
           value={formatRate(
             snapshot.network.rxBytesPerSec === null && snapshot.network.txBytesPerSec === null
               ? null
@@ -460,13 +453,13 @@ function NetworkCard({ snapshot, charts }: CardProps) {
         formatValue={formatRate}
         series={(points) => [
           {
-            label: gt("In", { $context: "network traffic received" }),
+            label: gt({ context: "network traffic received" })`In`,
             values: points.map((point) => point.netRxBytesPerSec),
             dotClassName: tone.dot,
             swatchClassName: tone.swatch,
           },
           {
-            label: gt("Out", { $context: "network traffic sent" }),
+            label: gt({ context: "network traffic sent" })`Out`,
             values: points.map((point) => point.netTxBytesPerSec),
             dotClassName: SECONDARY_SERIES.blue.dot,
             swatchClassName: SECONDARY_SERIES.blue.swatch,
@@ -492,7 +485,7 @@ function TemperatureCard({ snapshot, charts }: CardProps) {
       <HealthCard.Header
         tone={tone}
         icon={ThermometerIcon}
-        title={gt("Temperature")}
+        title={gt`Temperature`}
         aside={
           hottest === null
             ? undefined
@@ -502,23 +495,23 @@ function TemperatureCard({ snapshot, charts }: CardProps) {
         }
       />
       <HealthCard.Hero
-        label={gt("Hottest sensor")}
+        label={gt`Hottest sensor`}
         value={hottest === null ? "–" : `${hottest.value.toFixed(0)} °C`}
       />
       <HealthCard.Stats>
         <HealthCard.Stat
-          label={gt("Average", { $context: "average temperature across sensors" })}
+          label={gt({ context: "average temperature across sensors" })`Average`}
           value={average === null ? "–" : `${average.toFixed(0)} °C`}
         />
         <HealthCard.Stat
-          label={gt("Limit", { $context: "temperature threshold" })}
+          label={gt({ context: "temperature threshold" })`Limit`}
           value={
             hottest?.criticalThreshold === undefined && hottest?.highThreshold === undefined
               ? "–"
               : `${(hottest.criticalThreshold ?? hottest.highThreshold ?? 0).toFixed(0)} °C`
           }
         />
-        <HealthCard.Stat label={gt("Fans")} value={fans.length === 0 ? "–" : fans.length} />
+        <HealthCard.Stat label={gt`Fans`} value={fans.length === 0 ? "–" : fans.length} />
       </HealthCard.Stats>
       <HistoryChart
         charts={charts}
@@ -526,7 +519,7 @@ function TemperatureCard({ snapshot, charts }: CardProps) {
         formatValue={(value) => `${value.toFixed(0)} °C`}
         series={(points) => [
           {
-            label: gt("Peak", { $context: "highest temperature" }),
+            label: gt({ context: "highest temperature" })`Peak`,
             values: points.map((point) => point.maxTempCelsius),
             dotClassName: tone.dot,
             swatchClassName: tone.swatch,
@@ -545,19 +538,19 @@ function MemoryByTypeCard({ snapshot }: { readonly snapshot: HostHealthSnapshot 
   const other = Math.max(0, total - memory.usedBytes - memory.availableBytes);
   const segments = [
     {
-      label: gt("Used", { $context: "memory in use" }),
+      label: gt({ context: "memory in use" })`Used`,
       bytes: memory.usedBytes,
       ring: "stroke-emerald-500",
       swatch: "bg-emerald-500",
     },
     {
-      label: gt("Reserved", { $context: "memory neither used nor available" }),
+      label: gt({ context: "memory neither used nor available" })`Reserved`,
       bytes: other,
       ring: "stroke-amber-400",
       swatch: "bg-amber-400",
     },
     {
-      label: gt("Available"),
+      label: gt`Available`,
       bytes: memory.availableBytes,
       ring: "stroke-muted-foreground/25",
       swatch: "bg-muted-foreground/40",
@@ -566,7 +559,7 @@ function MemoryByTypeCard({ snapshot }: { readonly snapshot: HostHealthSnapshot 
   const percent = usedPercent(memory.usedBytes, total);
   return (
     <HealthCard.Root>
-      <HealthCard.Header tone={tone} icon={MemoryStickIcon} title={gt("Memory by type")} />
+      <HealthCard.Header tone={tone} icon={MemoryStickIcon} title={gt`Memory by type`} />
       <div className="flex min-w-0 items-center gap-5">
         <Ring segments={segments} total={total}>
           <span className="text-lg font-semibold tabular-nums leading-none text-foreground">
@@ -661,10 +654,10 @@ function StorageCard({ snapshot }: { readonly snapshot: HostHealthSnapshot }) {
       <HealthCard.Header
         tone={tone}
         icon={HardDriveIcon}
-        title={gt("Storage")}
+        title={gt`Storage`}
         aside={
           total > 0
-            ? gt("{used} of {total}", { used: formatBytes(used), total: formatBytes(total) })
+            ? gt`${{ used: formatBytes(used) }} of ${{ total: formatBytes(total) }}`
             : undefined
         }
       />
@@ -701,19 +694,19 @@ function AboutCard({
   const resolve = useMessages();
   const { metadata } = snapshot;
   const rows: ReadonlyArray<readonly [string, string, boolean]> = [
-    [gt("Hostname"), metadata.hostname, true],
-    [gt("System", { $context: "operating system" }), metadata.osVersion, false],
-    [gt("Kernel"), `${metadata.kernel} (${metadata.arch})`, true],
-    [gt("Processor"), metadata.cpuModel, false],
-    [gt("Uptime"), formatUptime(metadata.uptimeSeconds, resolve), false],
-    ...(host.viaLabel === null ? [] : [[gt("Read through"), host.viaLabel, false] as const]),
+    [gt`Hostname`, metadata.hostname, true],
+    [gt({ context: "operating system" })`System`, metadata.osVersion, false],
+    [gt`Kernel`, `${metadata.kernel} (${metadata.arch})`, true],
+    [gt`Processor`, metadata.cpuModel, false],
+    [gt`Uptime`, formatUptime(metadata.uptimeSeconds, resolve), false],
+    ...(host.viaLabel === null ? [] : [[gt`Read through`, host.viaLabel, false] as const]),
   ];
   return (
     <HealthCard.Root>
       <HealthCard.Header
         tone={HEALTH_TONES.neutral}
         icon={GaugeIcon}
-        title={gt("About this machine")}
+        title={gt`About this machine`}
       />
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-xs">
         {rows.map(([label, value, mono]) => (
@@ -742,10 +735,8 @@ function SensorsCard({ snapshot }: { readonly snapshot: HostHealthSnapshot }) {
       <HealthCard.Header
         tone={tone}
         icon={ThermometerIcon}
-        title={gt("Sensors")}
-        aside={gt("{count, plural, one {{count} reading} other {{count} readings}}", {
-          count: snapshot.sensors.length,
-        })}
+        title={gt`Sensors`}
+        aside={gt`${plural({ count: snapshot.sensors.length }, { one: part`${{ count: snapshot.sensors.length }} reading`, other: part`${{ count: snapshot.sensors.length }} readings` })}`}
       />
       <div className="gap-x-8 md:columns-2 xl:columns-3">
         {sensorsByChip(snapshot.sensors).map(({ chip, sensors }) => (

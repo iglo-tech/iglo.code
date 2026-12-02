@@ -125,7 +125,7 @@ Leaving reasoning level or service tier unset uses the provider's own configurat
 
 ## Quote an assistant response
 
-Select text within one assistant response and choose
+Select text within one assistant response or an expanded proposed plan and choose
 **Cite in composer**. You can add a comment about the quote and write instructions
 around it.
 

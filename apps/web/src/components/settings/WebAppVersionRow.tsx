@@ -31,7 +31,7 @@ export function WebAppVersionRow({ id }: { readonly id: string }) {
   const serverLabel =
     useEnvironments().environments.find(
       (environment) => environment.environmentId === primaryEnvironmentId,
-    )?.label ?? gt("This server");
+    )?.label ?? gt`This server`;
 
   const check = async () => {
     setIsChecking(true);
@@ -41,7 +41,7 @@ export function WebAppVersionRow({ id }: { readonly id: string }) {
     toastManager.add(
       stackedThreadToast({
         type: "error",
-        title: gt("Could not check for updates"),
+        title: gt`Could not check for updates`,
         description: failure,
       }),
     );
@@ -49,19 +49,19 @@ export function WebAppVersionRow({ id }: { readonly id: string }) {
 
   const description =
     pageBehindVersion !== null
-      ? gt("iglo.code {version} is installed. Reload to use it.", { version: pageBehindVersion })
+      ? gt`iglo.code ${{ version: pageBehindVersion }} is installed. Reload to use it.`
       : release.version !== null
-        ? gt("iglo.code {version} is available.", { version: release.version })
+        ? gt`iglo.code ${{ version: release.version }} is available.`
         : release.status === "error"
-          ? (release.errorMessage ?? gt("Update check failed."))
+          ? (release.errorMessage ?? gt`Update check failed.`)
           : release.status === "up-to-date"
-            ? gt("iglo.code {version} is up to date.", { version: APP_VERSION })
-            : gt("Current version of the application.");
+            ? gt`iglo.code ${{ version: APP_VERSION }} is up to date.`
+            : gt`Current version of the application.`;
 
   const control =
     pageBehindVersion !== null ? (
       <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
-        {gt("Reload")}
+        {gt`Reload`}
       </Button>
     ) : release.version !== null && primaryEnvironmentId !== null ? (
       <ServerUpdateAction
@@ -69,7 +69,7 @@ export function WebAppVersionRow({ id }: { readonly id: string }) {
         serverLabel={serverLabel}
         selfUpdate={resolveServerSelfUpdateCapability(serverConfig)}
         targetVersion={release.version}
-        label={gt("Update")}
+        label={gt`Update`}
         size="sm"
       />
     ) : (
@@ -79,7 +79,7 @@ export function WebAppVersionRow({ id }: { readonly id: string }) {
         disabled={release.status === "unavailable" || isChecking}
         onClick={() => void check()}
       >
-        {isChecking ? gt("Checking…") : gt("Check for Updates")}
+        {isChecking ? gt`Checking…` : gt`Check for Updates`}
       </Button>
     );
 
