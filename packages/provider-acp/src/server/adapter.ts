@@ -1965,6 +1965,8 @@ interface ActiveAcpTurn {
       }
     | undefined;
   contextUsage: ThreadTokenUsageSnapshot | null;
+  /** Fork: the snapshot carried into the turn; `contextUsage` stays it until the agent reports. */
+  readonly contextUsageAtStart: ThreadTokenUsageSnapshot | null;
   nativeMetadata: OrchestrationV2ProviderThreadNativeMetadata | null;
   readonly tools: Map<string, AcpToolCallState & { readonly backgroundCommandTaskId?: string }>;
   /** Confirmed T3 MCP tool outputs keyed by `${toolCallId}\0${tool}\0${inputHash}`. */
@@ -10025,6 +10027,20 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           status,
           startedAt: context.startedAt,
           completedAt,
+          ...(status === "running" ||
+          status === "pending" ||
+          context.contextUsage === null ||
+          context.contextUsage === context.contextUsageAtStart
+            ? {}
+            : {
+                // Fork: the session snapshot is overwritten each turn, so thread usage needs a copy.
+                endContextUsage: {
+                  usedTokens: context.contextUsage.usedTokens,
+                  ...(context.contextUsage.maxTokens === undefined
+                    ? {}
+                    : { maxTokens: context.contextUsage.maxTokens }),
+                },
+              }),
           ...(status === "running" || status === "pending"
             ? {}
             : {
@@ -11223,6 +11239,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 new Map(current).set(requestedSessionId, initialNativeMetadata),
               );
             }
+            const contextUsageAtStart =
+              rememberedContextUsage ?? turnInput.providerThread.contextUsage ?? null;
             const context: ActiveAcpTurn = {
               input: turnInput,
               providerTurnId,
@@ -11251,7 +11269,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               assistant: { current: null, nextSegment: 0, closedNamedSegments: new Map() },
               reasoning: { current: null, nextSegment: 0, closedNamedSegments: new Map() },
               closingAssistantSegments: [],
-              contextUsage: rememberedContextUsage ?? turnInput.providerThread.contextUsage ?? null,
+              contextUsage: contextUsageAtStart,
+              contextUsageAtStart,
               nativeMetadata: initialNativeMetadata,
               tools: new Map(),
               claimedToolResults: new Map(),
