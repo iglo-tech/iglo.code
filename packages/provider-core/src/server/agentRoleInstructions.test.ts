@@ -1,6 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 
-import { splitAgentRoleInstructions } from "./agentRoleInstructions.ts";
+import {
+  AGENT_ROLE_INSTRUCTIONS_MAX_BYTES,
+  agentRoleContextEntries,
+  splitAgentRoleInstructions,
+} from "./agentRoleInstructions.ts";
 import { buildRuntimeInstructions } from "./runtimeInstructions.ts";
 
 const role = '<agent_role name="reviewer">\nREVIEWER-GOAL\n</agent_role>';
@@ -37,5 +41,24 @@ describe("agent role runtime instructions", () => {
     assert.strictEqual(chunks.join("").replaceAll("\n", ""), text.replaceAll("\n", ""));
     assert.deepEqual(splitAgentRoleInstructions("", 40), []);
     assert.deepEqual(splitAgentRoleInstructions(role, 4000), [role]);
+  });
+
+  it("fit a capped role in the fixed entry set even when lines pack badly", () => {
+    // Lines just over half the cap leave each entry about half full.
+    const line = "x".repeat(2001);
+    const text = Array.from(
+      { length: Math.floor(AGENT_ROLE_INSTRUCTIONS_MAX_BYTES / 2002) },
+      () => line,
+    ).join("\n");
+    const entries = agentRoleContextEntries(text, 4000);
+    assert.strictEqual(entries.length, agentRoleContextEntries(role, 4000).length);
+    assert.strictEqual(
+      entries
+        .map(([, value]) => value)
+        .filter((value) => value !== "")
+        .join("\n"),
+      text,
+    );
+    assert.deepEqual(agentRoleContextEntries("", 4000), []);
   });
 });

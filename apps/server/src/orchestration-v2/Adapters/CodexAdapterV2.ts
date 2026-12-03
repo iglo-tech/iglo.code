@@ -186,7 +186,7 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import { buildWorkspaceInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import {
   agentRoleRuntimeInstructions,
-  splitAgentRoleInstructions,
+  agentRoleContextEntries,
 } from "@t3tools/provider-core/server/agentRoleInstructions";
 
 const CODEX_PROVIDER = ProviderDriverKind.make("codex");
@@ -1034,13 +1034,10 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
         : { t3_code_workspace: { kind: "application" as const, value: workspaceInstructions } };
     // iglo.code: the role rides every turn, numbered so Codex keeps its order under the entry cap.
     const agentRoleContext = Object.fromEntries(
-      splitAgentRoleInstructions(
+      agentRoleContextEntries(
         agentRoleRuntimeInstructions(input.runtimePolicy),
         CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES,
-      ).map((value, index) => [
-        `t3_code_agent_role_${String(index + 1).padStart(2, "0")}`,
-        { kind: "application" as const, value },
-      ]),
+      ).map(([key, value]) => [key, { kind: "application" as const, value }]),
     );
     const additionalContext =
       t3Context === undefined &&

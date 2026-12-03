@@ -3,6 +3,7 @@ import {
   AgentRolesError,
   CommandId,
   EventId,
+  MessageId,
   NodeId,
   ProjectId,
   ProviderDriverKind,
@@ -17,6 +18,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as AgentRoles from "../agentRoles/AgentRoles.ts";
 import type { ParsedAgentRole } from "../agentRoles/agentRoleFile.ts";
@@ -27,6 +29,8 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as ForkAgentRoleRuntimePolicy from "./ForkAgentRoleRuntimePolicy.ts";
+import { RuntimePolicyV2 } from "./RuntimePolicy.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
@@ -41,7 +45,20 @@ const adapter = {
 
 const allowedProject = ProjectId.make("project:roles-allowed");
 const otherProject = ProjectId.make("project:roles-other");
-const parsedRole = (name: string) => ({ name }) as ParsedAgentRole;
+const parsedRole = (name: string): ParsedAgentRole => ({
+  summary: {
+    name,
+    description: "Reviews pull requests.",
+    scope: ["project:roles-allowed"],
+    allowed: [],
+    consults: [],
+    schedule: null,
+    registry: `/roles/${name}.registry.md`,
+    file: `/roles/${name}.md`,
+  },
+  body: "Review.\n\n## Closing a round\n\nStop.",
+  roundClosingHeading: "Closing a round",
+});
 // Two roles: "reviewer" covers one project, "unknown" never loads.
 const layerRoles = Layer.succeed(AgentRoles.AgentRoles)({
   list: Effect.die("not used"),
@@ -53,7 +70,10 @@ const layerRoles = Layer.succeed(AgentRoles.AgentRoles)({
             message: roleName === "reviewer" ? "outside reviewer scope" : `No role "${roleName}".`,
           }),
         ),
-  instructionsFor: () => Effect.die("not used"),
+  instructionsFor: ({ roleName }) =>
+    roleName === "reviewer"
+      ? Effect.succeed('<agent_role name="reviewer">REVIEWER</agent_role>')
+      : Effect.fail(new AgentRolesError({ message: `No role "${roleName}".` })),
 });
 
 const layerDatabase = SqlitePersistence.layerMemory;
@@ -197,5 +217,112 @@ it.effect("a role change waits for the thread's work, replaces its session, and 
 
     yield* setRole(CommandId.make("roles-change:cleared"), null);
     assert.isNull((yield* projections.getThreadProjection(threadId)).thread.agentRole);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+const finishedRun = (threadId: ThreadId, name: string) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make(`dispatch:${name}`),
+      threadId,
+      messageId: MessageId.make(`message:${name}`),
+      text: "Work on it",
+      attachments: [],
+      dispatchMode: { type: "defer_start" },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const run = (yield* projections.getThreadProjection(threadId)).runs.at(-1)!;
+    yield* orchestrator.dispatch({
+      type: "run.interrupt",
+      commandId: CommandId.make(`interrupt:${name}`),
+      threadId,
+      runId: run.id,
+    });
+    yield* TestClock.adjust("1 second");
+    return (yield* projections.getThreadProjection(threadId)).runs.find(
+      (candidate) => candidate.id === run.id,
+    )!;
+  });
+
+it.effect(
+  "the first run after a role change starts fresh, and an idle compaction does not count",
+  () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const threadId = ThreadId.make("thread:roles-fresh");
+      yield* createThread(threadId, allowedProject);
+      assert.isUndefined((yield* finishedRun(threadId, "before")).freshContext);
+
+      yield* orchestrator.dispatch({
+        type: "thread.metadata.update",
+        commandId: CommandId.make("roles-fresh:set"),
+        threadId,
+        agentRole: "reviewer",
+      });
+      assert.isNotNull(
+        (yield* projections.getThreadProjection(threadId)).thread.agentRoleChangedAt,
+      );
+      yield* TestClock.adjust("1 second");
+
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("roles-fresh:idle-compact"),
+        threadId,
+        messageId: MessageId.make("roles-fresh:idle-compact"),
+        text: "/compact",
+        attachments: [],
+        createdBy: "agent",
+        creationSource: "server",
+        idleCompaction: "beforeCacheExpires",
+        dispatchMode: { type: "defer_start" },
+      });
+      const compaction = (yield* projections.getThreadProjection(threadId)).runs.at(-1)!;
+      assert.isUndefined(compaction.freshContext);
+      yield* orchestrator.dispatch({
+        type: "run.interrupt",
+        commandId: CommandId.make("roles-fresh:idle-compact:stop"),
+        threadId,
+        runId: compaction.id,
+      });
+      yield* TestClock.adjust("1 second");
+
+      assert.isTrue((yield* finishedRun(threadId, "after")).freshContext);
+      assert.isUndefined((yield* finishedRun(threadId, "later")).freshContext);
+    }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("a turn fails with the reason when its bound role no longer loads", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const threadId = ThreadId.make("thread:roles-resolve");
+    yield* createThread(threadId, allowedProject, "reviewer");
+    const thread = (yield* projections.getThreadProjection(threadId)).thread;
+    const base = Layer.succeed(RuntimePolicyV2)({
+      resolve: () =>
+        Effect.succeed({ runtimeMode: "full-access", interactionMode: "default", cwd: "/repo" }),
+    });
+    const resolve = (agentRole: string | null) =>
+      Effect.gen(function* () {
+        const policy = yield* RuntimePolicyV2;
+        return yield* policy.resolve({ thread: { ...thread, agentRole }, modelSelection });
+      }).pipe(
+        Effect.provide(
+          ForkAgentRoleRuntimePolicy.layer.pipe(Layer.provide(Layer.merge(base, layerRoles))),
+        ),
+      );
+
+    assert.strictEqual(
+      (yield* resolve("reviewer")).agentRoleInstructions,
+      '<agent_role name="reviewer">REVIEWER</agent_role>',
+    );
+    assert.isUndefined((yield* resolve(null)).agentRoleInstructions);
+    const failed = yield* resolve("deleted").pipe(Effect.result);
+    assert.isTrue(Result.isFailure(failed));
+    if (Result.isFailure(failed)) assert.include(failed.failure.message, 'No role "deleted".');
   }).pipe(Effect.provide(layerTest)),
 );

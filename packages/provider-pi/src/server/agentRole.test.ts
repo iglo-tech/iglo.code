@@ -76,6 +76,13 @@ describe("Pi agent role delivery", () => {
     }
   });
 
+  it("keeps the role out of the environment the agent's commands inherit", async () => {
+    const env: Record<string, string> = { ...withMcp, [T3_PI_AGENT_ROLE_ENV]: role };
+    const prompt = await startTurn(env, { systemPrompt: "base" });
+    assert.isTrue(prompt.endsWith(`\n\n${role}`));
+    assert.notProperty(env, T3_PI_AGENT_ROLE_ENV);
+  });
+
   it("uses a prompt section on Pi builds that render them", async () => {
     const sections: Record<string, string> = {};
     await startTurn(

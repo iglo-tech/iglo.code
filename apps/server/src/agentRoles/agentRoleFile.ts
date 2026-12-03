@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
 import { parse as parseYaml } from "yaml";
 
 /** Role files and the profile are prompt text sent with every turn; keep them small. */
-export const AGENT_ROLE_FILE_MAX_BYTES = 32 * 1024;
+export const AGENT_ROLE_FILE_MAX_BYTES = 16 * 1024;
 const AGENT_ROLE_REGISTRY_MAX_BYTES = 8 * 1024;
 
 export interface ParsedAgentRole {
@@ -63,10 +63,14 @@ export function parseAgentRoleFile(input: {
   try {
     data = parseYaml(match[1] ?? "");
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    // The parser quotes the offending lines after the first; readers of the role list get only
+    // the reason and position.
+    const message = (error instanceof Error ? error.message : String(error))
+      .split("\n")[0]!
+      .replace(/:\s*$/, "");
     // A bare `*` is a YAML alias, and `scope: *` is the likeliest way to hit it.
     const hint = /alias/i.test(message) ? ' Write `*` in quotes: `scope: "*"`.' : "";
-    return fail(`Invalid YAML frontmatter: ${message}${hint}`);
+    return fail(`Invalid YAML frontmatter: ${message}.${hint}`);
   }
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return fail("The frontmatter must be a YAML mapping of keys to values.");
@@ -96,7 +100,7 @@ export function parseAgentRoleFile(input: {
   const scope = stringList(fields.scope);
   if (scope === undefined || scope.length === 0) {
     return fail(
-      "`scope` is required: a project name, project id, folder path, or `*`, or a list of them.",
+      '`scope` is required: a project folder (absolute or ~/), a project id, or "*", or a list of them.',
     );
   }
   if (!("allowed" in fields)) {
@@ -171,28 +175,30 @@ function roundClosingHeading(body: string): string | null {
 
 export interface AgentRoleProject {
   readonly id: string;
-  readonly title: string;
   readonly workspaceRoot: string;
 }
 
-const trimTrailingSeparators = (value: string) =>
-  value.length > 1 ? value.replace(/[\\/]+$/, "") : value;
-
-/** True when one of the role's `scope` entries names the project, its folder, or `*`. */
+/**
+ * True when one of the role's `scope` entries is `*`, the project's id, or a folder holding the
+ * project. Titles are not matched: they change and repeat.
+ */
 export function agentRoleScopeAllows(
   scope: ReadonlyArray<string>,
   project: AgentRoleProject,
   homeDirectory: string,
 ): boolean {
-  const root = trimTrailingSeparators(project.workspaceRoot);
+  const root = NodePath.resolve(project.workspaceRoot);
   return scope.some((entry) => {
     if (entry === "*") return true;
     const expanded = expandHomePath(entry, homeDirectory);
-    if (NodePath.isAbsolute(expanded)) {
-      const folder = trimTrailingSeparators(NodePath.resolve(expanded));
-      return root === folder || root.startsWith(`${folder}${NodePath.sep}`);
-    }
-    return entry === project.id || entry.toLowerCase() === project.title.toLowerCase();
+    if (!NodePath.isAbsolute(expanded)) return entry === project.id;
+    const relative = NodePath.relative(NodePath.resolve(expanded), root);
+    return (
+      relative === "" ||
+      (relative !== ".." &&
+        !relative.startsWith(`..${NodePath.sep}`) &&
+        !NodePath.isAbsolute(relative))
+    );
   });
 }
 

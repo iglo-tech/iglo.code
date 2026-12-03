@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { MessageId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
 import {
@@ -27,13 +28,23 @@ describe("agent role binding updates", () => {
 
   it("asks for a fresh context only until a run starts after the change", () => {
     const thread = { agentRoleChangedAt: at(100) };
-    assert.isTrue(agentRoleChangeNeedsFreshContext({ thread, runs: [{ requestedAt: at(50) }] }));
-    assert.isFalse(
-      agentRoleChangeNeedsFreshContext({
-        thread,
-        runs: [{ requestedAt: at(50) }, { requestedAt: at(100) }],
-      }),
-    );
-    assert.isFalse(agentRoleChangeNeedsFreshContext({ thread: {}, runs: [] }));
+    const user = { id: MessageId.make("user"), role: "user", text: "Go on" } as const;
+    const idle = {
+      id: MessageId.make("idle"),
+      role: "user",
+      text: "/compact",
+      idleCompaction: "beforeCacheExpires",
+    } as const;
+    const run = (requestedAt: number, userMessageId: MessageId) => ({
+      requestedAt: at(requestedAt),
+      userMessageId,
+    });
+    const needs = (runs: ReadonlyArray<ReturnType<typeof run>>) =>
+      agentRoleChangeNeedsFreshContext({ thread, runs, messages: [user, idle] });
+    assert.isTrue(needs([run(50, user.id)]));
+    // An idle compaction after the change is not the fresh run.
+    assert.isTrue(needs([run(50, user.id), run(100, idle.id)]));
+    assert.isFalse(needs([run(50, user.id), run(100, user.id)]));
+    assert.isFalse(agentRoleChangeNeedsFreshContext({ thread: {}, runs: [], messages: [] }));
   });
 });

@@ -56,6 +56,19 @@ function env(name: string): string | undefined {
   return value && value.length > 0 ? value : undefined;
 }
 
+const AGENT_ROLE_KEY = Symbol.for("iglo.code.agentRole");
+
+// Read once and dropped from the environment, so the agent's shell commands do not inherit it.
+// Kept on globalThis because Pi reruns extension factories when it replaces a session.
+function agentRole(): string | undefined {
+  const holder = globalThis as { [AGENT_ROLE_KEY]?: string | undefined };
+  if (!(AGENT_ROLE_KEY in holder)) {
+    holder[AGENT_ROLE_KEY] = env(AGENT_ROLE_ENV);
+    delete process.env[AGENT_ROLE_ENV];
+  }
+  return holder[AGENT_ROLE_KEY];
+}
+
 type AgentStartEvent = {
   readonly systemPrompt: string;
   readonly systemPromptOptions?: {
@@ -274,6 +287,8 @@ function createMcpClient(endpoint: string, token: string) {
 }
 
 export default async function t3McpExtension(pi: ExtensionAPI) {
+  // iglo.code: drop the role from the environment before any tool runs.
+  agentRole();
   // RPC has no trust prompt, so Pi skips an untrusted folder's protected resources. Session
   // replacement reruns this factory without project_trust, and T3 drops notices outside a turn,
   // so check each session's first turn. An explicit --no-approve is deliberate and stays quiet.
@@ -445,9 +460,9 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       );
     });
     // iglo.code: a thread's role still applies without iglo.code's tools.
-    const agentRole = env(AGENT_ROLE_ENV);
-    if (agentRole !== undefined) {
-      pi.on("before_agent_start", (event) => appendGuidance(event, "t3_code_agent_role", agentRole));
+    const role = agentRole();
+    if (role !== undefined) {
+      pi.on("before_agent_start", (event) => appendGuidance(event, "t3_code_agent_role", role));
     }
     return;
   }
@@ -614,12 +629,12 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
 
   pi.on("before_agent_start", (event, ctx) => {
     reconcileDiscovery(ctx);
-    const agentRole = env(AGENT_ROLE_ENV);
+    const role = agentRole();
     const instructions =
       ORCHESTRATION_INSTRUCTIONS +
       "\\n\\n" +
       PULL_REQUEST_LINKING_INSTRUCTIONS +
-      (agentRole === undefined ? "" : "\\n\\n" + agentRole);
+      (role === undefined ? "" : "\\n\\n" + role);
     return appendGuidance(event, "t3_code_orchestration", instructions);
   });
 }

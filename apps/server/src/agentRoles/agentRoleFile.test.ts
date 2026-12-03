@@ -15,7 +15,7 @@ const roleText = (frontmatter: string, roleBody = body) =>
 const validFrontmatter = [
   "name: reviewer",
   "description: Reviews pull requests in the web app.",
-  "scope: [iglo.code, ~/work/site]",
+  "scope: [project-1, ~/work/site]",
   "allowed: [comment on pull requests]",
   "consults: researcher",
   "schedule: 0 9 * * 1-5",
@@ -45,7 +45,7 @@ describe("parseAgentRoleFile", () => {
     assert.deepEqual(result.role.summary, {
       name: "reviewer",
       description: "Reviews pull requests in the web app.",
-      scope: ["iglo.code", "~/work/site"],
+      scope: ["project-1", "~/work/site"],
       allowed: ["comment on pull requests"],
       consults: ["researcher"],
       schedule: "0 9 * * 1-5",
@@ -92,21 +92,29 @@ describe("parseAgentRoleFile", () => {
   });
 });
 
-describe("agentRoleScopeAllows", () => {
-  const project = { id: "project-1", title: "iglo.code", workspaceRoot: "/home/me/work/site/app" };
+it("reports a YAML error by position without quoting the file", () => {
+  const message = failureOf(roleText(`${validFrontmatter}\nnotes: [private-value-42`));
+  assert.match(message, /^Invalid YAML frontmatter: .*line \d+/);
+  assert.notInclude(message, "private-value-42");
+});
 
-  it("matches `*`, the project title or id, and a folder holding the project", () => {
+describe("agentRoleScopeAllows", () => {
+  const project = { id: "project-1", workspaceRoot: "/home/me/work/site/app" };
+
+  it("matches `*`, the project id, and a folder holding the project", () => {
     assert.isTrue(agentRoleScopeAllows(["*"], project, home));
-    assert.isTrue(agentRoleScopeAllows(["IGLO.CODE"], project, home));
     assert.isTrue(agentRoleScopeAllows(["project-1"], project, home));
     assert.isTrue(agentRoleScopeAllows(["~/work/site/"], project, home));
     assert.isTrue(agentRoleScopeAllows(["/home/me/work/site/app"], project, home));
+    assert.isTrue(agentRoleScopeAllows(["/"], project, home));
   });
 
-  it("refuses other projects and sibling folders that share a prefix", () => {
+  it("refuses titles, other projects, and sibling folders that share a prefix", () => {
+    assert.isFalse(agentRoleScopeAllows(["iglo.code"], project, home));
     assert.isFalse(agentRoleScopeAllows(["other"], project, home));
     assert.isFalse(agentRoleScopeAllows(["~/work/si"], project, home));
     assert.isFalse(agentRoleScopeAllows(["/home/me/work/site/app2"], project, home));
+    assert.isFalse(agentRoleScopeAllows(["/home/me/work/site/app/nested"], project, home));
   });
 });
 
@@ -127,7 +135,7 @@ describe("composeAgentRoleInstructions", () => {
       "Instruction layers, in order: the user profile, the project's AGENTS.md",
       "<user_profile>\nI prefer short answers.\n</user_profile>",
       "Role: reviewer. Reviews pull requests in the web app.",
-      "Scope: iglo.code; ~/work/site. Work only there.",
+      "Scope: project-1; ~/work/site. Work only there.",
       "Allowed without asking: comment on pull requests.",
       "May consult: researcher.",
       "Registry: /home/me/registry/reviewer.md.",

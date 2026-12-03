@@ -222,6 +222,16 @@ describe("idleCompactionWindow", () => {
     ];
     expect(idleCompactionWindow(delegating, NOW_MS)?.runId).toBe(runId);
   });
+
+  it("leaves a thread alone after a role change until its fresh run", () => {
+    const changed = records({ cacheExpiresInMs: 60 * MINUTE_MS });
+    expect(idleCompactionWindow(changed, NOW_MS)?.runId).toBe(runId);
+    // iglo.code: compacting now would carry the old role's session into the new role.
+    changed.thread = { ...changed.thread, agentRole: "reviewer", agentRoleChangedAt: at() };
+    expect(idleCompactionWindow(changed, NOW_MS)).toBeNull();
+    changed.thread = { ...changed.thread, agentRoleChangedAt: at(-2 * MINUTE_MS) };
+    expect(idleCompactionWindow(changed, NOW_MS)?.runId).toBe(runId);
+  });
 });
 
 describe("IdleCompactionService", () => {

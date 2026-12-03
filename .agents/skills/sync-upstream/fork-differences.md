@@ -604,10 +604,14 @@ current when an authorized change replaces a decision.
   decorates `RuntimePolicyV2` with `agentRoleInstructions`, which
   `buildRuntimeInstructions` appends for every prompt-delivered provider, Codex
   sends as `t3_code_agent_role_NN` context entries, Claude appends to its system
-  prompt, and Pi reads from `IGLO_CODE_PI_AGENT_ROLE` in its extension (also
-  when iglo.code's MCP is absent). `makeSubagentChildThread` clears the role so
+  prompt, and Pi reads once from `IGLO_CODE_PI_AGENT_ROLE` in its extension and
+  deletes it from `process.env` (also when iglo.code's MCP is absent). Codex
+  always gets the same `t3_code_agent_role_NN` key set, unused ones blank, and
+  profile plus role stay under 16 KB. `idleCompactionWindow` skips a thread
+  awaiting its post-change fresh run, and idle-compaction runs do not count as
+  that run. `makeSubagentChildThread` clears the role so
   children never inherit it. On upstream syncs keep these hooks in
-  `runtimeInstructions.ts`, `CodexAdapterV2.ts`, `ClaudeAdapterV2.ts`, the Pi
+  `runtimeInstructions.ts`, `CodexAdapterV2.ts`, `ClaudeAdapterV2.ts`, `IdleCompaction.ts`, the Pi
   extension, `runtimeLayer.ts`, and `Orchestrator.ts`. Upstream closed a
   similar proposal (#41836); its `forkRolesDirectory` and `fork.roles.*` names
   are kept for familiarity.

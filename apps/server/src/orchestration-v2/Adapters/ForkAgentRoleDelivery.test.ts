@@ -48,27 +48,38 @@ describe("agent role delivery to Codex", () => {
       hasT3Mcp: false,
     });
 
-  it.effect("sends the role as numbered context entries on every turn, under Codex's cap", () =>
-    Effect.gen(function* () {
-      const goal = Array.from({ length: 300 }, (_, line) => `Rule ${line}: stay in scope.`).join(
-        "\n",
-      );
-      const params = yield* build(role(goal));
-      const entries = Object.entries(params.additionalContext ?? {});
-      assert.isAbove(entries.length, 1);
-      assert.deepEqual(
-        entries.map(([key]) => key),
-        entries.map((_, index) => `t3_code_agent_role_${String(index + 1).padStart(2, "0")}`),
-      );
-      for (const [, entry] of entries) {
-        assert.strictEqual(entry.kind, "application");
-        assert.isAtMost(
-          new TextEncoder().encode(entry.value).length,
-          CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES,
+  it.effect(
+    "sends the role as a fixed set of numbered entries on every turn, under Codex's cap",
+    () =>
+      Effect.gen(function* () {
+        const rules = (count: number) =>
+          Array.from({ length: count }, (_, line) => `Rule ${line}: stay in scope.`).join("\n");
+        const entries = Object.entries((yield* build(role(rules(300)))).additionalContext ?? {});
+        const keys = entries.map(([key]) => key);
+        assert.deepEqual(
+          keys,
+          keys.map((_, index) => `t3_code_agent_role_${String(index + 1).padStart(2, "0")}`),
         );
-      }
-      assert.strictEqual(entries.map(([, entry]) => entry.value).join("\n"), role(goal));
-      assert.isUndefined((yield* build()).additionalContext);
-    }),
+        for (const [, entry] of entries) {
+          assert.strictEqual(entry.kind, "application");
+          assert.isAtMost(
+            new TextEncoder().encode(entry.value).length,
+            CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES,
+          );
+        }
+        const filled = entries.map(([, entry]) => entry.value).filter((value) => value !== "");
+        assert.isAbove(filled.length, 1);
+        assert.strictEqual(filled.join("\n"), role(rules(300)));
+
+        // A shorter role keeps the same keys and blanks the ones it no longer fills.
+        const shorter = Object.entries((yield* build(role(rules(3)))).additionalContext ?? {});
+        assert.deepEqual(
+          shorter.map(([key]) => key),
+          keys,
+        );
+        assert.strictEqual(shorter[0]![1].value, role(rules(3)));
+        assert.isTrue(shorter.slice(1).every(([, entry]) => entry.value === ""));
+        assert.isUndefined((yield* build()).additionalContext);
+      }),
   );
 });

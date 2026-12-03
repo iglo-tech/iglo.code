@@ -1,8 +1,9 @@
-import type {
-  AgentRoleName,
-  OrchestrationV2AppThread,
-  OrchestrationV2Run,
-  ProjectId,
+import {
+  type AgentRoleName,
+  idleCompactionOf,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2Run,
+  type ProjectId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -41,14 +42,22 @@ export function agentRoleBindingUpdate(
 
 /**
  * A session only ever carries its own role, but prompt-delivered providers keep an earlier role's
- * text in their history. So the first run after a role change starts with a fresh context.
+ * text in their history. So the first run after a role change starts with a fresh context. An idle
+ * compaction is not that run: it would summarize the old role's session into the new one.
  */
 export function agentRoleChangeNeedsFreshContext(projection: {
   readonly thread: Pick<OrchestrationV2AppThread, "agentRoleChangedAt">;
-  readonly runs: ReadonlyArray<Pick<OrchestrationV2Run, "requestedAt">>;
+  readonly runs: ReadonlyArray<Pick<OrchestrationV2Run, "requestedAt" | "userMessageId">>;
+  readonly messages: ReadonlyArray<
+    Parameters<typeof idleCompactionOf>[0] & { readonly id: OrchestrationV2Run["userMessageId"] }
+  >;
 }): boolean {
   const changedAt = projection.thread.agentRoleChangedAt;
   if (changedAt == null) return false;
   const changedMs = DateTime.toEpochMillis(changedAt);
-  return !projection.runs.some((run) => DateTime.toEpochMillis(run.requestedAt) >= changedMs);
+  return !projection.runs.some((run) => {
+    if (DateTime.toEpochMillis(run.requestedAt) < changedMs) return false;
+    const message = projection.messages.find((candidate) => candidate.id === run.userMessageId);
+    return message === undefined || idleCompactionOf(message) === undefined;
+  });
 }

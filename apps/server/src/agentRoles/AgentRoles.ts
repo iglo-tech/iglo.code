@@ -8,6 +8,7 @@ import {
   type AgentRoleSourceStatus,
   type ProjectId,
 } from "@t3tools/contracts";
+import { AGENT_ROLE_INSTRUCTIONS_MAX_BYTES } from "@t3tools/provider-core/server/agentRoleInstructions";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
@@ -188,7 +189,7 @@ const make = Effect.gen(function* () {
       if (
         !agentRoleScopeAllows(
           role.summary.scope,
-          { id: project.projectId, title: project.title, workspaceRoot: project.workspaceRoot },
+          { id: project.projectId, workspaceRoot: project.workspaceRoot },
           homeDirectory,
         )
       ) {
@@ -211,7 +212,14 @@ const make = Effect.gen(function* () {
         `The user profile (${profilePath}) can't be used: ${profile.message ?? profile.status}`,
       );
     }
-    return composeAgentRoleInstructions({ role, profile: profile.text });
+    const instructions = composeAgentRoleInstructions({ role, profile: profile.text });
+    const bytes = new TextEncoder().encode(instructions).length;
+    if (bytes > AGENT_ROLE_INSTRUCTIONS_MAX_BYTES) {
+      return yield* rolesError(
+        `The profile and role "${role.summary.name}" come to ${Math.ceil(bytes / 1024)} KB; together they must stay under ${AGENT_ROLE_INSTRUCTIONS_MAX_BYTES / 1024} KB.`,
+      );
+    }
+    return instructions;
   });
 
   const list: AgentRolesShape["list"] = Effect.gen(function* () {

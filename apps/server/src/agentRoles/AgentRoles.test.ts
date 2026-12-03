@@ -87,7 +87,7 @@ it.effect("lists valid roles and reports the files that cannot load", () =>
       const rolesDir = NodePath.join(dir, "roles");
       yield* fileSystem.writeFileString(
         NodePath.join(rolesDir, "reviewer.md"),
-        roleFile("reviewer", "App", "Review."),
+        roleFile("reviewer", "/work/app", "Review."),
       );
       yield* fileSystem.writeFileString(NodePath.join(rolesDir, "broken.md"), "no frontmatter");
       yield* fileSystem.writeFileString(NodePath.join(rolesDir, "notes.txt"), "ignored");
@@ -185,6 +185,18 @@ it.effect(
           projectId: appProject,
         });
         assert.include(revised, "REVIEWER-GOAL-REVISED");
+
+        // Profile and role together stay under the per-turn cap.
+        yield* fileSystem.writeFileString(NodePath.join(dir, "profile.md"), "p".repeat(9000));
+        yield* fileSystem.writeFileString(
+          NodePath.join(rolesDir, "writer.md"),
+          roleFile("writer", '"*"', "w".repeat(9000)),
+        );
+        const oversized = yield* roles
+          .instructionsFor({ roleName: "writer", projectId: appProject })
+          .pipe(Effect.result);
+        assert.isTrue(Result.isFailure(oversized));
+        if (Result.isFailure(oversized)) assert.include(oversized.failure.message, "under 16 KB");
 
         yield* fileSystem.remove(NodePath.join(dir, "profile.md"));
         const noProfile = yield* roles
