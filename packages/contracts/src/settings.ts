@@ -1445,6 +1445,12 @@ export const StorageCleanupSettings = Schema.Struct({
 export type StorageCleanupSettings = typeof StorageCleanupSettings.Type;
 
 export const DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT = 500;
+
+/** Fork: how many agents deep below the user's thread a consult_project child may run. */
+export const DEFAULT_AGENT_DELEGATION_MAX_DEPTH = 3;
+export const AgentDelegationMaxDepth = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: 10 }),
+);
 export const MAX_WORKFLOW_SKIPPED_RUNS_KEPT = 10_000;
 const WorkflowSkippedRunsKept = Schema.Int.check(
   Schema.isBetween({ minimum: 0, maximum: MAX_WORKFLOW_SKIPPED_RUNS_KEPT }),
@@ -1608,6 +1614,10 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Beta: Claude and Codex predict the next prompt after completed turns. Codex follows a change at once; open Claude threads after they restart. */
   promptSuggestionsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Fork: consult_project refuses a child more agents deep than this below the user's thread. */
+  agentDelegationMaxDepth: AgentDelegationMaxDepth.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_AGENT_DELEGATION_MAX_DEPTH)),
+  ),
   sidebarAutoSettleKeepPullRequests: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
@@ -2059,6 +2069,7 @@ export const ServerSettingsPatch = Schema.Struct({
   workflowsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowSkippedRunsKept: Schema.optionalKey(WorkflowSkippedRunsKept),
   promptSuggestionsEnabled: Schema.optionalKey(Schema.Boolean),
+  agentDelegationMaxDepth: Schema.optionalKey(AgentDelegationMaxDepth),
   backgroundActivity: Schema.optionalKey(
     Schema.Struct({
       schemaVersion: Schema.optionalKey(Schema.Literal(1)),

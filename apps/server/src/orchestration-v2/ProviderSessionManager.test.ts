@@ -2977,6 +2977,44 @@ it.effect.each([
     }),
 );
 
+// Fork: a consultation child's credential refuses writes and carries no browser or user servers.
+it.effect("ProviderSessionManagerV2 marks MCP credentials of read-only threads", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    const mcpConfigs = yield* Ref.make<
+      ReadonlyArray<McpProviderSession.McpProviderSessionConfig | undefined>
+    >([]);
+    const effect = Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const registry = yield* McpSessionRegistry.McpSessionRegistry;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread-provider-session-manager-mcp-read-only");
+      const providerSessionId = yield* idAllocator.allocate.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+        threadId,
+      });
+      const created = yield* makeThreadCreatedEvent({ idAllocator, threadId, now });
+      yield* eventSink.write({
+        events: [{ ...created, payload: { ...created.payload, readOnly: true } }],
+      });
+      yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+
+      const config = (yield* Ref.get(mcpConfigs))[0];
+      const token = config?.authorizationHeader.replace(/^Bearer\s+/, "");
+      assert.isDefined(token);
+      const resolved = yield* registry.resolve(token!);
+      assert.equal(resolved?.thread.readOnly, true);
+      assert.isFalse(resolved?.capabilities.has("preview"));
+      assert.deepEqual(config?.tools?.servers ?? [], []);
+      yield* manager.close(providerSessionId);
+    });
+
+    yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000, mcpConfigs })));
+  }),
+);
+
 it.effect(
   "ProviderSessionManagerV2 withholds the preview capability when agent browser access is off",
   () =>

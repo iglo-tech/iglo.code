@@ -769,6 +769,11 @@ function openCodeRuntimePermissionRules(
     });
   }
 
+  // Fork: a read-only thread (approval never, read-only sandbox) starts no native subagents either.
+  if (runtimePolicy.readOnly === true) {
+    rules.push({ permission: "task", pattern: "*", action: "deny" });
+  }
+
   return rules;
 }
 

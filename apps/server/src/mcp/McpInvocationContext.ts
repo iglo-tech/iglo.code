@@ -35,6 +35,8 @@ export interface McpThreadCaller {
   readonly providerInstanceId: ProviderInstanceId;
   /** A delegated child task; its parent owns the work it hands back. */
   readonly subagent?: boolean;
+  /** Fork: a read-only thread (a consultation); tools that change anything refuse it. */
+  readonly readOnly?: boolean;
 }
 
 export interface McpClientCaller {

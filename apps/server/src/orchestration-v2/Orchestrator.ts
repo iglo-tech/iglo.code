@@ -130,6 +130,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProjectStore from "./ProjectStore.ts";
+import * as ForkReadOnlyThread from "./ForkReadOnlyThread.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import {
   isCheckpointRestoreIsolated,
@@ -10630,6 +10631,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         runtimeMode: command.runtimeMode,
         interactionMode: command.interactionMode,
         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
+        ...(command.consultation === undefined
+          ? {}
+          : ForkReadOnlyThread.consultationChildFields(command.consultation)),
       };
       const task: OrchestrationV2Subagent = {
         id: taskNodeId,

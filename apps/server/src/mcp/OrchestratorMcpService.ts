@@ -146,6 +146,7 @@ import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlTo
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
+import * as ForkReadOnlyThread from "../orchestration-v2/ForkReadOnlyThread.ts";
 
 // Return recoverable handles before common MCP client timeouts expire.
 const DEFAULT_WAIT_TIMEOUT_MS = 30_000;
@@ -203,7 +204,7 @@ export interface OrchestratorMcpServiceShape {
   ) => Effect.Effect<OrchestratorMcpCapabilitiesResult, OrchestratorMcpFailure>;
   readonly delegateTask: (
     scope: McpInvocationScope,
-    input: OrchestratorMcpDelegateTaskInput,
+    input: OrchestratorMcpDelegateTaskInput & ForkReadOnlyThread.ConsultationInput,
   ) => Effect.Effect<OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure>;
   readonly taskStatus: (
     scope: McpInvocationScope,
@@ -2159,12 +2160,15 @@ const make = Effect.gen(function* () {
       model: modelSelection.model,
       executedModel: runExecutedModel(childControls, executionRun),
       options: modelSelection.options ?? [],
-      summary: derivedResult,
+      summary: ForkReadOnlyThread.markUntrusted(childControls.thread, derivedResult),
       resultContextTransferId,
       latestTerminalRunId: terminalRun?.id ?? null,
       latestTerminalStatus:
         terminalStatus !== null && isTerminalTaskStatus(terminalStatus) ? terminalStatus : null,
-      latestTerminalSummary: latestTerminalSummary === derivedResult ? null : latestTerminalSummary,
+      latestTerminalSummary:
+        latestTerminalSummary === derivedResult
+          ? null
+          : ForkReadOnlyThread.markUntrusted(childControls.thread, latestTerminalSummary),
       latestTerminalResultContextTransferId:
         latestTerminalResultContextTransferId === resultContextTransferId
           ? null
@@ -3037,8 +3041,9 @@ const make = Effect.gen(function* () {
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
       const title = firstLineTitle(input.title);
+      const { consultation } = input;
       const environmentId =
-        input.target === undefined
+        input.target === undefined || consultation !== undefined
           ? undefined
           : PeerForwarding.remoteTarget(callerScope, input.target.environmentId);
       if (input.target !== undefined && environmentId !== undefined) {
@@ -3056,6 +3061,7 @@ const make = Effect.gen(function* () {
       }
       const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
       if (
+        consultation === undefined &&
         input.target?.projectId !== undefined &&
         input.target.projectId !== parent.thread.projectId
       ) {
@@ -3089,10 +3095,26 @@ const make = Effect.gen(function* () {
         parent,
         target: input.target,
         providers,
-        cwd: yield* parentWorkspaceCwd(parent),
+        cwd:
+          consultation === undefined
+            ? yield* parentWorkspaceCwd(parent)
+            : (yield* requireProject(consultation.projectId)).workspaceRoot,
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
       });
+      if (consultation !== undefined) {
+        const driver = providers.find(
+          (provider) => provider.instanceId === target.modelSelection.instanceId,
+        )?.driver;
+        if (driver === undefined || !ForkReadOnlyThread.supportsReadOnly(driver)) {
+          return yield* failure(
+            "invalid_request",
+            ForkReadOnlyThread.readOnlyUnsupportedMessage(
+              driver ?? target.modelSelection.instanceId,
+            ),
+          );
+        }
+      }
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
         input.runtimeMode,
@@ -3199,6 +3221,7 @@ const make = Effect.gen(function* () {
               // delegations deliver through the blocking tool call until `awaitTask`
               // gives up the wait (timeout, cancelled call) and upgrades the wake.
               completionWake: input.mode === "wait" ? "settled_only" : "always",
+              ...(consultation === undefined ? {} : { consultation }),
             })
             .pipe(
               Effect.mapError((error) =>

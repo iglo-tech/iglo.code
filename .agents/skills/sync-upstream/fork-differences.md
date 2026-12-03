@@ -553,3 +553,22 @@ current when an authorized change replaces a decision.
   are saved whole rather than sparse, so `DEFAULT_CLIENT_SETTINGS` does include
   the steps: a browser with nothing saved starts from them, and Settings resets
   to them. Same rule: never edit or renumber a shipped step.
+- **Project consultation (`consult_project`) and read-only threads.** A fork MCP tool
+  ([consult toolkit](../../../apps/server/src/mcp/toolkits/consult/)) asks an agent in another
+  local project one question. It reuses `delegateTask` through an internal `consultation`
+  input field (the `delegate_task` schema never decodes it), so task_status, task_cancel, completion wakes, and lineage work unchanged; the
+  `delegated_task.request` command carries `consultation: { projectId }`, and the orchestrator
+  creates the child in that project's root with the thread flag `readOnly: true`
+  ([ForkReadOnlyThread.ts](../../../apps/server/src/orchestration-v2/ForkReadOnlyThread.ts)).
+  Keep these hooks when importing changes to their files: `RuntimePolicy.resolve` refuses a
+  read-only thread on a driver outside `READ_ONLY_DRIVER_KINDS` and otherwise adds
+  `readOnly`, approval `never`, and a read-only sandbox (Claude maps that to `dontAsk` with
+  Read/Glob/Grep, Codex to its read-only sandbox, OpenCode v1/v2 to deny rules in
+  `openCodePermissionRules` and `sessionRules`); `ProviderSessionManager` issues the thread's
+  MCP credential with `readOnly` (no browser, device, or user MCP servers) and
+  `McpToolAccess.refuseReadOnlyClient` refuses every write declaration for it;
+  `ThreadManagementService` checks provider enablement in the consulted project;
+  `readTask` labels a read-only child's summary as untrusted; Codex lists `consult_project`
+  among its direct-only tools. The `agentDelegationMaxDepth` server setting (default 3) caps
+  how deep a consultation may run below the user's thread; `delegate_task` stays unlimited,
+  as upstream. Upstream has no read-only thread mode.

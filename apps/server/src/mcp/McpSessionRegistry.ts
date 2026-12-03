@@ -21,6 +21,8 @@ export interface McpCredentialRequest {
   readonly browserToolsAvailable?: boolean;
   readonly capabilities?: ReadonlySet<McpInvocationContext.McpCapability>;
   readonly subagent?: boolean;
+  /** Fork: a read-only thread, whose calls to tools that change anything are refused. */
+  readonly readOnly?: boolean;
 }
 
 export interface McpIssuedCredential {
@@ -134,6 +136,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
           providerSessionId,
           providerInstanceId: ProviderInstanceId.make(request.providerInstanceId),
           subagent: request.subagent === true,
+          ...(request.readOnly === true ? { readOnly: true } : {}),
         },
         client: undefined,
         capabilities: new Set<McpInvocationContext.McpCapability>([

@@ -414,7 +414,7 @@ type TurnTerminal =
 type Rule = Permission.Rule;
 type RulesPolicy = Pick<
   ProviderAdapter.ProviderAdapterV2RuntimePolicy,
-  "runtimeMode" | "interactionMode" | "workspace"
+  "runtimeMode" | "interactionMode" | "workspace" | "readOnly"
 >;
 type NativeForm = EventOf<"form.created">["data"]["form"];
 
@@ -500,7 +500,15 @@ interface UserToolRules {
   readonly disabledSkills: ReadonlyArray<string>;
 }
 
-const sessionRules = (
+const READ_ONLY_DENIALS: ReadonlyArray<Rule> = [
+  "edit",
+  "shell",
+  "task",
+  "external_directory",
+  "doom_loop",
+].map((action) => rule(action, "deny"));
+
+export const sessionRules = (
   policy: RulesPolicy,
   paths: ReadonlyArray<Rule>,
   grants: ReadonlyArray<Rule>,
@@ -527,6 +535,8 @@ const sessionRules = (
   // Plan edits are re-allowed only for plan paths; free-tier sessions refuse denied shell/read.
   ...(policy.interactionMode === "plan" ? [rule("edit", "deny")] : []),
   ...paths,
+  // Fork: a read-only thread denies writes, commands, and native tasks after every grant, unasked.
+  ...(policy.readOnly === true ? READ_ONLY_DENIALS : []),
   ...mcpRules(mcpServerName, userTools.mcpServers, userTools.staleMcpServers),
   // Skills the user switched off follow every allow, including saved grants.
   ...userTools.disabledSkills.map((name): Rule => ({
