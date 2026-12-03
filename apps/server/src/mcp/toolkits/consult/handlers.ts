@@ -13,7 +13,8 @@ import { type ConsultProjectInput, ConsultToolkit } from "./tools.ts";
 const consultationPrompt = (question: string): string =>
   [
     "An agent working in another project is consulting you about this project.",
-    "This is a read-only consultation: you cannot edit files, run commands with side effects, start threads, or delegate. Read the code and docs you need.",
+    "This is a read-only consultation: you cannot edit files, run commands with side effects, start threads, or delegate.",
+    "Start with the project's AGENTS.md or CLAUDE.md if it has one, then read the code and docs you need.",
     "Answer in at most 10 lines. Name files and paths for facts, and say what you are unsure of.",
     "",
     "Question:",

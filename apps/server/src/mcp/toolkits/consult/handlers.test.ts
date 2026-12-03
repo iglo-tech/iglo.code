@@ -46,6 +46,7 @@ const parentNodeId = NodeId.make("node:consult-root");
 const taskId = NodeId.make("node:consult-task");
 const codex = ProviderInstanceId.make("codex");
 const cursor = ProviderInstanceId.make("cursor");
+const claude = ProviderInstanceId.make("claudeAgent");
 
 const provider = (
   instanceId: ProviderInstanceId,
@@ -111,6 +112,8 @@ const harness = (input: {
   readonly shells: ReadonlyMap<ThreadId, OrchestrationV2ThreadShell>;
   readonly commands: Array<OrchestrationV2ServerCommand>;
   readonly childAnswer: string | null;
+  /** The consulted project's default model. */
+  readonly consultedDefault?: { readonly instanceId: ProviderInstanceId; readonly model: string };
 }) => {
   const task = {
     id: taskId,
@@ -176,11 +179,21 @@ const harness = (input: {
           } as never;
         }),
     }),
-    ServerSettings.layerTest({ agentDelegationMaxDepth: 2 }),
+    ServerSettings.layerTest({
+      agentDelegationMaxDepth: 2,
+      ...(input.consultedDefault === undefined
+        ? {}
+        : {
+            projectSettingsOverrides: {
+              [targetProject]: { defaultModelSelection: input.consultedDefault },
+            },
+          }),
+    }),
     Layer.mock(ProviderRegistry.ProviderRegistry)({
       getProviders: Effect.succeed([
         provider(codex, "codex", "gpt-5.4"),
         provider(cursor, "cursor", "composer"),
+        provider(claude, "claudeAgent", "claude-haiku-4-5"),
       ]),
       refreshInstance: () => Effect.succeed([]),
       refreshWorkspaceSnapshot: () => Effect.succeed([]),
@@ -188,7 +201,7 @@ const harness = (input: {
     Layer.succeed(
       ProviderAdapterRegistry.ProviderAdapterRegistryV2,
       ProviderAdapterRegistry.ProviderAdapterRegistryV2.of({
-        list: () => Effect.succeed([codex, cursor]),
+        list: () => Effect.succeed([codex, cursor, claude]),
         get: (instanceId) =>
           Effect.succeed({ instanceId } as unknown as ProviderAdapter.ProviderAdapterV2["Service"]),
       }),
@@ -281,6 +294,39 @@ describe("consult_project", () => {
         harness({ shells: shellsFor(depth, rootProject), commands, childAnswer: null }),
       ),
     );
+  });
+
+  it.effect("runs on the consulted project's default model, not the caller's", () => {
+    const commands: Array<OrchestrationV2ServerCommand> = [];
+    return Effect.gen(function* () {
+      yield* consult({ projectId: targetProject, question: "Anything?", mode: "async" });
+      const command = commands[0];
+      assert.equal(command?.type, "delegated_task.request");
+      if (command?.type !== "delegated_task.request") return;
+      assert.deepEqual(command.modelSelection, { instanceId: claude, model: "claude-haiku-4-5" });
+    }).pipe(
+      Effect.provide(
+        harness({
+          shells: shellsFor(0, callerProject),
+          commands,
+          childAnswer: null,
+          consultedDefault: { instanceId: claude, model: "claude-haiku-4-5" },
+        }),
+      ),
+    );
+  });
+
+  it.effect("refuses when an ancestor in the delegation chain cannot be read", () => {
+    const commands: Array<OrchestrationV2ServerCommand> = [];
+    const shells = new Map(shellsFor(1, callerProject));
+    shells.delete(ThreadId.make("thread:consult-ancestor-1"));
+    return Effect.gen(function* () {
+      const outcome = yield* consult({ projectId: targetProject, question: "Any?", mode: "async" });
+      assert.isTrue("code" in outcome);
+      if (!("code" in outcome)) return;
+      assert.include(outcome.message, "could not all be read");
+      assert.equal(commands.length, 0);
+    }).pipe(Effect.provide(harness({ shells, commands, childAnswer: null })));
   });
 
   it.effect("refuses a provider that cannot enforce read-only, naming the ones that can", () => {

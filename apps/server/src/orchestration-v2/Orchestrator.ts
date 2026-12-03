@@ -1025,7 +1025,7 @@ function delegatedCompletionWakeDetail(
       const thread = task?.childThreadId == null ? "" : ` in child thread ${task.childThreadId}`;
       const label = `Delegated task ${taskId}${task?.title == null ? "" : ` (${task.title})`}${thread}${task === undefined ? " reached a terminal state" : ` [${task.status}]`}`;
       if (task?.result != null) {
-        const detail = `${label}:\n${task.result}`;
+        const detail = `${label}:\n${ForkReadOnlyThread.markUntrusted(task, task.result)}`;
         const bytes = Buffer.byteLength(detail);
         if (bytes <= remainingBytes) {
           remainingBytes -= bytes;
@@ -10652,6 +10652,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         model: command.modelSelection.model,
         modelSelection: command.modelSelection,
         ...(command.completionWake === undefined ? {} : { completionWake: command.completionWake }),
+        ...(command.consultation === undefined ? {} : { readOnly: true }),
         status: "running",
         result: null,
         startedAt: now,

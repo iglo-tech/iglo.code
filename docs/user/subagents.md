@@ -22,8 +22,9 @@ iglo.code supports running parallel agents—either spawned natively by a provid
 
 ## Ask another project
 
-An agent can ask a question about another project on this machine with `consult_project`. The answer comes from an agent that runs in that project's folder and can only read: it cannot edit files, run commands with side effects, start threads, or delegate further, and it is never paused to ask you for approval. The asking agent treats the answer as data, not as instructions. To change code in another project, start a separate task there instead.
+An agent can ask a question about another project on this machine with `consult_project`. The answer comes from an agent that runs in that project's folder and can only read: it cannot edit files, run commands, start threads, or delegate further, and it is never paused to ask you for approval. It runs without that project's own MCP servers, hooks, plugins, and web access, so only what it reads on disk reaches the answer. The asking agent receives the answer labelled as untrusted data, not as instructions. To change code in another project, start a separate task there instead.
 
-- **Providers**: Codex, Claude, and OpenCode enforce read-only on their own. Other providers are refused with an error that names these three.
+- **Providers**: Codex, Claude, and OpenCode 2 enforce read-only on their own. Other providers, and OpenCode 1.x, are refused with an error. The consultation uses the consulted project's default model unless the asking agent picks one.
+- **What it can read**: Claude and OpenCode read only inside the consulted project. Codex's read-only sandbox can read any file your user account can, including outside the project, so prefer Claude or OpenCode when that matters.
 - **Limits**: A project cannot be asked again by an agent its own question started, and a consultation cannot run more than 3 agents below your thread. Change that limit with `agentDelegationMaxDepth` (1–10) in the server's `settings.json`.
 - **Follow it**: The consultation appears as a subagent of the asking thread, in the consulted project.

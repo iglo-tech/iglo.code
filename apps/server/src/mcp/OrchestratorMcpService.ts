@@ -3091,14 +3091,29 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+      // Fork: a consultation picks its provider and model as the consulted project would.
+      const consulted =
+        consultation === undefined ? undefined : yield* requireProject(consultation.projectId);
+      const targetParent =
+        consulted === undefined
+          ? parent
+          : {
+              thread: {
+                ...parent.thread,
+                projectId: consulted.id,
+                modelSelection: yield* projectDefaultModelSelection(consulted).pipe(
+                  Effect.catchIf(
+                    (error) => error.code === "invalid_request",
+                    () => Effect.succeed(parent.thread.modelSelection),
+                  ),
+                ),
+              },
+            };
       const target = yield* resolveTargetRechecking({
-        parent,
+        parent: targetParent,
         target: input.target,
         providers,
-        cwd:
-          consultation === undefined
-            ? yield* parentWorkspaceCwd(parent)
-            : (yield* requireProject(consultation.projectId)).workspaceRoot,
+        cwd: consulted === undefined ? yield* parentWorkspaceCwd(parent) : consulted.workspaceRoot,
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
       });

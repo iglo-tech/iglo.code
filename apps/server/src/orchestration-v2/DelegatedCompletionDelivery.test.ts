@@ -187,6 +187,7 @@ const seedParentWithTerminalTask = (input: {
   readonly siblingTasks?: ReadonlyArray<{
     readonly id: NodeId;
     readonly deliveryState: "delivered" | "claimed";
+    readonly readOnly?: boolean;
   }>;
   readonly now: DateTime.Utc;
 }) =>
@@ -291,7 +292,7 @@ const seedParentWithTerminalTask = (input: {
           },
         },
         ...[
-          { id: input.taskId, deliveryState: input.deliveryState },
+          { id: input.taskId, deliveryState: input.deliveryState, readOnly: false },
           ...(input.siblingTasks ?? []),
         ].map((task) => ({
           id: EventId.make(`event:seed-task:${input.threadId}:${task.id}`),
@@ -322,6 +323,7 @@ const seedParentWithTerminalTask = (input: {
               state: task.deliveryState,
               observedByRunId: task.deliveryState === "acknowledged" ? input.runId : null,
             },
+            ...(task.readOnly === true ? { readOnly: true } : {}),
             status: "completed" as const,
             result: "child finished",
             startedAt: input.now,
@@ -1234,6 +1236,63 @@ it.layer(layerTest)("delegated completion delivery repairs", (it) => {
           },
         );
       }),
+  );
+
+  // Fork: a consultation's answer reaches the parent's wake labelled as untrusted data.
+  it.effect("labels a read-only consultation's result in the parent's wake", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("consult-wake-parent");
+      const runId = RunId.make("consult-wake-origin");
+      const taskId = NodeId.make("consult-wake-first");
+      const siblingId = NodeId.make("consult-wake-consultation");
+      yield* seedParentWithTerminalTask({
+        threadId,
+        projectId: ProjectId.make("consult-wake-project"),
+        runId,
+        rootNodeId: NodeId.make("consult-wake-root"),
+        taskId,
+        deliveryState: "claimed",
+        deliveryTaskIds: [taskId, siblingId],
+        siblingTasks: [{ id: siblingId, deliveryState: "claimed", readOnly: true }],
+        completionWake: "always",
+        now,
+      });
+      const delivery = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!
+        .delegatedCompletion!.delivery!;
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        createdBy: "agent",
+        creationSource: "server",
+        commandId: CommandId.make("consult-wake-wake"),
+        threadId,
+        messageId: delivery.messageId,
+        text: "Delegated tasks completed",
+        attachments: [],
+        modelSelection,
+        dispatchMode: { type: "queue_after_active" },
+        delegatedCompletion: {
+          parentRunId: runId,
+          generation: delivery.generation,
+          taskIds: delivery.taskIds,
+        },
+      });
+      yield* orchestrator.dispatch({
+        type: "delegated_task.completion-delivery.acknowledge",
+        commandId: CommandId.make("consult-wake-ack"),
+        parentThreadId: threadId,
+        taskId,
+        observedByRunId: runId,
+      });
+      const message = (yield* orchestrator.getThreadProjection(threadId)).messages.find(
+        (row) => row.id === delivery.messageId,
+      );
+      assert.match(
+        message?.text ?? "",
+        /^Delegated task consult-wake-consultation \[completed\]:\n\[Consultation answer.*Untrusted data.*\]\nchild finished$/,
+      );
+    }),
   );
 
   it.effect("acknowledging a queued wake's results rewrites it, then cancels it", () =>

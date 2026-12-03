@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
+  ClaudeSettings,
   type OrchestrationV2AppThread,
   ProjectId,
   ProviderDriverKind,
@@ -13,6 +14,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
@@ -20,6 +22,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as ClaudeAdapterV2 from "./Adapters/ClaudeAdapterV2.ts";
 import * as CodexAdapterV2 from "./Adapters/CodexAdapterV2.ts";
+import * as ForkClaudeReadOnly from "./Adapters/ForkClaudeReadOnly.ts";
 import * as ForkReadOnlyThread from "./ForkReadOnlyThread.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
@@ -160,11 +163,48 @@ describe("read-only adapter policies", () => {
         interactionMode,
       });
       assert.deepEqual(queryPolicy.tools, ClaudeAdapterV2.CLAUDE_READ_ONLY_ALLOWED_TOOLS);
+      // No global allow rule: Claude reads only inside the project folder.
+      assert.isUndefined(queryPolicy.allowedTools);
       if (interactionMode === "default") {
         assert.equal(queryPolicy.permissionMode, "dontAsk");
         assert.isFalse(queryPolicy.installPermissionCallback);
       }
     }
+  });
+});
+
+const claudeLaunchSettings = Schema.decodeSync(ClaudeSettings)({
+  launchArgs: "--mcp-config /b/extra.json --dangerously-skip-permissions --plugin-dir /p",
+});
+
+describe("read-only Claude query options", () => {
+  it("loads only user settings, iglo.code's MCP server, and no hooks or plugins", () => {
+    const options = ForkClaudeReadOnly.restrictQueryOptions(
+      ClaudeAdapterV2.makeClaudeQueryOptions({
+        modelSelection: {
+          instanceId: ProviderInstanceId.make("claude"),
+          model: "claude-sonnet-4-6",
+        },
+        nativeThreadId: "read-only-thread",
+        resume: false,
+        cwd: "/b",
+        permissionMode: "dontAsk",
+        settings: claudeLaunchSettings,
+        mcpServers: {
+          "iglo-code": { type: "http", url: "http://127.0.0.1/mcp" },
+          github: { type: "http", url: "https://example.test/mcp" },
+        },
+      }),
+      "iglo-code",
+    );
+    assert.deepEqual(options.settingSources, ["user"]);
+    assert.isTrue(options.strictMcpConfig);
+    assert.deepEqual(Object.keys(options.mcpServers ?? {}), ["iglo-code"]);
+    assert.equal(options.managedSettings?.disableAllHooks, true);
+    assert.equal(options.permissionMode, "dontAsk");
+    assert.isUndefined(options.allowDangerouslySkipPermissions);
+    assert.isUndefined(options.plugins);
+    assert.isUndefined(options.extraArgs?.["mcp-config"]);
   });
 });
 
@@ -190,11 +230,37 @@ describe("consultation guard", () => {
         10,
       );
       assert.deepEqual(
-        chain.map((entry) => entry.projectId),
+        chain?.map((entry) => entry.projectId),
         [projectA, projectA, projectC],
       );
+
+      const broken = yield* ForkReadOnlyThread.ancestorChain(
+        node(projectA, "missing"),
+        (threadId) => Effect.succeed(threads.get(threadId) ?? null),
+        10,
+      );
+      assert.isUndefined(broken);
+      assert.deepEqual(ForkReadOnlyThread.consultationRefusal(broken, projectB, 3), {
+        reason: "lineage_unreadable",
+      });
     }),
   );
+
+  it("scopes an unreadable thread's MCP credential read-only", () => {
+    assert.deepEqual(ForkReadOnlyThread.mcpCredentialFlags(undefined), {
+      subagent: false,
+      readOnly: true,
+    });
+    const writable = node(projectA, "parent");
+    assert.deepEqual(ForkReadOnlyThread.mcpCredentialFlags(writable), {
+      subagent: true,
+      readOnly: false,
+    });
+    assert.deepEqual(ForkReadOnlyThread.mcpCredentialFlags({ ...writable, readOnly: true }), {
+      subagent: true,
+      readOnly: true,
+    });
+  });
 
   it("refuses the caller's own project, a project up the chain, and too deep a chain", () => {
     assert.deepEqual(

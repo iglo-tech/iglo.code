@@ -556,19 +556,34 @@ current when an authorized change replaces a decision.
 - **Project consultation (`consult_project`) and read-only threads.** A fork MCP tool
   ([consult toolkit](../../../apps/server/src/mcp/toolkits/consult/)) asks an agent in another
   local project one question. It reuses `delegateTask` through an internal `consultation`
-  input field (the `delegate_task` schema never decodes it), so task_status, task_cancel, completion wakes, and lineage work unchanged; the
-  `delegated_task.request` command carries `consultation: { projectId }`, and the orchestrator
-  creates the child in that project's root with the thread flag `readOnly: true`
+  input field (the `delegate_task` schema never decodes it), so task_status, task_cancel,
+  completion wakes, and lineage work unchanged; target provider, model, and enablement resolve
+  against the consulted project. The `delegated_task.request` command carries
+  `consultation: { projectId }`; the orchestrator creates the child in that project's root with
+  the thread flag `readOnly: true` and marks the subagent record `readOnly`
   ([ForkReadOnlyThread.ts](../../../apps/server/src/orchestration-v2/ForkReadOnlyThread.ts)).
-  Keep these hooks when importing changes to their files: `RuntimePolicy.resolve` refuses a
-  read-only thread on a driver outside `READ_ONLY_DRIVER_KINDS` and otherwise adds
-  `readOnly`, approval `never`, and a read-only sandbox (Claude maps that to `dontAsk` with
-  Read/Glob/Grep, Codex to its read-only sandbox, OpenCode v1/v2 to deny rules in
-  `openCodePermissionRules` and `sessionRules`); `ProviderSessionManager` issues the thread's
-  MCP credential with `readOnly` (no browser, device, or user MCP servers) and
-  `McpToolAccess.refuseReadOnlyClient` refuses every write declaration for it;
-  `ThreadManagementService` checks provider enablement in the consulted project;
-  `readTask` labels a read-only child's summary as untrusted; Codex lists `consult_project`
-  among its direct-only tools. The `agentDelegationMaxDepth` server setting (default 3) caps
-  how deep a consultation may run below the user's thread; `delegate_task` stays unlimited,
-  as upstream. Upstream has no read-only thread mode.
+  Keep these hooks when importing changes to their files:
+  - `RuntimePolicy.resolve` refuses a read-only thread on a driver outside
+    `READ_ONLY_DRIVER_KINDS` and otherwise adds `readOnly`, approval `never`, and a read-only
+    sandbox with restricted read access.
+  - Codex ([ForkCodexReadOnly.ts](../../../apps/server/src/orchestration-v2/Adapters/ForkCodexReadOnly.ts)):
+    `codexThreadRuntimeParams` disables every native MCP server from `config/read` by name
+    (`mcp_servers.<name>.enabled=false`) and turns off multi-agent, apps, plugins, hooks, browser,
+    computer use, image generation, and web search; the turn path reloads the thread when the
+    config's servers change and refuses the turn when the config cannot be read or names a server
+    with a dot. Its read-only sandbox still reads the whole disk.
+  - Claude ([ForkClaudeReadOnly.ts](../../../apps/server/src/orchestration-v2/Adapters/ForkClaudeReadOnly.ts)):
+    `dontAsk` with Read/Glob/Grep and no global allow rule (reads stay in the project folder),
+    user settings only, `strictMcpConfig` with iglo.code's server only, no plugins, and
+    `managedSettings.disableAllHooks`.
+  - OpenCode: v2 `sessionRules` denies `*` after grants and plan paths, allows only reads inside
+    the project, and `mcpRules` re-allow iglo.code's server; v1 (OpenCode 1.x) refuses read-only
+    turns ([forkReadOnly.ts](../../../packages/provider-opencode/src/server/forkReadOnly.ts)).
+  - `ProviderSessionManager` issues the thread's MCP credential with `readOnly` (no browser,
+    device, or user MCP servers), and read-only when the thread cannot be read;
+    `McpToolAccess.refuseReadOnlyClient` refuses every write declaration for it.
+  - `readTask` and `delegatedCompletionWakeDetail` label a read-only child's answer as untrusted.
+  - The consult handler refuses when an ancestor in the delegation chain cannot be read. Codex
+    lists `consult_project` among its direct-only tools. The `agentDelegationMaxDepth` server
+    setting (default 3) caps how deep a consultation may run below the user's thread;
+    `delegate_task` stays unlimited, as upstream. Upstream has no read-only thread mode.

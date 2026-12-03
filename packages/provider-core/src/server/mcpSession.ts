@@ -61,6 +61,8 @@ export interface McpProviderSessionConfig {
   readonly hasPendingWake?: Effect.Effect<boolean>;
   /** The user's servers and skill switches; absent means none. */
   readonly tools?: McpProviderSessionTools;
+  /** Fork: a read-only thread, whose provider-native MCP servers and settings stay off. */
+  readonly readOnly?: boolean;
 }
 
 export function withAgentDeviceEnvironment(

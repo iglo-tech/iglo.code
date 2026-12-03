@@ -72,6 +72,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
+import * as ForkReadOnlyThread from "./ForkReadOnlyThread.ts";
 import {
   awaitingProviderThreadId,
   cancelledRosterTaskWork,
@@ -720,11 +721,10 @@ export const layerWithOptions = (
                 // Live providers build MCP clients once; reuse credentials across workspace handoffs.
                 const { browser, device, tools } = yield* agentAccessSettings(threadId);
                 const { subagent, readOnly } = yield* projectionStore.getThread(threadId).pipe(
-                  Effect.map((thread) => ({
-                    subagent: thread.lineage.relationshipToParent === "subagent",
-                    readOnly: thread.readOnly === true,
-                  })),
-                  Effect.orElseSucceed(() => ({ subagent: false, readOnly: false })),
+                  Effect.option,
+                  Effect.map((thread) =>
+                    ForkReadOnlyThread.mcpCredentialFlags(Option.getOrUndefined(thread)),
+                  ),
                 );
                 // Fork: a read-only thread never drives a browser or device.
                 const browserToolsAvailable = browser && !readOnly;
