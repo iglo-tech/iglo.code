@@ -658,3 +658,23 @@ current when an authorized change replaces a decision.
   extension, `runtimeLayer.ts`, and `Orchestrator.ts`. Upstream closed a
   similar proposal (#41836); its `forkRolesDirectory` and `fork.roles.*` names
   are kept for familiarity.
+- **Decision queue.** Agents submit decisions (question, options, recommendation,
+  default, deadline) to one queue per environment instead of asking in chat:
+  [DecisionQueue.ts](../../../apps/server/src/decisions/DecisionQueue.ts), the
+  `t3_decision_submit` and `t3_decision` MCP tools in
+  [toolkits/decisions](../../../apps/server/src/mcp/toolkits/decisions/), the
+  `decisions.subscribe` and `decisions.answer` RPCs, contracts in
+  [forkDecisions.ts](../../../packages/contracts/src/forkDecisions.ts), the
+  `decisionQueueLimit` server setting (Labs), and the Inbox shelf
+  [SidebarDecisionsShelf.tsx](../../../apps/web/src/components/sidebar/SidebarDecisionsShelf.tsx),
+  mounted by one line in `Sidebar.tsx`. The service creates its own
+  `fork_decisions` table (`CREATE TABLE IF NOT EXISTS`) instead of adding a
+  migration, so upstream migration ids stay unshifted. The limit check is one
+  atomic `INSERT … SELECT … WHERE count < limit`; expiry and undelivered answers
+  are derived from stored rows on startup, never from in-memory timers.
+  Answers reach the asking thread through `ThreadManagementService.sendToThread`.
+  `migrate-dev-db` empties the table so a dev server never messages copied
+  threads. Upstream keeps Inbox plus sidebar as its one attention surface and
+  rejected a separate task board (#34779), which is why this is a sidebar
+  section, not a page; re-check the hook when upstream reworks the Inbox
+  (#47964, #34896) or moves approvals into the composer (#28840).

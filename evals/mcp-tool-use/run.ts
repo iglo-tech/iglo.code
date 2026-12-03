@@ -58,6 +58,7 @@ import { withInlineContext } from "../../apps/server/src/orchestration-v2/Contex
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
 import { FeedbackToolkit } from "../../apps/server/src/mcp/toolkits/feedback/tools.ts";
+import { DecisionToolkit } from "../../apps/server/src/mcp/toolkits/decisions/tools.ts";
 import {
   FEEDBACK_AWAITING_APPROVAL_NOTE,
   FeedbackInput,
@@ -513,6 +514,7 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   ThemeToolkit,
   ProviderToolkit,
   FeedbackToolkit,
+  DecisionToolkit,
   PreviewControlsToolkit,
   WorktreeToolkit,
   PullRequestsToolkit,

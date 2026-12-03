@@ -487,6 +487,13 @@ import {
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
+  DecisionAnswerInput,
+  DecisionAnswerResult,
+  DecisionQueueError,
+  DecisionQueueSnapshot,
+  DecisionsSubscribeInput,
+} from "./forkDecisions.ts";
+import {
   ProjectCloneActionInput,
   ProjectCloneActionResult,
   ProjectCloneListEvent,
@@ -698,6 +705,9 @@ export const WS_METHODS = {
   scheduledTasksRotateWebhookToken: "scheduledTasks.rotateWebhookToken",
   secretsAnswerRequest: "secrets.answerRequest",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
+  // Fork: the decision queue.
+  decisionsSubscribe: "decisions.subscribe",
+  decisionsAnswer: "decisions.answer",
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
@@ -2624,6 +2634,19 @@ const WsAgentFeedbackAnswerRequestRpc = Rpc.make(WS_METHODS.agentFeedbackAnswerR
   error: Schema.Union([AgentFeedbackRequestError, EnvironmentAuthorizationError]),
 });
 
+const WsDecisionsSubscribeRpc = Rpc.make(WS_METHODS.decisionsSubscribe, {
+  payload: DecisionsSubscribeInput,
+  success: DecisionQueueSnapshot,
+  error: Schema.Union([DecisionQueueError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsDecisionsAnswerRpc = Rpc.make(WS_METHODS.decisionsAnswer, {
+  payload: DecisionAnswerInput,
+  success: DecisionAnswerResult,
+  error: Schema.Union([DecisionQueueError, EnvironmentAuthorizationError]),
+});
+
 const WsScheduledTasksListWebhookDeliveriesRpc = Rpc.make(
   WS_METHODS.scheduledTasksListWebhookDeliveries,
   {
@@ -2780,6 +2803,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsScheduledTasksRotateWebhookTokenRpc,
   WsSecretsAnswerRequestRpc,
   WsAgentFeedbackAnswerRequestRpc,
+  WsDecisionsSubscribeRpc,
+  WsDecisionsAnswerRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,
   WsServerReportClientActivityRpc,

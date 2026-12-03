@@ -1105,6 +1105,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "decision-queue-limit",
+    title: msg("Open decisions limit"),
+    to: "/settings/labs",
+    scope: "environment",
+    searchTerms: [msg("decision queue inbox agents ask choose default deadline maximum")],
+  },
+  {
     id: "open-source-licenses",
     title: msg("Open source licenses"),
     to: "/settings/about",

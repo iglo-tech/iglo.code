@@ -10,6 +10,7 @@ import * as StorageCleanup from "./storageCleanup.ts";
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.ts";
 import * as PullRequestWatchReactor from "./orchestration-v2/PullRequestWatchReactor.ts";
 import * as DelegatedTaskQuestionReactor from "./orchestration-v2/DelegatedTaskQuestionReactor.ts";
+import * as DecisionQueue from "./decisions/DecisionQueue.ts";
 import * as MilestoneHub from "./milestones/MilestoneHub.ts";
 import * as OrchestrationMilestones from "./milestones/OrchestrationMilestones.ts";
 // Effect wraps this raw Node HTTP server after its startup and write-error guards attach.
@@ -764,7 +765,15 @@ const layerServerRestart = Layer.effect(
   }),
 );
 
+// Fork: the global decision queue, whose worker expires decisions at their stored deadlines.
+const layerDecisionQueue = Layer.effectDiscard(
+  Effect.gen(function* () {
+    yield* (yield* DecisionQueue.DecisionQueue).start();
+  }),
+).pipe(Layer.provideMerge(DecisionQueue.layer), Layer.provide(DecisionQueue.layerThreadDelivery));
+
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
+  layerDecisionQueue,
   AgentAwarenessRelay.layer,
   ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
   HeldHooksWaker.layer,

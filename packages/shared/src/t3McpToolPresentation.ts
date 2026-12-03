@@ -385,6 +385,17 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Steer with", "Steering with", "Requested steering with", "a queued message"],
     "queue-steer",
   ),
+  t3_decision_submit: tool(
+    ["Ask", "Asking", "Asked", "the user for a decision"],
+    "question-respond",
+  ),
+  t3_decision: tool(["Use", "Using", "Used", "the decision queue"], "question-list"),
+  t3_decision_list: tool(["List", "Listing", "Listed", "decisions"], "question-list"),
+  t3_decision_withdraw: tool(
+    ["Withdraw", "Withdrawing", "Withdrew", "a decision"],
+    "question-respond",
+  ),
+  t3_decision_answer: tool(["Answer", "Answering", "Answered", "a decision"], "question-respond"),
   t3_pending_request_list: tool(
     ["List", "Listing", "Listed", "pending questions"],
     "question-list",
@@ -545,6 +556,7 @@ const ACTION_TOOLS: Readonly<Record<string, (action: string) => string | undefin
   preview_act: (action) => `preview_${action}`,
   t3_queue: (action) => `t3_queue_${action}`,
   t3_pending_request: (action) => `t3_pending_request_${action}`,
+  t3_decision: (action) => `t3_decision_${action}`,
   t3_thread_transfer: (action) =>
     ({ fork: "t3_thread_fork", merge_back: "t3_thread_merge_back", status: "t3_thread_transfers" })[
       action
