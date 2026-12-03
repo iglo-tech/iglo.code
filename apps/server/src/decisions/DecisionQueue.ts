@@ -282,6 +282,14 @@ export const ensureSchema = Effect.gen(function* () {
       delivery_attempts INTEGER NOT NULL DEFAULT 0
     )
   `;
+  const columns = yield* sql<{ readonly name: string }>`
+    SELECT name FROM pragma_table_info('fork_decisions')
+  `;
+  if (!columns.some((column) => column.name === "delivery_attempts")) {
+    yield* sql`
+      ALTER TABLE fork_decisions ADD COLUMN delivery_attempts INTEGER NOT NULL DEFAULT 0
+    `;
+  }
   yield* sql`
     CREATE INDEX IF NOT EXISTS fork_decisions_open_deadline
     ON fork_decisions (status, deadline_at_ms)
@@ -541,7 +549,7 @@ export const make = Effect.gen(function* () {
     const note = outcome === "delivered" ? null : outcome;
     yield* sql`
       UPDATE fork_decisions SET delivered_at_ms = ${now}, delivery_note = ${note}
-      WHERE decision_id = ${decisionId}
+      WHERE decision_id = ${decisionId} AND delivered_at_ms IS NULL
     `.pipe(Effect.mapError(storageError));
   });
 
@@ -562,6 +570,33 @@ export const make = Effect.gen(function* () {
     return true;
   });
 
+  const reopenForUnarchivedThread = Effect.fn("DecisionQueue.reopenForUnarchivedThread")(function* (
+    threadId: ThreadId,
+  ) {
+    const rows = yield* sql<{ readonly decision_id: string }>`
+        UPDATE fork_decisions
+        SET delivered_at_ms = NULL, delivery_note = NULL, delivery_attempts = 0
+        WHERE thread_id = ${threadId} AND delivery_note = 'thread_archived'
+        RETURNING decision_id
+      `.pipe(Effect.mapError(storageError));
+    if (rows.length > 0) yield* wakeDelivery;
+  });
+
+  // An unarchive that lands between a send seeing the thread archived and the write that records
+  // it finds nothing to reopen, so the write checks again.
+  const reopenIfUnarchived = (threadId: ThreadId) =>
+    threads.closedState(threadId).pipe(
+      Effect.flatMap((state) =>
+        state === null ? reopenForUnarchivedThread(threadId) : Effect.void,
+      ),
+      Effect.catch((error) =>
+        Effect.logWarning("checking whether a thread was unarchived failed", {
+          threadId,
+          error: error.message,
+        }),
+      ),
+    );
+
   // Withdrawn rows are pending only when an unarchived thread still has to hear about them.
   const deliverPending = Effect.gen(function* () {
     const rows = yield* sql<DecisionRow>`
@@ -572,7 +607,13 @@ export const make = Effect.gen(function* () {
     let failed = 0;
     for (const decision of rows.map(toDecision)) {
       yield* threads.deliver(decision).pipe(
-        Effect.flatMap((outcome) => markDelivered(decision.id, outcome)),
+        Effect.flatMap((outcome) =>
+          markDelivered(decision.id, outcome).pipe(
+            Effect.andThen(
+              outcome === "thread_archived" ? reopenIfUnarchived(decision.threadId) : Effect.void,
+            ),
+          ),
+        ),
         Effect.catch((error) =>
           recordFailedAttempt(decision.id).pipe(
             Effect.tap((gaveUp) => {
@@ -590,18 +631,6 @@ export const make = Effect.gen(function* () {
     }
     return failed;
   }).pipe(Effect.withSpan("DecisionQueue.deliverPending"));
-
-  const reopenForUnarchivedThread = Effect.fn("DecisionQueue.reopenForUnarchivedThread")(function* (
-    threadId: ThreadId,
-  ) {
-    const rows = yield* sql<{ readonly decision_id: string }>`
-        UPDATE fork_decisions
-        SET delivered_at_ms = NULL, delivery_note = NULL, delivery_attempts = 0
-        WHERE thread_id = ${threadId} AND delivery_note = 'thread_archived'
-        RETURNING decision_id
-      `.pipe(Effect.mapError(storageError));
-    if (rows.length > 0) yield* wakeDelivery;
-  });
 
   // Sends until nothing is left; a failed send is retried with backoff, not only at startup.
   const deliveryLoop = Effect.gen(function* () {
@@ -659,17 +688,21 @@ export const make = Effect.gen(function* () {
     }
   });
 
-  // Threads archived or deleted while the server was down hold slots no event will free.
+  // Threads archived or deleted while the server was down hold slots no event will free, and
+  // threads unarchived then (or just before a crash) still wait for what they missed.
   const sweepClosedThreads = Effect.gen(function* () {
     const rows = yield* sql<{ readonly thread_id: string }>`
-      SELECT DISTINCT thread_id FROM fork_decisions WHERE status = 'open'
+      SELECT DISTINCT thread_id FROM fork_decisions
+      WHERE status = 'open' OR delivery_note = 'thread_archived'
     `.pipe(Effect.mapError(storageError));
     for (const { thread_id } of rows) {
       const threadId = thread_id as ThreadId;
       yield* threads.closedState(threadId).pipe(
-        Effect.flatMap((state) => (state === null ? Effect.void : withdrawThread(threadId, state))),
+        Effect.flatMap((state) =>
+          state === null ? reopenForUnarchivedThread(threadId) : withdrawThread(threadId, state),
+        ),
         Effect.catch((error) =>
-          Effect.logWarning("withdrawing a closed thread's decisions failed", {
+          Effect.logWarning("settling a closed or reopened thread's decisions failed", {
             threadId,
             error: error.message,
           }),

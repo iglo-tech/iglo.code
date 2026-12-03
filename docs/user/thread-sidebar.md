@@ -185,7 +185,9 @@ your own words, or open the thread that asked. Your answer, or the default, arri
 as a message and the agent carries on. Only you answer decisions; agents cannot answer each other's.
 **Show answered** keeps recent answered, expired, and withdrawn decisions in view. Archiving or
 deleting a thread withdraws its open decisions. If you unarchive it, its agent is told which
-decisions were withdrawn and gets any answers that arrived while it was archived.
+decisions were withdrawn and gets any answers that arrived while it was archived. An answer that
+could not be sent because the thread's provider was turned off stays only under **Show answered**;
+turning the provider back on does not send it.
 
 Turn the queue on or off and set how many decisions may be open at once (five by default) in
 **Settings → Labs → Decision queue**. When the queue is full, an agent continues with its default

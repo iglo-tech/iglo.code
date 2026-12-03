@@ -48,13 +48,15 @@ const submission = (
 /**
  * Records deliveries. `failSends` makes that many next sends fail as a broken send would; `closed`
  * marks a thread archived or deleted, and `close`/`unarchive` also announce it as thread events
- * would. Reading the state of a thread in `unreadable` fails.
+ * would. Reading the state of a thread in `unreadable` fails. `duringSend` runs once inside the next
+ * send, after it has read the thread's state.
  */
 const makeThreads = Effect.gen(function* () {
   const delivered = yield* Queue.unbounded<Decision>();
   const failSends = yield* Ref.make(0);
   const closed = yield* Ref.make(new Map<ThreadId, DecisionQueue.ThreadClosure>());
   const unreadable = yield* Ref.make(new Set<ThreadId>());
+  const duringSend = yield* Ref.make<Effect.Effect<void>>(Effect.void);
   const changes = yield* PubSub.unbounded<{
     readonly threadId: ThreadId;
     readonly change: DecisionQueue.ThreadChange;
@@ -75,6 +77,7 @@ const makeThreads = Effect.gen(function* () {
           return yield* new DecisionQueueError({ code: "storage", message: "send failed" });
         }
         const state = yield* closedState(decision.threadId);
+        yield* Effect.flatten(Ref.getAndSet(duringSend, Effect.void));
         if (state !== null) return `thread_${state}` as const;
         yield* Queue.offer(delivered, decision);
         return "delivered" as const;
@@ -90,7 +93,7 @@ const makeThreads = Effect.gen(function* () {
       next.delete(threadId);
       return next;
     }).pipe(Effect.andThen(PubSub.publish(changes, { threadId, change: "unarchived" as const })));
-  return { delivered, failSends, closed, unreadable, close, unarchive, layer };
+  return { delivered, failSends, closed, unreadable, duringSend, close, unarchive, layer };
 });
 
 type Threads = Effect.Success<typeof makeThreads>;
@@ -371,6 +374,42 @@ describe("DecisionQueue", () => {
     ),
   );
 
+  it.effect("still delivers when the thread is unarchived while a send records it archived", () =>
+    withQueue({ limit: 5 }, (queue, threads) =>
+      Effect.gen(function* () {
+        const decision = yield* opened(yield* queue.submit(submission()));
+        yield* queue.answer({ decisionId: decision.id, optionId: "today" });
+        yield* Ref.update(threads.closed, (map) => new Map(map).set(asker, "archived"));
+        // The unarchive event is handled before the send writes its result, so it reopens nothing.
+        yield* Ref.set(
+          threads.duringSend,
+          Ref.update(threads.closed, (map) => {
+            const next = new Map(map);
+            next.delete(asker);
+            return next;
+          }),
+        );
+        assert.strictEqual(yield* queue.deliverPending, 0);
+        assert.strictEqual(yield* queue.deliverPending, 0);
+        assert.strictEqual((yield* Queue.take(threads.delivered)).id, decision.id);
+      }),
+    ),
+  );
+
+  it.effect("on start, sends what a thread missed when it was unarchived just before a crash", () =>
+    withQueue({ limit: 5 }, (queue, threads) =>
+      Effect.gen(function* () {
+        const decision = yield* opened(yield* queue.submit(submission()));
+        yield* queue.answer({ decisionId: decision.id, optionId: "today" });
+        yield* Ref.update(threads.closed, (map) => new Map(map).set(asker, "archived"));
+        assert.strictEqual(yield* queue.deliverPending, 0);
+        yield* Ref.set(threads.closed, new Map());
+        yield* queue.start();
+        assert.strictEqual((yield* Queue.take(threads.delivered)).id, decision.id);
+      }).pipe(Effect.scoped),
+    ),
+  );
+
   it.effect("keeps sweeping closed threads when one thread cannot be read", () =>
     withQueue({ limit: 5 }, (queue, threads) =>
       Effect.gen(function* () {
@@ -473,6 +512,49 @@ describe("DecisionQueue", () => {
         );
         assert.strictEqual(next.status === "expired" ? next.id : first.id, expiringId);
       }).pipe(Effect.scoped);
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+  );
+
+  it.effect("adds the delivery attempt count to a table from an earlier build", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        CREATE TABLE fork_decisions (
+          decision_id TEXT PRIMARY KEY,
+          thread_id TEXT NOT NULL,
+          project_id TEXT NOT NULL,
+          question TEXT NOT NULL,
+          context TEXT,
+          options_json TEXT NOT NULL,
+          recommended_option_id TEXT NOT NULL,
+          default_option_id TEXT NOT NULL,
+          created_at_ms INTEGER NOT NULL,
+          deadline_at_ms INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          resolved_by TEXT,
+          answer_option_id TEXT,
+          answer_text TEXT,
+          resolved_at_ms INTEGER,
+          delivered_at_ms INTEGER,
+          delivery_note TEXT
+        )
+      `;
+      const threads = yield* makeThreads;
+      const queue = yield* DecisionQueue.make.pipe(
+        Effect.provide(
+          Layer.merge(threads.layer, ServerSettings.layerTest({ decisionQueueLimit: 5 })),
+        ),
+      );
+      const decision = yield* opened(yield* queue.submit(submission()));
+      yield* queue.answer({ decisionId: decision.id, optionId: "today" });
+      yield* Ref.set(threads.failSends, 1);
+      assert.strictEqual(yield* queue.deliverPending, 1);
+      const rows = yield* sql<{ readonly delivery_attempts: number }>`
+        SELECT delivery_attempts FROM fork_decisions WHERE decision_id = ${decision.id}
+      `;
+      assert.strictEqual(rows[0]?.delivery_attempts, 1);
+      assert.strictEqual(yield* queue.deliverPending, 0);
+      assert.strictEqual((yield* Queue.take(threads.delivered)).id, decision.id);
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
   );
 
