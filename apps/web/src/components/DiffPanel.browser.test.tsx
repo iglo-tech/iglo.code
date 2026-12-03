@@ -844,7 +844,7 @@ it("hides the Turn submenu in the diff scope menu until a turn completes", async
     {
       runId: RunId.make("run-1"),
       checkpointTurnCount: 1,
-      checkpointRef: CheckpointRef.make("refs/t3/root-1"),
+      checkpointRef: CheckpointRef.make("refs/iglo.code/root-1"),
       status: "ready",
       files: [],
       assistantMessageId: null,

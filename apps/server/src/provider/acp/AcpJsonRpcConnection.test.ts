@@ -664,7 +664,7 @@ describe("AcpSessionRuntime", () => {
             ?.mcpServers ?? []
         ).map((server) => server.name);
         expect(names).toEqual(
-          acceptsUnadvertisedHttpMcp ? ["t3-code", "better-auth"] : ["t3-code"],
+          acceptsUnadvertisedHttpMcp ? ["iglo-code", "better-auth"] : ["iglo-code"],
         );
       }).pipe(
         Effect.provide(
@@ -675,7 +675,7 @@ describe("AcpSessionRuntime", () => {
             authMethodId: "test",
             ...(acceptsUnadvertisedHttpMcp ? { acceptsUnadvertisedHttpMcp } : {}),
             mcpServers: [
-              { name: "t3-code", command: "/usr/bin/node", args: [], env: [] },
+              { name: "iglo-code", command: "/usr/bin/node", args: [], env: [] },
               {
                 type: "http",
                 name: "better-auth",
@@ -684,7 +684,7 @@ describe("AcpSessionRuntime", () => {
               },
             ],
             httpMcpServers: [
-              { type: "http", name: "t3-code", url: "http://127.0.0.1:1/mcp", headers: [] },
+              { type: "http", name: "iglo-code", url: "http://127.0.0.1:1/mcp", headers: [] },
               {
                 type: "http",
                 name: "better-auth",
