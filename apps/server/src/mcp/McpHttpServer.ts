@@ -324,11 +324,13 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       linkedEnvironments: settings.linkedEnvironmentsEnabled,
       agentFeedback: settings.agentFeedback.mode,
       workflows: settings.workflowsEnabled,
+      decisionQueue: settings.decisionQueueEnabled,
     })),
     Effect.orElseSucceed(() => ({
       linkedEnvironments: false,
       agentFeedback: "off" as const,
       workflows: false,
+      decisionQueue: false,
     })),
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
@@ -404,7 +406,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const asked = withModeLimit(withSenderThread(invocation, request), request);
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
-    const { linkedEnvironments, agentFeedback, workflows } = yield* settingsFlags;
+    const { linkedEnvironments, agentFeedback, workflows, decisionQueue } = yield* settingsFlags;
     if (limited.client?.linked === true && !linkedEnvironments) return linkedEnvironmentsOff;
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
     // A hung forge CLI must not hold the request past the client's connect timeout, and an
@@ -424,6 +426,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       linkedEnvironments,
       agentFeedback,
       workflows,
+      decisionQueue,
       origin,
       ...(forge === undefined ? {} : { forge }),
       ...(toolExposure === undefined ? {} : { toolExposure }),

@@ -2535,9 +2535,7 @@ export const layerWsRpc = (
         [WS_METHODS.agentFeedbackAnswerRequest]: (input) => feedbackStore.answer(input),
         [WS_METHODS.decisionsSubscribe]: (_input) => decisions.subscribe,
         [WS_METHODS.decisionsAnswer]: (input) =>
-          decisions
-            .answer({ ...input, by: { kind: "user" } })
-            .pipe(Effect.map((decision) => ({ decision }))),
+          decisions.answer(input).pipe(Effect.map((decision) => ({ decision }))),
         [WS_METHODS.scheduledTasksListWebhookDeliveries]: (input) =>
           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
             Effect.andThen(scheduledTasks.listWebhookDeliveries(input)),

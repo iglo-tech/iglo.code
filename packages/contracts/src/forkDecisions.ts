@@ -35,10 +35,11 @@ export const DecisionStatus = Schema.Literals(["open", "answered", "expired", "w
 export type DecisionStatus = typeof DecisionStatus.Type;
 
 export const DecisionResolution = Schema.Struct({
-  /** `deadline`: nobody answered in time, so `optionId` is the default. */
-  by: Schema.Literals(["user", "agent", "deadline", "submitter"]),
-  /** The thread whose agent answered, when `by` is `agent`. */
-  byThreadId: Schema.optionalKey(ThreadId),
+  /**
+   * Only the user answers. `deadline`: nobody answered in time, so `optionId` is the default.
+   * `submitter`: the asking agent withdrew it. `thread`: its thread was archived or deleted.
+   */
+  by: Schema.Literals(["user", "deadline", "submitter", "thread"]),
   optionId: Schema.NullOr(Schema.String),
   text: Schema.NullOr(Schema.String),
   at: IsoDateTime,
@@ -64,7 +65,7 @@ export type Decision = typeof Decision.Type;
 export const DecisionQueueSnapshot = Schema.Struct({
   limit: PositiveInt,
   openCount: NonNegativeInt,
-  /** Every open decision, then the most recently resolved ones. */
+  /** Every open decision, then the most recently resolved ones with long text clipped. */
   decisions: Schema.Array(Decision),
 });
 export type DecisionQueueSnapshot = typeof DecisionQueueSnapshot.Type;
@@ -87,7 +88,7 @@ export type DecisionAnswerResult = typeof DecisionAnswerResult.Type;
 export class DecisionQueueError extends Schema.TaggedError<DecisionQueueError>()(
   "DecisionQueueError",
   {
-    code: Schema.Literals(["not_found", "not_open", "invalid_request", "storage"]),
+    code: Schema.Literals(["not_found", "not_open", "invalid_request", "disabled", "storage"]),
     message: Schema.String,
     decisionId: Schema.optional(DecisionId),
   },

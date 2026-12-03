@@ -16,7 +16,7 @@ import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-fi
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
-import { DecisionQueueLimitRow } from "./DecisionQueueLimitRow";
+import { DecisionQueueRow } from "./DecisionQueueRow";
 import { ScopedSwitch } from "./ScopedSwitch";
 import {
   SettingResetButton,
@@ -49,7 +49,7 @@ export function LabsSettingsPanel() {
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
         <AgentFeedbackRow />
-        <DecisionQueueLimitRow />
+        <DecisionQueueRow />
       </SettingsSection>
     </SettingsPageContainer>
   );

@@ -176,18 +176,20 @@ thread: turn it on or off, run it now, or edit and save it there. Create tasks i
 
 ### Answer agents' decisions
 
-When an agent needs you to choose before it continues, it puts the decision in the **Decisions**
-section at the top of the sidebar instead of stopping to ask in chat. The header shows how many
-decisions are open against the limit. Each one has the agent's options, the one it recommends, and
-a default that applies when its deadline passes. Click a decision to pick an option, answer in your
-own words, or open the thread that asked. Your answer, or the default, arrives in that thread as a
-message and the agent carries on. **Show answered** keeps recent answered and expired decisions in
-view.
+An agent working without you, in a background, scheduled, or delegated thread, puts a decision it
+cannot make alone in the **Decisions** section at the top of the sidebar instead of waiting in a
+chat nobody reads. In a conversation you are part of, agents still ask in chat. The header shows how
+many decisions are open against the limit. Each one has the agent's options, the one it recommends,
+and a default that applies when its deadline passes. Click a decision to pick an option, answer in
+your own words, or open the thread that asked. Your answer, or the default, arrives in that thread
+as a message and the agent carries on. Only you answer decisions; agents cannot answer each other's.
+**Show answered** keeps recent answered, expired, and withdrawn decisions in view. Archiving or
+deleting a thread withdraws its open decisions.
 
-The queue holds at most five open decisions by default; change it in **Settings → Labs → Open
-decisions limit**. When the queue is full, an agent continues with its default and says so. Agents
-reach the queue through iglo.code's MCP tools, so a provider session without them still asks in
-chat.
+Turn the queue on or off and set how many decisions may be open at once (five by default) in
+**Settings → Labs → Decision queue**. When the queue is full, an agent continues with its default
+and says so. Agents reach the queue through iglo.code's MCP tools, so a provider session without
+them still asks in chat.
 
 ### Switch projects
 

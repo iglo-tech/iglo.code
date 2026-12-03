@@ -770,7 +770,7 @@ const layerDecisionQueue = Layer.effectDiscard(
   Effect.gen(function* () {
     yield* (yield* DecisionQueue.DecisionQueue).start();
   }),
-).pipe(Layer.provideMerge(DecisionQueue.layer), Layer.provide(DecisionQueue.layerThreadDelivery));
+).pipe(Layer.provideMerge(DecisionQueue.layer), Layer.provide(DecisionQueue.layerThreads));
 
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   layerDecisionQueue,

@@ -13,6 +13,7 @@ import * as Stream from "effect/Stream";
 import type { Tool } from "effect/ai";
 
 import * as DecisionQueue from "../../../decisions/DecisionQueue.ts";
+import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../../../persistence/Sqlite.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -23,33 +24,38 @@ import { DecisionToolkit } from "./tools.ts";
 
 const ASKER = ThreadId.make("thread-asker");
 const LEAD = ThreadId.make("thread-lead");
+/** Runs below full access, so threads at full access are out of its reach. */
+const SANDBOXED = ThreadId.make("thread-sandboxed");
 
-const invocation = (
-  threadId: ThreadId | undefined,
-  access: "read-only" | "full-access" = "full-access",
+const threadCaller = (
+  threadId: ThreadId,
   capabilities: ReadonlyArray<McpInvocationContext.McpCapability> = ["orchestration"],
 ): McpInvocationContext.McpInvocationScope => ({
   environmentId: EnvironmentId.make("environment-1"),
   requestNamespace: "provider-session-1",
-  thread:
-    threadId === undefined
-      ? undefined
-      : {
-          threadId,
-          providerSessionId: `session-${threadId}`,
-          providerInstanceId: ProviderInstanceId.make("codex"),
-        },
-  client:
-    threadId === undefined
-      ? { sessionId: "client-1", label: "CLI", access }
-      : access === "read-only"
-        ? { sessionId: "client-1", label: "CLI", access }
-        : undefined,
+  thread: {
+    threadId,
+    providerSessionId: `session-${threadId}`,
+    providerInstanceId: ProviderInstanceId.make("codex"),
+  },
+  client: undefined,
   capabilities: new Set(capabilities),
   issuedAt: 1,
 });
 
+const outsideClient = (
+  access: "read-only" | "full-access" = "full-access",
+): McpInvocationContext.McpInvocationScope => ({
+  environmentId: EnvironmentId.make("environment-1"),
+  requestNamespace: "client-session-1",
+  thread: undefined,
+  client: { sessionId: "client-1", label: "CLI", access },
+  capabilities: new Set(["orchestration"]),
+  issuedAt: 1,
+});
+
 const submit = {
+  action: "submit" as const,
   question: "Merge the refactor before the release?",
   options: [
     { id: "merge", label: "Merge now" },
@@ -62,19 +68,33 @@ const submit = {
 
 const makeHarness = Effect.fn("makeDecisionToolkitHarness")(function* (limit: number) {
   const delivered = yield* Queue.unbounded<Decision>();
+  const threadsLayer = Layer.mock(ThreadManagement.ThreadManagementService)({
+    getThreadShell: (threadId) =>
+      Effect.succeed(
+        McpToolAccessTestkit.liveThreadShell(
+          threadId,
+          threadId === SANDBOXED ? { runtimeMode: "approval-required" } : {},
+        ),
+      ),
+  });
   const queueLayer = DecisionQueue.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
-        Layer.succeed(DecisionQueue.DecisionDelivery, {
-          deliver: (decision) => Queue.offer(delivered, decision).pipe(Effect.asVoid),
+        Layer.succeed(DecisionQueue.DecisionThreads, {
+          deliver: (decision) =>
+            Queue.offer(delivered, decision).pipe(Effect.as("delivered" as const)),
+          closedState: () => Effect.succeed(null),
+          closures: Stream.never,
         }),
         ServerSettings.layerTest({ decisionQueueLimit: limit }),
         SqlitePersistence.layerMemory,
       ),
     ),
   );
-  const dependencies = Layer.mergeAll(queueLayer, McpToolAccessTestkit.liveThreadsLayer);
-  const context = yield* Layer.build(dependencies);
+  const context = yield* Layer.build(Layer.mergeAll(queueLayer, threadsLayer));
+  yield* Effect.flatMap(DecisionQueue.DecisionQueue, (queue) => queue.start()).pipe(
+    Effect.provide(context),
+  );
   const toolkit = yield* DecisionToolkit.pipe(
     Effect.provide(McpToolAccess.HandlersLayer.layer(DecisionHandlers.layer)),
     Effect.provide(context),
@@ -98,13 +118,17 @@ const makeHarness = Effect.fn("makeDecisionToolkitHarness")(function* (limit: nu
   return { call, delivered };
 });
 
+const idOf = (result: unknown) => (result as { readonly decision: Decision }).decision.id;
+const threadsOf = (result: unknown) =>
+  (result as DecisionQueueSnapshot).decisions.map((decision) => decision.threadId);
+
 describe("decision toolkit handlers", () => {
   it.effect(
     "submits from the calling thread and tells the agent to use its default when full",
     () =>
       Effect.gen(function* () {
         const { call } = yield* makeHarness(1);
-        const first = yield* call("t3_decision_submit", submit, invocation(ASKER));
+        const first = yield* call("t3_decision", submit, threadCaller(ASKER));
         expect(first.isFailure).toBe(false);
         expect(first.result).toMatchObject({
           status: "open",
@@ -112,7 +136,7 @@ describe("decision toolkit handlers", () => {
           limit: 1,
           decision: { threadId: ASKER, projectId: "project:mcp-test", defaultOptionId: "wait" },
         });
-        const second = yield* call("t3_decision_submit", submit, invocation(ASKER));
+        const second = yield* call("t3_decision", submit, threadCaller(ASKER));
         expect(second.result).toMatchObject({
           status: "rejected",
           reason: "queue_full",
@@ -120,73 +144,111 @@ describe("decision toolkit handlers", () => {
           limit: 1,
         });
         expect((second.result as { readonly next: string }).next).toContain("default option");
+
+        const { question: _question, ...withoutQuestion } = submit;
+        const incomplete = yield* call("t3_decision", withoutQuestion, threadCaller(ASKER));
+        expect(incomplete.isFailure).toBe(true);
+        expect(incomplete.result).toMatchObject({ code: "invalid_request" });
       }).pipe(Effect.scoped),
   );
 
-  it.effect("needs a thread to submit and refuses read-only clients", () =>
+  it.effect("only the user answers: agents in threads are refused, outside clients answer", () =>
     Effect.gen(function* () {
-      const { call } = yield* makeHarness(5);
-      const outside = yield* call("t3_decision_submit", submit, invocation(undefined));
-      expect(outside.isFailure).toBe(true);
-      const readOnly = yield* call(
-        "t3_decision",
-        { action: "answer", decisionId: "dec_x" as Decision["id"], optionId: "merge" },
-        invocation(undefined, "read-only"),
+      const { call, delivered } = yield* makeHarness(5);
+      const decisionId = idOf((yield* call("t3_decision", submit, threadCaller(ASKER))).result);
+
+      const byLead = yield* call(
+        "t3_decision_queue",
+        { action: "answer", decisionId, optionId: "merge" },
+        threadCaller(LEAD),
       );
-      expect(readOnly.isFailure).toBe(true);
+      expect(byLead.isFailure).toBe(true);
+      expect(byLead.result).toMatchObject({ code: "capability_denied" });
+
+      const readOnly = yield* call(
+        "t3_decision_queue",
+        { action: "answer", decisionId, optionId: "merge" },
+        outsideClient("read-only"),
+      );
       expect(readOnly.result).toMatchObject({ code: "capability_denied" });
+
+      const byUser = yield* call(
+        "t3_decision_queue",
+        { action: "answer", decisionId, optionId: "merge", text: "Ship it." },
+        outsideClient(),
+      );
+      expect(byUser.isFailure).toBe(false);
+      expect(byUser.result).toMatchObject({
+        decision: { status: "answered", resolution: { by: "user", optionId: "merge" } },
+      });
+      expect((yield* Queue.take(delivered)).id).toBe(decisionId);
     }).pipe(Effect.scoped),
   );
 
-  it.effect("lists this thread's decisions or all, withdraws, and answers another thread's", () =>
+  it.effect("needs a calling thread to submit", () =>
     Effect.gen(function* () {
-      const { call, delivered } = yield* makeHarness(5);
-      const mine = yield* call("t3_decision_submit", submit, invocation(ASKER));
-      yield* call("t3_decision_submit", submit, invocation(LEAD));
-      const decisionId = (mine.result as { readonly decision: Decision }).decision.id;
+      const { call } = yield* makeHarness(5);
+      const outside = yield* call("t3_decision", submit, outsideClient());
+      expect(outside.isFailure).toBe(true);
+    }).pipe(Effect.scoped),
+  );
 
-      const own = yield* call("t3_decision", { action: "list" }, invocation(ASKER));
-      expect((own.result as DecisionQueueSnapshot).decisions.map((d) => d.threadId)).toEqual([
-        ASKER,
-      ]);
-      const all = yield* call("t3_decision", { action: "list", scope: "all" }, invocation(ASKER));
-      expect((all.result as DecisionQueueSnapshot).decisions).toHaveLength(2);
+  it.effect("lists this thread's decisions, or every thread's within the caller's limits", () =>
+    Effect.gen(function* () {
+      const { call } = yield* makeHarness(5);
+      yield* call("t3_decision", submit, threadCaller(ASKER));
+      yield* call("t3_decision", submit, threadCaller(LEAD));
+      yield* call("t3_decision", submit, threadCaller(SANDBOXED));
 
-      const withoutOrchestration = yield* call(
+      const own = yield* call("t3_decision", { action: "list" }, threadCaller(ASKER));
+      expect(threadsOf(own.result)).toEqual([ASKER]);
+      const all = yield* call("t3_decision", { action: "list", scope: "all" }, threadCaller(LEAD));
+      expect(threadsOf(all.result).toSorted()).toEqual([ASKER, LEAD, SANDBOXED].toSorted());
+      const limited = yield* call(
         "t3_decision",
-        { action: "answer", decisionId, optionId: "merge" },
-        invocation(LEAD, "full-access", []),
+        { action: "list", scope: "all" },
+        threadCaller(SANDBOXED),
       );
-      expect(withoutOrchestration.result).toMatchObject({ code: "capability_denied" });
+      expect(threadsOf(limited.result)).toEqual([SANDBOXED]);
+      expect((limited.result as DecisionQueueSnapshot).openCount).toBe(3);
 
-      const foreignWithdraw = yield* call(
+      const fromCli = yield* call("t3_decision_queue", { action: "list" }, outsideClient());
+      expect(threadsOf(fromCli.result)).toHaveLength(3);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("withdraws only the calling thread's own decision", () =>
+    Effect.gen(function* () {
+      const { call } = yield* makeHarness(5);
+      const decisionId = idOf((yield* call("t3_decision", submit, threadCaller(ASKER))).result);
+      const foreign = yield* call(
         "t3_decision",
         { action: "withdraw", decisionId },
-        invocation(LEAD),
+        threadCaller(LEAD),
       );
-      expect(foreignWithdraw.isFailure).toBe(true);
-
-      const answered = yield* call(
-        "t3_decision",
-        { action: "answer", decisionId, optionId: "merge", text: "The user said merge." },
-        invocation(LEAD),
-      );
-      expect(answered.result).toMatchObject({ decision: { status: "answered" } });
-      expect(answered.isFailure).toBe(false);
-      expect(answered.result).toMatchObject({
-        decision: { status: "answered", resolution: { by: "agent", byThreadId: LEAD } },
-      });
-      expect((yield* Queue.take(delivered)).id).toBe(decisionId);
-
-      const leadDecision = (all.result as DecisionQueueSnapshot).decisions.find(
-        (decision) => decision.threadId === LEAD,
-      )!;
+      expect(foreign.isFailure).toBe(true);
       const withdrawn = yield* call(
         "t3_decision",
-        { action: "withdraw", decisionId: leadDecision.id },
-        invocation(LEAD),
+        { action: "withdraw", decisionId },
+        threadCaller(ASKER),
       );
       expect(withdrawn.result).toMatchObject({ decision: { status: "withdrawn" } });
     }).pipe(Effect.scoped),
+  );
+
+  it.effect("hides the agent tool while the queue is off, and the answer tool from threads", () =>
+    Effect.gen(function* () {
+      const visible = (scope: McpInvocationContext.McpInvocationScope) =>
+        Effect.sync(() => ({
+          agent: McpInvocationContext.hiddenUnlessDecisionQueue(),
+          answer: McpInvocationContext.hiddenFromThreads(),
+        })).pipe(Effect.provideService(McpInvocationContext.McpInvocationContext, scope));
+      expect(yield* visible(threadCaller(ASKER))).toEqual({ agent: true, answer: false });
+      expect(yield* visible({ ...threadCaller(ASKER), decisionQueue: false })).toEqual({
+        agent: false,
+        answer: false,
+      });
+      expect(yield* visible(outsideClient())).toEqual({ agent: false, answer: true });
+    }),
   );
 });

@@ -390,6 +390,7 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     "question-respond",
   ),
   t3_decision: tool(["Use", "Using", "Used", "the decision queue"], "question-list"),
+  t3_decision_queue: tool(["Use", "Using", "Used", "the decision queue"], "question-list"),
   t3_decision_list: tool(["List", "Listing", "Listed", "decisions"], "question-list"),
   t3_decision_withdraw: tool(
     ["Withdraw", "Withdrawing", "Withdrew", "a decision"],
@@ -557,6 +558,7 @@ const ACTION_TOOLS: Readonly<Record<string, (action: string) => string | undefin
   t3_queue: (action) => `t3_queue_${action}`,
   t3_pending_request: (action) => `t3_pending_request_${action}`,
   t3_decision: (action) => `t3_decision_${action}`,
+  t3_decision_queue: (action) => `t3_decision_${action}`,
   t3_thread_transfer: (action) =>
     ({ fork: "t3_thread_fork", merge_back: "t3_thread_merge_back", status: "t3_thread_transfers" })[
       action

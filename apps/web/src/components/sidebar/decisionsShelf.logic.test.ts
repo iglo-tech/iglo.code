@@ -112,5 +112,13 @@ describe("decision labels", () => {
         }),
       ),
     ).toBe("Withdrawn by the agent");
+    expect(
+      decisionOutcomeLabel(
+        decision({
+          status: "withdrawn",
+          resolution: { by: "thread", optionId: null, text: "archived", at: "x" },
+        }),
+      ),
+    ).toBe("Withdrawn with its thread");
   });
 });

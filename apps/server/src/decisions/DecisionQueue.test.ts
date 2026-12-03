@@ -2,16 +2,21 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   type Decision,
   DecisionQueueError,
+  type DecisionQueueSnapshot,
   ProjectId,
   ThreadId,
   type DecisionId,
 } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -39,38 +44,64 @@ const submission = (
   ...overrides,
 });
 
-/** Records deliveries; `failNext` makes the next one fail as a broken send would. */
-const makeDelivery = Effect.gen(function* () {
+/**
+ * Records deliveries. `failNext` makes the next send fail as a broken send would; `closed` marks a
+ * thread archived or deleted, and `close` also announces it as the thread events would.
+ */
+const makeThreads = Effect.gen(function* () {
   const delivered = yield* Queue.unbounded<Decision>();
   const failNext = yield* Ref.make(false);
-  const layer = Layer.succeed(DecisionQueue.DecisionDelivery, {
+  const closed = yield* Ref.make(new Map<ThreadId, DecisionQueue.ThreadClosure>());
+  const closures = yield* PubSub.unbounded<{
+    readonly threadId: ThreadId;
+    readonly state: DecisionQueue.ThreadClosure;
+  }>();
+  const closedState = (threadId: ThreadId) =>
+    Ref.get(closed).pipe(Effect.map((map) => map.get(threadId) ?? null));
+  const layer = Layer.succeed(DecisionQueue.DecisionThreads, {
+    closedState,
+    closures: Stream.fromPubSub(closures),
     deliver: (decision) =>
-      Ref.getAndSet(failNext, false).pipe(
-        Effect.flatMap((fail) =>
-          fail
-            ? Effect.fail(new DecisionQueueError({ code: "storage", message: "send failed" }))
-            : Queue.offer(delivered, decision).pipe(Effect.asVoid),
-        ),
-      ),
+      Effect.gen(function* () {
+        if (yield* Ref.getAndSet(failNext, false)) {
+          return yield* new DecisionQueueError({ code: "storage", message: "send failed" });
+        }
+        const state = yield* closedState(decision.threadId);
+        if (state !== null) return `thread_${state}` as const;
+        yield* Queue.offer(delivered, decision);
+        return "delivered" as const;
+      }),
   });
-  return { delivered, failNext, layer };
+  const close = (threadId: ThreadId, state: DecisionQueue.ThreadClosure) =>
+    Ref.update(closed, (map) => new Map(map).set(threadId, state)).pipe(
+      Effect.andThen(PubSub.publish(closures, { threadId, state })),
+    );
+  return { delivered, failNext, closed, close, layer };
 });
 
+type Threads = Effect.Success<typeof makeThreads>;
+
 const withQueue = <A, E>(
-  limit: number,
+  settings: { readonly limit: number; readonly enabled?: boolean },
   use: (
     queue: DecisionQueue.DecisionQueue["Service"],
-    delivery: Effect.Success<typeof makeDelivery>,
+    threads: Threads,
   ) => Effect.Effect<A, E, SqlClient.SqlClient>,
 ) =>
   Effect.gen(function* () {
-    const delivery = yield* makeDelivery;
+    const threads = yield* makeThreads;
     const queue = yield* DecisionQueue.make.pipe(
       Effect.provide(
-        Layer.merge(delivery.layer, ServerSettings.layerTest({ decisionQueueLimit: limit })),
+        Layer.merge(
+          threads.layer,
+          ServerSettings.layerTest({
+            decisionQueueLimit: settings.limit,
+            decisionQueueEnabled: settings.enabled ?? true,
+          }),
+        ),
       ),
     );
-    return yield* use(queue, delivery);
+    return yield* use(queue, threads);
   }).pipe(Effect.provide(SqlitePersistence.layerMemory));
 
 const openIds = (queue: DecisionQueue.DecisionQueue["Service"]) =>
@@ -78,9 +109,26 @@ const openIds = (queue: DecisionQueue.DecisionQueue["Service"]) =>
     .list({ status: "open" })
     .pipe(Effect.map((snapshot) => snapshot.decisions.map((decision) => decision.id)));
 
+/** The first snapshot that matches, from the live stream the Inbox reads. */
+const awaitSnapshot = (
+  queue: DecisionQueue.DecisionQueue["Service"],
+  matches: (snapshot: DecisionQueueSnapshot) => boolean,
+) =>
+  queue.subscribe.pipe(
+    Stream.filter(matches),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+    Effect.forkScoped,
+  );
+
+const opened = (result: DecisionQueue.DecisionSubmitResult) =>
+  result.status === "open"
+    ? Effect.succeed(result.decision)
+    : Effect.die("expected an open decision");
+
 describe("DecisionQueue", () => {
   it.effect("rejects a submission once the open limit is reached, with the count and limit", () =>
-    withQueue(2, (queue) =>
+    withQueue({ limit: 2 }, (queue) =>
       Effect.gen(function* () {
         const first = yield* queue.submit(submission());
         const second = yield* queue.submit(submission({ threadId: other }));
@@ -99,7 +147,7 @@ describe("DecisionQueue", () => {
   );
 
   it.effect("never opens more than the limit when submissions race", () =>
-    withQueue(3, (queue) =>
+    withQueue({ limit: 3 }, (queue) =>
       Effect.gen(function* () {
         const results = yield* Effect.all(
           Array.from({ length: 12 }, () => queue.submit(submission())),
@@ -114,18 +162,25 @@ describe("DecisionQueue", () => {
     ),
   );
 
-  it.effect("delivers the user's answer to the asking thread and frees its slot", () =>
-    withQueue(1, (queue, delivery) =>
+  it.effect("refuses submissions while the queue is turned off", () =>
+    withQueue({ limit: 5, enabled: false }, (queue) =>
       Effect.gen(function* () {
-        const submitted = yield* queue.submit(submission());
-        assert.strictEqual(submitted.status, "open");
-        if (submitted.status !== "open") return;
-        const id = submitted.decision.id;
+        const error = yield* queue.submit(submission()).pipe(Effect.flip);
+        assert.strictEqual(error.code, "disabled");
+        assert.strictEqual((yield* queue.list()).openCount, 0);
+      }),
+    ),
+  );
+
+  it.effect("delivers the user's answer to the asking thread and frees its slot", () =>
+    withQueue({ limit: 1 }, (queue, threads) =>
+      Effect.gen(function* () {
+        yield* queue.start();
+        const decision = yield* opened(yield* queue.submit(submission()));
         const answered = yield* queue.answer({
-          decisionId: id,
+          decisionId: decision.id,
           optionId: "today",
           text: "Tell the team first.",
-          by: { kind: "user" },
         });
         assert.strictEqual(answered.status, "answered");
         assert.deepInclude(answered.resolution, {
@@ -133,49 +188,37 @@ describe("DecisionQueue", () => {
           optionId: "today",
           text: "Tell the team first.",
         });
-        const sent = yield* Queue.take(delivery.delivered);
-        assert.strictEqual(sent.id, id);
+        const sent = yield* Queue.take(threads.delivered);
+        assert.strictEqual(sent.id, decision.id);
         assert.strictEqual(sent.threadId, asker);
 
         const again = yield* queue
-          .answer({ decisionId: id, optionId: "later", by: { kind: "user" } })
+          .answer({ decisionId: decision.id, optionId: "later" })
           .pipe(Effect.flip);
         assert.strictEqual(again.code, "not_open");
         assert.strictEqual((yield* queue.submit(submission())).status, "open");
-      }),
+      }).pipe(Effect.scoped),
     ),
   );
 
-  it.effect("rejects an answer that names no option of the decision, and a self-answer", () =>
-    withQueue(5, (queue) =>
+  it.effect("rejects an answer that names no option of the decision, or says nothing", () =>
+    withQueue({ limit: 5 }, (queue) =>
       Effect.gen(function* () {
-        const submitted = yield* queue.submit(submission());
-        if (submitted.status !== "open") return assert.fail("expected an open decision");
-        const id = submitted.decision.id;
+        const decision = yield* opened(yield* queue.submit(submission()));
         const unknown = yield* queue
-          .answer({ decisionId: id, optionId: "never", by: { kind: "user" } })
+          .answer({ decisionId: decision.id, optionId: "never" })
           .pipe(Effect.flip);
         assert.strictEqual(unknown.code, "invalid_request");
         const empty = yield* queue
-          .answer({ decisionId: id, text: "  ", by: { kind: "user" } })
+          .answer({ decisionId: decision.id, text: "  " })
           .pipe(Effect.flip);
         assert.strictEqual(empty.code, "invalid_request");
-        const self = yield* queue
-          .answer({ decisionId: id, optionId: "today", by: { kind: "agent", threadId: asker } })
-          .pipe(Effect.flip);
-        assert.strictEqual(self.code, "invalid_request");
-        const byAgent = yield* queue.answer({
-          decisionId: id,
-          optionId: "today",
-          by: { kind: "agent", threadId: other },
-        });
-        assert.deepInclude(byAgent.resolution, { by: "agent", byThreadId: other });
       }),
     ),
   );
 
   it.effect("rejects submissions whose recommendation or default is not an option", () =>
-    withQueue(5, (queue) =>
+    withQueue({ limit: 5 }, (queue) =>
       Effect.gen(function* () {
         const error = yield* queue
           .submit(submission({ defaultOptionId: "missing" }))
@@ -190,76 +233,160 @@ describe("DecisionQueue", () => {
   );
 
   it.effect("lets only the asking thread withdraw, and does not deliver a withdrawal", () =>
-    withQueue(1, (queue, delivery) =>
+    withQueue({ limit: 1 }, (queue, threads) =>
       Effect.gen(function* () {
-        const submitted = yield* queue.submit(submission());
-        if (submitted.status !== "open") return assert.fail("expected an open decision");
-        const id = submitted.decision.id;
+        yield* queue.start();
+        const decision = yield* opened(yield* queue.submit(submission()));
         const foreign = yield* queue
-          .withdraw({ decisionId: id, threadId: other })
+          .withdraw({ decisionId: decision.id, threadId: other })
           .pipe(Effect.flip);
         assert.strictEqual(foreign.code, "not_found");
-        const withdrawn = yield* queue.withdraw({ decisionId: id, threadId: asker });
+        const withdrawn = yield* queue.withdraw({ decisionId: decision.id, threadId: asker });
         assert.strictEqual(withdrawn.status, "withdrawn");
-        assert.strictEqual(yield* Queue.size(delivery.delivered), 0);
+        assert.strictEqual(yield* queue.deliverPending, 0);
+        assert.strictEqual(yield* Queue.size(threads.delivered), 0);
         const snapshot = yield* queue.list();
         assert.strictEqual(snapshot.openCount, 0);
         assert.strictEqual(snapshot.decisions[0]?.status, "withdrawn");
-      }),
+      }).pipe(Effect.scoped),
     ),
   );
 
   it.effect("applies the default at the deadline and tells the asking thread", () =>
-    withQueue(5, (queue, delivery) =>
+    withQueue({ limit: 5 }, (queue, threads) =>
       Effect.gen(function* () {
         yield* queue.start();
-        const submitted = yield* queue.submit(submission({ deadlineMinutes: 10 }));
-        if (submitted.status !== "open") return assert.fail("expected an open decision");
+        const decision = yield* opened(yield* queue.submit(submission({ deadlineMinutes: 10 })));
         yield* TestClock.adjust(Duration.minutes(9));
-        assert.strictEqual(yield* Queue.size(delivery.delivered), 0);
+        assert.strictEqual(yield* Queue.size(threads.delivered), 0);
         yield* TestClock.adjust(Duration.minutes(1));
-        const expired = yield* Queue.take(delivery.delivered);
-        assert.strictEqual(expired.id, submitted.decision.id);
+        const expired = yield* Queue.take(threads.delivered);
+        assert.strictEqual(expired.id, decision.id);
         assert.strictEqual(expired.status, "expired");
         assert.deepInclude(expired.resolution, { by: "deadline", optionId: "later" });
         const late = yield* queue
-          .answer({ decisionId: expired.id, optionId: "today", by: { kind: "user" } })
+          .answer({ decisionId: expired.id, optionId: "today" })
           .pipe(Effect.flip);
         assert.strictEqual(late.code, "not_open");
       }).pipe(Effect.scoped),
     ),
   );
 
+  it.effect("retries a failed delivery with backoff, without waiting for a restart", () =>
+    withQueue({ limit: 5 }, (queue, threads) =>
+      Effect.gen(function* () {
+        yield* queue.start();
+        const decision = yield* opened(yield* queue.submit(submission()));
+        yield* Ref.set(threads.failNext, true);
+        yield* queue.answer({ decisionId: decision.id, optionId: "today" });
+        // The worker runs the failed send before the clock moves.
+        yield* Effect.yieldNow;
+        assert.strictEqual(yield* Queue.size(threads.delivered), 0);
+        yield* TestClock.adjust(Duration.seconds(2));
+        const sent = yield* Queue.take(threads.delivered);
+        assert.strictEqual(sent.id, decision.id);
+        assert.strictEqual(yield* queue.deliverPending, 0);
+      }).pipe(Effect.scoped),
+    ),
+  );
+
+  it.effect("records an answer for an archived thread as not sent, without retrying it", () =>
+    withQueue({ limit: 5 }, (queue, threads) =>
+      Effect.gen(function* () {
+        const decision = yield* opened(yield* queue.submit(submission()));
+        yield* queue.answer({ decisionId: decision.id, optionId: "today" });
+        yield* Ref.update(threads.closed, (map) => new Map(map).set(asker, "archived"));
+        assert.strictEqual(yield* queue.deliverPending, 0);
+        const sql = yield* SqlClient.SqlClient;
+        const rows = yield* sql<{
+          readonly delivered_at_ms: number | null;
+          readonly delivery_note: string | null;
+        }>`SELECT delivered_at_ms, delivery_note FROM fork_decisions WHERE decision_id = ${decision.id}`;
+        assert.strictEqual(rows[0]?.delivery_note, "thread_archived");
+        assert.notStrictEqual(rows[0]?.delivered_at_ms, null);
+        assert.strictEqual(yield* Queue.size(threads.delivered), 0);
+      }),
+    ),
+  );
+
+  it.effect("frees the slots of a thread that is archived or deleted, with a note", () =>
+    withQueue({ limit: 1 }, (queue, threads) =>
+      Effect.gen(function* () {
+        yield* queue.start();
+        yield* opened(yield* queue.submit(submission()));
+        const freed = yield* awaitSnapshot(queue, (snapshot) => snapshot.openCount === 0);
+        yield* threads.close(asker, "archived");
+        const snapshot = yield* Fiber.join(freed);
+        assert.deepInclude(snapshot.decisions[0]?.resolution, {
+          by: "thread",
+          text: "Withdrawn because its thread was archived.",
+        });
+        assert.strictEqual((yield* queue.submit(submission({ threadId: other }))).status, "open");
+        assert.strictEqual(yield* queue.deliverPending, 0);
+      }).pipe(Effect.scoped),
+    ),
+  );
+
+  it.effect("frees slots of threads closed while the server was down when it starts", () =>
+    withQueue({ limit: 2 }, (queue, threads) =>
+      Effect.gen(function* () {
+        yield* opened(yield* queue.submit(submission()));
+        yield* opened(yield* queue.submit(submission({ threadId: other })));
+        yield* Ref.update(threads.closed, (map) => new Map(map).set(asker, "deleted"));
+        const swept = yield* awaitSnapshot(queue, (snapshot) => snapshot.openCount === 1);
+        yield* queue.start();
+        const snapshot = yield* Fiber.join(swept);
+        assert.deepStrictEqual(
+          snapshot.decisions.filter((entry) => entry.status === "open").map((d) => d.threadId),
+          [other],
+        );
+      }).pipe(Effect.scoped),
+    ),
+  );
+
+  it.effect("clips long text in history entries but keeps open decisions whole", () =>
+    withQueue({ limit: 5 }, (queue) =>
+      Effect.gen(function* () {
+        const context = "c".repeat(1_000);
+        const answered = yield* opened(yield* queue.submit(submission({ context })));
+        const open = yield* opened(yield* queue.submit(submission({ context })));
+        yield* queue.answer({ decisionId: answered.id, text: "a".repeat(2_000) });
+        const snapshot = yield* queue.list();
+        const openEntry = snapshot.decisions.find((entry) => entry.id === open.id);
+        const historyEntry = snapshot.decisions.find((entry) => entry.id === answered.id);
+        assert.strictEqual(openEntry?.context?.length, 1_000);
+        assert.strictEqual(historyEntry?.context?.length, 280);
+        assert.strictEqual(historyEntry?.resolution?.text?.length, 500);
+      }),
+    ),
+  );
+
   it.effect("expires from stored deadlines after a restart and resends failed deliveries", () =>
     Effect.gen(function* () {
-      const delivery = yield* makeDelivery;
+      const threads = yield* makeThreads;
       const settings = ServerSettings.layerTest({ decisionQueueLimit: 5 });
-      const boot = DecisionQueue.make.pipe(Effect.provide(Layer.merge(delivery.layer, settings)));
+      const boot = DecisionQueue.make.pipe(Effect.provide(Layer.merge(threads.layer, settings)));
 
       let expiringId: DecisionId | undefined;
       let answeredId: DecisionId | undefined;
-      // The first server instance runs its worker, then stops before any deadline.
+      // The first server instance stops before its retry and before any deadline.
       yield* Effect.gen(function* () {
         const first = yield* boot;
         yield* first.start();
-        const expiring = yield* first.submit(submission({ deadlineMinutes: 5 }));
-        const answering = yield* first.submit(submission({ deadlineMinutes: 60 }));
-        if (expiring.status !== "open" || answering.status !== "open") {
-          return assert.fail("expected open decisions");
-        }
-        expiringId = expiring.decision.id;
-        answeredId = answering.decision.id;
-        yield* Ref.set(delivery.failNext, true);
-        yield* first.answer({ decisionId: answeredId, optionId: "today", by: { kind: "user" } });
+        expiringId = (yield* opened(yield* first.submit(submission({ deadlineMinutes: 5 })))).id;
+        answeredId = (yield* opened(yield* first.submit(submission({ deadlineMinutes: 60 })))).id;
+        yield* Ref.set(threads.failNext, true);
+        yield* first.answer({ decisionId: answeredId, optionId: "today" });
+        yield* Effect.yieldNow;
       }).pipe(Effect.scoped);
-      assert.strictEqual(yield* Queue.size(delivery.delivered), 0);
+      assert.strictEqual(yield* Queue.size(threads.delivered), 0);
 
       yield* TestClock.adjust(Duration.minutes(6));
       yield* Effect.gen(function* () {
         const second = yield* boot;
         yield* second.start();
-        const first = yield* Queue.take(delivery.delivered);
-        const next = yield* Queue.take(delivery.delivered);
+        const first = yield* Queue.take(threads.delivered);
+        const next = yield* Queue.take(threads.delivered);
         assert.deepStrictEqual(
           [first.id, next.id].toSorted(),
           [expiringId!, answeredId!].toSorted(),
@@ -317,9 +444,10 @@ describe("DecisionQueue", () => {
     );
   });
 
-  it.effect("sends through the thread's auto send path with a stable message id", () =>
+  it.effect("sends through the thread's auto send path, and skips archived threads", () =>
     Effect.gen(function* () {
       const sent = yield* Queue.unbounded<ThreadManagementService.ThreadManagementSendInput>();
+      const archived = yield* Ref.make(false);
       const decision: Decision = {
         id: "dec_2" as DecisionId,
         threadId: asker,
@@ -337,18 +465,25 @@ describe("DecisionQueue", () => {
         status: "answered",
         resolution: { by: "user", optionId: "yes", text: null, at: "2026-12-03T10:10:00.000Z" },
       };
-      const delivery = yield* DecisionQueue.DecisionDelivery.pipe(
+      type Shell = Effect.Success<
+        ReturnType<ThreadManagementService.ThreadManagementService["Service"]["getThreadShell"]>
+      >;
+      const threads = yield* DecisionQueue.DecisionThreads.pipe(
         Effect.provide(
-          DecisionQueue.layerThreadDelivery.pipe(
+          DecisionQueue.layerThreads.pipe(
             Layer.provide(
               Layer.mock(ThreadManagementService.ThreadManagementService)({
                 getThreadShell: () =>
-                  Effect.succeed({ deletedAt: null } as unknown as Effect.Success<
-                    ReturnType<
-                      ThreadManagementService.ThreadManagementService["Service"]["getThreadShell"]
-                    >
-                  >),
-                // Fails after recording, so the test needs no full send result.
+                  Ref.get(archived).pipe(
+                    Effect.map(
+                      (isArchived) =>
+                        ({
+                          deletedAt: null,
+                          archivedAt: isArchived ? "2026-12-03T10:00:00.000Z" : null,
+                        }) as unknown as Shell,
+                    ),
+                  ),
+                // Archives the thread as the send races it, so no full send result is needed.
                 sendToThread: (input) =>
                   Queue.offer(sent, input).pipe(
                     Effect.andThen(
@@ -359,13 +494,13 @@ describe("DecisionQueue", () => {
                       ),
                     ),
                   ),
+                streamDomainEvents: Stream.empty,
               }),
             ),
           ),
         ),
       );
-      const failure = yield* delivery.deliver(decision).pipe(Effect.flip);
-      assert.strictEqual(failure.decisionId, "dec_2");
+      assert.strictEqual(yield* threads.deliver(decision), "thread_archived");
       const input = yield* Queue.take(sent);
       assert.deepInclude(input, {
         threadId: asker,
@@ -376,6 +511,11 @@ describe("DecisionQueue", () => {
       });
       assert.strictEqual(input.messageId, "message:decision:dec_2");
       assert.strictEqual(input.text, DecisionQueue.decisionMessageText(decision));
+
+      yield* Ref.set(archived, true);
+      assert.strictEqual(yield* threads.deliver(decision), "thread_archived");
+      assert.strictEqual(yield* threads.closedState(asker), "archived");
+      assert.strictEqual(yield* Queue.size(sent), 0);
     }),
   );
 });

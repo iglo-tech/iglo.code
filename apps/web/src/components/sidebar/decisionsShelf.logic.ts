@@ -75,10 +75,8 @@ export function decisionOutcomeLabel(decision: Decision, resolve: MessageResolve
         : resolve(msg`Default applied: ${{ option: chosen }}`);
     case "submitter":
       return resolve(msg("Withdrawn by the agent"));
-    case "agent":
-      return chosen === null
-        ? resolve(msg("Answered by an agent"))
-        : resolve(msg`Answered by an agent: ${{ option: chosen }}`);
+    case "thread":
+      return resolve(msg("Withdrawn with its thread"));
     case "user":
       return chosen === null
         ? resolve(msg("Answered"))
