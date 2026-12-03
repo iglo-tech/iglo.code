@@ -56,6 +56,7 @@ import {
 import { ContextRotationRatio, DEFAULT_CONTEXT_ROTATION_RATIO } from "./forkContextRotation.ts";
 import { withForkClientDefaults, withForkServerDefaults } from "./forkSettingsDefaults.ts";
 import { PullRequestMergeMethod } from "./pullRequest.ts";
+import { DEFAULT_DECISION_QUEUE_LIMIT, DecisionQueueLimit } from "./forkDecisions.ts";
 import {
   CloudSpeechModelId,
   SpeechAcceleration,
@@ -1627,6 +1628,12 @@ export const ServerSettings = Schema.Struct({
   agentDelegationMaxDepth: AgentDelegationMaxDepth.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_AGENT_DELEGATION_MAX_DEPTH)),
   ),
+  /** Fork: agents in background work ask the user through the decision queue (Labs). */
+  decisionQueueEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** Fork: how many decisions agents may have open in the decision queue at once. */
+  decisionQueueLimit: DecisionQueueLimit.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_DECISION_QUEUE_LIMIT)),
+  ),
   sidebarAutoSettleKeepPullRequests: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
@@ -2082,6 +2089,8 @@ export const ServerSettingsPatch = Schema.Struct({
   workflowSkippedRunsKept: Schema.optionalKey(WorkflowSkippedRunsKept),
   promptSuggestionsEnabled: Schema.optionalKey(Schema.Boolean),
   agentDelegationMaxDepth: Schema.optionalKey(AgentDelegationMaxDepth),
+  decisionQueueEnabled: Schema.optionalKey(Schema.Boolean),
+  decisionQueueLimit: Schema.optionalKey(DecisionQueueLimit),
   backgroundActivity: Schema.optionalKey(
     Schema.Struct({
       schemaVersion: Schema.optionalKey(Schema.Literal(1)),

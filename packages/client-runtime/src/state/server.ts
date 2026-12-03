@@ -1773,6 +1773,11 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,
     }),
+    // Fork: the environment's decision queue, shown in the Inbox.
+    decisionsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:decisions:live",
+      tag: WS_METHODS.decisionsSubscribe,
+    }),
     // A cold transcript scan is measured in seconds, so keep the result around
     // long enough that switching windows or re-rendering does not rescan. With
     // nothing to show yet, the server's last scan answers first, then a plain
@@ -2136,6 +2141,14 @@ export function createServerEnvironmentAtoms<R, E>(
         mode: "singleFlight",
         key: ({ environmentId, input }) =>
           JSON.stringify([environmentId, input.threadId, input.turnItemId]),
+      },
+    }),
+    answerDecision: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:decisions:answer",
+      tag: WS_METHODS.decisionsAnswer,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.decisionId]),
       },
     }),
     answerFeedbackRequest: createEnvironmentRpcCommand(runtime, {

@@ -658,3 +658,28 @@ current when an authorized change replaces a decision.
   extension, `runtimeLayer.ts`, and `Orchestrator.ts`. Upstream closed a
   similar proposal (#41836); its `forkRolesDirectory` and `fork.roles.*` names
   are kept for familiarity.
+- **Decision queue.** Agents in background, scheduled, or delegated work submit blocking
+  decisions (question, options, recommendation, default, deadline) to one queue per environment;
+  only the user answers, from the Inbox or an MCP client outside any thread:
+  [DecisionQueue.ts](../../../apps/server/src/decisions/DecisionQueue.ts), the
+  `t3_decision` (threads; submit, list, withdraw) and `t3_decision_queue` (outside clients; list,
+  answer) MCP tools in [toolkits/decisions](../../../apps/server/src/mcp/toolkits/decisions/), the
+  `decisions.subscribe` and `decisions.answer` RPCs, contracts in
+  [forkDecisions.ts](../../../packages/contracts/src/forkDecisions.ts), the
+  `decisionQueueEnabled` (default on) and `decisionQueueLimit` server settings (Labs), and the
+  Inbox shelf [SidebarDecisionsShelf.tsx](../../../apps/web/src/components/sidebar/SidebarDecisionsShelf.tsx),
+  mounted by one line in `Sidebar.tsx`. Shared-file hooks: `hiddenUnlessDecisionQueue` in
+  `McpInvocationContext.ts` (and `THREAD_ONLY` in `McpToolAccess.ts`), the `decisionQueue` flag
+  in `McpHttpServer.ts`'s per-request settings, and the eval harness hiding `hiddenFromThreads`
+  tools from its thread agents. The service creates its own `fork_decisions` table
+  (`CREATE TABLE IF NOT EXISTS`) instead of adding a fork migration, which would shift the upstream
+  ids after it and the ledger every sync reconciles; add columns only with a guarded
+  `ALTER TABLE … ADD COLUMN`. The limit check is one atomic `INSERT … SELECT … WHERE count < limit`.
+  Expiry, delivery retries (with backoff, settled as `gave_up` after 20 attempts or at once for a
+  missing thread or disabled provider), freeing the slots of archived or deleted threads, and
+  re-sending what an archived thread missed when it is unarchived run from stored rows and thread
+  events, never from in-memory timers, and one worker sends every answer
+  through `ThreadManagementService.sendToThread`. `migrate-dev-db` empties the table so a dev server
+  never messages copied threads. Upstream keeps Inbox plus sidebar as its one attention surface and
+  rejected a separate task board (#34779), which is why this is a sidebar section, not a page;
+  re-check the hook when upstream reworks the Inbox (#47964, #34896) or moves approvals into the composer (#28840).

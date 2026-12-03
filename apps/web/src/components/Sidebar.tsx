@@ -136,6 +136,7 @@ import { setSidebarProjectSettled } from "./sidebar/setSidebarProjectSettled";
 import { resolveProjectLastActivity } from "./sidebar/projectSettling";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
+import { SidebarDecisionsShelf } from "./sidebar/SidebarDecisionsShelf";
 import { SidebarScheduledShelf, type SidebarScheduledEntry } from "./sidebar/SidebarScheduledShelf";
 import { scheduledTasksListAtom } from "../state/scheduledTasks";
 import { environmentIdsKey } from "../state/environmentAtomList";
@@ -3326,6 +3327,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         : gt`No threads found`}
                   </p>
                 )
+              ) : null}
+              {!isSearchingThreads ? (
+                <SidebarDecisionsShelf
+                  environmentIds={connectedEnvironmentIds}
+                  onOpenThread={navigateToThread}
+                />
               ) : null}
               {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
               {!isSearchingThreads &&

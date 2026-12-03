@@ -1105,6 +1105,22 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "decision-queue",
+    title: msg("Decision queue"),
+    to: "/settings/labs",
+    scope: "environment",
+    searchTerms: [msg("decision queue inbox agents ask choose default deadline background")],
+  },
+  {
+    id: "decision-queue-limit",
+    title: msg("Open decisions limit"),
+    to: "/settings/labs",
+    // Shown only while the queue is on, so search lands on the switch that turns it on.
+    targetId: "decision-queue",
+    scope: "environment",
+    searchTerms: [msg("decision queue inbox maximum open decisions")],
+  },
+  {
     id: "open-source-licenses",
     title: msg("Open source licenses"),
     to: "/settings/about",

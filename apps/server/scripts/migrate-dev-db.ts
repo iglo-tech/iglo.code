@@ -226,6 +226,10 @@ const CLEARED_TABLES: ReadonlyArray<string> = [
   "peer_environment_links",
 ];
 
+// Tables a service creates on start, so an older live database may not have them yet. Fork: the
+// decision queue, whose open decisions would otherwise be delivered to copied threads.
+const CLEARED_SERVICE_TABLES: ReadonlyArray<string> = ["fork_decisions"];
+
 const PROVIDER_SESSIONS_TABLE = "orchestration_v2_projection_provider_sessions";
 const FTS5_SHADOW_SUFFIXES = ["_data", "_idx", "_content", "_docsize", "_config"];
 
@@ -268,7 +272,7 @@ const copySourceSlice = Effect.fn("copyDevDbSourceSlice")(function* (sourcePath:
       const references = yield* sql<{ name: string; parent: string }>`
         SELECT m.name, f."table" AS parent FROM src.sqlite_master m, pragma_foreign_key_list(m.name, 'src') f
         WHERE m.type = 'table'`;
-      const cleared = new Set(CLEARED_TABLES);
+      const cleared = new Set([...CLEARED_TABLES, ...CLEARED_SERVICE_TABLES]);
       for (let grew = true; grew;) {
         grew = false;
         for (const { name, parent } of references) {
@@ -560,6 +564,11 @@ const pruneSnapshot = Effect.fn("pruneDevDbSnapshot")(function* (input: RunMigra
           WHERE json_extract(script.value, '$.runOnSettle') IS NOT NULL)`;
       for (const table of CLEARED_TABLES) {
         yield* sql`DELETE FROM ${sql(table)}`;
+      }
+      for (const table of CLEARED_SERVICE_TABLES) {
+        const present = yield* sql`
+          SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ${table}`;
+        if (present.length > 0) yield* sql`DELETE FROM ${sql(table)}`;
       }
     }),
   );
