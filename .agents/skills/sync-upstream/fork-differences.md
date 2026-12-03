@@ -18,6 +18,17 @@ current when an authorized change replaces a decision.
   and internal code names that never leave the process (`@t3tools/*` packages,
   the `t3` workspace package, TypeScript identifiers, source file names) remain
   valid; renaming them only causes merge conflicts.
+- **Per-thread usage.** Fork-only `t3_thread_usage` MCP tool
+  (`mcp/toolkits/usage`, `usage/ThreadUsageService.ts`,
+  `contracts/threadUsage.ts`) reads token and context usage per thread and
+  project from the v2 projections, including the context-growth ratio. Upstream
+  declined usage in `t3_thread_read` (#43671); keep it a separate tool. Thin
+  hooks to preserve: the toolkit registration in `McpHttpServer.ts`, the Claude
+  read-only allowlist entry, the presentation entry in
+  `t3McpToolPresentation.ts`, the eval toolkit list in `evals/mcp-tool-use/run.ts`,
+  and `endContextUsage` on provider turns (`contracts/orchestrationV2.ts`), which
+  the ACP adapter fills at turn end because it otherwise keeps only the session's
+  latest context.
 - **No GitHub star prompt.** Upstream's "Enjoying T3 Code? Give us a star"
   popup (`apps/web/src/components/GitHubStarPrompt.*`), its composer send hook
   in `useComposerSend.ts`, and the web `canvas-confetti` dependencies are

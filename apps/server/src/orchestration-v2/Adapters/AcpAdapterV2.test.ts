@@ -12386,8 +12386,17 @@ describe("AcpAdapterV2", () => {
         sessionUpdate: "agent_message_chunk",
         content: { type: "text", text: "OK" },
       });
+      yield* update({ sessionUpdate: "usage_update", used: 500, size: 1000 });
       yield* Deferred.succeed(promptGate, { stopReason: "end_turn" });
-      while ((yield* Queue.take(events)).type !== "turn.terminal");
+      let settled: ProviderAdapter.ProviderAdapterV2Event | undefined;
+      for (let event = yield* Queue.take(events); event.type !== "turn.terminal";) {
+        if (event.type === "provider_turn.updated") settled = event;
+        event = yield* Queue.take(events);
+      }
+      // The turn keeps its own copy: later reports overwrite the session snapshot.
+      assert.deepInclude(settled?.type === "provider_turn.updated" ? settled.providerTurn : {}, {
+        endContextUsage: { usedTokens: 500, maxTokens: 1000 },
+      });
 
       // Kimi Code 2.6.2 sends its usage_update just after answering session/prompt.
       yield* update({ sessionUpdate: "usage_update", used: 13101, size: 1048576 });

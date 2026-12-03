@@ -77,6 +77,26 @@ saved totals first, then updates them when its API responds.
 If recent work is missing or a new model shows no cost, refresh to rescan session history and
 update model pricing.
 
+## Measure usage per thread
+
+Ask an agent how much a thread or a project costs in tokens; it reads the numbers with the
+`t3_thread_usage` tool. A thread report lists each turn's input, cached input, and output tokens and
+how full the context window was. A project report ranks its threads by latest activity, context
+size, total tokens, or context growth.
+
+**Context growth** shows whether a long-lived topic stays cheap: the median context of the last 5
+turns divided by the median of turns 3 to 7. Only finished turns that reported their context count.
+It needs 8 such turns, and from 20 turns on a ratio of at most 1.2 meets the target. To check it, ask
+"is this thread's context growing?", or ask for the project's threads ranked by context growth.
+
+Counts cover a thread's main agent; delegated tasks have their own threads. What a provider does
+not report stays empty rather than estimated:
+
+- Pi reports context size but no per-turn token totals.
+- ACP agents, including Google Antigravity, report context size only if the agent sends it, and
+  turns that ran before this feature have none. Per-turn tokens and the context window size also
+  depend on the agent.
+
 ## Set custom model prices
 
 Open the environment dropdown on **Usage**, then choose **Model prices** to add,

@@ -10025,6 +10025,17 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           status,
           startedAt: context.startedAt,
           completedAt,
+          ...(status === "running" || status === "pending" || context.contextUsage === null
+            ? {}
+            : {
+                // Fork: the session snapshot is overwritten each turn, so thread usage needs a copy.
+                endContextUsage: {
+                  usedTokens: context.contextUsage.usedTokens,
+                  ...(context.contextUsage.maxTokens === undefined
+                    ? {}
+                    : { maxTokens: context.contextUsage.maxTokens }),
+                },
+              }),
           ...(status === "running" || status === "pending"
             ? {}
             : {
