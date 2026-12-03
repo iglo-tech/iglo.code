@@ -212,12 +212,6 @@ async function terminalMilestone(
   return result.value;
 }
 
-function terminalText(event: TerminalAttachStreamEvent) {
-  const output =
-    event.type === "snapshot" ? event.snapshot.history : event.type === "output" ? event.data : "";
-  return NodeUtil.stripVTControlCharacters(output).replace(/\r+\n/g, "\n");
-}
-
 /** Required behavior is asserted in every run; missing dependencies fail explicitly. */
 export async function runWebClientRegression(
   input: EnvironmentSmokeInput,
@@ -469,14 +463,18 @@ export async function runWebClientRegression(
         await terminalMilestone(client, seeded.threadId, (_event, output) =>
           output.includes("terminal-error-fixture"),
         );
-        await inputField.press("Enter");
-        const exited = await terminalMilestone(
-          client,
-          seeded.threadId,
-          (event) =>
+        // The browser closes an exited terminal, so read its output from the stream that saw the exit.
+        let exitedOutput = "";
+        const exitedMilestone = terminalMilestone(client, seeded.threadId, (event, output) => {
+          exitedOutput = output;
+          return (
             event.type === "exited" ||
-            (event.type === "snapshot" && event.snapshot.status === "exited"),
-        );
+            (event.type === "snapshot" && event.snapshot.status === "exited")
+          );
+        });
+        await inputField.press("Enter");
+        const exited = await exitedMilestone;
+        NodeAssert.match(exitedOutput, /\nterminal-error-fixture\n/);
         NodeAssert.equal(
           exited.type === "snapshot"
             ? exited.snapshot.exitCode
@@ -485,12 +483,6 @@ export async function runWebClientRegression(
               : null,
           7,
         );
-        const snapshot = await terminalMilestone(
-          client,
-          seeded.threadId,
-          (event) => event.type === "snapshot",
-        );
-        NodeAssert.match(terminalText(snapshot), /\r?\nterminal-error-fixture\r?\n/);
         const missingTerminal = await Effect.runPromiseExit(
           client[WS_METHODS.terminalWrite]({
             threadId: seeded.threadId,
