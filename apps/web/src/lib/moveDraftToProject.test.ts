@@ -3,7 +3,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { composerTargetKey, DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { readPendingWorkspaceDefault } from "./draftWorkspaceDefaults";
 import { moveDraftToProject } from "./moveDraftToProject";
 
@@ -20,6 +20,10 @@ vi.mock("./projectDefaultEnvironment", () => ({
 vi.mock("../state/entities", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/entities")>()),
   readProjects: () => defaultMachine.projects,
+}));
+const voiceInput = vi.hoisted(() => ({ ownerKey: null as string | null }));
+vi.mock("../speech/voiceInputSession", () => ({
+  hasActiveVoiceInput: (ownerKey: string) => voiceInput.ownerKey === ownerKey,
 }));
 vi.mock("./retargetDraftWorkspace", () => ({
   retargetDraftWorkspace: () => destinationWorkspace.read ?? Promise.resolve({}),
@@ -51,6 +55,7 @@ beforeEach(() => {
   destinationWorkspace.read = null;
   defaultMachine.ref = null;
   defaultMachine.projects = [];
+  voiceInput.ownerKey = null;
   useComposerDraftStore.setState({
     draftsByThreadKey: {},
     draftThreadsByThreadKey: {},
@@ -69,6 +74,15 @@ describe("moveDraftToProject", () => {
     expect(store.getDraftSessionByProjectRef(addedRef)?.draftId).toBe(draftId);
     expect(store.getDraftSessionByProjectRef(currentRef)).toBeNull();
     expect(store.getComposerDraft(draftId)?.prompt).toBe("Plan the next project");
+  });
+
+  it("moves an empty draft with active voice input", () => {
+    voiceInput.ownerKey = composerTargetKey(draftId);
+
+    expect(moveDraftToProject(draftId, added)).toBe(true);
+    const store = useComposerDraftStore.getState();
+    expect(store.getDraftSessionByProjectRef(addedRef)?.draftId).toBe(draftId);
+    expect(store.getDraftSessionByProjectRef(currentRef)).toBeNull();
   });
 
   it("leaves an empty draft in its project", () => {
