@@ -659,6 +659,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
       }),
     ),
   ),
+  /** Fork: a consultation child. Every turn runs read-only and its iglo.code tools refuse writes. */
+  readOnly: Schema.optional(Schema.Boolean),
   /** Repositories a completed rewind left as they were: none had a snapshot to go back to. */
   rollbackUnrestored: Schema.optional(
     Schema.NullOr(
@@ -1161,6 +1163,8 @@ export const OrchestrationV2Subagent = Schema.Struct({
   executedModel: Schema.optional(Schema.String),
   completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
   completionDelivery: Schema.optional(OrchestrationV2DelegatedCompletionTaskDelivery),
+  /** Fork: a read-only consultation, whose result reaches the parent labelled as untrusted data. */
+  readOnly: Schema.optional(Schema.Boolean),
   // The run whose unfinished task was cancelled, committed with its Stop.
   cancelledRunId: Schema.optional(RunId),
   status: Schema.Literals([
@@ -3996,6 +4000,8 @@ export const OrchestrationV2Command = Schema.Union([
     workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
     // Defaults to settled_only; fire-and-forget wakes require always.
     completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
+    /** Fork: a read-only child in another local project, started by consult_project. */
+    consultation: Schema.optional(Schema.Struct({ projectId: ProjectId })),
     createdAt: Schema.optional(Schema.DateTimeUtc),
   }),
   Schema.Struct({

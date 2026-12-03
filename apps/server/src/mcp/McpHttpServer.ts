@@ -81,6 +81,8 @@ import * as Feedback from "../feedback/FeedbackService.ts";
 import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
+import { ConsultToolkit } from "./toolkits/consult/tools.ts";
+import * as ConsultHandlers from "./toolkits/consult/handlers.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
 import { UsageToolkit } from "./toolkits/usage/tools.ts";
 import * as UsageHandlers from "./toolkits/usage/handlers.ts";
@@ -1059,6 +1061,7 @@ const registerHtmlPreview = Effect.fn("McpHttpServer.registerHtmlPreview")(funct
  */
 const HANDOFF_TOOLS: ReadonlySet<string> = new Set([
   "delegate_task",
+  "consult_project",
   "create_threads",
   "t3_thread_launch",
   "t3_thread_send",
@@ -1549,6 +1552,11 @@ export const layerOrchestratorToolkit = toolkitRegistration(
   OrchestratorHandlers.layer,
 ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
 
+// Fork: consult_project, a read-only question to another local project.
+const layerConsultToolkit = toolkitRegistration(ConsultToolkit, ConsultHandlers.layer).pipe(
+  Layer.provide(OrchestratorMcpService.layer),
+);
+
 export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
 const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
 
@@ -1652,6 +1660,7 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
 export const layerTools = Layer.mergeAll(
   layerPreviewToolkit,
   layerOrchestratorToolkit,
+  layerConsultToolkit,
   layerThreadToolkit,
   layerWorkflowToolkit,
   layerAttachmentToolkit,
