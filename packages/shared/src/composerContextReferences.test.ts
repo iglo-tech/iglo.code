@@ -746,7 +746,7 @@ describe("threadLinkContextReferences", () => {
 
   it("makes only a chip from a padded Markdown thread link", () => {
     const paste = (text: string) => threadLinkContextReferences(text, [], () => "Target");
-    const href = hostedThreadLink(thread("env", "id"));
+    const href = hostedThreadLink(thread("env", "id"), HOSTED_ORIGIN);
     const expected = {
       text: reference("env", "id", "Target"),
       records: [threadContextRecord(thread("env", "id"), "Target")],
@@ -762,7 +762,7 @@ describe("threadLinkContextReferences", () => {
   });
 
   it("does not consume labeled link markup across a blank line", () => {
-    const href = hostedThreadLink(thread("env", "id"));
+    const href = hostedThreadLink(thread("env", "id"), HOSTED_ORIGIN);
     const padding = "\n \t\n";
     for (const destination of [href, `<${href}>`]) {
       for (const [before, after] of [
