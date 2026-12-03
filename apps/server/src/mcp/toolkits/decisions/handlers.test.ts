@@ -84,7 +84,7 @@ const makeHarness = Effect.fn("makeDecisionToolkitHarness")(function* (limit: nu
           deliver: (decision) =>
             Queue.offer(delivered, decision).pipe(Effect.as("delivered" as const)),
           closedState: () => Effect.succeed(null),
-          closures: Stream.never,
+          changes: Stream.never,
         }),
         ServerSettings.layerTest({ decisionQueueLimit: limit }),
         SqlitePersistence.layerMemory,

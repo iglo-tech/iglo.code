@@ -43,6 +43,8 @@ const MAX_CONTEXT_LENGTH = 4_000;
 const EXPIRY_RETRY_MS = 30_000;
 const DELIVERY_FIRST_RETRY_MS = 2_000;
 const DELIVERY_MAX_RETRY_MS = 5 * 60_000;
+/** About an hour and a half of backoff; then the row records `gave_up` instead of retrying forever. */
+const MAX_DELIVERY_ATTEMPTS = 20;
 
 export interface DecisionSubmitInput {
   readonly threadId: ThreadId;
@@ -81,9 +83,14 @@ export interface DecisionListFilter {
   readonly status?: "open" | "resolved" | "all" | undefined;
 }
 
-/** Why a resolved decision was not sent, or `delivered`. */
-export type DeliveryOutcome = "delivered" | "thread_archived" | "thread_deleted";
+/** Why a resolved decision was not sent, or `delivered`. Each is final for the attempt. */
+export type DeliveryOutcome =
+  | "delivered"
+  | "thread_archived"
+  | "thread_deleted"
+  | "provider_disabled";
 export type ThreadClosure = "archived" | "deleted";
+export type ThreadChange = ThreadClosure | "unarchived";
 
 /** The asking threads, as the queue sees them. */
 export class DecisionThreads extends Context.Service<
@@ -93,9 +100,9 @@ export class DecisionThreads extends Context.Service<
     readonly closedState: (
       threadId: ThreadId,
     ) => Effect.Effect<ThreadClosure | null, DecisionQueueError>;
-    readonly closures: Stream.Stream<{
+    readonly changes: Stream.Stream<{
       readonly threadId: ThreadId;
-      readonly state: ThreadClosure;
+      readonly change: ThreadChange;
     }>;
   }
 >()("t3/decisions/DecisionQueue/DecisionThreads") {}
@@ -271,7 +278,8 @@ export const ensureSchema = Effect.gen(function* () {
       answer_text TEXT,
       resolved_at_ms INTEGER,
       delivered_at_ms INTEGER,
-      delivery_note TEXT
+      delivery_note TEXT,
+      delivery_attempts INTEGER NOT NULL DEFAULT 0
     )
   `;
   yield* sql`
@@ -537,28 +545,63 @@ export const make = Effect.gen(function* () {
     `.pipe(Effect.mapError(storageError));
   });
 
+  const recordFailedAttempt = Effect.fn("DecisionQueue.recordFailedAttempt")(function* (
+    decisionId: DecisionId,
+  ) {
+    const now = yield* Clock.currentTimeMillis;
+    const rows = yield* sql<{ readonly delivery_attempts: number }>`
+      UPDATE fork_decisions SET delivery_attempts = delivery_attempts + 1
+      WHERE decision_id = ${decisionId}
+      RETURNING delivery_attempts
+    `.pipe(Effect.mapError(storageError));
+    if ((rows[0]?.delivery_attempts ?? 0) < MAX_DELIVERY_ATTEMPTS) return false;
+    yield* sql`
+      UPDATE fork_decisions SET delivered_at_ms = ${now}, delivery_note = 'gave_up'
+      WHERE decision_id = ${decisionId}
+    `.pipe(Effect.mapError(storageError));
+    return true;
+  });
+
+  // Withdrawn rows are pending only when an unarchived thread still has to hear about them.
   const deliverPending = Effect.gen(function* () {
     const rows = yield* sql<DecisionRow>`
       SELECT * FROM fork_decisions
-      WHERE status IN ('answered', 'expired') AND delivered_at_ms IS NULL
+      WHERE status <> 'open' AND delivered_at_ms IS NULL
       ORDER BY resolved_at_ms
     `.pipe(Effect.mapError(storageError));
     let failed = 0;
     for (const decision of rows.map(toDecision)) {
       yield* threads.deliver(decision).pipe(
         Effect.flatMap((outcome) => markDelivered(decision.id, outcome)),
-        Effect.catch((error) => {
-          failed++;
-          return Effect.logWarning("delivering a decision to its thread failed", {
-            decisionId: decision.id,
-            threadId: decision.threadId,
-            error: error.message,
-          });
-        }),
+        Effect.catch((error) =>
+          recordFailedAttempt(decision.id).pipe(
+            Effect.tap((gaveUp) => {
+              if (!gaveUp) failed++;
+              return Effect.logWarning("delivering a decision to its thread failed", {
+                decisionId: decision.id,
+                threadId: decision.threadId,
+                gaveUp,
+                error: error.message,
+              });
+            }),
+          ),
+        ),
       );
     }
     return failed;
   }).pipe(Effect.withSpan("DecisionQueue.deliverPending"));
+
+  const reopenForUnarchivedThread = Effect.fn("DecisionQueue.reopenForUnarchivedThread")(function* (
+    threadId: ThreadId,
+  ) {
+    const rows = yield* sql<{ readonly decision_id: string }>`
+        UPDATE fork_decisions
+        SET delivered_at_ms = NULL, delivery_note = NULL, delivery_attempts = 0
+        WHERE thread_id = ${threadId} AND delivery_note = 'thread_archived'
+        RETURNING decision_id
+      `.pipe(Effect.mapError(storageError));
+    if (rows.length > 0) yield* wakeDelivery;
+  });
 
   // Sends until nothing is left; a failed send is retried with backoff, not only at startup.
   const deliveryLoop = Effect.gen(function* () {
@@ -623,22 +666,31 @@ export const make = Effect.gen(function* () {
     `.pipe(Effect.mapError(storageError));
     for (const { thread_id } of rows) {
       const threadId = thread_id as ThreadId;
-      const state = yield* threads.closedState(threadId);
-      if (state !== null) yield* withdrawThread(threadId, state);
+      yield* threads.closedState(threadId).pipe(
+        Effect.flatMap((state) => (state === null ? Effect.void : withdrawThread(threadId, state))),
+        Effect.catch((error) =>
+          Effect.logWarning("withdrawing a closed thread's decisions failed", {
+            threadId,
+            error: error.message,
+          }),
+        ),
+      );
     }
   }).pipe(
     Effect.catch((error) =>
-      Effect.logWarning("withdrawing decisions of closed threads failed", {
-        error: error.message,
-      }),
+      Effect.logWarning("listing threads with open decisions failed", { error: error.message }),
     ),
   );
 
-  const closureWatcher = Stream.runForEach(threads.closures, ({ threadId, state }) =>
-    withdrawThread(threadId, state).pipe(
+  const threadWatcher = Stream.runForEach(threads.changes, ({ threadId, change }) =>
+    (change === "unarchived"
+      ? reopenForUnarchivedThread(threadId)
+      : withdrawThread(threadId, change)
+    ).pipe(
       Effect.catch((error) =>
-        Effect.logWarning("withdrawing a closed thread's decisions failed", {
+        Effect.logWarning("following a thread's archive state failed", {
           threadId,
+          change,
           error: error.message,
         }),
       ),
@@ -646,7 +698,7 @@ export const make = Effect.gen(function* () {
   );
 
   const start: DecisionQueue["Service"]["start"] = Effect.fn("DecisionQueue.start")(function* () {
-    yield* forkParked(closureWatcher);
+    yield* forkParked(threadWatcher);
     yield* forkParked(sweepClosedThreads.pipe(Effect.andThen(expiryLoop)));
     yield* forkParked(deliveryLoop);
   });
@@ -671,9 +723,16 @@ const optionLabel = (decision: Decision, optionId: string | null) => {
   return option === undefined ? null : `${option.label} (option \`${option.id}\`)`;
 };
 
-/** What the asking thread reads when its decision is answered or expires. */
+/** What the asking thread reads when its decision is answered, expires, or went with its thread. */
 export function decisionMessageText(decision: Decision): string {
   const resolution = decision.resolution;
+  if (resolution?.by === "thread") {
+    return [
+      `[iglo.code decision queue] Decision ${decision.id} was withdrawn unanswered because this thread was archived.`,
+      `Question: ${decision.question}`,
+      "Submit it again if it still matters.",
+    ].join("\n");
+  }
   const header =
     resolution?.by === "deadline"
       ? `[iglo.code decision queue] Decision ${decision.id} reached its deadline without an answer, so its default applies.`
@@ -731,22 +790,35 @@ export const layerThreads = Layer.effect(
             })
             .pipe(
               Effect.as("delivered" as const),
+              // These do not pass with time, so retrying them would only spin.
               Effect.catchTags({
                 ThreadManagementThreadArchivedError: () =>
                   Effect.succeed("thread_archived" as const),
+                ThreadManagementThreadNotFoundError: () =>
+                  Effect.succeed("thread_deleted" as const),
+                ThreadManagementProviderInstanceDisabledError: () =>
+                  Effect.succeed("provider_disabled" as const),
               }),
             );
         },
         (effect, decision) =>
           effect.pipe(Effect.mapError((cause) => failed(decision.threadId, cause))),
       ),
-      closures: threads.streamDomainEvents.pipe(
+      changes: threads.streamDomainEvents.pipe(
         Stream.filter(
-          (event) => event.type === "thread.archived" || event.type === "thread.deleted",
+          (event) =>
+            event.type === "thread.archived" ||
+            event.type === "thread.unarchived" ||
+            event.type === "thread.deleted",
         ),
         Stream.map((event) => ({
           threadId: event.threadId,
-          state: event.type === "thread.archived" ? ("archived" as const) : ("deleted" as const),
+          change:
+            event.type === "thread.archived"
+              ? ("archived" as const)
+              : event.type === "thread.unarchived"
+                ? ("unarchived" as const)
+                : ("deleted" as const),
         })),
         Stream.retry(CLOSURE_STREAM_RETRY),
         Stream.catchCause((cause) =>

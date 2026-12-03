@@ -184,7 +184,8 @@ and a default that applies when its deadline passes. Click a decision to pick an
 your own words, or open the thread that asked. Your answer, or the default, arrives in that thread
 as a message and the agent carries on. Only you answer decisions; agents cannot answer each other's.
 **Show answered** keeps recent answered, expired, and withdrawn decisions in view. Archiving or
-deleting a thread withdraws its open decisions.
+deleting a thread withdraws its open decisions. If you unarchive it, its agent is told which
+decisions were withdrawn and gets any answers that arrived while it was archived.
 
 Turn the queue on or off and set how many decisions may be open at once (five by default) in
 **Settings → Labs → Decision queue**. When the queue is full, an agent continues with its default

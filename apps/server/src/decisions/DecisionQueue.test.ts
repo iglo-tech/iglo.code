@@ -4,6 +4,7 @@ import {
   DecisionQueueError,
   type DecisionQueueSnapshot,
   ProjectId,
+  ProviderInstanceId,
   ThreadId,
   type DecisionId,
 } from "@t3tools/contracts";
@@ -45,25 +46,32 @@ const submission = (
 });
 
 /**
- * Records deliveries. `failNext` makes the next send fail as a broken send would; `closed` marks a
- * thread archived or deleted, and `close` also announces it as the thread events would.
+ * Records deliveries. `failSends` makes that many next sends fail as a broken send would; `closed`
+ * marks a thread archived or deleted, and `close`/`unarchive` also announce it as thread events
+ * would. Reading the state of a thread in `unreadable` fails.
  */
 const makeThreads = Effect.gen(function* () {
   const delivered = yield* Queue.unbounded<Decision>();
-  const failNext = yield* Ref.make(false);
+  const failSends = yield* Ref.make(0);
   const closed = yield* Ref.make(new Map<ThreadId, DecisionQueue.ThreadClosure>());
-  const closures = yield* PubSub.unbounded<{
+  const unreadable = yield* Ref.make(new Set<ThreadId>());
+  const changes = yield* PubSub.unbounded<{
     readonly threadId: ThreadId;
-    readonly state: DecisionQueue.ThreadClosure;
+    readonly change: DecisionQueue.ThreadChange;
   }>();
   const closedState = (threadId: ThreadId) =>
-    Ref.get(closed).pipe(Effect.map((map) => map.get(threadId) ?? null));
+    Effect.gen(function* () {
+      if ((yield* Ref.get(unreadable)).has(threadId)) {
+        return yield* new DecisionQueueError({ code: "storage", message: "read failed" });
+      }
+      return (yield* Ref.get(closed)).get(threadId) ?? null;
+    });
   const layer = Layer.succeed(DecisionQueue.DecisionThreads, {
     closedState,
-    closures: Stream.fromPubSub(closures),
+    changes: Stream.fromPubSub(changes),
     deliver: (decision) =>
       Effect.gen(function* () {
-        if (yield* Ref.getAndSet(failNext, false)) {
+        if ((yield* Ref.getAndUpdate(failSends, (n) => Math.max(0, n - 1))) > 0) {
           return yield* new DecisionQueueError({ code: "storage", message: "send failed" });
         }
         const state = yield* closedState(decision.threadId);
@@ -74,9 +82,15 @@ const makeThreads = Effect.gen(function* () {
   });
   const close = (threadId: ThreadId, state: DecisionQueue.ThreadClosure) =>
     Ref.update(closed, (map) => new Map(map).set(threadId, state)).pipe(
-      Effect.andThen(PubSub.publish(closures, { threadId, state })),
+      Effect.andThen(PubSub.publish(changes, { threadId, change: state })),
     );
-  return { delivered, failNext, closed, close, layer };
+  const unarchive = (threadId: ThreadId) =>
+    Ref.update(closed, (map) => {
+      const next = new Map(map);
+      next.delete(threadId);
+      return next;
+    }).pipe(Effect.andThen(PubSub.publish(changes, { threadId, change: "unarchived" as const })));
+  return { delivered, failSends, closed, unreadable, close, unarchive, layer };
 });
 
 type Threads = Effect.Success<typeof makeThreads>;
@@ -277,7 +291,7 @@ describe("DecisionQueue", () => {
       Effect.gen(function* () {
         yield* queue.start();
         const decision = yield* opened(yield* queue.submit(submission()));
-        yield* Ref.set(threads.failNext, true);
+        yield* Ref.set(threads.failSends, 1);
         yield* queue.answer({ decisionId: decision.id, optionId: "today" });
         // The worker runs the failed send before the clock moves.
         yield* Effect.yieldNow;
@@ -306,6 +320,72 @@ describe("DecisionQueue", () => {
         assert.notStrictEqual(rows[0]?.delivered_at_ms, null);
         assert.strictEqual(yield* Queue.size(threads.delivered), 0);
       }),
+    ),
+  );
+
+  it.effect("gives up on a send that keeps failing, with a note, instead of retrying forever", () =>
+    withQueue({ limit: 5 }, (queue, threads) =>
+      Effect.gen(function* () {
+        const decision = yield* opened(yield* queue.submit(submission()));
+        yield* queue.answer({ decisionId: decision.id, optionId: "today" });
+        yield* Ref.set(threads.failSends, 1_000);
+        for (let attempt = 1; attempt < 20; attempt++) {
+          assert.strictEqual(yield* queue.deliverPending, 1);
+        }
+        assert.strictEqual(yield* queue.deliverPending, 0);
+        const sql = yield* SqlClient.SqlClient;
+        const rows = yield* sql<{
+          readonly delivery_note: string | null;
+        }>`SELECT delivery_note FROM fork_decisions WHERE decision_id = ${decision.id}`;
+        assert.strictEqual(rows[0]?.delivery_note, "gave_up");
+        assert.strictEqual(yield* queue.deliverPending, 0);
+      }),
+    ),
+  );
+
+  it.effect("tells an unarchived thread what happened to its decisions while it was archived", () =>
+    withQueue({ limit: 5 }, (queue, threads) =>
+      Effect.gen(function* () {
+        const withdrawnWithThread = yield* opened(yield* queue.submit(submission()));
+        const answered = yield* opened(yield* queue.submit(submission()));
+        yield* queue.answer({ decisionId: answered.id, optionId: "today" });
+        yield* Ref.update(threads.closed, (map) => new Map(map).set(asker, "archived"));
+        assert.strictEqual(yield* queue.deliverPending, 0);
+        const swept = yield* awaitSnapshot(queue, (snapshot) => snapshot.openCount === 0);
+        yield* queue.start();
+        yield* Fiber.join(swept);
+        assert.strictEqual(yield* Queue.size(threads.delivered), 0);
+
+        yield* threads.unarchive(asker);
+        const first = yield* Queue.take(threads.delivered);
+        const second = yield* Queue.take(threads.delivered);
+        const byId = new Map([first, second].map((sent) => [sent.id, sent]));
+        assert.strictEqual(byId.get(answered.id)?.status, "answered");
+        const withdrawn = byId.get(withdrawnWithThread.id)!;
+        assert.deepInclude(withdrawn.resolution, { by: "thread" });
+        assert.strictEqual(
+          DecisionQueue.decisionMessageText(withdrawn).split("\n")[0],
+          `[iglo.code decision queue] Decision ${withdrawn.id} was withdrawn unanswered because this thread was archived.`,
+        );
+      }).pipe(Effect.scoped),
+    ),
+  );
+
+  it.effect("keeps sweeping closed threads when one thread cannot be read", () =>
+    withQueue({ limit: 5 }, (queue, threads) =>
+      Effect.gen(function* () {
+        yield* opened(yield* queue.submit(submission()));
+        yield* opened(yield* queue.submit(submission({ threadId: other })));
+        yield* Ref.update(threads.unreadable, (set) => new Set(set).add(asker));
+        yield* Ref.update(threads.closed, (map) => new Map(map).set(other, "deleted"));
+        const swept = yield* awaitSnapshot(queue, (snapshot) => snapshot.openCount === 1);
+        yield* queue.start();
+        const snapshot = yield* Fiber.join(swept);
+        assert.deepStrictEqual(
+          snapshot.decisions.filter((entry) => entry.status === "open").map((d) => d.threadId),
+          [asker],
+        );
+      }).pipe(Effect.scoped),
     ),
   );
 
@@ -375,7 +455,7 @@ describe("DecisionQueue", () => {
         yield* first.start();
         expiringId = (yield* opened(yield* first.submit(submission({ deadlineMinutes: 5 })))).id;
         answeredId = (yield* opened(yield* first.submit(submission({ deadlineMinutes: 60 })))).id;
-        yield* Ref.set(threads.failNext, true);
+        yield* Ref.set(threads.failSends, 1);
         yield* first.answer({ decisionId: answeredId, optionId: "today" });
         yield* Effect.yieldNow;
       }).pipe(Effect.scoped);
@@ -444,10 +524,15 @@ describe("DecisionQueue", () => {
     );
   });
 
-  it.effect("sends through the thread's auto send path, and skips archived threads", () =>
+  it.effect("sends through the thread's auto send path, and settles permanent failures", () =>
     Effect.gen(function* () {
       const sent = yield* Queue.unbounded<ThreadManagementService.ThreadManagementSendInput>();
       const archived = yield* Ref.make(false);
+      const sendError = yield* Ref.make<
+        | ThreadManagementService.ThreadManagementThreadArchivedError
+        | ThreadManagementService.ThreadManagementThreadNotFoundError
+        | ThreadManagementService.ThreadManagementProviderInstanceDisabledError
+      >(new ThreadManagementService.ThreadManagementThreadArchivedError({ threadId: asker }));
       const decision: Decision = {
         id: "dec_2" as DecisionId,
         threadId: asker,
@@ -483,16 +568,11 @@ describe("DecisionQueue", () => {
                         }) as unknown as Shell,
                     ),
                   ),
-                // Archives the thread as the send races it, so no full send result is needed.
+                // Fails after recording, as a send that races an archive does.
                 sendToThread: (input) =>
                   Queue.offer(sent, input).pipe(
-                    Effect.andThen(
-                      Effect.fail(
-                        new ThreadManagementService.ThreadManagementThreadArchivedError({
-                          threadId: input.threadId,
-                        }),
-                      ),
-                    ),
+                    Effect.andThen(Ref.get(sendError)),
+                    Effect.flatMap(Effect.fail),
                   ),
                 streamDomainEvents: Stream.empty,
               }),
@@ -516,6 +596,24 @@ describe("DecisionQueue", () => {
       assert.strictEqual(yield* threads.deliver(decision), "thread_archived");
       assert.strictEqual(yield* threads.closedState(asker), "archived");
       assert.strictEqual(yield* Queue.size(sent), 0);
+
+      yield* Ref.set(archived, false);
+      yield* Ref.set(
+        sendError,
+        new ThreadManagementService.ThreadManagementProviderInstanceDisabledError({
+          projectId,
+          instanceId: ProviderInstanceId.make("codex"),
+        }),
+      );
+      assert.strictEqual(yield* threads.deliver(decision), "provider_disabled");
+      yield* Ref.set(
+        sendError,
+        new ThreadManagementService.ThreadManagementThreadNotFoundError({
+          projectId,
+          threadId: asker,
+        }),
+      );
+      assert.strictEqual(yield* threads.deliver(decision), "thread_deleted");
     }),
   );
 });
