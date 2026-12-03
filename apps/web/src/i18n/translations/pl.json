@@ -1973,6 +1973,30 @@
       }
     ]
   ],
+  "b2d997d7b02626af": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Wyświetlono role agentów ", ["count"], " raz"],
+        "few": ["Wyświetlono role agentów ", ["count"], " razy"],
+        "many": ["Wyświetlono role agentów ", ["count"], " razy"],
+        "other": ["Wyświetlono role agentów ", ["count"], " razy"]
+      }
+    ]
+  ],
+  "eb74380bafeb462a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Próbowano wyświetlić role agentów ", ["count"], " raz"],
+        "few": ["Próbowano wyświetlić role agentów ", ["count"], " razy"],
+        "many": ["Próbowano wyświetlić role agentów ", ["count"], " razy"],
+        "other": ["Próbowano wyświetlić role agentów ", ["count"], " razy"]
+      }
+    ]
+  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -9261,6 +9285,8 @@
     ". Sprawdź tor aktualizacji w Ustawieniach, aby zakończyć przełączanie."
   ],
   "da7dbb06eb0521bc": "Aktualne",
+  "1d45e88138b4a837": "Aktualizacja gotowa do pobrania",
+  "f44a122983fb1952": "Aktualizacja gotowa do instalacji",
   "31d307c1b6068dfc": [
     "Zainstalować aktualizację ",
     ["version"],
@@ -11300,6 +11326,12 @@
   ],
   "67571d84e5950239": "Przywracanie...",
   "8dc01c69f37e07bb": "Przywróć gałąź",
+  "a577504a297ebfdb": "Nie udało się zmienić roli wątku",
+  "ba8341d11497781a": "Rola",
+  "9c1904199076d744": "Wybierz rolę dla tego wątku",
+  "08a02908dcc47fa1": ["Rola: ", ["role"], ". Zmień rolę"],
+  "f433a1e2595fc8bc": "Nowa rola rozpoczyna następną turę wątku z czystym kontekstem.",
+  "4cd9807b4f44e5e1": "Bez roli",
   "b2ca78e944d7f42b": "Nie udało się zaktualizować automatyzacji",
   "31e1de387cb2bfdf": "Nie udało się uruchomić automatyzacji",
   "78807d2cfb173b59": "Automatyzacje",
@@ -12069,6 +12101,7 @@
   "a3edb5a4f8bb2dce": "Zamknij błąd wprowadzania głosowego",
   "991e292dfcee7568": ["Zamknij (", ["shortcut"], ")"],
   "670c758e070f7814": "Nie udało się wyświetlić listy mikrofonów. Domyślny systemowy nadal działa.",
+  "fa38abe377bfcea4": "Zapisany mikrofon",
   "2d305326dda2e5da": "Domyślny systemowy",
   "0dc5834118cf4447": "Skonfiguruj wprowadzanie głosowe",
   "578735bb1c0efe74": "Wprowadzanie głosowe jest gotowe",
@@ -17140,6 +17173,26 @@
   "b35256ca61016104": "Dodaj źródło",
   "52814dd6f7d0a15c": "Dodaj hub",
   "27b770d3402abfa2": "Zaawansowane",
+  "48772358cef08b3c": "Nie można użyć.",
+  "444b42ff069a2e17": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " rola wczytana."],
+        "few": [["count"], " role wczytane."],
+        "many": [["count"], " ról wczytanych."],
+        "other": [["count"], " ról wczytanych."]
+      }
+    ]
+  ],
+  "ec945e1cbd91d3da": "Role agentów",
+  "7f687fb9ef4eb252": "Folder z plikami ról, jeden plik Markdown na rolę. Wątek powiązany z rolą dostaje profil i tę rolę w każdej sesji. Zostaw puste, aby wyłączyć role.",
+  "c09443eea831ea92": "Wyczyść folder ról",
+  "0545a84c044aff5c": "Folder ról",
+  "7ba739ea2eff3ab5": "Plik Markdown o Tobie, wysyłany przed rolą. Opcjonalny.",
+  "803731a080382e6d": "Wyczyść plik profilu użytkownika",
+  "fdddf170d48bd70c": "Plik profilu użytkownika",
   "2f0c483a5aea8b35": "Grafika",
   "e1ade8e1d15f6e0d": "Grafika Nightly",
   "e37677a15b1dc4dc": "Grafika deweloperska",
@@ -19123,7 +19176,6 @@
   "ad4c0dc7cb149010": "Uruchom ponownie i wyłącz",
   "6cf55bab5d92fa90": "Uruchom ponownie i włącz",
   "cf6dd5eb5d624b4b": "Mikrofony, preferowane najpierw",
-  "fa38abe377bfcea4": "Zapisany mikrofon",
   "77ed3a8ee4c895f3": ["Przenieś ", ["name"], " wyżej"],
   "efea9381e4240de0": ["Przenieś ", ["name"], " niżej"],
   "83cae9e2273bb008": ["Zapomnij ", ["name"]],
@@ -20365,6 +20417,7 @@
   "75824e151ce4baeb": "Czcionka promptu",
   "116978c1acb7c03c": "Czcionka kodu",
   "4cd47a014ad813a1": "Czcionka terminala",
+  "00a02d9f361fedee": "Wygładzanie czcionek",
   "0379c50b189c248a": "Viewport przeglądarki",
   "16e9aabb21d65288": "Zoom przeglądarki",
   "f8117eec5bb99dd1": "Wygląd przeglądarki",
@@ -20444,6 +20497,7 @@
   "d5110e041bd41b25": "Opcje uśpienia",
   "ce4c1599719b5fd0": "Zawijanie wierszy",
   "50ae4184e50fc9f0": "Kontekst composera",
+  "5b0e2687bc15a535": "Wiersze wątków na pasku bocznym",
   "7ab7e47220db2448": "Domyślny stan pliku w diffach",
   "705185649eb930eb": "Zmiany białych znaków w diffach",
   "462923364881e9ec": "Proaktywnie otwieraj panele pull requestów i zmian",
@@ -22123,7 +22177,6 @@
   "5d3d77350b09e739": "Rozmiar czcionki terminala",
   "c5523964c6410c74": "Użyj cieńszego wygładzania tekstu w skali szarości zamiast domyślnego z macOS.",
   "72459557623bb3a4": "Zresetuj wygładzanie czcionek do domyślnego",
-  "00a02d9f361fedee": "Wygładzanie czcionek",
   "59fc7da969abeb76": "Domyślnie zawijaj długie wiersze w blokach kodu, diffach i podglądach plików.",
   "2f235e2cee4e0fa0": "Zresetuj zawijanie wierszy do domyślnego",
   "dd67785d7253cec3": "Domyślnie zawijaj kod, diffy i podglądy plików",
@@ -22533,7 +22586,6 @@
   "a85e5014889a9732": "szeroki pełna szerokość kolumnowy układ wiadomości composer monitor",
   "43641551d79f7e37": "szeroko pełna szerokość w linii strona renderowanie wykres kokpit artefakt wyśrodkowany",
   "817c75fd131771b6": "dostosuj pokaż ukryj panel karta środowisko edytor skrypty gałąź pull request zmiany gita serwery automatyzacje pochodzenie limity użycia 5 godzin tygodniowy limit tokeny okno kontekstowe",
-  "5b0e2687bc15a535": "Wiersze wątków na pasku bocznym",
   "b5c67211f1634ede": "dostosuj układ pasek boczny wątek wiersz karta linia gałąź worktree środowisko maszyna projekt pull request zgłoszenia terminale agenci ukryj przenieś",
   "a9c3ac6e1ee4a822": "wnioskowanie wysiłek myślenie słupki wykres słowo etykieta poziom composer",
   "d588ba32a73e7116": "latex tex katex równania wzory markdown",
@@ -22615,6 +22667,9 @@
   "67470327cb21eb7f": "nowe worktree start zdalne origin najnowsze pobrane gałąź lokalna",
   "00c6864b8b2efc98": "Nowe projekty zaczynają się w",
   "c7b97f0636ba5228": "katalog bazowy folder przeglądarka ścieżka katalog domowy",
+  "8094cdc1b06aef9f": "role agentów pliki ról markdown folder persona",
+  "1a81a51740c7575c": "Profil użytkownika",
+  "a1f3d97427154200": "role agentów o mnie profil plik markdown",
   "3328b44c964ef58d": "ghq klon cel host właściciel repozytorium root układ",
   "346ee1f3b271675a": "pytaj przed wątkiem przypięta sekcja",
   "0c4d2d7a98d21e38": "pytaj przed wątkiem drugie kliknięcie akcja w wierszu",
@@ -23193,6 +23248,18 @@
     ]
   ],
   "14eb31f3eb6dda11": "Aktualizuj",
+  "c8bac68c57d8335f": [
+    "Serwery do",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
   "3d9a2f6b9c114039": "Dostawcy",
   "f4baf8deafbb227d": "Pominięte",
   "f938bb483eb3d189": "uruchamia się ponownie jako ostatni",
@@ -23857,6 +23924,7 @@
   "4d5b104acfa26dae": "Otwórz jako pełny wątek",
   "e9fa2a9e07bc739a": "Otwórz na osobnej stronie",
   "8d190462c2dd9550": "Zamknij panel",
+  "cfb5a6c51e948b3f": "Ten link nie wskazuje, z którego uruchomienia to pochodzi.",
   "c39d3d15fe08b066": "To uruchomienie już go nie listuje.",
   "115c69de3202f664": "Otwórz",
   "a7cada74ffde72c4": [
@@ -24164,6 +24232,7 @@
   "0e8e6c1fcc13f183": "Nie udało się narysować tego slajdu.",
   "b8699141a765d996": "Ukryty slajd",
   "cc8f5047ecbc7757": "Ten skoroszyt nie ma widocznych arkuszy.",
+  "e89641b1ab544173": "Nie udało się otworzyć tego arkusza.",
   "8884cc0b9558c120": [
     [
       "count",
@@ -24176,7 +24245,6 @@
       }
     ]
   ],
-  "e89641b1ab544173": "Nie udało się otworzyć tego arkusza.",
   "b59e148b58063f63": "Nie udało się narysować tych komórek. Spróbuj przewinąć do innego obszaru.",
   "47c6aaf52712cbf0": "Nie udało się narysować tych komórek.",
   "949398bd7daa657e": "Zmiana rozmiaru podglądu...",
@@ -24317,20 +24385,5 @@
   "8a7fde7c3ead39fc": "Przewodnik przeglądu gotowy",
   "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
   "3c0251c48f1b09b1": "Otwórz przewodnik",
-  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
-  "cfb5a6c51e948b3f": "Ten link nie wskazuje, z którego uruchomienia to pochodzi.",
-  "1d45e88138b4a837": "Aktualizacja gotowa do pobrania",
-  "f44a122983fb1952": "Aktualizacja gotowa do instalacji",
-  "c8bac68c57d8335f": [
-    "Serwery do",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ]
+  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu"
 }

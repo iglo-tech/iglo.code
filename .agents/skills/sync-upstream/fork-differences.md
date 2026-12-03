@@ -589,3 +589,25 @@ current when an authorized change replaces a decision.
     lists `consult_project` among its direct-only tools. The `agentDelegationMaxDepth` server
     setting (default 3) caps how deep a consultation may run below the user's thread;
     `delegate_task` stays unlimited, as upstream. Upstream has no read-only thread mode.
+- **Agent roles.** A thread can be bound to a role: a user Markdown file in the
+  folder set by the fork-only server settings `forkRolesDirectory` and
+  `forkUserProfilePath` (Settings → Threads → Agent roles), validated by
+  [agentRoleFile.ts](../../../apps/server/src/agentRoles/agentRoleFile.ts) and
+  served by the `AgentRoles` service (mtime cache, `fork.roles.list` RPC,
+  `t3_agent_roles` MCP tool). The binding is `agentRole` on the thread payload
+  (no migration), set through `thread.create`, `thread.metadata.update`,
+  `delegated_task.request`, `launchThread`, and the MCP `agentRole` params; the
+  orchestrator refuses a role outside its `scope` and, after a change on a
+  thread with runs (`agentRoleChangedAt`), starts the next run with a fresh
+  context ([ForkAgentRoleBinding.ts](../../../apps/server/src/orchestration-v2/ForkAgentRoleBinding.ts)).
+  [ForkAgentRoleRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkAgentRoleRuntimePolicy.ts)
+  decorates `RuntimePolicyV2` with `agentRoleInstructions`, which
+  `buildRuntimeInstructions` appends for every prompt-delivered provider, Codex
+  sends as `t3_code_agent_role_NN` context entries, Claude appends to its system
+  prompt, and Pi reads from `IGLO_CODE_PI_AGENT_ROLE` in its extension (also
+  when iglo.code's MCP is absent). `makeSubagentChildThread` clears the role so
+  children never inherit it. On upstream syncs keep these hooks in
+  `runtimeInstructions.ts`, `CodexAdapterV2.ts`, `ClaudeAdapterV2.ts`, the Pi
+  extension, `runtimeLayer.ts`, and `Orchestrator.ts`. Upstream closed a
+  similar proposal (#41836); its `forkRolesDirectory` and `fork.roles.*` names
+  are kept for familiarity.

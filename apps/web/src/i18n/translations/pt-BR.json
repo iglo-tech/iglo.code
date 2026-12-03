@@ -1718,6 +1718,26 @@
       }
     ]
   ],
+  "b2d997d7b02626af": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Papéis de agente listados ", ["count"], " vez"],
+        "other": ["Papéis de agente listados ", ["count"], " vezes"]
+      }
+    ]
+  ],
+  "eb74380bafeb462a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentou listar papéis de agente ", ["count"], " vez"],
+        "other": ["Tentou listar papéis de agente ", ["count"], " vezes"]
+      }
+    ]
+  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -8404,6 +8424,8 @@
     ". Revise o canal de atualização em Configurações para concluir a troca."
   ],
   "da7dbb06eb0521bc": "Atualizado",
+  "1d45e88138b4a837": "Atualização pronta para baixar",
+  "f44a122983fb1952": "Atualização pronta para instalar",
   "31d307c1b6068dfc": [
     "Instalar a atualização ",
     ["version"],
@@ -10364,6 +10386,12 @@
   ],
   "67571d84e5950239": "Restaurando...",
   "8dc01c69f37e07bb": "Restaurar branch",
+  "a577504a297ebfdb": "Não foi possível mudar o papel da conversa",
+  "ba8341d11497781a": "Papel",
+  "9c1904199076d744": "Escolher um papel para esta conversa",
+  "08a02908dcc47fa1": ["Papel: ", ["role"], ". Mudar papel"],
+  "f433a1e2595fc8bc": "Um novo papel inicia o próximo turno da conversa com um contexto limpo.",
+  "4cd9807b4f44e5e1": "Sem papel",
   "b2ca78e944d7f42b": "Não foi possível atualizar a automação",
   "31e1de387cb2bfdf": "Não foi possível executar a automação",
   "78807d2cfb173b59": "Automações",
@@ -11120,6 +11148,7 @@
   "a3edb5a4f8bb2dce": "Dispensar erro da entrada de voz",
   "991e292dfcee7568": ["Dispensar (", ["shortcut"], ")"],
   "670c758e070f7814": "Não foi possível listar os microfones. O padrão do sistema continua funcionando.",
+  "fa38abe377bfcea4": "Microfone salvo",
   "2d305326dda2e5da": "Padrão do sistema",
   "0dc5834118cf4447": "Configurar entrada de voz",
   "578735bb1c0efe74": "A entrada de voz está pronta",
@@ -15821,6 +15850,24 @@
   "b35256ca61016104": "Adicionar fonte",
   "52814dd6f7d0a15c": "Adicionar hub",
   "27b770d3402abfa2": "Avançado",
+  "48772358cef08b3c": "Não pode ser usado.",
+  "444b42ff069a2e17": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " papel carregado."],
+        "other": [["count"], " papéis carregados."]
+      }
+    ]
+  ],
+  "ec945e1cbd91d3da": "Papéis de agente",
+  "7f687fb9ef4eb252": "Uma pasta de arquivos de papel, um arquivo Markdown por papel. Uma conversa vinculada a um papel recebe o perfil e esse papel em todas as sessões. Deixe vazio para desativar os papéis.",
+  "c09443eea831ea92": "Limpar a pasta de papéis",
+  "0545a84c044aff5c": "Pasta de papéis",
+  "7ba739ea2eff3ab5": "Um arquivo Markdown sobre você, enviado antes do papel. Opcional.",
+  "803731a080382e6d": "Limpar o arquivo de perfil do usuário",
+  "fdddf170d48bd70c": "Arquivo de perfil do usuário",
   "2f0c483a5aea8b35": "Arte",
   "e1ade8e1d15f6e0d": "Arte do Nightly",
   "e37677a15b1dc4dc": "Arte do Dev",
@@ -17723,7 +17770,6 @@
   "ad4c0dc7cb149010": "Reiniciar e desativar",
   "6cf55bab5d92fa90": "Reiniciar e ativar",
   "cf6dd5eb5d624b4b": "Microfones, preferido primeiro",
-  "fa38abe377bfcea4": "Microfone salvo",
   "77ed3a8ee4c895f3": ["Mover ", ["name"], " para cima"],
   "efea9381e4240de0": ["Mover ", ["name"], " para baixo"],
   "83cae9e2273bb008": ["Esquecer ", ["name"]],
@@ -18944,6 +18990,7 @@
   "75824e151ce4baeb": "Fonte do prompt",
   "116978c1acb7c03c": "Fonte do código",
   "4cd47a014ad813a1": "Fonte do terminal",
+  "00a02d9f361fedee": "Suavização de fonte",
   "0379c50b189c248a": "Viewport do navegador",
   "16e9aabb21d65288": "Zoom do navegador",
   "f8117eec5bb99dd1": "Aparência do navegador",
@@ -19021,6 +19068,7 @@
   "d5110e041bd41b25": "Opções de adiamento",
   "ce4c1599719b5fd0": "Quebra de linha",
   "50ae4184e50fc9f0": "Contexto do editor de mensagens",
+  "5b0e2687bc15a535": "Linhas de thread da barra lateral",
   "7ab7e47220db2448": "Estado padrão dos arquivos no diff",
   "705185649eb930eb": "Alterações de espaço em branco no diff",
   "462923364881e9ec": "Abrir os painéis de pull requests e alterações proativamente",
@@ -20639,7 +20687,6 @@
   "5d3d77350b09e739": "Tamanho da fonte do terminal",
   "c5523964c6410c74": "Usa uma suavização de texto em tons de cinza mais fina em vez da padrão do macOS.",
   "72459557623bb3a4": "Redefinir a suavização de fontes para o padrão",
-  "00a02d9f361fedee": "Suavização de fonte",
   "59fc7da969abeb76": "Quebra linhas longas em blocos de código, diffs e pré-visualizações de arquivos por padrão.",
   "2f235e2cee4e0fa0": "Redefinir a quebra de linha para o padrão",
   "dd67785d7253cec3": "Quebrar linhas no código, nos diffs e nas pré-visualizações de arquivos por padrão",
@@ -21043,7 +21090,6 @@
   "a85e5014889a9732": "largo largura total coluna layout mensagens editor de mensagens monitor",
   "43641551d79f7e37": "largo largura total em linha página renderizar gráfico painel artefato centralizado",
   "817c75fd131771b6": "personalizar mostrar ocultar painel cartão ambiente editor scripts branch pull request git alterações servidores automações linhagem uso limites 5 horas semanal cota tokens janela de contexto",
-  "5b0e2687bc15a535": "Linhas de thread da barra lateral",
   "b5c67211f1634ede": "personalizar layout barra lateral thread linha cartão branch worktree ambiente máquina projeto pull request issues terminais agentes ocultar mover",
   "a9c3ac6e1ee4a822": "esforço de raciocínio pensamento barras gráfico palavra rótulo nível editor de mensagens",
   "d588ba32a73e7116": "latex tex katex equações fórmulas markdown",
@@ -21125,6 +21171,9 @@
   "67470327cb21eb7f": "novos worktrees começar remoto origin mais recente branch buscado local",
   "00c6864b8b2efc98": "Adicionar projeto começa em",
   "c7b97f0636ba5228": "diretório base pasta navegador caminho home",
+  "8094cdc1b06aef9f": "papéis de agente arquivos de papel markdown pasta persona",
+  "1a81a51740c7575c": "Perfil do usuário",
+  "a1f3d97427154200": "papéis de agente sobre mim perfil arquivo markdown",
   "3328b44c964ef58d": "ghq clonar destino host proprietário repositório raiz layout",
   "346ee1f3b271675a": "perguntar antes thread seção de fixadas",
   "0c4d2d7a98d21e38": "perguntar antes thread segundo clique ação inline",
@@ -21637,6 +21686,18 @@
     ]
   ],
   "14eb31f3eb6dda11": "Atualizar",
+  "c8bac68c57d8335f": [
+    "Servidores para",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
   "3d9a2f6b9c114039": "Provedores",
   "f4baf8deafbb227d": "Ignorado",
   "f938bb483eb3d189": "reinicia por último",
@@ -22270,6 +22331,7 @@
   "4d5b104acfa26dae": "Abrir como thread completa",
   "e9fa2a9e07bc739a": "Abrir na própria página",
   "8d190462c2dd9550": "Fechar o painel",
+  "cfb5a6c51e948b3f": "Este link não diz de qual execução isto vem.",
   "c39d3d15fe08b066": "Esta execução não o lista mais.",
   "115c69de3202f664": "Abrir",
   "a7cada74ffde72c4": [
@@ -22577,6 +22639,7 @@
   "0e8e6c1fcc13f183": "Não foi possível desenhar este slide.",
   "b8699141a765d996": "Slide oculto",
   "cc8f5047ecbc7757": "Esta pasta de trabalho não tem planilhas visíveis.",
+  "e89641b1ab544173": "Não foi possível abrir esta planilha.",
   "8884cc0b9558c120": [
     [
       "count",
@@ -22587,7 +22650,6 @@
       }
     ]
   ],
-  "e89641b1ab544173": "Não foi possível abrir esta planilha.",
   "b59e148b58063f63": "Não foi possível desenhar estas células. Tente rolar para outra área.",
   "47c6aaf52712cbf0": "Não foi possível desenhar estas células.",
   "949398bd7daa657e": "Redimensionando pré-visualização...",
@@ -22721,20 +22783,5 @@
   "8a7fde7c3ead39fc": "Guia de revisão pronto",
   "6d7f7e9d1c304fbf": "O guia de revisão falhou",
   "3c0251c48f1b09b1": "Abrir guia",
-  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
-  "cfb5a6c51e948b3f": "Este link não diz de qual execução isto vem.",
-  "1d45e88138b4a837": "Atualização pronta para baixar",
-  "f44a122983fb1952": "Atualização pronta para instalar",
-  "c8bac68c57d8335f": [
-    "Servidores para",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ]
+  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão"
 }

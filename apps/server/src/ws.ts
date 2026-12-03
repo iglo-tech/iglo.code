@@ -1,5 +1,6 @@
 import {
   AgentToolsListError,
+  AgentRolesError,
   GitCommandError,
   OrchestrationDispatchCommandError,
 } from "@t3tools/contracts";
@@ -192,6 +193,7 @@ import {
 } from "./orchestration-v2/WireProjection.ts";
 import { dedupeSnapshotBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
+import * as AgentRoles from "./agentRoles/AgentRoles.ts";
 import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import { userFacingDispatchErrorMessage } from "./orchestration-v2/UserFacingErrors.ts";
@@ -1508,6 +1510,8 @@ export const layerWsRpc = (
       >();
       const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
       const projectStore = yield* ProjectStore.ProjectStoreV2;
+      // iglo.code fork: optional, so RPC harnesses that never list roles need not build it.
+      const agentRoles = yield* Effect.serviceOption(AgentRoles.AgentRoles);
       const projectService = yield* ProjectService.ProjectService;
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
       const threadWorkspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
@@ -2330,6 +2334,7 @@ export const layerWsRpc = (
                         modelSelection: input.modelSelection,
                         runtimeMode: input.runtimeMode,
                         interactionMode: input.interactionMode,
+                        ...(input.agentRole === undefined ? {} : { agentRole: input.agentRole }),
                         workspaceStrategy,
                         ...(input.initialMessage === undefined
                           ? {}
@@ -2922,6 +2927,12 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(peerLinkRequests.answer(input)),
           ),
+        [WS_METHODS.forkRolesList]: () =>
+          Option.match(agentRoles, {
+            onNone: () =>
+              Effect.fail(new AgentRolesError({ message: "Agent roles are unavailable here." })),
+            onSome: (roles) => roles.list,
+          }),
         [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
           const thread =
             input.threadId === undefined

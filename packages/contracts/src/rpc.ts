@@ -7,6 +7,7 @@ import {
 } from "./orchestrationV2.ts";
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
 import { AgentToolsList, AgentToolsListError, AgentToolsListInput } from "./agentTools.ts";
+import { AgentRolesError, AgentRolesListResult } from "./agentRole.ts";
 import {
   McpAppCallToolInput,
   McpAppCallToolResult,
@@ -618,6 +619,7 @@ export const WS_METHODS = {
   serverGetRelease: "server.getRelease",
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
+  forkRolesList: "fork.roles.list",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -994,6 +996,12 @@ const WsToolsListRpc = Rpc.make(WS_METHODS.toolsList, {
   payload: AgentToolsListInput,
   success: AgentToolsList,
   error: Schema.Union([AgentToolsListError, ServerSettingsError, EnvironmentAuthorizationError]),
+});
+
+const WsForkRolesListRpc = Rpc.make(WS_METHODS.forkRolesList, {
+  payload: Schema.Struct({}),
+  success: AgentRolesListResult,
+  error: Schema.Union([AgentRolesError, ServerSettingsError, EnvironmentAuthorizationError]),
 });
 
 const WsServerRunStorageCleanupRpc = Rpc.make(WS_METHODS.serverRunStorageCleanup, {
@@ -2680,6 +2688,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetConfigRpc,
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
+  WsForkRolesListRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
   WsProviderAuthStartRpc,

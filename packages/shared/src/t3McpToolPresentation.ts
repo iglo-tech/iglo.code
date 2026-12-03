@@ -56,6 +56,7 @@ export type T3McpToolSummaryAction =
   | "environment-unlink"
   | "environment-update"
   | "theme-read"
+  | "agent-roles"
   | "theme-set"
   | "provider-status"
   | "provider-fleet"
@@ -437,6 +438,7 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   ),
   t3_thread_usage: tool(["Read", "Reading", "Read", "thread usage"], "thread-read"),
   t3_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
+  t3_agent_roles: tool(["List", "Listing", "Listed", "agent roles"], "agent-roles"),
   t3_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
   t3_provider_fleet: tool(
     ["Check", "Checking", "Checked", "providers across environments"],

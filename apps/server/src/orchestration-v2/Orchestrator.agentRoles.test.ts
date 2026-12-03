@@ -1,0 +1,201 @@
+import { assert, it } from "@effect/vitest";
+import {
+  AgentRolesError,
+  CommandId,
+  EventId,
+  NodeId,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ProviderSessionId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts";
+import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
+
+import * as AgentRoles from "../agentRoles/AgentRoles.ts";
+import type { ParsedAgentRole } from "../agentRoles/agentRoleFile.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import * as EffectOutbox from "./EffectOutbox.ts";
+import * as Orchestrator from "./Orchestrator.ts";
+import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
+
+const instanceId = ProviderInstanceId.make("codex");
+const modelSelection = { instanceId, model: "gpt-5.1-codex" };
+const adapter = {
+  instanceId,
+  driver: ProviderDriverKind.make("codex"),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
+  openSession: () => Effect.die("No provider process needed for role bindings"),
+} as ProviderAdapter.ProviderAdapterV2["Service"];
+
+const allowedProject = ProjectId.make("project:roles-allowed");
+const otherProject = ProjectId.make("project:roles-other");
+const parsedRole = (name: string) => ({ name }) as ParsedAgentRole;
+// Two roles: "reviewer" covers one project, "unknown" never loads.
+const layerRoles = Layer.succeed(AgentRoles.AgentRoles)({
+  list: Effect.die("not used"),
+  checkBinding: ({ roleName, projectId }) =>
+    roleName === "reviewer" && projectId === allowedProject
+      ? Effect.succeed(parsedRole(roleName))
+      : Effect.fail(
+          new AgentRolesError({
+            message: roleName === "reviewer" ? "outside reviewer scope" : `No role "${roleName}".`,
+          }),
+        ),
+  instructionsFor: () => Effect.die("not used"),
+});
+
+const layerDatabase = SqlitePersistence.layerMemory;
+const layerTest = Layer.mergeAll(
+  layerDatabase,
+  ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(layerDatabase)),
+  EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
+  ProviderReplayHarness.layerWithRegistry(
+    { name: "agent-roles" },
+    ProviderAdapterRegistry.layerFromAdapters([adapter]),
+    { databaseLayer: layerDatabase, runEffectWorker: false },
+  ).pipe(Layer.provide(layerRoles)),
+);
+
+const createThread = (threadId: ThreadId, projectId: ProjectId, agentRole?: string) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    return yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make(`create:${threadId}`),
+      threadId,
+      projectId,
+      title: "Roles",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+      ...(agentRole === undefined ? {} : { agentRole }),
+    });
+  });
+
+it.effect("binds a role at creation only when it loads and its scope covers the project", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const bound = ThreadId.make("thread:roles-bound");
+    yield* createThread(bound, allowedProject, "reviewer");
+    assert.strictEqual(
+      (yield* projections.getThreadProjection(bound)).thread.agentRole,
+      "reviewer",
+    );
+
+    const outside = yield* createThread(
+      ThreadId.make("thread:roles-outside"),
+      otherProject,
+      "reviewer",
+    ).pipe(Effect.result);
+    assert.isTrue(Result.isFailure(outside));
+    assert.strictEqual(
+      userFacingDispatchErrorMessage(Result.isFailure(outside) ? outside.failure : undefined),
+      "outside reviewer scope",
+    );
+
+    const missing = yield* createThread(
+      ThreadId.make("thread:roles-missing"),
+      allowedProject,
+      "unknown",
+    ).pipe(Effect.result);
+    assert.isTrue(Result.isFailure(missing));
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("a role change waits for the thread's work, replaces its session, and clears", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const outbox = yield* EffectOutbox.EffectOutboxV2;
+    const threadId = ThreadId.make("thread:roles-change");
+    const sessionId = ProviderSessionId.make("session:roles-change");
+    const now = yield* DateTime.now;
+    yield* createThread(threadId, allowedProject);
+    yield* projections.apply({
+      id: EventId.make("session:roles-change"),
+      type: "provider-session.attached",
+      threadId,
+      occurredAt: now,
+      payload: {
+        id: sessionId,
+        driver: adapter.driver,
+        providerInstanceId: instanceId,
+        status: "ready",
+        cwd: "/repo",
+        model: modelSelection.model,
+        capabilities: CodexProviderCapabilitiesV2,
+        createdAt: now,
+        updatedAt: now,
+        lastError: null,
+      },
+    });
+    const request = (status: "pending" | "resolved") =>
+      projections.apply({
+        id: EventId.make(`request:roles-change:${status}`),
+        type: "runtime-request.updated",
+        threadId,
+        occurredAt: now,
+        payload: {
+          id: RuntimeRequestId.make("roles-change"),
+          nodeId: NodeId.make("node:roles-change"),
+          providerTurnId: null,
+          nativeRequestRef: null,
+          kind: "command",
+          status,
+          responseCapability: {
+            type: "live",
+            providerSessionId: sessionId,
+            supportsFeedback: false,
+          },
+          createdAt: now,
+          resolvedAt: status === "resolved" ? now : null,
+        },
+      });
+    const setRole = (commandId: CommandId, agentRole: string | null) =>
+      orchestrator.dispatch({ type: "thread.metadata.update", commandId, threadId, agentRole });
+
+    yield* request("pending");
+    const busy = CommandId.make("roles-change:busy");
+    assert.isTrue(Result.isFailure(yield* setRole(busy, "reviewer").pipe(Effect.result)));
+    assert.deepEqual(yield* outbox.listByCommandId(busy), []);
+    yield* request("resolved");
+
+    const refused = CommandId.make("roles-change:refused");
+    assert.isTrue(Result.isFailure(yield* setRole(refused, "unknown").pipe(Effect.result)));
+    assert.isNull((yield* projections.getThreadProjection(threadId)).thread.agentRole ?? null);
+
+    const changed = CommandId.make("roles-change:changed");
+    yield* setRole(changed, "reviewer");
+    const thread = (yield* projections.getThreadProjection(threadId)).thread;
+    assert.strictEqual(thread.agentRole, "reviewer");
+    // Without earlier runs there is no history to drop.
+    assert.isNull(thread.agentRoleChangedAt ?? null);
+    assert.deepEqual(
+      (yield* outbox.listByCommandId(changed)).map((effect) => effect.request),
+      [{ type: "provider-session.detach", providerSessionId: sessionId, detail: "Role changed." }],
+    );
+
+    const unchanged = CommandId.make("roles-change:unchanged");
+    yield* setRole(unchanged, "reviewer");
+    assert.deepEqual(yield* outbox.listByCommandId(unchanged), []);
+
+    yield* setRole(CommandId.make("roles-change:cleared"), null);
+    assert.isNull((yield* projections.getThreadProjection(threadId)).thread.agentRole);
+  }).pipe(Effect.provide(layerTest)),
+);

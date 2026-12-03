@@ -959,6 +959,20 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("base directory folder browser path home")],
   },
   {
+    id: "agent-roles-folder",
+    title: msg("Roles folder"),
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [msg("agent roles role files markdown directory persona")],
+  },
+  {
+    id: "agent-roles-profile",
+    title: msg("User profile"),
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [msg("agent roles about me profile markdown file")],
+  },
+  {
     id: "ghq-clone-layout",
     title: msg("Clone into host folders"),
     to: "/settings/threads",

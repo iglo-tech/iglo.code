@@ -2623,6 +2623,8 @@ export function makeClaudeQueryOptions(input: {
   readonly cwd: string | null;
   /** The thread's other folders: listed in the system prompt and granted as directories. */
   readonly workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"];
+  /** iglo.code: the thread's profile and role, appended to the system prompt. */
+  readonly agentRoleInstructions?: string;
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
   readonly promptSuggestions?: boolean;
@@ -2792,7 +2794,11 @@ export function makeClaudeQueryOptions(input: {
         buildRuntimeInstructions({
           harness: "Claude Code",
           agentFeedback,
-          runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
+          runtimePolicy: {
+            cwd: input.cwd,
+            workspace: input.workspace,
+            agentRoleInstructions: input.agentRoleInstructions,
+          },
         }) +
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
             ? ""
@@ -2932,6 +2938,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__iglo-code__t3_mcp_servers_read",
   "mcp__iglo-code__t3_theme_read",
   "mcp__iglo-code__t3_thread_usage",
+  "mcp__iglo-code__t3_agent_roles",
   "mcp__iglo-code__t3_provider_status",
   "mcp__iglo-code__t3_provider_fleet",
   "mcp__iglo-code__html_preview",
@@ -14570,6 +14577,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ...(turnInput.runtimePolicy.workspace === undefined
               ? {}
               : { workspace: turnInput.runtimePolicy.workspace }),
+            ...(turnInput.runtimePolicy.agentRoleInstructions === undefined
+              ? {}
+              : { agentRoleInstructions: turnInput.runtimePolicy.agentRoleInstructions }),
             attachmentsDir,
             settings: adapterOptions.settings,
             // Delegated threads have no one typing, so they never ask for suggestions.

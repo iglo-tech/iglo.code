@@ -221,6 +221,12 @@ import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
 import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
 import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
 import {
+  agentRoleBindingUpdate,
+  agentRoleChangeNeedsFreshContext,
+  checkAgentRoleBinding,
+} from "./ForkAgentRoleBinding.ts";
+import * as AgentRoles from "../agentRoles/AgentRoles.ts";
+import {
   endOrphanedNativeSubagent,
   endRunlessRootTurns,
   makeSubagentChildThread,
@@ -1757,6 +1763,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
   const projectionStore = yield* ProjectionStoreV2;
   const effectOutbox = yield* EffectOutbox.EffectOutboxV2;
+  // iglo.code fork: optional, so harnesses built without roles bind without checking.
+  const agentRoles = yield* Effect.serviceOption(AgentRoles.AgentRoles);
   const nextTurnItemOrdinal = (
     projection: Pick<OrchestrationV2ThreadProjection, "thread"> &
       Partial<Pick<OrchestrationV2ThreadProjection, "turnItems">>,
@@ -4301,6 +4309,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
 
+    if (command.agentRole !== undefined) {
+      const refusal = yield* checkAgentRoleBinding(agentRoles, {
+        roleName: command.agentRole,
+        projectId: command.projectId,
+      });
+      if (refusal !== undefined) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: refusal,
+        });
+      }
+    }
+
     const now = yield* DateTime.now;
     const emitEvent = emit(events, command);
     const thread: OrchestrationV2AppThread = {
@@ -4317,6 +4339,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       branch: command.branch,
       worktreePath: command.worktreePath,
       ...(command.toolOverrides === undefined ? {} : { toolOverrides: command.toolOverrides }),
+      ...(command.agentRole === undefined ? {} : { agentRole: command.agentRole }),
       activeProviderThreadId: null,
       pullRequests: [],
       ...(command.linkOrigin === undefined ? {} : { linkOrigin: command.linkOrigin }),
@@ -5099,8 +5122,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const toolOverridesChanged =
       command.type === "thread.tool-overrides.set" &&
       !threadToolOverridesEqual(command.toolOverrides, thread.toolOverrides);
+    // iglo.code fork: a role is fixed into each session it opens, as tools are.
+    const agentRoleChanged =
+      command.type === "thread.metadata.update" &&
+      command.agentRole !== undefined &&
+      (thread.agentRole ?? null) !== command.agentRole;
+    if (agentRoleChanged && command.agentRole != null) {
+      const refusal = yield* checkAgentRoleBinding(agentRoles, {
+        roleName: command.agentRole,
+        projectId: thread.projectId,
+      });
+      if (refusal !== undefined) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: refusal,
+        });
+      }
+    }
     const needsProviderState =
       toolOverridesChanged ||
+      agentRoleChanged ||
       command.type === "thread.runtime-mode.set" ||
       command.type === "thread.model-selection.set" ||
       command.type === "provider.switch" ||
@@ -5164,7 +5206,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   (session) => !session.capabilities.sessions.supportsRuntimeModeSwitchInSession,
                 )
                 .map((session) => session.id)
-            : toolOverridesChanged
+            : toolOverridesChanged || agentRoleChanged
               ? (providerContext?.providerSessions ?? []).map((session) => session.id)
               : (providerSwitchPlan?.releaseProviderSessionIds ?? []),
     );
@@ -5215,7 +5257,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
 
     const now = yield* DateTime.now;
-    if (toolOverridesChanged) {
+    let agentRoleThreadHasHistory = false;
+    if (toolOverridesChanged || agentRoleChanged) {
       const projection = yield* loadProjectionForCommand(command, ["runs", "runtimeRequests"], {
         turnItemTypes: [],
       });
@@ -5224,9 +5267,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: "Tools can change once the thread's current work finishes.",
+          cause: toolOverridesChanged
+            ? "Tools can change once the thread's current work finishes."
+            : "The role can change once the thread's current work finishes.",
         });
       }
+      agentRoleThreadHasHistory = projection.runs.length > 0;
     }
     if (command.type === "thread.metadata.update" && command.limitRecovery != null) {
       const projection = yield* loadProjectionForCommand(
@@ -5604,6 +5650,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             // An explicit array replaces wholesale, so it wins over the legacy-link
             // recomputation above; the move's undo relies on both fields arriving together.
             ...(command.pullRequests === undefined ? {} : { pullRequests: command.pullRequests }),
+            ...(command.agentRole === undefined
+              ? {}
+              : agentRoleBindingUpdate(thread, command.agentRole, agentRoleThreadHasHistory, now)),
             ...(command.regenerateTitle === true
               ? { titleRegeneration: { requestId: command.commandId, startedAt: now } }
               : command.regenerateTitle === false || command.title !== undefined
@@ -6269,7 +6318,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                           ? "Runtime mode changed."
                           : command.type === "thread.tool-overrides.set"
                             ? "Tools changed."
-                            : "Provider or model selection changed.",
+                            : agentRoleChanged
+                              ? "Role changed."
+                              : "Provider or model selection changed.",
               },
             });
             const pendingEffect = {
@@ -6290,7 +6341,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                           ? "Runtime mode changed."
                           : command.type === "thread.tool-overrides.set"
                             ? "Tools changed."
-                            : "Provider or model selection changed.",
+                            : agentRoleChanged
+                              ? "Role changed."
+                              : "Provider or model selection changed.",
                 // Terminal detaches revoke MCP credentials; reattachments need other detach reasons to preserve them.
                 ...(command.type === "thread.archive" ? { revokeMcpCredential: true } : {}),
               },
@@ -8133,7 +8186,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       dispatchMode = { type: "start_immediately" };
     }
-    const freshContext = command.freshContext === true;
+    const freshContext =
+      command.freshContext === true ||
+      (command.idleCompaction === undefined && agentRoleChangeNeedsFreshContext(projection));
     // A result is asked of one whole turn, so a send that declares one never joins a running turn.
     // A run that continues one cut short still owes that run's result.
     const continuedRunId =
@@ -10595,6 +10650,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             }),
         ),
       );
+      if (command.agentRole !== undefined) {
+        const refusal = yield* checkAgentRoleBinding(agentRoles, {
+          roleName: command.agentRole,
+          projectId: parentProjection.thread.projectId,
+        });
+        if (refusal !== undefined) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: refusal,
+          });
+        }
+      }
 
       const now = command.createdAt ?? (yield* DateTime.now);
       const taskNodeId = idAllocator.derive.delegatedTaskNode({
@@ -10634,6 +10702,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.consultation === undefined
           ? {}
           : ForkReadOnlyThread.consultationChildFields(command.consultation)),
+        ...(command.agentRole === undefined ? {} : { agentRole: command.agentRole }),
       };
       const task: OrchestrationV2Subagent = {
         id: taskNodeId,
