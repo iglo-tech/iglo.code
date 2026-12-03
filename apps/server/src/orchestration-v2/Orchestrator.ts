@@ -10651,9 +10651,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
       );
       if (command.agentRole !== undefined) {
+        // A consultation child runs in the consulted project, so the role must cover that one.
         const refusal = yield* checkAgentRoleBinding(agentRoles, {
           roleName: command.agentRole,
-          projectId: parentProjection.thread.projectId,
+          projectId: command.consultation?.projectId ?? parentProjection.thread.projectId,
         });
         if (refusal !== undefined) {
           return yield* new OrchestratorDispatchError({

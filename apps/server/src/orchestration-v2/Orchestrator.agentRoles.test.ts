@@ -220,6 +220,69 @@ it.effect("a role change waits for the thread's work, replaces its session, and 
   }).pipe(Effect.provide(layerTest)),
 );
 
+const consult = (parentThreadId: ThreadId, projectId: ProjectId, agentRole?: string) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const parentRun = (yield* orchestrator.getThreadProjection(parentThreadId)).runs.at(-1)!;
+    const task = `consult ${projectId} as ${agentRole ?? "no role"}`;
+    yield* orchestrator.dispatch({
+      type: "delegated_task.request",
+      commandId: CommandId.make(`delegate:${task}`),
+      parentThreadId,
+      parentRunId: parentRun.id,
+      parentNodeId: parentRun.rootNodeId!,
+      task,
+      modelSelection,
+      runtimeMode: "approval-required",
+      interactionMode: "default",
+      completionWake: "always",
+      createdBy: "agent",
+      creationSource: "mcp",
+      consultation: { projectId },
+      ...(agentRole === undefined ? {} : { agentRole }),
+    });
+    const projection = yield* orchestrator.getThreadProjection(parentThreadId);
+    const childThreadId = projection.subagents.find(
+      (candidate) => candidate.prompt === task,
+    )!.childThreadId!;
+    return (yield* orchestrator.getThreadProjection(childThreadId)).thread;
+  });
+
+it.effect(
+  "a consultation child carries a role only when its scope covers the consulted project",
+  () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const parentThreadId = ThreadId.make("thread:roles-consult-parent");
+      yield* createThread(parentThreadId, allowedProject, "reviewer");
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("roles-consult:start"),
+        threadId: parentThreadId,
+        messageId: MessageId.make("roles-consult:start"),
+        text: "Ask around",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+
+      const inherited = yield* consult(parentThreadId, otherProject);
+      assert.isTrue(inherited.readOnly);
+      assert.isNull(inherited.agentRole ?? null);
+
+      const outside = yield* consult(parentThreadId, otherProject, "reviewer").pipe(Effect.result);
+      assert.isTrue(Result.isFailure(outside));
+      assert.strictEqual(
+        userFacingDispatchErrorMessage(Result.isFailure(outside) ? outside.failure : undefined),
+        "outside reviewer scope",
+      );
+
+      const covered = yield* consult(parentThreadId, allowedProject, "reviewer");
+      assert.strictEqual(covered.agentRole, "reviewer");
+    }).pipe(Effect.provide(layerTest)),
+);
+
 const finishedRun = (threadId: ThreadId, name: string) =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;

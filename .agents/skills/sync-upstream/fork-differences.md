@@ -610,7 +610,8 @@ current when an authorized change replaces a decision.
   profile plus role stay under 16 KB. `idleCompactionWindow` skips a thread
   awaiting its post-change fresh run, and idle-compaction runs do not count as
   that run. `makeSubagentChildThread` clears the role so
-  children never inherit it. On upstream syncs keep these hooks in
+  children never inherit it; an explicit role on a `consult_project` child must
+  cover the consulted project. On upstream syncs keep these hooks in
   `runtimeInstructions.ts`, `CodexAdapterV2.ts`, `ClaudeAdapterV2.ts`, `IdleCompaction.ts`, the Pi
   extension, `runtimeLayer.ts`, and `Orchestrator.ts`. Upstream closed a
   similar proposal (#41836); its `forkRolesDirectory` and `fork.roles.*` names
