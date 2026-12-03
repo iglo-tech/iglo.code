@@ -157,6 +157,9 @@ iglo.code does not support Antigravity goal status, pause, resume, or clear comm
 Open **Usage > Limits** to see the remaining Gemini and shared Claude/GPT allowances
 for Google sign-ins. Each group has separate five-hour and weekly limits and reset
 times. Limits refresh with provider status and include usage outside iglo.code.
+They need Antigravity 1.5.22 or newer, which iglo.code reads with `agy usage`.
+Machines signed in to the same Google account share one reading, so they show
+the same limits.
 
 A server restart keeps your Google sign-in. The provider shows the saved account
 until a session, a refresh, or a sign-out reports something new.

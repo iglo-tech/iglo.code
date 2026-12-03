@@ -67,10 +67,7 @@ import {
   type AntigravityAcpRuntimeInput,
 } from "../acp/AntigravityAcpSupport.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import {
-  spawnAndCollect,
-  type ServerProviderDraft,
-} from "@t3tools/provider-core/server/snapshotProbe";
+import type { ServerProviderDraft } from "@t3tools/provider-core/server/snapshotProbe";
 import {
   removeAntigravitySessionFiles,
   retireAntigravityRuntimeTempDirs,
@@ -753,46 +750,15 @@ export const AntigravityDriver: ProviderDriver<
       };
     });
 
-    // `agy -p /usage` reads ~/.gemini/antigravity-cli, so it runs with a home that links there
-    // to this instance's profile.
-    const readUsage = Effect.gen(function* () {
-      const { spawn } = yield* prepareSpawn(directories.runtimeTemp, { ...processEnvironment });
-      yield* fileSystem.makeDirectory(directories.runtimeTemp, { recursive: true });
-      const runtimeTempDirectory = yield* fileSystem.makeTempDirectoryScoped({
-        directory: directories.runtimeTemp,
-        prefix: "run-",
-      });
-      const gemini = path.join(runtimeTempDirectory, "home", ".gemini");
-      const links = [
-        [path.join(profileDirectory, "antigravity-acp"), path.join(gemini, "antigravity-cli")],
-        [path.join(profileDirectory, "config"), path.join(gemini, "config")],
-      ] as const;
-      yield* fileSystem.makeDirectory(gemini, { recursive: true });
-      // Unlink first, so removing the temp directory can never reach the profile.
-      yield* Effect.acquireRelease(
-        Effect.forEach(links, ([target, link]) => fileSystem.symlink(target, link)),
-        () => Effect.forEach(links, ([, link]) => fileSystem.remove(link)).pipe(Effect.ignore),
-      );
-      const { DISPLAY: _display, WAYLAND_DISPLAY: _wayland, ...env } = spawn.env ?? {};
-      const { stdout } = yield* spawnAndCollect(
-        spawn.command,
-        ChildProcess.make(spawn.command, ["-p", "/usage"], {
-          cwd: runtimeTempDirectory,
-          env: { ...env, HOME: path.join(runtimeTempDirectory, "home") },
-          extendEnv: false,
-          shell: false,
-          stdin: "ignore",
-        }),
-      ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
-      return stdout;
-    }).pipe(Effect.scoped, Effect.timeout("20 seconds"));
     const usage = yield* makeAntigravityUsageProbe({
       profileDirectory,
       authMethod: auth.authMethod,
-      readUsage,
+      environment: processEnvironment,
+      executable: installation.acquire(settings.binaryPath, processEnvironment),
     }).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provideService(Digest.Digest, digest),
     );
     const provider = yield* makeAntigravityProvider(settings, {

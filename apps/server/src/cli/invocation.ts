@@ -47,10 +47,11 @@ const resolveInstallLauncher = Effect.gen(function* () {
 export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand")(function* (
   subcommand: string,
   args: ReadonlyArray<string> = [],
+  systemPathOnly = false,
 ) {
   const platform = yield* HostProcess.Platform;
   const withArgs = (prefix: string) =>
-    // An empty subcommand names the root `t3` command.
+    // An empty subcommand names the root `iglo.code` command.
     [prefix.trimEnd(), ...args.map((arg) => hostShellWord(platform, arg))].join(" ");
   const command = yield* resolveCliCommand(subcommand);
   const onPath = yield* resolveCommandPath("iglo.code");
@@ -76,7 +77,10 @@ export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand
         platform !== "win32" &&
         searchPath.length > 0 &&
         searchPath.split(":").some((entry) => !path.isAbsolute(entry));
-      if (!cwdDependent) return { command: withArgs(command), launcher: false };
+      const outsideSystemPath =
+        systemPathOnly && !ROOT_PATH_DIRECTORIES.includes(path.dirname(onPath));
+      if (!cwdDependent && !outsideSystemPath)
+        return { command: withArgs(command), launcher: false };
       const quoted = hostShellWord(platform, path.resolve(onPath));
       return { command: withArgs(`${quoted} ${subcommand}`), launcher: false };
     }
@@ -110,13 +114,12 @@ export const resolveRootCliCommand = Effect.fn("invocation.resolveRootCliCommand
   subcommand: string,
   args: ReadonlyArray<string> = [],
 ) {
-  const { command, launcher } = yield* resolveHostCliCommand(subcommand, args);
-  if (launcher) return `sudo ${command}`;
   const executablePath = yield* HostProcess.ExecutablePath;
   const systemRuntime = ROOT_PATH_DIRECTORIES.some((directory) =>
     executablePath.startsWith(`${directory}/`),
   );
-  return systemRuntime ? `sudo ${command}` : `sudo env "PATH=$PATH" ${command}`;
+  const { command, launcher } = yield* resolveHostCliCommand(subcommand, args, systemRuntime);
+  return launcher || systemRuntime ? `sudo ${command}` : `sudo env "PATH=$PATH" ${command}`;
 });
 
 const ROOT_PATH_DIRECTORIES = [

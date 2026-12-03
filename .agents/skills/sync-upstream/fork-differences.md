@@ -417,14 +417,10 @@ current when an authorized change replaces a decision.
   view), which upstream closed unmerged. Drop the fork copy once upstream
   merges its own; reconcile the reader, the driver/provider lists, and the web
   presentations together.
-- **Antigravity usage limits.** Upstream removed the Antigravity limits reader in #43026
-  because it called Google's internal quota APIs, which Google said can flag an account.
-  The fork reads them through the CLI instead: `antigravityUsageLimits.ts` runs
-  `agy -p /usage` against the instance's profile (`readUsage` in `AntigravityDriver.ts`
-  gives it a home whose `.gemini` links to that profile) and parses the printed rows, at
-  most every 5 minutes. The CLI refreshes its own sign-in. Readings pool across machines
-  by the signed-in Google e-mail. Hub Antigravity accounts stay unread, as upstream.
-  Keep this on later syncs; without it no machine shows Antigravity limits.
+- **Antigravity limits pool by account.** Upstream reads Antigravity limits with
+  `agy usage --json` (#47750, `antigravityUsageLimits.ts`). The fork adds a
+  `credentialFingerprint` derived from the signed-in Google e-mail in the instance's
+  token, so readings pool across machines; keep it when upstream changes the reader.
 - **Streamed limits replace an external usage link.** A provider that publishes only a
   usage link (managed ChatGPT Codex, whose token the usage endpoint refuses) still
   streams `account/rateLimits/updated` during turns. Upstream drops those because the

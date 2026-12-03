@@ -219,7 +219,7 @@ const NODE_TEST = /^\.github[/\\]scripts[/\\]/;
 const BUN_TEST = /^\.agents[/\\]/;
 const SYNC_UPSTREAM = /^\.agents[/\\]skills[/\\]sync-upstream[/\\]scripts[/\\]/;
 export const splitTests = (tests: Iterable<string>) => {
-  const all = [...tests];
+  const all = [...new Set([...tests].map((file) => file.replaceAll("\\", "/")))];
   return {
     vitestTests: all.filter((file) => !NODE_TEST.test(file) && !BUN_TEST.test(file)),
     nodeTests: all.filter((file) => NODE_TEST.test(file)),
@@ -348,7 +348,9 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     const dir = path.dirname(file);
     const prefix = `${path.basename(file).replace(CODE, "")}.`;
     for (const entry of yield* fs.readDirectory(inRoot(dir))) {
-      if (entry.startsWith(prefix) && TEST.test(entry)) tests.add(path.join(dir, entry));
+      if (entry.startsWith(prefix) && TEST.test(entry)) {
+        tests.add(path.join(dir, entry).replaceAll("\\", "/"));
+      }
     }
   }
   // It reads files other than the ones beside it, so no changed file selects it.

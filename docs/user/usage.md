@@ -190,6 +190,9 @@ endpoint, use an explicit `CURSOR_AUTH_TOKEN` for limits.
 Muse Code reports its session and weekly windows and its tier once the Muse CLI has run in a thread.
 Until then it shows no limits. Readings are not kept across a server restart.
 
+Google Antigravity sign-ins report their Gemini and shared Claude/GPT five-hour and weekly
+limits through `agy usage`, which needs Antigravity 1.5.22 or newer.
+
 API-key accounts may not report subscription limits. This also applies to Claude connections
 using a proxy through `ANTHROPIC_AUTH_TOKEN`.
 

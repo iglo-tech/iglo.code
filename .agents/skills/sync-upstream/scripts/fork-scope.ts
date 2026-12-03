@@ -50,6 +50,8 @@ export const REMOVED_PATHS = [
   "docs/user/snap-shot.md",
   "docs/user/browser-import.md",
   "docs/user/default-browser.md",
+  // Upstream diagram of desktop, phone and T3 Connect clients.
+  "docs/user/images/how-it-works.svg",
   // Check CI, npm publishing, and the Node compile and task caches.
   ".github/actions",
   ".github/scripts/check-nightly-release.*",
