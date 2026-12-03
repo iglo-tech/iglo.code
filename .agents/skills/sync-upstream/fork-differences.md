@@ -27,8 +27,8 @@ current when an authorized change replaces a decision.
   read-only allowlist entry, the presentation entry in
   `t3McpToolPresentation.ts`, the eval toolkit list in `evals/mcp-tool-use/run.ts`,
   and `endContextUsage` on provider turns (`contracts/orchestrationV2.ts`), which
-  the ACP adapter fills at turn end because it otherwise keeps only the session's
-  latest context.
+  the ACP adapter fills at turn end, only from a report received during that
+  turn, because it otherwise keeps only the session's latest context.
 - **No GitHub star prompt.** Upstream's "Enjoying T3 Code? Give us a star"
   popup (`apps/web/src/components/GitHubStarPrompt.*`), its composer send hook
   in `useComposerSend.ts`, and the web `canvas-confetti` dependencies are

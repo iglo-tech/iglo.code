@@ -234,6 +234,8 @@ it.effect("reports a thread's turns, summing retries and leaving unknown numbers
     ]);
     yield* addRun(threadId, 3, [{ promptDropped: true, tokenUsage: filled(999) }], "failed");
     yield* addRun(threadId, 4, [{}], "running");
+    // Failed before the provider started a turn.
+    yield* addRun(threadId, 5, [], "failed");
 
     const report = Option.getOrThrow(yield* usage.threadUsage({ threadId, turnLimit: 2 }));
     assert.strictEqual(report.omittedTurns, 1);

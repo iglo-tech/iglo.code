@@ -1485,7 +1485,7 @@ export const OrchestrationV2ProviderTurn = Schema.Struct({
   tokenUsage: Schema.optional(OrchestrationV2ProviderTurnTokenUsage),
   turnTokenUsage: Schema.optional(TurnTokenUsage),
   /**
-   * Fork: context last reported when the turn ended, for providers that report it per session
+   * Fork: context last reported during the turn, for providers that report it per session
    * rather than as `tokenUsage`. Only thread usage reads it.
    */
   endContextUsage: Schema.optional(

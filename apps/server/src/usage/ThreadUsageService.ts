@@ -250,6 +250,8 @@ const make = Effect.gen(function* () {
     `;
 
   // Reads only the numbers it needs; CROSS JOIN keeps SQLite on the thread, run and attempt indexes.
+  // A run without a provider turn has no row. A project read covers every turn of every thread:
+  // totals, sorting and growth need them all, so only the returned threads are bounded.
   const readTurns = (target: { threadId: ThreadId } | { projectId: ProjectId }) =>
     sql<ProviderTurnRow>`
       SELECT

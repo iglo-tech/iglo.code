@@ -12408,6 +12408,28 @@ describe("AcpAdapterV2", () => {
       assert.isTrue(late.sessionScoped);
       // It is written straight to the projection, so it must not revive the settled turn.
       assert.equal(late.providerThread.status, "idle");
+
+      // A turn without its own report must not pass the carried snapshot off as measured.
+      yield* runtime
+        .startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread: late.providerThread,
+            instanceId,
+            runtimePolicy,
+            now: yield* DateTime.now,
+            ordinal: 2,
+          }),
+        )
+        .pipe(Effect.forkScoped);
+      let silent: ProviderAdapter.ProviderAdapterV2Event | undefined;
+      for (let event = yield* Queue.take(events); event.type !== "turn.terminal";) {
+        if (event.type === "provider_turn.updated") silent = event;
+        event = yield* Queue.take(events);
+      }
+      if (silent?.type !== "provider_turn.updated") throw new Error("Missing settled turn");
+      assert.equal(silent.providerTurn.status, "completed");
+      assert.notProperty(silent.providerTurn, "endContextUsage");
     }).pipe(Effect.provide(layerTest), Effect.scoped),
   );
 

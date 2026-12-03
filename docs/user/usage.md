@@ -89,13 +89,17 @@ turns divided by the median of turns 3 to 7. Only finished turns that reported t
 It needs 8 such turns, and from 20 turns on a ratio of at most 1.2 meets the target. To check it, ask
 "is this thread's context growing?", or ask for the project's threads ranked by context growth.
 
-Counts cover a thread's main agent; delegated tasks have their own threads. What a provider does
-not report stays empty rather than estimated:
+Counts cover a thread's main agent; delegated tasks have their own threads. A run that failed or
+was cancelled before the provider started a turn is not listed or counted. A project report reads
+the whole turn history of the project's threads, so it takes longer on a large project.
+
+What a provider does not report stays empty rather than estimated:
 
 - Pi reports context size but no per-turn token totals.
-- ACP agents, including Google Antigravity, report context size only if the agent sends it, and
-  turns that ran before this feature have none. Per-turn tokens and the context window size also
-  depend on the agent.
+- ACP agents, including Google Antigravity, have context size only for turns during which the
+  agent sent it. A report sent after a turn ends does not count for that turn, and turns that ran
+  before this feature have none. Per-turn tokens and the context window size also depend on the
+  agent.
 
 ## Set custom model prices
 

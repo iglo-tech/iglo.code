@@ -25,6 +25,7 @@ export const ThreadUsageSort = Schema.Literals([
 export type ThreadUsageSort = typeof ThreadUsageSort.Type;
 
 export const ThreadUsageTotals = Schema.Struct({
+  /** Runs that reached the provider; one that failed before its turn started is not a turn. */
   turns: NonNegativeInt,
   /** Turns whose provider reported token counts; the sums cover only these. */
   turnsWithTokens: NonNegativeInt,
