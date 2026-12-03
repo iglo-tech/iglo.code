@@ -16,6 +16,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type ProviderDriverKind,
   type ProviderInteractionMode,
+  type AgentRoleName,
   type ThreadToolOverrides,
   ProjectId,
   type RunId,
@@ -117,6 +118,8 @@ export interface ThreadLaunchInput {
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
   readonly toolOverrides?: ThreadToolOverrides;
+  /** iglo.code: the user role file the new thread is bound to. */
+  readonly agentRole?: AgentRoleName;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
   readonly initialMessage?: ThreadLaunchInitialMessage;
   /** Durable launch owners can refuse cancellation until its disposition is stored. */
@@ -1724,6 +1727,7 @@ const make = Effect.gen(function* () {
                 ...(input.toolOverrides === undefined
                   ? {}
                   : { toolOverrides: input.toolOverrides }),
+                ...(input.agentRole === undefined ? {} : { agentRole: input.agentRole }),
                 ...(input.importedNativeThread === undefined
                   ? {}
                   : { importedNativeThread: input.importedNativeThread }),

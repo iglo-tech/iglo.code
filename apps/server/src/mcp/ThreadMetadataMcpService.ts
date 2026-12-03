@@ -80,6 +80,13 @@ function metadataCommand(input: {
         threadId: input.threadId,
         regenerateTitle: true,
       };
+    case "set_role":
+      return {
+        type: "thread.metadata.update",
+        commandId: input.commandId,
+        threadId: input.threadId,
+        agentRole: input.update.agentRole ?? null,
+      };
   }
 }
 
@@ -89,7 +96,7 @@ function resultFromThread(input: {
   readonly sequence: number;
   readonly thread: Pick<
     OrchestrationV2AppThread,
-    "id" | "title" | "titleRegeneration" | "linkedPullRequest" | "updatedAt"
+    "id" | "title" | "titleRegeneration" | "linkedPullRequest" | "updatedAt" | "agentRole"
   >;
 }): ThreadMetadataMcpUpdateResult {
   return {
@@ -106,6 +113,7 @@ function resultFromThread(input: {
             startedAt: DateTime.formatIso(input.thread.titleRegeneration.startedAt),
           },
     linkedPullRequest: input.thread.linkedPullRequest ?? null,
+    agentRole: input.thread.agentRole ?? null,
     updatedAt: DateTime.formatIso(input.thread.updatedAt),
   };
 }

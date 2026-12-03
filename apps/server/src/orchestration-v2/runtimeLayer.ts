@@ -54,6 +54,8 @@ import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as ResourceCleanupService from "./ResourceCleanupService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
+import * as ForkAgentRoleRuntimePolicy from "./ForkAgentRoleRuntimePolicy.ts";
+import * as AgentRoles from "../agentRoles/AgentRoles.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
@@ -79,9 +81,16 @@ const layerWorkspaceFoldersProvided = WorkspaceFolders.layer.pipe(
   Layer.provide(Layer.mergeAll(ProjectStore.layer, TaskFolderStore.layer, GitVcsDriver.layer)),
 );
 
-const layerRuntimePolicyProvided = RuntimePolicy.layerFromProjectStore.pipe(
-  Layer.provide(layerWorkspaceFoldersProvided),
-  Layer.provide(ProjectStore.layer),
+export const layerAgentRoles = AgentRoles.layer.pipe(Layer.provide(ProjectStore.layer));
+
+const layerRuntimePolicyProvided = ForkAgentRoleRuntimePolicy.layer.pipe(
+  Layer.provide(
+    RuntimePolicy.layerFromProjectStore.pipe(
+      Layer.provide(layerWorkspaceFoldersProvided),
+      Layer.provide(ProjectStore.layer),
+    ),
+  ),
+  Layer.provide(layerAgentRoles),
 );
 
 const layerEventStoreProvided = EventStore.layerFromOrchestrationEventStore.pipe(
@@ -264,6 +273,7 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
       layerProviderSwitchServiceProvided,
       layerRunExecutionServiceProvided,
       ThreadForkService.layer,
+      layerAgentRoles,
     ),
   ),
 );
@@ -426,6 +436,7 @@ const layerMcpSignInProvided = McpSignIn.layer.pipe(
 
 export const layer = Layer.mergeAll(
   layerCommandOutputHubProvided,
+  layerAgentRoles,
   layerOrchestratorProvided,
   layerMcpAppRequestsProvided,
   layerMcpSignInProvided,

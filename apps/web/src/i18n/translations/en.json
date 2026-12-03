@@ -1694,6 +1694,26 @@
       }
     ]
   ],
+  "b2d997d7b02626af": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Listed agent roles ", ["count"], " time"],
+        "other": ["Listed agent roles ", ["count"], " times"]
+      }
+    ]
+  ],
+  "eb74380bafeb462a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to list agent roles ", ["count"], " time"],
+        "other": ["Tried to list agent roles ", ["count"], " times"]
+      }
+    ]
+  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -8238,6 +8258,8 @@
     " releases. Review the update track in Settings to finish the switch."
   ],
   "da7dbb06eb0521bc": "Up to date",
+  "1d45e88138b4a837": "Update ready to download",
+  "f44a122983fb1952": "Update ready to install",
   "31d307c1b6068dfc": [
     "Install update ",
     ["version"],
@@ -10178,6 +10200,12 @@
   ],
   "67571d84e5950239": "Restoring...",
   "8dc01c69f37e07bb": "Restore branch",
+  "a577504a297ebfdb": "Couldn't change the thread's role",
+  "ba8341d11497781a": "Role",
+  "9c1904199076d744": "Choose a role for this thread",
+  "08a02908dcc47fa1": ["Role: ", ["role"], ". Change role"],
+  "f433a1e2595fc8bc": "A new role starts the thread's next turn with a fresh context.",
+  "4cd9807b4f44e5e1": "No role",
   "b2ca78e944d7f42b": "Could not update automation",
   "31e1de387cb2bfdf": "Could not run automation",
   "78807d2cfb173b59": "Automations",
@@ -10931,6 +10959,7 @@
   "a3edb5a4f8bb2dce": "Dismiss voice input error",
   "991e292dfcee7568": ["Dismiss (", ["shortcut"], ")"],
   "670c758e070f7814": "Couldn’t list microphones. The system default still works.",
+  "fa38abe377bfcea4": "Saved microphone",
   "2d305326dda2e5da": "System default",
   "0dc5834118cf4447": "Set up voice input",
   "578735bb1c0efe74": "Voice input is ready",
@@ -15608,6 +15637,24 @@
   "b35256ca61016104": "Add source",
   "52814dd6f7d0a15c": "Add hub",
   "27b770d3402abfa2": "Advanced",
+  "48772358cef08b3c": "Can't be used.",
+  "444b42ff069a2e17": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " role loaded."],
+        "other": [["count"], " roles loaded."]
+      }
+    ]
+  ],
+  "ec945e1cbd91d3da": "Agent roles",
+  "7f687fb9ef4eb252": "A folder of role files, one Markdown file per role. A thread bound to a role gets the profile and that role in every session. Leave empty to turn roles off.",
+  "c09443eea831ea92": "Clear the roles folder",
+  "0545a84c044aff5c": "Roles folder",
+  "7ba739ea2eff3ab5": "A Markdown file about you, sent ahead of the role. Optional.",
+  "803731a080382e6d": "Clear the user profile file",
+  "fdddf170d48bd70c": "User profile file",
   "2f0c483a5aea8b35": "Artwork",
   "e1ade8e1d15f6e0d": "Nightly artwork",
   "e37677a15b1dc4dc": "Dev artwork",
@@ -17498,7 +17545,6 @@
   "ad4c0dc7cb149010": "Restart and turn off",
   "6cf55bab5d92fa90": "Restart and turn on",
   "cf6dd5eb5d624b4b": "Microphones, preferred first",
-  "fa38abe377bfcea4": "Saved microphone",
   "77ed3a8ee4c895f3": ["Move ", ["name"], " up"],
   "efea9381e4240de0": ["Move ", ["name"], " down"],
   "83cae9e2273bb008": ["Forget ", ["name"]],
@@ -18714,6 +18760,7 @@
   "75824e151ce4baeb": "Prompt font",
   "116978c1acb7c03c": "Code font",
   "4cd47a014ad813a1": "Terminal font",
+  "00a02d9f361fedee": "Font smoothing",
   "0379c50b189c248a": "Browser viewport",
   "16e9aabb21d65288": "Browser zoom",
   "f8117eec5bb99dd1": "Browser appearance",
@@ -18791,6 +18838,7 @@
   "d5110e041bd41b25": "Snooze options",
   "ce4c1599719b5fd0": "Word wrap",
   "50ae4184e50fc9f0": "Composer context",
+  "5b0e2687bc15a535": "Sidebar thread rows",
   "7ab7e47220db2448": "Default diff file state",
   "705185649eb930eb": "Diff whitespace changes",
   "462923364881e9ec": "Open pull requests and changes panels proactively",
@@ -20396,7 +20444,6 @@
   "5d3d77350b09e739": "Terminal font size",
   "c5523964c6410c74": "Use thinner grayscale text smoothing instead of the macOS default.",
   "72459557623bb3a4": "Reset font smoothing to default",
-  "00a02d9f361fedee": "Font smoothing",
   "59fc7da969abeb76": "Wrap long lines in code blocks, diffs, and file previews by default.",
   "2f235e2cee4e0fa0": "Reset word wrapping to default",
   "dd67785d7253cec3": "Wrap code, diffs, and file previews by default",
@@ -20779,7 +20826,6 @@
   "a85e5014889a9732": "wide full width column layout messages composer monitor",
   "43641551d79f7e37": "wide full width inline page render chart dashboard artifact centered",
   "817c75fd131771b6": "customize show hide panel card environment editor scripts branch pull request git changes servers automations lineage usage limits 5 hour weekly quota tokens context window",
-  "5b0e2687bc15a535": "Sidebar thread rows",
   "b5c67211f1634ede": "customize layout sidebar thread row card line branch worktree environment machine project pull request issues terminals agents hide move",
   "a9c3ac6e1ee4a822": "reasoning effort thinking bars graph word label level composer",
   "d588ba32a73e7116": "latex tex katex equations formulas markdown",
@@ -20861,6 +20907,9 @@
   "67470327cb21eb7f": "new worktrees start remote origin latest fetched branch local",
   "00c6864b8b2efc98": "Add project starts in",
   "c7b97f0636ba5228": "base directory folder browser path home",
+  "8094cdc1b06aef9f": "agent roles role files markdown directory persona",
+  "1a81a51740c7575c": "User profile",
+  "a1f3d97427154200": "agent roles about me profile markdown file",
   "3328b44c964ef58d": "ghq clone destination host owner repository root layout",
   "346ee1f3b271675a": "ask before thread pinned section",
   "0c4d2d7a98d21e38": "ask before thread second click inline action",
@@ -21366,6 +21415,18 @@
     ]
   ],
   "14eb31f3eb6dda11": "Update",
+  "c8bac68c57d8335f": [
+    "Servers to",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
   "3d9a2f6b9c114039": "Providers",
   "f4baf8deafbb227d": "Skipped",
   "f938bb483eb3d189": "restarts last",
@@ -21990,6 +22051,7 @@
   "4d5b104acfa26dae": "Open as a full thread",
   "e9fa2a9e07bc739a": "Open on its own page",
   "8d190462c2dd9550": "Close the pane",
+  "cfb5a6c51e948b3f": "This link does not say which run this is from.",
   "c39d3d15fe08b066": "This run no longer lists it.",
   "115c69de3202f664": "Open",
   "a7cada74ffde72c4": [
@@ -22293,6 +22355,7 @@
   "0e8e6c1fcc13f183": "This slide could not be drawn.",
   "b8699141a765d996": "Hidden slide",
   "cc8f5047ecbc7757": "This workbook has no visible sheets.",
+  "e89641b1ab544173": "This sheet could not be opened.",
   "8884cc0b9558c120": [
     [
       "count",
@@ -22303,7 +22366,6 @@
       }
     ]
   ],
-  "e89641b1ab544173": "This sheet could not be opened.",
   "b59e148b58063f63": "These cells could not be drawn. Try scrolling to another area.",
   "47c6aaf52712cbf0": "These cells could not be drawn.",
   "949398bd7daa657e": "Resizing preview...",
@@ -22436,20 +22498,5 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide",
-  "cfb5a6c51e948b3f": "This link does not say which run this is from.",
-  "1d45e88138b4a837": "Update ready to download",
-  "f44a122983fb1952": "Update ready to install",
-  "c8bac68c57d8335f": [
-    "Servers to",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ]
+  "f105ebba00bd4f07": "Could not start a review guide"
 }

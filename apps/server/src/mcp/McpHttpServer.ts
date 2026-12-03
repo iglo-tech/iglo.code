@@ -83,6 +83,8 @@ import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
 import { ConsultToolkit } from "./toolkits/consult/tools.ts";
 import * as ConsultHandlers from "./toolkits/consult/handlers.ts";
+import { AgentRolesToolkit } from "./toolkits/agentRoles/tools.ts";
+import * as AgentRolesHandlers from "./toolkits/agentRoles/handlers.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
 import { UsageToolkit } from "./toolkits/usage/tools.ts";
 import * as UsageHandlers from "./toolkits/usage/handlers.ts";
@@ -1587,6 +1589,8 @@ const layerUsageToolkit = toolkitRegistration(UsageToolkit, UsageHandlers.layer)
 
 export const layerProjectRegistration = toolkitRegistration(ProjectToolkit, ProjectHandlers.layer);
 
+const layerAgentRolesToolkit = toolkitRegistration(AgentRolesToolkit, AgentRolesHandlers.layer);
+
 const layerProviderToolkit = toolkitRegistration(ProviderToolkit, ProviderHandlers.layer);
 
 // Reports may name any tool this server advertises, read when a report arrives.
@@ -1669,6 +1673,7 @@ export const layerTools = Layer.mergeAll(
   layerEnvironmentToolkit,
   layerThemeToolkit,
   layerUsageToolkit,
+  layerAgentRolesToolkit,
   layerProviderToolkit,
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,

@@ -30,7 +30,8 @@ export class RuntimePolicyResolveError extends Schema.TaggedError<RuntimePolicyR
   },
 ) {
   override get message(): string {
-    return `Failed to resolve runtime policy for provider instance ${this.providerInstanceId} in project ${this.projectId}.`;
+    const base = `Failed to resolve runtime policy for provider instance ${this.providerInstanceId} in project ${this.projectId}.`;
+    return typeof this.cause === "string" ? `${base} ${this.cause}` : base;
   }
 }
 

@@ -1716,6 +1716,26 @@
       }
     ]
   ],
+  "b2d997d7b02626af": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Listade agentroller ", ["count"], " gång"],
+        "other": ["Listade agentroller ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "eb74380bafeb462a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte lista agentroller ", ["count"], " gång"],
+        "other": ["Försökte lista agentroller ", ["count"], " gånger"]
+      }
+    ]
+  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -8325,6 +8345,8 @@
     "-versioner. Granska uppdateringsspåret i Inställningar för att slutföra bytet."
   ],
   "da7dbb06eb0521bc": "Uppdaterad",
+  "1d45e88138b4a837": "Uppdatering redo att laddas ned",
+  "f44a122983fb1952": "Uppdatering redo att installeras",
   "31d307c1b6068dfc": [
     "Installera uppdateringen ",
     ["version"],
@@ -10291,6 +10313,12 @@
   ],
   "67571d84e5950239": "Återställer...",
   "8dc01c69f37e07bb": "Återställ gren",
+  "a577504a297ebfdb": "Det gick inte att byta trådens roll",
+  "ba8341d11497781a": "Roll",
+  "9c1904199076d744": "Välj en roll för den här tråden",
+  "08a02908dcc47fa1": ["Roll: ", ["role"], ". Byt roll"],
+  "f433a1e2595fc8bc": "En ny roll startar trådens nästa tur med en ny kontext.",
+  "4cd9807b4f44e5e1": "Ingen roll",
   "b2ca78e944d7f42b": "Kunde inte uppdatera automatiseringen",
   "31e1de387cb2bfdf": "Kunde inte köra automatiseringen",
   "78807d2cfb173b59": "Automatiseringar",
@@ -11048,6 +11076,7 @@
   "a3edb5a4f8bb2dce": "Stäng felet för röstinmatning",
   "991e292dfcee7568": ["Stäng (", ["shortcut"], ")"],
   "670c758e070f7814": "Kunde inte lista mikrofoner. Systemets standard fungerar fortfarande.",
+  "fa38abe377bfcea4": "Sparad mikrofon",
   "2d305326dda2e5da": "Systemstandard",
   "0dc5834118cf4447": "Konfigurera röstinmatning",
   "578735bb1c0efe74": "Röstinmatning är redo",
@@ -15729,6 +15758,24 @@
   "b35256ca61016104": "Lägg till källa",
   "52814dd6f7d0a15c": "Lägg till hubb",
   "27b770d3402abfa2": "Avancerat",
+  "48772358cef08b3c": "Kan inte användas.",
+  "444b42ff069a2e17": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " roll inläst."],
+        "other": [["count"], " roller inlästa."]
+      }
+    ]
+  ],
+  "ec945e1cbd91d3da": "Agentroller",
+  "7f687fb9ef4eb252": "En mapp med rollfiler, en Markdown-fil per roll. En tråd som är bunden till en roll får profilen och den rollen i varje session. Lämna tomt för att stänga av roller.",
+  "c09443eea831ea92": "Töm rollmappen",
+  "0545a84c044aff5c": "Rollmapp",
+  "7ba739ea2eff3ab5": "En Markdown-fil om dig, som skickas före rollen. Valfri.",
+  "803731a080382e6d": "Töm filen för användarprofil",
+  "fdddf170d48bd70c": "Fil för användarprofil",
   "2f0c483a5aea8b35": "Grafik",
   "e1ade8e1d15f6e0d": "Nightly-grafik",
   "e37677a15b1dc4dc": "Dev-grafik",
@@ -17618,7 +17665,6 @@
   "ad4c0dc7cb149010": "Starta om och stäng av",
   "6cf55bab5d92fa90": "Starta om och aktivera",
   "cf6dd5eb5d624b4b": "Mikrofoner, föredragen först",
-  "fa38abe377bfcea4": "Sparad mikrofon",
   "77ed3a8ee4c895f3": ["Flytta upp ", ["name"]],
   "efea9381e4240de0": ["Flytta ned ", ["name"]],
   "83cae9e2273bb008": ["Glöm ", ["name"]],
@@ -18837,6 +18883,7 @@
   "75824e151ce4baeb": "Promptens teckensnitt",
   "116978c1acb7c03c": "Kodens teckensnitt",
   "4cd47a014ad813a1": "Terminalens teckensnitt",
+  "00a02d9f361fedee": "Teckenutjämning",
   "0379c50b189c248a": "Webbläsarens visningsyta",
   "16e9aabb21d65288": "Webbläsarens zoom",
   "f8117eec5bb99dd1": "Webbläsarens utseende",
@@ -18914,6 +18961,7 @@
   "d5110e041bd41b25": "Snooze-alternativ",
   "ce4c1599719b5fd0": "Radbrytning",
   "50ae4184e50fc9f0": "Kontext i inmatningsfältet",
+  "5b0e2687bc15a535": "Sidofältets trådrader",
   "7ab7e47220db2448": "Standardläge för filer i diffar",
   "705185649eb930eb": "Blankstegsändringar i diffar",
   "462923364881e9ec": "Öppna panelerna för pull requests och ändringar proaktivt",
@@ -20543,7 +20591,6 @@
   "5d3d77350b09e739": "Teckenstorlek i terminalen",
   "c5523964c6410c74": "Använd tunnare utjämning av text i gråskala i stället för macOS-standarden.",
   "72459557623bb3a4": "Återställ typsnittsutjämning till standard",
-  "00a02d9f361fedee": "Teckenutjämning",
   "59fc7da969abeb76": "Bryt långa rader i kodblock, diffar och förhandsvisningar av filer som standard.",
   "2f235e2cee4e0fa0": "Återställ radbrytning till standard",
   "dd67785d7253cec3": "Bryt rader i kod, diffar och förhandsvisningar av filer som standard",
@@ -20942,7 +20989,6 @@
   "a85e5014889a9732": "bred full bredd kolumn layout meddelanden inmatningsfält skärm",
   "43641551d79f7e37": "bred full bredd inbäddad sida rendera diagram instrumentpanel artefakt centrerad",
   "817c75fd131771b6": "anpassa visa dölj panel kort miljö redigerare skript gren pull request git ändringar servrar automatiseringar härkomst användning gränser 5 timmar vecka kvot token kontextfönster",
-  "5b0e2687bc15a535": "Sidofältets trådrader",
   "b5c67211f1634ede": "anpassa layout sidofält tråd rad kort gren worktree miljö dator projekt pull request ärenden terminaler agenter dölj flytta",
   "a9c3ac6e1ee4a822": "resonemang ansträngning tänkande staplar diagram ord etikett nivå inmatningsfält",
   "d588ba32a73e7116": "latex tex katex ekvationer formler markdown",
@@ -21024,6 +21070,9 @@
   "67470327cb21eb7f": "nya worktrees startar fjärr origin senaste hämtade gren lokal",
   "00c6864b8b2efc98": "Lägg till projekt startar i",
   "c7b97f0636ba5228": "baskatalog mapp bläddra sökväg hem",
+  "8094cdc1b06aef9f": "agentroller rollfiler markdown mapp persona",
+  "1a81a51740c7575c": "Användarprofil",
+  "a1f3d97427154200": "agentroller om mig profil markdown fil",
   "3328b44c964ef58d": "ghq klona mål värd ägare repo rot layout",
   "346ee1f3b271675a": "fråga före tråd fästa avsnitt",
   "0c4d2d7a98d21e38": "fråga före tråd andra klick inline-åtgärd",
@@ -21532,6 +21581,18 @@
     ]
   ],
   "14eb31f3eb6dda11": "Uppdatera",
+  "c8bac68c57d8335f": [
+    "Servrar till",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
   "3d9a2f6b9c114039": "Leverantörer",
   "f4baf8deafbb227d": "Överhoppad",
   "f938bb483eb3d189": "startar om sist",
@@ -22139,6 +22200,7 @@
   "4d5b104acfa26dae": "Öppna som en hel tråd",
   "e9fa2a9e07bc739a": "Öppna på en egen sida",
   "8d190462c2dd9550": "Stäng panelen",
+  "cfb5a6c51e948b3f": "Länken säger inte vilken körning det kommer från.",
   "c39d3d15fe08b066": "Körningen listar det inte längre.",
   "115c69de3202f664": "Öppna",
   "a7cada74ffde72c4": [
@@ -22446,6 +22508,7 @@
   "0e8e6c1fcc13f183": "Bilden kunde inte ritas.",
   "b8699141a765d996": "Dold bild",
   "cc8f5047ecbc7757": "Arbetsboken har inga synliga blad.",
+  "e89641b1ab544173": "Bladet kunde inte öppnas.",
   "8884cc0b9558c120": [
     [
       "count",
@@ -22456,7 +22519,6 @@
       }
     ]
   ],
-  "e89641b1ab544173": "Bladet kunde inte öppnas.",
   "b59e148b58063f63": "Cellerna kunde inte ritas. Försök rulla till ett annat område.",
   "47c6aaf52712cbf0": "Cellerna kunde inte ritas.",
   "949398bd7daa657e": "Ändrar storlek på förhandsvisningen...",
@@ -22589,20 +22651,5 @@
   "8a7fde7c3ead39fc": "Granskningsguiden är klar",
   "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
   "3c0251c48f1b09b1": "Öppna guiden",
-  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
-  "cfb5a6c51e948b3f": "Länken säger inte vilken körning det kommer från.",
-  "1d45e88138b4a837": "Uppdatering redo att laddas ned",
-  "f44a122983fb1952": "Uppdatering redo att installeras",
-  "c8bac68c57d8335f": [
-    "Servrar till",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ]
+  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide"
 }

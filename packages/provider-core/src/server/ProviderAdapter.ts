@@ -79,6 +79,11 @@ export const ProviderAdapterV2RuntimePolicy = Schema.Struct({
    * tools without asking anyone; the policy also carries a read-only sandbox and approval `never`.
    */
   readOnly: Schema.optional(Schema.Boolean),
+  /**
+   * iglo.code: the thread's user profile and role, composed by the server. Every adapter sends it
+   * with its runtime instructions, so it follows their delivery after fresh sessions and compaction.
+   */
+  agentRoleInstructions: Schema.optional(Schema.String),
 });
 export type ProviderAdapterV2RuntimePolicy = typeof ProviderAdapterV2RuntimePolicy.Type;
 
