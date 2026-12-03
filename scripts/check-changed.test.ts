@@ -167,6 +167,7 @@ describe("check:changed", () => {
       {
         vitestTests: ["scripts/check-changed.test.ts"],
         nodeTests: [".github/scripts/ci-changes.test.cjs"],
+        bunTests: [],
       },
     );
   });

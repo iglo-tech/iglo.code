@@ -50,6 +50,7 @@
     "packages/shared/src/markdownScriptPunctuationAutolinks.ts": ["exports"],
     "packages/shared/src/remote.ts": ["exports"],
     "packages/shared/src/shell.ts": ["exports"],
+    "packages/shared/src/String.ts": ["exports"],
     "packages/shared/src/textDirection.ts": ["exports"],
     "packages/shared/src/themePalettes.ts": ["exports"],
     "packages/shared/src/themePreview.ts": ["exports"],
