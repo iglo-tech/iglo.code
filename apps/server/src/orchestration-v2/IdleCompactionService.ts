@@ -15,15 +15,17 @@ import * as Stream from "effect/Stream";
 
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { driverCompactsNatively } from "./ForkCompactionSupport.ts";
+import { rearmSettledThreads } from "./ForkThreadRearm.ts";
 import { idleCompactionWindow } from "./IdleCompaction.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
 /**
- * Beta: when a run completes on a Claude instance set to compact before the
- * cache expires, waits until shortly before its prompt cache expires and sends
- * `/compact` as a visible iglo.code turn. Timers live in
- * memory, so a server restart skips compactions that were still waiting.
+ * Beta: when a run completes on an instance set to compact before the cache expires, waits until
+ * shortly before its prompt cache expires and sends `/compact` as a visible iglo.code turn. Any
+ * provider that reports a cache expiry and can compact qualifies. Startup re-arms the wait from
+ * persisted usage (fork).
  */
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -37,11 +39,12 @@ export const make = Effect.gen(function* () {
       while (true) {
         const current = yield* settings.getSettings;
         const thread = yield* projections.getThread(threadId);
-        const claudeInstance = Object.hasOwn(current.providerInstances, thread.providerInstanceId)
-          ? current.providerInstances[thread.providerInstanceId]?.driver === "claudeAgent"
-          : thread.providerInstanceId === "claudeAgent";
+        const driver = Object.hasOwn(current.providerInstances, thread.providerInstanceId)
+          ? current.providerInstances[thread.providerInstanceId]?.driver
+          : thread.providerInstanceId;
         if (
-          !claudeInstance ||
+          driver === undefined ||
+          !driverCompactsNatively(driver) ||
           resolveIdleCompaction(current, thread.providerInstanceId) !== "beforeCacheExpires" ||
           !resolveProjectProviderInstanceEnabled(
             current,
@@ -136,6 +139,12 @@ export const make = Effect.gen(function* () {
         event.type === "run.updated" && event.payload.status === "completed"
           ? FiberMap.run(timers, event.threadId, compactWhenDue(event.threadId, event.payload.id))
           : Effect.void,
+      ),
+    );
+    // Fork: re-arm the waits a restart dropped. A timer an event already started stays.
+    yield* forkParked(
+      rearmSettledThreads(projections, (threadId, runId) =>
+        FiberMap.run(timers, threadId, compactWhenDue(threadId, runId), { onlyIfMissing: true }),
       ),
     );
   });

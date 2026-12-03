@@ -149,15 +149,19 @@ function records(
 }
 
 describe("idleCompactionWindow", () => {
-  it("skips small contexts, unknown expiry, other providers, switched threads, compactions, and side chats", () => {
+  it("skips small contexts, unknown expiry, providers without compaction, switched threads, compactions, and side chats", () => {
     const cache = { cacheExpiresInMs: 60 * MINUTE_MS };
     expect(idleCompactionWindow(records({ ...cache, usedTokens: 199_999 }), NOW_MS)).toBeNull();
     expect(idleCompactionWindow(records(), NOW_MS)).toBeNull();
+    // Any provider that reports a cache expiry and can compact qualifies, not only Claude.
     const codex = records(cache);
     codex.providerThreads = [
       { ...codex.providerThreads[0]!, driver: ProviderDriverKind.make("codex") },
     ];
-    expect(idleCompactionWindow(codex, NOW_MS)).toBeNull();
+    expect(idleCompactionWindow(codex, NOW_MS)?.runId).toBe(runId);
+    const fx = records(cache);
+    fx.providerThreads = [{ ...fx.providerThreads[0]!, driver: ProviderDriverKind.make("fx") }];
+    expect(idleCompactionWindow(fx, NOW_MS)).toBeNull();
     const switched = records(cache);
     switched.thread = { ...switched.thread, providerInstanceId: ProviderInstanceId.make("codex") };
     expect(idleCompactionWindow(switched, NOW_MS)).toBeNull();
@@ -243,8 +247,9 @@ describe("IdleCompactionService", () => {
     { mode: "onReturn", override: "beforeCacheExpires", reads: 1 },
     { mode: "beforeCacheExpires", projectDisabled: true, reads: 0 },
     { mode: "beforeCacheExpires", enabled: false, reads: 0 },
-    { mode: "beforeCacheExpires", driver: "codex", instance: "codex", reads: 0 },
-    { mode: "beforeCacheExpires", driver: "codex", instance: "custom-codex", reads: 0 },
+    { mode: "beforeCacheExpires", driver: "codex", instance: "codex", reads: 1 },
+    { mode: "beforeCacheExpires", driver: "codex", instance: "custom-codex", reads: 1 },
+    { mode: "beforeCacheExpires", driver: "fx", instance: "fx", reads: 0 },
     { mode: "beforeCacheExpires", driver: "claudeAgent", instance: "custom-claude", reads: 1 },
     { mode: "beforeCacheExpires", unconfigured: true, reads: 1 },
   ] as const)(
@@ -453,6 +458,59 @@ describe("IdleCompactionService", () => {
         yield* TestClock.adjust(9 * MINUTE_MS);
       }).pipe(Effect.provide(dependencies));
       expect(dispatched).toEqual(["server:idle-compact:idle-thread:run-2"]);
+    }),
+  );
+});
+
+describe("IdleCompactionService restart", () => {
+  it.effect("re-arms a wait a restart dropped from the persisted cache expiry", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const base = records({ cacheExpiresInMs: 30 * MINUTE_MS });
+      const data: OrchestrationV2ThreadProjection = {
+        ...base,
+        attempts: [],
+        nodes: [],
+        subagents: [],
+        providerSessions: [],
+        plans: [],
+        checkpointScopes: [],
+        checkpoints: [],
+        contextHandoffs: [],
+        visibleTurnItems: [],
+        updatedAt: at(),
+      };
+      const dispatched: Array<string> = [];
+      const dependencies = Layer.mergeAll(
+        Layer.mock(Orchestrator.OrchestratorV2)({
+          // No completion arrives after the restart; only the persisted run is left.
+          streamDomainEvents: Stream.never,
+          dispatch: (command) =>
+            Effect.sync(() => {
+              dispatched.push(command.commandId);
+              return { sequence: 1, storedEvents: [] };
+            }),
+        }),
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          listActiveThreads: () => Effect.succeed([data.thread]),
+          getThread: () => Effect.succeed(data.thread),
+          getThreadRecords: () => Effect.succeed(data),
+        }),
+        Layer.mock(ServerSettings.ServerSettingsService)({
+          getSettings: Effect.succeed({
+            ...DEFAULT_SERVER_SETTINGS,
+            idleCompaction: "beforeCacheExpires",
+          }),
+        }),
+      );
+      yield* Effect.gen(function* () {
+        const service = yield* IdleCompactionService.make;
+        yield* service.start();
+        yield* TestClock.adjust(27 * MINUTE_MS);
+        expect(dispatched).toEqual([]);
+        yield* TestClock.adjust(2 * MINUTE_MS);
+      }).pipe(Effect.scoped, Effect.provide(dependencies));
+      expect(dispatched).toEqual(["server:idle-compact:idle-thread:run-1"]);
     }),
   );
 });

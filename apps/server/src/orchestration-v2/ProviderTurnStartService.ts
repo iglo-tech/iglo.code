@@ -58,6 +58,7 @@ import * as EventSink from "./EventSink.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { canForkBusySourceNatively, isActiveRun } from "./CommandPolicy.ts";
+import { contextRotationRequested } from "./ForkContextRotation.ts";
 import { contextBoundaryOrdinal, isScheduledFreshRun } from "./contextBoundary.ts";
 import {
   DEFAULT_HANDOFF_TOKEN_CAP,
@@ -2023,6 +2024,24 @@ export const layer: Layer.Layer<
             }),
           );
         }
+        // Fork: the context-ratio trigger asked this turn to leave the full session; it takes the
+        // recovery path below, which opens a fresh native session with a summary handoff.
+        const contextRotation = yield* contextRotationRequested({
+          projectionStore,
+          derive: idAllocator.derive,
+          threadId: projection.thread.id,
+          runs: projection.runs,
+          attempts: projection.attempts,
+          providerThread,
+          runOrdinal: run.ordinal,
+        });
+        if (contextRotation) {
+          yield* Effect.logInfo("Rotating provider context into a fresh native session", {
+            driver: session.driver,
+            providerThreadId: providerThread.id,
+            runId,
+          });
+        }
         const uncertainDelivery = projection.contextHandoffs.some(
           (handoff) =>
             handoff.toProviderThreadId === providerThread.id &&
@@ -2107,7 +2126,7 @@ export const layer: Layer.Layer<
               handoff.strategy === "manual_context",
           );
         const resumed = yield* Effect.result(
-          uncertainDelivery || nativeSessionLacksKeptTurns || rejectedHistory
+          uncertainDelivery || nativeSessionLacksKeptTurns || rejectedHistory || contextRotation
             ? Effect.fail(
                 new ProviderAdapter.ProviderAdapterTurnStartError({
                   driver: session.driver,

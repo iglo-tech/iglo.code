@@ -53,6 +53,7 @@ import {
 } from "../Adapters/CodexAdapterV2.ts";
 import { AcpProviderCapabilitiesV2 } from "@t3tools/provider-acp/server/adapter";
 import * as EventSink from "../EventSink.ts";
+import { CONTEXT_ROTATION_SIGNAL } from "../ForkContextRotation.ts";
 import * as EventStore from "../EventStore.ts";
 import * as LegacyV1ThreadImporter from "../legacy/LegacyV1ThreadImporter.ts";
 import * as Orchestrator from "../Orchestrator.ts";
@@ -71,6 +72,7 @@ import {
 import * as ProviderReplayHarness from "./ProviderReplayHarness.ts";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as EffectAcpErrors from "effect-acp/errors";
 
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
@@ -2325,6 +2327,83 @@ describe("orchestration v2 provider switching", () => {
             }),
         );
       }),
+  );
+
+  it.live("moves to a fresh session with a handoff once, when the context-ratio trigger asks", () =>
+    Effect.gen(function* () {
+      const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      yield* unverifiedReplacementHarness(
+        "context-rotation",
+        [
+          makeTestAdapter({
+            instanceId: GROK_MODEL_SELECTION.instanceId,
+            driver: GROK_DRIVER,
+            capabilities: AcpProviderCapabilitiesV2,
+            modelSelection: GROK_MODEL_SELECTION,
+            responseByRunOrdinal: {},
+            capturedTurns,
+            nativeThreadGeneration: yield* Ref.make(0),
+          }),
+        ],
+        ({ orchestrator, dispatchRequest, awaitSettled }) =>
+          Effect.gen(function* () {
+            yield* dispatchRequest(1, GROK_MODEL_SELECTION);
+            yield* awaitSettled(1);
+            const run1 = (yield* orchestrator.getThreadProjection(threadId)).runs.at(-1)!;
+            const now = yield* DateTime.now;
+            // The notice ForkContextRotationService writes when the provider cannot compact.
+            yield* (yield* EventSink.EventSinkV2).write({
+              events: [
+                {
+                  id: EventId.make("context-rotation-marker"),
+                  type: "turn-item.updated",
+                  threadId,
+                  runId: run1.id,
+                  providerInstanceId: run1.providerInstanceId,
+                  occurredAt: now,
+                  payload: {
+                    id: IdAllocator.derive.runSignalTurnItem({
+                      runId: run1.id,
+                      signal: CONTEXT_ROTATION_SIGNAL,
+                    }),
+                    threadId,
+                    runId: run1.id,
+                    nodeId: run1.rootNodeId,
+                    providerThreadId: run1.providerThreadId,
+                    providerTurnId: null,
+                    nativeItemRef: null,
+                    parentItemId: null,
+                    ordinal: 0,
+                    status: "completed",
+                    title: "Context rotation",
+                    startedAt: now,
+                    completedAt: now,
+                    updatedAt: now,
+                    type: "system_notice",
+                    message: "Context reached 80% of the window.",
+                  },
+                },
+              ],
+            });
+            yield* dispatchRequest(2, GROK_MODEL_SELECTION);
+            yield* awaitSettled(2);
+            yield* dispatchRequest(3, GROK_MODEL_SELECTION);
+            yield* awaitSettled(3);
+
+            const projection = yield* orchestrator.getThreadProjection(threadId);
+            const [, run2, run3] = projection.runs;
+            assert.equal(run2?.status, "completed");
+            assert.equal(run3?.status, "completed");
+            const turns = yield* Ref.get(capturedTurns);
+            assert.equal(turns.length, 3);
+            assert.notEqual(turns[1]!.nativeThreadId, turns[0]!.nativeThreadId);
+            // Rotated once: the next turn stays in the new session.
+            assert.equal(turns[2]!.nativeThreadId, turns[1]!.nativeThreadId);
+            assert.isNotEmpty(replacementRecordsFor(projection, run2!.id));
+            assert.deepEqual(replacementRecordsFor(projection, run3!.id), []);
+          }),
+      );
+    }),
   );
 
   // regression: #46045 the agent's stdout broke during session/load at turn start.

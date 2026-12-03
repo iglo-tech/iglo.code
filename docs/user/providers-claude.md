@@ -71,11 +71,23 @@ over 200,000 tokens. Each Claude provider's settings can override it:
 - **Before the cache expires (beta)** tries to compact an idle thread shortly before its
   prompt cache expires, while the history is still cached. This is the default.
   The compaction appears in the thread as a `/compact` turn sent by iglo.code.
-  If the window is missed, such as when you enable this mode after the cache has
-  expired or the server restarts before compaction runs, it falls back to
+  A server restart picks the wait up again. If the window is missed, such as when
+  you enable this mode after the cache has expired, it falls back to
   **When you return**. Switch the chip to **Keep** to keep the full history for that message.
 - **Never** skips idle compaction and Claude's resume prompt. **Auto-compact after**
   still applies, and you can still compact by hand.
+
+Other providers that report when their prompt cache expires follow the same setting.
+
+**Compact long threads** in the same section compacts any idle thread, on any provider, once its
+context reaches a share of the model's window (78% by default). It shows a **Context limit** note
+and a `/compact` turn sent by iglo.code once the thread is idle. A provider that cannot compact gets
+a **Context rotation** note instead: your next message continues in a fresh session that receives
+a summary of the conversation, shown as **Recovered context**. An ACP agent that does not offer
+`/compact` shows one failed `/compact` turn before it rotates. A compaction that fails for another
+reason, such as a usage limit, is tried again after your next message. Providers that
+do not report their context window, such as some ACP agents, are skipped. Choose **Never** to
+turn it off.
 
 ## Usage limits
 

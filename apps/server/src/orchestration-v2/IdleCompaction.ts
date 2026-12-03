@@ -4,6 +4,7 @@ import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2Pend
 import * as DateTime from "effect/DateTime";
 
 import { agentRoleChangeNeedsFreshContext } from "./ForkAgentRoleBinding.ts";
+import { driverCompactsNatively } from "./ForkCompactionSupport.ts";
 
 // Claude Code's idleCompaction defaults to 200K and won't go below 100K. Below
 // that a cold re-read is cheap, so compacting mostly loses context for little
@@ -93,7 +94,8 @@ export function idleCompactionWindow(
   );
   // The thread's current selection receives the /compact, so it must still be this Claude session.
   if (
-    providerThread?.driver !== "claudeAgent" ||
+    providerThread === undefined ||
+    !driverCompactsNatively(providerThread.driver) ||
     providerThread.id !== latestRun.providerThreadId ||
     providerThread.providerInstanceId !== thread.providerInstanceId ||
     latestRun.providerInstanceId !== thread.providerInstanceId

@@ -765,6 +765,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("claude context compaction idle cache tokens usage summary resume")],
   },
   {
+    id: "rotate-long-threads",
+    title: msg("Compact long threads"),
+    to: "/settings/providers",
+    scope: "environment-defaults",
+    searchTerms: [msg("context window limit compaction rotation handoff fresh session tokens")],
+  },
+  {
     id: "auto-settle-merged-threads",
     title: msg("Auto-settle merged threads"),
     to: "/settings/threads",

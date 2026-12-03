@@ -7,6 +7,7 @@ Change a fork decision only when the maintainer requests it. Keep this list
 current when an authorized change replaces a decision.
 
 - **Identity and repository tooling.** Keep the iglo.code name, branding, README,
+  45887, #47747); keep this as a separate trigger.
   repo-local skills, and fork-specific AGENTS.md guidance. User-facing, CLI,
   server, i18n, and agent-facing product copy uses `iglo.code` rather than
   `T3 Code` (enforced repo-wide by `check-fork-identity.ts`, with explicit
@@ -520,6 +521,47 @@ current when an authorized change replaces a decision.
   (`moveDraftToProject` with `followDefaultMachine`). The **Default machine** row lives in
   [ProjectSettingsPanel.tsx](../../../apps/web/src/components/settings/ProjectSettingsPanel.tsx).
   Upstream has no equivalent; keep it when importing new-thread changes.
+- **Context-ratio compaction and rotation.** `contextRotationRatio` (server
+  setting, 0.5–0.95, default 0.78, null off; schema in
+  [forkContextRotation.ts](../../../packages/contracts/src/forkContextRotation.ts),
+  row in [ForkContextRotationRow.tsx](../../../apps/web/src/components/settings/ForkContextRotationRow.tsx))
+  drives [ForkContextRotationService.ts](../../../apps/server/src/orchestration-v2/ForkContextRotationService.ts):
+  after a run settles idle at or over that share of the provider-reported
+  `maxTokens`, it writes a `system_notice` and sends `/compact` with a fixed
+  per-run command id (sent even when the notice already exists, so a check cut
+  off between the two still compacts). When the provider cannot compact, or
+  refused that compaction (`ProviderCompactionUnsupportedError` or a failed
+  compaction item; transient failures wait for the next settled run), it
+  writes a `context-rotation` notice on the run instead. The `/compact` travels
+  as an ordinary `idleCompaction: "beforeCacheExpires"` message, so older clients
+  and linked environments decode it and the Orchestrator's idle busy check
+  applies; it is recognized by its `context-compact:` message id, which
+  `compactionReasonOf` in
+  [userMessage.ts](../../../packages/client-runtime/src/userMessage.ts) maps to
+  the fork's "near the context limit" labels. Its idle checks mirror
+  `idleCompactionWindow` in
+  [ForkContextRotation.ts](../../../apps/server/src/orchestration-v2/ForkContextRotation.ts)
+  so upstream's function stays untouched, including the skip of unlisted
+  (read-only consult) threads; it also skips a thread whose next run starts
+  fresh after a role change (`agentRoleChangeNeedsFreshContext`, which already
+  ignores the `/compact` runs). The thin hook in
+  [ProviderTurnStartService.ts](../../../apps/server/src/orchestration-v2/ProviderTurnStartService.ts)
+  (`contextRotationRequested`) makes the next turn take upstream's
+  fresh-native-session recovery path with its summary handoff. Upstream keeps
+  compaction the provider's job and only decides when to send it (open PRs
+  #45887, #47747); keep this as a separate trigger.
+- **Provider-agnostic idle compaction that survives restarts.**
+  [IdleCompaction.ts](../../../apps/server/src/orchestration-v2/IdleCompaction.ts)
+  and [IdleCompactionService.ts](../../../apps/server/src/orchestration-v2/IdleCompactionService.ts)
+  accept any driver in `driverCompactsNatively`
+  ([ForkCompactionSupport.ts](../../../apps/server/src/orchestration-v2/ForkCompactionSupport.ts))
+  that reports `promptCacheExpiresAt`, instead of only `claudeAgent`, and
+  `start()` re-arms waits from persisted usage through
+  [ForkThreadRearm.ts](../../../apps/server/src/orchestration-v2/ForkThreadRearm.ts)
+  (threads updated in the last two hours, at most 100, four at a time; the
+  context-ratio check is awaited so the limit throttles its compactions). The
+  only change inside `idleCompactionWindow` is its driver check. Upstream PR #27926
+  re-arms after restart too; prefer its mechanism when it lands and drop ours.
 - **Versioned fork server defaults.** `FORK_SERVER_DEFAULTS_STEPS` in
   [contracts forkSettingsDefaults.ts](../../../packages/contracts/src/forkSettingsDefaults.ts)
   holds iglo.code's server defaults (step 2 turns on `autoResumeLimitedThreads`,
