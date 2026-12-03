@@ -3594,6 +3594,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       assert.equal(loadedConfig["features.multi_agent_v2"], false);
       assert.equal(loadedConfig["features.apps"], false);
       assert.equal(loadedConfig["features.hooks"], false);
+      assert.equal(loadedConfig["features.tool_suggest"], false);
       assert.equal(loadedConfig["web_search"], "disabled");
 
       // A server added to config.toml mid-thread is off before the next read-only turn.

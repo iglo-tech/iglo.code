@@ -569,12 +569,14 @@ current when an authorized change replaces a decision.
   - Codex ([ForkCodexReadOnly.ts](../../../apps/server/src/orchestration-v2/Adapters/ForkCodexReadOnly.ts)):
     `codexThreadRuntimeParams` disables every native MCP server from `config/read` by name
     (`mcp_servers.<name>.enabled=false`) and turns off multi-agent, apps, plugins, hooks, browser,
-    computer use, image generation, and web search; the turn path reloads the thread when the
+    computer use, image generation, tool suggestions, and web search; the turn path reloads the thread when the
     config's servers change and refuses the turn when the config cannot be read or names a server
     with a dot. Its read-only sandbox still reads the whole disk.
   - Claude ([ForkClaudeReadOnly.ts](../../../apps/server/src/orchestration-v2/Adapters/ForkClaudeReadOnly.ts)):
-    `dontAsk` with Read/Glob/Grep and no global allow rule (reads stay in the project folder),
-    user settings only, `strictMcpConfig` with iglo.code's server only, no plugins, and
+    `dontAsk` with Read/Glob/Grep, no global allow rule and no `additionalDirectories` (reads stay
+    in the project folder unless the user's own settings allow more), user settings only, flag
+    settings cut to env/thinking/skills, launch args that widen tools, reads, settings, or MCP
+    servers dropped, `strictMcpConfig` with iglo.code's server only, no plugins, and
     `managedSettings.disableAllHooks`.
   - OpenCode: v2 `sessionRules` denies `*` after grants and plan paths, allows only reads inside
     the project, and `mcpRules` re-allow iglo.code's server; v1 (OpenCode 1.x) refuses read-only

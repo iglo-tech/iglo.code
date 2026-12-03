@@ -20,6 +20,8 @@ const READ_ONLY_THREAD_CONFIG = {
   "features.in_app_browser": false,
   "features.computer_use": false,
   "features.image_generation": false,
+  // `tool_suggest` itself is a struct in Codex config; the feature flag is the switch.
+  "features.tool_suggest": false,
   web_search: "disabled",
 } as const;
 

@@ -174,7 +174,11 @@ describe("read-only adapter policies", () => {
 });
 
 const claudeLaunchSettings = Schema.decodeSync(ClaudeSettings)({
-  launchArgs: "--mcp-config /b/extra.json --dangerously-skip-permissions --plugin-dir /p",
+  launchArgs: [
+    "--mcp-config /b/extra.json --dangerously-skip-permissions --plugin-dir /p",
+    "--tools Bash --allowedTools Bash --disallowedTools Write --add-dir /home",
+    "--settings /b/settings.json --agents {} --verbose",
+  ].join(" "),
 });
 
 describe("read-only Claude query options", () => {
@@ -194,9 +198,34 @@ describe("read-only Claude query options", () => {
           "iglo-code": { type: "http", url: "http://127.0.0.1/mcp" },
           github: { type: "http", url: "https://example.test/mcp" },
         },
+        sdkSettings: {
+          env: { ENABLE_TOOL_SEARCH: "true" },
+          permissions: { allow: ["Read(/**)", "Bash"] },
+          additionalDirectories: ["/home"],
+        },
       }),
       "iglo-code",
     );
+    for (const flag of [
+      "mcp-config",
+      "dangerously-skip-permissions",
+      "tools",
+      "allowedTools",
+      "disallowedTools",
+      "add-dir",
+      "settings",
+      "agents",
+    ]) {
+      assert.isUndefined(options.extraArgs?.[flag], flag);
+    }
+    assert.isTrue(Object.hasOwn(options.extraArgs ?? {}, "verbose"));
+    assert.isUndefined(options.additionalDirectories);
+    const settings = options.settings;
+    assert.isTrue(typeof settings === "object");
+    if (typeof settings !== "object") return;
+    assert.deepEqual(settings.env, { ENABLE_TOOL_SEARCH: "true" });
+    assert.isUndefined(settings.permissions);
+    assert.isUndefined(settings.additionalDirectories);
     assert.deepEqual(options.settingSources, ["user"]);
     assert.isTrue(options.strictMcpConfig);
     assert.deepEqual(Object.keys(options.mcpServers ?? {}), ["iglo-code"]);
