@@ -5,6 +5,7 @@ import {
   type OrchestrationMessageContext,
   type OrchestrationV2Actor,
   type OrchestrationV2CreationSource,
+  idleCompactionOf,
   type OrchestrationV2IdleCompaction,
   type OrchestrationV2UserMessageInputIntent,
   ScheduledTaskId,
@@ -18,17 +19,32 @@ import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 import { msg } from "gt-i18n";
 
+/** Fork: the server's context-limit `/compact` travels as an ordinary automatic compaction. */
+export type CompactionReason = OrchestrationV2IdleCompaction | "contextLimit";
+
+/** Why iglo.code sent this `/compact`, telling the fork's context-limit compaction apart. */
+export function compactionReasonOf(
+  message: Parameters<typeof idleCompactionOf>[0] & { readonly id: string },
+): CompactionReason | undefined {
+  const reason = idleCompactionOf(message);
+  return reason !== undefined && message.id.startsWith("context-compact:")
+    ? "contextLimit"
+    : reason;
+}
+
 /** The working row while iglo.code's own compaction runs. */
 export const IDLE_COMPACTING_LABELS = {
   beforeCacheExpires: msg("Compacting before the cache expires…"),
   onReturn: msg("Compacting…"),
-} satisfies Record<OrchestrationV2IdleCompaction, string>;
+  contextLimit: msg("Compacting near the context limit…"),
+} satisfies Record<CompactionReason, string>;
 
 /** Leads the finished compaction's token counts, in place of "Context compacted". */
 export const IDLE_COMPACTION_TITLES = {
   beforeCacheExpires: msg("Auto-compacted before cache expiry"),
   onReturn: msg("Context compacted before sending"),
-} satisfies Record<OrchestrationV2IdleCompaction, string>;
+  contextLimit: msg("Auto-compacted near the context limit"),
+} satisfies Record<CompactionReason, string>;
 
 const LEGACY_AUTOMATION_PREFIX = /^\[Triggered by schedule task: [^\r\n]+\]\r?\n\r?\n/;
 const LEGACY_AUTOMATION_MESSAGE_ID = /^scheduled-task-message:(.+):\d+:(?:scheduled|manual)$/;

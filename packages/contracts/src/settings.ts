@@ -53,6 +53,7 @@ import {
   ProviderInstanceId,
   ProviderDriverKind,
 } from "./providerInstance.ts";
+import { ContextRotationRatio, DEFAULT_CONTEXT_ROTATION_RATIO } from "./forkContextRotation.ts";
 import { withForkClientDefaults, withForkServerDefaults } from "./forkSettingsDefaults.ts";
 import { PullRequestMergeMethod } from "./pullRequest.ts";
 import {
@@ -1586,6 +1587,10 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
   idleCompaction: Schema.optionalKey(IdleCompactionMode),
+  /** Fork: compact or rotate an idle thread at this share of its context window; null is off. */
+  contextRotationRatio: Schema.NullOr(ContextRotationRatio).pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_CONTEXT_ROTATION_RATIO)),
+  ),
   snoozeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   snoozePresets: SnoozePresetSettings.pipe(
@@ -2063,6 +2068,7 @@ export const ServerSettingsPatch = Schema.Struct({
   ),
   compactIdleThreads: Schema.optionalKey(LegacyCompactIdleThreads),
   idleCompaction: Schema.optionalKey(IdleCompactionMode),
+  contextRotationRatio: Schema.optionalKey(Schema.NullOr(ContextRotationRatio)),
   sidebarAutoSettleKeepPullRequests: Schema.optionalKey(Schema.Boolean),
   sidebarAutoSettleOnMerge: Schema.optionalKey(Schema.Boolean),
   autoResumeLimitedThreads: Schema.optionalKey(Schema.Boolean),
