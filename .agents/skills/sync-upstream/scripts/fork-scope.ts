@@ -88,6 +88,10 @@ export const REMOVED_PATHS = [
   "docs/operations/scenarios.md",
   // Website, hosted services, and upstream's agent setup.
   "apps/marketing",
+  // Hosted user-guide site (t3.codes/docs); the fork serves docs/user from the repo.
+  "apps/docs",
+  // T3 Connect token manager tests; T3 Connect is disabled in the fork.
+  "apps/server/src/cloud/CliTokenManager.test.ts",
   ".agents/skills/launch-video",
   "infra/relay",
   "infra/task-cache",

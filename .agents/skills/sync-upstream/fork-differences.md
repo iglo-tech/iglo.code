@@ -26,7 +26,8 @@ current when an authorized change replaces a decision.
   TypeScript run with Bun. The fork keeps no Python: imports drop upstream `.py`
   files and the identity check fails on any tracked one. Port a needed upstream
   script rather than restoring it.
-- **No website.** Keep upstream's `apps/marketing` (the t3.codes site) removed
+- **No website.** Keep upstream's `apps/marketing` (the t3.codes site) and
+  `apps/docs` (the Blume site publishing docs/user at t3.codes/docs) removed
   with its scripts, lockfile importer, and lint, knip, and gitignore entries.
 - **Side-by-side runtime identity.** iglo.code and an installed T3 Code must run on
   one machine at once without reading each other's state at runtime, whatever
