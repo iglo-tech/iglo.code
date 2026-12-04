@@ -16,7 +16,6 @@ import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "..
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
-import { openForkRouterFor } from "../state/forkRouter";
 
 function consume(event: KeyboardEvent): void {
   event.preventDefault();
@@ -115,12 +114,6 @@ export function installCommandPaletteCommands(
         if (event.repeat) return;
         dispatchCommandPalette({ _tag: "SetOpen", open: false });
         void router.navigate({ to: "/usage" });
-      },
-      "router.open": (event) => {
-        consume(event);
-        if (event.repeat) return;
-        dispatchCommandPalette({ _tag: "SetOpen", open: false });
-        openForkRouterFor(readRouteThreadRef());
       },
       "commandPalette.toggle": toggleOverlay("commandPalette.toggle"),
       "filePicker.toggle": toggleOverlay("filePicker.toggle"),

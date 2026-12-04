@@ -1610,29 +1610,6 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
-    case "router": {
-      const count = selected.length;
-      label = done
-        ? resolve(
-            msg`${plural(
-              { count },
-              {
-                one: part`Checked message routing ${{ count }} time`,
-                other: part`Checked message routing ${{ count }} times`,
-              },
-            )}`,
-          )
-        : resolve(
-            msg`${plural(
-              { count },
-              {
-                one: part`Tried to check message routing ${{ count }} time`,
-                other: part`Tried to check message routing ${{ count }} times`,
-              },
-            )}`,
-          );
-      break;
-    }
     case "theme-set": {
       const count = selected.length;
       label = done

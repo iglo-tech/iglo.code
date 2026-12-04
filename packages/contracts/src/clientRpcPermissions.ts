@@ -55,10 +55,6 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Writing a guide runs a model on this environment's providers, which reading one does not.
   [WS_METHODS.pullRequestsGenerateReviewGuide]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectsCreateFromThread]: AuthOrchestrationOperateScope,
-  // iglo.code: routing runs the text generation model and sends as the user.
-  [WS_METHODS.forkRouterPreview]: AuthOrchestrationOperateScope,
-  [WS_METHODS.forkRouterSend]: AuthOrchestrationOperateScope,
-  [WS_METHODS.forkRouterMove]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadsMoveWorkspace]: AuthOrchestrationOperateScope,
   [WS_METHODS.sourceControlCloneRepository]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlPublishRepository]: AuthSourceControlWriteScope,

@@ -1,7 +1,6 @@
 import {
   AgentToolsListError,
   AgentRolesError,
-  ForkRouterError,
   GitCommandError,
   OrchestrationDispatchCommandError,
 } from "@t3tools/contracts";
@@ -196,7 +195,6 @@ import {
 import { dedupeSnapshotBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as AgentRoles from "./agentRoles/AgentRoles.ts";
-import * as ForkRouter from "./forkRouter/ForkRouter.ts";
 import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import { userFacingDispatchErrorMessage } from "./orchestration-v2/UserFacingErrors.ts";
@@ -1515,15 +1513,6 @@ export const layerWsRpc = (
       const projectStore = yield* ProjectStore.ProjectStoreV2;
       // iglo.code fork: optional, so RPC harnesses that never list roles need not build it.
       const agentRoles = yield* Effect.serviceOption(AgentRoles.AgentRoles);
-      const forkRouter = yield* Effect.serviceOption(ForkRouter.ForkRouter);
-      const withForkRouter = <A>(
-        run: (router: ForkRouter.ForkRouterShape) => Effect.Effect<A, ForkRouterError>,
-      ) =>
-        Option.match(forkRouter, {
-          onNone: () =>
-            Effect.fail(new ForkRouterError({ message: "The router is unavailable here." })),
-          onSome: run,
-        });
       const projectService = yield* ProjectService.ProjectService;
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
       const threadWorkspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
@@ -2949,11 +2938,6 @@ export const layerWsRpc = (
               Effect.fail(new AgentRolesError({ message: "Agent roles are unavailable here." })),
             onSome: (roles) => roles.list,
           }),
-        [WS_METHODS.forkRouterPreview]: (input) =>
-          withForkRouter((router) => router.preview(input)),
-        [WS_METHODS.forkRouterSend]: (input) => withForkRouter((router) => router.send(input)),
-        [WS_METHODS.forkRouterMove]: (input) => withForkRouter((router) => router.move(input)),
-        [WS_METHODS.forkRouterRead]: (input) => withForkRouter((router) => router.read(input)),
         [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
           const thread =
             input.threadId === undefined

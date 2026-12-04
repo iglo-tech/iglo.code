@@ -1714,26 +1714,6 @@
       }
     ]
   ],
-  "5495fcb6c6199fec": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Checked message routing ", ["count"], " time"],
-        "other": ["Checked message routing ", ["count"], " times"]
-      }
-    ]
-  ],
-  "dcb36b293f972e34": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to check message routing ", ["count"], " time"],
-        "other": ["Tried to check message routing ", ["count"], " times"]
-      }
-    ]
-  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -6499,7 +6479,6 @@
   "c4a57796810f295b": "Open workflows",
   "df0825a08c0729d6": "Open fleet",
   "cb786d50180baabf": "Open usage",
-  "401c73c718895b53": "Route a message to an agent",
   "43bf8f748f083289": "Focus Next Workspace Area",
   "b67bb846c01caafa": "Focus Previous Workspace Area",
   "534ca1f3a56c84db": "Open settings",
@@ -12649,83 +12628,6 @@
   "5449d1bc2d76799f": [["mount"], " is ", ["value"], "% full"],
   "6e0e0297c87ecac3": [["sensor"], " is at ", ["value"], " °C"],
   "b1fc6a6788c944ef": [["sensor"], " stopped (0 RPM)"],
-  "239e02315a53e240": "Message",
-  "128c32f5ab8ff661": "What should an agent do?",
-  "6dc48c45ad964efa": "no role",
-  "fbf3988d57de76e8": "Where it can go",
-  "0439a8a356dab00a": ["New topic in ", ["project"]],
-  "da58f2e7a3b027dc": "A reply goes to the topic it replies to.",
-  "5922eefd6f88d7c0": "The message quotes this topic.",
-  "fcb13e5312ce6584": [
-    "The message quotes a topic of ",
-    ["role"],
-    ", not ",
-    ["otherRole"],
-    ". Pick where it goes."
-  ],
-  "2e666c0bb852de15": "No agent roles are set up. Set the roles folder in Settings → Threads → Agent roles.",
-  "e1ab1c6acf0b6cf9": "No agent's description fits this message. Pick where it goes.",
-  "cc1940982aeaaa9f": "The classifier named a topic that does not exist. Pick where it goes.",
-  "b457e5bc805d196f": [
-    "The classifier picked agent ",
-    ["role"],
-    " but a topic of ",
-    ["otherRole"],
-    ". Pick where it goes."
-  ],
-  "a20f427f5e7d188e": [
-    "This reads like work for ",
-    ["role"],
-    ", not ",
-    ["otherRole"],
-    ". Pick where it goes."
-  ],
-  "ebfc4ce4f9c7d091": [
-    "Agent ",
-    ["role"],
-    " covers no project here, so it has nowhere to start a topic."
-  ],
-  "690ec7dec6627cab": [
-    "Agent ",
-    ["role"],
-    " covers several projects. Pick the project for the new topic."
-  ],
-  "8bc13ff172e0579c": ["The classifier is ", ["percent"], " sure. Pick where it goes."],
-  "c70412396dd92d0a": ["Starts a new topic for ", ["role"], "."],
-  "e45a0cc6459de80f": ["Continues ", ["role"], "'s topic \"", ["topic"], "\"."],
-  "837eade84960f26a": "No text generation model answered, so topics are ranked by matching words. Pick where it goes.",
-  "4a3e30b1656ffad5": "The text generation model's answer was unreadable, so topics are ranked by matching words. Pick where it goes.",
-  "2e9b51afb2a1f845": "Topics by agent",
-  "b6547c5fd3fea19a": "Route a message",
-  "305db407fc23b17b": "Move message",
-  "fd8becadd2257236": "The router picks the agent by its role, then the topic it continues or a new one. Below its confidence threshold, you choose.",
-  "746b728c3498ec17": "Pick where this message belongs. It arrives there as a new message, and this thread keeps a note that it moved.",
-  "33ff118c736046b8": "Route",
-  "6f0228f0ebe76f68": "Find topics",
-  "7c045ce5d700a836": "Routing…",
-  "be791f1de7e96a69": "Open topic",
-  "4b0d8f83fe14c796": "Wrong topic? Move…",
-  "b55d0db7d7462f14": "Topics by agent",
-  "70a70e86f002176b": "another topic",
-  "2f3e9c462dad1e86": [
-    "Moved to ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "56b56d82dc03c142": [
-    "Moved from ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "4f7d0bd8213093c5": "Move…",
-  "bd857cfbb84ff7a2": "Route a message (sidebar, command palette) picks an agent and topic. Below this confidence it asks you to choose.",
-  "28466b0defa61126": "Reset the router confidence",
-  "bc719aafda1e9cb1": "Router confidence threshold, in percent",
-  "bb45f1f3e73b1a88": "Mixed",
   "d498e8e9a32fe62b": "Could not reach the server.",
   "0f6d03b1323bca27": "Something went wrong. Try again.",
   "7227c80299491e90": "Sent",
@@ -16679,6 +16581,7 @@
   "4e7c96e8771c736f": "That is below the decisions open now. They stay open, and agents cannot ask more until enough of them resolve.",
   "cc416a45dbbacd08": "Reset open decisions limit to default",
   "3697eaf1f51bebdd": "Open decisions limit",
+  "bb45f1f3e73b1a88": "Mixed",
   "2f712bd044f73b7d": "Checking environments…",
   "3da1c6c4ef6f1238": [["failed"], " of ", ["total"], " failed"],
   "9687446be04c134d": "Connection checks passed",
@@ -17414,7 +17317,6 @@
   "51bd15d8252ba5c0": "File Picker: Toggle",
   "cee9ef2f56b8a6fe": "Project Search: Toggle",
   "f5ba039534aba954": "Usage: Toggle",
-  "cd351a0e7c583d5d": "Router: Route a message",
   "29da4b42e31e8c18": "Theme: Select",
   "3c179a2c2a4a2564": "Appearance: Cycle",
   "5e3be85aabbe71d4": "Theme Editor: Toggle",
@@ -21077,8 +20979,6 @@
   "8094cdc1b06aef9f": "agent roles role files markdown directory persona",
   "1a81a51740c7575c": "User profile",
   "a1f3d97427154200": "agent roles about me profile markdown file",
-  "a7738af71a1f173c": "Router confidence",
-  "b2df5ea13e5dd8ed": "router global input route message topic classifier confidence threshold",
   "3328b44c964ef58d": "ghq clone destination host owner repository root layout",
   "346ee1f3b271675a": "ask before thread pinned section",
   "0c4d2d7a98d21e38": "ask before thread second click inline action",

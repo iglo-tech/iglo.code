@@ -28,7 +28,6 @@ import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
 import { EnvironmentMachineKind, ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
 import { KeybindingShortcut } from "./keybindings.ts";
-import { FORK_ROUTER_DEFAULT_CONFIDENCE_THRESHOLD, ForkRouterConfidence } from "./forkRouter.ts";
 import {
   CustomModelSetting,
   DEFAULT_TEXT_GENERATION_MODEL,
@@ -1491,10 +1490,6 @@ export const ServerSettings = Schema.Struct({
   forkRolesDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   /** iglo.code: Markdown user profile sent to every session of a thread with a role. */
   forkUserProfilePath: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  /** iglo.code: below this classifier confidence the global input asks the user to pick a topic. */
-  forkRouterConfidenceThreshold: ForkRouterConfidence.pipe(
-    Schema.withDecodingDefault(Effect.succeed(FORK_ROUTER_DEFAULT_CONFIDENCE_THRESHOLD)),
-  ),
   /** macOS only, Labs beta: clone new worktrees from a cached checkout instead of writing every file. */
   fastWorktreeCheckout: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Server-maintained history keeps old worktrees eligible for cleanup and review diffs. */
@@ -2022,7 +2017,6 @@ export const ServerSettingsPatch = Schema.Struct({
   worktreesDirectory: Schema.optionalKey(TrimmedString),
   forkRolesDirectory: Schema.optionalKey(TrimmedString),
   forkUserProfilePath: Schema.optionalKey(TrimmedString),
-  forkRouterConfidenceThreshold: Schema.optionalKey(ForkRouterConfidence),
   fastWorktreeCheckout: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   agentFeedback: Schema.optionalKey(Schema.Struct({ mode: AgentFeedbackMode })),

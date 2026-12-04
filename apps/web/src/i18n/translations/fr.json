@@ -1759,26 +1759,6 @@
       }
     ]
   ],
-  "5495fcb6c6199fec": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Routage des messages vérifié ", ["count"], " fois"],
-        "other": ["Routage des messages vérifié ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "dcb36b293f972e34": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de vérifier le routage des messages ", ["count"], " fois"],
-        "other": ["Tentative de vérifier le routage des messages ", ["count"], " fois"]
-      }
-    ]
-  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -6672,7 +6652,6 @@
   "c4a57796810f295b": "Ouvrir les workflows",
   "df0825a08c0729d6": "Ouvrir le parc",
   "cb786d50180baabf": "Ouvrir l’utilisation",
-  "401c73c718895b53": "Acheminer un message vers un agent",
   "43bf8f748f083289": "Activer la zone de travail suivante",
   "b67bb846c01caafa": "Activer la zone de travail précédente",
   "534ca1f3a56c84db": "Ouvrir les paramètres",
@@ -12918,83 +12897,6 @@
   "5449d1bc2d76799f": [["mount"], " est plein à ", ["value"], " %"],
   "6e0e0297c87ecac3": [["sensor"], " est à ", ["value"], " °C"],
   "b1fc6a6788c944ef": [["sensor"], " à l’arrêt (0 RPM)"],
-  "239e02315a53e240": "Message",
-  "128c32f5ab8ff661": "Que doit faire un agent ?",
-  "6dc48c45ad964efa": "aucun rôle",
-  "fbf3988d57de76e8": "Où il peut aller",
-  "0439a8a356dab00a": ["Nouveau sujet dans ", ["project"]],
-  "da58f2e7a3b027dc": "Une réponse va au sujet auquel elle répond.",
-  "5922eefd6f88d7c0": "Le message cite ce sujet.",
-  "fcb13e5312ce6584": [
-    "Le message cite un sujet de ",
-    ["role"],
-    ", pas de ",
-    ["otherRole"],
-    ". Choisissez où il va."
-  ],
-  "2e666c0bb852de15": "Aucun rôle d’agent n’est configuré. Définissez le dossier des rôles dans Réglages → Fils → Rôles d’agent.",
-  "e1ab1c6acf0b6cf9": "Aucune description d’agent ne correspond à ce message. Choisissez où il va.",
-  "cc1940982aeaaa9f": "Le classificateur a nommé un sujet qui n’existe pas. Choisissez où il va.",
-  "b457e5bc805d196f": [
-    "Le classificateur a choisi l’agent ",
-    ["role"],
-    " mais un sujet de ",
-    ["otherRole"],
-    ". Choisissez où il va."
-  ],
-  "a20f427f5e7d188e": [
-    "Cela ressemble à du travail pour ",
-    ["role"],
-    ", pas pour ",
-    ["otherRole"],
-    ". Choisissez où il va."
-  ],
-  "ebfc4ce4f9c7d091": [
-    "L’agent ",
-    ["role"],
-    " ne couvre aucun projet ici, il ne peut donc pas commencer de sujet."
-  ],
-  "690ec7dec6627cab": [
-    "L’agent ",
-    ["role"],
-    " couvre plusieurs projets. Choisissez le projet du nouveau sujet."
-  ],
-  "8bc13ff172e0579c": ["Le classificateur est sûr à ", ["percent"], ". Choisissez où il va."],
-  "c70412396dd92d0a": ["Commence un nouveau sujet pour ", ["role"], "."],
-  "e45a0cc6459de80f": ["Poursuit le sujet « ", ["topic"], " » de ", ["role"], "."],
-  "837eade84960f26a": "Aucun modèle de génération de texte n’a répondu, les sujets sont donc classés par mots communs. Choisissez où il va.",
-  "4a3e30b1656ffad5": "La réponse du modèle de génération de texte était illisible, les sujets sont donc classés par mots communs. Choisissez où il va.",
-  "2e9b51afb2a1f845": "Sujets par agent",
-  "b6547c5fd3fea19a": "Acheminer un message",
-  "305db407fc23b17b": "Déplacer le message",
-  "fd8becadd2257236": "Le routeur choisit l’agent selon son rôle, puis le sujet que le message poursuit ou un nouveau. Sous son seuil de confiance, c’est vous qui choisissez.",
-  "746b728c3498ec17": "Choisissez où ce message doit aller. Il y arrive comme un nouveau message, et ce fil garde une note indiquant qu’il a été déplacé.",
-  "33ff118c736046b8": "Acheminer",
-  "6f0228f0ebe76f68": "Trouver des sujets",
-  "7c045ce5d700a836": "Acheminement…",
-  "be791f1de7e96a69": "Ouvrir le sujet",
-  "4b0d8f83fe14c796": "Mauvais sujet ? Déplacer…",
-  "b55d0db7d7462f14": "Sujets par agent",
-  "70a70e86f002176b": "un autre sujet",
-  "2f3e9c462dad1e86": [
-    "Déplacé vers ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "56b56d82dc03c142": [
-    "Déplacé depuis ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "4f7d0bd8213093c5": "Déplacer…",
-  "bd857cfbb84ff7a2": "Acheminer un message (barre latérale, palette de commandes) choisit un agent et un sujet. Sous cette confiance, il vous demande de choisir.",
-  "28466b0defa61126": "Réinitialiser la confiance du routeur",
-  "bc719aafda1e9cb1": "Seuil de confiance du routeur, en pourcentage",
-  "bb45f1f3e73b1a88": "Mixte",
   "d498e8e9a32fe62b": "Impossible de joindre le serveur.",
   "0f6d03b1323bca27": "Une erreur s’est produite. Réessayez.",
   "7227c80299491e90": "Envoyé",
@@ -16955,6 +16857,7 @@
   "4e7c96e8771c736f": "C’est moins que les décisions ouvertes maintenant. Elles restent ouvertes, et les agents ne peuvent plus demander tant qu’assez d’entre elles ne sont pas résolues.",
   "cc416a45dbbacd08": "Rétablir la limite de décisions ouvertes par défaut",
   "3697eaf1f51bebdd": "Limite de décisions ouvertes",
+  "bb45f1f3e73b1a88": "Mixte",
   "2f712bd044f73b7d": "Vérification des environnements…",
   "3da1c6c4ef6f1238": [["failed"], " sur ", ["total"], " en échec"],
   "9687446be04c134d": "Vérifications de connexion réussies",
@@ -17698,7 +17601,6 @@
   "51bd15d8252ba5c0": "Sélecteur de fichiers : afficher/masquer",
   "cee9ef2f56b8a6fe": "Recherche dans le projet : afficher/masquer",
   "f5ba039534aba954": "Utilisation : Afficher ou masquer",
-  "cd351a0e7c583d5d": "Routeur : acheminer un message",
   "29da4b42e31e8c18": "Thème : sélectionner",
   "3c179a2c2a4a2564": "Apparence : alterner",
   "5e3be85aabbe71d4": "Éditeur de thème : afficher/masquer",
@@ -21439,8 +21341,6 @@
   "8094cdc1b06aef9f": "rôles d'agent fichiers de rôle markdown dossier persona",
   "1a81a51740c7575c": "Profil utilisateur",
   "a1f3d97427154200": "rôles d'agent à propos de moi profil fichier markdown",
-  "a7738af71a1f173c": "Confiance du routeur",
-  "b2df5ea13e5dd8ed": "router global input route message topic classifier confidence threshold routeur message sujet confiance seuil",
   "3328b44c964ef58d": "ghq clone destination hôte propriétaire dépôt racine disposition",
   "346ee1f3b271675a": "demander avant fil section épinglée",
   "0c4d2d7a98d21e38": "demander avant fil second clic action en ligne",

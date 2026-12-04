@@ -1,12 +1,10 @@
-import { ChartNoAxesColumnIcon, SendIcon, ServerIcon, SettingsIcon } from "lucide-react";
+import { ChartNoAxesColumnIcon, ServerIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useGT } from "gt-react";
 import { memo } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
-import { openForkRouterFor } from "../../state/forkRouter";
-import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
 import {
   SidebarFooter,
   SidebarMenu,
@@ -76,7 +74,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const issuesSupported = useIssuesSupported();
   const fleetAvailable = useFleetAvailable();
   const machineUnresponsive = useUnresponsiveMachineAlert();
-  const routeTarget = useThreadRouteTarget();
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
@@ -100,11 +97,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const handleSettingsClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/settings" });
-  };
-
-  const handleRouterClick = () => {
-    closeMobileSidebar();
-    openForkRouterFor(routeTarget?.kind === "server" ? routeTarget.threadRef : null);
   };
 
   const handleUsageClick = () => {
@@ -149,11 +141,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           onClick={handleFleetClick}
         />
       ) : null}
-      <SidebarUtilityItem
-        icon={<SendIcon />}
-        label={gt`Route a message to an agent`}
-        onClick={handleRouterClick}
-      />
       <SidebarUtilityItem
         icon={<ChartNoAxesColumnIcon />}
         label={gt`Usage`}

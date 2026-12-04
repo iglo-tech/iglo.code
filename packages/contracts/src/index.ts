@@ -33,7 +33,6 @@ export * from "./forkContextRotation.ts";
 export * from "./managedPolicy.ts";
 export * from "./agentTools.ts";
 export * from "./agentRole.ts";
-export * from "./forkRouter.ts";
 export * from "./git.ts";
 export * from "./vcs.ts";
 export * from "./sourceControl.ts";

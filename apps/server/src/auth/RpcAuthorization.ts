@@ -100,11 +100,6 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverGetSettings]: AuthOrchestrationReadScope,
   [WS_METHODS.toolsList]: AuthOrchestrationReadScope,
   [WS_METHODS.forkRolesList]: AuthOrchestrationReadScope,
-  // Previewing runs the text generation model, so it needs the grant that runs agents.
-  [WS_METHODS.forkRouterPreview]: AuthOrchestrationOperateScope,
-  [WS_METHODS.forkRouterSend]: AuthOrchestrationOperateScope,
-  [WS_METHODS.forkRouterMove]: AuthOrchestrationOperateScope,
-  [WS_METHODS.forkRouterRead]: AuthOrchestrationReadScope,
   [WS_METHODS.peerLinksList]: AuthAccessReadScope,
   // Names only, so a client that reads threads can open a linked environment's.
   [WS_METHODS.peerLinksNames]: AuthOrchestrationReadScope,

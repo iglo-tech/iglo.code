@@ -1736,26 +1736,6 @@
       }
     ]
   ],
-  "5495fcb6c6199fec": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Kontrollerade meddelanderoutning ", ["count"], " gång"],
-        "other": ["Kontrollerade meddelanderoutning ", ["count"], " gånger"]
-      }
-    ]
-  ],
-  "dcb36b293f972e34": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Försökte kontrollera meddelanderoutning ", ["count"], " gång"],
-        "other": ["Försökte kontrollera meddelanderoutning ", ["count"], " gånger"]
-      }
-    ]
-  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -6563,7 +6543,6 @@
   "c4a57796810f295b": "Öppna arbetsflöden",
   "df0825a08c0729d6": "Öppna flottan",
   "cb786d50180baabf": "Öppna användning",
-  "401c73c718895b53": "Skicka ett meddelande till en agent",
   "43bf8f748f083289": "Fokusera nästa område i arbetsytan",
   "b67bb846c01caafa": "Fokusera föregående område i arbetsytan",
   "534ca1f3a56c84db": "Öppna inställningar",
@@ -12787,83 +12766,6 @@
   "5449d1bc2d76799f": [["mount"], " är ", ["value"], " % fullt"],
   "6e0e0297c87ecac3": [["sensor"], " är på ", ["value"], " °C"],
   "b1fc6a6788c944ef": [["sensor"], " stoppad (0 RPM)"],
-  "239e02315a53e240": "Meddelande",
-  "128c32f5ab8ff661": "Vad ska en agent göra?",
-  "6dc48c45ad964efa": "ingen roll",
-  "fbf3988d57de76e8": "Vart det kan gå",
-  "0439a8a356dab00a": ["Nytt ämne i ", ["project"]],
-  "da58f2e7a3b027dc": "Ett svar går till ämnet det svarar på.",
-  "5922eefd6f88d7c0": "Meddelandet citerar det här ämnet.",
-  "fcb13e5312ce6584": [
-    "Meddelandet citerar ett ämne för ",
-    ["role"],
-    ", inte ",
-    ["otherRole"],
-    ". Välj vart det ska."
-  ],
-  "2e666c0bb852de15": "Inga agentroller är inställda. Ange rollmappen i Inställningar → Trådar → Agentroller.",
-  "e1ab1c6acf0b6cf9": "Ingen agentbeskrivning passar meddelandet. Välj vart det ska.",
-  "cc1940982aeaaa9f": "Klassificeraren nämnde ett ämne som inte finns. Välj vart det ska.",
-  "b457e5bc805d196f": [
-    "Klassificeraren valde agenten ",
-    ["role"],
-    " men ett ämne för ",
-    ["otherRole"],
-    ". Välj vart det ska."
-  ],
-  "a20f427f5e7d188e": [
-    "Det här låter som arbete för ",
-    ["role"],
-    ", inte ",
-    ["otherRole"],
-    ". Välj vart det ska."
-  ],
-  "ebfc4ce4f9c7d091": [
-    "Agenten ",
-    ["role"],
-    " täcker inget projekt här och kan inte starta ett ämne."
-  ],
-  "690ec7dec6627cab": [
-    "Agenten ",
-    ["role"],
-    " täcker flera projekt. Välj projekt för det nya ämnet."
-  ],
-  "8bc13ff172e0579c": ["Klassificeraren är ", ["percent"], " säker. Välj vart det ska."],
-  "c70412396dd92d0a": ["Startar ett nytt ämne för ", ["role"], "."],
-  "e45a0cc6459de80f": ["Fortsätter ", ["role"], "s ämne \"", ["topic"], "\"."],
-  "837eade84960f26a": "Ingen textgenereringsmodell svarade, så ämnena rangordnas efter gemensamma ord. Välj vart det ska.",
-  "4a3e30b1656ffad5": "Textgenereringsmodellens svar gick inte att läsa, så ämnena rangordnas efter gemensamma ord. Välj vart det ska.",
-  "2e9b51afb2a1f845": "Ämnen per agent",
-  "b6547c5fd3fea19a": "Routa ett meddelande",
-  "305db407fc23b17b": "Flytta meddelande",
-  "fd8becadd2257236": "Routern väljer agent efter dess roll och sedan ämnet som meddelandet fortsätter eller ett nytt. Under dess konfidenströskel väljer du.",
-  "746b728c3498ec17": "Välj var meddelandet hör hemma. Det kommer fram där som ett nytt meddelande, och den här tråden behåller en notis om att det flyttades.",
-  "33ff118c736046b8": "Routa",
-  "6f0228f0ebe76f68": "Hitta ämnen",
-  "7c045ce5d700a836": "Routar…",
-  "be791f1de7e96a69": "Öppna ämne",
-  "4b0d8f83fe14c796": "Fel ämne? Flytta…",
-  "b55d0db7d7462f14": "Ämnen per agent",
-  "70a70e86f002176b": "ett annat ämne",
-  "2f3e9c462dad1e86": [
-    "Flyttat till ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "56b56d82dc03c142": [
-    "Flyttat från ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "4f7d0bd8213093c5": "Flytta…",
-  "bd857cfbb84ff7a2": "Routa ett meddelande (sidofält, kommandopalett) väljer agent och ämne. Under denna konfidens ber den dig välja.",
-  "28466b0defa61126": "Återställ routerns konfidens",
-  "bc719aafda1e9cb1": "Routerns konfidenströskel i procent",
-  "bb45f1f3e73b1a88": "Blandat",
   "d498e8e9a32fe62b": "Kunde inte nå servern.",
   "0f6d03b1323bca27": "Något gick fel. Försök igen.",
   "7227c80299491e90": "Skickat",
@@ -16791,6 +16693,7 @@
   "4e7c96e8771c736f": "Det är färre än de beslut som är öppna nu. De förblir öppna, och agenter kan inte fråga mer förrän tillräckligt många är avgjorda.",
   "cc416a45dbbacd08": "Återställ gränsen för öppna beslut till standard",
   "3697eaf1f51bebdd": "Gräns för öppna beslut",
+  "bb45f1f3e73b1a88": "Blandat",
   "2f712bd044f73b7d": "Kontrollerar miljöer…",
   "3da1c6c4ef6f1238": [["failed"], " av ", ["total"], " misslyckades"],
   "9687446be04c134d": "Anslutningskontrollerna lyckades",
@@ -17525,7 +17428,6 @@
   "51bd15d8252ba5c0": "Filväljare: växla",
   "cee9ef2f56b8a6fe": "Projektsökning: växla",
   "f5ba039534aba954": "Användning: Visa eller dölj",
-  "cd351a0e7c583d5d": "Router: routa ett meddelande",
   "29da4b42e31e8c18": "Tema: välj",
   "3c179a2c2a4a2564": "Utseende: växla mellan",
   "5e3be85aabbe71d4": "Temaredigerare: växla",
@@ -21231,8 +21133,6 @@
   "8094cdc1b06aef9f": "agentroller rollfiler markdown mapp persona",
   "1a81a51740c7575c": "Användarprofil",
   "a1f3d97427154200": "agentroller om mig profil markdown fil",
-  "a7738af71a1f173c": "Routerns konfidens",
-  "b2df5ea13e5dd8ed": "router global input route message topic classifier confidence threshold routa meddelande ämne konfidens tröskel",
   "3328b44c964ef58d": "ghq klona mål värd ägare repo rot layout",
   "346ee1f3b271675a": "fråga före tråd fästa avsnitt",
   "0c4d2d7a98d21e38": "fråga före tråd andra klick inline-åtgärd",
