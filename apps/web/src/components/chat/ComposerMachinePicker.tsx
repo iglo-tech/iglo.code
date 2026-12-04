@@ -195,6 +195,7 @@ function DraftMachineItems(props: {
         <T>Run on</T>
       </MenuGroupLabel>
       <MenuRadioGroup
+        className="scrollbar-gutter-stable max-h-[min(18rem,var(--available-height))] overflow-y-auto overscroll-y-contain"
         value={target.autoEnvironmentLabel ? AUTO_VALUE : props.environmentId}
         onValueChange={(value) =>
           value === AUTO_VALUE
