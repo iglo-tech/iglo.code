@@ -84,7 +84,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { type AnyRouter, useRouter } from "@tanstack/react-router";
+import { type AnyRouter, useMatches, useRouter } from "@tanstack/react-router";
 
 import {
   isAtomCommandInterrupted,
@@ -251,6 +251,7 @@ import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
 import { SidebarChromeFooter } from "./sidebar/SidebarChrome";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectSwitcher } from "./sidebar/SidebarProjectSwitcher";
+import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import {
   composerDraftHasUserContent,
   DraftId,
@@ -1001,6 +1002,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const acknowledgeWoke = useAcknowledgeThreadWoke();
   // The Settings modal keeps the thread behind it current.
   const routeTarget = useShownThreadRouteTarget().shownTarget;
+  // Read matches, not location, so this agrees with the params routeTarget reads.
+  const routeUtilityPathname = useMatches({
+    select: (matches) =>
+      matches.find((match) => isSidebarUtilityPage(match.pathname))?.pathname ?? null,
+  });
   const routeDraftThread = useComposerDraftStore((store) =>
     routeTarget?.kind === "draft" ? store.getDraftSession(routeTarget.draftId) : null,
   );
@@ -1147,12 +1153,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
   const routeKeyInPlace = routeDraftThread?.promotedTo != null;
-  // An unsent draft lists no row but is still a route, so returning to the
-  // previous thread counts as a new route; null is left for Settings' gap.
+  // An unsent draft or a utility page such as Pull Requests lists no row but is
+  // still a route, so returning to the previous thread counts as a new route;
+  // null is left for Settings' gap.
   const routeRevealKey =
-    routeRowThreadKey === null && routeTarget?.kind === "draft"
+    routeRowThreadKey ??
+    (routeTarget?.kind === "draft"
       ? `draft:${routeTarget.draftId}`
-      : routeRowThreadKey;
+      : routeUtilityPathname === null
+        ? null
+        : `page:${routeUtilityPathname}`);
 
   // History, the palette and links can open a thread the scope hides or the list
   // scrolled away; a remount starts at the top, so each mount scrolls to the open

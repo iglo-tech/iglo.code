@@ -383,6 +383,7 @@ export interface ProjectionRuntimeResponseContext {
 
 const PROMPT_NARROWING_BLOCKING_FILTERS = [
   "runIds",
+  "scheduledRunMessageId",
   "runStatuses",
   "latestRunLimit",
   "turnItemRunId",
@@ -409,6 +410,8 @@ export interface ProjectionRecordFilter {
   readonly turnItemRunIds?: ReadonlyArray<RunId | null>;
   readonly turnItemNodeIds?: ReadonlyArray<NodeId>;
   readonly runIds?: ReadonlyArray<RunId>;
+  /** Keeps only the earliest run started by this scheduled task message. */
+  readonly scheduledRunMessageId?: MessageId;
   /** Without `includeLatestRun`, reads through a status index and sorts the matches, so keep it to statuses few runs hold. */
   readonly runStatuses?: ReadonlyArray<OrchestrationV2Run["status"]>;
   readonly runScheduledTaskId?: ScheduledTaskId;
@@ -4411,6 +4414,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   AND json_extract(message.payload_json, '$.scheduledTaskId') = ${filter.runScheduledTaskId}
               )`
               }
+                ${
+                  filter?.scheduledRunMessageId === undefined
+                    ? sql``
+                    : sql`AND json_valid(payload_json)
+                    AND json_extract(payload_json, '$.userMessageId') GLOB 'scheduled-task-message:*'
+                    AND json_extract(payload_json, '$.userMessageId') = ${filter.scheduledRunMessageId}`
+                }
               ${
                 filter?.latestRunLimit !== undefined
                   ? sql`AND run_id IN (
@@ -4468,6 +4478,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     ))
                     ORDER BY ordinal ASC`
               }
+              ${filter?.scheduledRunMessageId === undefined ? sql`` : sql`LIMIT 1`}
           `
               : sql<PayloadRow>`
             SELECT payload_json FROM orchestration_v2_projection_runs

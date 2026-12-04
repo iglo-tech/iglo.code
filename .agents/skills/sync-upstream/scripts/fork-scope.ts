@@ -70,6 +70,10 @@ export const REMOVED_PATHS = [
   "scripts/lib/server-compile-cache.*",
   "scripts/test-cached.*",
   "scripts/lib/cached-tests.*",
+  // Node SEA CLI packaging (compile cache, embedded chunk assets, linux-arm64 injection); the fork builds with Bun.
+  "apps/server/src/cliCompileCache.*",
+  "scripts/lib/linux-arm64-sea.*",
+  "scripts/lib/cli-assets.*",
   // Node/V8-inspector server benchmark; the fork's server runs on Bun.
   "scripts/server-metrics*",
   // Upstream benchmarks build on the removed e2e scenarios (scripts/scenarios) and Playwright.
