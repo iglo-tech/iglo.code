@@ -41,7 +41,11 @@ export function selectBotThreadRows(input: {
     threadId: shell.id,
     title: shell.title,
     projectId: shell.projectId,
-    status: shell.latestRun?.status ?? null,
+    // A live run first, else how the last one ended.
+    status:
+      shell.runtime && shell.runtime.status !== "idle"
+        ? shell.runtime.status
+        : (shell.latestRun?.status ?? null),
   });
   for (const shell of input.shells) {
     const launchedHere =

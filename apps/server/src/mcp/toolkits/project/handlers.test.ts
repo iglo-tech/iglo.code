@@ -273,6 +273,7 @@ it.effect(
       });
       expect(belowCeiling.launched[0]?.runtimeMode).toBe("approval-required");
       expect(belowCeiling.launched[0]?.initialMessage?.senderThreadId).toBeUndefined();
+      expect(belowCeiling.launched[0]?.launchedByThreadId).toBeUndefined();
       expect(belowCeiling.launched[0]?.generateTitle).toBeUndefined();
       expect(belowCeiling.launched[0]?.titleRenamed).toBe(true);
 
@@ -447,6 +448,8 @@ it.effect("a worker launched by a thread starts with that thread's tool override
       .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
 
     expect(launched[0]?.toolOverrides).toEqual(toolOverrides);
+    // A bot's panel lists the threads it launched.
+    expect(launched[0]?.launchedByThreadId).toBe("thread:bot");
   }),
 );
 

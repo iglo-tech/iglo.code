@@ -669,6 +669,25 @@ current when an authorized change replaces a decision.
   extension, `runtimeLayer.ts`, and `Orchestrator.ts`. Upstream closed a
   similar proposal (#41836); its `forkRolesDirectory` and `fork.roles.*` names
   are kept for familiarity.
+- **Bot threads.** A thread can be a bot: `bot: { brief }` on the thread payload (no
+  migration), the brief being its first message cut to `BOT_BRIEF_MAX_LENGTH`, set by
+  `launchThread`'s `bot` flag from the composer's **Bot** switch
+  ([ComposerBotToggle.tsx](../../../apps/web/src/components/chat/ComposerBotToggle.tsx), per-draft
+  atom in [botDraft.ts](../../../apps/web/src/state/botDraft.ts), off on every draft). Shells carry
+  only `isBot`. [ForkAgentRoleRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkAgentRoleRuntimePolicy.ts)
+  appends [ForkBotInstructions.ts](../../../apps/server/src/orchestration-v2/ForkBotInstructions.ts)
+  after any role block in `agentRoleInstructions`, so every provider that takes a role takes the
+  bot. `iglo-code_thread_launch` stamps `launchedByThreadId` with its caller (server-only:
+  `withCreationProvenance` strips it from clients; forks and subagent children drop it and `bot`),
+  which [BotThreadsPanel.tsx](../../../apps/web/src/components/chat/BotThreadsPanel.tsx) lists with
+  the bot's app-owned subagents and shells `delegatedFrom` it. Web hooks in shared files: the
+  BOT badge in `SidebarThreadRow.tsx`, the **Bots** rail button in `SidebarProjectSwitcher.tsx`
+  and its `iglo-code:sidebar:bots-scope` filter in `Sidebar.tsx`, the switch in
+  `ComposerControlsBar.tsx`, the placeholder in `ChatComposer.tsx`, the bootstrap field in
+  `useComposerSend.ts` and `useMultipleModelSend.ts`, the panel in `ThreadDetailsPanel.tsx`, and
+  `isBot` in `ChatView.logic.ts`. It replaced the C2 message router (#106), whose sidebar
+  dialog, `router.open` keybinding, `fork.router.*` RPCs, ledger, and `iglo-code_router` tool are
+  gone; a stale `forkRouterConfidenceThreshold` in settings.json is ignored.
 - **Decision queue.** Agents in background, scheduled, or delegated work submit blocking
   decisions (question, options, recommendation, default, deadline) to one queue per environment;
   only the user answers, from the Inbox or an MCP client outside any thread:

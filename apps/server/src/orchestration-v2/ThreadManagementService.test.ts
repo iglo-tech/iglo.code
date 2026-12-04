@@ -74,6 +74,8 @@ it("stamps authoritative provenance on commands that create threads or messages"
       text: "Forged",
       attachments: [],
     },
+    // Nor the agent thread that launched it.
+    launchedByThreadId: ThreadId.make("thread:forged-launcher"),
     // Nor a workflow run it is a step of.
     workflowRun: {
       environmentId: EnvironmentId.make("environment:elsewhere"),
@@ -95,6 +97,7 @@ it("stamps authoritative provenance on commands that create threads or messages"
   expect(stamped).not.toHaveProperty("delegatedFrom");
   expect(stamped).not.toHaveProperty("initialMessage");
   expect(stamped).not.toHaveProperty("workflowRun");
+  expect(stamped).not.toHaveProperty("launchedByThreadId");
 });
 
 const layerReceiptsTest = CommandReceiptStore.layer.pipe(

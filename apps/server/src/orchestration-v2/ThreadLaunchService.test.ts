@@ -39,6 +39,7 @@ import {
   TextGenerationError,
   ServerSettingsError,
   VcsProcessExitError,
+  BOT_BRIEF_MAX_LENGTH,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -5515,3 +5516,33 @@ it.effect("replays an accepted send after the project disables the instance", ()
     }
   }).pipe(Effect.provide(Layer.mergeAll(harness.layer, layerFiles)));
 });
+
+it.effect(
+  "a bot launch keeps its first message as the bot's brief, and records its launcher",
+  () => {
+    const harness = makeHarness();
+    return Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const bot = yield* launches.launch({
+        ...launchInput({
+          command: "command:launch:bot",
+          thread: "thread:launch:bot",
+          message: `  Triage bug reports.${"x".repeat(5_000)}`,
+        }),
+        bot: true,
+      });
+      const brief = (yield* threads.getThreadProjection(bot.threadId)).thread.bot?.brief ?? "";
+      assert.isTrue(brief.startsWith("Triage bug reports."));
+      assert.equal(brief.length, BOT_BRIEF_MAX_LENGTH);
+
+      const launched = yield* launches.launch({
+        ...launchInput({ command: "command:launch:by-bot", thread: "thread:launch:by-bot" }),
+        launchedByThreadId: bot.threadId,
+      });
+      const { thread } = yield* threads.getThreadProjection(launched.threadId);
+      assert.isUndefined(thread.bot);
+      assert.equal(thread.launchedByThreadId, bot.threadId);
+    }).pipe(Effect.provide(harness.layer));
+  },
+);

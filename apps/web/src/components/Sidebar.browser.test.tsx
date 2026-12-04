@@ -1567,3 +1567,71 @@ describe("sidebar thread card layout", () => {
     }
   });
 });
+
+describe("sidebar bots", () => {
+  const renderMixedSidebar = async () => {
+    const alpha = project("alpha");
+    const beta = project("beta");
+    const plain = { ...threadShell(alpha.id, 0), title: "Plain thread" };
+    const alphaBot = { ...threadShell(alpha.id, 1), title: "Alpha bot", isBot: true as const };
+    const betaBot = { ...threadShell(beta.id, 2), title: "Beta bot", isBot: true as const };
+    const open = { ...threadShell(beta.id, 3), title: "Open thread" };
+    const threadRef = scopeThreadRef(alpha.environmentId, open.id);
+    vi.mocked(useProjects).mockReturnValue([alpha, beta]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([plain, alphaBot, betaBot, open]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: scopeProjectRef(alpha.environmentId, alpha.id),
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn(),
+      routeDraftId: null,
+      routeThreadRef: threadRef,
+    });
+    return render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+  };
+
+  it("marks a bot only with a BOT badge beside its project name", async () => {
+    localStorage.removeItem("iglo-code:sidebar:bots-scope");
+    await using screen = await renderMixedSidebar();
+    const botRow = screen.getByRole("button", { name: /Alpha bot/ });
+    const plainRow = screen.getByRole("button", { name: /Plain thread/ });
+    await expect.element(botRow).toBeInTheDocument();
+    const badge = botRow.element().querySelector("[data-thread-bot-badge]");
+    expect(badge?.textContent).toBe("BOT");
+    expect(badge?.previousElementSibling?.textContent).toBe("alpha");
+    expect(plainRow.element().querySelector("[data-thread-bot-badge]")).toBeNull();
+    // Same row surface: no tint, border or accent marks a bot.
+    expect(botRow.element().className).toBe(plainRow.element().className);
+    const botItem = botRow.element().closest("li");
+    const plainItem = plainRow.element().closest("li");
+    expect(botItem?.className).toBe(plainItem?.className);
+  });
+
+  it("lists only bots from every project under Bots, and everything again under All projects", async () => {
+    localStorage.removeItem("iglo-code:sidebar:bots-scope");
+    await using screen = await renderMixedSidebar();
+    await expect.element(screen.getByRole("button", { name: /Plain thread/ })).toBeInTheDocument();
+
+    await screen.getByRole("button", { name: "Bots", exact: true }).click();
+    await expect
+      .element(screen.getByRole("button", { name: "Bots", exact: true }))
+      .toHaveAttribute("aria-pressed", "true");
+    await expect.element(screen.getByRole("button", { name: /Alpha bot/ })).toBeInTheDocument();
+    await expect.element(screen.getByRole("button", { name: /Beta bot/ })).toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: /Plain thread/ }))
+      .not.toBeInTheDocument();
+
+    await screen.getByRole("button", { name: "All projects", exact: true }).click();
+    await expect.element(screen.getByRole("button", { name: /Plain thread/ })).toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Bots", exact: true }))
+      .toHaveAttribute("aria-pressed", "false");
+  });
+});

@@ -80,7 +80,8 @@ See [00_development.md](docs/operations/00_development.md) for setup, state and 
 
 - Before you push, run `vp run check:changed`. This fork has no CI, so also run the [pre-push checks](docs/operations/00_development.md#pre-push-checks) before pushing to `main`. **Do not run repo-wide checks** (`vp check`, `vp run -r test`, `vp run -r typecheck`) unless I ask; use focused tests for the behavior you change.
 - Iterate with `vp test run <files>` (add `-t "<name>"` for large files) and `vp run typecheck` (`effect-tsgo tsrs --noEmit`; there is no `typescript` package). Run `node -e` snippets from the owning package (`effect` does not resolve from repo root).
-- Follow [15_testing.md](docs/internals/15_testing.md) for what to test, bug-fix proof, draining async work (no sleeps/polling), and web browser tests (`await using screen = await render(...)`). Backend behavior changes ship with focused tests for that behavior.
+- Follow [15_testing.md](docs/internals/15_testing.md) for what to test, bug-fix proof, draining async work (no sleeps/polling), and web browser tests (`await using screen = await render(...)`).
+- Web browser tests that render `AppRoot` load no app CSS, so a control whose box comes only from CSS (the `Switch` in `components/ui/switch.tsx`) is never "visible" to `locator.click()`; click its element directly (`act(() => el.element().click())`). Backend behavior changes ship with focused tests for that behavior.
 - Upon request, user-visible frontend changes get one integrated pass in a real client with `test-t3-app` (primary agent only; subagents do not launch dev servers). Ask permission before computer use or spinning up browsers. Use the free `Replay (dev)` provider that `vp run dev` registers ([test-t3-app](.agents/skills/test-t3-app/SKILL.md)) unless the change depends on a real provider, then pick its cheapest model (Haiku for Claude, Luna for Codex).
 
 ## Evals

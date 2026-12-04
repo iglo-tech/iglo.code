@@ -1932,3 +1932,54 @@ it("deleting a side chat with its Delete button does not add it to Reopen Closed
       .entries.map((entry) => (entry.kind === "panel-tab" ? entry.surface.id : entry.kind)),
   ).toEqual(["diff"]);
 });
+
+it.each([
+  { bot: false, label: "a normal thread with the Bot switch left off" },
+  { bot: true, label: "a bot once the Bot switch is on" },
+])("the first send from a new draft starts $label", async ({ bot }) => {
+  using _environment = installFakeEnvironment([]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const draftId = DraftId.make(`draft-bot-${bot}`);
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, {
+      threadId: ThreadId.make(`thread-bot-${bot}`),
+    });
+  using launch = holdRpc<{ readonly bot?: boolean; readonly initialMessage?: { text: string } }>(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    Effect.interrupt,
+  );
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+
+  await userEvent.click(editor);
+  const toggle = page.getByRole("switch", { name: "Start a bot" });
+  // Every new draft starts as a normal thread.
+  await expect.element(toggle).not.toBeChecked();
+  const botPlaceholder = "What should this bot do? Describe its role or give a first task…";
+  expect(document.body.textContent).not.toContain(botPlaceholder);
+  if (bot) {
+    // The unstyled test page gives the switch no box, so click it directly.
+    await act(() => (toggle.element() as HTMLElement).click());
+    await expect.element(toggle).toBeChecked();
+    await vi.waitFor(() => expect(document.body.textContent).toContain(botPlaceholder));
+  }
+
+  await userEvent.click(editor);
+  await insertText("Triage incoming bug reports");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(launch.calls).toHaveLength(1));
+  expect(launch.calls[0]?.initialMessage?.text).toBe("Triage incoming bug reports");
+  if (bot) expect(launch.calls[0]?.bot).toBe(true);
+  else expect(launch.calls[0]).not.toHaveProperty("bot");
+});
