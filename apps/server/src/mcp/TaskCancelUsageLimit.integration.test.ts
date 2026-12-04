@@ -210,6 +210,7 @@ it.effect.each([
   { cancel: "never", cancelStatus: null, resumed: false, disarm: "auto-resume off" },
   { cancel: "never", cancelStatus: null, resumed: false, disarm: "provider switched" },
   { cancel: "never", cancelStatus: null, resumed: false, disarm: "archive" },
+  { cancel: "never", cancelStatus: null, resumed: false, disarm: "session error" },
 ] as const)(
   "a delegated child whose task is cancelled $cancel (disarmed by $disarm) resumes at the reset: $resumed",
   ({ cancel, cancelStatus, resumed, disarm }) =>
@@ -393,6 +394,26 @@ it.effect.each([
                 resetAt: recovery.resetAt,
                 autoResume: false,
               },
+            });
+          } else if (disarm === "session error") {
+            const session = (yield* orchestrator.getThreadProjection(childThreadId))
+              .providerSessions[0]!;
+            yield* (yield* EventSink.EventSinkV2).write({
+              commandId: CommandId.make("child-session-error"),
+              events: [
+                {
+                  id: EventId.make("event:child-session-error"),
+                  type: "provider-session.updated",
+                  threadId: childThreadId,
+                  providerInstanceId: session.providerInstanceId,
+                  occurredAt: yield* DateTime.now,
+                  payload: {
+                    ...session,
+                    status: "error",
+                    lastError: "Provider event stream ended unexpectedly.",
+                  },
+                },
+              ],
             });
           } else if (disarm === "archive") {
             yield* orchestrator.dispatch({

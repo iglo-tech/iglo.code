@@ -10,6 +10,8 @@ import {
   ProviderInstanceId,
   MessageId,
   NodeId,
+  ProviderDriverKind,
+  ProviderSessionId,
   RuntimeRequestId,
   RunId,
   type OrchestrationV2Run,
@@ -54,6 +56,7 @@ import * as ProjectStore from "./ProjectStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadSettlementService from "./ThreadSettlementService.ts";
+import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 
 const NOW_MS = Date.parse("2026-06-10T12:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -1317,12 +1320,14 @@ describe("ThreadSettlementServiceV2 worker", () => {
   );
 
   // Settling disarms the resume, so a turn paused on the limit would never continue.
+  // A later session error replaces the limit, and nothing resumes it then.
   it.effect.each([
-    { autoResumeLimitedThreads: true, settles: false },
-    { autoResumeLimitedThreads: false, settles: true },
+    { autoResumeLimitedThreads: true, sessionError: null, settles: false },
+    { autoResumeLimitedThreads: false, sessionError: null, settles: true },
+    { autoResumeLimitedThreads: true, sessionError: "Provider runtime failed.", settles: true },
   ])(
-    "a merged thread paused on a usage limit settles with auto-resume $autoResumeLimitedThreads: $settles",
-    ({ autoResumeLimitedThreads, settles }) =>
+    "a merged thread paused on a usage limit settles with auto-resume $autoResumeLimitedThreads and session error $sessionError: $settles",
+    ({ autoResumeLimitedThreads, sessionError, settles }) =>
       Effect.gen(function* () {
         yield* TestClock.setTime(Date.parse(NOW));
         const store = yield* ProjectionStore.ProjectionStoreV2;
@@ -1414,6 +1419,27 @@ describe("ThreadSettlementServiceV2 worker", () => {
             },
           },
         });
+        if (sessionError !== null) {
+          yield* store.apply({
+            type: "provider-session.attached",
+            id: EventId.make(`session:${thread.id}`),
+            threadId: thread.id,
+            providerInstanceId: thread.providerInstanceId,
+            occurredAt: now,
+            payload: {
+              id: ProviderSessionId.make(`session:${thread.id}`),
+              driver: ProviderDriverKind.make("codex"),
+              providerInstanceId: thread.providerInstanceId,
+              status: "error",
+              cwd: "/tmp/limited-merged",
+              model: "gpt-5",
+              capabilities: CodexProviderCapabilitiesV2,
+              createdAt: now,
+              updatedAt: now,
+              lastError: sessionError,
+            },
+          });
+        }
         const fixture = yield* makeHarness({
           snapshot: makeSnapshot([]),
           projections: store,

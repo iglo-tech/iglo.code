@@ -9461,7 +9461,19 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 LIMIT 1
               ) AS latest_resuming_message_at,
               CASE WHEN r.status = 'failed' THEN (
+                -- Mirrors threadErrorSummary: a later session error replaces the limit.
                 SELECT CASE WHEN json_extract(error.payload_json, '$.failure.class') = 'usage_limit'
+                  AND COALESCE((
+                    SELECT json_extract(session.payload_json, '$.lastError')
+                    FROM orchestration_v2_projection_provider_session_bindings binding
+                    CROSS JOIN orchestration_v2_projection_provider_sessions session
+                      ON session.provider_session_id = binding.provider_session_id
+                    WHERE binding.thread_id = t.thread_id
+                      AND session.provider_instance_id = t.provider_instance_id
+                    ORDER BY session.updated_at DESC, session.provider_session_id DESC
+                    LIMIT 1
+                  ), json_extract(error.payload_json, '$.failure.message'))
+                    IS json_extract(error.payload_json, '$.failure.message')
                   THEN json_extract(error.payload_json, '$.failure.resetAt') END
                 FROM orchestration_v2_projection_turn_items error
                 WHERE error.thread_id = t.thread_id AND error.run_id = r.run_id

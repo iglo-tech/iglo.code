@@ -13,6 +13,7 @@ import {
   latestRootProviderFailure,
   orchestrationV2WorktreePending,
   runRanAfter,
+  threadErrorSummary,
   usageLimitBlockedRun,
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { threadIssueKeysEqual } from "@t3tools/contracts";
@@ -7905,7 +7906,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...(ownRecovery && snoozed
               ? { limitRecovery: { ...recovery, requestId: command.commandId } }
               : // A resume this thread can no longer take is called off, so nothing waits on it.
-                ownRecovery && Date.parse(recovery.resetAt) <= DateTime.toEpochMillis(now)
+                // A pending request only delays it; the worker retries once it is answered.
+                ownRecovery &&
+                  Date.parse(recovery.resetAt) <= DateTime.toEpochMillis(now) &&
+                  !projection.runtimeRequests.some((request) => request.status === "pending")
                 ? {
                     limitRecovery: { ...recovery, autoResume: false, requestId: command.commandId },
                   }
@@ -16652,16 +16656,26 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       thread.archivedAt !== null
     )
       return false;
-    const { turnItems } = yield* projectionStore.getThreadRecords(thread.id, ["turnItems"], {
-      turnItemTypes: ["error"],
-      turnItemRunIds: [run.id],
-    });
-    const failure = latestRootProviderFailure(run, turnItems);
-    if (failure?.class !== "usage_limit") return false;
+    const { turnItems, providerSessions } = yield* projectionStore.getThreadRecords(
+      thread.id,
+      ["turnItems", "providerSessions"],
+      { turnItemTypes: ["error"], turnItemRunIds: [run.id] },
+    );
+    // A later session error replaces the limit, and the recovery worker skips the thread then.
+    const session = providerSessions
+      .filter((candidate) => candidate.providerInstanceId === thread.providerInstanceId)
+      .toSorted(
+        (a, b) => DateTime.toEpochMillis(b.updatedAt) - DateTime.toEpochMillis(a.updatedAt),
+      )[0];
+    const summary = threadErrorSummary(
+      latestRootProviderFailure(run, turnItems),
+      session?.lastError ?? null,
+    );
+    if (summary.lastErrorClass !== "usage_limit") return false;
     const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
     return awaitsUsageLimitResume({
       run,
-      resetAt: failure.resetAt,
+      resetAt: summary.usageLimitResetAt,
       limitRecovery: thread.limitRecovery,
       autoResumeEnabled: settings.autoResumeLimitedThreads,
       nowMs: DateTime.toEpochMillis(yield* DateTime.now),
@@ -18267,6 +18281,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       Effect.forkScoped,
     );
   }
+  // A session error replaces the limit, so the recovery worker no longer resumes that child.
+  yield* eventSink
+    .stream({ afterSequence: terminalEventsAfterSequence, eventType: "provider-session.updated" })
+    .pipe(
+      Stream.filter(
+        ({ event }) =>
+          event.type === "provider-session.updated" && event.payload.lastError !== null,
+      ),
+      Stream.runForEach(({ event }) =>
+        threadReactions.run(event.threadId, updateDelegatedParentTask(event.threadId)),
+      ),
+      Effect.forkScoped,
+    );
 
   yield* eventSink
     .stream({ afterSequence: terminalEventsAfterSequence, eventType: "provider-turn.updated" })
