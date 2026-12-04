@@ -5536,6 +5536,19 @@ it.effect(
       assert.isTrue(brief.startsWith("Triage bug reports."));
       assert.equal(brief.length, BOT_BRIEF_MAX_LENGTH);
 
+      // Astral characters count twice; the cut must neither split one nor overflow the schema.
+      const emojiBot = yield* launches.launch({
+        ...launchInput({
+          command: "command:launch:emoji-bot",
+          thread: "thread:launch:emoji-bot",
+          message: `a${"🙂".repeat(3_000)}`,
+        }),
+        bot: true,
+      });
+      const emojiBrief =
+        (yield* threads.getThreadProjection(emojiBot.threadId)).thread.bot?.brief ?? "";
+      assert.equal(emojiBrief, `a${"🙂".repeat(1_999)}`);
+
       const launched = yield* launches.launch({
         ...launchInput({ command: "command:launch:by-bot", thread: "thread:launch:by-bot" }),
         launchedByThreadId: bot.threadId,

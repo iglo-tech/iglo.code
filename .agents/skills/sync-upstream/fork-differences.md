@@ -677,14 +677,16 @@ current when an authorized change replaces a decision.
   only `isBot`. [ForkAgentRoleRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkAgentRoleRuntimePolicy.ts)
   appends [ForkBotInstructions.ts](../../../apps/server/src/orchestration-v2/ForkBotInstructions.ts)
   after any role block in `agentRoleInstructions`, so every provider that takes a role takes the
-  bot. `iglo-code_thread_launch` stamps `launchedByThreadId` with its caller (server-only:
-  `withCreationProvenance` strips it from clients; forks and subagent children drop it and `bot`),
+  bot (Fx and Kiro take neither, so a bot there runs as a plain thread). `iglo-code_thread_launch`
+  and `create_threads` stamp `launchedByThreadId` with their caller (server-only:
+  `withCreationProvenance` strips it from clients; forks drop it but stay bots, subagent children
+  drop it and `bot`),
   which [BotThreadsPanel.tsx](../../../apps/web/src/components/chat/BotThreadsPanel.tsx) lists with
   the bot's app-owned subagents and shells `delegatedFrom` it. Web hooks in shared files: the
   BOT badge in `SidebarThreadRow.tsx`, the **Bots** rail button in `SidebarProjectSwitcher.tsx`
   and its `iglo-code:sidebar:bots-scope` filter in `Sidebar.tsx`, the switch in
   `ComposerControlsBar.tsx`, the placeholder in `ChatComposer.tsx`, the bootstrap field in
-  `useComposerSend.ts` and `useMultipleModelSend.ts`, the panel in `ThreadDetailsPanel.tsx`, and
+  `useComposerSend.ts` and `useMultipleModelSend.ts`, the reset in `useHandleNewThread.ts`, the panel in `ThreadDetailsPanel.tsx`, and
   `isBot` in `ChatView.logic.ts`. It replaced the C2 message router (#106), whose sidebar
   dialog, `router.open` keybinding, `fork.router.*` RPCs, ledger, and `iglo-code_router` tool are
   gone; a stale `forkRouterConfidenceThreshold` in settings.json is ignored.

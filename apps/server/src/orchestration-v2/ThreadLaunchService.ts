@@ -257,6 +257,13 @@ export class ThreadLaunchNotRepositoryError extends Schema.TaggedError<ThreadLau
   }
 }
 
+/** The schema counts UTF-16 units, so cut by them without splitting a surrogate pair. */
+const botBrief = (text: string) => {
+  const brief = text.trim().slice(0, BOT_BRIEF_MAX_LENGTH);
+  const last = brief.charCodeAt(brief.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? brief.slice(0, -1) : brief;
+};
+
 export class ThreadLaunchService extends Context.Service<
   ThreadLaunchService,
   {
@@ -1735,11 +1742,7 @@ const make = Effect.gen(function* () {
                 ...(input.agentRole === undefined ? {} : { agentRole: input.agentRole }),
                 ...(input.bot === true
                   ? {
-                      bot: {
-                        brief: Array.from(input.initialMessage?.text.trim() ?? "")
-                          .slice(0, BOT_BRIEF_MAX_LENGTH)
-                          .join(""),
-                      },
+                      bot: { brief: botBrief(input.initialMessage?.text ?? "") },
                     }
                   : {}),
                 ...(input.launchedByThreadId === undefined

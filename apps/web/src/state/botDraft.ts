@@ -13,7 +13,7 @@ export function draftBotField(draftId: string | null): { readonly bot?: true } {
   return appAtomRegistry.get(draftBotAtom(draftId)) ? { bot: true } : {};
 }
 
-/** A sent draft's composer is reused for the next thread, which starts as a normal one again. */
+/** A draft reused for the next thread, after a send or New thread, starts as a normal one again. */
 export function resetDraftBot(draftId: string | null): void {
   if (draftId !== null) appAtomRegistry.set(draftBotAtom(draftId), false);
 }
