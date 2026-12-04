@@ -1248,8 +1248,6 @@ export const make = Effect.gen(function* () {
       pricing: summaryPricing,
       scanDurationMs: Math.max(0, finishedAtMs - startedAtMs),
       ...(input.modelFilter === undefined ? {} : { modelFilter: input.modelFilter }),
-      // iglo.code never asks for usage access; unanswered agents are read.
-      accessRequests: [],
     } satisfies UsageSummary;
     return { summary, fromMemory };
   });

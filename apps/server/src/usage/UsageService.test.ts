@@ -2868,14 +2868,13 @@ describe("UsageService", () => {
         ),
       );
       const summary = yield* service.readSummary(WINDOW);
-      // claude-work is disabled, so its 7 tokens are neither read nor offered for access.
+      // claude-work is disabled, so its 7 tokens are not read.
       assert.strictEqual(totalOutputTokens(summary), 52);
       assert.isFalse(
         summary.sources.some(
           (source) => source.fingerprint.resolvedHomePath === NodePath.join(claudeHome, "projects"),
         ),
       );
-      assert.deepStrictEqual(summary.accessRequests, []);
       yield* Effect.promise(() =>
         NodeFSP.rename(
           NodePath.join(codexHome, "sessions", "rollout.jsonl"),
@@ -2928,11 +2927,10 @@ describe("UsageService", () => {
         ),
       );
       assert.strictEqual(totalOutputTokens(summary), 5);
-      assert.deepStrictEqual(summary.accessRequests, []);
     }),
   );
 
-  it.effect("reads an unanswered instance's history without asking and stops once denied", () =>
+  it.effect("reads an instance's history until usage access is denied", () =>
     Effect.gen(function* () {
       const { transcript, settings, home } = yield* setup;
       yield* Effect.promise(() => NodeFSP.writeFile(transcript, claudeLine(1, 5)));
@@ -2956,13 +2954,11 @@ describe("UsageService", () => {
         const service = yield* UsageService.make;
         const unanswered = yield* service.readSummary(WINDOW);
         assert.strictEqual(totalOutputTokens(unanswered), 5);
-        assert.deepStrictEqual(unanswered.accessRequests, []);
 
         // Denying stops counting history already scanned.
         yield* setClaude({ ...claude, enabled: true, usageAccess: "denied" });
         const denied = yield* service.readSummary(WINDOW);
         assert.isFalse(denied.buckets.some((bucket) => bucket.provider === "claude"));
-        assert.deepStrictEqual(denied.accessRequests, []);
       }).pipe(
         Effect.scoped,
         Effect.provide(

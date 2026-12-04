@@ -71,7 +71,7 @@ export type ResolvedProviderInstanceEnvironment = ReadonlyArray<
   Omit<ProviderInstanceEnvironmentVariable, "value"> & { readonly value: string }
 >;
 
-/** Whether T3 may read this provider's local usage files and sign-in. Unset means not asked yet. */
+/** Whether T3 may read this provider's local usage files and sign-in. Unset means allowed. */
 export const ProviderUsageAccess = Schema.Literals(["allowed", "denied"]);
 export type ProviderUsageAccess = typeof ProviderUsageAccess.Type;
 
@@ -91,13 +91,6 @@ export type ProviderInstanceConfig = typeof ProviderInstanceConfig.Type;
 export const isProviderUsageAccessAllowed = (
   instance: Pick<ProviderInstanceConfig, "usageAccess"> | undefined,
 ): boolean => instance?.usageAccess !== "denied";
-
-/** The user's answer recorded on an instance; a default instance with no entry gets one. */
-export const withProviderUsageAccess = (
-  instance: ProviderInstanceConfig | undefined,
-  driver: ProviderDriverKind,
-  usageAccess: ProviderUsageAccess,
-): ProviderInstanceConfig => ({ ...(instance ?? { driver }), usageAccess });
 
 export const ProviderInstanceMutation = Schema.Union([
   Schema.Struct({
