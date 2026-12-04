@@ -4,6 +4,7 @@ import { part, plural, useGT } from "gt-react";
 
 import { agentRolesListAtom } from "../../state/agentRoles";
 import { useEnvironmentQuery } from "../../state/query";
+import { ForkRouterThresholdRow } from "../forkRouter/ForkRouterThresholdRow";
 import { DraftInput } from "../ui/draft-input";
 import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
@@ -110,6 +111,7 @@ export function AgentRolesSettingsSection() {
           />
         }
       />
+      <ForkRouterThresholdRow />
     </SettingsSection>
   );
 }

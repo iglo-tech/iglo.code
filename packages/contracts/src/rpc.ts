@@ -9,6 +9,17 @@ import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
 import { AgentToolsList, AgentToolsListError, AgentToolsListInput } from "./agentTools.ts";
 import { AgentRolesError, AgentRolesListResult } from "./agentRole.ts";
 import {
+  ForkRouterError,
+  ForkRouterMoveInput,
+  ForkRouterMoveResult,
+  ForkRouterPreviewInput,
+  ForkRouterPreviewResult,
+  ForkRouterReadInput,
+  ForkRouterReadResult,
+  ForkRouterSendInput,
+  ForkRouterSendResult,
+} from "./forkRouter.ts";
+import {
   McpAppCallToolInput,
   McpAppCallToolResult,
   McpAppReadResourceInput,
@@ -627,6 +638,10 @@ export const WS_METHODS = {
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
   forkRolesList: "fork.roles.list",
+  forkRouterPreview: "fork.router.preview",
+  forkRouterSend: "fork.router.send",
+  forkRouterMove: "fork.router.move",
+  forkRouterRead: "fork.router.read",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -1012,6 +1027,28 @@ const WsForkRolesListRpc = Rpc.make(WS_METHODS.forkRolesList, {
   payload: Schema.Struct({}),
   success: AgentRolesListResult,
   error: Schema.Union([AgentRolesError, ServerSettingsError, EnvironmentAuthorizationError]),
+});
+
+const ForkRouterRpcError = Schema.Union([ForkRouterError, EnvironmentAuthorizationError]);
+const WsForkRouterPreviewRpc = Rpc.make(WS_METHODS.forkRouterPreview, {
+  payload: ForkRouterPreviewInput,
+  success: ForkRouterPreviewResult,
+  error: ForkRouterRpcError,
+});
+const WsForkRouterSendRpc = Rpc.make(WS_METHODS.forkRouterSend, {
+  payload: ForkRouterSendInput,
+  success: ForkRouterSendResult,
+  error: ForkRouterRpcError,
+});
+const WsForkRouterMoveRpc = Rpc.make(WS_METHODS.forkRouterMove, {
+  payload: ForkRouterMoveInput,
+  success: ForkRouterMoveResult,
+  error: ForkRouterRpcError,
+});
+const WsForkRouterReadRpc = Rpc.make(WS_METHODS.forkRouterRead, {
+  payload: ForkRouterReadInput,
+  success: ForkRouterReadResult,
+  error: ForkRouterRpcError,
 });
 
 const WsServerRunStorageCleanupRpc = Rpc.make(WS_METHODS.serverRunStorageCleanup, {
@@ -2712,6 +2749,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
   WsForkRolesListRpc,
+  WsForkRouterPreviewRpc,
+  WsForkRouterSendRpc,
+  WsForkRouterMoveRpc,
+  WsForkRouterReadRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
   WsProviderAuthStartRpc,
