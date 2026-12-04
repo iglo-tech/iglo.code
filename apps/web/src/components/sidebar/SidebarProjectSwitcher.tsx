@@ -16,6 +16,7 @@ import {
   groupSidebarRailThreadsByProject,
   resolveSidebarProjectActivity,
   resolveThreadLastVisitedAt,
+  type SidebarThreadIsWorking,
   useSnoozeWakeClock,
 } from "../Sidebar.logic";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
@@ -47,6 +48,7 @@ export interface SidebarProjectSwitcherProps {
   ) => void;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly delegatedUnderParent: ReadonlySet<string>;
+  readonly isThreadWorking: SidebarThreadIsWorking;
 }
 
 /** The colour a project's monogram or icon uses; emoji projects have none. */
@@ -71,6 +73,7 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
   onContextMenu,
   threads,
   delegatedUnderParent,
+  isThreadWorking,
 }: SidebarProjectSwitcherProps) {
   const gt = useGT();
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
@@ -99,6 +102,7 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
             ],
           ),
         })),
+        isThreadWorking,
       ),
     ]),
   );

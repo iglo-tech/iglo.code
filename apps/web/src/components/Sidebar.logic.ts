@@ -6,7 +6,7 @@ import {
   resolveThreadWorkingStartedAt,
 } from "@t3tools/client-runtime/state/models";
 import { isShownUnderParent, movedThreadCopyKeys } from "@t3tools/client-runtime/state/threads";
-import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
+import type { createInboxReturnTracker } from "@t3tools/client-runtime/state/thread-inbox";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import * as React from "react";
@@ -1064,11 +1064,16 @@ export function resolveWindowTitleThreadStatus(
 }
 
 /**
- * The dot on a closed boring-sidebar folder: the most urgent state among its
- * hidden threads. Waiting threads stay quiet, like their rows.
+ * Whether a thread sits in the Working shelf: the sidebar's inbox tracker, exit grace included.
+ * The rail and folder dots take this instead of reading row status, so they light and clear
+ * with the shelf.
  */
-export function resolveSidebarFolderDot(
-  threads: ReadonlyArray<ThreadStatusInput & SidebarThreadStatusInput>,
+export type SidebarThreadIsWorking = ReturnType<typeof createInboxReturnTracker>["isWorking"];
+
+/** The dot on a closed boring-sidebar folder: the most urgent state among its hidden threads. */
+export function resolveSidebarFolderDot<T extends ThreadStatusInput & SidebarThreadStatusInput>(
+  threads: ReadonlyArray<T>,
+  isWorking: (thread: T) => boolean,
 ): "attention" | "failed" | "unread" | "working" | null {
   const statuses = new Set(threads.map(resolveSidebarRowStatus));
   if (
@@ -1085,7 +1090,7 @@ export function resolveSidebarFolderDot(
     (thread) => resolveSidebarRowStatus(thread) === "ready" && hasUnseenCompletion(thread),
   );
   if (hasUnread) return "unread";
-  if (statuses.has("working") || statuses.has("preparing")) return "working";
+  if (threads.some(isWorking)) return "working";
   return null;
 }
 
@@ -1171,13 +1176,12 @@ function sidebarThreadNeedsYou(thread: ThreadStatusInput & SidebarThreadStatusIn
   return NEEDS_YOU_ROW_STATUSES.has(resolveSidebarRowStatus(thread));
 }
 
-/**
- * The project rail's marks: a badge counting threads that need you, an unread pill, a working
- * dot. The dot uses the Working shelf's predicate, so a parent parked on background subagents
- * (a "Waiting" row) still lights it.
- */
-export function resolveSidebarProjectActivity(
-  threads: ReadonlyArray<ThreadStatusInput & SidebarThreadStatusInput>,
+/** The project rail's marks: a badge counting threads that need you, an unread pill, a working dot. */
+export function resolveSidebarProjectActivity<
+  T extends ThreadStatusInput & SidebarThreadStatusInput,
+>(
+  threads: ReadonlyArray<T>,
+  isWorking: (thread: T) => boolean,
 ): { needsYouCount: number; unread: boolean; working: boolean } {
   let needsYouCount = 0;
   let unread = false;
@@ -1186,7 +1190,7 @@ export function resolveSidebarProjectActivity(
     const status = resolveSidebarRowStatus(thread);
     if (NEEDS_YOU_ROW_STATUSES.has(status)) needsYouCount += 1;
     else if (status === "ready" && hasUnseenCompletion(thread)) unread = true;
-    if (isThreadWorking(thread)) working = true;
+    if (isWorking(thread)) working = true;
   }
   return { needsYouCount, unread, working };
 }
