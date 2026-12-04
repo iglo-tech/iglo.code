@@ -44,7 +44,7 @@ const DecisionSubmitResult = Schema.Union([
 ]);
 
 export const DecisionToolkit = Toolkit.make(
-  Tool.make("t3_decision", {
+  Tool.make("iglo-code_decision", {
     ...shared,
     description:
       "iglo.code's decision queue, for a blocking decision while the user is not in this conversation: background, scheduled, or delegated work. When the user is present, ask in chat or with your own ask-user tool instead. submit: a question, 2+ options, a recommendation, a safe default, and a deadline; the answer, or the default at the deadline, arrives later as a message here, so keep doing work that does not depend on it. A `rejected` result means the queue is full: proceed with your default and say so. list: this thread's decisions, or every thread's with `scope: all`. withdraw: retract this thread's open decision when it no longer matters. Only the user answers.",
@@ -80,7 +80,7 @@ export const DecisionToolkit = Toolkit.make(
   })
     .annotate(Tool.Destructive, false)
     .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenUnlessDecisionQueue),
-  Tool.make("t3_decision_queue", {
+  Tool.make("iglo-code_decision_queue", {
     ...shared,
     description:
       "The user's decision queue, for the user's own tools outside any thread. list: open and recent decisions. answer: decide an open decision with `optionId` and/or `text`, only as the user told you.",

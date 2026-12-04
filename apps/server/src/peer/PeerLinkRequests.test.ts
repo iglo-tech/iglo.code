@@ -200,7 +200,7 @@ const makeLaptopWith = (
       sql: Context.get(database, SqlClient.SqlClient),
       call: (args: Record<string, unknown>, callScope = scope) =>
         server
-          .callTool({ name: "t3_environment_link", arguments: args })
+          .callTool({ name: "iglo-code_environment_link", arguments: args })
           .pipe(
             Effect.provideService(McpInvocationContext.McpInvocationContext, callScope),
             Effect.provideService(McpSchema.McpServerClient, mcpClient),
@@ -911,7 +911,7 @@ it.live("a later run that completes, started by another agent, stops the card as
       const card = yield* pendingCard(a);
       yield* endRun(a);
 
-      // Another thread's agent writes in (t3_thread_send) and the thread runs a turn to completion.
+      // Another thread's agent writes in (iglo-code_thread_send) and the thread runs a turn to completion.
       const at = DateTime.add(card.startedAt!, { seconds: 1 });
       const laterRunId = RunId.make("run:laptop:2");
       const laterNode = NodeId.make("node:laptop:root:later");

@@ -60,7 +60,7 @@ const visibleToCaller = Effect.fn("DecisionToolkit.visibleToCaller")(function* (
 });
 
 export const layer = McpToolAccess.toLayer(DecisionToolkit, {
-  t3_decision: McpToolAccess.either(
+  "iglo-code_decision": McpToolAccess.either(
     (input) => input.action === "list",
     McpToolAccess.reads((input) =>
       Effect.gen(function* () {
@@ -115,7 +115,7 @@ export const layer = McpToolAccess.toLayer(DecisionToolkit, {
       }),
     ),
   ),
-  t3_decision_queue: McpToolAccess.either(
+  "iglo-code_decision_queue": McpToolAccess.either(
     (input) => input.action === "list",
     McpToolAccess.reads((input) =>
       DecisionQueue.DecisionQueue.pipe(

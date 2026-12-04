@@ -1,4 +1,4 @@
-// Fork: its own toolkit, so upstream's thread tools and `t3_thread_read` stay untouched.
+// Fork: its own toolkit, so upstream's thread tools and `iglo-code_thread_read` stay untouched.
 import {
   OrchestratorMcpFailure,
   OrchestratorMcpThreadUsageInput,
@@ -11,7 +11,7 @@ import * as ProjectService from "../../../project/ProjectService.ts";
 import * as ThreadUsageService from "../../../usage/ThreadUsageService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
-const ThreadUsageTool = Tool.make("t3_thread_usage", {
+const ThreadUsageTool = Tool.make("iglo-code_thread_usage", {
   description:
     "Read token and context usage. For a thread (`threadId`, omit for this one): totals, latest context, per-turn `series`, and `growth`, the median context of the last 5 turns over that of turns 3-7 (`withinTarget`: at most 1.2, judged from 20 turns). With `projectId`: totals per thread, ordered by `sort`. null means not measured.",
   parameters: OrchestratorMcpThreadUsageInput,

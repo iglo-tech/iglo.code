@@ -53,20 +53,20 @@ const nextStep = (provider: ServerProvider): string | undefined => {
   const docs = provider.setup?.documentationUrl;
   // An unavailable instance reads as disabled; its message says why, and enabling will not help.
   if (provider.availability === "unavailable") return undefined;
-  if (!provider.enabled) return "Disabled: t3_provider_install with action enable.";
+  if (!provider.enabled) return "Disabled: iglo-code_provider_install with action enable.";
   if (!provider.installed) {
     return provider.setup?.canInstall
-      ? "Not installed: t3_provider_install with action install."
-      : `Not installed, and iglo.code cannot install it. Install its CLI on that machine${docs === undefined ? "" : ` (${docs})`}, then t3_provider_status with recheck.`;
+      ? "Not installed: iglo-code_provider_install with action install."
+      : `Not installed, and iglo.code cannot install it. Install its CLI on that machine${docs === undefined ? "" : ` (${docs})`}, then iglo-code_provider_status with recheck.`;
   }
   if (provider.auth.status === "unauthenticated") {
     return provider.setup?.canAuthenticate
-      ? "Signed out: t3_provider_sign_in with action start."
+      ? "Signed out: iglo-code_provider_sign_in with action start."
       : "Signed out. Sign in with the provider's own CLI on that machine, or add a key in Settings → Providers.";
   }
   if (provider.status === "ready") return undefined;
   if (provider.auth.status === "unknown")
-    return "Not checked yet: t3_provider_status with recheck.";
+    return "Not checked yet: iglo-code_provider_status with recheck.";
   return undefined;
 };
 
@@ -103,7 +103,7 @@ const findProvider = Effect.fn("ProviderMcp.findProvider")(function* (
   const provider = list.find((candidate) => candidate.instanceId === instanceId);
   if (provider === undefined) {
     return yield* invalid(
-      `No provider instance ${instanceId} here. t3_provider_status lists them, with the same environmentId.`,
+      `No provider instance ${instanceId} here. iglo-code_provider_status lists them, with the same environmentId.`,
     );
   }
   return provider;
@@ -379,7 +379,7 @@ const refuseOwnProvider = Effect.fn("ProviderMcp.refuseOwnProvider")(function* (
 });
 
 export const layer = McpToolAccess.toLayer(ProviderToolkit, {
-  t3_provider_fleet: McpToolAccess.reads(({ recheck }) =>
+  "iglo-code_provider_fleet": McpToolAccess.reads(({ recheck }) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const registry = yield* ProviderRegistry.ProviderRegistry;
@@ -406,7 +406,7 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
         linked,
         (link) =>
           forwarding
-            .call(scope, ProviderToolkit.tools.t3_provider_status, link.environmentId, {
+            .call(scope, ProviderToolkit.tools["iglo-code_provider_status"], link.environmentId, {
               environmentId: link.environmentId,
               ...(recheck === true ? { recheck: true } : {}),
             })
@@ -445,7 +445,7 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
       return { environments: [here, ...others] };
     }),
   ),
-  t3_provider_status: McpToolAccess.reads(({ instanceId, recheck }) =>
+  "iglo-code_provider_status": McpToolAccess.reads(({ instanceId, recheck }) =>
     Effect.gen(function* () {
       const registry = yield* ProviderRegistry.ProviderRegistry;
       const providers =
@@ -467,7 +467,7 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
       };
     }),
   ),
-  t3_provider_install: McpToolAccess.writesEnvironment(
+  "iglo-code_provider_install": McpToolAccess.writesEnvironment(
     ({ instanceId, action, operationId, timeoutMs }) =>
       Effect.gen(function* () {
         const provider = yield* findProvider(instanceId);
@@ -542,7 +542,7 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
         if (!managed) {
           const docs = provider.setup?.documentationUrl;
           return yield* invalid(
-            `iglo.code does not manage the ${provider.driver} runtime, so it cannot ${action} it. Install or remove its CLI on that machine${docs === undefined ? "" : ` (${docs})`}, then t3_provider_status with recheck.`,
+            `iglo.code does not manage the ${provider.driver} runtime, so it cannot ${action} it. Install or remove its CLI on that machine${docs === undefined ? "" : ` (${docs})`}, then iglo-code_provider_status with recheck.`,
           );
         }
         if (action === "remove") {
@@ -593,7 +593,7 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
         return yield* installResult(instanceId, settled);
       }),
   ),
-  t3_provider_sign_in: McpToolAccess.writesEnvironment(
+  "iglo-code_provider_sign_in": McpToolAccess.writesEnvironment(
     ({ instanceId, action, methodId, callbackUrl, code, timeoutMs }) =>
       Effect.gen(function* () {
         const scope = yield* McpInvocationContext.McpInvocationContext;

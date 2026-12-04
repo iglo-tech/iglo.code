@@ -1754,7 +1754,7 @@ const CODEX_T3_MCP_SERVERS: ReadonlySet<string> = new Set([
   CODEX_T3_MCP_SERVER,
   CODEX_T3_DIRECT_MCP_SERVER,
 ]);
-const CODEX_DIRECT_ONLY_T3_TOOLS = ["t3_thread_wait", "delegate_task", "consult_project"];
+const CODEX_DIRECT_ONLY_T3_TOOLS = ["iglo-code_thread_wait", "delegate_task", "consult_project"];
 
 const codexMcpServerNames = (mcpServers: unknown) =>
   ForkCodexReadOnly.codexMcpServerNames(

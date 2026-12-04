@@ -983,7 +983,7 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
       .sort();
 
     // regression: #32022 Claude Plan mode asks before every non-read-only MCP call
-    assert.include(readOnlyToolNames, "mcp__iglo-code__t3_background_wait");
+    assert.include(readOnlyToolNames, "mcp__iglo-code__iglo-code_background_wait");
     assert.deepEqual(
       [...ClaudeAdapterV2.CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS].sort(),
       readOnlyToolNames,
@@ -1077,7 +1077,7 @@ describe("ClaudeAdapterV2 native protocol logging", () => {
     assert.equal(systemPrompt.type, "preset");
     assert.equal(systemPrompt.preset, "claude_code");
     assert.include(systemPrompt.append ?? "", "Use `delegate_task`");
-    assert.include(systemPrompt.append ?? "", "call `t3_background_wait`");
+    assert.include(systemPrompt.append ?? "", "call `iglo-code_background_wait`");
     assert.notInclude(systemPrompt.append ?? "", "## iglo.code devices");
     const logged = ClaudeAdapterV2.loggedClaudeQueryOptions(options);
     assert.equal(logged.hasMcpServers, true);
@@ -1135,7 +1135,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
 
   it("gives the agent feedback line only to a session with T3 tools", () => {
     const feedback = (mcp: boolean, agentFeedback: "off" | "auto") =>
-      append({ mcp, deviceToolsAvailable: false, agentFeedback }).includes("t3_feedback");
+      append({ mcp, deviceToolsAvailable: false, agentFeedback }).includes("iglo-code_feedback");
     assert.include(
       append({ mcp: true, deviceToolsAvailable: false, agentFeedback: "auto" }),
       AGENT_FEEDBACK_INSTRUCTIONS.auto,
@@ -1184,7 +1184,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
           agentFeedback: "auto",
         }),
       ),
-      "t3_feedback",
+      "iglo-code_feedback",
     );
   });
 });
@@ -23277,7 +23277,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
 
       const routing = subagentRouting(harness.events, ["toolu-early-bash"]);
       assert.isDefined(routing.childThreadId);
-      // Agents quote this id back to t3_thread_send/t3_thread_read.
+      // Agents quote this id back to iglo-code_thread_send/iglo-code_thread_read.
       const childThreadId = routing.childThreadId ?? "";
       assert.notInclude(childThreadId, "%");
       assert.isAtMost(childThreadId.length, 64);

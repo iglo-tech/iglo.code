@@ -53,7 +53,7 @@ Write in plain English and keep summaries under five lines.
 
 - **New thread**: pick a role from the **Role** button in the thread header before sending the first message.
 - **Existing thread**: use the same button to change or clear the role. The thread's next turn starts with a fresh context, so the old role's instructions are gone; idle compaction skips the thread until then. The change waits until the thread's current work finishes.
-- **Agents**: `t3_agent_roles` lists roles. `t3_thread_launch`, `create_threads`, and `delegate_task` take `agentRole`; `t3_thread_update` with `set_role` changes or clears it; `t3_thread_list` filters by it.
+- **Agents**: `iglo-code_agent_roles` lists roles. `iglo-code_thread_launch`, `create_threads`, and `delegate_task` take `agentRole`; `iglo-code_thread_update` with `set_role` changes or clears it; `iglo-code_thread_list` filters by it.
 
 iglo.code refuses a binding when the project is outside the role's `scope`, or when the role file does not load. A delegated subagent does not inherit its parent's role; give it one with `agentRole`.
 

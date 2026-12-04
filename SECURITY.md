@@ -81,7 +81,7 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
   via a route that does not check `filesystem:read` crosses no boundary.
 - A peer holding a full-access link session here can make this machine install
   or remove the managed Antigravity and Codex runtimes through provider sync,
-  as it could through `t3_provider_install`. Records are passed on, so a change
+  as it could through `iglo-code_provider_install`. Records are passed on, so a change
   reaches every machine linked through such peers. Sign-ins and credentials
   never travel, and opting out in Settings stops it.
 - The default grant includes `access:write`, so a full-scope session can mint

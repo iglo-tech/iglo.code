@@ -128,7 +128,7 @@ describe("decision toolkit handlers", () => {
     () =>
       Effect.gen(function* () {
         const { call } = yield* makeHarness(1);
-        const first = yield* call("t3_decision", submit, threadCaller(ASKER));
+        const first = yield* call("iglo-code_decision", submit, threadCaller(ASKER));
         expect(first.isFailure).toBe(false);
         expect(first.result).toMatchObject({
           status: "open",
@@ -136,7 +136,7 @@ describe("decision toolkit handlers", () => {
           limit: 1,
           decision: { threadId: ASKER, projectId: "project:mcp-test", defaultOptionId: "wait" },
         });
-        const second = yield* call("t3_decision", submit, threadCaller(ASKER));
+        const second = yield* call("iglo-code_decision", submit, threadCaller(ASKER));
         expect(second.result).toMatchObject({
           status: "rejected",
           reason: "queue_full",
@@ -146,7 +146,7 @@ describe("decision toolkit handlers", () => {
         expect((second.result as { readonly next: string }).next).toContain("default option");
 
         const { question: _question, ...withoutQuestion } = submit;
-        const incomplete = yield* call("t3_decision", withoutQuestion, threadCaller(ASKER));
+        const incomplete = yield* call("iglo-code_decision", withoutQuestion, threadCaller(ASKER));
         expect(incomplete.isFailure).toBe(true);
         expect(incomplete.result).toMatchObject({ code: "invalid_request" });
       }).pipe(Effect.scoped),
@@ -155,10 +155,12 @@ describe("decision toolkit handlers", () => {
   it.effect("only the user answers: agents in threads are refused, outside clients answer", () =>
     Effect.gen(function* () {
       const { call, delivered } = yield* makeHarness(5);
-      const decisionId = idOf((yield* call("t3_decision", submit, threadCaller(ASKER))).result);
+      const decisionId = idOf(
+        (yield* call("iglo-code_decision", submit, threadCaller(ASKER))).result,
+      );
 
       const byLead = yield* call(
-        "t3_decision_queue",
+        "iglo-code_decision_queue",
         { action: "answer", decisionId, optionId: "merge" },
         threadCaller(LEAD),
       );
@@ -166,14 +168,14 @@ describe("decision toolkit handlers", () => {
       expect(byLead.result).toMatchObject({ code: "capability_denied" });
 
       const readOnly = yield* call(
-        "t3_decision_queue",
+        "iglo-code_decision_queue",
         { action: "answer", decisionId, optionId: "merge" },
         outsideClient("read-only"),
       );
       expect(readOnly.result).toMatchObject({ code: "capability_denied" });
 
       const byUser = yield* call(
-        "t3_decision_queue",
+        "iglo-code_decision_queue",
         { action: "answer", decisionId, optionId: "merge", text: "Ship it." },
         outsideClient(),
       );
@@ -188,7 +190,7 @@ describe("decision toolkit handlers", () => {
   it.effect("needs a calling thread to submit", () =>
     Effect.gen(function* () {
       const { call } = yield* makeHarness(5);
-      const outside = yield* call("t3_decision", submit, outsideClient());
+      const outside = yield* call("iglo-code_decision", submit, outsideClient());
       expect(outside.isFailure).toBe(true);
     }).pipe(Effect.scoped),
   );
@@ -196,23 +198,27 @@ describe("decision toolkit handlers", () => {
   it.effect("lists this thread's decisions, or every thread's within the caller's limits", () =>
     Effect.gen(function* () {
       const { call } = yield* makeHarness(5);
-      yield* call("t3_decision", submit, threadCaller(ASKER));
-      yield* call("t3_decision", submit, threadCaller(LEAD));
-      yield* call("t3_decision", submit, threadCaller(SANDBOXED));
+      yield* call("iglo-code_decision", submit, threadCaller(ASKER));
+      yield* call("iglo-code_decision", submit, threadCaller(LEAD));
+      yield* call("iglo-code_decision", submit, threadCaller(SANDBOXED));
 
-      const own = yield* call("t3_decision", { action: "list" }, threadCaller(ASKER));
+      const own = yield* call("iglo-code_decision", { action: "list" }, threadCaller(ASKER));
       expect(threadsOf(own.result)).toEqual([ASKER]);
-      const all = yield* call("t3_decision", { action: "list", scope: "all" }, threadCaller(LEAD));
+      const all = yield* call(
+        "iglo-code_decision",
+        { action: "list", scope: "all" },
+        threadCaller(LEAD),
+      );
       expect(threadsOf(all.result).toSorted()).toEqual([ASKER, LEAD, SANDBOXED].toSorted());
       const limited = yield* call(
-        "t3_decision",
+        "iglo-code_decision",
         { action: "list", scope: "all" },
         threadCaller(SANDBOXED),
       );
       expect(threadsOf(limited.result)).toEqual([SANDBOXED]);
       expect((limited.result as DecisionQueueSnapshot).openCount).toBe(3);
 
-      const fromCli = yield* call("t3_decision_queue", { action: "list" }, outsideClient());
+      const fromCli = yield* call("iglo-code_decision_queue", { action: "list" }, outsideClient());
       expect(threadsOf(fromCli.result)).toHaveLength(3);
     }).pipe(Effect.scoped),
   );
@@ -220,15 +226,17 @@ describe("decision toolkit handlers", () => {
   it.effect("withdraws only the calling thread's own decision", () =>
     Effect.gen(function* () {
       const { call } = yield* makeHarness(5);
-      const decisionId = idOf((yield* call("t3_decision", submit, threadCaller(ASKER))).result);
+      const decisionId = idOf(
+        (yield* call("iglo-code_decision", submit, threadCaller(ASKER))).result,
+      );
       const foreign = yield* call(
-        "t3_decision",
+        "iglo-code_decision",
         { action: "withdraw", decisionId },
         threadCaller(LEAD),
       );
       expect(foreign.isFailure).toBe(true);
       const withdrawn = yield* call(
-        "t3_decision",
+        "iglo-code_decision",
         { action: "withdraw", decisionId },
         threadCaller(ASKER),
       );

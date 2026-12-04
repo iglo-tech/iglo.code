@@ -6,7 +6,7 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import { AgentRolesToolkit } from "./tools.ts";
 
 export const layer = McpToolAccess.toLayer(AgentRolesToolkit, {
-  t3_agent_roles: McpToolAccess.reads(({ name }) =>
+  "iglo-code_agent_roles": McpToolAccess.reads(({ name }) =>
     Effect.gen(function* () {
       const roles = yield* AgentRoles.AgentRoles;
       const listed = yield* roles.list.pipe(

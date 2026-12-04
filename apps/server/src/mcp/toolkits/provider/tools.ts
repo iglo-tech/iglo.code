@@ -40,7 +40,7 @@ const shared = {
   ],
 };
 
-const ProviderStatusTool = Tool.make("t3_provider_status", {
+const ProviderStatusTool = Tool.make("iglo-code_provider_status", {
   ...shared,
   description:
     "Provider instances: installed, version, sign-in, and `next` step. `instanceId` adds managed install state. `recheck` probes again, e.g. after sign-in or for an unchecked account.",
@@ -55,7 +55,7 @@ const ProviderStatusTool = Tool.make("t3_provider_status", {
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false);
 
-const ProviderInstallTool = Tool.make("t3_provider_install", {
+const ProviderInstallTool = Tool.make("iglo-code_provider_install", {
   ...shared,
   description:
     "Install, update, remove, or cancel a provider runtime, or enable or disable the provider, only when the user asks. With provider sync on, linked environments follow installs and removals. Waits for the result; on `done: false` call again with `install.operationId`.",
@@ -81,7 +81,7 @@ const ProviderInstallTool = Tool.make("t3_provider_install", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
 
-const ProviderSignInTool = Tool.make("t3_provider_sign_in", {
+const ProviderSignInTool = Tool.make("iglo-code_provider_sign_in", {
   ...shared,
   description:
     "Sign a provider in or out, only when the user asks; this stops that provider's running threads. `start` returns `url` (and `userCode`) for the user to open. Then `status` until done; pass `callbackUrl` or `code` the user gives back. Never ask for passwords or API keys; those go in Settings.",
@@ -112,7 +112,7 @@ const ProviderSignInTool = Tool.make("t3_provider_sign_in", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
 
-const ProviderFleetTool = Tool.make("t3_provider_fleet", {
+const ProviderFleetTool = Tool.make("iglo-code_provider_fleet", {
   ...shared,
   description:
     "Providers on this and every linked environment: installed, version, sign-in, and provider sync state. Shows what still needs a sign-in where. `recheck` probes each first.",

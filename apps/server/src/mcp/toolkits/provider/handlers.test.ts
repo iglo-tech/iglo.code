@@ -264,7 +264,7 @@ const run = <A>(
           : Effect.sync(() => {
               log.push(`forward:${tool.name}:${target}:${JSON.stringify(params)}`);
               return (
-                tool.name === "t3_provider_install"
+                tool.name === "iglo-code_provider_install"
                   ? { done: true }
                   : { providers: [], sync: { ...SYNC_STATE, enabled: false } }
               ) as never;
@@ -325,25 +325,25 @@ it.effect("lists providers with what is missing and the next step", () =>
     },
     (call) =>
       Effect.gen(function* () {
-        expect(yield* call("t3_provider_status", {})).toEqual({
+        expect(yield* call("iglo-code_provider_status", {})).toEqual({
           sync: SYNC_STATE,
           providers: [
             expect.objectContaining({
               instanceId: antigravity,
               installed: false,
               canInstall: true,
-              next: "Not installed: t3_provider_install with action install.",
+              next: "Not installed: iglo-code_provider_install with action install.",
             }),
             expect.objectContaining({
               instanceId: claude,
               auth: { status: "unauthenticated" },
               latestVersion: "1.1.0",
               canUpdate: true,
-              next: "Signed out: t3_provider_sign_in with action start.",
+              next: "Signed out: iglo-code_provider_sign_in with action start.",
             }),
           ],
         });
-        expect(yield* call("t3_provider_status", { instanceId: "missing" })).toMatchObject({
+        expect(yield* call("iglo-code_provider_status", { instanceId: "missing" })).toMatchObject({
           code: "invalid_request",
         });
       }),
@@ -360,7 +360,7 @@ it.effect("rechecks one provider by probing it and reloading its models", () =>
     },
     (call, log) =>
       Effect.gen(function* () {
-        const result = yield* call("t3_provider_status", {
+        const result = yield* call("iglo-code_provider_status", {
           instanceId: antigravity,
           recheck: true,
         });
@@ -388,7 +388,7 @@ it.effect("installs through the shared installation service and waits for the re
     (call, log) =>
       Effect.gen(function* () {
         expect(
-          yield* call("t3_provider_install", { instanceId: antigravity, action: "install" }),
+          yield* call("iglo-code_provider_install", { instanceId: antigravity, action: "install" }),
         ).toMatchObject({
           done: true,
           install: { phase: "succeeded", installedVersion: "2.0.0" },
@@ -396,7 +396,7 @@ it.effect("installs through the shared installation service and waits for the re
         });
         expect(log[0]).toBe("install.start");
         expect(
-          yield* call("t3_provider_install", { instanceId: antigravity, action: "cancel" }),
+          yield* call("iglo-code_provider_install", { instanceId: antigravity, action: "cancel" }),
         ).toMatchObject({ done: true, install: { phase: "cancelled" } });
         expect(log).toContain("install.cancel:op-1");
       }),
@@ -425,11 +425,11 @@ it.effect("updates an unmanaged CLI through provider maintenance and refuses to 
     (call, log) =>
       Effect.gen(function* () {
         expect(
-          yield* call("t3_provider_install", { instanceId: claude, action: "update" }),
+          yield* call("iglo-code_provider_install", { instanceId: claude, action: "update" }),
         ).toMatchObject({ done: true, provider: { instanceId: claude } });
         expect(log).toEqual(["update:claude"]);
         expect(
-          yield* call("t3_provider_install", { instanceId: claude, action: "install" }),
+          yield* call("iglo-code_provider_install", { instanceId: claude, action: "install" }),
         ).toMatchObject({ code: "invalid_request" });
       }),
   ),
@@ -445,12 +445,12 @@ it.effect("needs full access to change providers but not to read them", () =>
     },
     (call, log) =>
       Effect.gen(function* () {
-        expect(yield* call("t3_provider_status", {})).toMatchObject({ providers: [{}] });
+        expect(yield* call("iglo-code_provider_status", {})).toMatchObject({ providers: [{}] });
         expect(
-          yield* call("t3_provider_install", { instanceId: antigravity, action: "install" }),
+          yield* call("iglo-code_provider_install", { instanceId: antigravity, action: "install" }),
         ).toMatchObject({ code: "capability_denied" });
         expect(
-          yield* call("t3_provider_sign_in", { instanceId: antigravity, action: "start" }),
+          yield* call("iglo-code_provider_sign_in", { instanceId: antigravity, action: "start" }),
         ).toMatchObject({ code: "capability_denied" });
         expect(log).not.toContain("install.start");
       }),
@@ -477,7 +477,7 @@ it.effect("starts a sign-in as this thread and returns the link and code for the
     (call, log) =>
       Effect.gen(function* () {
         expect(
-          yield* call("t3_provider_sign_in", {
+          yield* call("iglo-code_provider_sign_in", {
             instanceId: antigravity,
             action: "start",
             methodId: "google",
@@ -513,7 +513,7 @@ it.effect("passes back a code the user gives, but never a secret field", () =>
       (call, log) =>
         Effect.gen(function* () {
           expect(
-            yield* call("t3_provider_sign_in", {
+            yield* call("iglo-code_provider_sign_in", {
               instanceId: antigravity,
               action: "status",
               code: "4/abc",
@@ -532,7 +532,7 @@ it.effect("passes back a code the user gives, but never a secret field", () =>
       (call, log) =>
         Effect.gen(function* () {
           expect(
-            yield* call("t3_provider_sign_in", {
+            yield* call("iglo-code_provider_sign_in", {
               instanceId: antigravity,
               action: "status",
               code: "sk-secret",
@@ -559,7 +559,7 @@ it.effect("completes a sign-in with the redirect address the user pastes", () =>
     (call, log) =>
       Effect.gen(function* () {
         expect(
-          yield* call("t3_provider_sign_in", {
+          yield* call("iglo-code_provider_sign_in", {
             instanceId: antigravity,
             action: "status",
             callbackUrl: "http://localhost:1234/callback?code=x",
@@ -573,9 +573,12 @@ it.effect("completes a sign-in with the redirect address the user pastes", () =>
 it.effect("runs in a linked environment when given its environmentId", () =>
   run({ providers: [] }, (call, log) =>
     Effect.gen(function* () {
-      yield* call("t3_provider_status", { environmentId: linkedEnvironmentId, recheck: true });
+      yield* call("iglo-code_provider_status", {
+        environmentId: linkedEnvironmentId,
+        recheck: true,
+      });
       expect(log).toEqual([
-        `forward:t3_provider_status:${linkedEnvironmentId}:${JSON.stringify({
+        `forward:iglo-code_provider_status:${linkedEnvironmentId}:${JSON.stringify({
           recheck: true,
           environmentId: linkedEnvironmentId,
         })}`,
@@ -607,7 +610,7 @@ it.effect("returns Antigravity's Google link along with the code it asks for", (
     (call) =>
       Effect.gen(function* () {
         expect(
-          yield* call("t3_provider_sign_in", { instanceId: antigravity, action: "start" }),
+          yield* call("iglo-code_provider_sign_in", { instanceId: antigravity, action: "start" }),
         ).toMatchObject({
           phase: "waiting",
           url: "https://accounts.google.com/o/oauth2/auth?client_id=x",
@@ -633,7 +636,7 @@ it.effect("ends a sign-in that only Settings can finish, so Settings can start o
     (call, log) =>
       Effect.gen(function* () {
         expect(
-          yield* call("t3_provider_sign_in", { instanceId: antigravity, action: "start" }),
+          yield* call("iglo-code_provider_sign_in", { instanceId: antigravity, action: "start" }),
         ).toMatchObject({ needs: "settings" });
         expect(log).toContain("auth.cancel:flow-1");
       }),
@@ -645,11 +648,11 @@ it.effect("refuses to change the calling thread's own provider sign-in, and sign
     Effect.gen(function* () {
       // The test thread runs on the "codex" instance.
       expect(
-        yield* call("t3_provider_sign_in", { instanceId: "codex", action: "start" }),
+        yield* call("iglo-code_provider_sign_in", { instanceId: "codex", action: "start" }),
       ).toMatchObject({ code: "capability_denied" });
       expect(log.some((entry) => entry.startsWith("auth.start"))).toBe(false);
       expect(
-        yield* call("t3_provider_sign_in", { instanceId: antigravity, action: "sign_out" }),
+        yield* call("iglo-code_provider_sign_in", { instanceId: antigravity, action: "sign_out" }),
       ).toMatchObject({ phase: "idle", message: "Signed out." });
       expect(log).toContain("auth.logout");
     }),
@@ -685,7 +688,7 @@ it.effect("reports a failed CLI update as a failure", () =>
     (call) =>
       Effect.gen(function* () {
         expect(
-          yield* call("t3_provider_install", { instanceId: claude, action: "update" }),
+          yield* call("iglo-code_provider_install", { instanceId: claude, action: "update" }),
         ).toMatchObject({ code: "orchestration_error", message: "npm exited with code 1." });
       }),
   ),
@@ -704,7 +707,7 @@ it.effect(
       (call, log) =>
         Effect.gen(function* () {
           expect(
-            yield* call("t3_provider_install", {
+            yield* call("iglo-code_provider_install", {
               instanceId: antigravity,
               action: "install",
               operationId: "op-1",
@@ -712,7 +715,10 @@ it.effect(
           ).toMatchObject({ done: true, message: "That install already ended." });
           expect(log).not.toContain("install.start");
           expect(
-            yield* call("t3_provider_install", { instanceId: antigravity, action: "enable" }),
+            yield* call("iglo-code_provider_install", {
+              instanceId: antigravity,
+              action: "enable",
+            }),
           ).toMatchObject({ done: true, provider: { instanceId: antigravity } });
           expect(log).toContain("settings:antigravity:true");
         }),
@@ -730,10 +736,10 @@ it.effect("refuses provider changes from a read-only client", () =>
     (call, log) =>
       Effect.gen(function* () {
         expect(
-          yield* call("t3_provider_install", { instanceId: antigravity, action: "install" }),
+          yield* call("iglo-code_provider_install", { instanceId: antigravity, action: "install" }),
         ).toMatchObject({ code: "capability_denied" });
         expect(
-          yield* call("t3_provider_sign_in", { instanceId: antigravity, action: "start" }),
+          yield* call("iglo-code_provider_sign_in", { instanceId: antigravity, action: "start" }),
         ).toMatchObject({ code: "capability_denied" });
         expect(log).toEqual([]);
       }),
@@ -743,13 +749,13 @@ it.effect("refuses provider changes from a read-only client", () =>
 it.effect("forwards an install to a linked environment", () =>
   run({ providers: [] }, (call, log) =>
     Effect.gen(function* () {
-      yield* call("t3_provider_install", {
+      yield* call("iglo-code_provider_install", {
         environmentId: linkedEnvironmentId,
         instanceId: antigravity,
         action: "install",
       });
       expect(log).toEqual([
-        `forward:t3_provider_install:${linkedEnvironmentId}:${JSON.stringify({
+        `forward:iglo-code_provider_install:${linkedEnvironmentId}:${JSON.stringify({
           instanceId: antigravity,
           action: "install",
           environmentId: linkedEnvironmentId,
@@ -788,7 +794,7 @@ it.effect("refuses an update that did not take effect", () =>
     (call) =>
       Effect.gen(function* () {
         expect(
-          yield* call("t3_provider_install", { instanceId: claude, action: "update" }),
+          yield* call("iglo-code_provider_install", { instanceId: claude, action: "update" }),
         ).toMatchObject({
           code: "orchestration_error",
           message: "Claude did not start after the update.",
@@ -813,15 +819,18 @@ it.effect("refuses sign-ins that would stop sessions for nothing", () =>
       Effect.gen(function* () {
         // A thread sharing the caller's credential binding is the caller's own sign-in.
         expect(
-          yield* call("t3_provider_sign_in", { instanceId: "codex-work", action: "start" }),
+          yield* call("iglo-code_provider_sign_in", { instanceId: "codex-work", action: "start" }),
         ).toMatchObject({ code: "capability_denied" });
         // A terminal-only sign-in cannot be driven here, so it never starts.
         expect(
-          yield* call("t3_provider_sign_in", { instanceId: antigravity, action: "start" }),
+          yield* call("iglo-code_provider_sign_in", { instanceId: antigravity, action: "start" }),
         ).toMatchObject({ code: "invalid_request" });
         // A provider that cannot sign out is not asked to.
         expect(
-          yield* call("t3_provider_sign_in", { instanceId: antigravity, action: "sign_out" }),
+          yield* call("iglo-code_provider_sign_in", {
+            instanceId: antigravity,
+            action: "sign_out",
+          }),
         ).toMatchObject({ code: "invalid_request" });
         expect(log.some((entry) => entry.startsWith("auth.start") || entry === "auth.logout")).toBe(
           false,
@@ -851,7 +860,7 @@ it.effect("keeps a saved ID token and e-mail out of the sign-in link", () =>
     (call) =>
       Effect.gen(function* () {
         expect(
-          yield* call("t3_provider_sign_in", { instanceId: antigravity, action: "start" }),
+          yield* call("iglo-code_provider_sign_in", { instanceId: antigravity, action: "start" }),
         ).toMatchObject({
           url: "https://auth.openai.com/oauth/authorize?client_id=x",
           acceptsCallback: true,
@@ -877,13 +886,13 @@ it.effect(
         Effect.gen(function* () {
           // Codex is enabled by default; saving `enabled: true` would rebuild its running instance.
           expect(
-            yield* call("t3_provider_install", { instanceId: "codex", action: "enable" }),
+            yield* call("iglo-code_provider_install", { instanceId: "codex", action: "enable" }),
           ).toMatchObject({
             done: true,
           });
           // The test thread runs on "codex".
           expect(
-            yield* call("t3_provider_install", { instanceId: "codex", action: "disable" }),
+            yield* call("iglo-code_provider_install", { instanceId: "codex", action: "disable" }),
           ).toMatchObject({
             code: "capability_denied",
           });
@@ -908,13 +917,13 @@ it.effect("asks for a method when the provider could pick a terminal sign-in", (
     (call, log) =>
       Effect.gen(function* () {
         expect(
-          yield* call("t3_provider_sign_in", { instanceId: antigravity, action: "start" }),
+          yield* call("iglo-code_provider_sign_in", { instanceId: antigravity, action: "start" }),
         ).toMatchObject({
           code: "invalid_request",
           message: "Choose a sign-in method (methodId, or --method in the CLI): browser (Browser).",
         });
         expect(
-          yield* call("t3_provider_sign_in", {
+          yield* call("iglo-code_provider_sign_in", {
             instanceId: antigravity,
             action: "start",
             methodId: "terminal",
@@ -936,7 +945,7 @@ it.effect(
           name: string,
           params: unknown,
         ) => Effect.Effect<Stream.Stream<{ readonly result: unknown }, Error>, Error>;
-        const pending = yield* handle("t3_provider_install", {
+        const pending = yield* handle("iglo-code_provider_install", {
           instanceId: antigravity,
           action: "enable",
         }).pipe(
@@ -1025,7 +1034,7 @@ it.effect("enable waits through a rebuild, while the instance is briefly missing
         name: string,
         params: unknown,
       ) => Effect.Effect<Stream.Stream<{ readonly result: unknown }, Error>, Error>;
-      const enabling = yield* handle("t3_provider_install", {
+      const enabling = yield* handle("iglo-code_provider_install", {
         instanceId: antigravity,
         action: "enable",
       }).pipe(
@@ -1114,7 +1123,7 @@ it.effect("shows every linked environment's providers, and why one could not ans
     },
     (call) =>
       Effect.gen(function* () {
-        expect(yield* call("t3_provider_fleet", {})).toMatchObject({
+        expect(yield* call("iglo-code_provider_fleet", {})).toMatchObject({
           environments: [
             {
               environmentId,
@@ -1152,7 +1161,7 @@ it.effect("a caller fenced by a lower-access link sees only this environment", (
     },
     (call, log) =>
       Effect.gen(function* () {
-        const result = (yield* call("t3_provider_fleet", {})) as {
+        const result = (yield* call("iglo-code_provider_fleet", {})) as {
           readonly environments: ReadonlyArray<unknown>;
         };
         expect(result.environments).toHaveLength(1);

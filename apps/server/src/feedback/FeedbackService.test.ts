@@ -79,7 +79,7 @@ const turnItems = [
   item(5, { type: "assistant_message", text: "Done in /srv/checkouts/acme-app-7." }),
   item(6, {
     type: "dynamic_tool",
-    toolName: "mcp__iglo-code__t3_thread_read",
+    toolName: "mcp__iglo-code__iglo-code_thread_read",
     status: "failed",
     startedAt: at(0),
     completedAt: at(1_500),
@@ -101,12 +101,28 @@ const turnItems = [
       item(turn, { type: "assistant_message", text: "z".repeat(2_000) }),
     ),
   ),
-  item(6, { type: "dynamic_tool", toolName: "iglo-code.t3_thread_read", status: "running" }),
-  item(5, { type: "dynamic_tool", toolName: "mcp__iglo-code__t3_feedback", status: "running" }),
-  item(6, { type: "dynamic_tool", toolName: "mcp__iglo-code__t3_feedback", status: "failed" }),
+  item(6, { type: "dynamic_tool", toolName: "iglo-code.iglo-code_thread_read", status: "running" }),
+  item(5, {
+    type: "dynamic_tool",
+    toolName: "mcp__iglo-code__iglo-code_feedback",
+    status: "running",
+  }),
+  item(6, {
+    type: "dynamic_tool",
+    toolName: "mcp__iglo-code__iglo-code_feedback",
+    status: "failed",
+  }),
   // The call making the card in the active run, as Claude names it and as OpenCode 2 does.
-  item(6, { type: "dynamic_tool", toolName: "mcp__iglo-code__t3_feedback", status: "running" }),
-  item(6, { type: "dynamic_tool", toolName: "iglo-code-thread_1_t3_feedback", status: "running" }),
+  item(6, {
+    type: "dynamic_tool",
+    toolName: "mcp__iglo-code__iglo-code_feedback",
+    status: "running",
+  }),
+  item(6, {
+    type: "dynamic_tool",
+    toolName: "iglo-code-thread_1_iglo-code_feedback",
+    status: "running",
+  }),
 ];
 
 it("says so when the report asks for more turns than a trace can hold", () => {
@@ -273,7 +289,7 @@ const harness = Effect.gen(function* () {
       });
     }),
   );
-  const layer = Feedback.layer(() => ["t3_thread_read", "t3_feedback"]).pipe(
+  const layer = Feedback.layer(() => ["iglo-code_thread_read", "iglo-code_feedback"]).pipe(
     Layer.provideMerge(Store.layer),
     Layer.provideMerge(
       Layer.mergeAll(
@@ -386,7 +402,7 @@ const approved = (
 
 const input = {
   kind: "bug" as const,
-  subject: "t3_thread_read",
+  subject: "iglo-code_thread_read",
   expected: "Items for a completed thread.",
   actual: "No items.",
   workaround: "",
@@ -426,7 +442,7 @@ it.effect("scrubs the caller's private values and sends only the event contract"
         cards,
         {
           kind: "other",
-          subject: "mcp__iglo-code__t3_thread_read",
+          subject: "mcp__iglo-code__iglo-code_thread_read",
           expected: `Reading /srv/checkouts/acme-app-7 on acme/secret-launch as ${NodeOS.userInfo().username}`,
           actual:
             "git@github.com:acme/payments.git in Acme Payments with sk-proj-abcdefghij1234567890",
@@ -438,7 +454,7 @@ it.effect("scrubs the caller's private values and sends only the event contract"
       );
       expect(local).toMatchObject({
         kind: "other",
-        subject: "t3_thread_read",
+        subject: "iglo-code_thread_read",
         expected: "Reading [redacted] on [redacted] as [redacted]",
         actual: "[redacted] in [redacted] with [redacted]",
         workaround: "x".repeat(300),
@@ -485,11 +501,14 @@ it.effect("scrubs the caller's private values and sends only the event contract"
           source: "cli",
         },
       ]);
-      yield* feedback.submit({ ...input, subject: "mcp__iglo_code__t3_thread_read" }, fromThread);
+      yield* feedback.submit(
+        { ...input, subject: "mcp__iglo_code__iglo-code_thread_read" },
+        fromThread,
+      );
       // Codex's second server, for T3 tools kept out of Code Mode, in both of its forms.
       for (const subject of [
-        "iglo-code-direct.t3_thread_read",
-        "mcp__iglo-code-direct__t3_thread_read",
+        "iglo-code-direct.iglo-code_thread_read",
+        "mcp__iglo-code-direct__iglo-code_thread_read",
       ])
         yield* feedback.submit({ ...input, subject }, { source: "cli" });
       expect(
@@ -501,12 +520,12 @@ it.effect("scrubs the caller's private values and sends only the event contract"
         })),
       ).toEqual([
         // The same problem again within a day stays on this machine.
-        { subject: "t3_thread_read", userRequested: false, sent: false, threadId: null },
-        { subject: "t3_thread_read", userRequested: false, sent: false, threadId: null },
-        { subject: "t3_thread_read", userRequested: false, sent: true, threadId },
+        { subject: "iglo-code_thread_read", userRequested: false, sent: false, threadId: null },
+        { subject: "iglo-code_thread_read", userRequested: false, sent: false, threadId: null },
+        { subject: "iglo-code_thread_read", userRequested: false, sent: true, threadId },
         { subject: "general", userRequested: false, sent: true, threadId: null },
         { subject: "iglo.code thread show", userRequested: false, sent: true, threadId },
-        { subject: "t3_thread_read", userRequested: true, sent: false, threadId },
+        { subject: "iglo-code_thread_read", userRequested: true, sent: false, threadId },
       ]);
     }).pipe(Effect.provide(layer));
   }),
@@ -527,7 +546,7 @@ it.effect("names the failed call a report follows, and sends each problem once a
         .submit(input, fromThread)
         .pipe(Effect.map((stored) => "sent" in stored && stored.sent));
 
-      failures.note(threadId, "t3_thread_read", "thread_not_found", 0);
+      failures.note(threadId, "iglo-code_thread_read", "thread_not_found", 0);
       expect(yield* report).toBe(true);
       // The agent's kind does not make a new problem, and neither does a new turn.
       expect(yield* feedback.submit({ ...input, kind: "confusing" }, fromThread)).toMatchObject({
@@ -538,7 +557,7 @@ it.effect("names the failed call a report follows, and sends each problem once a
       expect(yield* sentCodes).toEqual(["thread_not_found"]);
 
       // Another failure of the same tool is another problem.
-      failures.note(threadId, "t3_thread_read", "invalid_request", 0);
+      failures.note(threadId, "iglo-code_thread_read", "invalid_request", 0);
       expect(yield* report).toBe(true);
       // A failure too long ago is not what the report is about, and no failure is a problem too.
       yield* TestClock.adjust(ToolFailures.TOOL_FAILURE_REPORT_WINDOW_MS + 1);
@@ -636,16 +655,22 @@ it.effect("a card holds the outline and the conversation, and sends the one the 
         1, 2, 3, 4, 5,
       ]);
       expect(outline.entries.filter((entry) => entry.turn === 5 && entry.type === "tool")).toEqual([
-        { turn: 5, type: "tool", tool: "t3_thread_read", outcome: "error", durationMs: 1_500 },
+        {
+          turn: 5,
+          type: "tool",
+          tool: "iglo-code_thread_read",
+          outcome: "error",
+          durationMs: 1_500,
+        },
         { turn: 5, type: "tool", tool: "mcp", outcome: "ok" },
         { turn: 5, type: "tool", tool: "Read", outcome: "ok" },
         { turn: 5, type: "tool", tool: "shell", outcome: "error" },
-        { turn: 5, type: "tool", tool: "t3_thread_read", outcome: "unfinished" },
-        { turn: 5, type: "tool", tool: "t3_feedback", outcome: "error" },
+        { turn: 5, type: "tool", tool: "iglo-code_thread_read", outcome: "unfinished" },
+        { turn: 5, type: "tool", tool: "iglo-code_feedback", outcome: "error" },
       ]);
-      expect(outline.entries.filter((entry) => entry.tool === "t3_feedback")).toEqual([
-        { turn: 4, type: "tool", tool: "t3_feedback", outcome: "unfinished" },
-        { turn: 5, type: "tool", tool: "t3_feedback", outcome: "error" },
+      expect(outline.entries.filter((entry) => entry.tool === "iglo-code_feedback")).toEqual([
+        { turn: 4, type: "tool", tool: "iglo-code_feedback", outcome: "unfinished" },
+        { turn: 5, type: "tool", tool: "iglo-code_feedback", outcome: "error" },
       ]);
 
       // The conversation is the same outline with the scrubbed text of its turns, newest kept

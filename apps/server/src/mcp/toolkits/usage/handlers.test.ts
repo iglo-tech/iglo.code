@@ -55,7 +55,7 @@ const call = (
 ) =>
   Effect.gen(function* () {
     const toolkit = yield* UsageToolkit;
-    return yield* toolkit.handle("t3_thread_usage", params).pipe(
+    return yield* toolkit.handle("iglo-code_thread_usage", params).pipe(
       Stream.unwrap,
       Stream.runCollect,
       Effect.map((parts) => parts.at(-1)?.result),

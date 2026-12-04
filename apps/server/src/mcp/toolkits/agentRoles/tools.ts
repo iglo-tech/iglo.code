@@ -6,12 +6,12 @@ import * as AgentRoles from "../../../agentRoles/AgentRoles.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 /** iglo.code fork: the user's role files, for routing work and binding threads to a role. */
-const AgentRolesTool = Tool.make("t3_agent_roles", {
+const AgentRolesTool = Tool.make("iglo-code_agent_roles", {
   failure: OrchestratorMcpFailure,
   failureMode: "return",
   dependencies: [McpInvocationContext.McpInvocationContext, AgentRoles.AgentRoles],
   description:
-    "List the user's agent roles. `description` says when to route work to a role. Bind one with `agentRole` when launching, creating, or delegating a thread, or `t3_thread_update` `set_role`. `problems`: role files that fail to load.",
+    "List the user's agent roles. `description` says when to route work to a role. Bind one with `agentRole` when launching, creating, or delegating a thread, or `iglo-code_thread_update` `set_role`. `problems`: role files that fail to load.",
   parameters: Schema.Struct({
     name: Schema.optional(AgentRoleName.annotate({ description: "Only this role." })),
   }),

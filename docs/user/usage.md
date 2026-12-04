@@ -80,7 +80,7 @@ update model pricing.
 ## Measure usage per thread
 
 Ask an agent how much a thread or a project costs in tokens; it reads the numbers with the
-`t3_thread_usage` tool. A thread report lists each turn's input, cached input, and output tokens and
+`iglo-code_thread_usage` tool. A thread report lists each turn's input, cached input, and output tokens and
 how full the context window was. A project report ranks its threads by latest activity, context
 size, total tokens, or context growth.
 

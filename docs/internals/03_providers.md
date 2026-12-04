@@ -74,10 +74,10 @@ and permission claims match what the protocol can enforce.
   bypass a provider's sandbox or approval rules.
 - **iglo.code MCP tools.** Inject the thread's authenticated MCP server so agents can reach iglo.code tools, and keep turns
   working if that server is unreachable. The provider-visible key is `iglo-code` (every tool except
-  `t3_thread_wait` and `delegate_task`) plus `iglo-code-direct` (those two), tool selectors use
+  `iglo-code_thread_wait` and `delegate_task`) plus `iglo-code-direct` (those two), tool selectors use
   `mcp__iglo-code__*` (Pi also gets `mcp__iglo_code__` aliases), and Pi reads `IGLO_CODE_MCP_URL` /
   `IGLO_CODE_MCP_BEARER_TOKEN`. Claude registers a per-thread `iglo-code-<thread>` entry.
-  `t3_background_wait` marks which background tasks the turn waits for; Codex and Grok publish none,
+  `iglo-code_background_wait` marks which background tasks the turn waits for; Codex and Grok publish none,
   so it is unsupported there and the text generation model infers the wait instead.
   Thread links the MCP tools return use upstream's hosted app origin, which this fork does not
   run, so they do not open an iglo.code server.
