@@ -83,6 +83,14 @@ layer("055_OrchestrationV2", (it) => {
         [120, "WorkflowMailSender"],
         [121, "WorkflowPools"],
         [122, "WorkflowRunSubject"],
+        [123, "PeerLinkReachabilityErrors"],
+        [124, "AgentFeedbackErrorCode"],
+        [125, "WorkflowOpenedRunReceipts"],
+        [126, "WorkflowRunTagIndex"],
+        [127, "PullRequestThreadIndex"],
+        [128, "WorkflowRunReferenceLookup"],
+        [129, "ScheduledTaskPendingOutcome"],
+        [130, "ScheduledRunPromptIndex"],
       ]);
       assert.deepStrictEqual(
         yield* sql`SELECT * FROM effect_sql_migrations WHERE migration_id <= 60 ORDER BY migration_id`,
@@ -192,6 +200,14 @@ layer("055_OrchestrationV2", (it) => {
           [120, "WorkflowMailSender"],
           [121, "WorkflowPools"],
           [122, "WorkflowRunSubject"],
+          [123, "PeerLinkReachabilityErrors"],
+          [124, "AgentFeedbackErrorCode"],
+          [125, "WorkflowOpenedRunReceipts"],
+          [126, "WorkflowRunTagIndex"],
+          [127, "PullRequestThreadIndex"],
+          [128, "WorkflowRunReferenceLookup"],
+          [129, "ScheduledTaskPendingOutcome"],
+          [130, "ScheduledRunPromptIndex"],
         ]);
         assert.deepStrictEqual(yield* runMigrations(), []);
         assert.deepStrictEqual(yield* sql`SELECT id, status FROM scheduled_task_occurrences`, [
@@ -264,6 +280,14 @@ layer("055_OrchestrationV2", (it) => {
             { migration_id: 120, name: "WorkflowMailSender" },
             { migration_id: 121, name: "WorkflowPools" },
             { migration_id: 122, name: "WorkflowRunSubject" },
+            { migration_id: 123, name: "PeerLinkReachabilityErrors" },
+            { migration_id: 124, name: "AgentFeedbackErrorCode" },
+            { migration_id: 125, name: "WorkflowOpenedRunReceipts" },
+            { migration_id: 126, name: "WorkflowRunTagIndex" },
+            { migration_id: 127, name: "PullRequestThreadIndex" },
+            { migration_id: 128, name: "WorkflowRunReferenceLookup" },
+            { migration_id: 129, name: "ScheduledTaskPendingOutcome" },
+            { migration_id: 130, name: "ScheduledRunPromptIndex" },
           ],
         );
         const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(scheduled_tasks)`;
@@ -345,6 +369,14 @@ layer("055_OrchestrationV2", (it) => {
         [120, "WorkflowMailSender"],
         [121, "WorkflowPools"],
         [122, "WorkflowRunSubject"],
+        [123, "PeerLinkReachabilityErrors"],
+        [124, "AgentFeedbackErrorCode"],
+        [125, "WorkflowOpenedRunReceipts"],
+        [126, "WorkflowRunTagIndex"],
+        [127, "PullRequestThreadIndex"],
+        [128, "WorkflowRunReferenceLookup"],
+        [129, "ScheduledTaskPendingOutcome"],
+        [130, "ScheduledRunPromptIndex"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       const occurrences = yield* sql`SELECT id, status FROM scheduled_task_occurrences`;
@@ -423,6 +455,14 @@ layer("055_OrchestrationV2", (it) => {
         { migration_id: 120, name: "WorkflowMailSender" },
         { migration_id: 121, name: "WorkflowPools" },
         { migration_id: 122, name: "WorkflowRunSubject" },
+        { migration_id: 123, name: "PeerLinkReachabilityErrors" },
+        { migration_id: 124, name: "AgentFeedbackErrorCode" },
+        { migration_id: 125, name: "WorkflowOpenedRunReceipts" },
+        { migration_id: 126, name: "WorkflowRunTagIndex" },
+        { migration_id: 127, name: "PullRequestThreadIndex" },
+        { migration_id: 128, name: "WorkflowRunReferenceLookup" },
+        { migration_id: 129, name: "ScheduledTaskPendingOutcome" },
+        { migration_id: 130, name: "ScheduledRunPromptIndex" },
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
@@ -431,7 +471,7 @@ layer("055_OrchestrationV2", (it) => {
     Effect.sync(() => {
       assert.deepStrictEqual(
         migrationEntries.map(([id]) => id),
-        Array.from({ length: 122 }, (_, index) => index + 1),
+        Array.from({ length: 130 }, (_, index) => index + 1),
       );
     }),
   );
@@ -512,6 +552,14 @@ layer("055_OrchestrationV2", (it) => {
         [120, "WorkflowMailSender"],
         [121, "WorkflowPools"],
         [122, "WorkflowRunSubject"],
+        [123, "PeerLinkReachabilityErrors"],
+        [124, "AgentFeedbackErrorCode"],
+        [125, "WorkflowOpenedRunReceipts"],
+        [126, "WorkflowRunTagIndex"],
+        [127, "PullRequestThreadIndex"],
+        [128, "WorkflowRunReferenceLookup"],
+        [129, "ScheduledTaskPendingOutcome"],
+        [130, "ScheduledRunPromptIndex"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
 
@@ -600,6 +648,14 @@ layer("055_OrchestrationV2", (it) => {
         { migration_id: 120, name: "WorkflowMailSender" },
         { migration_id: 121, name: "WorkflowPools" },
         { migration_id: 122, name: "WorkflowRunSubject" },
+        { migration_id: 123, name: "PeerLinkReachabilityErrors" },
+        { migration_id: 124, name: "AgentFeedbackErrorCode" },
+        { migration_id: 125, name: "WorkflowOpenedRunReceipts" },
+        { migration_id: 126, name: "WorkflowRunTagIndex" },
+        { migration_id: 127, name: "PullRequestThreadIndex" },
+        { migration_id: 128, name: "WorkflowRunReferenceLookup" },
+        { migration_id: 129, name: "ScheduledTaskPendingOutcome" },
+        { migration_id: 130, name: "ScheduledRunPromptIndex" },
       ]);
 
       const tables = yield* sql<{ readonly name: string }>`
