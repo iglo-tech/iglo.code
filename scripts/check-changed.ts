@@ -48,6 +48,8 @@ const GiB = 1024 ** 3;
 export const defaultConcurrency = (cores: number, availableBytes: number) =>
   Math.max(1, Math.min(Math.floor(cores / 2), Math.floor(availableBytes / (6 * GiB))));
 
+export const typecheckBudget = (concurrency: number) => Math.max(1, Math.ceil(concurrency / 2));
+
 export type Outcome = "pass" | "FAIL" | "TIMEOUT";
 
 export interface Step<R> {
@@ -473,7 +475,9 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     "packages/source-control-github",
   ].filter((dir) => files.some((file) => file.startsWith(`${dir}/`)));
   const filters = (names: ReadonlyArray<string>) => names.flatMap((name) => ["--filter", name]);
-  const typecheckWorkers = Math.min(concurrency, affected.length);
+  // Each checker is multithreaded and apps/server alone bounds the wall time, so more workers
+  // barely help. Taking the whole budget made knip and the tests wait for typecheck to finish.
+  const typecheckWorkers = Math.min(typecheckBudget(concurrency), affected.length);
   const command = (name: string, args: ReadonlyArray<string>) => ({ name, run: vp(args) });
   const compilerFiles = compilerApps.reduce((count, app) => count + app.names.length, 0);
 
