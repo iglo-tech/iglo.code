@@ -1738,6 +1738,26 @@
       }
     ]
   ],
+  "5495fcb6c6199fec": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Comprobó el enrutamiento de mensajes ", ["count"], " vez"],
+        "other": ["Comprobó el enrutamiento de mensajes ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "dcb36b293f972e34": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó comprobar el enrutamiento de mensajes ", ["count"], " vez"],
+        "other": ["Intentó comprobar el enrutamiento de mensajes ", ["count"], " veces"]
+      }
+    ]
+  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -6596,6 +6616,7 @@
   "c4a57796810f295b": "Abrir flujos de trabajo",
   "df0825a08c0729d6": "Abrir flota",
   "cb786d50180baabf": "Abrir uso",
+  "401c73c718895b53": "Enviar un mensaje a un agente",
   "43bf8f748f083289": "Enfocar la siguiente área de trabajo",
   "b67bb846c01caafa": "Enfocar el área de trabajo anterior",
   "534ca1f3a56c84db": "Abrir ajustes",
@@ -12808,6 +12829,83 @@
   "5449d1bc2d76799f": [["mount"], " está lleno al ", ["value"], " %"],
   "6e0e0297c87ecac3": [["sensor"], " está a ", ["value"], " °C"],
   "b1fc6a6788c944ef": [["sensor"], " detenido (0 RPM)"],
+  "239e02315a53e240": "Mensaje",
+  "128c32f5ab8ff661": "¿Qué debe hacer un agente?",
+  "6dc48c45ad964efa": "sin rol",
+  "fbf3988d57de76e8": "Dónde puede ir",
+  "0439a8a356dab00a": ["Tema nuevo en ", ["project"]],
+  "da58f2e7a3b027dc": "Una respuesta va al tema al que responde.",
+  "5922eefd6f88d7c0": "El mensaje cita este tema.",
+  "fcb13e5312ce6584": [
+    "El mensaje cita un tema de ",
+    ["role"],
+    ", no de ",
+    ["otherRole"],
+    ". Elige a dónde va."
+  ],
+  "2e666c0bb852de15": "No hay roles de agente configurados. Define la carpeta de roles en Ajustes → Hilos → Roles de agente.",
+  "e1ab1c6acf0b6cf9": "Ninguna descripción de agente encaja con este mensaje. Elige a dónde va.",
+  "cc1940982aeaaa9f": "El clasificador nombró un tema que no existe. Elige a dónde va.",
+  "b457e5bc805d196f": [
+    "El clasificador eligió el agente ",
+    ["role"],
+    " pero un tema de ",
+    ["otherRole"],
+    ". Elige a dónde va."
+  ],
+  "a20f427f5e7d188e": [
+    "Esto parece trabajo para ",
+    ["role"],
+    ", no para ",
+    ["otherRole"],
+    ". Elige a dónde va."
+  ],
+  "ebfc4ce4f9c7d091": [
+    "El agente ",
+    ["role"],
+    " no cubre ningún proyecto aquí, así que no tiene dónde empezar un tema."
+  ],
+  "690ec7dec6627cab": [
+    "El agente ",
+    ["role"],
+    " cubre varios proyectos. Elige el proyecto del tema nuevo."
+  ],
+  "8bc13ff172e0579c": ["El clasificador está seguro al ", ["percent"], ". Elige a dónde va."],
+  "c70412396dd92d0a": ["Empieza un tema nuevo para ", ["role"], "."],
+  "e45a0cc6459de80f": ["Continúa el tema «", ["topic"], "» de ", ["role"], "."],
+  "837eade84960f26a": "Ningún modelo de generación de texto respondió, así que los temas se ordenan por palabras coincidentes. Elige a dónde va.",
+  "4a3e30b1656ffad5": "La respuesta del modelo de generación de texto no se pudo leer, así que los temas se ordenan por palabras coincidentes. Elige a dónde va.",
+  "2e9b51afb2a1f845": "Temas por agente",
+  "b6547c5fd3fea19a": "Enrutar un mensaje",
+  "305db407fc23b17b": "Mover mensaje",
+  "fd8becadd2257236": "El enrutador elige el agente por su rol y luego el tema que continúa o uno nuevo. Por debajo de su umbral de confianza, eliges tú.",
+  "746b728c3498ec17": "Elige a dónde pertenece este mensaje. Llega allí como un mensaje nuevo, y este hilo conserva una nota de que se movió.",
+  "33ff118c736046b8": "Enrutar",
+  "6f0228f0ebe76f68": "Buscar temas",
+  "7c045ce5d700a836": "Enrutando…",
+  "be791f1de7e96a69": "Abrir tema",
+  "4b0d8f83fe14c796": "¿Tema equivocado? Mover…",
+  "b55d0db7d7462f14": "Temas por agente",
+  "70a70e86f002176b": "otro tema",
+  "2f3e9c462dad1e86": [
+    "Movido a ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "56b56d82dc03c142": [
+    "Movido desde ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "4f7d0bd8213093c5": "Mover…",
+  "bd857cfbb84ff7a2": "Enrutar un mensaje (barra lateral, paleta de comandos) elige un agente y un tema. Por debajo de esta confianza te pide que elijas.",
+  "28466b0defa61126": "Restablecer la confianza del enrutador",
+  "bc719aafda1e9cb1": "Umbral de confianza del enrutador, en porcentaje",
+  "bb45f1f3e73b1a88": "Mixto",
   "d498e8e9a32fe62b": "No se pudo acceder al servidor.",
   "0f6d03b1323bca27": "Algo salió mal. Vuelve a intentarlo.",
   "7227c80299491e90": "Enviado",
@@ -16727,7 +16825,6 @@
   "4e7c96e8771c736f": "Es menos que las decisiones abiertas ahora. Siguen abiertas, y los agentes no pueden preguntar más hasta que se resuelvan suficientes.",
   "cc416a45dbbacd08": "Restablecer el límite de decisiones abiertas",
   "3697eaf1f51bebdd": "Límite de decisiones abiertas",
-  "bb45f1f3e73b1a88": "Mixto",
   "2f712bd044f73b7d": "Comprobando entornos…",
   "3da1c6c4ef6f1238": [["failed"], " de ", ["total"], " fallaron"],
   "9687446be04c134d": "Comprobaciones de conexión superadas",
@@ -17467,6 +17564,7 @@
   "51bd15d8252ba5c0": "Selector de archivos: alternar",
   "cee9ef2f56b8a6fe": "Búsqueda en el proyecto: alternar",
   "f5ba039534aba954": "Uso: Mostrar u ocultar",
+  "cd351a0e7c583d5d": "Enrutador: enrutar un mensaje",
   "29da4b42e31e8c18": "Tema: seleccionar",
   "3c179a2c2a4a2564": "Apariencia: alternar",
   "5e3be85aabbe71d4": "Editor de temas: alternar",
@@ -21166,6 +21264,8 @@
   "8094cdc1b06aef9f": "roles de agente archivos de rol markdown carpeta persona",
   "1a81a51740c7575c": "Perfil de usuario",
   "a1f3d97427154200": "roles de agente sobre mí perfil archivo markdown",
+  "a7738af71a1f173c": "Confianza del enrutador",
+  "b2df5ea13e5dd8ed": "router global input route message topic classifier confidence threshold enrutador mensaje tema confianza umbral",
   "3328b44c964ef58d": "ghq clonar destino host propietario repositorio raíz estructura",
   "346ee1f3b271675a": "preguntar antes hilo sección fijados",
   "0c4d2d7a98d21e38": "preguntar antes hilo segundo clic acción en línea",
