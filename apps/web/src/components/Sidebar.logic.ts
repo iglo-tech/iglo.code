@@ -6,6 +6,7 @@ import {
   resolveThreadWorkingStartedAt,
 } from "@t3tools/client-runtime/state/models";
 import { isShownUnderParent, movedThreadCopyKeys } from "@t3tools/client-runtime/state/threads";
+import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import * as React from "react";
@@ -1170,7 +1171,11 @@ function sidebarThreadNeedsYou(thread: ThreadStatusInput & SidebarThreadStatusIn
   return NEEDS_YOU_ROW_STATUSES.has(resolveSidebarRowStatus(thread));
 }
 
-/** The project rail's marks: a badge counting threads that need you, an unread pill, a working dot. */
+/**
+ * The project rail's marks: a badge counting threads that need you, an unread pill, a working
+ * dot. The dot uses the Working shelf's predicate, so a parent parked on background subagents
+ * (a "Waiting" row) still lights it.
+ */
 export function resolveSidebarProjectActivity(
   threads: ReadonlyArray<ThreadStatusInput & SidebarThreadStatusInput>,
 ): { needsYouCount: number; unread: boolean; working: boolean } {
@@ -1181,7 +1186,7 @@ export function resolveSidebarProjectActivity(
     const status = resolveSidebarRowStatus(thread);
     if (NEEDS_YOU_ROW_STATUSES.has(status)) needsYouCount += 1;
     else if (status === "ready" && hasUnseenCompletion(thread)) unread = true;
-    else if (status === "working" || status === "preparing") working = true;
+    if (isThreadWorking(thread)) working = true;
   }
   return { needsYouCount, unread, working };
 }

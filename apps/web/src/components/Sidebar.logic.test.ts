@@ -884,6 +884,54 @@ describe("groupSidebarRailThreadsByProject", () => {
   });
 });
 
+describe("project rail working dot", () => {
+  it("lights for a parent waiting on a running subagent, like the Working shelf", () => {
+    const runtime = {
+      status: "running" as const,
+      activeRunId: null,
+      providerInstanceId: ProviderInstanceId.make("codex"),
+      providerName: "Codex",
+      lastError: null,
+      updatedAt: "2026-03-09T10:00:00.000Z",
+    };
+    const parent = makeThread({
+      id: ThreadId.make("thread-parent"),
+      runtime: { ...runtime, status: "idle" },
+      pendingBackgroundTasks: [{ taskId: "sub-1", kind: "subagent" }],
+    });
+    const subagent = makeThread({
+      id: ThreadId.make("thread-subagent"),
+      runtime,
+      lineage: {
+        rootThreadId: parent.id,
+        parentThreadId: parent.id,
+        relationshipToParent: "subagent",
+      },
+    });
+    const grouped = groupSidebarRailThreadsByProject(
+      [parent, subagent],
+      [
+        {
+          projectKey: "key-1",
+          memberProjects: [{ environmentId: localEnvironmentId, id: ProjectId.make("project-1") }],
+        },
+      ],
+      new Set(),
+      "2026-03-09T10:10:00.000Z",
+    );
+    const railThreads = grouped.get("key-1") ?? [];
+
+    // The row reads Waiting, yet the thread sits in the Working shelf, so the project is busy.
+    expect(railThreads.map((thread) => thread.id)).toEqual([parent.id]);
+    expect(resolveSidebarRowStatus(parent)).toBe("waiting");
+    expect(isSidebarThreadWorking(parent)).toBe(true);
+    expect(resolveSidebarProjectActivity(railThreads)).toMatchObject({
+      needsYouCount: 0,
+      working: true,
+    });
+  });
+});
+
 describe("selectSidebarAttentionThreadKeys", () => {
   it("lists open rows that need the user across projects, not settled or quiet ones", () => {
     const question = makeThread({
