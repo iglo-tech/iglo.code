@@ -368,7 +368,8 @@ current when an authorized change replaces a decision.
   sidebar toggle renders only while the sidebar is hidden; on phones the sheet's
   close button sits at the top of the rail. Upstream edits to
   `SidebarChromeHeader`, `SidebarBrandWidthProbe`, or the brand-measured minimum
-  width do not come back. The rest of the sidebar keeps these decisions:
+  width do not come back; upstream's interface-font scaling of the minimum applies
+  to the fork's 16.5rem minimum. The rest of the sidebar keeps these decisions:
   - **Project rail.** A 56px (`w-14`) Discord-style rail
     ([SidebarProjectSwitcher.tsx](../../../apps/web/src/components/sidebar/SidebarProjectSwitcher.tsx))
     replaces upstream's project filter combobox. The sidebar's default and minimum
