@@ -1136,6 +1136,8 @@ function acpMcpFallbackInput(value: string | undefined): Record<string, unknown>
 const T3_MCP_TITLE_CALL =
   /^(?:@|mcp[-_]{1,2})?iglo[-_ ]?code[-_.:/ ]{1,3}(?<tool>[A-Za-z0-9][A-Za-z0-9_.-]*)(?::.*)?$/i;
 
+const T3_MCP_COMMAND_CALL = /^\s*(?<program>mcp__[A-Za-z0-9_.-]+)(?<args>(?:\s[\s\S]*)?)$/;
+
 const T3_MCP_TITLE_SUFFIX_CALL =
   /^(?<tool>[A-Za-z0-9][A-Za-z0-9_.-]*?)(?: \(iglo[-_ ]?code MCP Server\)(?::|$)|[-_.]iglo[-_ ]?code$)/i;
 
@@ -1264,6 +1266,16 @@ export function extractMcpToolCallIdentity(
         tool: knownDeviceTool,
         ...(input === undefined ? {} : { input }),
       };
+    }
+  }
+  // Agents may expose MCP tools as shell commands named after the tool (`mcp__iglo_code_<tool> args`);
+  // checked before titles so a `__` inside an argument cannot pass for a foreign server name.
+  const commandCall = T3_MCP_COMMAND_CALL.exec(toolCall.command ?? "")?.groups;
+  if (commandCall?.program !== undefined && !/^\s*(?:--help|-h)\s*$/.test(commandCall.args ?? "")) {
+    const commandTool = T3_MCP_TITLE_CALL.exec(commandCall.program)?.groups?.tool;
+    const knownCommandTool = canonicalT3McpToolName(commandTool ?? "");
+    if (knownCommandTool !== null) {
+      return { server: "iglo-code", tool: knownCommandTool };
     }
   }
   const candidates = [

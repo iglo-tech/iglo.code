@@ -7,7 +7,6 @@ Change a fork decision only when the maintainer requests it. Keep this list
 current when an authorized change replaces a decision.
 
 - **Identity and repository tooling.** Keep the iglo.code name, branding, README,
-  45887, #47747); keep this as a separate trigger.
   repo-local skills, and fork-specific AGENTS.md guidance. User-facing, CLI,
   server, i18n, and agent-facing product copy uses `iglo.code` rather than
   `T3 Code` (enforced repo-wide by `check-fork-identity.ts`, with explicit

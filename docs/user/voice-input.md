@@ -75,6 +75,9 @@ transcription falls behind. The preference is saved on this device and only appl
 to models that support native streaming. Other models can process long recordings in chunks at pauses
 while you record; models with built-in long-form support transcribe when you stop.
 
+**Unload now** in **Advanced** frees the loaded model from memory while nothing is being
+transcribed. The model stays downloaded and selected and loads again the next time you dictate.
+
 ## Dictate
 
 Press the microphone in the composer, or `mod+shift+d` (`mod` is Command on
