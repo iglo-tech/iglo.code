@@ -136,11 +136,13 @@ export function awaitsUsageLimitResume(input: {
     resetMs <= DateTime.toEpochMillis(input.run.completedAt ?? input.run.requestedAt)
   )
     return false;
+  // Past this, a resume that never ran is not coming.
+  if (input.nowMs - resetMs > USAGE_LIMIT_MAX_OVERDUE_ARM_MS) return false;
   const recovery = input.limitRecovery;
   if (recovery?.runId === input.run.id && recovery.resetAt === input.resetAt) {
     return recovery.autoResume;
   }
-  return input.autoResumeEnabled && input.nowMs - resetMs <= USAGE_LIMIT_MAX_OVERDUE_ARM_MS;
+  return input.autoResumeEnabled;
 }
 
 /** Retains a limited run's outcome when higher-ordinal runs never started. */

@@ -4,6 +4,7 @@ import { assert, it } from "@effect/vitest";
 import {
   CommandId,
   EnvironmentId,
+  EventId,
   MessageId,
   ProjectId,
   ProviderDriverKind,
@@ -24,6 +25,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { ClaudeProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
+import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -202,12 +204,13 @@ const makeLayer = (
 // Once its parent cancels the task, nothing is waiting for that continuation.
 // Turning its auto-resume off instead leaves the task failed, and the parent hears so.
 it.effect.each([
-  { cancel: "after its limit", cancelStatus: "failed", resumed: false, disarm: false },
-  { cancel: "as its limit lands", cancelStatus: "cancel_requested", resumed: false, disarm: false },
-  { cancel: "never", cancelStatus: null, resumed: true, disarm: false },
-  { cancel: "never", cancelStatus: null, resumed: false, disarm: true },
+  { cancel: "after its limit", cancelStatus: "failed", resumed: false, disarm: null },
+  { cancel: "as its limit lands", cancelStatus: "cancel_requested", resumed: false, disarm: null },
+  { cancel: "never", cancelStatus: null, resumed: true, disarm: null },
+  { cancel: "never", cancelStatus: null, resumed: false, disarm: "auto-resume off" },
+  { cancel: "never", cancelStatus: null, resumed: false, disarm: "provider switched" },
 ] as const)(
-  "a delegated child whose task is cancelled $cancel (auto-resume off: $disarm) resumes at the reset: $resumed",
+  "a delegated child whose task is cancelled $cancel (disarmed by $disarm) resumes at the reset: $resumed",
   ({ cancel, cancelStatus, resumed, disarm }) =>
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace("task-cancel-usage-limit");
@@ -379,12 +382,42 @@ it.effect.each([
               event.threadId === parentThreadId &&
               event.payload.status !== "running",
           );
-          yield* orchestrator.dispatch({
-            type: "thread.metadata.update",
-            commandId: CommandId.make("disarm-child"),
-            threadId: childThreadId,
-            limitRecovery: { runId: recovery.runId, resetAt: recovery.resetAt, autoResume: false },
-          });
+          if (disarm === "auto-resume off") {
+            yield* orchestrator.dispatch({
+              type: "thread.metadata.update",
+              commandId: CommandId.make("disarm-child"),
+              threadId: childThreadId,
+              limitRecovery: {
+                runId: recovery.runId,
+                resetAt: recovery.resetAt,
+                autoResume: false,
+              },
+            });
+          } else {
+            // The thread now names another provider, so the resume at the reset is refused.
+            const childThread = (yield* orchestrator.getThreadProjection(childThreadId)).thread;
+            yield* (yield* EventSink.EventSinkV2).write({
+              commandId: CommandId.make("switch-child-provider"),
+              events: [
+                {
+                  id: EventId.make("event:switch-child-provider"),
+                  type: "thread.metadata-updated",
+                  threadId: childThreadId,
+                  occurredAt: yield* DateTime.now,
+                  payload: {
+                    ...childThread,
+                    providerInstanceId: ProviderInstanceId.make("codex"),
+                  },
+                },
+              ],
+            });
+            yield* TestClock.adjust("1 minute");
+            yield* sweep;
+            assert.isFalse(
+              (yield* orchestrator.getThreadProjection(childThreadId)).thread.limitRecovery!
+                .autoResume,
+            );
+          }
           yield* Fiber.join(parentHeard);
           assert.deepEqual(
             (yield* orchestrator.getThreadProjection(parentThreadId)).subagents.map(

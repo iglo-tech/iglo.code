@@ -7882,6 +7882,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         (projection.thread.snoozedUntil != null &&
           DateTime.toEpochMillis(projection.thread.snoozedUntil) > DateTime.toEpochMillis(now))
       ) {
+        const ownRecovery =
+          recovery?.autoResume === true &&
+          recovery.requestId === command.usageLimitRecoveryRequestId &&
+          recovery.runId === command.usageLimitContinuationOfRunId;
+        const snoozed =
+          projection.thread.snoozedUntil != null &&
+          DateTime.toEpochMillis(projection.thread.snoozedUntil) > DateTime.toEpochMillis(now);
         yield* emit(
           events,
           command,
@@ -7891,13 +7898,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           occurredAt: now,
           payload: {
             ...projection.thread,
-            ...(recovery?.autoResume &&
-            recovery.requestId === command.usageLimitRecoveryRequestId &&
-            recovery.runId === command.usageLimitContinuationOfRunId &&
-            projection.thread.snoozedUntil != null &&
-            DateTime.toEpochMillis(projection.thread.snoozedUntil) > DateTime.toEpochMillis(now)
+            ...(ownRecovery && snoozed
               ? { limitRecovery: { ...recovery, requestId: command.commandId } }
-              : {}),
+              : // A resume this thread can no longer take is called off, so nothing waits on it.
+                ownRecovery && Date.parse(recovery.resetAt) <= DateTime.toEpochMillis(now)
+                ? {
+                    limitRecovery: { ...recovery, autoResume: false, requestId: command.commandId },
+                  }
+                : {}),
           },
         });
         return;
