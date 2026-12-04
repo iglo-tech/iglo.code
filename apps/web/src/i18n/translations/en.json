@@ -3714,11 +3714,6 @@
   "97041f24cb34b781": "Could not use the reset credit.",
   "581c0a331106a4b4": "Could not check this connection's access to diagnostics and usage.",
   "89e943b7b71b1bef": "This connection does not have access to diagnostics and usage.",
-  "9f57a1daf0a75a15": "Session history and sign-in",
-  "a8c1a1e41c6653b5": "Usage database and Go key",
-  "a3bf51268bc1a6eb": "Conversation history",
-  "38d3b175ee996092": "Account usage from Cursor",
-  "991b6ef93df44316": "Session history",
   "ffe2543835965fb9": ["Updating ", ["provider"], "…"],
   "5bf4e4a7d3901fc7": ["Updating ", ["count"], " providers…"],
   "c0c720add533e30c": "Updating…",
@@ -10462,7 +10457,6 @@
   "0424f7ef1bbd30f8": "Limits",
   "32a81494f62fb6a0": ["Stale since ", ["time"]],
   "6906222db4dac2ad": ["Last checked ", ["time"]],
-  "4dd4656ecbf1e048": "Set up",
   "f70dcd91536eb023": "Context window",
   "000eb0d8ff801e9b": "Context",
   "0f31682a17c49180": [["used"], "% used"],
@@ -13016,7 +13010,6 @@
   "ee4d104c54e60bd3": "Agents",
   "179565d65b7426ab": "Add more agents",
   "df94c015517e1027": "Set up an agent",
-  "1f8486f9b5a75976": "Could not save usage access",
   "76b95046237ec3d3": ["Could not check projects. ", ["error"]],
   "86035892a3da1db2": [
     [
@@ -13167,7 +13160,6 @@
     " session history to find the folders you worked in, and their git remotes."
   ],
   "f38cfff76578bff1": "Find my projects",
-  "1c90379ba4454864": "Also show my usage stats from these agents, which can read their sign-in to check limits",
   "2b05cda909713662": [
     "Looking for projects in your ",
     {
@@ -21809,10 +21801,6 @@
   "4e3651869ea68676": "Setup progress",
   "e7bc1ae8c3cc7ad1": [["step"], ", step ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", step ", ["number"]],
-  "8d802467f2a7f93b": "Show agent usage?",
-  "74168613bdfd80ad": "iglo.code reads these from each agent, system-wide. Pick which agents to allow.",
-  "d0eb90f0a42166b7": "Don't allow",
-  "c23c1f8ee3808edb": "Allow",
   "bdce0ad68690fdc1": "Reads its session history, and its sign-in to match limits to your account and ask Anthropic for your reset credits.",
   "693a46777fff9c2c": "Reads its usage database, and its Go key to ask OpenCode for your Go limits.",
   "53e3445f40979e50": "Reads its conversation history.",

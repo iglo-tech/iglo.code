@@ -4465,11 +4465,6 @@
   "97041f24cb34b781": "Nie udało się wykorzystać kredytu resetu.",
   "581c0a331106a4b4": "Nie udało się sprawdzić dostępu tego połączenia do diagnostyki i statystyk użycia.",
   "89e943b7b71b1bef": "To połączenie nie ma dostępu do diagnostyki i statystyk użycia.",
-  "9f57a1daf0a75a15": "Historia sesji i dane logowania",
-  "a8c1a1e41c6653b5": "Baza danych użycia i klucz Go",
-  "a3bf51268bc1a6eb": "Historia konwersacji",
-  "38d3b175ee996092": "Użycie konta z Cursor",
-  "991b6ef93df44316": "Historia sesji",
   "ffe2543835965fb9": ["Aktualizowanie ", ["provider"], "…"],
   "5bf4e4a7d3901fc7": ["Aktualizowanie ", ["count"], " dostawców…"],
   "c0c720add533e30c": "Aktualizowanie…",
@@ -11594,7 +11589,6 @@
   "0424f7ef1bbd30f8": "Limity",
   "32a81494f62fb6a0": ["Nieaktualne od ", ["time"]],
   "6906222db4dac2ad": ["Ostatnio sprawdzono ", ["time"]],
-  "4dd4656ecbf1e048": "Skonfiguruj",
   "f70dcd91536eb023": "Okno kontekstu",
   "000eb0d8ff801e9b": "Kontekst",
   "0f31682a17c49180": [["used"], "% w użyciu"],
@@ -14312,7 +14306,6 @@
   "ee4d104c54e60bd3": "Agenci",
   "179565d65b7426ab": "Dodaj więcej agentów",
   "df94c015517e1027": "Skonfiguruj agenta",
-  "1f8486f9b5a75976": "Nie udało się zapisać dostępu do użycia",
   "76b95046237ec3d3": ["Nie udało się sprawdzić projektów. ", ["error"]],
   "86035892a3da1db2": [
     [
@@ -14493,7 +14486,6 @@
     ", aby znaleźć foldery, w których pracowałeś, i ich zdalne repozytoria git."
   ],
   "f38cfff76578bff1": "Znajdź moje projekty",
-  "1c90379ba4454864": "Pokaż też moje statystyki użycia z tych agentów, co może odczytać ich dane logowania w celu sprawdzenia limitów",
   "2b05cda909713662": [
     "Przeglądanie ",
     {
@@ -23686,10 +23678,6 @@
   "4e3651869ea68676": "Postęp konfiguracji",
   "e7bc1ae8c3cc7ad1": [["step"], ", krok ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", krok ", ["number"]],
-  "8d802467f2a7f93b": "Pokazać użycie agentów?",
-  "74168613bdfd80ad": "iglo.code odczytuje te dane z każdego agenta w całym systemie. Wybierz, którym agentom na to pozwolić.",
-  "d0eb90f0a42166b7": "Nie zezwalaj",
-  "c23c1f8ee3808edb": "Zezwól",
   "bdce0ad68690fdc1": "Odczytuje historię sesji oraz dane logowania, aby przypisać limity do Twojego konta i zapytać Anthropic o Twoje kredyty resetu.",
   "693a46777fff9c2c": "Odczytuje bazę danych użycia oraz klucz Go, aby zapytać OpenCode o Twoje limity Go.",
   "53e3445f40979e50": "Odczytuje historię konwersacji.",

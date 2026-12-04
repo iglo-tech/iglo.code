@@ -382,7 +382,7 @@ function setup() {
   return now;
 }
 
-it("reads no agent history until Find my projects is pressed, which can also allow usage stats", async () => {
+it("reads no agent history until Find my projects is pressed", async () => {
   using _now = setup();
   appAtomRegistry.set(state.config as Atom.Writable<unknown>, {
     settings: { providerInstances: {} },
@@ -393,17 +393,7 @@ it("reads no agent history until Find my projects is pressed, which can also all
 
   await click("Find my projects");
   expect(state.scan).toHaveBeenCalledWith({ environmentId: primaryId });
-  expect(state.mutateProviderInstance).toHaveBeenCalledWith({
-    environmentId: primaryId,
-    input: {
-      patch: {},
-      providerInstanceMutation: {
-        operation: "upsert",
-        instanceId: readyClaude.instanceId,
-        instance: { driver: readyClaude.driver, usageAccess: "allowed" },
-      },
-    },
-  });
+  expect(state.mutateProviderInstance).not.toHaveBeenCalled();
   await vi.waitFor(() => button("Import 2 projects and start"));
 });
 
