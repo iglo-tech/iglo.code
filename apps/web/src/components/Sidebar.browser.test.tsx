@@ -1596,7 +1596,7 @@ describe("sidebar bots", () => {
     );
   };
 
-  it("marks a bot only with a BOT badge beside its project name", async () => {
+  it("marks a bot only with a BOT badge leading its title", async () => {
     localStorage.removeItem("iglo-code:sidebar:bots-scope");
     await using screen = await renderMixedSidebar();
     const botRow = screen.getByRole("button", { name: /Alpha bot/ });
@@ -1604,7 +1604,7 @@ describe("sidebar bots", () => {
     await expect.element(botRow).toBeInTheDocument();
     const badge = botRow.element().querySelector("[data-thread-bot-badge]");
     expect(badge?.textContent).toBe("BOT");
-    expect(badge?.previousElementSibling?.textContent).toBe("alpha");
+    expect(badge?.nextElementSibling?.textContent).toBe("Alpha bot");
     expect(plainRow.element().querySelector("[data-thread-bot-badge]")).toBeNull();
     // Same row surface: no tint, border or accent marks a bot.
     expect(botRow.element().className).toBe(plainRow.element().className);

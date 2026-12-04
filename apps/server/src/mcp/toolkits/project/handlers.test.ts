@@ -230,6 +230,7 @@ it.effect(
         params: {
           readonly title: string;
           readonly generateTitle?: boolean;
+          readonly bot?: boolean;
           readonly message?: string;
           readonly outputSchema?: { readonly type: "object" };
           readonly runtimeMode?: RuntimeMode;
@@ -274,6 +275,15 @@ it.effect(
       expect(belowCeiling.launched[0]?.runtimeMode).toBe("approval-required");
       expect(belowCeiling.launched[0]?.initialMessage?.senderThreadId).toBeUndefined();
       expect(belowCeiling.launched[0]?.launchedByThreadId).toBeUndefined();
+      expect(belowCeiling.launched[0]?.bot).toBeUndefined();
+
+      // An agent starts a bot the way the composer switch does.
+      const bot = yield* launchWith("full-access", "full-access", {
+        title: "Triage",
+        message: "Triage new issues",
+        bot: true,
+      });
+      expect(bot.launched[0]?.bot).toBe(true);
       expect(belowCeiling.launched[0]?.generateTitle).toBeUndefined();
       expect(belowCeiling.launched[0]?.titleRenamed).toBe(true);
 

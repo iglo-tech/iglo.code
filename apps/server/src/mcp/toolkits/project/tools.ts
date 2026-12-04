@@ -152,6 +152,12 @@ const ThreadLaunchTool = Tool.make("iglo-code_thread_launch", {
     runtimeMode: Schema.optional(RuntimeMode),
     interactionMode: Schema.optional(ProviderInteractionMode),
     agentRole: Schema.optional(OrchestratorMcpAgentRole),
+    bot: Schema.optional(
+      Schema.Boolean.annotate({
+        description:
+          "Start a bot: `message` is its role and first task. A bot handles work itself or launches threads in any project.",
+      }),
+    ),
     workspaceStrategy: Schema.optional(
       OrchestrationV2ThreadLaunchWorkspaceStrategy.annotate({
         description:
