@@ -983,6 +983,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("agent roles about me profile markdown file")],
   },
   {
+    id: "agent-router-threshold",
+    title: msg("Router confidence"),
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [msg("router global input route message topic classifier confidence threshold")],
+  },
+  {
     id: "ghq-clone-layout",
     title: msg("Clone into host folders"),
     to: "/settings/threads",

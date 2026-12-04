@@ -251,6 +251,10 @@
       "types": "./src/state/assets.ts",
       "default": "./src/state/assets.ts"
     },
+    "./state/forkRouter": {
+      "types": "./src/state/forkRouter.ts",
+      "default": "./src/state/forkRouter.ts"
+    },
     "./state/attachments": {
       "types": "./src/state/attachments.ts",
       "default": "./src/state/attachments.ts"
