@@ -191,6 +191,8 @@ interface StartThreadBootstrap {
     readonly createdAt: string;
     /** iglo.code: the role the new thread starts bound to. */
     readonly agentRole?: string;
+    /** iglo.code: start a bot thread; the first message becomes its brief. */
+    readonly bot?: boolean;
   };
   readonly prepareWorktree?: {
     readonly requireWorktree?: boolean;
@@ -888,6 +890,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       interactionMode: input.interactionMode,
       workspaceStrategy,
       ...(bootstrap?.agentRole === undefined ? {} : { agentRole: bootstrap.agentRole }),
+      ...(bootstrap?.bot === true ? { bot: true } : {}),
       initialMessage: {
         messageId: input.message.messageId,
         text: input.message.text,

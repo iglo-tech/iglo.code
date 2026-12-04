@@ -1997,26 +1997,6 @@
       }
     ]
   ],
-  "5495fcb6c6199fec": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Sprawdzono routing wiadomości ", ["count"], " raz"],
-        "other": ["Sprawdzono routing wiadomości ", ["count"], " razy"]
-      }
-    ]
-  ],
-  "dcb36b293f972e34": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Próbowano sprawdzić routing wiadomości ", ["count"], " raz"],
-        "other": ["Próbowano sprawdzić routing wiadomości ", ["count"], " razy"]
-      }
-    ]
-  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -7339,7 +7319,6 @@
   "c4a57796810f295b": "Otwórz przepływy pracy",
   "df0825a08c0729d6": "Otwórz Fleet",
   "cb786d50180baabf": "Otwórz użycie",
-  "401c73c718895b53": "Skieruj wiadomość do agenta",
   "43bf8f748f083289": "Przejdź do następnego obszaru workspace",
   "b67bb846c01caafa": "Przejdź do poprzedniego obszaru workspace",
   "534ca1f3a56c84db": "Otwórz ustawienia",
@@ -8597,6 +8576,7 @@
   "b655b62eded46c1a": "Nie udało się wczytać starszych wątków. Ponów",
   "6392f9e0f61ae70c": "Nie ma jeszcze projektów",
   "19df05d390e2c3ae": "Pokaż wszystkie projekty",
+  "cab176cfe9148d45": "Nie ma jeszcze botów. Włącz Bot w nowym wątku, aby go uruchomić.",
   "7c5a3071fb7d9f14": "Nic nie wymaga Twojej uwagi",
   "84fa7d3765db7e84": "Nie ma jeszcze wątków",
   "57f6a7a84e965183": [
@@ -10264,6 +10244,17 @@
   "2188eee8f81b0f51": "Otwórz subagenta",
   "b90e87f4b7125237": "Szczegóły",
   "16dc67f5429d8bae": "Praca w tle",
+  "6bcba3423677e621": "Wątki bota",
+  "1421243263cb729a": "Wątki bota",
+  "d05bdbd13421e325": "Tu pojawią się wątki, które ten bot uruchamia lub którym deleguje zadania.",
+  "28d123ab4d64cf98": [
+    "Pokaż ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " więcej"
+  ],
   "3a630343c380cc91": "Wyjścia terminala nie można dodać do odpowiedzi na pytanie.",
   "f18898795b277134": "Najpierw odpowiedz na pytanie albo je odrzuć, a następnie dodaj je do czatu.",
   "8178a60ae9696668": "Zaktualizuj ten serwer, aby wysyłać pliki z odpowiedziami na pytania",
@@ -10320,6 +10311,7 @@
   "5ab6871c01dee1db": "Wpisz własną odpowiedź albo zostaw puste, aby użyć wybranej opcji",
   "dda50387fe076103": "Wybierz projekt powyżej, aby rozpocząć wątek",
   "94722bcbd8fb621e": "Włącz dostawcę w Ustawieniach, aby wysłać wiadomość",
+  "7f610236cf4b0adb": "Co ma robić ten bot? Opisz jego rolę lub daj pierwsze zadanie…",
   "aa043d5d3cbc027c": "Użyj sugerowanego promptu",
   "1729510a38d64340": "Transkrypcja na żywo",
   "f8f53a7be3e36bb7": [
@@ -10433,6 +10425,8 @@
   "366e6c777b0ab795": ["Pokaż szczegóły: ", ["title"]],
   "270f946b0b1a240b": "Pokaż szczegóły informacji",
   "6088a58ddd9117da": "Zamknij ostrzeżenie",
+  "83ea5f4e179262f9": "Uruchom bota",
+  "fdb07d6509f37d90": "Bot",
   "8af18b4dc099e213": ["Język kodu: ", ["language"]],
   "62e73a0258ffec13": "Szukaj języków",
   "71d8b593668d2106": "Brak pasujących języków.",
@@ -11398,14 +11392,6 @@
   "01c4c228140e4c4d": ["Przenieś: ", ["name"]],
   "3ed9c97f8d57c3ee": "Szczegóły wątku",
   "43c5fbd02c6f330a": "Pokaż mniej",
-  "28d123ab4d64cf98": [
-    "Pokaż ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " więcej"
-  ],
   "35e3215e8ad8e268": ["Zgłoszenie ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -13928,83 +13914,6 @@
   "5449d1bc2d76799f": [["mount"], " jest zapełniony w ", ["value"], "%"],
   "6e0e0297c87ecac3": [["sensor"], " ma ", ["value"], " °C"],
   "b1fc6a6788c944ef": [["sensor"], " zatrzymany (0 RPM)"],
-  "239e02315a53e240": "Wiadomość",
-  "128c32f5ab8ff661": "Co ma zrobić agent?",
-  "6dc48c45ad964efa": "bez roli",
-  "fbf3988d57de76e8": "Dokąd może trafić",
-  "0439a8a356dab00a": ["Nowy temat w ", ["project"]],
-  "da58f2e7a3b027dc": "Odpowiedź trafia do tematu, na który odpowiada.",
-  "5922eefd6f88d7c0": "Wiadomość cytuje ten temat.",
-  "fcb13e5312ce6584": [
-    "Wiadomość cytuje temat roli ",
-    ["role"],
-    ", nie ",
-    ["otherRole"],
-    ". Wybierz, dokąd trafi."
-  ],
-  "2e666c0bb852de15": "Nie ustawiono ról agentów. Wskaż folder ról w Ustawienia → Wątki → Role agentów.",
-  "e1ab1c6acf0b6cf9": "Żaden opis agenta nie pasuje do tej wiadomości. Wybierz, dokąd trafi.",
-  "cc1940982aeaaa9f": "Klasyfikator wskazał temat, który nie istnieje. Wybierz, dokąd trafi.",
-  "b457e5bc805d196f": [
-    "Klasyfikator wybrał agenta ",
-    ["role"],
-    ", ale temat roli ",
-    ["otherRole"],
-    ". Wybierz, dokąd trafi."
-  ],
-  "a20f427f5e7d188e": [
-    "To wygląda na pracę dla ",
-    ["role"],
-    ", nie ",
-    ["otherRole"],
-    ". Wybierz, dokąd trafi."
-  ],
-  "ebfc4ce4f9c7d091": [
-    "Agent ",
-    ["role"],
-    " nie obejmuje tu żadnego projektu, więc nie ma gdzie zacząć tematu."
-  ],
-  "690ec7dec6627cab": [
-    "Agent ",
-    ["role"],
-    " obejmuje kilka projektów. Wybierz projekt dla nowego tematu."
-  ],
-  "8bc13ff172e0579c": ["Klasyfikator jest pewny na ", ["percent"], ". Wybierz, dokąd trafi."],
-  "c70412396dd92d0a": ["Zaczyna nowy temat dla ", ["role"], "."],
-  "e45a0cc6459de80f": ["Kontynuuje temat „", ["topic"], "” roli ", ["role"], "."],
-  "837eade84960f26a": "Żaden model generowania tekstu nie odpowiedział, więc tematy są uszeregowane według wspólnych słów. Wybierz, dokąd trafi.",
-  "4a3e30b1656ffad5": "Odpowiedź modelu generowania tekstu była nieczytelna, więc tematy są uszeregowane według wspólnych słów. Wybierz, dokąd trafi.",
-  "2e9b51afb2a1f845": "Tematy według agenta",
-  "b6547c5fd3fea19a": "Skieruj wiadomość",
-  "305db407fc23b17b": "Przenieś wiadomość",
-  "fd8becadd2257236": "Router wybiera agenta według jego roli, a potem temat, który wiadomość kontynuuje, albo nowy. Poniżej progu pewności wybierasz ty.",
-  "746b728c3498ec17": "Wybierz, gdzie należy ta wiadomość. Trafi tam jako nowa wiadomość, a w tym wątku zostanie notka, że została przeniesiona.",
-  "33ff118c736046b8": "Skieruj",
-  "6f0228f0ebe76f68": "Znajdź tematy",
-  "7c045ce5d700a836": "Kierowanie…",
-  "be791f1de7e96a69": "Otwórz temat",
-  "4b0d8f83fe14c796": "Zły temat? Przenieś…",
-  "b55d0db7d7462f14": "Tematy według agenta",
-  "70a70e86f002176b": "inny temat",
-  "2f3e9c462dad1e86": [
-    "Przeniesiono do ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "56b56d82dc03c142": [
-    "Przeniesiono z ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "4f7d0bd8213093c5": "Przenieś…",
-  "bd857cfbb84ff7a2": "Skieruj wiadomość (pasek boczny, paleta poleceń) wybiera agenta i temat. Poniżej tej pewności prosi cię o wybór.",
-  "28466b0defa61126": "Przywróć pewność routera",
-  "bc719aafda1e9cb1": "Próg pewności routera w procentach",
-  "bb45f1f3e73b1a88": "Mieszane",
   "d498e8e9a32fe62b": "Nie udało się połączyć z serwerem.",
   "0f6d03b1323bca27": "Coś poszło nie tak. Spróbuj ponownie.",
   "7227c80299491e90": "Wysłano",
@@ -18273,6 +18182,7 @@
   "4e7c96e8771c736f": "To mniej niż obecnie otwartych decyzji. Pozostaną otwarte, a agenci nie zapytają o kolejne, dopóki wystarczająco wiele z nich nie zostanie rozstrzygniętych.",
   "cc416a45dbbacd08": "Przywróć domyślny limit otwartych decyzji",
   "3697eaf1f51bebdd": "Limit otwartych decyzji",
+  "bb45f1f3e73b1a88": "Mieszane",
   "2f712bd044f73b7d": "Sprawdzanie środowisk…",
   "3da1c6c4ef6f1238": [["failed"], " z ", ["total"], " nie powiodło się"],
   "9687446be04c134d": "Sprawdzenia połączenia powiodły się",
@@ -19044,7 +18954,6 @@
   "51bd15d8252ba5c0": "Selektor plików: Przełącz",
   "cee9ef2f56b8a6fe": "Wyszukiwanie w projekcie: Przełącz",
   "f5ba039534aba954": "Użycie: Przełącznik",
-  "cd351a0e7c583d5d": "Router: skieruj wiadomość",
   "29da4b42e31e8c18": "Motyw: Wybierz",
   "3c179a2c2a4a2564": "Wygląd: Przełączaj",
   "5e3be85aabbe71d4": "Edytor motywów: Przełącz",
@@ -22844,8 +22753,6 @@
   "8094cdc1b06aef9f": "role agentów pliki ról markdown folder persona",
   "1a81a51740c7575c": "Profil użytkownika",
   "a1f3d97427154200": "role agentów o mnie profil plik markdown",
-  "a7738af71a1f173c": "Pewność routera",
-  "b2df5ea13e5dd8ed": "router global input route message topic classifier confidence threshold skieruj wiadomość temat pewność próg",
   "3328b44c964ef58d": "ghq klon cel host właściciel repozytorium root układ",
   "346ee1f3b271675a": "pytaj przed wątkiem przypięta sekcja",
   "0c4d2d7a98d21e38": "pytaj przed wątkiem drugie kliknięcie akcja w wierszu",
@@ -23091,6 +22998,7 @@
     ]
   ],
   "4b4347a583a51a97": "Potrzebuje Ciebie",
+  "03027d58fe8e299a": "Boty",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -23120,6 +23028,8 @@
   "9eda62107551fc6d": "Wszystkie projekty",
   "1b7c524fccf06537": "Potrzebuje Ciebie",
   "68f03bd63f7c1c3f": "Pytania, zatwierdzenia, błędy i limity użycia ze wszystkich projektów",
+  "b6363a52eb8619d8": "Boty",
+  "9e46005eb6168487": "Wątki botów ze wszystkich projektów",
   "e00a85b771d20c2e": "Kliknij, aby przełączyć • Shift+kliknięcie, aby zaznaczyć",
   "b0cb488192829276": "Dokończone projekty",
   "e2d530b6975f1016": "Ukryj powiadomienie o aktualizacji dostawcy",
@@ -23204,6 +23114,7 @@
     ]
   ],
   "4eee0e126aaba815": "Ukryj powiadomienie o obudzeniu",
+  "917e24582a4b0351": "BOT",
   "2e39e8c8279662d7": "Obudź wątek teraz",
   "a8f30f631e2b010e": "Oczekiwanie na synchronizację ze swoim środowiskiem",
   "374dac09151d4578": "Oczekujące",

@@ -165,12 +165,15 @@ const testServerConfigs = () =>
     ["environment-ssh", { settings: testState.targetSettings }],
   ]);
 
+const atomSet = vi.hoisted(() => vi.fn());
+
 vi.mock("../rpc/atomRegistry", () => ({
   appAtomRegistry: {
     get: (atom: unknown) =>
       atom === "connected-environment-ids"
         ? testState.connectedEnvironmentIds
         : testServerConfigs(),
+    set: atomSet,
   },
 }));
 
@@ -294,6 +297,7 @@ vi.mock("../lib/projectDefaultEnvironment", () => ({
 }));
 
 import { readPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
+import { draftBotAtom } from "../state/botDraft";
 import { resolveDefaultProjectRef, useNewThreadHandler } from "./useHandleNewThread";
 
 describe.each([
@@ -424,6 +428,8 @@ describe("useNewThreadHandler", () => {
       "draft-open",
       "Read the playbook. ",
     );
+    // A reused draft is a new composer, so its Bot switch starts off.
+    expect(atomSet).toHaveBeenCalledWith(draftBotAtom("draft-open"), false);
   });
 
   it("opens the draft without waiting on a project file from an offline machine", async () => {

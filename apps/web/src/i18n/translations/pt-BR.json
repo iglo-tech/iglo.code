@@ -1738,26 +1738,6 @@
       }
     ]
   ],
-  "5495fcb6c6199fec": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Verificou o roteamento de mensagens ", ["count"], " vez"],
-        "other": ["Verificou o roteamento de mensagens ", ["count"], " vezes"]
-      }
-    ]
-  ],
-  "dcb36b293f972e34": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentou verificar o roteamento de mensagens ", ["count"], " vez"],
-        "other": ["Tentou verificar o roteamento de mensagens ", ["count"], " vezes"]
-      }
-    ]
-  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -6623,7 +6603,6 @@
   "c4a57796810f295b": "Abrir workflows",
   "df0825a08c0729d6": "Abrir frota",
   "cb786d50180baabf": "Abrir uso",
-  "401c73c718895b53": "Encaminhar uma mensagem a um agente",
   "43bf8f748f083289": "Focar a próxima área do workspace",
   "b67bb846c01caafa": "Focar a área anterior do workspace",
   "534ca1f3a56c84db": "Abrir configurações",
@@ -7837,6 +7816,7 @@
   "b655b62eded46c1a": "Não foi possível carregar threads mais antigas. Tentar novamente",
   "6392f9e0f61ae70c": "Nenhum projeto ainda",
   "19df05d390e2c3ae": "Mostrar todos os projetos",
+  "cab176cfe9148d45": "Ainda não há bots. Ative Bot em uma nova conversa para criar um.",
   "7c5a3071fb7d9f14": "Nada precisa de você",
   "84fa7d3765db7e84": "Nenhuma thread ainda",
   "57f6a7a84e965183": [
@@ -9357,6 +9337,16 @@
   "2188eee8f81b0f51": "Abrir subagente",
   "b90e87f4b7125237": "Detalhes",
   "16dc67f5429d8bae": "Trabalho em segundo plano",
+  "6bcba3423677e621": "Conversas do bot",
+  "1421243263cb729a": "Conversas do bot",
+  "d05bdbd13421e325": "As conversas que este bot inicia ou para as quais delega aparecem aqui.",
+  "28d123ab4d64cf98": [
+    "Mostrar mais ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3a630343c380cc91": "A saída do terminal não pode ser adicionada à resposta de uma pergunta.",
   "f18898795b277134": "Responda ou dispense a pergunta primeiro e depois adicione ao chat.",
   "8178a60ae9696668": "Atualize este servidor para enviar arquivos com respostas a perguntas",
@@ -9411,6 +9401,7 @@
   "5ab6871c01dee1db": "Digite sua própria resposta ou deixe em branco para usar a opção selecionada",
   "dda50387fe076103": "Escolha um projeto acima para iniciar uma thread",
   "94722bcbd8fb621e": "Ative um provedor nas Configurações para enviar uma mensagem",
+  "7f610236cf4b0adb": "O que este bot deve fazer? Descreva o papel dele ou dê uma primeira tarefa…",
   "aa043d5d3cbc027c": "Usar prompt sugerido",
   "1729510a38d64340": "Transcrição ao vivo",
   "f8f53a7be3e36bb7": [
@@ -9522,6 +9513,8 @@
   "366e6c777b0ab795": ["Mostrar detalhes: ", ["title"]],
   "270f946b0b1a240b": "Mostrar detalhes do aviso",
   "6088a58ddd9117da": "Dispensar aviso",
+  "83ea5f4e179262f9": "Iniciar um bot",
+  "fdb07d6509f37d90": "Bot",
   "8af18b4dc099e213": ["Linguagem do código: ", ["language"]],
   "62e73a0258ffec13": "Pesquisar linguagens",
   "71d8b593668d2106": "Nenhuma linguagem correspondente.",
@@ -10458,13 +10451,6 @@
   "01c4c228140e4c4d": ["Mover ", ["name"]],
   "3ed9c97f8d57c3ee": "Detalhes da thread",
   "43c5fbd02c6f330a": "Mostrar menos",
-  "28d123ab4d64cf98": [
-    "Mostrar mais ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -12872,87 +12858,6 @@
   "5449d1bc2d76799f": [["mount"], " está ", ["value"], "% cheio"],
   "6e0e0297c87ecac3": [["sensor"], " está a ", ["value"], " °C"],
   "b1fc6a6788c944ef": [["sensor"], " parado (0 RPM)"],
-  "239e02315a53e240": "Mensagem",
-  "128c32f5ab8ff661": "O que um agente deve fazer?",
-  "6dc48c45ad964efa": "sem papel",
-  "fbf3988d57de76e8": "Para onde pode ir",
-  "0439a8a356dab00a": ["Novo tópico em ", ["project"]],
-  "da58f2e7a3b027dc": "Uma resposta vai para o tópico ao qual responde.",
-  "5922eefd6f88d7c0": "A mensagem cita este tópico.",
-  "fcb13e5312ce6584": [
-    "A mensagem cita um tópico de ",
-    ["role"],
-    ", não de ",
-    ["otherRole"],
-    ". Escolha para onde ela vai."
-  ],
-  "2e666c0bb852de15": "Nenhum papel de agente configurado. Defina a pasta de papéis em Configurações → Conversas → Papéis de agente.",
-  "e1ab1c6acf0b6cf9": "Nenhuma descrição de agente combina com esta mensagem. Escolha para onde ela vai.",
-  "cc1940982aeaaa9f": "O classificador citou um tópico que não existe. Escolha para onde ela vai.",
-  "b457e5bc805d196f": [
-    "O classificador escolheu o agente ",
-    ["role"],
-    " mas um tópico de ",
-    ["otherRole"],
-    ". Escolha para onde ela vai."
-  ],
-  "a20f427f5e7d188e": [
-    "Isto parece trabalho para ",
-    ["role"],
-    ", não para ",
-    ["otherRole"],
-    ". Escolha para onde ela vai."
-  ],
-  "ebfc4ce4f9c7d091": [
-    "O agente ",
-    ["role"],
-    " não cobre nenhum projeto aqui, então não tem onde começar um tópico."
-  ],
-  "690ec7dec6627cab": [
-    "O agente ",
-    ["role"],
-    " cobre vários projetos. Escolha o projeto do novo tópico."
-  ],
-  "8bc13ff172e0579c": [
-    "O classificador tem ",
-    ["percent"],
-    " de certeza. Escolha para onde ela vai."
-  ],
-  "c70412396dd92d0a": ["Começa um novo tópico para ", ["role"], "."],
-  "e45a0cc6459de80f": ["Continua o tópico \"", ["topic"], "\" de ", ["role"], "."],
-  "837eade84960f26a": "Nenhum modelo de geração de texto respondeu, então os tópicos foram ordenados por palavras em comum. Escolha para onde ela vai.",
-  "4a3e30b1656ffad5": "A resposta do modelo de geração de texto ficou ilegível, então os tópicos foram ordenados por palavras em comum. Escolha para onde ela vai.",
-  "2e9b51afb2a1f845": "Tópicos por agente",
-  "b6547c5fd3fea19a": "Encaminhar uma mensagem",
-  "305db407fc23b17b": "Mover mensagem",
-  "fd8becadd2257236": "O roteador escolhe o agente pelo papel e depois o tópico que a mensagem continua ou um novo. Abaixo do limite de confiança, você escolhe.",
-  "746b728c3498ec17": "Escolha onde esta mensagem deve ficar. Ela chega lá como uma nova mensagem, e esta conversa mantém uma nota de que ela foi movida.",
-  "33ff118c736046b8": "Encaminhar",
-  "6f0228f0ebe76f68": "Buscar tópicos",
-  "7c045ce5d700a836": "Encaminhando…",
-  "be791f1de7e96a69": "Abrir tópico",
-  "4b0d8f83fe14c796": "Tópico errado? Mover…",
-  "b55d0db7d7462f14": "Tópicos por agente",
-  "70a70e86f002176b": "outro tópico",
-  "2f3e9c462dad1e86": [
-    "Movida para ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "56b56d82dc03c142": [
-    "Movida de ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "4f7d0bd8213093c5": "Mover…",
-  "bd857cfbb84ff7a2": "Encaminhar uma mensagem (barra lateral, paleta de comandos) escolhe um agente e um tópico. Abaixo desta confiança, pede que você escolha.",
-  "28466b0defa61126": "Redefinir a confiança do roteador",
-  "bc719aafda1e9cb1": "Limite de confiança do roteador, em porcentagem",
-  "bb45f1f3e73b1a88": "Misto",
   "d498e8e9a32fe62b": "Não foi possível acessar o servidor.",
   "0f6d03b1323bca27": "Algo deu errado. Tente novamente.",
   "7227c80299491e90": "Enviada",
@@ -16910,6 +16815,7 @@
   "4e7c96e8771c736f": "Isso é menos que as decisões abertas agora. Elas continuam abertas, e os agentes não podem perguntar mais até que decisões suficientes sejam resolvidas.",
   "cc416a45dbbacd08": "Redefinir o limite de decisões abertas para o padrão",
   "3697eaf1f51bebdd": "Limite de decisões abertas",
+  "bb45f1f3e73b1a88": "Misto",
   "2f712bd044f73b7d": "Verificando ambientes…",
   "3da1c6c4ef6f1238": [["failed"], " de ", ["total"], " falharam"],
   "9687446be04c134d": "Verificações de conexão aprovadas",
@@ -17645,7 +17551,6 @@
   "51bd15d8252ba5c0": "Seletor de arquivos: alternar",
   "cee9ef2f56b8a6fe": "Pesquisa no projeto: alternar",
   "f5ba039534aba954": "Uso: Mostrar ou ocultar",
-  "cd351a0e7c583d5d": "Roteador: encaminhar uma mensagem",
   "29da4b42e31e8c18": "Tema: selecionar",
   "3c179a2c2a4a2564": "Aparência: alternar ciclicamente",
   "5e3be85aabbe71d4": "Editor de temas: alternar",
@@ -21347,8 +21252,6 @@
   "8094cdc1b06aef9f": "papéis de agente arquivos de papel markdown pasta persona",
   "1a81a51740c7575c": "Perfil do usuário",
   "a1f3d97427154200": "papéis de agente sobre mim perfil arquivo markdown",
-  "a7738af71a1f173c": "Confiança do roteador",
-  "b2df5ea13e5dd8ed": "router global input route message topic classifier confidence threshold roteador mensagem tópico confiança limite",
   "3328b44c964ef58d": "ghq clonar destino host proprietário repositório raiz layout",
   "346ee1f3b271675a": "perguntar antes thread seção de fixadas",
   "0c4d2d7a98d21e38": "perguntar antes thread segundo clique ação inline",
@@ -21570,6 +21473,7 @@
     ]
   ],
   "4b4347a583a51a97": "Precisam de você",
+  "03027d58fe8e299a": "Bots",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -21595,6 +21499,8 @@
   "9eda62107551fc6d": "Todos os projetos",
   "1b7c524fccf06537": "Precisam de você",
   "68f03bd63f7c1c3f": "Perguntas, aprovações, falhas e limites de uso de todos os projetos",
+  "b6363a52eb8619d8": "Bots",
+  "9e46005eb6168487": "Conversas de bots de todos os projetos",
   "e00a85b771d20c2e": "Clique para alternar • Shift+clique para ativar/desativar",
   "b0cb488192829276": "Projetos concluídos",
   "e2d530b6975f1016": "Dispensar aviso de atualização do provedor",
@@ -21673,6 +21579,7 @@
     ]
   ],
   "4eee0e126aaba815": "Dispensar notificação de despertar",
+  "917e24582a4b0351": "BOT",
   "2e39e8c8279662d7": "Despertar thread agora",
   "a8f30f631e2b010e": "Aguardando sincronização com o ambiente",
   "374dac09151d4578": "Pendente",

@@ -78,7 +78,6 @@ import {
   MessageSquareIcon,
   PaletteIcon,
   RotateCcwIcon,
-  SendIcon,
   ServerIcon,
   SettingsIcon,
   MonitorIcon,
@@ -128,7 +127,6 @@ import { readLocalApi } from "../localApi";
 import { appLinkOrigin } from "../hostedPairing";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesystem";
-import { openForkRouterFor } from "../state/forkRouter";
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
@@ -1930,20 +1928,6 @@ function OpenCommandPaletteDialog(props: {
     shortcutCommand: "usage.open",
     run: async () => {
       await navigate({ to: "/usage" });
-    },
-  });
-
-  actionItems.push({
-    kind: "action",
-    value: "action:fork-router",
-    searchTerms: ["route", "router", "agent", "role", "topic", "global input", "send", "inbox"],
-    title: gt`Route a message to an agent`,
-    icon: <SendIcon className={ITEM_ICON_CLASS} />,
-    shortcutCommand: "router.open",
-    run: async () => {
-      openForkRouterFor(
-        activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null,
-      );
     },
   });
 

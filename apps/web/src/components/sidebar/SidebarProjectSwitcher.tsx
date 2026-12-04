@@ -1,6 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { ArchiveIcon, BellIcon, LayersIcon, PinIcon } from "lucide-react";
+import { ArchiveIcon, BellIcon, BotIcon, LayersIcon, PinIcon } from "lucide-react";
 import { T, useGT, plural, part } from "gt-react";
 import { memo } from "react";
 
@@ -37,6 +37,9 @@ export interface SidebarProjectSwitcherProps {
   readonly attentionSelected: boolean;
   readonly attentionCount: number;
   readonly onSelectAttention: () => void;
+  /** iglo.code: lists only bot threads, from every project. */
+  readonly botsSelected: boolean;
+  readonly onSelectBots: () => void;
   readonly onSelectAll: () => void;
   readonly onSelectProject: (projectKey: string) => void;
   readonly onToggleProject: (projectKey: string) => void;
@@ -67,6 +70,8 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
   attentionSelected,
   attentionCount,
   onSelectAttention,
+  botsSelected,
+  onSelectBots,
   onSelectAll,
   onSelectProject,
   onToggleProject,
@@ -81,7 +86,7 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
   const autoSettleAfterDays = useClientSettings((s) => s.sidebarProjectAutoSettleAfterDays);
   const settlements = useClientSettings((s) => s.sidebarProjectSettlements);
 
-  const isAllSelected = selectedProjectKeys.length === 0 && !attentionSelected;
+  const isAllSelected = selectedProjectKeys.length === 0 && !attentionSelected && !botsSelected;
 
   const threadsByProjectKey = groupSidebarRailThreadsByProject(
     threads,
@@ -227,6 +232,46 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
               </span>
               <span className="text-2xs text-muted-foreground">
                 <T>Questions, approvals, failures and usage limits across all projects</T>
+              </span>
+            </div>
+          </TooltipPopup>
+        </Tooltip>
+      </div>
+
+      <div className="group/item relative flex w-full items-center justify-center py-0.5">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "absolute left-0 w-1 rounded-r-full bg-sidebar-foreground transition-[height] duration-200",
+            botsSelected ? "h-10" : "h-0 group-hover/item:h-5",
+          )}
+        />
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                aria-label={gt`Bots`}
+                aria-pressed={botsSelected}
+                onClick={onSelectBots}
+                className={cn(
+                  "relative flex size-10 items-center justify-center transition-[border-radius,background-color,color,box-shadow] duration-200 outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  botsSelected
+                    ? "rounded-2xl bg-primary text-primary-foreground"
+                    : "rounded-3xl bg-sidebar-control-surface text-sidebar-foreground/60 hover:rounded-2xl hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+                )}
+              >
+                <BotIcon className="size-5" />
+              </button>
+            }
+          />
+          <TooltipPopup side="right" sideOffset={12}>
+            <div className="flex flex-col gap-0.5">
+              <span className="font-medium">
+                <T>Bots</T>
+              </span>
+              <span className="text-2xs text-muted-foreground">
+                <T>Bot threads across all projects</T>
               </span>
             </div>
           </TooltipPopup>

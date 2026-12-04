@@ -202,6 +202,10 @@ export interface EnvironmentThreadShell {
   readonly delegatedFrom: OrchestrationV2ThreadShell["delegatedFrom"] | null;
   /** iglo.code: the role this thread's sessions carry. */
   readonly agentRole?: string | null;
+  /** iglo.code: true on a bot thread. */
+  readonly isBot?: true;
+  /** iglo.code: the thread whose agent launched this one. */
+  readonly launchedByThreadId?: ThreadId;
   /** A move to a linked environment: waiting, under way, done, or failed. */
   readonly handoff: NonNullable<OrchestrationV2ThreadShell["handoff"]> | null;
   /** The workflow run this thread is an agent step of, if it is one. */
@@ -369,6 +373,10 @@ export function presentThreadShell(
     linkOrigin: thread.linkOrigin ?? null,
     delegatedFrom: thread.delegatedFrom ?? null,
     ...(thread.agentRole == null ? {} : { agentRole: thread.agentRole }),
+    ...(thread.isBot === true ? { isBot: true as const } : {}),
+    ...(thread.launchedByThreadId === undefined
+      ? {}
+      : { launchedByThreadId: thread.launchedByThreadId }),
     handoff: thread.handoff ?? null,
     workflowRun: thread.workflowRun ?? null,
     activeProviderThreadId: thread.activeProviderThreadId,

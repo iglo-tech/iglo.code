@@ -3614,6 +3614,7 @@ const make = Effect.gen(function* () {
                     : { linkOrigin: parent.thread.linkOrigin }),
                   ...(request.agentRole === undefined ? {} : { agentRole: request.agentRole }),
                   ...(initialMessage === undefined ? {} : { initialMessage }),
+                  launchedByThreadId: scope.thread.threadId,
                 })
                 .pipe(
                   Effect.mapError((error) =>

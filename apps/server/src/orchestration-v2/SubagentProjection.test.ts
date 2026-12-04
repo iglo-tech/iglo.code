@@ -148,6 +148,8 @@ it.effect.each(["provider", "mcp"] as const)(
         pinnedAt: parentCreatedAt,
         pinOrderKey: "a0",
         autoSettleDisabledAt: parentCreatedAt,
+        bot: { brief: "Triage" },
+        launchedByThreadId: ThreadId.make("thread:launcher"),
       };
       const childThread = makeSubagentChildThread({
         parentThread,
@@ -167,6 +169,9 @@ it.effect.each(["provider", "mcp"] as const)(
       assert.isNull(childThread.pinnedAt);
       assert.isNull(childThread.pinOrderKey);
       assert.isNull(childThread.autoSettleDisabledAt);
+      // A bot's worker is an ordinary thread.
+      assert.isUndefined(childThread.bot);
+      assert.isUndefined(childThread.launchedByThreadId);
 
       for (const thread of [parentThread, childThread]) {
         yield* store.apply({

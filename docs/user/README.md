@@ -52,7 +52,7 @@ iglo.code is a control plane for coding agents. It gives the coding agents alrea
 - [Activity log](./activity-log.md) — Inspecting tool calls, hiding work logs / Zen mode, and screen reader announcements.
 - [Subagents and delegation](./subagents.md) — Parallel iglo.code-delegated and provider-native subagents.
 - [Agent roles](./agent-roles.md) — Role files and a user profile that every session of a role-bound thread starts with.
-- [Route messages](./message-router.md) — One input that sends each message to the right agent role and topic, and how to measure it.
+- [Bots](./bots.md) — Long-lived threads that handle each message or start threads for it in any project.
 - [Context in portable handoffs](./portable-handoffs.md) — How conversation context transfers across provider switches and forks.
 - [Files in question answers](./question-attachments.md) — Attaching files and images when answering agent questions.
 - [Terminal](./terminal.md) — Integrated host terminals, scrollback limits, custom shells, and fish config.

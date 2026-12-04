@@ -389,3 +389,64 @@ it.effect("a turn fails with the reason when its bound role no longer loads", ()
     if (Result.isFailure(failed)) assert.include(failed.failure.message, 'No role "deleted".');
   }).pipe(Effect.provide(layerTest)),
 );
+
+it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its instructions", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const botId = ThreadId.make("thread:bot");
+    const launchedId = ThreadId.make("thread:bot-launched");
+    const create = (threadId: ThreadId, extra: object) =>
+      orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make(`create:${threadId}`),
+        threadId,
+        projectId: allowedProject,
+        title: "Bot",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+        ...extra,
+      });
+    yield* create(botId, { bot: { brief: "Triage my inbox." }, agentRole: "reviewer" });
+    yield* create(launchedId, { launchedByThreadId: botId });
+    yield* createThread(ThreadId.make("thread:not-bot"), allowedProject);
+
+    const bot = (yield* projections.getThreadProjection(botId)).thread;
+    assert.deepStrictEqual(bot.bot, { brief: "Triage my inbox." });
+    const shells = (yield* projections.getShellSnapshot()).threads;
+    const shell = (id: string) => shells.find((thread) => thread.id === id);
+    assert.isTrue(shell("thread:bot")?.isBot);
+    assert.isUndefined(shell("thread:not-bot")?.isBot);
+    assert.strictEqual(shell("thread:bot-launched")?.launchedByThreadId, botId);
+    assert.isUndefined((yield* projections.getThreadShell(botId))?.launchedByThreadId);
+
+    const base = Layer.succeed(RuntimePolicyV2)({
+      resolve: () =>
+        Effect.succeed({ runtimeMode: "full-access", interactionMode: "default", cwd: "/repo" }),
+    });
+    const resolve = (thread: typeof bot) =>
+      Effect.gen(function* () {
+        const policy = yield* RuntimePolicyV2;
+        return yield* policy.resolve({ thread, modelSelection });
+      }).pipe(
+        Effect.provide(
+          ForkAgentRoleRuntimePolicy.layer.pipe(Layer.provide(Layer.merge(base, layerRoles))),
+        ),
+      );
+    const withRole = (yield* resolve(bot)).agentRoleInstructions ?? "";
+    assert.isTrue(
+      withRole.startsWith('<agent_role name="reviewer">REVIEWER</agent_role>\n\n<bot>'),
+    );
+    assert.include(withRole, "<bot_brief>\nTriage my inbox.\n</bot_brief>");
+    assert.include(withRole, "iglo-code_thread_launch");
+    const roleless = (yield* resolve({ ...bot, agentRole: null })).agentRoleInstructions ?? "";
+    assert.isTrue(roleless.startsWith("<bot>"));
+    const { bot: _bot, ...plain } = bot;
+    assert.isUndefined((yield* resolve({ ...plain, agentRole: null })).agentRoleInstructions);
+  }).pipe(Effect.provide(layerTest)),
+);

@@ -344,6 +344,7 @@ const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
 const SCHEDULED_SHELF_EXPANDED_KEY = "t3code:sidebar:scheduled-expanded";
 const ATTENTION_SCOPE_KEY = "iglo-code:sidebar:attention-scope";
+const BOTS_SCOPE_KEY = "iglo-code:sidebar:bots-scope";
 
 const inboxReturns = createInboxReturnTracker();
 
@@ -1085,9 +1086,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     false,
     Schema.Boolean,
   );
+  const [botsScope, setBotsScope] = useLocalStorage(BOTS_SCOPE_KEY, false, Schema.Boolean);
   const setProjectScopeKeys = (keys: readonly string[]) => {
     clearSelection();
     setAttentionScope(false);
+    setBotsScope(false);
     setPersistedProjectScopeKeys(keys);
     scrollSidebarToTop(sidebarContentRef.current);
   };
@@ -1095,6 +1098,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setProjectScopeKeys([]);
     setAttentionScope(true);
   };
+  const selectBotsScope = () => {
+    setProjectScopeKeys([]);
+    setBotsScope(true);
+  };
+  // Needs you and Bots each list threads from every project.
+  const railFilterScope = attentionScope || botsScope;
   // A scope whose project is gone reads as all projects once every snapshot has
   // loaded. The stored keys are left alone, so the scope returns with its project.
   // An archived project's scope reads as all projects, matching the menu.
@@ -1150,7 +1159,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const key = threadShellKey(thread);
         return attentionThreadKeys.has(key) || key === routeRowThreadKey;
       })
-    : listedThreads;
+    : botsScope
+      ? listedThreads.filter((thread) => thread.isBot === true)
+      : listedThreads;
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
@@ -1183,7 +1194,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? threads.find((candidate) => threadShellKey(candidate) === key)
         : undefined,
   });
-  const projectScopeKeys = revealWidensScope || attentionScope ? [] : chosenProjectScopeKeys;
+  const projectScopeKeys = revealWidensScope || railFilterScope ? [] : chosenProjectScopeKeys;
   const projectScopeKey = projectScopeKeys.length === 0 ? null : projectScopeKeys.join("\n");
   const toggleProjectScopeKey = (key: string) =>
     setProjectScopeKeys(
@@ -1209,10 +1220,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const departRouteThread = (threadKey: string) => setDepartingThreadKey(threadKey);
   const stayOnRouteThread = (threadKey: string) =>
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
-  const scopedProjectGroups = revealWidensScope || attentionScope ? [] : chosenProjectGroups;
+  const scopedProjectGroups = revealWidensScope || railFilterScope ? [] : chosenProjectGroups;
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const scopedProjectKeys = revealWidensScope || attentionScope ? null : chosenScopeProjectKeys;
+  const scopedProjectKeys = revealWidensScope || railFilterScope ? null : chosenScopeProjectKeys;
   const [scheduledShelfExpanded, setScheduledShelfExpanded] = useLocalStorage(
     SCHEDULED_SHELF_EXPANDED_KEY,
     true,
@@ -3216,6 +3227,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             attentionSelected={attentionScope}
             attentionCount={attentionThreadKeys.size}
             onSelectAttention={selectAttentionScope}
+            botsSelected={botsScope}
+            onSelectBots={selectBotsScope}
             onSelectAll={() => setProjectScopeKeys([])}
             onSelectProject={(key) => setProjectScopeKeys([key])}
             onToggleProject={toggleProjectScopeKey}
@@ -3383,6 +3396,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           : scopedProjectGroups.length > 1
                             ? gt`No threads in these projects yet`
                             : gt`No threads in ${{ project: scopedProjectGroups[0]!.displayName }} yet`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setProjectScopeKeys([])}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                      >
+                        <T>Show all projects</T>
+                      </button>
+                    </>
+                  ) : botsScope ? (
+                    <>
+                      <span>
+                        <T>No bots yet. Turn on Bot in a new thread to start one.</T>
                       </span>
                       <button
                         type="button"

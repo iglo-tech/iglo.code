@@ -27,6 +27,7 @@ import {
   TaskFolderError,
   TextGenerationError,
   ThreadId,
+  BOT_BRIEF_MAX_LENGTH,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -120,6 +121,10 @@ export interface ThreadLaunchInput {
   readonly toolOverrides?: ThreadToolOverrides;
   /** iglo.code: the user role file the new thread is bound to. */
   readonly agentRole?: AgentRoleName;
+  /** iglo.code: start a bot; its first message becomes the bot's brief. */
+  readonly bot?: boolean;
+  /** iglo.code: the thread whose agent launched this one. */
+  readonly launchedByThreadId?: ThreadId;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
   readonly initialMessage?: ThreadLaunchInitialMessage;
   /** Durable launch owners can refuse cancellation until its disposition is stored. */
@@ -251,6 +256,13 @@ export class ThreadLaunchNotRepositoryError extends Schema.TaggedError<ThreadLau
     return `Project "${this.projectTitle}" (${this.workspaceRoot}) is not a Git repository.`;
   }
 }
+
+/** The schema counts UTF-16 units, so cut by them without splitting a surrogate pair. */
+const botBrief = (text: string) => {
+  const brief = text.trim().slice(0, BOT_BRIEF_MAX_LENGTH);
+  const last = brief.charCodeAt(brief.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? brief.slice(0, -1) : brief;
+};
 
 export class ThreadLaunchService extends Context.Service<
   ThreadLaunchService,
@@ -1728,6 +1740,14 @@ const make = Effect.gen(function* () {
                   ? {}
                   : { toolOverrides: input.toolOverrides }),
                 ...(input.agentRole === undefined ? {} : { agentRole: input.agentRole }),
+                ...(input.bot === true
+                  ? {
+                      bot: { brief: botBrief(input.initialMessage?.text ?? "") },
+                    }
+                  : {}),
+                ...(input.launchedByThreadId === undefined
+                  ? {}
+                  : { launchedByThreadId: input.launchedByThreadId }),
                 ...(input.importedNativeThread === undefined
                   ? {}
                   : { importedNativeThread: input.importedNativeThread }),

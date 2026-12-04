@@ -672,6 +672,27 @@ current when an authorized change replaces a decision.
   extension, `runtimeLayer.ts`, and `Orchestrator.ts`. Upstream closed a
   similar proposal (#41836); its `forkRolesDirectory` and `fork.roles.*` names
   are kept for familiarity.
+- **Bot threads.** A thread can be a bot: `bot: { brief }` on the thread payload (no
+  migration), the brief being its first message cut to `BOT_BRIEF_MAX_LENGTH`, set by
+  `launchThread`'s `bot` flag from the composer's **Bot** switch
+  ([ComposerBotToggle.tsx](../../../apps/web/src/components/chat/ComposerBotToggle.tsx), per-draft
+  atom in [botDraft.ts](../../../apps/web/src/state/botDraft.ts), off on every draft). Shells carry
+  only `isBot`. [ForkAgentRoleRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkAgentRoleRuntimePolicy.ts)
+  appends [ForkBotInstructions.ts](../../../apps/server/src/orchestration-v2/ForkBotInstructions.ts)
+  after any role block in `agentRoleInstructions`, so every provider that takes a role takes the
+  bot (Fx and Kiro take neither, so a bot there runs as a plain thread). `iglo-code_thread_launch`
+  and `create_threads` stamp `launchedByThreadId` with their caller (server-only:
+  `withCreationProvenance` strips it from clients; forks drop it but stay bots, subagent children
+  drop it and `bot`),
+  which [BotThreadsPanel.tsx](../../../apps/web/src/components/chat/BotThreadsPanel.tsx) lists with
+  the bot's app-owned subagents and shells `delegatedFrom` it. Web hooks in shared files: the
+  BOT badge in `SidebarThreadRow.tsx`, the **Bots** rail button in `SidebarProjectSwitcher.tsx`
+  and its `iglo-code:sidebar:bots-scope` filter in `Sidebar.tsx`, the switch in
+  `ComposerControlsBar.tsx`, the placeholder in `ChatComposer.tsx`, the bootstrap field in
+  `useComposerSend.ts` and `useMultipleModelSend.ts`, the reset in `useHandleNewThread.ts`, the panel in `ThreadDetailsPanel.tsx`, and
+  `isBot` in `ChatView.logic.ts`. It replaced the C2 message router (#106), whose sidebar
+  dialog, `router.open` keybinding, `fork.router.*` RPCs, ledger, and `iglo-code_router` tool are
+  gone; a stale `forkRouterConfidenceThreshold` in settings.json is ignored.
 - **Decision queue.** Agents in background, scheduled, or delegated work submit blocking
   decisions (question, options, recommendation, default, deadline) to one queue per environment;
   only the user answers, from the Inbox or an MCP client outside any thread:
@@ -711,31 +732,3 @@ current when an authorized change replaces a decision.
   `t3_context`), Codex context keys, metric names, `t3_relay`, `t3_fetch`, `t3_write_pty`.
   Linked environments must run the same rename: a peer on an older build answers
   forwarded calls with "tool not found".
-- **Message router.** One global input (sidebar **Route a message**, command palette, `router.open`
-  on `mod+alt+g`) sends a message to a role-bound topic: explicit signals (reply, unique quote) first,
-  then a bounded classifier prompt (roles plus at most six open topics per role, `<`/`>` neutralized
-  and labeled untrusted) through `TextGeneration.generateTranscriptionPostProcessing` with
-  `textGenerationModelSelection` (Codex labels these runs `transcription_post_processing`, a known
-  mislabel), falling back to lexical ranking with `ThreadSearch`; below
-  `forkRouterConfidenceThreshold` (default 0.7), or on a role change from the user's open thread
-  (model pick or quote), the user picks. Preview reasons are codes the web client words. Server:
-  [forkRouter/](../../../apps/server/src/forkRouter/) (`ForkRouter` service, pure ranking, live
-  ports, the ledger), `fork.router.preview|send|move|read` RPCs, the read-only `iglo-code_router` MCP tool
-  (`stats` and `moves` only: no MCP path spends a model call), contracts in
-  [forkRouter.ts](../../../packages/contracts/src/forkRouter.ts). §9 thread counts come from the
-  projection alone: role-bound threads, router ones by the `thread:router:` id prefix, instead of a
-  new `creationSource` literal (that enum gates orchestrator behavior upstream). Routing method and
-  confidence (reported by the client) and moves go to `fork-router-ledger.jsonl` in the state dir, not
-  a migration: append without fsync, read once into memory under one lock, unbounded, outside
-  `statev2` backups. Send and move are serialized and use command ids derived from the message id (a
-  move's from its source message), so orchestrator command receipts replay a retry. A move sends the
-  text as a new message (`message:router-move:` ids); the permanent "Moved to" marker comes from the
-  ledger (moving back adds a second one), refreshed per device, so the thread model is untouched. Web: [components/forkRouter/](../../../apps/web/src/components/forkRouter/),
-  [state/forkRouter.ts](../../../apps/web/src/state/forkRouter.ts), and
-  `packages/client-runtime/src/state/forkRouter.ts`. Shared-file hooks: `__root.tsx` (dialog host),
-  `SidebarChrome.tsx`, `CommandPalette.tsx`, `commandPaletteCommands.ts`, `KeybindingsSettings.logic.ts`,
-  `AgentRolesSettings.tsx`, `settingsSearch.ts`, `TimelineUserMessageRow.tsx` (message actions),
-  `ws.ts`, `runtimeLayer.ts`, `McpHttpServer.ts`, `RpcAuthorization.ts`, `RpcInstrumentation.ts`,
-  `clientRpcPermissions.ts`, the Claude read-only allowlist, and the `router` tool presentation.
-  Upstream rejects outside feature PRs and thread-model rework; its closed #34631 ranked threads by
-  topic with `ThreadSearch`, which the lexical fallback follows.

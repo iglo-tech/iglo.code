@@ -577,6 +577,16 @@ export function missingWorkspacePath(message: string | null | undefined): string
     : cwd;
 }
 
+/** iglo.code: the first message's text a bot keeps as its standing role, at most this long. */
+export const BOT_BRIEF_MAX_LENGTH = 4_000;
+
+/** iglo.code: a bot is a long-lived thread that does or hands off each message itself. */
+export const OrchestrationV2BotThread = Schema.Struct({
+  /** The user's first message, which defines the bot's role. */
+  brief: Schema.String.check(Schema.isMaxLength(BOT_BRIEF_MAX_LENGTH)),
+});
+export type OrchestrationV2BotThread = typeof OrchestrationV2BotThread.Type;
+
 export const OrchestrationV2AppThread = Schema.Struct({
   ...OrchestrationV2CreationFields,
   id: ThreadId,
@@ -636,6 +646,10 @@ export const OrchestrationV2AppThread = Schema.Struct({
   agentRole: Schema.optional(Schema.NullOr(AgentRoleName)),
   /** When the role last changed on a thread with history; its next run starts a fresh context. */
   agentRoleChangedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  /** iglo.code: present on a bot thread. */
+  bot: Schema.optional(OrchestrationV2BotThread),
+  /** iglo.code: the thread whose agent launched this one with `iglo-code_thread_launch`. */
+  launchedByThreadId: Schema.optional(ThreadId),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtc).pipe(
@@ -2651,6 +2665,9 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
   agentRole: Schema.optional(Schema.NullOr(AgentRoleName)),
+  /** iglo.code: true on a bot thread; the brief stays on the server. */
+  isBot: Schema.optional(Schema.Literal(true)),
+  launchedByThreadId: Schema.optional(ThreadId),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -3521,6 +3538,9 @@ export const OrchestrationV2Command = Schema.Union([
     worktreePath: Schema.NullOr(TrimmedNonEmptyString),
     toolOverrides: Schema.optional(ThreadToolOverrides),
     agentRole: Schema.optional(AgentRoleName),
+    bot: Schema.optional(OrchestrationV2BotThread),
+    /** Only the server sets this, for a thread an agent launched. */
+    launchedByThreadId: Schema.optional(ThreadId),
     /** Only the server sets this; a client's thread.create never carries one. */
     linkOrigin: Schema.optional(OrchestrationV2LinkOrigin),
     /** Only the server sets this, with `linkOrigin`, for a linked environment's delegated task. */
@@ -4457,6 +4477,8 @@ export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
   workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy,
   /** iglo.code: the user role file to bind the new thread to. */
   agentRole: Schema.optional(AgentRoleName),
+  /** iglo.code: start a bot; the first message becomes its brief. */
+  bot: Schema.optional(Schema.Boolean),
   initialMessage: Schema.optional(
     Schema.Struct({
       messageId: Schema.optional(MessageId),

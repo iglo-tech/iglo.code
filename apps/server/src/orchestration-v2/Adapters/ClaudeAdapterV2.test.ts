@@ -99,7 +99,6 @@ import { EnvironmentToolkit } from "../../mcp/toolkits/environment/tools.ts";
 import { ThemeToolkit } from "../../mcp/toolkits/theme/tools.ts";
 import { UsageToolkit } from "../../mcp/toolkits/usage/tools.ts";
 import { AgentRolesToolkit } from "../../mcp/toolkits/agentRoles/tools.ts";
-import { RouterToolkit } from "../../mcp/toolkits/router/tools.ts";
 import { ProviderToolkit } from "../../mcp/toolkits/provider/tools.ts";
 import { ProjectToolkit } from "../../mcp/toolkits/project/tools.ts";
 import { WorktreeToolkit } from "../../mcp/toolkits/worktree/tools.ts";
@@ -974,7 +973,6 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
       ...Object.values(ThemeToolkit.tools),
       ...Object.values(UsageToolkit.tools),
       ...Object.values(AgentRolesToolkit.tools),
-      ...Object.values(RouterToolkit.tools),
       ...Object.values(ProviderToolkit.tools),
       ...Object.values(PreviewControlsToolkit.tools),
       ...Object.values(HtmlToolkit.tools),

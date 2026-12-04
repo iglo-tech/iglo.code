@@ -57,7 +57,6 @@ export type T3McpToolSummaryAction =
   | "environment-update"
   | "theme-read"
   | "agent-roles"
-  | "router"
   | "theme-set"
   | "provider-status"
   | "provider-fleet"
@@ -496,7 +495,6 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   "iglo-code_thread_usage": tool(["Read", "Reading", "Read", "thread usage"], "thread-read"),
   "iglo-code_theme_read": tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   "iglo-code_agent_roles": tool(["List", "Listing", "Listed", "agent roles"], "agent-roles"),
-  "iglo-code_router": tool(["Check", "Checking", "Checked", "message routing"], "router"),
   "iglo-code_theme_set": tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
   "iglo-code_provider_fleet": tool(
     ["Check", "Checking", "Checked", "providers across environments"],
