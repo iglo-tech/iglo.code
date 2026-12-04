@@ -351,6 +351,8 @@ default; turn it off to choose per thread.
 The environment must be running when the reset arrives; it resumes overdue
 continuations after a restart. Stopping the thread, sending a new message,
 archiving, or settling it prevents a pending continuation from starting.
+Automatic settlement leaves the thread alone until its continuation runs, and a
+delegated task paused this way stays working for its parent instead of failing.
 
 Choose **Snooze until reset** to hide the thread until its allowance returns.
 Snooze and auto-resume are independent: snooze alone wakes the thread without

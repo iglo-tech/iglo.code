@@ -8,6 +8,7 @@ import type {
   ServerSettings as ServerSettingsValue,
 } from "@t3tools/contracts";
 import {
+  awaitsUsageLimitResume,
   latestExecutedRun,
   latestRootProviderFailure,
   orchestrationV2WorktreePending,
@@ -16628,6 +16629,33 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     });
 
+  // A child paused on a usage limit continues at the reset, so its task is still working.
+  const childAwaitsLimitResume = Effect.fnUntraced(function* (
+    thread: OrchestrationV2AppThread,
+    run: OrchestrationV2Run | undefined,
+  ) {
+    if (
+      run?.status !== "failed" ||
+      thread.settledOverride === "settled" ||
+      thread.archivedAt !== null
+    )
+      return false;
+    const { turnItems } = yield* projectionStore.getThreadRecords(thread.id, ["turnItems"], {
+      turnItemTypes: ["error"],
+      turnItemRunIds: [run.id],
+    });
+    const failure = latestRootProviderFailure(run, turnItems);
+    if (failure?.class !== "usage_limit") return false;
+    const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
+    return awaitsUsageLimitResume({
+      run,
+      resetAt: failure.resetAt,
+      limitRecovery: thread.limitRecovery,
+      autoResumeEnabled: settings.autoResumeLimitedThreads,
+      nowMs: DateTime.toEpochMillis(yield* DateTime.now),
+    });
+  });
+
   const finalizeAppOwnedSubagent = Effect.fn("Orchestrator.finalizeAppOwnedSubagent")(function* (
     childThreadId: ThreadId,
     options?: { readonly settledContinuationOf?: RunId; readonly syncRunId?: RunId },
@@ -16667,9 +16695,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       },
     );
     const cancelAwaitsWork = progress.state === "working" && !progress.onlyAwaitsUserRun;
+    const awaitsLimitResume =
+      progress.state === "result_available" &&
+      openTasks.some((task) => task.cancelledRunId === undefined) &&
+      (yield* childAwaitsLimitResume(child.thread, progress.resultRun));
     for (const task of openTasks) {
       // A cancelled task does not wait for the work its cancel is stopping.
       const cancelled = task.cancelledRunId !== undefined;
+      if (!cancelled && awaitsLimitResume) continue;
       if (
         task.id === forkedFrom.nodeId &&
         (cancelled ? cancelAwaitsWork : progress.state !== "result_available")
@@ -18200,6 +18233,28 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
       Effect.forkScoped,
     );
+
+  // A child held open for its usage-limit resume reports its outcome once that resume is called off.
+  for (const eventType of [
+    "thread.metadata-updated",
+    "thread.settled",
+    "thread.archived",
+  ] as const) {
+    yield* eventSink.stream({ afterSequence: terminalEventsAfterSequence, eventType }).pipe(
+      Stream.filter(
+        ({ event }) =>
+          event.type === eventType &&
+          event.payload.lineage.relationshipToParent === "subagent" &&
+          (event.payload.limitRecovery?.autoResume === false ||
+            event.payload.settledOverride === "settled" ||
+            event.payload.archivedAt !== null),
+      ),
+      Stream.runForEach(({ event }) =>
+        threadReactions.run(event.threadId, updateDelegatedParentTask(event.threadId)),
+      ),
+      Effect.forkScoped,
+    );
+  }
 
   yield* eventSink
     .stream({ afterSequence: terminalEventsAfterSequence, eventType: "provider-turn.updated" })

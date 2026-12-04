@@ -255,6 +255,8 @@ export type ProjectionSettlementCandidate = Pick<
   | "pendingRuntimeRequest"
   | "pendingBackgroundTasks"
   | "pendingGuestMessageCount"
+  | "usageLimitResetAt"
+  | "limitRecovery"
 > &
   Pick<OrchestrationV2AppThread, "lastSnoozeWakeAt"> & {
     /** Latest user or MCP agent message; automatic server and provider wakes are excluded. */
@@ -1355,6 +1357,7 @@ type SettlementThreadRow = Pick<
   | "latest_user_message_at"
 > & {
   readonly latest_resuming_message_at: string | null;
+  readonly latest_failure_json: string | null;
 };
 
 type ShellRunItemCountRow = {
@@ -9456,7 +9459,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   )
                 ORDER BY message.updated_at DESC, message.message_id DESC
                 LIMIT 1
-              ) AS latest_resuming_message_at
+              ) AS latest_resuming_message_at,
+              CASE WHEN r.status = 'failed' THEN (
+                SELECT error.payload_json FROM orchestration_v2_projection_turn_items error
+                WHERE error.thread_id = t.thread_id AND error.run_id = r.run_id
+                  AND error.type = 'error' AND error.status = 'failed'
+                  AND error.node_id IS json_extract(r.payload_json, '$.rootNodeId')
+                ORDER BY error.updated_at DESC, error.ordinal DESC, error.turn_item_id DESC
+                LIMIT 1
+              ) END AS latest_failure_json
             FROM orchestration_v2_projection_threads t
             LEFT JOIN orchestration_v2_projection_runs r ON r.run_id = (
               SELECT latest.run_id FROM orchestration_v2_projection_runs latest
@@ -9550,6 +9561,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               Effect.gen(function* () {
                 const thread = yield* decodeThreadPayload(row.payload_json);
                 const status = shellStatusFromStoredRunStatus(row.latest_run_status);
+                const failureItem =
+                  row.latest_failure_json === null
+                    ? null
+                    : yield* decodeTurnItemPayload(row.latest_failure_json);
+                const failure = failureItem?.type === "error" ? failureItem.failure : null;
                 const latestRunId =
                   row.latest_run_id === null ? null : RunId.make(row.latest_run_id);
                 return {
@@ -9585,6 +9601,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   activityRunStartedAt: null,
                   pendingRuntimeRequest: null,
                   pendingGuestMessageCount: pendingGuestMessageCount(thread.guestShare),
+                  usageLimitResetAt:
+                    failure?.class === "usage_limit" ? (failure.resetAt ?? null) : null,
+                  limitRecovery: thread.limitRecovery ?? null,
                   pendingBackgroundTasks: derivePendingBackgroundWork({
                     latestRun:
                       latestRunId === null || status === "idle"

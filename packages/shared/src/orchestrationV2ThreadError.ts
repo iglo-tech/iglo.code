@@ -1,4 +1,5 @@
 import type {
+  OrchestrationV2LimitRecovery,
   OrchestrationV2ProviderFailure,
   OrchestrationV2Run,
   OrchestrationV2TurnItem,
@@ -112,6 +113,34 @@ export function usageLimitBlockedRun(
   if (executed?.status !== "failed") return null;
   const summary = threadErrorSummary(latestRootProviderFailure(executed, turnItems), sessionError);
   return summary.lastErrorClass === "usage_limit" ? executed : null;
+}
+
+/** A reset further in the past than this is stale; the server no longer resumes at it. */
+export const USAGE_LIMIT_MAX_OVERDUE_ARM_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether the server will still continue this failed run at its usage-limit reset. Until the
+ * recovery worker arms the run, the auto-resume setting decides.
+ */
+export function awaitsUsageLimitResume(input: {
+  readonly run: Pick<OrchestrationV2Run, "id" | "completedAt" | "requestedAt">;
+  readonly resetAt: string | null | undefined;
+  readonly limitRecovery: OrchestrationV2LimitRecovery | null | undefined;
+  readonly autoResumeEnabled: boolean;
+  readonly nowMs: number;
+}): boolean {
+  if (input.resetAt == null) return false;
+  const resetMs = Date.parse(input.resetAt);
+  if (
+    !Number.isFinite(resetMs) ||
+    resetMs <= DateTime.toEpochMillis(input.run.completedAt ?? input.run.requestedAt)
+  )
+    return false;
+  const recovery = input.limitRecovery;
+  if (recovery?.runId === input.run.id && recovery.resetAt === input.resetAt) {
+    return recovery.autoResume;
+  }
+  return input.autoResumeEnabled && input.nowMs - resetMs <= USAGE_LIMIT_MAX_OVERDUE_ARM_MS;
 }
 
 /** Retains a limited run's outcome when higher-ordinal runs never started. */
