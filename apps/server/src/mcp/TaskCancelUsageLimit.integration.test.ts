@@ -209,6 +209,7 @@ it.effect.each([
   { cancel: "never", cancelStatus: null, resumed: true, disarm: null },
   { cancel: "never", cancelStatus: null, resumed: false, disarm: "auto-resume off" },
   { cancel: "never", cancelStatus: null, resumed: false, disarm: "provider switched" },
+  { cancel: "never", cancelStatus: null, resumed: false, disarm: "archive" },
 ] as const)(
   "a delegated child whose task is cancelled $cancel (disarmed by $disarm) resumes at the reset: $resumed",
   ({ cancel, cancelStatus, resumed, disarm }) =>
@@ -392,6 +393,17 @@ it.effect.each([
                 resetAt: recovery.resetAt,
                 autoResume: false,
               },
+            });
+          } else if (disarm === "archive") {
+            yield* orchestrator.dispatch({
+              type: "thread.archive",
+              commandId: CommandId.make("archive-child"),
+              threadId: childThreadId,
+            });
+            yield* orchestrator.dispatch({
+              type: "thread.unarchive",
+              commandId: CommandId.make("unarchive-child"),
+              threadId: childThreadId,
             });
           } else {
             // The thread now names another provider, so the resume at the reset is refused.
