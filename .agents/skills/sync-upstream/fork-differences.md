@@ -368,9 +368,11 @@ current when an authorized change replaces a decision.
     Shift-click toggles multi-selection, right-click opens the project menu. The
     edge pill is short for an unread finish, medium on hover, and tall when
     selected; the list has no scrollbar gutter so pills sit flush. A red count
-    badges threads that need input or failed, and a blue dot marks running work by the
-    Working shelf's own predicate (`isThreadWorking`), so a parent waiting on subagents counts
+    badges threads that need input or failed, and a blue dot marks running work
     ([resolveSidebarProjectActivity](../../../apps/web/src/components/Sidebar.logic.ts)).
+    The rail dot and the boring-sidebar folder dot take the Working shelf's own answer
+    (`isThreadWorking` from the partition's inbox tracker, exit grace included), never row
+    status, so a parent waiting on subagents counts and the dots clear with the shelf.
     Buttons are tinted with the project icon's colour, not a grey fill; an image
     icon tints with its own dominant colour
     ([projectImageTint.ts](../../../apps/web/src/components/sidebar/projectImageTint.ts)).

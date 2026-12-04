@@ -743,6 +743,8 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     settledThreads: sortSettledThreads(settled),
     visibleThreads: visible,
     snoozeNow: preciseNow,
+    // The one "is this thread working" answer; the rail and folder dots read it too.
+    isThreadWorking: inboxObservation.isWorking,
   };
 }
 
@@ -1405,6 +1407,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     activeKeys,
     pinnedKeysById,
     activeKeysById,
+    isThreadWorking: isSidebarThreadWorking,
   } = useSidebarThreads({
     projectScopeKey,
     scopedProjectKeys,
@@ -3219,6 +3222,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             onContextMenu={handleProjectFolderContextMenu}
             threads={threads}
             delegatedUnderParent={delegatedUnderParent}
+            isThreadWorking={isSidebarThreadWorking}
           />
         ) : null}
         <div className="flex flex-1 min-w-0 h-full flex-col overflow-hidden">
@@ -3589,6 +3593,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   group={folder.group}
                                   collapsed={folder.collapsed}
                                   hiddenThreads={folder.hiddenThreads}
+                                  isThreadWorking={isSidebarThreadWorking}
                                   onToggle={toggleProjectFolder}
                                   onNewThread={startThreadInProjectFolder}
                                   onContextMenu={handleProjectFolderContextMenu}
