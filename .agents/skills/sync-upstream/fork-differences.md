@@ -452,6 +452,13 @@ current when an authorized change replaces a decision.
   limits are `unsupported`; the fork lets them replace the link and keeps them across
   link-only health checks (`linkOnly` in `provider-core/src/server/usageLimits.ts`).
   The link card reads "Used by {provider} on {environment}".
+- **Usage access is on by default.** Upstream asks before reading an agent's usage
+  (the "Show agent usage?" question on Usage, and a checkbox on Welcome). The fork
+  never asks: an instance without a `usageAccess` answer is read
+  (`isProviderUsageAccessAllowed` in `contracts/providerInstance.ts`), the server
+  always sends empty `accessRequests`, and the Welcome checkbox is removed. Only an
+  explicit `denied` from the Settings switch stops reading. Keep this when upstream
+  changes usage access.
 
 - **Provider setup through MCP and the CLI.** Agents check, install, update,
   remove, and sign in providers with `iglo-code_provider_status`, `iglo-code_provider_install`,

@@ -13442,7 +13442,6 @@
   "ee4d104c54e60bd3": "Agenten",
   "179565d65b7426ab": "Weitere Agenten hinzufügen",
   "df94c015517e1027": "Einen Agenten einrichten",
-  "1f8486f9b5a75976": "Nutzungszugriff konnte nicht gespeichert werden",
   "76b95046237ec3d3": ["Projekte konnten nicht geprüft werden. ", ["error"]],
   "86035892a3da1db2": [
     [
@@ -13596,7 +13595,6 @@
     "-Sitzungsverlauf lesen, um die Ordner zu finden, in denen du gearbeitet hast, samt ihrer Git-Remotes."
   ],
   "f38cfff76578bff1": "Meine Projekte finden",
-  "1c90379ba4454864": "Auch meine Nutzungsstatistiken dieser Agents anzeigen, wofür ihre Anmeldung gelesen werden kann, um Limits abzufragen",
   "2b05cda909713662": [
     "Suche nach Projekten in deinem ",
     {
@@ -22244,6 +22242,7 @@
   "4e3651869ea68676": "Einrichtungsfortschritt",
   "e7bc1ae8c3cc7ad1": [["step"], ", Schritt ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", Schritt ", ["number"]],
+  "1f8486f9b5a75976": "Nutzungszugriff konnte nicht gespeichert werden",
   "8d802467f2a7f93b": "Agenten-Nutzung anzeigen?",
   "74168613bdfd80ad": "iglo.code liest das systemweit von jedem Agenten. Wähle, welche Agenten du erlaubst.",
   "d0eb90f0a42166b7": "Nicht erlauben",

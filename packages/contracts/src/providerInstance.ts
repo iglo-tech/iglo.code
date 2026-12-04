@@ -87,6 +87,11 @@ export const ProviderInstanceConfig = Schema.Struct({
 });
 export type ProviderInstanceConfig = typeof ProviderInstanceConfig.Type;
 
+/** iglo.code reads usage unless the user turned it off for this instance; nobody is asked first. */
+export const isProviderUsageAccessAllowed = (
+  instance: Pick<ProviderInstanceConfig, "usageAccess"> | undefined,
+): boolean => instance?.usageAccess !== "denied";
+
 /** The user's answer recorded on an instance; a default instance with no entry gets one. */
 export const withProviderUsageAccess = (
   instance: ProviderInstanceConfig | undefined,

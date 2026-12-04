@@ -13249,7 +13249,6 @@
   "ee4d104c54e60bd3": "Agenter",
   "179565d65b7426ab": "Lägg till fler agenter",
   "df94c015517e1027": "Konfigurera en agent",
-  "1f8486f9b5a75976": "Det gick inte att spara användningsåtkomsten",
   "76b95046237ec3d3": ["Kunde inte kontrollera projekt. ", ["error"]],
   "86035892a3da1db2": [
     [
@@ -13400,7 +13399,6 @@
     " för att hitta mapparna du arbetat i och deras git-fjärrar."
   ],
   "f38cfff76578bff1": "Hitta mina projekt",
-  "1c90379ba4454864": "Visa även min användningsstatistik från dessa agenter, vilket kan läsa deras inloggning för att kontrollera gränser",
   "2b05cda909713662": [
     "Letar efter projekt i din ",
     {
@@ -22059,6 +22057,7 @@
   "4e3651869ea68676": "Konfigurationsförlopp",
   "e7bc1ae8c3cc7ad1": [["step"], ", steg ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", steg ", ["number"]],
+  "1f8486f9b5a75976": "Det gick inte att spara användningsåtkomsten",
   "8d802467f2a7f93b": "Visa agenternas användning?",
   "74168613bdfd80ad": "iglo.code läser det här från varje agent, i hela systemet. Välj vilka agenter du tillåter.",
   "d0eb90f0a42166b7": "Tillåt inte",

@@ -13345,7 +13345,6 @@
   "ee4d104c54e60bd3": "Agentes",
   "179565d65b7426ab": "Adicionar mais agentes",
   "df94c015517e1027": "Configurar um agente",
-  "1f8486f9b5a75976": "Não foi possível salvar o acesso ao uso",
   "76b95046237ec3d3": ["Não foi possível verificar os projetos. ", ["error"]],
   "86035892a3da1db2": [
     [
@@ -13496,7 +13495,6 @@
     " para encontrar as pastas em que você trabalhou e seus remotos git."
   ],
   "f38cfff76578bff1": "Encontrar meus projetos",
-  "1c90379ba4454864": "Mostrar também minhas estatísticas de uso desses agentes, o que pode ler o login deles para verificar limites",
   "2b05cda909713662": [
     "Procurando projetos no seu histórico do ",
     {
@@ -22180,6 +22178,7 @@
   "4e3651869ea68676": "Progresso da configuração",
   "e7bc1ae8c3cc7ad1": [["step"], ", etapa ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", etapa ", ["number"]],
+  "1f8486f9b5a75976": "Não foi possível salvar o acesso ao uso",
   "8d802467f2a7f93b": "Mostrar o uso dos agentes?",
   "74168613bdfd80ad": "O iglo.code lê isso de cada agente em todo o sistema. Escolha quais agentes permitir.",
   "d0eb90f0a42166b7": "Não permitir",

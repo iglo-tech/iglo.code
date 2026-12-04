@@ -14403,7 +14403,6 @@
   "ee4d104c54e60bd3": "Agenci",
   "179565d65b7426ab": "Dodaj więcej agentów",
   "df94c015517e1027": "Skonfiguruj agenta",
-  "1f8486f9b5a75976": "Nie udało się zapisać dostępu do użycia",
   "76b95046237ec3d3": ["Nie udało się sprawdzić projektów. ", ["error"]],
   "86035892a3da1db2": [
     [
@@ -14584,7 +14583,6 @@
     ", aby znaleźć foldery, w których pracowałeś, i ich zdalne repozytoria git."
   ],
   "f38cfff76578bff1": "Znajdź moje projekty",
-  "1c90379ba4454864": "Pokaż też moje statystyki użycia z tych agentów, co może odczytać ich dane logowania w celu sprawdzenia limitów",
   "2b05cda909713662": [
     "Przeglądanie ",
     {
@@ -23775,6 +23773,7 @@
   "4e3651869ea68676": "Postęp konfiguracji",
   "e7bc1ae8c3cc7ad1": [["step"], ", krok ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", krok ", ["number"]],
+  "1f8486f9b5a75976": "Nie udało się zapisać dostępu do użycia",
   "8d802467f2a7f93b": "Pokazać użycie agentów?",
   "74168613bdfd80ad": "iglo.code odczytuje te dane z każdego agenta w całym systemie. Wybierz, którym agentom na to pozwolić.",
   "d0eb90f0a42166b7": "Nie zezwalaj",
