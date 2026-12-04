@@ -32,19 +32,24 @@ unset DISPLAY
 
 # tmpfs is opt-in: it measured no faster than NVMe here, and it is RAM that
 # concurrent runs and Chromium's own /dev/shm use compete for.
-temp_parent=${TMPDIR:-/tmp}
-if [ "${VERIFY_TMPFS:-}" = 1 ] && [ "$(uname -s)" = Linux ] && [ -w /dev/shm ]; then
-  temp_parent=/dev/shm
+# Without TMPDIR, Linux uses disk-backed /var/tmp: /tmp may be a small RAM disk.
+if [ "$(uname -s)" = Linux ]; then
+  temp_parent=${TMPDIR:-/var/tmp}
+  [ "${VERIFY_TMPFS:-}" = 1 ] && [ -w /dev/shm ] && temp_parent=/dev/shm
+else
+  temp_parent=${TMPDIR:-/tmp}
 fi
-if VERIFY_TMPDIR=$(mktemp -d "${temp_parent%/}/iglo-verify.XXXXXX"); then
-  cleanup() { rm -rf "$VERIFY_TMPDIR"; }
-  trap cleanup EXIT
-  # Signal the process group to stop a run: bash runs these only after its foreground child exits.
-  trap 'exit 130' INT
-  trap 'exit 143' TERM
-  trap 'exit 129' HUP
-  export TMPDIR="$VERIFY_TMPDIR"
-fi
+VERIFY_TMPDIR=$(mktemp -d "${temp_parent%/}/iglo-verify.XXXXXX") || {
+  echo "verify: cannot create a temp dir under $temp_parent" >&2
+  exit 2
+}
+cleanup() { rm -rf "$VERIFY_TMPDIR"; }
+trap cleanup EXIT
+# Signal the process group to stop a run: bash runs these only after its foreground child exits.
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+export TMPDIR="$VERIFY_TMPDIR"
 
 if [ "$mode" = changed ]; then
   node scripts/check-changed.ts "$@"
