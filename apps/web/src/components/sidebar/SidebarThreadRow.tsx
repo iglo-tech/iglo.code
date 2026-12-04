@@ -74,7 +74,6 @@ import {
   type ReactNode,
 } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part, n } from "gt-react";
-import { Badge } from "../ui/badge";
 
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -1530,38 +1529,30 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </span>
     )
   ) : null;
-  // iglo.code: a bot's only mark is this badge, beside the project name, or beside the title on
-  // rows that show no project name.
+  // iglo.code: a bot's only mark is this badge, leading its title.
   const botBadge = thread.isBot ? (
-    <Badge variant="outline" size="sm" data-thread-bot-badge>
+    <span
+      data-thread-bot-badge
+      className="inline-flex h-3.5 shrink-0 items-center rounded-xs bg-foreground/8 px-1 text-4xs font-semibold leading-none tracking-wide text-muted-foreground"
+    >
       {gt`BOT`}
-    </Badge>
+    </span>
   ) : null;
-  const botBadgeBesideProject =
-    variant === "card" &&
-    (["top", "middle", "bottom"] as const).some((line) =>
-      props.layout[line].some((token) => token.id === "projectName"),
-    );
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
         return projectFavicon;
       case "projectName":
         return props.projectDisplayName ? (
-          <>
-            <span
-              className={cn(
-                "truncate font-normal text-secondary-label text-xs",
-                sidebarRowItemFlexClassName(token, titleStretches),
-              )}
-            >
-              {props.projectDisplayName}
-            </span>
-            {botBadge}
-          </>
-        ) : (
-          botBadge
-        );
+          <span
+            className={cn(
+              "truncate font-normal text-secondary-label text-xs",
+              sidebarRowItemFlexClassName(token, titleStretches),
+            )}
+          >
+            {props.projectDisplayName}
+          </span>
+        ) : null;
       case "environment":
         if (props.environmentLabel === null) return null;
         return token.form === "compact" ? (
@@ -1618,8 +1609,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "title":
         return (
           <>
+            {botBadge}
             {title}
-            {botBadgeBesideProject ? null : botBadge}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
@@ -1789,8 +1780,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               </span>
             )}
             {draftIndicator}
-            {title}
             {botBadge}
+            {title}
             {multiline ? titleLineItems : null}
             {pinIndicator}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}

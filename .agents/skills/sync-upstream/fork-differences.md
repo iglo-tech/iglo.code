@@ -674,7 +674,7 @@ current when an authorized change replaces a decision.
   are kept for familiarity.
 - **Bot threads.** A thread can be a bot: `bot: { brief }` on the thread payload (no
   migration), the brief being its first message cut to `BOT_BRIEF_MAX_LENGTH`, set by
-  `launchThread`'s `bot` flag from the composer's **Bot** switch
+  `launchThread`'s `bot` flag from the composer's **Bot** switch or `iglo-code_thread_launch`'s `bot`
   ([ComposerBotToggle.tsx](../../../apps/web/src/components/chat/ComposerBotToggle.tsx), per-draft
   atom in [botDraft.ts](../../../apps/web/src/state/botDraft.ts), off on every draft). Shells carry
   only `isBot`. [ForkAgentRoleRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkAgentRoleRuntimePolicy.ts)
