@@ -2,11 +2,13 @@
 # Canonical local verification gate.
 #
 #   scripts/verify --changed [ref] [--concurrency n]   fast gate for this branch's changes (check:changed)
-#   scripts/verify [--full]                            full gate: format, lint, i18n, knip, typecheck,
-#                                                      every test suite, and the build
+#   scripts/verify [--full]                            full gate: format, lint, i18n, knip, generated
+#                                                      GraphQL, typecheck, every test suite, and the build
 #
-# Temp files go to a private tmpfs directory on Linux (removed on exit) and
-# DISPLAY is unset: browser tests are headless and must never open a window.
+# Temp files go to a private directory under TMPDIR, removed on exit
+# (VERIFY_TMPFS=1 puts it on /dev/shm on Linux). DISPLAY is unset: browser
+# tests are headless and must never open a window.
+# No `set -e`: every --full step runs and the summary reports each one.
 set -uo pipefail
 
 usage() {
@@ -28,15 +30,20 @@ fi
 cd "$(dirname "$0")/.." || exit 2
 unset DISPLAY
 
-if [ "$(uname -s)" = Linux ] && [ -d /dev/shm ] && [ -w /dev/shm ]; then
-  if VERIFY_TMPDIR=$(mktemp -d /dev/shm/iglo-verify.XXXXXX); then
-    cleanup() { rm -rf "$VERIFY_TMPDIR"; }
-    trap cleanup EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-    trap 'exit 129' HUP
-    export TMPDIR="$VERIFY_TMPDIR"
-  fi
+# tmpfs is opt-in: it measured no faster than NVMe here, and it is RAM that
+# concurrent runs and Chromium's own /dev/shm use compete for.
+temp_parent=${TMPDIR:-/tmp}
+if [ "${VERIFY_TMPFS:-}" = 1 ] && [ "$(uname -s)" = Linux ] && [ -w /dev/shm ]; then
+  temp_parent=/dev/shm
+fi
+if VERIFY_TMPDIR=$(mktemp -d "${temp_parent%/}/iglo-verify.XXXXXX"); then
+  cleanup() { rm -rf "$VERIFY_TMPDIR"; }
+  trap cleanup EXIT
+  # Signal the process group to stop a run: bash runs these only after its foreground child exits.
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  trap 'exit 129' HUP
+  export TMPDIR="$VERIFY_TMPDIR"
 fi
 
 if [ "$mode" = changed ]; then
@@ -74,9 +81,19 @@ step format vp fmt --check
 step lint vp run lint
 step i18n vp run i18n:check
 step knip vp run knip:check
+for dir in apps/server packages/issue-tracker-linear packages/source-control-github; do
+  step "graphql ($dir)" vp run --filter "./$dir" generate --check
+done
 # The checker writes nothing another package reads, so dependency order would only make dependents wait.
 step "typecheck ($jobs workers)" vp run -r --cache --parallel --concurrency-limit "$jobs" typecheck
 step test vp test run
+# Vitest skips these: .github/scripts tests use node:test and .agents helpers use bun:test.
+node_tests=$(find .github/scripts -name '*.test.*' 2>/dev/null)
+if [ -n "$node_tests" ]; then
+  # shellcheck disable=SC2086 # repo paths contain no spaces
+  step "node --test" vp exec node --test $node_tests
+fi
+step "bun test" vp exec bun test ./.agents
 step build vp run --filter t3 build
 
 echo

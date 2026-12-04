@@ -355,7 +355,7 @@ current when an authorized change replaces a decision.
   When upstream changes archive building, reconcile it into the local release steps.
   `scripts/verify` (`--changed` wraps `check:changed`, `--full` is the whole local gate) is
   fork-only; keep it when upstream changes the check scripts. `check:changed`
-  caps typecheck at half its step budget (`typecheckBudget`) so knip and tests run beside it.
+  caps typecheck at half its step budget so knip and tests run beside it.
   `.github/scripts/ci-changes.cjs` stays because `vp run check:changed` uses it. Upstream's
   shared Vite task cache (`infra/task-cache`, `.task-cache.json`, and its root
   `vite.config.ts` hooks) targets upstream's own Cloudflare worker; keep it removed.
