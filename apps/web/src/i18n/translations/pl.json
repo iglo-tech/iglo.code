@@ -8576,6 +8576,7 @@
   "b655b62eded46c1a": "Nie udało się wczytać starszych wątków. Ponów",
   "6392f9e0f61ae70c": "Nie ma jeszcze projektów",
   "19df05d390e2c3ae": "Pokaż wszystkie projekty",
+  "cab176cfe9148d45": "Nie ma jeszcze botów. Włącz Bot w nowym wątku, aby go uruchomić.",
   "7c5a3071fb7d9f14": "Nic nie wymaga Twojej uwagi",
   "84fa7d3765db7e84": "Nie ma jeszcze wątków",
   "57f6a7a84e965183": [
@@ -10243,6 +10244,17 @@
   "2188eee8f81b0f51": "Otwórz subagenta",
   "b90e87f4b7125237": "Szczegóły",
   "16dc67f5429d8bae": "Praca w tle",
+  "6bcba3423677e621": "Wątki bota",
+  "1421243263cb729a": "Wątki bota",
+  "d05bdbd13421e325": "Tu pojawią się wątki, które ten bot uruchamia lub którym deleguje zadania.",
+  "28d123ab4d64cf98": [
+    "Pokaż ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " więcej"
+  ],
   "3a630343c380cc91": "Wyjścia terminala nie można dodać do odpowiedzi na pytanie.",
   "f18898795b277134": "Najpierw odpowiedz na pytanie albo je odrzuć, a następnie dodaj je do czatu.",
   "8178a60ae9696668": "Zaktualizuj ten serwer, aby wysyłać pliki z odpowiedziami na pytania",
@@ -10299,6 +10311,7 @@
   "5ab6871c01dee1db": "Wpisz własną odpowiedź albo zostaw puste, aby użyć wybranej opcji",
   "dda50387fe076103": "Wybierz projekt powyżej, aby rozpocząć wątek",
   "94722bcbd8fb621e": "Włącz dostawcę w Ustawieniach, aby wysłać wiadomość",
+  "7f610236cf4b0adb": "Co ma robić ten bot? Opisz jego rolę lub daj pierwsze zadanie…",
   "aa043d5d3cbc027c": "Użyj sugerowanego promptu",
   "1729510a38d64340": "Transkrypcja na żywo",
   "f8f53a7be3e36bb7": [
@@ -10412,6 +10425,8 @@
   "366e6c777b0ab795": ["Pokaż szczegóły: ", ["title"]],
   "270f946b0b1a240b": "Pokaż szczegóły informacji",
   "6088a58ddd9117da": "Zamknij ostrzeżenie",
+  "83ea5f4e179262f9": "Uruchom bota",
+  "fdb07d6509f37d90": "Bot",
   "8af18b4dc099e213": ["Język kodu: ", ["language"]],
   "62e73a0258ffec13": "Szukaj języków",
   "71d8b593668d2106": "Brak pasujących języków.",
@@ -11377,14 +11392,6 @@
   "01c4c228140e4c4d": ["Przenieś: ", ["name"]],
   "3ed9c97f8d57c3ee": "Szczegóły wątku",
   "43c5fbd02c6f330a": "Pokaż mniej",
-  "28d123ab4d64cf98": [
-    "Pokaż ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " więcej"
-  ],
   "35e3215e8ad8e268": ["Zgłoszenie ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -22991,6 +22998,7 @@
     ]
   ],
   "4b4347a583a51a97": "Potrzebuje Ciebie",
+  "03027d58fe8e299a": "Boty",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -23020,6 +23028,8 @@
   "9eda62107551fc6d": "Wszystkie projekty",
   "1b7c524fccf06537": "Potrzebuje Ciebie",
   "68f03bd63f7c1c3f": "Pytania, zatwierdzenia, błędy i limity użycia ze wszystkich projektów",
+  "b6363a52eb8619d8": "Boty",
+  "9e46005eb6168487": "Wątki botów ze wszystkich projektów",
   "e00a85b771d20c2e": "Kliknij, aby przełączyć • Shift+kliknięcie, aby zaznaczyć",
   "b0cb488192829276": "Dokończone projekty",
   "e2d530b6975f1016": "Ukryj powiadomienie o aktualizacji dostawcy",
@@ -23104,6 +23114,7 @@
     ]
   ],
   "4eee0e126aaba815": "Ukryj powiadomienie o obudzeniu",
+  "917e24582a4b0351": "BOT",
   "2e39e8c8279662d7": "Obudź wątek teraz",
   "a8f30f631e2b010e": "Oczekiwanie na synchronizację ze swoim środowiskiem",
   "374dac09151d4578": "Oczekujące",

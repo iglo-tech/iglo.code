@@ -7757,6 +7757,7 @@
   "b655b62eded46c1a": "Kunde inte läsa in äldre trådar. Försök igen",
   "6392f9e0f61ae70c": "Inga projekt än",
   "19df05d390e2c3ae": "Visa alla projekt",
+  "cab176cfe9148d45": "Inga botar ännu. Slå på Bot i en ny tråd för att starta en.",
   "7c5a3071fb7d9f14": "Inget behöver dig",
   "84fa7d3765db7e84": "Inga trådar än",
   "57f6a7a84e965183": [
@@ -9255,6 +9256,17 @@
   "2188eee8f81b0f51": "Öppna subagent",
   "b90e87f4b7125237": "Detaljer",
   "16dc67f5429d8bae": "Bakgrundsarbete",
+  "6bcba3423677e621": "Botens trådar",
+  "1421243263cb729a": "Botens trådar",
+  "d05bdbd13421e325": "Trådar som den här boten startar eller delegerar till visas här.",
+  "28d123ab4d64cf98": [
+    "Visa ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " till"
+  ],
   "3a630343c380cc91": "Terminalutdata kan inte läggas till i ett svar på en fråga.",
   "f18898795b277134": "Svara på eller stäng frågan först och lägg sedan till det i chatten.",
   "8178a60ae9696668": "Uppdatera servern för att skicka filer med svar på frågor",
@@ -9309,6 +9321,7 @@
   "5ab6871c01dee1db": "Skriv ditt eget svar eller lämna tomt för att använda det valda alternativet",
   "dda50387fe076103": "Välj ett projekt ovan för att starta en tråd",
   "94722bcbd8fb621e": "Aktivera en leverantör i Inställningar för att skicka ett meddelande",
+  "7f610236cf4b0adb": "Vad ska den här boten göra? Beskriv dess roll eller ge en första uppgift…",
   "aa043d5d3cbc027c": "Använd föreslagen prompt",
   "1729510a38d64340": "Live-transkribering",
   "f8f53a7be3e36bb7": [
@@ -9420,6 +9433,8 @@
   "366e6c777b0ab795": ["Visa detaljer: ", ["title"]],
   "270f946b0b1a240b": "Visa detaljer om meddelandet",
   "6088a58ddd9117da": "Stäng varning",
+  "83ea5f4e179262f9": "Starta en bot",
+  "fdb07d6509f37d90": "Bot",
   "8af18b4dc099e213": ["Kodspråk: ", ["language"]],
   "62e73a0258ffec13": "Sök språk",
   "71d8b593668d2106": "Inga matchande språk.",
@@ -10364,14 +10379,6 @@
   "01c4c228140e4c4d": ["Flytta ", ["name"]],
   "3ed9c97f8d57c3ee": "Tråddetaljer",
   "43c5fbd02c6f330a": "Visa mindre",
-  "28d123ab4d64cf98": [
-    "Visa ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " till"
-  ],
   "35e3215e8ad8e268": ["Ärende ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -21356,6 +21363,7 @@
     ]
   ],
   "4b4347a583a51a97": "Behöver dig",
+  "03027d58fe8e299a": "Botar",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -21381,6 +21389,8 @@
   "9eda62107551fc6d": "Alla projekt",
   "1b7c524fccf06537": "Behöver dig",
   "68f03bd63f7c1c3f": "Frågor, godkännanden, fel och användningsgränser från alla projekt",
+  "b6363a52eb8619d8": "Botar",
+  "9e46005eb6168487": "Bottrådar från alla projekt",
   "e00a85b771d20c2e": "Klicka för att byta • Skift+klick för att växla",
   "b0cb488192829276": "Klara projekt",
   "e2d530b6975f1016": "Stäng meddelandet om leverantörsuppdatering",
@@ -21459,6 +21469,7 @@
     ]
   ],
   "4eee0e126aaba815": "Stäng aviseringen Väckt",
+  "917e24582a4b0351": "BOT",
   "2e39e8c8279662d7": "Väck tråden nu",
   "a8f30f631e2b010e": "Väntar på synkronisering med sin miljö",
   "374dac09151d4578": "Väntar",

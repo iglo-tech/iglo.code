@@ -7689,6 +7689,7 @@
   "b655b62eded46c1a": "Could not load older threads. Retry",
   "6392f9e0f61ae70c": "No projects yet",
   "19df05d390e2c3ae": "Show all projects",
+  "cab176cfe9148d45": "No bots yet. Turn on Bot in a new thread to start one.",
   "7c5a3071fb7d9f14": "Nothing needs you",
   "84fa7d3765db7e84": "No threads yet",
   "57f6a7a84e965183": [
@@ -9165,6 +9166,17 @@
   "2188eee8f81b0f51": "Open subagent",
   "b90e87f4b7125237": "Details",
   "16dc67f5429d8bae": "Background work",
+  "6bcba3423677e621": "Bot's threads",
+  "1421243263cb729a": "Bot's threads",
+  "d05bdbd13421e325": "Threads this bot launches or delegates to show here.",
+  "28d123ab4d64cf98": [
+    "Show ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " more"
+  ],
   "3a630343c380cc91": "Terminal output can't be added to a question answer.",
   "f18898795b277134": "Answer or dismiss the question first, then add it to chat.",
   "8178a60ae9696668": "Update this server to send files with question answers",
@@ -9219,6 +9231,7 @@
   "5ab6871c01dee1db": "Type your own answer, or leave this blank to use the selected option",
   "dda50387fe076103": "Choose a project above to start a thread",
   "94722bcbd8fb621e": "Enable a provider in Settings to send a message",
+  "7f610236cf4b0adb": "What should this bot do? Describe its role or give a first task…",
   "aa043d5d3cbc027c": "Use suggested prompt",
   "1729510a38d64340": "Live transcription",
   "f8f53a7be3e36bb7": [
@@ -9330,6 +9343,8 @@
   "366e6c777b0ab795": ["Show details: ", ["title"]],
   "270f946b0b1a240b": "Show notice details",
   "6088a58ddd9117da": "Dismiss warning",
+  "83ea5f4e179262f9": "Start a bot",
+  "fdb07d6509f37d90": "Bot",
   "8af18b4dc099e213": ["Code language: ", ["language"]],
   "62e73a0258ffec13": "Search languages",
   "71d8b593668d2106": "No matching languages.",
@@ -10251,14 +10266,6 @@
   "01c4c228140e4c4d": ["Move ", ["name"]],
   "3ed9c97f8d57c3ee": "Thread details",
   "43c5fbd02c6f330a": "Show less",
-  "28d123ab4d64cf98": [
-    "Show ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " more"
-  ],
   "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -21196,6 +21203,7 @@
     ]
   ],
   "4b4347a583a51a97": "Needs you",
+  "03027d58fe8e299a": "Bots",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -21221,6 +21229,8 @@
   "9eda62107551fc6d": "All projects",
   "1b7c524fccf06537": "Needs you",
   "68f03bd63f7c1c3f": "Questions, approvals, failures and usage limits across all projects",
+  "b6363a52eb8619d8": "Bots",
+  "9e46005eb6168487": "Bot threads across all projects",
   "e00a85b771d20c2e": "Click to switch • Shift+click to toggle",
   "b0cb488192829276": "Settled projects",
   "e2d530b6975f1016": "Dismiss provider update notice",
@@ -21299,6 +21309,7 @@
     ]
   ],
   "4eee0e126aaba815": "Dismiss Woke notification",
+  "917e24582a4b0351": "BOT",
   "2e39e8c8279662d7": "Wake thread now",
   "a8f30f631e2b010e": "Waiting to sync with its environment",
   "374dac09151d4578": "Pending",

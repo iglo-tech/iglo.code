@@ -7871,6 +7871,7 @@
   "b655b62eded46c1a": "Impossible de charger les fils plus anciens. Réessayer",
   "6392f9e0f61ae70c": "Pas encore de projet",
   "19df05d390e2c3ae": "Afficher tous les projets",
+  "cab176cfe9148d45": "Aucun bot pour l’instant. Activez Bot dans un nouveau fil pour en lancer un.",
   "7c5a3071fb7d9f14": "Rien n'a besoin de vous",
   "84fa7d3765db7e84": "Aucun fil pour l’instant",
   "57f6a7a84e965183": [
@@ -9366,6 +9367,17 @@
   "2188eee8f81b0f51": "Ouvrir le sous-agent",
   "b90e87f4b7125237": "Détails",
   "16dc67f5429d8bae": "Travail en arrière-plan",
+  "6bcba3423677e621": "Fils du bot",
+  "1421243263cb729a": "Fils du bot",
+  "d05bdbd13421e325": "Les fils que ce bot lance ou auxquels il délègue apparaissent ici.",
+  "28d123ab4d64cf98": [
+    "Afficher ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " de plus"
+  ],
   "3a630343c380cc91": "La sortie du terminal ne peut pas être ajoutée à la réponse à une question.",
   "f18898795b277134": "Répondez à la question ou ignorez-la d’abord, puis ajoutez-la à la discussion.",
   "8178a60ae9696668": "Mettez à jour ce serveur pour envoyer des fichiers avec les réponses aux questions",
@@ -9420,6 +9432,7 @@
   "5ab6871c01dee1db": "Saisissez votre propre réponse, ou laissez vide pour utiliser l’option sélectionnée",
   "dda50387fe076103": "Choisissez un projet ci-dessus pour démarrer un fil",
   "94722bcbd8fb621e": "Activez un fournisseur dans les Paramètres pour envoyer un message",
+  "7f610236cf4b0adb": "Que doit faire ce bot ? Décrivez son rôle ou donnez une première tâche…",
   "aa043d5d3cbc027c": "Utiliser le prompt suggéré",
   "1729510a38d64340": "Transcription en direct",
   "f8f53a7be3e36bb7": [
@@ -9531,6 +9544,8 @@
   "366e6c777b0ab795": ["Afficher les détails : ", ["title"]],
   "270f946b0b1a240b": "Afficher les détails de l’avis",
   "6088a58ddd9117da": "Ignorer l’avertissement",
+  "83ea5f4e179262f9": "Lancer un bot",
+  "fdb07d6509f37d90": "Bot",
   "8af18b4dc099e213": ["Langage du code : ", ["language"]],
   "62e73a0258ffec13": "Rechercher un langage",
   "71d8b593668d2106": "Aucun langage correspondant.",
@@ -10481,14 +10496,6 @@
   "01c4c228140e4c4d": ["Déplacer ", ["name"]],
   "3ed9c97f8d57c3ee": "Détails du fil",
   "43c5fbd02c6f330a": "Afficher moins",
-  "28d123ab4d64cf98": [
-    "Afficher ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " de plus"
-  ],
   "35e3215e8ad8e268": ["Ticket ", ["key"], " : ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -21562,6 +21569,7 @@
     ]
   ],
   "4b4347a583a51a97": "Vous attendent",
+  "03027d58fe8e299a": "Bots",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -21587,6 +21595,8 @@
   "9eda62107551fc6d": "Tous les projets",
   "1b7c524fccf06537": "Vous attendent",
   "68f03bd63f7c1c3f": "Questions, approbations, échecs et limites d'utilisation de tous les projets",
+  "b6363a52eb8619d8": "Bots",
+  "9e46005eb6168487": "Fils de bots de tous les projets",
   "e00a85b771d20c2e": "Cliquez pour basculer • Maj+clic pour activer/désactiver",
   "b0cb488192829276": "Projets clos",
   "e2d530b6975f1016": "Ignorer l’avis de mise à jour du fournisseur",
@@ -21665,6 +21675,7 @@
     ]
   ],
   "4eee0e126aaba815": "Ignorer la notification Réveillé",
+  "917e24582a4b0351": "BOT",
   "2e39e8c8279662d7": "Réveiller le fil maintenant",
   "a8f30f631e2b010e": "En attente de synchronisation avec son environnement",
   "374dac09151d4578": "En attente",

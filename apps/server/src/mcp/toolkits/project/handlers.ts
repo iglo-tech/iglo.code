@@ -493,6 +493,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           // A worker gets its caller's tools as they are now; later changes stay with the caller.
           ...(caller?.toolOverrides === undefined ? {} : { toolOverrides: caller.toolOverrides }),
           ...(input.agentRole === undefined ? {} : { agentRole: input.agentRole }),
+          ...(caller === undefined ? {} : { launchedByThreadId: caller.id }),
           workspaceStrategy: strategy ?? { type: "root" },
           // A blank message is no message: clients that fill every optional field send "".
           ...(!input.message?.trim() && attachments.length === 0

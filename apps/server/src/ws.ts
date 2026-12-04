@@ -2337,6 +2337,7 @@ export const layerWsRpc = (
                         runtimeMode: input.runtimeMode,
                         interactionMode: input.interactionMode,
                         ...(input.agentRole === undefined ? {} : { agentRole: input.agentRole }),
+                        ...(input.bot === true ? { bot: true } : {}),
                         workspaceStrategy,
                         ...(input.initialMessage === undefined
                           ? {}

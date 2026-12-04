@@ -7816,6 +7816,7 @@
   "b655b62eded46c1a": "No se pudieron cargar los hilos anteriores. Reintentar",
   "6392f9e0f61ae70c": "Aún no hay proyectos",
   "19df05d390e2c3ae": "Mostrar todos los proyectos",
+  "cab176cfe9148d45": "Aún no hay bots. Activa Bot en un hilo nuevo para crear uno.",
   "7c5a3071fb7d9f14": "Nada te necesita",
   "84fa7d3765db7e84": "Aún no hay hilos",
   "57f6a7a84e965183": [
@@ -9295,6 +9296,17 @@
   "2188eee8f81b0f51": "Abrir subagente",
   "b90e87f4b7125237": "Detalles",
   "16dc67f5429d8bae": "Trabajo en segundo plano",
+  "6bcba3423677e621": "Hilos del bot",
+  "1421243263cb729a": "Hilos del bot",
+  "d05bdbd13421e325": "Aquí aparecen los hilos que este bot inicia o a los que delega.",
+  "28d123ab4d64cf98": [
+    "Mostrar ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " más"
+  ],
   "3a630343c380cc91": "La salida de la terminal no se puede añadir a la respuesta de una pregunta.",
   "f18898795b277134": "Responde o descarta primero la pregunta y luego añádelo al chat.",
   "8178a60ae9696668": "Actualiza este servidor para enviar archivos con las respuestas a preguntas",
@@ -9349,6 +9361,7 @@
   "5ab6871c01dee1db": "Escribe tu propia respuesta o déjalo en blanco para usar la opción seleccionada",
   "dda50387fe076103": "Elige un proyecto arriba para iniciar un hilo",
   "94722bcbd8fb621e": "Activa un proveedor en Ajustes para enviar un mensaje",
+  "7f610236cf4b0adb": "¿Qué debe hacer este bot? Describe su rol o dale una primera tarea…",
   "aa043d5d3cbc027c": "Usar el prompt sugerido",
   "1729510a38d64340": "Transcripción en directo",
   "f8f53a7be3e36bb7": [
@@ -9460,6 +9473,8 @@
   "366e6c777b0ab795": ["Mostrar detalles: ", ["title"]],
   "270f946b0b1a240b": "Mostrar detalles del aviso",
   "6088a58ddd9117da": "Descartar advertencia",
+  "83ea5f4e179262f9": "Iniciar un bot",
+  "fdb07d6509f37d90": "Bot",
   "8af18b4dc099e213": ["Lenguaje del código: ", ["language"]],
   "62e73a0258ffec13": "Buscar lenguajes",
   "71d8b593668d2106": "No hay lenguajes que coincidan.",
@@ -10395,14 +10410,6 @@
   "01c4c228140e4c4d": ["Mover ", ["name"]],
   "3ed9c97f8d57c3ee": "Detalles del hilo",
   "43c5fbd02c6f330a": "Mostrar menos",
-  "28d123ab4d64cf98": [
-    "Mostrar ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " más"
-  ],
   "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -21441,6 +21448,7 @@
     ]
   ],
   "4b4347a583a51a97": "Te necesitan",
+  "03027d58fe8e299a": "Bots",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -21466,6 +21474,8 @@
   "9eda62107551fc6d": "Todos los proyectos",
   "1b7c524fccf06537": "Te necesitan",
   "68f03bd63f7c1c3f": "Preguntas, aprobaciones, fallos y límites de uso de todos los proyectos",
+  "b6363a52eb8619d8": "Bots",
+  "9e46005eb6168487": "Hilos de bots de todos los proyectos",
   "e00a85b771d20c2e": "Clic para cambiar • Mayús+clic para alternar",
   "b0cb488192829276": "Proyectos resueltos",
   "e2d530b6975f1016": "Descartar aviso de actualización del proveedor",
@@ -21544,6 +21554,7 @@
     ]
   ],
   "4eee0e126aaba815": "Descartar notificación de reactivación",
+  "917e24582a4b0351": "BOT",
   "2e39e8c8279662d7": "Reactivar hilo ahora",
   "a8f30f631e2b010e": "Esperando para sincronizar con su entorno",
   "374dac09151d4578": "Pendiente",

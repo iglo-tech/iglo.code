@@ -74,6 +74,7 @@ import {
   type ReactNode,
 } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part, n } from "gt-react";
+import { Badge } from "../ui/badge";
 
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -1529,21 +1530,38 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </span>
     )
   ) : null;
+  // iglo.code: a bot's only mark is this badge, beside the project name, or beside the title on
+  // rows that show no project name.
+  const botBadge = thread.isBot ? (
+    <Badge variant="outline" size="sm" data-thread-bot-badge>
+      {gt`BOT`}
+    </Badge>
+  ) : null;
+  const botBadgeBesideProject =
+    variant === "card" &&
+    (["top", "middle", "bottom"] as const).some((line) =>
+      props.layout[line].some((token) => token.id === "projectName"),
+    );
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
         return projectFavicon;
       case "projectName":
         return props.projectDisplayName ? (
-          <span
-            className={cn(
-              "truncate font-normal text-secondary-label text-xs",
-              sidebarRowItemFlexClassName(token, titleStretches),
-            )}
-          >
-            {props.projectDisplayName}
-          </span>
-        ) : null;
+          <>
+            <span
+              className={cn(
+                "truncate font-normal text-secondary-label text-xs",
+                sidebarRowItemFlexClassName(token, titleStretches),
+              )}
+            >
+              {props.projectDisplayName}
+            </span>
+            {botBadge}
+          </>
+        ) : (
+          botBadge
+        );
       case "environment":
         if (props.environmentLabel === null) return null;
         return token.form === "compact" ? (
@@ -1601,6 +1619,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return (
           <>
             {title}
+            {botBadgeBesideProject ? null : botBadge}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
@@ -1771,6 +1790,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {draftIndicator}
             {title}
+            {botBadge}
             {multiline ? titleLineItems : null}
             {pinIndicator}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}

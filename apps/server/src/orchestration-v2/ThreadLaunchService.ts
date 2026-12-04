@@ -27,6 +27,7 @@ import {
   TaskFolderError,
   TextGenerationError,
   ThreadId,
+  BOT_BRIEF_MAX_LENGTH,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -120,6 +121,10 @@ export interface ThreadLaunchInput {
   readonly toolOverrides?: ThreadToolOverrides;
   /** iglo.code: the user role file the new thread is bound to. */
   readonly agentRole?: AgentRoleName;
+  /** iglo.code: start a bot; its first message becomes the bot's brief. */
+  readonly bot?: boolean;
+  /** iglo.code: the thread whose agent launched this one. */
+  readonly launchedByThreadId?: ThreadId;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
   readonly initialMessage?: ThreadLaunchInitialMessage;
   /** Durable launch owners can refuse cancellation until its disposition is stored. */
@@ -1728,6 +1733,18 @@ const make = Effect.gen(function* () {
                   ? {}
                   : { toolOverrides: input.toolOverrides }),
                 ...(input.agentRole === undefined ? {} : { agentRole: input.agentRole }),
+                ...(input.bot === true
+                  ? {
+                      bot: {
+                        brief: Array.from(input.initialMessage?.text.trim() ?? "")
+                          .slice(0, BOT_BRIEF_MAX_LENGTH)
+                          .join(""),
+                      },
+                    }
+                  : {}),
+                ...(input.launchedByThreadId === undefined
+                  ? {}
+                  : { launchedByThreadId: input.launchedByThreadId }),
                 ...(input.importedNativeThread === undefined
                   ? {}
                   : { importedNativeThread: input.importedNativeThread }),

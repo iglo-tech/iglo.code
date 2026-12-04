@@ -107,6 +107,7 @@ import {
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { draftAgentRoleField } from "../../state/agentRoles";
+import { draftBotField, resetDraftBot } from "../../state/botDraft";
 import { threadEnvironment } from "../../state/threads";
 import { vcsEnvironment } from "../../state/vcs";
 import { runMobileComposerTransition } from "./draftHeroTransition";
@@ -1606,6 +1607,7 @@ export function useComposerSend(input: ComposerSendInput) {
                       worktreePath: activeThread.worktreePath,
                       createdAt: activeThread.createdAt,
                       ...draftAgentRoleField(environmentId, threadIdForSend),
+                      ...draftBotField(draftId),
                     },
                   }
                 : {}),
@@ -1687,6 +1689,7 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
+        if (isLocalDraftThread) resetDraftBot(draftId);
         if (isSkillReloadCommand(trimmed)) {
           void refreshProviders({
             environmentId,

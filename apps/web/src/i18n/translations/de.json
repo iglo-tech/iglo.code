@@ -7877,6 +7877,7 @@
   "b655b62eded46c1a": "Ältere Threads konnten nicht geladen werden. Erneut versuchen",
   "6392f9e0f61ae70c": "Noch keine Projekte",
   "19df05d390e2c3ae": "Alle Projekte anzeigen",
+  "cab176cfe9148d45": "Noch keine Bots. Schalte in einem neuen Thread Bot ein, um einen zu starten.",
   "7c5a3071fb7d9f14": "Nichts braucht dich",
   "84fa7d3765db7e84": "Noch keine Threads",
   "57f6a7a84e965183": [
@@ -9386,6 +9387,16 @@
   "2188eee8f81b0f51": "Subagent öffnen",
   "b90e87f4b7125237": "Details",
   "16dc67f5429d8bae": "Hintergrundarbeit",
+  "6bcba3423677e621": "Threads des Bots",
+  "1421243263cb729a": "Threads des Bots",
+  "d05bdbd13421e325": "Threads, die dieser Bot startet oder an die er delegiert, erscheinen hier.",
+  "28d123ab4d64cf98": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " weitere anzeigen"
+  ],
   "3a630343c380cc91": "Terminal-Ausgabe kann nicht zu einer Antwort auf eine Frage hinzugefügt werden.",
   "f18898795b277134": "Beantworte oder verwirf zuerst die Frage und füge sie dann zum Chat hinzu.",
   "8178a60ae9696668": "Aktualisiere diesen Server, um Dateien mit Antworten auf Fragen zu senden",
@@ -9440,6 +9451,7 @@
   "5ab6871c01dee1db": "Gib deine eigene Antwort ein oder lass das Feld leer, um die ausgewählte Option zu verwenden",
   "dda50387fe076103": "Wähle oben ein Projekt, um einen Thread zu starten",
   "94722bcbd8fb621e": "Aktiviere einen Anbieter in den Einstellungen, um eine Nachricht zu senden",
+  "7f610236cf4b0adb": "Was soll dieser Bot tun? Beschreibe seine Rolle oder gib eine erste Aufgabe…",
   "aa043d5d3cbc027c": "Vorgeschlagenen Prompt verwenden",
   "1729510a38d64340": "Live-Transkription",
   "f8f53a7be3e36bb7": [
@@ -9551,6 +9563,8 @@
   "366e6c777b0ab795": ["Details anzeigen: ", ["title"]],
   "270f946b0b1a240b": "Hinweisdetails anzeigen",
   "6088a58ddd9117da": "Warnung schließen",
+  "83ea5f4e179262f9": "Bot starten",
+  "fdb07d6509f37d90": "Bot",
   "8af18b4dc099e213": ["Codesprache: ", ["language"]],
   "62e73a0258ffec13": "Sprachen durchsuchen",
   "71d8b593668d2106": "Keine passenden Sprachen.",
@@ -10508,13 +10522,6 @@
   "01c4c228140e4c4d": [["name"], " verschieben"],
   "3ed9c97f8d57c3ee": "Thread-Details",
   "43c5fbd02c6f330a": "Weniger anzeigen",
-  "28d123ab4d64cf98": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " weitere anzeigen"
-  ],
   "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -21526,6 +21533,7 @@
     ]
   ],
   "4b4347a583a51a97": "Braucht dich",
+  "03027d58fe8e299a": "Bots",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -21551,6 +21559,8 @@
   "9eda62107551fc6d": "Alle Projekte",
   "1b7c524fccf06537": "Braucht dich",
   "68f03bd63f7c1c3f": "Fragen, Freigaben, Fehler und Nutzungslimits aus allen Projekten",
+  "b6363a52eb8619d8": "Bots",
+  "9e46005eb6168487": "Bot-Threads aus allen Projekten",
   "e00a85b771d20c2e": "Klicken zum Wechseln • Umschalt+Klick zum Umschalten",
   "b0cb488192829276": "Erledigte Projekte",
   "e2d530b6975f1016": "Hinweis zum Anbieter-Update schließen",
@@ -21629,6 +21639,7 @@
     ]
   ],
   "4eee0e126aaba815": "Aufgeweckt-Hinweis schließen",
+  "917e24582a4b0351": "BOT",
   "2e39e8c8279662d7": "Thread jetzt aufwecken",
   "a8f30f631e2b010e": "Wartet auf die Synchronisierung mit seiner Umgebung",
   "374dac09151d4578": "Ausstehend",

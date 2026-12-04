@@ -1631,6 +1631,7 @@ export function presentThreadShellFromProjection(
   return {
     ...presentThreadShell(environmentId, {
       ...projection.thread,
+      ...(projection.thread.bot === undefined ? {} : { isBot: true as const }),
       lastVisitedAt,
       latestRunId: latestRun?.runId ?? null,
       activeRunId: runtime?.activeRunId ?? null,
