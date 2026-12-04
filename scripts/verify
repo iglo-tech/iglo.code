@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Canonical local verification gate.
+#
+#   scripts/verify --changed [ref] [--concurrency n]   fast gate for this branch's changes (check:changed)
+#   scripts/verify [--full]                            full gate: format, lint, i18n, knip, generated
+#                                                      GraphQL, typecheck, every test suite, and the build
+#
+# Temp files go to a private directory under TMPDIR, removed on exit
+# (VERIFY_TMPFS=1 puts it on /dev/shm on Linux). DISPLAY is unset: browser
+# tests are headless and must never open a window.
+# No `set -e`: every --full step runs and the summary reports each one.
+set -uo pipefail
+
+usage() {
+  sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+mode=full
+case "${1:-}" in
+  --changed) mode=changed; shift ;;
+  --full | "") mode=full; [ $# -gt 0 ] && shift ;;
+  -h | --help) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
+esac
+if [ "$mode" = full ] && [ $# -gt 0 ]; then
+  usage >&2
+  exit 2
+fi
+
+cd "$(dirname "$0")/.." || exit 2
+unset DISPLAY
+
+# tmpfs is opt-in: it measured no faster than NVMe here, and it is RAM that
+# concurrent runs and Chromium's own /dev/shm use compete for.
+# Without TMPDIR, Linux uses disk-backed /var/tmp: /tmp may be a small RAM disk.
+if [ "$(uname -s)" = Linux ]; then
+  temp_parent=${TMPDIR:-/var/tmp}
+  [ "${VERIFY_TMPFS:-}" = 1 ] && [ -w /dev/shm ] && temp_parent=/dev/shm
+else
+  temp_parent=${TMPDIR:-/tmp}
+fi
+VERIFY_TMPDIR=$(mktemp -d "${temp_parent%/}/iglo-verify.XXXXXX") || {
+  echo "verify: cannot create a temp dir under $temp_parent" >&2
+  exit 2
+}
+cleanup() { rm -rf "$VERIFY_TMPDIR"; }
+trap cleanup EXIT
+# Signal the process group to stop a run: bash runs these only after its foreground child exits.
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+export TMPDIR="$VERIFY_TMPDIR"
+
+if [ "$mode" = changed ]; then
+  node scripts/check-changed.ts "$@"
+  exit $?
+fi
+
+# The same budget as check:changed: one worker per two cores and per 6 GiB of
+# available memory (macOS counts its file cache as used, so it uses total memory).
+cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
+if [ -r /proc/meminfo ]; then
+  mem_gib=$(awk '/^MemAvailable:/ { print int($2 / 1048576) }' /proc/meminfo)
+else
+  mem_gib=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 8589934592) / 1073741824 ))
+fi
+jobs=$(( cores / 2 < mem_gib / 6 ? cores / 2 : mem_gib / 6 ))
+[ "$jobs" -lt 1 ] && jobs=1
+
+summary=()
+failed=0
+step() {
+  local name=$1
+  shift
+  echo
+  echo "> verify: $name"
+  local started=$SECONDS
+  "$@"
+  local status=$?
+  local outcome=pass
+  [ "$status" -eq 0 ] || { outcome=FAIL; failed=1; }
+  summary+=("  $outcome  $name  $((SECONDS - started))s")
+}
+
+step format vp fmt --check
+step lint vp run lint
+step i18n vp run i18n:check
+step knip vp run knip:check
+for dir in apps/server packages/issue-tracker-linear packages/source-control-github; do
+  step "graphql ($dir)" vp run --filter "./$dir" generate --check
+done
+# The checker writes nothing another package reads, so dependency order would only make dependents wait.
+step "typecheck ($jobs workers)" vp run -r --cache --parallel --concurrency-limit "$jobs" typecheck
+step test vp test run
+# Vitest skips these: .github/scripts tests use node:test and .agents helpers use bun:test.
+node_tests=$(find .github/scripts -name '*.test.*' 2>/dev/null)
+if [ -n "$node_tests" ]; then
+  # shellcheck disable=SC2086 # repo paths contain no spaces
+  step "node --test" vp exec node --test $node_tests
+fi
+step "bun test" vp exec bun test ./.agents
+step build vp run --filter t3 build
+
+echo
+echo "verify --full summary"
+printf '%s\n' "${summary[@]}"
+exit "$failed"

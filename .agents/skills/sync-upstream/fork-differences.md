@@ -353,6 +353,9 @@ current when an authorized change replaces a decision.
   [development checks](../../../docs/operations/00_development.md#pre-push-checks), and
   `vp run --filter t3 build`. Importing upstream is not a request to restore CI.
   When upstream changes archive building, reconcile it into the local release steps.
+  `scripts/verify` (`--changed` wraps `check:changed`, `--full` is the whole local gate) is
+  fork-only; keep it when upstream changes the check scripts. `check:changed`
+  caps typecheck at half its step budget so knip and tests run beside it.
   `.github/scripts/ci-changes.cjs` stays because `vp run check:changed` uses it. Upstream's
   shared Vite task cache (`infra/task-cache`, `.task-cache.json`, and its root
   `vite.config.ts` hooks) targets upstream's own Cloudflare worker; keep it removed.

@@ -10,8 +10,9 @@ const TEST_EXCLUDE = [
   "**/node_modules/**",
   "**/dist/**",
   "**/.{idea,git,cache,output,temp}/**",
-  // Repo-local skill helpers test with bun test.
+  // Repo-local skill helpers test with bun test; .claude/skills links to them.
   "**/.agents/**",
+  "**/.claude/**",
 ];
 
 // Directories whose tests belong to a package's own test config.

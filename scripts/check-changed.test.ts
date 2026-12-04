@@ -22,6 +22,7 @@ import {
   ignoredCheckInputs,
   runSteps,
   splitTests,
+  typecheckBudget,
   type Step,
 } from "./check-changed.ts";
 import { decide, readWorkspace } from "../.github/scripts/ci-changes.cjs";
@@ -35,6 +36,13 @@ describe("check:changed", () => {
     assert.strictEqual(defaultConcurrency(4, 15 * GiB), 2);
     assert.strictEqual(defaultConcurrency(4, 2 * GiB), 1);
     assert.strictEqual(defaultConcurrency(1, 64 * GiB), 1);
+  });
+
+  it("leaves typecheck half the budget so knip and tests run beside it", () => {
+    assert.strictEqual(typecheckBudget(1), 1);
+    assert.strictEqual(typecheckBudget(4), 2);
+    assert.strictEqual(typecheckBudget(5), 3);
+    assert.strictEqual(typecheckBudget(16), 8);
   });
 
   it("leaves docs inert", () => {
