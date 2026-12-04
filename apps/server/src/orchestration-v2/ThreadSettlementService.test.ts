@@ -9,6 +9,9 @@ import {
   EventId,
   ProviderInstanceId,
   MessageId,
+  NodeId,
+  ProviderDriverKind,
+  ProviderSessionId,
   RuntimeRequestId,
   RunId,
   type OrchestrationV2Run,
@@ -53,6 +56,7 @@ import * as ProjectStore from "./ProjectStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadSettlementService from "./ThreadSettlementService.ts";
+import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 
 const NOW_MS = Date.parse("2026-06-10T12:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -1311,6 +1315,147 @@ describe("ThreadSettlementServiceV2 worker", () => {
           ]);
           expect(yield* Ref.get(fixture.branchCalls)).toEqual([]);
           expect(yield* Ref.get(fixture.summaryCalls)).toEqual([]);
+        }).pipe(Effect.provide(fixture.layer));
+      }).pipe(Effect.provide(projectionStoreSql)),
+  );
+
+  // Settling disarms the resume, so a turn paused on the limit would never continue.
+  // A later session error replaces the limit, and nothing resumes it then.
+  it.effect.each([
+    { autoResumeLimitedThreads: true, sessionError: null, settles: false },
+    { autoResumeLimitedThreads: false, sessionError: null, settles: true },
+    { autoResumeLimitedThreads: true, sessionError: "Provider runtime failed.", settles: true },
+  ])(
+    "a merged thread paused on a usage limit settles with auto-resume $autoResumeLimitedThreads and session error $sessionError: $settles",
+    ({ autoResumeLimitedThreads, sessionError, settles }) =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.parse(NOW));
+        const store = yield* ProjectionStore.ProjectionStoreV2;
+        const now = DateTime.makeUnsafe(NOW);
+        const thread: OrchestrationV2AppThread = {
+          ...appThread("limited-merged", null),
+          createdAt: DateTime.makeUnsafe("2026-08-27T12:00:00.000Z"),
+          pullRequests: [
+            {
+              host: "example.test",
+              repository: "owner/repository",
+              number: 42,
+              url: "https://example.test/owner/repository/pull/42",
+              source: "agent",
+              linkedAt: "2026-08-27T12:00:00.000Z",
+              snapshot: {
+                state: "merged",
+                title: "Pull request",
+                headBranch: "feature",
+                baseBranch: "main",
+                isDraft: false,
+                updatedAt: NOW,
+                syncedAt: NOW,
+                mergedAt: NOW,
+              },
+              stack: null,
+            },
+          ],
+        };
+        yield* store.apply({
+          type: "thread.created",
+          id: EventId.make(`created:${thread.id}`),
+          threadId: thread.id,
+          occurredAt: thread.createdAt,
+          payload: thread,
+        });
+        const run: OrchestrationV2Run = {
+          id: RunId.make(`run:${thread.id}`),
+          threadId: thread.id,
+          ordinal: 1,
+          providerInstanceId: thread.providerInstanceId,
+          modelSelection: thread.modelSelection,
+          providerThreadId: null,
+          userMessageId: MessageId.make(`message:${thread.id}`),
+          rootNodeId: NodeId.make(`node:${thread.id}`),
+          activeAttemptId: null,
+          status: "failed",
+          requestedAt: now,
+          startedAt: now,
+          completedAt: now,
+          checkpointId: null,
+          contextHandoffId: null,
+        };
+        yield* store.apply({
+          type: "run.created",
+          id: EventId.make(`created:${run.id}`),
+          threadId: thread.id,
+          occurredAt: now,
+          payload: run,
+        });
+        yield* store.apply({
+          type: "turn-item.updated",
+          id: EventId.make(`limit:${run.id}`),
+          threadId: thread.id,
+          runId: run.id,
+          occurredAt: now,
+          payload: {
+            id: TurnItemId.make(`item:${run.id}:limit`),
+            threadId: thread.id,
+            runId: run.id,
+            nodeId: run.rootNodeId,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 1,
+            status: "failed",
+            title: "Usage limit reached",
+            startedAt: now,
+            completedAt: now,
+            updatedAt: now,
+            type: "error",
+            failure: {
+              class: "usage_limit",
+              message: "Claude API rate limit reached. Try again later.",
+              code: "api_error_429",
+              retryable: true,
+              resetAt: DateTime.formatIso(DateTime.add(now, { hours: 3 })),
+            },
+          },
+        });
+        if (sessionError !== null) {
+          yield* store.apply({
+            type: "provider-session.attached",
+            id: EventId.make(`session:${thread.id}`),
+            threadId: thread.id,
+            providerInstanceId: thread.providerInstanceId,
+            occurredAt: now,
+            payload: {
+              id: ProviderSessionId.make(`session:${thread.id}`),
+              driver: ProviderDriverKind.make("codex"),
+              providerInstanceId: thread.providerInstanceId,
+              status: "error",
+              cwd: "/tmp/limited-merged",
+              model: "gpt-5",
+              capabilities: CodexProviderCapabilitiesV2,
+              createdAt: now,
+              updatedAt: now,
+              lastError: sessionError,
+            },
+          });
+        }
+        const fixture = yield* makeHarness({
+          snapshot: makeSnapshot([]),
+          projections: store,
+          settings: {
+            ...DEFAULT_SERVER_SETTINGS,
+            sidebarAutoSettleAfterDays: null,
+            autoResumeLimitedThreads,
+          },
+        });
+        yield* Effect.gen(function* () {
+          const service = yield* ThreadSettlementService.ThreadSettlementServiceV2;
+          yield* startHarness(service, fixture.activation, fixture.snapshotReads);
+          yield* service.drain;
+          expect((yield* Ref.get(fixture.commands)).map((command) => command.threadId)).toEqual(
+            settles ? [thread.id] : [],
+          );
         }).pipe(Effect.provide(fixture.layer));
       }).pipe(Effect.provide(projectionStoreSql)),
   );

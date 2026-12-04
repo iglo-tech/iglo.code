@@ -4,6 +4,7 @@ import {
   turnItemUpdateCanEndBackgroundWork,
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { resolveProjectScripts, settleProjectScript } from "@t3tools/shared/projectScripts";
+import { awaitsUsageLimitResume } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import {
@@ -205,6 +206,33 @@ export function isAutoSettlementCandidate(
   // Settling ends a watch, which would silently drop a reviewer's later comments.
   if (pendingTasks.some(isPullRequestWatchTask)) return false;
   return !threadHasQueuedTurnStart(thread, nowMs);
+}
+
+// Settling disarms the resume, and a paused turn is unfinished work, so it stays open until it runs.
+function awaitsLimitResume(
+  thread: Pick<
+    ProjectionStore.ProjectionSettlementCandidate,
+    | "latestRunId"
+    | "latestRunRequestedAt"
+    | "latestRunCompletedAt"
+    | "usageLimitResetAt"
+    | "limitRecovery"
+  >,
+  autoResumeEnabled: boolean,
+  nowMs: number,
+): boolean {
+  if (thread.latestRunId == null || thread.latestRunRequestedAt == null) return false;
+  return awaitsUsageLimitResume({
+    run: {
+      id: thread.latestRunId,
+      requestedAt: thread.latestRunRequestedAt,
+      completedAt: thread.latestRunCompletedAt ?? null,
+    },
+    resetAt: thread.usageLimitResetAt,
+    limitRecovery: thread.limitRecovery,
+    autoResumeEnabled,
+    nowMs,
+  });
 }
 
 /** Match client effectiveSnoozed so agents and sidebar agree. */
@@ -458,7 +486,8 @@ export const make = Effect.gen(function* () {
     const candidates = threads.filter(
       (thread) =>
         (automaticSettlementEnabled || isDelegatedAppThread(thread)) &&
-        isAutoSettlementCandidate(thread, nowMs),
+        isAutoSettlementCandidate(thread, nowMs) &&
+        !awaitsLimitResume(thread, settings.autoResumeLimitedThreads, nowMs),
     );
 
     // Runs per candidate thread, thousands per sweep on busy servers; the sweep owns the span.

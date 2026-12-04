@@ -4,6 +4,7 @@ import { assert, it } from "@effect/vitest";
 import {
   CommandId,
   EnvironmentId,
+  EventId,
   MessageId,
   ProjectId,
   ProviderDriverKind,
@@ -24,6 +25,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { ClaudeProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
+import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -138,12 +140,17 @@ const makeAdapter = (
 const makeLayer = (
   adapter: ProviderAdapter.ProviderAdapterV2["Service"],
   sweeps: Map<string, Effect.Effect<void>>,
+  options?: { readonly runContinuationWorker?: boolean },
 ) => {
   const layerAdapters = ProviderAdapterRegistry.layerSingle(adapter);
   const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
     { name: "task-cancel-usage-limit" },
     layerAdapters,
-    { runEffectWorker: false },
+    {
+      runEffectWorker: false,
+      runContinuationWorker: options?.runContinuationWorker ?? false,
+      autoResumeLimitedThreads: true,
+    },
   );
   const layerOrchestration = Layer.merge(
     layerOrchestrator,
@@ -195,13 +202,18 @@ const makeLayer = (
 
 // A delegated child that fails on a usage limit is armed to continue at the reset.
 // Once its parent cancels the task, nothing is waiting for that continuation.
+// Turning its auto-resume off instead leaves the task failed, and the parent hears so.
 it.effect.each([
-  { cancel: "after its limit", cancelStatus: "failed", resumed: false },
-  { cancel: "as its limit lands", cancelStatus: "cancel_requested", resumed: false },
-  { cancel: "never", cancelStatus: null, resumed: true },
+  { cancel: "after its limit", cancelStatus: "failed", resumed: false, disarm: null },
+  { cancel: "as its limit lands", cancelStatus: "cancel_requested", resumed: false, disarm: null },
+  { cancel: "never", cancelStatus: null, resumed: true, disarm: null },
+  { cancel: "never", cancelStatus: null, resumed: false, disarm: "auto-resume off" },
+  { cancel: "never", cancelStatus: null, resumed: false, disarm: "provider switched" },
+  { cancel: "never", cancelStatus: null, resumed: false, disarm: "archive" },
+  { cancel: "never", cancelStatus: null, resumed: false, disarm: "session error" },
 ] as const)(
-  "a delegated child whose task is cancelled $cancel resumes at the reset: $resumed",
-  ({ cancel, cancelStatus, resumed }) =>
+  "a delegated child whose task is cancelled $cancel (disarmed by $disarm) resumes at the reset: $resumed",
+  ({ cancel, cancelStatus, resumed, disarm }) =>
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace("task-cancel-usage-limit");
       // Set while the provider's usage-limit result is already on its way.
@@ -354,6 +366,99 @@ it.effect.each([
         yield* sweep;
         if (cancel === "after its limit") cancelled = yield* cancelTask;
         assert.equal(cancelled, cancelStatus);
+        if (disarm) {
+          // Event delivery runs on the test clock; this lets the failure's reaction land first.
+          yield* TestClock.adjust("1 second");
+          yield* orchestrator.recoverDelegatedTasks;
+          assert.deepEqual(
+            (yield* orchestrator.getThreadProjection(parentThreadId)).subagents.map(
+              (entry) => entry.status,
+            ),
+            ["running"],
+          );
+          const recovery = (yield* orchestrator.getThreadProjection(childThreadId)).thread
+            .limitRecovery!;
+          const parentHeard = yield* watch(
+            (event) =>
+              event.type === "subagent.updated" &&
+              event.threadId === parentThreadId &&
+              event.payload.status !== "running",
+          );
+          if (disarm === "auto-resume off") {
+            yield* orchestrator.dispatch({
+              type: "thread.metadata.update",
+              commandId: CommandId.make("disarm-child"),
+              threadId: childThreadId,
+              limitRecovery: {
+                runId: recovery.runId,
+                resetAt: recovery.resetAt,
+                autoResume: false,
+              },
+            });
+          } else if (disarm === "session error") {
+            const session = (yield* orchestrator.getThreadProjection(childThreadId))
+              .providerSessions[0]!;
+            yield* (yield* EventSink.EventSinkV2).write({
+              commandId: CommandId.make("child-session-error"),
+              events: [
+                {
+                  id: EventId.make("event:child-session-error"),
+                  type: "provider-session.updated",
+                  threadId: childThreadId,
+                  providerInstanceId: session.providerInstanceId,
+                  occurredAt: yield* DateTime.now,
+                  payload: {
+                    ...session,
+                    status: "error",
+                    lastError: "Provider event stream ended unexpectedly.",
+                  },
+                },
+              ],
+            });
+          } else if (disarm === "archive") {
+            yield* orchestrator.dispatch({
+              type: "thread.archive",
+              commandId: CommandId.make("archive-child"),
+              threadId: childThreadId,
+            });
+            yield* orchestrator.dispatch({
+              type: "thread.unarchive",
+              commandId: CommandId.make("unarchive-child"),
+              threadId: childThreadId,
+            });
+          } else {
+            // The thread now names another provider, so the resume at the reset is refused.
+            const childThread = (yield* orchestrator.getThreadProjection(childThreadId)).thread;
+            yield* (yield* EventSink.EventSinkV2).write({
+              commandId: CommandId.make("switch-child-provider"),
+              events: [
+                {
+                  id: EventId.make("event:switch-child-provider"),
+                  type: "thread.metadata-updated",
+                  threadId: childThreadId,
+                  occurredAt: yield* DateTime.now,
+                  payload: {
+                    ...childThread,
+                    providerInstanceId: ProviderInstanceId.make("codex"),
+                  },
+                },
+              ],
+            });
+            yield* TestClock.adjust("1 minute");
+            yield* sweep;
+            assert.isFalse(
+              (yield* orchestrator.getThreadProjection(childThreadId)).thread.limitRecovery!
+                .autoResume,
+            );
+          }
+          yield* Fiber.join(parentHeard);
+          assert.deepEqual(
+            (yield* orchestrator.getThreadProjection(parentThreadId)).subagents.map(
+              (entry) => entry.status,
+            ),
+            ["failed"],
+          );
+        }
 
         yield* TestClock.adjust("1 minute");
         yield* sweep;
@@ -504,6 +609,221 @@ it.effect("task_cancel cancels the follow-up its parent queued in the child", ()
       const followUp = childAfter.runs.find((run) => run.id === sent.runId)!;
       assert.equal(followUp.status, "cancelled");
       assert.isFalse(Orchestrator.threadHasUnfinishedWork(childAfter));
+    }).pipe(Effect.provide(layerTest));
+  }),
+);
+
+// The limit resets at night with no client connected: the server's own sweep resumes both.
+it.effect("a parent and its delegated child paused on a usage limit both resume at the reset", () =>
+  Effect.gen(function* () {
+    const cwd = yield* checkpointWorkspace("limit-parent-and-child");
+    const turns: Array<StartedTurn> = [];
+    const sweeps = new Map<string, Effect.Effect<void>>();
+    const layerTest = makeLayer(
+      makeAdapter(cwd, turns, () => Effect.void),
+      sweeps,
+      { runContinuationWorker: true },
+    );
+
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+      const sweep = Effect.andThen(
+        Effect.suspend(() => sweeps.get("usage-limit-recovery")!),
+        worker.drain(),
+      );
+      const parentThreadId = ThreadId.make("thread:limit-parent");
+      const watch = (predicate: (event: OrchestrationV2DomainEvent) => boolean) =>
+        orchestrator.streamDomainEvents.pipe(
+          Stream.filter(predicate),
+          Stream.take(1),
+          Stream.runDrain,
+          Effect.forkScoped,
+        );
+      const turnRunning = (threadId: ThreadId) =>
+        watch(
+          (event) =>
+            event.type === "provider-turn.updated" &&
+            event.threadId === threadId &&
+            event.payload.status === "running",
+        );
+      const lastTurn = (threadId: ThreadId) =>
+        turns.findLast((entry) => entry.turn.threadId === threadId)!;
+      const limitAt = (resetAt: DateTime.Utc) =>
+        ({
+          class: "usage_limit",
+          message: "Claude API rate limit reached. Try again later.",
+          code: "api_error_429",
+          retryable: true,
+          resetAt: DateTime.formatIso(resetAt),
+        }) as const;
+      const endTurn = Effect.fn(function* (
+        threadId: ThreadId,
+        failure: ReturnType<typeof limitAt> | null,
+      ) {
+        const entry = lastTurn(threadId);
+        const providerTurn = (yield* orchestrator.getThreadProjection(threadId)).providerTurns.find(
+          (turn) => turn.runAttemptId === entry.turn.attemptId,
+        )!;
+        const now = yield* DateTime.now;
+        const ended = yield* watch(
+          (event) =>
+            event.type === "run.updated" &&
+            event.payload.id === entry.turn.runId &&
+            (event.payload.status === "failed" || event.payload.status === "completed"),
+        );
+        yield* Effect.forEach(
+          [
+            {
+              type: "provider_turn.updated",
+              driver,
+              providerTurn: {
+                ...providerTurn,
+                status: failure === null ? "completed" : "failed",
+                completedAt: now,
+              },
+            },
+            failure === null
+              ? {
+                  type: "turn.terminal",
+                  driver,
+                  providerThreadId: providerTurn.providerThreadId,
+                  providerTurnId: providerTurn.id,
+                  runOrdinal: entry.turn.runOrdinal,
+                  status: "completed",
+                  failure: null,
+                  threadDisposition: "reusable",
+                }
+              : {
+                  type: "turn.terminal",
+                  driver,
+                  providerThreadId: providerTurn.providerThreadId,
+                  providerTurnId: providerTurn.id,
+                  runOrdinal: entry.turn.runOrdinal,
+                  failureItemOrdinal: 1,
+                  status: "failed",
+                  failure,
+                  threadDisposition: "reusable",
+                },
+          ] satisfies ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>,
+          (event) => Queue.offer(entry.events, event),
+          { discard: true },
+        );
+        yield* Fiber.join(ended);
+        yield* worker.drain();
+      });
+      const userTexts = (threadId: ThreadId) =>
+        Effect.map(orchestrator.getThreadProjection(threadId), (projection) =>
+          projection.messages.flatMap((message) => (message.role === "user" ? [message.text] : [])),
+        );
+      const sendParent = Effect.fn(function* (text: string, createdBy: "user" | "agent") {
+        const running = yield* turnRunning(parentThreadId);
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(`send:${text}`),
+          threadId: parentThreadId,
+          messageId: MessageId.make(`message:${text}`),
+          text,
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          createdBy,
+          creationSource: createdBy === "user" ? "web" : "server",
+        });
+        yield* worker.drain();
+        yield* Fiber.join(running);
+      });
+
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create-parent"),
+        threadId: parentThreadId,
+        projectId: ProjectId.make("project:limit-parent"),
+        title: "Parent",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: cwd,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      yield* sendParent("Delegate a review", "user");
+      // An earlier limit already armed, resumed, and spent the parent's recovery.
+      yield* endTurn(parentThreadId, limitAt(DateTime.add(yield* DateTime.now, { hours: 1 })));
+      yield* sweep;
+      yield* TestClock.adjust("1 hour");
+      const resumed = yield* turnRunning(parentThreadId);
+      yield* sweep;
+      yield* Fiber.join(resumed);
+
+      const parentRun = (yield* orchestrator.getThreadProjection(parentThreadId)).runs.at(-1)!;
+      const childRunning = yield* watch(
+        (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+      );
+      yield* orchestrator.dispatch({
+        type: "delegated_task.request",
+        commandId: CommandId.make("delegate"),
+        parentThreadId,
+        parentRunId: parentRun.id,
+        parentNodeId: parentRun.rootNodeId!,
+        task: "Review the change",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        completionWake: "always",
+        createdBy: "agent",
+        creationSource: "mcp",
+      });
+      yield* worker.drain();
+      yield* Fiber.join(childRunning);
+      const childThreadId = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]!
+        .childThreadId!;
+      yield* endTurn(parentThreadId, null);
+
+      const resetAt = DateTime.add(yield* DateTime.now, { hours: 3 });
+      yield* endTurn(childThreadId, limitAt(resetAt));
+      yield* sweep;
+      // Something else wakes the parent into the same limit.
+      yield* sendParent("Pull request merged", "agent");
+      yield* endTurn(parentThreadId, limitAt(resetAt));
+      yield* sweep;
+
+      // The paused child is still working, not a failure for its parent to act on.
+      const parentPaused = yield* orchestrator.getThreadProjection(parentThreadId);
+      assert.deepEqual(
+        parentPaused.subagents.map((task) => task.status),
+        ["running"],
+      );
+      assert.isFalse(
+        (yield* userTexts(parentThreadId)).some((text) => text.startsWith("Delegated task")),
+      );
+
+      yield* TestClock.adjust("3 hours");
+      const childResumed = yield* turnRunning(childThreadId);
+      yield* sweep;
+      yield* Fiber.join(childResumed);
+      assert.equal((yield* userTexts(childThreadId)).at(-1), "Continue where you left off.");
+      assert.equal((yield* userTexts(parentThreadId)).at(-1), "Continue where you left off.");
+      assert.equal(
+        (yield* orchestrator.getThreadProjection(parentThreadId)).runs.at(-1)?.status,
+        "running",
+      );
+
+      // The child's resumed turn finishes the task it started.
+      const parentHeard = yield* watch(
+        (event) =>
+          event.type === "subagent.updated" &&
+          event.threadId === parentThreadId &&
+          event.payload.status !== "running",
+      );
+      yield* endTurn(childThreadId, null);
+      yield* Fiber.join(parentHeard);
+      assert.deepEqual(
+        (yield* orchestrator.getThreadProjection(parentThreadId)).subagents.map(
+          (task) => task.status,
+        ),
+        ["completed"],
+      );
     }).pipe(Effect.provide(layerTest));
   }),
 );

@@ -255,6 +255,8 @@ export type ProjectionSettlementCandidate = Pick<
   | "pendingRuntimeRequest"
   | "pendingBackgroundTasks"
   | "pendingGuestMessageCount"
+  | "usageLimitResetAt"
+  | "limitRecovery"
 > &
   Pick<OrchestrationV2AppThread, "lastSnoozeWakeAt"> & {
     /** Latest user or MCP agent message; automatic server and provider wakes are excluded. */
@@ -1355,6 +1357,7 @@ type SettlementThreadRow = Pick<
   | "latest_user_message_at"
 > & {
   readonly latest_resuming_message_at: string | null;
+  readonly latest_usage_limit_reset_at: string | null;
 };
 
 type ShellRunItemCountRow = {
@@ -9456,7 +9459,29 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   )
                 ORDER BY message.updated_at DESC, message.message_id DESC
                 LIMIT 1
-              ) AS latest_resuming_message_at
+              ) AS latest_resuming_message_at,
+              CASE WHEN r.status = 'failed' THEN (
+                -- Mirrors threadErrorSummary: a later session error replaces the limit.
+                SELECT CASE WHEN json_extract(error.payload_json, '$.failure.class') = 'usage_limit'
+                  AND COALESCE((
+                    SELECT json_extract(session.payload_json, '$.lastError')
+                    FROM orchestration_v2_projection_provider_session_bindings binding
+                    CROSS JOIN orchestration_v2_projection_provider_sessions session
+                      ON session.provider_session_id = binding.provider_session_id
+                    WHERE binding.thread_id = t.thread_id
+                      AND session.provider_instance_id = t.provider_instance_id
+                    ORDER BY session.updated_at DESC, session.provider_session_id DESC
+                    LIMIT 1
+                  ), json_extract(error.payload_json, '$.failure.message'))
+                    IS json_extract(error.payload_json, '$.failure.message')
+                  THEN json_extract(error.payload_json, '$.failure.resetAt') END
+                FROM orchestration_v2_projection_turn_items error
+                WHERE error.thread_id = t.thread_id AND error.run_id = r.run_id
+                  AND error.type = 'error' AND error.status = 'failed'
+                  AND error.node_id IS json_extract(r.payload_json, '$.rootNodeId')
+                ORDER BY error.updated_at DESC, error.ordinal DESC, error.turn_item_id DESC
+                LIMIT 1
+              ) END AS latest_usage_limit_reset_at
             FROM orchestration_v2_projection_threads t
             LEFT JOIN orchestration_v2_projection_runs r ON r.run_id = (
               SELECT latest.run_id FROM orchestration_v2_projection_runs latest
@@ -9585,6 +9610,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   activityRunStartedAt: null,
                   pendingRuntimeRequest: null,
                   pendingGuestMessageCount: pendingGuestMessageCount(thread.guestShare),
+                  usageLimitResetAt: row.latest_usage_limit_reset_at,
+                  limitRecovery: thread.limitRecovery ?? null,
                   pendingBackgroundTasks: derivePendingBackgroundWork({
                     latestRun:
                       latestRunId === null || status === "idle"

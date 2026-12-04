@@ -8,10 +8,12 @@ import type {
   ServerSettings as ServerSettingsValue,
 } from "@t3tools/contracts";
 import {
+  awaitsUsageLimitResume,
   latestExecutedRun,
   latestRootProviderFailure,
   orchestrationV2WorktreePending,
   runRanAfter,
+  threadErrorSummary,
   usageLimitBlockedRun,
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { threadIssueKeysEqual } from "@t3tools/contracts";
@@ -5421,6 +5423,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return {
             ...thread,
             archivedAt: now,
+            // Like settling: its parent hears the task ended, so unarchiving must not resume it.
+            limitRecovery: thread.limitRecovery
+              ? { ...thread.limitRecovery, autoResume: false, snooze: false }
+              : thread.limitRecovery,
             titleRegeneration: null,
             guestShare: null,
             pullRequests: thread.pullRequests?.map((link) => withPullRequestWatch(link, undefined)),
@@ -7881,6 +7887,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         (projection.thread.snoozedUntil != null &&
           DateTime.toEpochMillis(projection.thread.snoozedUntil) > DateTime.toEpochMillis(now))
       ) {
+        const ownRecovery =
+          recovery?.autoResume === true &&
+          recovery.requestId === command.usageLimitRecoveryRequestId &&
+          recovery.runId === command.usageLimitContinuationOfRunId;
+        const snoozed =
+          projection.thread.snoozedUntil != null &&
+          DateTime.toEpochMillis(projection.thread.snoozedUntil) > DateTime.toEpochMillis(now);
         yield* emit(
           events,
           command,
@@ -7890,13 +7903,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           occurredAt: now,
           payload: {
             ...projection.thread,
-            ...(recovery?.autoResume &&
-            recovery.requestId === command.usageLimitRecoveryRequestId &&
-            recovery.runId === command.usageLimitContinuationOfRunId &&
-            projection.thread.snoozedUntil != null &&
-            DateTime.toEpochMillis(projection.thread.snoozedUntil) > DateTime.toEpochMillis(now)
+            ...(ownRecovery && snoozed
               ? { limitRecovery: { ...recovery, requestId: command.commandId } }
-              : {}),
+              : // A resume this thread can no longer take is called off, so nothing waits on it.
+                // A pending request only delays it; the worker retries once it is answered.
+                ownRecovery &&
+                  Date.parse(recovery.resetAt) <= DateTime.toEpochMillis(now) &&
+                  !projection.runtimeRequests.some((request) => request.status === "pending")
+                ? {
+                    limitRecovery: { ...recovery, autoResume: false, requestId: command.commandId },
+                  }
+                : {}),
           },
         });
         return;
@@ -16628,6 +16645,43 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     });
 
+  // A child paused on a usage limit continues at the reset, so its task is still working.
+  const childAwaitsLimitResume = Effect.fnUntraced(function* (
+    thread: OrchestrationV2AppThread,
+    run: OrchestrationV2Run | undefined,
+  ) {
+    if (
+      run?.status !== "failed" ||
+      thread.settledOverride === "settled" ||
+      thread.archivedAt !== null
+    )
+      return false;
+    const { turnItems, providerSessions } = yield* projectionStore.getThreadRecords(
+      thread.id,
+      ["turnItems", "providerSessions"],
+      { turnItemTypes: ["error"], turnItemRunIds: [run.id] },
+    );
+    // A later session error replaces the limit, and the recovery worker skips the thread then.
+    const session = providerSessions
+      .filter((candidate) => candidate.providerInstanceId === thread.providerInstanceId)
+      .toSorted(
+        (a, b) => DateTime.toEpochMillis(b.updatedAt) - DateTime.toEpochMillis(a.updatedAt),
+      )[0];
+    const summary = threadErrorSummary(
+      latestRootProviderFailure(run, turnItems),
+      session?.lastError ?? null,
+    );
+    if (summary.lastErrorClass !== "usage_limit") return false;
+    const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
+    return awaitsUsageLimitResume({
+      run,
+      resetAt: summary.usageLimitResetAt,
+      limitRecovery: thread.limitRecovery,
+      autoResumeEnabled: settings.autoResumeLimitedThreads,
+      nowMs: DateTime.toEpochMillis(yield* DateTime.now),
+    });
+  });
+
   const finalizeAppOwnedSubagent = Effect.fn("Orchestrator.finalizeAppOwnedSubagent")(function* (
     childThreadId: ThreadId,
     options?: { readonly settledContinuationOf?: RunId; readonly syncRunId?: RunId },
@@ -16667,9 +16721,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       },
     );
     const cancelAwaitsWork = progress.state === "working" && !progress.onlyAwaitsUserRun;
+    const awaitsLimitResume =
+      progress.state === "result_available" &&
+      openTasks.some((task) => task.cancelledRunId === undefined) &&
+      (yield* childAwaitsLimitResume(child.thread, progress.resultRun));
     for (const task of openTasks) {
       // A cancelled task does not wait for the work its cancel is stopping.
       const cancelled = task.cancelledRunId !== undefined;
+      if (!cancelled && awaitsLimitResume) continue;
       if (
         task.id === forkedFrom.nodeId &&
         (cancelled ? cancelAwaitsWork : progress.state !== "result_available")
@@ -18197,6 +18256,41 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
       Stream.runForEach((stored) =>
         threadReactions.run(stored.event.threadId, handleRunUpdate(stored)),
+      ),
+      Effect.forkScoped,
+    );
+
+  // A child held open for its usage-limit resume reports its outcome once that resume is called off.
+  for (const eventType of [
+    "thread.metadata-updated",
+    "thread.settled",
+    "thread.archived",
+  ] as const) {
+    yield* eventSink.stream({ afterSequence: terminalEventsAfterSequence, eventType }).pipe(
+      Stream.filter(
+        ({ event }) =>
+          event.type === eventType &&
+          event.payload.lineage.relationshipToParent === "subagent" &&
+          (event.payload.limitRecovery?.autoResume === false ||
+            event.payload.settledOverride === "settled" ||
+            event.payload.archivedAt !== null),
+      ),
+      Stream.runForEach(({ event }) =>
+        threadReactions.run(event.threadId, updateDelegatedParentTask(event.threadId)),
+      ),
+      Effect.forkScoped,
+    );
+  }
+  // A session error replaces the limit, so the recovery worker no longer resumes that child.
+  yield* eventSink
+    .stream({ afterSequence: terminalEventsAfterSequence, eventType: "provider-session.updated" })
+    .pipe(
+      Stream.filter(
+        ({ event }) =>
+          event.type === "provider-session.updated" && event.payload.lastError !== null,
+      ),
+      Stream.runForEach(({ event }) =>
+        threadReactions.run(event.threadId, updateDelegatedParentTask(event.threadId)),
       ),
       Effect.forkScoped,
     );
