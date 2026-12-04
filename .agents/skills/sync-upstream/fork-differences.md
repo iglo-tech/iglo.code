@@ -30,6 +30,13 @@ current when an authorized change replaces a decision.
   and `endContextUsage` on provider turns (`contracts/orchestrationV2.ts`), which
   the ACP adapter fills at turn end, only from a report received during that
   turn, because it otherwise keeps only the session's latest context.
+- **Composer machine picker.** The machine chip sits beside the model picker
+  ([ComposerMachinePicker.tsx](../../../apps/web/src/components/chat/ComposerMachinePicker.tsx)),
+  not in the context strip under the composer: on a new thread it picks where the
+  thread starts (the strip's old "Run on" control, `BranchToolbarEnvironmentSelector`,
+  is deleted), and on a started thread choosing another machine starts the
+  thread move at once, with no dialog. The thread details panel keeps its own
+  machine row. Its width counts as fixed in `restingComposerControlsMeasurement.ts`.
 - **No GitHub star prompt.** Upstream's "Enjoying T3 Code? Give us a star"
   popup (`apps/web/src/components/GitHubStarPrompt.*`), its composer send hook
   in `useComposerSend.ts`, and the web `canvas-confetti` dependencies are

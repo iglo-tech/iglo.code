@@ -5,6 +5,7 @@ import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
+import { ComposerMachinePicker } from "./ComposerMachinePicker";
 import { ComposerControl } from "./ComposerControl";
 import {
   ComposerFooterModeControls,
@@ -86,6 +87,7 @@ export function ComposerControlsBar(props: {
   modelPickerOpen: boolean;
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
+  machinePicker: ChatComposerProps["machinePicker"];
   getModelDisabledReason: ChatComposerProps["getModelDisabledReason"];
 }) {
   const {
@@ -265,6 +267,13 @@ export function ComposerControlsBar(props: {
     </ComposerControl>
   ) : (
     <>
+      {props.machinePicker ? (
+        <ComposerMachinePicker
+          {...props.machinePicker}
+          size={controlSize}
+          disabled={isSendBusy || props.machinePicker.disabled === true}
+        />
+      ) : null}
       {composerModelPicker}
 
       <>
