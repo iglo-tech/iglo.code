@@ -50,7 +50,7 @@ export const ThreadMetadataMcpUpdateInput = Schema.Struct({
   title: Schema.optional(ThreadMetadataTitle),
   agentRole: Schema.optional(
     Schema.NullOr(AgentRoleName).annotate({
-      description: "For set_role: a role name from `t3_agent_roles`, or null to clear it.",
+      description: "For set_role: a role name from `iglo-code_agent_roles`, or null to clear it.",
     }),
   ),
   clientRequestId: Schema.optional(ThreadMetadataClientRequestId),

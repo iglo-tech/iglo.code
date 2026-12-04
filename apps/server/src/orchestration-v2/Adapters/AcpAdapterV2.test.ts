@@ -3675,7 +3675,7 @@ describe("AcpAdapterV2", () => {
                         status: "in_progress",
                         rawInput: {
                           server: "iglo-code",
-                          tool: "t3_thread_wait",
+                          tool: "iglo-code_thread_wait",
                           arguments: { threadId: "child" },
                         },
                         _meta: { is_mcp_tool_call: true },
@@ -7032,7 +7032,7 @@ describe("AcpAdapterV2", () => {
         Stream.filter((event) => trackedToolStatus(event) !== undefined),
         Stream.runHead,
       );
-      // t3_worktree_handoff releases the live session while its own tool call is open.
+      // iglo-code_worktree_handoff releases the live session while its own tool call is open.
       yield* Scope.close(sessionScope, Exit.void);
       // The event queue outlives the session; only events emitted by the close remain.
       const after = yield* harness.runtime.events.pipe(

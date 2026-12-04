@@ -2548,19 +2548,22 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
   );
 
   // agy names its background commands `<session>/task-<n>`; the agent passes that to
-  // t3_background_wait, which must not fail since the adapter already holds the run open.
-  it.effect("accepts t3_background_wait for a command it already tracks", () =>
+  // iglo-code_background_wait, which must not fail since the adapter already holds the run open.
+  it.effect("accepts iglo-code_background_wait for a command it already tracks", () =>
     Effect.gen(function* () {
       const { session, providerThread, startTurn, throughPromptSettled } =
         yield* openSessionWithRunningCommand({ WaitMsBeforeAsync: 10000 });
       assert.isTrue(
         session.providerSession.capabilities.tools.supportsBackgroundWait,
-        "Antigravity must advertise supportsBackgroundWait so t3_background_wait is exposed",
+        "Antigravity must advertise supportsBackgroundWait so iglo-code_background_wait is exposed",
       );
       yield* startTurn(1, false);
       yield* throughPromptSettled;
       const taskIds = ["mock-session-1/task-2"];
-      assert.isDefined(session.awaitBackgroundTasks, "t3_background_wait must not be unsupported");
+      assert.isDefined(
+        session.awaitBackgroundTasks,
+        "iglo-code_background_wait must not be unsupported",
+      );
       const result = yield* session.awaitBackgroundTasks!({
         providerThread,
         taskIds,
@@ -2571,7 +2574,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
   );
 
   // `waiting=false` lets the run end while the command keeps running, as with a daemon.
-  it.effect("ends the run when t3_background_wait releases a running command", () =>
+  it.effect("ends the run when iglo-code_background_wait releases a running command", () =>
     Effect.gen(function* () {
       const { session, providerThread, command, offers, send, startTurn, ...run } =
         yield* openSessionWithRunningCommand({ WaitMsBeforeAsync: 10000 });

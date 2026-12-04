@@ -17,7 +17,7 @@ import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 
 export const ConsultProjectInput = Schema.Struct({
   projectId: ProjectId.annotate({
-    description: "Another local project, from `t3_project_list`. Not this thread's project.",
+    description: "Another local project, from `iglo-code_project_list`. Not this thread's project.",
   }),
   question: TrimmedNonEmptyString.check(Schema.isMaxLength(20_000)),
   target: Schema.optional(

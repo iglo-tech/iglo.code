@@ -231,6 +231,10 @@ import {
 } from "./chat/ThreadHandoffBanner";
 import { useDeviceState } from "~/state/device";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
+import { openAddProjectToMachine } from "./AddProjectToMachineDialog";
+import type { ComposerMachinePickerProps } from "./chat/ComposerMachinePicker";
+import { useAddProjectTargets } from "../hooks/useAddProjectTargets";
+import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
@@ -365,7 +369,6 @@ import {
   resolveEffectiveEnvMode,
   resolveLocalCheckoutBranchMismatch,
   shouldShowComposerContextStrip,
-  shouldShowEnvironmentIndicator,
 } from "./BranchToolbar.logic";
 import {
   getProviderStatusDismissalKey,
@@ -1445,14 +1448,6 @@ export default function ChatView(props: ChatViewProps) {
   );
   const hasMultipleEnvironments = logicalProjectEnvironments.length > 1;
   const canAutoBalanceEnvironments = hasMultipleEnvironments && !activeProjectIsScratch;
-  const activeEnvironmentOption =
-    logicalProjectEnvironments.find(
-      (environment) => environment.environmentId === activeThread?.environmentId,
-    ) ?? null;
-  const showComposerEnvironmentIndicator = shouldShowEnvironmentIndicator({
-    activeEnvironment: activeEnvironmentOption,
-    canPickEnvironment: hasMultipleEnvironments,
-  });
 
   const pullRequestLinking = usePullRequestLinking(environmentId);
   // Best effort: the thread already exists, so a failed link is only logged.
@@ -2071,7 +2066,6 @@ export default function ChatView(props: ChatViewProps) {
       persistInActiveThreads: settings.persistComposerContextStrip,
       hasActiveProject: activeProject !== null && !showProviderSubagentBar,
       isGitRepo,
-      showEnvironmentIndicator: showComposerEnvironmentIndicator,
     });
   const terminalShortcutLabelOptions = {
     context: {
@@ -2127,6 +2121,38 @@ export default function ChatView(props: ChatViewProps) {
     projectGroupingSettings,
     sendInFlightRef,
   });
+  const composerAddTargets = useAddProjectTargets(activeProject, logicalProjectEnvironments);
+  const composerMachinePicker: ComposerMachinePickerProps | null =
+    activeProjectRef === null || embedded || showProviderSubagentBar
+      ? null
+      : serverThread !== null && draftId === null
+        ? {
+            environmentId: serverThread.environmentId,
+            target: {
+              kind: "thread",
+              threadRef: scopeThreadRef(serverThread.environmentId, serverThread.id),
+              busy: !threadRuntimeCanArchive(serverThread.runtime),
+            },
+            disabled: !threadCanStartHandoff(serverThread.handoff),
+          }
+        : {
+            environmentId,
+            target: {
+              kind: "draft",
+              availableEnvironments: logicalProjectEnvironments,
+              ...(canChangeEnvironment ? { onEnvironmentChange: onEnvironmentChangeStable } : {}),
+              autoEnvironmentLabel,
+              ...(draftId &&
+              !envLocked &&
+              canAutoBalanceEnvironments &&
+              loadBalancingSettings.loadBalancingEnabled
+                ? { onAutoEnvironment: onAutoEnvironmentStable }
+                : {}),
+              addTargets: envLocked ? [] : composerAddTargets,
+              onAddToMachine: (targetEnvironmentId) =>
+                openAddProjectToMachine({ projectRef: activeProjectRef, targetEnvironmentId }),
+            },
+          };
 
   const { focusComposer: focusComposerStable, scheduleComposerFocus: scheduleComposerFocusStable } =
     useComposerFocus(composerRef);
@@ -4160,6 +4186,7 @@ export default function ChatView(props: ChatViewProps) {
                                 permissionsShownInStrip={
                                   showComposerContextStrip && !isServerThread
                                 }
+                                machinePicker={composerMachinePicker}
                                 promptRef={promptRef}
                                 composerImagesRef={composerImagesRef}
                                 composerFilesRef={composerFilesRef}

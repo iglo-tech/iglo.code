@@ -91,10 +91,17 @@ export const make = (
   };
   return McpToolExposure.of({
     search: Effect.fn("McpToolExposure.search")(function* (providerSessionId, query, options) {
-      const terms = query
-        .toLowerCase()
-        .split(/[^a-z0-9_]+/u)
-        .filter(Boolean);
+      // Tool names contain a hyphen: keep each hyphenated word whole and as its parts. Old `t3_`
+      // names still sit in older context.
+      const terms = [
+        ...new Set(
+          query
+            .toLowerCase()
+            .split(/[^a-z0-9_-]+/u)
+            .flatMap((word) => [word.replace(/^t3_/u, "iglo-code_"), ...word.split("-")])
+            .filter(Boolean),
+        ),
+      ];
       if (
         options?.mode === "deferred-proxy" &&
         terms.some((term) => term === "remind" || term === "reminder" || term === "reminders")

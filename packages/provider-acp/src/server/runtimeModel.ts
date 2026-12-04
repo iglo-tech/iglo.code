@@ -10,7 +10,10 @@ import {
   deriveToolActivityPresentation,
   mergeToolActivityData,
 } from "@t3tools/shared/toolActivity";
-import { T3_MCP_TOOL_NAMES } from "@t3tools/shared/t3McpToolPresentation";
+import {
+  canonicalT3McpToolName,
+  matchT3McpToolSuffix,
+} from "@t3tools/shared/t3McpToolPresentation";
 import {
   acpChangedPathsOfToolCall,
   mergeAcpChangedPaths,
@@ -1231,17 +1234,8 @@ export function extractMcpToolCallIdentity(
     ) {
       return unwrapT3ToolCallProxy({ server: "iglo-code", tool: T3_MCP_TOOL_CALL_PROXY }, rawInput);
     }
-    for (const knownTool of T3_MCP_TOOL_NAMES) {
-      const boundary = metaToolName.length - knownTool.length - 1;
-      if (
-        metaToolName === knownTool ||
-        (metaToolName.endsWith(knownTool) &&
-          boundary >= 0 &&
-          !/[A-Za-z0-9]/.test(metaToolName.charAt(boundary)))
-      ) {
-        return { server: "iglo-code", tool: knownTool };
-      }
-    }
+    const knownTool = matchT3McpToolSuffix(metaToolName);
+    if (knownTool !== null) return { server: "iglo-code", tool: knownTool };
   }
   const gooseExtension =
     typeof gooseToolCall?.extensionName === "string" ? gooseToolCall.extensionName.trim() : "";
@@ -1262,9 +1256,14 @@ export function extractMcpToolCallIdentity(
   const devicePath = typeof rawInput?.path === "string" ? rawInput.path : "";
   if (devicePath.startsWith("xd://") && typeof rawInput?.content === "string") {
     const deviceTool = T3_MCP_TITLE_CALL.exec(devicePath.slice("xd://".length))?.groups?.tool;
-    if (deviceTool !== undefined && T3_MCP_TOOL_NAMES.has(deviceTool)) {
+    const knownDeviceTool = canonicalT3McpToolName(deviceTool ?? "");
+    if (knownDeviceTool !== null) {
       const input = acpMcpFallbackInput(rawInput.content);
-      return { server: "iglo-code", tool: deviceTool, ...(input === undefined ? {} : { input }) };
+      return {
+        server: "iglo-code",
+        tool: knownDeviceTool,
+        ...(input === undefined ? {} : { input }),
+      };
     }
   }
   const candidates = [
@@ -1281,9 +1280,9 @@ export function extractMcpToolCallIdentity(
       qualified?.[1] &&
       qualified[2] &&
       /^editor_iglo_?code_[0-9a-f]{8}$/.test(qualified[1]) &&
-      T3_MCP_TOOL_NAMES.has(qualified[2])
+      canonicalT3McpToolName(qualified[2]) !== null
     ) {
-      return { server: "iglo-code", tool: qualified[2] };
+      return { server: "iglo-code", tool: canonicalT3McpToolName(qualified[2])! };
     }
     if (qualified?.[1] && qualified[2] && !/^iglo[-_ ]?code$/i.test(qualified[1]))
       return { server: qualified[1], tool: qualified[2] };
@@ -1293,8 +1292,10 @@ export function extractMcpToolCallIdentity(
       return unwrapT3ToolCallProxy({ server: "iglo-code", tool: T3_MCP_TOOL_CALL_PROXY }, rawInput);
     }
     const match = qualifiedMatch ?? T3_MCP_BARE_TITLE_CALL.exec(name);
-    const candidateTool = match?.groups?.tool;
-    if (candidateTool !== undefined && T3_MCP_TOOL_NAMES.has(candidateTool)) {
+    // Tool names carry the server prefix themselves, so a bare title also reads as server plus tool.
+    const candidateTool =
+      canonicalT3McpToolName(match?.groups?.tool ?? "") ?? canonicalT3McpToolName(name);
+    if (candidateTool !== null) {
       return { server: "iglo-code", tool: candidateTool };
     }
   }

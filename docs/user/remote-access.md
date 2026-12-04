@@ -458,7 +458,7 @@ any other thread on web and desktop, and a shorter read-only list on mobile.
 
 ### Continue a thread on another machine
 
-A thread can move to a linked machine with its conversation and its code: commits you have not pushed, uncommitted edits and new files. Choose **Continue on another machine** from the thread's menu or the command palette, then pick the machine. The thread has to be idle.
+A thread can move to a linked machine with its conversation and its code: commits you have not pushed, uncommitted edits and new files. Click the machine name next to the model picker (or press the **Composer: Host** shortcut) and pick another machine: the thread moves right away, with no confirmation. **Continue on another machine** in the thread menu and the command palette does the same. The thread has to be idle. On a new thread, the same chip picks the machine the thread starts on.
 
 You can also tell the agent to move it, for example "I need to wrap up, move this to my VPS". The agent can only ask: a card in the thread lets you pick the machine and confirm, or decline. Once you accept, the agent finishes its reply, then the thread moves and picks up where it said it would. Sending a message before then cancels the move.
 

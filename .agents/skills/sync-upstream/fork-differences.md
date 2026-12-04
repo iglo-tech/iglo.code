@@ -19,17 +19,24 @@ current when an authorized change replaces a decision.
   and internal code names that never leave the process (`@t3tools/*` packages,
   the `t3` workspace package, TypeScript identifiers, source file names) remain
   valid; renaming them only causes merge conflicts.
-- **Per-thread usage.** Fork-only `t3_thread_usage` MCP tool
+- **Per-thread usage.** Fork-only `iglo-code_thread_usage` MCP tool
   (`mcp/toolkits/usage`, `usage/ThreadUsageService.ts`,
   `contracts/threadUsage.ts`) reads token and context usage per thread and
   project from the v2 projections, including the context-growth ratio. Upstream
-  declined usage in `t3_thread_read` (#43671); keep it a separate tool. Thin
+  declined usage in `iglo-code_thread_read` (#43671); keep it a separate tool. Thin
   hooks to preserve: the toolkit registration in `McpHttpServer.ts`, the Claude
   read-only allowlist entry, the presentation entry in
   `t3McpToolPresentation.ts`, the eval toolkit list in `evals/mcp-tool-use/run.ts`,
   and `endContextUsage` on provider turns (`contracts/orchestrationV2.ts`), which
   the ACP adapter fills at turn end, only from a report received during that
   turn, because it otherwise keeps only the session's latest context.
+- **Composer machine picker.** The machine chip sits beside the model picker
+  ([ComposerMachinePicker.tsx](../../../apps/web/src/components/chat/ComposerMachinePicker.tsx)),
+  not in the context strip under the composer: on a new thread it picks where the
+  thread starts (the strip's old "Run on" control, `BranchToolbarEnvironmentSelector`,
+  is deleted), and on a started thread choosing another machine starts the
+  thread move at once, with no dialog. The thread details panel keeps its own
+  machine row. Its width counts as fixed in `restingComposerControlsMeasurement.ts`.
 - **No GitHub star prompt.** Upstream's "Enjoying T3 Code? Give us a star"
   popup (`apps/web/src/components/GitHubStarPrompt.*`), its composer send hook
   in `useComposerSend.ts`, and the web `canvas-confetti` dependencies are
@@ -261,7 +268,7 @@ current when an authorized change replaces a decision.
   both sessions when the peer answers. Every first-party caller
   sends `reciprocal: true` (there is no one-way opt-out; unset on the wire still
   means one way for older clients). Every link is full access:
-  the access choice (picker, `--access`, the `t3_environment_link` access
+  the access choice (picker, `--access`, the `iglo-code_environment_link` access
   parameter, and the access picker on the thread-move card in
   [HandoffRequestCard.tsx](../../../apps/web/src/components/chat/HandoffRequestCard.tsx))
   is removed and the server ignores any access a caller sends (the client
@@ -448,8 +455,8 @@ current when an authorized change replaces a decision.
   The link card reads "Used by {provider} on {environment}".
 
 - **Provider setup through MCP and the CLI.** Agents check, install, update,
-  remove, and sign in providers with `t3_provider_status`, `t3_provider_install`,
-  and `t3_provider_sign_in`
+  remove, and sign in providers with `iglo-code_provider_status`, `iglo-code_provider_install`,
+  and `iglo-code_provider_sign_in`
   ([toolkits/provider](../../../apps/server/src/mcp/toolkits/provider/)), which
   take `environmentId` and so route to linked environments like the project
   tools. They call the same `ProviderInstallation`, `ProviderAuthService`,
@@ -457,8 +464,8 @@ current when an authorized change replaces a decision.
   `provider.install.*` and `provider.auth.*` RPCs; changes need full access
   (`writesEnvironment`), the MCP counterpart of `providers:manage`, and sign-in
   hands back only URLs (without account hints such as `id_token_hint`), device
-  codes, and non-secret codes. `t3_provider_install` also enables or disables an
-  instance and `t3_provider_sign_in` signs out; agents cannot change the
+  codes, and non-secret codes. `iglo-code_provider_install` also enables or disables an
+  instance and `iglo-code_provider_sign_in` signs out; agents cannot change the
   sign-in of the provider they run on. `iglo.code provider`
   ([cli/provider.ts](../../../apps/server/src/cli/provider.ts)) drives those
   tools over the server's MCP endpoint, as `iglo.code thread` does. Result
@@ -471,7 +478,7 @@ current when an authorized change replaces a decision.
   in `<stateDir>/provider-fleet-sync.json`. `ProviderInstallation.subscribeLocalChanges`
   reports installs that added a runtime and removals that removed one, from any
   surface; sync's own calls pass `fromSync`, and updates are not reported.
-  Every ten minutes it reads the optional `sync` block of `t3_provider_status`
+  Every ten minutes it reads the optional `sync` block of `iglo-code_provider_status`
   from peers whose bound session here is live and spent from a full-access
   peer-link grant (`peerSessionHereIsFullAccess` in PeerLinks.ts) and that
   advertise the `providerFleetSync` capability; it adopts newer records (not
@@ -486,8 +493,8 @@ current when an authorized change replaces a decision.
   `<baseDir>/tools/<runtime>`, never a `local` install. Platform, custom-path and
   not-managed refusals are final; other failures back off (8 tries). Settings
   `providerFleetSync` and `providerFleetSyncLocalOnly` (Settings switch,
-  `iglo.code provider sync`, `t3_environment_preferences_update`);
-  `t3_provider_fleet` and `iglo.code provider fleet` show the matrix.
+  `iglo.code provider sync`, `iglo-code_environment_preferences_update`);
+  `iglo-code_provider_fleet` and `iglo.code provider fleet` show the matrix.
 - **Move a thread between projects.** Upstream ships the server side
   (`threads.moveWorkspace` in
   [ThreadWorkspaceService.ts](../../../apps/server/src/project/ThreadWorkspaceService.ts),
@@ -641,7 +648,7 @@ current when an authorized change replaces a decision.
   `forkUserProfilePath` (Settings → Threads → Agent roles), validated by
   [agentRoleFile.ts](../../../apps/server/src/agentRoles/agentRoleFile.ts) and
   served by the `AgentRoles` service (mtime cache, `fork.roles.list` RPC,
-  `t3_agent_roles` MCP tool). The binding is `agentRole` on the thread payload
+  `iglo-code_agent_roles` MCP tool). The binding is `agentRole` on the thread payload
   (no migration), set through `thread.create`, `thread.metadata.update`,
   `delegated_task.request`, `launchThread`, and the MCP `agentRole` params; the
   orchestrator refuses a role outside its `scope` and, after a change on a
@@ -667,7 +674,7 @@ current when an authorized change replaces a decision.
   decisions (question, options, recommendation, default, deadline) to one queue per environment;
   only the user answers, from the Inbox or an MCP client outside any thread:
   [DecisionQueue.ts](../../../apps/server/src/decisions/DecisionQueue.ts), the
-  `t3_decision` (threads; submit, list, withdraw) and `t3_decision_queue` (outside clients; list,
+  `iglo-code_decision` (threads; submit, list, withdraw) and `iglo-code_decision_queue` (outside clients; list,
   answer) MCP tools in [toolkits/decisions](../../../apps/server/src/mcp/toolkits/decisions/), the
   `decisions.subscribe` and `decisions.answer` RPCs, contracts in
   [forkDecisions.ts](../../../packages/contracts/src/forkDecisions.ts), the
@@ -688,3 +695,17 @@ current when an authorized change replaces a decision.
   never messages copied threads. Upstream keeps Inbox plus sidebar as its one attention surface and
   rejected a separate task board (#34779), which is why this is a sidebar section, not a page;
   re-check the hook when upstream reworks the Inbox (#47964, #34896) or moves approvals into the composer (#28840).
+- **`iglo-code_` tool names.** Every MCP tool upstream names `t3_*` (`Tool.make("t3_…")`
+  under `apps/server/src/mcp/toolkits`) is `iglo-code_*` here, so no tool name says
+  "t3"; dots are not allowed in provider tool names, so `iglo-code_` is the prefix.
+  Upstream adds `t3_*` tools and mentions in tool descriptions, instructions,
+  evals, docs, and tests with every release: rename them, and read a toolkit as
+  `Toolkit.tools["iglo-code_x"]` (quote object keys such as handler maps). In
+  [t3McpToolPresentation.ts](../../../packages/shared/src/t3McpToolPresentation.ts)
+  `canonicalT3McpToolName` keeps resolving the old `t3_` and `iglo_code_` spellings
+  so persisted transcripts render, and a bare `iglo-code_x` must resolve before the
+  server prefix is stripped; `matchT3McpToolSuffix` serves the ACP and OpenCode
+  matchers. Names that only start with `t3_` stay: prompt tags (`t3_code_*`,
+  `t3_context`), Codex context keys, metric names, `t3_relay`, `t3_fetch`, `t3_write_pty`.
+  Linked environments must run the same rename: a peer on an older build answers
+  forwarded calls with "tool not found".

@@ -1790,14 +1790,14 @@ describe("extractMcpToolCallIdentity", () => {
           rawInput: {
             server: "iglo-code",
             tool: "tool_call",
-            arguments: { name: "t3_thread_read", arguments: { threadId: "thread-1" } },
+            arguments: { name: "iglo-code_thread_read", arguments: { threadId: "thread-1" } },
           },
           _meta: { is_mcp_tool_call: true },
         }),
       ),
     ).toEqual({
       server: "iglo-code",
-      tool: "t3_thread_read",
+      tool: "iglo-code_thread_read",
       input: { threadId: "thread-1" },
     });
 
@@ -1840,7 +1840,7 @@ describe("extractMcpToolCallIdentity", () => {
   });
 
   it("recovers T3 identity from Kiro's @-scoped titles", () => {
-    for (const tool of ["html_render", "t3_thread_read", "delegate_task"]) {
+    for (const tool of ["html_render", "iglo-code_thread_read", "delegate_task"]) {
       const toolCall = toolCallFromUpdate({
         sessionUpdate: "tool_call",
         toolCallId: "kiro-1",
@@ -1947,6 +1947,45 @@ describe("extractMcpToolCallIdentity", () => {
     });
   });
 
+  it("recovers T3 identity for tools named with the server prefix, current and legacy", () => {
+    for (const title of [
+      "iglo-code_thread_read",
+      "iglo_code_thread_read",
+      "iglo-code_iglo-code_thread_read",
+      "mcp__iglo-code__iglo-code_thread_read",
+      "Run mcp_iglo-code_iglo-code_thread_read?",
+      "@iglo-code/iglo-code_thread_read",
+      // Persisted before the rename.
+      "t3_thread_read",
+      "mcp__iglo-code__t3_thread_read",
+      "iglo-code_t3_thread_read",
+    ]) {
+      const toolCall = toolCallFromUpdate({
+        sessionUpdate: "tool_call",
+        toolCallId: "prefixed-1",
+        kind: "other",
+        title,
+        status: "pending",
+      });
+      expect(extractMcpToolCallIdentity(toolCall), title).toEqual({
+        server: "iglo-code",
+        tool: "iglo-code_thread_read",
+      });
+    }
+    const viaMeta = toolCallFromUpdate({
+      sessionUpdate: "tool_call",
+      toolCallId: "prefixed-2",
+      kind: "other",
+      title: "unrelated display title",
+      status: "pending",
+      _meta: { toolName: "mcp__iglo-code__t3_thread_read", serverId: "iglo-code" },
+    });
+    expect(extractMcpToolCallIdentity(viaMeta)).toEqual({
+      server: "iglo-code",
+      tool: "iglo-code_thread_read",
+    });
+  });
+
   it("recovers T3 identity from qwen serverId meta regardless of prefix format", () => {
     // qwen-code 0.21.12 serverId asserts MCP origin even when tool prefixes change.
     const toolCall = toolCallFromUpdate({
@@ -1956,7 +1995,7 @@ describe("extractMcpToolCallIdentity", () => {
       title: "unrelated display title",
       status: "pending",
       _meta: {
-        toolName: "mcp::iglo-code::t3_thread_send",
+        toolName: "mcp::iglo-code::iglo-code_thread_send",
         serverId: "iglo-code",
         provenance: "mcp",
       },
@@ -1964,7 +2003,7 @@ describe("extractMcpToolCallIdentity", () => {
 
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
       server: "iglo-code",
-      tool: "t3_thread_send",
+      tool: "iglo-code_thread_send",
     });
   });
 

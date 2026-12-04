@@ -109,11 +109,11 @@ it.effect("install keeps waiting on the same install in a linked environment unt
     ]);
     assert.deepStrictEqual(calls, [
       [
-        "t3_provider_install",
+        "iglo-code_provider_install",
         { environmentId: "environment:workhorse", instanceId: "antigravity", action: "install" },
       ],
       [
-        "t3_provider_install",
+        "iglo-code_provider_install",
         {
           environmentId: "environment:workhorse",
           instanceId: "antigravity",
@@ -204,7 +204,7 @@ it.effect("check asks the server to recheck the provider", () =>
       baseDir,
     ]);
     assert.deepStrictEqual(calls, [
-      ["t3_provider_status", { instanceId: "antigravity", recheck: true }],
+      ["iglo-code_provider_status", { instanceId: "antigravity", recheck: true }],
     ]);
     assert.deepStrictEqual(JSON.parse(String((yield* TestConsole.logLines).at(-1))), {
       providers: [summary],
@@ -346,7 +346,7 @@ it.effect("sync turns provider sync off and keeps a provider local", () =>
     ]);
     assert.deepStrictEqual(calls, [
       [
-        "t3_environment_preferences_update",
+        "iglo-code_environment_preferences_update",
         { providerFleetSync: false, providerFleetSyncLocalOnly: ["codex"] },
       ],
     ]);

@@ -472,7 +472,7 @@ it.effect.each([
 );
 
 // task_cancel promises to stop the task's queued turns in its child thread. A follow-up the
-// parent queued there with t3_thread_send is one of them, and a held leftover blocks
+// parent queued there with iglo-code_thread_send is one of them, and a held leftover blocks
 // "Turn into project" as unfinished work.
 it.effect("task_cancel cancels the follow-up its parent queued in the child", () =>
   Effect.gen(function* () {

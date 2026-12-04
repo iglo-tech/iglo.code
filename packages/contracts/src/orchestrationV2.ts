@@ -550,7 +550,7 @@ export const OrchestrationV2BackgroundWaitInference = Schema.Literals(["live", "
 
 /**
  * Whether the agent resumes when a background command or monitor ends. The agent decides with
- * t3_background_wait; otherwise T3 infers it from the command and the agent's words.
+ * iglo-code_background_wait; otherwise T3 infers it from the command and the agent's words.
  */
 export const OrchestrationV2BackgroundWait = Schema.Struct({
   taskId: TrimmedNonEmptyString,
