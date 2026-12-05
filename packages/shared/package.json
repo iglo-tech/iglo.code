@@ -439,6 +439,10 @@
       "types": "./src/testing/gitRepositoryEnv.ts",
       "import": "./src/testing/gitRepositoryEnv.ts"
     },
+    "./testing/bunExecutable": {
+      "types": "./src/testing/bunExecutable.ts",
+      "import": "./src/testing/bunExecutable.ts"
+    },
     "./testing/longTempDir": {
       "types": "./src/testing/longTempDir.ts",
       "import": "./src/testing/longTempDir.ts"

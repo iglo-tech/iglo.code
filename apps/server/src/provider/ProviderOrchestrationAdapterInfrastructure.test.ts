@@ -2,7 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { ProviderDriverKind } from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -52,10 +52,9 @@ it.live("spawns the __cursor-sdk-worker CLI fast path and shuts down cleanly on 
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const path = yield* Path.Path;
-      const executable = yield* HostProcess.ExecutablePath;
       const entry = yield* path.fromFileUrl(new URL("../bin.ts", import.meta.url));
       const handle = yield* spawner.spawn(
-        ChildProcess.make(executable, [entry, "__cursor-sdk-worker"], {
+        ChildProcess.make(bunExecutable, [entry, "__cursor-sdk-worker"], {
           stdin: { stream: "pipe", endOnDone: false },
           stdout: "pipe",
           stderr: "pipe",

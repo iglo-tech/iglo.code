@@ -19,10 +19,17 @@ import * as PreviewManager from "../preview/Manager.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as NodeZlib from "node:zlib";
 import { appendUserInputAttachmentPaths } from "./userInputAttachments.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
+
+// The document worker runs through the server CLI, which needs Bun.
+const documentText = DocumentText.layer.pipe(
+  Layer.provide(Layer.succeed(HostProcess.ExecutablePath, bunExecutable)),
+);
 
 const layer = Layer.merge(
   ServerConfig.layerTest(process.cwd(), { prefix: "t3-answer-paths-" }),
-  DocumentText.layer,
+  documentText,
 ).pipe(Layer.provideMerge(NodeServices.layer));
 const attachment = {
   type: "file" as const,
@@ -66,7 +73,7 @@ describe("question answer paths", () => {
             expect(NodeFS.readFileSync(path + ".txt", "utf8")).toBe("Recovered text");
           } else expect(NodeFS.readFileSync(path + ".txt", "utf8")).toBe("Available");
         }).pipe(
-          Effect.provide(Layer.fresh(DocumentText.layer)),
+          Effect.provide(Layer.fresh(documentText)),
           Effect.provideService(FileSystem.FileSystem, {
             ...fs,
             stat: (file) =>
@@ -125,7 +132,7 @@ describe("question answer paths", () => {
             NodeFS.readdirSync(config.attachmentsDir).filter((file) => file.endsWith(".part")),
           ).toEqual([]);
         }).pipe(
-          Effect.provide(Layer.fresh(DocumentText.layer)),
+          Effect.provide(Layer.fresh(documentText)),
           Effect.provideService(FileSystem.FileSystem, {
             ...fs,
             // An async probe can let `staying` join only after `leaving` cancelled the lookup.

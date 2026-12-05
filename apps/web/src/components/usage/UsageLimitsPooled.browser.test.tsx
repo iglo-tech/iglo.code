@@ -58,7 +58,7 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
     );
 
     await expect
-      .element(screen.getByText("ChatGPT Work on Desk, ChatGPT Personal on Desk"))
+      .element(screen.getByText("Used by ChatGPT Work on Desk, Used by ChatGPT Personal on Desk"))
       .toBeVisible();
     await expect
       .element(screen.getByText("View usage in ChatGPT with your connected account."))

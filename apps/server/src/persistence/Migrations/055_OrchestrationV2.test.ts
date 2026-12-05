@@ -91,6 +91,9 @@ layer("055_OrchestrationV2", (it) => {
         [128, "WorkflowRunReferenceLookup"],
         [129, "ScheduledTaskPendingOutcome"],
         [130, "ScheduledRunPromptIndex"],
+        [131, "RunRestartContinuationIndex"],
+        [132, "PendingSettleScripts"],
+        [133, "CleanMessageSearchIndex"],
       ]);
       assert.deepStrictEqual(
         yield* sql`SELECT * FROM effect_sql_migrations WHERE migration_id <= 60 ORDER BY migration_id`,
@@ -208,6 +211,9 @@ layer("055_OrchestrationV2", (it) => {
           [128, "WorkflowRunReferenceLookup"],
           [129, "ScheduledTaskPendingOutcome"],
           [130, "ScheduledRunPromptIndex"],
+          [131, "RunRestartContinuationIndex"],
+          [132, "PendingSettleScripts"],
+          [133, "CleanMessageSearchIndex"],
         ]);
         assert.deepStrictEqual(yield* runMigrations(), []);
         assert.deepStrictEqual(yield* sql`SELECT id, status FROM scheduled_task_occurrences`, [
@@ -288,6 +294,9 @@ layer("055_OrchestrationV2", (it) => {
             { migration_id: 128, name: "WorkflowRunReferenceLookup" },
             { migration_id: 129, name: "ScheduledTaskPendingOutcome" },
             { migration_id: 130, name: "ScheduledRunPromptIndex" },
+            { migration_id: 131, name: "RunRestartContinuationIndex" },
+            { migration_id: 132, name: "PendingSettleScripts" },
+            { migration_id: 133, name: "CleanMessageSearchIndex" },
           ],
         );
         const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(scheduled_tasks)`;
@@ -377,6 +386,9 @@ layer("055_OrchestrationV2", (it) => {
         [128, "WorkflowRunReferenceLookup"],
         [129, "ScheduledTaskPendingOutcome"],
         [130, "ScheduledRunPromptIndex"],
+        [131, "RunRestartContinuationIndex"],
+        [132, "PendingSettleScripts"],
+        [133, "CleanMessageSearchIndex"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       const occurrences = yield* sql`SELECT id, status FROM scheduled_task_occurrences`;
@@ -463,6 +475,9 @@ layer("055_OrchestrationV2", (it) => {
         { migration_id: 128, name: "WorkflowRunReferenceLookup" },
         { migration_id: 129, name: "ScheduledTaskPendingOutcome" },
         { migration_id: 130, name: "ScheduledRunPromptIndex" },
+        { migration_id: 131, name: "RunRestartContinuationIndex" },
+        { migration_id: 132, name: "PendingSettleScripts" },
+        { migration_id: 133, name: "CleanMessageSearchIndex" },
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
@@ -471,7 +486,7 @@ layer("055_OrchestrationV2", (it) => {
     Effect.sync(() => {
       assert.deepStrictEqual(
         migrationEntries.map(([id]) => id),
-        Array.from({ length: 130 }, (_, index) => index + 1),
+        migrationEntries.map((_, index) => index + 1),
       );
     }),
   );
@@ -560,6 +575,9 @@ layer("055_OrchestrationV2", (it) => {
         [128, "WorkflowRunReferenceLookup"],
         [129, "ScheduledTaskPendingOutcome"],
         [130, "ScheduledRunPromptIndex"],
+        [131, "RunRestartContinuationIndex"],
+        [132, "PendingSettleScripts"],
+        [133, "CleanMessageSearchIndex"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
 
@@ -656,6 +674,9 @@ layer("055_OrchestrationV2", (it) => {
         { migration_id: 128, name: "WorkflowRunReferenceLookup" },
         { migration_id: 129, name: "ScheduledTaskPendingOutcome" },
         { migration_id: 130, name: "ScheduledRunPromptIndex" },
+        { migration_id: 131, name: "RunRestartContinuationIndex" },
+        { migration_id: 132, name: "PendingSettleScripts" },
+        { migration_id: 133, name: "CleanMessageSearchIndex" },
       ]);
 
       const tables = yield* sql<{ readonly name: string }>`

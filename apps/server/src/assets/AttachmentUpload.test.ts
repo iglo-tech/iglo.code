@@ -16,6 +16,8 @@ import * as Stream from "effect/Stream";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
 import {
   claimPendingAttachments,
   releaseClaimedAttachments,
@@ -33,6 +35,8 @@ const layerTest = AssetSigner.layer.pipe(
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-attachment-upload-" })),
   Layer.provideMerge(
     DocumentText.layer.pipe(
+      // The document worker runs through the server CLI, which needs Bun.
+      Layer.provide(Layer.succeed(HostProcess.ExecutablePath, bunExecutable)),
       Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     ),
   ),
