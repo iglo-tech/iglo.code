@@ -45,7 +45,8 @@ const definitionsOverride = Config.String("IGLO_CODE_WORKFLOWS").pipe(Config.opt
 
 // An editor saves in several writes, and a save from here is followed by its own file event.
 const RELOAD_SETTLE = "300 millis";
-// How often a change held back by unfinished runs is tried again, so it goes in once they end.
+// How often a change held back by unfinished runs, or an engine that did not start, is tried
+// again, so it goes in once the runs end or the failure clears.
 const HELD_RETRY = "15 seconds";
 // A folder that could not be listed is looked at again, since no file event may follow.
 const LIST_RETRY = "30 seconds";
@@ -161,16 +162,25 @@ const dirnameOf = (filePath: string): string => {
 // Packages keep theirs: they do not change while the server runs.
 // Bun has no `node:module` `registerHooks`, so a Bun.plugin namespace reloads imported helpers.
 let reloadingImports: NodeModule.ModuleHooks | undefined;
-/** The local files each watched load imported, by its `?n`, so a rescan sees a helper change. */
+/** The local files each load imported or failed to find, by its `?n`, so a rescan sees a helper change. */
 const importsOf = new Map<string, Set<string>>();
 const reloadImports = () => {
   if (typeof NodeModule.registerHooks === "function") {
     reloadingImports ??= NodeModule.registerHooks({
       resolve(specifier, context, next) {
-        const resolved = next(specifier, context);
         const load = context.parentURL?.startsWith("file:")
           ? /\?\d+$/.exec(context.parentURL)?.[0]
           : undefined;
+        let resolved: ReturnType<typeof next>;
+        try {
+          resolved = next(specifier, context);
+        } catch (error) {
+          // A local file not created yet: kept with the rest, so creating it reaches the rescan.
+          if (load !== undefined && /^\.{0,2}\//.test(specifier)) {
+            importsOf.get(load)?.add(NodeURL.fileURLToPath(new URL(specifier, context.parentURL)));
+          }
+          throw error;
+        }
         if (
           load === undefined ||
           !resolved.url.startsWith("file:") ||
@@ -216,13 +226,22 @@ const reloadImports = () => {
         let resolved: string;
         try {
           resolved = bun.resolveSync(specifier, dirnameOf(base));
+        } catch (error) {
+          if (/^\.{0,2}\//.test(specifier)) {
+            importsOf
+              .get(`?${bunReloadGeneration}`)
+              ?.add(NodeURL.fileURLToPath(new URL(specifier, NodeURL.pathToFileURL(base))));
+          }
+          throw error;
         } finally {
           bunResolving = false;
         }
         if (resolved.includes("/node_modules/") || resolved.includes("\\node_modules\\")) {
           return undefined;
         }
-        importsOf.get(`?${bunReloadGeneration}`)?.add(resolved);
+        // The entry is imported from outside the namespace; only its own imports are helpers.
+        if (args.importer.startsWith(`${WORKFLOW_RELOAD_NAMESPACE}:`))
+          importsOf.get(`?${bunReloadGeneration}`)?.add(resolved);
         return {
           path: `${resolved}?${bunReloadGeneration}`,
           namespace: WORKFLOW_RELOAD_NAMESPACE,
@@ -326,11 +345,13 @@ const evaluate = async (
 /**
  * The workflows a file defines: every `T3.workflow(…)` it calls, and any list it exports.
  * `load` tells one loading of a file from the next: Node keeps a module by its address, so the
- * same address would give back the file as it was the first time.
+ * same address would give back the file as it was the first time. `imports` collects the local
+ * files it imported, including ones it could not find.
  */
 export const loadDefinitions = Effect.fn("WorkflowRuntime.loadDefinitions")(function* (
   module: string,
   load = 0,
+  imports = new Set<string>(),
   deadlineMs = LOAD_DEADLINE_MS,
 ) {
   const path = yield* Path.Path;
@@ -343,8 +364,10 @@ export const loadDefinitions = Effect.fn("WorkflowRuntime.loadDefinitions")(func
       const evaluation: Evaluation = { registered: [], open: true };
       forget(file);
       reloadImports();
+      importsOf.set(`?${load}`, imports);
       return within(evaluate(url, evaluation, bunLoad), deadlineMs).finally(() => {
         evaluation.open = false;
+        importsOf.delete(`?${load}`);
         forget(file);
       });
     },
@@ -567,20 +590,26 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
     Effect.uninterruptible,
   );
 
+  // With no engine up no run can move, so the runs last seen still need their versions.
+  let lastUnfinished: Effect.Success<Workflows.Workflows["Service"]["unfinished"]> = [];
   const unfinished = Effect.suspend(() =>
     running.length === 0
-      ? Effect.succeed([])
-      : Effect.flatMap(Deferred.await(ready), (service) => service.unfinished),
+      ? Effect.succeed(lastUnfinished)
+      : Effect.flatMap(Deferred.await(ready), (service) => service.unfinished).pipe(
+          Effect.tap((runs) =>
+            Effect.sync(() => {
+              lastUnfinished = runs;
+            }),
+          ),
+        ),
   );
   /** The workflows the file at `from` defines, or what is wrong with it as the file `name`. */
   const load = Effect.fn("WorkflowRuntime.load")(function* (from: string, name: string) {
     const load = ++loads;
     const imports = new Set<string>();
-    importsOf.set(`?${load}`, imports);
-    const definitions = yield* loadDefinitions(from, load).pipe(
+    const definitions = yield* loadDefinitions(from, load, imports).pipe(
       Effect.provideContext(services),
       Effect.result,
-      Effect.ensuring(Effect.sync(() => importsOf.delete(`?${load}`))),
     );
     const helpers = [...imports].toSorted();
     if (definitions._tag === "Failure") {
@@ -702,11 +731,15 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
       yield* report;
       return true;
     }
-    good.clear();
-    for (const [name, definitions] of next) good.set(name, definitions);
-    for (const name of taking) pending.delete(name);
     const failed = yield* boot(gathered(next).flatMap((file) => file.definitions));
     unstarted = failed !== null;
+    // Kept pending until an engine runs them, so a retry still checks them against the runs of
+    // the definitions that came back.
+    if (failed === null) {
+      good.clear();
+      for (const [name, definitions] of next) good.set(name, definitions);
+      for (const name of taking) pending.delete(name);
+    }
     between = failed === null ? standing : [...standing, { message: failed }];
     yield* report;
     return true;
@@ -774,7 +807,9 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
 
   yield* Effect.sleep(HELD_RETRY).pipe(
     Effect.andThen(
-      Effect.suspend(() => (held.size > 0 ? lock.withPermits(1)(reload()) : Effect.void)),
+      Effect.suspend(() =>
+        held.size > 0 || unstarted ? lock.withPermits(1)(reload()) : Effect.void,
+      ),
     ),
     Effect.catchCause((cause) =>
       Effect.logWarning("Reloading workflow definitions failed", Cause.pretty(cause)),
@@ -947,7 +982,12 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
                   return {
                     name,
                     source,
-                    workflows: (good.get(name) ?? []).map(engineTag),
+                    // A change waiting on an engine that did not start is what the file defines.
+                    workflows: (
+                      (held.has(name) ? undefined : pending.get(name)) ??
+                      good.get(name) ??
+                      []
+                    ).map(engineTag),
                     problems: [
                       ...(problem === undefined ? [] : [problem]),
                       ...(held.get(name) ?? []),

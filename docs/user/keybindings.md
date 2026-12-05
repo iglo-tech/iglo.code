@@ -72,6 +72,11 @@ match in a folded file opens it. Escape closes the search. This shortcut is not
 configurable. A very large uncommitted diff loads its files as you scroll, and
 find only searches the files loaded so far.
 
+## Find in a PDF
+
+With a PDF preview focused, press `mod+f` (`preview.find`) to search the loaded document.
+Escape closes the search.
+
 ## Edit the configuration file
 
 Keybindings live on the environment's machine, in

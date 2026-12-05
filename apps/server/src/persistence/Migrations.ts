@@ -145,6 +145,7 @@ import Migration0130 from "./Migrations/130_ScheduledRunPromptIndex.ts";
 import Migration0131 from "./Migrations/131_RunRestartContinuationIndex.ts";
 import Migration0132 from "./Migrations/132_PendingSettleScripts.ts";
 import Migration0133 from "./Migrations/133_CleanMessageSearchIndex.ts";
+import Migration0134 from "./Migrations/134_WorkflowRunResultPreviews.ts";
 
 export const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -281,6 +282,7 @@ export const migrationEntries = [
   [131, "RunRestartContinuationIndex", Migration0131],
   [132, "PendingSettleScripts", Migration0132],
   [133, "CleanMessageSearchIndex", Migration0133],
+  [134, "WorkflowRunResultPreviews", Migration0134],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
