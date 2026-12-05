@@ -51,8 +51,8 @@ space for downloading and staging an update.
 
 Install [Antigravity CLI](https://antigravity.google/docs/getting-started) on the environment.
 Set **Binary path** to its `agy` executable and update it yourself.
-Leave the field blank to use the managed runtime, or a compatible executable on
-`PATH` if no managed runtime is installed.
+Leave the field blank to use the managed runtime. iglo.code never picks up an `agy`
+from `PATH` on its own.
 
 ## Update the managed runtime
 
@@ -64,7 +64,7 @@ your profile and existing runtime available if the new release fails validation.
 
 iglo.code needs Antigravity 1.5.1 or newer and recommends 1.5.12 or newer. Sessions do not
 start on an older runtime: update the managed runtime here, or update the executable
-a custom binary path or `PATH` points at. You may need to sign in again after
+a custom binary path points at. You may need to sign in again after
 updating from a runtime older than 1.5.1. Threads already running finish with their
 original runtime; new sessions use the updated release. Custom binary paths keep
 using the executable you selected.

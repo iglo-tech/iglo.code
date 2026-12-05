@@ -1000,7 +1000,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
 
   // The mocked Linux PATH walk needs POSIX paths; Windows temp paths contain colons.
   it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
-    "accepts only the agy CLI as a custom or PATH executable",
+    "accepts only the agy CLI as a custom executable",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1032,10 +1032,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
         expect(yield* installation.resolve("agy", { PATH: cliDirectory })).toMatchObject({
           executablePath: alias,
         });
-        expect(yield* installation.resolve(undefined, { PATH: cliDirectory })).toMatchObject({
-          executablePath: alias,
-          source: "path",
-        });
+        // Without a custom path only the managed runtime runs, never an agy on PATH.
+        expect(
+          yield* installation.resolve(undefined, { PATH: cliDirectory }).pipe(Effect.flip),
+        ).toMatchObject({ operation: "resolve" });
         expect(yield* installation.resolve(other).pipe(Effect.flip)).toMatchObject({
           operation: "resolve",
         });
@@ -1105,20 +1105,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
         });
         yield* expectPreviousRelease(installation);
         yield* installation.remove();
-        expect(yield* installation.resolve()).toMatchObject({
-          source: "path",
-          executablePath: externalExecutable,
+        expect(yield* installation.resolve().pipe(Effect.flip)).toMatchObject({
+          operation: "resolve",
         });
         const isolated = yield* makeHarness({ baseDir });
         expect(yield* isolated.installation.resolve().pipe(Effect.flip)).toMatchObject({
           operation: "resolve",
         });
         expect(
-          yield* isolated.installation.resolve(undefined, { PATH: externalDirectory }),
-        ).toMatchObject({
-          source: "path",
-          executablePath: externalExecutable,
-        });
+          yield* isolated.installation
+            .resolve(undefined, { PATH: externalDirectory })
+            .pipe(Effect.flip),
+        ).toMatchObject({ operation: "resolve" });
         expect(
           yield* isolated.installation.resolve("agy", { PATH: externalDirectory }),
         ).toMatchObject({ source: "override", executablePath: externalExecutable });

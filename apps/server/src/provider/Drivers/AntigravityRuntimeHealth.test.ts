@@ -49,7 +49,6 @@ const windowsHost = HostProcess.Platform.defaultValue() === "win32";
 const shellQuote = (value: string) => `'${value.replaceAll("'", `'"'"'`)}'`;
 
 const makeHarness = Effect.fn("AntigravityRuntimeHealthTest.makeHarness")(function* (
-  source: "path" | "override",
   symlink: boolean,
   threadLauncher = false,
 ) {
@@ -97,7 +96,7 @@ const makeHarness = Effect.fn("AntigravityRuntimeHealthTest.makeHarness")(functi
     enabled: true,
     config: {
       ...AntigravityDriver.defaultConfig(),
-      ...(source === "override" ? { binaryPath: executable } : {}),
+      binaryPath: executable,
     },
     environment: [
       { name: "PATH", value: `${root}:${environment.PATH ?? ""}`, sensitive: false },
@@ -119,16 +118,16 @@ const makeHarness = Effect.fn("AntigravityRuntimeHealthTest.makeHarness")(functi
 });
 
 it.layer(layerTest)("external Antigravity runtime health", (it) => {
-  for (const [source, upgrade] of [
-    ["path", "in-place upgrade"],
-    ["override", "symlink retarget"],
-    ["path", "compatible handshake"],
-    ["path", "handshake without a version"],
+  for (const upgrade of [
+    "in-place upgrade",
+    "symlink retarget",
+    "compatible handshake",
+    "handshake without a version",
   ] as const) {
     const expectedStatus = upgrade === "handshake without a version" ? "error" : "ready";
-    it.effect.skipIf(windowsHost)(`reports ${expectedStatus} for ${source} after ${upgrade}`, () =>
+    it.effect.skipIf(windowsHost)(`reports ${expectedStatus} after ${upgrade}`, () =>
       Effect.gen(function* () {
-        const h = yield* makeHarness(source, upgrade === "symlink retarget");
+        const h = yield* makeHarness(upgrade === "symlink retarget");
         yield* h.refresh();
         yield* h.fs.writeFileString(h.versionFile, "1.5.0");
         const refused = yield* h.refresh().pipe(Effect.flip);
@@ -167,7 +166,7 @@ it.layer(layerTest)("external Antigravity runtime health", (it) => {
     "keeps the provider refusal after the launcher works in a thread",
     () =>
       Effect.gen(function* () {
-        const h = yield* makeHarness("override", false, true);
+        const h = yield* makeHarness(false, true);
         yield* h.refresh();
         yield* h.fs.writeFileString(h.versionFile, "1.5.0");
         const refused = yield* h.refresh().pipe(Effect.flip);

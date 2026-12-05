@@ -54,49 +54,66 @@ const USAGE_OUTPUT = {
 
 const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
-const probeWith = Effect.fn("probeWith")(function* (input: {
-  readonly script: string | ((home: string) => string);
-  readonly version?: string | null;
-}) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const home = yield* HostProcess.HomeDirectory;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "iglo-code-agy-usage-" });
-  const executablePath = path.join(root, "agy");
-  const script = typeof input.script === "string" ? input.script : input.script(home);
-  yield* fs.writeFileString(executablePath, `#!/bin/sh\n${script}\n`);
-  yield* fs.chmod(executablePath, 0o755);
-  const usage = yield* makeAntigravityUsageProbe({
-    authMethod: "oauth-personal",
-    environment: {
-      PATH: "/usr/bin:/bin",
-      SSH_CONNECTION: "old-host 1 local 2",
-      GEMINI_HOME: "/isolated/profile",
-      AGY_ACP_FORCE_FILE_STORAGE: "1",
-    },
-    executable: Effect.succeed({
-      executablePath,
-      version: input.version === undefined ? "1.5.22" : input.version,
-    }),
-  });
-  return yield* usage.probe;
-});
+const probeWith = Effect.fn("probeWith")(
+  function* (input: {
+    readonly script: string | ((paths: { home: string; profile: string }) => string);
+    readonly version?: string | null;
+    readonly platform?: NodeJS.Platform;
+    /** A token copy left in the profile by an earlier release. */
+    readonly legacyCopy?: boolean;
+  }) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const home = yield* HostProcess.HomeDirectory;
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "iglo-code-agy-usage-" });
+    const profile = path.join(root, "profile");
+    yield* fs.makeDirectory(path.join(profile, "antigravity-acp"), { recursive: true });
+    yield* fs.writeFileString(
+      path.join(profile, "antigravity-acp", "antigravity-oauth-token"),
+      "instance-token",
+    );
+    if (input.legacyCopy) {
+      const copy = path.join(profile, "usage-home", ".gemini", "antigravity-cli");
+      yield* fs.makeDirectory(copy, { recursive: true });
+      yield* fs.writeFileString(path.join(copy, "antigravity-oauth-token"), "stale-copy");
+    }
+    const executablePath = path.join(root, "agy");
+    const script =
+      typeof input.script === "string" ? input.script : input.script({ home, profile });
+    yield* fs.writeFileString(executablePath, `#!/bin/sh\n${script}\n`);
+    yield* fs.chmod(executablePath, 0o755);
+    const usage = yield* makeAntigravityUsageProbe({
+      profileDirectory: profile,
+      authMethod: "oauth-personal",
+      environment: { PATH: "/usr/bin:/bin", GEMINI_HOME: "/elsewhere" },
+      executable: Effect.succeed({
+        executablePath,
+        version: input.version === undefined ? "1.5.22" : input.version,
+      }),
+    });
+    return yield* usage.probe;
+  },
+  (effect, input) =>
+    input.platform ? Effect.provideService(effect, HostProcess.Platform, input.platform) : effect,
+);
 
 // The fake agy is a POSIX shell script.
 describe("Antigravity usage limits", () => {
   it.layer(NodeServices.layer)((it) => {
-    it.effect("runs `agy usage --json` with the host's native sign-in", () =>
+    it.effect("reads `agy usage --json` with the session's sign-in on Linux, in place", () =>
       Effect.gen(function* () {
         if (yield* HostProcess.isWindows) return;
         const limits = yield* probeWith({
-          script: (home) =>
+          platform: "linux",
+          legacyCopy: true,
+          script: ({ profile }) =>
             [
               `[ "$1 $2" = "usage --json" ] || exit 9`,
-              `[ "$HOME" = ${shellQuote(home)} ] || exit 8`,
-              `[ "$USERPROFILE" = "$HOME" ] || exit 7`,
-              `[ -z "$GEMINI_HOME" ] || exit 6`,
-              `[ "$SSH_CONNECTION" = 'old-host 1 local 2' ] || exit 5`,
-              `[ -z "$AGY_ACP_FORCE_FILE_STORAGE" ] || exit 4`,
+              `[ "$GEMINI_HOME" = ${shellQuote(profile)} ] || exit 8`,
+              `[ -n "$SSH_CONNECTION" ] && [ "$AGY_ACP_FORCE_FILE_STORAGE" = 1 ] || exit 7`,
+              // agy usage reads its CLI folder, linked to the folder sessions sign in to.
+              `[ -L "$HOME/.gemini/antigravity-cli" ] || exit 6`,
+              `[ "$(cat "$HOME/.gemini/antigravity-cli/antigravity-oauth-token")" = instance-token ] || exit 5`,
               `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
             ].join("\n"),
         });
@@ -129,6 +146,23 @@ describe("Antigravity usage limits", () => {
       }).pipe(Effect.scoped),
     );
 
+    it.effect("reads the Keychain sign-in from the real home on macOS", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const limits = yield* probeWith({
+          platform: "darwin",
+          script: ({ home, profile }) =>
+            [
+              `[ "$HOME" = ${shellQuote(home)} ] || exit 8`,
+              `[ "$GEMINI_HOME" = ${shellQuote(profile)} ] || exit 7`,
+              `[ ! -e ${shellQuote(profile)}/usage-home ] || exit 6`,
+              `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
+            ].join("\n"),
+        });
+        expect(limits.unavailable).toBeUndefined();
+      }).pipe(Effect.scoped),
+    );
+
     it.effect.each([
       {
         name: "a runtime older than 1.5.22",
@@ -145,7 +179,7 @@ describe("Antigravity usage limits", () => {
       {
         name: "a signed-out CLI",
         script: "echo 'Error: Please sign in to view account usage.' >&2; exit 1",
-        expected: { reason: "unsupported", message: expect.stringContaining("not signed in") },
+        expected: { reason: "unsupported", message: expect.stringContaining("Sign in") },
       },
       {
         name: "a failed read",

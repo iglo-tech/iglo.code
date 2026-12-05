@@ -108,7 +108,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       readonly legacy?: string;
     };
     readonly legacyUsageCopy?: boolean;
-    readonly pathRuntime?: boolean;
+    readonly customRuntime?: boolean;
     readonly installState?: ProviderInstallState;
     /** The states an install started by `start` passes through, the first one included. */
     readonly installSteps?: ReadonlyArray<ProviderInstallState>;
@@ -222,7 +222,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     failResolution: boolean;
     beforeAcquire: Effect.Effect<void>;
   } = {
-    selected: options.pathRuntime ? { ...first, source: "path", version: null } : first,
+    selected: options.customRuntime ? { ...first, source: "override", version: null } : first,
     failResolution: false,
     beforeAcquire: Effect.void,
   };
@@ -453,7 +453,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           skills: [],
         }) satisfies ServerProvider;
 
-      const h = yield* makeHarness({ statusCache: saved, pathRuntime: true });
+      const h = yield* makeHarness({ statusCache: saved, customRuntime: true });
       expect(yield* h.instance.snapshot.refresh).toMatchObject({
         installed: true,
         version: "1.5.20",
@@ -463,7 +463,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
 
       const otherSignIn = yield* makeHarness({
         statusCache: (instanceId) => saved(instanceId, "gemini-api-key"),
-        pathRuntime: true,
+        customRuntime: true,
       });
       expect(yield* otherSignIn.instance.snapshot.refresh).toMatchObject({
         version: null,
@@ -737,12 +737,12 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
     ["1.5.0", "only serves allowlisted editors, not iglo.code"],
   ] as const) {
     it.effect.skipIf(windowsHost)(
-      `refuses to open a session on a PATH executable at ${agentVersion}`,
+      `refuses to open a session on a custom executable at ${agentVersion}`,
       () =>
         Effect.gen(function* () {
           const h = yield* makeHarness();
           const old = yield* h.makeExecutable("runtime old", { agentVersion });
-          h.controls.selected = { ...old, source: "path", version: null };
+          h.controls.selected = { ...old, source: "override", version: null };
           const threadId = ThreadId.make("thread-antigravity-old-runtime");
           const modelSelection = { instanceId: h.instance.instanceId, model: "gemini-test-low" };
           const error = yield* Effect.scoped(
