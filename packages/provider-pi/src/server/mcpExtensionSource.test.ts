@@ -55,7 +55,7 @@ async function loadHooks(
   );
   await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, {
     process: {
-      env: toolPolicy ? { T3_PI_RUNTIME_MODE: toolPolicy.mode } : {},
+      env: toolPolicy ? { IGLO_CODE_PI_RUNTIME_MODE: toolPolicy.mode } : {},
       argv,
       platform: NodePath.sep === "\\" ? "win32" : "posix",
       cwd: () => toolPolicy?.cwd,

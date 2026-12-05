@@ -208,7 +208,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
         yield* TestClock.adjust("14 seconds");
         const error = yield* Fiber.join(failing);
         expect(error.reason).toBe(
-          `Could not prepare t3@1.1.0 while downloading the t3 release ${asset} (HTTP ${status} from cdn.example).`,
+          `Could not prepare iglo.code@1.1.0 while downloading the iglo.code release ${asset} (HTTP ${status} from cdn.example).`,
         );
         expect(order).toEqual([]);
         const fs = yield* FileSystem.FileSystem;

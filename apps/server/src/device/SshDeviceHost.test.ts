@@ -280,7 +280,7 @@ it.effect("does not go ready on a forward whose ssh exited after confirming it",
         const output = forwarding
           ? FORWARDS_HELD
           : JSON.stringify({
-              nodePath: "/node",
+              bunPath: "/bun",
               platforms: [{ platform: "ios", available: true }],
               hubPort: 1234,
               hubToken: "hub-token",
@@ -467,7 +467,7 @@ it.effect(
           const output = forwarding
             ? FORWARDS_HELD
             : JSON.stringify({
-                nodePath: "/node",
+                bunPath: "/bun",
                 platforms: [{ platform: "ios", available: true }],
                 hubPort: 1234,
                 hubToken: "hub-token",

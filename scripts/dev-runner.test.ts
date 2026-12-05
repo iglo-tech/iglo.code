@@ -138,7 +138,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
 
         assert.equal(env.VITE_HTTP_URL, undefined);
         assert.equal(env.VITE_WS_URL, undefined);
-        assert.equal(env.IGLO_CODE_PORT, "13773");
+        assert.equal(env.IGLO_CODE_PORT, "23773");
         // Vite binds 127.0.0.1; a `localhost` pairing link could open another account's ::1.
         assert.equal(env.VITE_DEV_SERVER_URL, "http://127.0.0.1:9733");
         // Vite binds this even when a HOST from .env would point it elsewhere.
