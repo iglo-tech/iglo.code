@@ -7,7 +7,9 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -21,7 +23,7 @@ import {
 } from "@t3tools/provider-core/server/usageLimits";
 
 import {
-  antigravityHostUsageEnvironment,
+  antigravityUsageEnvironment,
   resolveAntigravityCaBundle,
 } from "./antigravityAuthSupport.ts";
 import type { AntigravityInstallationError } from "./AntigravityInstallation.ts";
@@ -30,7 +32,7 @@ import type { AntigravityInstallationError } from "./AntigravityInstallation.ts"
 const ANTIGRAVITY_USAGE_MIN_VERSION = "1.5.22";
 
 const UPDATE_MESSAGE = `Update Antigravity to ${ANTIGRAVITY_USAGE_MIN_VERSION} or newer to see limits.`;
-const SIGN_IN_MESSAGE = "Antigravity CLI is not signed in, so its limits are unavailable.";
+const SIGN_IN_MESSAGE = "Sign in with Google to see Antigravity limits.";
 const FAILED_MESSAGE = "Could not read Antigravity limits. Refresh provider status to retry.";
 
 const UsageBucket = Schema.Struct({
@@ -110,6 +112,7 @@ function antigravityUsageOutputToLimits(
 }
 
 export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(function* (input: {
+  readonly profileDirectory: string;
   readonly authMethod: AntigravitySettings["authMethod"];
   readonly environment: NodeJS.ProcessEnv;
   /** The executable sessions use, held for the duration of the read. */
@@ -119,12 +122,29 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     Scope.Scope
   >;
 }) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const platform = yield* HostProcess.Platform;
   const userHome = yield* HostProcess.HomeDirectory;
-  const caBundlePath = yield* resolveAntigravityCaBundle(
-    yield* HostProcess.Platform,
-    input.environment,
-  );
+  const caBundlePath = yield* resolveAntigravityCaBundle(platform, input.environment);
+  const geminiHome = path.resolve(input.profileDirectory);
+  const usageHome = path.join(geminiHome, "usage-home");
+  const cliDirectory = path.join(usageHome, ".gemini", "antigravity-cli");
+
+  // macOS and Windows agy keep the session's sign-in in the OS credential store, found from the
+  // real home. On Linux it is the profile's file, which `agy usage` reads from its CLI folder.
+  const usageHomeFor = Effect.fn("AntigravityUsage.home")(function* () {
+    if (platform !== "linux") return userHome;
+    const acpDirectory = path.join(geminiHome, "antigravity-acp");
+    const linked = yield* fs.readLink(cliDirectory).pipe(Effect.option);
+    if (Option.isNone(linked) || linked.value !== acpDirectory) {
+      yield* fs.remove(cliDirectory, { recursive: true, force: true });
+      yield* fs.makeDirectory(path.dirname(cliDirectory), { recursive: true, mode: 0o700 });
+      yield* fs.symlink(acpDirectory, cliDirectory);
+    }
+    return usageHome;
+  });
   const read = Effect.gen(function* () {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
     // API-key and Agent Platform sign-ins have no account quota.
@@ -142,10 +162,17 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         message: UPDATE_MESSAGE,
       });
     }
+    const home = yield* usageHomeFor();
     const child = yield* spawner.spawn(
       ChildProcess.make(executable.executablePath, ["usage", "--json"], {
-        cwd: userHome,
-        env: antigravityHostUsageEnvironment(input.environment, userHome, caBundlePath),
+        cwd: home,
+        env: antigravityUsageEnvironment({
+          baseEnv: input.environment,
+          geminiHome,
+          home,
+          authMethod: input.authMethod,
+          caBundlePath,
+        }),
         extendEnv: false,
         shell: false,
         stdin: "ignore",

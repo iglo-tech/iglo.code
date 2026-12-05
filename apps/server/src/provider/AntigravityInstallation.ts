@@ -95,7 +95,7 @@ const isAcpProcessExitedError = Schema.is(EffectAcpErrors.AcpProcessExitedError)
 
 export interface AntigravityExecutable {
   readonly executablePath: string;
-  readonly source: "override" | "managed" | "path";
+  readonly source: "override" | "managed";
   readonly version: string | null;
   readonly managedVersionDirectory: string | null;
 }
@@ -565,7 +565,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
 
   const fromExternal = Effect.fn("AntigravityInstallation.fromExternal")(function* (
     candidate: string,
-    source: "override" | "path",
+    source: "override",
   ) {
     if (!(yield* executableFile(candidate))) return null;
     const executablePath = yield* fs.realPath(candidate);
@@ -588,7 +588,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
   // read-only managed parent or active repair does not block unrelated external executables.
   const findVerifiedExternal = Effect.fn("AntigravityInstallation.findVerifiedExternal")(function* (
     candidates: ReadonlyArray<string>,
-    source: "override" | "path",
+    source: "override",
   ) {
     for (const candidate of candidates) {
       if (!(yield* executableFile(candidate))) continue;
@@ -664,10 +664,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         );
       return installed;
     }
-    for (const candidate of yield* commandCandidates("agy", processEnvironment)) {
-      const selected = yield* fromExternal(candidate, "path");
-      if (selected) return selected;
-    }
+    // Only the runtime iglo.code installs runs; an agy on PATH has its own sign-in and settings.
     return yield* installationError(
       "resolve",
       supported
@@ -690,20 +687,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       }
       const lookup = resolveUnlocked(binaryPath, processEnvironment);
       if (!(yield* fs.exists(managedDirectory))) return yield* lookup;
-      return yield* withManagedLock("resolve", lookup).pipe(
-        Effect.catch((cause) =>
-          Effect.gen(function* () {
-            if (!override && !(yield* fs.exists(activePath))) {
-              const external = yield* findVerifiedExternal(
-                yield* commandCandidates("agy", processEnvironment),
-                "path",
-              );
-              if (external !== null) return external;
-            }
-            return yield* cause;
-          }),
-        ),
-      );
+      return yield* withManagedLock("resolve", lookup);
     },
     Effect.mapError(
       wrapFailure(

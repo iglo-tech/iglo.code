@@ -21,14 +21,12 @@ current when an authorized change replaces a decision.
   request, Antigravity-owned identifiers, runtime labels, and state files use
   `iglo-code`; legacy state filenames are read only to preserve
   existing profiles, and ACP/package API names remain upstream-owned.
-- **Antigravity quota reads.** Use `agy usage --json` with the host's native CLI sign-in; the
-  command has no profile selector or account identity in its output. Do not read or copy credentials
-  to simulate per-instance access. These host-account readings cannot be fingerprinted or pooled
-  across environments. If an instance uses another account, its displayed limits still come from
-  the host account and can influence automatic fallback when a quota window is exhausted. They are
-  not instance-specific. The CLI's auth storage mode follows the server environment; a service
-  without SSH indicators may not see file-based sign-in created from an SSH shell. Revisit this if
-  the CLI or ACP exposes a profile-scoped usage API.
+- **Antigravity runs only iglo.code's own install.** `AntigravityInstallation` resolves the managed
+  runtime or an explicit **Binary path**, never an `agy` found on PATH (upstream falls back to
+  one). Quota reads run `agy usage --json` with the session's sign-in environment instead of
+  upstream's token copy in `usage-home`: on Linux `usage-home/.gemini/antigravity-cli` links to the
+  profile's `antigravity-acp`; on macOS the read keeps the real home for the login Keychain. The
+  driver deletes upstream-era `usage-home` copies at startup. See 03_providers.md.
 - **Per-thread usage.** Fork-only `iglo-code_thread_usage` MCP tool
   (`mcp/toolkits/usage`, `usage/ThreadUsageService.ts`,
   `contracts/threadUsage.ts`) reads token and context usage per thread and
@@ -457,10 +455,6 @@ current when an authorized change replaces a decision.
   view), which upstream closed unmerged. Drop the fork copy once upstream
   merges its own; reconcile the reader, the driver/provider lists, and the web
   presentations together.
-- **Antigravity limits pool by account.** Upstream reads Antigravity limits with
-  `agy usage --json` (#47750, `antigravityUsageLimits.ts`). The fork adds a
-  `credentialFingerprint` derived from the signed-in Google e-mail in the instance's
-  token, so readings pool across machines; keep it when upstream changes the reader.
 - **Streamed limits replace an external usage link.** A provider that publishes only a
   usage link (managed ChatGPT Codex, whose token the usage endpoint refuses) still
   streams `account/rateLimits/updated` during turns. Upstream drops those because the

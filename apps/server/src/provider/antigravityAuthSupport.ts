@@ -198,6 +198,26 @@ function quoteBrowserArgument(value: string): string {
   return `'${value.replaceAll("'", `'"'"'`)}'`;
 }
 
+/** Where a session finds its sign-in; `agy usage` reads the same one. */
+function antigravitySignInEnvironment(
+  geminiHome: string,
+  baseEnv: NodeJS.ProcessEnv,
+  authMethod: AntigravityAuthConfig["authMethod"],
+) {
+  return {
+    // The 1.5 CLI ignores AGY_ACP_FORCE_FILE_STORAGE and keeps Google sign-ins in one OS keyring
+    // entry for every profile, unless it believes it runs over SSH. Sign-in then uses `--login`.
+    // macOS agy 1.5.24+ keeps it in the login Keychain regardless.
+    ...(authMethod === "oauth-personal"
+      ? { SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0" }
+      : {}),
+    GEMINI_HOME: geminiHome,
+    AGY_ACP_FORCE_FILE_STORAGE: "1",
+    // agy's troubleshooting docs specify "true"; the interactive CLI keeps self-updating with "1".
+    AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+  };
+}
+
 function antigravityEnvironment(
   profile: AntigravityProfile,
   baseEnv: NodeJS.ProcessEnv,
@@ -223,15 +243,7 @@ function antigravityEnvironment(
     baseEnv.SSL_CERT_DIR === undefined
       ? { SSL_CERT_FILE: profile.caBundlePath }
       : {}),
-    // The 1.5 CLI ignores AGY_ACP_FORCE_FILE_STORAGE and keeps Google sign-ins in one OS keyring
-    // entry for every profile, unless it believes it runs over SSH. Sign-in then uses `--login`.
-    ...(auth.authMethod === "oauth-personal"
-      ? { SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0" }
-      : {}),
-    GEMINI_HOME: profile.geminiHome,
-    AGY_ACP_FORCE_FILE_STORAGE: "1",
-    // agy's troubleshooting docs specify "true"; the interactive CLI keeps self-updating with "1".
-    AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+    ...antigravitySignInEnvironment(profile.geminiHome, baseEnv, auth.authMethod),
     BROWSER: profile.browserCommand,
     PYTHONUNBUFFERED: "1",
     ELECTRON_RUN_AS_NODE: "1",
@@ -265,27 +277,31 @@ export const resolveAntigravityCaBundle = Effect.fn("resolveAntigravityCaBundle"
   return undefined;
 });
 
-/** `agy usage` has no profile selector, so let it use the host's native sign-in directly. */
-export function antigravityHostUsageEnvironment(
-  baseEnv: NodeJS.ProcessEnv,
-  home: string,
-  caBundlePath: string | undefined,
-) {
+/**
+ * `agy usage` runs with the session's sign-in environment. It ignores GEMINI_HOME and looks for
+ * a file sign-in under `$HOME/.gemini/antigravity-cli`, so `home` may point elsewhere.
+ */
+export function antigravityUsageEnvironment(input: {
+  readonly baseEnv: NodeJS.ProcessEnv;
+  readonly geminiHome: string;
+  readonly home: string;
+  readonly authMethod: AntigravityAuthConfig["authMethod"];
+  readonly caBundlePath: string | undefined;
+}) {
   const environment: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(baseEnv)) {
-    if (removedEnvironmentKeys.has(key.toUpperCase())) continue;
-    environment[key] = value;
+  for (const [key, value] of Object.entries(input.baseEnv)) {
+    if (!removedEnvironmentKeys.has(key.toUpperCase())) environment[key] = value;
   }
   return {
     ...environment,
-    ...(caBundlePath !== undefined &&
-    baseEnv.SSL_CERT_FILE === undefined &&
-    baseEnv.SSL_CERT_DIR === undefined
-      ? { SSL_CERT_FILE: caBundlePath }
+    ...(input.caBundlePath !== undefined &&
+    input.baseEnv.SSL_CERT_FILE === undefined &&
+    input.baseEnv.SSL_CERT_DIR === undefined
+      ? { SSL_CERT_FILE: input.caBundlePath }
       : {}),
-    HOME: home,
-    USERPROFILE: home,
-    AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+    ...antigravitySignInEnvironment(input.geminiHome, input.baseEnv, input.authMethod),
+    HOME: input.home,
+    USERPROFILE: input.home,
   };
 }
 

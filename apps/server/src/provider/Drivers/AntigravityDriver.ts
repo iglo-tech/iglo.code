@@ -245,6 +245,7 @@ export const AntigravityDriver: ProviderDriver<
       ),
     );
     const profileDirectory = directories.profile;
+    // Earlier releases copied the sign-in token in here; the usage read now links to it.
     yield* fileSystem
       .remove(path.join(profileDirectory, "usage-home"), { recursive: true, force: true })
       .pipe(Effect.ignore);
@@ -263,7 +264,7 @@ export const AntigravityDriver: ProviderDriver<
       }
       return undefined;
     });
-    // The health check does not run a PATH agy, so start from the version and commands last saved.
+    // The health check does not run a custom agy, so start from the version and commands last saved.
     const cachedStatus = yield* resolveProviderStatusCachePath({
       cacheDir: host.paths.providerStatusCacheDir,
       instanceId,
@@ -757,6 +758,7 @@ export const AntigravityDriver: ProviderDriver<
     });
 
     const usage = yield* makeAntigravityUsageProbe({
+      profileDirectory,
       authMethod: auth.authMethod,
       environment: processEnvironment,
       executable: installation.acquire(settings.binaryPath, processEnvironment),

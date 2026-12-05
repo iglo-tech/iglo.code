@@ -67,15 +67,13 @@ and permission claims match what the protocol can enforce.
 - **Health checks must stay passive.** Background status and model probes must never open a session
   that starts MCP servers, runs hooks, or launches a login flow. Reserve heavier probes for explicit
   refresh or setup.
-- **Antigravity quota is host-account scoped.** `agy usage` has no profile selector or
-  account identity in its output, so quota reads use the host's native CLI sign-in. Do not read or
-  copy provider credentials to simulate per-instance quota access. These readings cannot be safely
-  fingerprinted or pooled across environments. If an instance uses another account, its displayed
-  limits still come from the host account; they can also influence automatic fallback when a quota
-  window is exhausted. Do not treat them as instance-specific. Revisit this if the CLI or ACP
-  exposes a profile-scoped usage API. The CLI's auth storage mode follows the server's
-  environment; a service without SSH indicators may not see file-based sign-in created from an SSH
-  shell.
+- **Antigravity quota reads use the session's sign-in.** ACP has no quota method (a `/usage`
+  prompt reaches the model), so limits come from `agy usage --json` run by the same managed
+  executable with the session's environment. Never copy credentials or fall back to another
+  install's sign-in. `agy usage` ignores GEMINI_HOME: on Linux the session's sign-in is the
+  profile's file, so the read points HOME at a folder whose `.gemini/antigravity-cli` links to the
+  profile's `antigravity-acp`; on macOS agy 1.5.24+ keeps every profile's sign-in in the login
+  Keychain, found from the real home.
 - **Updates run only through a provably owning installer.** Prove ownership from the resolved
   executable path (or use a self-updater that checks its own install); leave ambiguous, pinned, or
   read-only installs (such as Nix) manual-only.
