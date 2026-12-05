@@ -164,6 +164,57 @@ describe("native app removal", () => {
     expect(prune(fork.root)).toEqual([]);
   });
 
+  test("prunes the Nitro UI mobile app and keeps section breaks", () => {
+    using fork = checkout();
+    fork.write("apps/mobile-nitro/package.json", "{}\n");
+    fork.write("patches/nitro-ui-cli@0.3.0.patch", "patch\n");
+    fork.write(
+      "pnpm-workspace.yaml",
+      `packages:
+  - apps/*
+  - apps/mobile-nitro/Modules/*
+catalog:
+  "@formatjs/intl-locale": 4.2.13
+  effect: 4.0.0
+patchedDependencies:
+  effect@4: patches/effect@4.patch
+  # Dev mode outputs ESM for HMR, which leaves \`import.meta.env\` unstripped and crashes Hermes.
+  nitro-ui-bundler@0.3.0: patches/nitro-ui-bundler@0.3.0.patch
+
+strictPeerDependencies: true
+minimumReleaseAgeExclude:
+  - gt@3.0.0
+  - nitro-hermes@0.3.0
+`,
+    );
+    fork.write(
+      "vite.config.ts",
+      `const TEST_CONFIG_PACKAGES = [
+  "apps/mobile-nitro",
+  "apps/web",
+];
+`,
+    );
+    prune(fork.root);
+    expect(fork.exists("apps/mobile-nitro")).toBe(false);
+    expect(fork.exists("patches/nitro-ui-cli@0.3.0.patch")).toBe(false);
+    expect(fork.read("pnpm-workspace.yaml")).toBe(`packages:
+  - apps/*
+  - '!apps/desktop'
+  - '!apps/mobile'
+catalog:
+  effect: 4.0.0
+patchedDependencies:
+  effect@4: patches/effect@4.patch
+
+strictPeerDependencies: true
+minimumReleaseAgeExclude:
+  - gt@3.0.0
+`);
+    expect(fork.read("vite.config.ts")).not.toContain("mobile-nitro");
+    expect(prune(fork.root)).toEqual([]);
+  });
+
   test("prunes dependency config and obsolete importers", () => {
     using fork = checkout();
     fork.write(

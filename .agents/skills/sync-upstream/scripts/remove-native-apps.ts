@@ -14,7 +14,8 @@ const workspace = (text: string) => {
     const stripped = line.trim();
     const indent = line.length - line.trimStart().length;
     if (skipIndent !== undefined) {
-      if (!stripped || indent > skipIndent) continue;
+      // A blank line ends the skipped entry and still separates the sections around it.
+      if (stripped && indent > skipIndent) continue;
       skipIndent = undefined;
     }
     if (/^\s*-\s+/.test(line)) {

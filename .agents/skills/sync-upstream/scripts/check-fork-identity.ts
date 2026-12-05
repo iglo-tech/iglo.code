@@ -28,7 +28,7 @@ const RULES: Rule[] = [
   {
     label: "MCP server/client name",
     pattern:
-      /mcp__?t3[-_]code|["']t3[-_]code["']\s*:|(?:name|server|serverId): ["']t3[-_]code["']/g,
+      /mcp__?t3[-_]code|\bt3-code\.[a-z]+_|["']t3[-_]code["']\s*:|(?:name|server|serverId): ["']t3[-_]code["']/g,
   },
   {
     label: "t3 CLI command",

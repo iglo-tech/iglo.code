@@ -4,6 +4,7 @@ import { useGT } from "gt-react";
 import { memo } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 
+import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
 import {
   SidebarFooter,
@@ -73,6 +74,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const fleetAvailable = useFleetAvailable();
+  const [hiddenEntries] = useHiddenNavigationEntries();
   const machineUnresponsive = useUnresponsiveMachineAlert();
   const closeMobileSidebar = () => {
     if (isMobile) {
@@ -112,7 +114,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         active={pathname === "/settings" || pathname.startsWith("/settings/")}
         onClick={handleSettingsClick}
       />
-      {pullRequestsSupported ? (
+      {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
         <SidebarUtilityItem
           icon={<PullRequestGlyph.pullRequest />}
           label={gt`Pull requests`}
@@ -120,7 +122,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           onClick={handlePullRequestsClick}
         />
       ) : null}
-      {issuesSupported ? (
+      {issuesSupported && !hiddenEntries.includes("issues") ? (
         <SidebarUtilityItem
           icon={<IssueGlyph.issue />}
           label={gt({ context: "sidebar link to the list of issues" })`Issues`}
@@ -141,12 +143,14 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           onClick={handleFleetClick}
         />
       ) : null}
-      <SidebarUtilityItem
-        icon={<ChartNoAxesColumnIcon />}
-        label={gt`Usage`}
-        active={pathname === "/usage"}
-        onClick={handleUsageClick}
-      />
+      {!hiddenEntries.includes("usage") ? (
+        <SidebarUtilityItem
+          icon={<ChartNoAxesColumnIcon />}
+          label={gt`Usage`}
+          active={pathname === "/usage"}
+          onClick={handleUsageClick}
+        />
+      ) : null}
       <SidebarThreadUndoNotice />
       <SidebarUpdatePill />
     </SidebarMenu>

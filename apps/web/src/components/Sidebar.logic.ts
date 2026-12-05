@@ -1,11 +1,20 @@
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { threadKey as threadEntityKey } from "@t3tools/client-runtime/state/entities";
 import {
   resolveThreadConnectionStatus,
   resolveThreadWorkingStartedAt,
 } from "@t3tools/client-runtime/state/models";
-import { isShownUnderParent, movedThreadCopyKeys } from "@t3tools/client-runtime/state/threads";
+import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
+import {
+  filterVisibleThreadListThreads,
+  type ThreadListSection,
+} from "@t3tools/client-runtime/state/thread-list";
+import {
+  hasUnseenCompletion,
+  resolveThreadListRowStatus,
+  resolveThreadListStatus,
+  type ThreadListStatusInput,
+} from "@t3tools/client-runtime/state/thread-status";
 import type { createInboxReturnTracker } from "@t3tools/client-runtime/state/thread-inbox";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
@@ -18,12 +27,6 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { defaultAnimateLayoutChanges, type AnimateLayoutChanges } from "@dnd-kit/sortable";
 import {
-  threadSearchMatchKey,
-  threadSearchSubject,
-  type ThreadSearchShell,
-} from "@t3tools/client-runtime/state/thread-search";
-import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
-import {
   type ContextMenuItem,
   type EnvironmentId,
   type ProjectId,
@@ -31,7 +34,6 @@ import {
   type ScheduledTask,
   type ScopedProjectRef,
   type ScopedThreadRef,
-  type ThreadId,
 } from "@t3tools/contracts";
 import type { SidebarProjectSortOrder, SidebarThreadSortOrder } from "@t3tools/contracts/settings";
 import type { AsyncResult } from "effect/reactivity";
@@ -206,18 +208,7 @@ export const animateSidebarLayoutChanges: AnimateLayoutChanges = (args) =>
 
 // Snoozed rows cannot accept drops without a wake time. Working rows only drag out as chat context.
 
-export type SidebarSection = "pinned" | "active" | "working" | "snoozed" | "settled";
-
-export function resolveSidebarThreadSection(input: {
-  readonly snoozed: boolean;
-  readonly settled: boolean;
-  readonly pinned: boolean;
-}): SidebarSection {
-  if (input.snoozed) return "snoozed";
-  if (input.settled) return "settled";
-  if (input.pinned) return "pinned";
-  return "active";
-}
+export type SidebarSection = ThreadListSection;
 
 const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 
@@ -601,41 +592,6 @@ export async function deleteSelectedThreadEntries<
   return { deletedThreadKeys, firstFailure };
 }
 
-/**
- * `delegatedUnderParent` holds the tasks linked environments run for a thread
- * the sidebar lists, by thread key; they show under that thread, as subagents do.
- */
-export function filterSidebarV2VisibleThreads<
-  T extends Pick<SidebarThreadSummary, "archivedAt" | "environmentId" | "id" | "lineage"> & {
-    projectId: string;
-    handoff?: SidebarThreadSummary["handoff"];
-  },
->(
-  threads: readonly T[],
-  scopedProjectKeys: ReadonlySet<string> | null,
-  delegatedUnderParent: ReadonlySet<string>,
-): T[] {
-  const listed = threads.filter(
-    (thread) =>
-      thread.archivedAt === null &&
-      !isShownUnderParent(
-        { environmentId: thread.environmentId, threadId: thread.id },
-        thread.lineage,
-        delegatedUnderParent,
-      ) &&
-      (scopedProjectKeys === null ||
-        scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
-  );
-  // Only a continuation the sidebar lists hides its source; otherwise both would vanish.
-  const movedCopies = movedThreadCopyKeys(listed);
-  return listed.filter(
-    (thread) =>
-      !movedCopies.has(
-        threadEntityKey({ environmentId: thread.environmentId, threadId: thread.id }),
-      ),
-  );
-}
-
 export function buildBulkTitleRegenerationContextMenuItem(input: {
   supportedCount: number;
   actionableCount: number;
@@ -799,20 +755,6 @@ export function resolveThreadLastVisitedAt(
   return serverLastVisitedAt ?? undefined;
 }
 
-export function hasUnseenCompletion(thread: ThreadStatusInput): boolean {
-  if (!thread.latestRun?.completedAt) return false;
-  if (thread.latestRun.status === "interrupted" || thread.latestRun.status === "cancelled") {
-    return false;
-  }
-  const completedAt = Date.parse(thread.latestRun.completedAt);
-  if (Number.isNaN(completedAt)) return false;
-  if (!thread.lastVisitedAt) return false;
-
-  const lastVisitedAt = Date.parse(thread.lastVisitedAt);
-  if (Number.isNaN(lastVisitedAt)) return true;
-  return completedAt > lastVisitedAt;
-}
-
 // Suppress trailing double-click navigation; keyboard and synthetic clicks use detail 0.
 export function isTrailingDoubleClick(detail: number): boolean {
   return detail > 1;
@@ -944,110 +886,13 @@ export function resolveAdjacentThreadId<T>(input: {
   return currentIndex < threadIds.length - 1 ? (threadIds[currentIndex + 1] ?? null) : null;
 }
 
-export type SidebarThreadStatus =
-  | "connecting"
-  | "reconnecting"
-  | "offline"
-  | "approval"
-  | "input"
-  | "request"
-  | "preparing"
-  | "working"
-  | "waiting"
-  | "failed"
-  | "limited"
-  | "ready";
-
-export function shouldRecedeSidebarThread(input: {
-  status: SidebarThreadStatus;
-  isUnread: boolean;
-  isWoke: boolean;
-  isActive: boolean;
-  isSelected: boolean;
-}): boolean {
-  if (
-    input.isActive ||
-    input.isSelected ||
-    input.status === "input" ||
-    input.status === "request"
-  ) {
-    return false;
-  }
-  if (input.status === "preparing" || input.status === "working" || input.status === "waiting") {
-    return true;
-  }
-  if (input.status === "ready" || input.status === "approval") {
-    return !input.isUnread && !input.isWoke;
-  }
-  return false;
-}
-
-type SidebarThreadStatusInput = Pick<
-  SidebarThreadSummary,
-  | "hasPendingApprovals"
-  | "hasPendingUserInput"
-  | "pendingSubagentRequest"
-  | "pendingGuestMessageCount"
-  | "runtime"
-  | "blockedOnThreadWait"
-  | "connectionPhase"
-  | "remoteWorking"
-> & {
-  readonly pendingBackgroundTasks?: SidebarThreadSummary["pendingBackgroundTasks"];
-};
-
-export function resolveSidebarThreadStatus(thread: SidebarThreadStatusInput): SidebarThreadStatus {
-  if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
-    return "approval";
-  }
-  if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
-    return "input";
-  }
-  // A guest is waiting on the owner; the agent's own requests come first.
-  if ((thread.pendingGuestMessageCount ?? 0) > 0) {
-    return "request";
-  }
-  const connectionStatus = resolveThreadConnectionStatus(thread);
-  if (connectionStatus !== null) return connectionStatus;
-  if (thread.runtime?.status === "running" && thread.blockedOnThreadWait === true) {
-    return "waiting";
-  }
-  if (thread.runtime?.status === "preparing") {
-    return "preparing";
-  }
-  if (
-    thread.runtime !== null &&
-    ["queued", "starting", "running", "waiting"].includes(thread.runtime.status)
-  ) {
-    return "working";
-  }
-  if (thread.runtime?.status === "idle") {
-    return "waiting";
-  }
-  if (thread.remoteWorking) return "working";
-  if (thread.runtime?.status === "failed") {
-    return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
-  }
-  return "ready";
-}
-
-/** Sidebar row status: a failure the user has already opened settles to ready, like Done. */
-export function resolveSidebarRowStatus(
-  thread: ThreadStatusInput & SidebarThreadStatusInput,
-): SidebarThreadStatus {
-  const status = resolveSidebarThreadStatus(thread);
-  // A runtime failure without a failed run has nothing to date it, so it stays.
-  if (status !== "failed" || thread.latestRun?.status !== "failed") return status;
-  return hasUnseenRunFailure(thread) ? status : "ready";
-}
-
 /** What the window title says the open thread is doing, in the words its announcer uses. */
 export function resolveWindowTitleThreadStatus(
-  thread: SidebarThreadStatusInput,
+  thread: ThreadListStatusInput,
   resolve: MessageResolver = m,
 ): string | null {
   // A guest waiting doesn't hide that the agent is still working.
-  switch (resolveSidebarThreadStatus({ ...thread, pendingGuestMessageCount: 0 })) {
+  switch (resolveThreadListStatus({ ...thread, pendingGuestMessageCount: 0 })) {
     case "approval":
       return resolve(THREAD_STATUS_TEXT.approval);
     case "input":
@@ -1071,11 +916,11 @@ export function resolveWindowTitleThreadStatus(
 export type SidebarThreadIsWorking = ReturnType<typeof createInboxReturnTracker>["isWorking"];
 
 /** The dot on a closed boring-sidebar folder: the most urgent state among its hidden threads. */
-export function resolveSidebarFolderDot<T extends ThreadStatusInput & SidebarThreadStatusInput>(
+export function resolveSidebarFolderDot<T extends ThreadStatusInput & ThreadListStatusInput>(
   threads: ReadonlyArray<T>,
   isWorking: (thread: T) => boolean,
 ): "attention" | "failed" | "unread" | "working" | null {
-  const statuses = new Set(threads.map(resolveSidebarRowStatus));
+  const statuses = new Set(threads.map(resolveThreadListRowStatus));
   if (
     statuses.has("input") ||
     statuses.has("approval") ||
@@ -1087,7 +932,7 @@ export function resolveSidebarFolderDot<T extends ThreadStatusInput & SidebarThr
   if (statuses.has("failed")) return "failed";
   // Rows show Done only for ready threads, so the dot follows the same rule.
   const hasUnread = threads.some(
-    (thread) => resolveSidebarRowStatus(thread) === "ready" && hasUnseenCompletion(thread),
+    (thread) => resolveThreadListRowStatus(thread) === "ready" && hasUnseenCompletion(thread),
   );
   if (hasUnread) return "unread";
   if (threads.some(isWorking)) return "working";
@@ -1123,7 +968,7 @@ export function groupSidebarRailThreadsByProject<
     }
   }
   const threadsByProjectKey = new Map<string, T[]>();
-  for (const thread of filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent)) {
+  for (const thread of filterVisibleThreadListThreads(threads, { delegatedUnderParent })) {
     if (thread.settledOverride === "settled" || effectiveSnoozed(thread, { now })) continue;
     const projectKey = groupKeyByProjectRef.get(`${thread.environmentId}\0${thread.projectId}`);
     if (!projectKey) continue;
@@ -1143,7 +988,7 @@ const NEEDS_YOU_ROW_STATUSES = new Set(["input", "approval", "request", "limited
 export function selectSidebarAttentionThreadKeys<
   T extends Parameters<typeof groupSidebarRailThreadsByProject>[0][number] &
     ThreadStatusInput &
-    SidebarThreadStatusInput,
+    ThreadListStatusInput,
 >(input: {
   readonly threads: readonly T[];
   readonly projectGroups: Parameters<typeof groupSidebarRailThreadsByProject>[1];
@@ -1172,14 +1017,12 @@ export function selectSidebarAttentionThreadKeys<
 }
 
 /** Whether a sidebar row waits on the user: a question, an approval, a guest, a limit, a failure. */
-function sidebarThreadNeedsYou(thread: ThreadStatusInput & SidebarThreadStatusInput) {
-  return NEEDS_YOU_ROW_STATUSES.has(resolveSidebarRowStatus(thread));
+function sidebarThreadNeedsYou(thread: ThreadStatusInput & ThreadListStatusInput) {
+  return NEEDS_YOU_ROW_STATUSES.has(resolveThreadListRowStatus(thread));
 }
 
 /** The project rail's marks: a badge counting threads that need you, an unread pill, a working dot. */
-export function resolveSidebarProjectActivity<
-  T extends ThreadStatusInput & SidebarThreadStatusInput,
->(
+export function resolveSidebarProjectActivity<T extends ThreadStatusInput & ThreadListStatusInput>(
   threads: ReadonlyArray<T>,
   isWorking: (thread: T) => boolean,
 ): { needsYouCount: number; unread: boolean; working: boolean } {
@@ -1187,7 +1030,7 @@ export function resolveSidebarProjectActivity<
   let unread = false;
   let working = false;
   for (const thread of threads) {
-    const status = resolveSidebarRowStatus(thread);
+    const status = resolveThreadListRowStatus(thread);
     if (NEEDS_YOU_ROW_STATUSES.has(status)) needsYouCount += 1;
     else if (status === "ready" && hasUnseenCompletion(thread)) unread = true;
     if (isWorking(thread)) working = true;
@@ -1256,66 +1099,10 @@ export type SidebarV2TopStatusKind =
   | "woke"
   | "working";
 
-export function firstValidTimestampMs(
-  ...candidates: ReadonlyArray<string | null | undefined>
-): number {
-  for (const candidate of candidates) {
-    if (candidate == null) continue;
-    const parsed = Date.parse(candidate);
-    if (!Number.isNaN(parsed)) return parsed;
-  }
-  return 0;
-}
-
-export { sortActiveThreadsByOrderKey as sortThreadsForSidebar } from "@t3tools/client-runtime/state/thread-sort";
-export {
-  sortInboxThreadsByReturn,
-  sortWorkingThreadsBySend,
-} from "@t3tools/client-runtime/state/thread-inbox";
+export { sortInboxThreadsByReturn } from "@t3tools/client-runtime/state/thread-inbox";
 
 export { pinOrderKeyBetween } from "@t3tools/client-runtime/state/thread-sort";
 export { sortPinnedThreadsByOrderKey as sortPinnedThreadsForSidebar } from "@t3tools/client-runtime/state/thread-sort";
-
-const EMPTY_CONTENT_MATCH_KEYS: ReadonlySet<string> = new Set<string>();
-
-/**
- * Sidebar search results: title, branch, and pull request matches ranked as
- * the command palette ranks them, then threads listed only because their
- * messages match, in `contentMatchKeys` order.
- */
-export function searchSidebarThreads<
-  T extends ThreadSearchShell & {
-    readonly environmentId: EnvironmentId;
-    readonly id: ThreadId;
-  },
->(
-  threads: readonly T[],
-  query: string,
-  contentMatchKeys: ReadonlySet<string> = EMPTY_CONTENT_MATCH_KEYS,
-  now = Date.now(),
-): { readonly titleMatches: T[]; readonly contentMatches: T[] } {
-  const normalizedQuery = foldSearchQuery(query);
-  if (normalizedQuery.length === 0) return { titleMatches: [], contentMatches: [] };
-  const titleMatches = rankSearchItems(threads, (thread, options) =>
-    scoreThreadSearch(normalizedQuery, threadSearchSubject(thread, null), now, {
-      ...options,
-      picks: false,
-    }),
-  ).map(({ item }) => item);
-  const listed = new Set(titleMatches);
-  // In the order the server ranked their messages, as the palette lists them.
-  const threadByKey = new Map(
-    threads.map((thread) => [
-      threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
-      thread,
-    ]),
-  );
-  const contentMatches = [...contentMatchKeys].flatMap((key) => {
-    const thread = threadByKey.get(key);
-    return thread && !listed.has(thread) ? [thread] : [];
-  });
-  return { titleMatches, contentMatches };
-}
 
 export function pullRequestMatchesSearchQuery(
   pullRequest: Parameters<typeof threadPullRequestSearchTerms>[0],
@@ -1586,7 +1373,7 @@ export function sortSidebarV2ProjectGroups<
 ): TProject[] {
   return sortLogicalProjectsForSidebar(
     projects,
-    filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent),
+    filterVisibleThreadListThreads(threads, { delegatedUnderParent }),
     sortOrder,
   );
 }
