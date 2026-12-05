@@ -1,11 +1,13 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
-import { makeAntigravityUsageProbe } from "./antigravityUsageLimits.ts";
+import { antigravitySignInEmail, makeAntigravityUsageProbe } from "./antigravityUsageLimits.ts";
 
 // Recorded from `agy usage --json` 1.5.22 (descriptions trimmed).
 const USAGE_OUTPUT = {
@@ -61,6 +63,8 @@ const probeWith = Effect.fn("probeWith")(
     readonly platform?: NodeJS.Platform;
     /** A token copy left in the profile by an earlier release. */
     readonly legacyCopy?: boolean;
+    /** The session's stored sign-in; defaults to a record with no e-mail. */
+    readonly token?: string;
   }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -70,7 +74,7 @@ const probeWith = Effect.fn("probeWith")(
     yield* fs.makeDirectory(path.join(profile, "antigravity-acp"), { recursive: true });
     yield* fs.writeFileString(
       path.join(profile, "antigravity-acp", "antigravity-oauth-token"),
-      "instance-token",
+      input.token ?? "instance-token",
     );
     if (input.legacyCopy) {
       const copy = path.join(profile, "usage-home", ".gemini", "antigravity-cli");
@@ -99,7 +103,47 @@ const probeWith = Effect.fn("probeWith")(
 
 // The fake agy is a POSIX shell script.
 describe("Antigravity usage limits", () => {
-  it.layer(NodeServices.layer)((it) => {
+  it("reads the e-mail from agy's stored sign-in, as go-keyring encodes it on macOS", () => {
+    const record = JSON.stringify({
+      token: { access_token: "a" },
+      id_token_email: " Me@Example.com ",
+    });
+    expect(antigravitySignInEmail(record)).toBe("me@example.com");
+    expect(
+      antigravitySignInEmail(`go-keyring-base64:${Buffer.from(record).toString("base64")}`),
+    ).toBe("me@example.com");
+    expect(
+      antigravitySignInEmail(`go-keyring-encoded:${Buffer.from(record).toString("hex")}`),
+    ).toBe("me@example.com");
+    expect(antigravitySignInEmail(JSON.stringify({ token: {} }))).toBeUndefined();
+    expect(antigravitySignInEmail("not json")).toBeUndefined();
+  });
+
+  it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))((it) => {
+    it.effect("pools readings by the signed-in e-mail, never the token", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const script = `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`;
+        const signedIn = (email: string, access: string) =>
+          probeWith({
+            platform: "linux",
+            script,
+            token: JSON.stringify({ token: { access_token: access }, id_token_email: email }),
+          });
+        const first = yield* signedIn("Someone@Example.com", "a");
+        expect(first.credentialFingerprint).toMatch(/^[0-9a-f]{64}$/);
+        expect((yield* signedIn("someone@example.com ", "b")).credentialFingerprint).toBe(
+          first.credentialFingerprint,
+        );
+        expect((yield* signedIn("other@example.com", "a")).credentialFingerprint).not.toBe(
+          first.credentialFingerprint,
+        );
+        expect(
+          (yield* probeWith({ platform: "linux", script })).credentialFingerprint,
+        ).toBeUndefined();
+      }).pipe(Effect.scoped),
+    );
+
     it.effect("reads `agy usage --json` with the session's sign-in on Linux, in place", () =>
       Effect.gen(function* () {
         if (yield* HostProcess.isWindows) return;

@@ -27,6 +27,11 @@ current when an authorized change replaces a decision.
   upstream's token copy in `usage-home`: on Linux `usage-home/.gemini/antigravity-cli` links to the
   profile's `antigravity-acp`; on macOS the read keeps the real home for the login Keychain. The
   driver deletes upstream-era `usage-home` copies at startup. See 03_providers.md.
+- **Antigravity limits pool by account.** `agy` reports no account, so a successful quota read sets
+  `credentialFingerprint` to a SHA-256 of the e-mail in the session's stored sign-in (Linux: the
+  profile's `antigravity-oauth-token`; macOS: the `gemini`/`antigravity` Keychain item read with
+  `security`). Only that field is read, nothing is copied or sent. Upstream shows one tile per
+  environment.
 - **Per-thread usage.** Fork-only `iglo-code_thread_usage` MCP tool
   (`mcp/toolkits/usage`, `usage/ThreadUsageService.ts`,
   `contracts/threadUsage.ts`) reads token and context usage per thread and

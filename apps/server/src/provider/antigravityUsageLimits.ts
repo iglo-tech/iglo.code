@@ -5,6 +5,7 @@ import type {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions } from "@t3tools/shared/semver";
+import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -57,6 +58,25 @@ const UsageOutput = Schema.Struct({
     }),
   }),
 });
+const SignInRecord = Schema.Struct({ id_token_email: Schema.optional(Schema.String) });
+const decodeSignInRecord = Schema.decodeUnknownOption(Schema.fromJsonString(SignInRecord));
+
+/** The signed-in Google e-mail in agy's stored sign-in, which go-keyring encodes on macOS. */
+export function antigravitySignInEmail(stored: string): string | undefined {
+  const text = stored.trim();
+  const encoded = /^go-keyring-(base64|encoded):/.exec(text);
+  const json = encoded
+    ? Buffer.from(
+        text.slice(encoded[0].length),
+        encoded[1] === "base64" ? "base64" : "hex",
+      ).toString("utf8")
+    : text;
+  const email = Option.getOrUndefined(decodeSignInRecord(json))
+    ?.id_token_email?.trim()
+    .toLowerCase();
+  return email || undefined;
+}
+
 const decodeUsageOutput = Schema.decodeUnknownOption(Schema.fromJsonString(UsageOutput));
 
 const WINDOWS: Record<
@@ -125,6 +145,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const crypto = yield* Digest.Digest;
   const platform = yield* HostProcess.Platform;
   const userHome = yield* HostProcess.HomeDirectory;
   const caBundlePath = yield* resolveAntigravityCaBundle(platform, input.environment);
@@ -145,6 +166,52 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     }
     return usageHome;
   });
+  const collect = Effect.fn("AntigravityUsage.collect")(function* (command: ChildProcess.Command) {
+    const child = yield* spawner.spawn(command);
+    const [stdout, stderr, exitCode] = yield* Effect.all(
+      [
+        collectUint8StreamText({ stream: child.stdout, maxBytes: 256 * 1024 }),
+        collectUint8StreamText({ stream: child.stderr, maxBytes: 16 * 1024 }),
+        child.exitCode,
+      ],
+      { concurrency: "unbounded" },
+    );
+    return { stdout: stdout.text, stderr: stderr.text, exitCode: Number(exitCode) };
+  });
+
+  // agy reports no account, so readings pool across machines by a hash of the e-mail in the
+  // session's stored sign-in; only that field is read, and nothing leaves this process.
+  const storedSignIn = Effect.gen(function* () {
+    if (platform === "linux") {
+      return yield* fs.readFileString(
+        path.join(geminiHome, "antigravity-acp", "antigravity-oauth-token"),
+      );
+    }
+    if (platform !== "darwin") return undefined;
+    // go-keyring stores it through `security`, so reading it back the same way asks no permission.
+    const result = yield* collect(
+      ChildProcess.make(
+        "/usr/bin/security",
+        ["find-generic-password", "-s", "gemini", "-a", "antigravity", "-w"],
+        { shell: false, stdin: "ignore" },
+      ),
+    );
+    return result.exitCode === 0 ? result.stdout : undefined;
+  });
+  const accountFingerprint = Effect.gen(function* () {
+    const stored = yield* storedSignIn;
+    const email = stored === undefined ? undefined : antigravitySignInEmail(stored);
+    if (!email) return undefined;
+    const digest = yield* crypto.digest(
+      Digest.sha256,
+      new TextEncoder().encode(`google-email\0${email}`),
+    );
+    return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }).pipe(
+    Effect.scoped,
+    Effect.orElseSucceed(() => undefined),
+  );
+
   const read = Effect.gen(function* () {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
     // API-key and Agent Platform sign-ins have no account quota.
@@ -163,7 +230,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       });
     }
     const home = yield* usageHomeFor();
-    const child = yield* spawner.spawn(
+    const { stdout, stderr, exitCode } = yield* collect(
       ChildProcess.make(executable.executablePath, ["usage", "--json"], {
         cwd: home,
         env: antigravityUsageEnvironment({
@@ -178,35 +245,23 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         stdin: "ignore",
       }),
     );
-    const [stdout, stderr, exitCode] = yield* Effect.all(
-      [
-        collectUint8StreamText({ stream: child.stdout, maxBytes: 256 * 1024 }),
-        collectUint8StreamText({ stream: child.stderr, maxBytes: 16 * 1024 }),
-        child.exitCode,
-      ],
-      { concurrency: "unbounded" },
-    );
-    if (Number(exitCode) === 0) {
-      return antigravityUsageOutputToLimits(stdout.text, checkedAt);
-    }
-    if (/please sign in/i.test(stderr.text)) {
+    if (exitCode === 0) return antigravityUsageOutputToLimits(stdout, checkedAt);
+    if (/please sign in/i.test(stderr)) {
       return makeUnavailableUsageLimits({
         checkedAt,
         reason: "unsupported",
         message: SIGN_IN_MESSAGE,
       });
     }
-    // A PATH or custom executable has no known version until it rejects the subcommand.
-    if (/unexpected argument "usage"/.test(stderr.text)) {
+    // A custom executable has no known version until it rejects the subcommand.
+    if (/unexpected argument "usage"/.test(stderr)) {
       return makeUnavailableUsageLimits({
         checkedAt,
         reason: "unsupported",
         message: UPDATE_MESSAGE,
       });
     }
-    return yield* Effect.logWarning("Antigravity usage read failed.", {
-      exitCode: Number(exitCode),
-    }).pipe(
+    return yield* Effect.logWarning("Antigravity usage read failed.", { exitCode }).pipe(
       Effect.as(
         makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed", message: FAILED_MESSAGE }),
       ),
@@ -216,6 +271,14 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   return {
     probe: read.pipe(
       Effect.scoped,
+      // After the runtime lease ends: the sign-in is read without agy.
+      Effect.filterOrElse(
+        (limits) => limits.windows.length === 0,
+        (limits) =>
+          Effect.map(accountFingerprint, (fingerprint) =>
+            fingerprint ? { ...limits, credentialFingerprint: fingerprint } : limits,
+          ),
+      ),
       Effect.timeout("30 seconds"),
       Effect.catch(() =>
         Effect.map(DateTime.now, (now) =>
