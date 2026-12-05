@@ -488,9 +488,40 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       baseEnv,
     }).env;
   });
+  const copiedRuleWithManifests = Effect.fn(function* (input: {
+    readonly current?: Record<string, string>;
+    readonly legacy?: Record<string, string>;
+  }) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directory = yield* fs.makeTempDirectoryScoped();
+    const userHome = path.join(directory, "home");
+    const profileDirectory = path.join(directory, "profile");
+    const userGemini = path.join(userHome, ".gemini");
+    const profileAgents = path.join(profileDirectory, "AGENTS.md");
+    yield* fs.makeDirectory(userGemini, { recursive: true });
+    yield* fs.makeDirectory(profileDirectory, { recursive: true });
+    yield* fs.writeFileString(path.join(userGemini, "AGENTS.md"), "updated global rule");
+    yield* fs.writeFileString(profileAgents, "previous copied rule");
+    if (input.legacy) {
+      yield* fs.writeFileString(
+        path.join(profileDirectory, ".t3-rule-copies.json"),
+        JSON.stringify(input.legacy),
+      );
+    }
+    if (input.current) {
+      yield* fs.writeFileString(
+        path.join(profileDirectory, ".iglo-code-rule-copies.json"),
+        JSON.stringify(input.current),
+      );
+    }
+    yield* prepareAntigravityProfile({ profileDirectory, userHome, platform: "win32" });
+    return yield* fs.readFileString(profileAgents);
+  });
 
   // A Windows Node path cannot preflight the browser helper as a POSIX host.
   const caTest = it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32");
+  const hostPath = process.env.PATH ?? "";
 
   caTest(
     "launches Linux agents with the first available CA bundle, preferring absolute Nix paths",
@@ -537,7 +568,6 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
     }),
   );
 
-  const bunExecutable = process.env.IGLO_CODE_BUN_EXECUTABLE ?? "bun";
   it.effect("runs the browser helper with the Bun interpreter in standalone builds", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -545,7 +575,7 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       const directory = yield* fs.makeTempDirectoryScoped();
       const profile = yield* prepareAntigravityProfile({
         profileDirectory: path.join(directory, "profile"),
-        baseEnv: { PATH: "", IGLO_CODE_BUN_EXECUTABLE: bunExecutable },
+        baseEnv: { PATH: hostPath },
       });
       expect(profile.browserCommand).not.toContain("/packaged/t3");
       expect(yield* fs.exists(profile.acpDirectory)).toBe(true);
@@ -770,6 +800,20 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
     }),
   );
 
+  it.effect("reads a legacy rule-copy manifest and prefers the iglo.code manifest", () =>
+    Effect.gen(function* () {
+      const oldCopy = { "AGENTS.md": "previous copied rule" };
+      const refreshed = yield* copiedRuleWithManifests({ legacy: oldCopy });
+      expect(refreshed).toBe("updated global rule");
+
+      const currentWins = yield* copiedRuleWithManifests({
+        current: { "AGENTS.md": "new manifest contents" },
+        legacy: oldCopy,
+      });
+      expect(currentWins).toBe("previous copied rule");
+    }),
+  );
+
   it.effect("rewrites the GCP block on every launch and never stores the API key", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -820,7 +864,8 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
           stdout: Stream.empty,
           stderr: Stream.encodeText(
             Stream.make(
-              `${ANTIGRAVITY_AUTH_BROWSER_MARKER}"https://example.invalid/t3-antigravity-browser-preflight"\n`,
+              `${ANTIGRAVITY_AUTH_BROWSER_MARKER}` +
+                '"https://example.invalid/iglo-code-antigravity-browser-preflight"\n',
             ),
           ),
           all: Stream.empty,

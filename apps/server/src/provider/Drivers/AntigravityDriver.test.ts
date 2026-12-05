@@ -103,6 +103,11 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     readonly environment?: ReadonlyArray<{ readonly name: string; readonly value: string }>;
     /** Provider status saved by an earlier server run. */
     readonly statusCache?: (instanceId: ProviderInstanceId) => ServerProvider;
+    readonly savedRuntimeModes?: {
+      readonly current?: string;
+      readonly legacy?: string;
+    };
+    readonly legacyUsageCopy?: boolean;
     readonly pathRuntime?: boolean;
     readonly installState?: ProviderInstallState;
     /** The states an install started by `start` passes through, the first one included. */
@@ -114,7 +119,11 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   const config = yield* ServerConfig.ServerConfig;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const nodePath = yield* HostProcess.ExecutablePath;
-  const baseEnv = yield* HostProcess.Environment;
+  const baseEnv: NodeJS.ProcessEnv = {
+    ...(yield* HostProcess.Environment),
+    HOME: process.cwd(),
+    USERPROFILE: process.cwd(),
+  };
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-antigravity-driver-" });
   const instanceId = ProviderInstanceId.make(path.basename(root));
   const mockAgentPath = yield* path.fromFileUrl(
@@ -123,6 +132,28 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   const requestLog = path.join(root, "requests.jsonl");
   const directories = yield* resolveAntigravityInstanceDirectories(config.stateDir, instanceId);
   const profileDirectory = directories.profile;
+  if (options.savedRuntimeModes) {
+    yield* fs.makeDirectory(profileDirectory, { recursive: true });
+    for (const [file, contents] of [
+      ["iglo-code-runtime-modes.json", options.savedRuntimeModes.current],
+      ["t3-runtime-modes.json", options.savedRuntimeModes.legacy],
+    ] as const) {
+      if (contents !== undefined) {
+        yield* fs.writeFileString(path.join(profileDirectory, file), contents);
+      }
+    }
+  }
+  if (options.legacyUsageCopy) {
+    const legacyTokenPath = path.join(
+      profileDirectory,
+      "usage-home",
+      ".gemini",
+      "antigravity-cli",
+      "antigravity-oauth-token",
+    );
+    yield* fs.makeDirectory(path.dirname(legacyTokenPath), { recursive: true });
+    yield* fs.writeFileString(legacyTokenPath, "copied legacy token");
+  }
   const instancePath = `${path.join(root, "instance-bin")}:${baseEnv.PATH ?? ""}`;
 
   const agentExecutables = new Set<string>();
@@ -141,10 +172,22 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     yield* fs.makeDirectory(directory, { recursive: true });
     const authorizationUrl =
       "https://accounts.google.com/o/oauth2/v2/auth?response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A51234%2F&state=fixture-state";
+    const usageOutput = JSON.stringify({
+      status: "SUCCESS",
+      command: {
+        name: "usage",
+        data: {
+          groups: [
+            { name: "Gemini", buckets: [{ id: "gemini-5h", window: "5h", remaining_fraction: 1 }] },
+          ],
+        },
+      },
+    });
     yield* fs.writeFileString(
       executablePath,
       [
         "#!/bin/sh",
+        `if [ "$1 $2" = "usage --json" ]; then printf '%s' ${shellQuote(usageOutput)}; exit 0; fi`,
         ...(options.loginRequired
           ? [`printf '%s\\n' ${shellQuote(ANTIGRAVITY_AUTH_STDOUT_PREFIX + authorizationUrl)}`]
           : []),
@@ -262,9 +305,10 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
         const value = environment[name];
         return Redacted.isRedacted(value) ? Redacted.value(value) : value;
       };
+      const args = command.args.map(String);
       launches.push({
         command: command.command,
-        args: command.args.map(String),
+        args,
         cwd: command.options.cwd,
         extendEnv: command.options.extendEnv,
         environment: Object.fromEntries(Object.keys(environment).map((name) => [name, env(name)])),
@@ -274,7 +318,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
           blockedCredentialKeys.has(key.toUpperCase()),
         ),
         geminiApiKey: env("GEMINI_API_KEY"),
-        agent: agentExecutables.has(command.command),
+        agent: agentExecutables.has(command.command) && args[0] === "acp",
         handle,
       });
       return handle;
@@ -293,6 +337,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     config: { ...AntigravityDriver.defaultConfig(), ...options.config },
     environment: [
       { name: "PATH", value: instancePath },
+      { name: "HOME", value: process.cwd() },
+      { name: "USERPROFILE", value: process.cwd() },
       { name: "T3_ACP_ANTIGRAVITY", value: "1" },
       { name: "T3_ACP_REQUEST_LOG_PATH", value: requestLog },
       { name: "GEMINI_API_KEY", value: "must-not-be-used" },
@@ -306,6 +352,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   }).pipe(
     Effect.provide(layerInstallation),
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, observedSpawner),
+    Effect.provideService(HostProcess.HomeDirectory, process.cwd()),
+    Effect.provideService(HostProcess.Environment, baseEnv),
   );
   const refresh = instance.refreshModels;
   if (!refresh) return yield* Effect.die("Antigravity does not expose model refresh.");
@@ -320,7 +368,9 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     for (const launch of launches) {
       yield* launch.handle.exitCode.pipe(Effect.ignore);
       expect(yield* launch.handle.isRunning).toBe(false);
-      if (launch.cwd) expect(yield* fs.exists(launch.cwd)).toBe(false);
+      if (launch.cwd && launch.args[0] !== "usage") {
+        expect(yield* fs.exists(launch.cwd)).toBe(false);
+      }
     }
   });
   return {
@@ -379,6 +429,13 @@ const layerTest = ProviderHostLive.layer.pipe(
 );
 
 it.layer(layerTest)("AntigravityDriver", (it) => {
+  it.effect("removes a copied quota token from older versions", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness({ legacyUsageCopy: true });
+      expect(yield* h.fs.exists(h.path.join(h.profileDirectory, "usage-home"))).toBe(false);
+    }),
+  );
+
   it.effect("starts a PATH agy from the version and commands in the saved provider status", () =>
     Effect.gen(function* () {
       const saved = (instanceId: ProviderInstanceId, type = "oauth-personal") =>
@@ -412,6 +469,24 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         version: null,
         slashCommands: [],
       });
+    }),
+  );
+
+  it.effect("prefers valid iglo.code runtime modes over legacy modes", () =>
+    Effect.gen(function* () {
+      const modes = ["approval-required", "auto-accept-edits", "auto", "full-access"];
+      const legacy = JSON.stringify({ authMethod: "oauth-personal", modes });
+      const currentModes = ["approval-required", "auto-accept-edits", "full-access"];
+      const current = JSON.stringify({ authMethod: "oauth-personal", modes: currentModes });
+      const fromLegacy = yield* makeHarness({ savedRuntimeModes: { legacy } });
+      expect((yield* fromLegacy.instance.snapshot.getSnapshot).supportedRuntimeModes).toEqual(
+        modes,
+      );
+
+      const currentWins = yield* makeHarness({ savedRuntimeModes: { current, legacy } });
+      expect((yield* currentWins.instance.snapshot.getSnapshot).supportedRuntimeModes).toEqual(
+        currentModes,
+      );
     }),
   );
 
@@ -457,6 +532,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         expect(h.acquisitions).toEqual([
           { binaryPath: "", path: h.instancePath },
           { binaryPath: "", path: h.instancePath },
+          { binaryPath: "", path: h.instancePath },
         ]);
         const agentLaunches = h.launches.filter((launch) => launch.agent);
         expect(agentLaunches.map((launch) => launch.command)).toEqual([
@@ -476,7 +552,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           expect(launch.extendEnv).toBe(false);
         }
         for (const launch of h.launches) expect(launch.credentialKeys).toEqual([]);
-        expect(h.releases).toEqual([h.first.version, h.second.version]);
+        expect(h.releases).toEqual([h.first.version, h.first.version, h.second.version]);
         const requests = yield* h.readRequests;
         expect(requests.map((request) => request.method)).toEqual([
           "initialize",
@@ -634,9 +710,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
 
         // Gemini Enterprise can strip the native MCP servers, and the documented `acp-mcp-call`
         // fallback reads these from the shell.
-        const agentLaunches = h.launches.filter(
-          (launch) => launch.command === h.first.executablePath,
-        );
+        const agentLaunches = h.launches.filter((launch) => launch.agent);
         expect(agentLaunches).toHaveLength(2);
         expect(agentLaunches[1]?.environment).toMatchObject({
           IGLO_CODE_THREAD_ID: threadId,
@@ -718,8 +792,8 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         expect(snapshot.models).toEqual([]);
         expect(snapshot.slashCommands).toEqual([]);
         expect(snapshot.supportsTextGeneration).toBe(false);
-        expect(h.acquisitions).toHaveLength(2);
-        expect(h.releases).toEqual([h.first.version, h.signedOut.version]);
+        expect(h.acquisitions).toHaveLength(3);
+        expect(h.releases).toEqual([h.first.version, h.first.version, h.signedOut.version]);
         yield* h.assertClosed;
       }),
   );
@@ -875,8 +949,8 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       const after = yield* h.instance.snapshot.getSnapshot;
       expect(after.models).toEqual(before.models);
       expect(after.auth).toEqual(before.auth);
-      expect(h.acquisitions).toHaveLength(2);
-      expect(h.releases).toEqual([h.first.version]);
+      expect(h.acquisitions).toHaveLength(3);
+      expect(h.releases).toEqual([h.first.version, h.first.version]);
       yield* h.assertClosed;
     }),
   );

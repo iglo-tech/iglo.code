@@ -59,7 +59,7 @@ import {
 } from "../antigravityAuthSupport.ts";
 import {
   antigravityModelOptions,
-  antigravityServesT3Code,
+  antigravityServesIgloCode,
   antigravitySessionMode,
   antigravityThinkingConfig,
   makeAntigravityAcpRuntime,
@@ -245,18 +245,24 @@ export const AntigravityDriver: ProviderDriver<
       ),
     );
     const profileDirectory = directories.profile;
+    yield* fileSystem
+      .remove(path.join(profileDirectory, "usage-home"), { recursive: true, force: true })
+      .pipe(Effect.ignore);
     // Only a session reports whether agy offers Auto, so keep the last answer across restarts.
-    const runtimeModesPath = path.join(profileDirectory, "t3-runtime-modes.json");
-    const rememberedRuntimeModes = yield* fileSystem.readFileString(runtimeModesPath).pipe(
-      Effect.map((contents) =>
-        decodeRememberedRuntimeModes(contents).pipe(
+    const runtimeModesPath = path.join(profileDirectory, "iglo-code-runtime-modes.json");
+    const legacyRuntimeModesPath = path.join(profileDirectory, "t3-runtime-modes.json");
+    const rememberedRuntimeModes = yield* Effect.gen(function* () {
+      for (const runtimeModesFile of [runtimeModesPath, legacyRuntimeModesPath]) {
+        const contents = yield* fileSystem.readFileString(runtimeModesFile).pipe(Effect.option);
+        if (Option.isNone(contents)) continue;
+        const remembered = decodeRememberedRuntimeModes(contents.value).pipe(
           Option.filter((saved) => saved.authMethod === auth.authMethod),
           Option.map((saved) => saved.modes),
-          Option.getOrUndefined,
-        ),
-      ),
-      Effect.orElseSucceed(() => undefined),
-    );
+        );
+        if (Option.isSome(remembered)) return remembered.value;
+      }
+      return undefined;
+    });
     // The health check does not run a PATH agy, so start from the version and commands last saved.
     const cachedStatus = yield* resolveProviderStatusCachePath({
       cacheDir: host.paths.providerStatusCacheDir,
@@ -423,7 +429,7 @@ export const AntigravityDriver: ProviderDriver<
         action,
       });
       if (refused) return refused;
-      if (!antigravityServesT3Code(version)) {
+      if (!antigravityServesIgloCode(version)) {
         return new ProviderSetupError({
           instanceId,
           operation: "runtime",
@@ -521,7 +527,7 @@ export const AntigravityDriver: ProviderDriver<
       input: Pick<AntigravityAcpRuntimeInput, "onAuthorizationUrl">,
     ) {
       const cwd = yield* fileSystem
-        .makeTempDirectoryScoped({ prefix: "t3-antigravity-setup-" })
+        .makeTempDirectoryScoped({ prefix: "iglo-code-antigravity-setup-" })
         .pipe(
           Effect.mapError(
             () =>
@@ -561,14 +567,14 @@ export const AntigravityDriver: ProviderDriver<
       };
     });
 
-    // The agy CLI ignores T3's browser helper during ACP `authenticate`, so Google sign-in runs its
+    // The agy CLI ignores iglo.code's browser helper during ACP `authenticate`, so sign-in runs its
     // remote-friendly `--login`, which stores the sign-in where the ACP process reads it.
     const codeLogin = Effect.fn("AntigravityDriver.codeLogin")(function* (input: {
       readonly onAuthorizationUrl: (url: string) => Effect.Effect<void, AcpErrors.AcpError>;
     }) {
       if (auth.authMethod !== "oauth-personal") return undefined;
       const cwd = yield* fileSystem
-        .makeTempDirectoryScoped({ prefix: "t3-antigravity-login-" })
+        .makeTempDirectoryScoped({ prefix: "iglo-code-antigravity-login-" })
         .pipe(
           Effect.mapError(
             () =>
@@ -751,7 +757,6 @@ export const AntigravityDriver: ProviderDriver<
     });
 
     const usage = yield* makeAntigravityUsageProbe({
-      profileDirectory,
       authMethod: auth.authMethod,
       environment: processEnvironment,
       executable: installation.acquire(settings.binaryPath, processEnvironment),
@@ -791,7 +796,6 @@ export const AntigravityDriver: ProviderDriver<
       ),
       probe,
       probeUsage: usage.probe,
-      clearUsage: usage.clear,
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },
       ...(rememberedRuntimeModes ? { rememberedRuntimeModes } : {}),
       rememberRuntimeModes: (modes) =>

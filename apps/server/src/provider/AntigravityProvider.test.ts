@@ -1053,6 +1053,27 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
     }),
   );
 
+  it.effect("does not read host quota before sign-in or after sign-out", () =>
+    Effect.gen(function* () {
+      const reads = yield* Ref.make(0);
+      const harness = yield* makeHarness({
+        auth: { type: "oauth-personal", label: "Google account" },
+        probeUsage: Ref.update(reads, (count) => count + 1).pipe(
+          Effect.as({ checkedAt: "2026-10-09T12:00:00.000Z", windows: [] }),
+        ),
+      });
+      yield* harness.initialize;
+      yield* harness.provider.snapshot.refresh;
+      expect(yield* Ref.get(reads)).toBe(0);
+
+      yield* harness.provider.onSignedOut;
+      yield* TestClock.adjust("5 minutes");
+      yield* harness.provider.snapshot.refresh;
+      expect(yield* Ref.get(reads)).toBe(0);
+      expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toBeUndefined();
+    }),
+  );
+
   it.effect(
     "publishes limits, keeps a successful read as stale on failure, and clears them on sign-out",
     () =>
@@ -1075,6 +1096,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         });
         const published = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
         yield* harness.initialize;
+        yield* harness.provider.onSessionStarted(started);
         expect((yield* published)?.usageLimits).toEqual(limits);
         // A health check inside the refresh interval does not launch agy again.
         yield* Ref.set(harness.probe, Effect.succeed(initializeResult));
@@ -1117,10 +1139,11 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
           windows: [],
           unavailable: { reason: "unsupported" },
         });
+        yield* harness.provider.onSignedIn;
         const unsupported = yield* harness.nextPublish(
           (snapshot) => snapshot.usageLimits?.unavailable?.reason === "unsupported",
         );
-        yield* harness.provider.snapshot.refresh;
+        yield* harness.provider.onSessionStarted(started);
         expect((yield* unsupported)?.usageLimits?.windows).toEqual([]);
       }),
   );
@@ -1134,6 +1157,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       );
       const harness = yield* makeHarness({ probeUsage: Ref.get(usage).pipe(Effect.flatten) });
       yield* harness.initialize;
+      yield* harness.provider.onSessionStarted(started);
       yield* Ref.set(harness.probe, Effect.succeed(initializeResult));
       yield* TestClock.adjust("5 minutes");
       yield* Ref.set(
@@ -1165,8 +1189,8 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       });
       const published = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
       yield* harness.initialize;
-      yield* Deferred.await(readStarted);
       yield* harness.provider.onSessionStarted(started, "/workspace");
+      yield* Deferred.await(readStarted);
       yield* harness.provider.onSessionStarted(started, "/other");
       const ready = yield* harness.provider.snapshot.getSnapshot;
       expect(ready).toMatchObject({ status: "ready", auth: { status: "authenticated" } });
@@ -1194,6 +1218,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       const harness = yield* makeHarness({ probeUsage: Ref.get(usage).pipe(Effect.flatten) });
       const published = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
       yield* harness.initialize;
+      yield* harness.provider.onSessionStarted(started);
       yield* Deferred.await(oldReadStarted);
       yield* Ref.set(usage, Effect.succeed(newLimits));
       yield* harness.provider.onSignedIn;

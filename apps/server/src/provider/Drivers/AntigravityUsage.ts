@@ -26,7 +26,7 @@ export class AntigravityUsage extends Context.Service<
   {
     readonly scan: (input: {
       readonly instances: ReadonlyArray<ProviderUsageInstance<AntigravitySettings>>;
-      /** Configured instances that are off or not allowed; their T3-managed profiles stay unread. */
+      /** Configured instances that are off or not allowed; their iglo.code profiles stay unread. */
       readonly unreadInstanceIds: ReadonlyArray<ProviderInstanceId>;
       readonly windowStartMs: number;
     }) => Effect.Effect<ReadonlyArray<ProviderUsageScan>, UsageReadError>;
@@ -84,7 +84,7 @@ const make = Effect.gen(function* () {
     unreadInstanceIds,
     windowStartMs,
   }) {
-    // No allowed instance means nothing to count, not even T3's own Antigravity profiles.
+    // No allowed instance means nothing to count, not even iglo.code's Antigravity profiles.
     if (instances.length === 0) return [];
     const roots: Array<string> = [];
     for (const instance of instances) roots.push(...(yield* dataRoots(instance.environment)));

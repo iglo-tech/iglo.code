@@ -218,7 +218,6 @@ interface AntigravityProviderOptions {
   >;
   readonly supportsTextGeneration: Effect.Effect<boolean>;
   readonly probeUsage?: Effect.Effect<ServerProviderUsageLimits>;
-  readonly clearUsage?: Effect.Effect<void>;
   readonly resolveMaintenance?: Effect.Effect<ProviderMaintenanceCapabilities>;
   /** Republishes the snapshot when something `stampIdentity` reads besides the draft changes. */
   readonly snapshotInputChanges?: Stream.Stream<unknown>;
@@ -342,6 +341,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   let lastUsageReadAt: number | undefined;
   const refreshUsage = Effect.fn("AntigravityProvider.refreshUsage")(function* (throttled = false) {
     if (!options.probeUsage || (yield* PublishingUsage)) return;
+    const state = yield* SubscriptionRef.get(metadata);
+    if (state.draft.auth.status !== "authenticated") return;
     const now = yield* Clock.currentTimeMillis;
     if (
       throttled &&
@@ -383,7 +384,6 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const resetUsage = Effect.gen(function* () {
     lastUsageReadAt = undefined;
     yield* FiberHandle.clear(usageRead);
-    if (options.clearUsage) yield* options.clearUsage;
   });
 
   const checkProvider = Effect.fn("checkAntigravityProvider")(function* () {

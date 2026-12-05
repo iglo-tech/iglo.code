@@ -1,9 +1,7 @@
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
@@ -57,29 +55,25 @@ const USAGE_OUTPUT = {
 const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
 const probeWith = Effect.fn("probeWith")(function* (input: {
-  readonly script: string;
+  readonly script: string | ((home: string) => string);
   readonly version?: string | null;
-  readonly signedIn?: boolean;
-  readonly token?: string;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-usage-" });
-  const profileDirectory = path.join(root, "profile");
-  if (input.signedIn !== false) {
-    yield* fs.makeDirectory(path.join(profileDirectory, "antigravity-acp"), { recursive: true });
-    yield* fs.writeFileString(
-      path.join(profileDirectory, "antigravity-acp", "antigravity-oauth-token"),
-      input.token ?? "instance-token",
-    );
-  }
+  const home = yield* HostProcess.HomeDirectory;
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "iglo-code-agy-usage-" });
   const executablePath = path.join(root, "agy");
-  yield* fs.writeFileString(executablePath, `#!/bin/sh\n${input.script}\n`);
+  const script = typeof input.script === "string" ? input.script : input.script(home);
+  yield* fs.writeFileString(executablePath, `#!/bin/sh\n${script}\n`);
   yield* fs.chmod(executablePath, 0o755);
   const usage = yield* makeAntigravityUsageProbe({
-    profileDirectory,
     authMethod: "oauth-personal",
-    environment: { PATH: "/usr/bin:/bin" },
+    environment: {
+      PATH: "/usr/bin:/bin",
+      SSH_CONNECTION: "old-host 1 local 2",
+      GEMINI_HOME: "/isolated/profile",
+      AGY_ACP_FORCE_FILE_STORAGE: "1",
+    },
     executable: Effect.succeed({
       executablePath,
       version: input.version === undefined ? "1.5.22" : input.version,
@@ -90,16 +84,21 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
 
 // The fake agy is a POSIX shell script.
 describe("Antigravity usage limits", () => {
-  it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))((it) => {
-    it.effect("reads `agy usage --json` with the instance's sign-in", () =>
+  it.layer(NodeServices.layer)((it) => {
+    it.effect("runs `agy usage --json` with the host's native sign-in", () =>
       Effect.gen(function* () {
         if (yield* HostProcess.isWindows) return;
         const limits = yield* probeWith({
-          script: [
-            `[ "$1 $2" = "usage --json" ] || exit 9`,
-            `[ "$(cat "$HOME/.gemini/antigravity-cli/antigravity-oauth-token")" = instance-token ] || exit 8`,
-            `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
-          ].join("\n"),
+          script: (home) =>
+            [
+              `[ "$1 $2" = "usage --json" ] || exit 9`,
+              `[ "$HOME" = ${shellQuote(home)} ] || exit 8`,
+              `[ "$USERPROFILE" = "$HOME" ] || exit 7`,
+              `[ -z "$GEMINI_HOME" ] || exit 6`,
+              `[ "$SSH_CONNECTION" = 'old-host 1 local 2' ] || exit 5`,
+              `[ -z "$AGY_ACP_FORCE_FILE_STORAGE" ] || exit 4`,
+              `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
+            ].join("\n"),
         });
         expect(limits.unavailable).toBeUndefined();
         expect(limits.windows).toEqual([
@@ -130,27 +129,6 @@ describe("Antigravity usage limits", () => {
       }).pipe(Effect.scoped),
     );
 
-    it.effect("keys readings by the signed-in Google e-mail, not the token", () =>
-      Effect.gen(function* () {
-        if (yield* HostProcess.isWindows) return;
-        const script = `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`;
-        const signedIn = (email: string, access: string) =>
-          probeWith({
-            script,
-            token: JSON.stringify({ token: { access_token: access }, id_token_email: email }),
-          });
-        const first = yield* signedIn("Someone@Example.com", "a");
-        expect(first.credentialFingerprint).toMatch(/^[0-9a-f]{64}$/);
-        expect((yield* signedIn("someone@example.com ", "b")).credentialFingerprint).toBe(
-          first.credentialFingerprint,
-        );
-        expect((yield* signedIn("other@example.com", "a")).credentialFingerprint).not.toBe(
-          first.credentialFingerprint,
-        );
-        expect((yield* probeWith({ script })).credentialFingerprint).toBeUndefined();
-      }).pipe(Effect.scoped),
-    );
-
     it.effect.each([
       {
         name: "a runtime older than 1.5.22",
@@ -167,7 +145,7 @@ describe("Antigravity usage limits", () => {
       {
         name: "a signed-out CLI",
         script: "echo 'Error: Please sign in to view account usage.' >&2; exit 1",
-        expected: { reason: "unsupported", message: expect.stringContaining("Sign in") },
+        expected: { reason: "unsupported", message: expect.stringContaining("not signed in") },
       },
       {
         name: "a failed read",
@@ -185,17 +163,6 @@ describe("Antigravity usage limits", () => {
         const limits = yield* probeWith({ script, ...(version === undefined ? {} : { version }) });
         expect(limits.windows).toEqual([]);
         expect(limits.unavailable).toMatchObject(expected);
-      }).pipe(Effect.scoped),
-    );
-
-    it.effect("asks for sign-in without running agy when the instance has no token", () =>
-      Effect.gen(function* () {
-        if (yield* HostProcess.isWindows) return;
-        const limits = yield* probeWith({ script: "exit 9", signedIn: false });
-        expect(limits.unavailable).toEqual({
-          reason: "unsupported",
-          message: "Sign in with Google to see Antigravity limits.",
-        });
       }).pipe(Effect.scoped),
     );
   });

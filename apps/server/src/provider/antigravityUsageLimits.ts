@@ -5,12 +5,9 @@ import type {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions } from "@t3tools/shared/semver";
-import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -24,7 +21,7 @@ import {
 } from "@t3tools/provider-core/server/usageLimits";
 
 import {
-  antigravityUsageEnvironment,
+  antigravityHostUsageEnvironment,
   resolveAntigravityCaBundle,
 } from "./antigravityAuthSupport.ts";
 import type { AntigravityInstallationError } from "./AntigravityInstallation.ts";
@@ -33,7 +30,7 @@ import type { AntigravityInstallationError } from "./AntigravityInstallation.ts"
 const ANTIGRAVITY_USAGE_MIN_VERSION = "1.5.22";
 
 const UPDATE_MESSAGE = `Update Antigravity to ${ANTIGRAVITY_USAGE_MIN_VERSION} or newer to see limits.`;
-const SIGN_IN_MESSAGE = "Sign in with Google to see Antigravity limits.";
+const SIGN_IN_MESSAGE = "Antigravity CLI is not signed in, so its limits are unavailable.";
 const FAILED_MESSAGE = "Could not read Antigravity limits. Refresh provider status to retry.";
 
 const UsageBucket = Schema.Struct({
@@ -58,9 +55,6 @@ const UsageOutput = Schema.Struct({
     }),
   }),
 });
-const CliToken = Schema.Struct({ id_token_email: Schema.optional(Schema.String) });
-const decodeCliToken = Schema.decodeEffect(Schema.fromJsonString(CliToken));
-
 const decodeUsageOutput = Schema.decodeUnknownOption(Schema.fromJsonString(UsageOutput));
 
 const WINDOWS: Record<
@@ -116,7 +110,6 @@ function antigravityUsageOutputToLimits(
 }
 
 export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(function* (input: {
-  readonly profileDirectory: string;
   readonly authMethod: AntigravitySettings["authMethod"];
   readonly environment: NodeJS.ProcessEnv;
   /** The executable sessions use, held for the duration of the read. */
@@ -126,49 +119,17 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     Scope.Scope
   >;
 }) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const crypto = yield* Digest.Digest;
+  const userHome = yield* HostProcess.HomeDirectory;
   const caBundlePath = yield* resolveAntigravityCaBundle(
     yield* HostProcess.Platform,
     input.environment,
   );
-  const tokenPath = path.join(input.profileDirectory, "antigravity-acp", "antigravity-oauth-token");
-  const usageHome = path.join(input.profileDirectory, "usage-home");
-  const usageTokenPath = path.join(
-    usageHome,
-    ".gemini",
-    "antigravity-cli",
-    "antigravity-oauth-token",
-  );
-
-  // Readings pool across machines by the signed-in Google e-mail, never the token itself.
-  const accountFingerprint = Effect.gen(function* () {
-    const email = (yield* decodeCliToken(yield* fs.readFileString(tokenPath))).id_token_email
-      ?.trim()
-      .toLowerCase();
-    if (!email) return undefined;
-    const digest = yield* crypto.digest(
-      Digest.sha256,
-      new TextEncoder().encode(`google-email\0${email}`),
-    );
-    return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  }).pipe(Effect.orElseSucceed(() => undefined));
-
   const read = Effect.gen(function* () {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
     // API-key and Agent Platform sign-ins have no account quota.
     if (input.authMethod !== "oauth-personal" && input.authMethod !== "oauth-business") {
       return makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" });
-    }
-    if (!(yield* fs.exists(tokenPath))) {
-      yield* fs.remove(usageTokenPath, { force: true });
-      return makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "unsupported",
-        message: SIGN_IN_MESSAGE,
-      });
     }
     const executable = yield* input.executable;
     if (
@@ -181,14 +142,10 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         message: UPDATE_MESSAGE,
       });
     }
-    // Copy each time so the read follows the instance's current sign-in, not an older account.
-    yield* fs.makeDirectory(path.dirname(usageTokenPath), { recursive: true, mode: 0o700 });
-    yield* fs.copyFile(tokenPath, usageTokenPath);
-    yield* fs.chmod(usageTokenPath, 0o600);
     const child = yield* spawner.spawn(
       ChildProcess.make(executable.executablePath, ["usage", "--json"], {
-        cwd: usageHome,
-        env: antigravityUsageEnvironment(input.environment, usageHome, caBundlePath),
+        cwd: userHome,
+        env: antigravityHostUsageEnvironment(input.environment, userHome, caBundlePath),
         extendEnv: false,
         shell: false,
         stdin: "ignore",
@@ -203,9 +160,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       { concurrency: "unbounded" },
     );
     if (Number(exitCode) === 0) {
-      const limits = antigravityUsageOutputToLimits(stdout.text, checkedAt);
-      const fingerprint = limits.windows.length > 0 ? yield* accountFingerprint : undefined;
-      return fingerprint ? { ...limits, credentialFingerprint: fingerprint } : limits;
+      return antigravityUsageOutputToLimits(stdout.text, checkedAt);
     }
     if (/please sign in/i.test(stderr.text)) {
       return makeUnavailableUsageLimits({
@@ -245,7 +200,5 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         ),
       ),
     ),
-    // Sign-out removes the copied credential with the instance's own.
-    clear: fs.remove(usageTokenPath, { force: true }).pipe(Effect.ignore),
   };
 });

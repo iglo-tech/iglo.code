@@ -17,7 +17,18 @@ current when an authorized change replaces a decision.
   pairing, connect) show the `iglo.code` name, not upstream's `T3Wordmark`. Upstream attribution
   and internal code names that never leave the process (`@t3tools/*` packages,
   the `t3` workspace package, TypeScript identifiers, source file names) remain
-  valid; renaming them only causes merge conflicts.
+  valid; renaming them generally causes merge conflicts. At the maintainer's
+  request, Antigravity-owned identifiers, runtime labels, and state files use
+  `iglo-code`; legacy state filenames are read only to preserve
+  existing profiles, and ACP/package API names remain upstream-owned.
+- **Antigravity quota reads.** Use `agy usage --json` with the host's native CLI sign-in; the
+  command has no profile selector or account identity in its output. Do not read or copy credentials
+  to simulate per-instance access. These host-account readings cannot be fingerprinted or pooled
+  across environments. If an instance uses another account, its displayed limits still come from
+  the host account and can influence automatic fallback when a quota window is exhausted. They are
+  not instance-specific. The CLI's auth storage mode follows the server environment; a service
+  without SSH indicators may not see file-based sign-in created from an SSH shell. Revisit this if
+  the CLI or ACP exposes a profile-scoped usage API.
 - **Per-thread usage.** Fork-only `iglo-code_thread_usage` MCP tool
   (`mcp/toolkits/usage`, `usage/ThreadUsageService.ts`,
   `contracts/threadUsage.ts`) reads token and context usage per thread and
