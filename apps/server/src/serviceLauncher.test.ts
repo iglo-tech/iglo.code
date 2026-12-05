@@ -114,9 +114,13 @@ const writeFakeRuntime = (
   Effect.gen(function* () {
     const entryPath = path.join(versionDir, "iglo.code");
     yield* fs.makeDirectory(versionDir, { recursive: true });
-    // Node refuses to load a script named `*.code`, so the entry execs a sibling module.
+    // Node refuses to load a script named `*.code`, so the entry execs a sibling module. Children
+    // mix `import` and `require`, so the ES module gets a `require` of its own.
     const modulePath = path.join(versionDir, "child.mjs");
-    yield* fs.writeFileString(modulePath, childSource);
+    yield* fs.writeFileString(
+      modulePath,
+      `import { createRequire } from "node:module";\nconst require = createRequire(import.meta.url);\n${childSource}`,
+    );
     yield* fs.writeFileString(
       entryPath,
       `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(modulePath)} "$@"\n`,
