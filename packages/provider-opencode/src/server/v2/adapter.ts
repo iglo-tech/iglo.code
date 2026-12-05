@@ -440,13 +440,14 @@ interface PendingRequest {
 const rule = (action: string, effect: Rule["effect"]): Rule => ({ action, resource: "*", effect });
 
 /** OpenCode names tools `<server>_<tool>` and models reject names over 64 chars; a short hashed
- * server name leaves room for the longest T3 tool name. */
+ * server name leaves room for the longest T3 tool name. 13 hex digits, not upstream's 16, because
+ * the fork's `iglo-code` prefixes are 3 characters longer on both sides of the `_`. */
 export const t3McpServerName = Effect.fn("t3McpServerName")(function* (threadId: string) {
   const crypto = yield* Digest.Digest;
   const digest = yield* crypto
     .digest(Digest.sha256, new TextEncoder().encode(threadId))
     .pipe(Effect.orDie);
-  return `iglo-code-${Hex.encode(digest).slice(0, 16)}`;
+  return `iglo-code-${Hex.encode(digest).slice(0, 13)}`;
 });
 
 /**
