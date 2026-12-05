@@ -103,7 +103,11 @@ current when an authorized change replaces a decision.
   switch is `hasCloudPublicConfig = false` in the server and web
   `cloud/publicConfig.ts`, which read no env var or build define; keep upstream's
   relay/Clerk defines out of the Vite configs, and keep `infra/relay`, its catalog
-  entries, and its patches removed.
+  entries, and its patches removed. Tests that only cover dormant Connect, relay, Clerk,
+  guest-link, and desktop-bridge paths are pruned in `fork-scope.ts` while their code stays;
+  when upstream adds a test for such a path, add it there instead of fixing it. Upstream's
+  release helpers that the local release never runs (`aur-release`, `notify-discord-release`,
+  `resolve-previous-release-tag`) are pruned the same way.
 - **No mobile app pairing link.** `iglo.code pair` and headless startup output
   (`cli/pair.ts`, `startupAccess.ts`) print the pairing URL, token, and a QR
   code of the pairing URL, never upstream's `App link: t3code://pair?…` line

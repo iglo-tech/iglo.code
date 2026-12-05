@@ -717,6 +717,28 @@ describe("filtered upstream import", () => {
     expect(isRemoved(".repos/effect/tools/build.py")).toBe(false);
     expect(isRemoved("apps/web/src/main.tsx")).toBe(false);
   });
+
+  test("prunes tests of dormant Connect and desktop code but keeps the code", () => {
+    for (const path of [
+      "apps/server/src/cloud/CloudLink.test.ts",
+      "apps/server/src/guest/GuestShareService.test.ts",
+      "apps/web/src/components/desktop/SnapShotCoordinator.browser.test.ts",
+      "packages/client-runtime/src/relay/managedRelay.test.ts",
+      "scripts/aur-release.test.ts",
+    ]) {
+      expect(isRemoved(path)).toBe(true);
+    }
+    for (const path of [
+      "apps/server/src/cloud/CloudLink.ts",
+      "apps/server/src/cloud/publicConfig.test.ts",
+      "apps/server/src/cloud/selfUpdate.test.ts",
+      "apps/server/src/guest/GuestShareService.ts",
+      "apps/web/src/components/desktop/SnapShotCoordinator.tsx",
+      "packages/client-runtime/src/relay/managedRelay.ts",
+    ]) {
+      expect(isRemoved(path)).toBe(false);
+    }
+  });
 });
 
 describe("fork identity", () => {
