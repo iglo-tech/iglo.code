@@ -4,8 +4,10 @@ import * as NodePath from "node:path";
 
 // Each pattern matches a path or a directory; `*` never crosses `/`.
 export const REMOVED_PATHS = [
-  // Native mobile app.
+  // Native mobile apps (React Native and the Nitro UI trial port).
   "apps/mobile",
+  "apps/mobile-nitro",
+  ".github/scripts/asc-next-build-number.*",
   ".agents/skills/test-t3-mobile",
   "scripts/mobile-*",
   "scripts/export-android-icons.*",
@@ -121,7 +123,7 @@ export const REMOVED_PATHS = [
 ];
 
 export const mobileDependency = (name: string) =>
-  /^(?:@(?:expo|expo-google-fonts|react-native[^/]*|react-navigation)\/|@clerk\/expo(?:[-@]|$)|expo(?:[-@>]|$)|babel-preset-expo(?:@|$)|react-native(?:[-@>]|$)|uniwind(?:@|$))/.test(
+  /^(?:@(?:expo|expo-google-fonts|react-native[^/]*|react-navigation)\/|@formatjs\/intl-|nitro-(?:ui|hermes|mmkv|networking)(?:[-@>]|$)|@clerk\/expo(?:[-@]|$)|expo(?:[-@>]|$)|babel-preset-expo(?:@|$)|react-native(?:[-@>]|$)|uniwind(?:@|$))/.test(
     name,
   );
 

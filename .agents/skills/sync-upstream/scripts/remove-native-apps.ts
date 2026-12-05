@@ -19,7 +19,7 @@ const workspace = (text: string) => {
     }
     if (/^\s*-\s+/.test(line)) {
       const name = stripped.replace(/^\s*-\s+/, "").replace(/^["']+|["']+$/g, "");
-      if (name === "apps/mobile" || mobileDependency(name)) continue;
+      if (/^apps\/mobile(?:-nitro)?(?:\/|$)/.test(name) || mobileDependency(name)) continue;
     } else if (indent === 2 && stripped.includes(":") && !stripped.startsWith("#")) {
       const name = stripped.split(":")[0]!.replace(/^["']+|["']+$/g, "");
       if (mobileDependency(name)) {
@@ -29,7 +29,9 @@ const workspace = (text: string) => {
     }
     if (
       line.includes("Earlier React Navigation declarations") ||
-      line.includes("Link http(s) URLs")
+      line.includes("Link http(s) URLs") ||
+      line.includes("Dev mode outputs ESM for HMR") ||
+      line.includes("clerk-ios needs iOS 17")
     ) {
       continue;
     }
@@ -50,7 +52,7 @@ const viteConfig = (text: string) =>
         ? ""
         : match,
     )
-    .replace(/^[ \t]+"apps\/mobile\/[^\n]+\n/gm, "")
+    .replace(/^[ \t]+"apps\/mobile(?:-nitro)?[/"][^\n]*\n/gm, "")
     // native/kde-snap-shot belongs to the removed desktop app.
     .replace(/^.*native\/kde-snap-shot.*\n/gm, "")
     .replaceAll("apps/{web,mobile,desktop}/src/**", "apps/{web,desktop}/src/**")
