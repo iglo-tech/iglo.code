@@ -1784,6 +1784,66 @@
       }
     ]
   ],
+  "aef5df95b3f3c660": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Revisó los servidores MCP ", ["count"], " vez"],
+        "other": ["Revisó los servidores MCP ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "888e374f90f72c5c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó revisar los servidores MCP ", ["count"], " vez"],
+        "other": ["Intentó revisar los servidores MCP ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "e9b9f9db57cc859f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Configuró ", ["count"], " servidor MCP"],
+        "other": ["Configuró ", ["count"], " servidores MCP"]
+      }
+    ]
+  ],
+  "f80b4b6d124f8863": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó configurar ", ["count"], " servidor MCP"],
+        "other": ["Intentó configurar ", ["count"], " servidores MCP"]
+      }
+    ]
+  ],
+  "b4bd920198f2446f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Quitó ", ["count"], " servidor MCP"],
+        "other": ["Quitó ", ["count"], " servidores MCP"]
+      }
+    ]
+  ],
+  "b9a1b086b2f18ed6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó quitar ", ["count"], " servidor MCP"],
+        "other": ["Intentó quitar ", ["count"], " servidores MCP"]
+      }
+    ]
+  ],
   "615176df27d7c853": [
     [
       "count",
@@ -5442,6 +5502,48 @@
       }
     ]
   ],
+  "51963f5d0bd9ccdf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Listó los servidores MCP",
+        "declined": "Se rechazó listar los servidores MCP",
+        "failed": "No se pudieron listar los servidores MCP",
+        "inProgress": "Listando servidores MCP",
+        "other": "Listando servidores MCP",
+        "stopped": "Se detuvo el listado de servidores MCP"
+      }
+    ]
+  ],
+  "e6cda34a73899236": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Configuró un servidor MCP",
+        "declined": "Se rechazó configurar un servidor MCP",
+        "failed": "No se pudo configurar un servidor MCP",
+        "inProgress": "Configurando un servidor MCP",
+        "other": "Configurando un servidor MCP",
+        "stopped": "Se detuvo la configuración de un servidor MCP"
+      }
+    ]
+  ],
+  "5ab61492f25b40ff": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Quitó un servidor MCP",
+        "declined": "Se rechazó quitar un servidor MCP",
+        "failed": "No se pudo quitar un servidor MCP",
+        "inProgress": "Quitando un servidor MCP",
+        "other": "Quitando un servidor MCP",
+        "stopped": "Se detuvo la eliminación de un servidor MCP"
+      }
+    ]
+  ],
   "18b653ce619754d2": [
     [
       "status",
@@ -5875,6 +5977,9 @@
   "d56cdcaf6c2ecd6c": "Comprobar proveedores en todos los entornos",
   "d6e114f47317a391": "Gestionar el entorno de un proveedor",
   "46a07157f4036d24": "Iniciar sesión en un proveedor",
+  "97c5edf5963a188d": "Listar servidores MCP",
+  "eb9a5eca00ab1289": "Configurar un servidor MCP",
+  "8c543c73a3b7c3f5": "Quitar un servidor MCP",
   "5d0073f8f89c6872": "Abrir un hilo de proyecto",
   "4409a4deca3eda41": "Listar proyectos",
   "f9e808763f69d497": "Leer un proyecto",
@@ -6830,6 +6935,17 @@
   "ba27d9c3929e12cb": "Esta acción requiere tu confirmación.",
   "e74139c17fab1fa1": "Confirmar",
   "4e1e3ca19a39d805": ["Nuevo dispositivo conectado a ", ["environmentLabel"]],
+  "eafabd7f251f7a5b": [
+    "Nuevo dispositivo conectado a ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " entorno"],
+        "other": [["count"], " entornos"]
+      }
+    ]
+  ],
   "2e884d1919abbaa9": [
     ["device"],
     " se conectó a través de ",
@@ -9838,6 +9954,8 @@
   "ddb7e6f8ce99e657": "Solo quien pueda ejecutar agentes en esta máquina puede enviarlo o rechazarlo.",
   "03c1eb603c112f47": "No enviar",
   "653405e4ed498d9f": "Enviar",
+  "a2d36524ccd2b5fb": ["Líneas ", ["lineStart"], "–", ["lineEnd"]],
+  "f63fb71a692af97e": "Contenido del archivo",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -10068,8 +10186,10 @@
       "v": "v"
     }
   ],
-  "03266c0790a8be16": ["Sesión iniciada en ", ["server"]],
   "247271111f0b1553": ["Iniciar sesión en ", ["server"]],
+  "03266c0790a8be16": ["Sesión iniciada en ", ["server"]],
+  "98a2e31b61c54483": [["server"], " necesita un inicio de sesión en iglo.code"],
+  "40444c5493b45927": "El agente necesita este inicio de sesión para usar el servidor. Lo terminarás en tu navegador.",
   "8aecbd38f1facf71": "Aprueba el acceso en tu navegador. Después abrirá una página que puede no cargar: copia la dirección de esa página y pégala aquí.",
   "2281dc87b05d4a4c": "Iniciando sesión…",
   "f91296e641fed934": "Abrir la página de inicio de sesión",
@@ -10395,7 +10515,6 @@
   "80c1884a08d542b2": "interrumpido",
   "a004925201ea5f96": ["Fragmento de terminal, ", ["label"]],
   "f983c86e40757526": ["Línea ", ["lineStart"]],
-  "a2d36524ccd2b5fb": ["Líneas ", ["lineStart"], "–", ["lineEnd"]],
   "5ab46cb99970414f": "Salida de terminal capturada",
   "557a3ede45db441c": ["Fragmento de terminal, ", ["label"], ", caducado"],
   "ebd68575d384a0ee": [
@@ -12410,7 +12529,6 @@
       }
     ]
   ],
-  "f63fb71a692af97e": "Contenido del archivo",
   "ae286e68c57057fb": "No se pudo leer el archivo",
   "ef170ae189520528": "No se puede cargar la vista previa del archivo.",
   "bc03e11dd5872fd5": "No se puede cargar la imagen del espacio de trabajo.",
@@ -16939,6 +17057,7 @@
   "72a07b3f7c9cb16d": "Subproceso",
   "a87be252d4ce5239": "Agente",
   "ac786bcaa3edca41": "Proceso",
+  "a12ba629b93d7100": ["Detalles de ", ["label"]],
   "a8f05727e4d69325": "ID de traza copiado",
   "2cf70b56d2730517": "Copiar ID de traza completo",
   "9af1bc483925f286": ["Contraer ", ["name"]],
@@ -17707,6 +17826,8 @@
   "b02798098387a77e": "Ejecuciones omitidas conservadas",
   "1fdf38562bbcf86e": "Muestra un mensaje siguiente previsto en el cuadro de mensaje vacío tras un turno de Claude o Codex. Tab lo usa. Cada uno es una solicitud extra en caché de tu plan. Requiere Codex 0.165+. Los hilos de Claude se actualizan al reiniciar.",
   "ab8c13ed56c1c28b": "Sugerir el siguiente prompt",
+  "c1075e9db4bd5bc4": "Los agentes acceden a los servidores MCP HTTP a través de iglo.code, que inicia sesión en ellos y mantiene la sesión fuera de la configuración del agente. Los servidores con sesión iniciada en otro lugar vuelven a iniciarla aquí. Los hilos abiertos cambian cuando su agente se reinicia.",
+  "889c35cc22f62748": "Pasarela MCP",
   "a9a30551ce8c448f": "Hosts de dispositivos Simlock",
   "852caba091be79ab": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de T3 en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
   "eaa192350a5a77de": "Checkout rápido de worktrees",
@@ -17890,6 +18011,60 @@
   "081bb0e23edfb12f": "iglo.code se reiniciará y volverá a ejecutar un servidor en este equipo.",
   "ad4c0dc7cb149010": "Reiniciar y desactivar",
   "6cf55bab5d92fa90": "Reiniciar y activar",
+  "46d479d1b152442f": [["server"], " guardado"],
+  "d4a54e392cc7b9aa": [["server"], " añadido"],
+  "f59c4eab59b5c8dd": "Añadir un servidor MCP",
+  "d3262164682ff1f5": ["Editar ", ["server"]],
+  "8efe7ae179e42193": ["Añadir ", ["server"], " a iglo.code"],
+  "1258dd783c63b5be": "Cómo lo alcanza iglo.code",
+  "b9c4c7d3dfe7987e": "Registro del cliente",
+  "e97d4e7821636f8b": "Guardado. Escribe para reemplazarlo.",
+  "29dd981bf838aad1": "Solo si el cliente tiene uno",
+  "a39ae99b2f46e210": ["iglo.code no conserva estos ajustes: ", ["settings"], "."],
+  "be21b2f58d2e4c60": "Nombre del encabezado",
+  "1894118c5ac15892": "Nombre de la variable",
+  "3bcdb4aa83c99ebf": "Valor",
+  "427ae6ae4b00ea39": ["Valor del encabezado ", ["name"]],
+  "9d81377ebcc1ad8c": ["Valor de ", ["name"]],
+  "305dbd9eab931373": "Quitar encabezado",
+  "a8f1086a51ee475d": "Quitar variable",
+  "50ff297caf146108": "Todos los agentes lo reciben de iglo.code. La configuración propia del agente no cambia.",
+  "c6441dec648218e1": "Todos los agentes de este entorno lo reciben.",
+  "dc634d8a4725cea7": "URL",
+  "4b38d6d240fa28ea": "Argumentos, uno por línea",
+  "6447d18e36447191": "Encabezados",
+  "9cdd790f59a62a8e": "Variables de entorno",
+  "c9ecf66bcd100d79": "Añadir encabezado",
+  "68a76cecbc1e0b6d": "Añadir variable",
+  "51084dc8b78ed141": [
+    "Escribe ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "${NAME}"
+    },
+    " para leer un valor de las variables del entorno en lugar de guardarlo aquí."
+  ],
+  "8bc4b2121710b2ea": "Registro del cliente",
+  "5f35cdb6701a255d": "Automático",
+  "503855211a14e0ae": "Manual",
+  "1dec83427a2d45e5": "Usa un cliente que registraste con el servidor, para servidores como los de Google que no permiten que iglo.code registre uno.",
+  "614c0d83b3e4a9f8": "iglo.code registra un cliente por sí mismo cuando el servidor inicia sesión con OAuth y lo permite.",
+  "43c1f0f9ff920a00": "ID de cliente",
+  "c684ff9c409fc8c0": "Secreto de cliente",
+  "2645be659a9140fb": "Emisor, si no es el del servidor",
+  "7cdd2d273988c65d": "Endpoint de token, si no está en la dirección del emisor",
+  "27b44316eab62b46": "Añadir servidor",
+  "1df72b11319c8430": "iglo.code ya tiene un servidor con este nombre.",
+  "d5ae1220fef464ca": "Usa letras minúsculas, dígitos, - y _, empezando por una letra.",
+  "b8f689eb90bde889": "Escribe el comando que inicia el servidor.",
+  "5997d8db800cf069": "Escribe la URL del servidor.",
+  "eed34bc76fe74838": "Escribe una URL http:// o https://.",
+  "7c9b0b2119661b39": "Escribe el ID de cliente que registraste.",
+  "c2ac0eee8da337ef": "Ponle un nombre sin espacios.",
+  "25a4a012dd886310": "Este nombre ya se usa arriba.",
+  "00d8e3b4b0df9b81": "Escribe un valor o quítalo.",
+  "5528dc2da8d80128": "Secreto",
   "cf6dd5eb5d624b4b": "Micrófonos, el preferido primero",
   "77ed3a8ee4c895f3": ["Subir ", ["name"]],
   "efea9381e4240de0": ["Bajar ", ["name"]],
@@ -18278,7 +18453,6 @@
   "35ec87449559ba42": "Configuración",
   "7785b9c923092c58": "Entorno de ejecución",
   "245c4473a9c5c88f": "Modelos",
-  "68a76cecbc1e0b6d": "Añadir variable",
   "e141c49816ed7a1f": "Anulado para este proyecto",
   "efdd729d1ffcfa07": [
     "Autenticado como",
@@ -18383,7 +18557,6 @@
   "99fa02dff9a66a37": "Ejecutable en este entorno. En los agentes del registro, sustituye el ejecutable de la distribución y conserva sus argumentos y su entorno.",
   "1bcc50cc8d8214f3": "ID opcional del método de autenticación ACP. De forma predeterminada se selecciona el primer método gestionado por el agente.",
   "cea6169a06d7fac8": "Ruta al binario de fx. Todas las instancias de fx de esta máquina comparten su inicio de sesión de fx.",
-  "402ea76cc48ce536": "Ruta al binario de la CLI de Grok.",
   "49c842ce00271970": "Ruta al binario de la CLI de Kiro.",
   "8c50f508a32ef536": "Ruta al binario de Muse Code en este entorno. Inicia sesión con muse login en ese host.",
   "55c5e772a15a272b": "Ruta al binario de OpenCode.",
@@ -19610,8 +19783,20 @@
   "df39fd80b3b9e7e7": "Resultados de búsqueda de ajustes",
   "be82bbfef472ab44": "No se encontraron ajustes",
   "6dc60d2bf74253b3": "Mostrar todos los elementos de navegación",
-  "16e1ad980b8f2122": ["Mostrar ", ["entry"], " en la navegación"],
+  "4ffc7bec32e0b867": ["Elementos de navegación: ", ["enabled"], " de ", ["total"], " activados"],
   "e164e8883d084536": "Elige qué enlaces aparecen en la barra lateral. Ajustes siempre permanece visible. Se guarda en este dispositivo.",
+  "7d79f3ae32610465": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " de ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " activados"
+  ],
   "f9f538bd9cc68303": "Elige qué muestran las tarjetas de hilos de la barra lateral y dónde.",
   "333f3ccf5decfe2b": "Restablecer las filas de hilos de la barra lateral",
   "5493cf82a84deb83": ["Se quitó ", ["item"], "."],
@@ -20787,21 +20972,48 @@
   "fa7d4ad3c25e571f": "Elige qué muestra la tarjeta de detalles del hilo. En la tarjeta, haz clic derecho para ver esta lista o arrastra un elemento para moverlo.",
   "924e03e2b25540c1": "Restablecer los detalles del hilo al valor predeterminado",
   "6376ba05eace0f70": ["Detalles del hilo: ", ["enabled"], " de ", ["total"], " activados"],
-  "7d79f3ae32610465": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " de ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " activados"
-  ],
   "101fae6e491fcc9e": "Se añade al prompt de los títulos de hilos nuevos y regenerados.",
   "c8d5543577ecec87": "Restablecer las instrucciones de títulos de hilos al valor predeterminado",
   "4a1a459e284d0d3e": "Limita los títulos a unas pocas palabras. Empieza por el tema principal.",
+  "66029954dc3532cb": "Servidores MCP",
+  "f0636125267e255b": ["No se pudo cerrar la sesión en ", ["server"]],
+  "7f29049c25857579": ["Sesión cerrada en ", ["server"]],
+  "50c4ca8304c74866": ["No se pudo quitar ", ["server"]],
+  "e63d54d19bfab6c5": [["server"], " quitado"],
+  "3945df5ce3096fc9": ["Cerrar sesión en ", ["server"]],
+  "ca1bdac0c5379462": ["Volver a comprobar ", ["server"]],
+  "4f9386d0bebc066a": ["Más opciones de ", ["server"]],
+  "68175de4e6df4d1d": ["¿Quitar ", ["server"], "?"],
+  "ed16b7112186fcee": "Encontrados en tus agentes",
+  "ac0e43322ffe0fa7": "Mostrar servidores de",
+  "bed5d14f0e93e2f1": ["Ya está en iglo.code. De ", ["agents"], "."],
+  "aa68dd386ae148e0": ["Usa SSE, que iglo.code no admite. De ", ["agents"], "."],
+  "79f1be4f3baf28e9": ["De ", ["agents"], "."],
+  "d7bf7c4fdd617190": "Comprobando tus servidores MCP…",
+  "0b5843cf39b250c2": "No se pudieron comprobar tus servidores MCP",
+  "91024f68f8908901": "No hay servidores MCP",
+  "cdbde8a55afbeccc": "Añade uno aquí o desde los servidores que usan tus agentes, más abajo.",
+  "ce3e67b64d87bb9c": "Cerrando sesión…",
+  "8bed896fa7e6235e": "Los agentes dejan de recibirlo de iglo.code, y iglo.code cierra su sesión en él.",
+  "3cc1f24ce34f9ef9": "Los agentes dejan de recibirlo de iglo.code.",
+  "cca8ca23826d5a21": "Desactivado en la configuración. iglo.code mantiene su inicio de sesión.",
+  "3c68f10b11e4853c": "Desactivado en la configuración.",
+  "17362e8085667426": "Se ejecuta en esta máquina; los agentes lo inician ellos mismos.",
+  "a384dfc6685c6817": "HTTP sin cifrar a otra máquina; iglo.code no le enviará un inicio de sesión.",
+  "473f599abfbde3ca": "Sesión iniciada. Activa Labs → Pasarela MCP para que los agentes lo usen.",
+  "541922f7002fad01": "Activa Labs → Pasarela MCP para iniciar sesión aquí.",
+  "dd36a60c57bf77ce": "Sesión iniciada. Todos los agentes lo alcanzan a través de iglo.code.",
+  "b693502ec1a40dde": "Inicia sesión con OAuth. Inicia sesión una vez y todos los agentes podrán usarlo.",
+  "42c76af5160f47ba": "No se pudo contactar con él para comprobar si requiere inicio de sesión.",
+  "eda816c2b93ad4bc": "Usa los encabezados definidos aquí. Todos los agentes lo reciben.",
+  "881e38e7ede78c94": "No necesita iniciar sesión. Todos los agentes lo reciben.",
+  "cc03662c5b1199b3": "Servidores que tus agentes cargan desde su propia configuración. Añade uno a iglo.code y todos los agentes lo reciben, con un único inicio de sesión que guarda iglo.code. La configuración propia del agente no cambia.",
+  "7d15dc75ec276b91": "Leyendo las configuraciones de tus agentes…",
+  "14f96c8b70800339": "No se pudieron leer las configuraciones de tus agentes",
+  "afa0931235ed3081": "No se encontraron servidores MCP",
+  "4002187b09b9de57": "Ni Claude, Codex, Grok Build, Kiro, Antigravity ni fx nombran ninguno en su configuración.",
+  "3a47c1420ef44a91": "Todos los agentes",
+  "27293a529627d3ca": "Añadir a iglo.code",
   "885c3f0f158e54e3": "Monoespaciada del sistema",
   "fcb3d30a4941a9ff": "Restablecer la fuente de la interfaz al valor predeterminado",
   "cd06083d34011f56": "Todo lo que está fuera de los bloques de código y la terminal.",
@@ -21183,6 +21395,7 @@
   "057b5e3a90013be0": "Diffs y pull requests",
   "6cc80e231e32f6d3": "Atajos de teclado",
   "c1d65ff684515b18": "Tareas programadas",
+  "6d094f19f872ffda": "Herramientas",
   "d539069ef50b4453": "Control de versiones e issues",
   "e3c934558953f8ae": "Compartir y acceso",
   "cb42df13dee0dc91": "Secretos",
@@ -21250,6 +21463,7 @@
   "250a9fc4b7e8bbda": "beta flujo de trabajo workflow ejecuciones duraderas automatización pasos programación webhook carpeta",
   "ad9c3407cab83d7a": "workflow flujo historial retención eliminar antiguas ejecuciones omitidas webhook history retention skipped runs",
   "7e4e0b984dd8e00d": "beta tab autocompletar predecir siguiente mensaje claude codex texto fantasma",
+  "68cb5aca87d53d1d": "beta mcp servidor pasarela gateway iniciar sesión oauth token claude codex conector proxy",
   "6c09c8eca7fa5da8": "Hosts de dispositivos Simlock (alfa)",
   "f64cfb78d6194173": "beta alfa simlock callstack simulador emulador ios android grupo préstamo gateway",
   "53893f6abff70b43": "beta worktree rápido checkout clonar apfs copy-on-write caché macos velocidad",
@@ -21343,6 +21557,8 @@
   "4789486105d5b4aa": "modelo api clave de api openai openrouter anthropic ollama lm studio endpoint personalizado url base títulos de hilos mensajes de commit",
   "ba742ef27be1950e": "Intervalo de comprobación de estado",
   "17705d2a5c2f4986": "actualizar disponibilidad versiones estado de autenticación modelos sondeos en segundo plano segundos desactivado",
+  "d0a704131bf21945": "herramientas tools mcp servidor añadir editar quitar iniciar sesión cerrar sesión oauth gateway conector token revocar",
+  "152ac21fae301582": "importar mcp servidores claude codex grok cursor kiro antigravity configuración",
   "9218dce2812c9f0d": "permitir desactivar activar abrir controlar herramientas de vista previa sesiones proyecto anulación",
   "81aca3de1b2118ca": "hosts de dispositivos ssh remoto mac mini identidad clave conexión eas expo nube simlock grupo gateway simuladores locales",
   "13af20be1cca2a7e": "Los agentes pueden usar dispositivos",

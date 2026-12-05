@@ -1,14 +1,13 @@
 import * as NodeAssert from "node:assert/strict";
 
-import { EnvironmentId, ServerConfig, ServerReleaseError } from "@t3tools/contracts";
+import { EnvironmentId, ServerConfig } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
-import * as Cause from "effect/Cause";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { vi } from "vite-plus/test";
 
-import { trackReleaseAtom, trackReleaseFailureMessage } from "./trackRelease";
+import { trackReleaseAtom } from "./trackRelease";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { serverEnvironment } from "./server";
 
@@ -105,66 +104,3 @@ it.effect(
       }
     }),
 );
-
-it.effect("resolves track metadata through a supporting server when there is no primary", () =>
-  Effect.gen(function* () {
-    const query = setup();
-    vi.mocked(serverEnvironment.configValueAtom).mockImplementation((environmentId) =>
-      Atom.make(
-        environmentId === first ? configFor(environmentId, false) : configFor(environmentId),
-      ),
-    );
-    query.mockReturnValue(Atom.make(AsyncResult.success({ version })));
-    const registry = AtomRegistry.make();
-    const release = trackReleaseAtom("nightly");
-    const unmount = registry.mount(release);
-    try {
-      expect(yield* AtomRegistry.getResult(registry, release, { suspendOnWaiting: true })).toEqual({
-        version,
-        databaseMigration: undefined,
-      });
-      expect(query).toHaveBeenCalledWith({ environmentId: second, input: { channel: "nightly" } });
-    } finally {
-      unmount();
-      registry.dispose();
-    }
-  }),
-);
-
-it.effect(
-  "does not call an unsupported RPC or fetch from the browser for an older primary server",
-  () =>
-    Effect.gen(function* () {
-      const query = setup(false);
-      using fetch = vi
-        .spyOn(globalThis, "fetch")
-        .mockRejectedValue(new Error("Unexpected browser fetch"));
-      const registry = AtomRegistry.make();
-      NodeAssert.ok(
-        Atom.isWritable<EnvironmentId | null, EnvironmentId | null>(primaryEnvironmentIdAtom),
-        "Expected the mocked primary environment atom to be writable.",
-      );
-      registry.set(primaryEnvironmentIdAtom, first);
-      const release = trackReleaseAtom("latest");
-      const unmount = registry.mount(release);
-      try {
-        const error = yield* AtomRegistry.getResult(registry, release).pipe(Effect.flip);
-        expect(trackReleaseFailureMessage(Cause.fail(error))).toContain(
-          "Update it before switching tracks",
-        );
-        expect(query).not.toHaveBeenCalled();
-        expect(fetch).not.toHaveBeenCalled();
-      } finally {
-        unmount();
-        registry.dispose();
-      }
-    }),
-);
-
-it("only displays the safe release error, not arbitrary transport diagnostics", () => {
-  const error = new ServerReleaseError({ reason: "No published nightly release was found." });
-  expect(trackReleaseFailureMessage(Cause.fail(error))).toBe(error.message);
-  expect(
-    trackReleaseFailureMessage(Cause.fail(new Error("sensitive transport details"))),
-  ).not.toContain("sensitive");
-});

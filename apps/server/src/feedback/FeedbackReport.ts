@@ -129,8 +129,8 @@ export class FeedbackStorageError extends Schema.TaggedError<FeedbackStorageErro
 /** The MCP client label `iglo.code feedback` signs in with, so its reports count as `cli`. */
 export const FEEDBACK_CLI_CLIENT_LABEL = "iglo.code feedback cli";
 
-/** Listed `iglo.code` command paths a report may name. A CLI test keeps this in step with binCli. */
-export const T3_CLI_COMMANDS: ReadonlyArray<string> = [
+/** Listed `iglo.code` command paths a report may name. */
+const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "iglo.code",
   "iglo.code help",
   "iglo.code serve",

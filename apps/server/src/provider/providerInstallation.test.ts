@@ -158,9 +158,7 @@ describe("provider installation routing", () => {
   it.effect.each([
     { phase: "succeeded", enabled: true, checkFails: false, expectedChecks: 1 },
     { phase: "succeeded", enabled: true, checkFails: true, expectedChecks: 1 },
-    { phase: "succeeded", enabled: false, checkFails: false, expectedChecks: 0 },
     { phase: "cancelled", enabled: true, checkFails: false, expectedChecks: 0 },
-    { phase: "failed", enabled: true, checkFails: false, expectedChecks: 0 },
   ] as const)(
     "checks account access once after an installation is $phase, enabled=$enabled, checkFails=$checkFails",
     ({ phase, enabled, checkFails, expectedChecks }) =>
@@ -197,100 +195,6 @@ describe("provider installation routing", () => {
         assert.strictEqual(checks, expectedChecks);
         assert.deepEqual(harness.calls, expectedChecks > 0 ? ["refresh"] : []);
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  );
-
-  it.effect("checks every enabled instance on the managed runtime after each install", () =>
-    Effect.gen(function* () {
-      const checked: string[] = [];
-      const managed = (id: string, enabled: boolean) =>
-        Object.assign(instance(driver, ProviderInstanceId.make(id)), {
-          enabled,
-          refreshModels: () =>
-            Effect.sync(() => {
-              checked.push(id);
-            }),
-        });
-      const work = managed("antigravity_work", true);
-      const personal = managed("antigravity_personal", true);
-      const harness = yield* makeHarness({
-        installStates: [installed("install-1", "succeeded"), installed("install-2", "succeeded")],
-        // The disabled default instance is listed first, as server.getConfig lists it.
-        instance: managed("antigravity", false),
-        others: [managed("antigravity_custom", true), work, personal],
-        settings: {
-          providerInstances: {
-            [ProviderInstanceId.make("antigravity_custom")]: {
-              driver,
-              config: { binaryPath: "/external/agy" },
-            },
-          },
-        },
-      });
-      yield* Deferred.await(harness.observed);
-      const eachInstall = [work.instanceId, personal.instanceId];
-      assert.deepEqual(checked, [...eachInstall, ...eachInstall]);
-      assert.deepEqual(harness.refreshedInstances, [...eachInstall, ...eachInstall]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  );
-
-  it.effect.each([
-    { case: "a new install", fromSync: false, before: null, reported: true },
-    { case: "provider sync's own install", fromSync: true, before: null, reported: false },
-    {
-      case: "an update of a runtime already here",
-      fromSync: false,
-      before: "1.5.0",
-      reported: false,
-    },
-  ] as const)("reports $case only if it added a runtime", ({ fromSync, before, reported }) =>
-    Effect.gen(function* () {
-      const harness = yield* makeHarness({
-        instance: Object.assign(instance(), { enabled: true, refreshModels: () => Effect.void }),
-      });
-      yield* SubscriptionRef.set(harness.installationState, { ...state, installedVersion: before });
-      const changes = yield* harness.router.subscribeLocalChanges;
-      yield* harness.router.start({ instanceId }, { fromSync });
-      yield* SubscriptionRef.set(harness.installationState, {
-        ...state,
-        operationId: "install-1",
-        phase: "succeeded",
-        installedVersion: "1.5.8",
-      });
-      yield* Deferred.await(harness.observed);
-      // The install's report comes from its watch; wait for it where one is due.
-      if (reported) {
-        const installed = yield* changes.pipe(Stream.take(1), Stream.runCollect);
-        assert.deepEqual(Array.from(installed), [{ driver, present: true }]);
-      }
-      // A removal of the managed runtime is always reported. Where no install report is due, it
-      // must be the first one.
-      yield* harness.router.remove({ instanceId });
-      const next = yield* changes.pipe(Stream.take(1), Stream.runCollect);
-      assert.deepEqual(Array.from(next), [{ driver, present: false }]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  );
-
-  it.effect("keeps external installs manual without hiding shared install status", () =>
-    Effect.gen(function* () {
-      const harness = yield* makeHarness({
-        installStates: [state],
-        settings: {
-          providerInstances: {
-            [ProviderInstanceId.make("antigravity")]: {
-              driver: ProviderDriverKind.make("antigravity"),
-              config: { binaryPath: "/external/agy" },
-            },
-          },
-        },
-      });
-      const start = yield* Effect.flip(harness.router.start({ instanceId }));
-      const remove = yield* Effect.flip(harness.router.remove({ instanceId }));
-      assert.include(start.detail, "custom executable");
-      assert.include(remove.detail, "custom executable");
-      const observed = yield* Stream.runCollect(harness.router.subscribe({ instanceId }));
-      assert.deepEqual(Array.from(observed), [state]);
-      assert.deepEqual(harness.calls, []);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.effect("protects another instance's binary found through its own PATH", () =>

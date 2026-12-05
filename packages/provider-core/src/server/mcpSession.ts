@@ -63,6 +63,11 @@ export interface McpProviderSessionConfig {
   readonly tools?: McpProviderSessionTools;
   /** Fork: a read-only thread, whose provider-native MCP servers and settings stay off. */
   readonly readOnly?: boolean;
+  /**
+   * Labs MCP gateway: whether T3 must sign this routed server in again before it can serve it.
+   * Its failed startup then gets a Sign in card, which a plain gateway refusal never shows.
+   */
+  readonly gatewaySignInRequired?: (server: string) => Effect.Effect<boolean>;
 }
 
 export function withAgentDeviceEnvironment(
