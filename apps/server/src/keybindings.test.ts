@@ -320,6 +320,36 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
     }).pipe(Effect.provide(layerKeybindings())),
   );
 
+  it.effect("drops a retired default on startup but keeps other unknown entries", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const keybindings = yield* Keybindings.Keybindings;
+      const retired = { key: "mod+alt+g", command: "router.open", when: "!terminalFocus" };
+      const handWritten = { key: "mod+alt+h", command: "router.open" };
+      yield* writeKeybindingsConfig(keybindingsConfigPath, []);
+      yield* fileSystem.writeFileString(
+        keybindingsConfigPath,
+        JSON.stringify([retired, handWritten, { key: "mod+shift+y", command: "terminal.toggle" }]),
+      );
+
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+
+      const persisted: unknown = JSON.parse(
+        yield* fileSystem.readFileString(keybindingsConfigPath),
+      );
+      assert.isTrue(Array.isArray(persisted));
+      const entries = persisted as ReadonlyArray<Record<string, unknown>>;
+      assert.isFalse(entries.some((entry) => entry.key === retired.key));
+      assert.deepInclude(entries, handWritten);
+      const { issues } = yield* keybindings.loadConfigState;
+      assert.deepStrictEqual(
+        issues.map((issue) => issue.kind),
+        ["keybindings.invalid-entry"],
+      );
+    }).pipe(Effect.provide(layerKeybindings())),
+  );
+
   it.effect("leaves a customized command without the late default", () =>
     Effect.gen(function* () {
       const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;

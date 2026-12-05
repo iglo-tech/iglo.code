@@ -712,7 +712,9 @@ current when an authorized change replaces a decision.
   `useComposerSend.ts` and `useMultipleModelSend.ts`, the reset in `useHandleNewThread.ts`, the panel in `ThreadDetailsPanel.tsx`, and
   `isBot` in `ChatView.logic.ts`. It replaced the C2 message router (#106), whose sidebar
   dialog, `router.open` keybinding, `fork.router.*` RPCs, ledger, and `iglo-code_router` tool are
-  gone; a stale `forkRouterConfidenceThreshold` in settings.json is ignored.
+  gone; a stale `forkRouterConfidenceThreshold` in settings.json is ignored, and startup drops the
+  backfilled `router.open` default from keybindings.json (`RETIRED_DEFAULT_KEYBINDINGS` in
+  [keybindings.ts](../../../apps/server/src/keybindings.ts)).
 - **Decision queue.** Agents in background, scheduled, or delegated work submit blocking
   decisions (question, options, recommendation, default, deadline) to one queue per environment;
   only the user answers, from the Inbox or an MCP client outside any thread:

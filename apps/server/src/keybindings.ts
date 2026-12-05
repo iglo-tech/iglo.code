@@ -118,6 +118,25 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   },
 ];
 
+// Defaults this server once backfilled for commands that were later removed. Startup drops these
+// exact entries so the file decodes again; hand-written unknown entries are left alone.
+const RETIRED_DEFAULT_KEYBINDINGS: ReadonlyArray<{
+  readonly key: string;
+  readonly command: string;
+  readonly when?: string;
+}> = [{ key: "mod+alt+g", command: "router.open", when: "!terminalFocus" }];
+
+function isRetiredDefaultKeybinding(entry: unknown): boolean {
+  if (!Predicate.isObject(entry)) return false;
+  return RETIRED_DEFAULT_KEYBINDINGS.some(
+    (retired) =>
+      Object.keys(entry).length === Object.keys(retired).length &&
+      entry.key === retired.key &&
+      entry.command === retired.command &&
+      entry.when === retired.when,
+  );
+}
+
 function keybindingShortcutContext(rule: KeybindingRule): string | null {
   const parsed = parseKeybindingShortcut(rule.key);
   if (!parsed) return null;
@@ -490,6 +509,13 @@ const make = Effect.gen(function* () {
         }
         yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
         return;
+      }
+
+      const rawEntries = decodeRawKeybindingsEntriesExit(yield* readRawConfig);
+      if (rawEntries._tag === "Success" && rawEntries.value.some(isRetiredDefaultKeybinding)) {
+        yield* writeConfigAtomically(
+          rawEntries.value.filter((entry) => !isRetiredDefaultKeybinding(entry)),
+        );
       }
 
       const runtimeConfig = yield* loadRuntimeCustomKeybindingsConfig();
