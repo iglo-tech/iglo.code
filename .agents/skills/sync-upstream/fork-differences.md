@@ -162,7 +162,8 @@ current when an authorized change replaces a decision.
   `evaluatingUnderBun` fallback for the load in progress; without it every
   `T3.workflow(…)` call in a definition file fails. Bun also lacks
   `node:module` `registerHooks`, so `WorkflowRuntime` reloads imported helpers
-  under Bun through a `Bun.plugin` namespace. Upstream's benchmarks (`scripts/metrics`: Node/V8-inspector server, web and
+  under Bun through a `Bun.plugin` namespace, which also records local helpers it could not
+  find (upstream does that in its Node hook) and never the entry file itself. Upstream's benchmarks (`scripts/metrics`: Node/V8-inspector server, web and
   mobile) stay removed: they build on the removed e2e scenarios and Playwright.
   Upstream's Linux `ProcessLauncher` (`process/ProcessLauncher.ts`, now Effect's
   `NodeChildProcessProxy`, with its `__process-launcher` dispatch in `bin.ts` and its
@@ -753,3 +754,9 @@ current when an authorized change replaces a decision.
   `t3_context`), Codex context keys, metric names, `t3_relay`, `t3_fetch`, `t3_write_pty`.
   Linked environments must run the same rename: a peer on an older build answers
   forwarded calls with "tool not found".
+- **Recurring scheduled occurrences.** `ScheduledTaskService.runTask` skips a recurring
+  fire while the bound thread still has this task's run queued or running, through one
+  filtered `getProjectThreadRecords` read (`runScheduledTaskId` + `runStatuses`), instead
+  of upstream's `queuedOccurrence`/`unfinishedOccurrence` helpers. Upstream fixes to that
+  check land in the fork's lookup: a `fresh_session` task also waits while its previous
+  run holds awaited background work (`backgroundWorkHoldsCompletion`).
