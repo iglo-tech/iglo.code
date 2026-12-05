@@ -23,7 +23,7 @@ export interface ThreadNotificationObservation {
 /** Matches the push relay's completion confirmation: a final wake can start right after a progress wake. */
 export const RELEASED_COMPLETION_GRACE_MS = 5_000;
 /** How long a completion waits for T3 to decide whether the agent waits on its background work. */
-export const UNDECIDED_WORK_GRACE_MS = 20_000;
+const UNDECIDED_WORK_GRACE_MS = 20_000;
 
 /**
  * Whether completion notifications are suppressed by snooze. A completion that landed

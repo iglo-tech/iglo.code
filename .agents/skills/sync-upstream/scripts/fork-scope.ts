@@ -39,6 +39,7 @@ export const REMOVED_PATHS = [
   "scripts/lib/windows-jsign.*",
   "scripts/lib/windows-tar.*",
   "scripts/build-desktop-artifact.*",
+  "scripts/lib/build-target-arch.*",
   "scripts/merge-update-manifests.*",
   "scripts/merge-release-update-manifests.*",
   "scripts/mock-update-server.*",
@@ -127,10 +128,10 @@ export const mobileDependency = (name: string) =>
     name,
   );
 
-// Web sign-in still imports @clerk/electron; the server uses @napi-rs/keyring. The Bun
-// runtime uses its own PTY; node-pty only served the Node adapter.
+// Web sign-in still imports @clerk/electron; the server uses @napi-rs/keyring and tldts
+// (MCP server icons). The Bun runtime uses its own PTY; node-pty only served the Node adapter.
 export const desktopDependency = (name: string) =>
-  /^(?:electron(?:[-@>]|$)|@electron\/asar(?:@|$)|@electron\/osx-sign(?:@|$)|@clerk\/electron-passkeys(?:@|$)|@crowecawcaw\/xa11y(?:@|$)|@electron-webauthn\/|objc-js(?:@|$)|(?:@types\/)?plist(?:@|$)|tldts(?:@|$)|dbus-next(?:[@>]|$)|node-abi(?:[@:]|$)|app-builder-lib(?:@|$)|node-pty(?:[@:]|$))/.test(
+  /^(?:electron(?:[-@>]|$)|@electron\/asar(?:@|$)|@electron\/osx-sign(?:@|$)|@clerk\/electron-passkeys(?:@|$)|@crowecawcaw\/xa11y(?:@|$)|@electron-webauthn\/|objc-js(?:@|$)|(?:@types\/)?plist(?:@|$)|dbus-next(?:[@>]|$)|node-abi(?:[@:]|$)|app-builder-lib(?:@|$)|node-pty(?:[@:]|$))/.test(
     name,
   );
 

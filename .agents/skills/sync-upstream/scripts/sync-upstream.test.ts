@@ -596,6 +596,7 @@ minimumReleaseAgeExclude:
     expect(workspace).toContain("'!apps/desktop'");
     expect(workspace).toContain('"@clerk/electron": 0.0.44');
     expect(workspace).toContain('"@napi-rs/keyring": 1.3.0');
+    expect(workspace).toContain("tldts: 7.4.2");
     for (const obsolete of [
       "node-pty",
       "electron: true",
@@ -605,7 +606,6 @@ minimumReleaseAgeExclude:
       "electron-webauthn",
       "objc-js",
       "plist",
-      "tldts",
     ]) {
       expect(workspace).not.toContain(obsolete);
     }

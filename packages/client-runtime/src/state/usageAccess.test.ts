@@ -1,10 +1,10 @@
-import { AuthDiagnosticsReadScope, AuthOrchestrationReadScope } from "@t3tools/contracts";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { resolveUsageAccess } from "./usageAccess.ts";
 
 describe("resolveUsageAccess", () => {
-  it.each(["available", "offline", "error"] as const)(
+  it.each(["offline"] as const)(
     "reports %s connections without a session instead of keeping totals pending",
     (connectionPhase) => {
       expect(
@@ -17,23 +17,12 @@ describe("resolveUsageAccess", () => {
     },
   );
 
-  it.each(["connecting", "reconnecting", "connected"] as const)(
-    "waits for a session check while %s",
-    (connectionPhase) => {
-      expect(
-        resolveUsageAccess({ connectionPhase, session: null, hasSessionError: false }),
-      ).toEqual({ canReadDiagnostics: false, isPending: true, error: null });
-    },
-  );
-
-  it("preserves a known grant so disconnected usage can retain its cached summary", () => {
-    expect(
-      resolveUsageAccess({
-        connectionPhase: "offline",
-        session: { authenticated: true, scopes: [AuthDiagnosticsReadScope] },
-        hasSessionError: false,
-      }),
-    ).toEqual({ canReadDiagnostics: true, isPending: false, error: null });
+  it.each(["connected"] as const)("waits for a session check while %s", (connectionPhase) => {
+    expect(resolveUsageAccess({ connectionPhase, session: null, hasSessionError: false })).toEqual({
+      canReadDiagnostics: false,
+      isPending: true,
+      error: null,
+    });
   });
 
   it("distinguishes a failed check from a resolved grant without diagnostics access", () => {

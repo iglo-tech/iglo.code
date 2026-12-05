@@ -80,7 +80,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, state and 
 
 - `scripts/verify --changed` is the fast gate for your branch (it runs `check:changed`); `scripts/verify` (or `--full`) is the full gate and covers the [pre-push checks](docs/operations/00_development.md#pre-push-checks). Run `--changed` once per change set before you push, not after every edit: several agents often verify on this host at once, so CPU bounds check time. This fork has no CI, so before pushing to `main` run the pre-push checks (or `scripts/verify` when asked). **Do not run repo-wide checks** (`scripts/verify` with or without `--full`, `vp check`, `vp run -r test`, `vp run -r typecheck`) unless I ask; use focused tests for the behavior you change.
 - Iterate with `vp test run <files>` (add `-t "<name>"` for large files) and `vp run typecheck` (`effect-tsgo tsrs --noEmit`; there is no `typescript` package). Run `node -e` snippets from the owning package (`effect` does not resolve from repo root).
-- Follow [15_testing.md](docs/internals/15_testing.md) for what to test, bug-fix proof, draining async work (no sleeps/polling), and web browser tests (`await using screen = await render(...)`).
+- Proof of a fix is not automatically a permanent test: commit a new test only when it clears the keep bar in [15_testing.md](docs/internals/15_testing.md) (zero new tests is valid, and almost never add a new standalone test file for a single bug fix). Follow it for draining async work (no sleeps/polling) and web browser tests (`await using screen = await render(...)`).
 - Web browser tests that render `AppRoot` load no app CSS, so a control whose box comes only from CSS (the `Switch` in `components/ui/switch.tsx`) is never "visible" to `locator.click()`; click its element directly (`act(() => el.element().click())`). Backend behavior changes ship with focused tests for that behavior.
 - Upon request, user-visible frontend changes get one integrated pass in a real client with `test-t3-app` (primary agent only; subagents do not launch dev servers). Ask permission before computer use or spinning up browsers. Use the free `Replay (dev)` provider that `vp run dev` registers ([test-t3-app](.agents/skills/test-t3-app/SKILL.md)) unless the change depends on a real provider, then pick its cheapest model (Haiku for Claude, Luna for Codex).
 
@@ -92,7 +92,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, state and 
 
 - Never make a PR unless the developer explicitly asks you to do so.
 - Conventional commit titles, plain language: `fix(web): new threads no longer spike CPU`.
-- Body: the problem in a sentence or two, then how you fixed it. End with the model and harness that did the work.
+- Body: the problem in a sentence or two, then how you fixed it. In Verification, list your proof (including ephemeral repro output or captures); `Tests kept: none` is normal when a fix does not clear the keep bar. End with the model and harness that did the work.
 - UI changes need before/after images; motion or timing needs a short video. Upload PR evidence to GitHub—never commit PR-only screenshots or assets.
 - One request is one PR. Split only when asked. Outside contributions follow [CONTRIBUTING.md](CONTRIBUTING.md#one-problem).
 - When babysitting: call `watch_pull_request` and end your turn. Do not poll or sleep. Verify each bot finding against the source, fix real ones, dismiss false positives with a written reason. Stay quiet when nothing is new; stop when bots are green on the latest commit.

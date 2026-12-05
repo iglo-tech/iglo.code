@@ -816,6 +816,8 @@ function summaryActionPriority(action: ToolGroupAction | T3McpToolSummaryAction)
     case "theme-set":
     case "provider-install":
     case "provider-sign-in":
+    case "mcp-server-update":
+    case "mcp-server-remove":
     case "attachment-prepare":
     case "attachment-discard":
     case "attachment-send":

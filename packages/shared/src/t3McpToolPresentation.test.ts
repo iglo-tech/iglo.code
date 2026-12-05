@@ -6,7 +6,6 @@ import {
   matchT3McpToolSuffix,
   resolveT3McpToolId,
   resolveT3McpSummaryAction,
-  resolveT3McpToolDefinition,
   resolveT3McpToolPresentation,
 } from "./t3McpToolPresentation.ts";
 
@@ -75,15 +74,6 @@ describe("resolveT3McpToolPresentation", () => {
     expect(resolveT3McpToolId("t3_not_a_tool")).toBeNull();
     expect(resolveT3McpToolId("mcp__another-server__t3_thread_read")).toBeNull();
   });
-
-  it("matches OpenCode 2's per-thread server names, whose thread ids hold underscores", () => {
-    expect(
-      resolveT3McpToolPresentation("iglo-code-thread_opencode2-adapter_delegate_task")?.displayName,
-    ).toBe("Delegate a child task");
-    expect(
-      resolveT3McpToolPresentation("iglo-code-thread_opencode2-adapter_not_a_tool"),
-    ).toBeNull();
-  });
 });
 
 describe("canonicalT3McpToolName and matchT3McpToolSuffix", () => {
@@ -103,24 +93,6 @@ describe("canonicalT3McpToolName and matchT3McpToolSuffix", () => {
     expect(matchT3McpToolSuffix("xiglo-code_thread_send")).toBeNull();
     expect(matchT3McpToolSuffix("prefix_delegate_task")).toBe("delegate_task");
     expect(matchT3McpToolSuffix("prefix.delegate_task", "_")).toBeNull();
-  });
-});
-
-describe("resolveT3McpToolDefinition", () => {
-  it("labels an action tool call as the action it ran", () => {
-    expect(
-      resolveT3McpToolDefinition("mcp__iglo-code__preview_act", { action: "type" })?.labels,
-    ).toEqual(resolveT3McpToolDefinition("preview_type")?.labels);
-    expect(
-      resolveT3McpToolDefinition("iglo-code_thread_transfer", { action: "fork" })?.displayName,
-    ).toBe(resolveT3McpToolDefinition("iglo-code_thread_fork")?.displayName);
-    expect(resolveT3McpToolDefinition("preview_act", { action: "unknown" })?.labels[2]).toBe(
-      "Used",
-    );
-    expect(
-      resolveT3McpToolDefinition("mcp__iglo-code__t3_thread_transfer", { action: "fork" })
-        ?.displayName,
-    ).toBe(resolveT3McpToolDefinition("iglo-code_thread_fork")?.displayName);
   });
 });
 

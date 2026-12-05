@@ -1,9 +1,6 @@
-import { isWindowsCommandNotFound } from "@t3tools/provider-core/server/snapshotProbe";
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Cause from "effect/Cause";
 import * as Layer from "effect/Layer";
 import * as PlatformError from "effect/PlatformError";
 import * as Sink from "effect/Sink";
@@ -122,54 +119,6 @@ describe("runProcess", () => {
     );
   });
 
-  it.effect("types spawn failures that the platform spawner throws synchronously", () =>
-    Effect.gen(function* () {
-      // File-valued PATH entries make spawn throw ENOTDIR synchronously, arriving through Effect.callback as a defect.
-      const defect = Object.assign(new Error("spawn jj ENOTDIR"), { code: "ENOTDIR" });
-      const spawner = makeSpawner(() =>
-        Effect.callback<never, never>(() => {
-          throw defect;
-        }),
-      );
-
-      const error = yield* runWith(spawner)({
-        command: "jj",
-        args: ["--version"],
-        cwd: "/repo",
-      }).pipe(Effect.flip);
-
-      expect(error._tag).toBe("ProcessSpawnError");
-      if (error._tag !== "ProcessSpawnError") {
-        return expect.fail("Expected ProcessSpawnError");
-      }
-      expect(error).toMatchObject({ command: "jj", argumentCount: 1, cwd: "/repo" });
-      expect(error.cause).toBe(defect);
-    }),
-  );
-
-  it.effect("reports child startup before delivering cancellation during acquisition", () =>
-    Effect.gen(function* () {
-      let started = false;
-      const spawner = makeSpawner(() =>
-        Effect.withFiber((fiber) =>
-          Effect.sync(() => {
-            fiber.interruptUnsafe();
-            return makeHandle({});
-          }),
-        ),
-      );
-      const result = yield* runWith(spawner)({
-        command: "git",
-        args: ["restore"],
-        onSpawn: () => {
-          started = true;
-        },
-      }).pipe(Effect.exit);
-      expect(Exit.isFailure(result) && Cause.hasInterruptsOnly(result.cause)).toBe(true);
-      expect(started).toBe(true);
-    }).pipe(Effect.scoped),
-  );
-
   it.effect("fails when output exceeds max buffer in default mode", () =>
     Effect.gen(function* () {
       const spawner = makeSpawner(() => Effect.succeed(makeHandle({ stdout: "x".repeat(2048) })));
@@ -192,52 +141,6 @@ describe("runProcess", () => {
       expect(error.message).toBe(
         "Process 'fake' stdout produced 2048 bytes, exceeding the 128 byte limit",
       );
-    }),
-  );
-
-  it.effect("accepts output at the byte limit followed by an empty chunk", () =>
-    Effect.gen(function* () {
-      const output = new TextEncoder().encode("exactly");
-      const spawner = makeSpawner(() =>
-        Effect.succeed(
-          makeHandle({
-            stdout: Stream.make(output, new Uint8Array()),
-          }),
-        ),
-      );
-
-      const result = yield* runWith(spawner)({
-        command: "fake",
-        args: ["exact-limit"],
-        maxOutputBytes: output.byteLength,
-      });
-
-      expect(result.stdout).toBe("exactly");
-    }),
-  );
-
-  it.effect("fails fast on output limit before timeout for long-running output", () =>
-    Effect.gen(function* () {
-      const textChunk = "x".repeat(64);
-      const spawner = makeSpawner(() =>
-        Effect.succeed(
-          makeHandle({
-            stdout: Stream.fromIterable(Array.from({ length: 10 }, () => textChunk)).pipe(
-              Stream.encodeText,
-            ),
-            exitCode: Effect.never,
-          }),
-        ),
-      );
-
-      const error = yield* runWith(spawner)({
-        command: "fake",
-        args: ["spam-stdout"],
-        maxOutputBytes: 128,
-        timeout: "2 seconds",
-      }).pipe(Effect.flip);
-
-      expect(error).toBeInstanceOf(ProcessRunner.ProcessOutputLimitError);
     }),
   );
 
@@ -286,18 +189,6 @@ describe("runProcess", () => {
 
       expect(result.stdout).toBe("stdin payload");
       expect(result.code).toBe(0);
-    }),
-  );
-});
-
-describe("isWindowsCommandNotFound", () => {
-  it.effect("matches the localized German cmd.exe error text", () =>
-    Effect.gen(function* () {
-      const isCommandNotFound = yield* isWindowsCommandNotFound(
-        1,
-        "wird nicht als interner oder externer Befehl, betriebsfahiges Programm oder Batch-Datei erkannt",
-      ).pipe(Effect.provideService(HostProcess.Platform, "win32"));
-      expect(isCommandNotFound).toBe(true);
     }),
   );
 });

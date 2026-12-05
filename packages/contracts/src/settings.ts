@@ -1642,6 +1642,8 @@ export const ServerSettings = Schema.Struct({
   decisionQueueLimit: DecisionQueueLimit.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_DECISION_QUEUE_LIMIT)),
   ),
+  /** Beta: agents reach HTTP MCP servers T3 signed in to through T3, which adds the sign-in. */
+  mcpGatewayEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sidebarAutoSettleKeepPullRequests: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
@@ -2100,6 +2102,7 @@ export const ServerSettingsPatch = Schema.Struct({
   agentDelegationMaxDepth: Schema.optionalKey(AgentDelegationMaxDepth),
   decisionQueueEnabled: Schema.optionalKey(Schema.Boolean),
   decisionQueueLimit: Schema.optionalKey(DecisionQueueLimit),
+  mcpGatewayEnabled: Schema.optionalKey(Schema.Boolean),
   backgroundActivity: Schema.optionalKey(
     Schema.Struct({
       schemaVersion: Schema.optionalKey(Schema.Literal(1)),
