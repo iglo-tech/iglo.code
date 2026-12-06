@@ -1081,14 +1081,14 @@ describe("extractMcpToolCallIdentity", () => {
           rawInput: {
             server: "iglo-code",
             tool: "tool_call",
-            arguments: { name: "iglo-code_thread_read", arguments: { threadId: "thread-1" } },
+            arguments: { name: "thread_read", arguments: { threadId: "thread-1" } },
           },
           _meta: { is_mcp_tool_call: true },
         }),
       ),
     ).toEqual({
       server: "iglo-code",
-      tool: "iglo-code_thread_read",
+      tool: "thread_read",
       input: { threadId: "thread-1" },
     });
 
@@ -1108,7 +1108,7 @@ describe("extractMcpToolCallIdentity", () => {
   });
 
   it("recovers T3 identity from Kiro's @-scoped titles", () => {
-    for (const tool of ["html_render", "iglo-code_thread_read", "delegate_task"]) {
+    for (const tool of ["html_render", "thread_read", "delegate_task"]) {
       const toolCall = toolCallFromUpdate({
         sessionUpdate: "tool_call",
         toolCallId: "kiro-1",
@@ -1123,13 +1123,15 @@ describe("extractMcpToolCallIdentity", () => {
 
   it("recovers T3 identity for tools named with the server prefix, current and legacy", () => {
     for (const title of [
+      "thread_read",
+      "mcp__iglo-code__thread_read",
+      "Run mcp_iglo-code_thread_read?",
+      "@iglo-code/thread_read",
+      // Persisted before the renames.
       "iglo-code_thread_read",
       "iglo_code_thread_read",
-      "iglo-code_iglo-code_thread_read",
       "mcp__iglo-code__iglo-code_thread_read",
       "Run mcp_iglo-code_iglo-code_thread_read?",
-      "@iglo-code/iglo-code_thread_read",
-      // Persisted before the rename.
       "t3_thread_read",
       "mcp__iglo-code__t3_thread_read",
       "iglo-code_t3_thread_read",
@@ -1143,7 +1145,7 @@ describe("extractMcpToolCallIdentity", () => {
       });
       expect(extractMcpToolCallIdentity(toolCall), title).toEqual({
         server: "iglo-code",
-        tool: "iglo-code_thread_read",
+        tool: "thread_read",
       });
     }
     const viaMeta = toolCallFromUpdate({
@@ -1156,7 +1158,7 @@ describe("extractMcpToolCallIdentity", () => {
     });
     expect(extractMcpToolCallIdentity(viaMeta)).toEqual({
       server: "iglo-code",
-      tool: "iglo-code_thread_read",
+      tool: "thread_read",
     });
   });
 

@@ -87,7 +87,7 @@ const handoff: OrchestrationV2ContextHandoff = {
   summaryText: "",
   history: {
     messages,
-    coverage: "Historical context; retrieve thread:handoff with iglo-code_thread_read.",
+    coverage: "Historical context; retrieve thread:handoff with thread_read.",
     omittedItems: 0,
   },
   createdByProviderInstanceId: null,

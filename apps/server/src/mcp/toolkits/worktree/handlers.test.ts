@@ -1,4 +1,4 @@
-// `iglo-code_worktree_handoff` through its real access declaration, the real WorktreeMcpService and the
+// `worktree_handoff` through its real access declaration, the real WorktreeMcpService and the
 // real TaskFolders over real Git; only the orchestrator, the project record and the setup-script
 // runner are stand-ins.
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -197,7 +197,7 @@ const handoffFrom = <A, E>(
     );
     return yield* test({
       handoff: toolkit
-        .handle("iglo-code_worktree_handoff", { branch: "handed-off", startFromOrigin: false })
+        .handle("worktree_handoff", { branch: "handed-off", startFromOrigin: false })
         .pipe(
           Stream.unwrap,
           Stream.runCollect,
@@ -224,7 +224,7 @@ const handoffFrom = <A, E>(
 };
 
 it.live.each(belowFullAccess)(
-  "iglo-code_worktree_handoff from a $runtimeMode/$interactionMode thread leaves an approved layout command unrun",
+  "worktree_handoff from a $runtimeMode/$interactionMode thread leaves an approved layout command unrun",
   (modes) =>
     handoffFrom(modes, ({ handoff, writeLayout, layoutRan, setupScriptRuns }) =>
       Effect.gen(function* () {
@@ -242,7 +242,7 @@ it.live.each(belowFullAccess)(
 );
 
 it.live.each(belowFullAccess)(
-  "iglo-code_worktree_handoff from a $runtimeMode/$interactionMode thread leaves the setup script unrun",
+  "worktree_handoff from a $runtimeMode/$interactionMode thread leaves the setup script unrun",
   (modes) =>
     handoffFrom(modes, ({ handoff, setupScriptRuns }) =>
       Effect.gen(function* () {
@@ -256,22 +256,20 @@ it.live.each(belowFullAccess)(
     ),
 );
 
-it.live(
-  "iglo-code_worktree_handoff from a Full access thread runs an approved layout command",
-  () =>
-    handoffFrom(
-      { runtimeMode: "full-access", interactionMode: "default" },
-      ({ handoff, writeLayout, layoutRan, setupScriptRuns }) =>
-        Effect.gen(function* () {
-          yield* writeLayout;
-          yield* approveLayoutCommands;
+it.live("worktree_handoff from a Full access thread runs an approved layout command", () =>
+  handoffFrom(
+    { runtimeMode: "full-access", interactionMode: "default" },
+    ({ handoff, writeLayout, layoutRan, setupScriptRuns }) =>
+      Effect.gen(function* () {
+        yield* writeLayout;
+        yield* approveLayoutCommands;
 
-          const result = yield* handoff;
+        const result = yield* handoff;
 
-          assert.isTrue(yield* layoutRan, JSON.stringify(result));
-          assert.deepEqual(setupScriptRuns, [result.worktreePath]);
-        }),
-    ),
+        assert.isTrue(yield* layoutRan, JSON.stringify(result));
+        assert.deepEqual(setupScriptRuns, [result.worktreePath]);
+      }),
+  ),
 );
 
 const fullAccess: Modes = { runtimeMode: "full-access", interactionMode: "default" };
@@ -282,7 +280,7 @@ const limitedToAuto: ManagedPolicySummary = {
 };
 
 it.live(
-  "iglo-code_worktree_handoff from a Full access thread above the administrator's limit leaves an approved layout command unrun",
+  "worktree_handoff from a Full access thread above the administrator's limit leaves an approved layout command unrun",
   () =>
     handoffFrom(
       fullAccess,
@@ -303,27 +301,25 @@ it.live(
     ),
 );
 
-it.live(
-  "iglo-code_worktree_handoff neither runs nor approves a layout command nobody approved",
-  () =>
-    handoffFrom(
-      { runtimeMode: "full-access", interactionMode: "default" },
-      ({ handoff, writeLayout, layoutRan }) =>
-        Effect.gen(function* () {
-          yield* writeLayout;
+it.live("worktree_handoff neither runs nor approves a layout command nobody approved", () =>
+  handoffFrom(
+    { runtimeMode: "full-access", interactionMode: "default" },
+    ({ handoff, writeLayout, layoutRan }) =>
+      Effect.gen(function* () {
+        yield* writeLayout;
 
-          const result = yield* handoff;
+        const result = yield* handoff;
 
-          assert.include(result.message, "nobody has approved as it is written now");
-          assert.isFalse(yield* layoutRan);
-          const { commands } = yield* (yield* TaskFolders.TaskFolders).layoutCommands(projectId);
-          assert.deepEqual(
-            commands.map((command) => command.approved),
-            [false],
-          );
-          // Asking again changes nothing: the request itself is never what approves.
-          assert.include((yield* handoff).message, "nobody has approved as it is written now");
-          assert.isFalse(yield* layoutRan);
-        }),
-    ),
+        assert.include(result.message, "nobody has approved as it is written now");
+        assert.isFalse(yield* layoutRan);
+        const { commands } = yield* (yield* TaskFolders.TaskFolders).layoutCommands(projectId);
+        assert.deepEqual(
+          commands.map((command) => command.approved),
+          [false],
+        );
+        // Asking again changes nothing: the request itself is never what approves.
+        assert.include((yield* handoff).message, "nobody has approved as it is written now");
+        assert.isFalse(yield* layoutRan);
+      }),
+  ),
 );

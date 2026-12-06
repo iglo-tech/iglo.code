@@ -549,7 +549,7 @@ export const OrchestrationV2BackgroundWaitInference = Schema.Literals(["live", "
 
 /**
  * Whether the agent resumes when a background command or monitor ends. The agent decides with
- * iglo-code_background_wait; otherwise T3 infers it from the command and the agent's words.
+ * background_wait; otherwise T3 infers it from the command and the agent's words.
  */
 export const OrchestrationV2BackgroundWait = Schema.Struct({
   taskId: TrimmedNonEmptyString,
@@ -643,7 +643,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   tags: Schema.optional(StoredThreadTags),
   /** iglo.code: present on a bot thread. */
   bot: Schema.optional(OrchestrationV2BotThread),
-  /** iglo.code: the thread whose agent launched this one with `iglo-code_thread_launch`. */
+  /** iglo.code: the thread whose agent launched this one with `thread_launch`. */
   launchedByThreadId: Schema.optional(ThreadId),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),

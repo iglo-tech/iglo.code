@@ -416,7 +416,7 @@ describe("MuseAdapterV2", () => {
           agentFeedback: "auto",
         });
         const turn = yield* fake.takeCall("turn/start");
-        assert.match(JSON.stringify(turn.params.input), /iglo-code_feedback/);
+        assert.match(JSON.stringify(turn.params.input), /feedback/);
       }
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );

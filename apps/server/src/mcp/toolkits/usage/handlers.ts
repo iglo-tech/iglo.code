@@ -18,7 +18,7 @@ const invalid = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });
 
 export const layer = McpToolAccess.toLayer(UsageToolkit, {
-  "iglo-code_thread_usage": McpToolAccess.reads((input) =>
+  thread_usage: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const { scope, threads, caller } = yield* readCaller();
       const usage = yield* ThreadUsageService.ThreadUsageService;

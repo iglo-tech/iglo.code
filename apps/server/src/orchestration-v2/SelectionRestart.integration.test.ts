@@ -492,8 +492,8 @@ it.live.each(["pooled", "exclusive"] as const)(
                             parentItemId: null,
                             ordinal: 1,
                             status: "running",
-                            title: "iglo-code_worktree_handoff",
-                            toolName: "t3-code.iglo-code_worktree_handoff",
+                            title: "worktree_handoff",
+                            toolName: "iglo-code.worktree_handoff",
                             input: {},
                             output: null,
                             startedAt: now,
@@ -591,7 +591,7 @@ it.live.each(["pooled", "exclusive"] as const)(
             Stream.runDrain,
             Effect.forkScoped,
           );
-        // What iglo-code_worktree_handoff dispatches while the calling turn is still running.
+        // What worktree_handoff dispatches while the calling turn is still running.
         const bound = yield* orchestrator.dispatch({
           type: "thread.metadata.update",
           commandId: CommandId.make("command:workspace-handoff:rebind"),

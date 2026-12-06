@@ -6,8 +6,8 @@ import { botRuntimeInstructions } from "./botInstructions.ts";
 /** None while agent feedback is off, so users who never opt in pay no context for it. */
 const AGENT_FEEDBACK_INSTRUCTIONS = {
   off: "",
-  "on-request": "Use `iglo-code_feedback` only when the user asks you to send T3 feedback.",
-  auto: "`iglo-code_feedback` reports are wanted and cheap. Send one, then continue, when a T3 tool or `iglo.code` command fails or gives a wrong result, the user corrects how you use iglo.code, or a T3 capability you looked for is missing. Once per problem; also when the user asks. Only about iglo.code, never the user's code or other tools.",
+  "on-request": "Use `feedback` only when the user asks you to send T3 feedback.",
+  auto: "`feedback` reports are wanted and cheap. Send one, then continue, when a T3 tool or `iglo.code` command fails or gives a wrong result, the user corrects how you use iglo.code, or a T3 capability you looked for is missing. Once per problem; also when the user asks. Only about iglo.code, never the user's code or other tools.",
 } satisfies Record<AgentFeedbackMode, string>;
 
 /** Session-invariant; harnesses with a native system-prompt append can carry it once per session. */

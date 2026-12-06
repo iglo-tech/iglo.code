@@ -80,7 +80,7 @@ export const WorktreeMcpStatusResult = Schema.Struct({
   branch: Schema.NullOr(GitRefName),
   projectWorkspaceRoot: TrimmedNonEmptyString,
   defaultStartFromOrigin: Schema.Boolean.annotate({
-    description: "`startFromOrigin` default for `iglo-code_worktree_handoff`.",
+    description: "`startFromOrigin` default for `worktree_handoff`.",
   }),
 });
 export type WorktreeMcpStatusResult = typeof WorktreeMcpStatusResult.Type;

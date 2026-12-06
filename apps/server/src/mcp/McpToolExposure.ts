@@ -91,14 +91,14 @@ export const make = (
   };
   return McpToolExposure.of({
     search: Effect.fn("McpToolExposure.search")(function* (providerSessionId, query, options) {
-      // Tool names contain a hyphen: keep each hyphenated word whole and as its parts. Old `t3_`
-      // names still sit in older context.
+      // Keep each hyphenated word whole and as its parts. Older context still names tools with the
+      // retired `t3_`, `iglo-code_`, and `iglo_code_` prefixes.
       const terms = [
         ...new Set(
           query
             .toLowerCase()
             .split(/[^a-z0-9_-]+/u)
-            .flatMap((word) => [word.replace(/^t3_/u, "iglo-code_"), ...word.split("-")])
+            .flatMap((word) => [word.replace(/^(?:t3|iglo[-_]code)_/u, ""), ...word.split("-")])
             .filter(Boolean),
         ),
       ];

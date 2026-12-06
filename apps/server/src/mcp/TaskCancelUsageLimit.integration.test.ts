@@ -474,7 +474,7 @@ it.effect.each([
 );
 
 // task_cancel promises to stop the task's queued turns in its child thread. A follow-up the
-// parent queued there with iglo-code_thread_send is one of them, and a held leftover blocks
+// parent queued there with thread_send is one of them, and a held leftover blocks
 // "Turn into project" as unfinished work.
 it.effect("task_cancel cancels the follow-up its parent queued in the child", () =>
   Effect.gen(function* () {
@@ -615,7 +615,7 @@ it.effect("task_cancel cancels the follow-up its parent queued in the child", ()
   }),
 );
 
-// A parent whose turn ended while its delegate keeps running, as iglo-code_thread_list shows it.
+// A parent whose turn ended while its delegate keeps running, as thread_list shows it.
 const withListedDelegate = <A, E>(
   check: (input: {
     readonly service: OrchestratorMcpService.OrchestratorMcpService["Service"];
@@ -784,8 +784,8 @@ const withListedDelegate = <A, E>(
     }).pipe(Effect.provide(layerTest));
   });
 
-// The id iglo-code_thread_list shows for a delegate must be one task_status and task_cancel take.
-it.effect("task_status takes the id iglo-code_thread_list shows for a running delegate", () =>
+// The id thread_list shows for a delegate must be one task_status and task_cancel take.
+it.effect("task_status takes the id thread_list shows for a running delegate", () =>
   withListedDelegate(({ service, parentThreadId, listedTaskId, scopeOf }) =>
     Effect.gen(function* () {
       const status = yield* service

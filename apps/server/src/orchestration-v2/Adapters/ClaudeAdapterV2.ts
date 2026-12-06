@@ -2658,12 +2658,12 @@ function splitClaudeSleepTimerSteps(tail: string): string[] | undefined {
 }
 
 // Claude Code defers most MCP tools behind ToolSearch, and the system prompt tells it when
-// to reach for iglo-code_background_wait.
+// to reach for background_wait.
 const CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS = `
 
 ### Background work you wait on
 
-To wait for a background command or Monitor you started (tests, a build), call \`iglo-code_background_wait\` with \`taskIds: ["<id>"]\` before ending your turn. Do not mark work you leave running, or PRs. Load deferred tools with ToolSearch first.
+To wait for a background command or Monitor you started (tests, a build), call \`background_wait\` with \`taskIds: ["<id>"]\` before ending your turn. Do not mark work you leave running, or PRs. Load deferred tools with ToolSearch first.
 `;
 
 // Claude 5.1+ returns text written before a tool call as a progress update, which the API
@@ -2994,26 +2994,26 @@ export const CLAUDE_T3_MCP_TOOL_WILDCARD = "mcp__iglo-code__*";
 export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__iglo-code__orchestrator_capabilities",
   "mcp__iglo-code__list_scheduled_tasks",
-  "mcp__iglo-code__iglo-code_background_wait",
-  "mcp__iglo-code__iglo-code_thread_list",
-  "mcp__iglo-code__iglo-code_thread_wait",
-  "mcp__iglo-code__iglo-code_worktree_status",
-  "mcp__iglo-code__iglo-code_worktree_list",
-  "mcp__iglo-code__iglo-code_project_list",
-  "mcp__iglo-code__iglo-code_project_read",
-  "mcp__iglo-code__iglo-code_thread_search",
-  "mcp__iglo-code__iglo-code_preview_list",
-  "mcp__iglo-code__iglo-code_environment_read",
-  "mcp__iglo-code__iglo-code_environment_links",
-  "mcp__iglo-code__iglo-code_mcp_servers_read",
-  "mcp__iglo-code__iglo-code_theme_read",
-  "mcp__iglo-code__iglo-code_thread_usage",
-  "mcp__iglo-code__iglo-code_provider_status",
-  "mcp__iglo-code__iglo-code_provider_fleet",
+  "mcp__iglo-code__background_wait",
+  "mcp__iglo-code__thread_list",
+  "mcp__iglo-code__thread_wait",
+  "mcp__iglo-code__worktree_status",
+  "mcp__iglo-code__worktree_list",
+  "mcp__iglo-code__project_list",
+  "mcp__iglo-code__project_read",
+  "mcp__iglo-code__thread_search",
+  "mcp__iglo-code__preview_list",
+  "mcp__iglo-code__environment_read",
+  "mcp__iglo-code__environment_links",
+  "mcp__iglo-code__mcp_servers_read",
+  "mcp__iglo-code__theme_read",
+  "mcp__iglo-code__thread_usage",
+  "mcp__iglo-code__provider_status",
+  "mcp__iglo-code__provider_fleet",
   "mcp__iglo-code__html_preview",
   "mcp__iglo-code__html_render",
   "mcp__iglo-code__send_to_user",
-  "mcp__iglo-code__iglo-code_submit_output",
+  "mcp__iglo-code__submit_output",
 ];
 
 // The name this adapter registers T3's MCP server under, and so the one Claude gives for it.

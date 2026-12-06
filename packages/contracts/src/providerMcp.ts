@@ -5,7 +5,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import { ProviderAuthMethod, ProviderInstallState } from "./providerSetup.ts";
 import { ServerProviderAuthStatus, ServerProviderState } from "./server.ts";
 
-/** Results of the `iglo-code_provider_*` MCP tools, which `iglo.code provider` also reads. */
+/** Results of the `provider_*` MCP tools, which `iglo.code provider` also reads. */
 export const ProviderMcpSummary = Schema.Struct({
   instanceId: ProviderInstanceId,
   driver: ProviderDriverKind,

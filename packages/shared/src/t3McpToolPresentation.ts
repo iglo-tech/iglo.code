@@ -247,31 +247,22 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   ),
   request_secret: tool(["Ask for", "Asking for", "Asked for", "a secret"], "secret-request"),
   create_threads: tool(["Create", "Creating", "Created", "T3 threads"], "thread-create"),
-  "iglo-code_thread_start": tool(["Start", "Starting", "Started", "a T3 thread"], "thread-create"),
-  "iglo-code_thread_list": tool(["List", "Listing", "Listed", "T3 threads"], "thread-list"),
-  "iglo-code_thread_read": tool(["Read", "Reading", "Read", "a T3 thread"], "thread-read"),
-  "iglo-code_thread_send": tool(["Send", "Sending", "Sent", "to a T3 thread"], "thread-send"),
-  "iglo-code_thread_wait": tool(["Wait", "Waiting", "Waited", "for a T3 thread"], "thread-wait"),
-  "iglo-code_workflow_stop": tool(
-    ["Stop", "Stopping", "Requested a stop for", "a workflow"],
-    "workflow-stop",
-  ),
-  "iglo-code_background_wait": tool(
-    ["Update", "Updating", "Updated", "background waits"],
-    "background-wait",
-  ),
-  "iglo-code_thread_interrupt": tool(
+  thread_start: tool(["Start", "Starting", "Started", "a T3 thread"], "thread-create"),
+  thread_list: tool(["List", "Listing", "Listed", "T3 threads"], "thread-list"),
+  thread_read: tool(["Read", "Reading", "Read", "a T3 thread"], "thread-read"),
+  thread_send: tool(["Send", "Sending", "Sent", "to a T3 thread"], "thread-send"),
+  thread_wait: tool(["Wait", "Waiting", "Waited", "for a T3 thread"], "thread-wait"),
+  workflow_stop: tool(["Stop", "Stopping", "Requested a stop for", "a workflow"], "workflow-stop"),
+  background_wait: tool(["Update", "Updating", "Updated", "background waits"], "background-wait"),
+  thread_interrupt: tool(
     ["Interrupt", "Interrupting", "Requested an interrupt of", "a T3 thread"],
     "thread-interrupt",
   ),
-  "iglo-code_worktree_handoff": tool(
+  worktree_handoff: tool(
     ["Hand off", "Handing off", "Handed off", "thread to a git worktree"],
     "worktree-handoff",
   ),
-  "iglo-code_worktree_status": tool(
-    ["Get", "Getting", "Got", "thread worktree status"],
-    "worktree-status",
-  ),
+  worktree_status: tool(["Get", "Getting", "Got", "thread worktree status"], "worktree-status"),
   preview_status: tool(["Get", "Getting", "Got", "preview browser status"], "browser", "browser"),
   preview_open: tool(
     ["Open", "Opening", "Opened", "a page in the preview browser"],
@@ -377,176 +368,105 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Run", "Running", "Requested a run of", "a scheduled task"],
     "schedule-run",
   ),
-  "iglo-code_queue": tool(["Manage", "Managing", "Managed", "queued messages"], "queue-edit"),
-  "iglo-code_pending_request": tool(
-    ["Handle", "Handling", "Handled", "pending questions"],
-    "question-respond",
-  ),
-  "iglo-code_workflow": tool(["Use", "Using", "Used", "workflow runs"], "thread-send"),
-  "iglo-code_submit_output": tool(
-    ["Submit", "Submitting", "Submitted", "the result"],
-    "thread-send",
-  ),
-  "iglo-code_queue_list": tool(["List", "Listing", "Listed", "queued messages"], "queue-list"),
-  "iglo-code_queue_read": tool(["Read", "Reading", "Read", "a queued message"], "queue-read"),
-  "iglo-code_queue_edit": tool(["Edit", "Editing", "Edited", "a queued message"], "queue-edit"),
-  "iglo-code_queue_cancel": tool(
+  queue: tool(["Manage", "Managing", "Managed", "queued messages"], "queue-edit"),
+  pending_request: tool(["Handle", "Handling", "Handled", "pending questions"], "question-respond"),
+  workflow: tool(["Use", "Using", "Used", "workflow runs"], "thread-send"),
+  submit_output: tool(["Submit", "Submitting", "Submitted", "the result"], "thread-send"),
+  queue_list: tool(["List", "Listing", "Listed", "queued messages"], "queue-list"),
+  queue_read: tool(["Read", "Reading", "Read", "a queued message"], "queue-read"),
+  queue_edit: tool(["Edit", "Editing", "Edited", "a queued message"], "queue-edit"),
+  queue_cancel: tool(
     ["Cancel", "Canceling", "Requested cancellation of", "a queued run"],
     "queue-cancel",
   ),
-  "iglo-code_queue_reorder": tool(
-    ["Reorder", "Reordering", "Reordered", "a queued run"],
-    "queue-reorder",
-  ),
-  "iglo-code_queue_promote_to_steer": tool(
+  queue_reorder: tool(["Reorder", "Reordering", "Reordered", "a queued run"], "queue-reorder"),
+  queue_promote_to_steer: tool(
     ["Steer with", "Steering with", "Requested steering with", "a queued message"],
     "queue-steer",
   ),
-  "iglo-code_pending_request_list": tool(
-    ["List", "Listing", "Listed", "pending questions"],
-    "question-list",
-  ),
-  "iglo-code_pending_request_read": tool(
-    ["Read", "Reading", "Read", "pending questions"],
-    "question-read",
-  ),
-  "iglo-code_pending_request_respond": tool(
+  pending_request_list: tool(["List", "Listing", "Listed", "pending questions"], "question-list"),
+  pending_request_read: tool(["Read", "Reading", "Read", "pending questions"], "question-read"),
+  pending_request_respond: tool(
     ["Answer", "Answering", "Answered", "pending questions"],
     "question-respond",
   ),
-  "iglo-code_thread_configuration": tool(
+  thread_configuration: tool(
     ["Read", "Reading", "Read", "thread configuration"],
     "thread-configuration",
   ),
-  "iglo-code_thread_configure": tool(
-    ["Use", "Using", "Used", "thread model settings"],
-    "thread-configure",
-  ),
-  "iglo-code_thread_transfer": tool(["Use", "Using", "Used", "thread transfers"], "thread-fork"),
-  "iglo-code_thread_fork": tool(
-    ["Fork", "Forking", "Requested a fork of", "this thread"],
-    "thread-fork",
-  ),
-  "iglo-code_thread_merge_back": tool(
+  thread_configure: tool(["Use", "Using", "Used", "thread model settings"], "thread-configure"),
+  thread_transfer: tool(["Use", "Using", "Used", "thread transfers"], "thread-fork"),
+  thread_fork: tool(["Fork", "Forking", "Requested a fork of", "this thread"], "thread-fork"),
+  thread_merge_back: tool(
     ["Merge", "Merging", "Requested a merge of", "thread context"],
     "thread-merge",
   ),
-  "iglo-code_thread_search": tool(
-    ["Search", "Searching", "Searched", "thread content"],
-    "thread-search",
-  ),
-  "iglo-code_thread_transfers": tool(
-    ["Read", "Reading", "Read", "thread transfers"],
-    "thread-transfers",
-  ),
-  "iglo-code_thread_organize": tool(
-    ["Organize", "Organizing", "Organized", "a thread"],
-    "thread-organize",
-  ),
-  "iglo-code_thread_update": tool(
-    ["Update", "Updating", "Updated", "T3 thread metadata"],
-    "thread-update",
-  ),
-  "iglo-code_worktree_list": tool(
-    ["List", "Listing", "Listed", "workspace branches"],
-    "worktree-list",
-  ),
-  "iglo-code_preview_list": tool(
-    ["List", "Listing", "Listed", "preview tabs"],
-    "browser",
-    "browser",
-  ),
-  "iglo-code_preview_close": tool(
-    ["Close", "Closing", "Closed", "a preview tab"],
-    "browser",
-    "browser",
-  ),
-  "iglo-code_environment_read": tool(
+  thread_search: tool(["Search", "Searching", "Searched", "thread content"], "thread-search"),
+  thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
+  thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
+  thread_update: tool(["Update", "Updating", "Updated", "T3 thread metadata"], "thread-update"),
+  worktree_list: tool(["List", "Listing", "Listed", "workspace branches"], "worktree-list"),
+  preview_list: tool(["List", "Listing", "Listed", "preview tabs"], "browser", "browser"),
+  preview_close: tool(["Close", "Closing", "Closed", "a preview tab"], "browser", "browser"),
+  environment_read: tool(
     ["Read", "Reading", "Read", "environment preferences"],
     "environment-read",
   ),
-  "iglo-code_thread_handoff": tool(
+  thread_handoff: tool(
     ["Ask", "Asking", "Asked", "to move this thread to another environment"],
     "thread-update",
   ),
-  "iglo-code_environment_links": tool(
+  environment_links: tool(
     ["List", "Listing", "Listed", "linked environments"],
     "environment-links",
   ),
-  "iglo-code_environment_link": tool(
+  environment_link: tool(
     ["Ask to link", "Asking to link", "Asked to link", "an environment"],
     "environment-link",
   ),
-  "iglo-code_environment_unlink": tool(
+  environment_unlink: tool(
     ["Forget", "Forgetting", "Forgot", "a linked environment"],
     "environment-unlink",
   ),
-  "iglo-code_environment_preferences_update": tool(
+  environment_preferences_update: tool(
     ["Update", "Updating", "Updated", "environment preferences"],
     "environment-update",
   ),
-  "iglo-code_thread_usage": tool(["Read", "Reading", "Read", "thread usage"], "thread-read"),
-  "iglo-code_theme_read": tool(["Read", "Reading", "Read", "themes"], "theme-read"),
-  "iglo-code_theme_set": tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
-  "iglo-code_mcp_servers_read": tool(
-    ["List", "Listing", "Listed", "MCP servers"],
-    "mcp-server-list",
-  ),
-  "iglo-code_mcp_server_update": tool(
-    ["Set up", "Setting up", "Set up", "an MCP server"],
-    "mcp-server-update",
-  ),
-  "iglo-code_provider_fleet": tool(
+  thread_usage: tool(["Read", "Reading", "Read", "thread usage"], "thread-read"),
+  theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
+  theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
+  mcp_servers_read: tool(["List", "Listing", "Listed", "MCP servers"], "mcp-server-list"),
+  mcp_server_update: tool(["Set up", "Setting up", "Set up", "an MCP server"], "mcp-server-update"),
+  provider_fleet: tool(
     ["Check", "Checking", "Checked", "providers across environments"],
     "provider-fleet",
   ),
-  "iglo-code_provider_status": tool(
-    ["Check", "Checking", "Checked", "providers"],
-    "provider-status",
-  ),
-  "iglo-code_provider_install": tool(
+  provider_status: tool(["Check", "Checking", "Checked", "providers"], "provider-status"),
+  provider_install: tool(
     ["Manage", "Managing", "Managed", "a provider runtime"],
     "provider-install",
   ),
-  "iglo-code_provider_sign_in": tool(
-    ["Run", "Running", "Ran", "a provider sign-in"],
-    "provider-sign-in",
-  ),
-  "iglo-code_thread_launch": tool(
-    ["Launch", "Launching", "Launched", "a project thread"],
-    "thread-create",
-  ),
-  "iglo-code_thread_import": tool(
+  provider_sign_in: tool(["Run", "Running", "Ran", "a provider sign-in"], "provider-sign-in"),
+  thread_launch: tool(["Launch", "Launching", "Launched", "a project thread"], "thread-create"),
+  thread_import: tool(
     ["Import", "Importing", "Imported", "a thread from another environment"],
     "thread-create",
   ),
-  "iglo-code_project_list": tool(["List", "Listing", "Listed", "projects"], "project-list"),
-  "iglo-code_project_read": tool(["Read", "Reading", "Read", "a project"], "project-read"),
-  "iglo-code_project_create": tool(
-    ["Register", "Registering", "Registered", "a project"],
-    "project-create",
-  ),
-  "iglo-code_project_update": tool(
-    ["Update", "Updating", "Updated", "a project"],
-    "project-update",
-  ),
-  "iglo-code_project_delete": tool(
-    ["Delete", "Deleting", "Deleted", "a project"],
-    "project-delete",
-  ),
-  "iglo-code_project_clone": tool(["Clone", "Cloning", "Cloned", "a repository"], "project-clone"),
-  "iglo-code_attachment_prepare_upload": tool(
+  project_list: tool(["List", "Listing", "Listed", "projects"], "project-list"),
+  project_read: tool(["Read", "Reading", "Read", "a project"], "project-read"),
+  project_create: tool(["Register", "Registering", "Registered", "a project"], "project-create"),
+  project_update: tool(["Update", "Updating", "Updated", "a project"], "project-update"),
+  project_delete: tool(["Delete", "Deleting", "Deleted", "a project"], "project-delete"),
+  project_clone: tool(["Clone", "Cloning", "Cloned", "a repository"], "project-clone"),
+  attachment_prepare_upload: tool(
     ["Prepare", "Preparing", "Prepared", "an attachment upload"],
     "attachment-prepare",
   ),
-  "iglo-code_attachment_discard": tool(
+  attachment_discard: tool(
     ["Discard", "Discarding", "Discarded", "a pending attachment"],
     "attachment-discard",
   ),
-  "iglo-code_thread_send_attachments": tool(
-    ["Send", "Sending", "Sent", "attachments"],
-    "attachment-send",
-  ),
+  thread_send_attachments: tool(["Send", "Sending", "Sent", "attachments"], "attachment-send"),
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
@@ -554,18 +474,15 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
 
 export const T3_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(T3_MCP_TOOLS));
 
-const TOOL_PREFIX = "iglo-code_";
-
 /**
- * A known tool's current name for any spelling a transcript can hold: the legacy `t3_` prefix
- * (persisted before the rename) and the `iglo_code_` form providers that reject hyphens use.
+ * A known tool's current name for any spelling a transcript can hold: the upstream `t3_` prefix
+ * and the fork's former `iglo-code_` prefix (and its `iglo_code_` form for providers that reject
+ * hyphens), persisted before tools took bare names.
  */
 export function canonicalT3McpToolName(name: string): string | null {
   if (Object.hasOwn(T3_MCP_TOOLS, name)) return name;
-  const legacy = /^(?:t3|iglo_code)_(?<rest>.+)$/i.exec(name)?.groups?.rest;
-  if (legacy === undefined) return null;
-  const renamed = `${TOOL_PREFIX}${legacy}`;
-  return Object.hasOwn(T3_MCP_TOOLS, renamed) ? renamed : null;
+  const legacy = /^(?:t3|iglo[-_]code)_(?<rest>.+)$/i.exec(name)?.groups?.rest;
+  return legacy !== undefined && Object.hasOwn(T3_MCP_TOOLS, legacy) ? legacy : null;
 }
 
 function normalizeT3McpToolLabel(value: string): string {
@@ -609,7 +526,6 @@ function parseT3McpToolName(value: string): string | null {
     return canonicalT3McpToolName(namespaceMatch.groups.tool ?? "");
   }
 
-  // The tool names carry the server's own prefix, so a bare name must match before one is stripped.
   const bare = canonicalT3McpToolName(label);
   if (bare !== null) return bare;
   const prefixed = /^(?:mcp[-_]{1,2})?iglo[-_ ]?code(?:__|[-_.:/ ])(?<tool>.+)$/i.exec(label);
@@ -621,21 +537,18 @@ function parseT3McpToolName(value: string): string | null {
 }
 
 /**
- * The longest known tool the name ends with, under any spelling `canonicalT3McpToolName` accepts.
+ * The longest known tool the name ends with. Legacy prefixed spellings end with the bare name too.
  * `boundary` is the one character that must precede the tool; by default any non-alphanumeric does.
  */
 export function matchT3McpToolSuffix(name: string, boundary?: string): string | null {
   let longest: string | null = null;
   for (const tool of T3_MCP_TOOL_NAMES) {
-    const rest = tool.startsWith(TOOL_PREFIX) ? tool.slice(TOOL_PREFIX.length) : null;
-    for (const spelling of rest === null ? [tool] : [tool, `t3_${rest}`, `iglo_code_${rest}`]) {
-      if (tool.length <= (longest?.length ?? 0) || !name.endsWith(spelling)) continue;
-      const before = name.charAt(name.length - spelling.length - 1);
-      const matches =
-        name.length === spelling.length ||
-        (boundary === undefined ? !/[A-Za-z0-9]/.test(before) : before === boundary);
-      if (matches) longest = tool;
-    }
+    if (tool.length <= (longest?.length ?? 0) || !name.endsWith(tool)) continue;
+    const before = name.charAt(name.length - tool.length - 1);
+    const matches =
+      name.length === tool.length ||
+      (boundary === undefined ? !/[A-Za-z0-9]/.test(before) : before === boundary);
+    if (matches) longest = tool;
   }
   return longest;
 }
@@ -653,13 +566,13 @@ const asSummaryInput = (input: unknown): SummaryInput | undefined =>
 /** Action tools present each call as the single-purpose tool its action replaced. */
 const ACTION_TOOLS: Readonly<Record<string, (action: string) => string | undefined>> = {
   preview_act: (action) => `preview_${action}`,
-  "iglo-code_queue": (action) => `iglo-code_queue_${action}`,
-  "iglo-code_pending_request": (action) => `iglo-code_pending_request_${action}`,
-  "iglo-code_thread_transfer": (action) =>
+  queue: (action) => `queue_${action}`,
+  pending_request: (action) => `pending_request_${action}`,
+  thread_transfer: (action) =>
     ({
-      fork: "iglo-code_thread_fork",
-      merge_back: "iglo-code_thread_merge_back",
-      status: "iglo-code_thread_transfers",
+      fork: "thread_fork",
+      merge_back: "thread_merge_back",
+      status: "thread_transfers",
     })[action],
 };
 
@@ -675,7 +588,7 @@ export function resolveT3McpToolDefinition(
     const query = fields?.query ?? asSummaryInput(fields?.args)?.query;
     if (typeof query === "string" && query.trim() !== "") return PULL_REQUEST_SEARCH;
   }
-  if (name === "iglo-code_mcp_server_update" && fields?.server === null) return MCP_SERVER_REMOVE;
+  if (name === "mcp_server_update" && fields?.server === null) return MCP_SERVER_REMOVE;
   const action = fields?.action;
   const actionTool = typeof action === "string" ? ACTION_TOOLS[name]?.(action) : undefined;
   return actionTool !== undefined && Object.hasOwn(T3_MCP_TOOLS, actionTool)
@@ -687,7 +600,7 @@ export function resolveT3McpToolDefinition(
 const ACTION_SUMMARIES: Readonly<
   Record<string, (input: SummaryInput) => T3McpToolSummaryAction | undefined>
 > = {
-  "iglo-code_thread_configure": ({ modelSelection }) =>
+  thread_configure: ({ modelSelection }) =>
     modelSelection === undefined ? "thread-configuration" : "thread-configure",
   schedule_task: ({ scheduledTaskId }) =>
     scheduledTaskId === undefined ? "schedule-create" : "schedule-update",

@@ -3013,7 +3013,7 @@ const openSessionWithBackgroundCommand = (fixtureName: string) =>
         completedAt: status === "completed" ? startedAt : null,
         updatedAt: startedAt,
         type: "dynamic_tool",
-        toolName: "mcp__iglo-code__iglo-code_worktree_handoff",
+        toolName: "mcp__iglo-code__worktree_handoff",
         input: {},
       }) satisfies OrchestrationV2TurnItem;
     const cutOffNodeId = idAllocator.derive.nodeFromProviderItem({
@@ -3370,7 +3370,7 @@ it.effect.each(["stream failure", "detach"] as const)(
           },
           {
             kind: "task",
-            label: "mcp__iglo-code__iglo-code_worktree_handoff",
+            label: "mcp__iglo-code__worktree_handoff",
             id: seededToolCalls.cutOff.id,
           },
         ];
