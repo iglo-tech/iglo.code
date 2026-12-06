@@ -114,7 +114,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     readonly installSteps?: ReadonlyArray<ProviderInstallState>;
     /** Replaces the chat default that the bundled manifest names. */
     readonly defaultChatModel?: string;
-    /** Whether the user allows usage reads. Absent leaves the driver default. */
+    /** Whether the user allows usage reads. Absent allows them, as an unanswered instance is read. */
     readonly usageAccess?: Effect.Effect<boolean>;
     /** Write a Google token so `agy usage` would run if the driver probed. */
     readonly signedIn?: boolean;
@@ -370,7 +370,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     instanceId,
     displayName: "Google test account",
     enabled: options.enabled ?? true,
-    ...(options.usageAccess !== undefined ? { usageAccess: options.usageAccess } : {}),
+    // iglo.code reads usage unless the user denied it, as the registry passes it.
+    usageAccess: options.usageAccess ?? Effect.succeed(true),
     config: { ...AntigravityDriver.defaultConfig(), ...options.config },
     environment: [
       { name: "PATH", value: instancePath },
@@ -1492,6 +1493,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         signedIn: true,
         usageVersion: "1.5.22",
       });
+      yield* h.refresh();
       const snapshot = yield* usageLimitsMatching(h);
       expect(snapshot.usageLimits?.unavailable?.reason).toBe("unsupported");
       expect(snapshot.usageLimits?.needsUsageAccess).toBeUndefined();
@@ -1524,6 +1526,8 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       });
       const usageArgs = () =>
         h.launches.filter((launch) => launch.args[0] === "usage").map((launch) => launch.args);
+      // iglo.code reads limits only for a signed-in session, which a refresh confirms.
+      yield* h.refresh();
       const before = yield* usageLimitsMatching(h);
       expect(before.usageLimits?.windows.map((window) => window.id)).toEqual(["gemini-weekly"]);
       expect(usageArgs()).toEqual([["usage", "--json"]]);

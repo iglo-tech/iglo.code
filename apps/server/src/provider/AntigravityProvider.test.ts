@@ -948,6 +948,8 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       });
       const published = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
       yield* harness.initialize;
+      // iglo.code reads limits only once a session confirms the sign-in.
+      yield* harness.provider.onSessionStarted(started);
       expect((yield* published)?.usageLimits).toEqual(limits(99));
       yield* Ref.set(harness.probe, Effect.succeed(initializeResult));
       const refreshUsage = harness.provider.snapshot.refreshUsage!;
@@ -1043,6 +1045,8 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         });
         const published = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
         yield* harness.initialize;
+        // iglo.code reads limits only once a session confirms the sign-in.
+        yield* harness.provider.onSessionStarted(started);
         expect((yield* published)?.usageLimits).toEqual(limits(10));
 
         // Past the throttle, a health check starts a read that is still running at revocation.

@@ -1,12 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off - native inference and IPC cleanup need killable Promise boundaries outside the Effect runtime.
 import * as NodeChildProcess from "node:child_process";
-import * as NodeSea from "node:sea";
 import {
   bindAudioCpp,
   type AudioCppAlignedWord,
   type AudioCppAudio,
   type AudioCppSynthesisRequest,
 } from "@t3tools/audio-cpp";
+import { resolveHostModuleUrl } from "@t3tools/shared/HostProcess";
 import {
   ENCODE_SLICE_SAMPLES,
   mp3Kbps,
@@ -18,10 +18,18 @@ import {
 
 // Inlined like the dictation worker, so packaged builds need no separate worker artifact.
 const entry = `
-  const { createRequire, findPackageJSON } = await import("node:module");
-  const { readFileSync } = await import("node:fs");
+  const { createRequire } = await import("node:module");
+  const { existsSync, readFileSync } = await import("node:fs");
   const { dirname, join } = await import("node:path");
-  const { pathToFileURL } = await import("node:url");
+  const { fileURLToPath, pathToFileURL } = await import("node:url");
+  // Bun lacks module.findPackageJSON.
+  const findPackageJSON = (name, base) => {
+    for (let dir = dirname(fileURLToPath(base)); ; dir = dirname(dir)) {
+      const candidate = join(dir, "node_modules", name, "package.json");
+      if (existsSync(candidate)) return candidate;
+      if (dirname(dir) === dir) return undefined;
+    }
+  };
   const bindAudioCpp = ${bindAudioCpp.toString()};
   const pcm16Mono = ${pcm16Mono.toString()};
   const peakLimiter = ${peakLimiter.toString()};
@@ -148,11 +156,11 @@ export async function runLocalSynthesisWorker() {
   const run = new Function("baseUrl", `return (async () => {${entry}})();`) as (
     baseUrl: string,
   ) => Promise<void>;
-  await run(import.meta.url);
+  await run(resolveHostModuleUrl(import.meta.url));
 }
 
 const workerArgs = () =>
-  NodeSea.isSea()
+  process.argv[1]?.startsWith("/$bunfs/")
     ? ["__speech-worker", "synthesis"]
     : ["--input-type=module", "-e", `const baseUrl = ${JSON.stringify(import.meta.url)};${entry}`];
 
