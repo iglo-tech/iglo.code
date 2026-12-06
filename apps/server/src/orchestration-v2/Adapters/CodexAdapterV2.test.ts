@@ -2799,7 +2799,10 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             "mcp_servers.iglo-code-direct": {
               url: "http://127.0.0.1:43123/mcp",
               tool_timeout_sec: 3_900,
-              http_headers: { Authorization: "Bearer secret-codex-token" },
+              http_headers: {
+                Authorization: "Bearer secret-codex-token",
+                "t3-direct-tools": "1",
+              },
               enabled_tools: ["iglo-code_thread_wait", "delegate_task", "consult_project"],
               omit_tools_from: ["code_mode", "deferred"],
             },

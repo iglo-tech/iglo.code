@@ -9,8 +9,8 @@ change your permission mode, branch, or worktree. Your own defaults apply.
 ## Make a link
 
 Open the command palette and choose **Copy prompt link**. It copies the draft in the composer.
-When the project is on GitHub, **Copy prompt link with repo and model** also adds the repository
-and the model you picked. Sent messages have a **Copy prompt link** button too.
+In a project on a recognized source control host, **Copy prompt link with repo and model** also
+adds the repository and the model you picked. Sent messages have a **Copy prompt link** button too.
 
 You can also write a link by hand, using the address you open the web app at:
 
@@ -23,10 +23,10 @@ https://<web-app-address>/new?pr=owner/name/123&prompt=Fix%20the%20failing%20che
 | Parameter  | Meaning                                                                       |
 | ---------- | ----------------------------------------------------------------------------- |
 | `prompt`   | The prompt. Required, except on pull request links. At most 8,000 characters. |
-| `repo`     | A GitHub repository, as `owner/name` or its URL.                              |
+| `repo`     | A repository, as `owner/name` on GitHub or its URL.                           |
 | `provider` | A provider such as `codex` or `claude`.                                       |
 | `model`    | A model of that provider, by its id or name.                                  |
-| `pr`       | A GitHub pull request, as `owner/name/123` or its URL.                        |
+| `pr`       | A pull request, as `owner/name/123` on GitHub or its URL.                     |
 
 Encode the prompt for a URL. In JavaScript, use `encodeURIComponent`.
 
@@ -42,6 +42,9 @@ Encode the prompt for a URL. In JavaScript, use `encodeURIComponent`.
   in its composer. When no thread is linked, the draft goes on the pull request branch in a new
   worktree. iglo.code checks the code out only after you confirm, because the checkout runs your
   setup script on it.
+
+`repo` and `pr` URLs work on any source control host iglo.code supports, such as GitLab or Bitbucket
+Cloud. Links to other hosts are refused, and a repository off GitHub is always shown with its host.
 
 A thread link with a prompt, such as `https://<web-app-address>/<environment>/<thread>?prompt=…`,
 puts the prompt in that thread's composer. If you already typed a draft there, iglo.code asks

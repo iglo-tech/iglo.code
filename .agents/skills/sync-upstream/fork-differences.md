@@ -662,7 +662,8 @@ current when an authorized change replaces a decision.
     `McpToolAccess.refuseReadOnlyClient` refuses every write declaration for it.
   - `readTask` and `delegatedCompletionWakeDetail` label a read-only child's answer as untrusted.
   - The consult handler refuses when an ancestor in the delegation chain cannot be read. Codex
-    lists `consult_project` among its direct-only tools. The `agentDelegationMaxDepth` server
+    lists `consult_project` among its direct-only tools (`CODEX_DIRECT_ONLY_T3_TOOLS` in
+    `packages/provider-core/src/server/mcpSession.ts`, which also gates the direct-tools listing). The `agentDelegationMaxDepth` server
     setting (default 3) caps how deep a consultation may run below the user's thread;
     `delegate_task` stays unlimited, as upstream. Upstream has no read-only thread mode.
 - **Agent roles.** A thread can be bound to a role: a user Markdown file in the
