@@ -23,7 +23,7 @@ current when an authorized change replaces a decision.
   existing profiles, and ACP/package API names remain upstream-owned.
 - **Antigravity runs only iglo.code's own install.** `AntigravityInstallation` resolves the managed
   runtime or an explicit **Binary path**, never an `agy` found on PATH (upstream prefers a
-  compatible PATH `agy` and updates it with `agy update`). The fork drops upstream's `resolvePath`
+  compatible PATH `agy` and updates it with `agy update`). In `providerInstallation.ts` Antigravity's install route is `managedRoute(antigravityInstallation)` only; upstream's vendor-script route, `resolveCompatiblePath`, and vendor Antigravity watch stay out. The fork drops upstream's `resolvePath`
   and its PATH probe cache; the `"path"` source literal and the driver's PATH branches stay so
   upstream's driver merges cleanly, but `resolve` never returns them. Quota reads run `agy usage --json` with the session's sign-in environment instead of
   upstream's token copy in `usage-home`: on Linux `usage-home/.gemini/antigravity-cli` links to the
@@ -160,6 +160,9 @@ current when an authorized change replaces a decision.
   supported stall diagnostics rather than restoring Node-only assumptions.
   Keep upstream's Node-only `cliCompileCache` removed: Bun has no `node:sea`, so
   importing it stops the CLI at startup, and Bun's `enableCompileCache` is a stub.
+  Bun also lacks `module.findPackageJSON`: speech packages (lamejs,
+  speech-rule-engine) resolve through `speech/packageJsonPath.ts`, and
+  `localSynthesisWorker.ts` detects the compiled exe by `/$bunfs/` in `argv[1]`.
   Its Node SEA packaging (`binMain` chunk assets in `scripts/lib/cli-assets.ts`,
   `linux-arm64-sea.ts`) stays out too; `build-exe` produces one Bun executable.
   Keep upstream's `--max-old-space-size` and its child-heap test out of
