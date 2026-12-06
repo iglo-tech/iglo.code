@@ -18171,6 +18171,7 @@
   "90c1aa2e86fcdbda": "Gedächtnis verwenden",
   "63263e00203fe1f0": "Aus blendet die Gedächtnis-Werkzeuge für alle Agenten in dieser Umgebung aus.",
   "01739dd935a18546": "Dieser Verbindung fehlt die Berechtigung, Werkzeuge in dieser Umgebung zu verwalten.",
+  "68449937bfdab97c": "Verbinde die ausgewählte Umgebung erneut, um diese Einstellung zu ändern.",
   "9c1bd0f8d3da87df": "iglo.memory wurde nicht geändert",
   "87bb122a9fea5319": "Eigener Pfad",
   "33e0599ed6d9d4fa": "Von iglo.code installiert",
@@ -18229,7 +18230,17 @@
       "v": "v"
     }
   ],
+  "9a6bd37b6b6432ce": "Unbekannte Version",
   "d724abd4cc4a85e5": "Zu alt",
+  "d58cb7ad8b5e029f": [
+    "Erfordert iglo.memory ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " oder neuer."
+  ],
+  "18eac1daa089a545": "iglo.code installiert es beim nächsten Start oder der täglichen Prüfung erneut, sofern „Automatisch installieren und aktualisieren“ nicht ausgeschaltet ist.",
   "c9980fac9acab2b5": [
     "Verwendet: ",
     {
@@ -21601,7 +21612,6 @@
   "c0b6755ebd063022": "Überschreibung auf Standard zurücksetzen",
   "e84e6c201ab89df1": "Auf übernommenen Wert zurücksetzen",
   "ee3a7b625ec7399d": "Dieser Verbindung fehlt die Berechtigung, Einstellungen in der primären Umgebung zu ändern.",
-  "68449937bfdab97c": "Verbinde die ausgewählte Umgebung erneut, um diese Einstellung zu ändern.",
   "2e31de228d8d4aa6": "Umgebungsweite Einstellung. Wähle eine Umgebung, um sie zu ändern.",
   "ef28651b439c7ef2": "Auf diesem Gerät gespeichert. Wähle „Alle Projekte“, um sie zu ändern.",
   "4bec371d2bc40155": "Unterschiedlich in den ausgewählten Umgebungen",
@@ -21901,6 +21911,7 @@
     " wechseln. Es wird nur der Kanal gespeichert."
   ],
   "1591611d81463719": "Diese Verbindung kann keine Geräte-Hosts testen.",
+  "1d76b0d97540f276": "Die Einstellungen dieses Projekts enthalten Befehle oder Secrets, die diese Verbindung nicht ändern darf.",
   "04d105f92b86fe2f": "Verbinde diese Umgebung erneut, um das Gedächtnis ihrer Projekte zu ändern.",
   "22b9ddc5c640ff99": "Diese Verbindung darf in diesem Projekt keine Dateien schreiben.",
   "33d65a4f97f1af38": "Installiere zuerst iglo.memory unter Einstellungen → Gedächtnis.",

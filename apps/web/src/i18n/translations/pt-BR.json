@@ -18128,6 +18128,7 @@
   "90c1aa2e86fcdbda": "Usar memória",
   "63263e00203fe1f0": "Desativada, oculta as ferramentas de memória de todos os agentes neste ambiente.",
   "01739dd935a18546": "Esta conexão não tem permissão para gerenciar ferramentas neste ambiente.",
+  "68449937bfdab97c": "Reconecte o ambiente selecionado para alterar esta configuração.",
   "9c1bd0f8d3da87df": "O iglo.memory não foi alterado",
   "87bb122a9fea5319": "Caminho personalizado",
   "33e0599ed6d9d4fa": "Instalado pelo iglo.code",
@@ -18185,7 +18186,17 @@
       "v": "v"
     }
   ],
+  "9a6bd37b6b6432ce": "Versão desconhecida",
   "d724abd4cc4a85e5": "Muito antiga",
+  "d58cb7ad8b5e029f": [
+    "Requer o iglo.memory ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ou mais recente."
+  ],
+  "18eac1daa089a545": "O iglo.code vai instalá-lo de novo na próxima inicialização ou na verificação diária, a menos que \"Instalar e atualizar automaticamente\" esteja desativado.",
   "c9980fac9acab2b5": [
     "Em uso: ",
     {
@@ -21548,7 +21559,6 @@
   "c0b6755ebd063022": "Redefinir a substituição para o padrão",
   "e84e6c201ab89df1": "Redefinir para o valor herdado",
   "ee3a7b625ec7399d": "Esta conexão não tem permissão para alterar configurações no ambiente principal.",
-  "68449937bfdab97c": "Reconecte o ambiente selecionado para alterar esta configuração.",
   "2e31de228d8d4aa6": "Configuração do ambiente inteiro. Selecione um ambiente para alterá-la.",
   "ef28651b439c7ef2": "Salvo neste dispositivo. Selecione Todos os projetos para alterar.",
   "4bec371d2bc40155": "Misto entre os ambientes selecionados",
@@ -21838,6 +21848,7 @@
     " agora. Isso só salva o canal."
   ],
   "1591611d81463719": "Esta conexão não pode testar hosts de dispositivos.",
+  "1d76b0d97540f276": "As configurações deste projeto contêm comandos ou segredos que esta conexão não pode alterar.",
   "04d105f92b86fe2f": "Reconecte este ambiente para alterar a memória dos projetos dele.",
   "22b9ddc5c640ff99": "Esta conexão não pode gravar arquivos neste projeto.",
   "33d65a4f97f1af38": "Instale primeiro o iglo.memory em Configurações → Memória.",

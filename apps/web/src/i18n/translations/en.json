@@ -17902,6 +17902,7 @@
   "90c1aa2e86fcdbda": "Use memory",
   "63263e00203fe1f0": "Off hides the memory tools from every agent on this environment.",
   "01739dd935a18546": "This connection lacks permission to manage tools on this environment.",
+  "68449937bfdab97c": "Reconnect the selected environment to change this setting.",
   "9c1bd0f8d3da87df": "iglo.memory was not changed",
   "87bb122a9fea5319": "Custom path",
   "33e0599ed6d9d4fa": "Installed by iglo.code",
@@ -17959,7 +17960,17 @@
       "v": "v"
     }
   ],
+  "9a6bd37b6b6432ce": "Unknown version",
   "d724abd4cc4a85e5": "Too old",
+  "d58cb7ad8b5e029f": [
+    "Memory needs iglo.memory ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " or newer."
+  ],
+  "18eac1daa089a545": "iglo.code installs it again on its next start or daily check unless “Install and update automatically” is off.",
   "c9980fac9acab2b5": [
     "In use: ",
     {
@@ -21283,7 +21294,6 @@
   "c0b6755ebd063022": "Reset override to default",
   "e84e6c201ab89df1": "Reset to inherited value",
   "ee3a7b625ec7399d": "This connection lacks permission to change settings on the primary environment.",
-  "68449937bfdab97c": "Reconnect the selected environment to change this setting.",
   "2e31de228d8d4aa6": "Environment-wide setting. Select an environment to change it.",
   "ef28651b439c7ef2": "Saved on this device. Select All projects to change it.",
   "4bec371d2bc40155": "Mixed across selected environments",
@@ -21569,6 +21579,7 @@
   ],
   "8e37da8f57090188": ["No machine can switch to ", ["label"], " now. This only saves the track."],
   "1591611d81463719": "This connection cannot test device hosts.",
+  "1d76b0d97540f276": "This project's settings hold commands or secrets this connection may not change.",
   "04d105f92b86fe2f": "Reconnect this environment to change memory for its projects.",
   "22b9ddc5c640ff99": "This connection cannot write files in this project.",
   "33d65a4f97f1af38": "Install iglo.memory in Settings → Memory first.",

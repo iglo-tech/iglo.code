@@ -16,6 +16,13 @@ const projectStatus = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime,
 });
 
 export const memoryEnvironment = {
+  /** One answer, for surfaces that should not hold the live status stream open. */
+  statusOnce: createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+    label: "environment-data:memory:status-once",
+    tag: WS_METHODS.memoryGetStatus,
+    staleTimeMs: 30_000,
+    idleTtlMs: 5 * 60_000,
+  }),
   status: createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
     label: "environment-data:memory:status",
     tag: WS_METHODS.memorySubscribeStatus,

@@ -22,7 +22,7 @@ const state = vi.hoisted(() => ({
   others: [] as Array<{ environmentId: string; label: string; phase: string; memory: boolean }>,
   config: null as unknown,
   permissions: { manage: null as unknown, init: null as unknown },
-  updateScoped: vi.fn(),
+  scope: { kind: "environment" } as { kind: "environment" | "project" },
   updateSettings: vi.fn(),
   install: vi.fn(),
   initProject: vi.fn(),
@@ -110,10 +110,6 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
       "memory-init": state.initProject,
     })[command.label ?? ""] ?? vi.fn(async () => AsyncResult.success(undefined))) as never,
 }));
-vi.mock(import("./useScopedSettings"), async (original) => ({
-  ...(await original()),
-  useUpdateScopedSettings: (() => state.updateScoped) as never,
-}));
 function presentation(environmentId: string, label: string, phase: string, memory: boolean) {
   return {
     environmentId,
@@ -128,11 +124,19 @@ function presentation(environmentId: string, label: string, phase: string, memor
 const local = () => presentation(ENVIRONMENT_ID, "MacBook", "connected", state.supported);
 vi.mock(import("./SettingsScopeContext"), async (original) => {
   const value = () => ({
-    scope: { kind: "environment", environmentIds: [ENVIRONMENT_ID] },
+    scope:
+      state.scope.kind === "project"
+        ? {
+            kind: "project",
+            environmentIds: [ENVIRONMENT_ID],
+            members: [{ id: "project-web", environmentId: ENVIRONMENT_ID }],
+          }
+        : { kind: "environment", environmentIds: [ENVIRONMENT_ID] },
     environment: local(),
     environments: [local()],
     connectedEnvironments: [local()],
     targets: [],
+    singleEnvironment: true,
   });
   return {
     ...(await original()),
@@ -211,7 +215,9 @@ async function setup(options?: {
   readonly scopes?: ReadonlyArray<string>;
   readonly status?: MemoryEnvironmentStatus;
   readonly initialized?: boolean;
+  readonly scope?: "environment" | "project";
 }) {
+  state.scope = { kind: options?.scope ?? "environment" };
   state.supported = options?.supported ?? true;
   state.settings = {
     ...DEFAULT_SERVER_SETTINGS,
@@ -232,7 +238,6 @@ async function setup(options?: {
     { environmentId: "env-old", label: "old-mini", phase: "connected", memory: false },
     { environmentId: "env-off", label: "studio", phase: "offline", memory: true },
   ];
-  state.updateScoped.mockReset();
   state.updateSettings.mockReset().mockResolvedValue(AsyncResult.success(state.settings));
   state.install.mockReset().mockResolvedValue(AsyncResult.success(state.status));
   state.initProject.mockReset().mockResolvedValue(
@@ -266,16 +271,56 @@ const panel = (
   </RegistryContext.Provider>
 );
 
+const saved = (memory: Record<string, unknown>) => ({
+  environmentId: ENVIRONMENT_ID,
+  input: { patch: { memory } },
+});
+
 describe("MemorySettingsPanel", () => {
   it("saves only the memory key that changed", async () => {
     await setup();
     await using _screen = await render(panel);
 
     await userEvent.click(page.getByRole("switch", { name: "Use memory" }));
-    expect(state.updateScoped).toHaveBeenCalledWith({ memory: { enabled: false } });
+    expect(state.updateSettings).toHaveBeenCalledWith(saved({ enabled: false }));
 
     await userEvent.click(page.getByRole("switch", { name: "Use Cloud speech key" }));
-    expect(state.updateScoped).toHaveBeenLastCalledWith({ memory: { keySource: "cloudSpeech" } });
+    expect(state.updateSettings).toHaveBeenLastCalledWith(saved({ keySource: "cloudSpeech" }));
+  });
+
+  it("saves environment-wide memory settings while a project is selected", async () => {
+    await setup({ scope: "project" });
+    await using _screen = await render(panel);
+
+    await userEvent.click(page.getByRole("switch", { name: "Use memory" }));
+    expect(state.updateSettings).toHaveBeenCalledWith(saved({ enabled: false }));
+
+    await userEvent.click(page.getByRole("switch", { name: "Install and update automatically" }));
+    expect(state.updateSettings).toHaveBeenLastCalledWith(saved({ managedInstall: false }));
+  });
+
+  it("shows the environment's last CLI error, an unknown version, and that a removed copy comes back", async () => {
+    await setup({
+      status: {
+        ...status({ state: "notInstalled", version: null, updateAvailable: false }),
+        binary: {
+          source: "path",
+          path: "/usr/local/bin/iglo.memory",
+          version: null,
+          compatible: false,
+        },
+        lastError: { code: "API_KEY_REJECTED", message: "OpenRouter rejected the API key." },
+      },
+    });
+    await using _screen = await render(panel);
+
+    // The other environments here share this status, so their rows repeat it after this one.
+    await expect.element(page.getByText("OpenRouter rejected the API key.").first()).toBeVisible();
+    await expect.element(page.getByText("Unknown version")).toBeVisible();
+    await expect.element(page.getByText("Memory needs iglo.memory 0.2.0 or newer.")).toBeVisible();
+    await expect
+      .element(page.getByText(/installs it again on its next start or daily check/))
+      .toBeVisible();
   });
 
   it("sets up a project without .agent/memory.json and names the files to commit", async () => {
@@ -338,9 +383,21 @@ describe("MemorySettingsPanel", () => {
     });
   });
 
-  it("shows an environment without Memory as unsupported", async () => {
+  it("waits for the environment's config, then shows one without Memory as unsupported", async () => {
     await setup({ supported: false });
+    await act(() => appAtomRegistry.set(state.config as never, null as never));
     await using _screen = await render(panel);
+    await expect.element(page.getByText("Checking…")).toBeVisible();
+    await expect
+      .element(page.getByText(/runs an older iglo\.code without Memory\. Update it/))
+      .not.toBeInTheDocument();
+
+    await act(() =>
+      appAtomRegistry.set(
+        state.config as never,
+        { environment: { capabilities: { memory: false } }, settings: state.settings } as never,
+      ),
+    );
 
     await expect
       .element(

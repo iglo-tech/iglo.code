@@ -18094,6 +18094,7 @@
   "90c1aa2e86fcdbda": "Usar memoria",
   "63263e00203fe1f0": "Desactivada, oculta las herramientas de memoria a todos los agentes de este entorno.",
   "01739dd935a18546": "Esta conexión no tiene permiso para gestionar herramientas en este entorno.",
+  "68449937bfdab97c": "Vuelve a conectar el entorno seleccionado para cambiar este ajuste.",
   "9c1bd0f8d3da87df": "iglo.memory no se modificó",
   "87bb122a9fea5319": "Ruta personalizada",
   "33e0599ed6d9d4fa": "Instalado por iglo.code",
@@ -18151,7 +18152,17 @@
       "v": "v"
     }
   ],
+  "9a6bd37b6b6432ce": "Versión desconocida",
   "d724abd4cc4a85e5": "Demasiado antigua",
+  "d58cb7ad8b5e029f": [
+    "Requiere iglo.memory ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " o posterior."
+  ],
+  "18eac1daa089a545": "iglo.code lo volverá a instalar en su próximo inicio o en la comprobación diaria, salvo que desactives «Instalar y actualizar automáticamente».",
   "c9980fac9acab2b5": [
     "En uso: ",
     {
@@ -21513,7 +21524,6 @@
   "c0b6755ebd063022": "Restablecer la anulación al valor predeterminado",
   "e84e6c201ab89df1": "Restablecer al valor heredado",
   "ee3a7b625ec7399d": "Esta conexión no tiene permiso para cambiar los ajustes del entorno principal.",
-  "68449937bfdab97c": "Vuelve a conectar el entorno seleccionado para cambiar este ajuste.",
   "2e31de228d8d4aa6": "Ajuste de todo el entorno. Selecciona un entorno para cambiarlo.",
   "ef28651b439c7ef2": "Guardado en este dispositivo. Selecciona Todos los proyectos para cambiarlo.",
   "4bec371d2bc40155": "Varía entre los entornos seleccionados",
@@ -21813,6 +21823,7 @@
     " ahora. Esto solo guarda el canal."
   ],
   "1591611d81463719": "Esta conexión no puede probar los hosts de dispositivos.",
+  "1d76b0d97540f276": "La configuración de este proyecto contiene comandos o secretos que esta conexión no puede cambiar.",
   "04d105f92b86fe2f": "Vuelve a conectar este entorno para cambiar la memoria de sus proyectos.",
   "22b9ddc5c640ff99": "Esta conexión no puede escribir archivos en este proyecto.",
   "33d65a4f97f1af38": "Instala primero iglo.memory en Ajustes → Memoria.",

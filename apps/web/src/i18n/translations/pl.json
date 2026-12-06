@@ -19555,6 +19555,7 @@
   "90c1aa2e86fcdbda": "Używaj pamięci",
   "63263e00203fe1f0": "Wyłączenie ukrywa narzędzia pamięci przed wszystkimi agentami w tym środowisku.",
   "01739dd935a18546": "To połączenie nie ma uprawnienia do zarządzania narzędziami w tym środowisku.",
+  "68449937bfdab97c": "Połącz ponownie wybrane środowisko, aby zmienić to ustawienie.",
   "9c1bd0f8d3da87df": "iglo.memory nie zostało zmienione",
   "87bb122a9fea5319": "Własna ścieżka",
   "33e0599ed6d9d4fa": "Zainstalowane przez iglo.code",
@@ -19612,7 +19613,17 @@
       "v": "v"
     }
   ],
+  "9a6bd37b6b6432ce": "Nieznana wersja",
   "d724abd4cc4a85e5": "Za stara",
+  "d58cb7ad8b5e029f": [
+    "Wymaga iglo.memory ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " lub nowszego."
+  ],
+  "18eac1daa089a545": "iglo.code zainstaluje iglo.memory ponownie przy następnym uruchomieniu lub codziennym sprawdzeniu, chyba że wyłączysz „Instaluj i aktualizuj automatycznie”.",
   "c9980fac9acab2b5": [
     "W użyciu: ",
     {
@@ -23065,7 +23076,6 @@
   "c0b6755ebd063022": "Zresetuj nadpisanie do domyślnego",
   "e84e6c201ab89df1": "Zresetuj do wartości dziedziczonej",
   "ee3a7b625ec7399d": "To połączenie nie ma uprawnień do zmiany ustawień w głównym środowisku.",
-  "68449937bfdab97c": "Połącz ponownie wybrane środowisko, aby zmienić to ustawienie.",
   "2e31de228d8d4aa6": "Ustawienie dla całego środowiska. Wybierz środowisko, aby je zmienić.",
   "ef28651b439c7ef2": "Zapisane na tym urządzeniu. Wybierz Wszystkie projekty, aby to zmienić.",
   "4bec371d2bc40155": "Mieszane na wybranych środowiskach",
@@ -23375,6 +23385,7 @@
     ". To tylko zapisuje ścieżkę."
   ],
   "1591611d81463719": "To połączenie nie może testować hostów urządzeń.",
+  "1d76b0d97540f276": "Ustawienia tego projektu zawierają polecenia lub sekrety, których to połączenie nie może zmieniać.",
   "04d105f92b86fe2f": "Połącz się ponownie z tym środowiskiem, aby zmienić pamięć jego projektów.",
   "22b9ddc5c640ff99": "To połączenie nie może zapisywać plików w tym projekcie.",
   "33d65a4f97f1af38": "Najpierw zainstaluj iglo.memory w Ustawienia → Pamięć.",

@@ -18185,6 +18185,7 @@
   "90c1aa2e86fcdbda": "Utiliser la mémoire",
   "63263e00203fe1f0": "Désactivée, elle masque les outils de mémoire pour tous les agents de cet environnement.",
   "01739dd935a18546": "Cette connexion n’est pas autorisée à gérer les outils de cet environnement.",
+  "68449937bfdab97c": "Reconnectez l’environnement sélectionné pour modifier ce paramètre.",
   "9c1bd0f8d3da87df": "iglo.memory n’a pas été modifié",
   "87bb122a9fea5319": "Chemin personnalisé",
   "33e0599ed6d9d4fa": "Installé par iglo.code",
@@ -18242,7 +18243,17 @@
       "v": "v"
     }
   ],
+  "9a6bd37b6b6432ce": "Version inconnue",
   "d724abd4cc4a85e5": "Trop ancienne",
+  "d58cb7ad8b5e029f": [
+    "Nécessite iglo.memory ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ou plus récent."
+  ],
+  "18eac1daa089a545": "iglo.code le réinstallera à son prochain démarrage ou lors de la vérification quotidienne, sauf si « Installer et mettre à jour automatiquement » est désactivé.",
   "c9980fac9acab2b5": [
     "Utilisée : ",
     {
@@ -21644,7 +21655,6 @@
   "c0b6755ebd063022": "Réinitialiser le remplacement à la valeur par défaut",
   "e84e6c201ab89df1": "Revenir à la valeur héritée",
   "ee3a7b625ec7399d": "Cette connexion n’est pas autorisée à modifier les paramètres de l’environnement principal.",
-  "68449937bfdab97c": "Reconnectez l’environnement sélectionné pour modifier ce paramètre.",
   "2e31de228d8d4aa6": "Paramètre propre à l’environnement. Sélectionnez un environnement pour le modifier.",
   "ef28651b439c7ef2": "Enregistré sur cet appareil. Sélectionnez Tous les projets pour le modifier.",
   "4bec371d2bc40155": "Varie selon les environnements sélectionnés",
@@ -21934,6 +21944,7 @@
     " pour l’instant. Seul le canal est enregistré."
   ],
   "1591611d81463719": "Cette connexion ne peut pas tester les hôtes d’appareils.",
+  "1d76b0d97540f276": "Les paramètres de ce projet contiennent des commandes ou des secrets que cette connexion ne peut pas modifier.",
   "04d105f92b86fe2f": "Reconnectez cet environnement pour modifier la mémoire de ses projets.",
   "22b9ddc5c640ff99": "Cette connexion ne peut pas écrire de fichiers dans ce projet.",
   "33d65a4f97f1af38": "Installez d’abord iglo.memory dans Paramètres → Mémoire.",

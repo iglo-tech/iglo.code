@@ -1,4 +1,5 @@
 import {
+  AuthOrchestrationOperateScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   DEFAULT_SERVER_SETTINGS,
@@ -10,6 +11,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import {
   enableProjectMemory,
   memorySettingsPatch,
+  projectMemoryOverrideMissingScopes,
   projectMemoryOverridePatch,
 } from "./memorySettings.logic";
 
@@ -28,6 +30,40 @@ describe("memorySettingsPatch", () => {
       requiredScopesForServerSettingsPatch(memorySettingsPatch(current, { binaryPath: "" })!),
     ).toContain(AuthProvidersManageScope);
     expect(memorySettingsPatch(current, { enabled: true, keySource: "own" })).toBeNull();
+  });
+});
+
+describe("projectMemoryOverrideMissingScopes", () => {
+  it("asks for what the rest of the stored entry needs, not only settings:write", () => {
+    const projectId = ProjectId.make("project-web");
+    const settings = {
+      projectSettingsOverrides: {
+        [projectId]: {
+          defaultProjectScripts: [
+            {
+              id: "test",
+              name: "Test",
+              command: "bun test",
+              icon: "test",
+              runOnWorktreeCreate: false,
+            },
+          ],
+        },
+      },
+    } as unknown as Parameters<typeof projectMemoryOverrideMissingScopes>[0];
+    const settingsWriteOnly = (scope: string) => scope === AuthSettingsWriteScope;
+
+    expect(
+      projectMemoryOverrideMissingScopes(settings, projectId, false, settingsWriteOnly),
+    ).toEqual([AuthOrchestrationOperateScope]);
+    expect(
+      projectMemoryOverrideMissingScopes(
+        { projectSettingsOverrides: {} },
+        projectId,
+        false,
+        settingsWriteOnly,
+      ),
+    ).toEqual([]);
   });
 });
 

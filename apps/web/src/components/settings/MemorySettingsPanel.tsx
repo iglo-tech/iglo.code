@@ -3,6 +3,7 @@ import {
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   isSecretReference,
+  MEMORY_CLI_MINIMUM_VERSION,
   type EnvironmentId,
   type MemoryEnvironmentStatus,
   type MemorySettings,
@@ -13,6 +14,7 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { formatBytes } from "../../lib/formatBytes";
 import { useProjects } from "../../state/entities";
 import { type EnvironmentPresentation, useEnvironments } from "../../state/environments";
@@ -43,7 +45,6 @@ import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { useProjectMemory } from "./useProjectMemory";
-import { useUpdateScopedSettings } from "./useScopedSettings";
 
 type MemoryChanges = NonNullable<Parameters<typeof memorySettingsPatch>[1]>;
 
@@ -73,21 +74,43 @@ export function MemorySettingsPanel() {
 function MemorySections({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const messages = useMessages();
-  const supported = useAtomValue(
-    serverEnvironment.configValueAtom(environmentId),
-    (config) => config?.environment.capabilities.memory === true,
+  // Null until this environment has sent its config.
+  const supported = useAtomValue(serverEnvironment.configValueAtom(environmentId), (config) =>
+    config === null ? null : config.environment.capabilities.memory === true,
   );
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const status = useEnvironmentQuery(
-    supported ? memoryEnvironment.status({ environmentId, input: {} }) : null,
+    supported === true ? memoryEnvironment.status({ environmentId, input: {} }) : null,
     messages,
   );
-  const updateSettings = useUpdateScopedSettings();
+  // Memory is environment-wide, so a project scope on this page still saves to the environment.
+  const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const update = (changes: MemoryChanges) => {
     if (settings === null) return;
     const patch = memorySettingsPatch(settings.memory, changes);
     if (patch !== null) updateSettings(patch);
   };
+
+  if (supported === null) {
+    return (
+      <SettingsPageContainer>
+        <SettingsSection
+          id="memory"
+          title={gt({
+            context: "settings section: notes agents keep about a project, not RAM",
+          })`Memory`}
+        >
+          <p
+            className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground"
+            role="status"
+          >
+            <Spinner className="size-3" />
+            <T>Checking…</T>
+          </p>
+        </SettingsSection>
+      </SettingsPageContainer>
+    );
+  }
 
   if (!supported) {
     return (
@@ -150,7 +173,7 @@ function MemorySections({ environmentId }: { readonly environmentId: Environment
           update={update}
         />
       ) : null}
-      <MemoryProjectsSection environmentId={environmentId} />
+      <MemoryProjectsSection environmentId={environmentId} status={status.data} />
       <MemoryEnvironmentsSection currentEnvironmentId={environmentId} />
     </SettingsPageContainer>
   );
@@ -193,13 +216,16 @@ function MemorySetupSection({
   const gt = useGT();
   const messages = useMessages();
   const canManage = useAtomValue(memoryEnvironment.install.permissionAtom(environmentId));
-  const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const { environment } = useSettingsScope();
+  const connected = environment?.connection.phase === "connected";
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const manageReason = canManage
     ? null
     : gt`This connection lacks permission to manage tools on this environment.`;
-  const binarySettingReason =
-    canManageProviders && canWriteSettings
+  // The binary keys need providers:manage alone, so these rows gate themselves, not via serverScoped.
+  const binarySettingReason = !connected
+    ? gt`Reconnect the selected environment to change this setting.`
+    : canManageProviders
       ? null
       : gt`This connection lacks permission to manage tools on this environment.`;
   const install = useAtomCommand(memoryEnvironment.install, { reportFailure: false });
@@ -207,10 +233,12 @@ function MemorySetupSection({
   const remove = useAtomCommand(memoryEnvironment.remove, { reportFailure: false });
   const cancel = useAtomCommand(memoryEnvironment.cancelInstall, { reportFailure: false });
   const [pending, setPending] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
   const run = async (action: typeof install) => {
     setPending(true);
     const result = await action({ environmentId, input: {} });
     setPending(false);
+    setCancelled(action === cancel && result._tag === "Success");
     if (result._tag !== "Success") {
       toastManager.add({
         type: "error",
@@ -222,6 +250,10 @@ function MemorySetupSection({
 
   const installState = status?.install.state ?? null;
   const binary = status?.binary ?? null;
+  const reinstallHint =
+    settings.managedInstall &&
+    installState !== "installing" &&
+    (cancelled || installState === "notInstalled");
   const sourceLabel =
     binary === null
       ? null
@@ -311,12 +343,19 @@ function MemorySetupSection({
                   {binary !== null && binary.path !== null ? (
                     <code className="break-all font-mono text-2xs">{binary.path}</code>
                   ) : null}
-                  {binary !== null && binary.version !== null && !binary.compatible ? (
+                  {binary !== null && binary.source !== "none" && !binary.compatible ? (
                     <Badge size="sm" variant="warning">
-                      <T>Too old</T>
+                      {binary.version === null ? <T>Unknown version</T> : <T>Too old</T>}
                     </Badge>
                   ) : null}
                 </span>
+                {binary !== null && binary.source !== "none" && !binary.compatible ? (
+                  <span>
+                    <T>
+                      Memory needs iglo.memory <Var>{MEMORY_CLI_MINIMUM_VERSION}</Var> or newer.
+                    </T>
+                  </span>
+                ) : null}
                 {progress !== null ? (
                   <span className="flex items-center gap-1.5" role="status">
                     <Spinner className="size-3" />
@@ -331,6 +370,17 @@ function MemorySetupSection({
                 ) : null}
                 {status.install.lastError !== null ? (
                   <span className="text-destructive">{status.install.lastError}</span>
+                ) : null}
+                {status.lastError !== null ? (
+                  <span className="text-destructive">{status.lastError.message}</span>
+                ) : null}
+                {reinstallHint ? (
+                  <span>
+                    <T>
+                      iglo.code installs it again on its next start or daily check unless “Install
+                      and update automatically” is off.
+                    </T>
+                  </span>
                 ) : null}
               </>
             )}
@@ -471,7 +521,13 @@ function MemoryKeySection({
   );
 }
 
-function MemoryProjectsSection({ environmentId }: { readonly environmentId: EnvironmentId }) {
+function MemoryProjectsSection({
+  environmentId,
+  status,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly status: MemoryEnvironmentStatus | null;
+}) {
   const gt = useGT();
   const { scope } = useSettingsScope();
   const projects = useProjects();
@@ -502,6 +558,7 @@ function MemoryProjectsSection({ environmentId }: { readonly environmentId: Envi
             environmentId={environmentId}
             projectId={project.id}
             title={project.title}
+            status={status}
           />
         ))
       )}
@@ -513,13 +570,15 @@ function MemoryProjectRow({
   environmentId,
   projectId,
   title,
+  status,
 }: {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
   readonly title: string;
+  readonly status: MemoryEnvironmentStatus | null;
 }) {
   const gt = useGT();
-  const memory = useProjectMemory(environmentId, projectId, title);
+  const memory = useProjectMemory(environmentId, projectId, title, status);
   const on = memory.state === "enabled" || memory.state === "off";
   const stateLabel =
     memory.state === "enabled"
@@ -647,6 +706,9 @@ function MemoryEnvironmentRow({ environment }: { readonly environment: Environme
               )}
             </span>
           )}
+          {data?.install.lastError ? (
+            <span className="text-destructive">{data.install.lastError}</span>
+          ) : null}
           {data?.lastError ? (
             <span className="text-destructive">{data.lastError.message}</span>
           ) : null}

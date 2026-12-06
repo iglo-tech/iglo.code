@@ -756,11 +756,16 @@ current when an authorized change replaces a decision.
   enabling stores `memoryEnabled: true` and runs `memory.initProject` when the repository has
   no config, then names the files to commit). Its Other environments list sets a key on another
   environment only over this browser's own connection to it, never through a server or peer link.
-  The command palette offers Memory: settings / enable / disable for this project. The settings
+  It saves through `useUpdateEnvironmentSettings`, so a project picked in the scope still writes
+  the environment, and `SettingsRow` does not lock environment-wide rows as "Select an
+  environment" on single-environment pages (`singleEnvironment` in `settingsLayout.tsx`).
+  The command palette offers Memory: settings / enable / disable for this project, reading the
+  binary status once (`memory.getStatus`) rather than opening the status stream. The settings
   section label is a `Msg` with context, since the plain "Memory" key means RAM, which is why
   `SETTINGS_SECTION_LABELS` takes `string | Msg`. User guide: [memory.md](../../../docs/user/memory.md).
   Keep all of it through upstream syncs of `settings.ts`, `rpc.ts`, `ws.ts`, `server.ts`,
   `settingsSecrets.ts`, `serverSettings.ts`, `settingsSearch.ts`, `SettingsSidebarNav.tsx`,
+  `settingsLayout.tsx`,
   `_chat.settings.tsx`, and `CommandPalette.tsx`.
   Agents reach it through four thread-scoped MCP tools in
   [toolkits/memory/](../../../apps/server/src/mcp/toolkits/memory/) (`memory_search`,

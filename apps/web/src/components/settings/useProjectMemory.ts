@@ -1,5 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AuthSettingsWriteScope, type EnvironmentId, type ProjectId } from "@t3tools/contracts";
+import {
+  AuthAccessWriteScope,
+  AuthOrchestrationOperateScope,
+  AuthProvidersManageScope,
+  AuthSettingsWriteScope,
+  type AuthEnvironmentScope,
+  type EnvironmentId,
+  type MemoryEnvironmentStatus,
+  type ProjectId,
+} from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -12,6 +21,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { toastManager } from "../ui/toast";
 import {
   enableProjectMemory,
+  projectMemoryOverrideMissingScopes,
   projectMemoryOverridePatch,
   projectMemoryState,
 } from "./memorySettings.logic";
@@ -19,11 +29,14 @@ import {
 /**
  * One project's memory switch: its state, whether this connection may flip it, and the
  * enable flow (clear the override, then set the repository up when it has no config).
+ * `liveStatus` is the environment status a caller already streams; without it, the binary
+ * check asks once, and only when the project still needs setting up.
  */
 export function useProjectMemory(
   environmentId: EnvironmentId | null,
   projectId: ProjectId | null,
   projectTitle: string,
+  liveStatus?: MemoryEnvironmentStatus | null,
 ) {
   const gt = useGT();
   const messages = useMessages();
@@ -42,13 +55,23 @@ export function useProjectMemory(
     target === null ? null : memoryEnvironment.projectStatus(target),
     messages,
   );
-  const status = useEnvironmentQuery(
-    supported && environmentId !== null
-      ? memoryEnvironment.status({ environmentId, input: {} })
+  const initialized = projectStatus.data?.initialized ?? null;
+  const needsInit = initialized === false;
+  const statusOnce = useEnvironmentQuery(
+    liveStatus === undefined && supported && needsInit && environmentId !== null
+      ? memoryEnvironment.statusOnce({ environmentId, input: {} })
       : null,
     messages,
   );
-  const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const granted: Partial<Record<AuthEnvironmentScope, boolean>> = {
+    [AuthSettingsWriteScope]: useEnvironmentScope(environmentId, AuthSettingsWriteScope),
+    [AuthProvidersManageScope]: useEnvironmentScope(environmentId, AuthProvidersManageScope),
+    [AuthOrchestrationOperateScope]: useEnvironmentScope(
+      environmentId,
+      AuthOrchestrationOperateScope,
+    ),
+    [AuthAccessWriteScope]: useEnvironmentScope(environmentId, AuthAccessWriteScope),
+  };
   const canInit = useAtomValue(memoryEnvironment.initProject.permissionAtom(environmentId));
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
     reportFailure: false,
@@ -57,21 +80,33 @@ export function useProjectMemory(
   const [busy, setBusy] = useState(false);
   const [committedFiles, setCommittedFiles] = useState<ReadonlyArray<string> | null>(null);
 
-  const initialized = projectStatus.data?.initialized ?? null;
   const state =
     projectId === null
       ? "unsupported"
       : projectMemoryState({ supported, settings, projectId, initialized });
   const disabledByOverride = state === "disabled";
-  const needsInit = initialized === false;
-  const binaryReady = status.data?.binary.compatible === true;
+  const binaryReady = (liveStatus ?? statusOnce.data)?.binary.compatible === true;
+  const overrideBlockedReason = (enabled: boolean) => {
+    if (settings === null || projectId === null) return null;
+    const missing = projectMemoryOverrideMissingScopes(
+      settings,
+      projectId,
+      enabled,
+      (scope) => granted[scope] === true,
+    );
+    return missing.length === 0
+      ? null
+      : missing.includes(AuthSettingsWriteScope)
+        ? gt`This connection lacks permission to change settings on this environment.`
+        : gt`This project's settings hold commands or secrets this connection may not change.`;
+  };
 
   const enableBlockedReason = !connected
     ? gt`Reconnect this environment to change memory for its projects.`
     : !supported
       ? gt`This environment runs an older iglo.code without Memory.`
-      : disabledByOverride && !canWriteSettings
-        ? gt`This connection lacks permission to change settings on this environment.`
+      : disabledByOverride && overrideBlockedReason(true) !== null
+        ? overrideBlockedReason(true)
         : needsInit && !canInit
           ? gt`This connection cannot write files in this project.`
           : needsInit && !binaryReady
@@ -81,9 +116,7 @@ export function useProjectMemory(
     ? gt`Reconnect this environment to change memory for its projects.`
     : !supported
       ? gt`This environment runs an older iglo.code without Memory.`
-      : !canWriteSettings
-        ? gt`This connection lacks permission to change settings on this environment.`
-        : null;
+      : overrideBlockedReason(false);
 
   const canEnable =
     !busy &&

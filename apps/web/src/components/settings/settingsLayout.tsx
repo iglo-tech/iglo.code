@@ -383,7 +383,9 @@ export function SettingsRow({
   const isProjectScope =
     context !== null && (context.scope.kind === "project" || context.scope.kind === "checkout");
   const scopedKeys = settingKeys.filter(isProjectScopedSettingKey);
-  const environmentWide = isProjectScope && serverScoped && scopedKeys.length === 0;
+  // A single-environment page saves to its one environment, whatever project is picked.
+  const environmentWide =
+    isProjectScope && serverScoped && scopedKeys.length === 0 && !context.singleEnvironment;
   const deviceReadOnly = isProjectScope && devicePreference;
   const mixed =
     mixedOverride ?? (context !== null && scopedSettingsAreMixed(context.targets, settingKeys));

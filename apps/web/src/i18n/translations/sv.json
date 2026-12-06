@@ -18012,6 +18012,7 @@
   "90c1aa2e86fcdbda": "Använd minne",
   "63263e00203fe1f0": "Av döljer minnesverktygen för alla agenter i den här miljön.",
   "01739dd935a18546": "Den här anslutningen saknar behörighet att hantera verktyg i den här miljön.",
+  "68449937bfdab97c": "Återanslut den valda miljön för att ändra inställningen.",
   "9c1bd0f8d3da87df": "iglo.memory ändrades inte",
   "87bb122a9fea5319": "Egen sökväg",
   "33e0599ed6d9d4fa": "Installerad av iglo.code",
@@ -18069,7 +18070,17 @@
       "v": "v"
     }
   ],
+  "9a6bd37b6b6432ce": "Okänd version",
   "d724abd4cc4a85e5": "För gammal",
+  "d58cb7ad8b5e029f": [
+    "Kräver iglo.memory ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " eller senare."
+  ],
+  "18eac1daa089a545": "iglo.code installerar den igen vid nästa start eller dagliga kontroll om inte ”Installera och uppdatera automatiskt” är avstängt.",
   "c9980fac9acab2b5": [
     "Används: ",
     {
@@ -21436,7 +21447,6 @@
   "c0b6755ebd063022": "Återställ åsidosättning till standard",
   "e84e6c201ab89df1": "Återställ till ärvt värde",
   "ee3a7b625ec7399d": "Den här anslutningen saknar behörighet att ändra inställningar i den primära miljön.",
-  "68449937bfdab97c": "Återanslut den valda miljön för att ändra inställningen.",
   "2e31de228d8d4aa6": "Inställning för hela miljön. Välj en miljö för att ändra den.",
   "ef28651b439c7ef2": "Sparad på den här enheten. Välj Alla projekt för att ändra den.",
   "4bec371d2bc40155": "Blandat bland valda miljöer",
@@ -21728,6 +21738,7 @@
   ],
   "8e37da8f57090188": ["Ingen dator kan byta till ", ["label"], " nu. Detta sparar bara spåret."],
   "1591611d81463719": "Den här anslutningen kan inte testa enhetsvärdar.",
+  "1d76b0d97540f276": "Projektets inställningar innehåller kommandon eller hemligheter som den här anslutningen inte får ändra.",
   "04d105f92b86fe2f": "Anslut till den här miljön igen för att ändra minnet för dess projekt.",
   "22b9ddc5c640ff99": "Den här anslutningen kan inte skriva filer i det här projektet.",
   "33d65a4f97f1af38": "Installera iglo.memory under Inställningar → Minne först.",

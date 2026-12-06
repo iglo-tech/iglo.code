@@ -1,8 +1,10 @@
-import type {
-  MemorySettings,
-  ProjectId,
-  ServerSettings,
-  ServerSettingsPatch,
+import {
+  requiredScopesForServerSettingsPatch,
+  type AuthEnvironmentScope,
+  type MemorySettings,
+  type ProjectId,
+  type ServerSettings,
+  type ServerSettingsPatch,
 } from "@t3tools/contracts";
 
 type MemoryPatch = NonNullable<ServerSettingsPatch["memory"]>;
@@ -36,6 +38,21 @@ export function projectMemoryOverridePatch(
       [projectId]: { ...settings.projectSettingsOverrides[projectId], memoryEnabled: enabled },
     },
   };
+}
+
+/**
+ * The scopes the override write needs that `hasScope` lacks. The whole entry goes back, so
+ * scripts, MCP server commands, or secret references already in it raise what it needs.
+ */
+export function projectMemoryOverrideMissingScopes(
+  settings: Pick<ServerSettings, "projectSettingsOverrides">,
+  projectId: ProjectId,
+  enabled: boolean,
+  hasScope: (scope: AuthEnvironmentScope) => boolean,
+): ReadonlyArray<AuthEnvironmentScope> {
+  return requiredScopesForServerSettingsPatch(
+    projectMemoryOverridePatch(settings, projectId, enabled),
+  ).filter((scope) => !hasScope(scope));
 }
 
 export type ProjectMemoryState =
