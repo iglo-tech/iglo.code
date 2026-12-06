@@ -715,3 +715,23 @@ current when an authorized change replaces a decision.
   of upstream's `queuedOccurrence`/`unfinishedOccurrence` helpers. Upstream fixes to that
   check land in the fork's lookup: a `fresh_session` task also waits while its previous
   run holds awaited background work (`backgroundWorkHoldsCompletion`).
+- **Built-in memory (`iglo.memory`).** Fork-only, under
+  [apps/server/src/memory/](../../../apps/server/src/memory/). `MemoryService` runs the
+  `iglo.memory` CLI (≥ 0.2.0, response version 3; never `--json`) for a thread's
+  `worktreePath ?? workspaceRoot` or a project's root, with a 45 s timeout and a 1 MB stdout
+  cap. It removes any ambient `OPENROUTER_API_KEY` and passes only iglo.code's key (`memory`
+  settings, or the Cloud speech OpenRouter key with `keySource: "cloudSpeech"`); with none,
+  the CLI reads its own credentials file. `MemoryBinaryResolver` picks `memory.binaryPath`,
+  then `PATH`. A project is memory-enabled when `memory.enabled`, its
+  `projectSettingsOverrides[id].memoryEnabled !== false` (kept when a patch entry omits it,
+  like `providerInstances`; enabling a project stores `memoryEnabled: true` rather than deleting
+  the key, and omitted and `true` mean the same), and `.agent/memory.json` exists at the memory
+  root, the enclosing git root of the workspace (the CLI walks up to the nearest `.git`, so a
+  subfolder project shares its repository's memory). An explicit `memory.binaryPath` that is
+  missing fails instead of falling back to `PATH`. Contracts:
+  the `memory` settings struct (its `openrouterApiKey` is a stored secret; `binaryPath` and
+  `managedInstall` need `providers:manage`), `memory.*` RPCs in
+  [memory.ts](../../../packages/contracts/src/memory.ts) (`memory.getStatus`,
+  `memory.subscribeStatus`, `memory.initProject`), and the environment capability `memory`.
+  Keep all of it through upstream syncs of `settings.ts`, `rpc.ts`, `ws.ts`, `server.ts`,
+  `settingsSecrets.ts`, and `serverSettings.ts`.

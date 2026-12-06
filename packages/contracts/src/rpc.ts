@@ -459,6 +459,12 @@ import {
   TextGeneratorError,
 } from "./settings.ts";
 import {
+  MemoryEnvironmentStatus,
+  MemoryError,
+  MemoryInitProjectInput,
+  MemoryInitProjectResult,
+} from "./memory.ts";
+import {
   WorkflowAnswerInput,
   WorkflowRequestError,
   WorkflowDefinitionChangeResult,
@@ -800,6 +806,10 @@ export const WS_METHODS = {
   subscribeAuthAccess: "subscribeAuthAccess",
   subscribeResourceTelemetry: "subscribeResourceTelemetry",
   subscribeHostHealth: "subscribeHostHealth",
+
+  memoryGetStatus: "memory.getStatus",
+  memorySubscribeStatus: "memory.subscribeStatus",
+  memoryInitProject: "memory.initProject",
 } as const;
 
 const WsServerUpsertKeybindingRpc = Rpc.make(WS_METHODS.serverUpsertKeybinding, {
@@ -2716,6 +2726,25 @@ const WsSubscribeHostHealthRpc = Rpc.make(WS_METHODS.subscribeHostHealth, {
   stream: true,
 });
 
+const WsMemoryGetStatusRpc = Rpc.make(WS_METHODS.memoryGetStatus, {
+  payload: Schema.Struct({}),
+  success: MemoryEnvironmentStatus,
+  error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
+});
+
+const WsMemorySubscribeStatusRpc = Rpc.make(WS_METHODS.memorySubscribeStatus, {
+  payload: Schema.Struct({}),
+  success: MemoryEnvironmentStatus,
+  error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsMemoryInitProjectRpc = Rpc.make(WS_METHODS.memoryInitProject, {
+  payload: MemoryInitProjectInput,
+  success: MemoryInitProjectResult,
+  error: Schema.Union([MemoryError, ServerSettingsError, EnvironmentAuthorizationError]),
+});
+
 export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthorization>()(
   "t3/contracts/RpcScopeAuthorization",
   { error: EnvironmentAuthorizationError },
@@ -2979,6 +3008,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeAuthAccessRpc,
   WsSubscribeResourceTelemetryRpc,
   WsSubscribeHostHealthRpc,
+  WsMemoryGetStatusRpc,
+  WsMemorySubscribeStatusRpc,
+  WsMemoryInitProjectRpc,
   WsOrchestrationV2DispatchCommandRpc,
   WsOrchestrationV2GetWorkflowScriptRpc,
   WsOrchestrationV2GetNativeChildWorkRpc,
