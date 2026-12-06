@@ -13,7 +13,6 @@ import packageJson from "../package.json" with { type: "json" };
 import { acpMcpBridgeCommand, acpMcpCallCommand } from "./cli/acpMcpBridge.ts";
 import { authCommand } from "./cli/auth.ts";
 import { environmentCommand } from "./cli/environment.ts";
-import { appCommand } from "./cli/app.ts";
 import { browserCommand } from "./cli/browser.ts";
 import { pairCommand } from "./cli/pair.ts";
 import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
@@ -65,7 +64,7 @@ const connectUnavailableCommand = Command.make("connect", {
   ),
 );
 
-export const makeCli = ({ cloudEnabled = hasCloudPublicConfig } = {}) =>
+const makeCli = ({ cloudEnabled = hasCloudPublicConfig } = {}) =>
   Command.make("iglo.code", { ...sharedServerCommandFlags }).pipe(
     Command.withDescription(
       "Run iglo.code in this terminal and open it in your browser. To use it from your other devices, run `iglo.code up`.",
@@ -82,7 +81,6 @@ export const makeCli = ({ cloudEnabled = hasCloudPublicConfig } = {}) =>
       acpMcpCallCommand,
       startCommand,
       serveCommand,
-      appCommand,
       pairCommand,
       authCommand,
       environmentCommand,

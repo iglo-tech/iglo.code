@@ -4,7 +4,6 @@ import {
   ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
-import { CHATGPT_USAGE_URL } from "@t3tools/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
 
 import "~/index.css";
@@ -14,11 +13,14 @@ import { UsageLimitsPooled } from "./UsageLimitsPooled";
 
 const checkedAt = "2026-10-25T16:00:00.000Z";
 
-function managedChatGpt(instanceId: string, displayName: string): ServerProvider {
+function limitsProvider(
+  instanceId: string,
+  usageLimits: ServerProvider["usageLimits"],
+): ServerProvider {
   return {
     instanceId: ProviderInstanceId.make(instanceId),
     driver: ProviderDriverKind.make("codex"),
-    displayName,
+    displayName: instanceId,
     enabled: true,
     installed: true,
     version: "0.164.0",
@@ -28,54 +30,17 @@ function managedChatGpt(instanceId: string, displayName: string): ServerProvider
     models: [],
     slashCommands: [],
     skills: [],
-    usageLimits: {
-      checkedAt,
-      windows: [],
-      unavailable: { reason: "unsupported", message: "Track usage in ChatGPT." },
-      externalUsage: { label: "ChatGPT usage", url: CHATGPT_USAGE_URL },
-    },
+    usageLimits,
   };
 }
-
-describe("UsageLimitsPooled ChatGPT usage card", () => {
-  it("names the managed connections it covers", async () => {
-    const presentations = new Map([
-      [
-        EnvironmentId.make("desk"),
-        {
-          entry: { target: { label: "Desk" } },
-          serverConfig: {
-            providers: [
-              managedChatGpt("chatgpt_work", "ChatGPT Work"),
-              managedChatGpt("chatgpt_personal", "ChatGPT Personal"),
-            ],
-          },
-        },
-      ],
-    ]);
-    await using screen = await render(
-      <UsageLimitsPooled presentations={presentations} now={Date.parse(checkedAt)} />,
-    );
-
-    await expect
-      .element(screen.getByText("Used by ChatGPT Work on Desk, Used by ChatGPT Personal on Desk"))
-      .toBeVisible();
-    await expect
-      .element(screen.getByText("View usage in ChatGPT with your connected account."))
-      .toBeVisible();
-  });
-});
 
 describe("UsageLimitsPooled next refill", () => {
   it("skips elapsed resets while waiting for refreshed account data", async () => {
     function account(instanceId: string, usedPercent: number, resetsAt: string): ServerProvider {
-      return {
-        ...managedChatGpt(instanceId, instanceId),
-        usageLimits: {
-          checkedAt,
-          windows: [{ id: "weekly", label: "Weekly", kind: "weekly", usedPercent, resetsAt }],
-        },
-      };
+      return limitsProvider(instanceId, {
+        checkedAt,
+        windows: [{ id: "weekly", label: "Weekly", kind: "weekly", usedPercent, resetsAt }],
+      });
     }
     const presentations = new Map([
       [
@@ -105,16 +70,6 @@ describe("UsageLimitsPooled next refill", () => {
 });
 
 describe("UsageLimitsPooled stale readings and elapsed resets", () => {
-  function limitsProvider(
-    instanceId: string,
-    usageLimits: ServerProvider["usageLimits"],
-  ): ServerProvider {
-    return {
-      ...managedChatGpt(instanceId, instanceId),
-      usageLimits,
-    };
-  }
-
   it("dims a card whose checks failed, says when it was last checked, and shows an elapsed reset as refilled", async () => {
     const presentations = new Map([
       [

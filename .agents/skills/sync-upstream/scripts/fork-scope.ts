@@ -25,6 +25,7 @@ export const REMOVED_PATHS = [
   "oxlint-plugin-t3code/rules/no-hermes-unsupported-apis.*",
   // Desktop app and its packaging.
   "apps/desktop",
+  "apps/server/src/cli/app.*",
   ".devcontainer",
   "docs/internals/devcontainer.md",
   "docs/operations/*_devcontainer.md",

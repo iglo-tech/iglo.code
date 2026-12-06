@@ -477,6 +477,8 @@ minimumReleaseAgeExclude:
     using fork = checkout();
     const removed = [
       "apps/desktop/src/main.ts",
+      "apps/server/src/cli/app.ts",
+      "apps/server/src/cli/app.test.ts",
       "native/browser-secret/main.c",
       "native/hyprland-snap-shot/Cargo.toml",
       "native/kde-snap-shot/Cargo.toml",

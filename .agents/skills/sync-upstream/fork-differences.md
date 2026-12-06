@@ -105,7 +105,9 @@ current when an authorized change replaces a decision.
   relay/Clerk defines out of the Vite configs, and keep `infra/relay`, its catalog
   entries, and its patches removed. Tests that only cover dormant Connect, relay, Clerk,
   guest-link, and desktop-bridge paths are pruned in `fork-scope.ts` while their code stays;
-  when upstream adds a test for such a path, add it there instead of fixing it. Upstream's
+  when upstream adds a test for such a path, add it there instead of fixing it. `iglo.code app`
+  (`apps/server/src/cli/app.*`, which only activates a desktop app) and the Labs guest-links row
+  (`GuestLinksRow` / `guest-links`) stay removed. Upstream's
   release helpers that the local release never runs (`aur-release`, `notify-discord-release`,
   `resolve-previous-release-tag`) are pruned the same way.
 - **No mobile app pairing link.** `iglo.code pair` and headless startup output
@@ -464,7 +466,8 @@ current when an authorized change replaces a decision.
   streams `account/rateLimits/updated` during turns. Upstream drops those because the
   limits are `unsupported`; the fork lets them replace the link and keeps them across
   link-only health checks (`linkOnly` in `provider-core/src/server/usageLimits.ts`).
-  The link card reads "Used by {provider} on {environment}".
+  `UsageLimitsPooled` does not render external usage link cards (the ChatGPT usage card
+  is removed).
 - **Usage access is on by default and never asks.** Upstream asks before reading an
   agent's usage (the "Show agent usage?" question on Usage, the dialog in thread
   details, and a checkbox on Welcome). The fork never asks and removes that prompt
