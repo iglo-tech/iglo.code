@@ -1765,26 +1765,6 @@
       }
     ]
   ],
-  "b2d997d7b02626af": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Rôles d'agent listés ", ["count"], " fois"],
-        "other": ["Rôles d'agent listés ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "eb74380bafeb462a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de lister les rôles d'agent ", ["count"], " fois"],
-        "other": ["Tentative de lister les rôles d'agent ", ["count"], " fois"]
-      }
-    ]
-  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -10685,12 +10665,6 @@
   ],
   "67571d84e5950239": "Restauration...",
   "8dc01c69f37e07bb": "Restaurer la branche",
-  "a577504a297ebfdb": "Impossible de changer le rôle du fil",
-  "ba8341d11497781a": "Rôle",
-  "9c1904199076d744": "Choisir un rôle pour ce fil",
-  "08a02908dcc47fa1": ["Rôle : ", ["role"], ". Changer de rôle"],
-  "f433a1e2595fc8bc": "Un nouveau rôle démarre le prochain tour du fil avec un contexte vierge.",
-  "4cd9807b4f44e5e1": "Aucun rôle",
   "b2ca78e944d7f42b": "Impossible de mettre à jour l’automatisation",
   "31e1de387cb2bfdf": "Impossible d’exécuter l’automatisation",
   "78807d2cfb173b59": "Automatisations",
@@ -16211,24 +16185,6 @@
   "b35256ca61016104": "Ajouter une source",
   "52814dd6f7d0a15c": "Ajouter le hub",
   "27b770d3402abfa2": "Avancé",
-  "48772358cef08b3c": "Inutilisable.",
-  "444b42ff069a2e17": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " rôle chargé."],
-        "other": [["count"], " rôles chargés."]
-      }
-    ]
-  ],
-  "ec945e1cbd91d3da": "Rôles d'agent",
-  "7f687fb9ef4eb252": "Un dossier de fichiers de rôle, un fichier Markdown par rôle. Un fil lié à un rôle reçoit le profil et ce rôle à chaque session. Laissez vide pour désactiver les rôles.",
-  "c09443eea831ea92": "Vider le dossier des rôles",
-  "0545a84c044aff5c": "Dossier des rôles",
-  "7ba739ea2eff3ab5": "Un fichier Markdown qui vous décrit, envoyé avant le rôle. Facultatif.",
-  "803731a080382e6d": "Vider le fichier de profil utilisateur",
-  "fdddf170d48bd70c": "Fichier de profil utilisateur",
   "2f0c483a5aea8b35": "Illustration",
   "e1ade8e1d15f6e0d": "Illustration Nightly",
   "e37677a15b1dc4dc": "Illustration Dev",
@@ -17121,14 +17077,6 @@
     " min. Les agents en cours s’arrêtent au redémarrage."
   ],
   "c56b618d212bf018": "Redémarrer et récupérer",
-  "b95ea0580b21bf39": "Les agents qui travaillent sans vous, dans des fils en arrière-plan, planifiés ou délégués, demandent leurs décisions dans la boîte de réception au lieu d’attendre dans le chat. Désactivée, la file est masquée aux agents ; les décisions ouvertes restent modifiables.",
-  "1f3ac02534de46e8": "File de décisions",
-  "40a027752bd375a1": "Nombre de décisions qui peuvent attendre en même temps dans la boîte de réception. Quand la file est pleine, l’agent poursuit avec son option par défaut au lieu de demander.",
-  "84d8bf6b6e5e8ab6": ["Ouvertes maintenant : ", ["count"], "."],
-  "4e7c96e8771c736f": "C’est moins que les décisions ouvertes maintenant. Elles restent ouvertes, et les agents ne peuvent plus demander tant qu’assez d’entre elles ne sont pas résolues.",
-  "cc416a45dbbacd08": "Rétablir la limite de décisions ouvertes par défaut",
-  "3697eaf1f51bebdd": "Limite de décisions ouvertes",
-  "bb45f1f3e73b1a88": "Mixte",
   "2f712bd044f73b7d": "Vérification des environnements…",
   "3da1c6c4ef6f1238": [["failed"], " sur ", ["total"], " en échec"],
   "9687446be04c134d": "Vérifications de connexion réussies",
@@ -17982,6 +17930,7 @@
   "1740c3938dd7faa9": "Nombre d’exécutions ignorées que chaque workflow conserve dans son historique. Les exécutions ignorées plus anciennes sont supprimées ; celles qui ont fait quelque chose sont toujours conservées.",
   "a8db80235fa5f820": "Rétablir la valeur par défaut des exécutions ignorées conservées",
   "b02798098387a77e": "Exécutions ignorées conservées",
+  "bb45f1f3e73b1a88": "Mixte",
   "1fdf38562bbcf86e": "Affiche un prochain message suggéré dans la zone de saisie vide après un tour Claude ou Codex. Tab l’utilise. Chaque suggestion est une requête en cache supplémentaire sur votre forfait. Nécessite Codex 0.165+. Les fils Claude se mettent à jour au redémarrage.",
   "ab8c13ed56c1c28b": "Suggérer le prochain prompt",
   "c1075e9db4bd5bc4": "Les agents accèdent aux serveurs MCP HTTP via iglo.code, qui s'y connecte et garde la connexion hors de la configuration de l'agent. Les serveurs connectés ailleurs se reconnectent ici. Les fils ouverts basculent au redémarrage de leur agent.",
@@ -21729,9 +21678,6 @@
   "67470327cb21eb7f": "nouveaux worktrees démarrer remote origin dernière branche récupérée locale",
   "00c6864b8b2efc98": "Dossier de départ d’Ajouter un projet",
   "c7b97f0636ba5228": "répertoire de base dossier navigateur chemin home",
-  "8094cdc1b06aef9f": "rôles d'agent fichiers de rôle markdown dossier persona",
-  "1a81a51740c7575c": "Profil utilisateur",
-  "a1f3d97427154200": "rôles d'agent à propos de moi profil fichier markdown",
   "3328b44c964ef58d": "ghq clone destination hôte propriétaire dépôt racine disposition",
   "346ee1f3b271675a": "demander avant fil section épinglée",
   "0c4d2d7a98d21e38": "demander avant fil second clic action en ligne",
@@ -21751,8 +21697,6 @@
   "4a235d1b7925d25e": "OTel OTLP télémétrie export points de terminaison journaux traces métriques Grafana",
   "ed563ada609c0b4a": "journaux traces processus historique des ressources échecs spans cpu mémoire",
   "6d39b0ef101b8992": "rapport bug problème t3 équipe envoyer retour agents outils automatique à ma demande",
-  "bae9cfc392309510": "décision file boîte de réception agents demander choisir défaut échéance arrière-plan",
-  "d5b379068ba30bf2": "décision file boîte de réception maximum décisions ouvertes",
   "5201b8c26ff58c79": "raccourcis clavier touches commandes associations json",
   "fd99201d73f2bd1d": "fenêtre capture capture d’écran",
   "e3a45cb8f4591ace": "Inclure le texte de l’app",
@@ -21897,17 +21841,6 @@
   "5d79960ab601b701": "Choisir un raccourci",
   "280d679da7619f59": "Fleet : du travail est bloqué sur une machine qui ne répond plus",
   "aac13e88a6b87131": "Parc",
-  "246d89cae0bb30ef": "Impossible de répondre.",
-  "a8a5d292d5121dd0": "Ajoutez une note ou répondez avec vos propres mots",
-  "5db7adad3a13662f": "Répondre avec vos propres mots",
-  "5844d769ff8058a7": [["open"], " sur ", ["limit"], " décisions ouvertes"],
-  "c6e7650cacf343b1": "Masquer les réponses",
-  "4ee9c52cdcd1e99c": ["Afficher les réponses (", ["count"], ")"],
-  "25f457f910ba96b7": "Recommandée",
-  "affaa9baf4210546": "Par défaut",
-  "16da9ee69038038a": "L’accès de cet appareil ne permet pas de répondre aux décisions.",
-  "5536b6ffc0e02e95": "Envoyer la réponse",
-  "a3799f9730d6a44e": "Décisions",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -22270,17 +22203,6 @@
   "3d9a2f6b9c114039": "Fournisseurs",
   "f4baf8deafbb227d": "Ignorés",
   "f938bb483eb3d189": "redémarre en dernier",
-  "b67fbb60fbb3023b": "Le défaut s’applique maintenant",
-  "44a9bc7eabeef6ef": ["Défaut dans ", ["minutes"], " min"],
-  "f354b3ae9f705d8c": ["Défaut dans ", ["hours"], " h"],
-  "ff2b54d9ab30f034": ["Défaut dans ", ["days"], " j"],
-  "f46a745a586ea02b": "Défaut appliqué",
-  "794bbdba309d094c": ["Défaut appliqué : ", ["option"]],
-  "945555bc72dfafe1": "Retirée par l’agent",
-  "ca033437bc9c6d71": "Retirée avec son fil",
-  "8add4081e25298b3": "Répondue",
-  "8c7c6f2279021d33": ["Répondue : ", ["option"]],
-  "7b0aa21dde485b57": "Ouverte",
   "3456ca4a16373851": "mettez à jour iglo.code sur cette machine",
   "4a537961b4c9ed6d": "non connecté",
   "b65827a0bb2842d9": "nécessite une mise à jour manuelle",

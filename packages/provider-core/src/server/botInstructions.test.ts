@@ -1,15 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
-  AGENT_ROLE_INSTRUCTIONS_MAX_BYTES,
-  agentRoleContextEntries,
-  splitAgentRoleInstructions,
-} from "./agentRoleInstructions.ts";
+  BOT_INSTRUCTIONS_MAX_BYTES,
+  botContextEntries,
+  splitBotInstructions,
+} from "./botInstructions.ts";
 import { buildRuntimeInstructions } from "./runtimeInstructions.ts";
 
-const role = '<agent_role name="reviewer">\nREVIEWER-GOAL\n</agent_role>';
+const bot = "<bot>\nBOT-BRIEF\n</bot>";
 
-describe("agent role runtime instructions", () => {
+describe("bot runtime instructions", () => {
   it("come last, after the workspace folders, for every prompt-delivered provider", () => {
     const instructions = buildRuntimeInstructions({
       harness: "OpenCode",
@@ -19,39 +19,39 @@ describe("agent role runtime instructions", () => {
           folders: [{ name: "api", path: "/work/api", isGitRepository: true }],
           extraRoots: ["/work/api"],
         },
-        agentRoleInstructions: `  ${role}\n`,
+        botInstructions: `  ${bot}\n`,
       },
     });
-    assert.isTrue(instructions.endsWith(`\n\n${role}`));
-    assert.isBelow(instructions.indexOf("<workspace_folders>"), instructions.indexOf(role));
+    assert.isTrue(instructions.endsWith(`\n\n${bot}`));
+    assert.isBelow(instructions.indexOf("<workspace_folders>"), instructions.indexOf(bot));
   });
 
-  it("are absent for a thread without a role", () => {
+  it("are absent for a thread that is not a bot", () => {
     const instructions = buildRuntimeInstructions({
       harness: "OpenCode",
       runtimePolicy: { cwd: "/work/app" },
     });
-    assert.notInclude(instructions, "<agent_role");
+    assert.notInclude(instructions, "<bot>");
   });
 
   it("split under a byte cap without losing or reordering text", () => {
     const text = ["# Heading", "é".repeat(30), "x".repeat(70), "tail"].join("\n");
-    const chunks = splitAgentRoleInstructions(text, 40);
+    const chunks = splitBotInstructions(text, 40);
     for (const chunk of chunks) assert.isAtMost(new TextEncoder().encode(chunk).length, 40);
     assert.strictEqual(chunks.join("").replaceAll("\n", ""), text.replaceAll("\n", ""));
-    assert.deepEqual(splitAgentRoleInstructions("", 40), []);
-    assert.deepEqual(splitAgentRoleInstructions(role, 4000), [role]);
+    assert.deepEqual(splitBotInstructions("", 40), []);
+    assert.deepEqual(splitBotInstructions(bot, 4000), [bot]);
   });
 
-  it("fit a capped role in the fixed entry set even when lines pack badly", () => {
+  it("fit capped bot instructions in the fixed entry set even when lines pack badly", () => {
     // Lines just over half the cap leave each entry about half full.
     const line = "x".repeat(2001);
     const text = Array.from(
-      { length: Math.floor(AGENT_ROLE_INSTRUCTIONS_MAX_BYTES / 2002) },
+      { length: Math.floor(BOT_INSTRUCTIONS_MAX_BYTES / 2002) },
       () => line,
     ).join("\n");
-    const entries = agentRoleContextEntries(text, 4000);
-    assert.strictEqual(entries.length, agentRoleContextEntries(role, 4000).length);
+    const entries = botContextEntries(text, 4000);
+    assert.strictEqual(entries.length, botContextEntries(bot, 4000).length);
     assert.strictEqual(
       entries
         .map(([, value]) => value)
@@ -59,6 +59,6 @@ describe("agent role runtime instructions", () => {
         .join("\n"),
       text,
     );
-    assert.deepEqual(agentRoleContextEntries("", 4000), []);
+    assert.deepEqual(botContextEntries("", 4000), []);
   });
 });

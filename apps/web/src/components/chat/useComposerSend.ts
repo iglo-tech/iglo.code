@@ -107,7 +107,6 @@ import {
 } from "../../lib/composerContextRecords";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { draftAgentRoleField } from "../../state/agentRoles";
 import { draftBotField, resetDraftBot } from "../../state/botDraft";
 import { threadEnvironment } from "../../state/threads";
 import { vcsEnvironment } from "../../state/vcs";
@@ -1613,7 +1612,6 @@ export function useComposerSend(input: ComposerSendInput) {
                       branch: activeThreadBranch,
                       worktreePath: activeThread.worktreePath,
                       createdAt: activeThread.createdAt,
-                      ...draftAgentRoleField(environmentId, threadIdForSend),
                       ...draftBotField(draftId),
                     },
                   }

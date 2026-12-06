@@ -1742,26 +1742,6 @@
       }
     ]
   ],
-  "b2d997d7b02626af": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Listade agentroller ", ["count"], " gång"],
-        "other": ["Listade agentroller ", ["count"], " gånger"]
-      }
-    ]
-  ],
-  "eb74380bafeb462a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Försökte lista agentroller ", ["count"], " gång"],
-        "other": ["Försökte lista agentroller ", ["count"], " gånger"]
-      }
-    ]
-  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -10568,12 +10548,6 @@
   ],
   "67571d84e5950239": "Återställer...",
   "8dc01c69f37e07bb": "Återställ gren",
-  "a577504a297ebfdb": "Det gick inte att byta trådens roll",
-  "ba8341d11497781a": "Roll",
-  "9c1904199076d744": "Välj en roll för den här tråden",
-  "08a02908dcc47fa1": ["Roll: ", ["role"], ". Byt roll"],
-  "f433a1e2595fc8bc": "En ny roll startar trådens nästa tur med en ny kontext.",
-  "4cd9807b4f44e5e1": "Ingen roll",
   "b2ca78e944d7f42b": "Kunde inte uppdatera automatiseringen",
   "31e1de387cb2bfdf": "Kunde inte köra automatiseringen",
   "78807d2cfb173b59": "Automatiseringar",
@@ -16063,24 +16037,6 @@
   "b35256ca61016104": "Lägg till källa",
   "52814dd6f7d0a15c": "Lägg till hubb",
   "27b770d3402abfa2": "Avancerat",
-  "48772358cef08b3c": "Kan inte användas.",
-  "444b42ff069a2e17": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " roll inläst."],
-        "other": [["count"], " roller inlästa."]
-      }
-    ]
-  ],
-  "ec945e1cbd91d3da": "Agentroller",
-  "7f687fb9ef4eb252": "En mapp med rollfiler, en Markdown-fil per roll. En tråd som är bunden till en roll får profilen och den rollen i varje session. Lämna tomt för att stänga av roller.",
-  "c09443eea831ea92": "Töm rollmappen",
-  "0545a84c044aff5c": "Rollmapp",
-  "7ba739ea2eff3ab5": "En Markdown-fil om dig, som skickas före rollen. Valfri.",
-  "803731a080382e6d": "Töm filen för användarprofil",
-  "fdddf170d48bd70c": "Fil för användarprofil",
   "2f0c483a5aea8b35": "Grafik",
   "e1ade8e1d15f6e0d": "Nightly-grafik",
   "e37677a15b1dc4dc": "Dev-grafik",
@@ -16957,14 +16913,6 @@
     " min. Pågående agenter stoppas vid omstarten."
   ],
   "c56b618d212bf018": "Starta om och återta",
-  "b95ea0580b21bf39": "Agenter som arbetar utan dig, i bakgrundstrådar, schemalagda eller delegerade trådar, ber om beslut i inkorgen i stället för att vänta i chatten. Avstängd döljs kön för agenter; öppna beslut kan fortfarande besvaras.",
-  "1f3ac02534de46e8": "Beslutskö",
-  "40a027752bd375a1": "Hur många beslut som kan vänta i inkorgen samtidigt. När kön är full fortsätter agenten med sitt standardval i stället för att fråga.",
-  "84d8bf6b6e5e8ab6": ["Öppna nu: ", ["count"], "."],
-  "4e7c96e8771c736f": "Det är färre än de beslut som är öppna nu. De förblir öppna, och agenter kan inte fråga mer förrän tillräckligt många är avgjorda.",
-  "cc416a45dbbacd08": "Återställ gränsen för öppna beslut till standard",
-  "3697eaf1f51bebdd": "Gräns för öppna beslut",
-  "bb45f1f3e73b1a88": "Blandat",
   "2f712bd044f73b7d": "Kontrollerar miljöer…",
   "3da1c6c4ef6f1238": [["failed"], " av ", ["total"], " misslyckades"],
   "9687446be04c134d": "Anslutningskontrollerna lyckades",
@@ -17809,6 +17757,7 @@
   "1740c3938dd7faa9": "Hur många överhoppade körningar varje arbetsflöde behåller i sin historik. Äldre överhoppade körningar tas bort; körningar som gjorde något behålls alltid.",
   "a8db80235fa5f820": "Återställ antal sparade överhoppade körningar till standard",
   "b02798098387a77e": "Sparade överhoppade körningar",
+  "bb45f1f3e73b1a88": "Blandat",
   "1fdf38562bbcf86e": "Visa ett förutsagt nästa meddelande i det tomma inmatningsfältet efter en omgång med Claude eller Codex. Tab använder det. Varje förslag är en extra cachad begäran i ditt abonnemang. Kräver Codex 0.165+. Claude-trådar uppdateras vid omstart.",
   "ab8c13ed56c1c28b": "Föreslå nästa prompt",
   "c1075e9db4bd5bc4": "Agenter når HTTP MCP-servrar via iglo.code, som loggar in på dem och håller inloggningen borta från agentens konfiguration. Servrar som är inloggade någon annanstans loggar in här igen. Öppna trådar byter när deras agent startar om.",
@@ -21521,9 +21470,6 @@
   "67470327cb21eb7f": "nya worktrees startar fjärr origin senaste hämtade gren lokal",
   "00c6864b8b2efc98": "Lägg till projekt startar i",
   "c7b97f0636ba5228": "baskatalog mapp bläddra sökväg hem",
-  "8094cdc1b06aef9f": "agentroller rollfiler markdown mapp persona",
-  "1a81a51740c7575c": "Användarprofil",
-  "a1f3d97427154200": "agentroller om mig profil markdown fil",
   "3328b44c964ef58d": "ghq klona mål värd ägare repo rot layout",
   "346ee1f3b271675a": "fråga före tråd fästa avsnitt",
   "0c4d2d7a98d21e38": "fråga före tråd andra klick inline-åtgärd",
@@ -21543,8 +21489,6 @@
   "4a235d1b7925d25e": "OTel OTLP telemetri export slutpunkter loggar spår mätvärden Grafana",
   "ed563ada609c0b4a": "loggar spår processer resurshistorik fel spans cpu minne",
   "6d39b0ef101b8992": "rapport bugg problem t3 team skicka återkoppling agenter verktyg automatiskt när jag ber om det",
-  "bae9cfc392309510": "beslut kö inkorg agenter fråga välja standard tidsfrist bakgrund",
-  "d5b379068ba30bf2": "beslut kö inkorg max öppna beslut",
   "5201b8c26ff58c79": "kortkommandon snabbtangenter kommandon tangentbindningar json",
   "fd99201d73f2bd1d": "fönster fånga skärmbild",
   "e3a45cb8f4591ace": "Ta med apptext",
@@ -21691,17 +21635,6 @@
   "5d79960ab601b701": "Välj kortkommando",
   "280d679da7619f59": "Fleet: arbete har fastnat på en maskin som slutade svara",
   "aac13e88a6b87131": "Flotta",
-  "246d89cae0bb30ef": "Kunde inte svara.",
-  "a8a5d292d5121dd0": "Lägg till en anteckning eller svara med egna ord",
-  "5db7adad3a13662f": "Svara med egna ord",
-  "5844d769ff8058a7": [["open"], " av ", ["limit"], " beslut öppna"],
-  "c6e7650cacf343b1": "Dölj besvarade",
-  "4ee9c52cdcd1e99c": ["Visa besvarade (", ["count"], ")"],
-  "25f457f910ba96b7": "Rekommenderas",
-  "affaa9baf4210546": "Standard",
-  "16da9ee69038038a": "Den här enhetens åtkomst kan inte besvara beslut.",
-  "5536b6ffc0e02e95": "Skicka svar",
-  "a3799f9730d6a44e": "Beslut",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -22058,17 +21991,6 @@
   "3d9a2f6b9c114039": "Leverantörer",
   "f4baf8deafbb227d": "Överhoppad",
   "f938bb483eb3d189": "startar om sist",
-  "b67fbb60fbb3023b": "Standard gäller nu",
-  "44a9bc7eabeef6ef": ["Standard om ", ["minutes"], " min"],
-  "f354b3ae9f705d8c": ["Standard om ", ["hours"], " h"],
-  "ff2b54d9ab30f034": ["Standard om ", ["days"], " d"],
-  "f46a745a586ea02b": "Standard tillämpad",
-  "794bbdba309d094c": ["Standard tillämpad: ", ["option"]],
-  "945555bc72dfafe1": "Återkallat av agenten",
-  "ca033437bc9c6d71": "Återkallat med sin tråd",
-  "8add4081e25298b3": "Besvarat",
-  "8c7c6f2279021d33": ["Besvarat: ", ["option"]],
-  "7b0aa21dde485b57": "Öppet",
   "3456ca4a16373851": "uppdatera iglo.code på den datorn",
   "4a537961b4c9ed6d": "inte ansluten",
   "b65827a0bb2842d9": "behöver uppdateras manuellt",

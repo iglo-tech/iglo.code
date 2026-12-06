@@ -496,7 +496,6 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           interactionMode,
           // A worker gets its caller's tools as they are now; later changes stay with the caller.
           ...(caller?.toolOverrides === undefined ? {} : { toolOverrides: caller.toolOverrides }),
-          ...(input.agentRole === undefined ? {} : { agentRole: input.agentRole }),
           ...(input.bot === true ? { bot: true } : {}),
           ...(caller === undefined ? {} : { launchedByThreadId: caller.id }),
           workspaceStrategy: strategy ?? { type: "root" },

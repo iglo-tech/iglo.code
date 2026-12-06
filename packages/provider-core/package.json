@@ -135,9 +135,9 @@
       "types": "./src/server/randomUuid.ts",
       "import": "./src/server/randomUuid.ts"
     },
-    "./server/agentRoleInstructions": {
-      "types": "./src/server/agentRoleInstructions.ts",
-      "import": "./src/server/agentRoleInstructions.ts"
+    "./server/botInstructions": {
+      "types": "./src/server/botInstructions.ts",
+      "import": "./src/server/botInstructions.ts"
     },
     "./server/runtimeInstructions": {
       "types": "./src/server/runtimeInstructions.ts",

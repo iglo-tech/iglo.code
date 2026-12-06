@@ -131,15 +131,7 @@ const refuseReadOnlyClient = McpInvocationContext.McpInvocationContext.pipe(
               "This tool changes the environment, and this MCP client was approved for read-only access.",
           }),
         )
-      : scope.thread?.readOnly === true
-        ? Effect.fail(
-            new OrchestratorMcpFailure({
-              code: "capability_denied",
-              message:
-                "This thread is a read-only consultation: it cannot change anything, start threads, or delegate. Answer from what you can read.",
-            }),
-          )
-        : Effect.void,
+      : Effect.void,
   ),
 );
 
@@ -454,7 +446,6 @@ const linksUnavailable = new OrchestratorMcpFailure({
 const THREAD_ONLY = new Set<unknown>([
   McpInvocationContext.hiddenFromOutsideClients,
   McpInvocationContext.hiddenWithoutBackgroundWait,
-  McpInvocationContext.hiddenUnlessDecisionQueue,
 ]);
 
 /**

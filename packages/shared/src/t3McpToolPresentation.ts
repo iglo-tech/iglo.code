@@ -56,7 +56,6 @@ export type T3McpToolSummaryAction =
   | "environment-unlink"
   | "environment-update"
   | "theme-read"
-  | "agent-roles"
   | "theme-set"
   | "provider-status"
   | "provider-fleet"
@@ -403,21 +402,6 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Steer with", "Steering with", "Requested steering with", "a queued message"],
     "queue-steer",
   ),
-  "iglo-code_decision_submit": tool(
-    ["Ask", "Asking", "Asked", "the user for a decision"],
-    "question-respond",
-  ),
-  "iglo-code_decision": tool(["Use", "Using", "Used", "the decision queue"], "question-list"),
-  "iglo-code_decision_queue": tool(["Use", "Using", "Used", "the decision queue"], "question-list"),
-  "iglo-code_decision_list": tool(["List", "Listing", "Listed", "decisions"], "question-list"),
-  "iglo-code_decision_withdraw": tool(
-    ["Withdraw", "Withdrawing", "Withdrew", "a decision"],
-    "question-respond",
-  ),
-  "iglo-code_decision_answer": tool(
-    ["Answer", "Answering", "Answered", "a decision"],
-    "question-respond",
-  ),
   "iglo-code_pending_request_list": tool(
     ["List", "Listing", "Listed", "pending questions"],
     "question-list",
@@ -503,7 +487,6 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   ),
   "iglo-code_thread_usage": tool(["Read", "Reading", "Read", "thread usage"], "thread-read"),
   "iglo-code_theme_read": tool(["Read", "Reading", "Read", "themes"], "theme-read"),
-  "iglo-code_agent_roles": tool(["List", "Listing", "Listed", "agent roles"], "agent-roles"),
   "iglo-code_theme_set": tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
   "iglo-code_mcp_servers_read": tool(
     ["List", "Listing", "Listed", "MCP servers"],
@@ -672,8 +655,6 @@ const ACTION_TOOLS: Readonly<Record<string, (action: string) => string | undefin
   preview_act: (action) => `preview_${action}`,
   "iglo-code_queue": (action) => `iglo-code_queue_${action}`,
   "iglo-code_pending_request": (action) => `iglo-code_pending_request_${action}`,
-  "iglo-code_decision": (action) => `iglo-code_decision_${action}`,
-  "iglo-code_decision_queue": (action) => `iglo-code_decision_${action}`,
   "iglo-code_thread_transfer": (action) =>
     ({
       fork: "iglo-code_thread_fork",

@@ -1,7 +1,7 @@
 import type { AgentFeedbackMode } from "@t3tools/contracts";
 
 import type { ProviderAdapterV2RuntimePolicy } from "./ProviderAdapter.ts";
-import { agentRoleRuntimeInstructions } from "./agentRoleInstructions.ts";
+import { botRuntimeInstructions } from "./botInstructions.ts";
 
 /** None while agent feedback is off, so users who never opt in pay no context for it. */
 const AGENT_FEEDBACK_INSTRUCTIONS = {
@@ -25,9 +25,9 @@ export function buildRuntimeInstructions(runtime: {
   readonly reasoningEffort?: string | undefined;
   /** False when the session's system prompt already carries the linking instructions. */
   readonly pullRequestLinking?: boolean;
-  /** Adds the folder list of a multi-folder thread and the thread's agent role. */
+  /** Adds the folder list of a multi-folder thread and a bot thread's instructions. */
   readonly runtimePolicy?:
-    | Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace" | "agentRoleInstructions">
+    | Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace" | "botInstructions">
     | undefined;
 }): string {
   const harness = toSingleLine(runtime.harness);
@@ -47,11 +47,11 @@ export function buildRuntimeInstructions(runtime: {
     runtime.pullRequestLinking === false
       ? runtimeInfo
       : `${runtimeInfo}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`;
-  const agentRole = agentRoleRuntimeInstructions(runtime.runtimePolicy);
+  const bot = botRuntimeInstructions(runtime.runtimePolicy);
   return [
     linked + feedback,
     ...(workspace === "" ? [] : [workspace]),
-    ...(agentRole === "" ? [] : [agentRole]),
+    ...(bot === "" ? [] : [bot]),
   ].join("\n\n");
 }
 

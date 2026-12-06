@@ -1720,26 +1720,6 @@
       }
     ]
   ],
-  "b2d997d7b02626af": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Listed agent roles ", ["count"], " time"],
-        "other": ["Listed agent roles ", ["count"], " times"]
-      }
-    ]
-  ],
-  "eb74380bafeb462a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to list agent roles ", ["count"], " time"],
-        "other": ["Tried to list agent roles ", ["count"], " times"]
-      }
-    ]
-  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -10455,12 +10435,6 @@
   ],
   "67571d84e5950239": "Restoring...",
   "8dc01c69f37e07bb": "Restore branch",
-  "a577504a297ebfdb": "Couldn't change the thread's role",
-  "ba8341d11497781a": "Role",
-  "9c1904199076d744": "Choose a role for this thread",
-  "08a02908dcc47fa1": ["Role: ", ["role"], ". Change role"],
-  "f433a1e2595fc8bc": "A new role starts the thread's next turn with a fresh context.",
-  "4cd9807b4f44e5e1": "No role",
   "b2ca78e944d7f42b": "Could not update automation",
   "31e1de387cb2bfdf": "Could not run automation",
   "78807d2cfb173b59": "Automations",
@@ -15952,24 +15926,6 @@
   "b35256ca61016104": "Add source",
   "52814dd6f7d0a15c": "Add hub",
   "27b770d3402abfa2": "Advanced",
-  "48772358cef08b3c": "Can't be used.",
-  "444b42ff069a2e17": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " role loaded."],
-        "other": [["count"], " roles loaded."]
-      }
-    ]
-  ],
-  "ec945e1cbd91d3da": "Agent roles",
-  "7f687fb9ef4eb252": "A folder of role files, one Markdown file per role. A thread bound to a role gets the profile and that role in every session. Leave empty to turn roles off.",
-  "c09443eea831ea92": "Clear the roles folder",
-  "0545a84c044aff5c": "Roles folder",
-  "7ba739ea2eff3ab5": "A Markdown file about you, sent ahead of the role. Optional.",
-  "803731a080382e6d": "Clear the user profile file",
-  "fdddf170d48bd70c": "User profile file",
   "2f0c483a5aea8b35": "Artwork",
   "e1ade8e1d15f6e0d": "Nightly artwork",
   "e37677a15b1dc4dc": "Dev artwork",
@@ -16846,14 +16802,6 @@
     " min. Running agents stop when it restarts."
   ],
   "c56b618d212bf018": "Restart and reclaim",
-  "b95ea0580b21bf39": "Agents working without you, in background, scheduled, or delegated threads, ask for decisions in the Inbox instead of waiting in chat. Turning it off hides the queue from agents; open decisions stay answerable.",
-  "1f3ac02534de46e8": "Decision queue",
-  "40a027752bd375a1": "How many decisions can wait in the Inbox at once. When the queue is full, an agent continues with its default instead of asking.",
-  "84d8bf6b6e5e8ab6": ["Open now: ", ["count"], "."],
-  "4e7c96e8771c736f": "That is below the decisions open now. They stay open, and agents cannot ask more until enough of them resolve.",
-  "cc416a45dbbacd08": "Reset open decisions limit to default",
-  "3697eaf1f51bebdd": "Open decisions limit",
-  "bb45f1f3e73b1a88": "Mixed",
   "2f712bd044f73b7d": "Checking environments…",
   "3da1c6c4ef6f1238": [["failed"], " of ", ["total"], " failed"],
   "9687446be04c134d": "Connection checks passed",
@@ -17699,6 +17647,7 @@
   "1740c3938dd7faa9": "How many skipped runs each workflow keeps in its history. Older skipped runs are deleted; runs that did something are always kept.",
   "a8db80235fa5f820": "Reset skipped runs kept to default",
   "b02798098387a77e": "Skipped runs kept",
+  "bb45f1f3e73b1a88": "Mixed",
   "1fdf38562bbcf86e": "Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.",
   "ab8c13ed56c1c28b": "Suggest next prompt",
   "c1075e9db4bd5bc4": "Agents reach HTTP MCP servers through iglo.code, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.",
@@ -21368,9 +21317,6 @@
   "67470327cb21eb7f": "new worktrees start remote origin latest fetched branch local",
   "00c6864b8b2efc98": "Add project starts in",
   "c7b97f0636ba5228": "base directory folder browser path home",
-  "8094cdc1b06aef9f": "agent roles role files markdown directory persona",
-  "1a81a51740c7575c": "User profile",
-  "a1f3d97427154200": "agent roles about me profile markdown file",
   "3328b44c964ef58d": "ghq clone destination host owner repository root layout",
   "346ee1f3b271675a": "ask before thread pinned section",
   "0c4d2d7a98d21e38": "ask before thread second click inline action",
@@ -21390,8 +21336,6 @@
   "4a235d1b7925d25e": "OTel OTLP telemetry export endpoints logs traces metrics Grafana",
   "ed563ada609c0b4a": "logs traces processes resource history failures spans cpu memory",
   "6d39b0ef101b8992": "report bug problem t3 team send feedback agents tools automatic when i ask",
-  "bae9cfc392309510": "decision queue inbox agents ask choose default deadline background",
-  "d5b379068ba30bf2": "decision queue inbox maximum open decisions",
   "5201b8c26ff58c79": "keyboard shortcuts hotkeys commands bindings json",
   "fd99201d73f2bd1d": "window capture screenshot",
   "e3a45cb8f4591ace": "Include app text",
@@ -21532,17 +21476,6 @@
   "5d79960ab601b701": "Choose shortcut",
   "280d679da7619f59": "Fleet: work is stuck on a machine that stopped responding",
   "aac13e88a6b87131": "Fleet",
-  "246d89cae0bb30ef": "Could not answer.",
-  "a8a5d292d5121dd0": "Add a note, or answer in your own words",
-  "5db7adad3a13662f": "Answer in your own words",
-  "5844d769ff8058a7": [["open"], " of ", ["limit"], " open decisions"],
-  "c6e7650cacf343b1": "Hide answered",
-  "4ee9c52cdcd1e99c": ["Show answered (", ["count"], ")"],
-  "25f457f910ba96b7": "Recommended",
-  "affaa9baf4210546": "Default",
-  "16da9ee69038038a": "This device's access cannot answer decisions.",
-  "5536b6ffc0e02e95": "Send answer",
-  "a3799f9730d6a44e": "Decisions",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -21902,17 +21835,6 @@
   "3d9a2f6b9c114039": "Providers",
   "f4baf8deafbb227d": "Skipped",
   "f938bb483eb3d189": "restarts last",
-  "b67fbb60fbb3023b": "Default applies now",
-  "44a9bc7eabeef6ef": ["Default in ", ["minutes"], "m"],
-  "f354b3ae9f705d8c": ["Default in ", ["hours"], "h"],
-  "ff2b54d9ab30f034": ["Default in ", ["days"], "d"],
-  "f46a745a586ea02b": "Default applied",
-  "794bbdba309d094c": ["Default applied: ", ["option"]],
-  "945555bc72dfafe1": "Withdrawn by the agent",
-  "ca033437bc9c6d71": "Withdrawn with its thread",
-  "8add4081e25298b3": "Answered",
-  "8c7c6f2279021d33": ["Answered: ", ["option"]],
-  "7b0aa21dde485b57": "Open",
   "3456ca4a16373851": "update iglo.code on that machine",
   "4a537961b4c9ed6d": "not connected",
   "b65827a0bb2842d9": "needs a manual update",

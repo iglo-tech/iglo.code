@@ -17,7 +17,6 @@ import {
   ProjectUpdatePayload,
   ProjectId,
   OrchestratorMcpClientRequestId,
-  OrchestratorMcpAgentRole,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   SourceControlCloneRepositoryInput,
@@ -151,7 +150,6 @@ const ThreadLaunchTool = Tool.make("iglo-code_thread_launch", {
     modelSelection: Schema.optional(ModelSelection),
     runtimeMode: Schema.optional(RuntimeMode),
     interactionMode: Schema.optional(ProviderInteractionMode),
-    agentRole: Schema.optional(OrchestratorMcpAgentRole),
     bot: Schema.optional(
       Schema.Boolean.annotate({
         description:

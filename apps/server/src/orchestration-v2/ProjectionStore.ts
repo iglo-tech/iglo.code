@@ -623,7 +623,6 @@ export type ActiveThreadListEntry = Pick<
   | "settledAt"
   | "snoozedUntil"
   | "updatedAt"
-  | "agentRole"
 >;
 
 export interface OlderSettledThreadsQuery {
@@ -2216,7 +2215,6 @@ export function threadShellFromProjection(
     ...(projection.thread.toolOverrides === undefined
       ? {}
       : { toolOverrides: projection.thread.toolOverrides }),
-    ...(projection.thread.agentRole == null ? {} : { agentRole: projection.thread.agentRole }),
     ...(projection.thread.bot === undefined ? {} : { isBot: true as const }),
     ...(projection.thread.launchedByThreadId === undefined
       ? {}
@@ -2535,7 +2533,6 @@ function shellFromState(input: {
     ...(input.state.thread.toolOverrides === undefined
       ? {}
       : { toolOverrides: input.state.thread.toolOverrides }),
-    ...(input.state.thread.agentRole == null ? {} : { agentRole: input.state.thread.agentRole }),
     ...(input.state.thread.bot === undefined ? {} : { isBot: true as const }),
     ...(input.state.thread.launchedByThreadId === undefined
       ? {}
@@ -11034,14 +11031,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         readonly settled_override: string | null;
         readonly settled_at: string | null;
         readonly snoozed_until: string | null;
-        readonly agent_role: string | null;
       }>`
         SELECT
           t.thread_id,
           t.project_id,
           t.title,
           t.updated_at,
-          json_extract(t.payload_json, '$.agentRole') AS agent_role,
           json_extract(t.payload_json, '$.lineage.relationshipToParent') AS relationship_to_parent,
           json_extract(t.payload_json, '$.lineage.parentThreadId') AS parent_thread_id,
           json_extract(t.payload_json, '$.lineage.rootThreadId') AS root_thread_id,
@@ -11081,7 +11076,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         settledAt: row.settled_at === null ? null : DateTime.makeUnsafe(row.settled_at),
         snoozedUntil: row.snoozed_until === null ? null : DateTime.makeUnsafe(row.snoozed_until),
         updatedAt: DateTime.makeUnsafe(row.updated_at),
-        ...(row.agent_role === null ? {} : { agentRole: row.agent_role }),
       }));
     }, Effect.mapError(shellSnapshotReadError));
 

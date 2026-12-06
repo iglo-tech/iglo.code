@@ -12,7 +12,6 @@ import {
   AgentToolsListError,
   AgentToolsListInput,
 } from "./agentTools.ts";
-import { AgentRolesError, AgentRolesListResult } from "./agentRole.ts";
 import {
   McpAppCallToolInput,
   McpAppCallToolResult,
@@ -497,13 +496,6 @@ import {
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
-  DecisionAnswerInput,
-  DecisionAnswerResult,
-  DecisionQueueError,
-  DecisionQueueSnapshot,
-  DecisionsSubscribeInput,
-} from "./forkDecisions.ts";
-import {
   ProjectCloneActionInput,
   ProjectCloneActionResult,
   ProjectCloneListEvent,
@@ -641,7 +633,6 @@ export const WS_METHODS = {
   serverGetRelease: "server.getRelease",
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
-  forkRolesList: "fork.roles.list",
   toolsAgentMcpServers: "tools.agentMcpServers",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
@@ -721,9 +712,6 @@ export const WS_METHODS = {
   scheduledTasksRotateWebhookToken: "scheduledTasks.rotateWebhookToken",
   secretsAnswerRequest: "secrets.answerRequest",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
-  // Fork: the decision queue.
-  decisionsSubscribe: "decisions.subscribe",
-  decisionsAnswer: "decisions.answer",
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
@@ -1022,12 +1010,6 @@ const WsToolsListRpc = Rpc.make(WS_METHODS.toolsList, {
   payload: AgentToolsListInput,
   success: AgentToolsList,
   error: Schema.Union([AgentToolsListError, ServerSettingsError, EnvironmentAuthorizationError]),
-});
-
-const WsForkRolesListRpc = Rpc.make(WS_METHODS.forkRolesList, {
-  payload: Schema.Struct({}),
-  success: AgentRolesListResult,
-  error: Schema.Union([AgentRolesError, ServerSettingsError, EnvironmentAuthorizationError]),
 });
 
 /** Servers the environment's agents load from their own configs, ready to add to iglo.code's list. */
@@ -2695,19 +2677,6 @@ const WsAgentFeedbackAnswerRequestRpc = Rpc.make(WS_METHODS.agentFeedbackAnswerR
   error: Schema.Union([AgentFeedbackRequestError, EnvironmentAuthorizationError]),
 });
 
-const WsDecisionsSubscribeRpc = Rpc.make(WS_METHODS.decisionsSubscribe, {
-  payload: DecisionsSubscribeInput,
-  success: DecisionQueueSnapshot,
-  error: Schema.Union([DecisionQueueError, EnvironmentAuthorizationError]),
-  stream: true,
-});
-
-const WsDecisionsAnswerRpc = Rpc.make(WS_METHODS.decisionsAnswer, {
-  payload: DecisionAnswerInput,
-  success: DecisionAnswerResult,
-  error: Schema.Union([DecisionQueueError, EnvironmentAuthorizationError]),
-});
-
 const WsScheduledTasksListWebhookDeliveriesRpc = Rpc.make(
   WS_METHODS.scheduledTasksListWebhookDeliveries,
   {
@@ -2772,7 +2741,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetConfigRpc,
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
-  WsForkRolesListRpc,
   WsToolsAgentMcpServersRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
@@ -2865,8 +2833,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsScheduledTasksRotateWebhookTokenRpc,
   WsSecretsAnswerRequestRpc,
   WsAgentFeedbackAnswerRequestRpc,
-  WsDecisionsSubscribeRpc,
-  WsDecisionsAnswerRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,
   WsServerReportClientActivityRpc,

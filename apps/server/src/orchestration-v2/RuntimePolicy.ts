@@ -18,7 +18,6 @@ import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
-import * as ForkReadOnlyThread from "./ForkReadOnlyThread.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 
 export class RuntimePolicyResolveError extends Schema.TaggedError<RuntimePolicyResolveError>()(
@@ -30,8 +29,7 @@ export class RuntimePolicyResolveError extends Schema.TaggedError<RuntimePolicyR
   },
 ) {
   override get message(): string {
-    const base = `Failed to resolve runtime policy for provider instance ${this.providerInstanceId} in project ${this.projectId}.`;
-    return typeof this.cause === "string" ? `${base} ${this.cause}` : base;
+    return `Failed to resolve runtime policy for provider instance ${this.providerInstanceId} in project ${this.projectId}.`;
   }
 }
 
@@ -150,16 +148,6 @@ export const layerFromProjectStore: Layer.Layer<
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {
         yield* refuseAboveCeiling(managedPolicy, input.thread);
         const instance = yield* providerInstances.getInstance(input.modelSelection.instanceId);
-        const readOnly = ForkReadOnlyThread.isReadOnlyThread(input.thread);
-        if (readOnly && !ForkReadOnlyThread.supportsReadOnly(instance?.driverKind ?? "")) {
-          return yield* new RuntimePolicyResolveError({
-            projectId: input.thread.projectId,
-            providerInstanceId: input.modelSelection.instanceId,
-            cause: ForkReadOnlyThread.readOnlyUnsupportedMessage(
-              instance?.driverKind ?? input.modelSelection.instanceId,
-            ),
-          });
-        }
         const supportedRuntimeModes =
           instance === undefined
             ? undefined
@@ -202,14 +190,13 @@ export const layerFromProjectStore: Layer.Layer<
               ),
             ),
           );
-        const policy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        return ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           runtimeMode: providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
           interactionMode: input.thread.interactionMode,
           cwd,
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
         });
-        return readOnly ? ForkReadOnlyThread.withReadOnly(policy) : policy;
       }),
     });
   }),

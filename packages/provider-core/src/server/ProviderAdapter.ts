@@ -75,15 +75,10 @@ export const ProviderAdapterV2RuntimePolicy = Schema.Struct({
   maxRuntimeMode: Schema.optional(RuntimeMode),
   workspace: Schema.optional(ProviderAdapterV2RuntimeWorkspace),
   /**
-   * Fork: the thread may not change files or run commands with side effects. Adapters deny such
-   * tools without asking anyone; the policy also carries a read-only sandbox and approval `never`.
-   */
-  readOnly: Schema.optional(Schema.Boolean),
-  /**
-   * iglo.code: the thread's user profile and role, composed by the server. Every adapter sends it
+   * iglo.code: a bot thread's instructions, composed by the server. Every adapter sends them
    * with its runtime instructions, so it follows their delivery after fresh sessions and compaction.
    */
-  agentRoleInstructions: Schema.optional(Schema.String),
+  botInstructions: Schema.optional(Schema.String),
 });
 export type ProviderAdapterV2RuntimePolicy = typeof ProviderAdapterV2RuntimePolicy.Type;
 

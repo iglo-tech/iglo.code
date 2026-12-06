@@ -2001,30 +2001,6 @@
       }
     ]
   ],
-  "b2d997d7b02626af": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Wyświetlono role agentów ", ["count"], " raz"],
-        "few": ["Wyświetlono role agentów ", ["count"], " razy"],
-        "many": ["Wyświetlono role agentów ", ["count"], " razy"],
-        "other": ["Wyświetlono role agentów ", ["count"], " razy"]
-      }
-    ]
-  ],
-  "eb74380bafeb462a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Próbowano wyświetlić role agentów ", ["count"], " raz"],
-        "few": ["Próbowano wyświetlić role agentów ", ["count"], " razy"],
-        "many": ["Próbowano wyświetlić role agentów ", ["count"], " razy"],
-        "other": ["Próbowano wyświetlić role agentów ", ["count"], " razy"]
-      }
-    ]
-  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -11599,12 +11575,6 @@
   ],
   "67571d84e5950239": "Przywracanie...",
   "8dc01c69f37e07bb": "Przywróć gałąź",
-  "a577504a297ebfdb": "Nie udało się zmienić roli wątku",
-  "ba8341d11497781a": "Rola",
-  "9c1904199076d744": "Wybierz rolę dla tego wątku",
-  "08a02908dcc47fa1": ["Rola: ", ["role"], ". Zmień rolę"],
-  "f433a1e2595fc8bc": "Nowa rola rozpoczyna następną turę wątku z czystym kontekstem.",
-  "4cd9807b4f44e5e1": "Bez roli",
   "b2ca78e944d7f42b": "Nie udało się zaktualizować automatyzacji",
   "31e1de387cb2bfdf": "Nie udało się uruchomić automatyzacji",
   "78807d2cfb173b59": "Automatyzacje",
@@ -17512,26 +17482,6 @@
   "b35256ca61016104": "Dodaj źródło",
   "52814dd6f7d0a15c": "Dodaj hub",
   "27b770d3402abfa2": "Zaawansowane",
-  "48772358cef08b3c": "Nie można użyć.",
-  "444b42ff069a2e17": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " rola wczytana."],
-        "few": [["count"], " role wczytane."],
-        "many": [["count"], " ról wczytanych."],
-        "other": [["count"], " ról wczytanych."]
-      }
-    ]
-  ],
-  "ec945e1cbd91d3da": "Role agentów",
-  "7f687fb9ef4eb252": "Folder z plikami ról, jeden plik Markdown na rolę. Wątek powiązany z rolą dostaje profil i tę rolę w każdej sesji. Zostaw puste, aby wyłączyć role.",
-  "c09443eea831ea92": "Wyczyść folder ról",
-  "0545a84c044aff5c": "Folder ról",
-  "7ba739ea2eff3ab5": "Plik Markdown o Tobie, wysyłany przed rolą. Opcjonalny.",
-  "803731a080382e6d": "Wyczyść plik profilu użytkownika",
-  "fdddf170d48bd70c": "Plik profilu użytkownika",
   "2f0c483a5aea8b35": "Grafika",
   "e1ade8e1d15f6e0d": "Grafika Nightly",
   "e37677a15b1dc4dc": "Grafika deweloperska",
@@ -18457,14 +18407,6 @@
     " min. Uruchomieni agenci zatrzymają się przy restarcie."
   ],
   "c56b618d212bf018": "Uruchom ponownie i odzyskaj",
-  "b95ea0580b21bf39": "Agenci pracujący bez ciebie, w wątkach w tle, zaplanowanych lub delegowanych, proszą o decyzje w skrzynce zamiast czekać na czacie. Po wyłączeniu kolejka jest ukryta przed agentami; na otwarte decyzje nadal można odpowiedzieć.",
-  "1f3ac02534de46e8": "Kolejka decyzji",
-  "40a027752bd375a1": "Ile decyzji może jednocześnie czekać w skrzynce. Gdy kolejka jest pełna, agent kontynuuje z opcją domyślną zamiast pytać.",
-  "84d8bf6b6e5e8ab6": ["Otwarte teraz: ", ["count"], "."],
-  "4e7c96e8771c736f": "To mniej niż obecnie otwartych decyzji. Pozostaną otwarte, a agenci nie zapytają o kolejne, dopóki wystarczająco wiele z nich nie zostanie rozstrzygniętych.",
-  "cc416a45dbbacd08": "Przywróć domyślny limit otwartych decyzji",
-  "3697eaf1f51bebdd": "Limit otwartych decyzji",
-  "bb45f1f3e73b1a88": "Mieszane",
   "2f712bd044f73b7d": "Sprawdzanie środowisk…",
   "3da1c6c4ef6f1238": [["failed"], " z ", ["total"], " nie powiodło się"],
   "9687446be04c134d": "Sprawdzenia połączenia powiodły się",
@@ -19346,6 +19288,7 @@
   "1740c3938dd7faa9": "Ile pominiętych uruchomień każdy workflow przechowuje w swojej historii. Starsze pominięte uruchomienia są usuwane, a uruchomienia, które coś zrobiły, są zawsze przechowywane.",
   "a8db80235fa5f820": "Przywróć domyślną liczbę przechowywanych pominiętych uruchomień",
   "b02798098387a77e": "Przechowywane pominięte uruchomienia",
+  "bb45f1f3e73b1a88": "Mieszane",
   "1fdf38562bbcf86e": "Pokazuj przewidywaną następną wiadomość w pustym composerze po turze Claude lub Codex. Tab ją wpisuje. Każda to dodatkowe zapisane żądanie w ramach Twojego planu. Wymaga Codex 0.165+. Wątki Claude aktualizują się po restarcie.",
   "ab8c13ed56c1c28b": "Proponuj następny prompt",
   "c1075e9db4bd5bc4": "Agenci łączą się z serwerami HTTP MCP przez iglo.code, który się na nich loguje i trzyma logowanie poza konfiguracją agenta. Serwery zalogowane gdzie indziej logują się tu ponownie. Otwarte wątki przełączają się po ponownym uruchomieniu agenta.",
@@ -23152,9 +23095,6 @@
   "67470327cb21eb7f": "nowe worktree start zdalne origin najnowsze pobrane gałąź lokalna",
   "00c6864b8b2efc98": "Nowe projekty zaczynają się w",
   "c7b97f0636ba5228": "katalog bazowy folder przeglądarka ścieżka katalog domowy",
-  "8094cdc1b06aef9f": "role agentów pliki ról markdown folder persona",
-  "1a81a51740c7575c": "Profil użytkownika",
-  "a1f3d97427154200": "role agentów o mnie profil plik markdown",
   "3328b44c964ef58d": "ghq klon cel host właściciel repozytorium root układ",
   "346ee1f3b271675a": "pytaj przed wątkiem przypięta sekcja",
   "0c4d2d7a98d21e38": "pytaj przed wątkiem drugie kliknięcie akcja w wierszu",
@@ -23174,8 +23114,6 @@
   "4a235d1b7925d25e": "OTel OTLP telemetria eksport punkty końcowe logi trace'y metryki Grafana",
   "ed563ada609c0b4a": "logi trace'y procesy historia zasobów awarie spany cpu pamięć",
   "6d39b0ef101b8992": "zgłoś błąd problem zespół t3 wyślij opinię agenci narzędzia automatycznie kiedy poproszę",
-  "bae9cfc392309510": "decyzja kolejka skrzynka agenci pytać wybrać domyślna termin w tle",
-  "d5b379068ba30bf2": "decyzja kolejka skrzynka maksimum otwarte decyzje",
   "5201b8c26ff58c79": "skróty klawiszowe skróty komendy powiązania json",
   "fd99201d73f2bd1d": "okno przechwytywanie zrzut ekranu",
   "e3a45cb8f4591ace": "Dołącz tekst aplikacji",
@@ -23340,17 +23278,6 @@
   "5d79960ab601b701": "Wybierz skrót",
   "280d679da7619f59": "Fleet: praca utknęła na maszynie, która przestała odpowiadać",
   "aac13e88a6b87131": "Fleet",
-  "246d89cae0bb30ef": "Nie udało się odpowiedzieć.",
-  "a8a5d292d5121dd0": "Dodaj notatkę lub odpowiedz własnymi słowami",
-  "5db7adad3a13662f": "Odpowiedz własnymi słowami",
-  "5844d769ff8058a7": ["Otwarte decyzje: ", ["open"], " z ", ["limit"]],
-  "c6e7650cacf343b1": "Ukryj odpowiedziane",
-  "4ee9c52cdcd1e99c": ["Pokaż odpowiedziane (", ["count"], ")"],
-  "25f457f910ba96b7": "Zalecana",
-  "affaa9baf4210546": "Domyślna",
-  "16da9ee69038038a": "Dostęp tego urządzenia nie pozwala odpowiadać na decyzje.",
-  "5536b6ffc0e02e95": "Wyślij odpowiedź",
-  "a3799f9730d6a44e": "Decyzje",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -23759,17 +23686,6 @@
   "3d9a2f6b9c114039": "Dostawcy",
   "f4baf8deafbb227d": "Pominięte",
   "f938bb483eb3d189": "uruchamia się ponownie jako ostatni",
-  "b67fbb60fbb3023b": "Domyślna zostanie zastosowana teraz",
-  "44a9bc7eabeef6ef": ["Domyślna za ", ["minutes"], " min"],
-  "f354b3ae9f705d8c": ["Domyślna za ", ["hours"], " godz."],
-  "ff2b54d9ab30f034": ["Domyślna za ", ["days"], " d"],
-  "f46a745a586ea02b": "Zastosowano domyślną",
-  "794bbdba309d094c": ["Zastosowano domyślną: ", ["option"]],
-  "945555bc72dfafe1": "Wycofana przez agenta",
-  "ca033437bc9c6d71": "Wycofana razem z wątkiem",
-  "8add4081e25298b3": "Odpowiedziano",
-  "8c7c6f2279021d33": ["Odpowiedziano: ", ["option"]],
-  "7b0aa21dde485b57": "Otwarta",
   "3456ca4a16373851": "zaktualizuj iglo.code na tym komputerze",
   "4a537961b4c9ed6d": "niepołączony",
   "b65827a0bb2842d9": "wymaga ręcznej aktualizacji",
