@@ -2910,7 +2910,7 @@ const make = Effect.gen(function* () {
     )
       throw new BrowserControlInterrupted({
         message:
-          "This tab is not yours. You can read it, but act only in a tab you own: call preview_open.",
+          "This tab is not yours. You can read it, but act only in a tab you own: call preview_open, with reuseExistingTab=false for a URL the user already has open. Pass the user's tabId only when they asked you to act on their tab.",
         reason: "notYourTab",
       });
     return tab;

@@ -2440,8 +2440,26 @@ it.effect("preview_open returns the user's tab at that URL instead of opening a 
         _tag: "PreviewAutomationControlInterruptedError",
         reason: "notYourTab",
       });
-      expect(moved.message).toContain("call preview_open");
+      expect(moved.message).toContain("reuseExistingTab=false");
       expect(goto).toHaveBeenCalledTimes(gotoCalls);
+      // Following that advice gives the agent its own tab at the same URL to act in.
+      const own = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "open",
+        input: {
+          url: "https://mail.google.com/mail/u/0/#inbox",
+          reuseExistingTab: false,
+          show: false,
+        },
+      });
+      expect(own.tabId).not.toBe(tabId);
+      expect(own.control).toMatchObject({ owner: "agent", ownedByCaller: true });
+      yield* broker.invoke({
+        scope,
+        operation: "navigate",
+        input: { url: "https://example.com/" },
+      });
+      yield* manager.close({ threadId: scope.thread.threadId, tabId: own.tabId! });
 
       const other = yield* broker.invoke<PreviewAutomationStatus>({
         scope,

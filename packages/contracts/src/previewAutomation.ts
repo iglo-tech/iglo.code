@@ -845,7 +845,7 @@ export class PreviewAutomationControlInterruptedError extends Schema.TaggedError
     if (this.reason === "tabRequired")
       return "Multiple browser tabs belong to this session. Pass a tabId from preview_open or from the tabs listed by preview_status.";
     if (this.reason === "notYourTab")
-      return "This tab is not yours. You can read it, but act only in a tab you own: call preview_open. Pass the user's tabId only when they asked you to act on their tab.";
+      return "This tab is not yours. You can read it, but act only in a tab you own: call preview_open, with reuseExistingTab=false for a URL the user already has open. Pass the user's tabId only when they asked you to act on their tab.";
     if (this.reason === "dialogPending")
       return "A browser dialog is pending. Read preview_status and resolve it with preview_dialog.";
     if (this.reason === "tabLimit")
