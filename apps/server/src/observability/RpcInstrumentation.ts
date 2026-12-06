@@ -246,6 +246,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribeHostHealth]: "server",
   [WS_METHODS.memoryGetStatus]: "memory",
   [WS_METHODS.memorySubscribeStatus]: "memory",
+  [WS_METHODS.memoryGetProjectStatus]: "memory",
   [WS_METHODS.memoryInitProject]: "memory",
   [WS_METHODS.memoryInstall]: "memory",
   [WS_METHODS.memoryUpdate]: "memory",

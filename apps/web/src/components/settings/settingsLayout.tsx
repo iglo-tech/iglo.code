@@ -321,6 +321,7 @@ export function SettingsRow({
   onResetOverride,
   control,
   serverScoped = false,
+  savesToEnvironment = false,
   devicePreference = false,
   settingKeys = EMPTY_SETTING_KEYS,
   managedPaths = EMPTY_MANAGED_PATHS,
@@ -337,6 +338,8 @@ export function SettingsRow({
   onResetOverride?: () => void;
   control?: ReactNode;
   serverScoped?: boolean;
+  /** The caller saves to one environment directly, so a picked project does not lock the row. */
+  savesToEnvironment?: boolean;
   /** Saved on this device, so a project cannot override it and the row is read-only there. */
   devicePreference?: boolean;
   settingKeys?: readonly (keyof ServerSettings)[];
@@ -383,7 +386,8 @@ export function SettingsRow({
   const isProjectScope =
     context !== null && (context.scope.kind === "project" || context.scope.kind === "checkout");
   const scopedKeys = settingKeys.filter(isProjectScopedSettingKey);
-  const environmentWide = isProjectScope && serverScoped && scopedKeys.length === 0;
+  const environmentWide =
+    isProjectScope && serverScoped && scopedKeys.length === 0 && !savesToEnvironment;
   const deviceReadOnly = isProjectScope && devicePreference;
   const mixed =
     mixedOverride ?? (context !== null && scopedSettingsAreMixed(context.targets, settingKeys));

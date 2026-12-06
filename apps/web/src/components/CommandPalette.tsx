@@ -64,6 +64,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
+  BrainIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
@@ -141,6 +142,7 @@ import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds
 import { useFleetAvailable } from "./fleet/useHostHealth";
 import { useStartTriage } from "../hooks/useStartTriage";
 import { pickTriageEnvironment } from "../lib/triageTarget";
+import { useProjectMemory } from "./settings/useProjectMemory";
 import { useNewProject } from "../hooks/useNewProject";
 import { useSetEnvironmentPinned } from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
@@ -894,6 +896,16 @@ function OpenCommandPaletteDialog(props: {
     currentProjectId,
   );
   const currentProjectCwd = currentProject?.workspaceRoot ?? null;
+  const currentProjectMemory = useProjectMemory(
+    currentProject?.environmentId ?? null,
+    currentProject?.id ?? null,
+    currentProject?.title ?? "",
+  );
+  const memoryAvailable = environments.some(
+    (environment) =>
+      environment.connection.phase === "connected" &&
+      environment.serverConfig?.environment.capabilities.memory === true,
+  );
   const currentThreadActionItems = useCommandPaletteThreadActions({
     threadRef: activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null,
     projectCwd: currentProjectCwd,
@@ -1996,6 +2008,39 @@ function OpenCommandPaletteDialog(props: {
       await navigate({ to: "/settings" });
     },
   });
+
+  if (memoryAvailable) {
+    actionItems.push({
+      kind: "action",
+      value: "action:memory-settings",
+      searchTerms: ["memory", "iglo.memory", "notes", "knowledge", "settings"],
+      title: gt`Memory: settings`,
+      icon: <BrainIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/settings/memory" });
+      },
+    });
+  }
+  if (currentProjectMemory.canEnable) {
+    actionItems.push({
+      kind: "action",
+      value: "action:memory-enable-project",
+      searchTerms: ["memory", "enable", "turn on", "set up", "project", "notes"],
+      title: gt`Memory: enable for this project`,
+      icon: <BrainIcon className={ITEM_ICON_CLASS} />,
+      run: () => currentProjectMemory.enable(),
+    });
+  }
+  if (currentProjectMemory.canDisable) {
+    actionItems.push({
+      kind: "action",
+      value: "action:memory-disable-project",
+      searchTerms: ["memory", "disable", "turn off", "project", "notes"],
+      title: gt`Memory: disable for this project`,
+      icon: <BrainIcon className={ITEM_ICON_CLASS} />,
+      run: () => currentProjectMemory.disable(),
+    });
+  }
 
   // Every group, so an archived project's thread still opens its own settings.
   const currentProjectGroup =

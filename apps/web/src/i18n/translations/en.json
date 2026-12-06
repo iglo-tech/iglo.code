@@ -6718,6 +6718,9 @@
   "43bf8f748f083289": "Focus Next Workspace Area",
   "b67bb846c01caafa": "Focus Previous Workspace Area",
   "534ca1f3a56c84db": "Open settings",
+  "6da28c5cb5d28140": "Memory: settings",
+  "3e2dc064a86d25ae": "Memory: enable for this project",
+  "e25f46054b8ee6b8": "Memory: disable for this project",
   "61baf378ec5ec79b": "Unpin project",
   "518bcedca1107e81": "Pin project",
   "48ac658eee08010e": "Project settings",
@@ -17894,6 +17897,114 @@
   "25a4a012dd886310": "This name is already used above.",
   "00d8e3b4b0df9b81": "Enter a value, or remove it.",
   "5528dc2da8d80128": "Secret",
+  "e1eb5349b6a27d08": "Memory",
+  "c9fe517e7182ff1a": "Agents search the notes a project keeps in .agent/ before they ask you or guess.",
+  "90c1aa2e86fcdbda": "Use memory",
+  "63263e00203fe1f0": "Off hides the memory tools from every agent on this environment.",
+  "01739dd935a18546": "This connection lacks permission to manage tools on this environment.",
+  "68449937bfdab97c": "Reconnect the selected environment to change this setting.",
+  "9c1bd0f8d3da87df": "iglo.memory was not changed",
+  "87bb122a9fea5319": "Custom path",
+  "33e0599ed6d9d4fa": "Installed by iglo.code",
+  "5f272b5dcec7c888": "Found on PATH",
+  "7e42ba5a68cca2de": "Not found",
+  "72d16ad55ea1a354": ["Downloading ", ["downloaded"]],
+  "578b270e904b1e08": ["Downloading ", ["downloaded"], " of ", ["total"]],
+  "ef4f2365ad66c57e": "Verifying the download",
+  "83d5ea27cc5d60a2": "Looking up the latest release",
+  "e7460f32595b0ea4": "iglo.memory",
+  "72ce034457610f9f": "No iglo.memory release fits this host.",
+  "f116520f10fba7e2": "Install and update automatically",
+  "c9622c0e14d4948b": "iglo.code keeps its own copy of iglo.memory on this environment and checks for updates daily.",
+  "9bb6119db9d00dd6": "Custom binary path",
+  "5559113b487bae2a": "Runs this file instead. When it is missing, memory fails rather than falling back to another copy.",
+  "2173cbd795fb7634": "Use the managed copy or PATH",
+  "3cbbd5c1404c4089": "Memory's own key",
+  "ef8274a6ec2074b7": "The Cloud speech key",
+  "acd17dd82747fe64": "None. iglo.memory reads its own credentials file.",
+  "40b045a33de468f3": "OpenRouter key",
+  "ee959fb5cd03782c": "Search and preparing notes call OpenRouter. Anyone who can run agents on this environment uses this key.",
+  "e2d25339be57d2f5": "Use Cloud speech key",
+  "7455b12a1c6840c8": "Reuses the OpenRouter key saved for dictation in Settings → Voice.",
+  "50394ae1613a91f5": "No OpenRouter key is saved for dictation in Settings → Voice yet.",
+  "13f12e324c9924b2": "OpenRouter API key",
+  "bdf1cdbd6c5fc714": "Clear OpenRouter API key",
+  "db16f61d5f4ed479": "Turning memory off for a project leaves its repository untouched.",
+  "b447d6cc43e835b5": "On",
+  "da41b541a7359e73": "On, but memory is off for this environment",
+  "87e0b365e749fea2": "Not set up. Turning it on adds .agent/ to the repository.",
+  "0fc32809f77b7f4c": ["Memory for ", ["project"]],
+  "b87bf759068799e2": "Other environments",
+  "34a9b34fcc3b0e43": "Each environment runs its own iglo.memory with its own key. A key set here goes straight from this browser to that environment.",
+  "1b2a368f4107db9f": "This browser is not connected to this environment.",
+  "2f14f7746cba4f90": "This environment runs an older iglo.code without Memory.",
+  "a8b9e81f72db2d5e": "This connection lacks permission to change settings on this environment.",
+  "3247ed0df5024817": "Own key",
+  "ba788e0fc8eff77a": "Cloud speech key",
+  "f1e605186326c556": "No key",
+  "9f0f0c3a2589cf93": "This environment runs an older iglo.code without Memory. Update it to use Memory here.",
+  "e78a4ea2cff413f5": [
+    "Update to ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "cb7e37cc5c7f83de": "Check for updates",
+  "111a44209dc6e701": "Remove",
+  "b848773fd942cc02": "Install",
+  "739227a396533845": [
+    "iglo.memory ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "9a6bd37b6b6432ce": "Unknown version",
+  "d724abd4cc4a85e5": "Too old",
+  "d58cb7ad8b5e029f": [
+    "Memory needs iglo.memory ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " or newer."
+  ],
+  "18eac1daa089a545": "iglo.code installs it again on its next start or daily check unless “Install and update automatically” is off.",
+  "c9980fac9acab2b5": [
+    "In use: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "3441403aa2f1c1e4": "No projects on this environment.",
+  "e4800ce96e1cad4e": [
+    "Commit these files: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "be64ff32a4aaa7b3": "iglo.memory not found",
+  "3e3f2f384799a5af": "Memory off",
+  "f3ef6f351a60dd01": "Set key",
+  "e628003d2b721d00": [
+    "Set the memory key on ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "ee4cce5aab8e0616": [
+    "Memory on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " will use this OpenRouter key. It is sent only to that environment."
+  ],
+  "cfebf10d05a066bb": "Save key",
   "cf6dd5eb5d624b4b": "Microphones, preferred first",
   "77ed3a8ee4c895f3": ["Move ", ["name"], " up"],
   "efea9381e4240de0": ["Move ", ["name"], " down"],
@@ -18066,7 +18177,6 @@
   "ef0e6fc93fbefb08": ["Add ", ["name"], " to the project"],
   "6d08f0285e2bbf34": "Add folder",
   "b7820a37d8ff1918": "Repositories inside this folder are part of the project as soon as they are there. Add a folder to bring in one from somewhere else.",
-  "111a44209dc6e701": "Remove",
   "daafb41c2b3c066f": "In workspace file",
   "2c5c798252f91fdc": "Add",
   "7e4d1ce9725c2327": "Track a repository or folder anywhere on this project's machine.",
@@ -21184,7 +21294,6 @@
   "c0b6755ebd063022": "Reset override to default",
   "e84e6c201ab89df1": "Reset to inherited value",
   "ee3a7b625ec7399d": "This connection lacks permission to change settings on the primary environment.",
-  "68449937bfdab97c": "Reconnect the selected environment to change this setting.",
   "2e31de228d8d4aa6": "Environment-wide setting. Select an environment to change it.",
   "ef28651b439c7ef2": "Saved on this device. Select All projects to change it.",
   "4bec371d2bc40155": "Mixed across selected environments",
@@ -21361,6 +21470,11 @@
   "4789486105d5b4aa": "model api api key openai openrouter anthropic ollama lm studio custom endpoint base url thread titles commit messages",
   "ba742ef27be1950e": "Health check interval",
   "17705d2a5c2f4986": "refresh availability versions auth state models background probes seconds off",
+  "6a92ff191bdccd97": "memory iglo.memory notes knowledge decisions .agent agents search recall",
+  "41f32c99daea21d2": "memory install update remove version binary path managed download",
+  "f3b9a714fe0577dd": "memory openrouter api key cloud speech credentials embeddings",
+  "c21778268204f4c7": "Memory for projects",
+  "d3e0a01a8fc38e61": "memory project enable disable turn on off set up init repository",
   "d0a704131bf21945": "tools mcp server add edit remove sign in sign out oauth gateway connector token revoke",
   "152ac21fae301582": "import mcp servers claude codex grok cursor kiro antigravity config",
   "9218dce2812c9f0d": "allow disable enable open drive preview tools sessions project override",
@@ -21465,6 +21579,15 @@
   ],
   "8e37da8f57090188": ["No machine can switch to ", ["label"], " now. This only saves the track."],
   "1591611d81463719": "This connection cannot test device hosts.",
+  "1d76b0d97540f276": "This project's settings hold commands or secrets this connection may not change.",
+  "04d105f92b86fe2f": "Reconnect this environment to change memory for its projects.",
+  "22b9ddc5c640ff99": "This connection cannot write files in this project.",
+  "33d65a4f97f1af38": "Install iglo.memory in Settings → Memory first.",
+  "d632e2d1da6dcbbc": ["Could not set up memory for ", ["project"]],
+  "a7b8d36a5c0a99d6": ["Could not turn on memory for ", ["project"]],
+  "ee29302da7c0c23d": ["Memory is on for ", ["project"]],
+  "88585cad44b69430": ["Commit these files: ", ["files"]],
+  "3b7ee420fd5af763": ["Could not turn off memory for ", ["project"]],
   "abf442f5d96ccc55": "Failed to save project actions",
   "6e3ed65e6d847101": "No available machine, or another action change is saving.",
   "6122526b8479a6bd": "Actions not saved",

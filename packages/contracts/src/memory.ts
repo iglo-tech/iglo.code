@@ -70,6 +70,10 @@ export type MemoryEnvironmentStatus = typeof MemoryEnvironmentStatus.Type;
 export const MemoryInitProjectInput = Schema.Struct({ projectId: ProjectId });
 export type MemoryInitProjectInput = typeof MemoryInitProjectInput.Type;
 
+/** Whether the project's repository has `.agent/memory.json`; the CLI looks at the enclosing git root. */
+export const MemoryProjectStatus = Schema.Struct({ initialized: Schema.Boolean });
+export type MemoryProjectStatus = typeof MemoryProjectStatus.Type;
+
 export const MemoryInitProjectResult = Schema.Struct({
   project: Schema.String,
   /** Repository-relative paths `init` manages that are there to commit. */

@@ -6891,6 +6891,9 @@
   "43bf8f748f083289": "Activer la zone de travail suivante",
   "b67bb846c01caafa": "Activer la zone de travail précédente",
   "534ca1f3a56c84db": "Ouvrir les paramètres",
+  "6da28c5cb5d28140": "Mémoire : paramètres",
+  "3e2dc064a86d25ae": "Mémoire : activer pour ce projet",
+  "e25f46054b8ee6b8": "Mémoire : désactiver pour ce projet",
   "61baf378ec5ec79b": "Désépingler le projet",
   "518bcedca1107e81": "Épingler le projet",
   "48ac658eee08010e": "Paramètres du projet",
@@ -18177,6 +18180,114 @@
   "25a4a012dd886310": "Ce nom est déjà utilisé plus haut.",
   "00d8e3b4b0df9b81": "Saisissez une valeur ou retirez-la.",
   "5528dc2da8d80128": "Secret",
+  "e1eb5349b6a27d08": "Mémoire",
+  "c9fe517e7182ff1a": "Les agents consultent les notes qu’un projet garde dans .agent/ avant de vous demander ou de deviner.",
+  "90c1aa2e86fcdbda": "Utiliser la mémoire",
+  "63263e00203fe1f0": "Désactivée, elle masque les outils de mémoire pour tous les agents de cet environnement.",
+  "01739dd935a18546": "Cette connexion n’est pas autorisée à gérer les outils de cet environnement.",
+  "68449937bfdab97c": "Reconnectez l’environnement sélectionné pour modifier ce paramètre.",
+  "9c1bd0f8d3da87df": "iglo.memory n’a pas été modifié",
+  "87bb122a9fea5319": "Chemin personnalisé",
+  "33e0599ed6d9d4fa": "Installé par iglo.code",
+  "5f272b5dcec7c888": "Trouvé dans le PATH",
+  "7e42ba5a68cca2de": "Introuvable",
+  "72d16ad55ea1a354": ["Téléchargement : ", ["downloaded"]],
+  "578b270e904b1e08": ["Téléchargement : ", ["downloaded"], " sur ", ["total"]],
+  "ef4f2365ad66c57e": "Vérification du téléchargement",
+  "83d5ea27cc5d60a2": "Recherche de la dernière version",
+  "e7460f32595b0ea4": "iglo.memory",
+  "72ce034457610f9f": "Aucune version d’iglo.memory ne convient à cet hôte.",
+  "f116520f10fba7e2": "Installer et mettre à jour automatiquement",
+  "c9622c0e14d4948b": "iglo.code garde sa propre copie d’iglo.memory dans cet environnement et recherche des mises à jour chaque jour.",
+  "9bb6119db9d00dd6": "Chemin du binaire personnalisé",
+  "5559113b487bae2a": "Exécute ce fichier à la place. S’il est absent, la mémoire échoue au lieu de se rabattre sur une autre copie.",
+  "2173cbd795fb7634": "Utiliser la copie gérée ou le PATH",
+  "3cbbd5c1404c4089": "La clé propre à la mémoire",
+  "ef8274a6ec2074b7": "La clé de la voix dans le cloud",
+  "acd17dd82747fe64": "Aucune. iglo.memory lit son propre fichier d’identifiants.",
+  "40b045a33de468f3": "Clé OpenRouter",
+  "ee959fb5cd03782c": "La recherche et la préparation des notes appellent OpenRouter. Toute personne pouvant lancer des agents dans cet environnement utilise cette clé.",
+  "e2d25339be57d2f5": "Utiliser la clé de la voix dans le cloud",
+  "7455b12a1c6840c8": "Réutilise la clé OpenRouter enregistrée pour la dictée dans Paramètres → Voix.",
+  "50394ae1613a91f5": "Aucune clé OpenRouter n’est encore enregistrée pour la dictée dans Paramètres → Voix.",
+  "13f12e324c9924b2": "Clé API OpenRouter",
+  "bdf1cdbd6c5fc714": "Effacer la clé API OpenRouter",
+  "db16f61d5f4ed479": "Désactiver la mémoire d’un projet ne touche pas à son dépôt.",
+  "b447d6cc43e835b5": "Activée",
+  "da41b541a7359e73": "Activée, mais la mémoire est désactivée dans cet environnement",
+  "87e0b365e749fea2": "Non configurée. L’activer ajoute .agent/ au dépôt.",
+  "0fc32809f77b7f4c": ["Mémoire de ", ["project"]],
+  "b87bf759068799e2": "Autres environnements",
+  "34a9b34fcc3b0e43": "Chaque environnement exécute son propre iglo.memory avec sa propre clé. Une clé définie ici va directement de ce navigateur à cet environnement.",
+  "1b2a368f4107db9f": "Ce navigateur n’est pas connecté à cet environnement.",
+  "2f14f7746cba4f90": "Cet environnement exécute une ancienne version d’iglo.code sans mémoire.",
+  "a8b9e81f72db2d5e": "Cette connexion n’est pas autorisée à modifier les paramètres de cet environnement.",
+  "3247ed0df5024817": "Clé propre",
+  "ba788e0fc8eff77a": "Clé de la voix dans le cloud",
+  "f1e605186326c556": "Aucune clé",
+  "9f0f0c3a2589cf93": "Cet environnement exécute une ancienne version d’iglo.code sans mémoire. Mettez-le à jour pour utiliser la mémoire ici.",
+  "e78a4ea2cff413f5": [
+    "Mettre à jour vers ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "cb7e37cc5c7f83de": "Rechercher des mises à jour",
+  "111a44209dc6e701": "Supprimer",
+  "b848773fd942cc02": "Installer",
+  "739227a396533845": [
+    "iglo.memory ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "9a6bd37b6b6432ce": "Version inconnue",
+  "d724abd4cc4a85e5": "Trop ancienne",
+  "d58cb7ad8b5e029f": [
+    "Nécessite iglo.memory ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ou plus récent."
+  ],
+  "18eac1daa089a545": "iglo.code le réinstallera à son prochain démarrage ou lors de la vérification quotidienne, sauf si « Installer et mettre à jour automatiquement » est désactivé.",
+  "c9980fac9acab2b5": [
+    "Utilisée : ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "3441403aa2f1c1e4": "Aucun projet dans cet environnement.",
+  "e4800ce96e1cad4e": [
+    "Committez ces fichiers : ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "be64ff32a4aaa7b3": "iglo.memory introuvable",
+  "3e3f2f384799a5af": "Mémoire désactivée",
+  "f3ef6f351a60dd01": "Définir la clé",
+  "e628003d2b721d00": [
+    "Définir la clé de mémoire sur ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "ee4cce5aab8e0616": [
+    "La mémoire sur ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " utilisera cette clé OpenRouter. Elle n’est envoyée qu’à cet environnement."
+  ],
+  "cfebf10d05a066bb": "Enregistrer la clé",
   "cf6dd5eb5d624b4b": "Microphones, par ordre de préférence",
   "77ed3a8ee4c895f3": ["Monter ", ["name"]],
   "efea9381e4240de0": ["Descendre ", ["name"]],
@@ -18353,7 +18464,6 @@
   "ef0e6fc93fbefb08": ["Ajouter ", ["name"], " au projet"],
   "6d08f0285e2bbf34": "Ajouter un dossier",
   "b7820a37d8ff1918": "Les dépôts situés dans ce dossier font partie du projet dès qu’ils s’y trouvent. Ajoutez un dossier pour en intégrer un situé ailleurs.",
-  "111a44209dc6e701": "Supprimer",
   "daafb41c2b3c066f": "Dans le fichier d’espace de travail",
   "2c5c798252f91fdc": "Ajouter",
   "7e4d1ce9725c2327": "Suivez un dépôt ou un dossier situé n’importe où sur la machine de ce projet.",
@@ -21545,7 +21655,6 @@
   "c0b6755ebd063022": "Réinitialiser le remplacement à la valeur par défaut",
   "e84e6c201ab89df1": "Revenir à la valeur héritée",
   "ee3a7b625ec7399d": "Cette connexion n’est pas autorisée à modifier les paramètres de l’environnement principal.",
-  "68449937bfdab97c": "Reconnectez l’environnement sélectionné pour modifier ce paramètre.",
   "2e31de228d8d4aa6": "Paramètre propre à l’environnement. Sélectionnez un environnement pour le modifier.",
   "ef28651b439c7ef2": "Enregistré sur cet appareil. Sélectionnez Tous les projets pour le modifier.",
   "4bec371d2bc40155": "Varie selon les environnements sélectionnés",
@@ -21722,6 +21831,11 @@
   "4789486105d5b4aa": "modèle api clé d’api openai openrouter anthropic ollama lm studio point de terminaison personnalisé url de base titres de fils messages de commit",
   "ba742ef27be1950e": "Intervalle de vérification de l’état",
   "17705d2a5c2f4986": "actualiser disponibilité versions état d’authentification modèles sondes en arrière-plan secondes désactivé",
+  "6a92ff191bdccd97": "mémoire memory iglo.memory notes connaissances décisions .agent agents recherche rappel",
+  "41f32c99daea21d2": "mémoire memory installer mettre à jour supprimer version binaire chemin gérée téléchargement",
+  "f3b9a714fe0577dd": "mémoire memory openrouter clé api voix cloud identifiants embeddings",
+  "c21778268204f4c7": "Mémoire des projets",
+  "d3e0a01a8fc38e61": "mémoire memory projet activer désactiver allumer éteindre configurer init dépôt",
   "d0a704131bf21945": "outils tools mcp serveur ajouter modifier retirer connexion déconnexion oauth passerelle connecteur jeton révoquer",
   "152ac21fae301582": "importer mcp serveurs claude codex grok cursor kiro antigravity configuration",
   "9218dce2812c9f0d": "autoriser désactiver activer ouvrir piloter aperçu outils sessions remplacement par projet",
@@ -21830,6 +21944,15 @@
     " pour l’instant. Seul le canal est enregistré."
   ],
   "1591611d81463719": "Cette connexion ne peut pas tester les hôtes d’appareils.",
+  "1d76b0d97540f276": "Les paramètres de ce projet contiennent des commandes ou des secrets que cette connexion ne peut pas modifier.",
+  "04d105f92b86fe2f": "Reconnectez cet environnement pour modifier la mémoire de ses projets.",
+  "22b9ddc5c640ff99": "Cette connexion ne peut pas écrire de fichiers dans ce projet.",
+  "33d65a4f97f1af38": "Installez d’abord iglo.memory dans Paramètres → Mémoire.",
+  "d632e2d1da6dcbbc": ["Impossible de configurer la mémoire de ", ["project"]],
+  "a7b8d36a5c0a99d6": ["Impossible d’activer la mémoire de ", ["project"]],
+  "ee29302da7c0c23d": ["La mémoire est activée pour ", ["project"]],
+  "88585cad44b69430": ["Committez ces fichiers : ", ["files"]],
+  "3b7ee420fd5af763": ["Impossible de désactiver la mémoire de ", ["project"]],
   "abf442f5d96ccc55": "Échec de l’enregistrement des actions du projet",
   "6e3ed65e6d847101": "Aucune machine disponible, ou une autre modification d’action est en cours d’enregistrement.",
   "6122526b8479a6bd": "Actions non enregistrées",

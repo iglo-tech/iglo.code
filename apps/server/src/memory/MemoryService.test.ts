@@ -444,6 +444,9 @@ describe("MemoryService", () => {
       ) => memory.pipe(Effect.flatMap(use), Effect.provide(memoryLayer(fixture)));
 
       assert.isFalse(yield* run((service) => service.isEnabled({ projectId })));
+      assert.deepEqual(yield* run((service) => service.projectStatus(projectId)), {
+        initialized: false,
+      });
       const result = yield* run((service) => service.initProject(projectId));
       assert.deepEqual(result, {
         project: "demo",
@@ -453,6 +456,9 @@ describe("MemoryService", () => {
       assert.isFalse(yield* fileSystem.exists(`${fixture.workspace}/.agent`));
       assert.equal((yield* fixture.log("cwd.log"))[1], fixture.workspace);
       assert.isTrue(yield* run((service) => service.isEnabled({ projectId })));
+      assert.deepEqual(yield* run((service) => service.projectStatus(projectId)), {
+        initialized: true,
+      });
     }),
   );
 
