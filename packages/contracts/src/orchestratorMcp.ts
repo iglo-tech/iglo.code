@@ -247,7 +247,7 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   resultContextTransferId: Schema.NullOr(ContextTransferId),
   hasPendingQuestion: Schema.Boolean.annotate({
     description:
-      "A question blocks the child and ends a wait. Answer via `iglo-code_pending_request` on `childThreadId`, or the user does.",
+      "A question blocks the child and ends a wait. Answer via `pending_request` on `childThreadId`, or the user does.",
   }),
   pendingApproval: Schema.NullOr(
     Schema.Struct({ requestId: RuntimeRequestId, kind: ProviderRequestKind, runId: RunId }),
@@ -570,7 +570,7 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
   outputSchema: Schema.optional(
     Schema.Record(Schema.String, Schema.Json).annotate({
       description:
-        "JSON Schema for a result the turn must return as data, read back as `output` from `iglo-code_thread_wait`. Never steers.",
+        "JSON Schema for a result the turn must return as data, read back as `output` from `thread_wait`. Never steers.",
     }),
   ),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
@@ -713,7 +713,7 @@ export const OrchestratorMcpThreadImportInput = Schema.Struct({
   worktreePath: Schema.optional(TrimmedNonEmptyString),
   branch: Schema.optional(GitRefName),
   /**
-   * The thread's git work, uploaded with iglo-code_attachment_prepare_upload: a
+   * The thread's git work, uploaded with attachment_prepare_upload: a
    * bundle of its branch and working tree. It lands in a new worktree here,
    * which the thread then works in; worktreePath must then be omitted.
    */
@@ -1035,7 +1035,7 @@ export const OrchestratorMcpEnvironmentLinkResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("linked"),
     environmentId: EnvironmentId.annotate({
-      description: "Pass it as environmentId to act there; iglo-code_environment_links lists it.",
+      description: "Pass it as environmentId to act there; environment_links lists it.",
     }),
     label: Schema.String,
   }),
@@ -1056,7 +1056,7 @@ export type OrchestratorMcpEnvironmentLinkResult = typeof OrchestratorMcpEnviron
 
 export const OrchestratorMcpEnvironmentUnlinkInput = Schema.Struct({
   environmentId: EnvironmentId.annotate({
-    description: "The linked environment to forget, from iglo-code_environment_links.",
+    description: "The linked environment to forget, from environment_links.",
   }),
 });
 export type OrchestratorMcpEnvironmentUnlinkInput =

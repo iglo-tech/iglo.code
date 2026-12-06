@@ -172,9 +172,9 @@ it.effect(
         ["preview_status", { "anthropic/alwaysLoad": true }],
         ["preview_open", { "anthropic/alwaysLoad": true }],
         ["preview_snapshot", { "anthropic/alwaysLoad": true }],
-        ["iglo-code_background_wait", { "anthropic/alwaysLoad": true }],
+        ["background_wait", { "anthropic/alwaysLoad": true }],
         ["request_secret", { "anthropic/alwaysLoad": true }],
-        ["iglo-code_preview_close", { "anthropic/alwaysLoad": true }],
+        ["preview_close", { "anthropic/alwaysLoad": true }],
         ["send_to_user", { "anthropic/alwaysLoad": true }],
       ]);
     }).pipe(Effect.provide(layerAdvertisedTools)),

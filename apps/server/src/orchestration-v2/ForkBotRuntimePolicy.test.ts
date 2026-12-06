@@ -90,7 +90,7 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
     const instructions = (yield* resolve(bot)).botInstructions ?? "";
     assert.isTrue(instructions.startsWith("<bot>"));
     assert.include(instructions, "<bot_brief>\nTriage my inbox.\n</bot_brief>");
-    assert.include(instructions, "iglo-code_thread_launch");
+    assert.include(instructions, "thread_launch");
     const { bot: _bot, ...plain } = bot;
     assert.isUndefined((yield* resolve(plain)).botInstructions);
   }).pipe(Effect.provide(layerTest)),

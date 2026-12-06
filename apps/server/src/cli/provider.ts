@@ -103,7 +103,7 @@ const providerStatusCommand = (name: "status" | "check") =>
       withProviderTools(flags, (tools, target) =>
         Effect.gen(function* () {
           const result = yield* tools.call(
-            "iglo-code_provider_status",
+            "provider_status",
             {
               ...target,
               instanceId: flags.provider,
@@ -129,11 +129,7 @@ const providerListCommand = Command.make("list", sharedFlags).pipe(
   Command.withHandler((flags) =>
     withProviderTools(flags, (tools, target) =>
       Effect.gen(function* () {
-        const result = yield* tools.call(
-          "iglo-code_provider_status",
-          target,
-          ProviderMcpStatusResult,
-        );
+        const result = yield* tools.call("provider_status", target, ProviderMcpStatusResult);
         if (flags.json) return yield* printJson(result);
         for (const provider of result.providers) yield* printProvider(provider);
       }),
@@ -157,7 +153,7 @@ const providerInstallCommand = (action: "install" | "update" | "remove" | "enabl
         Effect.gen(function* () {
           const call = (operationId?: string) =>
             tools.call(
-              "iglo-code_provider_install",
+              "provider_install",
               {
                 ...target,
                 instanceId: flags.provider,
@@ -177,7 +173,7 @@ const providerInstallCommand = (action: "install" | "update" | "remove" | "enabl
           if (flags.json) yield* printJson(result);
           if (result.install?.phase === "failed" || result.install?.phase === "cancelled") {
             return yield* new ThreadToolFailedError({
-              tool: "iglo-code_provider_install",
+              tool: "provider_install",
               detail: result.message ?? `The ${action} ${result.install.phase}.`,
             });
           }
@@ -221,7 +217,7 @@ const providerLoginCommand = Command.make("login", {
       Effect.gen(function* () {
         const base = { ...target, instanceId: flags.provider };
         const call = (args: Readonly<Record<string, unknown>>) =>
-          tools.call("iglo-code_provider_sign_in", { ...base, ...args }, ProviderMcpSignInResult);
+          tools.call("provider_sign_in", { ...base, ...args }, ProviderMcpSignInResult);
         // A flow left behind would block every other client's sign-in until it expires.
         let finished = false;
         yield* Effect.addFinalizer(() =>
@@ -283,7 +279,7 @@ const providerLoginCommand = Command.make("login", {
         if (flags.json) yield* printJson(result);
         if (result.phase !== "succeeded") {
           return yield* new ThreadToolFailedError({
-            tool: "iglo-code_provider_sign_in",
+            tool: "provider_sign_in",
             detail: result.message ?? `Sign-in ${result.phase}.`,
           });
         }
@@ -304,7 +300,7 @@ const providerLogoutCommand = Command.make("logout", {
     withProviderTools(flags, (tools, target) =>
       Effect.gen(function* () {
         const result = yield* tools.call(
-          "iglo-code_provider_sign_in",
+          "provider_sign_in",
           { ...target, instanceId: flags.provider, action: "sign_out" },
           ProviderMcpSignInResult,
         );
@@ -331,7 +327,7 @@ const providerFleetCommand = Command.make("fleet", {
     withProviderTools({ ...flags, environment: Option.none() }, (tools) =>
       Effect.gen(function* () {
         const result = yield* tools.call(
-          "iglo-code_provider_fleet",
+          "provider_fleet",
           flags.recheck ? { recheck: true } : {},
           ProviderMcpFleetResult,
         );
@@ -415,17 +411,9 @@ const providerSyncCommand = Command.make("sync", {
         };
         const result = yield* Object.keys(patch).length === 0
           ? tools
-              .call(
-                "iglo-code_environment_read",
-                target,
-                Schema.Struct({ preferences: SyncPreferences }),
-              )
+              .call("environment_read", target, Schema.Struct({ preferences: SyncPreferences }))
               .pipe(Effect.map((read) => read.preferences))
-          : tools.call(
-              "iglo-code_environment_preferences_update",
-              { ...target, ...patch },
-              SyncPreferences,
-            );
+          : tools.call("environment_preferences_update", { ...target, ...patch }, SyncPreferences);
         if (flags.json) return yield* printJson(result);
         yield* Console.log(`Provider sync: ${result.providerFleetSync ? "on" : "off"}`);
         yield* Console.log(

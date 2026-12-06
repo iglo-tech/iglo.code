@@ -45,6 +45,8 @@ const RULES: Rule[] = [
   },
   { label: "T3 Connect", pattern: /T3 Connect|app\.t3\.codes/g, scope: DOCS },
   { label: "product name", pattern: /\bT3 Code\b/g },
+  // Fork MCP tools take bare names: upstream's `t3_x` is `x` here (see fork-differences.md).
+  { label: "prefixed MCP tool name", pattern: /Tool\.make\(\s*["'`](?:t3|iglo[-_]code)_/g },
 ];
 
 // Tests and recording tools use arbitrary ports and their own T3_* knobs; nothing ships them.

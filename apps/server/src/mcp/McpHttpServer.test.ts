@@ -185,14 +185,14 @@ const callSnapshot = (args: Record<string, unknown>) => callTool("preview_snapsh
 const layerRecordingTools = (calls: Array<unknown>) => {
   const RecordingToolkit = Toolkit.make(
     OrchestratorToolkit.tools.delegate_task,
-    OrchestratorToolkit.tools["iglo-code_thread_list"],
-    OrchestratorToolkit.tools["iglo-code_thread_read"],
-    OrchestratorToolkit.tools["iglo-code_thread_wait"],
-    ProjectToolkit.tools["iglo-code_project_list"],
-    ProjectToolkit.tools["iglo-code_project_update"],
-    ThreadToolkit.tools["iglo-code_queue"],
-    PreviewControlsToolkit.tools["iglo-code_preview_list"],
-    ProjectToolkit.tools["iglo-code_thread_launch"],
+    OrchestratorToolkit.tools["thread_list"],
+    OrchestratorToolkit.tools["thread_read"],
+    OrchestratorToolkit.tools["thread_wait"],
+    ProjectToolkit.tools["project_list"],
+    ProjectToolkit.tools["project_update"],
+    ThreadToolkit.tools["queue"],
+    PreviewControlsToolkit.tools["preview_list"],
+    ProjectToolkit.tools["thread_launch"],
   );
   const record = McpToolAccess.reads((params: unknown) =>
     Effect.sync(() => calls.push(params)).pipe(
@@ -205,14 +205,14 @@ const layerRecordingTools = (calls: Array<unknown>) => {
     RecordingToolkit,
     McpToolAccess.toLayer(RecordingToolkit, {
       delegate_task: record,
-      "iglo-code_thread_list": record,
-      "iglo-code_thread_read": record,
-      "iglo-code_thread_wait": record,
-      "iglo-code_project_list": record,
-      "iglo-code_project_update": record,
-      "iglo-code_queue": record,
-      "iglo-code_preview_list": record,
-      "iglo-code_thread_launch": record,
+      thread_list: record,
+      thread_read: record,
+      thread_wait: record,
+      project_list: record,
+      project_update: record,
+      queue: record,
+      preview_list: record,
+      thread_launch: record,
     }),
   ).pipe(
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
@@ -482,11 +482,11 @@ it.effect("decodes null optional arguments the way it decodes omitted ones", () 
   const calls: Array<unknown> = [];
   return Effect.gen(function* () {
     const thread = { threadId: "thread-null-arguments" };
-    yield* callTool("iglo-code_thread_read", thread);
-    yield* callTool("iglo-code_thread_read", { ...thread, afterPosition: null, view: null });
+    yield* callTool("thread_read", thread);
+    yield* callTool("thread_read", { ...thread, afterPosition: null, view: null });
     yield* callTool("delegate_task", { task: "Inspect", target: {} });
     yield* callTool("delegate_task", { task: "Inspect", title: null, target: { model: null } });
-    yield* callTool("iglo-code_project_update", { projectId: "project-1", projectIcon: null });
+    yield* callTool("project_update", { projectId: "project-1", projectIcon: null });
 
     expect(calls).toHaveLength(5);
     expect(calls[1]).toEqual(calls[0]);
@@ -527,10 +527,10 @@ it.effect("rejects arguments a tool does not declare instead of dropping them", 
   const calls: Array<unknown> = [];
   return Effect.gen(function* () {
     const launch = yield* Effect.flip(
-      callTool("iglo-code_thread_launch", { title: "Repro", scratch: true, prompt: "say hi" }),
+      callTool("thread_launch", { title: "Repro", scratch: true, prompt: "say hi" }),
     );
     const wait = yield* Effect.flip(
-      callTool("iglo-code_thread_wait", { threadId: "thread-excess-arguments", timeout: 5_000 }),
+      callTool("thread_wait", { threadId: "thread-excess-arguments", timeout: 5_000 }),
     );
 
     expect(calls).toEqual([]);
@@ -539,40 +539,37 @@ it.effect("rejects arguments a tool does not declare instead of dropping them", 
   }).pipe(Effect.provide(layerRecordingTools(calls)));
 });
 
-it.effect(
-  "clamps iglo-code_thread_read page sizes above their maximum instead of rejecting the call",
-  () => {
-    const calls: Array<unknown> = [];
-    return Effect.gen(function* () {
-      const thread = { threadId: "thread-clamped-arguments" };
-      // Codex never shows the model these bounds, so an over-large page must still read.
-      yield* callTool("iglo-code_thread_read", {
-        ...thread,
-        limit: 150,
-        runLimit: 80,
-        maxCharsPerItem: 60_000,
-      });
-      yield* callTool("iglo-code_thread_read", {
-        ...thread,
-        limit: 100,
-        runLimit: 50,
-        maxCharsPerItem: 20_000,
-      });
-      yield* callTool("iglo-code_thread_read", {
-        ...thread,
-        limit: 7,
-        runLimit: 1,
-        maxCharsPerItem: 1,
-      });
+it.effect("clamps thread_read page sizes above their maximum instead of rejecting the call", () => {
+  const calls: Array<unknown> = [];
+  return Effect.gen(function* () {
+    const thread = { threadId: "thread-clamped-arguments" };
+    // Codex never shows the model these bounds, so an over-large page must still read.
+    yield* callTool("thread_read", {
+      ...thread,
+      limit: 150,
+      runLimit: 80,
+      maxCharsPerItem: 60_000,
+    });
+    yield* callTool("thread_read", {
+      ...thread,
+      limit: 100,
+      runLimit: 50,
+      maxCharsPerItem: 20_000,
+    });
+    yield* callTool("thread_read", {
+      ...thread,
+      limit: 7,
+      runLimit: 1,
+      maxCharsPerItem: 1,
+    });
 
-      expect(calls).toEqual([
-        { ...thread, limit: 100, runLimit: 50, maxCharsPerItem: 20_000 },
-        { ...thread, limit: 100, runLimit: 50, maxCharsPerItem: 20_000 },
-        { ...thread, limit: 7, runLimit: 1, maxCharsPerItem: 1 },
-      ]);
-    }).pipe(Effect.provide(layerRecordingTools(calls)));
-  },
-);
+    expect(calls).toEqual([
+      { ...thread, limit: 100, runLimit: 50, maxCharsPerItem: 20_000 },
+      { ...thread, limit: 100, runLimit: 50, maxCharsPerItem: 20_000 },
+      { ...thread, limit: 7, runLimit: 1, maxCharsPerItem: 1 },
+    ]);
+  }).pipe(Effect.provide(layerRecordingTools(calls)));
+});
 
 it.effect("bounds large ARIA trees without dropping every server locator", () =>
   Effect.scoped(
@@ -1287,7 +1284,7 @@ it.effect("gives outside clients an upload URL on the origin their request reach
                 id: 2,
                 method: "tools/call",
                 params: {
-                  name: "iglo-code_attachment_prepare_upload",
+                  name: "attachment_prepare_upload",
                   arguments: {
                     upload: {
                       type: "image",
@@ -1541,13 +1538,13 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
       // Only provider sessions can search.
       const found = rpc("agentToken", "tools/call", {
         name: "tool_search",
-        arguments: { query: "iglo-code_feedback feedback report" },
+        arguments: { query: "feedback feedback report" },
       }).pipe(
         Effect.map((body) => body.result?.structuredContent?.tools?.map((tool) => tool.name)),
       );
       const report = (token: string) =>
         rpc(token, "tools/call", {
-          name: "iglo-code_feedback",
+          name: "feedback",
           arguments: { kind: "bug", subject: "", expected: "a", actual: "b", workaround: "" },
         });
 
@@ -1556,14 +1553,14 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
         expect(yield* listed(token)).toEqual([]);
         // `t3 feedback` turns exactly this answer into the Labs message.
         expect(yield* report(token)).toMatchObject({
-          error: { code: -32602, message: "Tool 'iglo-code_feedback' not found" },
+          error: { code: -32602, message: "Tool 'feedback' not found" },
         });
       }
 
       yield* settings.updateSettings({ agentFeedback: { mode: "on-request" } });
-      expect(yield* found).toEqual(expect.arrayContaining(["iglo-code_feedback"]));
+      expect(yield* found).toEqual(expect.arrayContaining(["feedback"]));
       for (const token of ["agentToken", "cliToken"]) {
-        expect(yield* listed(token)).toEqual(["iglo-code_feedback"]);
+        expect(yield* listed(token)).toEqual(["feedback"]);
       }
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
@@ -2156,6 +2153,17 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
           },
         ],
       });
+
+      // Older prompts still name tools with the retired prefixes.
+      for (const query of [
+        "t3_schedule_task",
+        "iglo-code_schedule_task",
+        "iglo_code_schedule_task",
+      ]) {
+        const legacy = (yield* proxying.call("tool_search", { query })).result
+          ?.structuredContent as { readonly tools: ReadonlyArray<{ readonly name: string }> };
+        expect(legacy.tools[0]?.name, query).toBe("schedule_task");
+      }
 
       // An oversized schema falls back to name + description so the whole response stays <= 8 KB, while small matches keep schemas.
       const budgetSearch = yield* proxying.call("tool_search", { query: "budget" });

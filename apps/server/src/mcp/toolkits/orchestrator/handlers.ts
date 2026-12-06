@@ -42,7 +42,7 @@ const handlers = {
       return yield* service.cancelTask(scope, input);
     }),
   ),
-  "iglo-code_workflow_stop": McpToolAccess.writesThreads(
+  workflow_stop: McpToolAccess.writesThreads(
     (input) => [input.threadId],
     (input) =>
       Effect.gen(function* () {
@@ -63,13 +63,10 @@ const handlers = {
       }),
   ),
   // Claude can start a turn by itself before T3 starts its run, so a live-run check would refuse the mark.
-  "iglo-code_background_wait": McpToolAccess.readsAsCaller((input) =>
+  background_wait: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
       const { scope, threads } = yield* readCaller();
-      const caller = yield* McpInvocationContext.requireThreadScope(
-        scope,
-        "iglo-code_background_wait",
-      );
+      const caller = yield* McpInvocationContext.requireThreadScope(scope, "background_wait");
       return yield* threads
         .awaitBackgroundTasks({
           threadId: caller.thread.threadId,
@@ -157,21 +154,21 @@ const handlers = {
       return yield* service.createThreads(scope, input);
     }),
   ),
-  "iglo-code_thread_list": McpToolAccess.readsHistory((input) =>
+  thread_list: McpToolAccess.readsHistory((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
       return yield* service.listThreads(scope, input);
     }),
   ),
-  "iglo-code_thread_read": McpToolAccess.readsHistory((input) =>
+  thread_read: McpToolAccess.readsHistory((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
       return yield* service.readThread(scope, input);
     }),
   ),
-  "iglo-code_thread_update": McpToolAccess.writesThreads(
+  thread_update: McpToolAccess.writesThreads(
     (input) => [input.threadId],
     (input) =>
       Effect.gen(function* () {
@@ -180,7 +177,7 @@ const handlers = {
         return yield* service.update(scope, input);
       }),
   ),
-  "iglo-code_thread_send": McpToolAccess.afterForwarding(
+  thread_send: McpToolAccess.afterForwarding(
     McpToolAccess.writesThreads(
       (input) => [input.threadId],
       (input) =>
@@ -198,14 +195,14 @@ const handlers = {
         return yield* remote.followUp(scope, environmentId, input, sent);
       }),
   ),
-  "iglo-code_thread_wait": McpToolAccess.reads((input) =>
+  thread_wait: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
       return yield* service.waitForThread(scope, input);
     }),
   ),
-  "iglo-code_thread_handoff": McpToolAccess.writesThreads(
+  thread_handoff: McpToolAccess.writesThreads(
     () => [],
     (input) =>
       Effect.gen(function* () {
@@ -242,7 +239,7 @@ const handlers = {
         };
       }),
   ),
-  "iglo-code_environment_links": McpToolAccess.reads(() =>
+  environment_links: McpToolAccess.reads(() =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const forwarding = yield* PeerForwarding.PeerForwarding;
@@ -251,14 +248,14 @@ const handlers = {
   ),
   // A link lets every agent here reach the other environment, so it is an
   // environment setting: full access, and never for linked work.
-  "iglo-code_environment_link": McpToolAccess.writesEnvironment((input) =>
+  environment_link: McpToolAccess.writesEnvironment((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const requests = yield* PeerLinkRequests.PeerLinkRequests;
       return yield* requests.request(scope, input);
     }),
   ),
-  "iglo-code_environment_unlink": McpToolAccess.writesEnvironment(({ environmentId }) =>
+  environment_unlink: McpToolAccess.writesEnvironment(({ environmentId }) =>
     Effect.gen(function* () {
       const links = yield* PeerLinks.PeerLinks;
       const { removed, endedThere, remote } = yield* links
@@ -278,7 +275,7 @@ const handlers = {
       };
     }),
   ),
-  "iglo-code_thread_interrupt": McpToolAccess.writesThreads(
+  thread_interrupt: McpToolAccess.writesThreads(
     (input) => [input.threadId],
     (input) =>
       Effect.gen(function* () {

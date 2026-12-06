@@ -132,7 +132,7 @@ export function backgroundWaitCandidates(input: {
 
 /**
  * Marks a background command awaited when the agent's words show it resumes when the command
- * ends but it never said so through iglo-code_background_wait. A failed call leaves the task as it was.
+ * ends but it never said so through background_wait. A failed call leaves the task as it was.
  */
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;

@@ -58,7 +58,7 @@ it("advertises only string enum values, which Gemini requires", () => {
       else collect(value);
     }
   };
-  collect(advertisedJsonSchema(ThemeToolkit.tools["iglo-code_theme_set"]));
+  collect(advertisedJsonSchema(ThemeToolkit.tools["theme_set"]));
 
   expect(enumValues.filter((value) => typeof value !== "string")).toEqual([]);
 });
@@ -95,8 +95,8 @@ it("advertises target.options and modelSelection.options as an object map, not a
   expect(delegate).not.toHaveProperty("anyOf");
 
   for (const tool of [
-    ProjectToolkit.tools["iglo-code_thread_launch"],
-    ThreadToolkit.tools["iglo-code_thread_configure"],
+    ProjectToolkit.tools["thread_launch"],
+    ThreadToolkit.tools["thread_configure"],
   ]) {
     const options = advertisedOptions(tool, ["modelSelection", "options"]);
     expect(options, tool.name).toMatchObject({ type: "object" });

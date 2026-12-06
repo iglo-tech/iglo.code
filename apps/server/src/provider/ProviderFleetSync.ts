@@ -444,7 +444,7 @@ const make = Effect.gen(function* () {
         peers
           .call({
             environmentId,
-            tool: "iglo-code_provider_status",
+            tool: "provider_status",
             arguments: {},
             limits: { runtimeMode: "approval-required", interactionMode: "plan" },
             success: PeerSyncView,

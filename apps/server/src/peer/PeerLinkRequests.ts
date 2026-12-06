@@ -194,10 +194,7 @@ const make = Effect.gen(function* () {
   const request: PeerLinkRequests["Service"]["request"] = Effect.fn("PeerLinkRequests.request")(
     function* (scope, input) {
       // The card is shown in, and answered from, the caller's own thread.
-      const threadScope = yield* McpInvocationContext.requireThreadScope(
-        scope,
-        "iglo-code_environment_link",
-      );
+      const threadScope = yield* McpInvocationContext.requireThreadScope(scope, "environment_link");
       const threadId = threadScope.thread.threadId;
       if (!(yield* peerLinks.enabled)) {
         return yield* new OrchestratorMcpFailure({
@@ -483,7 +480,7 @@ const outcomeNotice = (
     case "linked": {
       const label = outcome.linkedLabel ?? target;
       return {
-        text: `The user linked ${label}. Pass environmentId ${outcome.linkedEnvironmentId} to act there: to run a task there and report back in this conversation, use delegate_task with target.environmentId ${outcome.linkedEnvironmentId}. Use iglo-code_thread_handoff only when the user asks to move this conversation there.`,
+        text: `The user linked ${label}. Pass environmentId ${outcome.linkedEnvironmentId} to act there: to run a task there and report back in this conversation, use delegate_task with target.environmentId ${outcome.linkedEnvironmentId}. Use thread_handoff only when the user asks to move this conversation there.`,
         notification: {
           source: { kind: "background_task" },
           outcome: "completed",
@@ -493,7 +490,7 @@ const outcomeNotice = (
     }
     case "failed":
       return {
-        text: `Linking ${target} failed: ${outcome.failure ?? "the other environment refused"}. Call iglo-code_environment_link again if the user still wants it.`,
+        text: `Linking ${target} failed: ${outcome.failure ?? "the other environment refused"}. Call environment_link again if the user still wants it.`,
         notification: {
           source: { kind: "background_task" },
           outcome: "failed",

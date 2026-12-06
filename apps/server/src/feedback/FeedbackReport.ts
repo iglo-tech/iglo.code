@@ -50,7 +50,7 @@ export const FeedbackReport = Schema.Struct({
   trace: Schema.NullOr(FeedbackTrace),
 });
 
-/** What `iglo-code_feedback` answers: the report, with only the size of what its trace attached. */
+/** What `feedback` answers: the report, with only the size of what its trace attached. */
 export const FeedbackSubmitResult = Schema.Struct({
   ...reportFields,
   ...storedFields,
@@ -60,7 +60,7 @@ export const FeedbackSubmitResult = Schema.Struct({
 export const FEEDBACK_AWAITING_APPROVAL_NOTE =
   "The user sees this report in a card and chooses there whether to send it and whether to include the conversation. Nothing is sent until they do, and you will not learn their choice. Do not wait for it or send it another way. Call again only if the user asks to change it; that shows a new card.";
 
-/** What `iglo-code_feedback` answers for a requested report: shown to the user, not yet sent. */
+/** What `feedback` answers for a requested report: shown to the user, not yet sent. */
 export const FeedbackAwaitingApproval = Schema.Struct({
   status: Schema.Literal("awaiting_approval"),
   note: Schema.String,
@@ -236,18 +236,14 @@ const T3_PREFIX = /^(?:mcp__iglo[-_]?code(?:[-_]direct)?__|iglo[-_]?code(?:[-_]d
 
 /** The bare name of a registered T3 tool however a provider prefixed it, else undefined. */
 export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>) => {
-  // Tools were `t3_*` before the rename; transcripts still hold those names.
-  const current = (tool: string) => tool.replace(/^t3_/u, "iglo-code_");
+  // Transcripts still hold the retired `t3_` and `iglo-code_` prefixes.
+  const current = (tool: string) => tool.replace(/^(?:t3|iglo[-_]code)_/u, "");
   const tool = current(resolveT3McpToolId(name) ?? name.replace(T3_PREFIX, ""));
   if (toolNames.includes(tool)) return tool;
   // OpenCode 2 prefixes tools with `iglo-code-<thread>_`, underscores and all: the longest name wins.
   if (!/^iglo-code-/iu.test(name)) return undefined;
   return toolNames
-    .filter(
-      (candidate) =>
-        name.endsWith(`_${candidate}`) ||
-        name.endsWith(`_${candidate.replace(/^iglo-code_/u, "t3_")}`),
-    )
+    .filter((candidate) => name.endsWith(`_${candidate}`))
     .toSorted((a, b) => b.length - a.length)[0];
 };
 

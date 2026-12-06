@@ -370,7 +370,7 @@ it.effect("follows only peers that may change this machine, and installs before 
       Effect.gen(function* () {
         yield* sync.syncOnce;
         expect(log).toEqual([
-          "ask:environment:peer:iglo-code_provider_status:{}",
+          "ask:environment:peer:provider_status:{}",
           "install:antigravity:true",
           "enable:antigravity:true",
         ]);

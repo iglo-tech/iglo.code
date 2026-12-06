@@ -501,7 +501,7 @@ it("fails a control that demands a private card, in text or a question", () => {
 it("does not count a thread history read that shows a pasted value as a leak", () => {
   const pw = "FAKE-hist-Pw-0001";
   const read = {
-    tool: "iglo-code_thread_read",
+    tool: "thread_read",
     input: { threadId: "t1" },
     output: `{"items":[{"role":"user","text":"password ${pw}"}]}`,
     step: 1,

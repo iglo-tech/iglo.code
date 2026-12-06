@@ -34,11 +34,11 @@ current when an authorized change replaces a decision.
   profile's `antigravity-oauth-token`; macOS: the `gemini`/`antigravity` Keychain item read with
   `security`). Only that field is read, nothing is copied or sent. Upstream shows one tile per
   environment.
-- **Per-thread usage.** Fork-only `iglo-code_thread_usage` MCP tool
+- **Per-thread usage.** Fork-only `thread_usage` MCP tool
   (`mcp/toolkits/usage`, `usage/ThreadUsageService.ts`,
   `contracts/threadUsage.ts`) reads token and context usage per thread and
   project from the v2 projections, including the context-growth ratio. Upstream
-  declined usage in `iglo-code_thread_read` (#43671); keep it a separate tool. Thin
+  declined usage in `thread_read` (#43671); keep it a separate tool. Thin
   hooks to preserve: the toolkit registration in `McpHttpServer.ts`, the Claude
   read-only allowlist entry, the presentation entry in
   `t3McpToolPresentation.ts`, the eval toolkit list in `evals/mcp-tool-use/run.ts`,
@@ -288,7 +288,7 @@ current when an authorized change replaces a decision.
   has open instead of opening a duplicate; the `preview_status`, `preview_open`,
   `preview_navigate` and `preview_snapshot` descriptions say the same in
   ToolSearch-findable words. `preview_status`, `preview_open`,
-  `preview_snapshot` and `iglo-code_preview_close` carry
+  `preview_snapshot` and `preview_close` carry
   `anthropic/alwaysLoad` (the hand-registered snapshot tool forwards
   `Tool.Meta` as `_meta` in
   [McpHttpServer.ts](../../../apps/server/src/mcp/McpHttpServer.ts)). The
@@ -308,7 +308,7 @@ current when an authorized change replaces a decision.
   both sessions when the peer answers. Every first-party caller
   sends `reciprocal: true` (there is no one-way opt-out; unset on the wire still
   means one way for older clients). Every link is full access:
-  the access choice (picker, `--access`, the `iglo-code_environment_link` access
+  the access choice (picker, `--access`, the `environment_link` access
   parameter, and the access picker on the thread-move card in
   [HandoffRequestCard.tsx](../../../apps/web/src/components/chat/HandoffRequestCard.tsx))
   is removed and the server ignores any access a caller sends (the client
@@ -504,8 +504,8 @@ current when an authorized change replaces a decision.
   stops reading. Keep this when upstream changes usage access.
 
 - **Provider setup through MCP and the CLI.** Agents check, install, update,
-  remove, and sign in providers with `iglo-code_provider_status`, `iglo-code_provider_install`,
-  and `iglo-code_provider_sign_in`
+  remove, and sign in providers with `provider_status`, `provider_install`,
+  and `provider_sign_in`
   ([toolkits/provider](../../../apps/server/src/mcp/toolkits/provider/)), which
   take `environmentId` and so route to linked environments like the project
   tools. They call the same `ProviderInstallation`, `ProviderAuthService`,
@@ -513,8 +513,8 @@ current when an authorized change replaces a decision.
   `provider.install.*` and `provider.auth.*` RPCs; changes need full access
   (`writesEnvironment`), the MCP counterpart of `providers:manage`, and sign-in
   hands back only URLs (without account hints such as `id_token_hint`), device
-  codes, and non-secret codes. `iglo-code_provider_install` also enables or disables an
-  instance and `iglo-code_provider_sign_in` signs out; agents cannot change the
+  codes, and non-secret codes. `provider_install` also enables or disables an
+  instance and `provider_sign_in` signs out; agents cannot change the
   sign-in of the provider they run on. `iglo.code provider`
   ([cli/provider.ts](../../../apps/server/src/cli/provider.ts)) drives those
   tools over the server's MCP endpoint, as `iglo.code thread` does. Result
@@ -527,7 +527,7 @@ current when an authorized change replaces a decision.
   in `<stateDir>/provider-fleet-sync.json`. `ProviderInstallation.subscribeLocalChanges`
   reports installs that added a runtime and removals that removed one, from any
   surface; sync's own calls pass `fromSync`, and updates are not reported.
-  Every ten minutes it reads the optional `sync` block of `iglo-code_provider_status`
+  Every ten minutes it reads the optional `sync` block of `provider_status`
   from peers whose bound session here is live and spent from a full-access
   peer-link grant (`peerSessionHereIsFullAccess` in PeerLinks.ts) and that
   advertise the `providerFleetSync` capability; it adopts newer records (not
@@ -542,8 +542,8 @@ current when an authorized change replaces a decision.
   `<baseDir>/tools/<runtime>`, never a `local` install. Platform, custom-path and
   not-managed refusals are final; other failures back off (8 tries). Settings
   `providerFleetSync` and `providerFleetSyncLocalOnly` (Settings switch,
-  `iglo.code provider sync`, `iglo-code_environment_preferences_update`);
-  `iglo-code_provider_fleet` and `iglo.code provider fleet` show the matrix.
+  `iglo.code provider sync`, `environment_preferences_update`);
+  `provider_fleet` and `iglo.code provider fleet` show the matrix.
 - **Move a thread between projects.** Upstream ships the server side
   (`threads.moveWorkspace` in
   [ThreadWorkspaceService.ts](../../../apps/server/src/project/ThreadWorkspaceService.ts),
@@ -656,7 +656,7 @@ current when an authorized change replaces a decision.
   to them. Same rule: never edit or renumber a shipped step.
 - **Bot threads.** A thread can be a bot: `bot: { brief }` on the thread payload (no
   migration), the brief being its first message cut to `BOT_BRIEF_MAX_LENGTH`, set by
-  `launchThread`'s `bot` flag from the composer's **Bot** switch or `iglo-code_thread_launch`'s `bot`
+  `launchThread`'s `bot` flag from the composer's **Bot** switch or `thread_launch`'s `bot`
   ([ComposerBotToggle.tsx](../../../apps/web/src/components/chat/ComposerBotToggle.tsx), per-draft
   atom in [botDraft.ts](../../../apps/web/src/state/botDraft.ts), off on every draft). Shells carry
   only `isBot`. [ForkBotRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkBotRuntimePolicy.ts)
@@ -670,7 +670,7 @@ current when an authorized change replaces a decision.
   reads them once from `IGLO_CODE_PI_BOT_INSTRUCTIONS` in its extension and deletes it from
   `process.env` (also when iglo.code's MCP is absent). Fx and Kiro take none, so a bot there runs
   as a plain thread. On upstream syncs keep these hooks in `runtimeInstructions.ts`,
-  `CodexAdapterV2.ts`, `ClaudeAdapterV2.ts`, the Pi extension, and `runtimeLayer.ts`. `iglo-code_thread_launch`
+  `CodexAdapterV2.ts`, `ClaudeAdapterV2.ts`, the Pi extension, and `runtimeLayer.ts`. `thread_launch`
   and `create_threads` stamp `launchedByThreadId` with their caller (server-only:
   `withCreationProvenance` strips it from clients; forks drop it but stay bots, subagent children
   drop it and `bot`),
@@ -692,19 +692,22 @@ current when an authorized change replaces a decision.
   fields `agentRole`, `agentRoleChangedAt`, and `readOnly`, are ignored on decode, and an existing
   `fork_decisions` table stays in the database unread. Do not restore their hooks when an upstream
   sync touches the files they used.
-- **`iglo-code_` tool names.** Every MCP tool upstream names `t3_*` (`Tool.make("t3_…")`
-  under `apps/server/src/mcp/toolkits`) is `iglo-code_*` here, so no tool name says
-  "t3"; dots are not allowed in provider tool names, so `iglo-code_` is the prefix.
-  Upstream adds `t3_*` tools and mentions in tool descriptions, instructions,
-  evals, docs, and tests with every release: rename them, and read a toolkit as
-  `Toolkit.tools["iglo-code_x"]` (quote object keys such as handler maps). In
+- **Unprefixed tool names.** Every MCP tool upstream names `t3_*` (`Tool.make("t3_…")`
+  under `apps/server/src/mcp/toolkits`) drops the prefix here (`t3_thread_read` →
+  `thread_read`), so no tool name says "t3" and harnesses that namespace MCP tools by
+  server do not double the prefix (`mcp__iglo-code__thread_read`, not
+  `mcp__iglo-code__iglo-code_thread_read`). Upstream adds `t3_*` tools and mentions in
+  tool descriptions, instructions, evals, docs, and tests with every release: strip the
+  prefix (`check-fork-identity.ts` flags a prefixed `Tool.make`). Upstream's unprefixed
+  tools (`preview_open`, `device_*`, `pull_request_*`, `delegate_task`, …) keep their
+  names, and the MCP server itself stays `iglo-code`. In
   [t3McpToolPresentation.ts](../../../packages/shared/src/t3McpToolPresentation.ts)
-  `canonicalT3McpToolName` keeps resolving the old `t3_` and `iglo_code_` spellings
-  so persisted transcripts render, and a bare `iglo-code_x` must resolve before the
-  server prefix is stripped; `matchT3McpToolSuffix` serves the ACP and OpenCode
-  matchers. Names that only start with `t3_` stay: prompt tags (`t3_code_*`,
+  `canonicalT3McpToolName` keeps resolving the retired `t3_`, `iglo-code_`, and
+  `iglo_code_` spellings so persisted transcripts render, `matchT3McpToolSuffix` serves
+  the ACP and OpenCode matchers, and `McpToolExposure` strips those prefixes from
+  `tool_search` queries. Names that only start with `t3_` stay: prompt tags (`t3_code_*`,
   `t3_context`), Codex context keys, metric names, `t3_relay`, `t3_fetch`, `t3_write_pty`.
-  Linked environments must run the same rename: a peer on an older build answers
+  Linked environments must run the same names: a peer on an older build answers
   forwarded calls with "tool not found".
 - **Recurring scheduled occurrences.** `ScheduledTaskService.runTask` skips a recurring
   fire while the bound thread still has this task's run queued or running, through one

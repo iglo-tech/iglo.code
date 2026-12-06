@@ -2969,7 +2969,7 @@ describe("orchestration v2 provider switching", () => {
     }),
   );
 
-  // regression: #15993 iglo-code_worktree_handoff releases the Claude session that runs it. Nothing
+  // regression: #15993 worktree_handoff releases the Claude session that runs it. Nothing
   // was left to report how the call ended, so it stayed running and the thread stayed Waiting.
   it.live("interrupts the handoff tool call that releases its own session", () =>
     Effect.gen(function* () {
@@ -2990,7 +2990,7 @@ describe("orchestration v2 provider switching", () => {
           holdFirstTurn: started,
           heldRunningToolCall: {
             id: toolCallId,
-            toolName: "mcp__iglo-code__iglo-code_worktree_handoff",
+            toolName: "mcp__iglo-code__worktree_handoff",
           },
           backgroundTasksEndWithProcess: true,
         }),

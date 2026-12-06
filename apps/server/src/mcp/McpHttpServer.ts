@@ -1065,22 +1065,22 @@ const registerHtmlPreview = Effect.fn("McpHttpServer.registerHtmlPreview")(funct
 const HANDOFF_TOOLS: ReadonlySet<string> = new Set([
   "delegate_task",
   "create_threads",
-  "iglo-code_thread_launch",
-  "iglo-code_thread_send",
-  "iglo-code_thread_send_attachments",
+  "thread_launch",
+  "thread_send",
+  "thread_send_attachments",
   "schedule_task",
   "run_scheduled_task_now",
 ]);
 
 /** Tool actions that hand work over with only a `{ sequence }` result; the input names the thread. */
 const INPUT_TARGET_ACTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
-  "iglo-code_queue": new Set(["edit", "promote_to_steer"]),
-  "iglo-code_pending_request": new Set(["respond"]),
+  queue: new Set(["edit", "promote_to_steer"]),
+  pending_request: new Set(["respond"]),
 };
 
 /** Tool actions that hand work over and name the receiving thread in their result. */
 const RESULT_TARGET_ACTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
-  "iglo-code_thread_transfer": new Set(["fork", "merge_back"]),
+  thread_transfer: new Set(["fork", "merge_back"]),
 };
 
 const hasAction = (

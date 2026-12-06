@@ -44,7 +44,7 @@ const emptyRun = { run: undefined, steps: [], references: [] } as never;
 const call = (input: Record<string, unknown>) =>
   Effect.gen(function* () {
     const toolkit = yield* WorkflowToolkit;
-    return yield* toolkit.handle("iglo-code_workflow", input as never).pipe(
+    return yield* toolkit.handle("workflow", input as never).pipe(
       Stream.unwrap,
       Stream.runCollect,
       Effect.map((parts) => parts.at(-1)?.result),
@@ -158,7 +158,7 @@ it.effect(
         const answer = (invocation: McpInvocationContext.McpInvocationScope) =>
           server
             .callTool({
-              name: "iglo-code_workflow",
+              name: "workflow",
               arguments: {
                 action: "signal",
                 runId: "run-1",
@@ -209,10 +209,7 @@ it.effect(
           ),
         ),
       );
-      expect(result.refusals).toEqual([
-        "Tool 'iglo-code_workflow' not found",
-        "Tool 'iglo-code_workflow' not found",
-      ]);
+      expect(result.refusals).toEqual(["Tool 'workflow' not found", "Tool 'workflow' not found"]);
       expect(result.sent).toBe(false);
       expect(named).toEqual(["t3 CLI"]);
     }),
