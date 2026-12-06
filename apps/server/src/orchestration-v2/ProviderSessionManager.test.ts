@@ -35,6 +35,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
@@ -2825,6 +2826,68 @@ it.effect(
         ),
       );
     }),
+);
+
+it.effect(
+  "ProviderSessionManagerV2 replaces a reused MCP credential once the project's memory turns on",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const workspaceRoot = yield* fileSystem.makeTempDirectoryScoped();
+        const state = yield* Ref.make(emptyState);
+        const mcpConfigs = yield* Ref.make<
+          ReadonlyArray<McpProviderSession.McpProviderSessionConfig | undefined>
+        >([]);
+        const projectId = ProjectId.make("project-provider-session-manager-memory");
+        const threadId = ThreadId.make("thread-provider-session-manager-memory");
+        const effect = Effect.gen(function* () {
+          const eventSink = yield* EventSink.EventSinkV2;
+          const idAllocator = yield* IdAllocator.IdAllocatorV2;
+          const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+          const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+          const now = yield* DateTime.now;
+          const providerSessionId = yield* idAllocator.allocate.providerSession({
+            providerInstanceId: modelSelection.instanceId,
+            threadId,
+          });
+          yield* eventSink.write({
+            events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now, projectId })],
+          });
+          const session = { threadId, providerSessionId, modelSelection, runtimePolicy };
+          yield* manager.open(session);
+          const before = (yield* Ref.get(mcpConfigs)).at(-1);
+          assert.isFalse(before?.capabilities?.has("memory"));
+
+          yield* manager.detach({ providerSessionId, threadId, detail: "Memory turned on." });
+          yield* fileSystem.makeDirectory(path.join(workspaceRoot, ".agent"));
+          yield* fileSystem.writeFileString(path.join(workspaceRoot, ".agent/memory.json"), "{}");
+          yield* manager.open(session);
+          const after = yield* mcpSessions.read(threadId);
+          assert.isTrue(after?.capabilities?.has("memory"));
+          assert.notEqual(
+            after?.providerSessionId,
+            before?.providerSessionId,
+            "a credential without memory must not be reused once memory is on",
+          );
+        });
+        yield* effect.pipe(
+          Effect.provide(
+            layerTest({
+              state,
+              idleTimeoutMs: 1_000,
+              mcpConfigs,
+              projectServiceLayer: Layer.mock(ProjectService.ProjectService)({
+                getById: (requested) =>
+                  Effect.succeedSome({ ...makeBrowserAccessProject(requested), workspaceRoot }),
+              }),
+              serverSettingsLayer: ServerSettings.layerTest(),
+            }),
+          ),
+        );
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect(

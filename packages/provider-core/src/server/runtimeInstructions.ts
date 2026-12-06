@@ -2,6 +2,7 @@ import type { AgentFeedbackMode } from "@t3tools/contracts";
 
 import type { ProviderAdapterV2RuntimePolicy } from "./ProviderAdapter.ts";
 import { botRuntimeInstructions } from "./botInstructions.ts";
+import { T3_CODE_MEMORY_INSTRUCTIONS } from "./orchestrationInstructions.ts";
 
 /** None while agent feedback is off, so users who never opt in pay no context for it. */
 const AGENT_FEEDBACK_INSTRUCTIONS = {
@@ -25,6 +26,8 @@ export function buildRuntimeInstructions(runtime: {
   readonly reasoningEffort?: string | undefined;
   /** False when the session's system prompt already carries the linking instructions. */
   readonly pullRequestLinking?: boolean;
+  /** For a harness whose only per-turn text is this: the session holds the `memory` capability. */
+  readonly memoryTools?: boolean;
   /** Adds the folder list of a multi-folder thread and a bot thread's instructions. */
   readonly runtimePolicy?:
     | Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace" | "botInstructions">
@@ -50,6 +53,7 @@ export function buildRuntimeInstructions(runtime: {
   const bot = botRuntimeInstructions(runtime.runtimePolicy);
   return [
     linked + feedback,
+    ...(runtime.memoryTools === true ? [T3_CODE_MEMORY_INSTRUCTIONS] : []),
     ...(workspace === "" ? [] : [workspace]),
     ...(bot === "" ? [] : [bot]),
   ].join("\n\n");

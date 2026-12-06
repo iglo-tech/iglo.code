@@ -1732,6 +1732,29 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "memory": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Used project memory ${{ count }} time`,
+                other: part`Used project memory ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to use project memory ${{ count }} time`,
+                other: part`Tried to use project memory ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "device": {
       const count = selected.length;
       label = done

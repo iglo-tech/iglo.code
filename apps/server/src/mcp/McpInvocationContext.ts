@@ -26,6 +26,7 @@ const ALL_MCP_CAPABILITIES = [
   "pull-requests",
   "issues",
   "background-wait",
+  "memory",
 ] as const;
 export type McpCapability = (typeof ALL_MCP_CAPABILITIES)[number];
 
@@ -169,6 +170,10 @@ export interface McpInvocationScope {
   readonly origin?: string | undefined;
   /** False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request. */
   readonly forge?: boolean;
+  /** Settings → Memory is on here; `/mcp` reads it per request. */
+  readonly memory?: boolean;
+  /** Memory is on for the calling thread's project and checkout; `/mcp` reads it per request. */
+  readonly memoryProject?: boolean;
   /** Set from `t3-tool-exposure` when an ACP client defers optional T3 MCP tools. */
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
@@ -271,6 +276,19 @@ export const hiddenWithoutForge = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.forge !== false;
+};
+
+/**
+ * `McpSchema.EnabledWhen` for the memory tools: a thread whose project has memory on. Discovery
+ * only; every handler checks the gates again.
+ */
+export const hiddenUnlessMemory = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return (
+    scope === undefined ||
+    (scope.thread !== undefined && scope.memory !== false && scope.memoryProject === true)
+  );
 };
 
 export type McpCapabilityError<C extends McpCapability> = C extends "preview"

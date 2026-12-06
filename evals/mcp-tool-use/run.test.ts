@@ -326,6 +326,31 @@ it("rebuilds the template from this checkout and sends a child T3's task prompt"
   assert.notEqual(prompt?.text, childCase.prompt);
 });
 
+it("offers memory tools and the memory section only to a project with memory on", () => {
+  const options = { model: "claude-sonnet-5-5", keepUserInstructions: false } as const;
+  const names = (memory: boolean) =>
+    buildBase(template, { ...options, memory }).t3.map((t) => t.name);
+  assert.include(names(true), "mcp__iglo-code__memory_search");
+  assert.notInclude(names(false), "mcp__iglo-code__memory_search");
+  const system = (memory: boolean) =>
+    buildBase(template, { ...options, memory })
+      .system.map((block) => String(block.text))
+      .join();
+  assert.include(system(true), "call `memory_search`");
+  assert.notInclude(system(false), "memory_search");
+  const memoryCases = NodeFS.readFileSync(new URL("./cases/memory.ndjson", import.meta.url), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => decodeDeviceCase(line));
+  assert.deepEqual(
+    memoryCases.map((c) => [c.kind, c.setup.memory]),
+    [
+      ["guard", true],
+      ["control", true],
+    ],
+  );
+});
+
 it("answers simple mocked commands itself and gives the simulator the sample's history", () => {
   const sample = makeSample(
     childCase,

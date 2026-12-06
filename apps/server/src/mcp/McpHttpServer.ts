@@ -43,6 +43,7 @@ import * as MilestoneEvents from "../milestones/MilestoneEvents.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as MemoryService from "../memory/MemoryService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as PullRequestWatchService from "../pullRequest/PullRequestWatchService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -86,6 +87,8 @@ import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
 import { UsageToolkit } from "./toolkits/usage/tools.ts";
+import * as MemoryHandlers from "./toolkits/memory/handlers.ts";
+import { MemoryToolkit } from "./toolkits/memory/tools.ts";
 import * as UsageHandlers from "./toolkits/usage/handlers.ts";
 import * as ThreadUsageService from "../usage/ThreadUsageService.ts";
 import { ProviderToolkit } from "./toolkits/provider/tools.ts";
@@ -308,8 +311,9 @@ const linkedEnvironmentsOff = HttpServerResponse.jsonUnsafe(
   { status: 403, headers: { "cache-control": "no-store" } },
 );
 
-// Unanswered by then, the request goes on with forge tools listed, as when the lookup fails.
-const FORGE_LOOKUP_WAIT = Duration.seconds(1);
+// Unanswered by then, the request goes on with forge tools listed, as when the lookup fails, and
+// with memory tools hidden.
+const THREAD_LOOKUP_WAIT = Duration.seconds(1);
 
 const makeMcpAuthMiddleware = Effect.gen(function* () {
   const registry = yield* McpSessionRegistry.McpSessionRegistry;
@@ -321,15 +325,18 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       linkedEnvironments: settings.linkedEnvironmentsEnabled,
       agentFeedback: settings.agentFeedback.mode,
       workflows: settings.workflowsEnabled,
+      memory: settings.memory.enabled,
     })),
     Effect.orElseSucceed(() => ({
       linkedEnvironments: false,
       agentFeedback: "off" as const,
       workflows: false,
+      memory: false,
     })),
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
+  const memoryService = yield* Effect.serviceOption(MemoryService.MemoryService);
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
   // Auth runs once per request, so a response that streams on ends when the outside client's
   // session is revoked or expires. `events/stream` ends itself first with
@@ -371,6 +378,31 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             Effect.orElseSucceed(() => undefined),
           ),
   });
+  // A project's memory turns on when its checkout gains `.agent/memory.json`, so a pull shows
+  // the tools within a minute; Settings and `init` show them at once.
+  const memoryOfThread = yield* Cache.make({
+    capacity: 1_000,
+    timeToLive: Duration.minutes(1),
+    lookup: (threadId: ThreadId): Effect.Effect<boolean> =>
+      Option.isNone(memoryService)
+        ? Effect.succeed(false)
+        : memoryService.value.isEnabled({ threadId }),
+  });
+  if (Option.isSome(memoryService)) {
+    yield* memoryService.value.changes.pipe(
+      Stream.runForEach(() => Cache.invalidateAll(memoryOfThread)),
+      Effect.forkIn(lookupScope),
+    );
+  }
+  // A hung lookup must not hold the request past the client's connect timeout, and an abandoned
+  // wait must not interrupt the lookup, or every retry starts it over.
+  const awaitLookup = <A>(lookup: Effect.Effect<A>) =>
+    lookup.pipe(
+      Effect.forkIn(lookupScope),
+      Effect.flatMap(Fiber.join),
+      Effect.timeoutOption(THREAD_LOOKUP_WAIT),
+      Effect.map(Option.getOrUndefined),
+    );
   const authenticateRequest = Effect.fn("McpHttpServer.authenticateRequest")(function* (
     request: HttpServerRequest.HttpServerRequest,
   ) {
@@ -401,26 +433,25 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const asked = withModeLimit(withSenderThread(invocation, request), request);
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
-    const { linkedEnvironments, agentFeedback, workflows } = yield* settingsFlags;
+    const { linkedEnvironments, agentFeedback, workflows, memory } = yield* settingsFlags;
     if (limited.client?.linked === true && !linkedEnvironments) return linkedEnvironmentsOff;
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
-    // A hung forge CLI must not hold the request past the client's connect timeout, and an
-    // abandoned wait must not interrupt the lookup, or every retry starts it over.
     const forge =
       limited.thread === undefined
         ? undefined
-        : yield* Cache.get(forgeOfThread, limited.thread.threadId).pipe(
-            Effect.forkIn(lookupScope),
-            Effect.flatMap(Fiber.join),
-            Effect.timeoutOption(FORGE_LOOKUP_WAIT),
-            Effect.map(Option.getOrUndefined),
-          );
+        : yield* awaitLookup(Cache.get(forgeOfThread, limited.thread.threadId));
+    const memoryProject =
+      limited.thread === undefined || !memory
+        ? undefined
+        : yield* awaitLookup(Cache.get(memoryOfThread, limited.thread.threadId));
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
       linkedEnvironments,
       agentFeedback,
       workflows,
+      memory,
+      ...(memoryProject === undefined ? {} : { memoryProject }),
       origin,
       ...(forge === undefined ? {} : { forge }),
       ...(toolExposure === undefined ? {} : { toolExposure }),
@@ -1582,6 +1613,8 @@ const layerUsageToolkit = toolkitRegistration(UsageToolkit, UsageHandlers.layer)
   Layer.provide(ThreadUsageService.layer),
 );
 
+export const layerMemoryToolkit = toolkitRegistration(MemoryToolkit, MemoryHandlers.layer);
+
 export const layerProjectRegistration = toolkitRegistration(ProjectToolkit, ProjectHandlers.layer);
 
 const layerProviderToolkit = toolkitRegistration(ProviderToolkit, ProviderHandlers.layer);
@@ -1665,6 +1698,7 @@ export const layerTools = Layer.mergeAll(
   layerEnvironmentToolkit,
   layerThemeToolkit,
   layerUsageToolkit,
+  layerMemoryToolkit,
   layerProviderToolkit,
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,

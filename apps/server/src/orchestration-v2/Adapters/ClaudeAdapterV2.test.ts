@@ -83,7 +83,10 @@ import { attachmentRelativePath } from "../../attachmentStore.ts";
 import { WorkflowAgentTranscriptReadObserver } from "../workflowAgentTranscript.ts";
 import * as ServerConfig from "../../config.ts";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
-import { T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH } from "@t3tools/provider-core/server/orchestrationInstructions";
+import {
+  T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
+  T3_CODE_MEMORY_INSTRUCTIONS_WITH_TOOL_SEARCH,
+} from "@t3tools/provider-core/server/orchestrationInstructions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { PreviewControlsToolkit } from "../../mcp/toolkits/previewControls/tools.ts";
 import { HtmlToolkit } from "../../mcp/toolkits/html/tools.ts";
@@ -785,6 +788,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
   const options = (input: {
     readonly mcp: boolean;
     readonly deviceToolsAvailable: boolean;
+    readonly memoryToolsAvailable?: boolean;
     readonly agentFeedback?: "off" | "on-request" | "auto";
   }) =>
     ClaudeAdapterV2.makeClaudeQueryOptions({
@@ -799,11 +803,32 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
         ? { mcpServers: { "iglo-code": { type: "http" as const, url: "http://127.0.0.1/mcp" } } }
         : {}),
       deviceToolsAvailable: input.deviceToolsAvailable,
+      memoryToolsAvailable: input.memoryToolsAvailable ?? false,
       agentFeedback: input.agentFeedback ?? "off",
       environment: {},
     });
   const append = (input: Parameters<typeof options>[0]) =>
     (options(input).systemPrompt as { readonly append?: string }).append ?? "";
+  // Subagents start from their task prompt, not the parent's system prompt.
+  const subagentContext = (input: Parameters<typeof options>[0]) =>
+    Promise.all(
+      (options(input).hooks?.SubagentStart ?? []).flatMap((matcher) =>
+        matcher.hooks.map((hook) =>
+          hook(
+            {
+              hook_event_name: "SubagentStart",
+              agent_id: "agent-1",
+              agent_type: "general-purpose",
+              session_id: "native-thread-claude-devices",
+              transcript_path: "/transcript.jsonl",
+              cwd: "/workspace",
+            },
+            undefined,
+            { signal: new AbortController().signal },
+          ),
+        ),
+      ),
+    );
 
   it("gives a session with device access the device block and the ToolSearch line to load it", () => {
     const text = append({ mcp: true, deviceToolsAvailable: true });
@@ -812,26 +837,6 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
   });
 
   it("gives native subagents the device block only in a session with device access", async () => {
-    // Subagents start from their task prompt, not the parent's system prompt.
-    const subagentContext = (input: Parameters<typeof options>[0]) =>
-      Promise.all(
-        (options(input).hooks?.SubagentStart ?? []).flatMap((matcher) =>
-          matcher.hooks.map((hook) =>
-            hook(
-              {
-                hook_event_name: "SubagentStart",
-                agent_id: "agent-1",
-                agent_type: "general-purpose",
-                session_id: "native-thread-claude-devices",
-                transcript_path: "/transcript.jsonl",
-                cwd: "/workspace",
-              },
-              undefined,
-              { signal: new AbortController().signal },
-            ),
-          ),
-        ),
-      );
     assert.deepEqual(await subagentContext({ mcp: true, deviceToolsAvailable: true }), [
       {
         hookSpecificOutput: {
@@ -853,6 +858,22 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
       ),
       "feedback",
     );
+  });
+
+  it("gives memory guidance to the session and its native subagents only with the memory capability", async () => {
+    const withMemory = { mcp: true, deviceToolsAvailable: false, memoryToolsAvailable: true };
+    assert.include(append(withMemory), T3_CODE_MEMORY_INSTRUCTIONS_WITH_TOOL_SEARCH);
+    assert.notInclude(append({ ...withMemory, memoryToolsAvailable: false }), "memory_search");
+    assert.notInclude(append({ ...withMemory, mcp: false }), "memory_search");
+    assert.deepEqual(await subagentContext(withMemory), [
+      {
+        hookSpecificOutput: {
+          hookEventName: "SubagentStart",
+          additionalContext: T3_CODE_MEMORY_INSTRUCTIONS_WITH_TOOL_SEARCH,
+        },
+      },
+    ]);
+    assert.deepEqual(await subagentContext({ ...withMemory, memoryToolsAvailable: false }), []);
   });
 });
 

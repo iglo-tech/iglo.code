@@ -1869,6 +1869,26 @@
       }
     ]
   ],
+  "24db47b1c2d45409": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Projektgedächtnis ", ["count"], "-mal verwendet"],
+        "other": ["Projektgedächtnis ", ["count"], "-mal verwendet"]
+      }
+    ]
+  ],
+  "386083307036f607": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, das Projektgedächtnis ", ["count"], "-mal zu verwenden"],
+        "other": ["Versucht, das Projektgedächtnis ", ["count"], "-mal zu verwenden"]
+      }
+    ]
+  ],
   "d8865a052fc68f70": [
     [
       "count",
@@ -6047,6 +6067,10 @@
   "80aef62df7099103": "Vorschau einer HTML-Seite anzeigen",
   "adc1435d48c7bf60": "HTML-Seite rendern",
   "badd5d18a9ce67c5": "Nachricht senden",
+  "e70822715981552b": "Projektgedächtnis durchsuchen",
+  "545314d03408d2aa": "Gedächtnis-Passagen lesen",
+  "8325100df3b801f1": "Projektgedächtnis prüfen",
+  "45e8035fae210a85": "Projektgedächtnis vorbereiten",
   "0a88f7770070aeed": ["Terminal ", ["number"]],
   "c6fd2848c9e031cd": ["Lizenzeintrag ", ["number"], " ist kein Objekt."],
   "2b05c9878fcc5d2a": ["Lizenzeintrag ", ["number"], " hat eine ungültige Struktur."],

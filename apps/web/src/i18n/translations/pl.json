@@ -2145,6 +2145,30 @@
       }
     ]
   ],
+  "24db47b1c2d45409": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Użyto pamięci projektu ", ["count"], " raz"],
+        "few": ["Użyto pamięci projektu ", ["count"], " razy"],
+        "many": ["Użyto pamięci projektu ", ["count"], " razy"],
+        "other": ["Użyto pamięci projektu ", ["count"], " razy"]
+      }
+    ]
+  ],
+  "386083307036f607": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Próbowano użyć pamięci projektu ", ["count"], " raz"],
+        "few": ["Próbowano użyć pamięci projektu ", ["count"], " razy"],
+        "many": ["Próbowano użyć pamięci projektu ", ["count"], " razy"],
+        "other": ["Próbowano użyć pamięci projektu ", ["count"], " razy"]
+      }
+    ]
+  ],
   "d8865a052fc68f70": [
     [
       "count",
@@ -6697,6 +6721,10 @@
   "80aef62df7099103": "Wyświetl podgląd strony HTML",
   "adc1435d48c7bf60": "Wyrenderuj stronę HTML",
   "badd5d18a9ce67c5": "Wyślij wiadomość",
+  "e70822715981552b": "Przeszukaj pamięć projektu",
+  "545314d03408d2aa": "Odczytaj fragmenty pamięci",
+  "8325100df3b801f1": "Sprawdź pamięć projektu",
+  "45e8035fae210a85": "Przygotuj pamięć projektu",
   "0a88f7770070aeed": ["Terminal ", ["number"]],
   "c6fd2848c9e031cd": ["Wpis licencji ", ["number"], " nie jest obiektem."],
   "2b05c9878fcc5d2a": ["Wpis licencji ", ["number"], " ma nieprawidłowy kształt."],

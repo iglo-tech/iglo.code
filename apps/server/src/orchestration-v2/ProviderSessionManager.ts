@@ -34,6 +34,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FiberSet from "effect/FiberSet";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -56,6 +57,7 @@ import {
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import { memoryDisabledReason } from "../memory/memoryGate.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
   EMPTY_MCP_PROVIDER_SESSION_TOOLS,
@@ -504,6 +506,7 @@ export const layerWithOptions = (
       /** Unreadable settings must preserve explicit browser-access opt-outs. */
       const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
       const projectService = yield* Effect.serviceOption(ProjectService.ProjectService);
+      const pathService = yield* Effect.serviceOption(Path.Path);
       const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
       const withEnvironmentReferences = Effect.fn(
         "ProviderSessionManagerV2.withEnvironmentReferences",
@@ -629,6 +632,27 @@ export const layerWithOptions = (
             ),
           );
         },
+      );
+      /** The memory tools' gate, read when a credential is issued so instructions match the tools. */
+      const memoryAvailable = Effect.fn("ProviderSessionManagerV2.memoryAvailable")(
+        function* (threadId: ThreadId) {
+          if (Option.isNone(serverSettings) || Option.isNone(projectService)) return false;
+          if (Option.isNone(pathService)) return false;
+          const settings = yield* serverSettings.value.getSettings;
+          if (!settings.memory.enabled) return false;
+          const thread = yield* projectionStore.getThread(threadId);
+          const project = yield* projectService.value.getById(thread.projectId);
+          if (Option.isNone(project)) return false;
+          const reason = yield* memoryDisabledReason(settings, {
+            projectId: thread.projectId,
+            cwd: thread.worktreePath ?? project.value.workspaceRoot,
+          }).pipe(
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+            Effect.provideService(Path.Path, pathService.value),
+          );
+          return reason === null;
+        },
+        Effect.orElseSucceed(() => false),
       );
       const readLinkedEnvironments = Effect.gen(function* () {
         if (options.configureMcp === false || Option.isNone(serverSettings)) return undefined;
@@ -762,6 +786,8 @@ export const layerWithOptions = (
                 >(["orchestration", "worktree", "pull-requests", "issues"]);
                 if (browserToolsAvailable) capabilities.add("preview");
                 if (deviceToolsAvailable) capabilities.add("device");
+                const memoryToolsAvailable = yield* memoryAvailable(threadId);
+                if (memoryToolsAvailable) capabilities.add("memory");
                 const backgroundWait = yield* registry.get(providerInstanceId).pipe(
                   Effect.flatMap((adapter) => adapter.getCapabilities()),
                   Effect.map((adapter) => adapter.tools.supportsBackgroundWait === true),
@@ -795,6 +821,7 @@ export const layerWithOptions = (
                     resolved.thread.providerInstanceId === providerInstanceId &&
                     resolved.capabilities.has("preview") === browserToolsAvailable &&
                     resolved.capabilities.has("device") === deviceToolsAvailable &&
+                    resolved.capabilities.has("memory") === memoryToolsAvailable &&
                     // A failed capability read cannot tell that the live credential is wrong.
                     (Option.isNone(backgroundWait) ||
                       resolved.capabilities.has("background-wait") === backgroundWait.value) &&

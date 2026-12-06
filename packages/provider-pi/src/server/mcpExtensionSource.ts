@@ -9,6 +9,8 @@ export const T3_MCP_BEARER_ENV = "IGLO_CODE_MCP_BEARER_TOKEN";
 export const T3_PI_RUNTIME_MODE_ENV = "IGLO_CODE_PI_RUNTIME_MODE";
 export const T3_PI_MCP_EXTENSION_PATH_ENV = "IGLO_CODE_PI_MCP_EXTENSION_PATH";
 export const T3_PI_BOT_INSTRUCTIONS_ENV = "IGLO_CODE_PI_BOT_INSTRUCTIONS";
+/** Set only while the session holds the `memory` capability. */
+export const T3_PI_MEMORY_INSTRUCTIONS_ENV = "IGLO_CODE_PI_MEMORY_INSTRUCTIONS";
 export const PI_T3_SERVICE_TIER_COMMAND = "t3-service-tier";
 
 // These tools trigger file-change approvals, bypassed by Auto-accept edits.
@@ -28,6 +30,7 @@ const TOKEN_ENV = ${JSON.stringify(T3_MCP_BEARER_ENV)};
 const RUNTIME_MODE_ENV = ${JSON.stringify(T3_PI_RUNTIME_MODE_ENV)};
 const EXTENSION_PATH_ENV = ${JSON.stringify(T3_PI_MCP_EXTENSION_PATH_ENV)};
 const BOT_INSTRUCTIONS_ENV = ${JSON.stringify(T3_PI_BOT_INSTRUCTIONS_ENV)};
+const MEMORY_INSTRUCTIONS_ENV = ${JSON.stringify(T3_PI_MEMORY_INSTRUCTIONS_ENV)};
 const ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim())};
 const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_INSTRUCTIONS)};
 const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};
@@ -58,18 +61,22 @@ function env(name: string): string | undefined {
   return value && value.length > 0 ? value : undefined;
 }
 
-const BOT_INSTRUCTIONS_KEY = Symbol.for("iglo.code.botInstructions");
+const TAKEN_ENV_KEY = Symbol.for("iglo.code.takenEnvironment");
 
 // Read once and dropped from the environment, so the agent's shell commands do not inherit it.
 // Kept on globalThis because Pi reruns extension factories when it replaces a session.
-function botInstructions(): string | undefined {
-  const holder = globalThis as { [BOT_INSTRUCTIONS_KEY]?: string | undefined };
-  if (!(BOT_INSTRUCTIONS_KEY in holder)) {
-    holder[BOT_INSTRUCTIONS_KEY] = env(BOT_INSTRUCTIONS_ENV);
-    delete process.env[BOT_INSTRUCTIONS_ENV];
+function takeEnv(name: string): string | undefined {
+  const holder = globalThis as { [TAKEN_ENV_KEY]?: Map<string, string | undefined> };
+  const taken = (holder[TAKEN_ENV_KEY] ??= new Map());
+  if (!taken.has(name)) {
+    taken.set(name, env(name));
+    delete process.env[name];
   }
-  return holder[BOT_INSTRUCTIONS_KEY];
+  return taken.get(name);
 }
+
+const botInstructions = () => takeEnv(BOT_INSTRUCTIONS_ENV);
+const memoryInstructions = () => takeEnv(MEMORY_INSTRUCTIONS_ENV);
 
 type AgentStartEvent = {
   readonly systemPrompt: string;
@@ -352,8 +359,9 @@ function createMcpClient(endpoint: string, token: string) {
 }
 
 export default async function t3McpExtension(pi: ExtensionAPI) {
-  // iglo.code: drop the bot instructions from the environment before any tool runs.
+  // iglo.code: drop the bot and memory instructions from the environment before any tool runs.
   botInstructions();
+  memoryInstructions();
   // RPC has no trust prompt, so Pi skips an untrusted folder's protected resources. Session
   // replacement reruns this factory without project_trust, and T3 drops notices outside a turn,
   // so check each session's first turn. An explicit --no-approve is deliberate and stays quiet.
@@ -700,8 +708,10 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   pi.on("before_agent_start", (event, ctx) => {
     reconcileDiscovery(ctx);
     const bot = botInstructions();
+    const memory = memoryInstructions();
     const instructions =
       ORCHESTRATION_INSTRUCTIONS +
+      (memory === undefined ? "" : "\\n\\n" + memory) +
       "\\n\\n" +
       PULL_REQUEST_LINKING_INSTRUCTIONS +
       (bot === undefined ? "" : "\\n\\n" + bot);

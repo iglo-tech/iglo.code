@@ -748,3 +748,18 @@ current when an authorized change replaces a decision.
   environment capability `memory`.
   Keep all of it through upstream syncs of `settings.ts`, `rpc.ts`, `ws.ts`, `server.ts`,
   `settingsSecrets.ts`, and `serverSettings.ts`.
+  Agents reach it through four thread-scoped MCP tools in
+  [toolkits/memory/](../../../apps/server/src/mcp/toolkits/memory/) (`memory_search`,
+  `memory_get`, `memory_status`, `memory_prepare`; results trimmed to 8 KB). They are listed
+  only when `hiddenUnlessMemory` (in `THREAD_ONLY`) sees the scope flags `memory` and
+  `memoryProject`; `McpHttpServer` caches `memoryProject` per thread like `forgeOfThread` and
+  clears it on `MemoryService.changes`. `ProviderSessionManager` adds the session capability
+  `memory` through the shared gate in `memoryGate.ts` and replaces a reused credential when it
+  flips. The gated text `T3_CODE_MEMORY_INSTRUCTIONS` (provider-core
+  `orchestrationInstructions.ts`) reaches each driver only with that capability: Claude
+  through `systemPrompt.append` and the SubagentStart hook (ToolSearch variant), Codex in the
+  `t3_code_tools` context entry, ACP drivers through `t3AcpPromptWithInstructions`
+  (`hasMemoryTools`, proxy variant for deferred-proxy), Grok Build through
+  `t3OrchestrationPrompt`, OpenCode through `t3OrchestrationSystemPrompt`, Pi through
+  `IGLO_CODE_PI_MEMORY_INSTRUCTIONS`, and Muse through `buildRuntimeInstructions`. Keep these
+  hooks when upstream rewrites those adapters or the instruction builders.

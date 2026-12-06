@@ -236,14 +236,14 @@ describe("MemoryService", () => {
   itLive("passes only iglo.code's own key, never an ambient one", () =>
     Effect.gen(function* () {
       const fixture = yield* makeFixture();
-      const statusWith = (settings: ServerSettings) =>
+      const prepareWith = (settings: ServerSettings) =>
         memory.pipe(
-          Effect.flatMap((service) => service.status({ projectId })),
+          Effect.flatMap((service) => service.prepare({ projectId })),
           Effect.provide(memoryLayer(fixture, settings)),
         );
-      yield* statusWith(DEFAULT_SERVER_SETTINGS);
-      yield* statusWith(settingsWith({ openrouterApiKey: "own-key" }));
-      yield* statusWith(
+      yield* prepareWith(DEFAULT_SERVER_SETTINGS);
+      yield* prepareWith(settingsWith({ openrouterApiKey: "own-key" }));
+      yield* prepareWith(
         settingsWith(
           { keySource: "cloudSpeech", openrouterApiKey: "own-key" },
           { cloudSpeechCredentials: { openai: "", xai: "", openrouter: "speech-key" } },
@@ -485,14 +485,18 @@ describe("MemoryService", () => {
     }),
   );
 
-  itLive("reads passages without a key, even when one is set", () =>
+  itLive("reads passages and status without a key, even when one is set", () =>
     Effect.gen(function* () {
       const fixture = yield* makeFixture();
       yield* memory.pipe(
-        Effect.flatMap((service) => service.get({ projectId }, ["sha256:a"])),
+        Effect.flatMap((service) =>
+          service
+            .get({ projectId }, ["sha256:a"])
+            .pipe(Effect.andThen(service.status({ projectId }))),
+        ),
         Effect.provide(memoryLayer(fixture, settingsWith({ openrouterApiKey: "own-key" }))),
       );
-      assert.deepEqual(yield* fixture.log("key.log"), ["<unset>", "<unset>"]);
+      assert.deepEqual(yield* fixture.log("key.log"), ["<unset>", "<unset>", "<unset>"]);
     }),
   );
 

@@ -8,6 +8,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   DeviceId,
   EnvironmentId,
+  MemoryNotEnabled,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   PreviewTabId,
@@ -24,7 +25,9 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
+import * as SynchronizedRef from "effect/SynchronizedRef";
 import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
 import { TestClock } from "effect/testing";
@@ -49,6 +52,7 @@ import * as PreviewManager from "../preview/Manager.ts";
 
 import * as DeviceService from "../device/DeviceService.ts";
 import * as GitManager from "../git/GitManager.ts";
+import * as MemoryService from "../memory/MemoryService.ts";
 import * as PullRequestReviewGuideService from "../pullRequest/PullRequestReviewGuideService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerConfig from "../config.ts";
@@ -2230,4 +2234,144 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       ]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect(
+  "lists memory tools only to threads whose project has memory on, and rechecks on call",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const threadScope = (token: string): McpInvocationContext.McpThreadInvocationScope => ({
+          environmentId,
+          requestNamespace: token,
+          thread: {
+            threadId: ThreadId.make(`thread-${token}`),
+            providerSessionId: token,
+            providerInstanceId: ProviderInstanceId.make("codex"),
+          },
+          client: undefined,
+          capabilities: new Set(["orchestration"]),
+          issuedAt: 1,
+        });
+        const scopes = new Map<string, McpInvocationContext.McpInvocationScope>([
+          ["onToken", threadScope("onToken")],
+          ["offToken", threadScope("offToken")],
+          [
+            "outsideToken",
+            {
+              environmentId,
+              requestNamespace: "outsideToken",
+              thread: undefined,
+              client: { sessionId: "outside", label: "probe", access: "full-access" },
+              capabilities: new Set(["orchestration"]),
+              issuedAt: 1,
+            },
+          ],
+        ]);
+        const enabledThreads = yield* SynchronizedRef.make(new Set(["thread-onToken"]));
+        const changes = yield* PubSub.unbounded<void>();
+        const settingsContext = yield* Layer.build(ServerSettings.layerTest());
+        const settings = Context.get(settingsContext, ServerSettings.ServerSettingsService);
+        const serverLayer = McpHttpServer.layerMcpTransport(McpHttpServer.layerMemoryToolkit).pipe(
+          Layer.provide(Layer.succeedContext(settingsContext)),
+          Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
+          Layer.provide(
+            Layer.mock(MemoryService.MemoryService)({
+              changes: Stream.fromPubSub(changes),
+              isEnabled: ({ threadId }: { readonly threadId: ThreadId }) =>
+                Effect.map(SynchronizedRef.get(enabledThreads), (ids) => ids.has(threadId)),
+              // The listing above is cached; the service checks the gates again on every call.
+              search: () => Effect.fail(new MemoryNotEnabled({ reason: "projectDisabled" })),
+            } as never),
+          ),
+          Layer.provide(
+            Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+              resolve: (token) =>
+                Effect.succeed(
+                  token === "outsideToken"
+                    ? undefined
+                    : (scopes.get(token) as
+                        | McpInvocationContext.McpThreadInvocationScope
+                        | undefined),
+                ),
+            }),
+          ),
+          Layer.provide(
+            Layer.succeed(McpHttpServer.McpClientAuthenticator)({
+              authenticate: (request) =>
+                Effect.succeed(
+                  request.headers.authorization === "Bearer outsideToken"
+                    ? scopes.get("outsideToken")
+                    : undefined,
+                ),
+            }),
+          ),
+        );
+        yield* HttpRouter.serve(serverLayer, { disableListenLog: true, disableLogger: true }).pipe(
+          Layer.build,
+        );
+        const httpClient = yield* HttpClient.HttpClient;
+        const rpc = (token: string, method: string, params: object) =>
+          Effect.gen(function* () {
+            const headers = {
+              accept: "application/json, text/event-stream",
+              authorization: `Bearer ${token}`,
+            };
+            const initialize = yield* httpClient.post("/mcp", {
+              headers,
+              body: HttpBody.text(
+                `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
+                "application/json",
+              ),
+            });
+            const response = yield* httpClient.post("/mcp", {
+              headers: {
+                ...headers,
+                "mcp-session-id": initialize.headers["mcp-session-id"]!,
+                "mcp-protocol-version": "2025-06-18",
+              },
+              body: HttpBody.text(
+                JSON.stringify({ jsonrpc: "2.0", id: 2, method, params }),
+                "application/json",
+              ),
+            });
+            return (yield* response.json) as {
+              readonly result: {
+                readonly tools?: ReadonlyArray<{ readonly name: string }>;
+                readonly isError?: boolean;
+                readonly content?: ReadonlyArray<{ readonly text: string }>;
+              };
+            };
+          });
+        const listed = (token: string) =>
+          rpc(token, "tools/list", {}).pipe(
+            Effect.map((body) => body.result.tools?.map((tool) => tool.name) ?? []),
+          );
+        const memoryTools = ["memory_search", "memory_get", "memory_status", "memory_prepare"];
+
+        expect(yield* listed("onToken")).toEqual(memoryTools);
+        expect(yield* listed("offToken")).toEqual([]);
+        expect(yield* listed("outsideToken")).toEqual([]);
+
+        const call = yield* rpc("onToken", "tools/call", {
+          name: "memory_search",
+          arguments: { query: "dev port" },
+        });
+        expect(call.result.isError).toBe(true);
+        const failure = call.result.content?.[0]?.text ?? "";
+        expect(failure).toContain("capability_denied");
+        expect(failure).toContain("Memory is turned off for this project.");
+
+        // Turning a project on (Settings or `init`) shows the tools without waiting for the cache.
+        yield* SynchronizedRef.update(
+          enabledThreads,
+          (ids) => new Set([...ids, "thread-offToken"]),
+        );
+        yield* PubSub.publish(changes, undefined);
+        expect(yield* listed("offToken")).toEqual(memoryTools);
+
+        yield* settings.updateSettings({ memory: { enabled: false } });
+        expect(yield* listed("onToken")).toEqual([]);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
