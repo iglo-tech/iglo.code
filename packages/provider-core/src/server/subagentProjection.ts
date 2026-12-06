@@ -105,9 +105,6 @@ export function makeSubagentChildThread(input: {
     autoSettleDisabledAt: null,
     // A guest link belongs to the thread it was made for.
     guestShare: null,
-    // iglo.code: a session carries only its own role; a child gets one only when asked.
-    agentRole: null,
-    agentRoleChangedAt: null,
     lastVisitedAt: null,
     deletedAt: null,
   };

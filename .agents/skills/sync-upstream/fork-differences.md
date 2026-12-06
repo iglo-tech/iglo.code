@@ -596,9 +596,7 @@ current when an authorized change replaces a decision.
   `idleCompactionWindow` in
   [ForkContextRotation.ts](../../../apps/server/src/orchestration-v2/ForkContextRotation.ts)
   so upstream's function stays untouched, including the skip of unlisted
-  (read-only consult) threads; it also skips a thread whose next run starts
-  fresh after a role change (`agentRoleChangeNeedsFreshContext`, which already
-  ignores the `/compact` runs). The thin hook in
+  threads. The thin hook in
   [ProviderTurnStartService.ts](../../../apps/server/src/orchestration-v2/ProviderTurnStartService.ts)
   (`contextRotationRequested`) makes the next turn take upstream's
   fresh-native-session recovery path with its summary handoff. Upstream keeps
@@ -649,79 +647,23 @@ current when an authorized change replaces a decision.
   are saved whole rather than sparse, so `DEFAULT_CLIENT_SETTINGS` does include
   the steps: a browser with nothing saved starts from them, and Settings resets
   to them. Same rule: never edit or renumber a shipped step.
-- **Project consultation (`consult_project`) and read-only threads.** A fork MCP tool
-  ([consult toolkit](../../../apps/server/src/mcp/toolkits/consult/)) asks an agent in another
-  local project one question. It reuses `delegateTask` through an internal `consultation`
-  input field (the `delegate_task` schema never decodes it), so task_status, task_cancel,
-  completion wakes, and lineage work unchanged; target provider, model, and enablement resolve
-  against the consulted project. The `delegated_task.request` command carries
-  `consultation: { projectId }`; the orchestrator creates the child in that project's root with
-  the thread flag `readOnly: true` and marks the subagent record `readOnly`
-  ([ForkReadOnlyThread.ts](../../../apps/server/src/orchestration-v2/ForkReadOnlyThread.ts)).
-  Keep these hooks when importing changes to their files:
-  - `RuntimePolicy.resolve` refuses a read-only thread on a driver outside
-    `READ_ONLY_DRIVER_KINDS` and otherwise adds `readOnly`, approval `never`, and a read-only
-    sandbox with restricted read access.
-  - Codex ([ForkCodexReadOnly.ts](../../../apps/server/src/orchestration-v2/Adapters/ForkCodexReadOnly.ts)):
-    `codexThreadRuntimeParams` disables every native MCP server from `config/read` by name
-    (`mcp_servers.<name>.enabled=false`) and turns off multi-agent, apps, plugins, hooks, browser,
-    computer use, image generation, tool suggestions, and web search; the turn path reloads the thread when the
-    config's servers change and refuses the turn when the config cannot be read or names a server
-    with a dot. Its read-only sandbox still reads the whole disk.
-  - Claude ([ForkClaudeReadOnly.ts](../../../apps/server/src/orchestration-v2/Adapters/ForkClaudeReadOnly.ts)):
-    `dontAsk` with Read/Glob/Grep, no global allow rule and no `additionalDirectories` (reads stay
-    in the project folder unless the user's own settings allow more), user settings only, flag
-    settings cut to env/thinking/skills, launch args that widen tools, reads, settings, or MCP
-    servers dropped, `strictMcpConfig` with iglo.code's server only, no plugins, and
-    `managedSettings.disableAllHooks`.
-  - OpenCode: v2 `sessionRules` denies `*` after grants and plan paths, allows only reads inside
-    the project, and `mcpRules` re-allow iglo.code's server; v1 (OpenCode 1.x) refuses read-only
-    turns ([forkReadOnly.ts](../../../packages/provider-opencode/src/server/forkReadOnly.ts)).
-  - `ProviderSessionManager` issues the thread's MCP credential with `readOnly` (no browser,
-    device, or user MCP servers), and read-only when the thread cannot be read;
-    `McpToolAccess.refuseReadOnlyClient` refuses every write declaration for it.
-  - `readTask` and `delegatedCompletionWakeDetail` label a read-only child's answer as untrusted.
-  - The consult handler refuses when an ancestor in the delegation chain cannot be read. Codex
-    lists `consult_project` among its direct-only tools (`CODEX_DIRECT_ONLY_T3_TOOLS` in
-    `packages/provider-core/src/server/mcpSession.ts`, which also gates the direct-tools listing). The `agentDelegationMaxDepth` server
-    setting (default 3) caps how deep a consultation may run below the user's thread;
-    `delegate_task` stays unlimited, as upstream. Upstream has no read-only thread mode.
-- **Agent roles.** A thread can be bound to a role: a user Markdown file in the
-  folder set by the fork-only server settings `forkRolesDirectory` and
-  `forkUserProfilePath` (Settings → Threads → Agent roles), validated by
-  [agentRoleFile.ts](../../../apps/server/src/agentRoles/agentRoleFile.ts) and
-  served by the `AgentRoles` service (mtime cache, `fork.roles.list` RPC,
-  `iglo-code_agent_roles` MCP tool). The binding is `agentRole` on the thread payload
-  (no migration), set through `thread.create`, `thread.metadata.update`,
-  `delegated_task.request`, `launchThread`, and the MCP `agentRole` params; the
-  orchestrator refuses a role outside its `scope` and, after a change on a
-  thread with runs (`agentRoleChangedAt`), starts the next run with a fresh
-  context ([ForkAgentRoleBinding.ts](../../../apps/server/src/orchestration-v2/ForkAgentRoleBinding.ts)).
-  [ForkAgentRoleRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkAgentRoleRuntimePolicy.ts)
-  decorates `RuntimePolicyV2` with `agentRoleInstructions`, which
-  `buildRuntimeInstructions` appends for every prompt-delivered provider, Codex
-  sends as `t3_code_agent_role_NN` context entries, Claude appends to its system
-  prompt, and Pi reads once from `IGLO_CODE_PI_AGENT_ROLE` in its extension and
-  deletes it from `process.env` (also when iglo.code's MCP is absent). Codex
-  always gets the same `t3_code_agent_role_NN` key set, unused ones blank, and
-  profile plus role stay under 16 KB. `idleCompactionWindow` skips a thread
-  awaiting its post-change fresh run, and idle-compaction runs do not count as
-  that run. `makeSubagentChildThread` clears the role so
-  children never inherit it; an explicit role on a `consult_project` child must
-  cover the consulted project. On upstream syncs keep these hooks in
-  `runtimeInstructions.ts`, `CodexAdapterV2.ts`, `ClaudeAdapterV2.ts`, `IdleCompaction.ts`, the Pi
-  extension, `runtimeLayer.ts`, and `Orchestrator.ts`. Upstream closed a
-  similar proposal (#41836); its `forkRolesDirectory` and `fork.roles.*` names
-  are kept for familiarity.
 - **Bot threads.** A thread can be a bot: `bot: { brief }` on the thread payload (no
   migration), the brief being its first message cut to `BOT_BRIEF_MAX_LENGTH`, set by
   `launchThread`'s `bot` flag from the composer's **Bot** switch or `iglo-code_thread_launch`'s `bot`
   ([ComposerBotToggle.tsx](../../../apps/web/src/components/chat/ComposerBotToggle.tsx), per-draft
   atom in [botDraft.ts](../../../apps/web/src/state/botDraft.ts), off on every draft). Shells carry
-  only `isBot`. [ForkAgentRoleRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkAgentRoleRuntimePolicy.ts)
-  appends [ForkBotInstructions.ts](../../../apps/server/src/orchestration-v2/ForkBotInstructions.ts)
-  after any role block in `agentRoleInstructions`, so every provider that takes a role takes the
-  bot (Fx and Kiro take neither, so a bot there runs as a plain thread). `iglo-code_thread_launch`
+  only `isBot`. [ForkBotRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkBotRuntimePolicy.ts)
+  decorates `RuntimePolicyV2` with `botInstructions` from
+  [ForkBotInstructions.ts](../../../apps/server/src/orchestration-v2/ForkBotInstructions.ts), so
+  every session of a bot, fresh, resumed, or compacted, carries them:
+  `buildRuntimeInstructions` appends them for every prompt-delivered provider (ACP agents,
+  OpenCode, Cursor, Muse), Claude appends them to its system prompt, Codex sends them as
+  `t3_code_bot_NN` context entries (always the same key set, unused ones blank, under 16 KB;
+  [botInstructions.ts](../../../packages/provider-core/src/server/botInstructions.ts)), and Pi
+  reads them once from `IGLO_CODE_PI_BOT_INSTRUCTIONS` in its extension and deletes it from
+  `process.env` (also when iglo.code's MCP is absent). Fx and Kiro take none, so a bot there runs
+  as a plain thread. On upstream syncs keep these hooks in `runtimeInstructions.ts`,
+  `CodexAdapterV2.ts`, `ClaudeAdapterV2.ts`, the Pi extension, and `runtimeLayer.ts`. `iglo-code_thread_launch`
   and `create_threads` stamp `launchedByThreadId` with their caller (server-only:
   `withCreationProvenance` strips it from clients; forks drop it but stay bots, subagent children
   drop it and `bot`),
@@ -736,31 +678,13 @@ current when an authorized change replaces a decision.
   gone; a stale `forkRouterConfidenceThreshold` in settings.json is ignored, and startup drops the
   backfilled `router.open` default from keybindings.json (`RETIRED_DEFAULT_KEYBINDINGS` in
   [keybindings.ts](../../../apps/server/src/keybindings.ts)).
-- **Decision queue.** Agents in background, scheduled, or delegated work submit blocking
-  decisions (question, options, recommendation, default, deadline) to one queue per environment;
-  only the user answers, from the Inbox or an MCP client outside any thread:
-  [DecisionQueue.ts](../../../apps/server/src/decisions/DecisionQueue.ts), the
-  `iglo-code_decision` (threads; submit, list, withdraw) and `iglo-code_decision_queue` (outside clients; list,
-  answer) MCP tools in [toolkits/decisions](../../../apps/server/src/mcp/toolkits/decisions/), the
-  `decisions.subscribe` and `decisions.answer` RPCs, contracts in
-  [forkDecisions.ts](../../../packages/contracts/src/forkDecisions.ts), the
-  `decisionQueueEnabled` (default on) and `decisionQueueLimit` server settings (Labs), and the
-  Inbox shelf [SidebarDecisionsShelf.tsx](../../../apps/web/src/components/sidebar/SidebarDecisionsShelf.tsx),
-  mounted by one line in `Sidebar.tsx`. Shared-file hooks: `hiddenUnlessDecisionQueue` in
-  `McpInvocationContext.ts` (and `THREAD_ONLY` in `McpToolAccess.ts`), the `decisionQueue` flag
-  in `McpHttpServer.ts`'s per-request settings, and the eval harness hiding `hiddenFromThreads`
-  tools from its thread agents. The service creates its own `fork_decisions` table
-  (`CREATE TABLE IF NOT EXISTS`) instead of adding a fork migration, which would shift the upstream
-  ids after it and the ledger every sync reconciles; add columns only with a guarded
-  `ALTER TABLE … ADD COLUMN`. The limit check is one atomic `INSERT … SELECT … WHERE count < limit`.
-  Expiry, delivery retries (with backoff, settled as `gave_up` after 20 attempts or at once for a
-  missing thread or disabled provider), freeing the slots of archived or deleted threads, and
-  re-sending what an archived thread missed when it is unarchived run from stored rows and thread
-  events, never from in-memory timers, and one worker sends every answer
-  through `ThreadManagementService.sendToThread`. `migrate-dev-db` empties the table so a dev server
-  never messages copied threads. Upstream keeps Inbox plus sidebar as its one attention surface and
-  rejected a separate task board (#34779), which is why this is a sidebar section, not a page;
-  re-check the hook when upstream reworks the Inbox (#47964, #34896) or moves approvals into the composer (#28840).
+- **Retired fork features.** Project consultation (`consult_project`, read-only threads, #98),
+  agent roles and the user profile (#99), and the decision queue (#101) were removed. Nothing
+  migrates their data: settings.json keys `forkRolesDirectory`, `forkUserProfilePath`,
+  `agentDelegationMaxDepth`, `decisionQueueEnabled`, and `decisionQueueLimit`, and thread payload
+  fields `agentRole`, `agentRoleChangedAt`, and `readOnly`, are ignored on decode, and an existing
+  `fork_decisions` table stays in the database unread. Do not restore their hooks when an upstream
+  sync touches the files they used.
 - **`iglo-code_` tool names.** Every MCP tool upstream names `t3_*` (`Tool.make("t3_…")`
   under `apps/server/src/mcp/toolkits`) is `iglo-code_*` here, so no tool name says
   "t3"; dots are not allowed in provider tool names, so `iglo-code_` is the prefix.

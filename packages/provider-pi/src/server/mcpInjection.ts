@@ -11,7 +11,7 @@ import {
   T3_MCP_URL_ENV,
   T3_PI_RUNTIME_MODE_ENV,
   T3_PI_MCP_EXTENSION_PATH_ENV,
-  T3_PI_AGENT_ROLE_ENV,
+  T3_PI_BOT_INSTRUCTIONS_ENV,
 } from "./mcpExtensionSource.ts";
 
 const RESERVED_PI_LAUNCH_ARGUMENTS = new Set([
@@ -264,8 +264,8 @@ export function buildPiRpcLaunch(input: {
   readonly disableExtensions?: boolean;
   readonly disableTools?: boolean;
   readonly runtimeMode?: "approval-required" | "auto-accept-edits" | "auto" | "full-access";
-  /** iglo.code: the thread's profile and role; the extension appends it to every system prompt. */
-  readonly agentRoleInstructions?: string | undefined;
+  /** iglo.code: a bot thread's instructions; the extension appends them to every system prompt. */
+  readonly botInstructions?: string | undefined;
 }): {
   readonly args: ReadonlyArray<string>;
   readonly env: NodeJS.ProcessEnv;
@@ -304,7 +304,7 @@ export function buildPiRpcLaunch(input: {
   delete environment[T3_MCP_URL_ENV];
   delete environment[T3_MCP_BEARER_ENV];
   delete environment[T3_PI_MCP_EXTENSION_PATH_ENV];
-  delete environment[T3_PI_AGENT_ROLE_ENV];
+  delete environment[T3_PI_BOT_INSTRUCTIONS_ENV];
 
   return {
     args,
@@ -319,8 +319,8 @@ export function buildPiRpcLaunch(input: {
               input.runtimeMode === "auto" ? "approval-required" : input.runtimeMode,
           }
         : {}),
-      ...(hasT3Extension && input.agentRoleInstructions
-        ? { [T3_PI_AGENT_ROLE_ENV]: input.agentRoleInstructions }
+      ...(hasT3Extension && input.botInstructions
+        ? { [T3_PI_BOT_INSTRUCTIONS_ENV]: input.botInstructions }
         : {}),
       ...(hasT3Mcp && input.mcpSession !== undefined
         ? {

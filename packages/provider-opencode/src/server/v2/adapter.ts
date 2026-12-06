@@ -414,7 +414,7 @@ type TurnTerminal =
 type Rule = Permission.Rule;
 type RulesPolicy = Pick<
   ProviderAdapter.ProviderAdapterV2RuntimePolicy,
-  "runtimeMode" | "interactionMode" | "workspace" | "readOnly"
+  "runtimeMode" | "interactionMode" | "workspace"
 >;
 type NativeForm = EventOf<"form.created">["data"]["form"];
 
@@ -500,22 +500,7 @@ interface UserToolRules {
   readonly disabledSkills: ReadonlyArray<string>;
 }
 
-/**
- * Fork: a read-only thread denies every action, then allows only reads inside the project. The
- * `*` deny also covers MCP tools from opencode.json and OpenCode's web tools; `mcpRules` follow
- * and allow iglo.code's own server again.
- */
-const READ_ONLY_RULES: ReadonlyArray<Rule> = [
-  rule("*", "deny"),
-  ...["read", "glob", "grep", "list", "lsp", "todowrite", "skill"].map((action) =>
-    rule(action, "allow"),
-  ),
-  { action: "read", resource: "*.env", effect: "deny" },
-  { action: "read", resource: "*.env.*", effect: "deny" },
-  { action: "read", resource: "*.env.example", effect: "allow" },
-];
-
-export const sessionRules = (
+const sessionRules = (
   policy: RulesPolicy,
   paths: ReadonlyArray<Rule>,
   grants: ReadonlyArray<Rule>,
@@ -542,8 +527,6 @@ export const sessionRules = (
   // Plan edits are re-allowed only for plan paths; free-tier sessions refuse denied shell/read.
   ...(policy.interactionMode === "plan" ? [rule("edit", "deny")] : []),
   ...paths,
-  // Fork: after every grant and plan path, so neither can re-allow a write.
-  ...(policy.readOnly === true ? READ_ONLY_RULES : []),
   ...mcpRules(mcpServerName, userTools.mcpServers, userTools.staleMcpServers),
   // Skills the user switched off follow every allow, including saved grants.
   ...userTools.disabledSkills.map((name): Rule => ({

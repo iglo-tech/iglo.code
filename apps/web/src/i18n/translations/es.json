@@ -1744,26 +1744,6 @@
       }
     ]
   ],
-  "b2d997d7b02626af": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Roles de agente listados ", ["count"], " vez"],
-        "other": ["Roles de agente listados ", ["count"], " veces"]
-      }
-    ]
-  ],
-  "eb74380bafeb462a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Se intentó listar roles de agente ", ["count"], " vez"],
-        "other": ["Se intentó listar roles de agente ", ["count"], " veces"]
-      }
-    ]
-  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -10599,12 +10579,6 @@
   ],
   "67571d84e5950239": "Restaurando...",
   "8dc01c69f37e07bb": "Restaurar rama",
-  "a577504a297ebfdb": "No se pudo cambiar el rol del hilo",
-  "ba8341d11497781a": "Rol",
-  "9c1904199076d744": "Elegir un rol para este hilo",
-  "08a02908dcc47fa1": ["Rol: ", ["role"], ". Cambiar rol"],
-  "f433a1e2595fc8bc": "Un rol nuevo inicia el siguiente turno del hilo con un contexto limpio.",
-  "4cd9807b4f44e5e1": "Sin rol",
   "b2ca78e944d7f42b": "No se pudo actualizar la automatización",
   "31e1de387cb2bfdf": "No se pudo ejecutar la automatización",
   "78807d2cfb173b59": "Automatizaciones",
@@ -16130,24 +16104,6 @@
   "b35256ca61016104": "Añadir origen",
   "52814dd6f7d0a15c": "Añadir hub",
   "27b770d3402abfa2": "Avanzado",
-  "48772358cef08b3c": "No se puede usar.",
-  "444b42ff069a2e17": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " rol cargado."],
-        "other": [["count"], " roles cargados."]
-      }
-    ]
-  ],
-  "ec945e1cbd91d3da": "Roles de agente",
-  "7f687fb9ef4eb252": "Una carpeta de archivos de rol, un archivo Markdown por rol. Un hilo vinculado a un rol recibe el perfil y ese rol en cada sesión. Déjalo vacío para desactivar los roles.",
-  "c09443eea831ea92": "Vaciar la carpeta de roles",
-  "0545a84c044aff5c": "Carpeta de roles",
-  "7ba739ea2eff3ab5": "Un archivo Markdown sobre ti, enviado antes del rol. Opcional.",
-  "803731a080382e6d": "Vaciar el archivo de perfil de usuario",
-  "fdddf170d48bd70c": "Archivo de perfil de usuario",
   "2f0c483a5aea8b35": "Ilustración",
   "e1ade8e1d15f6e0d": "Ilustración de Nightly",
   "e37677a15b1dc4dc": "Ilustración de Dev",
@@ -17028,14 +16984,6 @@
     " min. Los agentes en ejecución se detienen al reiniciar."
   ],
   "c56b618d212bf018": "Reiniciar y recuperar",
-  "b95ea0580b21bf39": "Los agentes que trabajan sin ti, en hilos en segundo plano, programados o delegados, piden decisiones en la bandeja de entrada en lugar de esperar en el chat. Al desactivarla, los agentes no ven la cola; las decisiones abiertas se pueden seguir respondiendo.",
-  "1f3ac02534de46e8": "Cola de decisiones",
-  "40a027752bd375a1": "Cuántas decisiones pueden esperar a la vez en la bandeja de entrada. Si la cola está llena, el agente sigue con su opción predeterminada en lugar de preguntar.",
-  "84d8bf6b6e5e8ab6": ["Abiertas ahora: ", ["count"], "."],
-  "4e7c96e8771c736f": "Es menos que las decisiones abiertas ahora. Siguen abiertas, y los agentes no pueden preguntar más hasta que se resuelvan suficientes.",
-  "cc416a45dbbacd08": "Restablecer el límite de decisiones abiertas",
-  "3697eaf1f51bebdd": "Límite de decisiones abiertas",
-  "bb45f1f3e73b1a88": "Mixto",
   "2f712bd044f73b7d": "Comprobando entornos…",
   "3da1c6c4ef6f1238": [["failed"], " de ", ["total"], " fallaron"],
   "9687446be04c134d": "Comprobaciones de conexión superadas",
@@ -17885,6 +17833,7 @@
   "1740c3938dd7faa9": "Cuántas ejecuciones omitidas conserva cada flujo de trabajo en su historial. Las ejecuciones omitidas más antiguas se eliminan; las que hicieron algo se conservan siempre.",
   "a8db80235fa5f820": "Restablecer las ejecuciones omitidas conservadas al valor predeterminado",
   "b02798098387a77e": "Ejecuciones omitidas conservadas",
+  "bb45f1f3e73b1a88": "Mixto",
   "1fdf38562bbcf86e": "Muestra un mensaje siguiente previsto en el cuadro de mensaje vacío tras un turno de Claude o Codex. Tab lo usa. Cada uno es una solicitud extra en caché de tu plan. Requiere Codex 0.165+. Los hilos de Claude se actualizan al reiniciar.",
   "ab8c13ed56c1c28b": "Sugerir el siguiente prompt",
   "c1075e9db4bd5bc4": "Los agentes acceden a los servidores MCP HTTP a través de iglo.code, que inicia sesión en ellos y mantiene la sesión fuera de la configuración del agente. Los servidores con sesión iniciada en otro lugar vuelven a iniciarla aquí. Los hilos abiertos cambian cuando su agente se reinicia.",
@@ -21598,9 +21547,6 @@
   "67470327cb21eb7f": "worktrees nuevos empiezan remoto origin última rama obtenida local",
   "00c6864b8b2efc98": "Añadir proyecto empieza en",
   "c7b97f0636ba5228": "directorio base carpeta explorador ruta inicio",
-  "8094cdc1b06aef9f": "roles de agente archivos de rol markdown carpeta persona",
-  "1a81a51740c7575c": "Perfil de usuario",
-  "a1f3d97427154200": "roles de agente sobre mí perfil archivo markdown",
   "3328b44c964ef58d": "ghq clonar destino host propietario repositorio raíz estructura",
   "346ee1f3b271675a": "preguntar antes hilo sección fijados",
   "0c4d2d7a98d21e38": "preguntar antes hilo segundo clic acción en línea",
@@ -21620,8 +21566,6 @@
   "4a235d1b7925d25e": "OTel OTLP telemetría exportar endpoints registros trazas métricas Grafana",
   "ed563ada609c0b4a": "registros trazas procesos historial de recursos fallos spans cpu memoria",
   "6d39b0ef101b8992": "informe error problema t3 equipo enviar comentarios agentes herramientas automático cuando lo pida",
-  "bae9cfc392309510": "decisión cola bandeja de entrada agentes preguntar elegir predeterminada plazo segundo plano",
-  "d5b379068ba30bf2": "decisión cola bandeja de entrada máximo decisiones abiertas",
   "5201b8c26ff58c79": "atajos de teclado teclas rápidas comandos combinaciones json",
   "fd99201d73f2bd1d": "ventana captura captura de pantalla",
   "e3a45cb8f4591ace": "Incluir el texto de la app",
@@ -21776,17 +21720,6 @@
   "5d79960ab601b701": "Elegir atajo",
   "280d679da7619f59": "Fleet: hay trabajo atascado en una máquina que dejó de responder",
   "aac13e88a6b87131": "Flota",
-  "246d89cae0bb30ef": "No se pudo responder.",
-  "a8a5d292d5121dd0": "Añade una nota o responde con tus propias palabras",
-  "5db7adad3a13662f": "Responder con tus propias palabras",
-  "5844d769ff8058a7": [["open"], " de ", ["limit"], " decisiones abiertas"],
-  "c6e7650cacf343b1": "Ocultar respondidas",
-  "4ee9c52cdcd1e99c": ["Mostrar respondidas (", ["count"], ")"],
-  "25f457f910ba96b7": "Recomendada",
-  "affaa9baf4210546": "Predeterminada",
-  "16da9ee69038038a": "El acceso de este dispositivo no puede responder decisiones.",
-  "5536b6ffc0e02e95": "Enviar respuesta",
-  "a3799f9730d6a44e": "Decisiones",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -22151,17 +22084,6 @@
   "3d9a2f6b9c114039": "Proveedores",
   "f4baf8deafbb227d": "Omitido",
   "f938bb483eb3d189": "se reinicia el último",
-  "b67fbb60fbb3023b": "Se aplica la predeterminada ahora",
-  "44a9bc7eabeef6ef": ["Predeterminada en ", ["minutes"], " min"],
-  "f354b3ae9f705d8c": ["Predeterminada en ", ["hours"], " h"],
-  "ff2b54d9ab30f034": ["Predeterminada en ", ["days"], " d"],
-  "f46a745a586ea02b": "Se aplicó la predeterminada",
-  "794bbdba309d094c": ["Se aplicó la predeterminada: ", ["option"]],
-  "945555bc72dfafe1": "Retirada por el agente",
-  "ca033437bc9c6d71": "Retirada junto con su hilo",
-  "8add4081e25298b3": "Respondida",
-  "8c7c6f2279021d33": ["Respondida: ", ["option"]],
-  "7b0aa21dde485b57": "Abierta",
   "3456ca4a16373851": "actualiza iglo.code en ese equipo",
   "4a537961b4c9ed6d": "sin conexión",
   "b65827a0bb2842d9": "requiere una actualización manual",

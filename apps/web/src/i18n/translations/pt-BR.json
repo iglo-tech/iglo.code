@@ -1744,26 +1744,6 @@
       }
     ]
   ],
-  "b2d997d7b02626af": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Papéis de agente listados ", ["count"], " vez"],
-        "other": ["Papéis de agente listados ", ["count"], " vezes"]
-      }
-    ]
-  ],
-  "eb74380bafeb462a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentou listar papéis de agente ", ["count"], " vez"],
-        "other": ["Tentou listar papéis de agente ", ["count"], " vezes"]
-      }
-    ]
-  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -10640,12 +10620,6 @@
   ],
   "67571d84e5950239": "Restaurando...",
   "8dc01c69f37e07bb": "Restaurar branch",
-  "a577504a297ebfdb": "Não foi possível mudar o papel da conversa",
-  "ba8341d11497781a": "Papel",
-  "9c1904199076d744": "Escolher um papel para esta conversa",
-  "08a02908dcc47fa1": ["Papel: ", ["role"], ". Mudar papel"],
-  "f433a1e2595fc8bc": "Um novo papel inicia o próximo turno da conversa com um contexto limpo.",
-  "4cd9807b4f44e5e1": "Sem papel",
   "b2ca78e944d7f42b": "Não foi possível atualizar a automação",
   "31e1de387cb2bfdf": "Não foi possível executar a automação",
   "78807d2cfb173b59": "Automações",
@@ -16166,24 +16140,6 @@
   "b35256ca61016104": "Adicionar fonte",
   "52814dd6f7d0a15c": "Adicionar hub",
   "27b770d3402abfa2": "Avançado",
-  "48772358cef08b3c": "Não pode ser usado.",
-  "444b42ff069a2e17": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " papel carregado."],
-        "other": [["count"], " papéis carregados."]
-      }
-    ]
-  ],
-  "ec945e1cbd91d3da": "Papéis de agente",
-  "7f687fb9ef4eb252": "Uma pasta de arquivos de papel, um arquivo Markdown por papel. Uma conversa vinculada a um papel recebe o perfil e esse papel em todas as sessões. Deixe vazio para desativar os papéis.",
-  "c09443eea831ea92": "Limpar a pasta de papéis",
-  "0545a84c044aff5c": "Pasta de papéis",
-  "7ba739ea2eff3ab5": "Um arquivo Markdown sobre você, enviado antes do papel. Opcional.",
-  "803731a080382e6d": "Limpar o arquivo de perfil do usuário",
-  "fdddf170d48bd70c": "Arquivo de perfil do usuário",
   "2f0c483a5aea8b35": "Arte",
   "e1ade8e1d15f6e0d": "Arte do Nightly",
   "e37677a15b1dc4dc": "Arte do Dev",
@@ -17072,14 +17028,6 @@
     " min. Os agentes em execução param ao reiniciar."
   ],
   "c56b618d212bf018": "Reiniciar e recuperar",
-  "b95ea0580b21bf39": "Agentes que trabalham sem você, em threads em segundo plano, agendadas ou delegadas, pedem decisões na Caixa de entrada em vez de esperar no chat. Desligada, a fila fica oculta para os agentes; decisões abertas continuam respondíveis.",
-  "1f3ac02534de46e8": "Fila de decisões",
-  "40a027752bd375a1": "Quantas decisões podem esperar ao mesmo tempo na Caixa de entrada. Quando a fila está cheia, o agente segue com a opção padrão em vez de perguntar.",
-  "84d8bf6b6e5e8ab6": ["Abertas agora: ", ["count"], "."],
-  "4e7c96e8771c736f": "Isso é menos que as decisões abertas agora. Elas continuam abertas, e os agentes não podem perguntar mais até que decisões suficientes sejam resolvidas.",
-  "cc416a45dbbacd08": "Redefinir o limite de decisões abertas para o padrão",
-  "3697eaf1f51bebdd": "Limite de decisões abertas",
-  "bb45f1f3e73b1a88": "Misto",
   "2f712bd044f73b7d": "Verificando ambientes…",
   "3da1c6c4ef6f1238": [["failed"], " de ", ["total"], " falharam"],
   "9687446be04c134d": "Verificações de conexão aprovadas",
@@ -17925,6 +17873,7 @@
   "1740c3938dd7faa9": "Quantas execuções ignoradas cada workflow mantém no histórico. Execuções ignoradas mais antigas são excluídas; execuções que fizeram algo são sempre mantidas.",
   "a8db80235fa5f820": "Redefinir execuções ignoradas mantidas para o padrão",
   "b02798098387a77e": "Execuções ignoradas mantidas",
+  "bb45f1f3e73b1a88": "Misto",
   "1fdf38562bbcf86e": "Mostra uma próxima mensagem prevista no editor vazio após um turno do Claude ou do Codex. Tab a usa. Cada uma é uma requisição extra em cache no seu plano. Requer Codex 0.165+. As threads do Claude são atualizadas ao reiniciar.",
   "ab8c13ed56c1c28b": "Sugerir próximo prompt",
   "c1075e9db4bd5bc4": "Os agentes acessam servidores MCP HTTP pelo iglo.code, que faz o login neles e mantém o login fora da configuração do agente. Servidores conectados em outro lugar fazem login de novo aqui. Threads abertas mudam quando o agente reinicia.",
@@ -21633,9 +21582,6 @@
   "67470327cb21eb7f": "novos worktrees começar remoto origin mais recente branch buscado local",
   "00c6864b8b2efc98": "Adicionar projeto começa em",
   "c7b97f0636ba5228": "diretório base pasta navegador caminho home",
-  "8094cdc1b06aef9f": "papéis de agente arquivos de papel markdown pasta persona",
-  "1a81a51740c7575c": "Perfil do usuário",
-  "a1f3d97427154200": "papéis de agente sobre mim perfil arquivo markdown",
   "3328b44c964ef58d": "ghq clonar destino host proprietário repositório raiz layout",
   "346ee1f3b271675a": "perguntar antes thread seção de fixadas",
   "0c4d2d7a98d21e38": "perguntar antes thread segundo clique ação inline",
@@ -21655,8 +21601,6 @@
   "4a235d1b7925d25e": "OTel OTLP telemetria exportar endpoints logs traces métricas Grafana",
   "ed563ada609c0b4a": "logs traces processos histórico de recursos falhas spans cpu memória",
   "6d39b0ef101b8992": "relatório bug problema t3 equipe enviar feedback agentes ferramentas automático quando eu pedir",
-  "bae9cfc392309510": "decisão fila caixa de entrada agentes perguntar escolher padrão prazo segundo plano",
-  "d5b379068ba30bf2": "decisão fila caixa de entrada máximo decisões abertas",
   "5201b8c26ff58c79": "atalhos de teclado teclas de atalho comandos bindings json",
   "fd99201d73f2bd1d": "janela captura captura de tela",
   "e3a45cb8f4591ace": "Incluir texto do app",
@@ -21801,17 +21745,6 @@
   "5d79960ab601b701": "Escolher atalho",
   "280d679da7619f59": "Fleet: há trabalho travado em uma máquina que parou de responder",
   "aac13e88a6b87131": "Frota",
-  "246d89cae0bb30ef": "Não foi possível responder.",
-  "a8a5d292d5121dd0": "Adicione uma nota ou responda com suas palavras",
-  "5db7adad3a13662f": "Responder com suas palavras",
-  "5844d769ff8058a7": [["open"], " de ", ["limit"], " decisões abertas"],
-  "c6e7650cacf343b1": "Ocultar respondidas",
-  "4ee9c52cdcd1e99c": ["Mostrar respondidas (", ["count"], ")"],
-  "25f457f910ba96b7": "Recomendada",
-  "affaa9baf4210546": "Padrão",
-  "16da9ee69038038a": "O acesso deste dispositivo não pode responder decisões.",
-  "5536b6ffc0e02e95": "Enviar resposta",
-  "a3799f9730d6a44e": "Decisões",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -22174,17 +22107,6 @@
   "3d9a2f6b9c114039": "Provedores",
   "f4baf8deafbb227d": "Ignorado",
   "f938bb483eb3d189": "reinicia por último",
-  "b67fbb60fbb3023b": "Padrão aplicado agora",
-  "44a9bc7eabeef6ef": ["Padrão em ", ["minutes"], " min"],
-  "f354b3ae9f705d8c": ["Padrão em ", ["hours"], " h"],
-  "ff2b54d9ab30f034": ["Padrão em ", ["days"], " d"],
-  "f46a745a586ea02b": "Padrão aplicado",
-  "794bbdba309d094c": ["Padrão aplicado: ", ["option"]],
-  "945555bc72dfafe1": "Retirada pelo agente",
-  "ca033437bc9c6d71": "Retirada junto com a thread",
-  "8add4081e25298b3": "Respondida",
-  "8c7c6f2279021d33": ["Respondida: ", ["option"]],
-  "7b0aa21dde485b57": "Aberta",
   "3456ca4a16373851": "atualize o iglo.code nessa máquina",
   "4a537961b4c9ed6d": "não conectado",
   "b65827a0bb2842d9": "precisa de atualização manual",

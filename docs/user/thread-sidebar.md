@@ -178,26 +178,6 @@ shows, soonest run first. Each row shows when it runs next, or **Listening** for
 thread: turn it on or off, run it now, or edit and save it there. Create tasks in
 **Settings → Scheduled tasks**.
 
-### Answer agents' decisions
-
-An agent working without you, in a background, scheduled, or delegated thread, puts a decision it
-cannot make alone in the **Decisions** section at the top of the sidebar instead of waiting in a
-chat nobody reads. In a conversation you are part of, agents still ask in chat. The header shows how
-many decisions are open against the limit. Each one has the agent's options, the one it recommends,
-and a default that applies when its deadline passes. Click a decision to pick an option, answer in
-your own words, or open the thread that asked. Your answer, or the default, arrives in that thread
-as a message and the agent carries on. Only you answer decisions; agents cannot answer each other's.
-**Show answered** keeps recent answered, expired, and withdrawn decisions in view. Archiving or
-deleting a thread withdraws its open decisions. If you unarchive it, its agent is told which
-decisions were withdrawn and gets any answers that arrived while it was archived. An answer that
-could not be sent because the thread's provider was turned off stays only under **Show answered**;
-turning the provider back on does not send it.
-
-Turn the queue on or off and set how many decisions may be open at once (five by default) in
-**Settings → Labs → Decision queue**. When the queue is full, an agent continues with its default
-and says so. Agents reach the queue through iglo.code's MCP tools, so a provider session without
-them still asks in chat.
-
 ### Switch projects
 
 The left rail of the sidebar lets you switch between projects quickly. Pinned projects come

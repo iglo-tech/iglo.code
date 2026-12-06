@@ -9,7 +9,7 @@ import {
   PI_T3_MCP_EXTENSION_SOURCE,
   T3_MCP_BEARER_ENV,
   T3_MCP_URL_ENV,
-  T3_PI_AGENT_ROLE_ENV,
+  T3_PI_BOT_INSTRUCTIONS_ENV,
 } from "./mcpExtensionSource.ts";
 import { buildPiRpcLaunch } from "./mcpInjection.ts";
 
@@ -23,7 +23,7 @@ type AgentStartHook = (
 ) => Promise<{ systemPrompt: string } | undefined> | { systemPrompt: string } | undefined;
 
 const ctx = { cwd: "/repo", isProjectTrusted: () => true, ui: { notify: assert.fail } };
-const role = '<agent_role name="reviewer">\nREVIEWER-GOAL\n</agent_role>';
+const bot = "<bot>\nBOT-BRIEF\n</bot>";
 const withMcp = { [T3_MCP_URL_ENV]: "http://fixture.invalid/mcp", [T3_MCP_BEARER_ENV]: "token" };
 
 /** Runs every before_agent_start hook the extension registers, the way Pi chains them. */
@@ -61,58 +61,58 @@ async function startTurn(env: Record<string, string>, event: AgentStartEvent) {
   return systemPrompt;
 }
 
-describe("Pi agent role delivery", () => {
+describe("Pi bot instruction delivery", () => {
   it.each([
     ["with iglo.code's tools", withMcp],
     ["without iglo.code's tools", {}],
-  ])("appends the role to the system prompt on every turn %s", async (_label, env) => {
+  ])("appends the bot instructions to the system prompt on every turn %s", async (_label, env) => {
     for (const base of ["base", "base after compaction"]) {
       const prompt = await startTurn(
-        { ...env, [T3_PI_AGENT_ROLE_ENV]: role },
+        { ...env, [T3_PI_BOT_INSTRUCTIONS_ENV]: bot },
         { systemPrompt: base },
       );
       assert.isTrue(prompt.startsWith(`${base}\n\n`));
-      assert.isTrue(prompt.endsWith(`\n\n${role}`));
+      assert.isTrue(prompt.endsWith(`\n\n${bot}`));
     }
   });
 
-  it("keeps the role out of the environment the agent's commands inherit", async () => {
-    const env: Record<string, string> = { ...withMcp, [T3_PI_AGENT_ROLE_ENV]: role };
+  it("keeps the bot instructions out of the environment the agent's commands inherit", async () => {
+    const env: Record<string, string> = { ...withMcp, [T3_PI_BOT_INSTRUCTIONS_ENV]: bot };
     const prompt = await startTurn(env, { systemPrompt: "base" });
-    assert.isTrue(prompt.endsWith(`\n\n${role}`));
-    assert.notProperty(env, T3_PI_AGENT_ROLE_ENV);
+    assert.isTrue(prompt.endsWith(`\n\n${bot}`));
+    assert.notProperty(env, T3_PI_BOT_INSTRUCTIONS_ENV);
   });
 
   it("uses a prompt section on Pi builds that render them", async () => {
     const sections: Record<string, string> = {};
     await startTurn(
-      { [T3_PI_AGENT_ROLE_ENV]: role },
+      { [T3_PI_BOT_INSTRUCTIONS_ENV]: bot },
       {
         systemPrompt: "base",
         systemPromptOptions: { sections },
       },
     );
-    assert.strictEqual(sections.t3_code_agent_role, role);
+    assert.strictEqual(sections.t3_code_bot, bot);
   });
 
-  it("adds no role block to a thread without one", async () => {
-    assert.notInclude(await startTurn(withMcp, { systemPrompt: "base" }), "<agent_role");
+  it("adds no bot block to a thread that is not a bot", async () => {
+    assert.notInclude(await startTurn(withMcp, { systemPrompt: "base" }), "<bot>");
     assert.strictEqual(await startTurn({}, { systemPrompt: "base" }), "base");
   });
 
-  it("passes only this thread's role to the Pi process", () => {
-    const launch = (agentRoleInstructions?: string, disableExtensions?: boolean) =>
+  it("passes only this thread's bot instructions to the Pi process", () => {
+    const launch = (botInstructions?: string, disableExtensions?: boolean) =>
       buildPiRpcLaunch({
         launchArgs: [],
-        environment: { PATH: "/usr/bin", [T3_PI_AGENT_ROLE_ENV]: "inherited parent role" },
+        environment: { PATH: "/usr/bin", [T3_PI_BOT_INSTRUCTIONS_ENV]: "inherited parent bot" },
         mcpSession: undefined,
         extensionPath: "/tmp/cache/pi-t3-mcp-extension.ts",
-        ...(agentRoleInstructions === undefined ? {} : { agentRoleInstructions }),
+        ...(botInstructions === undefined ? {} : { botInstructions }),
         ...(disableExtensions === undefined ? {} : { disableExtensions }),
       });
-    assert.strictEqual(launch(role).env[T3_PI_AGENT_ROLE_ENV], role);
-    assert.isUndefined(launch().env[T3_PI_AGENT_ROLE_ENV]);
+    assert.strictEqual(launch(bot).env[T3_PI_BOT_INSTRUCTIONS_ENV], bot);
+    assert.isUndefined(launch().env[T3_PI_BOT_INSTRUCTIONS_ENV]);
     // Without iglo.code's extension nothing could read it.
-    assert.isUndefined(launch(role, true).env[T3_PI_AGENT_ROLE_ENV]);
+    assert.isUndefined(launch(bot, true).env[T3_PI_BOT_INSTRUCTIONS_ENV]);
   });
 });

@@ -184,7 +184,6 @@ import * as ReviewService from "../src/review/ReviewService.ts";
 import * as ScheduledTasks from "../src/scheduledTasks/ScheduledTaskService.ts";
 import * as SecretCheck from "../src/secrets/SecretCheck.ts";
 import * as SecretRequests from "../src/secrets/SecretRequests.ts";
-import * as DecisionQueue from "../src/decisions/DecisionQueue.ts";
 import * as HostHealthService from "../src/hostHealth/HostHealthService.ts";
 import * as PeerHostHealthRelay from "../src/peer/PeerHostHealthRelay.ts";
 import * as ServerLifecycleEvents from "../src/serverLifecycleEvents.ts";
@@ -1356,7 +1355,6 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Workflows.layerDisabled,
         Layer.mock(WorkflowRuntime.WorkflowDefinitions)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(DecisionQueue.DecisionQueue)({}),
         Layer.mock(HostHealthService.HostHealthService)({}),
         Layer.mock(PeerHostHealthRelay.PeerHostHealthRelay)({}),
         Layer.mock(FeedbackStore.FeedbackStore)({}),

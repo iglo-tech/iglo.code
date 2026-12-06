@@ -246,7 +246,6 @@ import {
 } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ForkClaudeReadOnly from "./ForkClaudeReadOnly.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import {
   makeProviderFailure,
@@ -2694,8 +2693,8 @@ export function makeClaudeQueryOptions(input: {
   readonly cwd: string | null;
   /** The thread's other folders: listed in the system prompt and granted as directories. */
   readonly workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"];
-  /** iglo.code: the thread's profile and role, appended to the system prompt. */
-  readonly agentRoleInstructions?: string;
+  /** iglo.code: a bot thread's instructions, appended to the system prompt. */
+  readonly botInstructions?: string;
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
   readonly promptSuggestions?: boolean;
@@ -2868,7 +2867,7 @@ export function makeClaudeQueryOptions(input: {
           runtimePolicy: {
             cwd: input.cwd,
             workspace: input.workspace,
-            agentRoleInstructions: input.agentRoleInstructions,
+            botInstructions: input.botInstructions,
           },
         }) +
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
@@ -3009,7 +3008,6 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__iglo-code__iglo-code_mcp_servers_read",
   "mcp__iglo-code__iglo-code_theme_read",
   "mcp__iglo-code__iglo-code_thread_usage",
-  "mcp__iglo-code__iglo-code_agent_roles",
   "mcp__iglo-code__iglo-code_provider_status",
   "mcp__iglo-code__iglo-code_provider_fleet",
   "mcp__iglo-code__html_preview",
@@ -14915,7 +14913,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               : claudeSdkLaunchArgSettings(launchArgSettings),
             mcpOverrides.sdkSettings,
           );
-          const writableQueryOptions = makeClaudeQueryOptions({
+          const queryOptions = makeClaudeQueryOptions({
             agentFeedback: turnInput.agentFeedback ?? "off",
             modelSelection: turnInput.modelSelection,
             modelCatalog: catalog,
@@ -14927,9 +14925,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ...(turnInput.runtimePolicy.workspace === undefined
               ? {}
               : { workspace: turnInput.runtimePolicy.workspace }),
-            ...(turnInput.runtimePolicy.agentRoleInstructions === undefined
+            ...(turnInput.runtimePolicy.botInstructions === undefined
               ? {}
-              : { agentRoleInstructions: turnInput.runtimePolicy.agentRoleInstructions }),
+              : { botInstructions: turnInput.runtimePolicy.botInstructions }),
             attachmentsDir,
             settings: adapterOptions.settings,
             // Delegated threads have no one typing, so they never ask for suggestions.
@@ -14966,11 +14964,6 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),
           });
-          // Fork: a read-only thread loads no project settings, MCP servers, or hooks.
-          const queryOptions =
-            turnInput.runtimePolicy.readOnly === true || mcpSession?.readOnly === true
-              ? ForkClaudeReadOnly.restrictQueryOptions(writableQueryOptions, CLAUDE_T3_MCP_SERVER)
-              : writableQueryOptions;
           if (shouldResume) {
             yield* adoptClaudeSessionTaskList({
               environment: adapterOptions.environment,

@@ -80,16 +80,10 @@ import { PreviewControlsToolkit } from "./toolkits/previewControls/tools.ts";
 import * as PreviewControlsHandlers from "./toolkits/previewControls/handlers.ts";
 import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
 import { FeedbackToolkit } from "./toolkits/feedback/tools.ts";
-import * as DecisionHandlers from "./toolkits/decisions/handlers.ts";
-import { DecisionToolkit } from "./toolkits/decisions/tools.ts";
 import * as Feedback from "../feedback/FeedbackService.ts";
 import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
-import { ConsultToolkit } from "./toolkits/consult/tools.ts";
-import * as ConsultHandlers from "./toolkits/consult/handlers.ts";
-import { AgentRolesToolkit } from "./toolkits/agentRoles/tools.ts";
-import * as AgentRolesHandlers from "./toolkits/agentRoles/handlers.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
 import { UsageToolkit } from "./toolkits/usage/tools.ts";
 import * as UsageHandlers from "./toolkits/usage/handlers.ts";
@@ -327,13 +321,11 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       linkedEnvironments: settings.linkedEnvironmentsEnabled,
       agentFeedback: settings.agentFeedback.mode,
       workflows: settings.workflowsEnabled,
-      decisionQueue: settings.decisionQueueEnabled,
     })),
     Effect.orElseSucceed(() => ({
       linkedEnvironments: false,
       agentFeedback: "off" as const,
       workflows: false,
-      decisionQueue: false,
     })),
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
@@ -409,7 +401,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const asked = withModeLimit(withSenderThread(invocation, request), request);
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
-    const { linkedEnvironments, agentFeedback, workflows, decisionQueue } = yield* settingsFlags;
+    const { linkedEnvironments, agentFeedback, workflows } = yield* settingsFlags;
     if (limited.client?.linked === true && !linkedEnvironments) return linkedEnvironmentsOff;
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
     // A hung forge CLI must not hold the request past the client's connect timeout, and an
@@ -429,7 +421,6 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       linkedEnvironments,
       agentFeedback,
       workflows,
-      decisionQueue,
       origin,
       ...(forge === undefined ? {} : { forge }),
       ...(toolExposure === undefined ? {} : { toolExposure }),
@@ -1073,7 +1064,6 @@ const registerHtmlPreview = Effect.fn("McpHttpServer.registerHtmlPreview")(funct
  */
 const HANDOFF_TOOLS: ReadonlySet<string> = new Set([
   "delegate_task",
-  "consult_project",
   "create_threads",
   "iglo-code_thread_launch",
   "iglo-code_thread_send",
@@ -1564,11 +1554,6 @@ export const layerOrchestratorToolkit = toolkitRegistration(
   OrchestratorHandlers.layer,
 ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
 
-// Fork: consult_project, a read-only question to another local project.
-const layerConsultToolkit = toolkitRegistration(ConsultToolkit, ConsultHandlers.layer).pipe(
-  Layer.provide(OrchestratorMcpService.layer),
-);
-
 export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
 const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
 
@@ -1599,8 +1584,6 @@ const layerUsageToolkit = toolkitRegistration(UsageToolkit, UsageHandlers.layer)
 
 export const layerProjectRegistration = toolkitRegistration(ProjectToolkit, ProjectHandlers.layer);
 
-const layerAgentRolesToolkit = toolkitRegistration(AgentRolesToolkit, AgentRolesHandlers.layer);
-
 const layerProviderToolkit = toolkitRegistration(ProviderToolkit, ProviderHandlers.layer);
 
 // Reports may name any tool this server advertises, read when a report arrives.
@@ -1625,9 +1608,6 @@ export const layerPullRequestsToolkit = toolkitRegistration(
 ).pipe(Layer.provide(PullRequestWatchService.layer));
 
 const layerIssuesToolkit = toolkitRegistration(IssuesToolkit, IssuesHandlers.layer);
-
-// Fork: the decision queue.
-const layerDecisionToolkit = toolkitRegistration(DecisionToolkit, DecisionHandlers.layer);
 
 const layerDeviceStandardToolkitRegistration = toolkitRegistration(
   DeviceStandardToolkit,
@@ -1677,7 +1657,6 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
 export const layerTools = Layer.mergeAll(
   layerPreviewToolkit,
   layerOrchestratorToolkit,
-  layerConsultToolkit,
   layerThreadToolkit,
   layerWorkflowToolkit,
   layerAttachmentToolkit,
@@ -1686,13 +1665,11 @@ export const layerTools = Layer.mergeAll(
   layerEnvironmentToolkit,
   layerThemeToolkit,
   layerUsageToolkit,
-  layerAgentRolesToolkit,
   layerProviderToolkit,
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
   layerPullRequestsToolkit,
   layerIssuesToolkit,
-  layerDecisionToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,

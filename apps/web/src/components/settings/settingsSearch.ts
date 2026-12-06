@@ -1003,20 +1003,6 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("base directory folder browser path home")],
   },
   {
-    id: "agent-roles-folder",
-    title: msg("Roles folder"),
-    to: "/settings/threads",
-    scope: "environment-defaults",
-    searchTerms: [msg("agent roles role files markdown directory persona")],
-  },
-  {
-    id: "agent-roles-profile",
-    title: msg("User profile"),
-    to: "/settings/threads",
-    scope: "environment-defaults",
-    searchTerms: [msg("agent roles about me profile markdown file")],
-  },
-  {
     id: "ghq-clone-layout",
     title: msg("Clone into host folders"),
     to: "/settings/threads",
@@ -1140,22 +1126,6 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       msg("report bug problem t3 team send feedback agents tools automatic when i ask"),
     ],
-  },
-  {
-    id: "decision-queue",
-    title: msg("Decision queue"),
-    to: "/settings/labs",
-    scope: "environment",
-    searchTerms: [msg("decision queue inbox agents ask choose default deadline background")],
-  },
-  {
-    id: "decision-queue-limit",
-    title: msg("Open decisions limit"),
-    to: "/settings/labs",
-    // Shown only while the queue is on, so search lands on the switch that turns it on.
-    targetId: "decision-queue",
-    scope: "environment",
-    searchTerms: [msg("decision queue inbox maximum open decisions")],
   },
   {
     id: "open-source-licenses",

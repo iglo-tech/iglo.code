@@ -151,7 +151,6 @@ import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlTo
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
-import * as ForkReadOnlyThread from "../orchestration-v2/ForkReadOnlyThread.ts";
 
 // Return recoverable handles before common MCP client timeouts expire.
 const DEFAULT_WAIT_TIMEOUT_MS = 30_000;
@@ -210,7 +209,7 @@ export interface OrchestratorMcpServiceShape {
   ) => Effect.Effect<OrchestratorMcpCapabilitiesResult, OrchestratorMcpFailure>;
   readonly delegateTask: (
     scope: McpInvocationScope,
-    input: OrchestratorMcpDelegateTaskInput & ForkReadOnlyThread.ConsultationInput,
+    input: OrchestratorMcpDelegateTaskInput,
   ) => Effect.Effect<OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure>;
   readonly taskStatus: (
     scope: McpInvocationScope,
@@ -1092,7 +1091,6 @@ function listItemFromShell(
     model: shell.modelSelection.model,
     runtimeMode: shell.runtimeMode,
     interactionMode: shell.interactionMode,
-    ...(shell.agentRole == null ? {} : { agentRole: shell.agentRole }),
     linkedPullRequest: shell.linkedPullRequest ?? null,
     ...threadPullRequests(shell.pullRequests),
     ...threadSettlement(shell),
@@ -1145,7 +1143,6 @@ function threadDetail(
     model: projection.thread.modelSelection.model,
     runtimeMode: projection.thread.runtimeMode,
     interactionMode: projection.thread.interactionMode,
-    ...(projection.thread.agentRole == null ? {} : { agentRole: projection.thread.agentRole }),
     linkedPullRequest: projection.thread.linkedPullRequest ?? null,
     ...threadPullRequests(projection.thread.pullRequests, firstPage),
     titleRegeneration:
@@ -2188,15 +2185,12 @@ const make = Effect.gen(function* () {
       model: modelSelection.model,
       executedModel: runExecutedModel(childControls, executionRun),
       options: modelSelection.options ?? [],
-      summary: ForkReadOnlyThread.markUntrusted(childControls.thread, derivedResult),
+      summary: derivedResult,
       resultContextTransferId,
       latestTerminalRunId: terminalRun?.id ?? null,
       latestTerminalStatus:
         terminalStatus !== null && isTerminalTaskStatus(terminalStatus) ? terminalStatus : null,
-      latestTerminalSummary:
-        latestTerminalSummary === derivedResult
-          ? null
-          : ForkReadOnlyThread.markUntrusted(childControls.thread, latestTerminalSummary),
+      latestTerminalSummary: latestTerminalSummary === derivedResult ? null : latestTerminalSummary,
       latestTerminalResultContextTransferId:
         latestTerminalResultContextTransferId === resultContextTransferId
           ? null
@@ -3085,9 +3079,8 @@ const make = Effect.gen(function* () {
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
       const title = firstLineTitle(input.title);
-      const { consultation } = input;
       const environmentId =
-        input.target === undefined || consultation !== undefined
+        input.target === undefined
           ? undefined
           : PeerForwarding.remoteTarget(callerScope, input.target.environmentId);
       if (input.target !== undefined && environmentId !== undefined) {
@@ -3105,7 +3098,6 @@ const make = Effect.gen(function* () {
       }
       const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
       if (
-        consultation === undefined &&
         input.target?.projectId !== undefined &&
         input.target.projectId !== parent.thread.projectId
       ) {
@@ -3135,45 +3127,14 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
-      // Fork: a consultation picks its provider and model as the consulted project would.
-      const consulted =
-        consultation === undefined ? undefined : yield* requireProject(consultation.projectId);
-      const targetParent =
-        consulted === undefined
-          ? parent
-          : {
-              thread: {
-                ...parent.thread,
-                projectId: consulted.id,
-                modelSelection: yield* projectDefaultModelSelection(consulted).pipe(
-                  Effect.catchIf(
-                    (error) => error.code === "invalid_request",
-                    () => Effect.succeed(parent.thread.modelSelection),
-                  ),
-                ),
-              },
-            };
       const target = yield* resolveTargetRechecking({
-        parent: targetParent,
+        parent,
         target: input.target,
         providers,
-        cwd: consulted === undefined ? yield* parentWorkspaceCwd(parent) : consulted.workspaceRoot,
+        cwd: yield* parentWorkspaceCwd(parent),
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
       });
-      if (consultation !== undefined) {
-        const driver = providers.find(
-          (provider) => provider.instanceId === target.modelSelection.instanceId,
-        )?.driver;
-        if (driver === undefined || !ForkReadOnlyThread.supportsReadOnly(driver)) {
-          return yield* failure(
-            "invalid_request",
-            ForkReadOnlyThread.readOnlyUnsupportedMessage(
-              driver ?? target.modelSelection.instanceId,
-            ),
-          );
-        }
-      }
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
         input.runtimeMode,
@@ -3276,12 +3237,10 @@ const make = Effect.gen(function* () {
               runtimeMode,
               interactionMode,
               ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
-              ...(input.agentRole === undefined ? {} : { agentRole: input.agentRole }),
               // Async delegations wake the parent on every child terminal; wait
               // delegations deliver through the blocking tool call until `awaitTask`
               // gives up the wait (timeout, cancelled call) and upgrades the wake.
               completionWake: input.mode === "wait" ? "settled_only" : "always",
-              ...(consultation === undefined ? {} : { consultation }),
             })
             .pipe(
               Effect.mapError((error) =>
@@ -3654,7 +3613,6 @@ const make = Effect.gen(function* () {
                   ...(parent.thread.linkOrigin === undefined
                     ? {}
                     : { linkOrigin: parent.thread.linkOrigin }),
-                  ...(request.agentRole === undefined ? {} : { agentRole: request.agentRole }),
                   ...(initialMessage === undefined ? {} : { initialMessage }),
                   launchedByThreadId: scope.thread.threadId,
                 })
@@ -3819,7 +3777,6 @@ const make = Effect.gen(function* () {
             titleContains === undefined ||
             thread.title.normalize("NFC").toLocaleLowerCase().includes(titleContains),
         )
-        .filter((thread) => input.agentRole === undefined || thread.agentRole === input.agentRole)
         // Only a snooze that ends later can hold, so the rest skip building a shell.
         .filter(
           (thread) =>

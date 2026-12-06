@@ -53,7 +53,6 @@ import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
 import { ThreadToolOverrides } from "./agentTools.ts";
-import { AgentRoleName } from "./agentRole.ts";
 import {
   OrchestrationSearchThreadsInput,
   OrchestrationSearchThreadsResult,
@@ -642,10 +641,6 @@ export const OrchestrationV2AppThread = Schema.Struct({
   activeOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
-  /** The user role file bound to this thread. Absent or null: no role. */
-  agentRole: Schema.optional(Schema.NullOr(AgentRoleName)),
-  /** When the role last changed on a thread with history; its next run starts a fresh context. */
-  agentRoleChangedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   /** iglo.code: present on a bot thread. */
   bot: Schema.optional(OrchestrationV2BotThread),
   /** iglo.code: the thread whose agent launched this one with `iglo-code_thread_launch`. */
@@ -678,8 +673,6 @@ export const OrchestrationV2AppThread = Schema.Struct({
       }),
     ),
   ),
-  /** Fork: a consultation child. Every turn runs read-only and its iglo.code tools refuse writes. */
-  readOnly: Schema.optional(Schema.Boolean),
   /** Repositories a completed rewind left as they were: none had a snapshot to go back to. */
   rollbackUnrestored: Schema.optional(
     Schema.NullOr(
@@ -1182,8 +1175,6 @@ export const OrchestrationV2Subagent = Schema.Struct({
   executedModel: Schema.optional(Schema.String),
   completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
   completionDelivery: Schema.optional(OrchestrationV2DelegatedCompletionTaskDelivery),
-  /** Fork: a read-only consultation, whose result reaches the parent labelled as untrusted data. */
-  readOnly: Schema.optional(Schema.Boolean),
   // The run whose unfinished task was cancelled, committed with its Stop.
   cancelledRunId: Schema.optional(RunId),
   status: Schema.Literals([
@@ -2670,7 +2661,6 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   activeOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
-  agentRole: Schema.optional(Schema.NullOr(AgentRoleName)),
   /** iglo.code: true on a bot thread; the brief stays on the server. */
   isBot: Schema.optional(Schema.Literal(true)),
   launchedByThreadId: Schema.optional(ThreadId),
@@ -2852,7 +2842,6 @@ export const OrchestrationV2AppThreadJson = OrchestrationV2AppThread.mapFields((
   lastSnoozeWakeAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
-  agentRoleChangedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtcFromString).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -3545,7 +3534,6 @@ export const OrchestrationV2Command = Schema.Union([
     branch: Schema.NullOr(GitRefName),
     worktreePath: Schema.NullOr(TrimmedNonEmptyString),
     toolOverrides: Schema.optional(ThreadToolOverrides),
-    agentRole: Schema.optional(AgentRoleName),
     bot: Schema.optional(OrchestrationV2BotThread),
     /** Only the server sets this, for a thread an agent launched. */
     launchedByThreadId: Schema.optional(ThreadId),
@@ -3723,8 +3711,6 @@ export const OrchestrationV2Command = Schema.Union([
     linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
     /** Replaces the thread's saved pull request links wholesale; absent leaves them unchanged. */
     pullRequests: Schema.optional(Schema.Array(ThreadPullRequestLink)),
-    /** Binds (name) or clears (null) the thread's agent role; absent leaves it unchanged. */
-    agentRole: Schema.optional(Schema.NullOr(AgentRoleName)),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pull-request.link"),
@@ -4038,12 +4024,8 @@ export const OrchestrationV2Command = Schema.Union([
     runtimeMode: RuntimeMode,
     interactionMode: ProviderInteractionMode,
     workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
-    /** iglo.code: the user role file the child thread is bound to. */
-    agentRole: Schema.optional(AgentRoleName),
     // Defaults to settled_only; fire-and-forget wakes require always.
     completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
-    /** Fork: a read-only child in another local project, started by consult_project. */
-    consultation: Schema.optional(Schema.Struct({ projectId: ProjectId })),
     createdAt: Schema.optional(Schema.DateTimeUtc),
   }),
   Schema.Struct({
@@ -4483,8 +4465,6 @@ export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
   workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy,
-  /** iglo.code: the user role file to bind the new thread to. */
-  agentRole: Schema.optional(AgentRoleName),
   /** iglo.code: start a bot; the first message becomes its brief. */
   bot: Schema.optional(Schema.Boolean),
   initialMessage: Schema.optional(

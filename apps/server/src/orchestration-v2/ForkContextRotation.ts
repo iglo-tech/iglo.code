@@ -14,7 +14,6 @@ import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2Pend
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
-import { agentRoleChangeNeedsFreshContext } from "./ForkAgentRoleBinding.ts";
 import type { IdleCompactionRecords } from "./IdleCompaction.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
@@ -130,8 +129,6 @@ export function contextRotationDecision(
   input: { readonly threshold: number; readonly nowMs: number },
 ): ContextRotationDecision {
   const { thread, messages, providerThreads, providerTurns } = records;
-  // The next run after a role change starts fresh, which already drops this context.
-  if (agentRoleChangeNeedsFreshContext({ thread, runs: records.runs, messages })) return NONE;
   const latestRun = latestStartedRun(records.runs);
   if (latestRun === null) return NONE;
   const message = messages.find((candidate) => candidate.id === latestRun.userMessageId);

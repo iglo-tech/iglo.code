@@ -1749,26 +1749,6 @@
       }
     ]
   ],
-  "b2d997d7b02626af": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Agentenrollen ", ["count"], " Mal aufgelistet"],
-        "other": ["Agentenrollen ", ["count"], " Mal aufgelistet"]
-      }
-    ]
-  ],
-  "eb74380bafeb462a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Agentenrollen ", ["count"], " Mal versucht aufzulisten"],
-        "other": ["Agentenrollen ", ["count"], " Mal versucht aufzulisten"]
-      }
-    ]
-  ],
   "bc21d23c12125114": [
     [
       "count",
@@ -10712,12 +10692,6 @@
   ],
   "67571d84e5950239": "Wird wiederhergestellt...",
   "8dc01c69f37e07bb": "Branch wiederherstellen",
-  "a577504a297ebfdb": "Rolle des Threads konnte nicht geändert werden",
-  "ba8341d11497781a": "Rolle",
-  "9c1904199076d744": "Rolle für diesen Thread wählen",
-  "08a02908dcc47fa1": ["Rolle: ", ["role"], ". Rolle ändern"],
-  "f433a1e2595fc8bc": "Eine neue Rolle startet den nächsten Turn des Threads mit frischem Kontext.",
-  "4cd9807b4f44e5e1": "Keine Rolle",
   "b2ca78e944d7f42b": "Automatisierung konnte nicht aktualisiert werden",
   "31e1de387cb2bfdf": "Automatisierung konnte nicht ausgeführt werden",
   "78807d2cfb173b59": "Automatisierungen",
@@ -16187,24 +16161,6 @@
   "b35256ca61016104": "Quelle hinzufügen",
   "52814dd6f7d0a15c": "Hub hinzufügen",
   "27b770d3402abfa2": "Erweitert",
-  "48772358cef08b3c": "Nicht verwendbar.",
-  "444b42ff069a2e17": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Rolle geladen."],
-        "other": [["count"], " Rollen geladen."]
-      }
-    ]
-  ],
-  "ec945e1cbd91d3da": "Agentenrollen",
-  "7f687fb9ef4eb252": "Ein Ordner mit Rollendateien, eine Markdown-Datei pro Rolle. Ein an eine Rolle gebundener Thread erhält in jeder Sitzung das Profil und diese Rolle. Leer lassen, um Rollen auszuschalten.",
-  "c09443eea831ea92": "Rollenordner leeren",
-  "0545a84c044aff5c": "Rollenordner",
-  "7ba739ea2eff3ab5": "Eine Markdown-Datei über dich, die vor der Rolle gesendet wird. Optional.",
-  "803731a080382e6d": "Benutzerprofildatei leeren",
-  "fdddf170d48bd70c": "Benutzerprofildatei",
   "2f0c483a5aea8b35": "Artwork",
   "e1ade8e1d15f6e0d": "Nightly-Artwork",
   "e37677a15b1dc4dc": "Dev-Artwork",
@@ -17101,14 +17057,6 @@
     " Min. offline. Laufende Agents werden beim Neustart beendet."
   ],
   "c56b618d212bf018": "Neu starten und zurückgewinnen",
-  "b95ea0580b21bf39": "Agents, die ohne dich arbeiten – in Hintergrund-, geplanten oder delegierten Threads –, fragen im Posteingang nach Entscheidungen, statt im Chat zu warten. Ausgeschaltet ist die Warteschlange für Agents verborgen; offene Entscheidungen bleiben beantwortbar.",
-  "1f3ac02534de46e8": "Entscheidungs-Warteschlange",
-  "40a027752bd375a1": "Wie viele Entscheidungen gleichzeitig im Posteingang warten können. Ist die Warteschlange voll, macht ein Agent mit seiner Standardoption weiter, statt zu fragen.",
-  "84d8bf6b6e5e8ab6": ["Jetzt offen: ", ["count"], "."],
-  "4e7c96e8771c736f": "Das liegt unter den jetzt offenen Entscheidungen. Sie bleiben offen, und Agents können erst wieder fragen, wenn genug davon entschieden sind.",
-  "cc416a45dbbacd08": "Limit offener Entscheidungen auf Standard zurücksetzen",
-  "3697eaf1f51bebdd": "Limit offener Entscheidungen",
-  "bb45f1f3e73b1a88": "Gemischt",
   "2f712bd044f73b7d": "Umgebungen werden geprüft…",
   "3da1c6c4ef6f1238": [["failed"], " von ", ["total"], " fehlgeschlagen"],
   "9687446be04c134d": "Verbindungsprüfungen erfolgreich",
@@ -17968,6 +17916,7 @@
   "1740c3938dd7faa9": "Wie viele übersprungene Läufe jeder Workflow in seinem Verlauf behält. Ältere übersprungene Läufe werden gelöscht; Läufe, die etwas getan haben, bleiben immer erhalten.",
   "a8db80235fa5f820": "Behaltene übersprungene Läufe auf Standard zurücksetzen",
   "b02798098387a77e": "Behaltene übersprungene Läufe",
+  "bb45f1f3e73b1a88": "Gemischt",
   "1fdf38562bbcf86e": "Nach einer Claude- oder Codex-Runde eine vorhergesagte nächste Nachricht im leeren Eingabefeld anzeigen. Tab übernimmt sie. Jede ist eine zusätzliche gecachte Anfrage in deinem Tarif. Erfordert Codex 0.165+. Claude-Threads werden nach einem Neustart aktualisiert.",
   "ab8c13ed56c1c28b": "Nächsten Prompt vorschlagen",
   "c1075e9db4bd5bc4": "Agenten erreichen HTTP-MCP-Server über iglo.code, das sie anmeldet und die Anmeldung aus der Konfiguration des Agenten heraushält. Anderswo angemeldete Server werden hier neu angemeldet. Offene Threads wechseln, sobald ihr Agent neu startet.",
@@ -21684,9 +21633,6 @@
   "67470327cb21eb7f": "neue worktrees starten remote origin neuester gefetchter branch lokal",
   "00c6864b8b2efc98": "„Projekt hinzufügen“ startet in",
   "c7b97f0636ba5228": "basisverzeichnis ordner browser pfad home",
-  "8094cdc1b06aef9f": "agentenrollen rollendateien markdown ordner persona",
-  "1a81a51740c7575c": "Benutzerprofil",
-  "a1f3d97427154200": "agentenrollen über mich profil markdown datei",
   "3328b44c964ef58d": "ghq klonen ziel host besitzer repository wurzel layout",
   "346ee1f3b271675a": "vorher fragen thread angeheftet bereich",
   "0c4d2d7a98d21e38": "vorher fragen thread zweiter klick inline aktion",
@@ -21706,8 +21652,6 @@
   "4a235d1b7925d25e": "OTel OTLP telemetrie export endpunkte logs traces metriken Grafana",
   "ed563ada609c0b4a": "logs traces prozesse ressourcenverlauf fehler spans cpu speicher",
   "6d39b0ef101b8992": "bericht fehler problem t3 team senden feedback agenten tools automatisch wenn ich darum bitte",
-  "bae9cfc392309510": "Entscheidung Warteschlange Posteingang Agents fragen wählen Standard Frist Hintergrund",
-  "d5b379068ba30bf2": "Entscheidung Warteschlange Posteingang Maximum offene Entscheidungen",
   "5201b8c26ff58c79": "tastenkürzel hotkeys befehle tastenzuweisungen json",
   "fd99201d73f2bd1d": "fenster aufnahme bildschirmfoto",
   "e3a45cb8f4591ace": "App-Text einbeziehen",
@@ -21862,17 +21806,6 @@
   "5d79960ab601b701": "Tastenkürzel wählen",
   "280d679da7619f59": "Fleet: Arbeit hängt an einem Rechner fest, der nicht mehr antwortet",
   "aac13e88a6b87131": "Flotte",
-  "246d89cae0bb30ef": "Antwort konnte nicht gesendet werden.",
-  "a8a5d292d5121dd0": "Notiz hinzufügen oder in eigenen Worten antworten",
-  "5db7adad3a13662f": "In eigenen Worten antworten",
-  "5844d769ff8058a7": [["open"], " von ", ["limit"], " Entscheidungen offen"],
-  "c6e7650cacf343b1": "Beantwortete ausblenden",
-  "4ee9c52cdcd1e99c": ["Beantwortete anzeigen (", ["count"], ")"],
-  "25f457f910ba96b7": "Empfohlen",
-  "affaa9baf4210546": "Standard",
-  "16da9ee69038038a": "Der Zugang dieses Geräts kann keine Entscheidungen beantworten.",
-  "5536b6ffc0e02e95": "Antwort senden",
-  "a3799f9730d6a44e": "Entscheidungen",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -22235,17 +22168,6 @@
   "3d9a2f6b9c114039": "Anbieter",
   "f4baf8deafbb227d": "Übersprungen",
   "f938bb483eb3d189": "startet zuletzt neu",
-  "b67fbb60fbb3023b": "Standard gilt jetzt",
-  "44a9bc7eabeef6ef": ["Standard in ", ["minutes"], " Min."],
-  "f354b3ae9f705d8c": ["Standard in ", ["hours"], " Std."],
-  "ff2b54d9ab30f034": ["Standard in ", ["days"], " T."],
-  "f46a745a586ea02b": "Standard angewendet",
-  "794bbdba309d094c": ["Standard angewendet: ", ["option"]],
-  "945555bc72dfafe1": "Vom Agent zurückgezogen",
-  "ca033437bc9c6d71": "Mit seinem Thread zurückgezogen",
-  "8add4081e25298b3": "Beantwortet",
-  "8c7c6f2279021d33": ["Beantwortet: ", ["option"]],
-  "7b0aa21dde485b57": "Offen",
   "3456ca4a16373851": "iglo.code auf diesem Rechner aktualisieren",
   "4a537961b4c9ed6d": "nicht verbunden",
   "b65827a0bb2842d9": "erfordert manuelles Update",

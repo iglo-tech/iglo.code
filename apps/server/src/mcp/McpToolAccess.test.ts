@@ -260,8 +260,6 @@ const atCeilingClient: McpInvocationContext.McpInvocationScope = {
   },
 };
 const previewOnly = { ...fullAccess, capabilities: new Set(["preview"] as const) };
-// Fork: a consultation child, whose thread session carries readOnly.
-const readOnlyThread = { ...fullAccess, thread: { ...fullAccess.thread!, readOnly: true } };
 
 it.effect.each([
   ["reads", ended, {}, "ran"],
@@ -271,16 +269,6 @@ it.effect.each([
   ["writes_threads", readOnlyClient, { threadId: supervisedThreadId }, "capability_denied"],
   ["starts_threads", readOnlyClient, {}, "capability_denied"],
   ["writes_environment", readOnlyClient, {}, "capability_denied"],
-
-  ["reads", readOnlyThread, {}, "ran"],
-  ["reads_as_caller", readOnlyThread, {}, "ran"],
-  ["acts_as_caller", readOnlyThread, {}, "capability_denied"],
-  ["writes", readOnlyThread, {}, "capability_denied"],
-  ["writes_with_capability", readOnlyThread, {}, "capability_denied"],
-  ["writes_threads", readOnlyThread, { threadId: supervisedThreadId }, "capability_denied"],
-  ["starts_threads", readOnlyThread, {}, "capability_denied"],
-  ["writes_environment", readOnlyThread, {}, "capability_denied"],
-  ["writes_owner_work", readOnlyThread, {}, "capability_denied"],
 
   ["reads_as_caller", ended, {}, "ran"],
   ["acts_as_caller", supervised, {}, "ran"],

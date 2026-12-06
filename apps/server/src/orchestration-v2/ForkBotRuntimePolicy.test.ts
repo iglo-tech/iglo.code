@@ -1,0 +1,97 @@
+import { assert, it } from "@effect/vitest";
+import {
+  CommandId,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ThreadId,
+} from "@t3tools/contracts";
+import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import * as EffectOutbox from "./EffectOutbox.ts";
+import * as ForkBotRuntimePolicy from "./ForkBotRuntimePolicy.ts";
+import * as Orchestrator from "./Orchestrator.ts";
+import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import { RuntimePolicyV2 } from "./RuntimePolicy.ts";
+
+const instanceId = ProviderInstanceId.make("codex");
+const modelSelection = { instanceId, model: "gpt-5.1-codex" };
+const adapter = {
+  instanceId,
+  driver: ProviderDriverKind.make("codex"),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
+  openSession: () => Effect.die("No provider process needed for bot threads"),
+} as ProviderAdapter.ProviderAdapterV2["Service"];
+const projectId = ProjectId.make("project:bots");
+
+const layerDatabase = SqlitePersistence.layerMemory;
+const layerTest = Layer.mergeAll(
+  layerDatabase,
+  ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(layerDatabase)),
+  EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
+  ProviderReplayHarness.layerWithRegistry(
+    { name: "bot-threads" },
+    ProviderAdapterRegistry.layerFromAdapters([adapter]),
+    { databaseLayer: layerDatabase, runEffectWorker: false },
+  ),
+);
+
+it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its instructions", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const botId = ThreadId.make("thread:bot");
+    const create = (threadId: ThreadId, extra: object) =>
+      orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make(`create:${threadId}`),
+        threadId,
+        projectId,
+        title: "Bot",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+        ...extra,
+      });
+    yield* create(botId, { bot: { brief: "Triage my inbox." } });
+    yield* create(ThreadId.make("thread:bot-launched"), { launchedByThreadId: botId });
+    yield* create(ThreadId.make("thread:not-bot"), {});
+
+    const bot = (yield* projections.getThreadProjection(botId)).thread;
+    assert.deepStrictEqual(bot.bot, { brief: "Triage my inbox." });
+    const shells = (yield* projections.getShellSnapshot()).threads;
+    const shell = (id: string) => shells.find((thread) => thread.id === id);
+    assert.isTrue(shell("thread:bot")?.isBot);
+    assert.isUndefined(shell("thread:not-bot")?.isBot);
+    assert.strictEqual(shell("thread:bot-launched")?.launchedByThreadId, botId);
+    assert.isUndefined((yield* projections.getThreadShell(botId))?.launchedByThreadId);
+
+    const base = Layer.succeed(RuntimePolicyV2)({
+      resolve: () =>
+        Effect.succeed({ runtimeMode: "full-access", interactionMode: "default", cwd: "/repo" }),
+    });
+    const resolve = (thread: typeof bot) =>
+      Effect.gen(function* () {
+        const policy = yield* RuntimePolicyV2;
+        return yield* policy.resolve({ thread, modelSelection });
+      }).pipe(Effect.provide(ForkBotRuntimePolicy.layer.pipe(Layer.provide(base))));
+    const instructions = (yield* resolve(bot)).botInstructions ?? "";
+    assert.isTrue(instructions.startsWith("<bot>"));
+    assert.include(instructions, "<bot_brief>\nTriage my inbox.\n</bot_brief>");
+    assert.include(instructions, "iglo-code_thread_launch");
+    const { bot: _bot, ...plain } = bot;
+    assert.isUndefined((yield* resolve(plain)).botInstructions);
+  }).pipe(Effect.provide(layerTest)),
+);

@@ -9,56 +9,56 @@ import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
 import * as CodexAdapterV2 from "./CodexAdapterV2.ts";
 
 const defaultClaudeSettings = Schema.decodeSync(ClaudeSettings)({});
-const role = (goal: string) => `<agent_role name="reviewer">\n${goal}\n</agent_role>`;
+const bot = (goal: string) => `<bot>\n${goal}\n</bot>`;
 
-describe("agent role delivery to Claude", () => {
-  const options = (agentRoleInstructions?: string) =>
+describe("bot instruction delivery to Claude", () => {
+  const options = (botInstructions?: string) =>
     ClaudeAdapterV2.makeClaudeQueryOptions({
       modelSelection: {
         instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
         model: "claude-sonnet-4-6",
       } satisfies ModelSelection,
-      nativeThreadId: "role-thread",
+      nativeThreadId: "bot-thread",
       resume: false,
       cwd: "/workspace",
       settings: defaultClaudeSettings,
-      ...(agentRoleInstructions === undefined ? {} : { agentRoleInstructions }),
+      ...(botInstructions === undefined ? {} : { botInstructions }),
     });
   const append = (value: ReturnType<typeof options>) =>
     (value.systemPrompt as { readonly append?: string }).append ?? "";
 
-  it("appends the role to the system prompt each session starts with", () => {
-    assert.include(append(options(role("REVIEWER-GOAL"))), role("REVIEWER-GOAL"));
-    assert.notInclude(append(options()), "<agent_role");
+  it("appends the bot instructions to the system prompt each session starts with", () => {
+    assert.include(append(options(bot("BOT-BRIEF"))), bot("BOT-BRIEF"));
+    assert.notInclude(append(options()), "<bot>");
   });
 });
 
-describe("agent role delivery to Codex", () => {
-  const build = (agentRoleInstructions?: string) =>
+describe("bot instruction delivery to Codex", () => {
+  const build = (botInstructions?: string) =>
     CodexAdapterV2.buildCodexTurnStartParams({
-      nativeThreadId: "native-role",
+      nativeThreadId: "native-bot",
       codexInput: [{ type: "text", text: "test" }],
       runtimePolicy: {
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: "/work/app",
-        ...(agentRoleInstructions === undefined ? {} : { agentRoleInstructions }),
+        ...(botInstructions === undefined ? {} : { botInstructions }),
       },
       modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
       hasT3Mcp: false,
     });
 
   it.effect(
-    "sends the role as a fixed set of numbered entries on every turn, under Codex's cap",
+    "sends the bot instructions as a fixed set of numbered entries on every turn, under Codex's cap",
     () =>
       Effect.gen(function* () {
         const rules = (count: number) =>
           Array.from({ length: count }, (_, line) => `Rule ${line}: stay in scope.`).join("\n");
-        const entries = Object.entries((yield* build(role(rules(300)))).additionalContext ?? {});
+        const entries = Object.entries((yield* build(bot(rules(300)))).additionalContext ?? {});
         const keys = entries.map(([key]) => key);
         assert.deepEqual(
           keys,
-          keys.map((_, index) => `t3_code_agent_role_${String(index + 1).padStart(2, "0")}`),
+          keys.map((_, index) => `t3_code_bot_${String(index + 1).padStart(2, "0")}`),
         );
         for (const [, entry] of entries) {
           assert.strictEqual(entry.kind, "application");
@@ -69,15 +69,15 @@ describe("agent role delivery to Codex", () => {
         }
         const filled = entries.map(([, entry]) => entry.value).filter((value) => value !== "");
         assert.isAbove(filled.length, 1);
-        assert.strictEqual(filled.join("\n"), role(rules(300)));
+        assert.strictEqual(filled.join("\n"), bot(rules(300)));
 
-        // A shorter role keeps the same keys and blanks the ones it no longer fills.
-        const shorter = Object.entries((yield* build(role(rules(3)))).additionalContext ?? {});
+        // A shorter bot block keeps the same keys and blanks the ones it no longer fills.
+        const shorter = Object.entries((yield* build(bot(rules(3)))).additionalContext ?? {});
         assert.deepEqual(
           shorter.map(([key]) => key),
           keys,
         );
-        assert.strictEqual(shorter[0]![1].value, role(rules(3)));
+        assert.strictEqual(shorter[0]![1].value, bot(rules(3)));
         assert.isTrue(shorter.slice(1).every(([, entry]) => entry.value === ""));
         assert.isUndefined((yield* build()).additionalContext);
       }),
