@@ -20,6 +20,7 @@ import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as PeerHostHealthRelay from "./peer/PeerHostHealthRelay.ts";
 import * as HostHealthService from "./hostHealth/HostHealthService.ts";
+import * as MemoryInstallation from "./memory/MemoryInstallation.ts";
 import * as MemoryService from "./memory/MemoryService.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
 
@@ -1814,6 +1815,7 @@ export const layerWsRpc = (
       const hostResources = yield* HostResources.HostResources;
       const hostHealth = yield* HostHealthService.HostHealthService;
       const memory = yield* MemoryService.MemoryService;
+      const memoryInstallation = yield* MemoryInstallation.MemoryInstallation;
       const processResourceMonitor = yield* ProcessResourceMonitor.ProcessResourceMonitor;
       const resourceTelemetry = yield* ResourceTelemetry.ResourceTelemetry;
       const relayClient = yield* RelayClient.RelayClient;
@@ -4153,6 +4155,14 @@ export const layerWsRpc = (
         [WS_METHODS.memoryGetStatus]: (_input) => memory.getStatus,
         [WS_METHODS.memorySubscribeStatus]: (_input) => memory.streamStatus,
         [WS_METHODS.memoryInitProject]: (input) => memory.initProject(input.projectId),
+        [WS_METHODS.memoryInstall]: (_input) =>
+          memoryInstallation.install.pipe(Effect.andThen(memory.getStatus)),
+        [WS_METHODS.memoryUpdate]: (_input) =>
+          memoryInstallation.update.pipe(Effect.andThen(memory.getStatus)),
+        [WS_METHODS.memoryRemove]: (_input) =>
+          memoryInstallation.remove.pipe(Effect.andThen(memory.getStatus)),
+        [WS_METHODS.memoryCancelInstall]: (_input) =>
+          memoryInstallation.cancel.pipe(Effect.andThen(memory.getStatus)),
       });
       const splitHandlers: Pick<typeof handlers, SplitWsRpc["_tag"]> = handlers;
       const otherHandlers: Pick<typeof handlers, Exclude<ServerWsRpc, SplitWsRpc>["_tag"]> =

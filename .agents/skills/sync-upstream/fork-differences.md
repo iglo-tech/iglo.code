@@ -722,7 +722,18 @@ current when an authorized change replaces a decision.
   cap. It removes any ambient `OPENROUTER_API_KEY` and passes only iglo.code's key (`memory`
   settings, or the Cloud speech OpenRouter key with `keySource: "cloudSpeech"`); with none,
   the CLI reads its own credentials file. `MemoryBinaryResolver` picks `memory.binaryPath`,
-  then `PATH`. A project is memory-enabled when `memory.enabled`, its
+  then the managed copy, then `PATH`. `MemoryInstallation` (modelled on `CodexInstallation`,
+  no fleet sync) installs the latest GitHub release of `iglo-tech/iglo.memory` (tag from the
+  `releases/latest` redirect, SHA-256 from `SHA256SUMS`) into
+  `<baseDir>/tools/iglo.memory/<version>/` behind an atomic `active.json`, after tar entry
+  validation and a staged `--version` check; the previous version stays active until the new
+  one passes. Only `darwin-arm64` (also under Rosetta) and `linux-x64` (glibc, AVX2) have
+  builds; other hosts report `unsupported`. With `memory.managedInstall` on (the default) it
+  installs on start, checks daily when `enableProviderUpdateChecks` is on, and applies updates
+  (off, it never calls GitHub; dev servers, `devUrl` set, skip the start and daily runs while
+  Install still works). Servers sharing a base dir adopt a completed release directory instead
+  of replacing it and prune by the on-disk `active.json`;
+  `memory.install` turns that setting on and `memory.remove` turns it off. A project is memory-enabled when `memory.enabled`, its
   `projectSettingsOverrides[id].memoryEnabled !== false` (kept when a patch entry omits it,
   like `providerInstances`; enabling a project stores `memoryEnabled: true` rather than deleting
   the key, and omitted and `true` mean the same), and `.agent/memory.json` exists at the memory
@@ -732,6 +743,8 @@ current when an authorized change replaces a decision.
   the `memory` settings struct (its `openrouterApiKey` is a stored secret; `binaryPath` and
   `managedInstall` need `providers:manage`), `memory.*` RPCs in
   [memory.ts](../../../packages/contracts/src/memory.ts) (`memory.getStatus`,
-  `memory.subscribeStatus`, `memory.initProject`), and the environment capability `memory`.
+  `memory.subscribeStatus`, `memory.initProject`, and `providers:manage`-guarded
+  `memory.install`, `memory.update`, `memory.remove`, `memory.cancelInstall`), and the
+  environment capability `memory`.
   Keep all of it through upstream syncs of `settings.ts`, `rpc.ts`, `ws.ts`, `server.ts`,
   `settingsSecrets.ts`, and `serverSettings.ts`.

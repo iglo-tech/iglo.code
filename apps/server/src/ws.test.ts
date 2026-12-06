@@ -116,6 +116,7 @@ import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as PeerHostHealthRelay from "./peer/PeerHostHealthRelay.ts";
 import * as HostHealthService from "./hostHealth/HostHealthService.ts";
+import * as MemoryInstallation from "./memory/MemoryInstallation.ts";
 import * as MemoryService from "./memory/MemoryService.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
@@ -1493,6 +1494,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(HostResources.HostResources)({}),
   Layer.mock(HostHealthService.HostHealthService)({}),
   Layer.mock(MemoryService.MemoryService)({}),
+  Layer.mock(MemoryInstallation.MemoryInstallation)({}),
   Layer.mock(McpAppRequests.McpAppRequests)({}),
   Layer.mock(McpSignIn.McpSignIn)({}),
   Layer.mock(AgentMcpServers.AgentMcpServers)({}),

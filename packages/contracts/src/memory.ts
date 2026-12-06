@@ -14,8 +14,39 @@ export type MemoryBinarySource = typeof MemoryBinarySource.Type;
 export const MemoryKeySource = Schema.Literals(["own", "cloudSpeech", "none"]);
 export type MemoryKeySource = typeof MemoryKeySource.Type;
 
-export const MemoryInstallState = Schema.Literals(["notInstalled"]);
+/** The managed copy iglo.code installs under its home; `unsupported` means no release fits this host. */
+export const MemoryInstallState = Schema.Literals([
+  "unsupported",
+  "notInstalled",
+  "installing",
+  "installed",
+]);
 export type MemoryInstallState = typeof MemoryInstallState.Type;
+
+export const MemoryInstallPhase = Schema.Literals(["resolving", "downloading", "verifying"]);
+export type MemoryInstallPhase = typeof MemoryInstallPhase.Type;
+
+/** What the managed installer knows; `MemoryEnvironmentStatus.install` adds the `managedInstall` setting. */
+export const MemoryManagedInstallStatus = Schema.Struct({
+  state: MemoryInstallState,
+  /** Set only while `state` is `installing`. */
+  phase: Schema.NullOr(MemoryInstallPhase),
+  /** The active managed version, kept through an update until the new one passes its check. */
+  version: Schema.NullOr(Schema.String),
+  /** The newest release the last lookup found. */
+  latestVersion: Schema.NullOr(Schema.String),
+  updateAvailable: Schema.Boolean,
+  downloadedBytes: Schema.Number,
+  totalBytes: Schema.NullOr(Schema.Number),
+  platform: Schema.Struct({
+    /** The release asset this host takes, such as `darwin-arm64`. */
+    target: Schema.NullOr(Schema.String),
+    unsupportedReason: Schema.NullOr(Schema.String),
+  }),
+  /** Why the last install, update, or removal failed; the next success clears it. */
+  lastError: Schema.NullOr(Schema.String),
+});
+export type MemoryManagedInstallStatus = typeof MemoryManagedInstallStatus.Type;
 
 export const MemoryEnvironmentStatus = Schema.Struct({
   enabled: Schema.Boolean,
@@ -29,9 +60,9 @@ export const MemoryEnvironmentStatus = Schema.Struct({
   /** The last failed CLI run on this environment; a later success clears it. */
   lastError: Schema.NullOr(Schema.Struct({ code: Schema.String, message: Schema.String })),
   install: Schema.Struct({
+    /** The `memory.managedInstall` setting: iglo.code installs and updates its own copy. */
     managed: Schema.Boolean,
-    state: MemoryInstallState,
-    version: Schema.NullOr(Schema.String),
+    ...MemoryManagedInstallStatus.fields,
   }),
 });
 export type MemoryEnvironmentStatus = typeof MemoryEnvironmentStatus.Type;
@@ -45,6 +76,19 @@ export const MemoryInitProjectResult = Schema.Struct({
   files: Schema.Array(Schema.String),
 });
 export type MemoryInitProjectResult = typeof MemoryInitProjectResult.Type;
+
+/** A managed install, update, or removal this environment refused to start. */
+export class MemoryInstallError extends Schema.TaggedError<MemoryInstallError>()(
+  "MemoryInstallError",
+  {
+    operation: Schema.Literals(["install", "update", "remove"]),
+    detail: Schema.String,
+  },
+) {
+  override get message() {
+    return this.detail;
+  }
+}
 
 export class MemoryNotEnabled extends Schema.TaggedError<MemoryNotEnabled>()("MemoryNotEnabled", {
   reason: Schema.Literals(["disabled", "projectDisabled", "projectNotInitialized"]),

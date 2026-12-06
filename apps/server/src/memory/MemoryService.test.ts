@@ -2,6 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
+  type MemoryManagedInstallStatus,
   ProjectId,
   type ServerSettings,
   ThreadId,
@@ -22,9 +23,21 @@ import * as ProcessRunner from "../processRunner.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettingsService from "../serverSettings.ts";
 import * as MemoryBinaryResolver from "./MemoryBinaryResolver.ts";
+import * as MemoryInstallation from "./MemoryInstallation.ts";
 import * as MemoryService from "./MemoryService.ts";
 
 const projectId = ProjectId.make("project:memory");
+const NOT_INSTALLED: MemoryManagedInstallStatus = {
+  state: "notInstalled",
+  phase: null,
+  version: null,
+  latestVersion: null,
+  updateAvailable: false,
+  downloadedBytes: 0,
+  totalBytes: null,
+  platform: { target: "darwin-arm64", unsupportedReason: null },
+  lastError: null,
+};
 const threadId = ThreadId.make("thread:memory");
 const dyingThreadId = ThreadId.make("thread:dies");
 const EMPTY_SEARCH =
@@ -127,9 +140,15 @@ const memoryLayer = (
   > = ProcessRunner.layer,
 ) =>
   MemoryService.layer.pipe(
+    Layer.provide(MemoryBinaryResolver.layer),
     Layer.provide(
       Layer.mergeAll(
-        MemoryBinaryResolver.layer,
+        // Nothing managed is installed, so PATH finds the fake.
+        Layer.mock(MemoryInstallation.MemoryInstallation)({
+          acquire: Effect.succeed(null),
+          status: Effect.succeed(NOT_INSTALLED),
+          changes: Stream.make(NOT_INSTALLED),
+        }),
         runner,
         Layer.mock(ServerSettingsService.ServerSettingsService)({
           getSettings: Effect.succeed(settings),

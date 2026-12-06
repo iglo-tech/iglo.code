@@ -117,6 +117,11 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
   // Writes .agent/ and .gitattributes into the project's repository.
   [WS_METHODS.memoryInitProject]: AuthFilesystemWriteScope,
+  // Download and run a binary on this host, the same bar as `memory.managedInstall`.
+  [WS_METHODS.memoryInstall]: AuthProvidersManageScope,
+  [WS_METHODS.memoryUpdate]: AuthProvidersManageScope,
+  [WS_METHODS.memoryRemove]: AuthProvidersManageScope,
+  [WS_METHODS.memoryCancelInstall]: AuthProvidersManageScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 

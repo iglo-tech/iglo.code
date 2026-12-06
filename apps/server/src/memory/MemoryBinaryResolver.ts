@@ -7,6 +7,9 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import type * as Scope from "effect/Scope";
+
+import { MemoryInstallation } from "./MemoryInstallation.ts";
 
 const MEMORY_COMMAND = "iglo.memory";
 
@@ -15,13 +18,14 @@ export interface ResolvedMemoryBinary {
   readonly path: string;
 }
 
-/** Picks the `iglo.memory` binary to run; the managed install adds its copy between the two. */
+/** Picks the `iglo.memory` binary to run: `memory.binaryPath`, then the managed copy, then `PATH`. */
 export class MemoryBinaryResolver extends Context.Service<
   MemoryBinaryResolver,
   {
+    /** A managed copy stays on disk until the scope closes, so an update cannot prune it mid-run. */
     readonly resolve: (
-      settings: Pick<MemorySettings, "binaryPath" | "managedInstall">,
-    ) => Effect.Effect<ResolvedMemoryBinary, MemoryBinaryNotFound>;
+      settings: Pick<MemorySettings, "binaryPath">,
+    ) => Effect.Effect<ResolvedMemoryBinary, MemoryBinaryNotFound, Scope.Scope>;
   }
 >()("t3/memory/MemoryBinaryResolver") {}
 
@@ -30,6 +34,7 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const environment = yield* HostProcess.Environment;
   const home = yield* HostProcess.HomeDirectory;
+  const installation = yield* MemoryInstallation;
   const lookup = (command: string) =>
     resolveCommandPath(command, { env: environment }).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
@@ -48,6 +53,8 @@ const make = Effect.gen(function* () {
         }
         return { source: "settings", path: resolved };
       }
+      const managed = yield* installation.acquire;
+      if (managed !== null) return { source: "managed", path: managed };
       const resolved = yield* lookup(MEMORY_COMMAND);
       if (resolved === null) return yield* new MemoryBinaryNotFound({ source: "path" });
       return { source: "path", path: resolved };
