@@ -124,6 +124,10 @@ const RECORDING_SCREENCAST = { format: "jpeg", quality: 90, everyNthFrame: 1 } a
 const RECORDING_BINARY_EXPORT_MIN_BYTES = 8 * 1024 * 1024;
 const RECORDING_DOWNLOAD_TIMEOUT_MS = 5_000;
 const decodeViewportSetting = Schema.decodeUnknownSync(PreviewViewportSettingSchema);
+const sameUrl = (left: string | undefined, right: string) => {
+  const parsed = left === undefined ? null : URL.parse(left);
+  return parsed !== null && parsed.href === URL.parse(right)?.href;
+};
 const AGENT_CURSOR_MOVE_MS = 160;
 const AGENT_CURSOR_CLICK_LEAD_MS = 40;
 /** A dialog blocks page script, so a desktop size read gives up after this. */
@@ -2183,6 +2187,11 @@ const make = Effect.gen(function* () {
     for (const tab of idleAgentTabs()) if (tab.desktop === null) dropTab(tab, true);
   };
 
+  const latestOwnTab = (threadId: string, agentSessionId: string) =>
+    [...tabs.values()]
+      .filter((tab) => tab.threadId === threadId && tab.control.agentId === agentSessionId)
+      .sort((left, right) => right.createdAt - left.createdAt)[0];
+
   const latestThreadTab = (threadId: string, agentSessionId?: string) => {
     const threadTabs = [...tabs.values()].filter((tab) => tab.threadId === threadId);
     return (
@@ -2346,6 +2355,39 @@ const make = Effect.gen(function* () {
         .map((profile) => `${profile.name} (id ${profile.id})`)
         .join(", ")}.`,
     });
+  };
+
+  const findTabAtUrl = (threadId: string, url: string, requestedProfile: string | undefined) => {
+    let effectiveProfileId: string | undefined;
+    try {
+      effectiveProfileId = resolveOpenProfile(requestedProfile);
+    } catch {
+      // An unknown profile matches nothing; the regular open path reports it.
+      return undefined;
+    }
+    // An incognito open wants a fresh signed-out tab, so no existing tab stands in for it.
+    if (effectiveProfileId === INCOGNITO_BROWSER_PROFILE_ID) return undefined;
+    const profileId = requestedProfile === undefined ? undefined : effectiveProfileId;
+    const defaultProfileId = reportedProfiles?.defaultProfileId ?? DEFAULT_BROWSER_PROFILE_ID;
+    const inDefault = (tab: ServerTab) =>
+      Number((tab.profileId ?? DEFAULT_BROWSER_PROFILE_ID) === defaultProfileId);
+    return [...tabs.values()]
+      .filter(
+        (tab) =>
+          tab.threadId === threadId &&
+          !tab.closing &&
+          tab.profileId !== INCOGNITO_BROWSER_PROFILE_ID &&
+          tab.control.agentId === null &&
+          (profileId === undefined ||
+            (tab.profileId ?? DEFAULT_BROWSER_PROFILE_ID) === profileId) &&
+          sameUrl(tab.page.url(), url),
+      )
+      .sort(
+        (left, right) =>
+          inDefault(right) - inDefault(left) ||
+          Number(isVisible(right)) - Number(isVisible(left)) ||
+          right.usedAt - left.usedAt,
+      )[0];
   };
 
   const loadErrorOf = (tab: ServerTab): PreviewAutomationLoadError | undefined => {
@@ -2859,6 +2901,18 @@ const make = Effect.gen(function* () {
           "This tab belongs to another agent session. You can read it, but open your own tab to act.",
         reason: "agentMismatch",
       });
+    // Reading a user's tab makes it current; acting on it still takes an explicit tabId.
+    if (
+      !READ_OPERATIONS.has(request.operation) &&
+      !request.tabIdExplicit &&
+      tab.control.agentId !== request.agentSessionId &&
+      tab.control.controller === null
+    )
+      throw new BrowserControlInterrupted({
+        message:
+          "This tab is not yours. You can read it, but act only in a tab you own: call preview_open, with reuseExistingTab=false for a URL the user already has open. Pass the user's tabId only when they asked you to act on their tab.",
+        reason: "notYourTab",
+      });
     return tab;
   };
 
@@ -2873,6 +2927,30 @@ const make = Effect.gen(function* () {
     }
   };
 
+  const revealTab = async (
+    tab: ServerTab,
+    reveal: boolean | undefined,
+    deadlineMs: number,
+  ): Promise<void> => {
+    if (reveal === false) return;
+    await runPromise(
+      manager.requestReveal({ threadId: tab.threadId, tabId: tab.tabId, force: reveal === true }),
+    );
+    if (reveal !== true) return;
+    // Only an explicit show is sure to reach a client; desktop tabs are visible without a viewer.
+    const remainingMs = deadlineMs - performance.now();
+    if (tab.viewers.size === 0 && tab.desktop === null)
+      return awaitViewer(tab, Math.min(REVEAL_VIEWER_WAIT_MS, remainingMs));
+    // A desktop panel reports the revealed tab shown a few hops after the reveal.
+    if (!isVisible(tab))
+      await runPromise(
+        desktopChannel.awaitShown(
+          tab,
+          Math.max(0, Math.min(REVEAL_DESKTOP_SHOWN_WAIT_MS, remainingMs)),
+        ),
+      );
+  };
+
   const runOperation = async (
     request: PreviewAutomationRequest,
     deadlineMs: number,
@@ -2881,9 +2959,12 @@ const make = Effect.gen(function* () {
     switch (request.operation) {
       case "status":
         return statusWithTitle(
-          request.tabId === undefined
-            ? latestThreadTab(request.threadId, request.agentSessionId)
-            : tabs.get(tabKey(request.threadId, request.tabId)),
+          (request.tabId === undefined
+            ? undefined
+            : tabs.get(tabKey(request.threadId, request.tabId))) ??
+            (request.tabIdExplicit
+              ? undefined
+              : latestThreadTab(request.threadId, request.agentSessionId)),
           request.agentSessionId,
         );
       case "open": {
@@ -2935,7 +3016,19 @@ const make = Effect.gen(function* () {
         const existing =
           found && (request.tabIdExplicit || found.control.agentId === request.agentSessionId)
             ? found
+            : reuse && !request.tabIdExplicit
+              ? latestOwnTab(request.threadId, request.agentSessionId)
+              : undefined;
+        // Users often open the page for the agent; hand back their tab, unclaimed, instead of a duplicate.
+        const openedByOthers =
+          url && reuse && !request.tabIdExplicit && !sameUrl(existing?.page.url(), url)
+            ? findTabAtUrl(request.threadId, url, open.profileId)
             : undefined;
+        if (openedByOthers) {
+          // Only an explicit show moves the user's view; their tab is theirs to arrange.
+          if ((open.open ?? open.show) === true) await revealTab(openedByOthers, true, deadlineMs);
+          return statusWithTitle(openedByOthers, request.agentSessionId);
+        }
         const navigationTimeout = Math.min(request.timeoutMs, NAVIGATION_TIMEOUT_MS);
         const profileId = existing ? undefined : resolveOpenProfile(open.profileId);
         if (!existing) closeIdleAgentTabs();
@@ -2993,30 +3086,7 @@ const make = Effect.gen(function* () {
                   throw cause;
                 });
             }
-            const reveal = open.open ?? open.show;
-            let shown: Promise<void> | undefined;
-            if (reveal !== false) {
-              await runPromise(
-                manager.requestReveal({
-                  threadId: tab.threadId,
-                  tabId: tab.tabId,
-                  force: reveal === true,
-                }),
-              );
-              // Only an explicit show is sure to reach a client; desktop tabs are visible without a viewer.
-              const remainingMs = deadlineMs - performance.now();
-              if (reveal === true && tab.viewers.size === 0 && tab.desktop === null)
-                shown = awaitViewer(tab, Math.min(REVEAL_VIEWER_WAIT_MS, remainingMs));
-              // A desktop panel reports the revealed tab shown a few hops after the reveal.
-              else if (reveal === true && !isVisible(tab))
-                shown = runPromise(
-                  desktopChannel.awaitShown(
-                    tab,
-                    Math.max(0, Math.min(REVEAL_DESKTOP_SHOWN_WAIT_MS, remainingMs)),
-                  ),
-                ).then(constVoid);
-            }
-            await shown;
+            await revealTab(tab, open.open ?? open.show, deadlineMs);
             return statusWithTitle(tab, request.agentSessionId);
           },
           deadlineMs,

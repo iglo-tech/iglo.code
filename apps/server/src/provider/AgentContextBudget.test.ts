@@ -165,7 +165,7 @@ const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
 
 // Claude Code loads these tools up front instead of behind ToolSearch, outside this budget.
 it.effect(
-  "only iglo-code_background_wait, request_secret, and send_to_user ask Claude Code to load them up front",
+  "only the core browser, background-wait, secret, and send_to_user tools ask Claude Code to load them up front",
   () =>
     Effect.gen(function* () {
       const mcp = yield* McpServer.McpServer;
@@ -173,8 +173,12 @@ it.effect(
         .filter(({ tool }) => tool._meta?.["anthropic/alwaysLoad"] !== undefined)
         .map(({ tool }) => [tool.name, tool._meta]);
       expect(alwaysLoad).toEqual([
+        ["preview_status", { "anthropic/alwaysLoad": true }],
+        ["preview_open", { "anthropic/alwaysLoad": true }],
+        ["preview_snapshot", { "anthropic/alwaysLoad": true }],
         ["iglo-code_background_wait", { "anthropic/alwaysLoad": true }],
         ["request_secret", { "anthropic/alwaysLoad": true }],
+        ["iglo-code_preview_close", { "anthropic/alwaysLoad": true }],
         ["send_to_user", { "anthropic/alwaysLoad": true }],
       ]);
     }).pipe(Effect.provide(layerAdvertisedTools)),

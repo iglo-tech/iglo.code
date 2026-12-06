@@ -276,6 +276,24 @@ current when an authorized change replaces a decision.
   [serverBrowserStream.ts](../../../packages/client-runtime/src/preview/serverBrowserStream.ts)
   together when importing upstream contracts, which has only `"sandbox"` and
   `"libraries"`.
+- **Agents treat the browser as the user's signed-in browser.** The injected
+  "Visuals and preview" rules tell agents to open and read a URL behind a login
+  in `preview_*` before claiming no access, and to read a tab the user already
+  has open instead of opening a duplicate; the `preview_status`, `preview_open`,
+  `preview_navigate` and `preview_snapshot` descriptions say the same in
+  ToolSearch-findable words. `preview_status`, `preview_open`,
+  `preview_snapshot` and `iglo-code_preview_close` carry
+  `anthropic/alwaysLoad` (the hand-registered snapshot tool forwards
+  `Tool.Meta` as `_meta` in
+  [McpHttpServer.ts](../../../apps/server/src/mcp/McpHttpServer.ts)). The
+  server browser's `open` returns an unowned (human or unclaimed), non-incognito
+  thread tab already at the requested URL instead of creating another, and
+  without a `tabId` it keeps reusing the caller's own tab even when a user tab
+  became current. Mutating operations need an explicit `tabId` on a tab the
+  caller does not own (fork-only control reason `notYourTab`), and tab-less `status` falls back to the user's tab when
+  the remembered one is gone
+  ([ServerBrowser.ts](../../../apps/server/src/preview/ServerBrowser.ts)). Keep
+  all of this when importing upstream rewrites of that text or of `open`.
 - **Peer links are two-way.** Upstream links one direction per sign-in; the fork
   makes one link serve both. After the forward sign-in, the linking environment
   mints its own one-time peer-link code and offers it over
