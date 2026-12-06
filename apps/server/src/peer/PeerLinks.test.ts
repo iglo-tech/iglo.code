@@ -199,10 +199,9 @@ it.effect("the peer names a linked environment by its current name after it is r
       yield* a.links.link({
         url: b.url,
         pairingCode: (yield* b.auth.issuePairingCredential({
-          access: "auto",
+          access: "full-access",
           purpose: "peer-link",
         })).credential,
-        access: "auto",
       });
       expect((yield* probe(a)).caller).toBe("iglo.code · Laptop");
 
