@@ -2187,6 +2187,11 @@ const make = Effect.gen(function* () {
     for (const tab of idleAgentTabs()) if (tab.desktop === null) dropTab(tab, true);
   };
 
+  const latestOwnTab = (threadId: string, agentSessionId: string) =>
+    [...tabs.values()]
+      .filter((tab) => tab.threadId === threadId && tab.control.agentId === agentSessionId)
+      .sort((left, right) => right.createdAt - left.createdAt)[0];
+
   const latestThreadTab = (threadId: string, agentSessionId?: string) => {
     const threadTabs = [...tabs.values()].filter((tab) => tab.threadId === threadId);
     return (
@@ -2360,10 +2365,17 @@ const make = Effect.gen(function* () {
       // An unknown profile matches nothing; the regular open path reports it.
       return undefined;
     }
+    // An incognito tab is signed out and its state belongs to that tab.
+    if (profileId === INCOGNITO_BROWSER_PROFILE_ID) return undefined;
+    const defaultProfileId = reportedProfiles?.defaultProfileId ?? DEFAULT_BROWSER_PROFILE_ID;
+    const inDefault = (tab: ServerTab) =>
+      Number((tab.profileId ?? DEFAULT_BROWSER_PROFILE_ID) === defaultProfileId);
     return [...tabs.values()]
       .filter(
         (tab) =>
           tab.threadId === threadId &&
+          !tab.closing &&
+          tab.profileId !== INCOGNITO_BROWSER_PROFILE_ID &&
           tab.control.agentId === null &&
           (profileId === undefined ||
             (tab.profileId ?? DEFAULT_BROWSER_PROFILE_ID) === profileId) &&
@@ -2371,7 +2383,9 @@ const make = Effect.gen(function* () {
       )
       .sort(
         (left, right) =>
-          Number(isVisible(right)) - Number(isVisible(left)) || right.usedAt - left.usedAt,
+          inDefault(right) - inDefault(left) ||
+          Number(isVisible(right)) - Number(isVisible(left)) ||
+          right.usedAt - left.usedAt,
       )[0];
   };
 
@@ -2886,6 +2900,18 @@ const make = Effect.gen(function* () {
           "This tab belongs to another agent session. You can read it, but open your own tab to act.",
         reason: "agentMismatch",
       });
+    // Reading a user's tab makes it current; acting on it still takes an explicit tabId.
+    if (
+      !READ_OPERATIONS.has(request.operation) &&
+      !request.tabIdExplicit &&
+      tab.control.agentId !== request.agentSessionId &&
+      tab.control.controller === null
+    )
+      throw new BrowserControlInterrupted({
+        message:
+          "The current tab is not yours. Pass its tabId to act on it, or your own tab's tabId, or call preview_open.",
+        reason: "tabRequired",
+      });
     return tab;
   };
 
@@ -2908,9 +2934,12 @@ const make = Effect.gen(function* () {
     switch (request.operation) {
       case "status":
         return statusWithTitle(
-          request.tabId === undefined
-            ? latestThreadTab(request.threadId, request.agentSessionId)
-            : tabs.get(tabKey(request.threadId, request.tabId)),
+          (request.tabId === undefined
+            ? undefined
+            : tabs.get(tabKey(request.threadId, request.tabId))) ??
+            (request.tabIdExplicit
+              ? undefined
+              : latestThreadTab(request.threadId, request.agentSessionId)),
           request.agentSessionId,
         );
       case "open": {
@@ -2962,13 +2991,25 @@ const make = Effect.gen(function* () {
         const existing =
           found && (request.tabIdExplicit || found.control.agentId === request.agentSessionId)
             ? found
-            : undefined;
+            : reuse && !request.tabIdExplicit
+              ? latestOwnTab(request.threadId, request.agentSessionId)
+              : undefined;
         // Users often open the page for the agent; hand back their tab, unclaimed, instead of a duplicate.
         const openedByOthers =
           url && reuse && !request.tabIdExplicit && !sameUrl(existing?.page.url(), url)
             ? findTabAtUrl(request.threadId, url, open.profileId)
             : undefined;
-        if (openedByOthers) return statusWithTitle(openedByOthers, request.agentSessionId);
+        if (openedByOthers) {
+          if ((open.open ?? open.show) === true)
+            await runPromise(
+              manager.requestReveal({
+                threadId: openedByOthers.threadId,
+                tabId: openedByOthers.tabId,
+                force: true,
+              }),
+            );
+          return statusWithTitle(openedByOthers, request.agentSessionId);
+        }
         const navigationTimeout = Math.min(request.timeoutMs, NAVIGATION_TIMEOUT_MS);
         const profileId = existing ? undefined : resolveOpenProfile(open.profileId);
         if (!existing) closeIdleAgentTabs();

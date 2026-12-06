@@ -63,7 +63,7 @@ const ALWAYS_LOAD = { "anthropic/alwaysLoad": true };
 
 const PreviewStatusTool = Tool.make("preview_status", {
   description:
-    "Report tab state: owner, dialog, URL, title, loading and viewport. Without `tabId`: your newest tab, else the page the user has open. No tab (`tabId:null`): try `preview_open`. `tabs`: thread tabs, including ones the user opened; `profiles`: logins. Read any tab; act on yours or unclaimed tabs without human control.",
+    "Report tab state: owner, dialog, URL, title, loading and viewport. Without `tabId`: your newest tab, else the page the user has open. No tab (`tabId:null`): try `preview_open`. `tabs`: thread tabs, including ones the user opened; `profiles`: logins. Read any tab; act on yours, or pass the `tabId` of an unclaimed tab nobody is driving.",
   parameters: PreviewAutomationTabTargetInput,
   success: PreviewAutomationStatus,
   failure: PreviewToolFailure,

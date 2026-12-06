@@ -284,8 +284,12 @@ current when an authorized change replaces a decision.
   `anthropic/alwaysLoad` (the hand-registered snapshot tool forwards
   `Tool.Meta` as `_meta` in
   [McpHttpServer.ts](../../../apps/server/src/mcp/McpHttpServer.ts)). The
-  server browser's `open` returns an unowned (human or unclaimed) thread tab
-  already at the requested URL instead of creating another
+  server browser's `open` returns an unowned (human or unclaimed), non-incognito
+  thread tab already at the requested URL instead of creating another, and
+  without a `tabId` it keeps reusing the caller's own tab even when a user tab
+  became current. Mutating operations need an explicit `tabId` on a tab the
+  caller does not own, and tab-less `status` falls back to the user's tab when
+  the remembered one is gone
   ([ServerBrowser.ts](../../../apps/server/src/preview/ServerBrowser.ts)). Keep
   all of this when importing upstream rewrites of that text or of `open`.
 - **Peer links are two-way.** Upstream links one direction per sign-in; the fork
