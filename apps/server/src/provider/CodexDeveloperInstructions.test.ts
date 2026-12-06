@@ -10,7 +10,7 @@ describe("buildCodexAdditionalContext", () => {
   describe.each([
     { model: "custom-model", modelName: "Custom 🦊 Model", reasoningEffort: "xhigh" },
   ])("with runtime $model", (runtime) => {
-    it.each([{ browser: true, device: true }])(
+    it.each([{ browser: true, device: true, memory: true }])(
       "keeps every entry within Codex's per-entry cap with tools %j",
       (availability) => {
         const context = buildCodexAdditionalContext(runtime, availability);
@@ -26,5 +26,13 @@ describe("buildCodexAdditionalContext", () => {
         }
       },
     );
+
+    it("carries the memory section only for a session holding the memory capability", () => {
+      const tools = (memory: boolean) =>
+        buildCodexAdditionalContext(runtime, { browser: true, device: false, memory }).t3_code_tools
+          ?.value ?? "";
+      NodeAssert.match(tools(true), /call `memory_search`/);
+      NodeAssert.doesNotMatch(tools(false), /memory_search/);
+    });
   });
 });

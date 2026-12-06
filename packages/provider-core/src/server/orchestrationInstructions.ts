@@ -62,6 +62,22 @@ export const T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH = deviceToolInstr
   ` Load them with ToolSearch \`select:${T3_CODE_DEVICE_TOOLS.map((tool) => `mcp__iglo-code__${tool}`).join(",")}\`.`,
 );
 
+const memoryInstructions = (loadTools: string) =>
+  `Memory: this project keeps notes in \`.agent/knowledge\` and \`.agent/decisions\` (one fact per file). Before asking the user or guessing a project fact, call \`memory_search\`, then open the cited file. After editing notes, call \`memory_prepare\` and commit \`.agent/memory-vectors/\` with them.${loadTools}`;
+
+/** For sessions holding the `memory` capability: memory is on here and for the thread's project. */
+export const T3_CODE_MEMORY_INSTRUCTIONS = memoryInstructions("");
+
+/** Claude Code defers MCP tools behind ToolSearch, so Claude's copy says how to load them. */
+export const T3_CODE_MEMORY_INSTRUCTIONS_WITH_TOOL_SEARCH = memoryInstructions(
+  " Load the memory tools with ToolSearch `select:mcp__iglo-code__memory_search,mcp__iglo-code__memory_get,mcp__iglo-code__memory_prepare`.",
+);
+
+// ACP clients in deferred-proxy mode cannot call a tool they were not declared.
+const T3_CODE_MEMORY_INSTRUCTIONS_DEFERRED_PROXY = memoryInstructions(
+  " Run them with `tool_call`; `tool_search` gives their schemas.",
+);
+
 const T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS =
   "Deferred T3 tools: only core orchestration tools, `tool_search`, and `tool_call` are declared directly. For any T3 tool not declared directly (including `delegate_task` if omitted, or optional tools like `preview_*`, `device_*`, `html_preview`, `html_render`, `thread_*`, `project_*`, `worktree_*`, pull requests, `schedule_task`, `request_secret`, etc.), call `tool_search` to get its schema and `tool_call({ name, arguments })` to run it.";
 
@@ -81,6 +97,7 @@ export interface T3AcpInstructionState {
   readonly interactionMode: ProviderInteractionMode;
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
+  readonly hasMemoryTools?: boolean;
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
 
@@ -96,6 +113,7 @@ export function t3AcpPromptWithInstructions(input: {
     input.previousState?.interactionMode === input.state.interactionMode &&
     input.previousState.hasT3Mcp === input.state.hasT3Mcp &&
     input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
+    input.previousState.hasMemoryTools === input.state.hasMemoryTools &&
     input.previousState.toolExposure === input.state.toolExposure
   ) {
     return input.prompt;
@@ -109,6 +127,13 @@ export function t3AcpPromptWithInstructions(input: {
           T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim(),
           ...(input.state.hasDeviceTools ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
           T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim(),
+          ...(input.state.hasMemoryTools === true
+            ? [
+                input.state.toolExposure === "deferred-proxy"
+                  ? T3_CODE_MEMORY_INSTRUCTIONS_DEFERRED_PROXY
+                  : T3_CODE_MEMORY_INSTRUCTIONS,
+              ]
+            : []),
           ...(input.state.toolExposure === "deferred-proxy"
             ? [T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS]
             : []),
@@ -119,9 +144,9 @@ export function t3AcpPromptWithInstructions(input: {
   return `<t3_code_instructions>\n${instructions.join("\n\n")}\n</t3_code_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
 }
 
-const orchestrationInstructions = (hasDeviceTools: boolean) =>
-  hasDeviceTools
-    ? `${T3_CODE_ORCHESTRATION_INSTRUCTIONS}\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS}\n`
+const orchestrationInstructions = (tools: { readonly device: boolean; readonly memory: boolean }) =>
+  tools.device || tools.memory
+    ? `${T3_CODE_ORCHESTRATION_INSTRUCTIONS}${tools.device ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS}\n` : ""}${tools.memory ? `\n${T3_CODE_MEMORY_INSTRUCTIONS}\n` : ""}`
     : T3_CODE_ORCHESTRATION_INSTRUCTIONS;
 
 function prependT3OrchestrationInstructions(prompt: string, instructions: string): string {
@@ -135,17 +160,23 @@ export function t3OrchestrationPrompt(input: {
   readonly hasDeviceTools: boolean;
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
+  readonly hasMemoryTools?: boolean;
+  readonly memoryInstructionsDelivered?: boolean;
   /** Guidance for this provider's own tools, sent until `providerInstructionsDelivered`. */
   readonly providerInstructions?: string;
   readonly providerInstructionsDelivered?: boolean;
 }): string {
   if (!input.hasT3Mcp) return input.prompt;
+  const memory = input.hasMemoryTools === true;
   const instructions = [
     !input.orchestrationDelivered
-      ? orchestrationInstructions(input.hasDeviceTools)
+      ? orchestrationInstructions({ device: input.hasDeviceTools, memory })
       : input.hasDeviceTools && !input.deviceInstructionsDelivered
         ? T3_CODE_DEVICE_TOOL_INSTRUCTIONS
         : undefined,
+    input.orchestrationDelivered && memory && input.memoryInstructionsDelivered !== true
+      ? T3_CODE_MEMORY_INSTRUCTIONS
+      : undefined,
     input.providerInstructionsDelivered === true ? undefined : input.providerInstructions,
   ].flatMap((part) => (part === undefined ? [] : [part.trim()]));
   return instructions.length === 0
@@ -153,9 +184,15 @@ export function t3OrchestrationPrompt(input: {
     : prependT3OrchestrationInstructions(input.prompt, instructions.join("\n\n"));
 }
 
+/** `capabilities` are the T3 MCP session's; they pick the device and memory sections. */
 export function t3OrchestrationSystemPrompt(
   hasT3Mcp: boolean,
-  hasDeviceTools: boolean,
+  capabilities: ReadonlySet<string> | undefined,
 ): string | undefined {
-  return hasT3Mcp ? orchestrationInstructions(hasDeviceTools) : undefined;
+  return hasT3Mcp
+    ? orchestrationInstructions({
+        device: capabilities?.has("device") === true,
+        memory: capabilities?.has("memory") === true,
+      })
+    : undefined;
 }

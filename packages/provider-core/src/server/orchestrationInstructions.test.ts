@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 
 import {
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
+  T3_CODE_MEMORY_INSTRUCTIONS,
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
   t3AcpPromptWithInstructions,
   t3OrchestrationPrompt,
@@ -10,9 +11,10 @@ import {
 
 describe("T3 device instructions", () => {
   it("reach OpenCode and Cursor only when the session holds device access", () => {
-    assert.include(t3OrchestrationSystemPrompt(true, true), T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
-    assert.notInclude(t3OrchestrationSystemPrompt(true, false), "## iglo.code devices");
-    assert.isUndefined(t3OrchestrationSystemPrompt(false, true));
+    const device = new Set(["device"]);
+    assert.include(t3OrchestrationSystemPrompt(true, device), T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
+    assert.notInclude(t3OrchestrationSystemPrompt(true, new Set()), "## iglo.code devices");
+    assert.isUndefined(t3OrchestrationSystemPrompt(false, device));
 
     const firstRun = (hasDeviceTools: boolean) =>
       t3OrchestrationPrompt({
@@ -76,5 +78,73 @@ describe("T3 device instructions", () => {
     assert.include(withProxy, "including `delegate_task`");
     assert.include(withProxy, "tool_call({ name, arguments })");
     assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "tool_call(");
+  });
+});
+
+describe("T3 memory instructions", () => {
+  const memoryText = "call `memory_search`";
+
+  it("reach system-prompt and per-prompt providers only with the memory capability", () => {
+    assert.include(
+      t3OrchestrationSystemPrompt(true, new Set(["memory"])),
+      T3_CODE_MEMORY_INSTRUCTIONS,
+    );
+    assert.notInclude(t3OrchestrationSystemPrompt(true, new Set(["device"])), memoryText);
+    assert.isUndefined(t3OrchestrationSystemPrompt(false, new Set(["memory"])));
+
+    const run = (input: {
+      readonly hasMemoryTools: boolean;
+      readonly orchestrationDelivered: boolean;
+      readonly memoryInstructionsDelivered?: boolean;
+    }) =>
+      t3OrchestrationPrompt({
+        prompt: "Which port does dev use?",
+        hasT3Mcp: true,
+        hasDeviceTools: false,
+        deviceInstructionsDelivered: false,
+        ...input,
+      });
+    assert.include(
+      run({ hasMemoryTools: true, orchestrationDelivered: false }),
+      T3_CODE_MEMORY_INSTRUCTIONS,
+    );
+    assert.notInclude(run({ hasMemoryTools: false, orchestrationDelivered: false }), memoryText);
+    // Memory turned on mid-conversation: only its section follows.
+    const later = run({ hasMemoryTools: true, orchestrationDelivered: true });
+    assert.include(later, T3_CODE_MEMORY_INSTRUCTIONS);
+    assert.notInclude(later, T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
+    assert.equal(
+      run({
+        hasMemoryTools: true,
+        orchestrationDelivered: true,
+        memoryInstructionsDelivered: true,
+      }),
+      "Which port does dev use?",
+    );
+  });
+
+  it("reach ACP agents when memory turns on, with the proxy route where tools are deferred", () => {
+    const state = { interactionMode: "default", hasT3Mcp: true, hasDeviceTools: false } as const;
+    assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), memoryText);
+    const withMemory = t3AcpPromptWithInstructions({
+      prompt: "Hi.",
+      state: { ...state, hasMemoryTools: true },
+      previousState: state,
+    });
+    assert.include(withMemory, T3_CODE_MEMORY_INSTRUCTIONS);
+    assert.include(
+      t3AcpPromptWithInstructions({
+        prompt: "Hi.",
+        state: { ...state, hasMemoryTools: true, toolExposure: "deferred-proxy" },
+      }),
+      "Run them with `tool_call`",
+    );
+    assert.notInclude(
+      t3AcpPromptWithInstructions({
+        prompt: "Hi.",
+        state: { ...state, hasT3Mcp: false, hasMemoryTools: true },
+      }),
+      memoryText,
+    );
   });
 });

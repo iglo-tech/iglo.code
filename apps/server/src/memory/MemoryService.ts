@@ -26,6 +26,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -37,10 +38,10 @@ import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as ServerSettingsService from "../serverSettings.ts";
 import { MemoryBinaryResolver, type ResolvedMemoryBinary } from "./MemoryBinaryResolver.ts";
 import { MemoryInstallation } from "./MemoryInstallation.ts";
+import { MEMORY_CONFIG_PATH, memoryDisabledReason, memoryRootOf } from "./memoryGate.ts";
 
 const MEMORY_CLI_TIMEOUT = "45 seconds";
 const MEMORY_CLI_MAX_STDOUT_BYTES = 1024 * 1024;
-const MEMORY_CONFIG_PATH = ".agent/memory.json";
 /** What `init` creates or edits that a repository keeps under version control. */
 const INIT_TRACKED_FILES = [
   MEMORY_CONFIG_PATH,
@@ -146,6 +147,8 @@ export class MemoryService extends Context.Service<
     readonly getStatus: Effect.Effect<MemoryEnvironmentStatus, ServerSettingsError>;
     /** The current status, then each change to it. */
     readonly streamStatus: Stream.Stream<MemoryEnvironmentStatus, ServerSettingsError>;
+    /** Each time memory may have turned on or off for some project: a settings change or an `init`. */
+    readonly changes: Stream.Stream<void>;
     /** On here, on for the target's project, and its repository has `.agent/memory.json`. */
     readonly isEnabled: (target: MemoryTarget) => Effect.Effect<boolean>;
     readonly search: (
@@ -187,6 +190,7 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const projects = yield* ProjectService.ProjectService;
   const environment = yield* HostProcess.Environment;
+  const initialized = yield* PubSub.unbounded<void>();
   const lastError = yield* SubscriptionRef.make<MemoryEnvironmentStatus["lastError"]>(null);
   // A binary replaced in place gets a new mtime, so its version is read again. A failed probe is
   // kept too, so a broken binary is not spawned on every status refresh.
@@ -375,42 +379,16 @@ const make = Effect.gen(function* () {
     return { projectId: target.projectId, cwd: project.value.workspaceRoot };
   });
 
-  /** Where the CLI keeps `.agent/memory.json`: the nearest enclosing `.git` (dir or gitfile), else the workspace. */
-  const memoryRootOf = Effect.fn("MemoryService.memoryRootOf")(function* (cwd: string) {
-    let current = cwd;
-    for (;;) {
-      const isRoot = yield* fileSystem
-        .exists(path.join(current, ".git"))
-        .pipe(Effect.orElseSucceed(() => false));
-      if (isRoot) return current;
-      const parent = path.dirname(current);
-      if (parent === current) return cwd;
-      current = parent;
-    }
-  });
-
-  const disabledReason = Effect.fn("MemoryService.disabledReason")(function* (
-    settings: ServerSettings,
-    workspace: { readonly projectId: ProjectId; readonly cwd: string },
-  ) {
-    if (!settings.memory.enabled) return "disabled" as const;
-    if (settings.projectSettingsOverrides[workspace.projectId]?.memoryEnabled === false) {
-      return "projectDisabled" as const;
-    }
-    const root = yield* memoryRootOf(workspace.cwd);
-    const configured = yield* fileSystem
-      .exists(path.join(root, MEMORY_CONFIG_PATH))
-      .pipe(Effect.orElseSucceed(() => false));
-    return configured ? null : ("projectNotInitialized" as const);
-  });
-
   /** Resolves the target and checks every gate again: a cached tool listing may be stale. */
   const enabledWorkspace = Effect.fn("MemoryService.enabledWorkspace")(function* (
     target: MemoryTarget,
   ) {
     const settings = yield* settingsService.getSettings;
     const workspace = yield* workspaceOf(target);
-    const reason = yield* disabledReason(settings, workspace);
+    const reason = yield* memoryDisabledReason(settings, workspace).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
     if (reason !== null) return yield* new MemoryNotEnabled({ reason });
     return { settings, cwd: workspace.cwd };
   });
@@ -444,6 +422,10 @@ const make = Effect.gen(function* () {
 
   return MemoryService.of({
     getStatus,
+    changes: Stream.merge(
+      settingsService.streamChanges.pipe(Stream.as(undefined)),
+      Stream.fromPubSub(initialized),
+    ),
     streamStatus: Stream.mergeAll(
       [
         // Status reads only these settings, and reading it can spawn the CLI.
@@ -512,10 +494,14 @@ const make = Effect.gen(function* () {
         withKey: false,
       });
       // Reported relative to the repository root, where the CLI writes them, not to a subfolder project.
-      const root = yield* memoryRootOf(cwd);
+      const root = yield* memoryRootOf(cwd).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      );
       const files = yield* Effect.filter(INIT_TRACKED_FILES, (file) =>
         fileSystem.exists(path.join(root, file)).pipe(Effect.orElseSucceed(() => false)),
       );
+      yield* PubSub.publish(initialized, undefined);
       return { project, files };
     }),
   });

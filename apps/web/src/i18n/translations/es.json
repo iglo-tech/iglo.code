@@ -1864,6 +1864,26 @@
       }
     ]
   ],
+  "24db47b1c2d45409": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se usó la memoria del proyecto ", ["count"], " vez"],
+        "other": ["Se usó la memoria del proyecto ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "386083307036f607": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se intentó usar la memoria del proyecto ", ["count"], " vez"],
+        "other": ["Se intentó usar la memoria del proyecto ", ["count"], " veces"]
+      }
+    ]
+  ],
   "d8865a052fc68f70": [
     [
       "count",
@@ -5986,6 +6006,10 @@
   "80aef62df7099103": "Previsualizar una página HTML",
   "adc1435d48c7bf60": "Renderizar una página HTML",
   "badd5d18a9ce67c5": "Enviar un mensaje",
+  "e70822715981552b": "Buscar en la memoria del proyecto",
+  "545314d03408d2aa": "Leer pasajes de la memoria",
+  "8325100df3b801f1": "Comprobar la memoria del proyecto",
+  "45e8035fae210a85": "Preparar la memoria del proyecto",
   "0a88f7770070aeed": ["Terminal ", ["number"]],
   "c6fd2848c9e031cd": ["La entrada de licencia ", ["number"], " no es un objeto."],
   "2b05c9878fcc5d2a": ["La entrada de licencia ", ["number"], " tiene una forma no válida."],
