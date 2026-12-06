@@ -155,8 +155,13 @@ it.effect("reads a collected reference again once it is invalidated", () =>
       resolver,
       Effect.succeed({
         sourceControlHosts: hosts,
-        cloudSpeechCredentials: { openai: source("voice#key"), xai: "", openrouter: "" },
         memory: { ...DEFAULT_SERVER_SETTINGS.memory, openrouterApiKey: source("memory#key") },
+        cloudSpeechCredentials: {
+          openai: source("voice#key"),
+          xai: "",
+          openrouter: "",
+          elevenlabs: "",
+        },
         usageLimitSources,
         textGenerators: {},
         easDeviceHosts,

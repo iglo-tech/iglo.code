@@ -2,9 +2,19 @@
 
 Use your ChatGPT plan or an existing Codex CLI login to code in iglo.code.
 
+## Set up Codex
+
+Click **Set up** next to Codex on the Welcome page, or **Add provider → Codex →
+Sign in to Codex** in **Settings → Providers**. iglo.code installs the Codex CLI
+with OpenAI's installer if it is missing, then signs you in. On the same computer,
+OpenAI's sign-in page opens in your browser. From another device, iglo.code shows
+a code to enter on OpenAI's page; the first time, turn on device code sign-in in
+your ChatGPT security settings. You can also pick **API key** as the sign-in method.
+
 ## Connect with ChatGPT
 
-Connect during onboarding or in **Settings → Providers**. For a remote machine,
+To have iglo.code run its own Codex runtime on your ChatGPT plan instead, choose
+**Connect a ChatGPT account instead** in **Settings → Providers → Add provider → Codex**. For a remote machine,
 select that environment first. iglo.code handles Codex installation; sign in on
 OpenAI and allow sharing of your ChatGPT plan.
 

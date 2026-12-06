@@ -150,6 +150,7 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "iglo.code auth session revoke",
   "iglo.code environment",
   "iglo.code environment check",
+  "iglo.code environment name",
   "iglo.code environment link",
   "iglo.code environment list",
   "iglo.code environment unlink",
@@ -223,6 +224,9 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "iglo.code connect login",
   "iglo.code connect logout",
   "iglo.code connect publish",
+  "iglo.code connect request",
+  "iglo.code connect request status",
+  "iglo.code connect request cancel",
   "iglo.code connect status",
   "iglo.code connect unlink",
 ];

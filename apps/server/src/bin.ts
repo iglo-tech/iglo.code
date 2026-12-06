@@ -43,6 +43,12 @@ if (
 }
 
 async function runCliCommand(command: string | undefined) {
+  if (process.argv.length === 3 && (command === "--version" || command === "-v")) {
+    // SSH setup probes the installed version; it needs neither the socket guards nor Effect.
+    const { printCliVersion } = await import("./cliVersion.ts");
+    printCliVersion();
+    return;
+  }
   // Guard sockets before either dispatch path can load outbound-capable modules.
   // Fast paths such as the Cursor SDK worker never reach runCli, so they need these here too.
   const { extendConnectionAttemptTimeout, ignoreMacosTypeOfServiceEinval } =
@@ -68,6 +74,11 @@ async function runCliCommand(command: string | undefined) {
     await runAcpMcpCliFastPath(command, process.argv.slice(3));
   } else if (command === "__speech-worker") {
     const mode = process.argv[3];
+    if (mode === "synthesis") {
+      const { runLocalSynthesisWorker } = await import("./speech/localSynthesisWorker.ts");
+      await runLocalSynthesisWorker();
+      return;
+    }
     if (mode !== "discover" && mode !== "model") throw new Error("Unknown speech worker mode.");
     const { runNativeSpeechWorker } = await import("./speech/native.ts");
     await runNativeSpeechWorker(mode, process.argv[4]);
@@ -77,19 +88,6 @@ async function runCliCommand(command: string | undefined) {
       import("@t3tools/provider-cursor/server/worker"),
     ]);
     await runCursorSdkWorker(NodeServices.layer);
-  } else if (process.argv.length === 3 && (command === "--version" || command === "-v")) {
-    // SSH setup probes the installed version; a bare command renders Effect's own version output.
-    const [NodeRuntime, NodeServices, Effect, { Command }, packageJson] = await Promise.all([
-      import("@effect/platform-node/NodeRuntime"),
-      import("@effect/platform-node/NodeServices"),
-      import("effect/Effect"),
-      import("effect/cli"),
-      import("../package.json", { with: { type: "json" } }),
-    ]);
-    Command.run(Command.make("iglo.code"), { version: packageJson.default.version }).pipe(
-      Effect.provide(NodeServices.layer),
-      NodeRuntime.runMain,
-    );
   } else {
     // Windows desktop launches without stdin; attach before reading, except on fast paths using pipes.
     const { attachConsoleStdin } = await import("./cli/consoleStdin.ts");

@@ -16,7 +16,7 @@ Select a model under **Breakdown** to see its trend, cache hit rate, and cost pe
 
 iglo.code reads an agent's local history for every agent you have turned on. To stop
 reading one agent, switch off **Settings → Providers → Usage access** for it; no
-prompt asks first. Grok Build and OpenCode Go limits, Claude reset credits, and
+prompt asks first. Grok Build, OpenCode Go, and Antigravity limits, Claude reset credits, and
 matching Claude limits to your account read the agent's sign-in too, so turning the
 switch off also hides them.
 

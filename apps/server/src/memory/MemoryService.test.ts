@@ -246,7 +246,14 @@ describe("MemoryService", () => {
       yield* prepareWith(
         settingsWith(
           { keySource: "cloudSpeech", openrouterApiKey: "own-key" },
-          { cloudSpeechCredentials: { openai: "", xai: "", openrouter: "speech-key" } },
+          {
+            cloudSpeechCredentials: {
+              openai: "",
+              xai: "",
+              openrouter: "speech-key",
+              elevenlabs: "",
+            },
+          },
         ),
       );
       const keys = yield* fixture.log("key.log");

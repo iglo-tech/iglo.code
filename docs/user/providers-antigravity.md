@@ -6,7 +6,10 @@ which models and account access are available through this agent.
 
 ## Set up Antigravity
 
-Open **Settings > Providers**, choose the environment that runs
+Click **Set up** next to Antigravity on the Welcome page. It turns Antigravity
+on, installs iglo.code's managed runtime, then starts Google sign-in.
+
+To set it up from settings instead, open **Settings > Providers**, choose the environment that runs
 your project, and enable Antigravity. Install its runtime there, then choose
 **Sign in** and complete the browser sign-in. Wait for iglo.code to confirm
 account access and load models before starting a thread.
@@ -112,8 +115,11 @@ threads. A new session waits up to 5 seconds for them to start before its first
 turn, so a broken server delays it. While that file lists servers, Antigravity does
 not write titles or commit messages, so iglo.code uses another ready provider for them.
 
-Antigravity receives images and audio directly, and reads PDFs and text files as
-documents. Other attachments, including videos, are passed as a saved file path for
+Antigravity receives images directly, and reads PDFs and text files as documents.
+Audio goes directly when your Antigravity version accepts audio input and the file
+is AAC, FLAC, MP3, M4A or MP4 audio, OGG, WAV, or WebM, up to 20 MiB each; images,
+audio, and documents in one message share a 50 MiB limit. Other audio is passed as
+a saved file path. Other attachments, including videos, are passed as a saved file path for
 the agent to inspect with its tools.
 
 ### Subagents

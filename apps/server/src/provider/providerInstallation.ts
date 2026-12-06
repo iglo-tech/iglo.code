@@ -1,5 +1,6 @@
 import {
   AntigravitySettings,
+  ClaudeSettings,
   CodexSettings,
   ProviderDriverKind,
   type ProviderInstallCancelInput,
@@ -9,15 +10,16 @@ import {
   type ProviderSetupInput,
 } from "@t3tools/contracts";
 import { resolveCommandPath } from "@t3tools/shared/shell";
+import type { VendorCliInstallDriver } from "@t3tools/shared/vendorCliInstall";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import * as PubSub from "effect/PubSub";
-import type * as Scope from "effect/Scope";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import * as CodexInstallation from "./CodexInstallation.ts";
@@ -26,13 +28,19 @@ import * as AntigravityInstallation from "./AntigravityInstallation.ts";
 import { deriveProviderInstanceConfigMap } from "./ProviderInstanceRegistryHydration.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import * as VendorCliInstallation from "./VendorCliInstallation.ts";
+import {
+  mergeProviderInstanceEnvironment,
+  withVendorCliInstallPath,
+} from "@t3tools/provider-core/server/instanceEnvironment";
 
 const ANTIGRAVITY = ProviderDriverKind.make("antigravity");
+const CODEX = ProviderDriverKind.make("codex");
+const CLAUDE = ProviderDriverKind.make("claudeAgent");
 const hasBinaryPath = Schema.is(Schema.Struct({ binaryPath: Schema.String }));
 const decodeCodexSettings = Schema.decodeUnknownEffect(CodexSettings);
 const decodeAntigravitySettings = Schema.decodeUnknownEffect(AntigravitySettings);
-
+const decodeClaudeSettings = Schema.decodeUnknownEffect(ClaudeSettings);
 export interface ChangeOptions {
   /** Provider sync applying a linked environment's change, not a person or agent here. */
   readonly fromSync?: boolean;
@@ -80,9 +88,29 @@ export class ProviderInstallation extends Context.Service<
   }
 >()("t3/provider/providerInstallation") {}
 
+type InstallationError =
+  | AntigravityInstallation.AntigravityInstallationError
+  | CodexInstallation.CodexInstallationError
+  | VendorCliInstallation.VendorCliInstallationError;
+
+/** One instance's installer: T3's managed download, or the vendor's own script. */
+interface InstallRoute {
+  readonly start: Effect.Effect<ProviderInstallState, InstallationError>;
+  readonly cancel: (operationId: string) => Effect.Effect<ProviderInstallState, InstallationError>;
+  readonly state: Effect.Effect<ProviderInstallState>;
+  readonly changes: Stream.Stream<ProviderInstallState>;
+  readonly checkForUpdate: Effect.Effect<void>;
+  readonly remove:
+    | ((
+        protectedPaths: ReadonlyArray<string>,
+      ) => Effect.Effect<ProviderInstallState, InstallationError>)
+    | undefined;
+}
+
 const make = Effect.fn("makeProviderInstallation")(function* () {
   const antigravityInstallation = yield* AntigravityInstallation.AntigravityInstallation;
   const codexInstallation = yield* CodexInstallation.CodexInstallation;
+  const vendorInstallation = yield* VendorCliInstallation.VendorCliInstallation;
   const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
   const providers = yield* ProviderRegistry.ProviderRegistry;
   const settings = yield* ServerSettings.ServerSettingsService;
@@ -111,61 +139,98 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
     return deriveProviderInstanceConfigMap(current);
   });
 
-  const requireInstance = Effect.fn("ProviderInstallation.requireInstance")(function* (
+  const managedRoute = <E extends InstallationError>(installation: {
+    readonly start: Effect.Effect<ProviderInstallState, E>;
+    readonly cancel: (operationId: string) => Effect.Effect<ProviderInstallState, E>;
+    readonly changes: Stream.Stream<ProviderInstallState>;
+    readonly checkForUpdate: Effect.Effect<void>;
+    readonly state: Effect.Effect<ProviderInstallState>;
+    readonly remove: (protectedPaths?: ReadonlyArray<string>) => Effect.Effect<void, E>;
+  }): InstallRoute => ({
+    start: installation.start,
+    cancel: installation.cancel,
+    state: installation.state,
+    changes: installation.changes,
+    checkForUpdate: installation.checkForUpdate,
+    remove: (protectedPaths) =>
+      installation.remove(protectedPaths).pipe(Effect.andThen(installation.state)),
+  });
+
+  const vendorRoute = (driver: VendorCliInstallDriver, env: NodeJS.ProcessEnv): InstallRoute => ({
+    start: vendorInstallation.start({ driver, env }),
+    cancel: (operationId) => vendorInstallation.cancel(driver, operationId),
+    state: vendorInstallation.state(driver),
+    changes: vendorInstallation.changes(driver),
+    checkForUpdate: Effect.void,
+    remove: undefined,
+  });
+
+  const requireRoute = Effect.fn("ProviderInstallation.requireRoute")(function* (
     instanceId: ProviderInstanceId,
     operation: string,
-    managedOnly = false,
+    refuseCustomExecutable = false,
   ) {
     const instance = yield* instances.getInstance(instanceId);
-    const isCodex = instance?.driverKind === ProviderDriverKind.make("codex");
-    if (instance?.driverKind !== ANTIGRAVITY && !isCodex) {
+    const driver = instance?.driverKind;
+    if (driver !== ANTIGRAVITY && driver !== CODEX && driver !== CLAUDE) {
       return yield* new ProviderSetupError({
         instanceId,
         operation,
-        detail: "Managed installation is not available for this provider instance.",
+        detail: "Installation is not available for this provider instance.",
       });
     }
-    const installation = isCodex ? codexInstallation : antigravityInstallation;
     const entries = yield* readEntries(instanceId, operation);
+    const entry = entries[instanceId];
     const invalidConfig = () =>
       new ProviderSetupError({
         instanceId,
         operation,
         detail: "The provider instance configuration is invalid.",
       });
-    const config = isCodex
-      ? yield* decodeCodexSettings(entries[instanceId]?.config ?? {}).pipe(
-          Effect.mapError(invalidConfig),
-        )
-      : yield* decodeAntigravitySettings(entries[instanceId]?.config ?? {}).pipe(
-          Effect.mapError(invalidConfig),
-        );
-    if (isCodex && (!("setupMode" in config) || config.setupMode !== "managed")) {
-      return yield* new ProviderSetupError({
-        instanceId,
-        operation,
-        detail: "Choose managed setup to install Codex in iglo.code.",
-      });
-    }
-    if (managedOnly && config.binaryPath && (!isCodex || config.binaryPath !== "codex")) {
-      return yield* new ProviderSetupError({
+    const customExecutable = () =>
+      new ProviderSetupError({
         instanceId,
         operation,
         detail:
           "This instance uses a custom executable. Clear its binary path to manage installation in iglo.code.",
       });
+    // The vendor scripts install into these folders, so their verify step must look there too.
+    const env = yield* withVendorCliInstallPath(
+      yield* mergeProviderInstanceEnvironment(entry?.environment),
+    );
+    if (driver === CODEX) {
+      const config = yield* decodeCodexSettings(entry?.config ?? {}).pipe(
+        Effect.mapError(invalidConfig),
+      );
+      const binaryPath = config.binaryPath.trim();
+      if (refuseCustomExecutable && binaryPath && binaryPath !== "codex") {
+        return yield* customExecutable();
+      }
+      // Managed setup keeps T3's private download; any other Codex uses OpenAI's script.
+      return config.setupMode === "managed"
+        ? { driver, route: managedRoute(codexInstallation) }
+        : { driver, route: vendorRoute("codex", env) };
     }
-    return { installation, driver: instance.driverKind };
+    if (driver === CLAUDE) {
+      const config = yield* decodeClaudeSettings(entry?.config ?? {}).pipe(
+        Effect.mapError(invalidConfig),
+      );
+      const binaryPath = config.binaryPath.trim();
+      if (refuseCustomExecutable && binaryPath && binaryPath !== "claude") {
+        return yield* customExecutable();
+      }
+      return { driver, route: vendorRoute("claudeAgent", env) };
+    }
+    const config = yield* decodeAntigravitySettings(entry?.config ?? {}).pipe(
+      Effect.mapError(invalidConfig),
+    );
+    if (refuseCustomExecutable && config.binaryPath) return yield* customExecutable();
+    // iglo.code runs only its own Antigravity install, never an `agy` the vendor script puts on PATH.
+    return { driver, route: managedRoute(antigravityInstallation) };
   });
 
-  const failure =
-    (instanceId: ProviderInstanceId) =>
-    (
-      error:
-        | AntigravityInstallation.AntigravityInstallationError
-        | CodexInstallation.CodexInstallationError,
-    ) =>
-      new ProviderSetupError({ instanceId, operation: error.operation, detail: error.detail });
+  const failure = (instanceId: ProviderInstanceId) => (error: InstallationError) =>
+    new ProviderSetupError({ instanceId, operation: error.operation, detail: error.detail });
 
   // Every instance without a custom executable runs the one managed runtime, so an install
   // replaces the runtime behind all of their model lists, not only the instance that asked.
@@ -186,23 +251,50 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
     }
   });
 
+  const refreshDriverInstances = Effect.fn("ProviderInstallation.refreshDriverInstances")(
+    function* (driver: ProviderDriverKind) {
+      const all = yield* instances.listInstances;
+      yield* Effect.forEach(
+        all.filter((instance) => instance.driverKind === driver),
+        (instance) => providers.refreshInstance(instance.instanceId),
+        { discard: true },
+      );
+    },
+  );
+
+  const succeededOnce = (changes: Stream.Stream<ProviderInstallState>) =>
+    changes.pipe(
+      Stream.filter((state) => state.operationId !== null && state.phase === "succeeded"),
+      Stream.changesWith((previous, next) => previous.operationId === next.operationId),
+    );
+
   // Watched for the server's lifetime: the provider update flow starts installs too, and one
   // can finish while every client is disconnected. An operation is checked once.
   yield* antigravityInstallation.changes.pipe(
-    Stream.filter((state) => state.operationId !== null && state.phase === "succeeded"),
-    Stream.changesWith((previous, next) => previous.operationId === next.operationId),
+    succeededOnce,
     Stream.runForEach(() => checkManagedRuntimeInstances().pipe(Effect.ignore({ log: true }))),
     Effect.forkIn(scope),
   );
+  // A vendor script finished: re-probe so instances report the new CLI without a restart.
+  for (const [vendorDriver, driver] of [
+    ["claudeAgent", CLAUDE],
+    ["codex", CODEX],
+  ] as const) {
+    yield* vendorInstallation.changes(vendorDriver).pipe(
+      succeededOnce,
+      Stream.runForEach(() => refreshDriverInstances(driver).pipe(Effect.ignore({ log: true }))),
+      Effect.forkIn(scope),
+    );
+  }
 
   const start = Effect.fn("ProviderInstallation.start")(function* (
     input: ProviderSetupInput,
     options?: ChangeOptions,
   ) {
-    const { installation, driver } = yield* requireInstance(input.instanceId, "install", true);
+    const { route, driver } = yield* requireRoute(input.instanceId, "install", true);
     // An update or re-check of a runtime already here is not a change worth sharing.
-    const hadRuntime = hasManagedRuntime(yield* installation.state);
-    const started = yield* installation.start.pipe(Effect.mapError(failure(input.instanceId)));
+    const hadRuntime = hasManagedRuntime(yield* route.state);
+    const started = yield* route.start.pipe(Effect.mapError(failure(input.instanceId)));
     const operationId = started.operationId;
     if (operationId !== null) {
       const watching = watchedOperations.get(operationId);
@@ -214,7 +306,7 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
         watchedOperations.set(operationId, watch);
         // One watch per install, which outlives the request and may finish while every client
         // is disconnected.
-        yield* installation.changes.pipe(
+        yield* route.changes.pipe(
           Stream.filter(
             (state) =>
               state.operationId !== operationId ||
@@ -227,6 +319,7 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
             Option.isSome(result) &&
             result.value.operationId === operationId &&
             result.value.phase === "succeeded" &&
+            hasManagedRuntime(result.value) &&
             watch.local &&
             watch.newRuntime
               ? // Shared only once it worked, so a failed or cancelled install spreads nowhere.
@@ -245,35 +338,33 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
   const cancel = Effect.fn("ProviderInstallation.cancel")(function* (
     input: ProviderInstallCancelInput,
   ) {
-    const { installation } = yield* requireInstance(input.instanceId, "cancel-install");
-    return yield* installation
-      .cancel(input.operationId)
-      .pipe(Effect.mapError(failure(input.instanceId)));
+    const { route } = yield* requireRoute(input.instanceId, "cancel-install");
+    return yield* route.cancel(input.operationId).pipe(Effect.mapError(failure(input.instanceId)));
   });
-
-  const changes = (input: ProviderSetupInput) =>
-    Stream.unwrap(
-      requireInstance(input.instanceId, "observe-install").pipe(
-        Effect.map(({ installation }) => installation.changes),
-      ),
-    );
 
   // Watching an installation is when its owner can act on an update, so the
   // lookup runs then, in the background, unless update checks are off.
   const subscribe = (input: ProviderSetupInput) =>
     Stream.unwrap(
-      requireInstance(input.instanceId, "observe-install").pipe(
-        Effect.tap(({ installation }) =>
+      requireRoute(input.instanceId, "observe-install").pipe(
+        Effect.tap(({ route }) =>
           settings.getSettings.pipe(
             Effect.flatMap((current) =>
               current.enableProviderUpdateChecks
-                ? Effect.forkDetach(installation.checkForUpdate)
+                ? Effect.forkDetach(route.checkForUpdate)
                 : Effect.void,
             ),
             Effect.ignore,
           ),
         ),
-        Effect.map(({ installation }) => installation.changes),
+        Effect.map(({ route }) => route.changes),
+      ),
+    );
+
+  const changes = (input: ProviderSetupInput) =>
+    Stream.unwrap(
+      requireRoute(input.instanceId, "observe-install").pipe(
+        Effect.map(({ route }) => route.changes),
       ),
     );
 
@@ -281,11 +372,15 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
     input: ProviderSetupInput,
     options?: ChangeOptions,
   ) {
-    const { installation, driver } = yield* requireInstance(
-      input.instanceId,
-      "remove-install",
-      true,
-    );
+    const { route, driver } = yield* requireRoute(input.instanceId, "remove-install", true);
+    if (!route.remove) {
+      return yield* new ProviderSetupError({
+        instanceId: input.instanceId,
+        operation: "remove-install",
+        detail:
+          "iglo.code did not install this CLI, so it cannot remove it. Use the vendor's uninstall steps.",
+      });
+    }
     const entries = yield* readEntries(input.instanceId, "remove-install");
     const protectedPaths = yield* Effect.forEach(
       Object.values(entries),
@@ -303,21 +398,16 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
         return resolved === null ? [binaryPath] : [binaryPath, resolved];
       }),
     );
-    const hadManagedRuntime = hasManagedRuntime(yield* installation.state);
-    yield* installation
+    const hadManagedRuntime = hasManagedRuntime(yield* route.state);
+    const state = yield* route
       .remove(protectedPaths.flat())
       .pipe(Effect.mapError(failure(input.instanceId)));
     // Only a removal that removed something is shared.
     if (options?.fromSync !== true && hadManagedRuntime) {
       yield* PubSub.publish(localChanges, { driver, present: false });
     }
-    const allInstances = yield* instances.listInstances;
-    yield* Effect.forEach(
-      allInstances.filter((instance) => instance.driverKind === driver),
-      (instance) => providers.refreshInstance(instance.instanceId),
-      { discard: true },
-    );
-    return yield* installation.state;
+    yield* refreshDriverInstances(driver);
+    return state;
   });
 
   return {

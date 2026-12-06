@@ -64,7 +64,7 @@ const connectUnavailableCommand = Command.make("connect", {
   ),
 );
 
-const makeCli = ({ cloudEnabled = hasCloudPublicConfig } = {}) =>
+export const makeCli = ({ cloudEnabled = hasCloudPublicConfig } = {}) =>
   Command.make("iglo.code", { ...sharedServerCommandFlags }).pipe(
     Command.withDescription(
       "Run iglo.code in this terminal and open it in your browser. To use it from your other devices, run `iglo.code up`.",

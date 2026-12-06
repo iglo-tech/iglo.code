@@ -241,6 +241,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   linkHostHealth: Schema.optionalKey(Schema.Boolean),
   /** Serves the `memory.*` RPCs and honors the `memory` settings; older servers have no memory. */
   memory: Schema.optionalKey(Schema.Boolean),
+  /** Max count-windowed stream chunks a single WebSocket Ack releases when `?ackWindow=<n>` is set. */
+  wsAckWindow: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 
