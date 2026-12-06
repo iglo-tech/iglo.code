@@ -757,8 +757,8 @@ current when an authorized change replaces a decision.
   no config, then names the files to commit). Its Other environments list sets a key on another
   environment only over this browser's own connection to it, never through a server or peer link.
   It saves through `useUpdateEnvironmentSettings`, so a project picked in the scope still writes
-  the environment, and `SettingsRow` does not lock environment-wide rows as "Select an
-  environment" on single-environment pages (`singleEnvironment` in `settingsLayout.tsx`).
+  the environment; its rows pass `savesToEnvironment` so `SettingsRow` does not lock them as
+  "Select an environment" (rows that save through the picked scope, as on Providers, stay locked).
   The command palette offers Memory: settings / enable / disable for this project, reading the
   binary status once (`memory.getStatus`) rather than opening the status stream. The settings
   section label is a `Msg` with context, since the plain "Memory" key means RAM, which is why

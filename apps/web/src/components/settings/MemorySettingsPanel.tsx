@@ -146,6 +146,7 @@ function MemorySections({ environmentId }: { readonly environmentId: Environment
           title={gt`Use memory`}
           description={gt`Off hides the memory tools from every agent on this environment.`}
           serverScoped
+          savesToEnvironment
           settingKeys={["memory"]}
           control={
             <Switch
@@ -233,12 +234,13 @@ function MemorySetupSection({
   const remove = useAtomCommand(memoryEnvironment.remove, { reportFailure: false });
   const cancel = useAtomCommand(memoryEnvironment.cancelInstall, { reportFailure: false });
   const [pending, setPending] = useState(false);
-  const [cancelled, setCancelled] = useState(false);
+  // Only an install the user stopped or removed offers a reinstall; a fresh environment has the Install button.
+  const [stopped, setStopped] = useState(false);
   const run = async (action: typeof install) => {
     setPending(true);
     const result = await action({ environmentId, input: {} });
     setPending(false);
-    setCancelled(action === cancel && result._tag === "Success");
+    setStopped((action === cancel || action === remove) && result._tag === "Success");
     if (result._tag !== "Success") {
       toastManager.add({
         type: "error",
@@ -250,10 +252,7 @@ function MemorySetupSection({
 
   const installState = status?.install.state ?? null;
   const binary = status?.binary ?? null;
-  const reinstallHint =
-    settings.managedInstall &&
-    installState !== "installing" &&
-    (cancelled || installState === "notInstalled");
+  const reinstallHint = settings.managedInstall && stopped && installState === "notInstalled";
   const sourceLabel =
     binary === null
       ? null
@@ -474,6 +473,7 @@ function MemoryKeySection({
           )
         }
         serverScoped
+        savesToEnvironment
         settingKeys={["memory"]}
         control={
           <Switch
@@ -488,6 +488,7 @@ function MemoryKeySection({
           id="memory-openrouter-key"
           title={gt`OpenRouter API key`}
           serverScoped
+          savesToEnvironment
           settingKeys={["memory"]}
           control={
             <div className="flex w-full min-w-0 items-start gap-2 @min-[32rem]/settings-row:w-80">

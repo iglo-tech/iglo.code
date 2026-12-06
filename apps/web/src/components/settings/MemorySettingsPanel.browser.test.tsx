@@ -180,6 +180,7 @@ vi.mock(import("../../state/entities"), async (original) => ({
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { MemorySettingsPanel } from "./MemorySettingsPanel";
+import { SettingsRow } from "./settingsLayout";
 
 function status(
   overrides: Partial<MemoryEnvironmentStatus["install"]> = {},
@@ -299,7 +300,18 @@ describe("MemorySettingsPanel", () => {
     expect(state.updateSettings).toHaveBeenLastCalledWith(saved({ managedInstall: false }));
   });
 
-  it("shows the environment's last CLI error, an unknown version, and that a removed copy comes back", async () => {
+  it("keeps environment-wide rows that save through the picked scope locked in a project", async () => {
+    await setup({ scope: "project" });
+    await using screen = await render(
+      <RegistryContext.Provider value={appAtomRegistry}>
+        <SettingsRow title="Compact idle threads" serverScoped control={<button>Compact</button>} />
+      </RegistryContext.Provider>,
+    );
+
+    expect(screen.container.querySelector("[inert] button")?.textContent).toBe("Compact");
+  });
+
+  it("shows the environment's last CLI error and an unknown version, with no reinstall note for a PATH binary", async () => {
     await setup({
       status: {
         ...status({ state: "notInstalled", version: null, updateAvailable: false }),
@@ -320,7 +332,7 @@ describe("MemorySettingsPanel", () => {
     await expect.element(page.getByText("Memory needs iglo.memory 0.2.0 or newer.")).toBeVisible();
     await expect
       .element(page.getByText(/installs it again on its next start or daily check/))
-      .toBeVisible();
+      .not.toBeInTheDocument();
   });
 
   it("sets up a project without .agent/memory.json and names the files to commit", async () => {
