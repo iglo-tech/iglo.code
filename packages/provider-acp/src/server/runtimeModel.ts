@@ -1303,7 +1303,7 @@ export function extractMcpToolCallIdentity(
       return unwrapT3ToolCallProxy({ server: "iglo-code", tool: T3_MCP_TOOL_CALL_PROXY }, rawInput);
     }
     const match = qualifiedMatch ?? T3_MCP_BARE_TITLE_CALL.exec(name);
-    // Tool names carry the server prefix themselves, so a bare title also reads as server plus tool.
+    // A bare title can be the tool alone, or a legacy prefixed name (`iglo-code_thread_read`).
     const candidateTool =
       canonicalT3McpToolName(match?.groups?.tool ?? "") ?? canonicalT3McpToolName(name);
     if (candidateTool !== null) {

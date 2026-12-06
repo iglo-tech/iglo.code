@@ -98,7 +98,8 @@ export const make = (
           query
             .toLowerCase()
             .split(/[^a-z0-9_-]+/u)
-            .flatMap((word) => [word.replace(/^(?:t3|iglo[-_]code)_/u, ""), ...word.split("-")])
+            .map((word) => word.replace(/^(?:t3|iglo[-_]code)_/u, ""))
+            .flatMap((word) => [word, ...word.split("-")])
             .filter(Boolean),
         ),
       ];
