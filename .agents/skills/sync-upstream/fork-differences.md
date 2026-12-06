@@ -22,8 +22,10 @@ current when an authorized change replaces a decision.
   `iglo-code`; legacy state filenames are read only to preserve
   existing profiles, and ACP/package API names remain upstream-owned.
 - **Antigravity runs only iglo.code's own install.** `AntigravityInstallation` resolves the managed
-  runtime or an explicit **Binary path**, never an `agy` found on PATH (upstream falls back to
-  one). Quota reads run `agy usage --json` with the session's sign-in environment instead of
+  runtime or an explicit **Binary path**, never an `agy` found on PATH (upstream prefers a
+  compatible PATH `agy` and updates it with `agy update`). The fork drops upstream's `resolvePath`
+  and its PATH probe cache; the `"path"` source literal and the driver's PATH branches stay so
+  upstream's driver merges cleanly, but `resolve` never returns them. Quota reads run `agy usage --json` with the session's sign-in environment instead of
   upstream's token copy in `usage-home`: on Linux `usage-home/.gemini/antigravity-cli` links to the
   profile's `antigravity-acp`; on macOS the read keeps the real home for the login Keychain. The
   driver deletes upstream-era `usage-home` copies at startup. See 03_providers.md.

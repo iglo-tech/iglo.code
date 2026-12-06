@@ -34,12 +34,12 @@ See [Install iglo.code](./install.md#command-line) for installation.
 
 ## Environments, auth, themes, and policy
 
-| Command                 | Description                                                                                                                               |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `iglo.code environment` | Link or manage peer environments (`link`, `list`, `unlink`). See [Link another environment](./remote-access.md#link-another-environment). |
-| `iglo.code auth`        | Manage pairing codes and sessions (`pairing create/list/revoke`, `session issue/list/revoke`).                                            |
-| `iglo.code theme`       | Manage server-published themes (`set <id>`, `clear`, `show`). See [Appearance](./appearance.md#environment-themes).                       |
-| `iglo.code policy`      | Validate, inspect, and generate MDM templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`).     |
+| Command                 | Description                                                                                                                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `iglo.code environment` | Name this environment on every device (`name "Big Box"`, `--reset`), or link and manage peer environments (`link`, `list`, `unlink`). See [Link another environment](./remote-access.md#link-another-environment). |
+| `iglo.code auth`        | Manage pairing codes and sessions (`pairing create/list/revoke`, `session issue/list/revoke`).                                                                                                                     |
+| `iglo.code theme`       | Manage server-published themes (`set <id>`, `clear`, `show`). See [Appearance](./appearance.md#environment-themes).                                                                                                |
+| `iglo.code policy`      | Validate, inspect, and generate MDM templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`).                                                                              |
 
 ## Diagnostics and maintenance
 

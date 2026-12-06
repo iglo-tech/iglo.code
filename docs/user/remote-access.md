@@ -26,6 +26,13 @@ With network access on, iglo.code accepts connections from your local network
 and tailnet, so a pairing code is all that keeps other devices on them out. It
 does not answer on public addresses.
 
+### Name your environments
+
+Environments use their machine's name. To rename one on every device, choose **Rename…** from
+its menu in **Settings → Environments**, run `iglo.code environment name "Big Box"` on the host,
+or set `"environmentName"` in its `userdata/settings.json`. Connected devices show the new name
+right away.
+
 ## Your Tailscale devices
 
 A phone or computer signed in to Tailscale as the same user as the host needs no
@@ -119,6 +126,14 @@ that choice stable. Choose **Auto balance** again to check current resources, or
 a specific machine to override it. Choosing a branch or worktree also keeps the draft
 on that machine. Existing threads stay where they started. If resource checks are
 unavailable or all eligible machines are full, choose a machine manually to continue.
+
+### Machines that are often offline
+
+iglo.code learns which machines stay online. A machine that is online less than 22 hours
+on most days, such as a laptop, counts as often offline after two days of use. While another
+machine is connected or connecting, the app loads without waiting for it and does not report
+it as failing to connect. Load balancing picks it only when no other machine can take the
+thread, also while it is online. There is no setting.
 
 ### Choose a project's default machine
 

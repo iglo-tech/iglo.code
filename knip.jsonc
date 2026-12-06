@@ -75,6 +75,8 @@
     "packages/shared/src/fileLinks.ts": ["exports"],
     "packages/shared/src/filePreview.ts": ["exports"],
     "packages/shared/src/formatBytes.ts": ["exports"],
+    // Only upstream's removed relay hashes host-request addresses.
+    "packages/shared/src/hostRequest.ts": ["exports"],
     "packages/shared/src/htmlRender.ts": ["exports"],
     "packages/shared/src/markdownFileIcon.ts": ["exports"],
     "packages/shared/src/markdownLinks.ts": ["exports"],
