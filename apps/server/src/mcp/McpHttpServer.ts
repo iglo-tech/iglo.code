@@ -764,6 +764,7 @@ const registerPreviewSnapshot = Effect.fn("McpHttpServer.registerPreviewSnapshot
         idempotentHint: Context.get(tool.annotations, Tool.Idempotent),
         openWorldHint: Context.get(tool.annotations, Tool.OpenWorld),
       },
+      _meta: Context.getOrUndefined(tool.annotations, Tool.Meta),
     }),
     annotations: tool.annotations,
     handle: (payload) =>
@@ -966,6 +967,7 @@ const registerImageTool = Effect.fn("McpHttpServer.registerImageTool")(function*
         idempotentHint: Context.get(tool.annotations, Tool.Idempotent),
         openWorldHint: Context.get(tool.annotations, Tool.OpenWorld),
       },
+      _meta: Context.getOrUndefined(tool.annotations, Tool.Meta),
     }),
     annotations: tool.annotations,
     handle: (payload) =>

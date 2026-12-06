@@ -124,6 +124,10 @@ const RECORDING_SCREENCAST = { format: "jpeg", quality: 90, everyNthFrame: 1 } a
 const RECORDING_BINARY_EXPORT_MIN_BYTES = 8 * 1024 * 1024;
 const RECORDING_DOWNLOAD_TIMEOUT_MS = 5_000;
 const decodeViewportSetting = Schema.decodeUnknownSync(PreviewViewportSettingSchema);
+const sameUrl = (left: string | undefined, right: string) => {
+  const parsed = left === undefined ? null : URL.parse(left);
+  return parsed !== null && parsed.href === URL.parse(right)?.href;
+};
 const AGENT_CURSOR_MOVE_MS = 160;
 const AGENT_CURSOR_CLICK_LEAD_MS = 40;
 /** A dialog blocks page script, so a desktop size read gives up after this. */
@@ -2348,6 +2352,29 @@ const make = Effect.gen(function* () {
     });
   };
 
+  const findTabAtUrl = (threadId: string, url: string, requestedProfile: string | undefined) => {
+    let profileId: string | undefined;
+    try {
+      profileId = requestedProfile === undefined ? undefined : resolveOpenProfile(requestedProfile);
+    } catch {
+      // An unknown profile matches nothing; the regular open path reports it.
+      return undefined;
+    }
+    return [...tabs.values()]
+      .filter(
+        (tab) =>
+          tab.threadId === threadId &&
+          tab.control.agentId === null &&
+          (profileId === undefined ||
+            (tab.profileId ?? DEFAULT_BROWSER_PROFILE_ID) === profileId) &&
+          sameUrl(tab.page.url(), url),
+      )
+      .sort(
+        (left, right) =>
+          Number(isVisible(right)) - Number(isVisible(left)) || right.usedAt - left.usedAt,
+      )[0];
+  };
+
   const loadErrorOf = (tab: ServerTab): PreviewAutomationLoadError | undefined => {
     if (tab.crash) return tab.crash;
     if (!tab.page.url().startsWith("chrome-error://")) return undefined;
@@ -2936,6 +2963,12 @@ const make = Effect.gen(function* () {
           found && (request.tabIdExplicit || found.control.agentId === request.agentSessionId)
             ? found
             : undefined;
+        // Users often open the page for the agent; hand back their tab, unclaimed, instead of a duplicate.
+        const openedByOthers =
+          url && reuse && !request.tabIdExplicit && !sameUrl(existing?.page.url(), url)
+            ? findTabAtUrl(request.threadId, url, open.profileId)
+            : undefined;
+        if (openedByOthers) return statusWithTitle(openedByOthers, request.agentSessionId);
         const navigationTimeout = Math.min(request.timeoutMs, NAVIGATION_TIMEOUT_MS);
         const profileId = existing ? undefined : resolveOpenProfile(open.profileId);
         if (!existing) closeIdleAgentTabs();

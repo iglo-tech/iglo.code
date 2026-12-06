@@ -47,5 +47,6 @@ const PreviewCloseTool = Tool.make("iglo-code_preview_close", {
   success: Schema.Struct({}),
 })
   .annotate(Tool.Destructive, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
+  .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
 export const PreviewControlsToolkit = Toolkit.make(PreviewListTool, PreviewCloseTool);

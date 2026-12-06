@@ -2400,6 +2400,47 @@ it.effect(
     ).pipe(Effect.provide(layer)),
 );
 
+it.effect("preview_open returns the user's tab at that URL instead of opening a duplicate", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const browser = yield* ServerBrowser.ServerBrowser;
+      const broker = yield* Broker.PreviewAutomationBroker;
+      const manager = yield* Manager.PreviewManager;
+      yield* Effect.yieldNow;
+      const userTab = yield* manager.open({
+        threadId: scope.thread.threadId,
+        url: "https://mail.google.com/mail/u/0/#inbox",
+        runtime: "server",
+      });
+      const tabId = PreviewTabId.make(userTab.tabId);
+      yield* browser.attachViewer(viewerInput(tabId, true));
+      const goto = contexts[0]!.page.goto;
+      const gotoCalls = goto.mock.calls.length;
+
+      const reused = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "open",
+        input: { url: "https://mail.google.com/mail/u/0/#inbox" },
+      });
+      expect(reused).toMatchObject({
+        tabId,
+        url: "https://mail.google.com/mail/u/0/#inbox",
+        control: { owner: "human", ownedByCaller: false },
+      });
+      expect(goto).toHaveBeenCalledTimes(gotoCalls);
+      expect((yield* manager.list({ threadId: scope.thread.threadId })).sessions).toHaveLength(1);
+
+      const other = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "open",
+        input: { url: "https://mail.google.com/mail/u/0/#sent", show: false },
+      });
+      expect(other.tabId).not.toBe(tabId);
+      expect(other.control).toMatchObject({ owner: "agent", ownedByCaller: true });
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
 it.effect("preview_open reports a tab it shows as visible once the client attaches", () =>
   Effect.scoped(
     Effect.gen(function* () {
