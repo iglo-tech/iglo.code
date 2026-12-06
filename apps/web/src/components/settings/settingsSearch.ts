@@ -29,6 +29,7 @@ export type SettingsPath =
   | "/settings/snap-shot"
   | "/settings/providers"
   | "/settings/tools"
+  | "/settings/memory"
   | "/settings/threads"
   | "/settings/browser"
   | "/settings/devices"
@@ -100,7 +101,7 @@ export interface SettingsSearchAvailability {
   readonly hasMcpGatewayEnvironment?: boolean;
 }
 
-export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
+export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string | Msg>> = {
   "/settings/diagnostics": msg("Diagnostics"),
   "/settings/projects": msg("Projects"),
   "/settings/general": msg("General"),
@@ -115,6 +116,9 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/devices": msg("Devices"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
   "/settings/tools": msg("Tools"),
+  "/settings/memory": msg({
+    context: "settings section: notes agents keep about a project, not RAM",
+  })`Memory`,
   "/settings/source-control": msg("Source control & issues"),
   "/settings/worktrees": msg("Worktrees"),
   "/settings/connections": msg("Environments"),
@@ -160,6 +164,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     paths: [
       "/settings/providers",
       "/settings/tools",
+      "/settings/memory",
       "/settings/threads",
       "/settings/browser",
       "/settings/devices",
@@ -1220,6 +1225,33 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/scheduled-tasks",
   },
   {
+    id: "memory",
+    title: msg("Use memory"),
+    to: "/settings/memory",
+    scope: "environment",
+    searchTerms: [msg("memory iglo.memory notes knowledge decisions .agent agents search recall")],
+  },
+  {
+    id: "memory-install",
+    title: msg("iglo.memory"),
+    to: "/settings/memory",
+    scope: "environment",
+    searchTerms: [msg("memory install update remove version binary path managed download")],
+  },
+  {
+    id: "memory-key",
+    title: msg("OpenRouter key"),
+    to: "/settings/memory",
+    scope: "environment",
+    searchTerms: [msg("memory openrouter api key cloud speech credentials embeddings")],
+  },
+  {
+    id: "memory-projects",
+    title: msg("Memory for projects"),
+    to: "/settings/memory",
+    searchTerms: [msg("memory project enable disable turn on off set up init repository")],
+  },
+  {
     id: "mcp-servers",
     title: msg("MCP servers"),
     to: "/settings/tools",
@@ -1682,6 +1714,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/secrets": null,
   "/settings/scheduled-tasks": null,
   "/settings/tools": null,
+  "/settings/memory": null,
   "/settings/maintenance": null,
   "/settings/labs": null,
   "/settings/about": null,
@@ -1868,7 +1901,7 @@ export function searchSettings(
       const displayedNavLabel = translate(navLabel);
       const fields = [
         title,
-        normalizeSearchText(SETTINGS_SECTION_LABELS[item.to]),
+        normalizeSearchText(mFallback(SETTINGS_SECTION_LABELS[item.to])),
         displayedTitle,
         normalizeSearchText(translate(SETTINGS_SECTION_LABELS[item.to])),
         normalizeSearchText(displayedNavLabel),

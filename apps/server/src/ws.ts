@@ -4154,6 +4154,7 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.memoryGetStatus]: (_input) => memory.getStatus,
         [WS_METHODS.memorySubscribeStatus]: (_input) => memory.streamStatus,
+        [WS_METHODS.memoryGetProjectStatus]: (input) => memory.projectStatus(input.projectId),
         [WS_METHODS.memoryInitProject]: (input) => memory.initProject(input.projectId),
         [WS_METHODS.memoryInstall]: (_input) =>
           memoryInstallation.install.pipe(Effect.andThen(memory.getStatus)),

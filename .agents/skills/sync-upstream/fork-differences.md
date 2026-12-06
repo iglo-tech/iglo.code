@@ -746,8 +746,22 @@ current when an authorized change replaces a decision.
   `memory.subscribeStatus`, `memory.initProject`, and `providers:manage`-guarded
   `memory.install`, `memory.update`, `memory.remove`, `memory.cancelInstall`), and the
   environment capability `memory`.
+  `memory.getProjectStatus` reports whether a project's memory root has `.agent/memory.json`.
+  The web client's Settings → Memory
+  ([MemorySettingsPanel](../../../apps/web/src/components/settings/MemorySettingsPanel.tsx), route
+  `/settings/memory`, single-environment like Providers and Tools) installs, updates, removes,
+  and cancels the managed copy, edits the `memory` settings by patching only the changed keys
+  (echoing `binaryPath` or `managedInstall` would demand `providers:manage`), and turns
+  each project on or off ([useProjectMemory](../../../apps/web/src/components/settings/useProjectMemory.ts):
+  enabling stores `memoryEnabled: true` and runs `memory.initProject` when the repository has
+  no config, then names the files to commit). Its Other environments list sets a key on another
+  environment only over this browser's own connection to it, never through a server or peer link.
+  The command palette offers Memory: settings / enable / disable for this project. The settings
+  section label is a `Msg` with context, since the plain "Memory" key means RAM, which is why
+  `SETTINGS_SECTION_LABELS` takes `string | Msg`. User guide: [memory.md](../../../docs/user/memory.md).
   Keep all of it through upstream syncs of `settings.ts`, `rpc.ts`, `ws.ts`, `server.ts`,
-  `settingsSecrets.ts`, and `serverSettings.ts`.
+  `settingsSecrets.ts`, `serverSettings.ts`, `settingsSearch.ts`, `SettingsSidebarNav.tsx`,
+  `_chat.settings.tsx`, and `CommandPalette.tsx`.
   Agents reach it through four thread-scoped MCP tools in
   [toolkits/memory/](../../../apps/server/src/mcp/toolkits/memory/) (`memory_search`,
   `memory_get`, `memory_status`, `memory_prepare`; results trimmed to 8 KB). They are listed

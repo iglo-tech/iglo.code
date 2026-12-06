@@ -6782,6 +6782,9 @@
   "43bf8f748f083289": "Fokusera nästa område i arbetsytan",
   "b67bb846c01caafa": "Fokusera föregående område i arbetsytan",
   "534ca1f3a56c84db": "Öppna inställningar",
+  "6da28c5cb5d28140": "Minne: inställningar",
+  "3e2dc064a86d25ae": "Minne: aktivera för det här projektet",
+  "e25f46054b8ee6b8": "Minne: inaktivera för det här projektet",
   "61baf378ec5ec79b": "Lossa projekt",
   "518bcedca1107e81": "Fäst projekt",
   "48ac658eee08010e": "Projektinställningar",
@@ -18004,6 +18007,103 @@
   "25a4a012dd886310": "Det här namnet används redan ovan.",
   "00d8e3b4b0df9b81": "Ange ett värde eller ta bort det.",
   "5528dc2da8d80128": "Hemlig",
+  "e1eb5349b6a27d08": "Minne",
+  "c9fe517e7182ff1a": "Agenter söker i anteckningarna som ett projekt sparar i .agent/ innan de frågar dig eller gissar.",
+  "90c1aa2e86fcdbda": "Använd minne",
+  "63263e00203fe1f0": "Av döljer minnesverktygen för alla agenter i den här miljön.",
+  "01739dd935a18546": "Den här anslutningen saknar behörighet att hantera verktyg i den här miljön.",
+  "9c1bd0f8d3da87df": "iglo.memory ändrades inte",
+  "87bb122a9fea5319": "Egen sökväg",
+  "33e0599ed6d9d4fa": "Installerad av iglo.code",
+  "5f272b5dcec7c888": "Hittades i PATH",
+  "7e42ba5a68cca2de": "Hittades inte",
+  "72d16ad55ea1a354": ["Hämtar ", ["downloaded"]],
+  "578b270e904b1e08": ["Hämtar ", ["downloaded"], " av ", ["total"]],
+  "ef4f2365ad66c57e": "Kontrollerar nedladdningen",
+  "83d5ea27cc5d60a2": "Letar efter den senaste versionen",
+  "e7460f32595b0ea4": "iglo.memory",
+  "72ce034457610f9f": "Ingen version av iglo.memory passar den här värden.",
+  "f116520f10fba7e2": "Installera och uppdatera automatiskt",
+  "c9622c0e14d4948b": "iglo.code har en egen kopia av iglo.memory i den här miljön och söker efter uppdateringar dagligen.",
+  "9bb6119db9d00dd6": "Egen sökväg till binärfilen",
+  "5559113b487bae2a": "Kör den här filen i stället. Om den saknas misslyckas minnet i stället för att falla tillbaka på en annan kopia.",
+  "2173cbd795fb7634": "Använd den hanterade kopian eller PATH",
+  "3cbbd5c1404c4089": "Minnets egen nyckel",
+  "ef8274a6ec2074b7": "Nyckeln för molntal",
+  "acd17dd82747fe64": "Ingen. iglo.memory läser sin egen fil med inloggningsuppgifter.",
+  "40b045a33de468f3": "OpenRouter-nyckel",
+  "ee959fb5cd03782c": "Sökning och förberedelse av anteckningar anropar OpenRouter. Alla som kan köra agenter i den här miljön använder den här nyckeln.",
+  "e2d25339be57d2f5": "Använd nyckeln för molntal",
+  "7455b12a1c6840c8": "Återanvänder OpenRouter-nyckeln som sparats för diktering under Inställningar → Röst.",
+  "50394ae1613a91f5": "Ingen OpenRouter-nyckel för diktering har sparats under Inställningar → Röst ännu.",
+  "13f12e324c9924b2": "OpenRouter API-nyckel",
+  "bdf1cdbd6c5fc714": "Rensa OpenRouter API-nyckel",
+  "db16f61d5f4ed479": "Att stänga av minnet för ett projekt lämnar dess repo orört.",
+  "b447d6cc43e835b5": "På",
+  "da41b541a7359e73": "På, men minnet är av i den här miljön",
+  "87e0b365e749fea2": "Inte konfigurerat. Att slå på det lägger till .agent/ i repot.",
+  "0fc32809f77b7f4c": ["Minne för ", ["project"]],
+  "b87bf759068799e2": "Andra miljöer",
+  "34a9b34fcc3b0e43": "Varje miljö kör sin egen iglo.memory med sin egen nyckel. En nyckel som anges här går direkt från den här webbläsaren till den miljön.",
+  "1b2a368f4107db9f": "Den här webbläsaren är inte ansluten till den här miljön.",
+  "2f14f7746cba4f90": "Den här miljön kör en äldre iglo.code utan minne.",
+  "a8b9e81f72db2d5e": "Den här anslutningen saknar behörighet att ändra inställningar i den här miljön.",
+  "3247ed0df5024817": "Egen nyckel",
+  "ba788e0fc8eff77a": "Nyckel för molntal",
+  "f1e605186326c556": "Ingen nyckel",
+  "9f0f0c3a2589cf93": "Den här miljön kör en äldre iglo.code utan minne. Uppdatera den för att använda minnet här.",
+  "e78a4ea2cff413f5": [
+    "Uppdatera till ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "cb7e37cc5c7f83de": "Sök efter uppdateringar",
+  "111a44209dc6e701": "Ta bort",
+  "b848773fd942cc02": "Installera",
+  "739227a396533845": [
+    "iglo.memory ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "d724abd4cc4a85e5": "För gammal",
+  "c9980fac9acab2b5": [
+    "Används: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "3441403aa2f1c1e4": "Inga projekt i den här miljön.",
+  "e4800ce96e1cad4e": [
+    "Committa de här filerna: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "be64ff32a4aaa7b3": "iglo.memory hittades inte",
+  "3e3f2f384799a5af": "Minnet av",
+  "f3ef6f351a60dd01": "Ange nyckel",
+  "e628003d2b721d00": [
+    "Ange minnesnyckeln i ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "ee4cce5aab8e0616": [
+    "Minnet i ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " kommer att använda den här OpenRouter-nyckeln. Den skickas bara till den miljön."
+  ],
+  "cfebf10d05a066bb": "Spara nyckel",
   "cf6dd5eb5d624b4b": "Mikrofoner, föredragen först",
   "77ed3a8ee4c895f3": ["Flytta upp ", ["name"]],
   "efea9381e4240de0": ["Flytta ned ", ["name"]],
@@ -18176,7 +18276,6 @@
   "ef0e6fc93fbefb08": ["Lägg till ", ["name"], " i projektet"],
   "6d08f0285e2bbf34": "Lägg till mapp",
   "b7820a37d8ff1918": "Repon i den här mappen ingår i projektet så snart de finns där. Lägg till en mapp för att ta med ett från en annan plats.",
-  "111a44209dc6e701": "Ta bort",
   "daafb41c2b3c066f": "I arbetsytefilen",
   "2c5c798252f91fdc": "Lägg till",
   "7e4d1ce9725c2327": "Spåra ett repo eller en mapp var som helst på projektets dator.",
@@ -21514,6 +21613,11 @@
   "4789486105d5b4aa": "modell api api-nyckel openai openrouter anthropic ollama lm studio anpassad slutpunkt bas-url trådtitlar commit-meddelanden",
   "ba742ef27be1950e": "Intervall för hälsokontroll",
   "17705d2a5c2f4986": "uppdatera tillgänglighet versioner autentiseringsstatus modeller bakgrundskontroller sekunder av",
+  "6a92ff191bdccd97": "minne memory iglo.memory anteckningar kunskap beslut .agent agenter sök minnas",
+  "41f32c99daea21d2": "minne memory installera uppdatera ta bort version binärfil sökväg hanterad nedladdning",
+  "f3b9a714fe0577dd": "minne memory openrouter api nyckel moln tal inloggningsuppgifter embeddings",
+  "c21778268204f4c7": "Minne för projekt",
+  "d3e0a01a8fc38e61": "minne memory projekt aktivera inaktivera slå på av konfigurera init repo",
   "d0a704131bf21945": "verktyg tools mcp server lägg till redigera ta bort logga in logga ut oauth gateway koppling token återkalla",
   "152ac21fae301582": "importera mcp servrar claude codex grok cursor kiro antigravity konfiguration",
   "9218dce2812c9f0d": "tillåt inaktivera aktivera öppna styr förhandsvisning verktyg sessioner projekt åsidosätt",
@@ -21624,6 +21728,14 @@
   ],
   "8e37da8f57090188": ["Ingen dator kan byta till ", ["label"], " nu. Detta sparar bara spåret."],
   "1591611d81463719": "Den här anslutningen kan inte testa enhetsvärdar.",
+  "04d105f92b86fe2f": "Anslut till den här miljön igen för att ändra minnet för dess projekt.",
+  "22b9ddc5c640ff99": "Den här anslutningen kan inte skriva filer i det här projektet.",
+  "33d65a4f97f1af38": "Installera iglo.memory under Inställningar → Minne först.",
+  "d632e2d1da6dcbbc": ["Det gick inte att konfigurera minnet för ", ["project"]],
+  "a7b8d36a5c0a99d6": ["Det gick inte att slå på minnet för ", ["project"]],
+  "ee29302da7c0c23d": ["Minnet är på för ", ["project"]],
+  "88585cad44b69430": ["Committa de här filerna: ", ["files"]],
+  "3b7ee420fd5af763": ["Det gick inte att stänga av minnet för ", ["project"]],
   "abf442f5d96ccc55": "Kunde inte spara projektåtgärder",
   "6e3ed65e6d847101": "Ingen tillgänglig dator, eller en annan åtgärdsändring håller på att sparas.",
   "6122526b8479a6bd": "Åtgärderna sparades inte",

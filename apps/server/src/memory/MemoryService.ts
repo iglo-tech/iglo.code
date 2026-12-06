@@ -8,6 +8,7 @@ import {
   MemoryCliProcessError,
   type MemoryEnvironmentStatus,
   type MemoryInitProjectResult,
+  type MemoryProjectStatus,
   MemoryKeyUnavailable,
   type MemoryKeySource,
   MemoryNotEnabled,
@@ -165,6 +166,10 @@ export class MemoryService extends Context.Service<
     readonly prepare: (
       target: MemoryTarget,
     ) => Effect.Effect<MemoryPrepareOutput, MemoryServiceError>;
+    /** Whether the project's memory root has `.agent/memory.json`, whatever the settings say. */
+    readonly projectStatus: (
+      projectId: ProjectId,
+    ) => Effect.Effect<MemoryProjectStatus, MemoryWorkspaceNotFound>;
     /** Runs `init --no-credentials` at the project root; needs no key and works while memory is off. */
     readonly initProject: (
       projectId: ProjectId,
@@ -379,6 +384,16 @@ const make = Effect.gen(function* () {
     return { projectId: target.projectId, cwd: project.value.workspaceRoot };
   });
 
+  const hasConfig = Effect.fn("MemoryService.hasConfig")(function* (cwd: string) {
+    const root = yield* memoryRootOf(cwd).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    return yield* fileSystem
+      .exists(path.join(root, MEMORY_CONFIG_PATH))
+      .pipe(Effect.orElseSucceed(() => false));
+  });
+
   /** Resolves the target and checks every gate again: a cached tool listing may be stale. */
   const enabledWorkspace = Effect.fn("MemoryService.enabledWorkspace")(function* (
     target: MemoryTarget,
@@ -487,6 +502,10 @@ const make = Effect.gen(function* () {
     prepare: Effect.fn("MemoryService.prepare")(function* (target) {
       const { settings, cwd } = yield* enabledWorkspace(target);
       return yield* runCli(settings, cwd, ["prepare"], MemoryPrepareOutput);
+    }),
+    projectStatus: Effect.fn("MemoryService.projectStatus")(function* (projectId) {
+      const { cwd } = yield* workspaceOf({ projectId });
+      return { initialized: yield* hasConfig(cwd) };
     }),
     initProject: Effect.fn("MemoryService.initProject")(function* (projectId) {
       const settings = yield* settingsService.getSettings;

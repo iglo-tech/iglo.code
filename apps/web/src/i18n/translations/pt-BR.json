@@ -6842,6 +6842,9 @@
   "43bf8f748f083289": "Focar a próxima área do workspace",
   "b67bb846c01caafa": "Focar a área anterior do workspace",
   "534ca1f3a56c84db": "Abrir configurações",
+  "6da28c5cb5d28140": "Memória: configurações",
+  "3e2dc064a86d25ae": "Memória: ativar para este projeto",
+  "e25f46054b8ee6b8": "Memória: desativar para este projeto",
   "61baf378ec5ec79b": "Desafixar projeto",
   "518bcedca1107e81": "Fixar projeto",
   "48ac658eee08010e": "Configurações do projeto",
@@ -18120,6 +18123,103 @@
   "25a4a012dd886310": "Este nome já está em uso acima.",
   "00d8e3b4b0df9b81": "Digite um valor ou remova-o.",
   "5528dc2da8d80128": "Secreto",
+  "e1eb5349b6a27d08": "Memória",
+  "c9fe517e7182ff1a": "Os agentes pesquisam as notas que um projeto guarda em .agent/ antes de perguntar a você ou adivinhar.",
+  "90c1aa2e86fcdbda": "Usar memória",
+  "63263e00203fe1f0": "Desativada, oculta as ferramentas de memória de todos os agentes neste ambiente.",
+  "01739dd935a18546": "Esta conexão não tem permissão para gerenciar ferramentas neste ambiente.",
+  "9c1bd0f8d3da87df": "O iglo.memory não foi alterado",
+  "87bb122a9fea5319": "Caminho personalizado",
+  "33e0599ed6d9d4fa": "Instalado pelo iglo.code",
+  "5f272b5dcec7c888": "Encontrado no PATH",
+  "7e42ba5a68cca2de": "Não encontrado",
+  "72d16ad55ea1a354": ["Baixando ", ["downloaded"]],
+  "578b270e904b1e08": ["Baixando ", ["downloaded"], " de ", ["total"]],
+  "ef4f2365ad66c57e": "Verificando o download",
+  "83d5ea27cc5d60a2": "Procurando a versão mais recente",
+  "e7460f32595b0ea4": "iglo.memory",
+  "72ce034457610f9f": "Nenhuma versão do iglo.memory é compatível com este host.",
+  "f116520f10fba7e2": "Instalar e atualizar automaticamente",
+  "c9622c0e14d4948b": "O iglo.code mantém a própria cópia do iglo.memory neste ambiente e procura atualizações diariamente.",
+  "9bb6119db9d00dd6": "Caminho personalizado do binário",
+  "5559113b487bae2a": "Executa este arquivo no lugar. Se ele não existir, a memória falha em vez de recorrer a outra cópia.",
+  "2173cbd795fb7634": "Usar a cópia gerenciada ou o PATH",
+  "3cbbd5c1404c4089": "A chave própria da memória",
+  "ef8274a6ec2074b7": "A chave de voz na nuvem",
+  "acd17dd82747fe64": "Nenhuma. O iglo.memory lê o próprio arquivo de credenciais.",
+  "40b045a33de468f3": "Chave do OpenRouter",
+  "ee959fb5cd03782c": "A pesquisa e a preparação de notas chamam o OpenRouter. Qualquer pessoa que possa executar agentes neste ambiente usa esta chave.",
+  "e2d25339be57d2f5": "Usar a chave de voz na nuvem",
+  "7455b12a1c6840c8": "Reutiliza a chave do OpenRouter salva para ditado em Configurações → Voz.",
+  "50394ae1613a91f5": "Ainda não há uma chave do OpenRouter salva para ditado em Configurações → Voz.",
+  "13f12e324c9924b2": "Chave de API do OpenRouter",
+  "bdf1cdbd6c5fc714": "Limpar a chave de API do OpenRouter",
+  "db16f61d5f4ed479": "Desativar a memória de um projeto não altera o repositório.",
+  "b447d6cc43e835b5": "Ativada",
+  "da41b541a7359e73": "Ativada, mas a memória está desativada neste ambiente",
+  "87e0b365e749fea2": "Não configurada. Ativar adiciona .agent/ ao repositório.",
+  "0fc32809f77b7f4c": ["Memória de ", ["project"]],
+  "b87bf759068799e2": "Outros ambientes",
+  "34a9b34fcc3b0e43": "Cada ambiente executa o próprio iglo.memory com a própria chave. Uma chave definida aqui vai direto deste navegador para esse ambiente.",
+  "1b2a368f4107db9f": "Este navegador não está conectado a este ambiente.",
+  "2f14f7746cba4f90": "Este ambiente executa uma versão antiga do iglo.code sem memória.",
+  "a8b9e81f72db2d5e": "Esta conexão não tem permissão para alterar configurações neste ambiente.",
+  "3247ed0df5024817": "Chave própria",
+  "ba788e0fc8eff77a": "Chave de voz na nuvem",
+  "f1e605186326c556": "Sem chave",
+  "9f0f0c3a2589cf93": "Este ambiente executa uma versão antiga do iglo.code sem memória. Atualize-o para usar a memória aqui.",
+  "e78a4ea2cff413f5": [
+    "Atualizar para ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "cb7e37cc5c7f83de": "Verificar atualizações",
+  "111a44209dc6e701": "Remover",
+  "b848773fd942cc02": "Instalar",
+  "739227a396533845": [
+    "iglo.memory ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "d724abd4cc4a85e5": "Muito antiga",
+  "c9980fac9acab2b5": [
+    "Em uso: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "3441403aa2f1c1e4": "Nenhum projeto neste ambiente.",
+  "e4800ce96e1cad4e": [
+    "Faça commit destes arquivos: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "be64ff32a4aaa7b3": "iglo.memory não encontrado",
+  "3e3f2f384799a5af": "Memória desativada",
+  "f3ef6f351a60dd01": "Definir chave",
+  "e628003d2b721d00": [
+    "Definir a chave da memória em ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "ee4cce5aab8e0616": [
+    "A memória em ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " usará esta chave do OpenRouter. Ela é enviada somente para esse ambiente."
+  ],
+  "cfebf10d05a066bb": "Salvar chave",
   "cf6dd5eb5d624b4b": "Microfones, preferido primeiro",
   "77ed3a8ee4c895f3": ["Mover ", ["name"], " para cima"],
   "efea9381e4240de0": ["Mover ", ["name"], " para baixo"],
@@ -18296,7 +18396,6 @@
   "ef0e6fc93fbefb08": ["Adicionar ", ["name"], " ao projeto"],
   "6d08f0285e2bbf34": "Adicionar pasta",
   "b7820a37d8ff1918": "Os repositórios dentro desta pasta fazem parte do projeto assim que estão lá. Adicione uma pasta para trazer um de outro lugar.",
-  "111a44209dc6e701": "Remover",
   "daafb41c2b3c066f": "No arquivo de workspace",
   "2c5c798252f91fdc": "Adicionar",
   "7e4d1ce9725c2327": "Rastreie um repositório ou uma pasta em qualquer lugar da máquina deste projeto.",
@@ -21626,6 +21725,11 @@
   "4789486105d5b4aa": "modelo api chave de api openai openrouter anthropic ollama lm studio endpoint personalizado url base títulos de threads mensagens de commit",
   "ba742ef27be1950e": "Intervalo de verificação de saúde",
   "17705d2a5c2f4986": "atualizar disponibilidade versões estado de autenticação modelos verificações em segundo plano segundos desativado",
+  "6a92ff191bdccd97": "memória memory iglo.memory notas conhecimento decisões .agent agentes pesquisa lembrar",
+  "41f32c99daea21d2": "memória memory instalar atualizar remover versão binário caminho gerenciada download",
+  "f3b9a714fe0577dd": "memória memory openrouter chave api voz nuvem credenciais embeddings",
+  "c21778268204f4c7": "Memória dos projetos",
+  "d3e0a01a8fc38e61": "memória memory projeto ativar desativar ligar desligar configurar init repositório",
   "d0a704131bf21945": "ferramentas tools mcp servidor adicionar editar remover entrar sair oauth gateway conector token revogar",
   "152ac21fae301582": "importar mcp servidores claude codex grok cursor kiro antigravity configuração",
   "9218dce2812c9f0d": "permitir desativar ativar abrir controlar ferramentas de pré-visualização sessões substituição por projeto",
@@ -21734,6 +21838,14 @@
     " agora. Isso só salva o canal."
   ],
   "1591611d81463719": "Esta conexão não pode testar hosts de dispositivos.",
+  "04d105f92b86fe2f": "Reconecte este ambiente para alterar a memória dos projetos dele.",
+  "22b9ddc5c640ff99": "Esta conexão não pode gravar arquivos neste projeto.",
+  "33d65a4f97f1af38": "Instale primeiro o iglo.memory em Configurações → Memória.",
+  "d632e2d1da6dcbbc": ["Não foi possível configurar a memória de ", ["project"]],
+  "a7b8d36a5c0a99d6": ["Não foi possível ativar a memória de ", ["project"]],
+  "ee29302da7c0c23d": ["A memória está ativada para ", ["project"]],
+  "88585cad44b69430": ["Faça commit destes arquivos: ", ["files"]],
+  "3b7ee420fd5af763": ["Não foi possível desativar a memória de ", ["project"]],
   "abf442f5d96ccc55": "Falha ao salvar as ações do projeto",
   "6e3ed65e6d847101": "Nenhuma máquina disponível, ou outra alteração de ações está sendo salva.",
   "6122526b8479a6bd": "Ações não salvas",

@@ -464,6 +464,8 @@ import {
   MemoryInitProjectInput,
   MemoryInitProjectResult,
   MemoryInstallError,
+  MemoryProjectStatus,
+  MemoryWorkspaceNotFound,
 } from "./memory.ts";
 import {
   WorkflowAnswerInput,
@@ -810,6 +812,7 @@ export const WS_METHODS = {
 
   memoryGetStatus: "memory.getStatus",
   memorySubscribeStatus: "memory.subscribeStatus",
+  memoryGetProjectStatus: "memory.getProjectStatus",
   memoryInitProject: "memory.initProject",
   memoryInstall: "memory.install",
   memoryUpdate: "memory.update",
@@ -2744,6 +2747,12 @@ const WsMemorySubscribeStatusRpc = Rpc.make(WS_METHODS.memorySubscribeStatus, {
   stream: true,
 });
 
+const WsMemoryGetProjectStatusRpc = Rpc.make(WS_METHODS.memoryGetProjectStatus, {
+  payload: MemoryInitProjectInput,
+  success: MemoryProjectStatus,
+  error: Schema.Union([MemoryWorkspaceNotFound, EnvironmentAuthorizationError]),
+});
+
 const WsMemoryInitProjectRpc = Rpc.make(WS_METHODS.memoryInitProject, {
   payload: MemoryInitProjectInput,
   success: MemoryInitProjectResult,
@@ -3048,6 +3057,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeHostHealthRpc,
   WsMemoryGetStatusRpc,
   WsMemorySubscribeStatusRpc,
+  WsMemoryGetProjectStatusRpc,
   WsMemoryInitProjectRpc,
   WsMemoryInstallRpc,
   WsMemoryUpdateRpc,
