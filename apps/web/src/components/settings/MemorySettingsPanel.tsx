@@ -234,13 +234,13 @@ function MemorySetupSection({
   const remove = useAtomCommand(memoryEnvironment.remove, { reportFailure: false });
   const cancel = useAtomCommand(memoryEnvironment.cancelInstall, { reportFailure: false });
   const [pending, setPending] = useState(false);
-  // Only an install the user stopped or removed offers a reinstall; a fresh environment has the Install button.
+  // Only a cancelled install offers a reinstall; remove turns managed installs off on the server.
   const [stopped, setStopped] = useState(false);
   const run = async (action: typeof install) => {
     setPending(true);
     const result = await action({ environmentId, input: {} });
     setPending(false);
-    setStopped((action === cancel || action === remove) && result._tag === "Success");
+    setStopped(action === cancel && result._tag === "Success");
     if (result._tag !== "Success") {
       toastManager.add({
         type: "error",
@@ -385,7 +385,9 @@ function MemorySetupSection({
             )}
           </span>
         }
-        control={actions === null ? undefined : <div className="flex gap-2">{actions}</div>}
+        control={
+          actions === null ? undefined : <div className="flex flex-wrap gap-2">{actions}</div>
+        }
       />
       <SettingsRow
         id="memory-managed-install"
