@@ -724,7 +724,11 @@ current when an authorized change replaces a decision.
   the CLI reads its own credentials file. `MemoryBinaryResolver` picks `memory.binaryPath`,
   then `PATH`. A project is memory-enabled when `memory.enabled`, its
   `projectSettingsOverrides[id].memoryEnabled !== false` (kept when a patch entry omits it,
-  like `providerInstances`), and `.agent/memory.json` exists in the workspace. Contracts:
+  like `providerInstances`; enabling a project stores `memoryEnabled: true` rather than deleting
+  the key, and omitted and `true` mean the same), and `.agent/memory.json` exists at the memory
+  root, the enclosing git root of the workspace (the CLI walks up to the nearest `.git`, so a
+  subfolder project shares its repository's memory). An explicit `memory.binaryPath` that is
+  missing fails instead of falling back to `PATH`. Contracts:
   the `memory` settings struct (its `openrouterApiKey` is a stored secret; `binaryPath` and
   `managedInstall` need `providers:manage`), `memory.*` RPCs in
   [memory.ts](../../../packages/contracts/src/memory.ts) (`memory.getStatus`,

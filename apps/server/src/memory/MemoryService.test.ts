@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
@@ -13,6 +13,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
@@ -25,18 +26,25 @@ import * as MemoryService from "./MemoryService.ts";
 
 const projectId = ProjectId.make("project:memory");
 const threadId = ThreadId.make("thread:memory");
+const dyingThreadId = ThreadId.make("thread:dies");
 const EMPTY_SEARCH =
   '{"responseVersion":3,"found":false,"reason":"empty_index","stale":false,"results":[]}';
 
 // Logs each run's argv (one bracketed arg each), cwd and key, then answers like iglo.memory 0.2.0.
-const fakeCli = (options: { readonly version: string; readonly body: string }) => `#!/bin/sh
+const fakeCli = (options: {
+  readonly version: string;
+  readonly versionBody?: string;
+  readonly body: string;
+}) => `#!/bin/sh
 dir="\${0%/*}"
 printf '[%s]' "$@" >> "$dir/argv.log"; echo >> "$dir/argv.log"
 pwd -P >> "$dir/cwd.log"
 printf '%s\\n' "\${OPENROUTER_API_KEY-<unset>}" >> "$dir/key.log"
 case "$1" in
-  --version) echo '{"version":"${options.version}"}' ;;
+  --version) ${options.versionBody ?? `echo '{"version":"${options.version}"}'`} ;;
   init)
+    # Like the real CLI, write at the repository root, not at a subfolder project.
+    while [ ! -e .git ] && [ "$(pwd)" != / ]; do cd ..; done
     mkdir -p .agent/knowledge .agent/decisions
     echo '{}' > .agent/memory.json
     : > .agent/knowledge/.gitkeep
@@ -52,8 +60,11 @@ esac
 const makeFixture = Effect.fn("makeFixture")(function* (
   options: {
     readonly version?: string;
+    readonly versionBody?: string;
     readonly body?: string;
     readonly initialized?: boolean;
+    /** Makes the project live in this subfolder of its repository. */
+    readonly subfolder?: string;
   } = {},
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -67,6 +78,11 @@ const makeFixture = Effect.fn("makeFixture")(function* (
   for (const folder of [bin, project, worktree]) {
     yield* fileSystem.makeDirectory(folder, { recursive: true });
   }
+  for (const folder of [project, worktree]) {
+    yield* fileSystem.makeDirectory(path.join(folder, ".git"));
+  }
+  const workspace = path.join(project, options.subfolder ?? "");
+  yield* fileSystem.makeDirectory(workspace, { recursive: true });
   if (options.initialized !== false) {
     for (const folder of [project, worktree]) {
       yield* fileSystem.makeDirectory(path.join(folder, ".agent"));
@@ -78,6 +94,7 @@ const makeFixture = Effect.fn("makeFixture")(function* (
     cli,
     fakeCli({
       version: options.version ?? "0.2.0",
+      ...(options.versionBody === undefined ? {} : { versionBody: options.versionBody }),
       body: options.body ?? `echo '${EMPTY_SEARCH}'`,
     }),
   );
@@ -87,7 +104,7 @@ const makeFixture = Effect.fn("makeFixture")(function* (
       Effect.map((text) => text.split("\n").filter(Boolean)),
       Effect.orElseSucceed((): ReadonlyArray<string> => []),
     );
-  return { bin, project, worktree, cli, log };
+  return { bin, project, workspace, worktree, cli, log };
 });
 type Fixture = Effect.Success<ReturnType<typeof makeFixture>>;
 
@@ -121,11 +138,13 @@ const memoryLayer = (
         Layer.mock(SecretResolver.SecretResolver)({}),
         Layer.mock(ThreadManagement.ThreadManagementService)({
           getThreadShell: (id) =>
-            Effect.succeed(
-              id === threadId
-                ? { ...liveThreadShell(threadId), projectId, worktreePath: fixture.worktree }
-                : null,
-            ),
+            id === dyingThreadId
+              ? Effect.die("database offline")
+              : Effect.succeed(
+                  id === threadId
+                    ? { ...liveThreadShell(threadId), projectId, worktreePath: fixture.worktree }
+                    : null,
+                ),
         }),
         Layer.mock(ProjectService.ProjectService)({
           getById: (id) =>
@@ -134,7 +153,7 @@ const memoryLayer = (
                 ? Option.some({
                     id: projectId,
                     title: "Memory",
-                    workspaceRoot: fixture.project,
+                    workspaceRoot: fixture.workspace,
                     defaultModelSelection: null,
                     scripts: [],
                     createdAt: "2026-01-01T00:00:00.000Z",
@@ -157,8 +176,14 @@ const memoryLayer = (
 
 const memory = MemoryService.MemoryService;
 
-it.layer(NodeServices.layer)("MemoryService", (it) => {
-  it.effect(
+// The fixtures spawn a real process, so these run on the wall clock rather than a TestClock.
+const itLive = <E>(
+  name: string,
+  body: () => Effect.Effect<void, E, NodeServices.NodeServices | Scope.Scope>,
+) => it.live(name, () => body().pipe(Effect.provide(NodeServices.layer)));
+
+describe("MemoryService", () => {
+  itLive(
     "runs each command with its exact argv in the thread's worktree, checking the version once",
     () =>
       Effect.gen(function* () {
@@ -189,7 +214,7 @@ it.layer(NodeServices.layer)("MemoryService", (it) => {
       }),
   );
 
-  it.effect("passes only iglo.code's own key, never an ambient one", () =>
+  itLive("passes only iglo.code's own key, never an ambient one", () =>
     Effect.gen(function* () {
       const fixture = yield* makeFixture();
       const statusWith = (settings: ServerSettings) =>
@@ -213,7 +238,7 @@ it.layer(NodeServices.layer)("MemoryService", (it) => {
     }),
   );
 
-  it.effect("refuses a CLI older than 0.2.0 and a response version other than 3", () =>
+  itLive("refuses a CLI older than 0.2.0 and a response version other than 3", () =>
     Effect.gen(function* () {
       const old = yield* makeFixture({ version: "0.1.9" });
       const tooOld = yield* memory.pipe(
@@ -238,7 +263,7 @@ it.layer(NodeServices.layer)("MemoryService", (it) => {
     }),
   );
 
-  it.effect("maps the CLI's error JSON to MemoryCliError and reports it in the status", () =>
+  itLive("maps the CLI's error JSON to MemoryCliError and reports it in the status", () =>
     Effect.gen(function* () {
       const fixture = yield* makeFixture({
         body: `echo '{"error":{"code":"RATE_LIMITED","message":"Slow down.","action":"Wait.","retryable":true,"retryAfterSeconds":7}}'; exit 1`,
@@ -267,7 +292,7 @@ it.layer(NodeServices.layer)("MemoryService", (it) => {
     }),
   );
 
-  it.effect("stops reading past 1 MB of output", () =>
+  itLive("stops reading past 1 MB of output", () =>
     Effect.gen(function* () {
       const fixture = yield* makeFixture({ body: "head -c 1100000 /dev/zero | tr '\\0' a" });
       const error = yield* memory.pipe(
@@ -279,7 +304,7 @@ it.layer(NodeServices.layer)("MemoryService", (it) => {
     }),
   );
 
-  it.effect("runs the CLI with a 45 s timeout and reports a timeout as such", () =>
+  itLive("runs the CLI with a 45 s timeout and reports a timeout as such", () =>
     Effect.gen(function* () {
       const fixture = yield* makeFixture();
       const runs: Array<ProcessRunner.ProcessRunInput> = [];
@@ -319,48 +344,43 @@ it.layer(NodeServices.layer)("MemoryService", (it) => {
     }),
   );
 
-  it.effect(
-    "needs memory on here, on for the project, and .agent/memory.json in the workspace",
-    () =>
-      Effect.gen(function* () {
-        const fixture = yield* makeFixture({ initialized: false });
-        const fileSystem = yield* FileSystem.FileSystem;
-        const reasonFor = (target: MemoryService.MemoryTarget, settings?: ServerSettings) =>
-          memory.pipe(
-            Effect.flatMap((service) => service.status(target)),
-            Effect.flip,
-            Effect.map((error) => (error._tag === "MemoryNotEnabled" ? error.reason : error._tag)),
-            Effect.provide(memoryLayer(fixture, settings)),
-          );
-        const enabled = (target: MemoryService.MemoryTarget) =>
-          memory.pipe(
-            Effect.flatMap((service) => service.isEnabled(target)),
-            Effect.provide(memoryLayer(fixture)),
-          );
-
-        assert.equal(yield* reasonFor({ projectId }), "projectNotInitialized");
-        yield* fileSystem.makeDirectory(`${fixture.project}/.agent`);
-        yield* fileSystem.writeFileString(`${fixture.project}/.agent/memory.json`, "{}");
-        // A thread works in its worktree, which has no memory.json yet.
-        assert.isTrue(yield* enabled({ projectId }));
-        assert.isFalse(yield* enabled({ threadId }));
-        assert.equal(yield* reasonFor({ threadId }), "projectNotInitialized");
-        assert.equal(
-          yield* reasonFor(
-            { projectId },
-            settingsWith(
-              {},
-              { projectSettingsOverrides: { [projectId]: { memoryEnabled: false } } },
-            ),
-          ),
-          "projectDisabled",
+  itLive("needs memory on here, on for the project, and .agent/memory.json in the workspace", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture({ initialized: false });
+      const fileSystem = yield* FileSystem.FileSystem;
+      const reasonFor = (target: MemoryService.MemoryTarget, settings?: ServerSettings) =>
+        memory.pipe(
+          Effect.flatMap((service) => service.status(target)),
+          Effect.flip,
+          Effect.map((error) => (error._tag === "MemoryNotEnabled" ? error.reason : error._tag)),
+          Effect.provide(memoryLayer(fixture, settings)),
         );
-        assert.equal(yield* reasonFor({ projectId }, settingsWith({ enabled: false })), "disabled");
-        assert.deepEqual(yield* fixture.log("argv.log"), []);
-      }),
+      const enabled = (target: MemoryService.MemoryTarget) =>
+        memory.pipe(
+          Effect.flatMap((service) => service.isEnabled(target)),
+          Effect.provide(memoryLayer(fixture)),
+        );
+
+      assert.equal(yield* reasonFor({ projectId }), "projectNotInitialized");
+      yield* fileSystem.makeDirectory(`${fixture.project}/.agent`);
+      yield* fileSystem.writeFileString(`${fixture.project}/.agent/memory.json`, "{}");
+      // A thread works in its worktree, which has no memory.json yet.
+      assert.isTrue(yield* enabled({ projectId }));
+      assert.isFalse(yield* enabled({ threadId }));
+      assert.equal(yield* reasonFor({ threadId }), "projectNotInitialized");
+      assert.equal(
+        yield* reasonFor(
+          { projectId },
+          settingsWith({}, { projectSettingsOverrides: { [projectId]: { memoryEnabled: false } } }),
+        ),
+        "projectDisabled",
+      );
+      assert.equal(yield* reasonFor({ projectId }, settingsWith({ enabled: false })), "disabled");
+      assert.deepEqual(yield* fixture.log("argv.log"), []);
+    }),
   );
 
-  it.effect("initializes a project without a key and lists the files to commit", () =>
+  itLive("initializes a project without a key and lists the files to commit", () =>
     Effect.gen(function* () {
       const fixture = yield* makeFixture({ initialized: false });
       const result = yield* memory.pipe(
@@ -377,7 +397,7 @@ it.layer(NodeServices.layer)("MemoryService", (it) => {
     }),
   );
 
-  it.effect("runs only the configured binary when one is set", () =>
+  itLive("runs only the configured binary when one is set", () =>
     Effect.gen(function* () {
       const fixture = yield* makeFixture();
       const error = yield* memory.pipe(
@@ -393,6 +413,99 @@ it.layer(NodeServices.layer)("MemoryService", (it) => {
         path: `${fixture.bin}/missing`,
       });
       assert.deepEqual(yield* fixture.log("argv.log"), []);
+    }),
+  );
+
+  itLive("finds the memory root at the enclosing git root for a subfolder project", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture({ initialized: false, subfolder: "apps/web" });
+      const fileSystem = yield* FileSystem.FileSystem;
+      const run = <A, E>(
+        use: (service: MemoryService.MemoryService["Service"]) => Effect.Effect<A, E>,
+      ) => memory.pipe(Effect.flatMap(use), Effect.provide(memoryLayer(fixture)));
+
+      assert.isFalse(yield* run((service) => service.isEnabled({ projectId })));
+      const result = yield* run((service) => service.initProject(projectId));
+      assert.deepEqual(result, {
+        project: "demo",
+        files: [".agent/memory.json", ".agent/knowledge/.gitkeep", ".agent/decisions/.gitkeep"],
+      });
+      assert.isTrue(yield* fileSystem.exists(`${fixture.project}/.agent/memory.json`));
+      assert.isFalse(yield* fileSystem.exists(`${fixture.workspace}/.agent`));
+      assert.equal((yield* fixture.log("cwd.log"))[1], fixture.workspace);
+      assert.isTrue(yield* run((service) => service.isEnabled({ projectId })));
+    }),
+  );
+
+  itLive("only environment-wide failures reach lastError, and a success clears it", () =>
+    Effect.gen(function* () {
+      const cliError = (code: string) =>
+        `echo '{"error":{"code":"${code}","message":"m","action":"a","retryable":false}}'; exit 1`;
+      const lastErrorAfter = (code: string) =>
+        Effect.gen(function* () {
+          const fixture = yield* makeFixture({ body: cliError(code) });
+          return yield* Effect.gen(function* () {
+            const service = yield* memory;
+            yield* Effect.flip(service.search({ projectId }, { query: "q" }));
+            return (yield* service.getStatus).lastError?.code ?? null;
+          }).pipe(Effect.provide(memoryLayer(fixture)));
+        });
+      assert.equal(yield* lastErrorAfter("ARGUMENT_INVALID"), null);
+      assert.equal(yield* lastErrorAfter("SOURCE_UNREADABLE"), null);
+      assert.equal(yield* lastErrorAfter("CREDITS_EXHAUSTED"), "CREDITS_EXHAUSTED");
+
+      const fixture = yield* makeFixture({ body: cliError("API_KEY_REJECTED") });
+      yield* Effect.gen(function* () {
+        const service = yield* memory;
+        yield* Effect.flip(service.search({ projectId }, { query: "q" }));
+        assert.equal((yield* service.getStatus).lastError?.code, "API_KEY_REJECTED");
+        // A caller's mistake leaves the standing error alone; a success clears it.
+        yield* service.get({ projectId }, ["sha256:a"]);
+        assert.isNull((yield* service.getStatus).lastError);
+      }).pipe(Effect.provide(memoryLayer(fixture)));
+    }),
+  );
+
+  itLive("reads passages without a key, even when one is set", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture();
+      yield* memory.pipe(
+        Effect.flatMap((service) => service.get({ projectId }, ["sha256:a"])),
+        Effect.provide(memoryLayer(fixture, settingsWith({ openrouterApiKey: "own-key" }))),
+      );
+      assert.deepEqual(yield* fixture.log("key.log"), ["<unset>", "<unset>"]);
+    }),
+  );
+
+  itLive("answers false when the workspace lookup fails or dies", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture();
+      const enabled = yield* memory.pipe(
+        Effect.flatMap((service) => service.isEnabled({ threadId: dyingThreadId })),
+        Effect.provide(memoryLayer(fixture)),
+      );
+      assert.isFalse(enabled);
+    }),
+  );
+
+  itLive("reports a binary that does not answer --version as incompatible and probes it once", () =>
+    Effect.gen(function* () {
+      for (const versionBody of ["echo 'not json'", 'echo \'{"version":"9.9.9"}\'; exit 2']) {
+        const fixture = yield* makeFixture({ versionBody });
+        yield* Effect.gen(function* () {
+          const service = yield* memory;
+          const error = yield* Effect.flip(service.search({ projectId }, { query: "q" }));
+          assert.deepInclude(error, {
+            _tag: "MemoryCliIncompatible",
+            reason: "version",
+            version: null,
+          });
+          const status = yield* service.getStatus;
+          assert.deepInclude(status.binary, { version: null, compatible: false });
+          yield* Effect.flip(service.search({ projectId }, { query: "q" }));
+        }).pipe(Effect.provide(memoryLayer(fixture)));
+        assert.deepEqual(yield* fixture.log("argv.log"), ["[--version]"]);
+      }
     }),
   );
 });

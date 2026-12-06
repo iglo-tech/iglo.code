@@ -48,6 +48,22 @@ const INIT_TRACKED_FILES = [
   ".gitattributes",
 ];
 
+/** CLI codes about the environment or account; the rest belong to one call or project. */
+const ENVIRONMENT_CLI_CODES: ReadonlySet<string> = new Set([
+  "API_KEY_MISSING",
+  "API_KEY_REJECTED",
+  "CREDENTIALS_INVALID",
+  "CREDITS_EXHAUSTED",
+  "RATE_LIMITED",
+  "PROVIDER_UNAVAILABLE",
+  "PROVIDER_TIMEOUT",
+  "NETWORK_UNAVAILABLE",
+  "TLS_FAILED",
+  "MODEL_UNAVAILABLE",
+  "SETTING_INVALID",
+  "INTERNAL_ERROR",
+]);
+
 /** Agents name a thread; Settings names a project. */
 export type MemoryTarget = { readonly threadId: ThreadId } | { readonly projectId: ProjectId };
 
@@ -170,8 +186,16 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const environment = yield* HostProcess.Environment;
   const lastError = yield* SubscriptionRef.make<MemoryEnvironmentStatus["lastError"]>(null);
-  // A binary replaced in place gets a new mtime, so its version is read again.
-  const versions = new Map<string, { readonly mtimeMs: number; readonly version: string | null }>();
+  // A binary replaced in place gets a new mtime, so its version is read again. A failed probe is
+  // kept too, so a broken binary is not spawned on every status refresh.
+  const versions = new Map<
+    string,
+    {
+      readonly mtimeMs: number;
+      readonly version: string | null;
+      readonly failure: MemoryCliProcessError | null;
+    }
+  >();
 
   const parseJson = (stdout: string) =>
     decodeJson(stdout).pipe(
@@ -224,11 +248,28 @@ const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => -1),
     );
     const cached = versions.get(binary);
-    if (cached !== undefined && cached.mtimeMs === mtimeMs) return cached.version;
-    const json = yield* exec({ binary, args: ["--version"] });
-    const version = Option.getOrNull(Option.map(decodeVersion(json), (output) => output.version));
-    versions.set(binary, { mtimeMs, version });
-    return version;
+    const entry =
+      cached !== undefined && cached.mtimeMs === mtimeMs
+        ? cached
+        : yield* exec({ binary, args: ["--version"] }).pipe(
+            Effect.map((json) => ({
+              version: Option.getOrNull(
+                Option.map(decodeVersion(json), (output) => output.version),
+              ),
+              failure: null,
+            })),
+            Effect.catch((error) =>
+              // An old or foreign binary prints something else or exits non-zero: not a version we know.
+              Effect.succeed(
+                error._tag === "MemoryCliError" || error.reason === "invalidOutput"
+                  ? { version: null, failure: null }
+                  : { version: null, failure: error },
+              ),
+            ),
+            Effect.tap((probed) => Effect.sync(() => versions.set(binary, { mtimeMs, ...probed }))),
+          );
+    if (entry.failure !== null) return yield* entry.failure;
+    return entry.version;
   });
 
   const requireCompatible = Effect.fn("MemoryService.requireCompatible")(function* (
@@ -267,10 +308,13 @@ const make = Effect.gen(function* () {
     effect.pipe(
       Effect.tap(() => SubscriptionRef.set(lastError, null)),
       Effect.tapError((error) =>
-        SubscriptionRef.set(lastError, {
-          code: error._tag === "MemoryCliError" ? error.code : error._tag,
-          message: error.message,
-        }),
+        // A bad argument or an unknown passage is the caller's; only environment-wide failures show in Settings.
+        error._tag === "MemoryCliError" && !ENVIRONMENT_CLI_CODES.has(error.code)
+          ? Effect.void
+          : SubscriptionRef.set(lastError, {
+              code: error._tag === "MemoryCliError" ? error.code : error._tag,
+              message: error.message,
+            }),
       ),
     );
 
@@ -329,6 +373,20 @@ const make = Effect.gen(function* () {
     return { projectId: target.projectId, cwd: project.value.workspaceRoot };
   });
 
+  /** Where the CLI keeps `.agent/memory.json`: the nearest enclosing `.git` (dir or gitfile), else the workspace. */
+  const memoryRootOf = Effect.fn("MemoryService.memoryRootOf")(function* (cwd: string) {
+    let current = cwd;
+    for (;;) {
+      const isRoot = yield* fileSystem
+        .exists(path.join(current, ".git"))
+        .pipe(Effect.orElseSucceed(() => false));
+      if (isRoot) return current;
+      const parent = path.dirname(current);
+      if (parent === current) return cwd;
+      current = parent;
+    }
+  });
+
   const disabledReason = Effect.fn("MemoryService.disabledReason")(function* (
     settings: ServerSettings,
     workspace: { readonly projectId: ProjectId; readonly cwd: string },
@@ -337,8 +395,9 @@ const make = Effect.gen(function* () {
     if (settings.projectSettingsOverrides[workspace.projectId]?.memoryEnabled === false) {
       return "projectDisabled" as const;
     }
+    const root = yield* memoryRootOf(workspace.cwd);
     const configured = yield* fileSystem
-      .exists(path.join(workspace.cwd, MEMORY_CONFIG_PATH))
+      .exists(path.join(root, MEMORY_CONFIG_PATH))
       .pipe(Effect.orElseSucceed(() => false));
     return configured ? null : ("projectNotInitialized" as const);
   });
@@ -381,7 +440,18 @@ const make = Effect.gen(function* () {
   return MemoryService.of({
     getStatus,
     streamStatus: Stream.merge(
-      settingsService.streamChanges,
+      // Status reads only these settings, and reading it can spawn the CLI.
+      settingsService.streamChanges.pipe(
+        Stream.map((settings) =>
+          JSON.stringify([
+            settings.memory,
+            settings.memory.keySource === "cloudSpeech"
+              ? settings.cloudSpeechCredentials.openrouter
+              : null,
+          ]),
+        ),
+        Stream.changes,
+      ),
       SubscriptionRef.changes(lastError),
     ).pipe(
       Stream.mapEffect(() => getStatus),
@@ -390,7 +460,10 @@ const make = Effect.gen(function* () {
     isEnabled: Effect.fn("MemoryService.isEnabled")(function* (target) {
       return yield* enabledWorkspace(target).pipe(
         Effect.as(true),
-        Effect.orElseSucceed(() => false),
+        // A tool listing asks this; a failed lookup, defects included, must hide the tools, not break the listing.
+        Effect.catchCause((cause) =>
+          Effect.logWarning("memory availability check failed", cause).pipe(Effect.as(false)),
+        ),
       );
     }),
     search: Effect.fn("MemoryService.search")(function* (target, input) {
@@ -410,7 +483,9 @@ const make = Effect.gen(function* () {
     }),
     get: Effect.fn("MemoryService.get")(function* (target, passageIds) {
       const { settings, cwd } = yield* enabledWorkspace(target);
-      return yield* runCli(settings, cwd, ["get", ...passageIds], MemoryGetOutput);
+      return yield* runCli(settings, cwd, ["get", ...passageIds], MemoryGetOutput, {
+        withKey: false,
+      });
     }),
     status: Effect.fn("MemoryService.status")(function* (target) {
       const { settings, cwd } = yield* enabledWorkspace(target);
@@ -426,8 +501,10 @@ const make = Effect.gen(function* () {
       const { project } = yield* runCli(settings, cwd, ["init", "--no-credentials"], InitOutput, {
         withKey: false,
       });
+      // Reported relative to the repository root, where the CLI writes them, not to a subfolder project.
+      const root = yield* memoryRootOf(cwd);
       const files = yield* Effect.filter(INIT_TRACKED_FILES, (file) =>
-        fileSystem.exists(path.join(cwd, file)).pipe(Effect.orElseSucceed(() => false)),
+        fileSystem.exists(path.join(root, file)).pipe(Effect.orElseSucceed(() => false)),
       );
       return { project, files };
     }),
