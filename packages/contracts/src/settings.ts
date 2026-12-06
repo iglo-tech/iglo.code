@@ -1343,7 +1343,9 @@ export const ProjectSettingsOverrides = Schema.Struct({
   // Sparse: merged per name over the environment's value, not a replacement.
   mcpServers: ForwardCompatibleOptional(McpServerProjectOverrides),
   disabledSkills: ForwardCompatibleOptional(DisabledSkillsProjectOverride),
-} satisfies Record<ProjectScopedServerSettingKey | "providerInstances", unknown>);
+  /** False turns memory off here without touching the repository's `.agent/memory.json`. */
+  memoryEnabled: Schema.optionalKey(Schema.Boolean),
+} satisfies Record<ProjectScopedServerSettingKey | "providerInstances" | "memoryEnabled", unknown>);
 export type ProjectSettingsOverrides = typeof ProjectSettingsOverrides.Type;
 
 // Whole-entry writers must round-trip unknown keys; keep the type closed to catch misspellings.
@@ -1473,6 +1475,20 @@ export const CloudSpeechCredentials = Schema.Struct({
   openrouter: CloudSpeechCredential,
 });
 
+export const MemoryKeySetting = Schema.Literals(["own", "cloudSpeech"]);
+export type MemoryKeySetting = typeof MemoryKeySetting.Type;
+
+export const MemorySettings = Schema.Struct({
+  enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  managedInstall: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** Empty resolves the binary from the managed copy, then `PATH`. */
+  binaryPath: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  /** `cloudSpeech` passes the Cloud speech OpenRouter key instead of `openrouterApiKey`. */
+  keySource: MemoryKeySetting.pipe(Schema.withDecodingDefault(Effect.succeed("own" as const))),
+  openrouterApiKey: SettingsSecretValue.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+});
+export type MemorySettings = typeof MemorySettings.Type;
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1524,6 +1540,9 @@ export const ServerSettings = Schema.Struct({
   ),
   speechModelId: Schema.String.pipe(
     Schema.withDecodingDefault(Effect.succeed("handy-computer/parakeet-unified-en-0.6b-gguf")),
+  ),
+  memory: MemorySettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed(Schema.decodeSync(MemorySettings)({}))),
   ),
   speechAcceleration: SpeechAcceleration.pipe(Schema.withDecodingDefault(Effect.succeed("auto"))),
   speechModelUnloadTimeout: SpeechModelUnloadTimeout.pipe(
@@ -2024,6 +2043,15 @@ export const ServerSettingsPatch = Schema.Struct({
     }),
   ),
   speechModelId: Schema.optionalKey(Schema.String),
+  memory: Schema.optionalKey(
+    Schema.Struct({
+      enabled: Schema.optionalKey(Schema.Boolean),
+      managedInstall: Schema.optionalKey(Schema.Boolean),
+      binaryPath: Schema.optionalKey(TrimmedString),
+      keySource: Schema.optionalKey(MemoryKeySetting),
+      openrouterApiKey: Schema.optionalKey(SettingsSecretValue),
+    }),
+  ),
   speechAcceleration: Schema.optionalKey(SpeechAcceleration),
   speechModelUnloadTimeout: Schema.optionalKey(SpeechModelUnloadTimeout),
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
@@ -2196,6 +2224,19 @@ export function requiredScopesForServerSettingsPatch(
       key === "trustTailnetDevices"
     ) {
       changesAccess = true;
+    } else if (key === "memory") {
+      const memory = value as NonNullable<ServerSettingsPatch["memory"]>;
+      // The binary and its managed copy decide what runs for every agent, like a provider binary.
+      if (memory.binaryPath !== undefined || memory.managedInstall !== undefined) {
+        changesProviders = true;
+      }
+      if (
+        memory.enabled !== undefined ||
+        memory.keySource !== undefined ||
+        memory.openrouterApiKey !== undefined
+      ) {
+        changesSettings = true;
+      }
     } else if (
       key === "providers" ||
       key === "providerInstances" ||

@@ -4,6 +4,7 @@ import {
   CloudSpeechCredentials,
   CodexSettings,
   EasDeviceHostConfig,
+  MemorySettings,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
   type ServerSettings,
@@ -43,6 +44,7 @@ const providerSecretFields = new Map([
 const usageLimitSecretFields = secretSettingsFields(UsageLimitSourceConfig);
 const textGeneratorSecretFields = secretSettingsFields(TextGeneratorConfig);
 const voiceSecretFields = secretSettingsFields(CloudSpeechCredentials);
+const memorySecretFields = secretSettingsFields(MemorySettings);
 const easDeviceHostSecretFields = secretSettingsFields(EasDeviceHostConfig);
 const simlockDeviceHostSecretFields = secretSettingsFields(SimlockDeviceHostConfig);
 const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
@@ -248,6 +250,11 @@ function mapSecretFieldGroups(
       voiceSecretFields,
       (provider) => `voice-cloud-${provider}`,
     ) as ServerSettings["cloudSpeechCredentials"],
+    memory: mapFields(
+      settings.memory,
+      memorySecretFields,
+      (field) => `memory-${field}`,
+    ) as ServerSettings["memory"],
     providerInstances,
     sourceControlHosts,
     usageLimitSources,

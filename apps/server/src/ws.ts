@@ -20,6 +20,7 @@ import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as PeerHostHealthRelay from "./peer/PeerHostHealthRelay.ts";
 import * as HostHealthService from "./hostHealth/HostHealthService.ts";
+import * as MemoryService from "./memory/MemoryService.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
 
 import * as DateTime from "effect/DateTime";
@@ -1812,6 +1813,7 @@ export const layerWsRpc = (
       const triage = yield* TriageService.TriageService;
       const hostResources = yield* HostResources.HostResources;
       const hostHealth = yield* HostHealthService.HostHealthService;
+      const memory = yield* MemoryService.MemoryService;
       const processResourceMonitor = yield* ProcessResourceMonitor.ProcessResourceMonitor;
       const resourceTelemetry = yield* ResourceTelemetry.ResourceTelemetry;
       const relayClient = yield* RelayClient.RelayClient;
@@ -4148,6 +4150,9 @@ export const layerWsRpc = (
               Stream.concat(Stream.make(latest), changes),
             ),
           ),
+        [WS_METHODS.memoryGetStatus]: (_input) => memory.getStatus,
+        [WS_METHODS.memorySubscribeStatus]: (_input) => memory.streamStatus,
+        [WS_METHODS.memoryInitProject]: (input) => memory.initProject(input.projectId),
       });
       const splitHandlers: Pick<typeof handlers, SplitWsRpc["_tag"]> = handlers;
       const otherHandlers: Pick<typeof handlers, Exclude<ServerWsRpc, SplitWsRpc>["_tag"]> =

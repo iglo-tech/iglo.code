@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
 import { type CommandId, ProjectId } from "./baseSchemas.ts";
+import { SecretProviderId } from "./secretReference.ts";
 import {
   ProviderDriverKind,
   ProviderInstanceEnvironment,
@@ -13,6 +14,7 @@ import {
   ClaudeSettings,
   DEFAULT_SERVER_SETTINGS,
   requiredScopesForProjectMutation,
+  requiredScopesForServerSettingsPatch,
   resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
@@ -319,6 +321,48 @@ describe("requiredScopesForProjectMutation", () => {
         scripts: [],
       }),
     ).toEqual(["orchestration:operate", "settings:write"]);
+  });
+});
+
+describe("memory settings", () => {
+  it("defaults every field, and keeps a project's override", () => {
+    const projectId = ProjectId.make("project-a");
+    const settings = decodeServerSettings({
+      memory: { binaryPath: "  /opt/iglo.memory  " },
+      projectSettingsOverrides: { [projectId]: { memoryEnabled: false } },
+    });
+    expect(DEFAULT_SERVER_SETTINGS.memory).toEqual({
+      enabled: true,
+      managedInstall: true,
+      binaryPath: "",
+      keySource: "own",
+      openrouterApiKey: "",
+    });
+    expect(settings.memory).toEqual({
+      ...DEFAULT_SERVER_SETTINGS.memory,
+      binaryPath: "/opt/iglo.memory",
+    });
+    expect(settings.projectSettingsOverrides[projectId]?.memoryEnabled).toBe(false);
+  });
+
+  it("asks provider authority for what runs and settings authority for the rest", () => {
+    const scopes = (memory: NonNullable<ServerSettingsPatch["memory"]>) =>
+      requiredScopesForServerSettingsPatch({ memory });
+    expect(scopes({ enabled: false })).toEqual(["settings:write"]);
+    expect(scopes({ keySource: "cloudSpeech" })).toEqual(["settings:write"]);
+    expect(scopes({ openrouterApiKey: "sk-or-key" })).toEqual(["settings:write"]);
+    expect(scopes({ binaryPath: "/opt/iglo.memory" })).toEqual(["providers:manage"]);
+    expect(scopes({ managedInstall: false })).toEqual(["providers:manage"]);
+    expect(scopes({ enabled: true, managedInstall: true })).toEqual([
+      "settings:write",
+      "providers:manage",
+    ]);
+    // A reference can name any stored secret, so choosing one is provider authority.
+    expect(
+      scopes({
+        openrouterApiKey: { provider: SecretProviderId.make("vault"), reference: "op://k" },
+      }),
+    ).toEqual(["settings:write", "providers:manage"]);
   });
 });
 

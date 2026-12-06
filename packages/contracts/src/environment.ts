@@ -239,6 +239,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   hostHealth: Schema.optionalKey(Schema.Boolean),
   /** Serves host health snapshots and history to linked peer environments over `/api/links/host-health/*`. */
   linkHostHealth: Schema.optionalKey(Schema.Boolean),
+  /** Serves the `memory.*` RPCs and honors the `memory` settings; older servers have no memory. */
+  memory: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 
