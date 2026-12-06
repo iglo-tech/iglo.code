@@ -73,6 +73,11 @@ export const T3_CODE_MEMORY_INSTRUCTIONS_WITH_TOOL_SEARCH = memoryInstructions(
   " Load the memory tools with ToolSearch `select:mcp__iglo-code__memory_search,mcp__iglo-code__memory_get,mcp__iglo-code__memory_prepare`.",
 );
 
+/** Pi and ACP clients that list tools lazily show the memory tools only after `tool_search` loads them. */
+export const T3_CODE_MEMORY_INSTRUCTIONS_DEFERRED = memoryInstructions(
+  " Load the memory tools with `tool_search`.",
+);
+
 // ACP clients in deferred-proxy mode cannot call a tool they were not declared.
 const T3_CODE_MEMORY_INSTRUCTIONS_DEFERRED_PROXY = memoryInstructions(
   " Run them with `tool_call`; `tool_search` gives their schemas.",
@@ -131,7 +136,9 @@ export function t3AcpPromptWithInstructions(input: {
             ? [
                 input.state.toolExposure === "deferred-proxy"
                   ? T3_CODE_MEMORY_INSTRUCTIONS_DEFERRED_PROXY
-                  : T3_CODE_MEMORY_INSTRUCTIONS,
+                  : input.state.toolExposure === "deferred"
+                    ? T3_CODE_MEMORY_INSTRUCTIONS_DEFERRED
+                    : T3_CODE_MEMORY_INSTRUCTIONS,
               ]
             : []),
           ...(input.state.toolExposure === "deferred-proxy"

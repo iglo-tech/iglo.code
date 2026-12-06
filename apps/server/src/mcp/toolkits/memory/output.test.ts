@@ -82,11 +82,29 @@ describe("memory tool results", () => {
     expect(result.skippedDocuments.length).toBeGreaterThan(0);
   });
 
-  it("name the CLI's key source for the agent", () => {
-    expect(keySourceLabel("environment")).toBe("iglo.code settings");
-    expect(keySourceLabel("saved")).toBe("cli credentials file");
-    expect(keySourceLabel("legacy")).toBe("cli credentials file");
-    expect(keySourceLabel("missing")).toBe("none");
-    expect(keySourceLabel("invalid")).toBe("none");
+  it("keep every skipped document of a memory_prepare result that exactly fits 8 KB", () => {
+    const summary = { project: "iglo.code", documents: 10, chunks: 30, written: 2, removed: 0 };
+    const withPadding = (padding: number) => ({
+      ...summary,
+      skippedDocuments: [
+        ...Array.from({ length: 20 }, (_, index) => ({ path: `note-${index}.md` })),
+        { path: "x".repeat(padding) },
+      ],
+    });
+    const fixed = bytes(prepareResult({ ...withPadding(0) }));
+    const output = withPadding(MEMORY_TOOL_RESULT_MAX_BYTES - fixed);
+    expect(bytes(prepareResult(output))).toBe(MEMORY_TOOL_RESULT_MAX_BYTES);
+    const result = prepareResult(output);
+    expect(result.skippedDocuments).toHaveLength(21);
+    expect(result).not.toHaveProperty("truncated");
+  });
+
+  it("name the key source for the agent", () => {
+    expect(keySourceLabel("own", "missing")).toBe("iglo.code settings");
+    expect(keySourceLabel("cloudSpeech", "invalid")).toBe("iglo.code settings");
+    expect(keySourceLabel("none", "saved")).toBe("cli credentials file");
+    expect(keySourceLabel("none", "legacy")).toBe("cli credentials file");
+    expect(keySourceLabel("none", "missing")).toBe("none");
+    expect(keySourceLabel("none", "invalid")).toBe("none");
   });
 });

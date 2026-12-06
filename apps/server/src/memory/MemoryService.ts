@@ -481,7 +481,8 @@ const make = Effect.gen(function* () {
     }),
     status: Effect.fn("MemoryService.status")(function* (target) {
       const { settings, cwd } = yield* enabledWorkspace(target);
-      return yield* runCli(settings, cwd, ["status"], MemoryStatusOutput);
+      // Status makes no network call, so a locked vault must not fail it.
+      return yield* runCli(settings, cwd, ["status"], MemoryStatusOutput, { withKey: false });
     }),
     prepare: Effect.fn("MemoryService.prepare")(function* (target) {
       const { settings, cwd } = yield* enabledWorkspace(target);

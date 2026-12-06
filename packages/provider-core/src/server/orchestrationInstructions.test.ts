@@ -3,6 +3,8 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
   T3_CODE_MEMORY_INSTRUCTIONS,
+  T3_CODE_MEMORY_INSTRUCTIONS_DEFERRED,
+  T3_CODE_MEMORY_INSTRUCTIONS_WITH_TOOL_SEARCH,
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
   t3AcpPromptWithInstructions,
   t3OrchestrationPrompt,
@@ -139,6 +141,13 @@ describe("T3 memory instructions", () => {
       }),
       "Run them with `tool_call`",
     );
+    assert.include(
+      t3AcpPromptWithInstructions({
+        prompt: "Hi.",
+        state: { ...state, hasMemoryTools: true, toolExposure: "deferred" },
+      }),
+      "Load the memory tools with `tool_search`.",
+    );
     assert.notInclude(
       t3AcpPromptWithInstructions({
         prompt: "Hi.",
@@ -146,5 +155,27 @@ describe("T3 memory instructions", () => {
       }),
       memoryText,
     );
+  });
+
+  it("keep every variant of the memory section within 450 bytes", () => {
+    const bytes = (text: string) => new TextEncoder().encode(text).length;
+    for (const text of [
+      T3_CODE_MEMORY_INSTRUCTIONS,
+      T3_CODE_MEMORY_INSTRUCTIONS_DEFERRED,
+      T3_CODE_MEMORY_INSTRUCTIONS_WITH_TOOL_SEARCH,
+      t3AcpPromptWithInstructions({
+        prompt: "",
+        state: {
+          interactionMode: "default",
+          hasT3Mcp: true,
+          hasDeviceTools: false,
+          hasMemoryTools: true,
+          toolExposure: "deferred-proxy",
+        },
+      }).match(/Memory: .*/)?.[0] ?? "",
+    ]) {
+      assert.isAbove(bytes(text), 0);
+      assert.isAtMost(bytes(text), 450);
+    }
   });
 });

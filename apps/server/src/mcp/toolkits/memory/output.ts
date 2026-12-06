@@ -91,20 +91,28 @@ export const prepareResult = (output: MemoryPrepareOutput) => {
     skippedDocuments,
     ...(truncated ? { truncated } : {}),
   });
-  let kept = output.skippedDocuments.length;
+  const total = output.skippedDocuments.length;
+  let kept = total;
   while (
     kept > 0 &&
-    jsonBytes(build(output.skippedDocuments.slice(0, kept), true)) > MEMORY_TOOL_RESULT_MAX_BYTES
+    jsonBytes(build(output.skippedDocuments.slice(0, kept), kept < total)) >
+      MEMORY_TOOL_RESULT_MAX_BYTES
   ) {
     kept -= 1;
   }
-  return build(output.skippedDocuments.slice(0, kept), kept < output.skippedDocuments.length);
+  return build(output.skippedDocuments.slice(0, kept), kept < total);
 };
 
-/** The CLI's `credentials.source`, named for an agent that cannot see iglo.code's settings. */
-export const keySourceLabel = (source: string) =>
-  source === "environment"
+/**
+ * Where the key memory uses comes from, named for an agent that cannot see iglo.code's settings.
+ * Status runs without iglo.code's key, so the CLI's `credentials.source` only speaks for its own file.
+ */
+export const keySourceLabel = (
+  settingsKeySource: "own" | "cloudSpeech" | "none",
+  cliSource: string,
+) =>
+  settingsKeySource !== "none"
     ? ("iglo.code settings" as const)
-    : source === "saved" || source === "legacy"
+    : cliSource === "saved" || cliSource === "legacy"
       ? ("cli credentials file" as const)
       : ("none" as const);

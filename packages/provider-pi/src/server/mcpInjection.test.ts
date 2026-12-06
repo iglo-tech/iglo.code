@@ -4,6 +4,7 @@ import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts"
 import {
   T3_MCP_BEARER_ENV,
   T3_MCP_URL_ENV,
+  T3_PI_MEMORY_INSTRUCTIONS_ENV,
   T3_PI_RUNTIME_MODE_ENV,
   T3_PI_MCP_EXTENSION_PATH_ENV,
 } from "./mcpExtensionSource.ts";
@@ -193,4 +194,22 @@ describe("materializePiT3McpExtension", () => {
       expect(anomalies).toEqual([]);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
+});
+
+describe("pi memory instructions", () => {
+  it("tell Pi to load the memory tools with tool_search", () => {
+    const launch = (capabilities: ReadonlySet<string>) =>
+      buildPiRpcLaunch({
+        launchArgs: [],
+        environment: {},
+        mcpSession: { ...mcpSession, capabilities },
+        extensionPath: "/tmp/cache/pi-t3-mcp-extension.ts",
+        sessionPath: "/fake/persisted.jsonl",
+      });
+    assert.include(
+      launch(new Set(["memory"])).env[T3_PI_MEMORY_INSTRUCTIONS_ENV] ?? "",
+      "Load the memory tools with `tool_search`.",
+    );
+    assert.notProperty(launch(new Set()).env, T3_PI_MEMORY_INSTRUCTIONS_ENV);
+  });
 });

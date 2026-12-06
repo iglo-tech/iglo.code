@@ -2358,7 +2358,9 @@ it.effect(
           arguments: { query: "dev port" },
         });
         expect(call.result.isError).toBe(true);
-        expect(call.result.content?.[0]?.text).toContain("MemoryNotEnabled");
+        const failure = call.result.content?.[0]?.text ?? "";
+        expect(failure).toContain("capability_denied");
+        expect(failure).toContain("Memory is turned off for this project.");
 
         // Turning a project on (Settings or `init`) shows the tools without waiting for the cache.
         yield* SynchronizedRef.update(
