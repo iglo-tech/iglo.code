@@ -8,7 +8,6 @@ import { mFallback, msg, plural, part, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import {
-  collectExternalUsageLinks as collectExternalUsageLinksWith,
   cursorUsageWindowDetails as cursorUsageWindowDetailsBase,
   hubAccountName,
   type LimitPool,
@@ -51,16 +50,6 @@ export function cursorUsageWindowDetails(id: string, pool: LimitPool, resolve: M
     label: details.label === null ? null : resolve(copy.label),
     description: details.description === undefined ? undefined : resolve(copy.description),
   };
-}
-
-/** @public */
-export function collectExternalUsageLinks(
-  presentations: LimitPresentations,
-  resolve: M = mFallback,
-) {
-  return collectExternalUsageLinksWith(presentations, (provider, environment) =>
-    resolve(msg`Used by ${{ provider }} on ${{ environment }}`),
-  );
 }
 
 /** @public */

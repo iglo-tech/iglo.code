@@ -97,7 +97,7 @@ const durable = { durable: { aggregateID: SESSION, seq: 1, version: 1 } };
 
 const mcpRules = [
   { action: "iglo-code-*", resource: "*", effect: "deny" },
-  { action: "iglo-code-c26f2f1fb6fbbcc2_*", resource: "*", effect: "allow" },
+  { action: "iglo-code-c26f2f1fb6fbb_*", resource: "*", effect: "allow" },
   { action: "t3u-*", resource: "*", effect: "deny" },
 ];
 const t3Rules = [{ action: "*", resource: "*", effect: "allow" }, ...mcpRules];
@@ -3552,7 +3552,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     Effect.gen(function* () {
       const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
       yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
-      const server = "iglo-code-c26f2f1fb6fbbcc2";
+      const server = "iglo-code-c26f2f1fb6fbb";
       const pages = [
         { html: "<p>orbits</p>", title: "Orbits", height: 480 },
         { html: "<p>scale</p>", title: "Scale", height: 1490 },
@@ -3621,7 +3621,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     Effect.gen(function* () {
       const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
       yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
-      const server = "iglo-code-c26f2f1fb6fbbcc2";
+      const server = "iglo-code-c26f2f1fb6fbb";
       const messages = ["First mid-turn note", "Second mid-turn note"];
       yield* Effect.forEach(messages, (message) =>
         mcpSessions.recordToolResult(
@@ -3785,7 +3785,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           browserToolsAvailable: false,
         });
         yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
-        const server = "iglo-code-c26f2f1fb6fbbcc2";
+        const server = "iglo-code-c26f2f1fb6fbb";
         const { runtime, thread } = yield* resumed([
           out("mcp.add", {
             server,
@@ -3879,7 +3879,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         browserToolsAvailable: false,
       });
       yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
-      const server = "iglo-code-c26f2f1fb6fbbcc2";
+      const server = "iglo-code-c26f2f1fb6fbb";
       const add = out("mcp.add", {
         server,
         "location[directory]": WORK,
@@ -4072,13 +4072,13 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       ];
       const names = yield* Effect.forEach(ids, t3McpServerName);
       for (const name of names) {
-        assert.match(name, /^iglo-code-[0-9a-f]{16}$/);
+        assert.match(name, /^iglo-code-[0-9a-f]{13}$/);
         for (const tool of T3_MCP_TOOL_NAMES) assert.isAtMost(`${name}_${tool}`.length, 64);
       }
       assert.equal(new Set(names).size, ids.length);
       assert.deepEqual(yield* Effect.forEach(ids, t3McpServerName), names);
-      assert.equal(names[0], "iglo-code-63abb5df2b188bdd");
-      assert.equal(yield* t3McpServerName(threadId), "iglo-code-c26f2f1fb6fbbcc2");
+      assert.equal(names[0], "iglo-code-63abb5df2b188");
+      assert.equal(yield* t3McpServerName(threadId), "iglo-code-c26f2f1fb6fbb");
     }).pipe(Effect.provide(NodeCrypto.layer)),
   );
 
@@ -5124,7 +5124,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           permissions: [
             { action: "*", resource: "*", effect: "allow" },
             { action: "iglo-code-*", resource: "*", effect: "deny" },
-            { action: "iglo-code-7c81f4ba96860743_*", resource: "*", effect: "allow" },
+            { action: "iglo-code-7c81f4ba96860_*", resource: "*", effect: "allow" },
             { action: "t3u-*", resource: "*", effect: "deny" },
           ],
         }),

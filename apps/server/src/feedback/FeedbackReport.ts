@@ -134,7 +134,6 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "iglo.code",
   "iglo.code help",
   "iglo.code serve",
-  "iglo.code app",
   "iglo.code pair",
   "iglo.code auth",
   "iglo.code auth connect-device",

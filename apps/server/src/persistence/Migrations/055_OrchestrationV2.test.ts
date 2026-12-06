@@ -95,6 +95,8 @@ layer("055_OrchestrationV2", (it) => {
         [132, "PendingSettleScripts"],
         [133, "CleanMessageSearchIndex"],
         [134, "WorkflowRunResultPreviews"],
+        [135, "DropCommandReceiptSequenceIndex"],
+        [136, "StripStoredToolOutputImageBytes"],
       ]);
       assert.deepStrictEqual(
         yield* sql`SELECT * FROM effect_sql_migrations WHERE migration_id <= 60 ORDER BY migration_id`,
@@ -216,6 +218,8 @@ layer("055_OrchestrationV2", (it) => {
           [132, "PendingSettleScripts"],
           [133, "CleanMessageSearchIndex"],
           [134, "WorkflowRunResultPreviews"],
+          [135, "DropCommandReceiptSequenceIndex"],
+          [136, "StripStoredToolOutputImageBytes"],
         ]);
         assert.deepStrictEqual(yield* runMigrations(), []);
         assert.deepStrictEqual(yield* sql`SELECT id, status FROM scheduled_task_occurrences`, [
@@ -300,6 +304,8 @@ layer("055_OrchestrationV2", (it) => {
             { migration_id: 132, name: "PendingSettleScripts" },
             { migration_id: 133, name: "CleanMessageSearchIndex" },
             { migration_id: 134, name: "WorkflowRunResultPreviews" },
+            { migration_id: 135, name: "DropCommandReceiptSequenceIndex" },
+            { migration_id: 136, name: "StripStoredToolOutputImageBytes" },
           ],
         );
         const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(scheduled_tasks)`;
@@ -393,6 +399,8 @@ layer("055_OrchestrationV2", (it) => {
         [132, "PendingSettleScripts"],
         [133, "CleanMessageSearchIndex"],
         [134, "WorkflowRunResultPreviews"],
+        [135, "DropCommandReceiptSequenceIndex"],
+        [136, "StripStoredToolOutputImageBytes"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       const occurrences = yield* sql`SELECT id, status FROM scheduled_task_occurrences`;
@@ -483,6 +491,8 @@ layer("055_OrchestrationV2", (it) => {
         { migration_id: 132, name: "PendingSettleScripts" },
         { migration_id: 133, name: "CleanMessageSearchIndex" },
         { migration_id: 134, name: "WorkflowRunResultPreviews" },
+        { migration_id: 135, name: "DropCommandReceiptSequenceIndex" },
+        { migration_id: 136, name: "StripStoredToolOutputImageBytes" },
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
@@ -491,7 +501,7 @@ layer("055_OrchestrationV2", (it) => {
     Effect.sync(() => {
       assert.deepStrictEqual(
         migrationEntries.map(([id]) => id),
-        Array.from({ length: 134 }, (_, index) => index + 1),
+        migrationEntries.map((_, index) => index + 1),
       );
     }),
   );
@@ -584,6 +594,8 @@ layer("055_OrchestrationV2", (it) => {
         [132, "PendingSettleScripts"],
         [133, "CleanMessageSearchIndex"],
         [134, "WorkflowRunResultPreviews"],
+        [135, "DropCommandReceiptSequenceIndex"],
+        [136, "StripStoredToolOutputImageBytes"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
 
@@ -684,6 +696,8 @@ layer("055_OrchestrationV2", (it) => {
         { migration_id: 132, name: "PendingSettleScripts" },
         { migration_id: 133, name: "CleanMessageSearchIndex" },
         { migration_id: 134, name: "WorkflowRunResultPreviews" },
+        { migration_id: 135, name: "DropCommandReceiptSequenceIndex" },
+        { migration_id: 136, name: "StripStoredToolOutputImageBytes" },
       ]);
 
       const tables = yield* sql<{ readonly name: string }>`

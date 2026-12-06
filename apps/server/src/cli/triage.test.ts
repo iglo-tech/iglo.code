@@ -7,6 +7,7 @@ import * as NodeStream from "node:stream";
 import * as NodeURL from "node:url";
 import { assert, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
 import * as Effect from "effect/Effect";
 import { expect } from "vite-plus/test";
 import { matchAgentAnswer, pickAgent } from "./triage.ts";
@@ -44,7 +45,7 @@ async function fixture(commands: ReadonlyArray<string>) {
     run: (args: ReadonlyArray<string>) =>
       new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
         const child = NodeChildProcess.spawn(
-          process.execPath,
+          bunExecutable,
           [cliPath, "triage", "--base-dir", NodePath.join(root, "home with spaces"), ...args],
           {
             env: {

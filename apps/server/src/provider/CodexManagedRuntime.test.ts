@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - checks the host's default Codex directory without writing to it.
 import * as NodeURL from "node:url";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as CodexManagedTokenBroker from "./CodexManagedTokenBroker.ts";
@@ -229,8 +230,9 @@ it.live.each(
         );
       }).pipe(
         Effect.provide(CodexManagedTokenBroker.layer),
+        Effect.provideService(HostProcess.ExecutablePath, bunExecutable),
         Effect.provideService(HostProcess.Arguments, [
-          process.execPath,
+          bunExecutable,
           NodeURL.fileURLToPath(new URL("../bin.ts", import.meta.url)),
         ]),
         Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),

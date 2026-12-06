@@ -2,6 +2,7 @@
 import * as Effect from "effect/Effect";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { BUN_VERSION } from "@t3tools/shared/bunRuntime";
+import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
 import { describe, expect, it } from "@effect/vitest";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
@@ -17,7 +18,8 @@ import {
 import { AGENT_DEVICE_VERSION, DEVICE_HUB_VERSION } from "./DeviceToolchain.ts";
 
 const exec = NodeUtil.promisify(NodeChildProcess.execFile);
-const bunPath = process.env.IGLO_CODE_BUN_EXECUTABLE ?? "bun";
+// The real binary: a version-manager shim or alias breaks once symlinked or run without its PATH.
+const bunPath = bunExecutable;
 
 // Installed JDKs at these fixed paths would win over the fixtures, so the Java cases run without them.
 const hostFreeEnvironment = remoteDeviceEnvironment
@@ -52,7 +54,7 @@ const probeAndroid = (setup: (home: string) => Promise<Record<string, string>>, 
           env: {
             HOME: home,
             PATH: `${NodePath.join(home, "bin")}:/usr/bin:/bin`,
-            NODE: process.execPath,
+            NODE: bunPath,
             PROBE: probe,
             ...env,
           },
@@ -128,16 +130,13 @@ it("runs the remote stdin bootstrap using Bun in its default install location", 
   try {
     const bin = NodePath.join(home, ".bun/bin");
     await NodeFSP.mkdir(bin, { recursive: true });
-    await NodeFSP.symlink(
-      (await exec("which", [bunPath])).stdout.trim(),
-      NodePath.join(bin, "bun"),
-    );
+    await NodeFSP.symlink(bunPath, NodePath.join(bin, "bun"));
     const pending = exec("/bin/sh", ["-c", remoteDeviceEnvironment + remoteDeviceBunCommand], {
       env: { HOME: home, PATH: "/usr/bin:/bin" },
     });
     pending.child.stdin!.end(remoteDeviceScript("probe-only", "probe"));
     const result = JSON.parse((await pending).stdout);
-    expect(result.bunPath).toBe((await exec("which", [bunPath])).stdout.trim());
+    expect(result.bunPath).toBe(bunPath);
     expect(result.platforms).toHaveLength(2);
     await expect(NodeFSP.stat(NodePath.join(home, ".iglo.code/device/hosts"))).rejects.toThrow();
   } finally {
@@ -165,15 +164,12 @@ describe("remote helper lifecycle", () => {
         const home = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-remote-script-"));
         const bin = NodePath.join(home, "bin");
         await NodeFSP.mkdir(bin);
-        await NodeFSP.symlink(
-          (await exec("which", [bunPath])).stdout.trim(),
-          NodePath.join(bin, "bun"),
-        );
-        await NodeFSP.writeFile(NodePath.join(bin, "adb"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-        await NodeFSP.writeFile(
-          NodePath.join(bin, "emulator"),
-          "#!/bin/sh\nprintf 'emulated webcam<N> none\\n' >&2\n",
-          { mode: 0o755 },
+        await NodeFSP.symlink(bunPath, NodePath.join(bin, "bun"));
+        const sdk = NodePath.join(home, "sdk");
+        await completeSdk(sdk, "exit 0");
+        await executable(
+          NodePath.join(sdk, "emulator/emulator"),
+          "printf 'emulated webcam<N> none\\n' >&2",
         );
         const root = NodePath.join(home, ".iglo.code/device");
         const hubDir = NodePath.join(root, `tools/expo-device-hub@${DEVICE_HUB_VERSION}`);
@@ -245,14 +241,14 @@ const originalKill = process.kill; process.kill = (pid, signal) => { if (signal 
               HOME: home,
               PATH: `${bin}:/usr/bin:/bin`,
               SERVE_EMU_FFMPEG: NodePath.join(home, "missing-ffmpeg"),
-              ANDROID_HOME: "",
+              ANDROID_HOME: sdk,
               EXPO_DEVICE_HUB_EMULATOR_EXTRA_ARGS: "-memory 4096",
             },
           });
           return result.stdout ? JSON.parse(result.stdout) : null;
         };
         const inventory = await invoke("one", "probe");
-        expect(inventory.bunPath).toBe((await exec("which", [bunPath])).stdout.trim());
+        expect(inventory.bunPath).toBe(bunPath);
         expect(inventory.tools.hub.installedVersions).toEqual([DEVICE_HUB_VERSION]);
         expect(inventory.tools.hub.runningVersion).toBeNull();
         expect(inventory.tools.agent.installedVersions).toEqual([AGENT_DEVICE_VERSION]);
@@ -390,10 +386,9 @@ it.effect("starts the hub requiring a session token and reports the one it print
   Effect.gen(function* () {
     if ((yield* HostProcess.Platform) === "win32") return;
     yield* Effect.promise(async () => {
-      const bunExecutable = (await exec("which", [bunPath])).stdout.trim();
       const home = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-ssh-hub-"));
       const run = (mode: "start" | "stop") =>
-        NodeChildProcess.spawnSync(bunExecutable, ["-"], {
+        NodeChildProcess.spawnSync(bunPath, ["-"], {
           input: remoteDeviceScript("owner", mode),
           env: {
             HOME: home,
