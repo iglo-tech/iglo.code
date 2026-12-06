@@ -288,7 +288,7 @@ current when an authorized change replaces a decision.
   thread tab already at the requested URL instead of creating another, and
   without a `tabId` it keeps reusing the caller's own tab even when a user tab
   became current. Mutating operations need an explicit `tabId` on a tab the
-  caller does not own, and tab-less `status` falls back to the user's tab when
+  caller does not own (fork-only control reason `notYourTab`), and tab-less `status` falls back to the user's tab when
   the remembered one is gone
   ([ServerBrowser.ts](../../../apps/server/src/preview/ServerBrowser.ts)). Keep
   all of this when importing upstream rewrites of that text or of `open`.

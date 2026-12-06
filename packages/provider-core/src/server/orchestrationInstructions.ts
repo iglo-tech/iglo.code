@@ -40,7 +40,7 @@ export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 
 ## iglo.code browser
 
-For browser work or a signed-in page, \`preview_*\` is the browser you share with the user: \`preview_status\` first; snapshot a user's tab to read it, and \`preview_open\` when you need a tab to act on. Prefer snapshot locators over coordinates. Switch browsers only if the tools are absent or \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.
+For browser work or a signed-in page, \`preview_*\` is the browser you share with the user: \`preview_status\` first; snapshot a user's tab by \`tabId\` if it already shows the page; \`preview_open\` to open a URL or get a tab to act on. Prefer snapshot locators over coordinates. Switch browsers only if the tools are absent or \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.
 `;
 
 const T3_CODE_DEVICE_TOOLS = ["device_list", "device_open", "device_screenshot", "device_close"];

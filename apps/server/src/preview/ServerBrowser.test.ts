@@ -2436,7 +2436,11 @@ it.effect("preview_open returns the user's tab at that URL instead of opening a 
       const moved = yield* broker
         .invoke<void>({ scope, operation: "navigate", input: { url: "https://example.com/" } })
         .pipe(Effect.flip);
-      expect(moved).toMatchObject({ reason: "tabRequired" });
+      expect(moved).toMatchObject({
+        _tag: "PreviewAutomationControlInterruptedError",
+        reason: "notYourTab",
+      });
+      expect(moved.message).toContain("call preview_open");
       expect(goto).toHaveBeenCalledTimes(gotoCalls);
 
       const other = yield* broker.invoke<PreviewAutomationStatus>({

@@ -819,6 +819,7 @@ export const PreviewAutomationControlReason = Schema.Literals([
   "unclaimedTab",
   "humanControl",
   "tabRequired",
+  "notYourTab",
   "closed",
   "interrupted",
   "dialogPending",
@@ -843,6 +844,8 @@ export class PreviewAutomationControlInterruptedError extends Schema.TaggedError
       return "A human controls this browser tab. Wait until they release control.";
     if (this.reason === "tabRequired")
       return "Multiple browser tabs belong to this session. Pass a tabId from preview_open or from the tabs listed by preview_status.";
+    if (this.reason === "notYourTab")
+      return "This tab is not yours. You can read it, but act only in a tab you own: call preview_open. Pass the user's tabId only when they asked you to act on their tab.";
     if (this.reason === "dialogPending")
       return "A browser dialog is pending. Read preview_status and resolve it with preview_dialog.";
     if (this.reason === "tabLimit")

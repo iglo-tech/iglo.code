@@ -2358,15 +2358,16 @@ const make = Effect.gen(function* () {
   };
 
   const findTabAtUrl = (threadId: string, url: string, requestedProfile: string | undefined) => {
-    let profileId: string | undefined;
+    let effectiveProfileId: string | undefined;
     try {
-      profileId = requestedProfile === undefined ? undefined : resolveOpenProfile(requestedProfile);
+      effectiveProfileId = resolveOpenProfile(requestedProfile);
     } catch {
       // An unknown profile matches nothing; the regular open path reports it.
       return undefined;
     }
-    // An incognito tab is signed out and its state belongs to that tab.
-    if (profileId === INCOGNITO_BROWSER_PROFILE_ID) return undefined;
+    // An incognito open wants a fresh signed-out tab, so no existing tab stands in for it.
+    if (effectiveProfileId === INCOGNITO_BROWSER_PROFILE_ID) return undefined;
+    const profileId = requestedProfile === undefined ? undefined : effectiveProfileId;
     const defaultProfileId = reportedProfiles?.defaultProfileId ?? DEFAULT_BROWSER_PROFILE_ID;
     const inDefault = (tab: ServerTab) =>
       Number((tab.profileId ?? DEFAULT_BROWSER_PROFILE_ID) === defaultProfileId);
@@ -2909,8 +2910,8 @@ const make = Effect.gen(function* () {
     )
       throw new BrowserControlInterrupted({
         message:
-          "The current tab is not yours. Pass its tabId to act on it, or your own tab's tabId, or call preview_open.",
-        reason: "tabRequired",
+          "This tab is not yours. You can read it, but act only in a tab you own: call preview_open.",
+        reason: "notYourTab",
       });
     return tab;
   };
@@ -2924,6 +2925,30 @@ const make = Effect.gen(function* () {
       )
         tab.usedAt = now;
     }
+  };
+
+  const revealTab = async (
+    tab: ServerTab,
+    reveal: boolean | undefined,
+    deadlineMs: number,
+  ): Promise<void> => {
+    if (reveal === false) return;
+    await runPromise(
+      manager.requestReveal({ threadId: tab.threadId, tabId: tab.tabId, force: reveal === true }),
+    );
+    if (reveal !== true) return;
+    // Only an explicit show is sure to reach a client; desktop tabs are visible without a viewer.
+    const remainingMs = deadlineMs - performance.now();
+    if (tab.viewers.size === 0 && tab.desktop === null)
+      return awaitViewer(tab, Math.min(REVEAL_VIEWER_WAIT_MS, remainingMs));
+    // A desktop panel reports the revealed tab shown a few hops after the reveal.
+    if (!isVisible(tab))
+      await runPromise(
+        desktopChannel.awaitShown(
+          tab,
+          Math.max(0, Math.min(REVEAL_DESKTOP_SHOWN_WAIT_MS, remainingMs)),
+        ),
+      );
   };
 
   const runOperation = async (
@@ -3000,14 +3025,8 @@ const make = Effect.gen(function* () {
             ? findTabAtUrl(request.threadId, url, open.profileId)
             : undefined;
         if (openedByOthers) {
-          if ((open.open ?? open.show) === true)
-            await runPromise(
-              manager.requestReveal({
-                threadId: openedByOthers.threadId,
-                tabId: openedByOthers.tabId,
-                force: true,
-              }),
-            );
+          // Only an explicit show moves the user's view; their tab is theirs to arrange.
+          if ((open.open ?? open.show) === true) await revealTab(openedByOthers, true, deadlineMs);
           return statusWithTitle(openedByOthers, request.agentSessionId);
         }
         const navigationTimeout = Math.min(request.timeoutMs, NAVIGATION_TIMEOUT_MS);
@@ -3067,30 +3086,7 @@ const make = Effect.gen(function* () {
                   throw cause;
                 });
             }
-            const reveal = open.open ?? open.show;
-            let shown: Promise<void> | undefined;
-            if (reveal !== false) {
-              await runPromise(
-                manager.requestReveal({
-                  threadId: tab.threadId,
-                  tabId: tab.tabId,
-                  force: reveal === true,
-                }),
-              );
-              // Only an explicit show is sure to reach a client; desktop tabs are visible without a viewer.
-              const remainingMs = deadlineMs - performance.now();
-              if (reveal === true && tab.viewers.size === 0 && tab.desktop === null)
-                shown = awaitViewer(tab, Math.min(REVEAL_VIEWER_WAIT_MS, remainingMs));
-              // A desktop panel reports the revealed tab shown a few hops after the reveal.
-              else if (reveal === true && !isVisible(tab))
-                shown = runPromise(
-                  desktopChannel.awaitShown(
-                    tab,
-                    Math.max(0, Math.min(REVEAL_DESKTOP_SHOWN_WAIT_MS, remainingMs)),
-                  ),
-                ).then(constVoid);
-            }
-            await shown;
+            await revealTab(tab, open.open ?? open.show, deadlineMs);
             return statusWithTitle(tab, request.agentSessionId);
           },
           deadlineMs,
