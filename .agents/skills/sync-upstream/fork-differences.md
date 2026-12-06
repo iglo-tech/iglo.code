@@ -729,7 +729,10 @@ current when an authorized change replaces a decision.
   validation and a staged `--version` check; the previous version stays active until the new
   one passes. Only `darwin-arm64` (also under Rosetta) and `linux-x64` (glibc, AVX2) have
   builds; other hosts report `unsupported`. With `memory.managedInstall` on (the default) it
-  installs on start, checks daily when `enableProviderUpdateChecks` is on, and applies updates;
+  installs on start, checks daily when `enableProviderUpdateChecks` is on, and applies updates
+  (off, it never calls GitHub; dev servers, `devUrl` set, skip the start and daily runs while
+  Install still works). Servers sharing a base dir adopt a completed release directory instead
+  of replacing it and prune by the on-disk `active.json`;
   `memory.install` turns that setting on and `memory.remove` turns it off. A project is memory-enabled when `memory.enabled`, its
   `projectSettingsOverrides[id].memoryEnabled !== false` (kept when a patch entry omits it,
   like `providerInstances`; enabling a project stores `memoryEnabled: true` rather than deleting

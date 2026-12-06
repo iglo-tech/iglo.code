@@ -7,12 +7,15 @@ import {
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import * as NodeCrypto from "node:crypto";
 
@@ -38,6 +41,8 @@ interface FakeRelease {
   listedSha256?: string;
   /** Sends one chunk, then never finishes. */
   hang?: boolean;
+  /** The tarball request never gets a response. */
+  stall?: boolean;
 }
 
 /** A local stand-in for GitHub: the `releases/latest` redirect, SHA256SUMS, and the tarballs. */
@@ -60,6 +65,7 @@ const makeHarness = Effect.fn("makeHarness")(function* (
   const server = { latest: "0.2.0" };
   let settings: ServerSettings = { ...DEFAULT_SERVER_SETTINGS, ...input.settings };
   const patches: Array<ServerSettingsPatch> = [];
+  const stalled = yield* Deferred.make<void>();
 
   const publish = Effect.fn("publish")(function* (
     version: string,
@@ -126,7 +132,11 @@ const makeHarness = Effect.fn("makeHarness")(function* (
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((request) =>
-        Effect.sync(() => HttpClientResponse.fromWeb(request, respond(request))),
+        [...releases].some(
+          ([version, release]) => release.stall && request.url.endsWith(`/v${version}/${ASSET}`),
+        )
+          ? Deferred.succeed(stalled, undefined).pipe(Effect.andThen(Effect.never))
+          : Effect.sync(() => HttpClientResponse.fromWeb(request, respond(request))),
       ),
     ),
     Layer.succeed(ProcessRunner.ProcessRunner, runner),
@@ -148,7 +158,7 @@ const makeHarness = Effect.fn("makeHarness")(function* (
       baseDir,
       host: input.host ?? APPLE_SILICON,
     }).pipe(Effect.provide(services));
-  const { installation, scheduledCheck } = yield* start();
+  const { installation, scheduledCheck, managedInstallTurnedOn } = yield* start();
 
   const settle = installation.changes.pipe(
     Stream.filter((status) => status.state !== "installing"),
@@ -165,6 +175,8 @@ const makeHarness = Effect.fn("makeHarness")(function* (
   return {
     installation,
     scheduledCheck,
+    managedInstallTurnedOn,
+    stalled,
     services,
     start,
     server,
@@ -216,6 +228,10 @@ it.layer(Layer.provideMerge(ProcessRunner.layer, NodeServices.layer))(
           );
           // Installing turns managed install on so a restart keeps it current.
           assert.deepEqual(h.patches, [{ memory: { managedInstall: true } }]);
+          // The settings watcher sees that change; the install already covered it.
+          const requestsAfterInstall = h.requests.length;
+          yield* h.managedInstallTurnedOn;
+          assert.equal(h.requests.length, requestsAfterInstall);
           // Staging directories are gone once the release is active.
           const entries = yield* (yield* FileSystem.FileSystem).readDirectory(h.managed);
           assert.deepEqual(entries.toSorted(), ["0.2.0", "active.json"]);
@@ -391,16 +407,16 @@ it.layer(Layer.provideMerge(ProcessRunner.layer, NodeServices.layer))(
           updateAvailable: false,
         });
 
-        // Managed install off: the check reports the update but leaves the copy alone.
+        // Managed install off: the check does not reach GitHub either.
         h.setSettings({
           enableProviderUpdateChecks: true,
           memory: { ...DEFAULT_SERVER_SETTINGS.memory, managedInstall: false },
         });
         yield* h.scheduledCheck;
+        assert.equal(h.requests.length, requestsBefore);
         assert.deepInclude(yield* h.installation.status, {
           version: "0.2.0",
-          latestVersion: "0.3.0",
-          updateAvailable: true,
+          latestVersion: "0.2.0",
         });
 
         h.setSettings({ memory: DEFAULT_SERVER_SETTINGS.memory });
@@ -423,9 +439,71 @@ it.layer(Layer.provideMerge(ProcessRunner.layer, NodeServices.layer))(
         assert.equal((yield* h.installation.status).state, "notInstalled");
         assert.deepEqual(h.requests, []);
 
+        // Turned on in Settings rather than by `install`: the watcher installs right away.
         h.setSettings({ memory: DEFAULT_SERVER_SETTINGS.memory });
-        yield* h.scheduledCheck;
+        yield* h.managedInstallTurnedOn;
         assert.deepInclude(yield* h.installation.status, { state: "installed", version: "0.2.0" });
+      }),
+    );
+
+    it.effect("adopts a release another server already completed instead of replacing it", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const h = yield* makeHarness();
+        yield* h.publish("0.2.0");
+        // A second server on the same base dir, started before anything was installed.
+        const peer = yield* h.start();
+        yield* h.installation.install;
+        yield* h.settle;
+        const marker = `${h.managed}/0.2.0/.peer-marker`;
+        yield* fs.writeFileString(marker, "");
+        const downloadsBefore = h.requests.filter((request) => request.endsWith(ASSET)).length;
+
+        yield* peer.installation.install;
+        const done = yield* peer.installation.changes.pipe(
+          Stream.filter((status) => status.state !== "installing"),
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+        );
+        assert.deepInclude(done, { state: "installed", version: "0.2.0", lastError: null });
+        assert.isTrue(yield* fs.exists(marker));
+        assert.equal(
+          h.requests.filter((request) => request.endsWith(ASSET)).length,
+          downloadsBefore,
+        );
+        assert.deepEqual(yield* h.readActive, { version: "0.2.0" });
+      }),
+    );
+
+    it.effect("ends an install whose download connection stalls", () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness();
+        const release = yield* h.publish("0.2.0");
+        release.stall = true;
+        yield* h.installation.install;
+        yield* Deferred.await(h.stalled);
+        yield* TestClock.adjust("15 minutes");
+        const failed = yield* h.settle;
+        assert.deepInclude(failed, { state: "notInstalled", version: null });
+        assert.match(failed.lastError ?? "", /timed out/u);
+
+        // The stalled install no longer holds the job, so the next one runs.
+        release.stall = false;
+        assert.equal((yield* h.installation.install).state, "installing");
+        assert.deepInclude(yield* h.settle, { state: "installed", version: "0.2.0" });
+      }),
+    );
+
+    it.effect("leases nothing while remove is deleting the managed copy", () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness();
+        yield* h.publish("0.2.0");
+        yield* h.installation.install;
+        yield* h.settle;
+        // Runs until the delete suspends, holding the job gate.
+        const removing = yield* Effect.forkChild(h.installation.remove, { startImmediately: true });
+        assert.isNull(yield* h.installation.acquire.pipe(Effect.scoped));
+        assert.deepInclude(yield* Fiber.join(removing), { state: "notInstalled" });
       }),
     );
 

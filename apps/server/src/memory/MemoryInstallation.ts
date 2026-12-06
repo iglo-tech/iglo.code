@@ -110,6 +110,7 @@ interface ActiveCopy {
   readonly version: string;
   readonly directory: string;
   readonly executable: string;
+  readonly sha256: string;
 }
 
 interface MemoryInstallationService {
@@ -254,8 +255,15 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
     }
     const executable = path.join(directory, EXECUTABLE);
     yield* requireExecutable(executable);
-    return { version, directory, executable } satisfies ActiveCopy;
+    return { version, directory, executable, sha256: record.sha256 } satisfies ActiveCopy;
   });
+
+  /** A completed copy of exactly this release build, or none. */
+  const matchingRelease = (version: string, sha256: string) =>
+    completedRelease(version).pipe(
+      Effect.option,
+      Effect.map(Option.filter((copy) => copy.sha256 === sha256)),
+    );
 
   /** The tag `releases/latest` redirects to, read from the redirect itself. */
   const lookupLatest = Effect.gen(function* () {
@@ -365,14 +373,23 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
   });
 
   // Best effort; a leased directory is still running a command and goes on the next activation.
+  // Another server sharing this base dir may have activated a different version, so the
+  // on-disk pointer decides what stays. Leases are per process: a peer's older copy is not held.
   const pruneInactive = Effect.gen(function* () {
+    const pointer = yield* readRecord(activePath, ActiveRelease);
     for (const entry of yield* fs.readDirectory(managedDirectory)) {
-      if (entry === active?.version || !VERSION_PATTERN.test(entry)) continue;
+      if (entry === pointer.version || entry === active?.version || !VERSION_PATTERN.test(entry)) {
+        continue;
+      }
       const directory = path.join(managedDirectory, entry);
       if (leases.has(directory)) continue;
       yield* fs.remove(directory, { recursive: true, force: true }).pipe(Effect.ignore);
     }
-  }).pipe(Effect.ignore, Effect.withSpan("MemoryInstallation.pruneInactive"));
+  }).pipe(
+    jobGate.withPermitsIfAvailable(1),
+    Effect.ignore,
+    Effect.withSpan("MemoryInstallation.pruneInactive"),
+  );
 
   const activate = Effect.fn("MemoryInstallation.activate")(
     function* (version: string) {
@@ -394,6 +411,7 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
     Effect.uninterruptible,
   );
 
+  // The timeout covers the request too: a connection that stalls before the body must end the install.
   const download = Effect.fn("MemoryInstallation.download")(function* (
     url: string,
     sha256: string,
@@ -428,7 +446,6 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
         }),
       ),
       Stream.run(fs.sink(archive, { flag: "wx", mode: 0o600 })),
-      Effect.timeout(DOWNLOAD_TIMEOUT),
     );
     yield* SubscriptionRef.update(state, (current) => ({ ...current, downloadedBytes }));
     if (hash.digest("hex") !== sha256) {
@@ -437,7 +454,7 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
         "The iglo.memory download failed its SHA-256 check. Nothing was installed.",
       );
     }
-  });
+  }, Effect.timeout(DOWNLOAD_TIMEOUT));
 
   const installRelease = Effect.fn("MemoryInstallation.installRelease")(function* (
     release: { readonly tag: string; readonly version: string },
@@ -448,6 +465,11 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
     const checksums = yield* http.execute(HttpClientRequest.get(`${base}/SHA256SUMS`)).pipe(
       Effect.flatMap(HttpClientResponse.filterStatusOk),
       Effect.flatMap((response) => response.text),
+      Effect.timeout(LOOKUP_TIMEOUT),
+      Effect.catchTags({
+        TimeoutError: () =>
+          failure("install", "GitHub did not send the iglo.memory checksums in time. Try again."),
+      }),
     );
     const sha256 = parseChecksums(checksums).get(fileName);
     if (sha256 === undefined) {
@@ -457,6 +479,22 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
       );
     }
     yield* fs.makeDirectory(managedDirectory, { recursive: true });
+    // Servers sharing this base dir never replace a completed release directory: they adopt a
+    // matching one, including the one a peer renamed in first, so no process deletes a copy
+    // another may have active.
+    const destination = path.join(managedDirectory, release.version);
+    const existing = yield* matchingRelease(release.version, sha256);
+    if (Option.isSome(existing)) {
+      yield* checkVersion(existing.value.executable, release.version);
+      yield* activate(release.version);
+      return;
+    }
+    if (yield* fs.exists(destination)) {
+      return yield* failure(
+        "install",
+        `The managed iglo.memory ${release.version} folder differs from the official release. Remove the managed copy and install again.`,
+      );
+    }
     const staging = yield* fs.makeTempDirectoryScoped({
       directory: managedDirectory,
       prefix: ".install-",
@@ -477,10 +515,15 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
       yield* encodeInstalled({ version: release.version, target: assetTarget, sha256 }),
       { flag: "wx", mode: 0o600 },
     );
-    // An existing directory is not the active copy (that returned earlier), so it is a leftover.
-    const destination = path.join(managedDirectory, release.version);
-    yield* fs.remove(destination, { recursive: true, force: true });
-    yield* fs.rename(runtime, destination);
+    yield* fs
+      .rename(runtime, destination)
+      .pipe(
+        Effect.catch((cause) =>
+          matchingRelease(release.version, sha256).pipe(
+            Effect.flatMap((peer) => (Option.isSome(peer) ? Effect.void : Effect.fail(cause))),
+          ),
+        ),
+      );
     yield* activate(release.version);
   }, Effect.scoped);
 
@@ -569,10 +612,23 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
       Effect.ignore({ log: true }),
     );
 
+  // Set while `install` turns managed install on, so the settings watcher does not check again.
+  let turnedOnByInstall = false;
   const install = Effect.gen(function* () {
     yield* begin("install");
     // On here means "keep it installed and current", so a restart does not leave it behind.
-    yield* setManagedInstall(true);
+    const settings = yield* settingsService.getSettings.pipe(Effect.option);
+    if (Option.isSome(settings) && !settings.value.memory.managedInstall) {
+      turnedOnByInstall = true;
+      yield* settingsService.updateSettings({ memory: { managedInstall: true } }).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            turnedOnByInstall = false;
+          }),
+        ),
+        Effect.ignore({ log: true }),
+      );
+    }
     return yield* SubscriptionRef.get(state);
   }).pipe(Effect.withSpan("MemoryInstallation.install"));
 
@@ -598,14 +654,14 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
             "iglo.memory is running a command. Try again in a moment.",
           );
         }
-        yield* fs
-          .remove(managedDirectory, { recursive: true, force: true })
-          .pipe(
-            Effect.mapError(() =>
-              failure("remove", "Could not delete the managed iglo.memory copy."),
-            ),
-          );
+        // Cleared first: a failed delete must not leave `acquire` handing out a half-deleted copy.
         active = null;
+        yield* fs.remove(managedDirectory, { recursive: true, force: true }).pipe(
+          Effect.mapError(() =>
+            failure("remove", "Could not delete the managed iglo.memory copy."),
+          ),
+          Effect.tapError(() => settle()),
+        );
         yield* settle({ lastError: null });
         // Off, or the next start would install it again.
         yield* setManagedInstall(false);
@@ -614,12 +670,16 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
     )
     .pipe(Effect.withSpan("MemoryInstallation.remove"));
 
+  // The gate orders leases against `remove` and pruning; `begin` holds it only to fork, so an
+  // install in progress does not block commands.
   const acquire = Effect.acquireRelease(
-    Effect.sync(() => {
-      const copy = active;
-      if (copy !== null) leases.set(copy.directory, (leases.get(copy.directory) ?? 0) + 1);
-      return copy;
-    }),
+    jobGate.withPermit(
+      Effect.sync(() => {
+        const copy = active;
+        if (copy !== null) leases.set(copy.directory, (leases.get(copy.directory) ?? 0) + 1);
+        return copy;
+      }),
+    ),
     (copy) =>
       Effect.sync(() => {
         if (copy === null) return;
@@ -629,21 +689,29 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
       }),
   ).pipe(Effect.map((copy) => copy?.executable ?? null));
 
-  /** Installs when missing, then looks for an update and applies it while managed install is on. */
+  /** While managed install is on: installs when missing, otherwise looks for an update and applies it. */
   const scheduledCheck = Effect.gen(function* () {
     if (target === null) return;
     const settings = yield* settingsService.getSettings;
+    if (!settings.memory.managedInstall) return;
     if (active === null) {
-      if (settings.memory.managedInstall) yield* Fiber.await(yield* begin("install"));
+      yield* Fiber.await(yield* begin("install"));
       return;
     }
     if (!settings.enableProviderUpdateChecks) return;
     const latest = yield* lookupLatest;
     yield* recordLatest(latest.version);
-    if (settings.memory.managedInstall && (yield* SubscriptionRef.get(state)).updateAvailable) {
+    if ((yield* SubscriptionRef.get(state)).updateAvailable) {
       yield* Fiber.await(yield* begin("update"));
     }
   }).pipe(Effect.ignore({ log: true }), Effect.withSpan("MemoryInstallation.scheduledCheck"));
+
+  /** The settings watcher's reaction to managed install turning on. */
+  const managedInstallTurnedOn = Effect.suspend(() => {
+    if (!turnedOnByInstall) return scheduledCheck;
+    turnedOnByInstall = false;
+    return Effect.void;
+  });
 
   // Startup: drop abandoned staging, then adopt the active copy if it is complete.
   yield* Effect.gen(function* () {
@@ -682,6 +750,7 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
       remove,
     }),
     scheduledCheck,
+    managedInstallTurnedOn,
   };
 });
 
@@ -690,14 +759,18 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     const settingsService = yield* ServerSettingsService.ServerSettingsService;
-    const { installation, scheduledCheck } = yield* makeMemoryInstallation({
+    const { installation, scheduledCheck, managedInstallTurnedOn } = yield* makeMemoryInstallation({
       baseDir: config.baseDir,
     });
-    // Never on the startup path: a slow GitHub must not hold the server.
-    yield* scheduledCheck.pipe(
-      Effect.repeat(Schedule.spaced(UPDATE_CHECK_INTERVAL)),
-      Effect.forkScoped,
-    );
+    // Dev servers skip it: each fresh worktree would download a release into its own home.
+    // Installing from Settings still works there.
+    if (config.devUrl === undefined) {
+      // Never on the startup path: a slow GitHub must not hold the server.
+      yield* scheduledCheck.pipe(
+        Effect.repeat(Schedule.spaced(UPDATE_CHECK_INTERVAL)),
+        Effect.forkScoped,
+      );
+    }
     // Turning managed install on installs right away rather than at the next daily check.
     let managedInstall = (yield* settingsService.getSettings.pipe(Effect.option)).pipe(
       Option.match({ onNone: () => true, onSome: (settings) => settings.memory.managedInstall }),
@@ -706,7 +779,7 @@ export const layer = Layer.effect(
       Stream.runForEach((settings) => {
         const turnedOn = !managedInstall && settings.memory.managedInstall;
         managedInstall = settings.memory.managedInstall;
-        return turnedOn ? scheduledCheck : Effect.void;
+        return turnedOn ? managedInstallTurnedOn : Effect.void;
       }),
       Effect.forkScoped,
     );
