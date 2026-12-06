@@ -120,6 +120,8 @@ const EMPTY_SERVER_UPDATE_STATE_ATOM = Atom.make<ServerUpdateState>(IDLE_SERVER_
 );
 export const serverUpdateStateAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make<ServerUpdateState>(IDLE_SERVER_UPDATE_STATE).pipe(
+    // An update keeps running after the screen showing it closes.
+    Atom.keepAlive,
     Atom.withLabel(`environment-data:server:update-state:${environmentId}`),
   ),
 );
@@ -1860,11 +1862,6 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,
     }),
-    // Fork: the environment's decision queue, shown in the Inbox.
-    decisionsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
-      label: "environment-data:server:decisions:live",
-      tag: WS_METHODS.decisionsSubscribe,
-    }),
     // A cold transcript scan is measured in seconds, so persist settled daily summaries
     // locally and keep results warm across window switches and revisits. Automatic reads
     // allow the server to reuse a recent superset scan; explicit Refresh forces a fresh scan.
@@ -2243,14 +2240,6 @@ export function createServerEnvironmentAtoms<R, E>(
         mode: "singleFlight",
         key: ({ environmentId, input }) =>
           JSON.stringify([environmentId, input.threadId, input.turnItemId]),
-      },
-    }),
-    answerDecision: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:decisions:answer",
-      tag: WS_METHODS.decisionsAnswer,
-      concurrency: {
-        mode: "singleFlight",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.decisionId]),
       },
     }),
     answerFeedbackRequest: createEnvironmentRpcCommand(runtime, {

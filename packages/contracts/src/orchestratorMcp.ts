@@ -2,7 +2,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-import { AgentRoleName } from "./agentRole.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import { PeerLinkTeardownOutcome } from "./peerLink.ts";
 import {
@@ -152,11 +151,6 @@ export const OrchestratorMcpTaskRole = Schema.Literals([
 ]);
 export type OrchestratorMcpTaskRole = typeof OrchestratorMcpTaskRole.Type;
 
-/** iglo.code: a user role file to bind the new thread to, unlike the free `role` hint above. */
-export const OrchestratorMcpAgentRole = AgentRoleName.annotate({
-  description: "Role from `iglo-code_agent_roles` to bind the thread to. Omit for none.",
-});
-
 export const OrchestratorMcpDelegatedTaskStatus = Schema.Literals([
   "queued",
   "starting",
@@ -186,7 +180,6 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   ),
   title: Schema.optional(OrchestratorMcpTitle),
   role: Schema.optional(OrchestratorMcpTaskRole),
-  agentRole: Schema.optional(OrchestratorMcpAgentRole),
   isolation: Schema.optional(
     Schema.Literals(["shared", "worktree"]).annotate({
       description:
@@ -289,7 +282,6 @@ export type OrchestratorMcpTaskCancelResult = typeof OrchestratorMcpTaskCancelRe
 export const OrchestratorMcpCreateThreadRequest = Schema.Struct({
   prompt: Schema.optional(OrchestratorMcpPrompt),
   title: Schema.optional(OrchestratorMcpTitle),
-  agentRole: Schema.optional(OrchestratorMcpAgentRole),
   target: Schema.optional(OrchestratorMcpTarget),
   runtimeMode: Schema.optional(OrchestratorMcpRuntimeMode),
   interactionMode: Schema.optional(OrchestratorMcpInteractionMode),
@@ -377,9 +369,6 @@ export const OrchestratorMcpThreadListInput = Schema.Struct({
     Schema.Array(OrchestratorMcpThreadStatus).check(Schema.isMaxLength(10)),
   ),
   titleContains: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
-  agentRole: Schema.optional(
-    AgentRoleName.annotate({ description: "Only threads with this role." }),
-  ),
   settled: Schema.optional(Schema.Boolean),
   snoozed: Schema.optional(Schema.Boolean),
   includeSubagents: Schema.optional(Schema.Boolean),
@@ -423,8 +412,6 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   model: Schema.String,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
-  /** The bound agent role; absent when none. */
-  agentRole: Schema.optional(AgentRoleName),
   linkedPullRequest: Schema.NullOr(ThreadLinkedPullRequest),
   /** Up to 5 open linked pull requests, watched first; list_thread_pull_requests pages all of them. */
   pullRequests: Schema.optional(Schema.Array(OrchestratorMcpThreadPullRequest)),
@@ -490,8 +477,6 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   model: Schema.String,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
-  /** The bound agent role; absent when none. */
-  agentRole: Schema.optional(AgentRoleName),
   linkedPullRequest: Schema.NullOr(ThreadLinkedPullRequest),
   /** Up to 5 open linked pull requests, watched first, on the first page only; list_thread_pull_requests pages all of them. */
   pullRequests: Schema.optional(Schema.Array(OrchestratorMcpThreadPullRequest)),

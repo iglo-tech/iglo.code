@@ -271,7 +271,7 @@ const ThreadReadTool = Tool.make("iglo-code_thread_read", {
 
 const ThreadUpdateTool = Tool.make("iglo-code_thread_update", {
   description:
-    "Rename a thread (`action:'rename'` with `title`), regenerate its title, or bind its agent role (`action:'set_role'` with `agentRole`, null clears; its next turn starts fresh). Omit `threadId` for this thread. Workspace and branch cannot change here.",
+    "Rename a thread (`action:'rename'` with `title`) or regenerate its title. Omit `threadId` for this thread. Workspace and branch cannot change here.",
   // Keeps the input's action/field check, which rebuilding the struct would drop.
   parameters: ThreadMetadataMcpUpdateInput.mapFields(
     Struct.assign({ environmentId: OrchestratorMcpEnvironmentTarget }),

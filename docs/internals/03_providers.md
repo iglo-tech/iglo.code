@@ -74,6 +74,8 @@ and permission claims match what the protocol can enforce.
   profile's file, so the read points HOME at a folder whose `.gemini/antigravity-cli` links to the
   profile's `antigravity-acp`; on macOS agy 1.5.24+ keeps every profile's sign-in in the login
   Keychain, found from the real home.
+  The same stored sign-in carries the only account identity: readings pool across environments
+  by a hash of its e-mail, read in place and never copied.
 - **Updates run only through a provably owning installer.** Prove ownership from the resolved
   executable path (or use a self-updater that checks its own install); leave ambiguous, pinned, or
   read-only installs (such as Nix) manual-only.

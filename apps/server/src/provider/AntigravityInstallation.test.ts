@@ -222,7 +222,10 @@ const makeHarness = Effect.fn("test.makeAntigravityInstallation")(function* (
               }),
             );
           }
-          const response = HttpClientResponse.fromWeb(request, new Response(null));
+          const response = HttpClientResponse.fromWeb(
+            request,
+            new Response(null, { headers: { "content-length": String(archive.byteLength) } }),
+          );
           return Effect.succeed(
             Object.defineProperty(response, "stream", {
               value:
@@ -454,8 +457,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
             withdrawn = true;
           }),
       });
+      const beforeFailed = yield* first.installation.state;
       yield* first.installation.start;
-      expect((yield* terminalState(first.installation)).phase).toBe("failed");
+      expect(yield* terminalState(first.installation)).toMatchObject({
+        phase: "failed",
+        source: beforeFailed.source,
+        installedVersion: beforeFailed.installedVersion,
+        executablePath: beforeFailed.executablePath,
+        // The withdrawn release is no longer offered once its install fails.
+        version: beforeFailed.installedVersion,
+      });
       yield* expectPreviousRelease(first.installation);
       withdrawn = false;
       const retry = yield* makeHarness({
@@ -468,6 +479,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
       yield* retry.installation.start;
       expect((yield* terminalState(retry.installation)).phase).toBe("succeeded");
       withdrawn = true;
+      expect(yield* retry.installation.fetchChannelVersion).toBe("1.5.7");
+      expect(yield* retry.installation.latestVersion).toBeNull();
+      expect((yield* retry.installation.state).version).toBeNull();
       expect(yield* retry.installation.resolve().pipe(Effect.flip)).toMatchObject({
         operation: "resolve",
       });
@@ -609,7 +623,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
       expect(yield* terminalState(installation)).toMatchObject({
         phase: "succeeded",
         operationId: started.operationId,
+        source: "managed",
         installedVersion: assetVersion,
+        totalBytes: expect.any(Number),
       });
       yield* Deferred.await(stagingReleased);
       const selected = yield* installation.resolve();
@@ -817,7 +833,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
         const cli = path.join(cliDirectory, "antigravity");
         const alias = path.join(cliDirectory, "agy");
         const other = path.join(cliDirectory, "custom-acp");
-        yield* fs.writeFileString(cli, "cli", { mode: 0o755 });
+        yield* fs.writeFileString(
+          cli,
+          "#!/bin/sh\ncase \"$1\" in\n--version) printf '1.5.18\\n';;\nacp) exit 0;;\n*) exit 1;;\nesac\n",
+          { mode: 0o755 },
+        );
         yield* fs.symlink(cli, alias);
         yield* fs.writeFileString(other, "other", { mode: 0o755 });
         const { installation } = yield* makeHarness({ baseDir });
@@ -829,9 +849,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
         });
         expect(yield* installation.resolve(alias)).toMatchObject({
           executablePath: alias,
+          source: "override",
+          version: null,
         });
         expect(yield* installation.resolve("agy", { PATH: cliDirectory })).toMatchObject({
           executablePath: alias,
+          source: "override",
+          version: null,
         });
         // Without a custom path only the managed runtime runs, never an agy on PATH.
         expect(
@@ -849,7 +873,26 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
         yield* fs.symlink(mise, path.join(shims, "agy"));
         expect(yield* installation.resolve("agy", { PATH: shims })).toMatchObject({
           executablePath: path.join(shims, "agy"),
+          version: null,
         });
+
+        // A synchronous spawn ENOEXEC defect on a non-ELF decoy file must not abort resolution.
+        const enoexecSpawner = ChildProcessSpawner.make(() =>
+          Effect.die(Object.assign(new Error("spawn ENOEXEC"), { code: "ENOEXEC" })),
+        );
+        const { installation: enoexecInstallation } = yield* makeHarness({
+          baseDir,
+          spawner: enoexecSpawner,
+        });
+        expect(yield* enoexecInstallation.resolve(path.join(shims, "agy"))).toMatchObject({
+          executablePath: path.join(shims, "agy"),
+          source: "override",
+          version: null,
+        });
+        // Without a custom path an agy on PATH never runs.
+        expect(
+          yield* enoexecInstallation.resolve(undefined, { PATH: shims }).pipe(Effect.flip),
+        ).toMatchObject({ operation: "resolve" });
 
         const { installation: windows } = yield* makeHarness({ baseDir, platform: "win32" });
         for (const name of ["agy.EXE", "agy.cmd"]) {
@@ -965,7 +1008,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
     "blocks removal of custom managed paths and leaves external executables and profiles intact",
     () =>
       Effect.gen(function* () {
-        const { installation, fs, path, baseDir } = yield* makeHarness({ previous: true });
+        let externalSpawns = 0;
+        const trackingSpawner = ChildProcessSpawner.make(() => {
+          externalSpawns += 1;
+          return Effect.die("remove() must not spawn external CLIs while checking protected paths");
+        });
+        const { installation, fs, path, baseDir } = yield* makeHarness({
+          previous: true,
+          spawner: trackingSpawner,
+        });
         const managed = yield* installation.resolve();
         const externalDirectory = path.join(baseDir, "external");
         const profileDirectory = path.join(baseDir, "providers", "antigravity", "profile");
@@ -982,6 +1033,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
         });
         yield* expectPreviousRelease(installation);
         yield* installation.remove([externalExecutable]);
+        expect(externalSpawns).toBe(0);
         expect(yield* installation.state).toMatchObject({
           phase: "idle",
           operationId: null,

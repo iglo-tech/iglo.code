@@ -27,7 +27,12 @@ import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
-import { EnvironmentMachineKind, ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
+import {
+  EnvironmentMachineKind,
+  EnvironmentName,
+  ThreadEnvMode,
+  WorktreeSubmodules,
+} from "./environment.ts";
 import { KeybindingShortcut } from "./keybindings.ts";
 import {
   CustomModelSetting,
@@ -57,7 +62,6 @@ import {
 import { ContextRotationRatio, DEFAULT_CONTEXT_ROTATION_RATIO } from "./forkContextRotation.ts";
 import { withForkClientDefaults, withForkServerDefaults } from "./forkSettingsDefaults.ts";
 import { PullRequestMergeMethod } from "./pullRequest.ts";
-import { DEFAULT_DECISION_QUEUE_LIMIT, DecisionQueueLimit } from "./forkDecisions.ts";
 import {
   CloudSpeechModelId,
   SpeechAcceleration,
@@ -1450,12 +1454,6 @@ export const StorageCleanupSettings = Schema.Struct({
 export type StorageCleanupSettings = typeof StorageCleanupSettings.Type;
 
 export const DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT = 500;
-
-/** Fork: how many agents deep below the user's thread a consult_project child may run. */
-export const DEFAULT_AGENT_DELEGATION_MAX_DEPTH = 3;
-export const AgentDelegationMaxDepth = Schema.Int.check(
-  Schema.isBetween({ minimum: 1, maximum: 10 }),
-);
 export const MAX_WORKFLOW_SKIPPED_RUNS_KEPT = 10_000;
 const WorkflowSkippedRunsKept = Schema.Int.check(
   Schema.isBetween({ minimum: 0, maximum: MAX_WORKFLOW_SKIPPED_RUNS_KEPT }),
@@ -1487,10 +1485,6 @@ export const ServerSettings = Schema.Struct({
   ),
 
   worktreesDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  /** iglo.code: folder of user role files, `<name>.md` each. Empty: roles are off. */
-  forkRolesDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  /** iglo.code: Markdown user profile sent to every session of a thread with a role. */
-  forkUserProfilePath: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   /** macOS only, Labs beta: clone new worktrees from a cached checkout instead of writing every file. */
   fastWorktreeCheckout: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Server-maintained history keeps old worktrees eligible for cleanup and review diffs. */
@@ -1632,16 +1626,6 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Beta: Claude and Codex predict the next prompt after completed turns. Codex follows a change at once; open Claude threads after they restart. */
   promptSuggestionsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  /** Fork: consult_project refuses a child more agents deep than this below the user's thread. */
-  agentDelegationMaxDepth: AgentDelegationMaxDepth.pipe(
-    Schema.withDecodingDefault(Effect.succeed(DEFAULT_AGENT_DELEGATION_MAX_DEPTH)),
-  ),
-  /** Fork: agents in background work ask the user through the decision queue (Labs). */
-  decisionQueueEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  /** Fork: how many decisions agents may have open in the decision queue at once. */
-  decisionQueueLimit: DecisionQueueLimit.pipe(
-    Schema.withDecodingDefault(Effect.succeed(DEFAULT_DECISION_QUEUE_LIMIT)),
-  ),
   /** Beta: agents reach HTTP MCP servers T3 signed in to through T3, which adds the sign-in. */
   mcpGatewayEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sidebarAutoSettleKeepPullRequests: Schema.Boolean.pipe(
@@ -1677,6 +1661,8 @@ export const ServerSettings = Schema.Struct({
   environmentIcon: ForwardCompatibleNullable(EnvironmentMachineKind).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  /** Empty uses the machine's name. */
+  environmentName: EnvironmentName.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   /** Null inherits iglo.code.json, then local; omit it on the wire for older clients requiring a literal. */
   defaultThreadEnvMode: OmittedWhenNull(ThreadEnvMode),
   newWorktreesStartFromOrigin: Schema.Boolean.pipe(
@@ -2018,8 +2004,6 @@ export const ServerSettingsPatch = Schema.Struct({
     }),
   ),
   worktreesDirectory: Schema.optionalKey(TrimmedString),
-  forkRolesDirectory: Schema.optionalKey(TrimmedString),
-  forkUserProfilePath: Schema.optionalKey(TrimmedString),
   fastWorktreeCheckout: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   agentFeedback: Schema.optionalKey(Schema.Struct({ mode: AgentFeedbackMode })),
@@ -2099,9 +2083,6 @@ export const ServerSettingsPatch = Schema.Struct({
   workflowsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowSkippedRunsKept: Schema.optionalKey(WorkflowSkippedRunsKept),
   promptSuggestionsEnabled: Schema.optionalKey(Schema.Boolean),
-  agentDelegationMaxDepth: Schema.optionalKey(AgentDelegationMaxDepth),
-  decisionQueueEnabled: Schema.optionalKey(Schema.Boolean),
-  decisionQueueLimit: Schema.optionalKey(DecisionQueueLimit),
   mcpGatewayEnabled: Schema.optionalKey(Schema.Boolean),
   backgroundActivity: Schema.optionalKey(
     Schema.Struct({
@@ -2119,6 +2100,7 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultAppearance: Schema.optionalKey(DefaultAppearancePreference),
   defaultAppearanceSetAt: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
   environmentIcon: Schema.optionalKey(Schema.NullOr(EnvironmentMachineKind)),
+  environmentName: Schema.optionalKey(EnvironmentName),
   defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(ThreadEnvMode)),
   newWorktreesStartFromOrigin: Schema.optionalKey(Schema.Boolean),
   worktreeSubmodules: Schema.optionalKey(Schema.NullOr(WorktreeSubmodules)),

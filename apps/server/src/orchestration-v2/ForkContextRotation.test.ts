@@ -219,49 +219,6 @@ describe("contextRotationDecision", () => {
     failed.messages = [limitCompactionMessage(failed.messages[0]!)];
     expect(decide(failed).type).toBe("limit_compaction_failed");
   });
-
-  it("leaves a thread alone until its first run after a role change", () => {
-    const changed = records();
-    changed.thread = { ...changed.thread, agentRoleChangedAt: at(-MINUTE_MS / 2) };
-    expect(decide(changed).type).toBe("none");
-    // The limit's own `/compact` is not that fresh run, so it cannot re-enable the trigger.
-    const compactRunId = RunId.make("run-2");
-    const compactMessage = {
-      ...limitCompactionMessage(changed.messages[0]!),
-      runId: compactRunId,
-      createdAt: at(-MINUTE_MS / 4),
-    };
-    changed.runs = [
-      ...changed.runs,
-      {
-        ...changed.runs[0]!,
-        id: compactRunId,
-        ordinal: 2,
-        userMessageId: compactMessage.id,
-        status: "failed",
-        requestedAt: at(-MINUTE_MS / 4),
-        startedAt: at(-MINUTE_MS / 4),
-      },
-    ];
-    changed.messages = [...changed.messages, compactMessage];
-    expect(decide(changed).type).toBe("none");
-    changed.thread = { ...changed.thread, agentRoleChangedAt: at(-2 * MINUTE_MS) };
-    expect(decide(changed).type).toBe("limit_compaction_failed");
-  });
-
-  it("never compacts or rotates a read-only consultation", () => {
-    const consult = records();
-    consult.thread = {
-      ...consult.thread,
-      readOnly: true,
-      lineage: {
-        rootThreadId: ThreadId.make("parent"),
-        parentThreadId: ThreadId.make("parent"),
-        relationshipToParent: "subagent",
-      },
-    };
-    expect(decide(consult).type).toBe("none");
-  });
 });
 
 describe("contextRotationRequested", () => {

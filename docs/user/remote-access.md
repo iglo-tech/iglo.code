@@ -26,6 +26,13 @@ With network access on, iglo.code accepts connections from your local network
 and tailnet, so a pairing code is all that keeps other devices on them out. It
 does not answer on public addresses.
 
+### Name your environments
+
+Environments use their machine's name. To rename one on every device, choose **Rename…** from
+its menu in **Settings → Environments**, run `iglo.code environment name "Big Box"` on the host,
+or set `"environmentName"` in its `userdata/settings.json`. Connected devices show the new name
+right away.
+
 ## Your Tailscale devices
 
 A phone or computer signed in to Tailscale as the same user as the host needs no
@@ -119,6 +126,14 @@ that choice stable. Choose **Auto balance** again to check current resources, or
 a specific machine to override it. Choosing a branch or worktree also keeps the draft
 on that machine. Existing threads stay where they started. If resource checks are
 unavailable or all eligible machines are full, choose a machine manually to continue.
+
+### Machines that are often offline
+
+iglo.code learns which machines stay online. A machine that is online less than 22 hours
+on most days, such as a laptop, counts as often offline after two days of use. While another
+machine is connected or connecting, the app loads without waiting for it and does not report
+it as failing to connect. Load balancing picks it only when no other machine can take the
+thread, also while it is online. There is no setting.
 
 ### Choose a project's default machine
 
@@ -464,9 +479,9 @@ You can also tell the agent to move it, for example "I need to wrap up, move thi
 
 If you choose a machine this app is connected to and it still needs a link, you can set up that link from the move card. If the project is missing, choose **Add project and move** to clone it on the destination as part of the move.
 
-The thread continues there in a new worktree of the project with the same repository, and the copy here becomes read-only with a way to open it there. Ignored files such as `.env` stay behind, and a move larger than 50 MB asks you to push the branch first. A long conversation arrives with its most recent messages. Thread moves require a repository without Git submodules.
+The thread continues there in a new worktree of the project with the same repository, and the copy here becomes read-only with a way to open it there. Ignored files such as `.env` stay behind, and a move larger than 50 MB asks you to push the branch first. A long conversation arrives with its most recent messages. Submodules are checked out on the other machine from their remotes according to its worktree submodule setting (a move with uncommitted submodule or parent gitlink changes is refused if that setting is **Skip**—commit the parent gitlink change or choose another submodule setting on the other machine), so commit and push any changes inside a submodule first; run `git submodule init -- <path>` there if you later run Git submodule commands in the moved worktree.
 
-If the other machine's branch has commits this one lacks, the move is refused and nothing changes on either side. Repositories with Git LFS files stay on the source machine.
+If the other machine's branch has commits this one lacks, the move is refused and nothing changes on either side. Repositories with Git LFS files stay on the source machine, and a thread whose folder is not a Git repository with at least one commit cannot move.
 
 Links are full access, but one an older version made can have less. Over such a link, the thread arrives limited the way that link's delegated work is: it runs at most in the link's mode, and its agent cannot change your other threads there or use that machine's links. Moving it from an app that is also connected to the other machine lifts this. Otherwise open the thread there and choose **Make it a normal thread**.
 

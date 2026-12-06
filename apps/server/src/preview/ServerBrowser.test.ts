@@ -9,6 +9,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { it } from "@effect/vitest";
 import {
   EnvironmentId,
+  INCOGNITO_BROWSER_PROFILE_ID,
   PreviewTabId,
   ProviderInstanceId,
   ThreadId,
@@ -2398,6 +2399,117 @@ it.effect(
         expect(retaken).toMatchObject({ reason: "humanControl" });
       }),
     ).pipe(Effect.provide(layer)),
+);
+
+it.effect("preview_open returns the user's tab at that URL instead of opening a duplicate", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const browser = yield* ServerBrowser.ServerBrowser;
+      const broker = yield* Broker.PreviewAutomationBroker;
+      const manager = yield* Manager.PreviewManager;
+      yield* Effect.yieldNow;
+      const userTab = yield* manager.open({
+        threadId: scope.thread.threadId,
+        url: "https://mail.google.com/mail/u/0/#inbox",
+        runtime: "server",
+      });
+      const tabId = PreviewTabId.make(userTab.tabId);
+      const viewer = yield* browser.attachViewer(viewerInput(tabId, true));
+      const goto = contexts[0]!.page.goto;
+      const gotoCalls = goto.mock.calls.length;
+
+      const reused = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "open",
+        input: { url: "https://mail.google.com/mail/u/0/#inbox" },
+      });
+      expect(reused).toMatchObject({
+        tabId,
+        url: "https://mail.google.com/mail/u/0/#inbox",
+        control: { owner: "human", ownedByCaller: false },
+      });
+      expect(goto).toHaveBeenCalledTimes(gotoCalls);
+      expect((yield* manager.list({ threadId: scope.thread.threadId })).sessions).toHaveLength(1);
+
+      // Reading the user's tab never lets a tab-less action move it, even once nobody drives it.
+      yield* viewer.input({ type: "releaseControl" });
+      const moved = yield* broker
+        .invoke<void>({ scope, operation: "navigate", input: { url: "https://example.com/" } })
+        .pipe(Effect.flip);
+      expect(moved).toMatchObject({
+        _tag: "PreviewAutomationControlInterruptedError",
+        reason: "notYourTab",
+      });
+      expect(moved.message).toContain("reuseExistingTab=false");
+      expect(goto).toHaveBeenCalledTimes(gotoCalls);
+      // Following that advice gives the agent its own tab at the same URL to act in.
+      const own = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "open",
+        input: {
+          url: "https://mail.google.com/mail/u/0/#inbox",
+          reuseExistingTab: false,
+          show: false,
+        },
+      });
+      expect(own.tabId).not.toBe(tabId);
+      expect(own.control).toMatchObject({ owner: "agent", ownedByCaller: true });
+      yield* broker.invoke({
+        scope,
+        operation: "navigate",
+        input: { url: "https://example.com/" },
+      });
+      yield* manager.close({ threadId: scope.thread.threadId, tabId: own.tabId! });
+
+      const other = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "open",
+        input: { url: "https://mail.google.com/mail/u/0/#sent", show: false },
+      });
+      expect(other.tabId).not.toBe(tabId);
+      expect(other.control).toMatchObject({ owner: "agent", ownedByCaller: true });
+
+      // Being handed the user's tab again must not orphan the agent's own tab.
+      yield* broker.invoke({
+        scope,
+        operation: "open",
+        input: { url: "https://mail.google.com/mail/u/0/#inbox" },
+      });
+      const third = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "open",
+        input: { url: "https://mail.google.com/mail/u/0/#drafts", show: false },
+      });
+      expect(third.tabId).toBe(other.tabId);
+      expect((yield* manager.list({ threadId: scope.thread.threadId })).sessions).toHaveLength(2);
+
+      // A signed-out incognito tab at the URL is never handed back.
+      yield* manager.open({
+        threadId: scope.thread.threadId,
+        url: "https://mail.google.com/mail/u/0/#spam",
+        runtime: "server",
+        profileId: INCOGNITO_BROWSER_PROFILE_ID,
+      });
+      const spam = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "open",
+        input: { url: "https://mail.google.com/mail/u/0/#spam", show: false },
+      });
+      expect(spam.tabId).toBe(other.tabId);
+
+      // With the agent's own tab gone, status falls back to the page the user has open.
+      yield* manager.close({ threadId: scope.thread.threadId, tabId: other.tabId! });
+      const status = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "status",
+        input: {},
+      });
+      expect(status.tabId).toBe(tabId);
+      expect(status.tabs).toEqual(
+        expect.arrayContaining([expect.objectContaining({ tabId, owner: "unclaimed" })]),
+      );
+    }),
+  ).pipe(Effect.provide(layer)),
 );
 
 it.effect("preview_open reports a tab it shows as visible once the client attaches", () =>

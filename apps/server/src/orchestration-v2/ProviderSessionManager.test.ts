@@ -745,8 +745,6 @@ function layerTest(input: {
   readonly serverSettingsLayer?: ReturnType<typeof ServerSettings.layerTest>;
   readonly projectServiceLayer?: Layer.Layer<ProjectService.ProjectService>;
   readonly installationGateLayer?: Layer.Layer<ProviderInstallationGate.ProviderInstallationGate>;
-  /** While true, the manager's `getThread` reads fail. */
-  readonly failThreadReads?: Ref.Ref<boolean>;
 }) {
   const layerConfiguredEventSink =
     input.flakyReleaseWrites !== undefined
@@ -857,9 +855,7 @@ function layerTest(input: {
           IdAllocator.layer,
           layerProviderEventIngestorTest,
           layerConfiguredMcpRegistry,
-          input.failThreadReads === undefined
-            ? layerTestStores
-            : layerFailingThreadReads(input.failThreadReads),
+          layerTestStores,
           input.installationGateLayer ?? ProviderInstallationGate.layer,
           ThreadCommandExecutor.layer,
           ...(input.serverSettingsLayer === undefined ? [] : [input.serverSettingsLayer]),
@@ -873,25 +869,6 @@ function layerTest(input: {
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
 }
-
-const layerFailingThreadReads = (fail: Ref.Ref<boolean>) =>
-  Layer.effect(
-    ProjectionStore.ProjectionStoreV2,
-    Effect.gen(function* () {
-      const delegate = yield* ProjectionStore.ProjectionStoreV2;
-      return ProjectionStore.ProjectionStoreV2.of({
-        ...delegate,
-        getThread: (threadId) =>
-          Ref.get(fail).pipe(
-            Effect.flatMap((failing) =>
-              failing
-                ? Effect.fail(new ProjectionStore.ProjectionStoreReadError({ threadId }))
-                : delegate.getThread(threadId),
-            ),
-          ),
-      });
-    }),
-  ).pipe(Layer.provideMerge(layerTestStores));
 
 const fakeHttpServer = HttpServer.HttpServer.of({
   address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 43123),
@@ -2522,94 +2499,6 @@ it.effect.each([{ relationshipToParent: "subagent", subagent: true }] as const)(
 
       yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000, mcpConfigs })));
     }),
-);
-
-// Fork: a consultation child's credential refuses writes and carries no browser or user servers.
-it.effect("ProviderSessionManagerV2 marks MCP credentials of read-only threads", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const mcpConfigs = yield* Ref.make<
-      ReadonlyArray<McpProviderSession.McpProviderSessionConfig | undefined>
-    >([]);
-    const effect = Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
-      const registry = yield* McpSessionRegistry.McpSessionRegistry;
-      const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread-provider-session-manager-mcp-read-only");
-      const providerSessionId = yield* idAllocator.allocate.providerSession({
-        providerInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-      const created = yield* makeThreadCreatedEvent({ idAllocator, threadId, now });
-      yield* eventSink.write({
-        events: [{ ...created, payload: { ...created.payload, readOnly: true } }],
-      });
-      yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
-
-      const config = (yield* Ref.get(mcpConfigs))[0];
-      const token = config?.authorizationHeader.replace(/^Bearer\s+/, "");
-      assert.isDefined(token);
-      const resolved = yield* registry.resolve(token!);
-      assert.equal(resolved?.thread.readOnly, true);
-      assert.isFalse(resolved?.capabilities.has("preview"));
-      assert.deepEqual(config?.tools?.servers ?? [], []);
-      yield* manager.close(providerSessionId);
-    });
-
-    yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000, mcpConfigs })));
-  }),
-);
-
-// Fork: a failed thread read never grants writes, and a later read restores the thread's access.
-it.effect("ProviderSessionManagerV2 scopes MCP credentials read-only while thread reads fail", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const failThreadReads = yield* Ref.make(false);
-    const mcpConfigs = yield* Ref.make<
-      ReadonlyArray<McpProviderSession.McpProviderSessionConfig | undefined>
-    >([]);
-    const effect = Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
-      const registry = yield* McpSessionRegistry.McpSessionRegistry;
-      const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread-provider-session-manager-mcp-read-fails");
-      yield* eventSink.write({
-        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-      });
-      const resolvedReadOnly = Effect.fnUntraced(function* () {
-        const configs = yield* Ref.get(mcpConfigs);
-        const token = configs.at(-1)?.authorizationHeader.replace(/^Bearer\s+/, "");
-        assert.isDefined(token);
-        return (yield* registry.resolve(token!))?.thread.readOnly === true;
-      });
-      const open = Effect.fnUntraced(function* (attempt: string) {
-        const providerSessionId = yield* idAllocator.allocate.providerSession({
-          providerInstanceId: modelSelection.instanceId,
-          threadId: ThreadId.make(`${threadId}:${attempt}`),
-        });
-        yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
-        return providerSessionId;
-      });
-
-      yield* Ref.set(failThreadReads, true);
-      const first = yield* open("failing");
-      yield* Ref.set(failThreadReads, false);
-      assert.isTrue(yield* resolvedReadOnly());
-      yield* manager.close(first);
-
-      const second = yield* open("readable");
-      assert.isFalse(yield* resolvedReadOnly());
-      yield* manager.close(second);
-    });
-
-    yield* effect.pipe(
-      Effect.provide(layerTest({ state, idleTimeoutMs: 1_000, mcpConfigs, failThreadReads })),
-    );
-  }),
 );
 
 it.effect(
@@ -5311,4 +5200,70 @@ it.effect("ProviderSessionManagerV2 withholds device tools while device support 
       "agent device access granted device tools with device support off for a missing project",
     );
   }),
+);
+
+// regression: #49432 the four-hour idle pin cap killed background work that dies with its process
+it.effect(
+  "ProviderSessionManagerV2 keeps silent process-bound background work past the pin cap",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const pending = yield* Ref.make(true);
+      const probes = yield* Queue.unbounded<boolean>();
+      const eventStreamsEnded = yield* Queue.unbounded<ProviderSessionId>();
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const now = yield* DateTime.now;
+        const threadId = yield* idAllocator.allocate.thread({
+          fixtureName: "provider-session-manager-process-bound-pin",
+          projectId: yield* idAllocator.allocate.project({
+            fixtureName: "provider-session-manager-process-bound-pin",
+          }),
+        });
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+        // Each idle check probes once; a release ends the event stream instead.
+        const nextIdleCheck = TestClock.adjust("1 minute").pipe(
+          Effect.andThen(
+            Effect.raceFirst(
+              Queue.take(probes).pipe(Effect.as("probed" as const)),
+              Queue.take(eventStreamsEnded).pipe(Effect.as("released" as const)),
+            ),
+          ),
+        );
+
+        for (let minute = 0; minute < 5 * 60; minute += 1) {
+          assert.equal(yield* nextIdleCheck, "probed");
+        }
+        assert.isTrue(yield* manager.isLive(providerSessionId));
+        assert.equal((yield* Ref.get(state)).closeCount, 0);
+
+        yield* Ref.set(pending, false);
+        assert.equal(yield* nextIdleCheck, "probed");
+        assert.equal(yield* Queue.take(eventStreamsEnded), providerSessionId);
+        assert.isFalse(yield* manager.isLive(providerSessionId));
+        assert.equal((yield* Ref.get(state)).closeCount, 1);
+      }).pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            idleTimeoutMs: 60_000,
+            backgroundTasksEndWithProcess: true,
+            hasPendingBackgroundWork: Ref.get(pending).pipe(
+              Effect.tap((value) => Queue.offer(probes, value)),
+            ),
+            eventStreamsEnded,
+          }),
+        ),
+        Effect.scoped,
+      );
+    }),
 );

@@ -16,7 +16,6 @@ import {
   type OrchestrationV2ThreadProjection,
   type ProviderDriverKind,
   type ProviderInteractionMode,
-  type AgentRoleName,
   type ThreadToolOverrides,
   ProjectId,
   type RunId,
@@ -119,8 +118,6 @@ export interface ThreadLaunchInput {
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
   readonly toolOverrides?: ThreadToolOverrides;
-  /** iglo.code: the user role file the new thread is bound to. */
-  readonly agentRole?: AgentRoleName;
   /** iglo.code: start a bot; its first message becomes the bot's brief. */
   readonly bot?: boolean;
   /** iglo.code: the thread whose agent launched this one. */
@@ -1761,7 +1758,6 @@ const make = Effect.gen(function* () {
                 ...(input.toolOverrides === undefined
                   ? {}
                   : { toolOverrides: input.toolOverrides }),
-                ...(input.agentRole === undefined ? {} : { agentRole: input.agentRole }),
                 ...(input.bot === true
                   ? {
                       bot: { brief: botBrief(input.initialMessage?.text ?? "") },

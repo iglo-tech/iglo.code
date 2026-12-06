@@ -118,6 +118,8 @@ export const REMOVED_PATHS = [
   ".cursor/rules/cursor-cloud.mdc",
   // Old project filter combobox row replaced by Discord project switcher rail.
   "apps/web/src/components/ProjectComboboxRow.tsx",
+  // The composer machine picker replaced the branch toolbar's "Run on" selector.
+  "apps/web/src/components/BranchToolbarEnvironmentSelector.*",
   // Upstream GitHub star nag popup removed in iglo.code.
   "apps/web/src/components/GitHubStarPrompt.*",
   // Typings patch for the mobile app's GB18030 TextDecoder polyfill.

@@ -163,8 +163,6 @@ export interface UpdateThreadMetadataInput extends ThreadCommandInput {
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
   readonly pullRequests?: ReadonlyArray<ThreadPullRequestLink>;
   readonly expectedEmpty?: boolean;
-  /** iglo.code: bind the thread to a role, or clear it with null. */
-  readonly agentRole?: string | null;
 }
 
 export interface SetThreadRuntimeModeInput extends ThreadCommandInput {
@@ -189,8 +187,6 @@ interface StartThreadBootstrap {
     readonly branch: string | null;
     readonly worktreePath: string | null;
     readonly createdAt: string;
-    /** iglo.code: the role the new thread starts bound to. */
-    readonly agentRole?: string;
     /** iglo.code: start a bot thread; the first message becomes its brief. */
     readonly bot?: boolean;
   };
@@ -768,8 +764,7 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
       input.regenerateTitle !== undefined ||
       input.linkedPullRequest !== undefined ||
       input.pullRequests !== undefined ||
-      input.limitRecovery !== undefined ||
-      input.agentRole !== undefined
+      input.limitRecovery !== undefined
     ) {
       result = yield* dispatch({
         type: "thread.metadata.update",
@@ -785,7 +780,6 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
           ? {}
           : { linkedPullRequest: input.linkedPullRequest }),
         ...(input.pullRequests === undefined ? {} : { pullRequests: input.pullRequests }),
-        ...(input.agentRole === undefined ? {} : { agentRole: input.agentRole }),
       });
     }
     if (input.modelSelection !== undefined) {
@@ -895,7 +889,6 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       runtimeMode: input.runtimeMode,
       interactionMode: input.interactionMode,
       workspaceStrategy,
-      ...(bootstrap?.agentRole === undefined ? {} : { agentRole: bootstrap.agentRole }),
       ...(bootstrap?.bot === true ? { bot: true } : {}),
       initialMessage: {
         messageId: input.message.messageId,

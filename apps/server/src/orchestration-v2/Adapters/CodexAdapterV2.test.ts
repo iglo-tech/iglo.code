@@ -52,7 +52,6 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
-import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as Sink from "effect/Sink";
 import * as Stdio from "effect/Stdio";
@@ -68,7 +67,6 @@ import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEve
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as EffectWorker from "../EffectWorker.ts";
 import * as Orchestrator from "../Orchestrator.ts";
-import * as ForkReadOnlyThread from "../ForkReadOnlyThread.ts";
 import * as ProviderReplayHarness from "../testkit/ProviderReplayHarness.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
@@ -2794,13 +2792,16 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               url: "http://127.0.0.1:43123/mcp",
               tool_timeout_sec: 3_900,
               http_headers: { Authorization: "Bearer secret-codex-token" },
-              disabled_tools: ["iglo-code_thread_wait", "delegate_task", "consult_project"],
+              disabled_tools: ["iglo-code_thread_wait", "delegate_task"],
             },
             "mcp_servers.iglo-code-direct": {
               url: "http://127.0.0.1:43123/mcp",
               tool_timeout_sec: 3_900,
-              http_headers: { Authorization: "Bearer secret-codex-token" },
-              enabled_tools: ["iglo-code_thread_wait", "delegate_task", "consult_project"],
+              http_headers: {
+                Authorization: "Bearer secret-codex-token",
+                "t3-direct-tools": "1",
+              },
+              enabled_tools: ["iglo-code_thread_wait", "delegate_task"],
               omit_tools_from: ["code_mode", "deferred"],
             },
           },
@@ -2921,201 +2922,6 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     ),
   );
 
-  // Fork: a read-only thread turns off every native MCP server and Codex's own agents.
-  it.effect("turns off native MCP servers and agents for a read-only thread", () =>
-    Effect.gen(function* () {
-      const scenario = "read-only-native-mcp";
-      const runtimePolicy = ForkReadOnlyThread.withReadOnly(CODEX_TEST_RUNTIME_POLICY);
-      const nativeThreadId = `native-${scenario}`;
-      const threadId = ThreadId.make(`thread-${scenario}`);
-      const input = yield* Queue.unbounded<Uint8Array, Cause.Done>();
-      const emit = (frame: unknown) =>
-        Queue.offer(input, new TextEncoder().encode(JSON.stringify(frame) + "\n"));
-
-      let configuredMcpServers: Record<string, unknown> = {
-        alpha: { command: "python3" },
-        docs: { url: "https://docs.example.test/mcp" },
-      };
-      let loaded = false;
-      let loadedConfig: Record<string, unknown> = {};
-      let turnSeq = 0;
-      const preamble = codexReplayPreamble({
-        nativeThreadId,
-        nativeTurnId: "unused",
-        prompt: "unused",
-      });
-      const threadPayload =
-        preamble[4]?.type === "emit_inbound" &&
-        Predicate.isObject(preamble[4].frame) &&
-        Predicate.isObject(preamble[4].frame["result"])
-          ? preamble[4].frame["result"]
-          : {};
-      const loadConfig = (params: Record<string, unknown>) => {
-        loaded = true;
-        loadedConfig = Predicate.isObject(params["config"]) ? { ...params["config"] } : {};
-      };
-
-      const client = yield* CodexClient.make(
-        Stdio.make({
-          args: Effect.succeed([]),
-          stdin: Stream.fromQueue(input),
-          stdout: () =>
-            Sink.forEach((chunk: string | Uint8Array) =>
-              Effect.gen(function* () {
-                const frame = JSON.parse(
-                  typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk),
-                ) as {
-                  readonly id?: number;
-                  readonly method: string;
-                  readonly params?: Record<string, unknown>;
-                };
-                if (frame.id === undefined) return;
-                const params = frame.params ?? {};
-                switch (frame.method) {
-                  case "initialize":
-                    return yield* emit({
-                      id: frame.id,
-                      result: {
-                        userAgent: "iglo.code/0.172.0",
-                        codexHome: "/tmp/codex-home",
-                        platformFamily: "unix",
-                        platformOs: "linux",
-                      },
-                    });
-                  case "config/read":
-                    return yield* emit({
-                      id: frame.id,
-                      result: { config: { mcp_servers: configuredMcpServers }, origins: {} },
-                    });
-                  case "thread/start":
-                    loadConfig(params);
-                    return yield* emit({ id: frame.id, result: threadPayload });
-                  case "thread/unsubscribe":
-                    loaded = false;
-                    loadedConfig = {};
-                    return yield* emit({ id: frame.id, result: { status: "unsubscribed" } });
-                  case "thread/resume":
-                    // Codex keeps a loaded thread's config overrides on an in-place resume.
-                    if (!loaded) loadConfig(params);
-                    return yield* emit({
-                      id: frame.id,
-                      result: { thread: { id: nativeThreadId, updatedAt: 1782622441 } },
-                    });
-                  case "turn/start": {
-                    // Codex rejects an env override for a server the config no longer defines.
-                    const orphan = Object.keys(loadedConfig).some((key) => {
-                      const name = /^mcp_servers\.([^.]+)\.env\./.exec(key)?.[1];
-                      return name !== undefined && !(name in configuredMcpServers);
-                    });
-                    if (orphan) {
-                      return yield* emit({
-                        id: frame.id,
-                        error: {
-                          code: -32603,
-                          message: "failed to load workspace requirements: invalid data",
-                        },
-                      });
-                    }
-                    turnSeq += 1;
-                    const turnId = `turn-${turnSeq}`;
-                    yield* emit({
-                      id: frame.id,
-                      result: { turn: makeCodexReplayTurn({ id: turnId, status: "inProgress" }) },
-                    });
-                    return yield* emit({
-                      method: "turn/completed",
-                      params: {
-                        threadId: nativeThreadId,
-                        turn: makeCodexReplayTurn({ id: turnId, status: "completed" }),
-                      },
-                    });
-                  }
-                  default:
-                    return yield* emit({ id: frame.id, result: {} });
-                }
-              }),
-            ),
-          stderr: () => Sink.drain,
-        }),
-        {},
-        Effect.never,
-      );
-
-      const adapter = yield* CodexAdapterV2.makeCodexAdapterV2({
-        instanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
-        settings: DEFAULT_CODEX_SETTINGS,
-        environment: {},
-        clientFactory: { open: () => Effect.succeed(client) },
-        digest: yield* Digest.Digest,
-        fileSystem: yield* FileSystem.FileSystem,
-        idAllocator: yield* IdAllocator.IdAllocatorV2,
-        serverConfig: yield* ProviderReplayHarness.makeReplayServerConfig(scenario).pipe(
-          Effect.orDie,
-        ),
-      });
-      const runtime = yield* adapter.openSession({
-        threadId,
-        providerSessionId: ProviderSessionId.make(`session-${scenario}`),
-        modelSelection: CODEX_TEST_MODEL_SELECTION,
-        runtimePolicy,
-      });
-      const providerThread = yield* runtime.ensureThread({
-        threadId,
-        modelSelection: CODEX_TEST_MODEL_SELECTION,
-        runtimePolicy,
-      });
-      const turn = (attempt: string) =>
-        Effect.gen(function* () {
-          return yield* runtime.startTurn({
-            ...makeCodexTestTurnInput({
-              threadId,
-              providerThread,
-              now: yield* DateTime.now,
-              attemptId: RunAttemptId.make(attempt),
-              text: attempt,
-            }),
-            runtimePolicy,
-            modelSelection: {
-              ...CODEX_TEST_MODEL_SELECTION,
-              options: [{ id: "reasoningEffort", value: "high" }],
-            },
-          });
-        });
-
-      yield* turn("attempt-1");
-      assert.equal(loadedConfig["mcp_servers.alpha.enabled"], false);
-      assert.equal(loadedConfig["mcp_servers.docs.enabled"], false);
-      assert.equal(loadedConfig["features.multi_agent"], false);
-      assert.equal(loadedConfig["features.multi_agent_v2"], false);
-      assert.equal(loadedConfig["features.apps"], false);
-      assert.equal(loadedConfig["features.hooks"], false);
-      assert.equal(loadedConfig["features.tool_suggest"], false);
-      assert.equal(loadedConfig["web_search"], "disabled");
-
-      // A server added to config.toml mid-thread is off before the next read-only turn.
-      configuredMcpServers = { ...configuredMcpServers, extra: { command: "node" } };
-      yield* turn("attempt-2");
-      assert.equal(turnSeq, 2);
-      assert.equal(loadedConfig["mcp_servers.extra.enabled"], false);
-
-      // A server Codex cannot disable by name refuses the turn instead of running it.
-      configuredMcpServers = { ...configuredMcpServers, "dotted.name": { command: "node" } };
-      const refused = yield* turn("attempt-3").pipe(Effect.result);
-      assert.isTrue(Result.isFailure(refused));
-      assert.equal(turnSeq, 2);
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(
-        Layer.mergeAll(
-          IdAllocator.layer,
-          McpProviderSessions.layer,
-          NodeServices.layer,
-          NodeCrypto.layer,
-        ),
-      ),
-    ),
-  );
-
   it.effect("waits for native start before interrupting an acknowledged queued turn", () =>
     Effect.gen(function* () {
       const nativeThreadId = "early-stop-thread";
@@ -3214,6 +3020,105 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           IdAllocator.layer,
           McpProviderSessions.layer,
           Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("keeps an accepted turn stoppable when Stop interrupts its start", () =>
+    Effect.gen(function* () {
+      const nativeThreadId = "cancelled-start-thread";
+      const nativeTurnId = "cancelled-start-turn";
+      const prompt = "Run a command.";
+      const transcript = makeCodexReplayTranscript({
+        scenario: "cancelled-accepted-start",
+        entries: [
+          ...codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt }),
+          {
+            type: "emit_inbound",
+            label: "after turn/started",
+            frame: {
+              method: "mcpServer/startupStatus/updated",
+              params: { threadId: null, name: "unused", status: "ready", error: null },
+            },
+          },
+          {
+            type: "expect_outbound",
+            label: "turn/interrupt",
+            frame: {
+              id: 4,
+              method: "turn/interrupt",
+              params: { threadId: nativeThreadId, turnId: nativeTurnId },
+            },
+          },
+          { type: "emit_inbound", label: "turn/interrupt", frame: { id: 4, result: {} } },
+          {
+            type: "emit_inbound",
+            label: "turn/completed",
+            frame: {
+              method: "turn/completed",
+              params: {
+                threadId: nativeThreadId,
+                turn: makeCodexReplayTurn({ id: nativeTurnId, status: "interrupted" }),
+              },
+            },
+          },
+        ],
+      });
+      const accepted = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const turnStartedHandled = yield* Deferred.make<void>();
+      const harness = yield* makeCodexReplayHarness(
+        transcript,
+        undefined,
+        undefined,
+        undefined,
+        (entry) =>
+          entry.label === "turn/start"
+            ? Deferred.succeed(accepted, undefined).pipe(Effect.andThen(Deferred.await(release)))
+            : Effect.void,
+        undefined,
+        undefined,
+        // Notifications dispatch in order, so the next one proves turn/started was handled.
+        (method) =>
+          method === "mcpServer/startupStatus/updated"
+            ? Deferred.succeed(turnStartedHandled, undefined).pipe(Effect.asVoid)
+            : Effect.void,
+      );
+      const starting = yield* harness.runtime
+        .startTurn(
+          makeCodexTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("cancelled-start-attempt"),
+            text: prompt,
+          }),
+        )
+        .pipe(Effect.forkScoped);
+      // Stop lands after Codex accepted turn/start but before its reply reaches T3.
+      yield* Deferred.await(accepted);
+      yield* Fiber.interrupt(starting);
+      yield* Deferred.succeed(release, undefined);
+      yield* Deferred.await(turnStartedHandled);
+      const providerTurnId = (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
+        driver: CodexAdapterV2.CODEX_DRIVER_KIND,
+        nativeTurnId,
+      });
+      const stopped = yield* harness.runtime
+        .interruptTurn({ providerThread: harness.providerThread, providerTurnId })
+        .pipe(Effect.exit);
+      assert.isTrue(Exit.isSuccess(stopped), "Stop must reach the turn Codex accepted");
+      yield* harness.firstTerminal;
+      assert.equal(harness.terminalEvents()[0]?.status, "interrupted");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
           NodeCrypto.layer,
         ),
       ),
