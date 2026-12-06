@@ -463,6 +463,7 @@ import {
   MemoryError,
   MemoryInitProjectInput,
   MemoryInitProjectResult,
+  MemoryInstallError,
 } from "./memory.ts";
 import {
   WorkflowAnswerInput,
@@ -810,6 +811,10 @@ export const WS_METHODS = {
   memoryGetStatus: "memory.getStatus",
   memorySubscribeStatus: "memory.subscribeStatus",
   memoryInitProject: "memory.initProject",
+  memoryInstall: "memory.install",
+  memoryUpdate: "memory.update",
+  memoryRemove: "memory.remove",
+  memoryCancelInstall: "memory.cancelInstall",
 } as const;
 
 const WsServerUpsertKeybindingRpc = Rpc.make(WS_METHODS.serverUpsertKeybinding, {
@@ -2745,6 +2750,39 @@ const WsMemoryInitProjectRpc = Rpc.make(WS_METHODS.memoryInitProject, {
   error: Schema.Union([MemoryError, ServerSettingsError, EnvironmentAuthorizationError]),
 });
 
+const MemoryInstallRpcError = Schema.Union([
+  MemoryInstallError,
+  ServerSettingsError,
+  EnvironmentAuthorizationError,
+]);
+
+/** Starts installing the latest release in the background and turns on `memory.managedInstall`. */
+const WsMemoryInstallRpc = Rpc.make(WS_METHODS.memoryInstall, {
+  payload: Schema.Struct({}),
+  success: MemoryEnvironmentStatus,
+  error: MemoryInstallRpcError,
+});
+
+/** Looks up the latest release now and installs it over the managed copy when newer. */
+const WsMemoryUpdateRpc = Rpc.make(WS_METHODS.memoryUpdate, {
+  payload: Schema.Struct({}),
+  success: MemoryEnvironmentStatus,
+  error: MemoryInstallRpcError,
+});
+
+/** Deletes the managed copy and turns off `memory.managedInstall`. */
+const WsMemoryRemoveRpc = Rpc.make(WS_METHODS.memoryRemove, {
+  payload: Schema.Struct({}),
+  success: MemoryEnvironmentStatus,
+  error: MemoryInstallRpcError,
+});
+
+const WsMemoryCancelInstallRpc = Rpc.make(WS_METHODS.memoryCancelInstall, {
+  payload: Schema.Struct({}),
+  success: MemoryEnvironmentStatus,
+  error: MemoryInstallRpcError,
+});
+
 export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthorization>()(
   "t3/contracts/RpcScopeAuthorization",
   { error: EnvironmentAuthorizationError },
@@ -3011,6 +3049,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsMemoryGetStatusRpc,
   WsMemorySubscribeStatusRpc,
   WsMemoryInitProjectRpc,
+  WsMemoryInstallRpc,
+  WsMemoryUpdateRpc,
+  WsMemoryRemoveRpc,
+  WsMemoryCancelInstallRpc,
   WsOrchestrationV2DispatchCommandRpc,
   WsOrchestrationV2GetWorkflowScriptRpc,
   WsOrchestrationV2GetNativeChildWorkRpc,

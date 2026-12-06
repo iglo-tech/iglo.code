@@ -36,6 +36,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as ServerSettingsService from "../serverSettings.ts";
 import { MemoryBinaryResolver, type ResolvedMemoryBinary } from "./MemoryBinaryResolver.ts";
+import { MemoryInstallation } from "./MemoryInstallation.ts";
 
 const MEMORY_CLI_TIMEOUT = "45 seconds";
 const MEMORY_CLI_MAX_STDOUT_BYTES = 1024 * 1024;
@@ -179,6 +180,7 @@ const make = Effect.gen(function* () {
   const settingsService = yield* ServerSettingsService.ServerSettingsService;
   const resolver = yield* SecretResolver.SecretResolver;
   const binaries = yield* MemoryBinaryResolver;
+  const installation = yield* MemoryInstallation;
   const runner = yield* ProcessRunner.ProcessRunner;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -351,7 +353,7 @@ const make = Effect.gen(function* () {
         return yield* Schema.decodeUnknownEffect(schema)(json).pipe(
           Effect.mapError(() => new MemoryCliProcessError({ reason: "invalidOutput" })),
         );
-      }),
+      }).pipe(Effect.scoped),
     ).pipe(Effect.withSpan("MemoryService.runCli", { attributes: { command: args[0] } }));
 
   const workspaceOf = Effect.fn("MemoryService.workspaceOf")(function* (target: MemoryTarget) {
@@ -415,10 +417,13 @@ const make = Effect.gen(function* () {
 
   const getStatus = Effect.gen(function* () {
     const settings = yield* settingsService.getSettings;
-    const binary = yield* binaries.resolve(settings.memory).pipe(Effect.option);
-    const version = Option.isNone(binary)
-      ? Option.none<string | null>()
-      : yield* readVersion(binary.value.path).pipe(Effect.option);
+    const { binary, version } = yield* Effect.gen(function* () {
+      const binary = yield* binaries.resolve(settings.memory).pipe(Effect.option);
+      const version = Option.isNone(binary)
+        ? Option.none<string | null>()
+        : yield* readVersion(binary.value.path).pipe(Effect.option);
+      return { binary, version };
+    }).pipe(Effect.scoped);
     const known = Option.getOrNull(version);
     return {
       enabled: settings.memory.enabled,
@@ -433,26 +438,31 @@ const make = Effect.gen(function* () {
       },
       keySource: keySourceOf(settings),
       lastError: yield* SubscriptionRef.get(lastError),
-      install: { managed: settings.memory.managedInstall, state: "notInstalled", version: null },
+      install: { managed: settings.memory.managedInstall, ...(yield* installation.status) },
     } satisfies MemoryEnvironmentStatus;
   }).pipe(Effect.withSpan("MemoryService.getStatus"));
 
   return MemoryService.of({
     getStatus,
-    streamStatus: Stream.merge(
-      // Status reads only these settings, and reading it can spawn the CLI.
-      settingsService.streamChanges.pipe(
-        Stream.map((settings) =>
-          JSON.stringify([
-            settings.memory,
-            settings.memory.keySource === "cloudSpeech"
-              ? settings.cloudSpeechCredentials.openrouter
-              : null,
-          ]),
+    streamStatus: Stream.mergeAll(
+      [
+        // Status reads only these settings, and reading it can spawn the CLI.
+        settingsService.streamChanges.pipe(
+          Stream.map((settings) =>
+            JSON.stringify([
+              settings.memory,
+              settings.memory.keySource === "cloudSpeech"
+                ? settings.cloudSpeechCredentials.openrouter
+                : null,
+            ]),
+          ),
+          Stream.changes,
+          Stream.map(() => undefined),
         ),
-        Stream.changes,
-      ),
-      SubscriptionRef.changes(lastError),
+        Stream.map(SubscriptionRef.changes(lastError), () => undefined),
+        Stream.map(installation.changes, () => undefined),
+      ],
+      { concurrency: "unbounded" },
     ).pipe(
       Stream.mapEffect(() => getStatus),
       Stream.changesWith((left, right) => JSON.stringify(left) === JSON.stringify(right)),
