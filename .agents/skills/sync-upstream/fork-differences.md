@@ -29,6 +29,8 @@ current when an authorized change replaces a decision.
   upstream's token copy in `usage-home`: on Linux `usage-home/.gemini/antigravity-cli` links to the
   profile's `antigravity-acp`; on macOS the read keeps the real home for the login Keychain. The
   driver deletes upstream-era `usage-home` copies at startup. See 03_providers.md.
+  Upstream's Node.js precheck in the driver's health check (`resolveNodeExecutable`, "requires
+  Node.js") stays out: the browser helper runs on the server's own Bun interpreter.
 - **Antigravity limits pool by account.** `agy` reports no account, so a successful quota read sets
   `credentialFingerprint` to a SHA-256 of the e-mail in the session's stored sign-in (Linux: the
   profile's `antigravity-oauth-token`; macOS: the `gemini`/`antigravity` Keychain item read with
@@ -97,6 +99,7 @@ current when an authorized change replaces a decision.
   | `t3-code` / `t3_code` MCP server and client names     | `iglo-code`                                                        |
   | `t3.json` project file                                | `iglo.code.json` (`t3.json` is never read)                         |
   | `t3-resource-monitor`, `t3code-server` telemetry name | `iglo-code-resource-monitor`, `iglo-code-server`                   |
+  | Linux `/proc/self/comm` `t3` (`bin.ts`)               | `iglo.code`                                                        |
 
   Upstream adds new variables, paths, refs, and agent-facing names with every
   release, and many merge without conflicts. Run the identity check in [SKILL.md](SKILL.md#verify-the-result) after
@@ -194,6 +197,8 @@ current when an authorized change replaces a decision.
   Executable bundling preserves one shared Effect context, leaves `ws` to Bun's
   compatibility module, and stages file-backed dependencies using the same
   [external-package boundary](../../../scripts/lib/cli-external-packages.ts).
+  The server bundle takes upstream's `minify`, `charset: "ascii"` and `keepNames` in
+  `apps/server/vite.config.ts`; upstream's SEA `exe` and `codeSplitting` options stay out.
   [Event-loop monitoring](../../../apps/server/src/observability/EventLoopMonitor.ts)
   uses Bun histogram lateness and accounts for macOS sleep; stub utilization
   counters cannot gate warnings. Preserve focused runtime regression fixtures.
