@@ -47,7 +47,7 @@ the parent conversation with the subagent's name, so you can respond without swi
 ## Provider differences
 
 Providers enforce permissions differently. Some read-only actions can proceed in **Supervised**.
-**Auto** uses automatic review on Codex, Claude, Grok Build, Antigravity, and fx; providers without
+**Auto** uses automatic review on Codex, Claude, Grok Build, Antigravity, Muse Code, and fx; providers without
 an equivalent, including OpenCode, fall back to asking. On Antigravity, actions their review
 does not approve come to you for approval. On fx, prompts it still sends also come to you.
 
@@ -57,8 +57,8 @@ including some personal Google accounts, do not. Without it, an Antigravity thre
 
 In **Auto**, Claude asks about the actions its review leaves open. Where Claude's settings (`disableAutoMode` in managed, user, or project settings) turn its Auto mode off, the permissions menu shows **Auto** as unavailable for that project, with whose settings do it. A Claude thread set to Auto anyway, or whose model has no Auto mode, asks like **Supervised** and says so once in the thread.
 
-Muse Code offers only **Supervised** and **Full access**. A Muse thread already set to another mode
-runs in **Supervised**.
+iglo.code offers no **Auto-accept edits** for Muse Code. A Muse thread set to it runs in
+**Supervised**.
 
 iglo.code offers no **Auto-accept edits** for fx, and **Full access** only with fx 0.0.14 or later. An fx
 thread set to a mode its fx lacks runs in **Supervised**.
