@@ -21,15 +21,11 @@ applies to the web app.
 
 ## Math
 
-Turn on **Render math** in **Settings → Appearance** to typeset LaTeX in messages and Markdown
-previews. It reads `$…$`, `$$…$$`, `\(…\)`, and `\[…\]`, outside of code.
-Fenced `math` blocks also render. Formulas work in tables, including absolute-value bars.
-Dollar amounts such as `$5 and $10` stay text; write `\$` to keep any other dollar sign literal.
-Wide formulas scroll horizontally while the surrounding text wraps. Copying a formula or
-exporting a table preserves the TeX.
+Turn on **Settings → Appearance → Render math** (per device) to render LaTeX in agent replies and Markdown previews.
 
-The composer keeps TeX source editable, including when rich text is enabled. The Render math
-preference is saved separately on each device.
+- Supports `$…$`, `$$…$$`, `\(…\)`, `\[…\]`, and fenced `math` blocks outside of code.
+- Currency like `$5 and $10` stays plain text; use `\$` to escape other literal dollar signs.
+- Copying a formula or exporting a table preserves the raw TeX. The composer and sent prompts do not typeset math.
 
 ## Motion
 

@@ -147,13 +147,11 @@ Press `ArrowUp` in an empty composer to recall earlier prompts in the thread. Ol
 
 ## Suggested next prompt
 
-Turn on **Suggest next prompt** in Settings > Labs. After a Claude or Codex turn completes, the
-empty composer shows a predicted next message. Press `Tab` to fill it in, then edit or send it, or
-press `Escape` to dismiss it. Each suggestion is one extra request that reuses the turn's prompt
-cache, so it uses a little of your plan's usage. Claude skips suggestions on the first turn of a
-thread and near usage limits. Codex needs version 0.165 or later; if iglo.code manages
-Codex, update it in Settings > Providers. Codex follows a change to the setting at once; open Claude
-threads follow it after they restart. Suggestions show.
+Enable **Settings → Labs → Suggest next prompt** to show a predicted next message in the empty composer after a Claude or Codex turn completes.
+
+- Press `Tab` or `Right Arrow` to accept or `Escape` to dismiss.
+- Each suggestion uses one cached request against your plan's usage. Claude skips suggestions on the first turn and near usage limits.
+- Codex requires CLI version 0.165+ (update in **Settings → Providers**). Open Claude threads pick up the setting after restarting.
 
 ## Edit an earlier prompt
 

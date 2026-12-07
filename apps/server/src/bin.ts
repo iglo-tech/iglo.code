@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off -- The launcher bootstrap runs before the CLI runtime.
+import * as NodeFS from "node:fs";
+
 /**
  * Every ACP agent spawns `iglo.code acp-mcp-bridge` while opening its session, and terminal-fallback
  * agents run `iglo.code acp-mcp-call` per tool call, so their startup sits on first-message latency.
@@ -22,6 +25,15 @@ if (
     );
     process.exit(1);
   }
+  // oxlint-disable-next-line t3code/no-global-process-runtime -- The bootstrap runs before the CLI runtime.
+  if (process.platform === "linux") {
+    // Write /proc/self/comm instead of setting process.title so /proc/self/cmdline and
+    // `ps -ww -o args=` keep the full command line for SSH tunnel checks and monitors.
+    try {
+      NodeFS.writeFileSync("/proc/self/comm", "iglo.code");
+    } catch {}
+  }
+
   // Logs go to stdout and stderr, which may be a closed launcher pipe or a log file on a full
   // disk. A failed write surfaces as an unhandled stream error that crashes the process and
   // skips shutdown, so drop the line instead.

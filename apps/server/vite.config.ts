@@ -76,7 +76,14 @@ export default mergeConfig(
       entry: packExecutable ? ["src/bin.ts"] : ["src/bin.ts", "src/claude-history-worker.ts"],
       outDir: packExecutable ? "dist-exe" : "dist",
       sourcemap: !packExecutable,
+      // The runtime keeps every loaded module's source resident.
+      minify: true,
       clean: true,
+      outputOptions: {
+        // One non-ASCII character makes the engine store a chunk's whole source as UTF-16.
+        charset: "ascii",
+        keepNames: true,
+      },
       // jsonc-parser's UMD main requires its own files at runtime, which the bundle cannot follow.
       alias: { "jsonc-parser": "jsonc-parser/lib/esm/main.js" },
       deps: {
