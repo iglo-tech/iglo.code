@@ -167,8 +167,8 @@ the pinned section.
 This is on by default. Turn it off with **Settings → General → Working section**. Each device keeps its own
 choice.
 
-While this is on, the active list is ordered by when each thread last came back to you, so you
-cannot drag or move threads within it. Your saved order returns when you turn it off.
+Drag a thread in the active list to change its position. A thread that returns from **Working**
+goes to the top of the active list; the other threads keep their order.
 
 ### See scheduled tasks
 

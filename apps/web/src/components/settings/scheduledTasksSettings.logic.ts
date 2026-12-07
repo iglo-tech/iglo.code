@@ -36,10 +36,13 @@ import {
 } from "@t3tools/shared/projectSettings";
 import { getActiveLocale, m, type MessageResolver } from "../../i18n/messages";
 import type { ProviderInstanceEntry } from "../../providerInstances";
-import { formatDateTimeTimestamp, formatTimeOfDay } from "../../timestampFormat";
+import {
+  formatDateTimeTimestamp,
+  formatRelativeTime,
+  formatTimeOfDay,
+} from "../../timestampFormat";
 
 import type { ResolvedSettingsScope } from "./settingsScope";
-import { formatRelativeTime } from "../../timestampFormat";
 
 /** Abbreviated weekday name, 0 = Sunday. */
 export function weekdayShortLabel(day: number, locale: string = getActiveLocale()): string {
@@ -408,6 +411,13 @@ export function changeDraftProject(draft: DraftState, projectId: string): DraftS
   return { ...unbindDraftFromThread(draft), projectId, baseRef: "", existingWorktreePath: "" };
 }
 
+/** Raw match too: composing a decomposed title ("Cafe\u0301") would hide it from "cafe". */
+export function matchesDestinationQuery(title: string, query: string): boolean {
+  const search = query.trim().toLocaleLowerCase();
+  const lower = title.toLocaleLowerCase();
+  return lower.includes(search) || lower.normalize("NFC").includes(search.normalize("NFC"));
+}
+
 /** Threads a task can move to. The current one is left out; the picker always shows it. */
 export function scheduledTaskDestinationThreads(
   threads: ReadonlyArray<EnvironmentThreadShell>,
@@ -418,14 +428,13 @@ export function scheduledTaskDestinationThreads(
     readonly query: string;
   },
 ): ReadonlyArray<EnvironmentThreadShell> {
-  const search = target.query.trim().toLocaleLowerCase();
   return filterSearchableThreads(threads)
     .filter(
       (thread) =>
         thread.environmentId === target.environmentId &&
         thread.projectId === target.projectId &&
         thread.id !== target.currentThreadId &&
-        thread.title.toLocaleLowerCase().includes(search),
+        matchesDestinationQuery(thread.title, target.query),
     )
     .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));
 }
@@ -487,7 +496,7 @@ export function defaultScheduledTaskProjectId<
 }
 
 /** formatRelativeTime handles only the past; upcoming runs need future labels. */
-export function scheduledRunLabel(
+export function scheduledRelativeLabel(
   value: string | null,
   nowMs: number,
   resolve: MessageResolver = m,

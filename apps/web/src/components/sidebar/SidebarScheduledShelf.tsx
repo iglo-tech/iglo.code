@@ -9,7 +9,7 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { m, type MessageResolver } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { ProjectFavicon } from "../ProjectFavicon";
-import { scheduledRunLabel } from "../settings/scheduledTasksSettings.logic";
+import { scheduledRelativeLabel } from "../settings/scheduledTasksSettings.logic";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { SortableSidebarMarker } from "./SidebarListMarkers";
 
@@ -22,7 +22,7 @@ function taskStatus(task: ScheduledTask, nowMs: number, resolve: MessageResolver
   if (task.blockedByPolicy !== undefined) return resolve(msg("Blocked"));
   if (!task.enabled) return resolve(msg("Paused"));
   if (task.schedule.type === "webhook") return resolve(msg("Listening"));
-  return scheduledRunLabel(task.nextRunAt, nowMs, resolve);
+  return scheduledRelativeLabel(task.nextRunAt, nowMs, resolve);
 }
 
 const SidebarScheduledRow = memo(function SidebarScheduledRow(props: {
