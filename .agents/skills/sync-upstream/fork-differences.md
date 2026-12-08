@@ -131,6 +131,9 @@ current when an authorized change replaces a decision.
   configuration and documentation references. Upstream's pruned numbered docs
   (`docs/internals/00_*`, `docs/operations/00_*`) carry the fork's decisions; mobile,
   devcontainer, Connect-setup, and relay-observability docs stay removed.
+  `apps/web`'s `dev` script passes `--bypass-lock`: Vite 8.4 refuses a second dev server
+  per checkout, but isolated dev instances (`IGLO_CODE_DEV_INSTANCE`) and the source
+  web-client regression run two at once.
 - **Bun application runtime.** The server and first-party JavaScript helpers run
   on Bun. Preserve the minimum-version checks and align `.bun-version`,
   [bunRuntime.ts](../../../packages/shared/src/bunRuntime.ts), the server engine,
