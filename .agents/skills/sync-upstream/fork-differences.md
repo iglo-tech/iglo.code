@@ -95,6 +95,7 @@ current when an authorized change replaces a decision.
   | default port `3773`                                   | `4773`                                                             |
   | `com.t3tools.t3code.service`, `t3code.service`        | `code.iglo.service`, `iglo.code.service`                           |
   | `refs/t3/…`, `refs/t3code/…`                          | `refs/iglo.code/…`                                                 |
+  | `t3code/moved/…` thread-move branches                 | `iglo.code/moved/…`                                                |
   | `t3_session`, `t3_dev_session_*` cookies              | `iglo_code_session`, `iglo_code_dev_session_*`                     |
   | `t3-code` / `t3_code` MCP server and client names     | `iglo-code`                                                        |
   | `t3.json` project file                                | `iglo.code.json` (`t3.json` is never read)                         |
@@ -188,6 +189,10 @@ current when an authorized change replaces a decision.
   whole Node server per spawn and hands pipes back over Node IPC; Bun spawns without that fork.
   Upstream code that asks the launcher for its PID (such as PortScanner's and ProviderProcesses' launcher-child checks)
   stays out with it: agent CLIs are direct children of the server here.
+  Bun answers `undici` with a shim whose `Agent` is a stub and whose `fetch` ignores the
+  dispatcher, so upstream's peer-name lookup gate (`peer/PeerNameLookup.ts`) is inert here: peer
+  requests resolve through Bun's fetch, `makeFetch` closes nothing, and the tests that prove
+  the gate skip under Bun. `__peer-name-lookup` still dispatches from `bin.ts`.
   Upstream's `NodePtyAdapter` and its node-pty tests stay pruned in `fork-scope.ts`; terminals
   spawn through `BunPtyAdapter`.
   Upstream's Node watcher `apps/server/scripts/dev.ts` (and its test) stays pruned in `fork-scope.ts`;

@@ -54,6 +54,7 @@ export const REMOVED_PATHS = [
   "docs/user/snap-shot.md",
   "docs/user/browser-import.md",
   "docs/user/default-browser.md",
+  "docs/user/custom-frontends.md",
   // Upstream diagram of desktop, phone and T3 Connect clients.
   "docs/user/images/how-it-works.svg",
   // Check CI, npm publishing, and the Node compile and task caches.
@@ -78,6 +79,8 @@ export const REMOVED_PATHS = [
   "apps/server/src/cliCompileCache.*",
   "scripts/lib/linux-arm64-sea.*",
   "scripts/lib/cli-assets.*",
+  // SEA entry dispatcher; the fork dispatches workers from bin.ts.
+  "apps/server/src/binMain.ts",
   // Node/V8-inspector server benchmark; the fork's server runs on Bun.
   "scripts/server-metrics*",
   // Upstream benchmarks build on the removed e2e scenarios (scripts/scenarios) and Playwright.
@@ -151,6 +154,10 @@ export const REMOVED_PATHS = [
   "apps/web/src/browser/hostedBrowserWebviewStyle.test.ts",
   "apps/web/src/cloud/linkEnvironment.test.ts",
   "apps/web/src/cloud/managedAuth.test.ts",
+  "apps/web/src/cloud/publicConfig.test.ts",
+  // Desktop app custom-frontend loader (Vite plugin and its test).
+  "apps/web/vite/desktopFrontend.ts",
+  "apps/web/src/desktopFrontend.test.ts",
   "apps/web/src/cloud/useCloudLinkController.*test.tsx",
   "apps/web/src/components/clerk/*.test.ts",
   "apps/web/src/components/desktop/*.test.ts",

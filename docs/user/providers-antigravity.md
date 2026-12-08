@@ -111,8 +111,8 @@ on its own; to share a folder like that one, list it in `~/.gemini/config/skills
 honoring `inherits`, `include_only`, and `exclude`.
 
 Servers listed in `~/.gemini/config/mcp_config.json` are available in Antigravity
-threads. A new session waits up to 5 seconds for them to start before its first
-turn, so a broken server delays it. While that file lists servers, Antigravity does
+threads. A new session gives its profile MCP servers up to 10 seconds to finish
+starting before its first turn. While that file lists servers, Antigravity does
 not write titles or commit messages, so iglo.code uses another ready provider for them.
 
 Antigravity receives images directly, and reads PDFs and text files as documents.
