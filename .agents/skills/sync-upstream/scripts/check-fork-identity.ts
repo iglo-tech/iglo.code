@@ -37,6 +37,8 @@ const RULES: Rule[] = [
     scope: [...DOCS, "AGENTS.md", "apps/server/src/cli/", "scripts/install"],
   },
   { label: "host t3 CLI lookup", pattern: /\b(?:command -v|which) t3\b/g },
+  { label: "t3 executable basename", pattern: /basename\([^)]*\) === ["']t3["']/g },
+  { label: "worktree env T3_WORKTREE_*", pattern: /\bT3_WORKTREE_[A-Z_]+/g },
   { label: "npm install path", pattern: /(?:npx|bunx|npm i(?:nstall)?(?: -g)?) @iglo-tech\//g },
   {
     label: "desktop or mobile app",
