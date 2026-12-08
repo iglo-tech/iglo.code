@@ -191,9 +191,8 @@ current when an authorized change replaces a decision.
   the server's `dev` script is `bun --watch src/bin.ts`.
   Upstream's `AsarSafeFileSystem` (Electron `original-fs` recursive deletes) stays pruned in
   `fork-scope.ts`, along with its `layerFileSystem` wiring in `server.ts`; no Electron app ships here.
-  Server tests run under `bun --bun`; the `vitest@5.1.1` patch makes Vitest's watchdog skip
-  the IPC channel `unref()` Bun lacks, without which every forks worker fails to start. Move it
-  to each Vitest bump or drop it once Vitest guards the call.
+  Server tests run under `bun --bun`; Vitest 5.1.2+ guards the IPC channel `unref()` Bun lacks
+  (the fork carried a patch for 5.1.1). If a Vitest bump drops that guard, every forks worker fails.
   Executable bundling preserves one shared Effect context, leaves `ws` to Bun's
   compatibility module, and stages file-backed dependencies using the same
   [external-package boundary](../../../scripts/lib/cli-external-packages.ts).

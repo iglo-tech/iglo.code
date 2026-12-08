@@ -402,7 +402,10 @@ with what the thread knows, and the thread keeps working while you ask.
 
 Start a message with `/side` or `/btw`, then your question.
 You can also choose **Side chat** from the **+** menu in the right panel. The side
-chat opens as a tab there, with its own composer. Side chats do not show in the
+chat opens as a tab there, with its own composer. To ask about a passage, select text in an assistant
+message and choose **Ask in side chat**: a new side chat opens with the selection quoted
+in its composer, and nothing is sent until you send it. The action shows once the
+thread's worktree is set up. Side chats do not show in the
 sidebar. Find one again under **Side chats** in thread details, where it opens
 [like a subagent does](#open-a-thread-beside-the-one-you-are-in).
 
