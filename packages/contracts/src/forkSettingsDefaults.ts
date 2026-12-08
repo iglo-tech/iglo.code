@@ -84,6 +84,10 @@ export const FORK_SERVER_DEFAULTS_STEPS = [
     version: 4,
     patch: { idleCompaction: "beforeCacheExpires" },
   },
+  {
+    version: 5,
+    patch: { threadGroupsEnabled: true },
+  },
 ] as const satisfies ReadonlyArray<ForkServerDefaultsStep>;
 
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
