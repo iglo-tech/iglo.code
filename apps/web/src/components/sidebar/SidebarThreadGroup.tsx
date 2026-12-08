@@ -38,6 +38,7 @@ import {
   animateSidebarLayoutChanges,
   resolveSidebarFolderDot,
   type SidebarSection,
+  type SidebarThreadIsWorking,
   type ThreadGroupDestination,
 } from "../Sidebar.logic";
 import {
@@ -191,6 +192,7 @@ export function SidebarThreadGroup(props: {
   outline: Outline;
   canEdit: boolean;
   canSettle: boolean;
+  isThreadWorking: SidebarThreadIsWorking;
   /** Dragging the heading moves the group. */
   draggable: boolean;
   /** The drag left the list, so the heading stays in place. */
@@ -217,7 +219,7 @@ export function SidebarThreadGroup(props: {
   const sharedWake = props.outline.sharedWakeAt
     ? snoozeWakeLabel(props.outline.sharedWakeAt, { now: props.snoozeNow }, m)
     : null;
-  const dot = collapsed ? resolveSidebarFolderDot(members) : null;
+  const dot = collapsed ? resolveSidebarFolderDot(members, props.isThreadWorking) : null;
   const { listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
     disabled: props.draggable ? SIDEBAR_SORTABLE_DRAG_ENABLED : SIDEBAR_SORTABLE_DRAG_DISABLED,

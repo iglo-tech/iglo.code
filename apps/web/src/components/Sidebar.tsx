@@ -3937,6 +3937,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 outline={outline}
                                 canEdit={canOperateThreads(outline.members)}
                                 canSettle={canOperateThreads(outline.members, true)}
+                                isThreadWorking={isSidebarThreadWorking}
                                 contextDrag={isContextDrag}
                                 draggable={
                                   (item.section === "pinned" || item.section === "active") &&
