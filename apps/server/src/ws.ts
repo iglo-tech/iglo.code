@@ -2990,6 +2990,7 @@ export const layerWsRpc = (
                         interactionMode: input.interactionMode,
                         ...(input.bot === true ? { bot: true } : {}),
                         workspaceStrategy,
+                        ...(input.group === undefined ? {} : { group: input.group }),
                         ...(input.initialMessage === undefined
                           ? {}
                           : {

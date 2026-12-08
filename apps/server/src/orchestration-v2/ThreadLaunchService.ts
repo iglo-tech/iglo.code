@@ -16,6 +16,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type ProviderDriverKind,
   type ProviderInteractionMode,
+  type ThreadGroup,
   type ThreadToolOverrides,
   ProjectId,
   type RunId,
@@ -121,6 +122,8 @@ export interface ThreadLaunchInput {
   readonly bot?: boolean;
   /** iglo.code: the thread whose agent launched this one. */
   readonly launchedByThreadId?: ThreadId;
+  /** The group a new thread starts in. */
+  readonly group?: ThreadGroup;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
   readonly initialMessage?: ThreadLaunchInitialMessage;
   /** Durable launch owners can refuse cancellation until its disposition is stored. */
@@ -1756,6 +1759,7 @@ const make = Effect.gen(function* () {
                 ...(input.launchedByThreadId === undefined
                   ? {}
                   : { launchedByThreadId: input.launchedByThreadId }),
+                ...(input.group === undefined ? {} : { group: input.group }),
                 ...(input.importedNativeThread === undefined
                   ? {}
                   : { importedNativeThread: input.importedNativeThread }),
