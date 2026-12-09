@@ -461,7 +461,7 @@ describe("AntigravityAdapterV2 profile MCP servers", () => {
         );
         const logs = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-ag-profile-mcp-" });
         const requestLog = path.join(logs, "requests.ndjson");
-        const t3 = { name: "t3-code", command: "t3", args: [], env: [] };
+        const t3 = { name: "iglo-code", command: "iglo.code", args: [], env: [] };
         const echoes = { name: "echoes", command: "node", args: ["echoes.mjs"], env: [] };
         const other = { name: "other", command: "node", args: ["other.mjs"], env: [] };
         const runtime = yield* makeAntigravityAcpRuntime({
@@ -492,8 +492,8 @@ describe("AntigravityAdapterV2 profile MCP servers", () => {
           .map((request) => request.params?.mcpServers?.map((server) => server.name));
         // agy keeps both copies of a same-named server and renames the second `echoes_<hash>`.
         assert.deepEqual(sessionNews, [
-          ["t3-code", "other"],
-          ["t3-code", "other"],
+          ["iglo-code", "other"],
+          ["iglo-code", "other"],
         ]);
       }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
