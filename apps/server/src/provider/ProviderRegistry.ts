@@ -89,6 +89,9 @@ export class ProviderRegistry extends Context.Service<
       value: string,
     ) => Effect.Effect<ReadonlyArray<ServerProvider>>;
 
+    /** Runs each instance's `beforeUpdate` so nothing T3 keeps idle holds the binary being replaced. */
+    readonly prepareUpdate: (instanceIds: ReadonlyArray<ProviderInstanceId>) => Effect.Effect<void>;
+
     /** Only refreshed instances can verify an update; the published list still includes every row. */
     readonly refreshAfterUpdate: (
       provider: ProviderDriverKind,
@@ -1012,6 +1015,19 @@ export const layer = Layer.effect(
       return yield* Ref.get(providersRef);
     });
 
+    const prepareUpdate = Effect.fn("prepareUpdate")(function* (
+      instanceIds: ReadonlyArray<ProviderInstanceId>,
+    ) {
+      yield* Effect.forEach(
+        instanceIds,
+        (instanceId) =>
+          instanceRegistry
+            .getInstance(instanceId)
+            .pipe(Effect.flatMap((instance) => instance?.beforeUpdate ?? Effect.void)),
+        { concurrency: "unbounded", discard: true },
+      );
+    });
+
     const refreshAfterUpdate = Effect.fn("refreshAfterUpdate")(function* (
       provider: ProviderDriverKind,
       selectedInstanceId: ProviderInstanceId,
@@ -1731,6 +1747,7 @@ export const layer = Layer.effect(
         applySecretAndRefresh(reference, value).pipe(Effect.catchCause(recoverRefreshFailure)),
       refreshWorkspaceSnapshot: (input) =>
         refreshWorkspaceSnapshot(input).pipe(Effect.catchCause(recoverRefreshFailure)),
+      prepareUpdate,
       // An updated CLI can change its skills, so cached workspace snapshots are stale too.
       refreshAfterUpdate: (provider: ProviderDriverKind, selectedInstanceId: ProviderInstanceId) =>
         instanceRegistry.listInstances.pipe(
