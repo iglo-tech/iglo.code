@@ -362,9 +362,11 @@ the snooze. Enable **Snooze until limits reset** in thread behavior settings to
 snooze limit stops by default. Providers without a reset time offer manual
 retry and the normal snooze choices.
 
-Use **Agents** to follow work delegated to subagents. Click a subagent there or
-on its conversation card to open it in the right panel, beside the thread you
-are in. See
+Use **Agents**, **Lineage**, or the right panel's **Subagents** tab to follow
+work delegated to subagents. With proactive panels on, the **Subagents** tab opens
+when a subagent starts; after you close it, it stays closed until another one
+starts. Click a subagent or its conversation card to open it in the right panel,
+beside the thread you are in. See
 [Open a thread beside the one you are in](#open-a-thread-beside-the-one-you-are-in).
 Stop on a thread also stops the subagents it delegated to.
 Before archiving the parent, wait for its delegated tasks to finish or cancel them.

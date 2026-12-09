@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 
+import { carryFanoutSelections } from "../components/chat/useDraftEnvironmentRouting";
 import {
   composerDraftHasUserContent,
   composerTargetKey,
@@ -65,6 +66,7 @@ export function moveDraftToProject(
       )) ||
     requestedProject;
   const projectRef = scopeProjectRef(project.environmentId, project.id);
+  carryFanoutSelections(session, project.environmentId);
   store.setLogicalProjectDraftThreadId(
     deriveLogicalProjectKeyFromSettings(project, groupingSettings),
     projectRef,
