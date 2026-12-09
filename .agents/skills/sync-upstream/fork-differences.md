@@ -796,4 +796,7 @@ current when an authorized change replaces a decision.
   (`hasMemoryTools`, proxy variant for deferred-proxy), Grok Build through
   `t3OrchestrationPrompt`, OpenCode through `t3OrchestrationSystemPrompt`, Pi through
   `IGLO_CODE_PI_MEMORY_INSTRUCTIONS`, and Muse through `buildRuntimeInstructions`. Keep these
-  hooks when upstream rewrites those adapters or the instruction builders.
+  hooks when upstream rewrites those adapters or the instruction builders. Upstream's
+  browser block (capability `preview`) rides beside memory in the same builders: the fork
+  keeps `t3OrchestrationSystemPrompt(hasT3Mcp, capabilities)` taking the capability set and
+  one tools object (`device`, `memory`, `browser`), not upstream's positional booleans.

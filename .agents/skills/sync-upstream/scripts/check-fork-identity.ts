@@ -42,6 +42,10 @@ const RULES: Rule[] = [
     label: "t3 launcher file name",
     pattern: /["']t3\.(?:cmd|exe)["']|\? ["']t3\.cmd["'] : ["']t3["']/g,
   },
+  {
+    label: "t3 runtime file name",
+    pattern: /versions\/[^"'`\s]*\/t3["'`]|["']runtime\/versions["'], [\w.]+, ["']t3["']/g,
+  },
   { label: "worktree env T3_WORKTREE_*", pattern: /\bT3_WORKTREE_[A-Z_]+/g },
   { label: "npm install path", pattern: /(?:npx|bunx|npm i(?:nstall)?(?: -g)?) @iglo-tech\//g },
   {

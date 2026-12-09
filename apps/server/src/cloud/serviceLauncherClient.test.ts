@@ -79,12 +79,12 @@ it.effect.each([
       yield* fs.makeDirectory(path.dirname(installed), { recursive: true });
       yield* fs.symlink(exe("1.0.0"), installed);
       yield* fs.makeDirectory(path.dirname(recordedLauncher), { recursive: true });
-      const alias = path.join(root, "t3-home");
+      const alias = path.join(root, "iglo-code-home");
       yield* fs.symlink(baseDir, alias);
       const launcherTarget =
         launcherHome === "service spelling"
           ? exe("1.0.0")
-          : path.join(alias, "runtime/versions/1.0.0/t3");
+          : path.join(alias, "runtime/versions/1.0.0/iglo.code");
       yield* fs.writeFileString(recordedLauncher, posixLauncherScript(launcherTarget), {
         mode: 0o755,
       });
