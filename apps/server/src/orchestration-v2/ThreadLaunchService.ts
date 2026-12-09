@@ -1559,6 +1559,7 @@ const make = Effect.gen(function* () {
     input: PreparationInput,
     threadId: ThreadId,
     runId: RunId | null,
+    reservation: CommandId = input.commandId,
   ) {
     const started = yield* Deferred.make<void>();
     // Hold before forking, so a message sent once the launch returns sees the pending worktree.
@@ -1602,7 +1603,7 @@ const make = Effect.gen(function* () {
         ),
       ),
       Effect.ignoreCause,
-      Effect.ensuring(Effect.andThen(releaseWorkspace, releasePreparation(input.commandId))),
+      Effect.ensuring(Effect.andThen(releaseWorkspace, releasePreparation(reservation))),
       Effect.ensuring(Deferred.succeed(started, undefined)),
       Effect.forkIn(preparationScope),
     );

@@ -38,6 +38,10 @@ const RULES: Rule[] = [
   },
   { label: "host t3 CLI lookup", pattern: /\b(?:command -v|which) t3\b/g },
   { label: "t3 executable basename", pattern: /basename\([^)]*\) === ["']t3["']/g },
+  {
+    label: "t3 launcher file name",
+    pattern: /["']t3\.(?:cmd|exe)["']|\? ["']t3\.cmd["'] : ["']t3["']/g,
+  },
   { label: "worktree env T3_WORKTREE_*", pattern: /\bT3_WORKTREE_[A-Z_]+/g },
   { label: "npm install path", pattern: /(?:npx|bunx|npm i(?:nstall)?(?: -g)?) @iglo-tech\//g },
   {

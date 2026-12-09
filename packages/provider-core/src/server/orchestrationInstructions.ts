@@ -103,6 +103,7 @@ export interface T3AcpInstructionState {
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
   readonly hasMemoryTools?: boolean;
+  readonly hasBrowserTools: boolean;
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
 
@@ -119,6 +120,7 @@ export function t3AcpPromptWithInstructions(input: {
     input.previousState.hasT3Mcp === input.state.hasT3Mcp &&
     input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
     input.previousState.hasMemoryTools === input.state.hasMemoryTools &&
+    input.previousState.hasBrowserTools === input.state.hasBrowserTools &&
     input.previousState.toolExposure === input.state.toolExposure
   ) {
     return input.prompt;
@@ -129,7 +131,7 @@ export function t3AcpPromptWithInstructions(input: {
       : T3_CODE_ACP_DEFAULT_MODE_INSTRUCTIONS,
     ...(input.state.hasT3Mcp
       ? [
-          T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim(),
+          ...(input.state.hasBrowserTools ? [T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()] : []),
           ...(input.state.hasDeviceTools ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
           T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim(),
           ...(input.state.hasMemoryTools === true
@@ -151,10 +153,15 @@ export function t3AcpPromptWithInstructions(input: {
   return `<t3_code_instructions>\n${instructions.join("\n\n")}\n</t3_code_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
 }
 
-const orchestrationInstructions = (tools: { readonly device: boolean; readonly memory: boolean }) =>
-  tools.device || tools.memory
-    ? `${T3_CODE_ORCHESTRATION_INSTRUCTIONS}${tools.device ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS}\n` : ""}${tools.memory ? `\n${T3_CODE_MEMORY_INSTRUCTIONS}\n` : ""}`
-    : T3_CODE_ORCHESTRATION_INSTRUCTIONS;
+const orchestrationInstructions = (tools: {
+  readonly device: boolean;
+  readonly memory: boolean;
+  readonly browser: boolean;
+}) =>
+  T3_CODE_ORCHESTRATION_INSTRUCTIONS +
+  (tools.browser ? `\n${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()}\n` : "") +
+  (tools.device ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS}\n` : "") +
+  (tools.memory ? `\n${T3_CODE_MEMORY_INSTRUCTIONS}\n` : "");
 
 function prependT3OrchestrationInstructions(prompt: string, instructions: string): string {
   return `<t3_code_orchestration_instructions>${instructions.trim()}</t3_code_orchestration_instructions>\n\n<user_request>\n${prompt}\n</user_request>`;
@@ -165,10 +172,12 @@ export function t3OrchestrationPrompt(input: {
   readonly prompt: string;
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
+  readonly hasBrowserTools: boolean;
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
   readonly hasMemoryTools?: boolean;
   readonly memoryInstructionsDelivered?: boolean;
+  readonly browserInstructionsDelivered: boolean;
   /** Guidance for this provider's own tools, sent until `providerInstructionsDelivered`. */
   readonly providerInstructions?: string;
   readonly providerInstructionsDelivered?: boolean;
@@ -176,14 +185,25 @@ export function t3OrchestrationPrompt(input: {
   if (!input.hasT3Mcp) return input.prompt;
   const memory = input.hasMemoryTools === true;
   const instructions = [
-    !input.orchestrationDelivered
-      ? orchestrationInstructions({ device: input.hasDeviceTools, memory })
-      : input.hasDeviceTools && !input.deviceInstructionsDelivered
-        ? T3_CODE_DEVICE_TOOL_INSTRUCTIONS
-        : undefined,
-    input.orchestrationDelivered && memory && input.memoryInstructionsDelivered !== true
-      ? T3_CODE_MEMORY_INSTRUCTIONS
-      : undefined,
+    ...(input.orchestrationDelivered
+      ? [
+          input.hasBrowserTools && !input.browserInstructionsDelivered
+            ? T3_CODE_BROWSER_TOOL_INSTRUCTIONS
+            : undefined,
+          input.hasDeviceTools && !input.deviceInstructionsDelivered
+            ? T3_CODE_DEVICE_TOOL_INSTRUCTIONS
+            : undefined,
+          memory && input.memoryInstructionsDelivered !== true
+            ? T3_CODE_MEMORY_INSTRUCTIONS
+            : undefined,
+        ]
+      : [
+          orchestrationInstructions({
+            device: input.hasDeviceTools,
+            memory,
+            browser: input.hasBrowserTools,
+          }),
+        ]),
     input.providerInstructionsDelivered === true ? undefined : input.providerInstructions,
   ].flatMap((part) => (part === undefined ? [] : [part.trim()]));
   return instructions.length === 0
@@ -191,7 +211,7 @@ export function t3OrchestrationPrompt(input: {
     : prependT3OrchestrationInstructions(input.prompt, instructions.join("\n\n"));
 }
 
-/** `capabilities` are the T3 MCP session's; they pick the device and memory sections. */
+/** `capabilities` are the T3 MCP session's; they pick the browser, device and memory sections. */
 export function t3OrchestrationSystemPrompt(
   hasT3Mcp: boolean,
   capabilities: ReadonlySet<string> | undefined,
@@ -200,6 +220,7 @@ export function t3OrchestrationSystemPrompt(
     ? orchestrationInstructions({
         device: capabilities?.has("device") === true,
         memory: capabilities?.has("memory") === true,
+        browser: capabilities?.has("preview") === true,
       })
     : undefined;
 }

@@ -1144,6 +1144,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           readonly orchestration: boolean;
           readonly device: boolean;
           readonly memory: boolean;
+          readonly browser: boolean;
           readonly backgroundWait: boolean;
           readonly runtime: string | undefined;
         } | null>(null);
@@ -2578,6 +2579,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                   orchestration: false,
                   device: false,
                   memory: false,
+                  browser: false,
                   backgroundWait: false,
                   runtime: undefined,
                 });
@@ -2978,10 +2980,12 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           mcpServers: Record<string, McpServerConfig> | undefined,
           hasDeviceTools: boolean,
           hasMemoryTools: boolean,
+          hasBrowserTools: boolean,
           delivered: {
             readonly orchestration: boolean;
             readonly device: boolean;
             readonly memory: boolean;
+            readonly browser: boolean;
             readonly backgroundWait: boolean;
             readonly runtime: string | undefined;
           },
@@ -3003,10 +3007,12 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             }),
             hasT3Mcp: mcpServers !== undefined,
             hasDeviceTools,
+            hasBrowserTools,
             orchestrationDelivered: delivered.orchestration,
             deviceInstructionsDelivered: delivered.device,
             hasMemoryTools,
             memoryInstructionsDelivered: delivered.memory,
+            browserInstructionsDelivered: delivered.browser,
             providerInstructions: CURSOR_BACKGROUND_WAIT_INSTRUCTIONS,
             providerInstructionsDelivered: delivered.backgroundWait,
           });
@@ -3099,6 +3105,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                     orchestration: turnInput.nativeThreadHasTurns ?? turnInput.runOrdinal > 1,
                     device: false,
                     memory: false,
+                    browser: false,
                     backgroundWait: false,
                     runtime: undefined,
                   };
@@ -3140,6 +3147,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 mcpServers !== undefined && mcpSession?.capabilities?.has("device") === true;
               const hasMemoryTools =
                 mcpServers !== undefined && mcpSession?.capabilities?.has("memory") === true;
+              const hasBrowserTools =
+                mcpServers !== undefined && mcpSession?.capabilities?.has("preview") === true;
               // A replay resends the stopped request as written, T3 instructions included.
               const { message, prompt, runtimeInstructions } =
                 resume === "native"
@@ -3162,6 +3171,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                         mcpServers,
                         hasDeviceTools,
                         hasMemoryTools,
+                        hasBrowserTools,
                         delivered,
                         dropped?.text,
                       );
@@ -3206,6 +3216,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 mcpServers,
                 hasDeviceTools,
                 hasMemoryTools,
+                hasBrowserTools,
                 message,
                 prompt,
                 runtimeInstructions,
@@ -3220,6 +3231,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               mcpServers,
               hasDeviceTools,
               hasMemoryTools,
+              hasBrowserTools,
               message,
               prompt,
               runtimeInstructions,
@@ -3260,6 +3272,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 orchestration: !compacted && (delivered.orchestration || mcpServers !== undefined),
                 device: !compacted && hasDeviceTools,
                 memory: !compacted && hasMemoryTools,
+                browser: !compacted && hasBrowserTools,
                 backgroundWait:
                   !compacted && (delivered.backgroundWait || mcpServers !== undefined),
                 runtime: compacted ? undefined : delivered.runtime,
@@ -3817,6 +3830,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                     orchestration: false,
                     device: false,
                     memory: false,
+                    browser: false,
                     backgroundWait: false,
                     runtime: undefined,
                   }),

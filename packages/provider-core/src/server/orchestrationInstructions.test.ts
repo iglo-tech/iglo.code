@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
+  T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
   T3_CODE_MEMORY_INSTRUCTIONS,
   T3_CODE_MEMORY_INSTRUCTIONS_DEFERRED,
@@ -12,43 +13,66 @@ import {
 } from "./orchestrationInstructions.ts";
 
 describe("T3 device instructions", () => {
-  it("reach OpenCode and Cursor only when the session holds device access", () => {
-    const device = new Set(["device"]);
-    assert.include(t3OrchestrationSystemPrompt(true, device), T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
-    assert.notInclude(t3OrchestrationSystemPrompt(true, new Set()), "## iglo.code devices");
-    assert.isUndefined(t3OrchestrationSystemPrompt(false, device));
+  it.each([
+    ["device", "## iglo.code devices"],
+    ["browser", "## iglo.code browser"],
+  ] as const)(
+    "reach OpenCode and Cursor only when the session holds %s access",
+    (tool, heading) => {
+      const prompt = (input: {
+        readonly granted: boolean;
+        readonly orchestrationDelivered: boolean;
+        readonly delivered: boolean;
+      }) =>
+        t3OrchestrationPrompt({
+          prompt: "Check the login screen.",
+          hasT3Mcp: true,
+          hasDeviceTools: tool === "device" && input.granted,
+          hasBrowserTools: tool === "browser" && input.granted,
+          orchestrationDelivered: input.orchestrationDelivered,
+          deviceInstructionsDelivered: tool === "device" && input.delivered,
+          browserInstructionsDelivered: tool === "browser" && input.delivered,
+        });
+      const block =
+        tool === "device"
+          ? T3_CODE_DEVICE_TOOL_INSTRUCTIONS
+          : T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim();
+      assert.include(
+        t3OrchestrationSystemPrompt(true, new Set([tool === "device" ? "device" : "preview"])),
+        block,
+      );
+      assert.notInclude(t3OrchestrationSystemPrompt(true, new Set()), heading);
+      assert.isUndefined(t3OrchestrationSystemPrompt(false, new Set(["device", "preview"])));
 
-    const firstRun = (hasDeviceTools: boolean) =>
-      t3OrchestrationPrompt({
-        prompt: "Check the login screen.",
-        hasT3Mcp: true,
-        hasDeviceTools,
-        orchestrationDelivered: false,
-        deviceInstructionsDelivered: false,
-      });
-    assert.include(firstRun(true), T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
-    assert.notInclude(firstRun(false), "## iglo.code devices");
+      assert.include(
+        prompt({ granted: true, orchestrationDelivered: false, delivered: false }),
+        block,
+      );
+      assert.notInclude(
+        prompt({ granted: false, orchestrationDelivered: false, delivered: false }),
+        heading,
+      );
 
-    const laterRun = (deviceInstructionsDelivered: boolean) =>
-      t3OrchestrationPrompt({
-        prompt: "Check the login screen.",
-        hasT3Mcp: true,
-        hasDeviceTools: true,
-        orchestrationDelivered: true,
-        deviceInstructionsDelivered,
-      });
-    assert.include(laterRun(false), T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
-    assert.notInclude(laterRun(false), T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
-    assert.equal(laterRun(true), "Check the login screen.");
+      const late = prompt({ granted: true, orchestrationDelivered: true, delivered: false });
+      assert.include(late, block);
+      assert.notInclude(late, T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
+      assert.equal(
+        prompt({ granted: true, orchestrationDelivered: true, delivered: true }),
+        "Check the login screen.",
+      );
+    },
+  );
 
-    // A provider's own guidance reaches a conversation that already had the rest.
+  it("send a provider's own guidance to a conversation that already had the rest", () => {
     const providerRun = (providerInstructionsDelivered: boolean) =>
       t3OrchestrationPrompt({
         prompt: "Check the login screen.",
         hasT3Mcp: true,
         hasDeviceTools: false,
+        hasBrowserTools: false,
         orchestrationDelivered: true,
         deviceInstructionsDelivered: false,
+        browserInstructionsDelivered: false,
         providerInstructions: "Mark awaited shells.",
         providerInstructionsDelivered,
       });
@@ -58,12 +82,38 @@ describe("T3 device instructions", () => {
   });
 
   it("reach ACP agents again when device access changes mid-thread", () => {
-    const state = { interactionMode: "default", hasT3Mcp: true, hasDeviceTools: false } as const;
+    const state = {
+      interactionMode: "default",
+      hasT3Mcp: true,
+      hasDeviceTools: false,
+      hasBrowserTools: false,
+    } as const;
     const withDevices = t3AcpPromptWithInstructions({
       prompt: "Check the login screen.",
       state: { ...state, hasDeviceTools: true },
       previousState: state,
     });
+    for (const hasBrowserTools of [false, true]) {
+      const next = { ...state, hasBrowserTools };
+      const text = t3AcpPromptWithInstructions({
+        prompt: "Hi.",
+        state: next,
+        previousState: state,
+      });
+      assert.equal(text.includes("## iglo.code browser"), hasBrowserTools);
+      assert.equal(
+        t3AcpPromptWithInstructions({ prompt: "Again.", state: next, previousState: next }),
+        "Again.",
+      );
+      assert.notInclude(
+        t3AcpPromptWithInstructions({
+          prompt: "No browser.",
+          state,
+          previousState: { ...state, hasBrowserTools: true },
+        }),
+        "## iglo.code browser",
+      );
+    }
     assert.include(withDevices, T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
     assert.equal(
       t3AcpPromptWithInstructions({ prompt: "Again.", state, previousState: state }),
@@ -103,7 +153,9 @@ describe("T3 memory instructions", () => {
         prompt: "Which port does dev use?",
         hasT3Mcp: true,
         hasDeviceTools: false,
+        hasBrowserTools: false,
         deviceInstructionsDelivered: false,
+        browserInstructionsDelivered: false,
         ...input,
       });
     assert.include(
@@ -126,7 +178,12 @@ describe("T3 memory instructions", () => {
   });
 
   it("reach ACP agents when memory turns on, with the proxy route where tools are deferred", () => {
-    const state = { interactionMode: "default", hasT3Mcp: true, hasDeviceTools: false } as const;
+    const state = {
+      interactionMode: "default",
+      hasT3Mcp: true,
+      hasDeviceTools: false,
+      hasBrowserTools: false,
+    } as const;
     assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), memoryText);
     const withMemory = t3AcpPromptWithInstructions({
       prompt: "Hi.",
@@ -169,6 +226,7 @@ describe("T3 memory instructions", () => {
           interactionMode: "default",
           hasT3Mcp: true,
           hasDeviceTools: false,
+          hasBrowserTools: false,
           hasMemoryTools: true,
           toolExposure: "deferred-proxy",
         },

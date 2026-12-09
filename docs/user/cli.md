@@ -45,7 +45,7 @@ See [Install iglo.code](./install.md#command-line) for installation.
 
 | Command                   | Description                                                                                                |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `iglo.code doctor`        | Inspect database size and reclaim disk space (`--dry-run`, `--fix`).                                       |
+| `iglo.code doctor`        | Inspect database size and reclaim disk space (`--dry-run`, `--fix`); names a settings file it cannot read. |
 | `iglo.code browser setup` | One-time Linux host setup (AppArmor sandbox profile, libraries, fonts) for the headless preview browser.   |
 | `iglo.code trace summary` | Summarize local server trace latency and errors (`--since 30m`, `--limit 50`).                             |
 | `iglo.code triage`        | Launch Claude Code, Codex, or Antigravity in your terminal with the iglo.code triage playbook.             |
