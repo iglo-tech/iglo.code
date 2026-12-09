@@ -42,3 +42,6 @@ node_modules/
 .pnpm-store/
 
 /packages/ssh/.ssh-launcher-test-*/
+
+# Bun transpiler cache written when server tests run with HOME-relative cache paths
+apps/server/Library/
