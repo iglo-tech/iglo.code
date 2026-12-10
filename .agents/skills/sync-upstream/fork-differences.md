@@ -150,7 +150,7 @@ current when an authorized change replaces a decision.
   launch, update, checksum rejection, and rollback. The supported archive targets
   are macOS arm64, macOS x64 (Intel), Linux x64, and Linux arm64. Upstream excludes
   `darwin-x64`; keep the fork's installer and archive builder accepting it.
-  [release-local.ts](../../../scripts/release-local.ts) publishes only
+  The [release workflow](../../../.github/workflows/iglo-release.yml) publishes only
   `darwin-arm64` and `linux-x64`.
   Keep native assets, disk-backed SDK/browser dependencies, web assets, resource
   monitoring, and signing. Packaging remains available for manual use through
@@ -175,9 +175,10 @@ current when an authorized change replaces a decision.
   (`bun build --compile --aot --aot-allow-code-from-disk` with `--external` args from
   `cliAotExternalArgs()` so `ws` and disk-backed `createRequire` packages stay external while
   `ws-rpc` stays bundled). Until stable Bun ships `--aot` (tracked in
-  `iglo-tech/iglo.code#121`), `BUN_AOT_RELEASE = "canary"` in `bunRuntime.ts` supplies the
-  compiler binary for `build-exe` and `scripts/release-local.ts` while `runtime/bun` stays on
-  `BUN_VERSION`.
+  `iglo-tech/iglo.code#121`), `build-exe` installs `BUN_AOT_RELEASE = "canary"` from
+  `bunRuntime.ts` into the user cache for the compile step while `runtime/bun` stays on
+  `BUN_VERSION`. AOT cannot cross-compile and the AOT server crashes under Rosetta
+  (`unable to mmap ExecutableHeap`), so each archive builds on its own hosted runner.
   Keep upstream's `--max-old-space-size` and its child-heap test out of
   [DocumentText](../../../apps/server/src/provider/DocumentText.ts): Bun ignores
   the flag and JSC options cannot cap the heap, so the worker's own limits bound it.
@@ -406,15 +407,16 @@ current when an authorized change replaces a decision.
   usage limits or paused queues, while explicit Run now requests remain distinct.
   Retain original queued prompts and truthful queued/dispatched delivery status;
   see [recurring automations](../../../docs/user/project-settings.md#recurring-automations).
-- **No CI.** The fork has no GitHub workflows: release archives are built and
-  published locally per [releases](../../../docs/operations/03_release.md). The
-  pruning helper deletes every file in `.github/workflows` on each import,
-  including upstream's `release.yml` and `ci.yml`. Checks run locally before pushing:
+- **Release-only CI.** The fork's only GitHub workflow is
+  [iglo-release.yml](../../../.github/workflows/iglo-release.yml), which builds and publishes
+  release archives on a tag push per [releases](../../../docs/operations/03_release.md). The
+  pruning helper deletes every other file in `.github/workflows` on each import (it keeps
+  `iglo-*`), including upstream's `release.yml` and `ci.yml`. Checks run locally before pushing:
   `vp fmt --check`, `vp run lint`, `vp run i18n:check`,
   `vp run --parallel --filter 't3...' --concurrency-limit 2 typecheck`, the smoke tests in
   [development checks](../../../docs/operations/00_development.md#pre-push-checks), and
-  `vp run --filter t3 build`. Importing upstream is not a request to restore CI.
-  When upstream changes archive building, reconcile it into the local release steps.
+  `vp run --filter t3 build`. Importing upstream is not a request to restore check CI.
+  When upstream changes archive building, reconcile it into the release workflow.
   `scripts/verify` (`--changed` wraps `check:changed`, `--full` is the whole local gate) is
   fork-only; keep it when upstream changes the check scripts. `check:changed`
   caps typecheck at half its step budget so knip and tests run beside it.
@@ -498,8 +500,6 @@ current when an authorized change replaces a decision.
   activity passes that project's inactive retention, under the same keep-when
   rule, unless a detached HEAD holds commits on no branch. Fork defaults
   step 3 turns on `save-changes` with 2 inactive and 1 settled day.
-  `scripts/release-local.ts` deletes its build folders and prunes Docker
-  leftovers after publishing.
 - **History swipe setting.** The fork carries upstream PR 28370's
   `historySwipeNavigation` setting (off by default). Drop the fork copy once
   upstream merges its own.

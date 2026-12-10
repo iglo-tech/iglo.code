@@ -2,32 +2,29 @@
 
 > For maintainers. Using iglo.code? See [docs/user](../user/).
 
-This fork has no CI: checks and release builds run locally. Nothing is published to npm, and
-tags do not deploy web previews or production.
+Checks run locally before pushing; the fork has no check CI. Release archives build and publish
+on GitHub Actions. Nothing is published to npm, and tags do not deploy web previews or production.
 
 ## Publish a release
 
 Run the [pre-push checks](./00_development.md#pre-push-checks). Set the version in the package
-manifests and commit it, push the tag, then build and publish from an Apple Silicon Mac with
-Docker (OrbStack) running:
+manifests and commit it, then push the tag:
 
 ```sh
 version=1.2.3
 bun scripts/update-release-package-versions.ts "$version"
 git commit -am "chore(release): v$version" && git push origin HEAD:main
 git tag "v$version" && git push origin "v$version"
-bun scripts/release-local.ts "v$version"
 ```
 
-[`release-local.ts`](../../scripts/release-local.ts) exports the tag into
-`~/Library/Caches/iglo.code-release/<tag>`, builds `darwin-arm64` natively and `linux-x64` in an
-x64 Debian container under Rosetta, smoke-tests both, writes `release.json` and `SHA256SUMS`, and
-publishes them with the channel's release flags. `--build-only` stops before publishing. Releases
-carry only those two archives; the installer and `iglo.code update` fail on `darwin-x64` and
-`linux-arm64`. To retry a tag, delete its release and run the script again. After publishing, the
-script deletes that build folder and earlier tags' folders older than a day, prunes dangling Docker
-images, and trims the Docker build cache to 5 GB. A `--build-only` run keeps its folder until a
-later release, and the script never sweeps beside a `--work-dir`.
+The tag push starts [the release workflow](../../.github/workflows/iglo-release.yml). It builds
+`darwin-arm64` on a hosted Apple Silicon runner and `linux-x64` on a hosted Ubuntu runner (Bun AOT
+cannot cross-compile, and the AOT server does not run under Rosetta), smoke-tests both archives,
+writes `release.json` and `SHA256SUMS`, and publishes them with the channel's release flags.
+Releases carry only those two archives; the installer and `iglo.code update` fail on
+`darwin-x64` and `linux-arm64`. To retry a tag, delete its release and run the workflow again
+from the Actions tab or with `gh workflow run iglo-release.yml -f tag=v$version`. Follow a run
+with `gh run watch`; its run list entry is named after the tag.
 
 The tag picks the channel, matching [release naming](../../packages/shared/src/cliRelease.ts):
 
@@ -39,10 +36,10 @@ The tag picks the channel, matching [release naming](../../packages/shared/src/c
 
 The installer resolves stable through `/releases/latest`, and nightly or preview by listing
 releases, so a stable release must be the latest one. `iglo.code update` lists releases newest
-first and skips drafts, so the script publishes its draft only after every asset is attached.
+first and skips drafts, so the workflow publishes its draft only after every asset is attached.
 
-macOS archives are signed ad hoc unless `IGLO_CODE_CLI_MAC_SIGN_IDENTITY` names a Developer ID
-Application identity in the keychain. `curl` does not quarantine downloads, so ad hoc signing is
+Release macOS archives are signed ad hoc; a local build uses a Developer ID Application identity
+when `IGLO_CODE_CLI_MAC_SIGN_IDENTITY` names one in the keychain. `curl` does not quarantine downloads, so ad hoc signing is
 enough for the installer.
 
 ## Build a standalone archive by hand
@@ -62,9 +59,9 @@ bun scripts/smoke-cli-archive.ts --archive "release-cli/iglo.code-$version-linux
 ```
 
 Use the pinned Bun version in `.bun-version`; `vp` must be on PATH, since archive packaging runs
-`vp install`. `build-exe` compiles the server ahead of time (`bun build --compile --aot`) using
-`BUN_AOT_RELEASE` (currently Bun `canary`, cached locally or overridden via
-`IGLO_CODE_BUN_AOT_EXECUTABLE`; tracked for switching back to stable in `#121`). The archive
+`vp install`. `build-exe` compiles the server ahead of time (`bun build --compile --aot`) on the target host
+itself. Until stable Bun ships `--aot` (tracked in `#121`), it installs `BUN_AOT_RELEASE` (Bun
+`canary`) into the user cache for the compile step only. The archive
 carries the web client, native assets, disk-backed SDK dependencies, and the pinned stable
 interpreter at `runtime/bun` for helper scripts, so installed execution needs no system Node,
 npm, or Bun. Installers and updates download from `iglo-tech/iglo.code` and never fall back to

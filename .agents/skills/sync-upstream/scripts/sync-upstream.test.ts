@@ -283,6 +283,7 @@ minimumReleaseAgeExclude:
     using fork = checkout();
     fork.write(".github/workflows/ci.yml", "jobs: {}\n");
     fork.write(".github/workflows/release.yml", "jobs: {}\n");
+    fork.write(".github/workflows/iglo-release.yml", "jobs: {}\n");
     fork.write(".github/scripts/ci-changes.cjs", "module.exports = {};\n");
     fork.write(
       "vite.config.ts",
@@ -335,6 +336,7 @@ minimumReleaseAgeExclude:
     prune(fork.root);
     expect(fork.exists(".github/workflows/ci.yml")).toBe(false);
     expect(fork.exists(".github/workflows/release.yml")).toBe(false);
+    expect(fork.exists(".github/workflows/iglo-release.yml")).toBe(true);
     expect(fork.exists(".github/scripts/ci-changes.cjs")).toBe(true);
     const vite = fork.read("vite.config.ts");
     expect(vite).not.toContain("apps/mobile");

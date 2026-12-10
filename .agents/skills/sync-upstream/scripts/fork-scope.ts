@@ -127,7 +127,7 @@ export const REMOVED_PATHS = [
   "apps/web/src/components/GitHubStarPrompt.*",
   // Typings patch for the mobile app's GB18030 TextDecoder polyfill.
   "patches/@exodus__bytes@*.patch",
-  // Upstream release helpers for its Discord announcement and CI tag lookup; the fork releases locally.
+  // Upstream release helpers for its Discord announcement and CI tag lookup; the fork has its own release workflow.
   "scripts/notify-discord-release.*",
   "scripts/resolve-previous-release-tag.*",
   "scripts/aur-release.*",
@@ -205,8 +205,10 @@ const isPython = (path: string) => path.endsWith(".py") && !path.startsWith(".re
 
 export const isRemoved = (path: string) => {
   const parts = path.split("/");
-  // The fork has no CI: checks and release builds run locally.
-  if (parts[0] === ".github" && parts[1] === "workflows" && parts.length > 2) return true;
+  // Checks run locally; the fork keeps only its own iglo-* workflows (the release build).
+  if (parts[0] === ".github" && parts[1] === "workflows" && parts.length > 2) {
+    return !parts[2]!.startsWith("iglo-");
+  }
   if (parts.length === 2 && parts[0] === "patches" && parts[1]!.endsWith(".patch")) {
     return removedPatch(parts[1]!);
   }

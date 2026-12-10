@@ -115,23 +115,13 @@ const supportsAotCompile = Effect.fn("supportsAotCompile")(function* (bunExecuta
 });
 
 /**
- * Resolves a Bun binary that supports `--compile --aot`. Prefers an explicit override, then the
- * active Bun once stable ships `--aot`, falling back to caching `BUN_AOT_RELEASE` locally.
+ * Resolves a Bun binary that supports `--compile --aot`: the active Bun once stable ships `--aot`,
+ * otherwise `BUN_AOT_RELEASE` installed into the user cache.
  */
 const resolveAotBunExecutable = Effect.fn("resolveAotBunExecutable")(function* (verbose: boolean) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const env = yield* HostProcess.Environment;
-  const override = env.IGLO_CODE_BUN_AOT_EXECUTABLE?.trim();
-  if (override) {
-    if (!(yield* supportsAotCompile(override))) {
-      return yield* new ServerCliExecutableBuildConfigurationError({
-        message: `IGLO_CODE_BUN_AOT_EXECUTABLE (${override}) does not support \`bun build --compile --aot\`.`,
-      });
-    }
-    return override;
-  }
-
   const currentBun = yield* HostProcess.ExecutablePath;
   if (yield* supportsAotCompile(currentBun)) {
     return currentBun;
