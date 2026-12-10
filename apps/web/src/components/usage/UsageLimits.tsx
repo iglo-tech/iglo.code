@@ -19,6 +19,7 @@ import {
   paceOf,
   paceRemainingPercent,
   remainingPercent,
+  usageLimitDisplayPercent,
   type ResetCreditChoice,
   windowHasReset,
 } from "@t3tools/shared/usageLimits";
@@ -26,7 +27,7 @@ import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { Fragment, useLayoutEffect, useState } from "react";
 
-import { usePrimarySettings } from "../../hooks/useSettings";
+import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
 import { environmentPresentations } from "../../state/presentation";
@@ -137,18 +138,29 @@ function WindowBar({
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const gt = useGT();
   const m = useMessages();
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const shown = effectiveUsageWindow(window, now);
   const remaining = remainingPercent(shown);
+  const displayed = usageLimitDisplayPercent(remaining, showUsed);
   const timeLeft = paceRemainingPercent(shown, now);
-  const [barRef, paceMark] = usePaceMark(timeLeft);
+  const [barRef, paceMark] = usePaceMark(
+    timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
+  );
   const resetsIn = formatResetsIn(shown, now, m);
   const resetsAt = shown.resetsAt
     ? formatUpcomingTimestamp(shown.resetsAt, timestampFormat, now, undefined, m)
     : null;
   const hasReset = windowHasReset(shown, now);
   const label = window.label;
-  const summary =
-    timeLeft === null
+  const summary = showUsed
+    ? timeLeft === null
+      ? resetsIn
+        ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ resetsIn }}`
+        : gt`${{ label }}: ${{ used: displayed }}% used`
+      : resetsIn
+        ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
+        : gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left`
+    : timeLeft === null
       ? resetsIn
         ? gt`${{ label }}: ${{ remaining }}% left, ${{ resetsIn }}`
         : gt`${{ label }}: ${{ remaining }}% left`
@@ -171,9 +183,13 @@ function WindowBar({
         <>
           <div className="flex flex-col gap-0.5">
             <span className="text-foreground">
-              {timeLeft !== null
-                ? gt`${{ remaining }}% left · ${{ timeLeft }}% of the window left`
-                : gt`${{ remaining }}% left`}
+              {showUsed
+                ? timeLeft !== null
+                  ? gt`${{ used: displayed }}% used · ${{ timeLeft }}% of the window left`
+                  : gt`${{ used: displayed }}% used`
+                : timeLeft !== null
+                  ? gt`${{ remaining }}% left · ${{ timeLeft }}% of the window left`
+                  : gt`${{ remaining }}% left`}
             </span>
             {timeLeft !== null ? (
               <span className="text-muted-foreground">
@@ -196,10 +212,10 @@ function WindowBar({
       {/* Clip both layers so the gap exposes even a translucent composer surface. */}
       <div className="absolute inset-0" style={paceMark?.gap}>
         <div className="absolute inset-x-0 inset-y-1.5 rounded-full bg-muted" />
-        {remaining > 0 ? (
+        {displayed > 0 ? (
           <div
             className="absolute inset-y-1.5 left-0 rounded-full"
-            style={{ width: `${remaining}%`, backgroundColor: color }}
+            style={{ width: `${displayed}%`, backgroundColor: color }}
           />
         ) : null}
       </div>
@@ -229,6 +245,7 @@ export function LimitWindows({
   readonly compact?: boolean;
   readonly limits?: ServerProviderUsageLimits | undefined;
 }) {
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const color = normalizeProviderAccentColor(accentColor) ?? barColor(driver);
   const gt = useGT();
   const m = useMessages();
@@ -259,7 +276,9 @@ export function LimitWindows({
               <span className="flex min-w-0 items-center gap-2 text-xs">
                 <span className="truncate text-muted-foreground">{window.label}</span>
                 <span className="ms-auto shrink-0 font-medium text-foreground tabular-nums">
-                  {gt`${{ remaining: remainingPercent(shown) }}% left`}
+                  {showUsed
+                    ? gt`${{ used: usageLimitDisplayPercent(remainingPercent(shown), true) }}% used`
+                    : gt`${{ remaining: remainingPercent(shown) }}% left`}
                 </span>
               </span>
               <WindowBar color={color} window={shown} now={now} />
