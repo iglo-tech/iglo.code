@@ -15,7 +15,7 @@ import * as PeerMcpClient from "./PeerMcpClient.ts";
 export const keepAliveOnce = Effect.gen(function* () {
   const links = yield* PeerLinks.PeerLinks;
   const client = yield* PeerMcpClient.PeerMcpClient;
-  if (!(yield* links.enabled)) return;
+  if (links.disabled !== undefined) return;
   const names = yield* links.names.pipe(Effect.orElseSucceed(() => []));
   yield* Effect.forEach(
     names,
@@ -51,7 +51,7 @@ export const nextCheckDelay = (failures: number): Duration.Duration =>
  */
 export const checkLinksOnce = Effect.gen(function* () {
   const links = yield* PeerLinks.PeerLinks;
-  if (!(yield* links.enabled)) return true;
+  if (links.disabled !== undefined) return true;
   const names = yield* links.names.pipe(Effect.orElseSucceed(() => []));
   const healthy = yield* Effect.forEach(
     names,

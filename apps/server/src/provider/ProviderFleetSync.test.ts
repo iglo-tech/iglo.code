@@ -259,7 +259,7 @@ const harness = (input: Harness) =>
               }),
           }),
           Layer.mock(PeerLinks.PeerLinks)({
-            enabled: Effect.succeed(true),
+            disabled: undefined,
             names: Effect.succeed(
               input.peers.map((entry) => ({ environmentId: entry.environmentId, label: "Peer" })),
             ),

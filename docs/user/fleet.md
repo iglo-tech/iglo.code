@@ -12,7 +12,7 @@ grouped by chip, and charts of the last hour, day, week, or month.
 Machines appear in two ways:
 
 - **Connected environments** stream their health live.
-- **Linked environments** (Settings → Labs → Linked environments) that this browser is not
+- **Linked environments** that this browser is not
   connected to are read through the machine that holds the link, and refresh every 10 seconds.
 
 A machine needs a server version that includes Fleet, and your connection needs diagnostics access

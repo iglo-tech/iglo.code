@@ -196,10 +196,10 @@ const make = Effect.gen(function* () {
       // The card is shown in, and answered from, the caller's own thread.
       const threadScope = yield* McpInvocationContext.requireThreadScope(scope, "environment_link");
       const threadId = threadScope.thread.threadId;
-      if (!(yield* peerLinks.enabled)) {
+      if (peerLinks.disabled !== undefined) {
         return yield* new OrchestratorMcpFailure({
           code: "capability_denied",
-          message: PeerLinks.LINKED_ENVIRONMENTS_OFF,
+          message: peerLinks.disabled,
         });
       }
       const unreadable = (error: unknown) =>

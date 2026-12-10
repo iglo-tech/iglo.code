@@ -60,7 +60,6 @@ export const FORK_SERVER_DEFAULTS_STEPS = [
       },
       branchNamingMode: "custom",
       branchNameInstructions: 'Use "iglo-code/" followed by the issue ID and a short description.',
-      linkedEnvironmentsEnabled: true,
       workflowsEnabled: true,
       promptSuggestionsEnabled: true,
     },

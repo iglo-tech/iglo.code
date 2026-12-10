@@ -69,7 +69,6 @@ it.effect("applies v1 fork defaults on a fresh server and persists the version m
         settings.branchNameInstructions,
         'Use "iglo-code/" followed by the issue ID and a short description.',
       );
-      assert.strictEqual(settings.linkedEnvironmentsEnabled, true);
       assert.strictEqual(settings.workflowsEnabled, true);
       assert.strictEqual(settings.promptSuggestionsEnabled, true);
       assert.strictEqual(settings.autoResumeLimitedThreads, true);
@@ -132,7 +131,6 @@ it.effect("applies fork defaults once on an existing server and preserves later 
       assert.strictEqual(reloaded.workflowsEnabled, false);
       assert.strictEqual(reloaded.defaultAutoPull, false);
       assert.strictEqual(reloaded.branchNameInstructions, "Use custom/");
-      assert.strictEqual(reloaded.linkedEnvironmentsEnabled, true);
     }).pipe(Effect.provide(makeServerSettingsLayer(baseDir)));
   }).pipe(Effect.provide(NodeServices.layer)),
 );

@@ -93,11 +93,11 @@ const make = Effect.gen(function* () {
     params: Record<string, string>,
     decode: (body: unknown) => Effect.Effect<A, Schema.SchemaError>,
   ) {
-    if (!(yield* links.enabled)) {
+    if (links.disabled !== undefined) {
       return yield* new PeerLinkHostHealthReadError({
         reason: "disabled",
         label: null,
-        message: PeerLinks.LINKED_ENVIRONMENTS_OFF,
+        message: links.disabled,
       });
     }
     const link = yield* links.get(input.environmentId).pipe(

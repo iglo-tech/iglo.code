@@ -647,7 +647,8 @@ current when an authorized change replaces a decision.
   holds iglo.code's server defaults (step 2 turns on `autoResumeLimitedThreads`,
   so limited threads always continue at their reset; step 4 sets `idleCompaction`
   to `beforeCacheExpires`; step 5 turns on the `threadGroupsEnabled` beta). Never edit or renumber a shipped step;
-  append a higher version. The server wraps `ServerSettings.layer` with
+  append a higher version (the one exception: step 1 dropped `linkedEnvironmentsEnabled` once
+  upstream removed that setting and made linked environments always on). The server wraps `ServerSettings.layer` with
   `withForkSettingsDefaults` from
   [forkSettingsDefaults.ts](../../../apps/server/src/forkSettingsDefaults.ts) in
   [server.ts](../../../apps/server/src/server.ts), which applies each pending

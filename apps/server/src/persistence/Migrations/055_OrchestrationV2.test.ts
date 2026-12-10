@@ -97,6 +97,7 @@ layer("055_OrchestrationV2", (it) => {
         [134, "WorkflowRunResultPreviews"],
         [135, "DropCommandReceiptSequenceIndex"],
         [136, "StripStoredToolOutputImageBytes"],
+        [137, "RefreshLinkLabelSearchText"],
       ]);
       assert.deepStrictEqual(
         yield* sql`SELECT * FROM effect_sql_migrations WHERE migration_id <= 60 ORDER BY migration_id`,
@@ -220,6 +221,7 @@ layer("055_OrchestrationV2", (it) => {
           [134, "WorkflowRunResultPreviews"],
           [135, "DropCommandReceiptSequenceIndex"],
           [136, "StripStoredToolOutputImageBytes"],
+          [137, "RefreshLinkLabelSearchText"],
         ]);
         assert.deepStrictEqual(yield* runMigrations(), []);
         assert.deepStrictEqual(yield* sql`SELECT id, status FROM scheduled_task_occurrences`, [
@@ -306,6 +308,7 @@ layer("055_OrchestrationV2", (it) => {
             { migration_id: 134, name: "WorkflowRunResultPreviews" },
             { migration_id: 135, name: "DropCommandReceiptSequenceIndex" },
             { migration_id: 136, name: "StripStoredToolOutputImageBytes" },
+            { migration_id: 137, name: "RefreshLinkLabelSearchText" },
           ],
         );
         const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(scheduled_tasks)`;
@@ -401,6 +404,7 @@ layer("055_OrchestrationV2", (it) => {
         [134, "WorkflowRunResultPreviews"],
         [135, "DropCommandReceiptSequenceIndex"],
         [136, "StripStoredToolOutputImageBytes"],
+        [137, "RefreshLinkLabelSearchText"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       const occurrences = yield* sql`SELECT id, status FROM scheduled_task_occurrences`;
@@ -493,6 +497,7 @@ layer("055_OrchestrationV2", (it) => {
         { migration_id: 134, name: "WorkflowRunResultPreviews" },
         { migration_id: 135, name: "DropCommandReceiptSequenceIndex" },
         { migration_id: 136, name: "StripStoredToolOutputImageBytes" },
+        { migration_id: 137, name: "RefreshLinkLabelSearchText" },
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
@@ -596,6 +601,7 @@ layer("055_OrchestrationV2", (it) => {
         [134, "WorkflowRunResultPreviews"],
         [135, "DropCommandReceiptSequenceIndex"],
         [136, "StripStoredToolOutputImageBytes"],
+        [137, "RefreshLinkLabelSearchText"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
 
@@ -698,6 +704,7 @@ layer("055_OrchestrationV2", (it) => {
         { migration_id: 134, name: "WorkflowRunResultPreviews" },
         { migration_id: 135, name: "DropCommandReceiptSequenceIndex" },
         { migration_id: 136, name: "StripStoredToolOutputImageBytes" },
+        { migration_id: 137, name: "RefreshLinkLabelSearchText" },
       ]);
 
       const tables = yield* sql<{ readonly name: string }>`

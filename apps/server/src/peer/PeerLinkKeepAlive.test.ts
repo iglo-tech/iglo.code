@@ -39,7 +39,7 @@ it.effect("checks every unexpired link and says whether all of them work", () =>
     const checked = yield* Ref.make<ReadonlyArray<string>>([]);
     const layer = (ids: ReadonlyArray<string>) =>
       Layer.mock(PeerLinks.PeerLinks)({
-        enabled: Effect.succeed(true),
+        disabled: undefined,
         names: Effect.succeed(
           ids.map((id) => ({ environmentId: EnvironmentId.make(id), label: id })),
         ),

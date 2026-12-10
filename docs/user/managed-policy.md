@@ -104,11 +104,6 @@ manage, with its default.
   settings, and Settings shows the control as managed by your organization. Removing the policy
   brings back the user's own value.
 
-Locking `linkedEnvironmentsEnabled` to `false` also disables existing links. iglo.code stops reading,
-waiting on, or interrupting threads through those links and stops checking whether linked machines
-are reachable. You can still unlink and revoke access. Saved links work again after you remove the
-policy and restart iglo.code, if the links are still valid and linked environments are enabled.
-
 A few settings need care:
 
 - A default cannot add an entry, such as a provider instance, because users could never remove it.
@@ -229,6 +224,11 @@ so restart iglo.code after that.
   `iglo.code.json` declares, whether or not a user approved them. Such a project gets no new worktree
   threads; existing thread folders are restored as plain checkouts and removed without the
   project's `remove` command.
+- `linkedEnvironments: false`: disables [linked environments](./remote-access.md#link-another-environment),
+  including existing links: iglo.code stops reading, waiting on, or interrupting threads through
+  them and stops checking whether linked machines are reachable. Users can still unlink and revoke
+  access. Policies that lock the older `linkedEnvironmentsEnabled` setting to `false` keep working
+  and mean the same.
 - `telemetry: false`: the server sends no [product usage data](./telemetry.md). A policy cannot
   turn it on.
 

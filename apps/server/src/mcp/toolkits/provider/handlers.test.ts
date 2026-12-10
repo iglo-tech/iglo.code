@@ -234,7 +234,7 @@ const run = <A>(
         Effect.sync(() => void log.push(`record:${driver}:${present}`)),
     }),
     Layer.mock(PeerLinks.PeerLinks)({
-      enabled: Effect.succeed(true),
+      disabled: undefined,
       names: Effect.succeed(
         (harness.links ?? []).map(({ environmentId, label }) => ({ environmentId, label })),
       ),

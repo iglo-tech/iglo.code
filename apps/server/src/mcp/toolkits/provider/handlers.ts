@@ -396,7 +396,7 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
       // A caller fenced by a lower-access link may not learn this machine's other links.
       const fenced = fencingLinkOrigin(yield* readCaller()) !== undefined;
       const linked =
-        fenced || scope.linkedEnvironments === false || !(yield* links.enabled)
+        fenced || scope.linkedEnvironments === false || links.disabled !== undefined
           ? []
           : yield* links.names.pipe(Effect.orElseSucceed(() => []));
       // Through the same forwarding as every linked read, so a fenced caller is refused per peer.

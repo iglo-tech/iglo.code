@@ -418,7 +418,7 @@ const make = Effect.gen(function* () {
 
   /** A peer may change this environment only while it holds a live link session here. */
   const followedPeers = Effect.gen(function* () {
-    if (!(yield* links.enabled)) return [];
+    if (links.disabled !== undefined) return [];
     const names = yield* links.names.pipe(Effect.orElseSucceed(() => []));
     const followed = yield* Effect.forEach(
       names,
