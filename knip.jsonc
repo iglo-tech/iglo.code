@@ -47,6 +47,7 @@
     "packages/client-runtime/src/state/device.ts": ["exports"],
     "packages/client-runtime/src/state/gitActions.ts": ["exports"],
     "packages/client-runtime/src/state/homeProjectScopes.ts": ["exports"],
+    "packages/client-runtime/src/state/vcs.ts": ["exports"],
     "packages/client-runtime/src/state/models.ts": ["exports"],
     "packages/client-runtime/src/state/outdatedServerUpdate.ts": ["exports"],
     "packages/client-runtime/src/state/presentation.ts": ["exports"],
