@@ -677,7 +677,13 @@ function makeScheduledHarness() {
       ),
   });
   return {
-    tick: () => tick,
+    // Ticks fork each due run; settle them so assertions see the finished occurrence.
+    tick: () =>
+      Effect.gen(function* () {
+        yield* tick;
+        const tasks = yield* ScheduledTasks.ScheduledTaskService;
+        for (const task of (yield* tasks.list()).tasks) yield* tasks.findSettled(task.id);
+      }).pipe(Effect.orDie),
     layer: ScheduledTasks.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
@@ -1288,7 +1294,16 @@ it.effect(
       });
       yield* TestClock.adjust("5 minutes");
       yield* scheduled.tick();
-      const current = (yield* tasks.list()).tasks.find((candidate) => candidate.id === task.id)!;
+      // The harness can settle before the forked run is marked running; wait for its outcome.
+      const failed = yield* tasks.subscribeList().pipe(
+        Stream.map((list) => list.tasks.find((candidate) => candidate.id === task.id)),
+        Stream.filter(
+          (candidate) =>
+            candidate?.lastRunStatus !== "never" && candidate?.lastRunStatus !== "running",
+        ),
+        Stream.runHead,
+      );
+      const current = Option.getOrThrow(failed)!;
       assert.equal(current.lastRunStatus, "failed");
       assert.isNotNull(current.lastRunError);
       assert.equal(current.runCount, 1);
