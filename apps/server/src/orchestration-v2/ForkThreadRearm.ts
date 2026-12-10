@@ -1,4 +1,9 @@
-import { isListedThreadLineage, type RunId, type ThreadId } from "@t3tools/contracts";
+import {
+  isListedThreadLineage,
+  type MessageId,
+  type RunId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
@@ -31,14 +36,18 @@ const recentlySettledThreadRuns = Effect.fn("ForkThreadRearm.recentlySettledThre
         DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
     )
     .slice(0, REARM_MAX_THREADS);
-  const settled: Array<{ readonly threadId: ThreadId; readonly runId: RunId }> = [];
+  type SettledRun = { readonly id: RunId; readonly userMessageId: MessageId };
+  const settled: Array<{ readonly threadId: ThreadId; readonly run: SettledRun }> = [];
   for (const thread of threads) {
     const { runs } = yield* projections
       .getThreadRecords(thread.id, ["runs"], { latestRunLimit: 3 })
       .pipe(Effect.orElseSucceed(() => ({ runs: [] })));
     const latest = latestStartedRun(runs);
     if (latest?.status === "completed" || latest?.status === "failed") {
-      settled.push({ threadId: thread.id, runId: latest.id });
+      settled.push({
+        threadId: thread.id,
+        run: { id: latest.id, userMessageId: latest.userMessageId },
+      });
     }
   }
   return settled;
@@ -50,11 +59,14 @@ const recentlySettledThreadRuns = Effect.fn("ForkThreadRearm.recentlySettledThre
  */
 export const rearmSettledThreads = <R>(
   projections: Pick<ProjectionStoreV2Shape, "listActiveThreads" | "getThreadRecords">,
-  arm: (threadId: ThreadId, runId: RunId) => Effect.Effect<unknown, never, R>,
+  arm: (
+    threadId: ThreadId,
+    run: { readonly id: RunId; readonly userMessageId: MessageId },
+  ) => Effect.Effect<unknown, never, R>,
 ) =>
   recentlySettledThreadRuns(projections).pipe(
     Effect.flatMap((settled) =>
-      Effect.forEach(settled, ({ threadId, runId }) => arm(threadId, runId), {
+      Effect.forEach(settled, ({ threadId, run }) => arm(threadId, run), {
         concurrency: 4,
         discard: true,
       }),

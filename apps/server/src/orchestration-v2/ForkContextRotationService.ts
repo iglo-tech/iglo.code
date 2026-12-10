@@ -262,7 +262,7 @@ export const make = Effect.gen(function* () {
     );
     yield* forkParked(
       // Awaited, so the re-arm's concurrency limit throttles compactions after an upgrade.
-      rearmSettledThreads(projections, check),
+      rearmSettledThreads(projections, (threadId, run) => check(threadId, run.id)),
     );
   });
   return { start, check };

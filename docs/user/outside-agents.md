@@ -164,6 +164,9 @@ reported by `orchestrator_capabilities`. `true` and `false` set on/off options.
 2 when the agent waits for an answer you give in the app. Add `--json` for a
 result that always includes the thread id.
 
+`thread list` shows a thread that asked a question as `needs input`, and
+`thread send` answers that question instead of queuing a new turn.
+
 ## Remove an agent
 
 Approved agents appear under **Settings → Sharing & access** like other clients.
