@@ -24,10 +24,10 @@ describe("resolveFeedbackSubject", () => {
   });
 
   it("resolves an unlisted T3 tool under single- or double-underscore prefixes", () => {
-    const tools = ["t3_feedback", "tool_search", "tool_call"];
+    const tools = ["feedback", "tool_search", "tool_call"];
     for (const [name, subject] of [
       ["mcp_iglo-code_tool_search", "tool_search"],
-      ["iglo-code_t3_feedback", "t3_feedback"],
+      ["iglo-code_feedback", "feedback"],
       ["iglo-code-direct.tool_call", "tool_call"],
       ["mcp_iglo-code_not_a_tool", "general"],
       ["iglo-code-thread_1_not_a_tool", "general"],
