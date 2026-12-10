@@ -207,6 +207,13 @@ it.effect("closing the provider stops a probed Codex during or after the probe",
     yield* Deferred.await(startupWork.accountRequested);
     yield* Scope.close(duringProbe, Exit.void);
     assert.strictEqual(helpers[1]!.closed, true);
+
+    // A refresh can still probe an instance whose scope a settings change already closed.
+    startupWork.holdAccount = false;
+    const retired = yield* Scope.make();
+    yield* Scope.close(retired, Exit.void);
+    assert.strictEqual((yield* check(retired).pipe(Effect.timeout("2 seconds"))).status, "error");
+    assert.strictEqual(helpers[2]!.closed, true);
   }).pipe(Effect.provide(NodeServices.layer), Effect.provideService(HostProcess.Platform, "linux")),
 );
 

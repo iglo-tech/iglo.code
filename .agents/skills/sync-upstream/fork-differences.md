@@ -800,3 +800,10 @@ current when an authorized change replaces a decision.
   browser block (capability `preview`) rides beside memory in the same builders: the fork
   keeps `t3OrchestrationSystemPrompt(hasT3Mcp, capabilities)` taking the capability set and
   one tools object (`device`, `memory`, `browser`), not upstream's positional booleans.
+- **Codex probe on a retired instance.** Upstream #52537 forks the Codex probe's process
+  scope from the provider scope. A refresh can still probe an instance a settings change
+  already closed, and a fork of a closed scope starts closed, so Codex was killed at spawn
+  and the probe hung (the web regression's first provider refresh timed out).
+  `probeCodexAppServerProvider` uses an independent scope and closes it directly when the
+  provider scope is closed (`CodexProvider.test.ts` covers it). Keep this until upstream
+  handles the retired case itself.

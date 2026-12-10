@@ -741,13 +741,18 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
 }) {
   const spawnedAtMs = DateTime.toEpochMillis(yield* DateTime.now);
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  // A refresh can still probe an instance a settings change already retired. A fork of its
+  // closed scope starts closed and would kill Codex at spawn, stalling the probe to its timeout.
+  const isRetired = () => input.startupWorkScope.state._tag === "Closed";
   // Returning the snapshot must not wait for Codex's own startup work. Codex belongs to the
   // provider's scope, so closing the provider stops it even mid-probe, when the wait below
   // can no longer start in the already-closing scope.
-  const processScope = yield* Scope.fork(input.startupWorkScope);
+  const processScope = isRetired()
+    ? yield* Scope.make()
+    : yield* Scope.fork(input.startupWorkScope);
   let pid: number | undefined;
   yield* Effect.addFinalizer(() =>
-    pid === undefined
+    pid === undefined || isRetired()
       ? Scope.close(processScope, Exit.void)
       : stopCodexAfterStartupWork(pid, processScope).pipe(
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
