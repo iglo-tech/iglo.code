@@ -7,6 +7,10 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 export const BUN_VERSION = "1.4.5";
 
+// Experimental AOT (`bun build --compile --aot`) is canary-only on 1.4.5.
+// Remove this pin and bump BUN_VERSION once AOT lands in stable Bun.
+export const BUN_AOT_RELEASE: string | undefined = "canary";
+
 export const isSupportedBunVersion = (version: string | undefined): boolean => {
   if (version === undefined || !/^\d+\.\d+\.\d+(?:[-+].*)?$/.test(version)) return false;
   const [major = 0, minor = 0, patch = 0] = version.split(/[.+-]/u).map(Number);

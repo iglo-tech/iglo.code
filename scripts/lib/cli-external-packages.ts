@@ -59,6 +59,25 @@ export function shouldBundleCliDependency(id: string): boolean {
   return !isExternalCliDependency(id);
 }
 
+/**
+ * Bun AOT traces `createRequire(...)` inside `dist-exe/bin.mjs`, so every external
+ * boundary kept out by tsdown must also be passed via `--external` to `bun build --aot`.
+ */
+export function cliAotExternalArgs(): ReadonlyArray<string> {
+  const patterns: Array<string> = ["ws"];
+  for (const prefix of CLI_RUNTIME_EXTERNAL_PREFIXES) {
+    if (prefix.endsWith("/")) {
+      patterns.push(`${prefix}*`);
+    } else {
+      patterns.push(prefix, `${prefix}/*`);
+    }
+  }
+  for (const name of CURSOR_RUNTIME_DEPENDENCIES) {
+    patterns.push(name, `${name}/*`);
+  }
+  return patterns.flatMap((pattern) => ["--external", pattern]);
+}
+
 /** Select direct dependency roots whose runtime closure belongs in the archive. */
 export function selectCliRuntimeExternalDependencies(
   dependencies: Readonly<Record<string, string>>,

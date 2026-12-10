@@ -97,12 +97,29 @@ function buildScript(target: Target, version: string): string {
   ].join("\n");
 }
 
-function linuxDockerfile(nodeVersion: string, bunVersion: string, pnpmSpec: string): string {
+function parseBunAotRelease(bunRuntimeSource: string): string | undefined {
+  const match = /export const BUN_AOT_RELEASE\b[^=]*=\s*"([^"]+)"/.exec(bunRuntimeSource);
+  return match?.[1];
+}
+
+function linuxDockerfile(
+  nodeVersion: string,
+  bunVersion: string,
+  pnpmSpec: string,
+  bunAotRelease: string | undefined,
+): string {
   return [
     `FROM node:${nodeVersion}-bookworm`,
     "RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*",
     `RUN npm install --global "${pnpmSpec}"`,
     `RUN curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash -s "bun-v${bunVersion}"`,
+    // Separate Bun binary for experimental AOT builds until stable Bun ships --aot.
+    ...(bunAotRelease
+      ? [
+          `RUN curl -fsSL https://bun.sh/install | SHELL=/bin/sh BUN_INSTALL=/usr/local/bun-aot bash -s "${bunAotRelease}"`,
+          "ENV IGLO_CODE_BUN_AOT_EXECUTABLE=/usr/local/bun-aot/bin/bun",
+        ]
+      : []),
     "ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:$PATH",
     "RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal",
   ].join("\n");
@@ -217,6 +234,11 @@ async function main() {
     engines: { node: string };
   };
   const bunVersion = (await run("git", ["show", `${tag}:.bun-version`])).trim();
+  const bunRuntimeSource = await run("git", [
+    "show",
+    `${tag}:packages/shared/src/bunRuntime.ts`,
+  ]).catch(() => "");
+  const bunAotRelease = parseBunAotRelease(bunRuntimeSource);
 
   NodeFS.rmSync(workDir, { recursive: true, force: true });
   NodeFS.mkdirSync(workDir, { recursive: true });
@@ -233,7 +255,12 @@ async function main() {
 
   console.log(`[release] Preparing the ${LINUX_IMAGE} Docker image`);
   await run("docker", ["build", "--quiet", "--platform", "linux/amd64", "-t", LINUX_IMAGE, "-"], {
-    input: linuxDockerfile(packageJson.engines.node, bunVersion, packageJson.packageManager),
+    input: linuxDockerfile(
+      packageJson.engines.node,
+      bunVersion,
+      packageJson.packageManager,
+      bunAotRelease,
+    ),
   });
 
   await Promise.all(

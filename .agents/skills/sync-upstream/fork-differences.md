@@ -171,7 +171,13 @@ current when an authorized change replaces a decision.
   speech-rule-engine) resolve through `speech/packageJsonPath.ts`, and
   `localSynthesisWorker.ts` detects the compiled exe by `/$bunfs/` in `argv[1]`.
   Its Node SEA packaging (`binMain` chunk assets in `scripts/lib/cli-assets.ts`,
-  `linux-arm64-sea.ts`) stays out too; `build-exe` produces one Bun executable.
+  `linux-arm64-sea.ts`) stays out too; `build-exe` produces one Bun AOT executable
+  (`bun build --compile --aot --aot-allow-code-from-disk` with `--external` args from
+  `cliAotExternalArgs()` so `ws` and disk-backed `createRequire` packages stay external while
+  `ws-rpc` stays bundled). Until stable Bun ships `--aot` (tracked in
+  `iglo-tech/iglo.code#121`), `BUN_AOT_RELEASE = "canary"` in `bunRuntime.ts` supplies the
+  compiler binary for `build-exe` and `scripts/release-local.ts` while `runtime/bun` stays on
+  `BUN_VERSION`.
   Keep upstream's `--max-old-space-size` and its child-heap test out of
   [DocumentText](../../../apps/server/src/provider/DocumentText.ts): Bun ignores
   the flag and JSC options cannot cap the heap, so the worker's own limits bound it.

@@ -12,8 +12,9 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { DEVELOPMENT_ICON_OVERRIDES } from "../../../scripts/lib/brand-assets.ts";
 import { findEsmImportsOfExternalPackages } from "../../../scripts/lib/cli-executable-imports.ts";
+import { cliAotExternalArgs } from "../../../scripts/lib/cli-external-packages.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { BUN_VERSION } from "@t3tools/shared/bunRuntime";
+import { BUN_AOT_RELEASE, BUN_VERSION } from "@t3tools/shared/bunRuntime";
 import { CLI_ARCHIVE_PLATFORM_KEYS, CLI_RELEASE_MANIFEST_FILE } from "@t3tools/shared/cliRelease";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import {
@@ -105,6 +106,87 @@ const buildCmd = Command.make(
     }),
 ).pipe(Command.withDescription("Build the server package (tsdown + bundle web client)."));
 
+const supportsAotCompile = Effect.fn("supportsAotCompile")(function* (bunExecutable: string) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const output = yield* spawner
+    .string(ChildProcess.make(bunExecutable, ["build", "--help"]))
+    .pipe(Effect.orElseSucceed(() => ""));
+  return output.includes("--aot");
+});
+
+/**
+ * Resolves a Bun binary that supports `--compile --aot`. Prefers an explicit override, then the
+ * active Bun once stable ships `--aot`, falling back to caching `BUN_AOT_RELEASE` locally.
+ */
+const resolveAotBunExecutable = Effect.fn("resolveAotBunExecutable")(function* (verbose: boolean) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const env = yield* HostProcess.Environment;
+  const override = env.IGLO_CODE_BUN_AOT_EXECUTABLE?.trim();
+  if (override) {
+    if (!(yield* supportsAotCompile(override))) {
+      return yield* new ServerCliExecutableBuildConfigurationError({
+        message: `IGLO_CODE_BUN_AOT_EXECUTABLE (${override}) does not support \`bun build --compile --aot\`.`,
+      });
+    }
+    return override;
+  }
+
+  const currentBun = yield* HostProcess.ExecutablePath;
+  if (yield* supportsAotCompile(currentBun)) {
+    return currentBun;
+  }
+
+  if (!BUN_AOT_RELEASE) {
+    return yield* new ServerCliExecutableBuildConfigurationError({
+      message: `Current Bun (${process.versions.bun ?? "unknown"}) does not support \`bun build --compile --aot\`.`,
+    });
+  }
+
+  const platform = yield* HostProcess.Platform;
+  const home = yield* HostProcess.HomeDirectory;
+  const cacheRoot =
+    platform === "darwin"
+      ? path.join(home, "Library", "Caches")
+      : env.XDG_CACHE_HOME?.trim() || path.join(home, ".cache");
+  const installDir = path.join(cacheRoot, "iglo.code-bun-aot", BUN_AOT_RELEASE);
+  const cachedBun = path.join(installDir, "bin", "bun");
+  if ((yield* fs.exists(cachedBun)) && (yield* supportsAotCompile(cachedBun))) {
+    return cachedBun;
+  }
+
+  yield* Effect.log(
+    `[cli] Installing Bun ${BUN_AOT_RELEASE} for AOT compilation into ${installDir}...`,
+  );
+  yield* fs.makeDirectory(installDir, { recursive: true });
+  yield* runCommand(
+    ChildProcess.make(
+      "bash",
+      [
+        "-c",
+        `set -euo pipefail; curl -fsSL https://bun.sh/install | bash -s -- "${BUN_AOT_RELEASE}"`,
+      ],
+      {
+        env: {
+          ...env,
+          BUN_INSTALL: installDir,
+          // Keep bun.sh/install from editing the user's shell rc files.
+          SHELL: "/bin/sh",
+          HOME: installDir,
+        },
+        stdout: verbose ? "inherit" : "ignore",
+        stderr: "inherit",
+      },
+    ),
+  );
+  if (!(yield* supportsAotCompile(cachedBun))) {
+    return yield* new ServerCliExecutableBuildConfigurationError({
+      message: `Installed Bun ${BUN_AOT_RELEASE} at ${cachedBun}, but it does not support \`--aot\`.`,
+    });
+  }
+  return cachedBun;
+});
+
 const buildExeCmd = Command.make(
   "build-exe",
   {
@@ -125,10 +207,16 @@ const buildExeCmd = Command.make(
 
       const hostPlatform = yield* HostProcess.Platform;
       const hostArch = yield* HostProcess.Architecture;
-      const target = Option.getOrElse(config.target, () => `${hostPlatform}-${hostArch}`);
+      const hostTarget = `${hostPlatform}-${hostArch}`;
+      const target = Option.getOrElse(config.target, () => hostTarget);
       if (!CLI_ARCHIVE_PLATFORM_KEYS.some((supported) => supported === target)) {
         return yield* new ServerCliExecutableBuildConfigurationError({
           message: `Unsupported CLI target "${target}". Supported targets: ${CLI_ARCHIVE_PLATFORM_KEYS.join(", ")}.`,
+        });
+      }
+      if (target !== hostTarget) {
+        return yield* new ServerCliExecutableBuildConfigurationError({
+          message: `AOT compilation cannot cross-compile (requested "${target}" on "${hostTarget}"). Build on the target platform.`,
         });
       }
       if (process.versions.bun !== BUN_VERSION) {
@@ -136,7 +224,8 @@ const buildExeCmd = Command.make(
           message: `Build the CLI with Bun ${BUN_VERSION}.`,
         });
       }
-      yield* Effect.log("[cli] Building Bun executable...");
+      const aotBun = yield* resolveAotBunExecutable(config.verbose);
+      yield* Effect.log(`[cli] Building Bun AOT executable with ${aotBun}...`);
       const spawnCommand = yield* resolveSpawnCommand("vp", ["pack"]);
       yield* runCommand(
         ChildProcess.make(spawnCommand.command, spawnCommand.args, {
@@ -160,14 +249,18 @@ const buildExeCmd = Command.make(
       const executablePath = path.join(serverDir, "dist-exe", `t3-${target}`);
       // Bun disables package.json loading in executables by default, including
       // the exports and dependency resolution needed by disk-backed packages.
+      // AOT also requires explicit `--external` and `--aot-allow-code-from-disk`
+      // so `createRequire` externals and dynamic workflow files load from disk.
       yield* runCommand(
         ChildProcess.make(
-          process.execPath,
+          aotBun,
           [
             "build",
             "--compile",
+            "--aot",
+            "--aot-allow-code-from-disk",
             "--compile-autoload-package-json",
-            `--target=bun-${target}`,
+            ...cliAotExternalArgs(),
             "--outfile",
             executablePath,
             bundlePath,

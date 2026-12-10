@@ -11,6 +11,7 @@ import serverPackageJson from "../../apps/server/package.json" with { type: "jso
 import { findEsmImportsOfExternalPackages } from "./cli-executable-imports.ts";
 
 import {
+  cliAotExternalArgs,
   isRuntimeExternalCliDependency,
   findInlinedExternalPackages,
   selectCliRuntimeExternalDependencies,
@@ -45,6 +46,27 @@ describe("shouldBundleCliDependency", () => {
     ]) {
       assert.strictEqual(shouldBundleCliDependency(id), false, id);
     }
+  });
+});
+
+describe("cliAotExternalArgs", () => {
+  it("externalizes ws and disk-backed packages while keeping ws-rpc bundled", () => {
+    const args = cliAotExternalArgs();
+    const patterns = args.filter((_, index) => index % 2 === 1);
+    assert.strictEqual(args.length % 2, 0);
+    assert.ok(args.every((value, index) => (index % 2 === 0 ? value === "--external" : true)));
+    for (const expected of [
+      "ws",
+      "@ff-labs/*",
+      "@cursor/sdk",
+      "@cursor/sdk/*",
+      "playwright-core",
+      "undici",
+      "zod",
+    ]) {
+      assert.ok(patterns.includes(expected), `missing --external ${expected}`);
+    }
+    assert.strictEqual(patterns.includes("ws-rpc"), false);
   });
 });
 
