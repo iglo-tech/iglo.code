@@ -96,7 +96,6 @@ import { parseComposerContextHref } from "@t3tools/shared/composerContextReferen
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
 import { MarkdownThreadLink } from "./chat/MarkdownThreadLink";
-import { configuredHostedAppUrl } from "../hostedPairing";
 import { artifactTemplateFromHastProperties } from "@t3tools/shared/codexArtifactTemplates";
 import {
   decodeMarkdownLinkEscapes,
@@ -449,11 +448,10 @@ function safeUrl(value: string): string {
     : "";
 }
 
-// A thread route on this page's origin, the configured hosted app, or the message's own server.
+// A thread route on this page's origin or the message's own server.
 const parseChatThreadLinkHref = (href: string, environmentId: EnvironmentId | null) =>
   parseThreadLinkHref(href, [
     window.location.origin,
-    configuredHostedAppUrl(),
     ...(environmentId ? [readPreparedConnection(environmentId)?.httpBaseUrl ?? ""] : []),
   ]);
 

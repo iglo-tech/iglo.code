@@ -381,6 +381,9 @@ export default defineConfig({
     ignorePatterns: [
       ".repos",
       ".repos/**",
+      // Skill helpers run under Bun; the workspace has no Bun types to check them with.
+      ".agents/**",
+      ".claude/**",
       "dist",
       "node_modules",
       "pnpm-lock.yaml",

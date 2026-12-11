@@ -210,6 +210,7 @@ const make = Effect.gen(function* () {
 
   const parseJson = (stdout: string) =>
     decodeJson(stdout).pipe(
+      // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error that carries only a reason code clients match on
       Effect.mapError(() => new MemoryCliProcessError({ reason: "invalidOutput" })),
     );
 
@@ -311,6 +312,7 @@ const make = Effect.gen(function* () {
     // A vault that locked since the last run must not keep authorizing calls.
     if (isSecretReference(value)) yield* resolver.invalidate([value]);
     return yield* requireSettingsSecret(resolver, value).pipe(
+      // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error that carries only a reason code clients match on
       Effect.mapError(() => new MemoryKeyUnavailable({ keySource: source })),
     );
   });
@@ -360,6 +362,7 @@ const make = Effect.gen(function* () {
           });
         }
         return yield* Schema.decodeUnknownEffect(schema)(json).pipe(
+          // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error that carries only a reason code clients match on
           Effect.mapError(() => new MemoryCliProcessError({ reason: "invalidOutput" })),
         );
       }).pipe(Effect.scoped),

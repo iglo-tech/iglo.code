@@ -675,46 +675,44 @@ const launchesThread = McpToolAccess.startsThreads(
 );
 
 export const layer = McpToolAccess.toLayer(ProjectToolkit, {
-  thread_launch: McpToolAccess.afterForwarding(
-    launchesThread,
-    (input, environmentId, launched) =>
-      Effect.gen(function* () {
-        const { scope, threads, caller } = yield* loadCaller();
-        const forwarding = yield* Effect.serviceOption(PeerForwarding.PeerForwarding);
-        if (input.notifyOnCompletion === true && caller !== undefined && launched.runId !== null)
-          yield* notifyWhenLaunchEnds(
-            {
-              callerId: caller.id,
-              threadId: launched.threadId,
-              projectId: launched.projectId,
-              runId: launched.runId,
-              link: launched.link,
-            },
-            environmentId,
-          );
-        // A task or a workflow step there belongs to its run here, not to a group.
-        if (
-          caller === undefined ||
-          Option.isNone(forwarding) ||
-          input.delegatedFrom !== undefined ||
-          input.workflowRun !== undefined
-        )
-          return launched;
-        // The machine there refuses while its Thread groups is off, and an older one has no such tool.
-        yield* SpawnGroup.groupSpawnedThread(
-          scope,
-          threads,
-          caller.id,
-          (group) =>
-            forwarding.value.call(scope, ThreadToolkit.tools.thread_group, environmentId, {
-              threadId: launched.threadId,
-              action: "group",
-              group,
-            }),
-          `${environmentId}:${launched.threadId}`,
+  thread_launch: McpToolAccess.afterForwarding(launchesThread, (input, environmentId, launched) =>
+    Effect.gen(function* () {
+      const { scope, threads, caller } = yield* loadCaller();
+      const forwarding = yield* Effect.serviceOption(PeerForwarding.PeerForwarding);
+      if (input.notifyOnCompletion === true && caller !== undefined && launched.runId !== null)
+        yield* notifyWhenLaunchEnds(
+          {
+            callerId: caller.id,
+            threadId: launched.threadId,
+            projectId: launched.projectId,
+            runId: launched.runId,
+            link: launched.link,
+          },
+          environmentId,
         );
+      // A task or a workflow step there belongs to its run here, not to a group.
+      if (
+        caller === undefined ||
+        Option.isNone(forwarding) ||
+        input.delegatedFrom !== undefined ||
+        input.workflowRun !== undefined
+      )
         return launched;
-      }).pipe(Effect.orElseSucceed(() => launched)),
+      // The machine there refuses while its Thread groups is off, and an older one has no such tool.
+      yield* SpawnGroup.groupSpawnedThread(
+        scope,
+        threads,
+        caller.id,
+        (group) =>
+          forwarding.value.call(scope, ThreadToolkit.tools.thread_group, environmentId, {
+            threadId: launched.threadId,
+            action: "group",
+            group,
+          }),
+        `${environmentId}:${launched.threadId}`,
+      );
+      return launched;
+    }).pipe(Effect.orElseSucceed(() => launched)),
   ),
   thread_import: McpToolAccess.startsThreads(
     (input) => input,

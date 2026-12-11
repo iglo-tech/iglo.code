@@ -296,19 +296,18 @@ export const makePreviewBrowser = Effect.fn("PreviewBrowser.make")(function* (
           : null;
         const target = relative === null ? null : path.resolve(destination, relative);
         // macOS bundles carry framework symlinks, such as Versions/Current; their target is the entry's content.
-        const linkTarget = isSymlink
-          ? yield* Effect.gen(function* () {
-              const readable = yield* archive.streamEntry(entry);
-              const chunks = yield* EffectNodeStream.fromReadable<
-                Uint8Array,
-                PreviewBrowserInstallError
-              >({
-                evaluate: () => readable,
-                onError: wrapFailure("Could not unpack the browser."),
-              }).pipe(Stream.decodeText(), Stream.runCollect);
-              return Array.from(chunks).join("");
-            })
-          : null;
+        let linkTarget: string | null = null;
+        if (isSymlink) {
+          const readable = yield* archive.streamEntry(entry);
+          const chunks = yield* EffectNodeStream.fromReadable<
+            Uint8Array,
+            PreviewBrowserInstallError
+          >({
+            evaluate: () => readable,
+            onError: wrapFailure("Could not unpack the browser."),
+          }).pipe(Stream.decodeText(), Stream.runCollect);
+          linkTarget = Array.from(chunks).join("");
+        }
         const typeAllowed =
           unixType === 0 || unixType === (isDirectory ? 0o040000 : 0o100000) || isSymlink;
         // A link that escapes the install, such as an absolute or parented target, could not be trusted.

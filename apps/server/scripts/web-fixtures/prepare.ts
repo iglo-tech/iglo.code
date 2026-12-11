@@ -1,5 +1,4 @@
-// oxlint-disable effecttsgo/node-builtin-import
-// Disposable dependency installations are an external acceptance fixture.
+// oxlint-disable effecttsgo/node-builtin-import -- Disposable dependency installations are an external acceptance fixture.
 import * as NodeAssert from "node:assert/strict";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";

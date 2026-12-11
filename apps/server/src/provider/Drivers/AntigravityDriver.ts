@@ -452,18 +452,19 @@ export const AntigravityDriver: ProviderDriver<
     // Only a session reports whether agy offers Auto, so keep the last answer across restarts.
     const runtimeModesPath = path.join(profileDirectory, "iglo-code-runtime-modes.json");
     const legacyRuntimeModesPath = path.join(profileDirectory, "t3-runtime-modes.json");
-    const rememberedRuntimeModes = yield* Effect.gen(function* () {
-      for (const runtimeModesFile of [runtimeModesPath, legacyRuntimeModesPath]) {
-        const contents = yield* fileSystem.readFileString(runtimeModesFile).pipe(Effect.option);
-        if (Option.isNone(contents)) continue;
-        const remembered = decodeRememberedRuntimeModes(contents.value).pipe(
-          Option.filter((saved) => saved.authMethod === auth.authMethod),
-          Option.map((saved) => saved.modes),
-        );
-        if (Option.isSome(remembered)) return remembered.value;
+    let rememberedRuntimeModes: (typeof RememberedRuntimeModes.Type)["modes"] | undefined;
+    for (const runtimeModesFile of [runtimeModesPath, legacyRuntimeModesPath]) {
+      const contents = yield* fileSystem.readFileString(runtimeModesFile).pipe(Effect.option);
+      if (Option.isNone(contents)) continue;
+      const remembered = decodeRememberedRuntimeModes(contents.value).pipe(
+        Option.filter((saved) => saved.authMethod === auth.authMethod),
+        Option.map((saved) => saved.modes),
+      );
+      if (Option.isSome(remembered)) {
+        rememberedRuntimeModes = remembered.value;
+        break;
       }
-      return undefined;
-    });
+    }
     // The health check does not run a custom agy, so start from the version and commands last saved.
     const cachedStatus = yield* resolveProviderStatusCachePath({
       cacheDir: host.paths.providerStatusCacheDir,

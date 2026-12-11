@@ -1421,13 +1421,11 @@ export const layer = Layer.effect(
             )
           : Effect.succeed(claimedFrom);
       const runScan = (claimedFrom: ReturnType<typeof workspaceSnapshotOf>) =>
-        refreshMachineSnapshot(claimedFrom).pipe(
-          Effect.flatMap((scannedFrom) =>
-            Effect.map(snapshotForCwd(input.scanCwd ?? input.cwd), (scopedSnapshot) => ({
-              scannedFrom,
-              scopedSnapshot,
-            })),
-          ),
+        Effect.zipWith(
+          refreshMachineSnapshot(claimedFrom),
+          snapshotForCwd(input.scanCwd ?? input.cwd),
+          (scannedFrom, scopedSnapshot) => ({ scannedFrom, scopedSnapshot }),
+        ).pipe(
           // Scans fail on error; returned inventory remains valid even when provider health reports an error.
           Effect.flatMap(({ scannedFrom, scopedSnapshot }) =>
             Effect.gen(function* () {

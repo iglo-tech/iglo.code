@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-fetch, effecttsgo/global-fetch-in-effect, effecttsgo/global-console -- this external smoke harness owns disposable helper processes, HTTP assertions and deadline timers.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-fetch, effecttsgo/global-console -- this external smoke harness owns disposable helper processes, HTTP assertions and deadline timers.
 /** Installs and exercises the pinned Device packages with no Node or npm on PATH. */
 import * as NodeAssert from "node:assert";
 import * as NodeChildProcess from "node:child_process";

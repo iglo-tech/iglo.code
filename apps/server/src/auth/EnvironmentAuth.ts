@@ -1899,8 +1899,8 @@ export const make = Effect.gen(function* () {
     }),
     getSessionState,
     createBrowserSession,
-    allowsBrowserOrigin: Effect.fn("EnvironmentAuth.allowsBrowserOrigin")(function* (request) {
-      return isBrowserOriginAllowed(request, trustedBrowserOrigins);
+    allowsBrowserOrigin: Effect.fn("EnvironmentAuth.allowsBrowserOrigin")(function (request) {
+      return Effect.succeed(isBrowserOriginAllowed(request, trustedBrowserOrigins));
     }),
     createTailnetBrowserSession,
     exchangeBootstrapCredentialForAccessToken,

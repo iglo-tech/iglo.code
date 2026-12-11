@@ -365,7 +365,10 @@ describe("MemoryService", () => {
       assert.deepInclude(error, { _tag: "MemoryCliProcessError", reason: "timeout" });
       assert.deepEqual(
         runs.map(({ timeout, maxOutputBytes }) => ({ timeout, maxOutputBytes })),
-        Array(2).fill({ timeout: "45 seconds", maxOutputBytes: 1024 * 1024 }),
+        Array.from({ length: 2 }, () => ({
+          timeout: "45 seconds" as const,
+          maxOutputBytes: 1024 * 1024,
+        })),
       );
     }),
   );

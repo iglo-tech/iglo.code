@@ -1,4 +1,3 @@
-// oxlint-disable effecttsgo/node-builtin-import -- Verifies pairing through actual Bun SQLite bindings.
 import * as NodeAssert from "node:assert/strict";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";

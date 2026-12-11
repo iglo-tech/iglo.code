@@ -1,4 +1,3 @@
-// oxlint-disable effecttsgo/node-builtin-import -- The acceptance dependency is an actual Bun subprocess.
 import * as NodeURL from "node:url";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";

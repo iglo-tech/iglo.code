@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/prefer-schema-over-json -- External protocol/native fixture with bounded process deadlines.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- External protocol/native fixture with bounded process deadlines.
 import * as NodeAssert from "node:assert";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeEvents from "node:events";

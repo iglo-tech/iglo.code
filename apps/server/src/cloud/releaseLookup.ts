@@ -76,6 +76,7 @@ export const make = Effect.fn("ReleaseLookup.make")(function* () {
   return ReleaseLookup.of({
     get: Effect.fn("ReleaseLookup.get")(function* (input) {
       const { channel } = yield* decodeInput(input).pipe(
+        // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error that carries only a reason; the invalid input is the whole story
         Effect.mapError(() => new ServerReleaseError({ reason: "Invalid update track." })),
       );
       return yield* Cache.get(cache, channel);

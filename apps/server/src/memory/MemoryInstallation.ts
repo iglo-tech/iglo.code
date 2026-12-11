@@ -150,39 +150,38 @@ export const makeMemoryInstallation = Effect.fn("makeMemoryInstallation")(functi
   const environment = yield* HostProcess.Environment;
   const serviceScope = yield* Effect.scope;
 
-  const host =
-    options.host ??
-    (yield* Effect.gen(function* () {
-      const platform = yield* HostProcess.Platform;
-      const arch = yield* HostProcess.Architecture;
-      const rosetta =
-        platform === "darwin" && arch === "x64"
-          ? yield* runner
-              .run({
-                command: "sysctl",
-                args: ["-n", "sysctl.proc_translated"],
-                timeout: "5 seconds",
-              })
-              .pipe(
-                Effect.map((output) => output.stdout.trim() === "1"),
-                Effect.orElseSucceed(() => false),
-              )
-          : false;
-      const cpuFlags =
-        platform === "linux" && arch === "x64"
-          ? yield* fs.readFileString("/proc/cpuinfo").pipe(
-              Effect.map(cpuFlagsOf),
-              Effect.orElseSucceed(() => null),
+  const detectHost = Effect.gen(function* () {
+    const platform = yield* HostProcess.Platform;
+    const arch = yield* HostProcess.Architecture;
+    const rosetta =
+      platform === "darwin" && arch === "x64"
+        ? yield* runner
+            .run({
+              command: "sysctl",
+              args: ["-n", "sysctl.proc_translated"],
+              timeout: "5 seconds",
+            })
+            .pipe(
+              Effect.map((output) => output.stdout.trim() === "1"),
+              Effect.orElseSucceed(() => false),
             )
-          : null;
-      return {
-        platform,
-        arch,
-        rosetta,
-        libc: platform === "linux" ? yield* HostProcess.LinuxLibc : undefined,
-        cpuFlags,
-      } satisfies MemoryHostFacts;
-    }));
+        : false;
+    const cpuFlags =
+      platform === "linux" && arch === "x64"
+        ? yield* fs.readFileString("/proc/cpuinfo").pipe(
+            Effect.map(cpuFlagsOf),
+            Effect.orElseSucceed(() => null),
+          )
+        : null;
+    return {
+      platform,
+      arch,
+      rosetta,
+      libc: platform === "linux" ? yield* HostProcess.LinuxLibc : undefined,
+      cpuFlags,
+    } satisfies MemoryHostFacts;
+  });
+  const host = options.host ?? (yield* detectHost);
   const platform = memoryReleaseTarget(host);
   const target = platform.target;
 

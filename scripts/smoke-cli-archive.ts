@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-// oxlint-disable effecttsgo/node-builtin-import
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as Effect from "effect/Effect";

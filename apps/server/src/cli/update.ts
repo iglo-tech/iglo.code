@@ -151,7 +151,10 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
     const releases = yield* decodeReleaseIndex(body).pipe(
       Effect.mapError(
         (cause) =>
-          new CliUpdateError({ reason: "The iglo.code release index had an unexpected shape.", cause }),
+          new CliUpdateError({
+            reason: "The iglo.code release index had an unexpected shape.",
+            cause,
+          }),
       ),
     );
     const version = newestCliReleaseVersion(releases, channel, {
@@ -244,7 +247,10 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
     recordPinnedRuntimeLauncher({ baseDir: input.baseDir, launcher }).pipe(
       Effect.mapError(
         (cause) =>
-          new CliUpdateError({ reason: `Could not record the iglo.code launcher at ${launcher}.`, cause }),
+          new CliUpdateError({
+            reason: `Could not record the iglo.code launcher at ${launcher}.`,
+            cause,
+          }),
       ),
     );
 

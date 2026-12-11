@@ -142,7 +142,6 @@ const makeAdapter = (
 const makeLayer = (
   adapter: ProviderAdapter.ProviderAdapterV2["Service"],
   sweeps: Map<string, Effect.Effect<void>>,
-  options?: { readonly runContinuationWorker?: boolean },
 ) => {
   const layerAdapters = ProviderAdapterRegistry.layerSingle(adapter);
   const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
@@ -150,7 +149,6 @@ const makeLayer = (
     layerAdapters,
     {
       runEffectWorker: false,
-      runContinuationWorker: options?.runContinuationWorker ?? false,
       autoResumeLimitedThreads: true,
     },
   );
@@ -819,7 +817,6 @@ it.effect("a parent and its delegated child paused on a usage limit both resume 
     const layerTest = makeLayer(
       makeAdapter(cwd, turns, () => Effect.void),
       sweeps,
-      { runContinuationWorker: true },
     );
 
     yield* Effect.gen(function* () {
