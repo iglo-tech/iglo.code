@@ -846,7 +846,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
     ),
   );
 
-  it.effect("does not read host quota before sign-in or after sign-out", () =>
+  it.effect("reads quota after a restart before any session, but not after sign-out", () =>
     Effect.gen(function* () {
       const reads = yield* Ref.make(0);
       const harness = yield* makeHarness({
@@ -855,14 +855,16 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
           Effect.as({ checkedAt: "2026-10-09T12:00:00.000Z", windows: [] }),
         ),
       });
+      const published = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
       yield* harness.initialize;
       yield* harness.provider.snapshot.refresh;
-      expect(yield* Ref.get(reads)).toBe(0);
+      yield* published;
+      expect(yield* Ref.get(reads)).toBe(1);
 
       yield* harness.provider.onSignedOut;
       yield* TestClock.adjust("5 minutes");
       yield* harness.provider.snapshot.refresh;
-      expect(yield* Ref.get(reads)).toBe(0);
+      expect(yield* Ref.get(reads)).toBe(1);
       expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toBeUndefined();
     }),
   );

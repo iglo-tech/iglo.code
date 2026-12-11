@@ -370,8 +370,10 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const refreshUsage = Effect.fn("AntigravityProvider.refreshUsage")(function* (throttled = false) {
     if (!options.probeUsage || (yield* PublishingUsage)) return;
     if (!(yield* usageAccess)) return yield* denyUsage;
+    // Auth stays unknown after a restart until a session starts; the read itself reports a missing
+    // sign-in, so only an explicit sign-out skips it.
     const state = yield* SubscriptionRef.get(metadata);
-    if (state.draft.auth.status !== "authenticated") return;
+    if (state.draft.auth.status === "unauthenticated") return;
     const now = yield* Clock.currentTimeMillis;
     if (
       throttled &&
