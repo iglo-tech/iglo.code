@@ -67,22 +67,20 @@ The `iglo.code.json` Setup Worktree action links that file into each worktree. T
 
 ## Checks
 
-- `vp run check:changed` runs fast checks for your branch: format and lint of changed files, `knip:check` when code or a manifest changes, generated GraphQL checks, i18n catalogs when the web client changes, typecheck of affected packages and dependents, nearby tests, the agent context budget when the server is affected, and React Compiler coverage for changed web files. It maps files with [ci-changes.cjs](../../.github/scripts/ci-changes.cjs) and compares against the closest merge base with any remote's `main` (or a ref you pass). It skips full test suites and the build, so also run the pre-push checks below.
-- `scripts/verify --changed` runs it with a private temp dir and `DISPLAY` unset; `scripts/verify --full` runs the full gate (format, lint, i18n, knip, generated GraphQL, typecheck of every package, the Vitest, `node --test`, and `bun test` suites, and the build), which covers the pre-push checks below. `VERIFY_TMPFS=1` puts the temp dir on `/dev/shm`.
-- Steps run in parallel, one per two cores and per 6 GiB of available memory (`--concurrency <n>` or `CHECK_CHANGED_CONCURRENCY`; `1` runs serially). Typecheck takes at most half of that budget so knip and the tests run beside it. A step past `--timeout <seconds>` or `CHECK_CHANGED_TIMEOUT` (default 900) is killed with its children and reported as `TIMEOUT`. With the exact files of the last passing run it prints that summary instead of rerunning.
-- Focused iteration: `vp test run <files>`, `vp lint <files>`, `vp run --filter <pkg> typecheck`.
+- `vp run check:changed` runs fast checks for your branch: format of changed files, lint and type check of the affected packages and their dependents (one `effect-tsgo vp check` pass), `knip:check` when code or a manifest changes, generated GraphQL checks, i18n catalogs when the web client changes, nearby tests, the agent context budget when the server is affected, and React Compiler coverage for changed web files. It maps files with [ci-changes.cjs](../../.github/scripts/ci-changes.cjs) and compares against the closest merge base with any remote's `main` (or a ref you pass). It skips full test suites and the build, so also run the pre-push checks below.
+- `scripts/verify --changed` runs it with a private temp dir and `DISPLAY` unset; `scripts/verify --full` runs the full gate (format, lint and type check, i18n, knip, generated GraphQL, the Vitest, `node --test`, and `bun test` suites, and the build), which covers the pre-push checks below. `VERIFY_TMPFS=1` puts the temp dir on `/dev/shm`.
+- Steps run in parallel, one per two cores and per 6 GiB of available memory (`--concurrency <n>` or `CHECK_CHANGED_CONCURRENCY`; `1` runs serially). The lint and type check step takes at most half of that budget so knip and the tests run beside it. A step past `--timeout <seconds>` or `CHECK_CHANGED_TIMEOUT` (default 900) is killed with its children and reported as `TIMEOUT`. With the exact files of the last passing run it prints that summary instead of rerunning.
+- Focused iteration: `vp test run <files>`, `vp run check <paths>`.
 - `apps/web` tests that render React or touch the DOM are `*.browser.test.{ts,tsx}` and run in headless Chromium with the React Compiler on; other `*.test.ts` run in Node.
-- Typechecking uses `effect-tsgo tsrs --noEmit` (`@effect/tsgo`); VS Code's TypeScript 7 extension starts the same checker through `.vscode/tsdk/tsgo` (`js/ts.tsdk.path`).
+- `vp run check` is the one static check: format, lint, type errors and the Effect rules in Oxlint's type-aware pass. Pass paths to check part of the workspace. It runs `effect-tsgo vp check`, the Effect build of Oxlint; stock `vp lint` and `vp check` reject the config's `effecttsgo` plugin. VS Code's TypeScript 7 extension starts the same checker through `.vscode/tsdk/tsgo` (`js/ts.tsdk.path`).
 
 ### Pre-push checks
 
 This fork has no check CI. Before pushing to `main`, run locally:
 
 ```sh
-vp fmt --check
-vp run lint
+vp run check
 vp run i18n:check
-vp run --parallel --filter 't3...' --concurrency-limit 2 typecheck
 vp test run packages/contracts/src/orchestrationV2.test.ts \
   packages/client-runtime/src/state/threadHistoryMerge.test.ts \
   apps/server/src/orchestration-v2/CommandPolicy.test.ts

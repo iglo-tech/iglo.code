@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - runs before `vp i`, so only runtime built-ins exist.
+// oxlint-disable effecttsgo/node-builtin-import -- runs before `vp i`, so only runtime built-ins exist.
 /**
  * The iglo.code.json "Setup Worktree" action runs this with Bun so one command works in every shell T3
  * Code spawns: install dependencies, link the main checkout's gitignored env files, warm the web cache.

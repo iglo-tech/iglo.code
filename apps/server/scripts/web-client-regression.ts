@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import
 // Acceptance entry point: isolated processes and a real web client, outside Effect services.
 import * as NodeAssert from "node:assert/strict";
 import * as NodeCrypto from "node:crypto";

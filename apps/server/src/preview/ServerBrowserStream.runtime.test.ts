@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The HTTP upgrade runs in an actual Bun child, independently of the test framework runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- The HTTP upgrade runs in an actual Bun child, independently of the test framework runtime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

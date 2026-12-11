@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as NodeDns from "node:dns";
 import * as NodeOS from "node:os";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Native dependency resolution runs before an Effect runtime exists.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Native dependency resolution runs before an Effect runtime exists.
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 

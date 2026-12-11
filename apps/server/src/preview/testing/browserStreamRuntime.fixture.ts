@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- A transient Bun HTTP fixture verifies the public Browser stream wire protocol.
+// oxlint-disable effecttsgo/node-builtin-import -- A transient Bun HTTP fixture verifies the public Browser stream wire protocol.
 import * as NodeAssert from "node:assert";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeHttp from "node:http";

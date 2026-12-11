@@ -2,8 +2,8 @@
 # Canonical local verification gate.
 #
 #   scripts/verify --changed [ref] [--concurrency n]   fast gate for this branch's changes (check:changed)
-#   scripts/verify [--full]                            full gate: format, lint, i18n, knip, generated
-#                                                      GraphQL, typecheck, every test suite, and the build
+#   scripts/verify [--full]                            full gate: format, lint and type check, i18n, knip,
+#                                                      generated GraphQL, every test suite, and the build
 #
 # Temp files go to a private directory under TMPDIR, removed on exit
 # (VERIFY_TMPFS=1 puts it on /dev/shm on Linux). DISPLAY is unset: browser
@@ -82,15 +82,12 @@ step() {
   summary+=("  $outcome  $name  $((SECONDS - started))s")
 }
 
-step format vp fmt --check
-step lint vp run lint
+step check vp run check
 step i18n vp run i18n:check
 step knip vp run knip:check
 for dir in apps/server packages/issue-tracker-linear packages/source-control-github; do
   step "graphql ($dir)" vp run --filter "./$dir" generate --check
 done
-# The checker writes nothing another package reads, so dependency order would only make dependents wait.
-step "typecheck ($jobs workers)" vp run -r --cache --parallel --concurrency-limit "$jobs" typecheck
 step test vp test run
 # Vitest skips these: .github/scripts tests use node:test and .agents helpers use bun:test.
 node_tests=$(find .github/scripts -name '*.test.*' 2>/dev/null)

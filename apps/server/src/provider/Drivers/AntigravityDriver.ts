@@ -811,11 +811,12 @@ export const AntigravityDriver: ProviderDriver<
         .makeTempDirectoryScoped({ prefix: "iglo-code-antigravity-setup-" })
         .pipe(
           Effect.mapError(
-            () =>
+            (cause) =>
               new ProviderSetupError({
                 instanceId,
                 operation: "start",
                 detail: "Could not create an Antigravity setup workspace.",
+                cause,
               }),
           ),
         );
@@ -858,11 +859,12 @@ export const AntigravityDriver: ProviderDriver<
         .makeTempDirectoryScoped({ prefix: "iglo-code-antigravity-login-" })
         .pipe(
           Effect.mapError(
-            () =>
+            (cause) =>
               new ProviderSetupError({
                 instanceId,
                 operation: "start",
                 detail: "Could not create an Antigravity setup workspace.",
+                cause,
               }),
           ),
         );

@@ -1,5 +1,5 @@
-// @effect-diagnostics anyUnknownInErrorContext:off -- HttpServer.make intentionally erases the application error type at this transport boundary.
-// @effect-diagnostics nodeBuiltinImport:off -- This adapter owns the Node HTTP upgrade boundary.
+// oxlint-disable effecttsgo/any-unknown-in-error-context -- HttpServer.make intentionally erases the application error type at this transport boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- This adapter owns the Node HTTP upgrade boundary.
 import * as NodeHttp from "node:http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as Effect from "effect/Effect";
@@ -81,7 +81,7 @@ export const layer = (evaluate: () => NodeHttp.Server, options: NodeHttpServer.O
                       Duration.fromInputUnsafe(options.gracefulShutdownTimeout ?? "20 seconds"),
                     ),
                   );
-                  // @effect-diagnostics-next-line globalTimersInEffect:off -- Must fire while request-scope interruption waits for peers to close.
+                  // oxlint-disable-next-line effecttsgo/global-timers-in-effect -- Must fire while request-scope interruption waits for peers to close.
                   forceClose = setTimeout(() => {
                     for (const socket of rpcSockets.clients) socket.terminate();
                   }, grace);

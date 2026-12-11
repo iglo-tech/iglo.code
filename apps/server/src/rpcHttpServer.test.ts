@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Tests the production adapter in a real Bun subprocess.
+// oxlint-disable effecttsgo/node-builtin-import -- Tests the production adapter in a real Bun subprocess.
 import * as NodeHttp from "node:http";
 import * as NodeZlib from "node:zlib";
 import * as NodeChildProcess from "node:child_process";

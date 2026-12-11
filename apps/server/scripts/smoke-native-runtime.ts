@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// @effect-diagnostics nodeBuiltinImport:off -- This external runner owns temporary native fixtures and child processes.
+// oxlint-disable effecttsgo/node-builtin-import -- This external runner owns temporary native fixtures and child processes.
 import * as NodeAssert from "node:assert";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";

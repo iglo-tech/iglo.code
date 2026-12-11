@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Exercises SQLite's actual runtime bindings.
+// oxlint-disable effecttsgo/node-builtin-import -- Exercises SQLite's actual runtime bindings.
 import * as NodeAssert from "node:assert/strict";
 import * as NodeSqlite from "node:sqlite";
 import * as Effect from "effect/Effect";

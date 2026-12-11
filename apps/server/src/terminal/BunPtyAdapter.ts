@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- POSIX signal numbers belong to the native PTY boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- POSIX signal numbers belong to the native PTY boundary.
 import * as NodeOS from "node:os";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

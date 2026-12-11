@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off -- External process deadline, never a domain polling delay.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- External process deadline, never a domain polling delay.
 // These fixtures are external subprocesses, rather than mocks of server services.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";

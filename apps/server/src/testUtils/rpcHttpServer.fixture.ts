@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Real runtime transport acceptance fixture.
+// oxlint-disable effecttsgo/node-builtin-import -- Real runtime transport acceptance fixture.
 import * as NodeHttp from "node:http";
 import * as NodeStream from "node:stream";
 import * as NodeZlib from "node:zlib";

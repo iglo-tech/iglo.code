@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Stands in for the real Xvfb process.
+// oxlint-disable effecttsgo/node-builtin-import -- Stands in for the real Xvfb process.
 import * as NodeChildProcess from "node:child_process";
 import { describe, expect, it, vi } from "vite-plus/test";
 

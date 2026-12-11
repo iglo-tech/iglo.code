@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - resolves disk packages before any Effect runtime loads them.
+// oxlint-disable effecttsgo/node-builtin-import -- resolves disk packages before any Effect runtime loads them.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";

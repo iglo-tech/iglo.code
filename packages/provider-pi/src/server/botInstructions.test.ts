@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Pi extensions run outside Effect; this runs the shipped hooks.
+// oxlint-disable effecttsgo/node-builtin-import -- Pi extensions run outside Effect; this runs the shipped hooks.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
 import * as NodePath from "node:path";

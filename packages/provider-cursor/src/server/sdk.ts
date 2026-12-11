@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The SDK must load from disk beside its Webpack chunks.
 import * as NodeModule from "node:module";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 

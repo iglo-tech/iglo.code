@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Exercises auth under the actual Bun runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- Exercises auth under the actual Bun runtime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

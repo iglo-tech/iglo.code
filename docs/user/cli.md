@@ -16,12 +16,13 @@ See [Install iglo.code](./install.md#command-line) for installation.
 
 ## Background service and updates
 
-| Command                                     | Description                                                                                                                                         |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `iglo.code service`                         | Manage the background service (`install`, `status`, `restart`, `uninstall`, `protect [--undo]`). See [Background service](./background-service.md). |
-| `iglo.code update [version]`                | Update `iglo.code` and the service (`--channel nightly`, `--allow-downgrade`, `--yes`).                                                             |
-| `iglo.code install` / `iglo.code uninstall` | Install or remove the `iglo.code` launcher and background service (keeps `~/.iglo.code/userdata`).                                                  |
-| `iglo.code import`                          | One-time import of an installed upstream home into a clean iglo.code home. See [Migrate from the original app](./migrate-from-t3-code.md).          |
+| Command                      | Description                                                                                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `iglo.code service`          | Manage the background service (`install`, `status`, `restart`, `uninstall`, `protect [--undo]`). See [Background service](./background-service.md). |
+| `iglo.code update [version]` | Update `iglo.code` and the service (`--channel nightly`, `--allow-downgrade`, `--yes`).                                                             |
+| `iglo.code install`          | Install this version as the `iglo.code` command. To install the background service, run `iglo.code service install`.                                |
+| `iglo.code uninstall`        | Remove the launcher, background service, and downloaded versions (keeps `~/.iglo.code/userdata` and `service.env`).                                 |
+| `iglo.code import`           | One-time import of an installed upstream home into a clean iglo.code home. See [Migrate from the original app](./migrate-from-t3-code.md).          |
 
 ## Threads, projects, and workflows
 

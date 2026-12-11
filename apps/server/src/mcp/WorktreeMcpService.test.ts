@@ -534,7 +534,7 @@ describe("worktree_handoff", () => {
   });
 });
 
-describe("t3_worktree_status", () => {
+describe("worktree_status", () => {
   // regression: #51676 status returned the recorded branch after the agent switched it in the shell
   it.effect("reports the branch Git has checked out in the thread's worktree", () => {
     const harness = makeHarness({

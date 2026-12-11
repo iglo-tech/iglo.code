@@ -110,6 +110,7 @@ export const REMOVED_PATHS = [
   ".agents/skills/launch-video",
   "infra/relay",
   "infra/task-cache",
+  "scripts/lib/sharded-tests.*",
   "docs/user/t3-connect-troubleshooting.md",
   "docs/user/guest-links.md",
   "docs/operations/relay-observability.md",
@@ -118,9 +119,13 @@ export const REMOVED_PATHS = [
   // Mobile app pairing row and npm release lookup for removed clients and npm installs.
   "apps/web/src/components/settings/MobileAppSettingsRow.tsx",
   "apps/web/src/state/npmRelease.ts",
+  "apps/server/src/cloud/npmRelease.ts",
   ".cursor/rules/cursor-cloud.mdc",
   // Old project filter combobox row replaced by Discord project switcher rail.
   "apps/web/src/components/ProjectComboboxRow.tsx",
+  "apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx",
+  // Sidebar host-pressure pill dismissals; the fork shows load on the Fleet page.
+  "packages/client-runtime/src/hostPressureDismissals.ts",
   // The composer machine picker replaced the branch toolbar's "Run on" selector.
   "apps/web/src/components/BranchToolbarEnvironmentSelector.*",
   // Upstream GitHub star nag popup removed in iglo.code.

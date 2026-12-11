@@ -414,14 +414,14 @@ current when an authorized change replaces a decision.
   release archives on a tag push per [releases](../../../docs/operations/03_release.md). The
   pruning helper deletes every other file in `.github/workflows` on each import (it keeps
   `iglo-*`), including upstream's `release.yml` and `ci.yml`. Checks run locally before pushing:
-  `vp fmt --check`, `vp run lint`, `vp run i18n:check`,
-  `vp run --parallel --filter 't3...' --concurrency-limit 2 typecheck`, the smoke tests in
+  `vp run check` (format, lint, type errors and Effect rules in one `effect-tsgo vp check` pass),
+  `vp run i18n:check`, the smoke tests in
   [development checks](../../../docs/operations/00_development.md#pre-push-checks), and
   `vp run --filter t3 build`. Importing upstream is not a request to restore check CI.
   When upstream changes archive building, reconcile it into the release workflow.
   `scripts/verify` (`--changed` wraps `check:changed`, `--full` is the whole local gate) is
   fork-only; keep it when upstream changes the check scripts. `check:changed`
-  caps typecheck at half its step budget so knip and tests run beside it.
+  caps its lint and type check step at half its step budget so knip and tests run beside it.
   `.github/scripts/ci-changes.cjs` stays because `vp run check:changed` uses it. Upstream's
   shared Vite task cache (`infra/task-cache`, `.task-cache.json`, and its root
   `vite.config.ts` hooks) targets upstream's own Cloudflare worker; keep it removed.

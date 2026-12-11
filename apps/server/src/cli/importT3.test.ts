@@ -7,7 +7,7 @@ import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Terminal from "effect/Terminal";
 
-// @effect-diagnostics nodeBuiltinImport:off - the lock probe needs a raw handle in-process.
+// oxlint-disable effecttsgo/node-builtin-import -- the lock probe needs a raw handle in-process.
 import * as NodeSqlite from "node:sqlite";
 
 import { migrationEntries, migrationManifest, runMigrations } from "../persistence/Migrations.ts";
