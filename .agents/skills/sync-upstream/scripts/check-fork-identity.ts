@@ -18,7 +18,7 @@ const RULES: Rule[] = [
   },
   { label: "~/.t3 or worktree .t3 path", pattern: /(?:^|[^A-Za-z0-9_.-])\.t3(?:\/|["'`]|$)/gm },
   { label: "git ref refs/t3", pattern: /refs\/t3/g },
-  { label: "git config key t3-*", pattern: /\.t3-merge-base/g },
+  { label: "git config key t3-*", pattern: /[."]t3-merge-base/g },
   { label: "npx t3 command", pattern: /\b(?:npx|bunx) t3\b/g },
   { label: "service label", pattern: /com\.t3tools|t3code\.service/g },
   { label: "session cookie", pattern: /\bt3_(?:dev_)?session/g },

@@ -5469,12 +5469,15 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           statement.all(...(params as ReadonlyArray<NodeSqlite.SQLInputValue>));
           return statement.stat("vmStep");
         };
-        const fullSteps = candidateSteps();
-        assert.isAbove(fullSteps, 0);
-        copy.exec(
-          "DELETE FROM orchestration_v2_projection_turn_items WHERE ordinal BETWEEN 2 AND 799",
-        );
-        assert.isAtMost(fullSteps, candidateSteps() * 1.1);
+        // StatementSync.stat is Node 26+; Bun and older Node only get the plan check above.
+        if (typeof copy.prepare("SELECT 1").stat === "function") {
+          const fullSteps = candidateSteps();
+          assert.isAbove(fullSteps, 0);
+          copy.exec(
+            "DELETE FROM orchestration_v2_projection_turn_items WHERE ordinal BETWEEN 2 AND 799",
+          );
+          assert.isAtMost(fullSteps, candidateSteps() * 1.1);
+        }
       }
       yield* sql`
         UPDATE orchestration_v2_projection_turn_items
