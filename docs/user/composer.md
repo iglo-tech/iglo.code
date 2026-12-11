@@ -149,7 +149,7 @@ Press `ArrowUp` in an empty composer to recall earlier prompts in the thread. Ol
 
 ## Suggested next prompt
 
-Enable **Settings → Labs → Suggest next prompt** to show a predicted next message in the empty composer after a Claude or Codex turn completes.
+After a Claude or Codex turn completes, the empty composer shows a predicted next message (tab complete). This is on by default. Turn it off in **Settings → Threads → Suggest next prompt**. Each environment keeps its own setting.
 
 - Press `Tab` or `Right Arrow` to accept or `Escape` to dismiss.
 - Each suggestion uses one cached request against your plan's usage. Claude skips suggestions on the first turn and near usage limits.

@@ -89,6 +89,7 @@
     "fmt": "vp fmt",
     "fmt:check": "vp fmt --check",
     "release:smoke": "bun scripts/release-smoke.ts",
+    "clip:whats-new": "bun scripts/whats-new-clip.ts",
     "clean": "rm -rf node_modules apps/*/node_modules packages/*/node_modules apps/*/dist packages/*/dist .vite-plus apps/*/.vite-plus packages/*/.vite-plus",
     "sync:repos": "bun scripts/sync-reference-repos.ts"
   },

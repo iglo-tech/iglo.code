@@ -34,8 +34,10 @@ current when an authorized change replaces a decision.
 - **Antigravity limits pool by account.** `agy` reports no account, so a successful quota read sets
   `credentialFingerprint` to a SHA-256 of the e-mail in the session's stored sign-in (Linux: the
   profile's `antigravity-oauth-token`; macOS: the `gemini`/`antigravity` Keychain item read with
-  `security`). Only that field is read, nothing is copied or sent. Upstream shows one tile per
-  environment.
+  `security`). Only that field is read, nothing is copied or sent. Upstream pools by an
+  `auth.email` read from its `usage-home` token copy (`readAccountEmail`, `clearUsage`,
+  `pendingAccountClears` in `AntigravityProvider.ts`, #53053); that stays out, so keep the fork's
+  `AntigravityProvider.ts`, `antigravityUsageLimits.ts`, and their tests on conflict.
 - **Per-thread usage.** Fork-only `thread_usage` MCP tool
   (`mcp/toolkits/usage`, `usage/ThreadUsageService.ts`,
   `contracts/threadUsage.ts`) reads token and context usage per thread and
