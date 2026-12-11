@@ -1,6 +1,5 @@
 {
   "58340a699c9ec941": "Nebenchat",
-  "80b5e637e4e2b99b": "Kommentare müssen an einer Zeile innerhalb des Diffs verankert sein.",
   "ee478f4526b4ca8f": "Thread",
   "e059497cb4d3306a": ["Thread auf ", ["machine"]],
   "921d084f1108785b": "Rechner",
@@ -246,6 +245,14 @@
   "8e4409d2062d8f3d": "Dort konnte kein Kopplungscode erstellt werden",
   "123b603bb41f3798": "Verknüpfen fehlgeschlagen",
   "778771cda9fabf61": "einen Rechner",
+  "0f383e3376d7de0b": ["Zugriff auf ", ["target"], " wird geprüft…"],
+  "375a5129f8602c27": [["target"], " ist in dieser App ausgeschaltet."],
+  "99cddd640ca89e9f": "Einschalten, um ohne Kopplungscode zu verknüpfen.",
+  "36f90da0385c22bf": ["Verbindung zu ", ["target"], " wird hergestellt…"],
+  "a225a064cdcfc41a": [["target"], " hat dieses Gerät noch nicht genehmigt."],
+  "9a0dec0467a9d35e": ["Verbindung zu ", ["target"], " konnte nicht hergestellt werden."],
+  "735210bb442db735": [["target"], " ist in iglo.code nicht online."],
+  "3a30640d67114e83": "Starte iglo.code dort und verbinde dich neu, um ohne Kopplungscode zu verknüpfen.",
   "3286abe604774ebb": "Wartet auf eine Antwort im ursprünglichen Thread",
   "c2214771bde36125": "Rechner verknüpft",
   "2cf067643b7be5e5": [["target"], " verknüpft"],
@@ -6711,9 +6718,6 @@
   "7d4bb884e519b298": "Dateien werden nach dem Klonen kopiert. Ordner, die git komplett ignoriert, etwa node_modules, werden ausgelassen.",
   "10da7d087cc8511f": "Schließen",
   "68c3fc91482c027e": "Schließen (Esc)",
-  "cfbdf75fdb0c8102": "Eigenes Frontend",
-  "3fe91fa543770231": "Konfigurieren…",
-  "a348c948219c6dbf": "Mitgeliefertes Frontend wiederherstellen",
   "9cf217639b7829ef": "Hauptseitenleiste umschalten",
   "5a5871ff4f304d82": ["Hauptseitenleiste umschalten (", ["shortcut"], ")"],
   "3d57efc5e941cd4b": "Threads",
@@ -6977,14 +6981,16 @@
   "571ffaa4bc0b1432": "Neuer Thread ohne Projekt",
   "9a9813c9ac981d18": "Ein Issue einordnen",
   "235c8db166d3d6ea": "Ein Agent untersucht ein Problem mit iglo.code und hilft beim Erstellen eines Issues",
+  "cfbdf75fdb0c8102": "Eigenes Frontend",
+  "3fe91fa543770231": "Konfigurieren…",
+  "a348c948219c6dbf": "Mitgeliefertes Frontend wiederherstellen",
   "f6386ab1adfc0f0a": "Im aktuellen Thread suchen",
   "0a11016604287688": "Auf der Seite im Browser suchen",
   "1e4799a24780496c": "Prompt-Link kopieren",
   "e7c030ee935e6eff": "Prompt-Link mit Repo und Modell kopieren",
-  "39314babd17a059d": "PR-Link kopieren",
-  "646a8bc95b317f8c": "Thread kopieren",
   "a9d175e987c826db": "Pull Request mit Thread verknüpfen",
   "521642b9445bb6f1": "Verknüpfte Elemente anzeigen",
+  "1157f537c401b4c1": "Subagenten anzeigen",
   "ee6c5844f9bfa854": "Mit Gast teilen",
   "2d3d7b18b952105e": "Agentensitzung neu starten",
   "9f8126ae246984b2": "Die Agentensitzung wird neu gestartet",
@@ -7994,12 +8000,14 @@
   "8bd90cda18ebade3": "Der Branch dieses Threads hat noch keinen Pull Request.",
   "a6eca6c52b605d23": "Dieser Thread hat keine verknüpften Elemente.",
   "7c0ef22b4d86d3b2": "Geräte sind nur aus einem Thread verfügbar.",
+  "812a2837be6f89a7": "Dieser Thread hat noch keine Subagenten.",
   "55c60f20f43cc38d": "Nur in der Desktop-App verfügbar.",
   "867cd06c54968cc5": "Verfügbar, wenn ein Projekt geöffnet ist.",
   "087a6522627d7159": "Verfügbar für Git-Repositorys.",
   "73b40c54f292b3df": "Noch kein Pull Request auf diesem Branch.",
   "e5fd2e5bc474f6f6": "Keine verknüpften Elemente verfügbar.",
   "386a6a7a91f8971f": "Aus einem Thread verfügbar.",
+  "af78759c2937cec5": "In diesem Thread gibt es noch keine Subagenten.",
   "a431afada3e32d25": "Nach der ersten Nachricht verfügbar.",
   "e16e8202786b7d0a": "Tab-Ton einschalten",
   "b9a80f392159f169": "Tab stummschalten",
@@ -8010,6 +8018,8 @@
   "3b14d39c5094189f": "Verknüpfte Elemente",
   "1764defd1d3b1deb": "Gerät",
   "c3117cc485d775d5": "Einen iOS-Simulator oder Android-Emulator ansehen.",
+  "9a471246c0b75e69": "Subagenten",
+  "87c43dba480dd8e0": "Subagenten beobachten und öffnen, die für diesen Thread laufen.",
   "e00d3a5841d2ccdc": "Stelle eine Nebenfrage, während dieser Thread weiterarbeitet.",
   "39727ba5f67a4a40": ["Thread auf ", ["label"]],
   "f95dc5670367329e": "Genehmigung nötig",
@@ -8617,6 +8627,18 @@
   ],
   "07c842b71b071d03": [["tooltipLead"], ": ", ["title"]],
   "81a0a9e28d128393": "Terminal-Prozess läuft",
+  "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
+  "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
+  "aa39617918698ec0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " verknüpftes Issue"],
+        "other": [["count"], " verknüpfte Issues"]
+      }
+    ]
+  ],
   "156e2b42b0b5133e": [
     [
       "count",
@@ -8835,6 +8857,7 @@
   "6fe02f72ebeedc56": "Konfigurieren",
   "1a1f6c37865a03ce": "Build",
   "b4126ac8b7bff51c": "Debuggen",
+  "a58c31c2faf929f3": "Skript nicht gefunden.",
   "d24bd290598ff8dc": "Diese Verbindung kann keine Projektaktionen ändern.",
   "63e94a56d1d6fda2": "Diese Verbindung kann keine Tastenkürzel ändern.",
   "23aec268bfdb8bfa": "Name ist erforderlich.",
@@ -9381,10 +9404,92 @@
       }
     ]
   ],
-  "7bd8c69e96c39d0f": "Die Zwischenablage-API ist beim Kopieren des Pull-Request-Links nicht verfügbar.",
-  "094eb44f1a7fd0a1": "Der Pull-Request-Link konnte nicht in die Zwischenablage kopiert werden.",
+  "0105dde41a49394c": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Die Zwischenablage-API ist beim Kopieren des Änderungsanfrage-Links nicht verfügbar.",
+        "mr": "Die Zwischenablage-API ist beim Kopieren des Merge-Request-Links nicht verfügbar.",
+        "other": "Die Zwischenablage-API ist beim Kopieren des Pull-Request-Links nicht verfügbar."
+      }
+    ]
+  ],
+  "107f6f2346d8a602": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Der Änderungsanfrage-Link konnte nicht in die Zwischenablage kopiert werden.",
+        "mr": "Der Merge-Request-Link konnte nicht in die Zwischenablage kopiert werden.",
+        "other": "Der Pull-Request-Link konnte nicht in die Zwischenablage kopiert werden."
+      }
+    ]
+  ],
+  "ade31d8f3cd4a6ba": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Change-Request",
+        "mr": "MR",
+        "other": "PR"
+      }
+    ],
+    "-Link kopieren"
+  ],
+  "c1326b53eb15df5e": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Change-Request",
+        "mr": "MR",
+        "other": "PR"
+      }
+    ],
+    "-Link kopiert"
+  ],
+  "0132728080519974": [
+    [
+      "term",
+      "select",
+      {
+        "cr": "Änderungsanfrage-Link konnte nicht kopiert werden",
+        "mr": "MR-Link konnte nicht kopiert werden",
+        "other": "PR-Link konnte nicht kopiert werden"
+      }
+    ]
+  ],
   "4bb536911ff6387f": "Die Zwischenablage-API ist beim Kopieren des Threads nicht verfügbar.",
   "c9a0425e19eb9812": "Der Thread konnte nicht in die Zwischenablage kopiert werden.",
+  "646a8bc95b317f8c": "Thread kopieren",
+  "48bc18e9f974edac": "Die Zwischenablage-API ist beim Kopieren des Dateipfads nicht verfügbar.",
+  "368555ae3a707e23": "Der Dateipfad konnte nicht in die Zwischenablage kopiert werden.",
+  "11e0375b8134ab22": "Dateipfad kopiert",
+  "b8cf40695721fb68": "Dateipfad konnte nicht kopiert werden",
+  "2eb72a7acdbc040b": "Die Zwischenablage-API ist beim Kopieren der Browser-URL nicht verfügbar.",
+  "1ea98fb1513b6a6b": "Browser-URL konnte nicht in die Zwischenablage kopiert werden.",
+  "59cd571af059f811": "Browser-URL kopieren",
+  "c0f31b9d40b4aa85": "Browser-URL kopiert",
+  "d5b4e63a37c269b0": "Browser-URL konnte nicht kopiert werden",
+  "b05ae817465ddd3d": "Die Zwischenablage-API ist beim Kopieren des Issue-Links nicht verfügbar.",
+  "8b6b2e00da0850df": "Issue-Link konnte nicht in die Zwischenablage kopiert werden.",
+  "00db45070352eb0e": "Issue-Link kopieren",
+  "c1239f4991e5cfc4": "Issue-Link kopiert",
+  "6e4585dde54a2de5": "Issue-Link konnte nicht kopiert werden",
+  "05194d9cc16021dc": "Die Zwischenablage-API ist beim Kopieren des Ordnerpfads nicht verfügbar.",
+  "d5e3da8fe4351191": "Ordnerpfad konnte nicht in die Zwischenablage kopiert werden.",
+  "bffc0568e5a8a02f": "Ordnerpfad kopieren",
+  "0a764ad416af5d9f": "Ordnerpfad kopiert",
+  "8b7fe7c0b46f87af": "Ordnerpfad konnte nicht kopiert werden",
+  "105692901fd804b5": "Die Zwischenablage-API ist beim Kopieren des Commit-SHA nicht verfügbar.",
+  "6073fdce618424d0": "Commit-SHA konnte nicht in die Zwischenablage kopiert werden.",
+  "2c3e0ec0fbb00819": "Commit-SHA kopieren",
+  "a045b52b2f442f74": "Commit-SHA kopiert",
+  "04e228d8ab05eeb2": "Commit-SHA konnte nicht kopiert werden",
+  "7bd8c69e96c39d0f": "Die Zwischenablage-API ist beim Kopieren des Pull-Request-Links nicht verfügbar.",
+  "094eb44f1a7fd0a1": "Der Pull-Request-Link konnte nicht in die Zwischenablage kopiert werden.",
   "7f7093c3dd4d29db": "Diese Datei hat sich seit dem Laden des Diffs geändert. Aktualisiere den Diff, um sie auszuklappen.",
   "faeae1a4eb3f9ca2": "Nicht unterstütztes Diff-Format. Roher Patch wird angezeigt.",
   "75e52cedfdbdcedd": "Patch konnte nicht geparst werden. Roher Patch wird angezeigt.",
@@ -10161,12 +10266,11 @@
   "5c40f1cc9782862d": "Klicken, um das Konto anzuzeigen",
   "e8077c880effb48e": "Klicken, um das Konto auszublenden",
   "6df4c22a9ae17336": "Nutzung verwalten",
+  "348af08b0abfeedd": "Projekt hinzufügen",
   "4c363d865e9f082e": "Projekt wählen",
+  "3054a3b9fe618eeb": ["In Gruppe ", ["name"]],
   "985e9f1dac7c604e": "Projekte durchsuchen",
   "c5411f9b4e5753a8": "Projekte durchsuchen...",
-  "348af08b0abfeedd": "Projekt hinzufügen",
-  "3054a3b9fe618eeb": ["In Gruppe ", ["name"]],
-  "08ff4b5e32bc46b8": "Keine passenden Projekte.",
   "1bbfd30a652f7e0f": "oder ohne Projekt starten",
   "f003a9f95602d5f5": [
     {
@@ -10176,6 +10280,7 @@
     " zum Starten"
   ],
   "99c183d2407cd36d": "Füge ein Projekt hinzu, um zu starten",
+  "08ff4b5e32bc46b8": "Keine passenden Projekte.",
   "90f531e74be9f1ea": ["Was sollen wir in ", ["project"], " bauen?"],
   "e89f7d6b263386e0": "Was sollen wir bauen?",
   "2c283e575bd29741": "Medien",
@@ -10322,6 +10427,14 @@
     ", die ein anderer Rechner erreichen kann. Gib die https- oder Tailscale-Adresse ein."
   ],
   "7ebb23e6bf9b19e8": "Kopplungscode",
+  "fa895ba7c209a3e5": [
+    "Deine Sitzung auf ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " kann keine Kopplungscodes erstellen."
+  ],
   "8d28c624b4d83e99": "Erstelle auf einem Rechner einen Link: Einstellungen → Freigabe & Zugriff → Autorisierte Clients → Gerät koppeln, und füge dann seinen Code hier ein.",
   "69f33e0e63d91c0c": [
     "Erstelle einen Link auf ",
@@ -10365,6 +10478,13 @@
     " gelesen …"
   ],
   "c3e8cd9bf44e2f43": "Angezeigt wird, was zuvor gelesen wurde.",
+  "df5fdc7a4d8c2be3": [
+    "auf ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "40feda290b02e463": ["Sprache: ", ["language"]],
   "851e344cd1d660bb": "Zeilenumbruch deaktivieren",
   "7680872380257a67": "Zeilen umbrechen",
@@ -10378,7 +10498,6 @@
   "1b701d046029f013": "Datei kann nicht im Browser geöffnet werden",
   "e302f2ff8b95e12b": "Relativer Pfad konnte nicht kopiert werden",
   "62464c2e857ca14f": "Vollständiger Pfad konnte nicht kopiert werden",
-  "b0f0eb1ac68d5dc8": "Zwischenablage-API nicht verfügbar.",
   "c0da2587fc795ced": "Medienvorschau",
   "ca22903258f8a238": "Im integrierten Browser öffnen",
   "46377bad527326ed": "Herunterladen",
@@ -10436,6 +10555,11 @@
     " kann nicht geladen werden"
   ],
   "247271111f0b1553": ["Bei ", ["server"], " anmelden"],
+  "42bb64afb095ffba": [["server"], " für Agenten in iglo.code deaktivieren"],
+  "44217ed844aab32e": ["Nicht mehr nach der Anmeldung bei ", ["server"], " fragen"],
+  "f43fa890850a3e27": "Deaktiviert",
+  "34866ffe6c166212": "Deaktivieren",
+  "7833bb766b06f6d4": "Nicht mehr fragen",
   "03266c0790a8be16": ["Bei ", ["server"], " angemeldet"],
   "98a2e31b61c54483": [["server"], " braucht eine Anmeldung in iglo.code"],
   "40444c5493b45927": "Der Agent braucht diese Anmeldung, um den Server zu nutzen. Du schließt sie in deinem Browser ab.",
@@ -10765,13 +10889,20 @@
   "a2f7586d0a374145": "Aktualisiere den iglo.code-Server dieser Umgebung, um Issues zu durchsuchen.",
   "d11234c744676a1e": [["label"], " anzeigen"],
   "993dcd04611f9571": "Sicher speichern",
+  "37369a29116b293b": "Zurück zu Subagenten",
   "c4e024a0269050de": ["Nebenchat „", ["title"], "“ löschen?"],
   "a64b88f40d61fcbb": "Dadurch wird sein Gesprächsverlauf dauerhaft gelöscht.",
   "a35ead4a249eb413": "Der Nebenchat konnte nicht gelöscht werden",
+  "82da957e7e4f0b27": "Workflow konnte nicht gestoppt werden",
+  "4366cec76d6e7174": "Subagent konnte nicht gestoppt werden",
   "1c6364f171ad0ff0": "Fügt diesen Nebenchat der nächsten Nachricht des Haupt-Threads hinzu.",
   "45c215da3febd92d": "Nebenchat löschen",
   "62f78eb2a68beddf": "Nebenchat schließen",
+  "8d085c9ed0273724": "Gesamten Workflow stoppen",
+  "e7f34f4a3a1ad8ad": "Subagent stoppen",
   "a5e57fdfde50aade": "Zum Chat hinzufügen",
+  "70821a606b7a7b4f": "Gesamten Workflow stoppen",
+  "3237699bd13dd4bb": "Subagent stoppen",
   "492a438bf9dbd45d": "Dieser Nebenchat wurde gelöscht.",
   "255a537ab23ddd2d": "Dieser Thread ist nicht mehr verfügbar.",
   "40e1974e273b1144": ["Skill ", ["label"]],
@@ -10896,7 +11027,6 @@
   "01c4c228140e4c4d": [["name"], " verschieben"],
   "3ed9c97f8d57c3ee": "Thread-Details",
   "43c5fbd02c6f330a": "Weniger anzeigen",
-  "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
       "count",
@@ -11147,10 +11277,12 @@
   "faee49a94a7f52f7": ["Wird in ", ["duration"], " zurückgesetzt · ", ["time"]],
   "d476966d0432c477": ["Wurde ", ["time"], " zurückgesetzt"],
   "97e259062514b692": [["left"], " % übrig"],
+  "ce5c14971ba74aae": [["label"], ": ", ["used"], " % verbraucht"],
   "b2623d5adf5b4887": [["label"], ": ", ["left"], " % übrig"],
   "8e3bdf76bd97ef90": "Angemeldete Konten",
   "f6729ad1815600e9": ["+", ["percent"], " % in ", ["duration"], " · ", ["time"]],
   "cc79e9adf707d227": ["Von ", ["sources"]],
+  "ca834f7ebabb9f37": [["label"], ": ", ["used"], " % verbraucht über ", ["accounts"], " Konten"],
   "bdcef6cf8a531442": [["label"], ": ", ["left"], " % übrig über ", ["accounts"], " Konten"],
   "fb9a968239b0bfc2": [["label"], ": ", ["value"]],
   "3484ce88f43275a5": "Die Zwischenablage-API ist beim Kopieren der Admin-Anfrage nicht verfügbar.",
@@ -11212,7 +11344,6 @@
       }
     ]
   ],
-  "70821a606b7a7b4f": "Gesamten Workflow stoppen",
   "14172f88d51d8511": "Fehlgeschlagen",
   "2a61b633ec5035a5": "Noch keine Agenten",
   "46a1f59b084a6fbe": "Startet",
@@ -11249,8 +11380,6 @@
   "2f1833ad03b2c8e2": "Frühere Agenten",
   "a5e8accd9ab1ecdd": "Zurückführen fehlgeschlagen",
   "23d9cb78e50a71b5": "Agentensitzung konnte nicht getrennt werden",
-  "4366cec76d6e7174": "Subagent konnte nicht gestoppt werden",
-  "82da957e7e4f0b27": "Workflow konnte nicht gestoppt werden",
   "7816664d19416de2": ["In ", ["parentTitle"], " zurückführen"],
   "4573882893fc6858": "In die Quellunterhaltung zurückführen",
   "7de8abc5df9004cc": "Schließe einen Lauf in diesem Fork ab, bevor du ihn zurückführst",
@@ -11259,6 +11388,7 @@
   "70072b424c800470": ["Subagent ", ["threadTitle"], " stoppen"],
   "010274c4de338057": ["Abstammung · ", ["runningCount"], " laufen"],
   "205aebd39280171b": "Abstammung",
+  "06dea1c0b1c820eb": "Subagenten im Panel öffnen",
   "e9cc11706d0f04d4": "Weitere Thread-Aktionen",
   "e570baebc968676c": ["Nebenchats · ", ["runningSideChats"], " laufen"],
   "f3867dc4375508d8": "Nebenchats",
@@ -11269,14 +11399,6 @@
     },
     " fehlgeschlagen"
   ],
-  "df5fdc7a4d8c2be3": [
-    "auf ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "3237699bd13dd4bb": "Subagent stoppen",
   "075398ac562d74b0": "Agentensitzung trennen",
   "dc702d4d869058ac": [["name"], " konnte nicht hinzugefügt werden"],
   "e1aa7836151aae97": ["Repository ", ["name"]],
@@ -11318,6 +11440,9 @@
   ],
   "92347683e33e9f02": "An diesen Rechner weiterleiten, für jede App hier",
   "3c7763243445b28d": "Server stoppen",
+  "ab3eb29c2afd79f9": "Eingabe erforderlich",
+  "bb587c71ad619254": "Subagenten konnten nicht geladen werden",
+  "56a3cb02e961194c": "Noch keine Subagenten",
   "98221e86b713e652": "Wird geprüft…",
   "82bae19370780d87": "Erneut prüfen",
   "16a8dea865f34121": "Zielprojekt",
@@ -11860,6 +11985,7 @@
   "0a58171324dc365f": "Vorschau konnte nicht geöffnet werden",
   "d20f79d41609a48e": "Codeblock im Chat",
   "31b60d3150b19482": "Diese Frage kann keine Anhänge annehmen.",
+  "422734bb99eac85f": ["Du kannst bis zu ", ["max"], " Dateien pro Nachricht anhängen."],
   "ae7c801438d57a3c": ["„", ["name"], "“ konnte nicht als Bild gelesen werden."],
   "e6fe89c225496515": [
     "'",
@@ -11867,7 +11993,6 @@
     "' ist kein unterstützter Bildtyp. Hänge GIF-, HEIC-, HEIF-, JPEG-, PNG- oder WebP-Bilder an."
   ],
   "019717b4c58809c6": ["„", ["name"], "“ ist zu groß zum Anhängen, selbst nach der Komprimierung."],
-  "422734bb99eac85f": ["Du kannst bis zu ", ["max"], " Dateien pro Nachricht anhängen."],
   "d4e09351930b6f94": ["'", ["name"], "' ist leer oder konnte nicht gelesen werden."],
   "c6ccb0295c76cfbb": ["Großer eingefügter Text als ", ["name"], " angehängt"],
   "e21de5544877528d": [
@@ -12074,7 +12199,6 @@
   "403ea72058c9e917": "Wiederholen",
   "0b4734029bbd1829": "Das Skript wurde gelöscht, aber sein Tastenkürzel konnte nicht entfernt werden, weil sich die Berechtigung geändert hat.",
   "547d15c444d601ac": "Das Skript wurde gespeichert, aber diese Verbindung kann keine Tastenkürzel mehr ändern.",
-  "a58c31c2faf929f3": "Skript nicht gefunden.",
   "ba23dd67ab86b83e": ["Aktion „", ["name"], "“ gelöscht"],
   "a2a2f8a1295648e2": "Unbekannt",
   "5fb57d41f6b19fc6": "Aktion konnte nicht gelöscht werden",
@@ -13699,8 +13823,6 @@
   "adf5b34fa8c2558e": "Video konnte nicht gespeichert werden",
   "2bf54d619b02857b": "Bild konnte nicht kopiert werden",
   "8e895f4bf587d789": "Medienaktion konnte nicht abgeschlossen werden",
-  "48bc18e9f974edac": "Die Zwischenablage-API ist beim Kopieren des Dateipfads nicht verfügbar.",
-  "368555ae3a707e23": "Der Dateipfad konnte nicht in die Zwischenablage kopiert werden.",
   "1e881dda0ba6c531": "Die Zwischenablage-API ist beim Kopieren der URL nicht verfügbar.",
   "bcc11c0a63bb6a3c": "Die URL konnte nicht in die Zwischenablage kopiert werden.",
   "ae26a6644424c579": "Bild-Download wird vorbereitet…",
@@ -14163,6 +14285,7 @@
   "fd70fd2901ce4695": "An Chat anhängen",
   "f5c8b08a9b00899b": "Screenshot-Pfad kann nicht kopiert werden",
   "a46a40ee11ab130e": "Aufnahmepfad kann nicht kopiert werden",
+  "b0f0eb1ac68d5dc8": "Zwischenablage-API nicht verfügbar.",
   "409b7b3fddc75973": "Aufnahme kann nicht gestoppt werden",
   "cb25da6e6a0ee47f": "Aufnahme kann nicht gestartet werden",
   "51c6114e19228270": "Screenshot kann nicht erstellt werden",
@@ -14280,17 +14403,6 @@
   "2fa87a620c5db1e0": "Pull Request verknüpfen",
   "49c4ec00e1d9271b": "Hänge einen Pull Request über seine URL an diesen Thread an oder über seine Nummer im Repository dieses Threads.",
   "0c29d9cc83d6b7a4": "Maintainer-Zugriff konnte nicht gespeichert werden",
-  "0132728080519974": [
-    [
-      "term",
-      "select",
-      {
-        "cr": "Änderungsanfrage-Link konnte nicht kopiert werden",
-        "mr": "MR-Link konnte nicht kopiert werden",
-        "other": "PR-Link konnte nicht kopiert werden"
-      }
-    ]
-  ],
   "df7748381aa2e73b": [
     [
       "term",
@@ -15228,6 +15340,7 @@
   "4a0fe16bbac8d9cf": "Reaktion hinzufügen",
   "0a1e46afca4b6be6": "Wieder öffnen",
   "fa70d2a49fb3a393": "Auflösen",
+  "80b5e637e4e2b99b": "Kommentare müssen an einer Zeile innerhalb des Diffs verankert sein.",
   "704006c1c712ddb9": "Diesen Kommentar verwerfen",
   "7df673527a70fc21": [
     [
@@ -15832,28 +15945,6 @@
   "ab01f9bb26df7457": "Alle",
   "b665a3402d3b6132": "Pull Requests aktualisieren",
   "3e68dc9ebf575f54": "Pull Requests",
-  "0105dde41a49394c": [
-    [
-      "term",
-      "select",
-      {
-        "cr": "Die Zwischenablage-API ist beim Kopieren des Änderungsanfrage-Links nicht verfügbar.",
-        "mr": "Die Zwischenablage-API ist beim Kopieren des Merge-Request-Links nicht verfügbar.",
-        "other": "Die Zwischenablage-API ist beim Kopieren des Pull-Request-Links nicht verfügbar."
-      }
-    ]
-  ],
-  "107f6f2346d8a602": [
-    [
-      "term",
-      "select",
-      {
-        "cr": "Der Änderungsanfrage-Link konnte nicht in die Zwischenablage kopiert werden.",
-        "mr": "Der Merge-Request-Link konnte nicht in die Zwischenablage kopiert werden.",
-        "other": "Der Pull-Request-Link konnte nicht in die Zwischenablage kopiert werden."
-      }
-    ]
-  ],
   "a29603c0eaad2794": "Pull Requests durchsuchen oder label:bug",
   "15ee8bc75c1646fe": "Wähle zuerst einen Pull Request",
   "73b5306b70c02abc": "Pull Requests werden geladen…",
@@ -16514,6 +16605,7 @@
   "0f789aa53e979191": "Wird widerrufen…",
   "c3634a39f8c033a6": "Widerrufen",
   "09ba343962484e0f": "Endpunkt, den QR-Code und URL der Kopplung verwenden",
+  "a04b8b310b86dada": "Nur Code kopieren",
   "dd89d1ad1667ec1e": ["Seit ", ["duration"], " verbunden"],
   "4c036a30f07c7caf": ["Zuletzt verbunden um ", ["time"]],
   "3590f38baae16865": "Noch nicht verbunden.",
@@ -16535,7 +16627,6 @@
   "c70997735272aa6c": "Kopiere das Token und kopple von einem anderen Client über den erreichbaren Host dieses Backends.",
   "13488d9b83ff07dc": "Teilen",
   "5adbfd44f824ee4e": "Diesen Rechner erreichen über",
-  "8da0cf9e4d783da6": "Nur Code kopieren",
   "ee9a4237b04b3cf5": "Kein QR-Code für diesen Endpunkt. Ein anderes Gerät, das einen Loopback-Link scannt, würde sich selbst anwählen; kopiere stattdessen die URL zur Verwendung auf diesem Rechner.",
   "415be9664d98e332": "Dieses Gerät",
   "ee9249732796c1e0": "In einer anderen App verwenden (MCP)",
@@ -18028,7 +18119,7 @@
   "b5bff551bd7a6858": "Eingabefeld: Diktat starten oder beenden",
   "2f33fd4ba878579a": "Warteschlange: Erste eingereihte Nachricht senden",
   "f86dc7ceaa1160a9": "Warteschlange: Letzte eingereihte Nachricht bearbeiten",
-  "e0d3d1518b158237": "Pull Request: Link oder Thread kopieren",
+  "10f133661b6c6ca9": "Link kopieren: Rechtes Panel oder Thread",
   "7becdc6f3255bcdb": "Seitenleiste: Umschalten",
   "1f7a97cb2d7aeefd": "Navigation: Zurück",
   "c772c85d5f2f8eea": "Navigation: Vorwärts",
@@ -18159,7 +18250,6 @@
   "6601877529f4e924": "Zweizeilige Ordnerzeilen",
   "3c308ae0ad70a2b1": "Klicke mit der rechten Maustaste auf einen Thread, um ihn in einem eigenen Fenster zu öffnen.",
   "d5955ff43dc976f4": "Thread-Pop-out-Fenster",
-  "1c1929d5704758d3": "Verknüpfte Umgebungen",
   "612cd1682e2c6ea7": "Führe mehrstufige Workflows aus Dateien im Ordner workflows des T3-Home dieses Servers aus. Öffne sie über die Befehlspalette. Solange es aus ist, läuft nichts aus diesem Ordner; Läufe warten, bis es wieder an ist.",
   "b43641ed4dc3539a": "Workflows",
   "1740c3938dd7faa9": "Wie viele übersprungene Läufe jeder Workflow in seinem Verlauf behält. Ältere übersprungene Läufe werden gelöscht; Läufe, die etwas getan haben, bleiben immer erhalten.",
@@ -18196,6 +18286,7 @@
   "3aea27773d2ebc38": "Andere Adresse…",
   "9cab5bd6475291cf": "Diese Adresse prüfen",
   "03ce9bea5f88ddbd": "Diese App kann nicht bestätigen, dass es einer deiner Rechner ist. Der eingefügte Kopplungscode wird dorthin gesendet.",
+  "906ff163a619191c": "Stattdessen einen Kopplungscode verwenden",
   "30b696434167411f": "Verknüpft",
   "80bbda74ee500b82": "Rechner",
   "613383a88d730855": "Mehrere Umgebungen verknüpfen",
@@ -19947,6 +20038,7 @@
   "7be755d463d8e89c": "Diff-Farben",
   "8093a166374c3111": "Panel-Animationen",
   "4289aa2fe13992f5": "Sprache",
+  "c3a48b9bbe9004ae": "Verbrauchte Nutzung anzeigen",
   "3ac964c639e5b2de": "Uhrzeitformat",
   "6a994710fa6038b8": "In-App-Benachrichtigungen",
   "34e6a30e96e3a25c": "Projektgruppierung",
@@ -19964,6 +20056,7 @@
   "5b0e2687bc15a535": "Thread-Zeilen der Seitenleiste",
   "7ab7e47220db2448": "Standardzustand von Diff-Dateien",
   "705185649eb930eb": "Leerzeichenänderungen im Diff",
+  "1108860eb12b1a2c": "Subagenten-, Pull-Request- und Änderungs-Panels proaktiv öffnen",
   "086390aaf8ac8864": "Skills im Slash-Menü anzeigen",
   "a8b9148b7c375981": "Rich-Text-Eingabefeld",
   "707775b217e0ff0b": "Tastenkürzel zum Senden",
@@ -20012,6 +20105,7 @@
   "d270fb0473096c24": "Beenden per Tastenkürzel auf Standard zurücksetzen",
   "3d5b9f9cfd475dd8": "Beenden per Tastenkürzel",
   "5800d26cbadde60a": "Anzeige",
+  "39b83a62239554fc": "Richtung der Nutzungslimit-Balken auf Standard zurücksetzen",
   "62510e88066336b3": "Sprache auf Standard zurücksetzen",
   "3f671ca6449aa067": "Uhrzeitformat auf Standard zurücksetzen",
   "f2450e56e5c042ec": "Zeitstempelformat",
@@ -20079,6 +20173,7 @@
   "ff16061e72d7207b": "Standardzustand von Diff-Dateien auf Standard zurücksetzen",
   "2af9803f8d97f2e2": "Eingeklappt",
   "0f2f621b14cb9594": "Ausgeklappt",
+  "5343a6d5a58c9fee": "Aktive Subagenten und verknüpfte Pull Requests zuerst öffnen. Andernfalls „Änderungen“ bei Bearbeitungen an mindestens 3 Dateien oder 50 Zeilen öffnen.",
   "04f0afcb696860e0": "Proaktive Panels auf Standard zurücksetzen",
   "d0f59e3bd18a620a": "Wann ein inaktiver Claude-Thread über 200.000 Tokens komprimiert wird: nach deiner Rückkehr, kurz bevor sein Prompt-Cache abläuft, oder nie. Jeder Claude-Anbieter kann das überschreiben.",
   "c4187917b1a58a7f": "Inaktive Threads komprimieren auf Standard zurücksetzen",
@@ -20177,6 +20272,7 @@
   "84f3d2cefc8d2a74": "Vor dem Löschen eines Threads samt Chatverlauf nachfragen.",
   "ca169211b232a6c4": "Nachfragen, bevor Terminals geschlossen und ihre laufenden Prozesse gestoppt werden.",
   "3fc130f1e8170073": "Bei „Gedrückt halten“ beendet auch zweimaliges schnelles Drücken die App.",
+  "3c6389b97a0c96f7": "Nutzungsbalken von 0 % bis 100 % Verbrauch füllen, statt die verbleibende Menge zu leeren.",
   "72c7fda6ae301e6d": "Systemstandard folgt der Sprache deines Browsers oder Betriebssystems.",
   "b9ebecdb8db71466": "Systemstandard folgt dem Uhrzeitformat deines Browsers oder Betriebssystems.",
   "62f8a7774dc1ffb7": "Einreihen",
@@ -20636,16 +20732,6 @@
       }
     ]
   ],
-  "10a85bb6ce4c7947": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Tag",
-        "other": "Tage"
-      }
-    ]
-  ],
   "4982cc81f15d2b83": [
     [
       "count",
@@ -21056,6 +21142,16 @@
   "06488e13efb35ebc": "Worktree-Speicherort",
   "95e2dbc011342486": [["label"], " verringern"],
   "d3f2820b22c3cd5c": [["label"], " in Tagen"],
+  "10a85bb6ce4c7947": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Tag",
+        "other": "Tage"
+      }
+    ]
+  ],
   "878dfa56ffa95ed2": [["label"], " erhöhen"],
   "643ce90b70e3e880": "Worktrees",
   "6b24800eb19dce6d": "Rotierte Logs",
@@ -21595,6 +21691,7 @@
   "ca1bdac0c5379462": [["server"], " erneut prüfen"],
   "4f9386d0bebc066a": ["Mehr zu ", ["server"]],
   "68175de4e6df4d1d": [["server"], " entfernen?"],
+  "734f444f44ff6c30": [["server"], " für Agenten in iglo.code wieder aktivieren"],
   "ed16b7112186fcee": "In deinen Agenten gefunden",
   "ac0e43322ffe0fa7": "Server anzeigen von",
   "af03ed21094e959a": "Bereits in iglo.code.",
@@ -21631,6 +21728,7 @@
   "ce3e67b64d87bb9c": "Wird abgemeldet …",
   "8bed896fa7e6235e": "Agenten erhalten ihn nicht mehr über iglo.code, und iglo.code meldet sich von ihm ab.",
   "3cc1f24ce34f9ef9": "Agenten erhalten ihn nicht mehr über iglo.code.",
+  "6e033e6754f40bdd": "Aktivieren",
   "008e76a052393ee7": "Server aus den eigenen Konfigurationen deiner Agenten. Beim Hinzufügen wird ein Eintrag nach iglo.code kopiert, ohne ihre Dateien zu ändern.",
   "7d15dc75ec276b91": "Konfigurationen deiner Agenten werden gelesen …",
   "14f96c8b70800339": "Konfigurationen deiner Agenten konnten nicht gelesen werden",
@@ -21874,6 +21972,7 @@
     "“ wird doppelt verwendet."
   ],
   "5f56e603cfa1d39e": "Mehrere Hosts passen zu diesem SSH-Ziel. Wähle die Umgebung, um ihre Hosts zu bearbeiten.",
+  "ab997b43212e2afa": "Dieser Geräte-Host existiert nicht mehr.",
   "95718a00df63ac3d": "Expo-Simulatoren",
   "7d2a93d7aab29b08": [
     "Bis zu ",
@@ -22077,11 +22176,13 @@
   "06fc34ffaa476b64": "benachrichtigung ton hinweis abschluss eingabe genehmigung desktop",
   "e53926e46882fb86": "benachrichtigung toast popup abschluss eingabe genehmigung fehler",
   "5ac8ffe5a0115823": "locale translation english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 japanese 日本語 korean 한국어 russian русский schwedisch swedish svenska sprache idioma langue 语言 言語 언어 язык",
+  "c63e9a5eafa16acb": "Nutzung Limits Balken Richtung verbraucht verbleibend Kontingent Prozent",
   "c07429ef849c64c3": "zeitstempel uhr gebietsschema system browser betriebssystem 12 stunden 24 stunden",
   "91e5a5c66217e7d0": "ausgabe token absatz gepuffert warten turn runde legacy",
   "70b8c36ffa9244b8": "diff leerzeichen ignorieren bearbeitungen standard",
   "3d6868c98d7d9bc1": "eingeklappt ausgeklappt einklappen ausklappen dateien pull request pr code tab",
   "569646fa8c570d95": "untereinander nebeneinander geteilt vereinheitlicht inline ansicht",
+  "03f05e395eb0ecad": "proaktiv automatisch öffnen subagenten agenten diff pull request pr rechter bereich agent abschluss",
   "4a474a930795b92a": "befehlsmenü dollar $ slash /",
   "6f260bda07e34519": "eingabefeld rich text tiptap fett kursiv markdown formatiert wysiwyg",
   "6aa85bf2d9d5f5e1": "enter return befehl strg ctrl mehrzeilig prompt neue zeile eingabefeld",
@@ -22194,6 +22295,7 @@
   "a00532c1b8c919fa": "Telefon Tablet Kopplung Link Code QR verbinden Gerät hinzufügen",
   "e518f12cb78bc5c2": "tailnet Telefon koppeln Kopplungscode anmelden automatisch beitreten",
   "c9830652a255727f": "verbindungen server backend lokal remote zugriff administrativ berechtigungen bereich kopplungslinks qr-code autorisierte clients sitzungen widerrufen endpunkt",
+  "1c1929d5704758d3": "Verknüpfte Umgebungen",
   "7a08bf5ecf7df3eb": "verknüpfen peer anderer rechner vps agenten dort arbeiten übergabe kopplungscode",
   "3a07654a7089858b": "hinzufügen koppeln backend host code ssh konfiguration agent tunnel gespeichert iglo.code connect",
   "4bfcc5874edbfbc4": "Lastverteilung",
@@ -22419,17 +22521,6 @@
   "615d2fdc0a93bb24": "Aufgeweckt",
   "3289313a9cc92802": "Fertig",
   "915c92ecde05b381": "Ausstehend",
-  "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
-  "aa39617918698ec0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " verknüpftes Issue"],
-        "other": [["count"], " verknüpfte Issues"]
-      }
-    ]
-  ],
   "c44f94c59e5d5430": [
     [
       "count",
@@ -22954,6 +23045,24 @@
   "4a026afae5f2ff86": "Gerade gibt es nichts zurückzusetzen.",
   "31f9b9adac633168": "Kein Reset-Guthaben mehr.",
   "24b652dda26e8062": "Dieses Guthaben wurde bereits eingelöst.",
+  "e0baa87d79ec7ed5": [["label"], ": ", ["used"], " % verbraucht, ", ["resetsIn"]],
+  "cdf3d054142d3cdc": [
+    ["label"],
+    ": ",
+    ["used"],
+    " % verbraucht, ",
+    ["timeLeft"],
+    " % des Zeitfensters übrig, ",
+    ["resetsIn"]
+  ],
+  "10751469b037b920": [
+    ["label"],
+    ": ",
+    ["used"],
+    " % verbraucht, ",
+    ["timeLeft"],
+    " % des Zeitfensters übrig"
+  ],
   "db30cb90467b0d08": [["label"], ": ", ["remaining"], " % übrig, ", ["resetsIn"]],
   "2e9a6585b67178ab": [["label"], ": ", ["remaining"], " % übrig"],
   "c87fc6747c147890": [
@@ -22973,6 +23082,7 @@
     ["timeLeft"],
     " % des Zeitfensters übrig"
   ],
+  "1ce8ed8a85af072d": [["used"], " % verbraucht · ", ["timeLeft"], " % des Zeitfensters übrig"],
   "6977df3fb154ad9c": [["remaining"], " % übrig · ", ["timeLeft"], " % des Zeitfensters übrig"],
   "b7d2b3e87fd73e81": [["remaining"], " % übrig"],
   "29a45758a19c589e": ["Zurückgesetzt ", ["resetsAt"]],
@@ -22985,17 +23095,21 @@
   "41f3328940bf1211": ["Konto ", ["initials"]],
   "21fbd82ecb2862c7": "Tarif",
   "542b6cc324265cb6": "Über",
+  "1d28859f957f9a4b": "Verbraucht",
   "b542cf2e60ab1a0a": "Übrig",
   "28ea703e2e8374d1": "Zurückgesetzt",
   "d842db45f35ec58e": "Zurücksetzung",
   "e686e0ac1986b577": "Gleichmäßiges Tempo",
+  "4817dcff4ca87b3a": [["elapsed"], " % sollten jetzt verbraucht sein"],
   "9915572f1f5d2fac": [["timeLeft"], " % sollten jetzt übrig sein"],
   "1c882890d60a10ff": "Stellt wieder her",
   "978ddc74c8ebe025": ["+", ["percent"], " % des Kontingents"],
   "1d276746d73a51bd": "Reset-Guthaben wird verwendet…",
+  "aaece382549a115a": [["name"], ": ", ["used"], " % verbraucht"],
   "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], " % übrig"],
   "a8a79aa2f38c0d46": "Segment",
   "6bbf019322d4310a": "0-$-Limit",
+  "8df7cab528d61531": "verbraucht",
   "a00e74aaa421c524": "übrig",
   "79dc57b3b1a40f91": [
     {
@@ -23845,51 +23959,5 @@
   "8a7fde7c3ead39fc": "Review-Leitfaden bereit",
   "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
   "3c0251c48f1b09b1": "Leitfaden öffnen",
-  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
-  "44217ed844aab32e": ["Nicht mehr nach der Anmeldung bei ", ["server"], " fragen"],
-  "7833bb766b06f6d4": "Nicht mehr fragen",
-  "1157f537c401b4c1": "Subagenten anzeigen",
-  "812a2837be6f89a7": "Dieser Thread hat noch keine Subagenten.",
-  "af78759c2937cec5": "In diesem Thread gibt es noch keine Subagenten.",
-  "9a471246c0b75e69": "Subagenten",
-  "87c43dba480dd8e0": "Subagenten beobachten und öffnen, die für diesen Thread laufen.",
-  "37369a29116b293b": "Zurück zu Subagenten",
-  "8d085c9ed0273724": "Gesamten Workflow stoppen",
-  "e7f34f4a3a1ad8ad": "Subagent stoppen",
-  "06dea1c0b1c820eb": "Subagenten im Panel öffnen",
-  "ab3eb29c2afd79f9": "Eingabe erforderlich",
-  "bb587c71ad619254": "Subagenten konnten nicht geladen werden",
-  "56a3cb02e961194c": "Noch keine Subagenten",
-  "1108860eb12b1a2c": "Subagenten-, Pull-Request- und Änderungs-Panels proaktiv öffnen",
-  "5343a6d5a58c9fee": "Aktive Subagenten und verknüpfte Pull Requests zuerst öffnen. Andernfalls „Änderungen“ bei Bearbeitungen an mindestens 3 Dateien oder 50 Zeilen öffnen.",
-  "03f05e395eb0ecad": "proaktiv automatisch öffnen subagenten agenten diff pull request pr rechter bereich agent abschluss",
-  "c3a48b9bbe9004ae": "Verbrauchte Nutzung anzeigen",
-  "3c6389b97a0c96f7": "Nutzungsbalken von 0 % bis 100 % Verbrauch füllen, statt die verbleibende Menge zu leeren.",
-  "c63e9a5eafa16acb": "Nutzung Limits Balken Richtung verbraucht verbleibend Kontingent Prozent",
-  "8df7cab528d61531": "verbraucht",
-  "e0baa87d79ec7ed5": [["label"], ": ", ["used"], " % verbraucht, ", ["resetsIn"]],
-  "ce5c14971ba74aae": [["label"], ": ", ["used"], " % verbraucht"],
-  "cdf3d054142d3cdc": [
-    ["label"],
-    ": ",
-    ["used"],
-    " % verbraucht, ",
-    ["timeLeft"],
-    " % des Zeitfensters übrig, ",
-    ["resetsIn"]
-  ],
-  "10751469b037b920": [
-    ["label"],
-    ": ",
-    ["used"],
-    " % verbraucht, ",
-    ["timeLeft"],
-    " % des Zeitfensters übrig"
-  ],
-  "1ce8ed8a85af072d": [["used"], " % verbraucht · ", ["timeLeft"], " % des Zeitfensters übrig"],
-  "aaece382549a115a": [["name"], ": ", ["used"], " % verbraucht"],
-  "ca834f7ebabb9f37": [["label"], ": ", ["used"], " % verbraucht über ", ["accounts"], " Konten"],
-  "39b83a62239554fc": "Richtung der Nutzungslimit-Balken auf Standard zurücksetzen",
-  "1d28859f957f9a4b": "Verbraucht",
-  "4817dcff4ca87b3a": [["elapsed"], " % sollten jetzt verbraucht sein"]
+  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden"
 }

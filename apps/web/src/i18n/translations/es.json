@@ -1,6 +1,5 @@
 {
   "58340a699c9ec941": "Chat lateral",
-  "80b5e637e4e2b99b": "Los comentarios deben estar vinculados a una línea dentro del diff.",
   "ee478f4526b4ca8f": "Hilo",
   "e059497cb4d3306a": ["Hilo en ", ["machine"]],
   "921d084f1108785b": "Máquina",
@@ -237,6 +236,14 @@
   "8e4409d2062d8f3d": "No se pudo obtener un código de emparejamiento allí",
   "123b603bb41f3798": "No se pudo vincular",
   "778771cda9fabf61": "una máquina",
+  "0f383e3376d7de0b": ["Comprobando el acceso en ", ["target"], "…"],
+  "375a5129f8602c27": [["target"], " está desactivado en esta app."],
+  "99cddd640ca89e9f": "Actívalo para vincular sin un código de emparejamiento.",
+  "36f90da0385c22bf": ["Conectando con ", ["target"], "…"],
+  "a225a064cdcfc41a": [["target"], " aún no ha aprobado este dispositivo."],
+  "9a0dec0467a9d35e": ["No se pudo conectar con ", ["target"], "."],
+  "735210bb442db735": [["target"], " no está en línea en iglo.code."],
+  "3a30640d67114e83": "Inicia iglo.code allí y vuelve a conectar para vincular sin un código de emparejamiento.",
   "3286abe604774ebb": "Esperando una respuesta en el hilo original",
   "c2214771bde36125": "Se vinculó una máquina",
   "2cf067643b7be5e5": ["Se vinculó ", ["target"]],
@@ -6643,9 +6650,6 @@
   "7d4bb884e519b298": "Los archivos se copian cuando termina la clonación. Las carpetas que git ignora por completo, como node_modules, se omiten.",
   "10da7d087cc8511f": "Cerrar",
   "68c3fc91482c027e": "Cerrar (Esc)",
-  "cfbdf75fdb0c8102": "Frontend personalizado",
-  "3fe91fa543770231": "Configurar…",
-  "a348c948219c6dbf": "Restaurar el frontend incluido",
   "9cf217639b7829ef": "Mostrar u ocultar la barra lateral principal",
   "5a5871ff4f304d82": ["Mostrar u ocultar la barra lateral principal (", ["shortcut"], ")"],
   "3d57efc5e941cd4b": "Hilos",
@@ -6903,14 +6907,16 @@
   "571ffaa4bc0b1432": "Nuevo hilo sin proyecto",
   "9a9813c9ac981d18": "Analizar un problema",
   "235c8db166d3d6ea": "Un agente investiga un problema de iglo.code y te ayuda a abrir una issue",
+  "cfbdf75fdb0c8102": "Frontend personalizado",
+  "3fe91fa543770231": "Configurar…",
+  "a348c948219c6dbf": "Restaurar el frontend incluido",
   "f6386ab1adfc0f0a": "Buscar en el hilo actual",
   "0a11016604287688": "Buscar en la página del navegador",
   "1e4799a24780496c": "Copiar enlace del prompt",
   "e7c030ee935e6eff": "Copiar enlace del prompt con repositorio y modelo",
-  "39314babd17a059d": "Copiar enlace de la PR",
-  "646a8bc95b317f8c": "Copiar hilo",
   "a9d175e987c826db": "Vincular una pull request al hilo",
   "521642b9445bb6f1": "Mostrar elementos vinculados",
+  "1157f537c401b4c1": "Mostrar subagentes",
   "ee6c5844f9bfa854": "Compartir con un invitado",
   "2d3d7b18b952105e": "Reiniciar sesión del agente",
   "9f8126ae246984b2": "La sesión del agente se reiniciará",
@@ -7932,12 +7938,14 @@
   "8bd90cda18ebade3": "La rama de este hilo aún no tiene ninguna pull request.",
   "a6eca6c52b605d23": "Este hilo no tiene elementos vinculados.",
   "7c0ef22b4d86d3b2": "Los dispositivos solo están disponibles desde un hilo.",
+  "812a2837be6f89a7": "Este hilo aún no tiene subagentes.",
   "55c60f20f43cc38d": "Solo disponible en la app de escritorio.",
   "867cd06c54968cc5": "Disponible cuando hay un proyecto abierto.",
   "087a6522627d7159": "Disponible para repositorios Git.",
   "73b40c54f292b3df": "Aún no hay ninguna pull request en esta rama.",
   "e5fd2e5bc474f6f6": "No hay elementos vinculados disponibles.",
   "386a6a7a91f8971f": "Disponible desde un hilo.",
+  "af78759c2937cec5": "Aún no hay subagentes en este hilo.",
   "a431afada3e32d25": "Disponible después del primer mensaje.",
   "e16e8202786b7d0a": "Activar sonido de la pestaña",
   "b9a80f392159f169": "Silenciar pestaña",
@@ -7948,6 +7956,8 @@
   "3b14d39c5094189f": "Elementos vinculados",
   "1764defd1d3b1deb": "Dispositivo",
   "c3117cc485d775d5": "Mira un simulador de iOS o un emulador de Android.",
+  "9a471246c0b75e69": "Subagentes",
+  "87c43dba480dd8e0": "Sigue y abre los subagentes en ejecución de este hilo.",
   "e00d3a5841d2ccdc": "Haz una pregunta aparte mientras este hilo sigue trabajando.",
   "39727ba5f67a4a40": ["Hilo en ", ["label"]],
   "f95dc5670367329e": "necesita aprobación",
@@ -8573,6 +8583,18 @@
   ],
   "07c842b71b071d03": [["tooltipLead"], ": ", ["title"]],
   "81a0a9e28d128393": "Proceso de terminal en ejecución",
+  "231c9f85d96ddef0": ["Incidencia ", ["key"], ": ", ["title"], ", ", ["state"]],
+  "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
+  "aa39617918698ec0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " incidencia vinculada"],
+        "other": [["count"], " incidencias vinculadas"]
+      }
+    ]
+  ],
   "156e2b42b0b5133e": [
     [
       "count",
@@ -8780,6 +8802,7 @@
   "6fe02f72ebeedc56": "Configurar",
   "1a1f6c37865a03ce": "Compilar",
   "b4126ac8b7bff51c": "Depurar",
+  "a58c31c2faf929f3": "No se encontró el script.",
   "d24bd290598ff8dc": "Esta conexión no puede cambiar las acciones del proyecto.",
   "63e94a56d1d6fda2": "Esta conexión no puede cambiar los atajos de teclado.",
   "23aec268bfdb8bfa": "El nombre es obligatorio.",
@@ -9290,10 +9313,98 @@
       }
     ]
   ],
-  "7bd8c69e96c39d0f": "La API del portapapeles no está disponible al copiar el enlace de la pull request.",
-  "094eb44f1a7fd0a1": "No se pudo copiar el enlace de la pull request al portapapeles.",
+  "0105dde41a49394c": [
+    "La API del portapapeles no está disponible al copiar el enlace de la ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "solicitud de cambios",
+        "mr": "merge request",
+        "other": "pull request"
+      }
+    ],
+    "."
+  ],
+  "107f6f2346d8a602": [
+    "No se pudo copiar el enlace de la ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "solicitud de cambios",
+        "mr": "merge request",
+        "other": "pull request"
+      }
+    ],
+    " al portapapeles."
+  ],
+  "ade31d8f3cd4a6ba": [
+    "Copiar enlace de ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "solicitud de cambio",
+        "mr": "MR",
+        "other": "PR"
+      }
+    ]
+  ],
+  "c1326b53eb15df5e": [
+    "Enlace de ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "solicitud de cambio",
+        "mr": "MR",
+        "other": "PR"
+      }
+    ],
+    " copiado"
+  ],
+  "0132728080519974": [
+    "No se pudo copiar el enlace de la ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "solicitud de cambios",
+        "mr": "MR",
+        "other": "PR"
+      }
+    ]
+  ],
   "4bb536911ff6387f": "La API del portapapeles no está disponible al copiar el hilo.",
   "c9a0425e19eb9812": "No se pudo copiar el hilo al portapapeles.",
+  "646a8bc95b317f8c": "Copiar hilo",
+  "48bc18e9f974edac": "La API del portapapeles no está disponible al copiar la ruta del archivo.",
+  "368555ae3a707e23": "No se pudo copiar la ruta del archivo al portapapeles.",
+  "11e0375b8134ab22": "Ruta de archivo copiada",
+  "b8cf40695721fb68": "No se pudo copiar la ruta del archivo",
+  "2eb72a7acdbc040b": "La API del portapapeles no está disponible al copiar la URL del navegador.",
+  "1ea98fb1513b6a6b": "No se pudo copiar la URL del navegador al portapapeles.",
+  "59cd571af059f811": "Copiar URL del navegador",
+  "c0f31b9d40b4aa85": "URL del navegador copiada",
+  "d5b4e63a37c269b0": "No se pudo copiar la URL del navegador",
+  "b05ae817465ddd3d": "La API del portapapeles no está disponible al copiar el enlace del issue.",
+  "8b6b2e00da0850df": "No se pudo copiar el enlace del issue al portapapeles.",
+  "00db45070352eb0e": "Copiar enlace del issue",
+  "c1239f4991e5cfc4": "Enlace del issue copiado",
+  "6e4585dde54a2de5": "No se pudo copiar el enlace del issue",
+  "05194d9cc16021dc": "La API del portapapeles no está disponible al copiar la ruta de la carpeta.",
+  "d5e3da8fe4351191": "No se pudo copiar la ruta de la carpeta al portapapeles.",
+  "bffc0568e5a8a02f": "Copiar ruta de la carpeta",
+  "0a764ad416af5d9f": "Ruta de la carpeta copiada",
+  "8b7fe7c0b46f87af": "No se pudo copiar la ruta de la carpeta",
+  "105692901fd804b5": "La API del portapapeles no está disponible al copiar el SHA del commit.",
+  "6073fdce618424d0": "No se pudo copiar el SHA del commit al portapapeles.",
+  "2c3e0ec0fbb00819": "Copiar SHA del commit",
+  "a045b52b2f442f74": "SHA del commit copiado",
+  "04e228d8ab05eeb2": "No se pudo copiar el SHA del commit",
+  "7bd8c69e96c39d0f": "La API del portapapeles no está disponible al copiar el enlace de la pull request.",
+  "094eb44f1a7fd0a1": "No se pudo copiar el enlace de la pull request al portapapeles.",
   "7f7093c3dd4d29db": "Este archivo cambió desde que se cargó el diff. Actualiza el diff para expandirlo.",
   "faeae1a4eb3f9ca2": "Formato de diff no compatible. Se muestra el parche sin procesar.",
   "75e52cedfdbdcedd": "No se pudo analizar el parche. Se muestra el parche sin procesar.",
@@ -10065,12 +10176,11 @@
   "5c40f1cc9782862d": "Clic para mostrar la cuenta",
   "e8077c880effb48e": "Clic para ocultar la cuenta",
   "6df4c22a9ae17336": "Gestionar uso",
+  "348af08b0abfeedd": "Añade un proyecto",
   "4c363d865e9f082e": "Elige un proyecto",
+  "3054a3b9fe618eeb": ["En el grupo ", ["name"]],
   "985e9f1dac7c604e": "Buscar proyectos",
   "c5411f9b4e5753a8": "Buscar proyectos...",
-  "348af08b0abfeedd": "Añade un proyecto",
-  "3054a3b9fe618eeb": ["En el grupo ", ["name"]],
-  "08ff4b5e32bc46b8": "No hay proyectos que coincidan.",
   "1bbfd30a652f7e0f": "o empieza sin proyecto",
   "f003a9f95602d5f5": [
     {
@@ -10080,6 +10190,7 @@
     " para empezar"
   ],
   "99c183d2407cd36d": "Añade un proyecto para empezar",
+  "08ff4b5e32bc46b8": "No hay proyectos que coincidan.",
   "90f531e74be9f1ea": ["¿Qué construimos en ", ["project"], "?"],
   "e89f7d6b263386e0": "¿Qué construimos?",
   "2c283e575bd29741": "Multimedia",
@@ -10226,6 +10337,14 @@
     " a la que pueda acceder otra máquina. Introduce su dirección https o de Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Código de emparejamiento",
+  "fa895ba7c209a3e5": [
+    "Tu sesión en ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " no puede crear códigos de emparejamiento."
+  ],
   "8d28c624b4d83e99": "Crea un enlace en una máquina: Ajustes → Compartir y acceso → Clientes autorizados → Vincular dispositivo, y pega aquí su código.",
   "69f33e0e63d91c0c": [
     "Crea un enlace en ",
@@ -10269,6 +10388,13 @@
     "…"
   ],
   "c3e8cd9bf44e2f43": "Se muestra lo que se leyó antes.",
+  "df5fdc7a4d8c2be3": [
+    "en ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "40feda290b02e463": ["Lenguaje: ", ["language"]],
   "851e344cd1d660bb": "Desactivar ajuste de línea",
   "7680872380257a67": "Ajustar líneas",
@@ -10282,7 +10408,6 @@
   "1b701d046029f013": "No se puede abrir el archivo en el navegador",
   "e302f2ff8b95e12b": "No se pudo copiar la ruta relativa",
   "62464c2e857ca14f": "No se pudo copiar la ruta completa",
-  "b0f0eb1ac68d5dc8": "La API del portapapeles no está disponible.",
   "c0da2587fc795ced": "Vista previa del contenido",
   "ca22903258f8a238": "Abrir en el navegador integrado",
   "46377bad527326ed": "Descargar",
@@ -10338,6 +10463,11 @@
     }
   ],
   "247271111f0b1553": ["Iniciar sesión en ", ["server"]],
+  "42bb64afb095ffba": ["Desactivar ", ["server"], " para los agentes en iglo.code"],
+  "44217ed844aab32e": ["No volver a pedir iniciar sesión en ", ["server"]],
+  "f43fa890850a3e27": "Desactivado",
+  "34866ffe6c166212": "Desactivar",
+  "7833bb766b06f6d4": "No volver a preguntar",
   "03266c0790a8be16": ["Sesión iniciada en ", ["server"]],
   "98a2e31b61c54483": [["server"], " necesita un inicio de sesión en iglo.code"],
   "40444c5493b45927": "El agente necesita este inicio de sesión para usar el servidor. Lo terminarás en tu navegador.",
@@ -10652,13 +10782,20 @@
   "a2f7586d0a374145": "Actualiza el servidor de iglo.code de este entorno para explorar issues.",
   "d11234c744676a1e": ["Mostrar ", ["label"]],
   "993dcd04611f9571": "Guardar de forma segura",
+  "37369a29116b293b": "Volver a subagentes",
   "c4e024a0269050de": ["¿Eliminar el chat lateral \"", ["title"], "\"?"],
   "a64b88f40d61fcbb": "Esto borra de forma permanente su historial de conversación.",
   "a35ead4a249eb413": "No se pudo eliminar el chat lateral",
+  "82da957e7e4f0b27": "No se pudo detener el flujo de trabajo",
+  "4366cec76d6e7174": "No se pudo detener el subagente",
   "1c6364f171ad0ff0": "Añade este chat lateral al próximo mensaje del hilo principal.",
   "45c215da3febd92d": "Eliminar chat lateral",
   "62f78eb2a68beddf": "Cerrar chat lateral",
+  "8d085c9ed0273724": "Detener todo el flujo de trabajo",
+  "e7f34f4a3a1ad8ad": "Detener subagente",
   "a5e57fdfde50aade": "Añadir al chat",
+  "70821a606b7a7b4f": "Detener todo el flujo de trabajo",
+  "3237699bd13dd4bb": "Detener subagente",
   "492a438bf9dbd45d": "Este chat lateral se eliminó.",
   "255a537ab23ddd2d": "Este hilo ya no está disponible.",
   "40e1974e273b1144": ["Skill ", ["label"]],
@@ -10783,7 +10920,6 @@
   "01c4c228140e4c4d": ["Mover ", ["name"]],
   "3ed9c97f8d57c3ee": "Detalles del hilo",
   "43c5fbd02c6f330a": "Mostrar menos",
-  "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
       "count",
@@ -11010,10 +11146,12 @@
   "faee49a94a7f52f7": ["Se restablece en ", ["duration"], " · ", ["time"]],
   "d476966d0432c477": ["Se restableció ", ["time"]],
   "97e259062514b692": [["left"], " % restante"],
+  "ce5c14971ba74aae": [["label"], ": ", ["used"], " % usado"],
   "b2623d5adf5b4887": [["label"], ": ", ["left"], " % restante"],
   "8e3bdf76bd97ef90": "Cuentas con sesión iniciada",
   "f6729ad1815600e9": ["+", ["percent"], " % en ", ["duration"], " · ", ["time"]],
   "cc79e9adf707d227": ["De ", ["sources"]],
+  "ca834f7ebabb9f37": [["label"], ": ", ["used"], " % usado entre ", ["accounts"], " cuentas"],
   "bdcef6cf8a531442": [["label"], ": queda un ", ["left"], " % entre ", ["accounts"], " cuentas"],
   "fb9a968239b0bfc2": [["label"], ": ", ["value"]],
   "3484ce88f43275a5": "La API del portapapeles no está disponible al copiar la solicitud de administrador.",
@@ -11075,7 +11213,6 @@
       }
     ]
   ],
-  "70821a606b7a7b4f": "Detener todo el flujo de trabajo",
   "14172f88d51d8511": "Falló",
   "2a61b633ec5035a5": "Aún no hay agentes",
   "46a1f59b084a6fbe": "Iniciando",
@@ -11108,8 +11245,6 @@
   "2f1833ad03b2c8e2": "Agentes anteriores",
   "a5e8accd9ab1ecdd": "No se pudo fusionar de vuelta",
   "23d9cb78e50a71b5": "No se pudo desconectar la sesión del agente",
-  "4366cec76d6e7174": "No se pudo detener el subagente",
-  "82da957e7e4f0b27": "No se pudo detener el flujo de trabajo",
   "7816664d19416de2": ["Fusionar de vuelta en ", ["parentTitle"]],
   "4573882893fc6858": "Fusionar de vuelta en la conversación original",
   "7de8abc5df9004cc": "Completa una ejecución en esta bifurcación antes de fusionarla de vuelta",
@@ -11118,6 +11253,7 @@
   "70072b424c800470": ["Detener el subagente ", ["threadTitle"]],
   "010274c4de338057": ["Linaje · ", ["runningCount"], " en ejecución"],
   "205aebd39280171b": "Linaje",
+  "06dea1c0b1c820eb": "Abrir subagentes en el panel",
   "e9cc11706d0f04d4": "Más acciones del hilo",
   "e570baebc968676c": ["Chats laterales · ", ["runningSideChats"], " en curso"],
   "f3867dc4375508d8": "Chats laterales",
@@ -11128,14 +11264,6 @@
     },
     " falló"
   ],
-  "df5fdc7a4d8c2be3": [
-    "en ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "3237699bd13dd4bb": "Detener subagente",
   "075398ac562d74b0": "Desconectar la sesión del agente",
   "dc702d4d869058ac": ["No se pudo añadir ", ["name"]],
   "e1aa7836151aae97": ["Repositorio ", ["name"]],
@@ -11177,6 +11305,9 @@
   ],
   "92347683e33e9f02": "Reenviar a este equipo, para cualquier app aquí",
   "3c7763243445b28d": "Detener servidor",
+  "ab3eb29c2afd79f9": "Necesita respuesta",
+  "bb587c71ad619254": "No se pudieron cargar los subagentes",
+  "56a3cb02e961194c": "Aún no hay subagentes",
   "98221e86b713e652": "Comprobando…",
   "82bae19370780d87": "Volver a comprobar",
   "16a8dea865f34121": "Proyecto de destino",
@@ -11723,6 +11854,7 @@
   "0a58171324dc365f": "No se pudo abrir la vista previa",
   "d20f79d41609a48e": "Bloque de código del chat",
   "31b60d3150b19482": "Esta pregunta no admite adjuntos.",
+  "422734bb99eac85f": ["Puedes adjuntar hasta ", ["max"], " archivos por mensaje."],
   "ae7c801438d57a3c": ["'", ["name"], "' no se pudo leer como imagen."],
   "e6fe89c225496515": [
     "'",
@@ -11734,7 +11866,6 @@
     ["name"],
     "' es demasiado grande para adjuntarlo, incluso después de comprimirlo."
   ],
-  "422734bb99eac85f": ["Puedes adjuntar hasta ", ["max"], " archivos por mensaje."],
   "d4e09351930b6f94": ["'", ["name"], "' está vacío o no se pudo leer."],
   "c6ccb0295c76cfbb": ["Texto pegado grande adjuntado como ", ["name"]],
   "e21de5544877528d": [
@@ -11935,7 +12066,6 @@
   "403ea72058c9e917": "Reintentar",
   "0b4734029bbd1829": "El script se eliminó, pero no se pudo quitar su atajo de teclado porque cambiaron los permisos.",
   "547d15c444d601ac": "El script se guardó, pero esta conexión ya no puede cambiar los atajos de teclado.",
-  "a58c31c2faf929f3": "No se encontró el script.",
   "ba23dd67ab86b83e": ["Se eliminó la acción \"", ["name"], "\""],
   "a2a2f8a1295648e2": "Desconocida",
   "5fb57d41f6b19fc6": "No se pudo eliminar la acción",
@@ -13558,8 +13688,6 @@
   "adf5b34fa8c2558e": "No se pudo guardar el vídeo",
   "2bf54d619b02857b": "No se pudo copiar la imagen",
   "8e895f4bf587d789": "No se pudo completar la acción",
-  "48bc18e9f974edac": "La API del portapapeles no está disponible al copiar la ruta del archivo.",
-  "368555ae3a707e23": "No se pudo copiar la ruta del archivo al portapapeles.",
   "1e881dda0ba6c531": "La API del portapapeles no está disponible al copiar la URL.",
   "bcc11c0a63bb6a3c": "No se pudo copiar la URL al portapapeles.",
   "ae26a6644424c579": "Preparando la descarga de la imagen…",
@@ -14020,6 +14148,7 @@
   "fd70fd2901ce4695": "Adjuntar al chat",
   "f5c8b08a9b00899b": "No se puede copiar la ruta de la captura de pantalla",
   "a46a40ee11ab130e": "No se puede copiar la ruta de la grabación",
+  "b0f0eb1ac68d5dc8": "La API del portapapeles no está disponible.",
   "409b7b3fddc75973": "No se puede detener la grabación",
   "cb25da6e6a0ee47f": "No se puede iniciar la grabación",
   "51c6114e19228270": "No se puede capturar la pantalla",
@@ -14137,18 +14266,6 @@
   "2fa87a620c5db1e0": "Vincular pull request",
   "49c4ec00e1d9271b": "Adjunta una pull request a este hilo por su URL, o por su número para el repositorio de este hilo.",
   "0c29d9cc83d6b7a4": "No se pudo guardar el acceso de los mantenedores",
-  "0132728080519974": [
-    "No se pudo copiar el enlace de la ",
-    [
-      "term",
-      "select",
-      {
-        "cr": "solicitud de cambios",
-        "mr": "MR",
-        "other": "PR"
-      }
-    ]
-  ],
   "df7748381aa2e73b": [
     "No se pudo copiar el número de la ",
     [
@@ -15142,6 +15259,7 @@
   "4a0fe16bbac8d9cf": "Añadir una reacción",
   "0a1e46afca4b6be6": "Marcar como no resuelta",
   "fa70d2a49fb3a393": "Resolver",
+  "80b5e637e4e2b99b": "Los comentarios deben estar vinculados a una línea dentro del diff.",
   "704006c1c712ddb9": "Descartar este comentario",
   "7df673527a70fc21": [
     [
@@ -15763,32 +15881,6 @@
   "ab01f9bb26df7457": "Todos",
   "b665a3402d3b6132": "Actualizar pull requests",
   "3e68dc9ebf575f54": "Pull requests",
-  "0105dde41a49394c": [
-    "La API del portapapeles no está disponible al copiar el enlace de la ",
-    [
-      "term",
-      "select",
-      {
-        "cr": "solicitud de cambios",
-        "mr": "merge request",
-        "other": "pull request"
-      }
-    ],
-    "."
-  ],
-  "107f6f2346d8a602": [
-    "No se pudo copiar el enlace de la ",
-    [
-      "term",
-      "select",
-      {
-        "cr": "solicitud de cambios",
-        "mr": "merge request",
-        "other": "pull request"
-      }
-    ],
-    " al portapapeles."
-  ],
   "a29603c0eaad2794": "Busca pull requests, o label:bug",
   "15ee8bc75c1646fe": "Selecciona primero una pull request",
   "73b5306b70c02abc": "Cargando pull requests…",
@@ -16450,6 +16542,7 @@
   "0f789aa53e979191": "Revocando…",
   "c3634a39f8c033a6": "Revocar",
   "09ba343962484e0f": "Endpoint que usan el código QR y la URL de emparejamiento",
+  "a04b8b310b86dada": "Copiar solo el código",
   "dd89d1ad1667ec1e": ["Conectado durante ", ["duration"]],
   "4c036a30f07c7caf": ["Última conexión a las ", ["time"]],
   "3590f38baae16865": "Aún no se ha conectado.",
@@ -16471,7 +16564,6 @@
   "c70997735272aa6c": "Copia el token y empareja desde otro cliente usando el host accesible de este backend.",
   "13488d9b83ff07dc": "Compartir",
   "5adbfd44f824ee4e": "Acceder a esta máquina mediante",
-  "8da0cf9e4d783da6": "Copiar solo el código",
   "ee9a4237b04b3cf5": "No hay QR para este endpoint. Otro dispositivo que escanee un enlace de loopback se conectaría a sí mismo; copia la URL para usarla en esta máquina.",
   "415be9664d98e332": "Este dispositivo",
   "ee9249732796c1e0": "Usar en otra app (MCP)",
@@ -17938,7 +18030,7 @@
   "b5bff551bd7a6858": "Cuadro de mensaje: iniciar o terminar dictado",
   "2f33fd4ba878579a": "Cola: enviar el primer mensaje en cola",
   "f86dc7ceaa1160a9": "Cola: editar el último mensaje en cola",
-  "e0d3d1518b158237": "Pull request: copiar enlace o hilo",
+  "10f133661b6c6ca9": "Copiar enlace: Panel derecho o hilo",
   "7becdc6f3255bcdb": "Barra lateral: alternar",
   "1f7a97cb2d7aeefd": "Navegación: atrás",
   "c772c85d5f2f8eea": "Navegación: adelante",
@@ -18069,7 +18161,6 @@
   "6601877529f4e924": "Filas de carpeta en dos líneas",
   "3c308ae0ad70a2b1": "Haz clic derecho en un hilo para abrirlo en su propia ventana.",
   "d5955ff43dc976f4": "Ventanas emergentes de hilos",
-  "1c1929d5704758d3": "Entornos vinculados",
   "612cd1682e2c6ea7": "Ejecuta flujos de trabajo de varios pasos a partir de archivos en la carpeta workflows del directorio T3 de este servidor. Ábrelos desde la paleta de comandos. Mientras está desactivado, no se ejecuta nada de esa carpeta; las ejecuciones esperan hasta que se vuelva a activar.",
   "b43641ed4dc3539a": "Flujos de trabajo",
   "1740c3938dd7faa9": "Cuántas ejecuciones omitidas conserva cada flujo de trabajo en su historial. Las ejecuciones omitidas más antiguas se eliminan; las que hicieron algo se conservan siempre.",
@@ -18106,6 +18197,7 @@
   "3aea27773d2ebc38": "Otra dirección…",
   "9cab5bd6475291cf": "Comprobar esta dirección",
   "03ce9bea5f88ddbd": "Esta app no puede confirmar que sea una de tus máquinas. El código de emparejamiento que pegues se envía allí.",
+  "906ff163a619191c": "Usar un código de emparejamiento en su lugar",
   "30b696434167411f": "Vinculado",
   "80bbda74ee500b82": "Máquina",
   "613383a88d730855": "Vincular varios entornos",
@@ -19878,6 +19970,7 @@
   "7be755d463d8e89c": "Colores del diff",
   "8093a166374c3111": "Animaciones de paneles",
   "4289aa2fe13992f5": "Idioma",
+  "c3a48b9bbe9004ae": "Mostrar uso consumido",
   "3ac964c639e5b2de": "Formato de hora",
   "6a994710fa6038b8": "Notificaciones en la app",
   "34e6a30e96e3a25c": "Agrupación de proyectos",
@@ -19895,6 +19988,7 @@
   "5b0e2687bc15a535": "Filas de hilos de la barra lateral",
   "7ab7e47220db2448": "Estado predeterminado de los archivos del diff",
   "705185649eb930eb": "Cambios de espacios en blanco en el diff",
+  "1108860eb12b1a2c": "Abrir los paneles de subagentes, pull requests y cambios de forma proactiva",
   "086390aaf8ac8864": "Mostrar skills en el menú de barra",
   "a8b9148b7c375981": "Cuadro de mensaje con texto enriquecido",
   "707775b217e0ff0b": "Atajo de envío",
@@ -19943,6 +20037,7 @@
   "d270fb0473096c24": "Restablecer el comportamiento del atajo para salir al valor predeterminado",
   "3d5b9f9cfd475dd8": "Comportamiento del atajo para salir",
   "5800d26cbadde60a": "Pantalla",
+  "39b83a62239554fc": "Restablecer la dirección de las barras de límites de uso al valor predeterminado",
   "62510e88066336b3": "Restablecer el idioma al valor predeterminado",
   "3f671ca6449aa067": "Restablecer el formato de hora al valor predeterminado",
   "f2450e56e5c042ec": "Formato de marca de tiempo",
@@ -20010,6 +20105,7 @@
   "ff16061e72d7207b": "Restablecer el estado predeterminado de archivos del diff al valor predeterminado",
   "2af9803f8d97f2e2": "Contraídos",
   "0f2f621b14cb9594": "Expandidos",
+  "5343a6d5a58c9fee": "Abre primero los subagentes activos y las pull requests vinculadas. Si no hay, abre Cambios cuando se editan al menos 3 archivos o 50 líneas.",
   "04f0afcb696860e0": "Restablecer los paneles proactivos al valor predeterminado",
   "d0f59e3bd18a620a": "Cuándo compactar un hilo inactivo de Claude con más de 200 000 tokens: al volver, justo antes de que caduque su caché de prompts o nunca. Cada proveedor de Claude puede anularlo.",
   "c4187917b1a58a7f": "Restablecer la compactación de hilos inactivos al valor predeterminado",
@@ -20108,6 +20204,7 @@
   "84f3d2cefc8d2a74": "Pregunta antes de eliminar un hilo y su historial de chat.",
   "ca169211b232a6c4": "Pregunta antes de cerrar terminales y detener sus procesos en ejecución.",
   "3fc130f1e8170073": "El modo mantener también sale con dos pulsaciones rápidas.",
+  "3c6389b97a0c96f7": "Llenar las barras de límites del 0 % al 100 % usado en lugar de vaciar la cuota restante.",
   "72c7fda6ae301e6d": "Con «Del sistema» se usa el idioma de tu navegador o sistema operativo.",
   "b9ebecdb8db71466": "Con «Del sistema» se usa el formato de hora de tu navegador o sistema operativo.",
   "62f8a7774dc1ffb7": "Poner en cola",
@@ -20563,16 +20660,6 @@
       }
     ]
   ],
-  "10a85bb6ce4c7947": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "día",
-        "other": "días"
-      }
-    ]
-  ],
   "4982cc81f15d2b83": [
     [
       "count",
@@ -20980,6 +21067,16 @@
   "06488e13efb35ebc": "Ubicación de los worktrees",
   "95e2dbc011342486": ["Reducir ", ["label"]],
   "d3f2820b22c3cd5c": [["label"], " en días"],
+  "10a85bb6ce4c7947": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "día",
+        "other": "días"
+      }
+    ]
+  ],
   "878dfa56ffa95ed2": ["Aumentar ", ["label"]],
   "643ce90b70e3e880": "Worktrees",
   "6b24800eb19dce6d": "Registros rotados",
@@ -21508,6 +21605,7 @@
   "ca1bdac0c5379462": ["Volver a comprobar ", ["server"]],
   "4f9386d0bebc066a": ["Más opciones de ", ["server"]],
   "68175de4e6df4d1d": ["¿Quitar ", ["server"], "?"],
+  "734f444f44ff6c30": ["Volver a activar ", ["server"], " para los agentes en iglo.code"],
   "ed16b7112186fcee": "Encontrados en tus agentes",
   "ac0e43322ffe0fa7": "Mostrar servidores de",
   "af03ed21094e959a": "Ya está en iglo.code.",
@@ -21544,6 +21642,7 @@
   "ce3e67b64d87bb9c": "Cerrando sesión…",
   "8bed896fa7e6235e": "Los agentes dejan de recibirlo de iglo.code, y iglo.code cierra su sesión en él.",
   "3cc1f24ce34f9ef9": "Los agentes dejan de recibirlo de iglo.code.",
+  "6e033e6754f40bdd": "Activar",
   "008e76a052393ee7": "Servidores de la configuración propia de tus agentes. Añadir uno lo copia a iglo.code sin cambiar sus archivos.",
   "7d15dc75ec276b91": "Leyendo las configuraciones de tus agentes…",
   "14f96c8b70800339": "No se pudieron leer las configuraciones de tus agentes",
@@ -21779,6 +21878,7 @@
     "\" se usa dos veces."
   ],
   "5f56e603cfa1d39e": "Varios hosts coinciden con este destino SSH. Selecciona el entorno para editar sus hosts.",
+  "ab997b43212e2afa": "Este host de dispositivos ya no existe.",
   "95718a00df63ac3d": "Simuladores de Expo",
   "7d2a93d7aab29b08": [
     "Hasta ",
@@ -21982,11 +22082,13 @@
   "06fc34ffaa476b64": "notificación sonido alerta finalización respuesta aprobación escritorio",
   "e53926e46882fb86": "notificación aviso emergente finalización respuesta aprobación error",
   "5ac8ffe5a0115823": "locale traducción english inglés deutsch alemán español spanish français francés português portugués brasil brasileño chino 中文 japonés 日本語 coreano 한국어 ruso русский sueco swedish svenska sprache idioma langue 语言 言語 언어 язык",
+  "c63e9a5eafa16acb": "uso límites barras dirección usado restante cuota porcentaje",
   "c07429ef849c64c3": "marca de tiempo reloj configuración regional sistema navegador so 12 horas 24 horas",
   "91e5a5c66217e7d0": "salida token párrafo en búfer esperar turno heredado",
   "70b8c36ffa9244b8": "diff ignorar espacios ediciones predeterminado",
   "3d6868c98d7d9bc1": "contraído expandido contraer expandir archivos pull request pr código pestaña",
   "569646fa8c570d95": "apilado dividido en paralelo unificado en línea vista",
+  "03f05e395eb0ecad": "proactivo abrir automáticamente subagentes agentes diff pull request pr panel derecho agente finalización",
   "4a474a930795b92a": "menú de comandos dólar $ barra /",
   "6f260bda07e34519": "cuadro mensaje compositor texto enriquecido tiptap negrita cursiva markdown con estilo wysiwyg",
   "6aa85bf2d9d5f5e1": "enter intro comando ctrl multilínea prompt nueva línea cuadro mensaje compositor",
@@ -22099,6 +22201,7 @@
   "a00532c1b8c919fa": "teléfono tableta vincular enlace código QR conectar añadir dispositivo",
   "e518f12cb78bc5c2": "tailnet teléfono vincular código de vinculación iniciar sesión automáticamente unirse",
   "c9830652a255727f": "conexiones servidor backend local remoto acceso administrativo permisos ámbito enlaces de emparejamiento código qr clientes autorizados sesiones revocar endpoint",
+  "1c1929d5704758d3": "Entornos vinculados",
   "7a08bf5ecf7df3eb": "vincular par otra máquina vps agentes trabajar allí traspaso código de emparejamiento",
   "3a07654a7089858b": "añadir emparejar backend host código ssh config agente túnel guardado iglo.code connect",
   "4bfcc5874edbfbc4": "Equilibrio de carga",
@@ -22324,17 +22427,6 @@
   "615d2fdc0a93bb24": "Reactivado",
   "3289313a9cc92802": "Hecho",
   "915c92ecde05b381": "Pendiente",
-  "231c9f85d96ddef0": ["Incidencia ", ["key"], ": ", ["title"], ", ", ["state"]],
-  "aa39617918698ec0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " incidencia vinculada"],
-        "other": [["count"], " incidencias vinculadas"]
-      }
-    ]
-  ],
   "c44f94c59e5d5430": [
     [
       "count",
@@ -22853,6 +22945,24 @@
   "4a026afae5f2ff86": "Ahora mismo no hay nada que restablecer.",
   "31f9b9adac633168": "No quedan créditos de restablecimiento.",
   "24b652dda26e8062": "Ese crédito ya se canjeó.",
+  "e0baa87d79ec7ed5": [["label"], ": ", ["used"], " % usado, ", ["resetsIn"]],
+  "cdf3d054142d3cdc": [
+    ["label"],
+    ": ",
+    ["used"],
+    " % usado, queda un ",
+    ["timeLeft"],
+    "% de la ventana, ",
+    ["resetsIn"]
+  ],
+  "10751469b037b920": [
+    ["label"],
+    ": ",
+    ["used"],
+    " % usado, queda un ",
+    ["timeLeft"],
+    "% de la ventana"
+  ],
   "db30cb90467b0d08": [["label"], ": queda un ", ["remaining"], "%, ", ["resetsIn"]],
   "2e9a6585b67178ab": [["label"], ": queda un ", ["remaining"], "%"],
   "c87fc6747c147890": [
@@ -22872,6 +22982,7 @@
     ["timeLeft"],
     "% de la ventana"
   ],
+  "1ce8ed8a85af072d": [["used"], " % usado · queda un ", ["timeLeft"], "% de la ventana"],
   "6977df3fb154ad9c": [
     "Queda un ",
     ["remaining"],
@@ -22890,17 +23001,21 @@
   "41f3328940bf1211": ["Cuenta ", ["initials"]],
   "21fbd82ecb2862c7": "Plan",
   "542b6cc324265cb6": "Vía",
+  "1d28859f957f9a4b": "Usado",
   "b542cf2e60ab1a0a": "Restante",
   "28ea703e2e8374d1": "Restablecido",
   "d842db45f35ec58e": "Se restablece",
   "e686e0ac1986b577": "Ritmo uniforme",
+  "4817dcff4ca87b3a": ["Debería haberse usado un ", ["elapsed"], "% a estas alturas"],
   "9915572f1f5d2fac": ["Debería quedar un ", ["timeLeft"], "% a estas alturas"],
   "1c882890d60a10ff": "Restaura",
   "978ddc74c8ebe025": ["+", ["percent"], "% del total"],
   "1d276746d73a51bd": "Usando el crédito de restablecimiento…",
+  "aaece382549a115a": [["name"], ": ", ["used"], " % usado"],
   "06ec0d8964fa64d8": [["name"], ": queda un ", ["remaining"], "%"],
   "a8a79aa2f38c0d46": "Segmento",
   "6bbf019322d4310a": "Límite de 0 $",
+  "8df7cab528d61531": "usado",
   "a00e74aaa421c524": "restante",
   "79dc57b3b1a40f91": [
     {
@@ -23764,51 +23879,5 @@
   "8a7fde7c3ead39fc": "Guía de revisión lista",
   "6d7f7e9d1c304fbf": "Falló la guía de revisión",
   "3c0251c48f1b09b1": "Abrir guía",
-  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
-  "44217ed844aab32e": ["No volver a pedir iniciar sesión en ", ["server"]],
-  "7833bb766b06f6d4": "No volver a preguntar",
-  "1157f537c401b4c1": "Mostrar subagentes",
-  "812a2837be6f89a7": "Este hilo aún no tiene subagentes.",
-  "af78759c2937cec5": "Aún no hay subagentes en este hilo.",
-  "9a471246c0b75e69": "Subagentes",
-  "87c43dba480dd8e0": "Sigue y abre los subagentes en ejecución de este hilo.",
-  "37369a29116b293b": "Volver a subagentes",
-  "8d085c9ed0273724": "Detener todo el flujo de trabajo",
-  "e7f34f4a3a1ad8ad": "Detener subagente",
-  "06dea1c0b1c820eb": "Abrir subagentes en el panel",
-  "ab3eb29c2afd79f9": "Necesita respuesta",
-  "bb587c71ad619254": "No se pudieron cargar los subagentes",
-  "56a3cb02e961194c": "Aún no hay subagentes",
-  "1108860eb12b1a2c": "Abrir los paneles de subagentes, pull requests y cambios de forma proactiva",
-  "5343a6d5a58c9fee": "Abre primero los subagentes activos y las pull requests vinculadas. Si no hay, abre Cambios cuando se editan al menos 3 archivos o 50 líneas.",
-  "03f05e395eb0ecad": "proactivo abrir automáticamente subagentes agentes diff pull request pr panel derecho agente finalización",
-  "c3a48b9bbe9004ae": "Mostrar uso consumido",
-  "3c6389b97a0c96f7": "Llenar las barras de límites del 0 % al 100 % usado en lugar de vaciar la cuota restante.",
-  "c63e9a5eafa16acb": "uso límites barras dirección usado restante cuota porcentaje",
-  "8df7cab528d61531": "usado",
-  "e0baa87d79ec7ed5": [["label"], ": ", ["used"], " % usado, ", ["resetsIn"]],
-  "ce5c14971ba74aae": [["label"], ": ", ["used"], " % usado"],
-  "cdf3d054142d3cdc": [
-    ["label"],
-    ": ",
-    ["used"],
-    " % usado, queda un ",
-    ["timeLeft"],
-    "% de la ventana, ",
-    ["resetsIn"]
-  ],
-  "10751469b037b920": [
-    ["label"],
-    ": ",
-    ["used"],
-    " % usado, queda un ",
-    ["timeLeft"],
-    "% de la ventana"
-  ],
-  "1ce8ed8a85af072d": [["used"], " % usado · queda un ", ["timeLeft"], "% de la ventana"],
-  "aaece382549a115a": [["name"], ": ", ["used"], " % usado"],
-  "ca834f7ebabb9f37": [["label"], ": ", ["used"], " % usado entre ", ["accounts"], " cuentas"],
-  "39b83a62239554fc": "Restablecer la dirección de las barras de límites de uso al valor predeterminado",
-  "1d28859f957f9a4b": "Usado",
-  "4817dcff4ca87b3a": ["Debería haberse usado un ", ["elapsed"], "% a estas alturas"]
+  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión"
 }

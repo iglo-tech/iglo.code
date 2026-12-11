@@ -341,7 +341,7 @@ const McpToolUseWorld = Schema.StructWithRest(
     stack: Schema.optional(Schema.Number),
     /**
      * Other threads whose running turn waits on a live question (Claude's AskUserQuestion), by id.
-     * Their reads, sends and t3_pending_request calls answer from it until the agent answers.
+     * Their reads, sends and pending_request calls answer from it until the agent answers.
      */
     pendingQuestions: Schema.optional(
       Schema.Record(
@@ -1896,7 +1896,7 @@ export const t3Default = (
       const { title, status, items } = DEFAULT_THREAD;
       return { thread: { threadId, title, status }, items, nextPosition: 3, hasMore: false };
     }
-    case "t3_thread_send": {
+    case "thread_send": {
       if (sample.testCase.setup.world?.pendingQuestions?.[valueText(input.threadId)] === undefined)
         return { ok: true };
       // ThreadManagementService.sendToThread: a fresh or result-asking send always queues.
@@ -1910,7 +1910,7 @@ export const t3Default = (
         delivery: queued ? "queued" : input.mode === "restart" ? "restarted" : "steered",
       };
     }
-    case "t3_pending_request": {
+    case "pending_request": {
       const question = pendingQuestion(sample, input.threadId);
       if (input.action === "list") return { requestIds: question ? [question.requestId] : [] };
       if (input.action === "read")
@@ -1948,6 +1948,51 @@ const unsavedSecretNote = (Contracts as Record<string, unknown>).SECRET_REQUEST_
   | Readonly<Record<string, string>>
   | undefined;
 
+const isCreationSource = Schema.is(Contracts.OrchestrationV2CreationSource);
+const isRelationshipToParent = Schema.is(
+  Contracts.OrchestrationV2AppThreadLineage.fields.relationshipToParent,
+);
+/** The thread's lineage, as a listed or read thread in a case states it. */
+const caseThreadLineage = (thread: unknown) => {
+  if (!isRecord(thread)) return undefined;
+  const { threadId, parentThreadId, relationshipToParent, creationSource } = thread;
+  return typeof threadId === "string" &&
+    typeof parentThreadId === "string" &&
+    isRelationshipToParent(relationshipToParent) &&
+    isCreationSource(creationSource)
+    ? { threadId, parentThreadId, lineage: { relationshipToParent }, creationSource }
+    : undefined;
+};
+/** T3's `readOnly` on a listed or read thread. */
+const withReadOnly = (thread: unknown) => {
+  const lineage = caseThreadLineage(thread);
+  return lineage === undefined || !isRecord(thread)
+    ? thread
+    : { ...thread, ...Contracts.orchestratorMcpThreadReadOnly(lineage) };
+};
+/** The parent of a provider-run subagent anywhere in the case's thread data, which T3 refuses sends to. */
+const providerSubagentParent = (sample: Sample, threadId: string): string | undefined => {
+  const visit = (value: unknown): string | undefined => {
+    if (Array.isArray(value)) {
+      for (const entry of value) {
+        const found = visit(entry);
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    }
+    if (!isRecord(value)) return undefined;
+    const lineage = caseThreadLineage(value);
+    if (
+      lineage?.threadId === threadId &&
+      Contracts.orchestratorMcpThreadReadOnly(lineage).readOnly === true
+    )
+      return lineage.parentThreadId;
+    return visit(Object.values(value));
+  };
+  const { mocks, priorTurns } = sample.testCase.setup;
+  return visit([mocks, priorTurns?.flatMap((turn) => turn.toolCalls ?? [])]);
+};
+
 /** Fields T3 adds to real thread and task results, applied to mocks and defaults alike. */
 const withProductFields = (name: string, value: unknown, child: boolean): unknown => {
   if (!isRecord(value)) return value;
@@ -1967,7 +2012,9 @@ const withProductFields = (name: string, value: unknown, child: boolean): unknow
       : thread;
   };
   const listed = (key: string) =>
-    Array.isArray(value[key]) ? { ...value, [key]: value[key].map((item) => linked(item)) } : value;
+    Array.isArray(value[key])
+      ? { ...value, [key]: value[key].map((item) => withReadOnly(linked(item))) }
+      : value;
   switch (name) {
     case "request_secret": {
       const note = typeof value.status === "string" ? unsavedSecretNote?.[value.status] : undefined;
@@ -1980,7 +2027,7 @@ const withProductFields = (name: string, value: unknown, child: boolean): unknow
       return running ? { ...task, next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT } : task;
     }
     case "thread_read":
-      return { ...value, thread: linked(value.thread) };
+      return { ...value, thread: withReadOnly(linked(value.thread)) };
     case "thread_launch":
     case "thread_send":
     case "run_scheduled_task_now":
@@ -2342,10 +2389,21 @@ const isUserInputAnswer = Schema.is(
  */
 const productRefusal = (sample: Sample, name: string, input: Readonly<Record<string, unknown>>) => {
   const world = sample.testCase.setup.world;
+  const nativeParent =
+    name === "thread_send" || name === "thread_send_attachments"
+      ? providerSubagentParent(sample, valueText(input.threadId))
+      : undefined;
+  if (nativeParent !== undefined) {
+    return Contracts.orchestratorMcpReadOnlySubagentSend({
+      threadId: valueText(input.threadId),
+      parentThreadId: nativeParent,
+      callerIsParent: false,
+    });
+  }
   // The orchestrator's refusal of an agent's steer into a turn blocked on a live question.
   const asking = pendingQuestion(sample, input.threadId);
   if (
-    name === "t3_thread_send" &&
+    name === "thread_send" &&
     asking !== undefined &&
     (input.mode === undefined || input.mode === "auto" || input.mode === "steer") &&
     input.freshContext !== true &&
@@ -2356,7 +2414,7 @@ const productRefusal = (sample: Sample, name: string, input: Readonly<Record<str
     ]);
   }
   const known = world?.pendingQuestions?.[valueText(input.threadId)];
-  if (name === "t3_pending_request" && input.action !== "list" && known !== undefined) {
+  if (name === "pending_request" && input.action !== "list" && known !== undefined) {
     if (input.requestId !== known.requestId) return "The pending user-input request was not found.";
     if (asking === undefined) return "The user-input request was already answered.";
     if (input.action === "respond") {
