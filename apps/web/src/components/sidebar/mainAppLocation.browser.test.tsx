@@ -50,13 +50,13 @@ describe("main app return location", () => {
   });
 
   // Client navigation drops the trailing slash; only a page load keeps it in the pathname.
-  it("closes Usage loaded at its trailing-slash URL", async () => {
-    await using screen = await render(<ReturnControls />, { router: "/usage/" });
+  it("closes Settings loaded at its trailing-slash URL", async () => {
+    await using screen = await render(<ReturnControls />, { router: "/settings/" });
     const router = screen.router!;
     using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
 
     await userEvent.click(screen.getByRole("button", { name: "Close modal" }));
-    await vi.waitFor(() => expect(router.state.location.pathname).not.toMatch(/^\/usage\/?$/));
+    await vi.waitFor(() => expect(router.state.location.pathname).not.toMatch(/^\/settings\/?$/));
   });
 
   it("does not return Back to a utility page loaded at its trailing-slash URL", async () => {

@@ -409,6 +409,12 @@ current when an authorized change replaces a decision.
   usage limits or paused queues, while explicit Run now requests remain distinct.
   Retain original queued prompts and truthful queued/dispatched delivery status;
   see [recurring automations](../../../docs/user/project-settings.md#recurring-automations).
+- **Agent messages wait behind a held queue.** After Stop, a message an agent queues
+  (MCP send, scheduled task) joins the held queue instead of running on the idle thread;
+  only the user's own message releases it, and provider wakes still bypass it
+  (`queueBlocker` in `Orchestrator.ts`). Upstream's
+  [thread-stop story](../../../apps/server/src/orchestration-v2/story/specs/thread-stop.story.ts)
+  expects the agent message to run; the fork's copy and `ThreadStop.test.ts` assert this.
 - **Release-only CI.** The fork's only GitHub workflow is
   [iglo-release.yml](../../../.github/workflows/iglo-release.yml), which builds and publishes
   release archives on a tag push per [releases](../../../docs/operations/03_release.md). The

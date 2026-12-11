@@ -58,7 +58,7 @@ describe("Spec: Thread Stop & Held Queues", () => {
   );
 
   it.effect(
-    "a user message releases a held queue after Stop, while an agent message keeps it held",
+    "a user message releases a held queue after Stop, while an agent message waits behind it",
     () => {
       const t1 = Thread.ref("stop-release-hold");
       return story(
@@ -68,24 +68,24 @@ describe("Spec: Thread Stop & Held Queues", () => {
         Story.turnInterrupts(t1),
         Story.runs(t1, ["interrupted", "queued:held"]),
 
-        // An agent message runs on the idle thread without releasing the user's held queue.
+        // iglo.code: the hold is the user's, so an agent message queues behind it instead of running.
         Story.when(
           Thread.queue(t1, "agent-followup", {
             createdBy: "agent",
             creationSource: "mcp",
           }),
         ),
-        Story.turnStarts(t1, /agent-followup/),
-        Story.emit(Provider.turnCompleted(t1)),
-        Story.runs(t1, ["interrupted", "queued:held", "completed"]),
+        Story.runs(t1, ["interrupted", "queued:held", "queued:held"]),
 
-        // A user message runs immediately, releases the hold, and the held run follows it once done.
+        // A user message runs immediately, releases the hold, and the held runs follow it in order.
         Story.when(Thread.send(t1, "user-resume")),
         Story.turnStarts(t1, "user-resume"),
-        Story.runs(t1, ["interrupted", "queued", "completed", "running"]),
+        Story.runs(t1, ["interrupted", "queued", "queued", "running"]),
 
         Story.emit(Provider.turnCompleted(t1)),
         Story.turnStarts(t1, "held-item"),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.turnStarts(t1, /agent-followup/),
         Story.runs(t1, ["interrupted", "completed", "completed", "running"]),
       );
     },
