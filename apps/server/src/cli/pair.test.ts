@@ -42,7 +42,12 @@ import { ServePortOccupiedError } from "./pair.ts";
 
 import packageJson from "../../package.json" with { type: "json" };
 
-const layerCliRuntime = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer);
+const layerCliRuntime = Layer.mergeAll(
+  NodeServices.layer,
+  NodeCrypto.layer,
+  NetService.layer,
+  FetchHttpClient.layer,
+);
 
 const baseState = {
   version: 1,

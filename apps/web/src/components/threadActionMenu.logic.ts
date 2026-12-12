@@ -1,6 +1,7 @@
 import type {
   ContextMenuItem,
   EnvironmentId,
+  KeybindingCommand,
   ProjectIconColor,
   ProjectId,
   ThreadGroup,
@@ -151,6 +152,8 @@ export interface ThreadActionMenuState {
   readonly canTurnIntoProject?: boolean;
   /** Destination projects in the thread's environment; the item hides without any. */
   readonly moveTargets?: ReadonlyArray<ThreadProjectMoveTarget>;
+  /** Only for the open thread's menu: elsewhere these shortcuts would act on another thread. */
+  readonly shortcutLabel?: (command: KeybindingCommand) => string | null;
 }
 
 export interface ThreadProjectMoveTarget {
@@ -307,6 +310,27 @@ export function buildGroupMenuItems(
         ]
       : []),
   ];
+}
+
+/** Thread actions whose keyboard shortcut runs the same action on the open thread. */
+export const THREAD_ACTION_SHORTCUTS: Partial<Record<ThreadActionMenuId, KeybindingCommand>> = {
+  settle: "thread.settle",
+  unsettle: "thread.settle",
+  pin: "thread.pin",
+  unpin: "thread.pin",
+  "regenerate-title": "thread.regenerateTitle",
+};
+
+function withShortcutDetails(
+  items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>,
+  shortcutLabel: ThreadActionMenuState["shortcutLabel"],
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  if (!shortcutLabel) return items;
+  return items.map((item) => {
+    const command = THREAD_ACTION_SHORTCUTS[item.id];
+    const label = command ? shortcutLabel(command) : null;
+    return label ? { ...item, detail: label } : item;
+  });
 }
 
 function snoozeChildren(
@@ -511,7 +535,7 @@ export function buildSidebarThreadMenuItems(
       ? [{ id: "share-guest" as const, label: resolve(msg("Share with guest…")) }]
       : []),
   ];
-  const items = joinMenuGroups([
+  const groupedItems = joinMenuGroups([
     status,
     [
       {
@@ -577,6 +601,7 @@ export function buildSidebarThreadMenuItems(
       },
     ],
   ]);
+  const items = withShortcutDetails(groupedItems, state.shortcutLabel);
   return state.canOperate ? items : lockForReadOnly(items, state.canTriage === true);
 }
 
@@ -584,7 +609,7 @@ export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
   resolve: MessageResolver = m,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
-  const items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+  const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canFind
       ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
       : []),
@@ -754,5 +779,6 @@ export function buildThreadActionMenuItems(
       icon: "trash",
     },
   ];
+  const items = withShortcutDetails(menuItems, state.shortcutLabel);
   return state.canOperate ? items : lockForReadOnly(items, state.canTriage === true);
 }

@@ -154,6 +154,9 @@ a shortcut.
 `thread.stop` interrupts the running turn in the focused thread. It has no default
 shortcut; assign one in **Settings → Keybindings**.
 
+`chat.citeSelection` cites the text selected in an assistant message, like clicking
+**Cite**. It has no default shortcut.
+
 `thread.regenerateTitle` generates a new title for the focused thread, like
 **Regenerate title** in the thread menu. It has no default shortcut.
 
