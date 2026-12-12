@@ -151,8 +151,8 @@ a shortcut.
 
 ## Commands with special behavior
 
-`thread.stop` interrupts the running turn in the focused thread. It has no default
-shortcut; assign one in **Settings → Keybindings**.
+`thread.stop` (`Escape` by default) interrupts the running turn in the focused thread
+when no dialog, menu, Find bar, or text input (except an empty composer) has focus.
 
 `chat.citeSelection` cites the text selected in an assistant message, like clicking
 **Cite**. It has no default shortcut.

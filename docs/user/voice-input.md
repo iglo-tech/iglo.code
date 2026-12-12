@@ -83,7 +83,8 @@ to models that support native streaming. Other models can process long recording
 while you record; models with built-in long-form support transcribe when you stop.
 
 **Unload now** in **Advanced → Recognition** frees the loaded model from memory while nothing is being
-transcribed. The model stays downloaded and selected and loads again the next time you dictate.
+transcribed. The model stays downloaded and selected. Hovering over or focusing the microphone can
+load it again before you record; choose **Immediately** to skip automatic preloading.
 
 ## Dictate
 
