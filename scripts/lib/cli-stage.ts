@@ -70,12 +70,13 @@ export const pruneOnnxBindings = Effect.fn("pruneOnnxBindings")(function* (
   const { os, cpu } = createStageWorkspaceConfig({ platform, arch }).supportedArchitectures;
   for (const system of yield* fs.readDirectory(bin)) {
     const dir = path.join(bin, system);
-    if (!os.includes(system)) {
+    if (!(os as ReadonlyArray<string>).includes(system)) {
       yield* fs.remove(dir, { recursive: true });
       continue;
     }
     for (const machine of yield* fs.readDirectory(dir)) {
-      if (!cpu.includes(machine)) yield* fs.remove(path.join(dir, machine), { recursive: true });
+      if (!(cpu as ReadonlyArray<string>).includes(machine))
+        yield* fs.remove(path.join(dir, machine), { recursive: true });
     }
   }
 });

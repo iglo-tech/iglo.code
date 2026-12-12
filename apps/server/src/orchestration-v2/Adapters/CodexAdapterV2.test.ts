@@ -4603,6 +4603,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           undefined,
           undefined,
           undefined,
+          undefined,
           Effect.succeed([
             {
               slug: CODEX_TEST_MODEL_SELECTION.model,
