@@ -94,6 +94,7 @@ describe("selectCliRuntimeExternalDependencies", () => {
         "@ff-labs/fff-node",
         "ffi-rs",
         "koffi",
+        "onnxruntime-node",
         "playwright-core",
         "speech-rule-engine",
         "transcribe-cpp",
