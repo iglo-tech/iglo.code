@@ -396,6 +396,7 @@ export class ThreadManagementBackgroundWaitError extends Schema.TaggedError<Thre
       "failed",
       "unmatched",
     ]),
+    unmatchedKind: Schema.optional(Schema.Literals(["finished", "never_listed"])),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
@@ -1947,9 +1948,12 @@ const make = Effect.gen(function* () {
         reason: "user_action_unsupported",
       });
     }
-    const { matched } = yield* (
+    const { matched, unmatchedKind } = yield* (
       adapterAwait === undefined
-        ? Effect.succeed({
+        ? Effect.succeed<{
+            readonly matched: ReadonlyArray<string>;
+            readonly unmatchedKind?: "finished" | "never_listed";
+          }>({
             matched: [...new Set(input.taskIds)].filter((taskId) =>
               roster.some(
                 (task) =>
@@ -1978,6 +1982,7 @@ const make = Effect.gen(function* () {
       return yield* new ThreadManagementBackgroundWaitError({
         threadId: input.threadId,
         reason: "unmatched",
+        ...(unmatchedKind === undefined ? {} : { unmatchedKind }),
       });
     }
     // Recorded on the thread too, so an inferred decision never overrides the agent's.

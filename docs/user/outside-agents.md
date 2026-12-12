@@ -167,6 +167,11 @@ result that always includes the thread id.
 `thread list` shows a thread that asked a question as `needs input`, and
 `thread send` answers that question instead of queuing a new turn.
 
+`iglo.code thread configure <id>` prints a thread's provider and model. With
+`--provider` and `--model` (and `--option`), it saves them right away, as the
+`thread_configure` tool does. A running turn keeps its model, and the next turn
+uses the new one. A running turn blocks a provider change.
+
 ## Remove an agent
 
 Approved agents appear under **Settings → Sharing & access** like other clients.

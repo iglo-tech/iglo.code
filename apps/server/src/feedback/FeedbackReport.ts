@@ -165,6 +165,7 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "iglo.code thread start",
   "iglo.code thread send",
   "iglo.code thread show",
+  "iglo.code thread configure",
   "iglo.code provider",
   "iglo.code provider check",
   "iglo.code provider disable",
