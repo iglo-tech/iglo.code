@@ -118,7 +118,8 @@ jobs:
             status=0
             cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml \
               > "$RUNNER_TEMP/resource-monitor/build.log" 2>&1 || status=$?
-            echo "$status" > "$RUNNER_TEMP/resource-monitor/exit-code"
+            echo "$status" > "$RUNNER_TEMP/resource-monitor/exit-code.tmp"
+            mv "$RUNNER_TEMP/resource-monitor/exit-code.tmp" "$RUNNER_TEMP/resource-monitor/exit-code"
           ) < /dev/null > /dev/null 2>&1 &
 
       # build-cli-archive runs `vp install` itself, so Vite+ from the lockfile goes on PATH.
@@ -140,7 +141,15 @@ jobs:
       - name: Build resource monitor
         run: |
           set -euo pipefail
-          while [[ ! -f "$RUNNER_TEMP/resource-monitor/exit-code" ]]; do sleep 1; done
+          for ((waited = 0; waited < 1200; waited++)); do
+            [[ -f "$RUNNER_TEMP/resource-monitor/exit-code" ]] && break
+            sleep 1
+          done
+          if [[ ! -f "$RUNNER_TEMP/resource-monitor/exit-code" ]]; then
+            cat "$RUNNER_TEMP/resource-monitor/build.log" || true
+            echo "cargo build did not finish within 20 minutes." >&2
+            exit 1
+          fi
           cat "$RUNNER_TEMP/resource-monitor/build.log"
           status="$(cat "$RUNNER_TEMP/resource-monitor/exit-code")"
           if [[ "$status" != 0 ]]; then
