@@ -73,6 +73,14 @@ jobs:
       IGLO_CODE_TELEMETRY_CHANNEL: ${{ needs.preflight.outputs.channel }}
       VITE_RELEASE_CHANNEL: ${{ needs.preflight.outputs.channel }}
     steps:
+      # Runner tuning: no online TRIM, delayed writeback, parallel checkout, slimmer apt-get update.
+      # Must run before checkout. macOS runners skip it (the action only tunes Linux).
+      - name: Tune runner
+        if: runner.os == 'Linux'
+        uses: lockyer-labs/github-actions-hacks@d8c6ba0b4215f5e1ea7df10ac4958cfa3df7c289 # v0.6.0
+        with:
+          docker: false
+
       # .repos holds vendored gitlinks with no .gitmodules entry, which the build never reads.
       # persist-credentials: false would run a submodule foreach that fails on those gitlinks;
       # this job's token is read-only.
@@ -100,6 +108,20 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
+      # The resource monitor needs only the Rust toolchain, so it compiles in the background while
+      # dependencies install and the web/server build runs; "Build resource monitor" collects it.
+      - name: Start resource monitor build
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/resource-monitor"
+          (
+            status=0
+            cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml \
+              > "$RUNNER_TEMP/resource-monitor/build.log" 2>&1 || status=$?
+            echo "$status" > "$RUNNER_TEMP/resource-monitor/exit-code.tmp"
+            mv "$RUNNER_TEMP/resource-monitor/exit-code.tmp" "$RUNNER_TEMP/resource-monitor/exit-code"
+          ) < /dev/null > /dev/null 2>&1 &
+
       # build-cli-archive runs `vp install` itself, so Vite+ from the lockfile goes on PATH.
       - name: Install dependencies
         run: |
@@ -115,10 +137,25 @@ jobs:
       - name: Build web and server
         run: vp run --filter t3 build
 
+      # Copies after "Build web and server", which recreates apps/server/dist.
       - name: Build resource monitor
         run: |
           set -euo pipefail
-          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml
+          for ((waited = 0; waited < 1200; waited++)); do
+            [[ -f "$RUNNER_TEMP/resource-monitor/exit-code" ]] && break
+            sleep 1
+          done
+          if [[ ! -f "$RUNNER_TEMP/resource-monitor/exit-code" ]]; then
+            cat "$RUNNER_TEMP/resource-monitor/build.log" || true
+            echo "cargo build did not finish within 20 minutes." >&2
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/resource-monitor/build.log"
+          status="$(cat "$RUNNER_TEMP/resource-monitor/exit-code")"
+          if [[ "$status" != 0 ]]; then
+            echo "cargo build failed with exit code $status." >&2
+            exit "$status"
+          fi
           mkdir -p "apps/server/dist/resource-monitor/${{ matrix.target }}"
           cp native/resource-monitor/target/release/iglo-code-resource-monitor \
             "apps/server/dist/resource-monitor/${{ matrix.target }}/"
@@ -178,6 +215,11 @@ jobs:
       VERSION: ${{ needs.preflight.outputs.version }}
       CHANNEL: ${{ needs.preflight.outputs.channel }}
     steps:
+      - name: Tune runner
+        uses: lockyer-labs/github-actions-hacks@d8c6ba0b4215f5e1ea7df10ac4958cfa3df7c289 # v0.6.0
+        with:
+          docker: false
+
       - name: Download archives
         uses: actions/download-artifact@v4
         with:
