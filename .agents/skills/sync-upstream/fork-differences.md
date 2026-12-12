@@ -508,6 +508,13 @@ current when an authorized change replaces a decision.
   activity passes that project's inactive retention, under the same keep-when
   rule, unless a detached HEAD holds commits on no branch. Fork defaults
   step 3 turns on `save-changes` with 2 inactive and 1 settled day.
+- **Owned, resumable worktree creation.** The fork's `createWorktree` in
+  [GitVcsDriverCore.ts](../../../apps/server/src/vcs/GitVcsDriverCore.ts) claims a
+  new branch for its owner (`igloCodeOwner`/`igloCodeBaseCommit` branch config,
+  `refs/iglo.code/worktree-owners/`) and can resume an interrupted creation at its
+  recorded path. Keep that body when upstream restructures `createWorktree`; upstream
+  #53503's per-branch creation lock wraps the whole call in the driver's
+  `createWorktree` forwarder instead.
 - **History swipe setting.** The fork carries upstream PR 28370's
   `historySwipeNavigation` setting (off by default). Drop the fork copy once
   upstream merges its own.

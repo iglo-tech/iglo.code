@@ -18,6 +18,7 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -350,7 +351,7 @@ const serviceHarness = (input: {
           ...(input.ratio === undefined ? {} : { contextRotationRatio: input.ratio }),
         }),
       }),
-      IdAllocator.layer,
+      IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layer)),
     );
     yield* Effect.gen(function* () {
       const service = yield* ForkContextRotationService.make;
