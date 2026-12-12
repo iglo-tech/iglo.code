@@ -161,8 +161,10 @@ current when an authorized change replaces a decision.
   In the compiled CLI `import.meta.dirname` is Bun's virtual `/$bunfs/root` and
   `createRequire(import.meta.url)` resolves from the working directory, so
   anything shipped beside the executable (resource monitor, client, disk-backed
-  packages such as `ffi-rs`) resolves from `dirname(process.execPath)` or through
-  `HostProcess.resolveHostModuleUrl`. Recheck upstream imports for new
+  packages such as `ffi-rs`, and `onnxruntime-node` for the dictation cleanup worker
+  in `speech/cleanup/CleanupTagger.ts`) resolves from `dirname(process.execPath)` or through
+  `HostProcess.resolveHostModuleUrl`. The archive builder keeps only the target's ONNX
+  binding (`pruneOnnxBindings` in `scripts/lib/cli-stage.ts`). Recheck upstream imports for new
   `import.meta`-relative lookups; the archive smoke asserts the resource monitor runs.
 - **Bun compatibility boundaries.** Retain working Node-compatible APIs and
   Effect services. Keep Bun PTY selection, SQLite boolean normalization, and
@@ -657,6 +659,14 @@ current when an authorized change replaces a decision.
   context-ratio check is awaited so the limit throttles its compactions). The
   only change inside `idleCompactionWindow` is its driver check. Upstream PR #27926
   re-arms after restart too; prefer its mechanism when it lands and drop ours.
+- **A refused usage-limit resume is called off.** When `message.dispatch` with
+  `usageLimitContinuationOfRunId` is refused in
+  [Orchestrator.ts](../../../apps/server/src/orchestration-v2/Orchestrator.ts), a
+  snoozed thread or a pending runtime request re-arms it with a new request id
+  (as upstream does), but a changed provider instance, archive or settle turns
+  `autoResume` off once the reset has passed, so a held delegated task reports its
+  outcome. Upstream instead re-arms on a provider change. The overdue-arm limit
+  comes from `USAGE_LIMIT_MAX_OVERDUE_ARM_MS` in shared `orchestrationV2ThreadError`.
 - **Versioned fork server defaults.** `FORK_SERVER_DEFAULTS_STEPS` in
   [contracts forkSettingsDefaults.ts](../../../packages/contracts/src/forkSettingsDefaults.ts)
   holds iglo.code's server defaults (step 2 turns on `autoResumeLimitedThreads`,

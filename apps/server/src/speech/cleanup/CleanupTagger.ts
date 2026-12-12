@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import { resolveHostModuleUrl } from "@t3tools/shared/HostProcess";
 
 import * as ServerConfig from "../../config.ts";
 import { openZipArchive } from "../../zipArchive.ts";
@@ -221,15 +222,19 @@ const make = Effect.gen(function* () {
     const current = generation;
     const controller = new AbortController();
     stopLoad = controller;
-    const pending: Promise<CleanupTagger> = loadCleanupTagger(folder, import.meta.url, {
-      signal: controller.signal,
-      // A worker that dies after loading is dropped so the next dictation loads a new one.
-      onExit: () => {
-        if (loading !== pending || loaded === undefined) return;
-        loading = undefined;
-        loaded = undefined;
+    const pending: Promise<CleanupTagger> = loadCleanupTagger(
+      folder,
+      resolveHostModuleUrl(import.meta.url),
+      {
+        signal: controller.signal,
+        // A worker that dies after loading is dropped so the next dictation loads a new one.
+        onExit: () => {
+          if (loading !== pending || loaded === undefined) return;
+          loading = undefined;
+          loaded = undefined;
+        },
       },
-    }).then(async (tagger) => {
+    ).then(async (tagger) => {
       if (current !== generation) {
         await tagger.dispose();
         throw new Error("Speech cleanup model was released while loading.");
