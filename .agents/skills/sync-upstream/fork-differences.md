@@ -427,6 +427,9 @@ current when an authorized change replaces a decision.
   [development checks](../../../docs/operations/00_development.md#pre-push-checks), and
   `vp run --filter t3 build`. Importing upstream is not a request to restore check CI.
   When upstream changes archive building, reconcile it into the release workflow.
+  Its Linux jobs start with the SHA-pinned `lockyer-labs/github-actions-hacks` runner tuning
+  (Docker hack off), and the resource monitor compiles in the background during install and the
+  web build; keep both when reconciling.
   `scripts/verify` (`--changed` wraps `check:changed`, `--full` is the whole local gate) is
   fork-only; keep it when upstream changes the check scripts. `check:changed`
   caps its lint and type check step at half its step budget so knip and tests run beside it.
