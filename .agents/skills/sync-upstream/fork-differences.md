@@ -86,7 +86,11 @@ current when an authorized change replaces a decision.
   `migrationManifest` by name. New upstream migrations need no change there,
   but any new or renumbered fork-only migration must be registered in
   `FORK_ONLY_MIGRATIONS` (prefer avoiding new interleaved fork-only
-  migrations whenever possible). Every name that
+  migrations whenever possible). Upstream checks the recorded history before
+  migrating (`checkMigrationHistory` in `persistence/Migrations.ts`, also used by
+  the update preflight); the fork maps old plugin ledgers (`ScheduleDispatchTargets`
+  at 57 or 59) through `reconciledScheduleDispatchHistory` there so
+  `runMigrations` can still run `reconcileScheduleDispatchMigration`. Every name that
   reaches disk, the environment, git, the network, or an agent stays renamed:
 
   | Upstream                                              | iglo.code                                                          |

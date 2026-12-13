@@ -34,6 +34,8 @@
     "packages/client-runtime/src/pullRequestAgentTasks.ts": ["exports"],
     "packages/client-runtime/src/pullRequestList.ts": ["exports"],
     "packages/client-runtime/src/pullRequestMarkdown.ts": ["exports"],
+    "packages/client-runtime/src/state/threadGroups.ts": ["exports"],
+    "packages/client-runtime/src/welcomeMotion.ts": ["exports"],
     "packages/client-runtime/src/pullRequestReviewDrafts.ts": ["exports"],
     "packages/client-runtime/src/relay/dpopProof.ts": ["exports"],
     "packages/client-runtime/src/relay/managedRelay.ts": ["exports"],
