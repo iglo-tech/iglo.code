@@ -140,11 +140,10 @@ for command and file approvals.
 
 ## Sign in to an MCP server
 
-When an MCP server you added to Codex needs you to sign in, the thread shows a notice with
-**Sign in**. Approve access on the page it opens. Your browser then goes
-to a page that may not load, especially when Codex runs on another machine: copy that page's
-address, paste it into iglo.code, and choose **Finish sign-in**. Codex reconnects the server in that
-thread and keeps the sign-in for other threads on the same Codex instance; an instance with its own
+When an MCP server you added to Codex needs you to sign in, it shows under **Needs attention**
+in **Settings → Tools**, and the Settings button in the sidebar shows a dot. Choose **Sign in** next
+to the server and approve access on the page it opens. Your browser then goes to a page that may not load, especially when Codex runs on another machine: copy that page's
+address, paste it into iglo.code, and choose **Finish sign-in**. Codex reconnects the server and keeps the sign-in for other threads on the same Codex instance; an instance with its own
 home, such as a second account, may need to sign in separately. Signing in needs permission to
 manage providers.
 

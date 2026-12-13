@@ -1,10 +1,12 @@
 import { ChartNoAxesColumnIcon, ServerIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import { memo } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
+import { hasMcpFailuresAtom } from "../../state/presentation";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
 import {
   SidebarFooter,
@@ -71,6 +73,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const pathname = useLocation({ select: (location) => location.pathname });
+  const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const fleetAvailable = useFleetAvailable();
@@ -109,7 +112,17 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   return (
     <SidebarMenu className="flex-row items-center">
       <SidebarUtilityItem
-        icon={<SettingsIcon />}
+        icon={
+          <>
+            <SettingsIcon />
+            {hasMcpFailures ? (
+              <span
+                aria-hidden
+                className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
+              />
+            ) : null}
+          </>
+        }
         label={gt`Settings`}
         active={pathname === "/settings" || pathname.startsWith("/settings/")}
         onClick={handleSettingsClick}

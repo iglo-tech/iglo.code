@@ -130,7 +130,86 @@ Claude skills come from the config directory's `skills` folder and the project's
 `.claude/skills` folder. If both define the same name, the config-directory copy
 wins. Skills disabled in Claude's settings do not appear in the composer.
 
-Use `$` in the composer to select a skill. Enabled installed Claude plugins,
+Use `# Claude
+
+iglo.code uses Claude Code's login and configuration. Start with the default provider
+for one account; [provider setup](./install.md#providers) covers installation and
+shared provider settings.
+
+## Set up Claude Code
+
+Click **Set up** next to Claude Code on the Welcome page, or open Claude Code in
+**Settings → Providers**. iglo.code installs Claude Code with Anthropic's installer
+if it is missing, then starts Claude Code's own sign-in at claude.ai in your
+browser; iglo.code never asks for your Claude password. Choose **Claude
+subscription** or **Anthropic Console**. Signing in from another device shows a
+code on claude.ai: paste it into iglo.code. You can still run `claude auth login`
+yourself, or choose **Do it in a terminal instead**.
+
+## Separate accounts or configurations
+
+Use a separate Claude config directory for each account. This also works for named
+presets that need different Claude settings or a router connection.
+
+Keep your existing account in the default directory. On the environment's machine,
+create the second login:
+
+```bash
+mkdir -p ~/.claude_personal
+CLAUDE_CONFIG_DIR=~/.claude_personal claude auth login
+```
+
+Add another Claude instance in **Settings > Providers**:
+
+| Instance        | Binary path | CLAUDE_CONFIG_DIR path |
+| --------------- | ----------- | ---------------------- |
+| Claude Work     | `claude`    | Leave empty            |
+| Claude Personal | `claude`    | `~/.claude_personal`   |
+
+An empty config-directory setting uses Claude Code's normal configuration. The
+custom setting changes `CLAUDE_CONFIG_DIR`, leaving `HOME` and the system keychain
+location intact. Use the same variable for the login command. Setting `HOME`
+instead can put credentials where this provider will not find them.
+
+Check the account reported in provider settings after signing in. Existing
+threads can switch only between Claude instances with the same config directory.
+Separate account directories stay isolated, including their local conversation
+state. Claude does not have Codex's shared-home and shadow-home arrangement.
+
+For presets that differ only in API keys or endpoints, use the instance's
+**Environment variables**. Variable assignments do not belong in **Launch arguments**.
+
+File paths in the `--settings` and `--append-system-prompt-file` launch arguments
+can start with `~` for the home directory of the machine running iglo.code. Any
+other relative path is read from the thread's project folder, or its worktree.
+
+Claude Code's verbose mode can stay enabled when you use Claude for text generation, including
+thread titles, branch names, commit messages, and pull request descriptions. On a remote connection,
+iglo.code uses the Claude configuration on the connected server.
+
+## Compact long conversations
+
+Set **Auto-compact after** in the Claude provider settings to an integer between
+`100000` and `1000000`. For example, `300000` asks Claude to summarize at about
+300,000 tokens. This changes when compaction happens, not the model's context
+window. Leave it empty for Claude Code's default.
+
+You can also send `/compact` in an existing conversation. Claude Code also
+compacts automatically. To see context usage, see
+[commands and skills](./composer.md#commands-and-skills).
+
+When you return to a large thread after Claude's prompt cache expires, a
+**Compact** chip with the thread's token count shows
+next to the send button. While it is on, Enter summarizes the history first, then
+sends your message. Click the chip to switch it to **Keep** and keep the full
+history for that message. The cache lasts about an hour on a Claude
+subscription and 5 minutes with an API key, Bedrock, or Vertex. See [commands and skills](./composer.md#commands-and-skills) for using
+composer commands.
+
+**Compact idle threads** in **Settings > Providers > Advanced** controls this for threads
+over 200,000 tokens. Each Claude provider's settings can override it:
+
+in the composer to select a skill. Enabled installed Claude plugins,
 and plugins synced from your claude.ai account, also contribute skills under
 names such as `plugin:review`. Skills marked `disable-model-invocation` can
 still be started by you. Invoke those one per message: Claude directly runs only
@@ -146,25 +225,35 @@ row in the thread; open it to see every step.
 
 ## Sign in to an MCP server
 
-When an MCP server you added to Claude needs you to sign in, the thread shows a notice with
-**Sign in**, once per session. Approve access on the page it opens. Your
-browser then goes to a page that may not load, especially when Claude runs on another machine:
-copy that page's address, paste it into iglo.code, and choose **Finish sign-in**. Claude keeps the
-sign-in and reconnects the server. Connectors you added on claude.ai are signed in on claude.ai,
-so iglo.code doesn't ask about them. Signing in needs permission to manage providers.
+When an MCP server you added to Claude needs you to sign in, it shows under **Needs attention**
+in **Settings → Tools**, and the Settings button in the sidebar shows a dot. Choose **Sign in**
+next to the server and approve access on the page it opens. Your browser then goes to a page that
+may not load, especially when Claude runs on another machine: copy that page's address, paste it
+into iglo.code, and choose **Finish sign-in**. Claude keeps the sign-in and reconnects the server.
+Connectors you added on claude.ai are signed in on claude.ai, so iglo.code doesn't ask about them.
+Signing in needs permission to manage providers.
 
 ## Claude in Chrome
 
-Claude threads can use the Claude in Chrome extension, which works in your own
-Chrome with its sign-ins. iglo.code sessions load it only when asked: add `--chrome`
-to **Launch arguments** in the Claude instance's settings in **Settings > Providers**.
-It applies to sessions that start after you save. Set up the extension as you would
-for Claude Code first; see Claude Code's [Chrome guide](https://code.claude.com/docs/en/chrome).
+When the [Claude in Chrome extension](https://code.claude.com/docs/en/chrome) is installed in a
+common Chrome, Edge, Brave, or other Chromium browser profile on the machine that runs Claude, new
+Claude sessions start with Claude in Chrome on. Ask Claude to use your browser when a task needs
+your signed-in sites. Claude still uses iglo.code's own browser for normal preview work.
 
-The instance must be signed in with `/login` on a direct Anthropic plan. Instances
-that use an API key or a `claude setup-token` token don't get it, even with
-`--chrome`, and neither do third-party providers such as Amazon Bedrock. Claude Code
-doesn't support it in WSL.
+- You need a direct Anthropic `/login` plan. The extension must be on and signed in to the same
+  Claude account. Claude Code keeps Chrome off for API keys, `setup-token`, Bedrock/Vertex, WSL,
+  and organizations that block it. The first connection can ask you to restart your browser.
+- iglo.code looks for the extension only on the machine that runs Claude. Claude Code picks the
+  browser it connects to.
+- If iglo.code does not find your browser profile, add `--chrome` to **Launch arguments**.
+- To turn it off, add `--no-chrome` to **Launch arguments**. You can also set
+  `CLAUDE_CODE_ENABLE_CFC=0` in the instance's **Environment → Variables** or in your user or
+  managed Claude settings, or turn off **Enabled by default** in Claude Code's `/chrome` menu.
+- Turning off **Settings → Browser → Agent browser access** only stops iglo.code from turning it
+  on automatically. Your explicit Claude in Chrome settings still apply. Project settings cannot
+  turn it on.
+- Claude acts on sites under your normal Claude permissions. Your permission mode and rules decide
+  when it asks first.
 
 ## OpenRouter
 
