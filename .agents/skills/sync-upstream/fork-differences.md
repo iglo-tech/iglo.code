@@ -223,7 +223,8 @@ current when an authorized change replaces a decision.
   `apps/server/vite.config.ts`; upstream's SEA `exe` and `codeSplitting` options stay out.
   [Event-loop monitoring](../../../apps/server/src/observability/EventLoopMonitor.ts)
   uses Bun histogram lateness and accounts for macOS sleep; stub utilization
-  counters cannot gate warnings. Preserve focused runtime regression fixtures.
+  counters cannot gate warnings. Keep it over upstream's JS timer lag tracker (#54844): Bun's
+  histogram already records a stall that spans a reset, which Node's drops. Preserve focused runtime regression fixtures.
   Read [Bun runtime boundaries](../../../docs/internals/bun-runtime.md) when an
   import changes platform adapters; it records retained and inconclusive boundary decisions
   and the constraints behind the compatibility APIs.
