@@ -432,6 +432,8 @@ describe("readAntigravityUsage", () => {
       );
       assert.isFalse(yield* fs.exists(`${file}-wal`));
 
+      // Node's SQLite leaves an empty WAL after a read-only open; Bun's cannot open without one.
+      yield* fs.writeFileString(`${file}-wal`, "");
       const cache = makeAntigravityUsageCache();
       yield* readAntigravityUsage(dir, 0, cache);
       assert.strictEqual((yield* fs.stat(`${file}-wal`)).size, 0n);
