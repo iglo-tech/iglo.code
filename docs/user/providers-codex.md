@@ -50,6 +50,12 @@ app-server provider status,” set `IGLO_CODE_CODEX_PROBE_TIMEOUT_MS=60000` in t
 iglo.code server's environment and restart it. See [Provider check timeouts](./install.md#provider-check-timeouts)
 for configuration and other providers.
 
+## Let Codex work longer
+
+Choose **Persistent** under **Reasoning** in the model picker to let Codex work
+longer on a task. It can use up your limits faster. Choose another level to turn
+it off. Only models and accounts that offer Persistent show it.
+
 ## Generate images
 
 Codex can generate images directly in an iglo.code thread when your Codex version,

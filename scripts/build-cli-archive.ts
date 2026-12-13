@@ -49,6 +49,7 @@ const WorkspaceConfig = Schema.Struct({
 const decodeWorkspaceConfig = Schema.decodeEffect(fromYaml(WorkspaceConfig));
 const encodeJsonString = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const StageWorkspaceConfig = Schema.Struct({
+  enableGlobalVirtualStore: Schema.optional(Schema.Boolean),
   supportedArchitectures: Schema.Struct({
     os: Schema.Array(Schema.String),
     cpu: Schema.Array(Schema.String),
@@ -227,6 +228,9 @@ const removeNestedBinDirectories = Effect.fn("build-cli-archive.removeNestedBinD
       const child = path.join(root, entry);
       if (entry === ".bin") {
         yield* fs.remove(child, { recursive: true, force: true });
+        continue;
+      }
+      if (Option.isSome(yield* fs.readLink(child).pipe(Effect.option))) {
         continue;
       }
       const info = yield* fs.stat(child).pipe(Effect.option);

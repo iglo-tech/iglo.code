@@ -337,8 +337,8 @@ and copying a thread reference. A copied reference uses the thread's pull reques
 link when available, otherwise a link to the thread, which opens it from anywhere
 you paste it and pastes into a composer as a thread chip (see
 [sharing a thread](./prompt-links.md#share-a-thread)). To copy the thread even
-when it has a PR, choose **Copy → Thread link** from its context menu.
-**Thread ID** copies the bare ID for scripts and the `iglo.code` CLI. See
+when it has a PR, choose **Copy link** from its context menu.
+**Copy other → Thread ID** copies the bare ID for scripts and the `iglo.code` CLI. See
 [keybindings](./keybindings.md) for custom configuration.
 
 ## Inspect agent work
