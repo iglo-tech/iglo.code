@@ -1138,7 +1138,7 @@ it.effect("a task paused while the scheduler checks for a queued run does not st
           Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
           Layer.mock(ThreadManagementService.ThreadManagementService)({
             getThreadShell: () => Effect.succeed(threadShell(ProjectId.make("project:test"))),
-            getThreadRecords: () =>
+            getProjectThreadRecords: () =>
               Deferred.succeed(lookupStarted, undefined).pipe(
                 Effect.andThen(Deferred.await(releaseLookup)),
                 Effect.as({ runs: [], providerThreads: [], messages: [] } as never),
