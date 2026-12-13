@@ -202,6 +202,8 @@ settled projects. Pick one to open it; to keep it on the rail, right-click its i
 
 Enable **Settings → Labs → Thread groups** for each machine. The setting belongs to the machine, so every browser connected to it follows it. A group keeps threads with a shared goal together in the sidebar. Its threads can be in different projects and on different machines.
 
+**Add to group** and **Move to group** hide a group once all its threads are settled. Reopen a thread to list the group again. Typing a listed group's name joins it. Typing a settled group's name creates a separate group.
+
 - **Add threads**: Open a thread's sidebar menu and choose **Add to group…**. When the menu has more organize actions, it is under **Organize**. In the dialog, pick a group, or type a name and click **Create group**. **Remove from group** takes a thread out.
 - **Add several threads**: Select the threads and right-click one of them. Choose **Add to group**, then pick a group or **New group…**. When there is no group to join, **Add to group…** opens the same dialog. In both menus, **Add** becomes **Move** when the thread, or any selected thread, is already in a group.
 - **Start a thread in a group**: Choose **New thread in group** in the group's **⋯** menu. It opens a draft that joins the group when you send it. When the group's threads are in more than one project or on more than one machine, pick where the thread starts. The draft is separate from the project's normal new-thread draft.

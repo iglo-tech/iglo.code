@@ -25,7 +25,7 @@ import {
   ServerCliExecutableBuildConfigurationError,
 } from "./cliErrors.ts";
 import { ReleaseManifest } from "../src/cloud/releaseLookup.ts";
-import { BUILD_MIGRATION_HEAD } from "../src/persistence/databaseMigrationHead.ts";
+import { BUILD_MIGRATION_HEAD } from "../src/persistence/Migrations.ts";
 
 const RepoRoot = Effect.service(Path.Path).pipe(
   Effect.flatMap((path) => path.fromFileUrl(new URL("../../..", import.meta.url))),
