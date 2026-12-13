@@ -48,6 +48,13 @@ const runServerCommand = Effect.fnUntraced(function* (
   const logLevel = yield* GlobalFlag.LogLevel;
   const selectAutomaticPort = yield* AutomaticPort.make.pipe(Effect.provide(ProcessRunner.layer));
   const config = yield* resolveServerConfig(flags, logLevel, { ...options, selectAutomaticPort });
+  // Stored project roots are trimmed, so bootstrapping here could open a sibling instead.
+  if (config.autoBootstrapProjectFromCwd && config.cwd !== config.cwd.trimEnd()) {
+    return yield* new CliError.UserError({
+      cause:
+        "Project paths cannot end in whitespace. Rename the folder or start iglo.code from another directory.",
+    });
+  }
   // The destination database appears during boot, so this is the last moment it is clean enough
   // to offer the one-time T3 Code import. A dev home (devUrl) or a desktop bootstrap start never
   // offers (throwaway sandbox; one-shot --bootstrap-fd pipe). Headless and non-TTY starts print
