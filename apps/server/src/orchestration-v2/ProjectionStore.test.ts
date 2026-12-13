@@ -9808,6 +9808,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           )
           .get(sourceThreadId);
         assert.equal(runs?.count, sourceRuns);
+        // StatementSync.stat is Node 26+; Bun and older Node only check the shell itself.
+        if (typeof copy.prepare("SELECT 1").stat !== "function") return undefined;
         const steps = statements.reduce((sum, [query, params]) => {
           const statement = copy.prepare(query);
           statement.all(...(params as ReadonlyArray<NodeSqlite.SQLInputValue>));
@@ -9822,7 +9824,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         yield* applySourceRun(runId, ordinal, "rolled_back");
         yield* applyAssistantItem(`later:${ordinal}`, runId, ordinal + 2);
       }
-      assert.isAtMost(yield* measureShell(100), initial * 1.1);
+      const later = yield* measureShell(100);
+      if (initial !== undefined && later !== undefined) assert.isAtMost(later, initial * 1.1);
 
       const sideChatShell = shell.threads.find((thread) => thread.id === sideChatThreadId);
       assert.equal(sideChatShell?.visibleItemCount, 0);
