@@ -71,7 +71,7 @@
     "packages/client-runtime/src/state/threadListEnvironments.ts": ["exports"],
     "packages/client-runtime/src/state/threadSelection.ts": ["exports"],
     "packages/client-runtime/src/state/threadUndo.ts": ["exports"],
-    "packages/client-runtime/src/state/threadListV2.ts": ["exports"],
+    "packages/client-runtime/src/state/threadListLayout.ts": ["exports"],
     "packages/client-runtime/src/state/threadOrder.ts": ["exports"],
     "packages/client-runtime/src/state/threadOrderHold.ts": ["exports"],
     "packages/client-runtime/src/state/threadOutbox.ts": ["exports"],
