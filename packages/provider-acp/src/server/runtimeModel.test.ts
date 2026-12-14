@@ -1544,7 +1544,7 @@ describe("extractMcpToolCallIdentity", () => {
       "mcp__iglo-code__iglo-code_thread_read",
       "Run mcp_iglo-code_iglo-code_thread_read?",
       "t3_thread_read",
-      "mcp__iglo-code__t3_thread_read",
+      "mcp__iglo-code__thread_read",
       "iglo-code_t3_thread_read",
     ]) {
       const toolCall = toolCallFromUpdate({
@@ -1565,7 +1565,7 @@ describe("extractMcpToolCallIdentity", () => {
       kind: "other",
       title: "unrelated display title",
       status: "pending",
-      _meta: { toolName: "mcp__iglo-code__t3_thread_read", serverId: "iglo-code" },
+      _meta: { toolName: "mcp__iglo-code__thread_read", serverId: "iglo-code" },
     });
     expect(extractMcpToolCallIdentity(viaMeta)).toEqual({
       server: "iglo-code",
