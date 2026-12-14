@@ -127,8 +127,9 @@ export const REMOVED_PATHS = [
   "apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx",
   // Sidebar host-pressure pill dismissals; the fork shows load on the Fleet page.
   "packages/client-runtime/src/hostPressureDismissals.ts",
-  // Terminal input helpers shared only by the native mobile apps.
+  // Terminal input and thread title helpers shared only by the native mobile apps.
   "packages/client-runtime/src/mobileTerminalInput.*",
+  "packages/client-runtime/src/mobileThreadTitle.*",
   // The composer machine picker replaced the branch toolbar's "Run on" selector.
   "apps/web/src/components/BranchToolbarEnvironmentSelector.*",
   // Upstream GitHub star nag popup removed in iglo.code.

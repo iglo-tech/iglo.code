@@ -114,6 +114,12 @@ An archived thread refuses messages, so a task that posts into one stays on and 
 each run until you unarchive the thread or pick another destination. To set a task's thread
 aside without breaking it, settle the thread; see [Settle or archive](thread-sidebar.md#settle-or-archive).
 
+A successful run with no reply (for example, a check that found nothing) moves its
+thread to Settled without a completion alert, even if the thread was active. The
+thread stays if it is pinned, snoozed, has auto-settle turned off, watches a pull
+request, or waits on you or on work. If that changes later, the earlier check does
+not settle it. A reply, a failure, or a question works as usual.
+
 A task can run a prompt or, on environments with Workflows, a saved workflow; see
 [Schedule a workflow](workflows.md#schedule-a-workflow).
 

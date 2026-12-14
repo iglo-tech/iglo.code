@@ -5,6 +5,16 @@ for review, and only sending the message sends anything to an agent. Dictation
 also works in citation comments, diff and file annotations, pull request
 comments, replies, and review summaries.
 
+## Send a recording
+
+Turn on **Settings → Voice → Raw audio** on this device to record a message for a model that accepts audio. Stop the microphone to add the recording to your draft. You can remove it or keep typing. When you send, your text and recording go together in one message. The recording skips transcription and transcript cleanup. Once sent, it stays in the thread for playback.
+
+Dictation is the default. It still applies to other editors and models that don’t advertise audio support. You can also attach an existing `.wav` file.
+
+- Codex sends audio to models that advertise audio input.
+- [Antigravity](./providers-antigravity.md#skills-and-attachments) supports WAV and other audio formats up to 20 MiB per file.
+- [ACP Registry and local ACP agents](./providers-acp.md) that advertise audio prompts receive up to 10 MiB of WAV audio per message. Other files remain available by path.
+
 ## Choose where audio goes
 
 Transcription runs on one of your iglo.code environments.
@@ -15,6 +25,9 @@ Microphone audio recorded on this device is sent to that environment over your
 authenticated connection, transcribed there, and discarded. The choice is saved
 on this device only, so every computer and browser you use asks for it once.
 Set it back to **Off** at any time; a recording in progress is discarded.
+
+These destinations apply to dictation. With **Raw audio**, the WAV can upload to the
+thread’s environment as soon as it’s attached. The agent receives it when you send the message.
 
 If the chosen environment goes offline, voice input waits for it. iglo.code never
 substitutes another environment.
@@ -43,11 +56,11 @@ until you choose another.
 
 ## Where settings live
 
-To turn off dictation on this device, open **Settings → Voice** and choose **Off** under **Transcribe with**. This removes the microphone and disables the dictation shortcut. Read aloud stays available.
+To hide the microphone and disable the shortcut, open **Settings → Voice**, set **Transcribe with** to **Off**, and turn off **Raw audio**. If you leave **Raw audio** on, you can still record for supported models. Read aloud stays available.
 
 **Settings → Voice** shows what most people change: **Transcribe with**, the model in use
-(with a **Download** button if it isn’t on disk yet), **Language**, **Your dictionary**, and
-**Clean up transcripts**. Everything else is under **Advanced**: Microphone, Recognition,
+(with a **Download** button if it isn’t on disk yet), **Language**, **Your dictionary**,
+**Clean up transcripts**, and **Raw audio** (off by default). Everything else is under **Advanced**: Microphone, Recognition,
 Models, the project dictionary, and cleanup options. Settings search opens **Advanced** for you.
 
 ## Set up a model
