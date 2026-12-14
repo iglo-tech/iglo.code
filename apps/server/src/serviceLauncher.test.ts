@@ -1547,7 +1547,7 @@ if (context.update?.status === "pending") {
       const childSource = `
 import { writeFileSync } from "node:fs";
 const paths = ${encoded};
-const context = JSON.parse(process.env.T3_SERVICE_LAUNCHER_CONTEXT);
+const context = JSON.parse(process.env.IGLO_CODE_SERVICE_LAUNCHER_CONTEXT);
 if (context.update === undefined) {
   // What \`t3 update\` writes when the restart is deferred.
   writeFileSync(paths.statePath, JSON.stringify({ protocol: ${SERVICE_LAUNCHER_PROTOCOL}, activeVersion: "1.1.0" }));
@@ -1597,7 +1597,8 @@ setInterval(() => {}, 1_000);
       yield* Effect.promise(() => running);
 
       assert.equal(yield* fs.readFileString(replyPath), "accepted");
-      assert.isFalse(yield* fs.exists(restartPending));
+      // The fork keeps the marker until the trial commits; see #selectUpdate.
+      assert.isTrue(yield* fs.exists(restartPending));
     }),
   );
 
