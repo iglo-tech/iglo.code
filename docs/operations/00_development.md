@@ -37,7 +37,7 @@ gh repo set-default --view   # iglo-tech/iglo.code
 
 ### Measure history reads locally
 
-Set `IGLO_CODE_DEBUG_HISTORY_READS=1` in the **server process** environment and restart that server. For a managed service, put the line in `service.env` under its T3 home. Only the exact value `1` enables the probe. Unset it and restart to stop. Existing files remain on disk.
+Set `IGLO_CODE_DEBUG_HISTORY_READS=1` in the **server process** environment and restart that server. For a managed service, put the line in `service.env` under its iglo.code home. Only the exact value `1` enables the probe. Unset it and restart to stop. Existing files remain on disk.
 
 Each minute and on clean shutdown, the server appends one aggregate to `debug/history-reads.ndjson` next to the database, with up to three numbered backups at 4 MiB per file. The probe has no upload path. It keeps source thread IDs in memory for a batched read-only lookup. It writes no IDs, titles, search terms, commands, tool names or content.
 

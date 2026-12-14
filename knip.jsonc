@@ -36,6 +36,7 @@
     "packages/client-runtime/src/pullRequestList.ts": ["exports"],
     "packages/client-runtime/src/pullRequestMarkdown.ts": ["exports"],
     "packages/client-runtime/src/state/threadGroups.ts": ["exports"],
+    "packages/client-runtime/src/state/threadExecution.ts": ["exports"],
     "packages/client-runtime/src/welcomeMotion.ts": ["exports"],
     "packages/client-runtime/src/pullRequestReviewDrafts.ts": ["exports"],
     "packages/client-runtime/src/pullRequestReferences.ts": ["exports"],

@@ -39,37 +39,37 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 
-import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import {
   ClaudeAgentSdkQueryRunnerError,
   ClaudeAppendSystemPromptFileError,
   ClaudeBackgroundWorkBlocksQueryReplacementError,
   ClaudeProviderCapabilitiesV2,
-} from "../src/orchestration-v2/Adapters/ClaudeAdapterV2.ts";
+} from "./Adapters/ClaudeAdapterV2.ts";
 import {
   CodexProviderCapabilitiesV2,
   canReuseCodexContextUsage,
-} from "../src/orchestration-v2/Adapters/CodexAdapterV2.ts";
+} from "./Adapters/CodexAdapterV2.ts";
 import { AcpProviderCapabilitiesV2 } from "@t3tools/provider-acp/server/adapter";
-import * as EventSink from "../src/orchestration-v2/EventSink.ts";
-import * as Orchestrator from "../src/orchestration-v2/Orchestrator.ts";
-import { projectThreadProjectionForWire } from "../src/orchestration-v2/WireProjection.ts";
-import { userFacingDispatchErrorMessage } from "../src/orchestration-v2/UserFacingErrors.ts";
-import * as EffectWorker from "../src/orchestration-v2/EffectWorker.ts";
-import * as EffectOutbox from "../src/orchestration-v2/EffectOutbox.ts";
-import * as ProviderAdapterRegistry from "../src/orchestration-v2/ProviderAdapterRegistry.ts";
-import * as ProviderSessionManager from "../src/orchestration-v2/ProviderSessionManager.ts";
+import * as EventSink from "./EventSink.ts";
+import * as Orchestrator from "./Orchestrator.ts";
+import { projectThreadProjectionForWire } from "./WireProjection.ts";
+import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
+import * as EffectWorker from "./EffectWorker.ts";
+import * as EffectOutbox from "./EffectOutbox.ts";
+import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import {
   CLAUDE_MODEL_SELECTION,
   CODEX_MODEL_SELECTION,
   GROK_MODEL_SELECTION,
-} from "./fixtures/shared.ts";
-import * as ProviderReplayHarness from "./ProviderReplayHarness.ts";
+} from "../../testkit/fixtures/shared.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { CONTEXT_ROTATION_SIGNAL } from "../src/orchestration-v2/ForkContextRotation.ts";
+import { CONTEXT_ROTATION_SIGNAL } from "./ForkContextRotation.ts";
 import * as EffectAcpErrors from "effect-acp/errors";
 
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
