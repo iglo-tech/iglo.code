@@ -2492,10 +2492,11 @@ export const layer: Layer.Layer<
             message: "Failed to refresh MCP credential liveness.",
           }),
         );
-        // Install the consumer's finalizers before Stop can interrupt startup. Once we
-        // submit the turn, the consumer must outlive the startup worker.
+        // Stop can interrupt startup before the consumer first runs, so the release
+        // repeats its (idempotent) finalizers. Once we submit the turn, the consumer
+        // must outlive the startup worker.
         const prepared = yield* Effect.acquireUseRelease(
-          Effect.forkDetach(consumeEvents, { startImmediately: true }),
+          Effect.forkDetach(consumeEvents),
           (providerEventFiber) =>
             Effect.gen(function* () {
               yield* touchMcpCredential;
@@ -2513,7 +2514,12 @@ export const layer: Layer.Layer<
               return { providerEventFiber, appContext, shouldStart };
             }),
           (fiber, exit) =>
-            Exit.isFailure(exit) || exit.value === null ? Fiber.interrupt(fiber) : Effect.void,
+            Exit.isFailure(exit) || exit.value === null
+              ? Fiber.interrupt(fiber).pipe(
+                  Effect.andThen(endPreviewActivity),
+                  Effect.andThen(eventSubscription.close),
+                )
+              : Effect.void,
         );
         if (prepared === null) return;
         const { providerEventFiber, appContext, shouldStart } = prepared;

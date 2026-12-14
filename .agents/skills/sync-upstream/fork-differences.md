@@ -420,6 +420,14 @@ current when an authorized change replaces a decision.
   so it turns `dispatched` once the turn takes the message; the wire keeps both
   `lastDelivery` and upstream's `lastRunQueued`;
   see [recurring automations](../../../docs/user/project-settings.md#recurring-automations).
+- **Run startup forks its event consumer lazily.** Upstream #55508 forks the provider event
+  consumer with `startImmediately: true` inside `acquireUseRelease` in
+  [RunExecutionService.ts](../../../apps/server/src/orchestration-v2/RunExecutionService.ts); that
+  eager start let a stopped run's consumer reorder a promoted follow-up's events so the
+  follow-up never completed (`ThreadStop.test.ts` "Force stop keeps only the session of a
+  follow-up that was promoted"). The fork forks lazily and has the release also run the
+  consumer's idempotent finalizers (`endPreviewActivity`, `eventSubscription.close`). Drop this
+  when upstream fixes the reordering.
 - **Agent messages wait behind a held queue.** After Stop, a message an agent queues
   (MCP send, scheduled task) joins the held queue instead of running on the idle thread;
   only the user's own message releases it, and provider wakes still bypass it

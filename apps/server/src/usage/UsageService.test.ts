@@ -3194,6 +3194,11 @@ describe("UsageService", () => {
             driver: ProviderDriverKind.make("codex"),
             config: { homePath: second },
           },
+          // iglo.code reads the default instance unless denied; keep its real home out.
+          [ProviderInstanceId.make("codex")]: {
+            driver: ProviderDriverKind.make("codex"),
+            usageAccess: "denied" as const,
+          },
         },
       };
 
