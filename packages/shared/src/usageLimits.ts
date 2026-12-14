@@ -686,16 +686,6 @@ function hasDuplicateCursorTotal(pool: LimitPool): boolean {
 }
 
 export function displayLimitWindows(pool: LimitPool) {
-  if (pool.driver === "antigravity") {
-    return [...pool.windows].sort(
-      (left, right) =>
-        Number(!left.id.startsWith("gemini-")) - Number(!right.id.startsWith("gemini-")) ||
-        left.id
-          .replace(/-(5h|weekly|quota)$/, "")
-          .localeCompare(right.id.replace(/-(5h|weekly|quota)$/, "")) ||
-        WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind],
-    );
-  }
   if (pool.driver !== "cursor") return pool.windows;
   const hasAuto = pool.windows.some((window) => window.id === "autoPercentUsed");
   const hasApi = pool.windows.some((window) => window.id === "apiPercentUsed");
@@ -869,7 +859,12 @@ function poolMember(account: LimitAccount, reportedRaw: ServerProviderUsageWindo
         })
       : undefined;
   if (!spentWeekly)
-    return { account, reported, window: reported, refillPercent: reported.usedPercent };
+    return {
+      account,
+      reported: reportedRaw,
+      window: reported,
+      refillPercent: reported.usedPercent,
+    };
 
   const weeklyReset = resetMillis(spentWeekly);
   const sessionReset = resetMillis(reported);
@@ -898,7 +893,7 @@ function poolMember(account: LimitAccount, reportedRaw: ServerProviderUsageWindo
   }
   return {
     account,
-    reported,
+    reported: reportedRaw,
     // Suppression is not session spending, so it has no session pace clock.
     window: { ...reported, usedPercent: 100, resetsAt, windowDurationMins: undefined },
     refillPercent,

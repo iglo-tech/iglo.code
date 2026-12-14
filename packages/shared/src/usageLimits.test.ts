@@ -1048,8 +1048,8 @@ describe("pooled account columns", () => {
     expect(accounts).toEqual(snapshot);
   });
 
-  it("reads a session whose reset time already passed as refilled, not as blocked", () => {
-    // A past reset time is a reset that happened, not a stale clock.
+  it("leaves a session whose reset time passed out of the pool until it is refreshed", () => {
+    // The account shows as refilled but its old reading no longer counts toward the pool.
     const [pool] = collectLimitPools(
       [
         account("session-clock", [
@@ -1063,7 +1063,7 @@ describe("pooled account columns", () => {
       ],
       now,
     );
-    expect(pool!.windows[0]).toMatchObject({ remainingPercent: 80 });
+    expect(pool!.windows[0]).toMatchObject({ remainingPercent: 60 });
     expect(pool!.windows[0]!.columns.map((column) => column.window?.usedPercent)).toEqual([0, 40]);
   });
 
@@ -1471,7 +1471,7 @@ describe("stale readings and reset windows", () => {
         ],
       ]),
     );
-    expect(notices).toEqual(["hub · work@example.com: Limits are stale; refresh to re-check."]);
+    expect(notices).toEqual(["hub · work: Limits are stale; refresh to re-check."]);
   });
 
   it("ranks merged accounts by checkedAt alone, so a stale reading with a newer tick wins and is labeled stale", () => {

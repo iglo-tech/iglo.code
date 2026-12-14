@@ -541,7 +541,9 @@ current when an authorized change replaces a decision.
   limits are `unsupported`; the fork lets them replace the link and keeps them across
   link-only health checks (`linkOnly` in `provider-core/src/server/usageLimits.ts`).
   `UsageLimitsPooled` does not render external usage link cards (the ChatGPT usage card
-  is removed).
+  is removed) or upstream's usage-access question. A reading whose later checks failed
+  (`limits.stale`) dims its account row in `UsageLimitLedger` with "Stale since", and
+  `collectLimitNotices` also flags stale hub accounts.
 - **Usage access is on by default and never asks.** Upstream asks before reading an
   agent's usage (the "Show agent usage?" question on Usage, the dialog in thread
   details, and a checkbox on Welcome). The fork never asks and removes that prompt
