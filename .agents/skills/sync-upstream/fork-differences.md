@@ -414,13 +414,17 @@ current when an authorized change replaces a decision.
   [providerSkills.ts](../../../packages/client-runtime/src/providerSkills.ts).
   Recurring thread automations keep one outstanding automatic check through
   usage limits or paused queues, while explicit Run now requests remain distinct.
-  Retain original queued prompts and truthful queued/dispatched delivery status;
+  Retain original queued prompts and truthful queued/dispatched delivery status:
+  `lastDelivery` is no longer stored (the fork's `last_delivery` column is unused) but
+  derived in `decodeRow` from upstream's live `last_run_queued` flag on a succeeded run,
+  so it turns `dispatched` once the turn takes the message; the wire keeps both
+  `lastDelivery` and upstream's `lastRunQueued`;
   see [recurring automations](../../../docs/user/project-settings.md#recurring-automations).
 - **Agent messages wait behind a held queue.** After Stop, a message an agent queues
   (MCP send, scheduled task) joins the held queue instead of running on the idle thread;
   only the user's own message releases it, and provider wakes still bypass it
   (`queueBlocker` in `Orchestrator.ts`). Upstream's
-  [thread-stop story](../../../apps/server/src/orchestration-v2/story/specs/thread-stop.story.ts)
+  [SteeringAndStop story](../../../apps/server/stories/SteeringAndStop.story.ts)
   expects the agent message to run; the fork's copy and `ThreadStop.test.ts` assert this.
 - **Release-only CI.** The fork's only GitHub workflow is
   [iglo-release.yml](../../../.github/workflows/iglo-release.yml), which builds and publishes
@@ -773,7 +777,10 @@ current when an authorized change replaces a decision.
   filtered `getProjectThreadRecords` read (`runScheduledTaskId` + `runStatuses`), instead
   of upstream's `queuedOccurrence`/`unfinishedOccurrence` helpers. Upstream fixes to that
   check land in the fork's lookup: a `fresh_session` task also waits while its previous
-  run holds awaited background work (`backgroundWorkHoldsCompletion`).
+  run holds awaited background work (`backgroundWorkHoldsCompletion`), and upstream's
+  steer-or-start `sendMode` (#52176) steers the first queued, unheld, non-slash copy found
+  by that lookup (`steerQueuedRun`) and skips while the previous steer is unread
+  (`hasUnreadSteer`, before the lookup, since a steered message leaves its own run).
 - **Built-in memory (`iglo.memory`).** Fork-only, under
   [apps/server/src/memory/](../../../apps/server/src/memory/). `MemoryService` runs the
   `iglo.memory` CLI (≥ 0.2.0, response version 3; never `--json`) for a thread's

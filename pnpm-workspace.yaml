@@ -23,10 +23,10 @@ allowBuilds:
   workerd: false
 
 catalog:
-  "@clerk/clerk-js": 6.50.1
-  "@clerk/electron": 0.1.25
-  "@clerk/react": 6.20.1
-  "@clerk/shared": 4.53.0
+  "@clerk/clerk-js": 6.50.4
+  "@clerk/electron": 0.1.28
+  "@clerk/react": 6.22.1
+  "@clerk/shared": 4.53.3
   "@effect/atom-react": 4.2.0
   "@effect/graphql-generator": 4.2.0
   "@effect/openapi-generator": 4.2.0
@@ -259,11 +259,11 @@ minimumReleaseAgeExclude:
   - "@voidzero-dev/vite-plus-win32-arm64-msvc@1.9.0"
   - "@voidzero-dev/vite-plus-win32-x64-msvc@1.9.0"
   - vite-plus@1.9.0
-  - "@clerk/backend@3.36.0"
-  - "@clerk/clerk-js@6.50.1"
-  - "@clerk/electron@0.1.25"
-  - "@clerk/react@6.20.1"
-  - "@clerk/shared@4.53.0"
+  - "@clerk/backend@3.39.0"
+  - "@clerk/clerk-js@6.50.4"
+  - "@clerk/electron@0.1.28"
+  - "@clerk/react@6.22.1"
+  - "@clerk/shared@4.53.3"
   - "@generaltranslation/api@0.7.0-samsara.4"
   - "@generaltranslation/auth@0.1.0-samsara.3"
   - "@generaltranslation/compiler@2.0.0-samsara.14"

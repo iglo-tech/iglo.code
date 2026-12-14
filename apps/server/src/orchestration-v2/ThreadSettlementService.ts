@@ -13,6 +13,7 @@ import {
   isOrchestrationV2WorkActive,
   type RunId,
   type ThreadId,
+  type ThreadPullRequestSnapshot,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
@@ -46,6 +47,8 @@ import { sourceControlDefinitions } from "../sourceControl/sourceControlDefiniti
 import { isIdleBackgroundWorkStopDue } from "./IdleBackgroundWork.ts";
 import {
   legacyThreadPullRequestKey,
+  resolveThreadPullRequestChains,
+  threadPullRequestKeysEqual,
   threadPullRequestKeyOf,
 } from "../sourceControl/threadPullRequests.ts";
 import { makeNoPullRequestRechecks } from "./noPullRequestRechecks.ts";
@@ -54,11 +57,7 @@ import * as PendingSettleScripts from "./PendingSettleScripts.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { QUIET_AFTER_MS, QUIET_SYNC_INTERVAL_MS } from "./PullRequestSyncReactor.ts";
 
-export interface SettlementPullRequest {
-  readonly state: "open" | "closed" | "merged";
-  readonly closedAt?: string | null;
-  readonly mergedAt?: string | null;
-}
+type SettlementPullRequest = Pick<ThreadPullRequestSnapshot, "state" | "closedAt" | "mergedAt">;
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const IDLE_STOP_RETRY_MS = 5 * 60 * 1_000;
@@ -144,6 +143,43 @@ function settlementPullRequestLinks(
     const linkedAtMs = Date.parse(link.linkedAt);
     return Number.isNaN(linkedAtMs) || linkTerminalAtMs(link) >= linkedAtMs;
   });
+}
+
+// Agents also link PRs they handle from another checkout. A branch name alone
+// can match a different repository or a fork.
+function threadOwnsPullRequest(thread: ProjectionStore.ProjectionSettlementCandidate) {
+  const branch = thread.branchPullRequest && legacyThreadPullRequestKey(thread.branchPullRequest);
+  return (link: SettlementPullRequestLink) =>
+    link.source === "created" ||
+    link.source === "manual" ||
+    (branch != null && threadPullRequestKeysEqual(link, branch));
+}
+
+function latestOwnedPullRequest(
+  thread: ProjectionStore.ProjectionSettlementCandidate,
+  links: ReadonlyArray<SettlementPullRequestLink>,
+) {
+  const owns = threadOwnsPullRequest(thread);
+  if (!links.some(owns)) return null;
+  const candidates = links.every(owns)
+    ? links
+    : resolveThreadPullRequestChains(links).flatMap(({ layers }) =>
+        layers.some(owns) ? layers : [],
+      );
+  return candidates.reduce((current, candidate) =>
+    linkTerminalAtMs(candidate) > linkTerminalAtMs(current) ? candidate : current,
+  ).snapshot;
+}
+
+function needsPullRequestLookup(thread: ProjectionStore.ProjectionSettlementCandidate): boolean {
+  const links = visibleThreadPullRequests(thread.pullRequests ?? []);
+  if (links.length === 0) return true;
+  // Never look up a legacy link again after the link-time check excluded it.
+  if (thread.linkedPullRequest != null) return false;
+  const owns = threadOwnsPullRequest(thread);
+  return links.every(
+    (link) => link.snapshot !== null && link.snapshot.state !== "open" && !owns(link),
+  );
 }
 
 /** Absolute age bounds clock skew in both directions and expires stale pre-adoption data. */
@@ -258,17 +294,7 @@ export function resolveAutoSettlementAt(input: {
   if (hasOpenLink) {
     pullRequest = null;
   } else if (links.length > 0) {
-    const latest = links.reduce((current, candidate) =>
-      linkTerminalAtMs(candidate) > linkTerminalAtMs(current) ? candidate : current,
-    );
-    pullRequest =
-      latest.snapshot === null
-        ? null
-        : {
-            state: latest.snapshot.state,
-            mergedAt: latest.snapshot.mergedAt ?? null,
-            closedAt: latest.snapshot.closedAt ?? null,
-          };
+    pullRequest = latestOwnedPullRequest(thread, links) ?? input.pullRequest;
   }
   if (!isAutoSettlementCandidate(thread, input.nowMs)) return null;
   const activityAtMs = threadActivityAtMs(thread);
@@ -278,7 +304,7 @@ export function resolveAutoSettlementAt(input: {
   // Snooze defers inactivity settlement only; a finished pull request still settles the thread.
   if (isSnoozed(thread, input.nowMs)) return null;
   const hasPullRequest =
-    hasOpenLink ||
+    links.length > 0 ||
     pullRequest !== null ||
     thread.linkedPullRequest != null ||
     thread.branchPullRequest != null;
@@ -556,7 +582,7 @@ export const make = Effect.gen(function* () {
       { concurrency: 8 },
     ))
       .filter((thread) => thread !== null)
-      .filter((thread) => visibleThreadPullRequests(thread.pullRequests ?? []).length === 0)
+      .filter(needsPullRequestLookup)
       .filter(
         (thread) =>
           thread.branch !== null ||

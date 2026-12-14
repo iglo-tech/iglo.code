@@ -324,6 +324,11 @@ Right-click a pull request link in a thread and choose
 same link to return to the branch PR, if one exists.
 The linked pull request participates in automatic settlement.
 
+Merging or closing a pull request settles the thread only if you opened it there, checked it
+out there, or linked it yourself, and the same goes for other pull requests in its stack. An
+unrelated pull request the agent links shows its status without settling the thread. While any
+linked pull request is open, merging or closing another one does not settle the thread.
+
 ## Find and reference work
 
 Open the command palette with `Cmd/Ctrl+K` to search threads

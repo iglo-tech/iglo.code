@@ -220,8 +220,10 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           : {
               link: McpInvocationContext.threadLinkFor(scope, threadId),
             }),
-        lastRunStatus: task.lastRunStatus,
         ...(task.lastDelivery === undefined ? {} : { lastDelivery: task.lastDelivery }),
+        lastRunStatus:
+          task.lastRunQueued && task.lastRunStatus === "succeeded" ? "running" : task.lastRunStatus,
+        ...(task.lastRunQueued ? { lastRunQueued: true } : {}),
         lastRunError: task.lastRunError,
         runCount: task.runCount,
         nextRunAt: task.nextRunAt,

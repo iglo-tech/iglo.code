@@ -110,6 +110,9 @@ on its own; to share a folder like that one, list it in `~/.gemini/config/skills
 (or a project's `.agents/skills.json`), and iglo.code shows the skills it declares,
 honoring `inherits`, `include_only`, and `exclude`.
 
+`~/.gemini/AGENTS.md`, `~/.gemini/GEMINI.md`, and the rule files in `~/.gemini/config/rules`
+apply to every Antigravity thread.
+
 Servers listed in `~/.gemini/config/mcp_config.json` are available in Antigravity
 threads. A new session gives its profile MCP servers up to 10 seconds to finish
 starting before its first turn. While that file lists servers, Antigravity does

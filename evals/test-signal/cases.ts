@@ -269,7 +269,7 @@ export const cases: ReadonlyArray<Case> = [
     source: "#49178 keeps inherited conversation when a forked thread is rewound to its baseline",
     type: "real",
     rev: "8ed54ef220c",
-    paths: ["apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts"],
+    paths: ["apps/server/testkit/ProviderSwitch.integration.test.ts"],
     targets: [],
   },
 ];

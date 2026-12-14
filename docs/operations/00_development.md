@@ -35,6 +35,17 @@ gh repo set-default --view   # iglo-tech/iglo.code
 - **Resource monitor:** First start builds `native/resource-monitor` via Cargo when missing; without Rust, dev starts with a warning and no process telemetry (`vp run build:resource-monitor` after installing Rust).
 - **Startup profiling:** `vp run profile:startup` captures the first 20 s of server processes under `.iglo.code/startup-profiles/<timestamp>`.
 
+### Measure history reads locally
+
+Set `IGLO_CODE_DEBUG_HISTORY_READS=1` in the **server process** environment and restart that server. For a managed service, put the line in `service.env` under its T3 home. Only the exact value `1` enables the probe. Unset it and restart to stop. Existing files remain on disk.
+
+Each minute and on clean shutdown, the server appends one aggregate to `debug/history-reads.ndjson` next to the database, with up to three numbered backups at 4 MiB per file. The probe has no upload path. It keeps source thread IDs in memory for a batched read-only lookup. It writes no IDs, titles, search terms, commands, tool names or content.
+
+- `requests` counts calls by route. `open` counts accepted client open signals and skips receipt replays and plain read marks. Windows, snapshots, history and work pages can load automatically.
+- `groups` counts rows by route, item kind, source thread (root, fork or subagent), item age and thread inactivity. Both ages use last update time. Inherited rows count against their source. Tasks delegated from a linked environment count as subagents. If the thread changed after the first read in a group, inactivity is unknown.
+- `outputs` counts command and tool rows with output present on detail requests, completed command subscriptions and exports. Completed command subscriptions include guest reads and count the text returned. Results can be clipped. Keep exports separate. Agent rows count after response limits, task result lookups count internal reads, and handoffs count selected rows before delivery.
+- Check `droppedRows`, `lostIntervals`, missing time ranges and unknown groups before using a low count. The probe limits each batch to 4,096 distinct counter keys. It cannot see local cache hits, prove a person read an output, or establish that deletion is safe.
+
 ### Replay provider
 
 `vp run dev` registers `Replay (dev)` ([dev-replay-agent.ts](../../apps/server/scripts/dev-replay-agent.ts)), a local ACP agent that plays recorded transcripts with simulated streaming, so the real adapter, orchestration, and UI run without a paid model. Each scenario is a model and each prompt plays the next recorded turn. Bundled servers skip it; dev servers add it back on start, so turn it off in Settings instead of removing it. Add a `SCENARIOS` entry pointing at a generic ACP fixture (`registry_transcript.ndjson`) or a file in [dev-replay](../../apps/server/scripts/dev-replay). It drops session setup and vendor frames, so Grok and fx recordings lose vendor-only behavior.
