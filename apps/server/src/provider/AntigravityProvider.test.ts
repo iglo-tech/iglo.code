@@ -882,7 +882,12 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         scope: "system",
         enabled: true,
       };
-      yield* harness.provider.snapshotForCwd("/workspace", [personal, listed, inactive]);
+      const discovered = yield* harness.provider.snapshotForCwd("/workspace", [
+        personal,
+        listed,
+        inactive,
+      ]);
+      yield* harness.provider.commitWorkspaceSnapshot("/workspace", discovered);
       yield* harness.provider.onSessionStarted(started, "/workspace");
       yield* harness.provider.onAvailableCommands(commands, "/workspace");
 

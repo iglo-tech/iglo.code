@@ -331,6 +331,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   // Null marks an invalidated catalog: keep its native commands for the next lookup, but do not
   // republish it as completed discovery after a Settings refresh.
   const discoveredSkills = new Map<string, ServerProvider["skills"] | null>();
+  // A probe's skills before builtin filtering, so a commit keeps builtins agy may list later.
+  const probedSkills = new Map<string, ServerProvider["skills"]>();
   // Workspaces whose own session reported commands; a cwd-less (catalog) inventory leaves them.
   const workspaceNativeCommands = new Set<string>();
   const stampSnapshot = (draft: ServerProviderDraft) =>
@@ -616,12 +618,11 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
                     cwd,
                     checkedAt: workspace?.checkedAt ?? updatedAt,
                     slashCommands: workspace?.slashCommands ?? draft.slashCommands,
-                    skills:
-                      workspace?.skills ??
-                      offeredSkills(
-                        discoveredSkills.get(cwd) ?? [],
-                        workspace?.slashCommands ?? draft.slashCommands,
-                      ),
+                    // Filter the unfiltered discovery so builtins agy lists later can return.
+                    skills: offeredSkills(
+                      discoveredSkills.get(cwd) ?? workspace?.skills ?? [],
+                      workspace?.slashCommands ?? draft.slashCommands,
+                    ),
                   },
                 ].slice(-MAX_WORKSPACE_SNAPSHOTS),
               }
@@ -679,8 +680,9 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
                         ?.checkedAt ?? updatedAt,
                     slashCommands,
                     skills: offeredSkills(
-                      state.draft.workspaceSnapshots?.find((entry) => entry.cwd === cwd)?.skills ??
-                        discoveredSkills.get(cwd) ??
+                      discoveredSkills.get(cwd) ??
+                        state.draft.workspaceSnapshots?.find((entry) => entry.cwd === cwd)
+                          ?.skills ??
                         [],
                       slashCommands,
                     ),
@@ -735,6 +737,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       Effect.forkIn(scope),
     );
     discoveredSkills.clear();
+    probedSkills.clear();
     thinkingLevels.clear();
     workspaceNativeCommands.clear();
     defaultModelSlug = undefined;
@@ -742,8 +745,10 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
 
   const commitWorkspaceSnapshot = Effect.fn("AntigravityProvider.commitWorkspaceSnapshot")(
     function* (cwd: string, snapshot: ProviderWorkspaceSnapshot) {
+      const skills = probedSkills.get(cwd) ?? snapshot.skills;
+      probedSkills.delete(cwd);
       yield* SubscriptionRef.update(metadata, (state) => {
-        discoveredSkills.set(cwd, snapshot.skills);
+        discoveredSkills.set(cwd, skills);
         const workspace = state.draft.workspaceSnapshots?.find((entry) => entry.cwd === cwd);
         return {
           ...state,
@@ -754,7 +759,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
               {
                 cwd,
                 skills: offeredSkills(
-                  snapshot.skills,
+                  skills,
                   workspace?.slashCommands ?? state.draft.slashCommands,
                 ),
                 checkedAt: snapshot.checkedAt,
@@ -764,7 +769,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           },
         };
       });
-      return yield* snapshotForCwd(cwd, snapshot.skills).pipe(
+      return yield* snapshotForCwd(cwd).pipe(
         Effect.map((resolved) => ({ ...resolved, checkedAt: snapshot.checkedAt })),
       );
     },
@@ -778,8 +783,9 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       Effect.flatMap((state) => options.stampIdentity(state.draft)),
     );
     const workspace = snapshot.workspaceSnapshots?.find((entry) => entry.cwd === cwd);
+    if (skills) probedSkills.set(cwd, skills);
     const resolvedSkills = offeredSkills(
-      skills ?? workspace?.skills ?? discoveredSkills.get(cwd) ?? [],
+      skills ?? discoveredSkills.get(cwd) ?? workspace?.skills ?? [],
       workspace?.slashCommands ?? snapshot.slashCommands,
     );
     return workspace
