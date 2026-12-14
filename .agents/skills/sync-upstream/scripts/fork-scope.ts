@@ -68,6 +68,7 @@ export const REMOVED_PATHS = [
   ".github/scripts/set-mobile-version.*",
   ".github/scripts/set-release-version.*",
   ".github/scripts/workflow-credentials.test.*",
+  "apps/web/scripts/verify-eager-chunks.ts",
   "scripts/build-npm-launcher.*",
   "scripts/npm-launcher",
   "scripts/install.ps1",

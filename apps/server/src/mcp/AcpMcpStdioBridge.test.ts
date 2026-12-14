@@ -137,8 +137,8 @@ describe("AcpMcpStdioBridge", () => {
     };
     process.env = {
       ...originalEnvironment,
-      T3_ACP_MCP_ENDPOINT: "http://127.0.0.1:1/mcp",
-      T3_ACP_MCP_AUTHORIZATION: "Bearer bridge-test",
+      IGLO_CODE_ACP_MCP_ENDPOINT: "http://127.0.0.1:1/mcp",
+      IGLO_CODE_ACP_MCP_AUTHORIZATION: "Bearer bridge-test",
     };
     using _fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
       if (init?.method === "DELETE") return new Response(null, { status: 204 });
