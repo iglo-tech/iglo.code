@@ -570,7 +570,7 @@ describe("readAntigravityProfileMcpNames", () => {
         const mockAgentPath = yield* path.fromFileUrl(
           new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
         );
-        const logs = yield* fs.makeTempDirectoryScoped({ prefix: "t3-ag-profile-mcp-" });
+        const logs = yield* fs.makeTempDirectoryScoped({ prefix: "iglo-code-ag-profile-mcp-" });
         const requestLog = path.join(logs, "requests.ndjson");
         const t3 = { name: "iglo-code", command: "iglo.code", args: [], env: [] };
         const echoes = { name: "echoes", command: "node", args: ["echoes.mjs"], env: [] };
@@ -602,8 +602,8 @@ describe("readAntigravityProfileMcpNames", () => {
           .filter((request) => request.method === "session/new")
           .map((request) => request.params?.mcpServers?.map((server) => server.name));
         expect(sessionNews).toEqual([
-          ["t3-code", "other"],
-          ["t3-code", "other"],
+          ["iglo-code", "other"],
+          ["iglo-code", "other"],
         ]);
       }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
