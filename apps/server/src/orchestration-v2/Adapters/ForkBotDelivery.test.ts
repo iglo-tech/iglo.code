@@ -5,17 +5,17 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES } from "../../provider/CodexDeveloperInstructions.ts";
-import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
-import * as CodexAdapterV2 from "./CodexAdapterV2.ts";
+import * as ClaudeAdapter from "./ClaudeAdapter.ts";
+import * as CodexAdapter from "./CodexAdapter.ts";
 
 const defaultClaudeSettings = Schema.decodeSync(ClaudeSettings)({});
 const bot = (goal: string) => `<bot>\n${goal}\n</bot>`;
 
 describe("bot instruction delivery to Claude", () => {
   const options = (botInstructions?: string) =>
-    ClaudeAdapterV2.makeClaudeQueryOptions({
+    ClaudeAdapter.makeClaudeQueryOptions({
       modelSelection: {
-        instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+        instanceId: ProviderInstanceId.make(ClaudeAdapter.CLAUDE_PROVIDER),
         model: "claude-sonnet-4-6",
       } satisfies ModelSelection,
       nativeThreadId: "bot-thread",
@@ -35,7 +35,7 @@ describe("bot instruction delivery to Claude", () => {
 
 describe("bot instruction delivery to Codex", () => {
   const build = (botInstructions?: string) =>
-    CodexAdapterV2.buildCodexTurnStartParams({
+    CodexAdapter.buildCodexTurnStartParams({
       nativeThreadId: "native-bot",
       codexInput: [{ type: "text", text: "test" }],
       runtimePolicy: {

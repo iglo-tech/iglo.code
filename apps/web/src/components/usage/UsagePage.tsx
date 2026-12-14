@@ -87,7 +87,7 @@ import {
   WorkspaceBreadcrumbText,
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
-import { UsageLimitsSection } from "./UsageLimitsPooled";
+import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
@@ -216,11 +216,9 @@ export function UsagePage() {
   const router = useRouter();
   const navigateToMainApp = useNavigateToMainApp();
   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
-  const [environmentFilter, setEnvironmentFilter] = useState<ReadonlySet<EnvironmentId> | null>(
-    null,
-  );
-  const selectedEnvironmentIds = showingLimits ? null : environmentFilter;
-  const hiddenProviders = new Set(showingLimits ? [] : preferences.hiddenProviders);
+  const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
+    useState<ReadonlySet<EnvironmentId> | null>(null);
+  const hiddenProviders = new Set(preferences.hiddenProviders);
   const { days: windowDays, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
   const {
@@ -270,6 +268,7 @@ export function UsagePage() {
     settlePromise(() =>
       Promise.all(
         Array.from(presentations, ([environmentId, presentation]) => {
+          if (selectedEnvironmentIds !== null && !selectedEnvironmentIds.has(environmentId)) return;
           if (presentation.connection.phase === "connected" && presentation.serverConfig !== null) {
             return refreshUsageLimits(
               environmentId,
@@ -353,8 +352,10 @@ export function UsagePage() {
   const connectedLimitsEnvironments = environmentIdsKey(
     [...presentations]
       .filter(
-        ([, presentation]) =>
-          presentation.connection.phase === "connected" && presentation.serverConfig !== null,
+        ([environmentId, presentation]) =>
+          presentation.connection.phase === "connected" &&
+          presentation.serverConfig !== null &&
+          (selectedEnvironmentIds === null || selectedEnvironmentIds.has(environmentId)),
       )
       .map(([environmentId]) => environmentId),
   );
@@ -393,31 +394,28 @@ export function UsagePage() {
             <T>Usage</T>
           </h1>
         </WorkspaceBreadcrumbItem>
-        {showingLimits ? null : (
-          <>
-            <WorkspaceBreadcrumbSeparator />
-            <WorkspaceBreadcrumbItem className="min-w-10 shrink">
-              <UsageEnvironmentFilter
-                environments={environments}
-                selectedEnvironments={selectedEnvironments}
-                selectedEnvironmentIds={selectedEnvironmentIds}
-                onSelectionChange={setEnvironmentFilter}
-                refreshing={refreshingUsage}
-                isPartial={isPartial}
-                duplicateSources={merged.duplicateSources}
-                contractMismatches={merged.contractMismatches}
-                onOpenModelPrices={() => setPriceDialog({})}
-              />
-            </WorkspaceBreadcrumbItem>
-            <WorkspaceBreadcrumbSeparator />
-            <WorkspaceBreadcrumbItem current className="min-w-10">
-              <UsageProviderFilter
-                hiddenProviders={hiddenProviders}
-                onChange={(next) => updatePreferences({ hiddenProviders: next })}
-              />
-            </WorkspaceBreadcrumbItem>
-          </>
-        )}
+        <WorkspaceBreadcrumbSeparator />
+        <WorkspaceBreadcrumbItem className="min-w-10 shrink">
+          <UsageEnvironmentFilter
+            environments={environments}
+            selectedEnvironments={selectedEnvironments}
+            selectedEnvironmentIds={selectedEnvironmentIds}
+            onSelectionChange={setSelectedEnvironmentIds}
+            showUsageStatus={!showingLimits}
+            refreshing={refreshingUsage}
+            isPartial={isPartial}
+            duplicateSources={merged.duplicateSources}
+            contractMismatches={merged.contractMismatches}
+            onOpenModelPrices={() => setPriceDialog({})}
+          />
+        </WorkspaceBreadcrumbItem>
+        <WorkspaceBreadcrumbSeparator />
+        <WorkspaceBreadcrumbItem current className="min-w-10">
+          <UsageProviderFilter
+            hiddenProviders={hiddenProviders}
+            onChange={(next) => updatePreferences({ hiddenProviders: next })}
+          />
+        </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {!showingLimits ? (
         <span className="hidden min-w-0 truncate text-xs text-muted-foreground @7xl/usage-header:block">
@@ -538,20 +536,23 @@ export function UsagePage() {
         </WorkspacePageHeader>
 
         <ScrollArea className="min-h-0 flex-1" observeContent>
-          <WorkspacePageContainer
-            width="wide"
-            className={showingLimits ? "max-w-none pt-5 pb-6 sm:px-5" : undefined}
-          >
+          <WorkspacePageContainer width="wide">
             {selectedEnvironments.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 {environments.length === 0
                   ? showingLimits
                     ? gt`Connect an environment to see limits.`
                     : gt`Connect an environment to see usage.`
-                  : gt`Select an environment to see usage.`}
+                  : showingLimits
+                    ? gt`Select an environment to see limits.`
+                    : gt`Select an environment to see usage.`}
               </p>
             ) : showingLimits ? (
-              <UsageLimitsSection now={limitsNow} />
+              <UsageLimitsSection
+                selectedEnvironmentIds={selectedEnvironmentIds}
+                hiddenProviders={hiddenProviders}
+                now={limitsNow}
+              />
             ) : shown === null ? (
               <UsageSkeleton />
             ) : !canReadDiagnostics ? (
@@ -1201,6 +1202,7 @@ function UsageEnvironmentFilter({
   selectedEnvironments,
   selectedEnvironmentIds,
   onSelectionChange,
+  showUsageStatus,
   refreshing,
   isPartial,
   duplicateSources,
@@ -1211,6 +1213,7 @@ function UsageEnvironmentFilter({
   readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
   readonly onSelectionChange: (ids: ReadonlySet<EnvironmentId> | null) => void;
+  readonly showUsageStatus: boolean;
   readonly refreshing: boolean;
   readonly isPartial: boolean;
   readonly duplicateSources: readonly string[];
@@ -1249,7 +1252,7 @@ function UsageEnvironmentFilter({
       <MenuTrigger render={<InlineButton />} className="group/usage-environment min-w-0 max-w-full">
         <WorkspaceBreadcrumbText>{label}</WorkspaceBreadcrumbText>
         <span className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground">
-          {hasIssue ? (
+          {showUsageStatus && hasIssue ? (
             <CircleAlertIcon
               className="size-3.5 text-warning-foreground"
               aria-label={gt`Some environments could not report usage`}
@@ -1326,14 +1329,16 @@ function UsageEnvironmentFilter({
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="min-w-0 flex-1 truncate">{environment.label}</span>
-                  <span
-                    className={cn(
-                      "shrink-0 text-xs text-muted-foreground",
-                      environment.error !== null && "text-destructive",
-                    )}
-                  >
-                    {status}
-                  </span>
+                  {showUsageStatus ? (
+                    <span
+                      className={cn(
+                        "shrink-0 text-xs text-muted-foreground",
+                        environment.error !== null && "text-destructive",
+                      )}
+                    >
+                      {status}
+                    </span>
+                  ) : null}
                   <ProjectPinButton
                     name={environment.label}
                     pinned={environment.pinned}
@@ -1352,16 +1357,18 @@ function UsageEnvironmentFilter({
             <T>No environments connected.</T>
           </p>
         ) : null}
-        {isPartial ? (
+        {showUsageStatus && isPartial ? (
           <p className="px-2 py-2 text-xs text-muted-foreground">
             <T>Totals are partial while selected environments scan.</T>
           </p>
         ) : null}
-        <UsageCoverageNotice
-          environments={selectedEnvironments}
-          duplicateSources={duplicateSources}
-          contractMismatches={contractMismatches}
-        />
+        {showUsageStatus ? (
+          <UsageCoverageNotice
+            environments={selectedEnvironments}
+            duplicateSources={duplicateSources}
+            contractMismatches={contractMismatches}
+          />
+        ) : null}
         <MenuSeparator />
         <MenuItem onClick={onOpenModelPrices}>
           <SlidersHorizontalIcon aria-hidden />

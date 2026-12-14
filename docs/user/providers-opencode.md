@@ -22,12 +22,24 @@ started on 1.x continue on 2.x.
 
 ## Compaction
 
-OpenCode compacts long conversations itself, and iglo.code has no setting for it. On
+OpenCode compacts long conversations itself. On
 OpenCode 2, change it under `compaction` in an OpenCode configuration file, such as
 `opencode.json`: `auto` turns
 automatic compaction on or off, `buffer` sets the token headroom, and `keep.tokens`
 sets how much recent context stays. OpenCode 1.x configures compaction differently.
 Send `/compact` to compact a thread yourself.
+
+**Settings → Labs → Background compaction** prepares a summary before the context
+fills up. Preparing a summary uses tokens even if you never need it. On OpenCode 1.x,
+iglo.code prepares it in a copy of the session. On OpenCode 2.3.1 and newer, OpenCode
+prepares it itself: the switch takes effect the next time iglo.code starts the OpenCode
+server, leaves running sessions alone, and respects `compaction.background: false` and
+`compaction.auto: false`. With a **Server URL**, configure background compaction on that
+server instead. If iglo.code can't parse `OPENCODE_CONFIG_CONTENT` (for example an
+unquoted `{env:CONFIG}` substitution), it passes the value on unchanged, so background
+compaction can stay on with Labs off; set `compaction.background` to `false` in
+OpenCode's configuration to disable it. On OpenCode 2.1.4 through 2.3.0 only OpenCode's
+experimental `background_compaction` flag controls this.
 
 ## Local or external server
 

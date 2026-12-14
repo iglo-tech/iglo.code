@@ -1,8 +1,8 @@
-import type { ProviderAdapterV2RuntimePolicy } from "./ProviderAdapter.ts";
+import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";
 
 /** iglo.code fork: a bot thread's instructions, or "" for any other thread. */
 export function botRuntimeInstructions(
-  runtimePolicy: Pick<ProviderAdapterV2RuntimePolicy, "botInstructions"> | undefined,
+  runtimePolicy: Pick<ProviderAdapterRuntimePolicy, "botInstructions"> | undefined,
 ): string {
   return runtimePolicy?.botInstructions?.trim() ?? "";
 }

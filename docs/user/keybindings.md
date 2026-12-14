@@ -154,6 +154,12 @@ a shortcut.
 `thread.stop` (`Escape` by default) interrupts the running turn in the focused thread
 when no dialog, menu, Find bar, or text input (except an empty composer) has focus.
 
+`thread.recent.next` (`ctrl+tab`) and `thread.recent.previous` (`ctrl+shift+tab`)
+switch between recently used threads in this window. A quick press returns to the
+previous thread; hold Ctrl to see the list, press Tab to move, and release to open
+(Escape cancels). Browsers reserve `Ctrl+Tab`, so bind another Ctrl shortcut to use it.
+A binding without Ctrl switches straight to the previous thread.
+
 `chat.citeSelection` cites the text selected in an assistant message, like clicking
 **Cite**. It has no default shortcut.
 

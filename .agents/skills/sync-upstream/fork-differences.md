@@ -554,7 +554,8 @@ current when an authorized change replaces a decision.
   link-only health checks (`linkOnly` in `provider-core/src/server/usageLimits.ts`).
   `UsageLimitsPooled` does not render external usage link cards (the ChatGPT usage card
   is removed) or upstream's usage-access question. A reading whose later checks failed
-  (`limits.stale`) dims its account row in `UsageLimitLedger` with "Stale since", and
+  (`limits.stale`) dims its pooled card (`UsageLimitsPooled`) and limits card with "Stale since"
+  (upstream added a per-account `UsageLimitLedger` in #54605 and reverted it in #55810), and
   `collectLimitNotices` also flags stale hub accounts.
 - **Usage access is on by default and never asks.** Upstream asks before reading an
   agent's usage (the "Show agent usage?" question on Usage, the dialog in thread
@@ -741,7 +742,7 @@ current when an authorized change replaces a decision.
   reads them once from `IGLO_CODE_PI_BOT_INSTRUCTIONS` in its extension and deletes it from
   `process.env` (also when iglo.code's MCP is absent). Fx and Kiro take none, so a bot there runs
   as a plain thread. On upstream syncs keep these hooks in `runtimeInstructions.ts`,
-  `CodexAdapterV2.ts`, `ClaudeAdapterV2.ts`, the Pi extension, and `runtimeLayer.ts`. `thread_launch`
+  `CodexAdapter.ts`, `ClaudeAdapter.ts`, the Pi extension, and `runtimeLayer.ts`. `thread_launch`
   and `create_threads` stamp `launchedByThreadId` with their caller (server-only:
   `withCreationProvenance` strips it from clients; forks drop it but stay bots, subagent children
   drop it and `bot`),

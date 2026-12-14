@@ -17,7 +17,7 @@ export const layer: Layer.Layer<RuntimePolicyV2, never, RuntimePolicyV2> = Layer
       resolve: Effect.fn("RuntimePolicyV2.resolveWithBot")(function* (input) {
         const policy = yield* base.resolve(input);
         if (input.thread.bot === undefined) return policy;
-        return ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
           botInstructions: botInstructions(input.thread.bot.brief),
         });

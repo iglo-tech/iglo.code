@@ -66,6 +66,10 @@ an [environment theme](#environment-themes) with colors and CSS, and web clients
 server switch to it. It can also switch them to light, dark, or system mode. The thread must run
 in Full access. Ask the agent to set a built-in theme to undo it.
 
+The agent can also arrange thread rows in the sidebar, for example "put the branch on
+the top line and hide the project name". Each browser applies the layout once; your own
+later edits in **Settings → Appearance** win.
+
 ## Environment themes
 
 Environment themes and defaults come from the server serving your web app. Other environments
