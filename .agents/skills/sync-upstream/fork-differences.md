@@ -464,7 +464,9 @@ current when an authorized change replaces a decision.
     ([resolveSidebarProjectActivity](../../../apps/web/src/components/Sidebar.logic.ts)).
     The rail dot and the boring-sidebar folder dot take the Working shelf's own answer
     (`isThreadWorking` from the partition's inbox tracker, exit grace included), never row
-    status, so a parent waiting on subagents counts and the dots clear with the shelf.
+    status, so a parent waiting on subagents counts and the dots clear with the shelf. A
+    collapsed thread-group heading shows upstream's most urgent row status, and falls back
+    to Working from the same `isThreadWorking` answer when no row status applies.
     Buttons are tinted with the project icon's colour, not a grey fill; an image
     icon tints with its own dominant colour
     ([projectImageTint.ts](../../../apps/web/src/components/sidebar/projectImageTint.ts)).
