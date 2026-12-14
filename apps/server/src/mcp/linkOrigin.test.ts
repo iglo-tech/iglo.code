@@ -554,8 +554,8 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
       assert.equal(yield* groupOf(first), null);
       // An agent sets the icon, and a rename that leaves it out keeps it.
       const icon = { kind: "lucide", name: "rocket", color: "violet" } as const;
-      yield* call(agent(true), "t3_thread_group", { action: "group", group: { ...moved, icon } });
-      yield* call(agent(true), "t3_thread_group", {
+      yield* call(agent(true), "thread_group", { action: "group", group: { ...moved, icon } });
+      yield* call(agent(true), "thread_group", {
         action: "group",
         group: { id: moved.id, name: "Shipped" },
       });

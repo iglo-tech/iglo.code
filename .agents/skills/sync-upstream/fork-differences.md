@@ -539,6 +539,12 @@ current when an authorized change replaces a decision.
   recorded path. Keep that body when upstream restructures `createWorktree`; upstream
   #53503's per-branch creation lock wraps the whole call in the driver's
   `createWorktree` forwarder instead.
+- **Stale untracked totals are dropped after the listing too.** Upstream #55967 skips
+  untracked paths that vanished before the intent-to-add, so under Bun a Changes-totals
+  listing that overlapped a removed root that came back succeeded with totals for the old
+  tree. `readBranchChangeTotals` in `GitVcsDriverCore.ts` fails that listing when the roots
+  generation moved (`keptSince` past the listing's generation), without a backoff. Keep it
+  while the fork runs on Bun.
 - **History swipe setting.** The fork carries upstream PR 28370's
   `historySwipeNavigation` setting (off by default). Drop the fork copy once
   upstream merges its own.

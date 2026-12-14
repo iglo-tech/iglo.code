@@ -6488,6 +6488,22 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         detail: untracked.unavailable,
       });
     }
+    // Vanished paths are skipped above, so a listing that overlapped a removed root can
+    // otherwise succeed with totals for a tree that no longer exists.
+    const rootsAfterListing = untrackedRootsGenerations.get(cwd);
+    if (
+      roots.length > 0 &&
+      options !== undefined &&
+      rootsAfterListing !== undefined &&
+      rootsAfterListing.keptSince > options.untrackedRootsGeneration
+    ) {
+      return yield* new GitCommandError({
+        operation: "GitVcsDriver.readBranchChangeTotals",
+        command: "git ls-files",
+        cwd,
+        detail: "Untracked files changed while they were being counted.",
+      });
+    }
     untrackedTotalsFailures.delete(cwd);
     const readNumstat = (ref: string) =>
       executeGit(

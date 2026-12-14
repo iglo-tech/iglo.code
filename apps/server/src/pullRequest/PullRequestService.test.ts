@@ -320,7 +320,7 @@ it.effect("shares detail and activity for a minute, and for ten once merged", ()
   }),
 );
 
-it.effect("re-reads an open pull request after a turn, but not a merged one", () =>
+it.effect("re-reads pull request details after a turn, but only open pull request activity", () =>
   Effect.gen(function* () {
     const reads: Array<string> = [];
     const service = yield* makeService({
@@ -360,9 +360,10 @@ it.effect("re-reads an open pull request after a turn, but not a merged one", ()
     );
 
     assert.deepStrictEqual(yield* reread, ["activity #1", "activity #2", "detail #1", "detail #2"]);
+    // A turn can edit any pull request with the host's CLI, so every detail is read again.
     for (let turn = 0; turn < 3; turn++) {
       yield* service.refreshAfterTurn(merged.projectId);
-      assert.deepStrictEqual(yield* reread, ["activity #1", "detail #1"]);
+      assert.deepStrictEqual(yield* reread, ["activity #1", "detail #1", "detail #2"]);
     }
     yield* service.invalidate({ reference: merged });
     assert.deepStrictEqual(yield* reread, ["activity #2", "detail #2"]);
