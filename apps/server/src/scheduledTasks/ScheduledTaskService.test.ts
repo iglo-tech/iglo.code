@@ -1597,10 +1597,10 @@ it.effect("a task paused while the scheduler checks for a queued run does not st
       },
       decorateThreadManagement: (real) => ({
         ...real,
-        getThreadRecords: (id, fields, filter) =>
+        getProjectThreadRecords: (input, fields, filter) =>
           Deferred.succeed(lookupStarted, undefined).pipe(
             Effect.andThen(Deferred.await(releaseLookup)),
-            Effect.andThen(real.getThreadRecords(id, fields, filter)),
+            Effect.andThen(real.getProjectThreadRecords(input, fields, filter)),
           ),
         sendToThread: (input) =>
           Ref.update(sends, (n) => n + 1).pipe(Effect.andThen(real.sendToThread(input))),

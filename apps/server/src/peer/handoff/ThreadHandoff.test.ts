@@ -60,6 +60,7 @@ import * as VcsProcess from "../../vcs/VcsProcess.ts";
 import * as TaskFolders from "../../workspace/TaskFolders.ts";
 import * as PeerForwarding from "../PeerForwarding.ts";
 import * as PeerLinks from "../PeerLinks.ts";
+import * as OwnLinkOrigins from "../OwnLinkOrigins.ts";
 import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "../PeerLinks.testkit.ts";
 import * as PeerMcpClient from "../PeerMcpClient.ts";
 import * as HandoffGit from "./HandoffGit.ts";
@@ -261,6 +262,7 @@ const serveBox = (
     });
     const layerBoxPeerLinks = PeerMcpClient.layer.pipe(
       Layer.provideMerge(PeerLinks.layer),
+      Layer.provide(Layer.succeed(OwnLinkOrigins.OwnLinkOrigins, { origins: Effect.succeed([]) })),
       Layer.provide(FetchHttpClient.layer),
     );
     const layerBoxSupport = McpToolkitSupport.layerMcpToolkitSupport.pipe(
