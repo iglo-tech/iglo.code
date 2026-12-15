@@ -976,6 +976,7 @@ export const OrchestratorMcpScheduledTask = Schema.Struct({
       updatedAt: IsoDateTime,
       runModes: ScheduledRunModes,
       hasGateScript: Schema.Boolean,
+      sendMode: ScheduledTask.fields.sendMode,
     }),
   ),
   scheduledTaskId: ScheduledTaskId,

@@ -1769,13 +1769,31 @@ function ScheduledTaskEditorForm({
     );
   };
 
+  const source = connectedEnvironments.find(
+    (entry) => entry.environmentId === initialEnvironmentId,
+  );
+  const sourceThread = useScheduledTaskThread(
+    initialEnvironmentId,
+    moving ? original.threadId : null,
+  );
+  const moveWarning = !moving
+    ? null
+    : !source
+      ? gt`Reconnect this environment before saving.`
+      : !source.serverConfig?.environment.capabilities.scheduledTaskConditionalDelete
+        ? gt`Update iglo.code on ${{ environment: source.label }}`
+        : !offersThreadModes ||
+            (!!draft.gateScript.trim() && !offersGateScripts) ||
+            (draft.sendMode === "auto" &&
+              !environment?.serverConfig?.environment.capabilities.scheduledTaskSendMode)
+          ? gt`Update iglo.code on ${{ environment: environment?.label ?? gt`Unavailable environment` }}`
+          : null;
   const moveBlocked =
     moving &&
     (!canRemove ||
-      !connectedEnvironments.some((entry) => entry.environmentId === initialEnvironmentId) ||
       !selectedProject ||
-      !offersThreadModes ||
-      (!!draft.gateScript.trim() && !offersGateScripts));
+      moveWarning !== null ||
+      (original.threadId !== null && !sourceThread));
   const submit = async () => {
     if (
       !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
@@ -1847,6 +1865,7 @@ function ScheduledTaskEditorForm({
               baseRef: worktreeBaseRef,
               startFromOrigin: draft.startFromOrigin,
             };
+    const modes = sourceThread ?? draft;
     const input: ScheduledTaskUpsertInput = {
       ...(!moving && draft.editingId
         ? { id: draft.editingId as ScheduledTaskId, requireExisting: true }
@@ -1872,9 +1891,9 @@ function ScheduledTaskEditorForm({
         : {}),
       // Tasks have no mode picker; a mode above the administrator's ceiling would fail every run.
       runtimeMode:
-        clampManagedRuntimeMode(environment?.serverConfig?.managedPolicy, draft.runtimeMode) ??
-        draft.runtimeMode,
-      interactionMode: draft.interactionMode,
+        clampManagedRuntimeMode(environment?.serverConfig?.managedPolicy, modes.runtimeMode) ??
+        modes.runtimeMode,
+      interactionMode: modes.interactionMode,
       ...(offersGateScripts ? { gateScript: draft.gateScript.trim() || null } : {}),
       creationSource: "web",
     };
@@ -2004,12 +2023,12 @@ function ScheduledTaskEditorForm({
                 const next = connectedEnvironments.find((entry) => entry.environmentId === id);
                 if (!next || next.environmentId === environmentId) return;
                 const candidates = projectsOn(next.environmentId);
-                const source = allProjects.find(
+                const sourceProject = allProjects.find(
                   (project) =>
                     project.environmentId === initialEnvironmentId &&
                     project.id === original?.projectId,
                 );
-                const key = source?.repositoryIdentity?.canonicalKey;
+                const key = sourceProject?.repositoryIdentity?.canonicalKey;
                 const matches = key
                   ? candidates.filter(
                       (project) =>
@@ -2080,9 +2099,16 @@ function ScheduledTaskEditorForm({
               </SelectPopup>
             </Select>
           </Field>
-          {moving ? (
+          {moveWarning ? (
+            <p className="text-xs text-destructive" role="status">
+              {moveWarning}
+            </p>
+          ) : moving ? (
             <p className="text-xs text-muted-foreground" role="status">
-              <T>Saving moves the task. Threads and run history stay on the original machine.</T>
+              <T>
+                Saving moves the task. Existing threads stay on the original machine. Run history is
+                not transferred.
+              </T>
               {draft.scheduleMode === "webhook" ? <T> The webhook URL will change.</T> : null}
             </p>
           ) : null}

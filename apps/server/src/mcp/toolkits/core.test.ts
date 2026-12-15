@@ -865,7 +865,7 @@ it.effect.each([true, false])(
           expect.objectContaining({
             projectId: "other-project",
             prompt: task.prompt,
-            modelSelection: task.modelSelection,
+            modelSelection: { ...task.modelSelection, options: [] },
             enabled: false,
             bindToCurrentThread: false,
           }),

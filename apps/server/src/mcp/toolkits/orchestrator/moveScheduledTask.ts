@@ -44,9 +44,10 @@ export const moveScheduledTask = Effect.fn("Mcp.moveScheduledTask")(function* ({
     prompt: task.prompt,
     title: task.title,
     schedule: task.schedule,
-    modelSelection: task.modelSelection,
+    // An omitted options field inherits the calling thread's settings on the same model.
+    modelSelection: { ...task.modelSelection, options: task.modelSelection.options ?? [] },
     runModes: task.moveSettings.runModes,
-    sendMode: task.sendMode,
+    sendMode: task.moveSettings.sendMode,
     bindToCurrentThread: false,
     enabled: false,
   };
@@ -60,6 +61,7 @@ export const moveScheduledTask = Effect.fn("Mcp.moveScheduledTask")(function* ({
     staged.blockedByPolicy ||
     staged.projectId !== destinationProjectId ||
     staged.boundThreadId !== null ||
+    staged.moveSettings.sendMode !== task.moveSettings.sendMode ||
     !staged.modelSelection ||
     !modelSelectionsEqual(staged.modelSelection, task.modelSelection) ||
     staged.moveSettings.runModes.runtimeMode !== task.moveSettings.runModes.runtimeMode ||

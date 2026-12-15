@@ -887,7 +887,13 @@ export const layer = Layer.effect(
               expectedUpdatedAt === undefined
                 ? sql`DELETE FROM scheduled_tasks WHERE task_id = ${id}`
                 : sql`DELETE FROM scheduled_tasks WHERE task_id = ${id}
-                    AND updated_at = ${expectedUpdatedAt} AND last_run_status != 'running' AND last_run_queued = 0
+                    AND updated_at = ${expectedUpdatedAt}
+                    AND last_run_status != 'running' AND last_run_queued = 0
+                    AND pending_outcome_message_id IS NULL
+                    AND NOT EXISTS (
+                      SELECT 1 FROM scheduled_task_webhook_pending
+                      WHERE task_id = ${id} AND state IN ('pending', 'dispatching', 'running')
+                    )
                     RETURNING task_id`.pipe(
                     Effect.flatMap((rows) =>
                       rows.length
@@ -903,7 +909,9 @@ export const layer = Layer.effect(
         )
         .pipe(
           Effect.mapError((cause) =>
-            taskError("Could not delete schedule task.", { taskId: id, cause }),
+            isScheduledTaskError(cause)
+              ? cause
+              : taskError("Could not delete schedule task.", { taskId: id, cause }),
           ),
         );
 

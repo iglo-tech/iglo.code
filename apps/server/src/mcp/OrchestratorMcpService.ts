@@ -343,6 +343,7 @@ function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): Orchestrato
     moveSettings: {
       updatedAt: task.updatedAt,
       hasGateScript: !!task.gateScript,
+      sendMode: task.sendMode,
       runModes: {
         runtimeMode: task.runtimeMode,
         interactionMode: task.interactionMode,
@@ -1942,6 +1943,7 @@ const make = Effect.gen(function* () {
     readonly skipProjectEnablementFilter?: boolean;
     /** A retry replays its accepted command; refusing it here would lose that replay. */
     readonly skipAgentModeRefusal?: boolean;
+    readonly inheritOptions?: boolean;
   }): Effect.fn.Return<ResolvedTarget, OrchestratorMcpFailure> {
     const requestedInstanceId = input.target?.providerInstanceId;
     const requestedDriver = input.target?.driverKind;
@@ -2068,6 +2070,7 @@ const make = Effect.gen(function* () {
     }
 
     const inheritsOptions =
+      input.inheritOptions !== false &&
       instanceId === inheritedSelection.instanceId &&
       (advertised?.slug ?? model) ===
         (advertisedModel(provider, inheritedSelection.model)?.slug ?? inheritedSelection.model);
@@ -2723,11 +2726,13 @@ const make = Effect.gen(function* () {
   const resolveScheduledTaskModel = Effect.fn("OrchestratorMcpService.resolveScheduledTaskModel")(
     function* (input: {
       readonly requested: ModelSelection;
+      readonly inheritOptions?: boolean;
       readonly current: ModelSelection;
       readonly projectId: ProjectId;
       readonly runtimeMode: RuntimeMode;
     }) {
       const { modelSelection } = yield* resolveTargetRechecking({
+        inheritOptions: input.inheritOptions ?? true,
         parent: {
           thread: {
             modelSelection: input.current,
@@ -2776,6 +2781,7 @@ const make = Effect.gen(function* () {
           : yield* resolveScheduledTaskModel({
               requested: input.modelSelection,
               current: parent?.thread.modelSelection ?? input.modelSelection,
+              inheritOptions: input.runModes === undefined,
               projectId,
               runtimeMode: modes.runtimeMode,
             });
@@ -2862,19 +2868,38 @@ const make = Effect.gen(function* () {
               failure("orchestration_error", `Could not list scheduled tasks: ${error.message}`),
             ),
           );
+        const matches = tasks.filter(
+          (task) => projectId === undefined || task.projectId === projectId,
+        );
+        if (input.scheduledTaskId !== undefined) {
+          const task = matches.find((entry) => entry.id === input.scheduledTaskId);
+          if (!task) return { tasks: [] };
+          const thread =
+            task.threadId === null
+              ? null
+              : yield* threadManagement
+                  .getThreadShell(task.threadId)
+                  .pipe(Effect.mapError(threadManagementFailure));
+          const effective =
+            thread && thread.deletedAt === null
+              ? {
+                  ...task,
+                  runtimeMode: thread.runtimeMode,
+                  interactionMode: thread.interactionMode,
+                  modelSelection: thread.modelSelection,
+                }
+              : task;
+          return { tasks: [scheduledTaskSummary(effective, false)] };
+        }
         return {
-          tasks: tasks
-            .filter(
-              (task) =>
-                (projectId === undefined || task.projectId === projectId) &&
-                (input.scheduledTaskId === undefined || task.id === input.scheduledTaskId),
-            )
-            .map((task) => {
-              const summary = scheduledTaskSummary(task, false);
-              if (input.scheduledTaskId !== undefined) return summary;
-              const { prompt: _prompt, moveSettings: _settings, ...row } = summary;
-              return row;
-            }),
+          tasks: matches.map((task) => {
+            const {
+              prompt: _prompt,
+              moveSettings: _settings,
+              ...row
+            } = scheduledTaskSummary(task, false);
+            return row;
+          }),
         };
       },
     ),
