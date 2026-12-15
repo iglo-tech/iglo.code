@@ -238,6 +238,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   scheduledTaskGateScripts: Schema.optionalKey(Schema.Boolean),
   /** Server honors scheduled task `applyModelToThread`; older servers only store the model. */
   scheduledTaskBoundModels: Schema.optionalKey(Schema.Boolean),
+  /** A move must never issue an unconditional delete to an older server. */
+  scheduledTaskConditionalDelete: Schema.optionalKey(Schema.Boolean),
   /** Server can transcribe 16 kHz mono PCM audio on the environment machine. */
   voiceTranscription: Schema.optionalKey(Schema.Boolean),
   cloudVoiceTranscription: Schema.optionalKey(Schema.Boolean),

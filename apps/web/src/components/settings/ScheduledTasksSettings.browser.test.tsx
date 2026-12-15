@@ -56,6 +56,8 @@ const threadFamilyRead = {
     {
       id: task.threadId,
       title: "Fix login bug",
+      runtimeMode: "approval-required",
+      interactionMode: "plan",
       modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" },
     },
   ],
@@ -65,8 +67,10 @@ const state = vi.hoisted(() => ({
   connected: true,
   tasksLoaded: true,
   remove: vi.fn(),
+  enable: vi.fn(),
   tasks: [] as ScheduledTask[],
   secondary: false,
+  conditionalDelete: true,
   providers: null as unknown as Atom.Writable<ReadonlyArray<ServerProvider>>,
   settings: null as unknown as UnifiedSettings,
   upsert: vi.fn(),
@@ -88,8 +92,10 @@ function setup() {
   state.connected = true;
   state.tasksLoaded = true;
   state.remove.mockReset().mockReturnValue(Effect.succeed({ id: task.id }));
+  state.enable.mockReset().mockReturnValue(Effect.succeed({ task }));
   state.tasks = [task];
   state.secondary = false;
+  state.conditionalDelete = true;
   state.providers = Atom.make<ReadonlyArray<ServerProvider>>([]);
   state.settings = DEFAULT_UNIFIED_SETTINGS;
   state.upsert.mockReset().mockReturnValue(Effect.succeed({ task }));
@@ -119,7 +125,12 @@ function environment() {
       ? {
           environment: {
             platform: "linux",
-            capabilities: { oneTimeSchedules: true, scheduledTaskBoundModels: true },
+            capabilities: {
+              oneTimeSchedules: true,
+              scheduledTaskBoundModels: true,
+              scheduledTaskConditionalDelete: state.conditionalDelete,
+              scheduledTaskThreadModes: state.secondary,
+            },
           },
         }
       : null,
@@ -157,6 +168,11 @@ vi.mock(import("../../state/server"), async (original) => {
       deleteScheduledTask: {
         ...actual.serverEnvironment.deleteScheduledTask,
         run: state.remove,
+        permissionAtom: (id: string | null) => permissions.get(id ?? "")!,
+      },
+      setScheduledTaskEnabled: {
+        ...actual.serverEnvironment.setScheduledTaskEnabled,
+        run: state.enable,
       },
       providersValueAtom: (() => state.providers) as never,
       scheduledTasksLive: (({ environmentId }: { environmentId: string }) =>
@@ -191,6 +207,9 @@ vi.mock(import("../../state/query"), async (original) => ({
 }));
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
+  useEnvironments: (() => ({
+    environments: state.secondary ? [environment(), secondaryEnvironment()] : [environment()],
+  })) as never,
   useEnvironment: ((id: EnvironmentId) =>
     id === secondaryId ? secondaryEnvironment() : environment()) as never,
 }));
@@ -198,6 +217,12 @@ vi.mock(import("../../state/entities"), async (original) => ({
   ...(await original()),
   useProjects: (() => [
     { id: projectId, environmentId, title: "Project", workspaceRoot: "/repo" },
+    {
+      id: "destination",
+      environmentId: secondaryId,
+      title: "Other project",
+      workspaceRoot: "/other",
+    },
   ]) as never,
 }));
 // Most cases register no providers; a save still needs a model to send.
@@ -400,6 +425,66 @@ describe("ScheduledTasksSettings", () => {
     await create.click();
     await expect.element(page.getByLabelText("Runs on")).toHaveTextContent("Secondary");
   });
+
+  it.each([true, false])(
+    "moves a task only when the source supports conditional deletion (%s)",
+    async (supported) => {
+      setup();
+      state.secondary = true;
+      const id = ScheduledTaskId.make("moved");
+      state.upsert.mockReturnValue(
+        Effect.succeed({
+          task: {
+            ...task,
+            id,
+            enabled: false,
+            threadId: null,
+            projectId: ProjectId.make("destination"),
+          },
+        }),
+      );
+      state.conditionalDelete = supported;
+      await using _screen = await render(<ScheduledTasksSettings taskId={task.id} />);
+      await page.getByLabelText("Runs on").click();
+      await page.getByRole("option", { name: /Secondary/ }).click();
+      const save = page.getByRole("button", { name: "Save task" });
+      await expect.element(save).toBeDisabled();
+      await page.getByRole("combobox", { name: "Project", exact: true }).click();
+      await page.getByRole("option", { name: "Other project" }).click();
+      await page.getByRole("combobox", { name: "Workspace" }).click();
+      await page.getByRole("option", { name: "Use the project checkout" }).click();
+      if (!supported) {
+        await expect.element(page.getByText("Update iglo.code on Laptop")).toBeVisible();
+        await expect.element(save).toBeDisabled();
+        return;
+      }
+      await save.click();
+      await vi.waitFor(() =>
+        expect(state.enable).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+          environmentId: secondaryId,
+          input: { id, enabled: true },
+        }),
+      );
+      expect(state.upsert).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+        environmentId: secondaryId,
+        input: expect.objectContaining({
+          projectId: "destination",
+          enabled: false,
+          threadId: null,
+          prompt: task.prompt,
+          runtimeMode: "approval-required",
+          interactionMode: "plan",
+        }),
+      });
+      expect(state.upsert.mock.lastCall?.[1].input).not.toHaveProperty("id");
+      expect(state.remove).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+        environmentId,
+        input: { id: task.id, expectedUpdatedAt: task.updatedAt },
+      });
+      expect(state.upsert).toHaveBeenCalledBefore(state.remove);
+      expect(state.remove).toHaveBeenCalledBefore(state.enable);
+    },
+  );
 
   it("keeps a task page's unsaved edits across a disconnect and saves them once reconnected", async () => {
     setup();

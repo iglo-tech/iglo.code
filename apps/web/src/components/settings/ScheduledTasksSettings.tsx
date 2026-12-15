@@ -79,6 +79,7 @@ import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { ScheduledRelativeLabel } from "./ScheduledRelativeLabel";
 import {
   useEnvironment,
+  useEnvironments,
   useEnvironmentHttpBaseUrl,
   type EnvironmentPresentation,
 } from "../../state/environments";
@@ -102,6 +103,7 @@ import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { ManagedNotice } from "../ManagedPolicy";
 import { readEnvironmentScope } from "~/state/session";
+import { isConnectedWithConfig } from "./scopedSettings";
 import { SettingsScopeProvider, useSettingsScope } from "./SettingsScopeContext";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
@@ -112,6 +114,7 @@ import { SettingsGroup } from "./SettingsGroup";
 import { settingsScopeEnvironmentLabel, settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import {
   WEBHOOK_SIGNATURE_DEFAULTS,
+  changeDraftEnvironment,
   changeDraftProject,
   scheduleDraftErrors,
   toDateTimeLocalValue,
@@ -1619,13 +1622,25 @@ function ScheduledTaskEditorForm({
   const messages = useMessages();
   const locale = useLocale();
   const gt = useGT();
-  const { scope, connectedEnvironments } = useSettingsScope();
+  const { scope, connectedEnvironments: scopedEnvironments } = useSettingsScope();
+  const { environments } = useEnvironments();
+  const connectedEnvironments = task
+    ? environments.filter(isConnectedWithConfig)
+    : scopedEnvironments;
+  const navigate = useNavigate();
+  const [original] = useState(task);
+  const canRemove = useAtomValue(
+    serverEnvironment.deleteScheduledTask.permissionAtom(initialEnvironmentId),
+  );
+  const remove = useAtomCommand(serverEnvironment.deleteScheduledTask);
+  const enable = useAtomCommand(serverEnvironment.setScheduledTaskEnabled);
   const [environmentId, setEnvironmentId] = useState(initialEnvironmentId);
+  const moving = original !== null && environmentId !== initialEnvironmentId;
   const environment = useEnvironment(environmentId);
   // Older servers reject one-time schedules, so offer Once only where it can save.
   const offersOnce =
     environment?.serverConfig?.environment.capabilities.oneTimeSchedules === true ||
-    task?.schedule.type === "once";
+    (!moving && task?.schedule.type === "once");
   const offersThreadModes =
     environment?.serverConfig?.environment.capabilities.scheduledTaskThreadModes === true;
   const offersGateScripts =
@@ -1642,7 +1657,9 @@ function ScheduledTaskEditorForm({
   const allProjects = useProjects();
   const projectsOn = (id: EnvironmentId) =>
     allProjects.filter(
-      (project) => project.environmentId === id && matchesScheduledTaskScope(scope, id, project.id),
+      (project) =>
+        project.environmentId === id &&
+        ((task && id !== initialEnvironmentId) || matchesScheduledTaskScope(scope, id, project.id)),
     );
   const scopedProjects = projectsOn(environmentId);
   const settings = useEnvironmentSettings(environmentId);
@@ -1674,19 +1691,22 @@ function ScheduledTaskEditorForm({
       (project) =>
         project.archivedAt == null ||
         project.id === draft.projectId ||
-        project.id === task?.projectId,
+        (!moving && project.id === task?.projectId),
     )
     .sort((left, right) => Number(right.pinnedAt != null) - Number(left.pinnedAt != null));
   const submissionPending = useRef(false);
   const editingTaskMissing =
+    !moving &&
     draft.editingId !== null &&
     tasksQuery.data !== null &&
     !tasksQuery.data.tasks.some((entry) => entry.id === draft.editingId);
   const runAtZone = scheduleTimeZoneLabel(tasksQuery.data?.timeZone);
-  const liveTask = tasksQuery.data
-    ? (tasksQuery.data.tasks.find((entry) => entry.id === draft.editingId) ?? null)
-    : task;
-  const selectedProjectId = draft.projectId || projects[0]?.id || "";
+  const liveTask = moving
+    ? null
+    : tasksQuery.data
+      ? (tasksQuery.data.tasks.find((entry) => entry.id === draft.editingId) ?? null)
+      : task;
+  const selectedProjectId = draft.projectId || (moving ? "" : projects[0]?.id) || "";
   const selectedProject = projects.find((project) => project.id === selectedProjectId);
   const automaticBaseRef =
     draft.workspaceMode === "worktree" && !trimAsciiWhitespace(draft.baseRef);
@@ -1749,9 +1769,35 @@ function ScheduledTaskEditorForm({
     );
   };
 
+  const source = connectedEnvironments.find(
+    (entry) => entry.environmentId === initialEnvironmentId,
+  );
+  const sourceThread = useScheduledTaskThread(
+    initialEnvironmentId,
+    moving ? original.threadId : null,
+  );
+  const moveWarning = !moving
+    ? null
+    : !source
+      ? gt`Reconnect this environment before saving.`
+      : !source.serverConfig?.environment.capabilities.scheduledTaskConditionalDelete
+        ? gt`Update iglo.code on ${{ environment: source.label }}`
+        : !offersThreadModes ||
+            (!!draft.gateScript.trim() && !offersGateScripts) ||
+            (draft.sendMode === "auto" &&
+              !environment?.serverConfig?.environment.capabilities.scheduledTaskSendMode)
+          ? gt`Update iglo.code on ${{ environment: environment?.label ?? gt`Unavailable environment` }}`
+          : null;
+  const moveBlocked =
+    moving &&
+    (!canRemove ||
+      !selectedProject ||
+      moveWarning !== null ||
+      (original.threadId !== null && !sourceThread));
   const submit = async () => {
     if (
       !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
+      moveBlocked ||
       submissionPending.current ||
       saving ||
       editingTaskMissing ||
@@ -1819,18 +1865,25 @@ function ScheduledTaskEditorForm({
               baseRef: worktreeBaseRef,
               startFromOrigin: draft.startFromOrigin,
             };
+    const modes = sourceThread ?? draft;
     const input: ScheduledTaskUpsertInput = {
-      ...(draft.editingId ? { id: draft.editingId as ScheduledTaskId, requireExisting: true } : {}),
+      ...(!moving && draft.editingId
+        ? { id: draft.editingId as ScheduledTaskId, requireExisting: true }
+        : {}),
       title: draft.title.trim(),
       prompt: draft.prompt.trim(),
-      enabled: draft.enabled,
+      enabled: !moving && draft.enabled,
       schedule,
       projectId: selectedProjectId as ProjectId,
       threadId: draft.threadId ? (draft.threadId as ThreadId) : null,
-      ...(draft.threadId === "" && draft.savedThreadId !== "" ? { unbindThread: true } : {}),
+      ...(!moving && draft.threadId === "" && draft.savedThreadId !== ""
+        ? { unbindThread: true }
+        : {}),
       ...(offersThreadModes ? { threadMode: draft.threadMode } : {}),
       // Only an edited mode is sent, so a stale form keeps a mode changed elsewhere.
-      ...(draft.sendMode === (task?.sendMode ?? "queue") ? {} : { sendMode: draft.sendMode }),
+      ...(!moving && draft.sendMode === (task?.sendMode ?? "queue")
+        ? {}
+        : { sendMode: draft.sendMode }),
       workspaceStrategy,
       modelSelection: selection,
       ...(draft.threadId && draft.modelPicked && offersBoundModel
@@ -1838,9 +1891,9 @@ function ScheduledTaskEditorForm({
         : {}),
       // Tasks have no mode picker; a mode above the administrator's ceiling would fail every run.
       runtimeMode:
-        clampManagedRuntimeMode(environment?.serverConfig?.managedPolicy, draft.runtimeMode) ??
-        draft.runtimeMode,
-      interactionMode: draft.interactionMode,
+        clampManagedRuntimeMode(environment?.serverConfig?.managedPolicy, modes.runtimeMode) ??
+        modes.runtimeMode,
+      interactionMode: modes.interactionMode,
       ...(offersGateScripts ? { gateScript: draft.gateScript.trim() || null } : {}),
       creationSource: "web",
     };
@@ -1848,14 +1901,53 @@ function ScheduledTaskEditorForm({
     submissionPending.current = true;
     setSaving(true);
     const result = await upsertTask({ environmentId, input });
-    setSaving(false);
     if (result._tag === "Failure") {
+      setSaving(false);
       submissionPending.current = false;
       if (!isAtomCommandInterrupted(result)) {
         reportFailure(gt`Could not save scheduled task`, squashAtomCommandFailure(result));
       }
       return;
     }
+    if (moving) {
+      const id = result.value.task.id;
+      const removed = await remove({
+        environmentId: initialEnvironmentId,
+        input: { id: original.id, expectedUpdatedAt: original.updatedAt },
+      });
+      if (removed._tag === "Failure") {
+        reportFailure(
+          gt`Check the original task before enabling the paused copy.`,
+          squashAtomCommandFailure(removed),
+        );
+        setSaving(false);
+        if (page) {
+          submissionPending.current = false;
+        } else {
+          onClose();
+        }
+        return;
+      }
+      if (draft.enabled) {
+        const activated = await enable({ environmentId, input: { id, enabled: true } });
+        if (activated._tag === "Failure") {
+          reportFailure(
+            gt`Task moved. Check whether it is enabled.`,
+            squashAtomCommandFailure(activated),
+          );
+        }
+      }
+      if (page) {
+        setSaving(false);
+        void navigate({
+          to: "/scheduled/$environmentId/$taskId",
+          params: { environmentId, taskId: id },
+          replace: true,
+        });
+        return;
+      }
+    }
+    setSaving(false);
     onClose();
   };
 
@@ -1864,7 +1956,7 @@ function ScheduledTaskEditorForm({
       <Select
         value={selectedProjectId}
         onValueChange={(projectId) =>
-          setDraft((current) => changeDraftProject(current, projectId ?? "", task))
+          setDraft((current) => changeDraftProject(current, projectId ?? "", moving ? null : task))
         }
       >
         <SelectTrigger size="sm" id="scheduled-task-project">
@@ -1926,20 +2018,38 @@ function ScheduledTaskEditorForm({
           <Field label={gt`Runs on`} htmlFor="scheduled-task-environment">
             <Select
               value={environmentId}
-              disabled={task !== null || saving}
+              disabled={saving}
               onValueChange={(id) => {
                 const next = connectedEnvironments.find((entry) => entry.environmentId === id);
-                if (!next) return;
+                if (!next || next.environmentId === environmentId) return;
+                const candidates = projectsOn(next.environmentId);
+                const sourceProject = allProjects.find(
+                  (project) =>
+                    project.environmentId === initialEnvironmentId &&
+                    project.id === original?.projectId,
+                );
+                const key = sourceProject?.repositoryIdentity?.canonicalKey;
+                const matches = key
+                  ? candidates.filter(
+                      (project) =>
+                        project.archivedAt == null &&
+                        project.repositoryIdentity?.canonicalKey === key,
+                    )
+                  : [];
                 setEnvironmentId(next.environmentId);
-                setDraft((current) => ({
-                  ...unbindDraftFromThread(current),
-                  projectId: defaultScheduledTaskProjectId(projectsOn(next.environmentId), scope),
-                  modelSelection: null,
-                  modelPicked: false,
-                  baseRef: "",
-                  startFromOrigin: true,
-                  existingWorktreePath: "",
-                }));
+                const projectId = original
+                  ? matches.length === 1
+                    ? matches[0]!.id
+                    : ""
+                  : defaultScheduledTaskProjectId(candidates, scope);
+                setDraft((current) =>
+                  changeDraftEnvironment(
+                    current,
+                    projectId,
+                    original,
+                    next.environmentId === initialEnvironmentId,
+                  ),
+                );
               }}
             >
               <SelectTrigger id="scheduled-task-environment" size="sm">
@@ -1989,6 +2099,19 @@ function ScheduledTaskEditorForm({
               </SelectPopup>
             </Select>
           </Field>
+          {moveWarning ? (
+            <p className="text-xs text-destructive" role="status">
+              {moveWarning}
+            </p>
+          ) : moving ? (
+            <p className="text-xs text-muted-foreground" role="status">
+              <T>
+                Saving moves the task. Existing threads stay on the original machine. Run history is
+                not transferred.
+              </T>
+              {draft.scheduleMode === "webhook" ? <T> The webhook URL will change.</T> : null}
+            </p>
+          ) : null}
           {tasksQuery.error ? (
             <p className="text-sm text-destructive" role="status">
               {tasksQuery.error}
@@ -2586,6 +2709,7 @@ function ScheduledTaskEditorForm({
         <Button
           size="sm"
           disabled={
+            moveBlocked ||
             !canOperate ||
             saving ||
             editingTaskMissing ||

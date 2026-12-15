@@ -798,6 +798,11 @@ current when an authorized change replaces a decision.
   steer-or-start `sendMode` (#52176) steers the first queued, unheld, non-slash copy found
   by that lookup (`steerQueuedRun`) and skips while the previous steer is unread
   (`hasUnreadSteer`, before the lookup, since a steered message leaves its own run).
+- **Moving scheduled tasks.** The Settings editor, task page and MCP
+  `move_scheduled_task` stage a paused task on the destination before deleting
+  the source at its original revision. Only a confirmed delete permits activation.
+  The source thread stays behind. The browser uses its own connections and MCP
+  uses peer links. Gate scripts and webhook credentials require the editor.
 - **Scheduled task models.** A bound task's runs use its thread's model, so
   `ScheduledTaskService` reports that model as `modelSelection` with `modelSource: "thread"`
   (one batched `getThreadModelSelections` read; stored `model_selection_json` only seeds

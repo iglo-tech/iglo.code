@@ -575,6 +575,7 @@ it.effect("coalesces 3 deliveries into one run with the latest body, headers and
           acceptAnyOutcome: true,
         })).deliveries.find((delivery) => delivery.outcome === "accepted")!;
         assert.isTrue(owner.pendingWindow);
+        yield* service.delete({ id: task.id, expectedUpdatedAt: task.updatedAt }).pipe(Effect.flip);
         const beforeDispatch = (yield* service.getWebhookDelivery({
           id: task.id,
           deliveryId: owner.id,

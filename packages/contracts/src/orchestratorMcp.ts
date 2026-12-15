@@ -914,11 +914,29 @@ export const OrchestratorMcpCapabilitiesResult = Schema.Struct({
 });
 export type OrchestratorMcpCapabilitiesResult = typeof OrchestratorMcpCapabilitiesResult.Type;
 
+export const OrchestratorMcpMoveScheduledTaskInput = Schema.Struct({
+  scheduledTaskId: ScheduledTaskId,
+  sourceEnvironmentId: EnvironmentId,
+  destinationEnvironmentId: EnvironmentId,
+  destinationProjectId: ProjectId,
+});
+export type OrchestratorMcpMoveScheduledTaskInput =
+  typeof OrchestratorMcpMoveScheduledTaskInput.Type;
+
+const ScheduledRunModes = Schema.Struct({
+  runtimeMode: RuntimeMode,
+  interactionMode: ProviderInteractionMode,
+  threadMode: ScheduledTask.fields.threadMode,
+});
+
 export const OrchestratorMcpScheduleTaskInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   projectId: OrchestratorMcpProjectTarget,
   prompt: OrchestratorMcpPrompt,
   schedule: OrchestratorMcpSchedule,
+  runModes: Schema.optional(ScheduledRunModes).annotate({
+    description: "Creation only. Defaults to caller modes.",
+  }),
   title: Schema.optional(OrchestratorMcpTitle),
   enabled: Schema.optional(Schema.Boolean.annotate({ description: "Default true." })),
   bindToCurrentThread: Schema.optional(
@@ -953,6 +971,14 @@ export type OrchestratorMcpSaveScheduledTaskInput =
   typeof OrchestratorMcpSaveScheduledTaskInput.Type;
 
 export const OrchestratorMcpScheduledTask = Schema.Struct({
+  moveSettings: Schema.optional(
+    Schema.Struct({
+      updatedAt: IsoDateTime,
+      runModes: ScheduledRunModes,
+      hasGateScript: Schema.Boolean,
+      sendMode: ScheduledTask.fields.sendMode,
+    }),
+  ),
   scheduledTaskId: ScheduledTaskId,
   title: Schema.String,
   prompt: Schema.optional(Schema.String).annotate({
@@ -1182,6 +1208,7 @@ export type OrchestratorMcpEnvironmentUnlinkResult =
   typeof OrchestratorMcpEnvironmentUnlinkResult.Type;
 
 export const OrchestratorMcpDeleteScheduledTaskInput = Schema.Struct({
+  expectedUpdatedAt: Schema.optional(IsoDateTime),
   environmentId: OrchestratorMcpEnvironmentTarget,
   scheduledTaskId: ScheduledTaskId,
 });

@@ -43,6 +43,8 @@ import * as ThreadManagement from "../../orchestration-v2/ThreadManagementServic
 import * as ThreadViewers from "../../orchestration-v2/ThreadViewers.ts";
 import * as PreviewBrowser from "../../preview/PreviewBrowser.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
+import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
+import * as PeerForwarding from "../../peer/PeerForwarding.ts";
 import * as ScheduledTaskService from "../../scheduledTasks/ScheduledTaskService.ts";
 import * as McpHttpServer from "../McpHttpServer.ts";
 import * as McpInvocationContext from "../McpInvocationContext.ts";
@@ -796,6 +798,103 @@ function scheduledTask(id: string, runtimeMode: "auto" | "full-access"): Schedul
     updatedAt: "2026-10-01T00:00:00.000Z",
   };
 }
+
+it.effect.each([true, false])(
+  "moves a task only after a confirmed source delete (%s)",
+  (deleted) => {
+    const calls: unknown[] = [];
+    const task = scheduledTask("original", "auto");
+    const target = EnvironmentId.make("other-machine");
+    const staged = ScheduledTaskId.make("new-task");
+    const forwarding = PeerForwarding.layer.pipe(
+      Layer.provide(
+        Layer.succeed(
+          PeerMcpClient.PeerMcpClient,
+          PeerMcpClient.PeerMcpClient.of({
+            keepAlive: () => Effect.die("unused"),
+            call: (request) => {
+              calls.push([request.tool, request.environmentId, request.arguments]);
+              // oxlint-disable-next-line t3code/no-inline-schema-compile -- each peer call supplies the response decoder
+              return Schema.decodeEffect(request.success)({
+                scheduledTaskId: staged,
+                enabled: calls.length > 1,
+                moveSettings: {
+                  updatedAt: task.updatedAt,
+                  hasGateScript: false,
+                  runModes: {
+                    runtimeMode: "auto",
+                    interactionMode: "default",
+                    threadMode: "new_thread",
+                  },
+                },
+                title: task.title,
+                projectId: "other-project",
+                modelSelection: task.modelSelection,
+                schedule: task.schedule,
+                boundThreadId: null,
+                freshSession: false,
+                sendMode: "queue",
+                nextRunAt: null,
+                lastRunStatus: "never",
+              }).pipe(Effect.orDie);
+            },
+          }),
+        ),
+      ),
+    );
+    return Effect.gen(function* () {
+      const server = yield* McpServer.McpServer;
+      const result = yield* server
+        .callTool({
+          name: "move_scheduled_task",
+          arguments: {
+            sourceEnvironmentId: environmentId,
+            destinationEnvironmentId: target,
+            destinationProjectId: "other-project",
+            scheduledTaskId: task.id,
+          },
+        })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope("auto")),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+      expect(calls).toEqual([
+        [
+          "schedule_task",
+          target,
+          expect.objectContaining({
+            projectId: "other-project",
+            prompt: task.prompt,
+            modelSelection: { ...task.modelSelection, options: [] },
+            enabled: false,
+            bindToCurrentThread: false,
+          }),
+        ],
+        ["delete", { id: task.id, expectedUpdatedAt: task.updatedAt }],
+        ...(deleted ? [["schedule_task", target, { scheduledTaskId: staged, enabled: true }]] : []),
+      ]);
+      expect(result.isError).toBe(!deleted);
+    }).pipe(
+      Effect.provide(
+        McpHttpServer.layerOrchestratorToolkit.pipe(
+          Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+          Layer.provide(forwarding),
+          Layer.provide(
+            layerCoreSupport({
+              wrapScheduledTasks: (real) => ({
+                list: () => Effect.succeed({ tasks: [task] }),
+                delete: (input) => {
+                  calls.push(["delete", input]);
+                  return deleted ? Effect.succeed({ id: task.id }) : real.delete(input);
+                },
+              }),
+            }),
+          ),
+        ),
+      ),
+    );
+  },
+);
 
 it.effect("a caller cannot rewrite a scheduled task that runs above its own modes", () => {
   const upserts: Array<unknown> = [];

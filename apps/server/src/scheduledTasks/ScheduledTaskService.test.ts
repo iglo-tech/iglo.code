@@ -933,7 +933,12 @@ it.effect("a one-time task is removed once its turn completes", () =>
       const gone = yield* Effect.forkChild(removed);
       yield* TestClock.adjust("2 minutes");
       // The dispatch alone keeps it: the turn can still fail.
-      assert.isNull(Option.getOrThrow(yield* Fiber.join(recorded))?.nextRunAt);
+      const delivered = Option.getOrThrow(yield* Fiber.join(recorded))!;
+      assert.isNull(delivered.nextRunAt);
+      const refused = yield* service
+        .delete({ id: task.id, expectedUpdatedAt: delivered.updatedAt })
+        .pipe(Effect.flip);
+      assert.include(refused.message, "during the move");
       const { runs } = yield* threadManagement.getThreadRecords(threadId, ["runs"]);
       const run = runs[0]!;
       const completedAt = yield* DateTime.now;
@@ -1701,6 +1706,10 @@ it.effect("a task paused while the scheduler checks for a queued run does not st
       const after = (yield* service.list()).tasks.find((candidate) => candidate.id === task.id);
       assert.isFalse(after?.enabled);
       assert.equal(after?.lastRunStatus, "never");
+      yield* service.delete({ id: task.id, expectedUpdatedAt: task.updatedAt }).pipe(Effect.flip);
+      assert.isFalse((yield* service.find(task.id))?.enabled);
+      yield* service.delete({ id: task.id, expectedUpdatedAt: paused.task.updatedAt });
+      assert.isNull(yield* service.find(task.id));
     }).pipe(Effect.provide(layer), Effect.withTracer(tracer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

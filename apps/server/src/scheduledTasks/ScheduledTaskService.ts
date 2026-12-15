@@ -879,16 +879,39 @@ export const layer = Layer.effect(
         ),
       );
 
-    const deleteRow = (id: ScheduledTaskId) =>
+    const deleteRow = (id: ScheduledTaskId, expectedUpdatedAt?: string) =>
       sql
         .withTransaction(
           sql`DELETE FROM scheduled_task_webhook_deliveries WHERE task_id = ${id}`.pipe(
-            Effect.andThen(sql`DELETE FROM scheduled_tasks WHERE task_id = ${id}`),
+            Effect.andThen(
+              expectedUpdatedAt === undefined
+                ? sql`DELETE FROM scheduled_tasks WHERE task_id = ${id}`
+                : sql`DELETE FROM scheduled_tasks WHERE task_id = ${id}
+                    AND updated_at = ${expectedUpdatedAt}
+                    AND last_run_status != 'running' AND last_run_queued = 0
+                    AND pending_outcome_message_id IS NULL
+                    AND NOT EXISTS (
+                      SELECT 1 FROM scheduled_task_webhook_pending
+                      WHERE task_id = ${id} AND state IN ('pending', 'dispatching', 'running')
+                    )
+                    RETURNING task_id`.pipe(
+                    Effect.flatMap((rows) =>
+                      rows.length
+                        ? Effect.void
+                        : taskError(
+                            "Task changed, disappeared or started running during the move.",
+                            { taskId: id },
+                          ),
+                    ),
+                  ),
+            ),
           ),
         )
         .pipe(
           Effect.mapError((cause) =>
-            taskError("Could not delete schedule task.", { taskId: id, cause }),
+            isScheduledTaskError(cause)
+              ? cause
+              : taskError("Could not delete schedule task.", { taskId: id, cause }),
           ),
         );
 
@@ -2366,7 +2389,7 @@ export const layer = Layer.effect(
       );
 
     const deleteTask: ScheduledTaskService["Service"]["delete"] = (input) =>
-      deleteRow(input.id).pipe(
+      deleteRow(input.id, input.expectedUpdatedAt).pipe(
         Effect.andThen(forgetWebhookTask(input.id)),
         Effect.andThen(notifyChanged),
         Effect.as({ id: input.id }),
