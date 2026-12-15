@@ -100,6 +100,26 @@ import { XvfbServer } from "./XvfbServer.ts";
 import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 import { installPdfDocumentNavigation, isPdfAssetUrl } from "./PdfDocumentNavigation.ts";
 
+type ServerBrowserContextsLike = Pick<
+  ServerBrowserContexts,
+  "contextFor" | "scratchPage" | "connectDesktopPage" | "clearProfile" | "close"
+>;
+
+interface ServerBrowserContextsFactory {
+  readonly create: (
+    options: ConstructorParameters<typeof ServerBrowserContexts>[0],
+  ) => ServerBrowserContextsLike;
+}
+
+export const ServerBrowserContextsProvider = Context.Reference<ServerBrowserContextsFactory>(
+  "t3/preview/ServerBrowser/ServerBrowserContextsProvider",
+  {
+    defaultValue: () => ({
+      create: (options) => new ServerBrowserContexts(options),
+    }),
+  },
+);
+
 const SERVER_HOST_CLIENT_ID = SERVER_BROWSER_AUTOMATION_CLIENT_ID;
 // Each client's report is capped, but the saved catalog is their union, so it has no cap.
 const SavedProfilesJson = Schema.fromJsonString(
@@ -803,7 +823,8 @@ const make = Effect.gen(function* () {
     return plan.kind === "xvfb" ? { ...process.env, DISPLAY: await xvfb.acquire() } : process.env;
   };
 
-  const contexts = new ServerBrowserContexts({
+  const contextsProvider = yield* ServerBrowserContextsProvider;
+  const contexts = contextsProvider.create({
     profilesDir: NodePath.join(config.stateDir, "server-browser", "profiles"),
     idleBrowserMs: 5 * 60_000,
     executable: () => runPromise(previewBrowser.executable),

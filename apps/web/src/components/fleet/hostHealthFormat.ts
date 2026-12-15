@@ -5,9 +5,9 @@ import type {
   HostSensorReading,
 } from "@t3tools/contracts";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { formatBytes } from "../../lib/formatBytes";
 
 export const HOST_HEALTH_RANGES: ReadonlyArray<HostHealthRange> = ["1h", "24h", "7d", "30d"];
@@ -42,7 +42,7 @@ export function usedPercent(used: number, total: number): number | null {
   return total > 0 ? Math.min(100, (used / total) * 100) : null;
 }
 
-export function formatUptime(seconds: number, resolve: MessageResolver = m): string {
+export function formatUptime(seconds: number, resolve: MessageResolver = mSource): string {
   return formatDuration(seconds * 1_000, resolve);
 }
 
@@ -95,7 +95,10 @@ export function sensorsByChip(
   });
 }
 
-export function hostHealthAlertText(alert: HostHealthAlert, resolve: MessageResolver = m): string {
+export function hostHealthAlertText(
+  alert: HostHealthAlert,
+  resolve: MessageResolver = mSource,
+): string {
   const value = alert.value.toFixed(alert.kind === "temperature" ? 1 : 0);
   switch (alert.kind) {
     case "memory":

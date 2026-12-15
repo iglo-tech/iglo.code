@@ -7,10 +7,10 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 import { Atom } from "effect/reactivity";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 import { environmentSummaries } from "./presentation";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { serverEnvironment } from "./server";
@@ -30,7 +30,7 @@ function unsupportedLookup(config: ServerConfig | null): ServerReleaseError | nu
 
 export function trackReleaseFailureMessage(
   cause: Cause.Cause<unknown>,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   const error = Option.getOrUndefined(Cause.findErrorOption(cause));
   return isServerReleaseError(error)

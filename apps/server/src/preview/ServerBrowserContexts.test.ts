@@ -12,17 +12,12 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { ServerBrowserContexts } from "./ServerBrowserContexts.ts";
 
-const launches = vi.hoisted(() => ({
+const launches = {
   launch: vi.fn<BrowserType["launch"]>(),
   persistent: vi.fn<BrowserType["launchPersistentContext"]>(),
   mkdir: vi.fn().mockResolvedValue(undefined),
   rm: vi.fn().mockResolvedValue(undefined),
-}));
-const launchChromium = chromium.launch.bind(chromium);
-const launchPersistentChromium = chromium.launchPersistentContext.bind(chromium);
-vi.spyOn(chromium, "launch").mockImplementation(launches.launch);
-vi.spyOn(chromium, "launchPersistentContext").mockImplementation(launches.persistent);
-vi.mock("node:fs/promises", () => ({ mkdir: launches.mkdir, rm: launches.rm }));
+};
 
 const makePage = (initialUrl = "about:blank") => {
   let currentUrl = initialUrl;
@@ -119,6 +114,14 @@ const options = () => ({
   chromeVersion: "158.0.8127.36",
   executable: vi.fn(async () => "/test/chromium"),
   env: () => ({}),
+  browserType: {
+    launch: launches.launch,
+    launchPersistentContext: launches.persistent,
+  },
+  fs: {
+    mkdir: launches.mkdir,
+    rm: launches.rm,
+  },
 });
 
 const withLauncher = () => {
@@ -426,20 +429,23 @@ describe("ServerBrowserContexts", () => {
     ["an incognito tab", INCOGNITO_BROWSER_PROFILE_ID],
   ])("rejects WebAuthn requests at once in every frame of %s", async (_label, profileId) => {
     const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-webauthn-"));
-    launches.launch.mockImplementation((launchOptions) =>
-      launchChromium({
-        args: [...(launchOptions?.args ?? []), "--site-per-process"],
-        headless: true,
-      }),
-    );
-    launches.persistent.mockImplementation((userDataDir, launchOptions) =>
-      launchPersistentChromium(userDataDir, {
-        args: [...(launchOptions?.args ?? []), "--site-per-process"],
-        viewport: launchOptions?.viewport ?? null,
-        headless: true,
-      }),
-    );
-    const pool = new ServerBrowserContexts({ ...options(), profilesDir: directory });
+    const pool = new ServerBrowserContexts({
+      ...options(),
+      profilesDir: directory,
+      browserType: {
+        launch: (launchOptions) =>
+          chromium.launch({
+            args: [...(launchOptions?.args ?? []), "--site-per-process"],
+            headless: true,
+          }),
+        launchPersistentContext: (userDataDir, launchOptions) =>
+          chromium.launchPersistentContext(userDataDir, {
+            args: [...(launchOptions?.args ?? []), "--site-per-process"],
+            viewport: launchOptions?.viewport ?? null,
+            headless: true,
+          }),
+      },
+    });
     // The frame's other origin puts it in its own process, as on real sign-in pages.
     const server = NodeHttp.createServer((request, response) => {
       const { port } = server.address() as NodeNet.AddressInfo;

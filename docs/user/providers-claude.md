@@ -62,6 +62,13 @@ Set **Auto-compact after** in the Claude provider settings to an integer between
 300,000 tokens. This changes when compaction happens, not the model's context
 window. Leave it empty for Claude Code's default.
 
+**Background compaction** in **Settings → Labs** lets iglo.code prepare a summary
+on a copy of the conversation. Each summary
+[counts toward Claude usage](https://code.claude.com/docs/en/settings-reference#precomputecompactionenabled),
+even if you never use it. Set `"precomputeCompactionEnabled": false` in Claude's
+settings to skip background summaries while keeping automatic and manual
+compaction.
+
 You can also send `/compact` in an existing conversation. Claude Code also
 compacts automatically. To see context usage, see
 [commands and skills](./composer.md#commands-and-skills).

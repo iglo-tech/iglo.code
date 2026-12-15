@@ -110,6 +110,7 @@ layer("055_OrchestrationV2", (it) => {
         [147, "ScheduledTaskSendMode"],
         [148, "SubagentResultTransferIndex"],
         [149, "EffectOutboxPruneIndex"],
+        [150, "WorkflowStepThreadIndex"],
       ]);
       assert.deepStrictEqual(
         yield* sql`SELECT * FROM effect_sql_migrations WHERE migration_id <= 60 ORDER BY migration_id`,
@@ -246,6 +247,7 @@ layer("055_OrchestrationV2", (it) => {
           [147, "ScheduledTaskSendMode"],
           [148, "SubagentResultTransferIndex"],
           [149, "EffectOutboxPruneIndex"],
+          [150, "WorkflowStepThreadIndex"],
         ]);
         assert.deepStrictEqual(yield* runMigrations(), []);
         assert.deepStrictEqual(yield* sql`SELECT id, status FROM scheduled_task_occurrences`, [
@@ -345,6 +347,7 @@ layer("055_OrchestrationV2", (it) => {
             { migration_id: 147, name: "ScheduledTaskSendMode" },
             { migration_id: 148, name: "SubagentResultTransferIndex" },
             { migration_id: 149, name: "EffectOutboxPruneIndex" },
+            { migration_id: 150, name: "WorkflowStepThreadIndex" },
           ],
         );
         const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(scheduled_tasks)`;
@@ -453,6 +456,7 @@ layer("055_OrchestrationV2", (it) => {
         [147, "ScheduledTaskSendMode"],
         [148, "SubagentResultTransferIndex"],
         [149, "EffectOutboxPruneIndex"],
+        [150, "WorkflowStepThreadIndex"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       const occurrences = yield* sql`SELECT id, status FROM scheduled_task_occurrences`;
@@ -558,6 +562,7 @@ layer("055_OrchestrationV2", (it) => {
         { migration_id: 147, name: "ScheduledTaskSendMode" },
         { migration_id: 148, name: "SubagentResultTransferIndex" },
         { migration_id: 149, name: "EffectOutboxPruneIndex" },
+        { migration_id: 150, name: "WorkflowStepThreadIndex" },
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
@@ -674,6 +679,7 @@ layer("055_OrchestrationV2", (it) => {
         [147, "ScheduledTaskSendMode"],
         [148, "SubagentResultTransferIndex"],
         [149, "EffectOutboxPruneIndex"],
+        [150, "WorkflowStepThreadIndex"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
 
@@ -789,6 +795,7 @@ layer("055_OrchestrationV2", (it) => {
         { migration_id: 147, name: "ScheduledTaskSendMode" },
         { migration_id: 148, name: "SubagentResultTransferIndex" },
         { migration_id: 149, name: "EffectOutboxPruneIndex" },
+        { migration_id: 150, name: "WorkflowStepThreadIndex" },
       ]);
 
       const tables = yield* sql<{ readonly name: string }>`

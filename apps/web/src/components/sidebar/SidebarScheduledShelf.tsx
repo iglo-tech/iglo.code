@@ -1,12 +1,12 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ScheduledTask, ScheduledTaskId } from "@t3tools/contracts";
 import { CalendarClockIcon } from "lucide-react";
-import { msg, T, useGT, useMessages, select, part } from "gt-react";
+import { msg, mSource, T, useGT, useMessages, select, part } from "gt-react";
 import { memo } from "react";
 import { useLocation } from "@tanstack/react-router";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { scheduledRelativeLabel } from "../settings/scheduledTasksSettings.logic";
@@ -18,7 +18,11 @@ export interface SidebarScheduledEntry {
   readonly task: ScheduledTask;
 }
 
-function taskStatus(task: ScheduledTask, nowMs: number, resolve: MessageResolver = m): string {
+function taskStatus(
+  task: ScheduledTask,
+  nowMs: number,
+  resolve: MessageResolver = mSource,
+): string {
   if (task.blockedByPolicy !== undefined) return resolve(msg("Blocked"));
   if (!task.enabled) return resolve(msg("Paused"));
   if (task.schedule.type === "webhook") return resolve(msg("Listening"));

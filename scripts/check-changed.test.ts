@@ -97,13 +97,16 @@ describe("check:changed", () => {
 
   it("runs .github/scripts with node --test and .agents with bun test, not vitest", () => {
     assert.deepStrictEqual(
-      splitTests([
-        "apps/server/src/ws.test.ts",
-        ".github/scripts/ci-changes.test.cjs",
-        ".github\\scripts\\thread-transfer-report.test.cjs",
-        "scripts/check-changed.test.ts",
-        ".agents/skills/sync-upstream/scripts/sync-upstream.test.ts",
-      ]),
+      splitTests(
+        [
+          "apps/server/src/ws.test.ts",
+          ".github/scripts/ci-changes.test.cjs",
+          ".github\\scripts\\thread-transfer-report.test.cjs",
+          "scripts/check-changed.test.ts",
+          ".agents/skills/sync-upstream/scripts/sync-upstream.test.ts",
+        ],
+        "win32",
+      ),
       {
         vitestTests: ["apps/server/src/ws.test.ts", "scripts/check-changed.test.ts"],
         nodeTests: [

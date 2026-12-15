@@ -122,6 +122,12 @@ every enabled instance of that provider using its own configuration. Connected
 clients receive the refreshed catalogs automatically. Provider update checks
 must be enabled to download the latest model catalog.
 
+Turn on **Automatically update provider CLIs** in **Settings → Providers →
+Advanced** to install compatible updates per environment when no agent is working
+or waiting for your approval. A new release is installed once it has been out for
+a day, and a failed update is retried once a day later (requires provider update
+checks).
+
 Provider updates do not restart running chats. An existing session can keep
 using the previous CLI until it ends. If discovery fails, check the provider
 status and refresh it again.

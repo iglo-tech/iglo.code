@@ -160,7 +160,9 @@ On macOS, check **System Settings → General → Login Items** if the service n
 longer starts at login. If agent work cannot access Desktop, Documents, or
 Downloads, it may need Full Disk Access for the `iglo.code` executable listed in
 `ProgramArguments` in
-`~/Library/LaunchAgents/code.iglo.service.plist`.
+`~/Library/LaunchAgents/code.iglo.service.plist`. That path stays the same across
+updates, so the grant carries over; a service installed by an older version moves
+to it on its next update and needs the grant once more.
 
 ## Reclaim database space
 

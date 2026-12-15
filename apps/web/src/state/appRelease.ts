@@ -5,11 +5,10 @@ import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Atom } from "effect/reactivity";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
 import { APP_VERSION } from "~/branding";
 import { isElectron } from "~/env";
-import { m } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { serverEnvironment } from "./server";
@@ -120,7 +119,7 @@ export function checkNow<A, E>(
       finish(AsyncResult.isFailure(result) ? trackReleaseFailureMessage(result.cause) : null);
     };
     const timeout = setTimeout(
-      () => finish(m(msg("The server did not answer. Check the connection and try again."))),
+      () => finish(mSource(msg("The server did not answer. Check the connection and try again."))),
       timeoutMs,
     );
     const unsubscribe = registry.subscribe(queryAtom, settle, { immediate: true });
