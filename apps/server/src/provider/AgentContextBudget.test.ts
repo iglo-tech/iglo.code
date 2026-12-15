@@ -318,6 +318,7 @@ const layerPeerClients = PeerMcpClient.layer.pipe(Layer.provideMerge(layerPeerCo
 
 const layerProviderInstallation = Layer.succeed(
   ProviderInstallation.ProviderInstallation,
+  // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The context budget needs fleet sync without starting managed CLI installers.
   ProviderInstallation.ProviderInstallation.of({
     start: () => Effect.die("unused"),
     cancel: () => Effect.die("unused"),

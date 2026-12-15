@@ -2124,6 +2124,7 @@ it.effect(
           Layer.provide(
             Layer.succeed(
               MemoryService.MemoryService,
+              // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Drive memory access changes independently of the external memory binary.
               MemoryService.MemoryService.of({
                 getStatus: Effect.die("unused"),
                 streamStatus: Stream.die("unused"),

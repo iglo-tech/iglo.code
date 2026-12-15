@@ -78,6 +78,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import * as Fiber from "effect/Fiber";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
@@ -132,6 +133,7 @@ import * as EventSink from "./orchestration-v2/EventSink.ts";
 import { projectIdentitiesDigest } from "./orchestration-v2/ShellStream.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
+import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import * as ProjectEnrichment from "./project/ProjectEnrichmentService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import { makeMcpTestBaseLayer } from "../testkit/McpToolkitSupport.ts";
@@ -469,6 +471,7 @@ const makeLayerConfigSources = () => {
     ),
     Layer.succeed(
       DirectEndpoints.DirectEndpoints,
+      // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Keep host interfaces and tailnet names out of the websocket fixture.
       DirectEndpoints.DirectEndpoints.of({
         resolveAvailable: () => Effect.succeed([]),
         resolve: () => Effect.succeed([]),
@@ -1682,13 +1685,15 @@ it.live.each([
         markDisconnected: () => Effect.void,
         awaitInvalidation: () => Effect.never,
       }),
-      Layer.succeed(
-        AnalyticsService.AnalyticsService,
-        AnalyticsService.AnalyticsService.of({
-          record: () => Effect.succeed(false),
-          flush: Effect.void,
-          recordOwners: () => Effect.void,
-        }),
+      AnalyticsService.layer.pipe(
+        Layer.provide(
+          ManagedPolicy.layerTest({
+            schemaVersion: 1,
+            organization: "Test",
+            limits: { telemetry: false },
+          }),
+        ),
+        Layer.provide(FetchHttpClient.layer),
       ),
     ).pipe(Layer.provide(Layer.fresh(layerConfigSources)));
     const route = Ws.makeWsRoute(() => RpcServer.make(RpcGroup.make(), WS_RPC_SERVER_OPTIONS));

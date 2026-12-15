@@ -20,6 +20,8 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
 import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -88,6 +90,7 @@ const layerFor = (state: State) => {
     Layer.provide(layerNode),
   );
   const layerGit = GitVcsDriver.layer.pipe(
+    Layer.provideMerge(Layer.succeed(HostProcess.ExecutablePath, bunExecutable)),
     Layer.provideMerge(layerConfig),
     Layer.provideMerge(layerNode),
   );

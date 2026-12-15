@@ -27,6 +27,7 @@ import {
   WS_METHODS,
   type TerminalAttachStreamEvent,
 } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { getPairingTokenFromUrl, setPairingTokenOnUrl } from "@t3tools/shared/remote";
 import {
   createEnvironmentFixture,
@@ -444,7 +445,12 @@ export async function runWebClientRegression(
         await terminalMilestone(client, seeded.threadId, (_event, output) =>
           /\nterminal-io-fixture\n/.test(output),
         );
-        await inputField.fill("trap '/bin/stty size' WINCH; printf 'resize-watcher-ready\\n'");
+        // Linux dash defers WINCH at its interactive prompt, but interrupts a blocking read.
+        const waitForResize =
+          HostProcess.Platform.defaultValue() === "linux" ? "; read resize" : "";
+        await inputField.fill(
+          "trap '/bin/stty size' WINCH; printf 'resize-watcher-ready\\n'" + waitForResize,
+        );
         await terminalMilestone(client, seeded.threadId, (_event, output) =>
           output.includes("resize-watcher-ready"),
         );
