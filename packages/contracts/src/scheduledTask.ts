@@ -262,6 +262,13 @@ export function scheduledTaskEffectiveSendMode(
   return scheduledTaskThreadMode(task) === "continue" ? task.sendMode : "queue";
 }
 
+/**
+ * Where a task's run model comes from. A bound thread's runs use that thread's model, so a model
+ * change on a bound task switches the thread too; the stored model only seeds new threads.
+ */
+export const ScheduledTaskModelSource = Schema.Literals(["task", "thread"]);
+export type ScheduledTaskModelSource = typeof ScheduledTaskModelSource.Type;
+
 export const ScheduledTask = Schema.Struct({
   id: ScheduledTaskId,
   title: TrimmedNonEmptyString,
@@ -276,7 +283,10 @@ export const ScheduledTask = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed("queue" as const)),
   ),
   workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy,
+  /** The model runs use: the bound thread's when `modelSource` is `thread`, as of the list read. */
   modelSelection: ModelSelection,
+  /** Absent from older servers and when the bound thread could not be read. */
+  modelSource: Schema.optional(ScheduledTaskModelSource),
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
   createdBy: OrchestrationV2Actor,
@@ -338,6 +348,8 @@ export const ScheduledTaskUpsertInput = Schema.Struct({
   sendMode: Schema.optional(ScheduledTaskSendMode),
   workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy,
   modelSelection: ModelSelection,
+  /** True: a bound thread on another model switches to `modelSelection`, as its runs use it. */
+  applyModelToThread: Schema.optional(Schema.Boolean),
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
   /** Omitted: keep the stored command, or none for a new task. Null clears it. */

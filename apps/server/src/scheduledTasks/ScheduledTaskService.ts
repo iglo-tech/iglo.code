@@ -38,6 +38,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
+import { modelSelectionCommandType, modelSelectionsEqual } from "@t3tools/shared/model";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -1984,6 +1985,7 @@ export const layer = Layer.effect(
 
     const list: ScheduledTaskService["Service"]["list"] = () =>
       listRows().pipe(
+        Effect.flatMap(withRunModels),
         Effect.map((tasks) => ({
           tasks,
           timeZone: DateTime.zoneToString(DateTime.zoneMakeLocal()),
@@ -2026,6 +2028,82 @@ export const layer = Layer.effect(
         }
       },
     );
+
+    /** Bound runs use the thread's model. After the save's checks, so a refused save leaves it. */
+    const applyModelToThread = Effect.fn("ScheduledTaskService.applyModelToThread")(function* (
+      threadId: ThreadId,
+      input: ScheduledTaskUpsertInput,
+      taskId: ScheduledTaskId,
+    ) {
+      const thread = yield* threadManagement
+        .getThreadShell(threadId)
+        .pipe(
+          Effect.mapError((cause) =>
+            taskError("Could not read the destination thread.", { taskId, cause }),
+          ),
+        );
+      if (
+        thread === null ||
+        thread.deletedAt !== null ||
+        modelSelectionsEqual(thread.modelSelection, input.modelSelection)
+      )
+        return;
+      const commandId = CommandId.make(
+        input.commandId === undefined
+          ? `scheduled-task-model:${yield* random
+              .uuidV4()
+              .pipe(
+                Effect.mapError((cause) =>
+                  taskError("Could not generate a command id.", { taskId, cause }),
+                ),
+              )}`
+          : `scheduled-task-model:${input.commandId}`,
+      );
+      yield* threadManagement
+        .dispatch({
+          type: modelSelectionCommandType(thread.providerInstanceId, input.modelSelection),
+          commandId,
+          threadId,
+          modelSelection: input.modelSelection,
+        })
+        .pipe(
+          Effect.mapError((cause) =>
+            taskError(
+              `Could not switch the bound thread to this model: ${userFacingDispatchErrorMessage(cause) ?? cause.message}`,
+              { taskId, cause },
+            ),
+          ),
+        );
+    });
+
+    /** Bound tasks report the model their runs use: the thread's, as of this read. */
+    const withRunModels = (
+      tasks: ReadonlyArray<ScheduledTask>,
+    ): Effect.Effect<ReadonlyArray<ScheduledTask>> => {
+      const threadIds = tasks.flatMap((task) => (task.threadId === null ? [] : [task.threadId]));
+      return (
+        threadIds.length === 0
+          ? Effect.succeed(new Map<ThreadId, ScheduledTask["modelSelection"]>())
+          : threadManagement.getThreadModelSelections(threadIds)
+      ).pipe(
+        Effect.map((models) =>
+          tasks.map((task): ScheduledTask => {
+            const threadModel = task.threadId === null ? undefined : models.get(task.threadId);
+            return threadModel === undefined
+              ? { ...task, modelSource: "task" }
+              : { ...task, modelSelection: threadModel, modelSource: "thread" };
+          }),
+        ),
+        // Unread, a bound task keeps its stored model and reports no source.
+        Effect.orElseSucceed(() =>
+          tasks.map((task): ScheduledTask =>
+            task.threadId === null ? { ...task, modelSource: "task" } : task,
+          ),
+        ),
+      );
+    };
+    const withRunModel = (task: ScheduledTask) =>
+      withRunModels([task]).pipe(Effect.map((tasks) => tasks[0] ?? task));
 
     const upsert: ScheduledTaskService["Service"]["upsert"] = Effect.fn(
       "ScheduledTaskService.upsert",
@@ -2187,6 +2265,8 @@ export const layer = Layer.effect(
         runCount: existingTask?.runCount ?? 0,
         ...(gateScript == null ? {} : { gateScript }),
       };
+      if (threadId !== null && input.applyModelToThread === true)
+        yield* applyModelToThread(threadId, input, id);
       yield* saveTask(
         task,
         input.requireExisting === true,
@@ -2196,14 +2276,14 @@ export const layer = Layer.effect(
         webhook,
       );
       yield* notifyChanged;
-      return { task: (yield* findTask(id)) ?? task };
+      return { task: yield* withRunModel((yield* findTask(id)) ?? task) };
     });
 
     const setEnabled: ScheduledTaskService["Service"]["setEnabled"] = Effect.fn(
       "ScheduledTaskService.setEnabled",
     )(function* (input) {
       const existing = yield* loadTask(input.id);
-      if (existing.enabled === input.enabled) return { task: existing };
+      if (existing.enabled === input.enabled) return { task: yield* withRunModel(existing) };
       if (
         input.enabled &&
         existing.schedule.type === "webhook" &&
@@ -2244,7 +2324,12 @@ export const layer = Layer.effect(
       }
       yield* notifyChanged;
       return {
-        task: { ...existing, enabled: input.enabled, nextRunAt: next, updatedAt: iso(now) },
+        task: yield* withRunModel({
+          ...existing,
+          enabled: input.enabled,
+          nextRunAt: next,
+          updatedAt: iso(now),
+        }),
       };
     });
 
@@ -2340,13 +2425,14 @@ export const layer = Layer.effect(
           taskId: input.id,
         });
       }
-      return yield* runTask(task, "manual").pipe(
+      const result = yield* runTask(task, "manual").pipe(
         Effect.mapError((cause) =>
           isScheduledTaskError(cause)
             ? cause
             : taskError("Could not run schedule task.", { taskId: input.id, cause }),
         ),
       );
+      return { ...result, task: yield* withRunModel(result.task) };
     });
 
     const rotateWebhookToken: ScheduledTaskService["Service"]["rotateWebhookToken"] = Effect.fn(

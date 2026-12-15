@@ -796,6 +796,17 @@ current when an authorized change replaces a decision.
   steer-or-start `sendMode` (#52176) steers the first queued, unheld, non-slash copy found
   by that lookup (`steerQueuedRun`) and skips while the previous steer is unread
   (`hasUnreadSteer`, before the lookup, since a steered message leaves its own run).
+- **Scheduled task models.** A bound task's runs use its thread's model, so
+  `ScheduledTaskService` reports that model as `modelSelection` with `modelSource: "thread"`
+  (one batched `getThreadModelSelections` read; stored `model_selection_json` only seeds
+  new threads), and an upsert with `applyModelToThread: true` switches the bound thread
+  (`thread.model-selection.set` or `provider.switch`) just before saving. MCP
+  `schedule_task` takes `modelSelection`, checked like a `delegate_task` target, and sends
+  that flag, but never switches the caller's own thread: another model defaults to new
+  threads, and binding it is refused. `list_scheduled_tasks` returns `modelSelection` and
+  `modelSource` (both optional, for older peers; a forwarded save whose result lacks
+  `modelSource` fails as unapplied). The Settings form unlocks the bound picker when the
+  server advertises `scheduledTaskBoundModels`. Upstream keeps bound pickers locked.
 - **Built-in memory (`iglo.memory`).** Fork-only, under
   [apps/server/src/memory/](../../../apps/server/src/memory/). `MemoryService` runs the
   `iglo.memory` CLI (≥ 0.2.0, response version 3; never `--json`) for a thread's

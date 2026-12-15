@@ -5,6 +5,7 @@ import {
   findProviderHandoffAtRewindBoundary,
   applyOrchestrationV2ThreadVisit,
   pendingGuestMessageCount,
+  ModelSelection,
   ProviderRequestKind,
 } from "@t3tools/contracts";
 import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts";
@@ -115,6 +116,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
@@ -903,6 +905,10 @@ export interface ProjectionStoreV2Shape {
   readonly getThreadTitles: (
     threadIds: ReadonlyArray<ThreadId>,
   ) => Effect.Effect<Record<ThreadId, string>, ProjectionStoreV2Error>;
+  /** Models of the given threads that exist; one read instead of a shell per thread. */
+  readonly getThreadModelSelections: (
+    threadIds: ReadonlyArray<ThreadId>,
+  ) => Effect.Effect<ReadonlyMap<ThreadId, ModelSelection>, ProjectionStoreV2Error>;
   readonly getThreadWorktreePaths: (options?: {
     readonly includeArchived?: boolean;
   }) => Effect.Effect<
@@ -1650,6 +1656,9 @@ const encodeTimelineSources = Schema.encodeEffect(
   Schema.fromJsonString(
     Schema.Array(Schema.Struct({ threadId: Schema.String, id: Schema.NullOr(Schema.String) })),
   ),
+);
+const decodeStoredModelSelection = Schema.decodeUnknownOption(
+  Schema.fromJsonString(ModelSelection),
 );
 const TimelineKey = Schema.Struct({ ordinal: Schema.Number, turn_item_id: Schema.String });
 const encodeTimelineIntervals = Schema.encodeEffect(
@@ -12979,6 +12988,27 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       return Object.fromEntries(rows.map((row) => [row.thread_id, row.title]));
     }, Effect.mapError(shellSnapshotReadError));
 
+    const getThreadModelSelections = Effect.fn("ProjectionStore.getThreadModelSelections")(
+      function* (threadIds: ReadonlyArray<ThreadId>) {
+        if (threadIds.length === 0) return new Map<ThreadId, ModelSelection>();
+        const rows = yield* sql<{
+          readonly thread_id: ThreadId;
+          readonly model_selection: string | null;
+        }>`
+          SELECT thread_id, json_extract(payload_json, '$.modelSelection') AS model_selection
+          FROM orchestration_v2_projection_threads
+          WHERE deleted_at IS NULL AND thread_id IN ${sql.in(threadIds)}
+        `;
+        return new Map(
+          rows.flatMap((row) => {
+            const selection = decodeStoredModelSelection(row.model_selection);
+            return Option.isSome(selection) ? [[row.thread_id, selection.value] as const] : [];
+          }),
+        );
+      },
+      Effect.mapError(shellSnapshotReadError),
+    );
+
     const findGuestShareThreadId = Effect.fn("ProjectionStore.findGuestShareThreadId")(function* (
       shareId: GuestShareId,
     ) {
@@ -13109,6 +13139,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getSettlementCandidates: readOnReader(getSettlementCandidates),
       getThreadsWithPullRequests: readOnReader(getThreadsWithPullRequests),
       getThreadTitles: readOnReader(getThreadTitles),
+      getThreadModelSelections: readOnReader(getThreadModelSelections),
       getThreadLinkMetadata: readOnReader(getThreadLinkMetadata),
       getThreadWorktreePaths: readOnReader(getThreadWorktreePaths),
       getOpenRemoteDelegatedTasks: getOpenRemoteDelegatedTasks.pipe(NodeSqliteClient.readOnly),
