@@ -1701,6 +1701,10 @@ it.effect("a task paused while the scheduler checks for a queued run does not st
       const after = (yield* service.list()).tasks.find((candidate) => candidate.id === task.id);
       assert.isFalse(after?.enabled);
       assert.equal(after?.lastRunStatus, "never");
+      yield* service.delete({ id: task.id, expectedUpdatedAt: task.updatedAt }).pipe(Effect.flip);
+      assert.isFalse((yield* service.find(task.id))?.enabled);
+      yield* service.delete({ id: task.id, expectedUpdatedAt: paused.task.updatedAt });
+      assert.isNull(yield* service.find(task.id));
     }).pipe(Effect.provide(layer), Effect.withTracer(tracer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

@@ -14,6 +14,7 @@ import type {
 } from "../../sidebarProjectGrouping";
 import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope";
 import {
+  changeDraftEnvironment,
   changeDraftProject,
   matchesScheduledTaskScope,
   scheduleFromDraft,
@@ -128,6 +129,16 @@ describe("fixed-time scheduled tasks", () => {
       threadMode: "continue",
       workspaceStrategy: { type: "existing_worktree", worktreePath: "/repos/checkout" },
     };
+    const otherMachine = changeDraftEnvironment(taskToDraft(task), task.projectId, task, false);
+    expect(otherMachine).toMatchObject({
+      threadId: "",
+      existingWorktreePath: "",
+      modelSelection: task.modelSelection,
+    });
+    expect(changeDraftEnvironment(otherMachine, "", task, true)).toMatchObject({
+      threadId: task.threadId,
+      existingWorktreePath: "/repos/checkout",
+    });
     const moved = changeDraftProject(taskToDraft(task), "project:other", task);
     expect(moved.threadId).toBe("");
     const restored = changeDraftProject(moved, task.projectId, task);

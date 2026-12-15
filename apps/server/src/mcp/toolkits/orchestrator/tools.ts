@@ -13,6 +13,7 @@ import {
   OrchestratorMcpCreateThreadsResult,
   OrchestratorMcpDelegateTaskInput,
   OrchestratorMcpDelegateTaskResult,
+  OrchestratorMcpMoveScheduledTaskInput,
   OrchestratorMcpDeleteScheduledTaskInput,
   OrchestratorMcpDeleteScheduledTaskResult,
   OrchestratorMcpEnvironmentTarget,
@@ -191,7 +192,7 @@ const ScheduleTaskTool = Tool.make("schedule_task", {
 const ListScheduledTasksTool = Tool.make("list_scheduled_tasks", {
   parameters: OrchestratorMcpListScheduledTasksInput,
   description:
-    "List scheduled tasks with the model each runs on. Omit `projectId` for this thread's project. Pass a `scheduledTaskId` to `schedule_task` or `delete_scheduled_task`. In a scheduled run, don't call this to find your task; do the prompt.",
+    "List scheduled tasks with the model each runs on. Omit `projectId` for this thread's project. Use `scheduledTaskId` with `schedule_task`, `move_scheduled_task` (change machine) or `delete_scheduled_task`. In a scheduled run, don't call this to find your task; do the prompt.",
   success: OrchestratorMcpListScheduledTasksResult,
   failure: OrchestratorMcpFailure,
   failureMode: "return",
@@ -201,6 +202,19 @@ const ListScheduledTasksTool = Tool.make("list_scheduled_tasks", {
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true);
+
+const MoveScheduledTaskTool = Tool.make("move_scheduled_task", {
+  description:
+    "Move a timed task between machines. Get machine ids from environment_links and the destination project id from project_list. Leaves old threads and history behind. Uses a new worktree. For webhooks or gate scripts use Settings.",
+  parameters: OrchestratorMcpMoveScheduledTaskInput,
+  success: OrchestratorMcpScheduleTaskResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: linkDependencies,
+})
+  .annotate(Tool.Title, "Move a scheduled task")
+  .annotate(Tool.Destructive, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileLinksOff);
 
 const DeleteScheduledTaskTool = Tool.make("delete_scheduled_task", {
   description: "Delete a scheduled task now. To pause, use `schedule_task` with `enabled=false`.",
@@ -405,6 +419,7 @@ export const OrchestratorToolkit = Toolkit.make(
   BackgroundWaitTool,
   ScheduleTaskTool,
   ListScheduledTasksTool,
+  MoveScheduledTaskTool,
   DeleteScheduledTaskTool,
   RequestSecretTool,
   CreateThreadsTool,

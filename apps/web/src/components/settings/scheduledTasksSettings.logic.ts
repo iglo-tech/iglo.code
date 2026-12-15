@@ -400,6 +400,36 @@ export function unbindDraftFromThread(draft: DraftState): DraftState {
   };
 }
 
+/** Task and thread ids are local, even when two environments use the same project id. */
+export function changeDraftEnvironment(
+  draft: DraftState,
+  projectId: string,
+  original: ScheduledTask | null,
+  returning: boolean,
+): DraftState {
+  if (returning && original) {
+    return {
+      ...draft,
+      ...workspaceDraft(original.workspaceStrategy),
+      projectId: original.projectId,
+      threadId: draft.threadMode === "new_thread" ? "" : (original.threadId ?? ""),
+      modelSelection: original.modelSelection,
+      modelPicked: false,
+      savedFilters: taskToDraft(original).savedFilters,
+    };
+  }
+  return {
+    ...unbindDraftFromThread(draft),
+    projectId,
+    modelSelection: original ? draft.modelSelection : null,
+    modelPicked: false,
+    baseRef: "",
+    startFromOrigin: true,
+    existingWorktreePath: "",
+    savedFilters: [],
+  };
+}
+
 /** Back in the task's own project, its saved thread and workspace return; a read-only picker can't offer them. */
 export function changeDraftProject(
   draft: DraftState,

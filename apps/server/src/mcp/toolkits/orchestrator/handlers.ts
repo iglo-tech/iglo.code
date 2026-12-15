@@ -1,3 +1,4 @@
+import { moveScheduledTask } from "./moveScheduledTask.ts";
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
@@ -176,6 +177,7 @@ const handlers = {
       return yield* service.listScheduledTasks(scope, input);
     }),
   ),
+  move_scheduled_task: McpToolAccess.writes(moveScheduledTask),
   delete_scheduled_task: McpToolAccess.writes((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;

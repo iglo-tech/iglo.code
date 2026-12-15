@@ -340,6 +340,15 @@ const ownThreadModel = [
 function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): OrchestratorMcpScheduledTask {
   return {
     scheduledTaskId: task.id,
+    moveSettings: {
+      updatedAt: task.updatedAt,
+      hasGateScript: !!task.gateScript,
+      runModes: {
+        runtimeMode: task.runtimeMode,
+        interactionMode: task.interactionMode,
+        threadMode: scheduledTaskThreadMode(task),
+      },
+    },
     title: task.title,
     prompt: task.prompt,
     enabled: task.enabled,
@@ -2751,6 +2760,13 @@ const make = Effect.gen(function* () {
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
+      const modes = input.runModes ?? limits;
+      if (!withinLimits(limits, modes)) {
+        return yield* failure(
+          "runtime_mode_escalation_denied",
+          "Scheduled task modes exceed caller access.",
+        );
+      }
       const projectId = yield* resolveProjectTarget(parent, input.projectId);
       yield* assertLiveCallerForOtherProject(scope, parent, projectId);
       const project = yield* requireProject(projectId);
@@ -2761,7 +2777,7 @@ const make = Effect.gen(function* () {
               requested: input.modelSelection,
               current: parent?.thread.modelSelection ?? input.modelSelection,
               projectId,
-              runtimeMode: limits.runtimeMode,
+              runtimeMode: modes.runtimeMode,
             });
       const switchesCaller =
         parent !== undefined && !modelSelectionsEqual(modelSelection, parent.thread.modelSelection);
@@ -2798,16 +2814,14 @@ const make = Effect.gen(function* () {
         schedule: input.schedule,
         projectId,
         threadId: bindToCurrentThread && parent !== undefined ? parent.thread.id : null,
-        threadMode: input.freshSession
-          ? "fresh_session"
-          : bindToCurrentThread
-            ? "continue"
-            : "new_thread",
+        threadMode:
+          input.runModes?.threadMode ??
+          (input.freshSession ? "fresh_session" : bindToCurrentThread ? "continue" : "new_thread"),
         workspaceStrategy: yield* scheduledTaskWorkspaceStrategy(bindToCurrentThread, projectId),
         modelSelection,
         ...(input.modelSelection === undefined ? {} : { applyModelToThread: true }),
-        runtimeMode: limits.runtimeMode,
-        interactionMode: limits.interactionMode,
+        runtimeMode: modes.runtimeMode,
+        interactionMode: modes.interactionMode,
         ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
         createdBy: "agent",
         creationSource: "mcp",
@@ -2839,7 +2853,8 @@ const make = Effect.gen(function* () {
     listScheduledTasks: Effect.fn("OrchestratorMcpService.listScheduledTasks")(
       function* (scope, input) {
         const { parent } = yield* loadCaller(scope, []);
-        const projectId = input.projectId ?? parent?.thread.projectId;
+        const projectId =
+          input.projectId ?? (input.scheduledTaskId ? undefined : parent?.thread.projectId);
         const { tasks } = yield* scheduledTasks
           .list()
           .pipe(
@@ -2857,7 +2872,7 @@ const make = Effect.gen(function* () {
             .map((task) => {
               const summary = scheduledTaskSummary(task, false);
               if (input.scheduledTaskId !== undefined) return summary;
-              const { prompt: _prompt, ...row } = summary;
+              const { prompt: _prompt, moveSettings: _settings, ...row } = summary;
               return row;
             }),
         };
@@ -2968,7 +2983,7 @@ const make = Effect.gen(function* () {
         const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
         yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
         yield* scheduledTasks
-          .delete({ id: existing.id })
+          .delete({ id: existing.id, expectedUpdatedAt: input.expectedUpdatedAt })
           .pipe(
             Effect.mapError((error) =>
               failure("orchestration_error", `Could not delete scheduled task: ${error.message}`),

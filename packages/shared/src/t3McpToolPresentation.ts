@@ -244,6 +244,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Update", "Updating", "Updated", "a scheduled task"],
     "schedule-update",
   ),
+  move_scheduled_task: tool(["Move", "Moving", "Moved", "a scheduled task"], "schedule-update"),
   delete_scheduled_task: tool(
     ["Delete", "Deleting", "Requested deletion of", "a scheduled task"],
     "schedule-delete",

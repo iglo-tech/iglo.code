@@ -366,6 +366,7 @@ export const ScheduledTaskSetEnabledInput = Schema.Struct({
 export type ScheduledTaskSetEnabledInput = typeof ScheduledTaskSetEnabledInput.Type;
 
 export const ScheduledTaskDeleteInput = Schema.Struct({
+  expectedUpdatedAt: Schema.optional(IsoDateTime),
   id: ScheduledTaskId,
 });
 export type ScheduledTaskDeleteInput = typeof ScheduledTaskDeleteInput.Type;
