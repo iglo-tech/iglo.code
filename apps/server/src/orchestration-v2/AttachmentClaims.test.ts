@@ -8,6 +8,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { ChatAttachmentId, type ChatAttachment } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
 
 import {
   createPendingAttachmentId,
@@ -19,6 +21,7 @@ import { attachmentIsPendingUpload, claimPendingAttachments } from "./Attachment
 const layerTest = Layer.mergeAll(NodeServices.layer).pipe(
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-attachment-claims-" })),
   Layer.provideMerge(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))),
+  Layer.provideMerge(Layer.succeed(HostProcess.ExecutablePath, bunExecutable)),
 );
 
 const stagePendingUpload = Effect.fn("test.stagePendingUpload")(function* (input: {
@@ -77,10 +80,12 @@ describe("AttachmentClaims", () => {
         const { attachmentsDir } = yield* ServerConfig.ServerConfig;
         const id = ChatAttachmentId.make(createPendingAttachmentId("rtf"));
         const path = NodePath.join(attachmentsDir, `${id}.rtf`);
-        const source = String.raw`{\rtf1\ansi{\fonttbl{\f0\cpg21866 KOI8;}}\f0 \'a6\'a7}`;
+        const source = String.raw`{\rtf1\ansi{\fonttbl{\f0\cpg21866 KOI8;}{\f1\cpg28605 Arial;}}\f0 \'a6\'a7 \f1 49 \'a4 {\field{\*\fldinst MACROBUTTON None name}}}`;
         NodeFS.mkdirSync(attachmentsDir, { recursive: true });
         NodeFS.writeFileSync(path, source);
-        NodeFS.writeFileSync(`${path}.txt`, "¦§");
+        NodeFS.writeFileSync(`${path}.txt`, "¦§ 49 ¤");
+        NodeFS.writeFileSync(NodePath.join(attachmentsDir, `${id}.rtf-v2.txt`), "ії 49 ¤");
+        NodeFS.writeFileSync(NodePath.join(attachmentsDir, `${id}.rtf-v3.txt`), "ії 49 € ");
 
         const claimed = yield* claimPendingAttachments({
           threadId: "thread-claims-rtf",
@@ -96,7 +101,7 @@ describe("AttachmentClaims", () => {
         });
 
         expect(claimed.claimedPaths).toHaveLength(2);
-        expect(NodeFS.readFileSync(claimed.claimedPaths[1]!, "utf8")).toBe("ії");
+        expect(NodeFS.readFileSync(claimed.claimedPaths[1]!, "utf8")).toBe("ії 49 € name");
       }).pipe(Effect.provide(layerTest)),
   );
 

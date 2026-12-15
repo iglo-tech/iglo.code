@@ -1,5 +1,6 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Console from "effect/Console";
+import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -76,12 +77,16 @@ const installedBrowser = Effect.fn("browserSetup.installedBrowser")(function* (b
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = path.join(baseDir, "tools", PreviewBrowser.PREVIEW_BROWSER_TOOLS_DIRECTORY);
-  for (const platform of yield* fs.readDirectory(root).pipe(Effect.orElseSucceed(() => []))) {
+  for (const platform of yield* fs.readDirectoryEntries(root).pipe(
+    Effect.map(directoryCandidateNames),
+    Effect.orElseSucceed(() => []),
+  )) {
     const layout = PreviewBrowser.previewBrowserLayout(platform);
     if (layout === null) continue;
-    for (const version of yield* fs
-      .readDirectory(path.join(root, platform))
-      .pipe(Effect.orElseSucceed(() => []))) {
+    for (const version of yield* fs.readDirectoryEntries(path.join(root, platform)).pipe(
+      Effect.map(directoryCandidateNames),
+      Effect.orElseSucceed(() => []),
+    )) {
       const executable = path.join(root, platform, version, layout.executable);
       if (yield* fs.exists(executable).pipe(Effect.orElseSucceed(() => false))) {
         return Option.some(executable);

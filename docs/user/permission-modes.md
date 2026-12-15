@@ -36,6 +36,14 @@ whose provider cannot show the request pushes without running the hooks and is t
 With Claude and Codex the push waits for your answer in iglo.code itself; with any other client
 that asks you by itself, iglo.code goes by the answer that client sends.
 
+## Remembering iglo.code tool approvals
+
+When Codex asks to run a built-in iglo.code tool, such as starting a delegate, choose **Always allow in this project** to remember your approval for that tool and Codex instance. New threads in the same project use the saved approval.
+
+Open **Settings → Tools → iglo.code tools** to revoke an approval. On mobile, open **Settings → Threads → iglo.code tools**. **Reset all** clears the approvals shown by your current filters.
+
+## Git push hooks below Full access
+
 This request is for that tool only. An agent that runs `git push` or a command such as
 `gh pr create` itself, in its own shell, goes through its provider's approval for commands as the
 table above describes, and the repository's hooks run with that command.

@@ -1,6 +1,7 @@
 import type { DeviceToolVersions } from "@t3tools/contracts";
 // Bun extracts entry files before it finishes; only the sentinel written after exit 0 proves a usable tree.
 import * as Duration from "effect/Duration";
+import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -262,7 +263,8 @@ export const deviceToolVersions = Effect.fn("DeviceToolchain.versions")(function
   const path = yield* Path.Path;
   const inspect = Effect.fn("DeviceToolchain.inspect")(function* (spec: ToolSpec) {
     const directory = path.join(baseDir, "tools", spec.name);
-    const names = yield* fs.readDirectory(directory).pipe(
+    const names = yield* fs.readDirectoryEntries(directory).pipe(
+      Effect.map(directoryCandidateNames),
       Effect.catchIf(
         (error) => error.reason._tag === "NotFound",
         () => Effect.succeed([]),

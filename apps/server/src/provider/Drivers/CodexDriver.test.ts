@@ -52,33 +52,6 @@ import * as ProviderInstanceRegistry from "../ProviderInstanceRegistry.ts";
 import * as PubSub from "effect/PubSub";
 import * as ProviderHostLive from "../ProviderHostLive.ts";
 
-const idleInstallState = {
-  driver: CodexDriver.driverKind,
-  operationId: null,
-  phase: "idle" as const,
-  downloadedBytes: 0,
-  totalBytes: null,
-  version: null,
-  installedVersion: null,
-  executablePath: null,
-  source: null,
-  canRemove: false,
-  message: null,
-};
-
-const unusedCodexInstallation = CodexInstallation.CodexInstallation.of({
-  managedDirectory: "unused-managed-installation",
-  resolve: () => Effect.die("unused"),
-  acquire: () => Effect.die("unused"),
-  compatibility: () => Effect.undefined,
-  start: Effect.die("unused"),
-  cancel: () => Effect.die("unused"),
-  state: Effect.succeed(idleInstallState),
-  changes: Stream.empty,
-  checkForUpdate: Effect.void,
-  remove: () => Effect.die("unused"),
-});
-
 const layerDeps = ServerConfig.layerTest(process.cwd(), {
   prefix: "t3-codex-driver-maintenance-",
 }).pipe(
@@ -93,7 +66,6 @@ const layerDeps = ServerConfig.layerTest(process.cwd(), {
       }),
     ),
   ),
-  Layer.provideMerge(Layer.succeed(CodexInstallation.CodexInstallation, unusedCodexInstallation)),
   Layer.provideMerge(
     Layer.succeed(
       CodexManagedTokenBroker.CodexManagedTokenBroker,
@@ -132,6 +104,11 @@ const layerDeps = ServerConfig.layerTest(process.cwd(), {
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 const layerTest = ProviderHostLive.layer.pipe(
+  Layer.provideMerge(
+    CodexInstallation.CodexInstallation.layer.pipe(
+      Layer.provide(Layer.succeed(HostProcess.Environment, {})),
+    ),
+  ),
   Layer.provideMerge(ServerSecretStore.layer),
   Layer.provideMerge(layerDeps),
 );
@@ -188,20 +165,6 @@ it.layer(layerTest)("CodexDriver", (it) => {
         });
       `,
       );
-      const credentials = new Map<string, Uint8Array>();
-      const secrets = ServerSecretStore.ServerSecretStore.of({
-        get: (key) => Effect.sync(() => Option.fromUndefinedOr(credentials.get(key))),
-        set: (key, value) =>
-          Effect.sync(() => {
-            credentials.set(key, value);
-          }),
-        remove: (key) =>
-          Effect.sync(() => {
-            credentials.delete(key);
-          }),
-        create: () => Effect.die("unused"),
-        getOrCreateRandom: () => Effect.die("unused"),
-      });
       yield* Effect.gen(function* () {
         const store = yield* ProviderCredentialStore.make("codex-chatgpt", instanceId);
         const json = yield* encodeCredentials({
@@ -269,6 +232,7 @@ it.layer(layerTest)("CodexDriver", (it) => {
             Layer.provide(
               Layer.succeed(
                 ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator,
+                // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Keep the probe on the single controlled Codex instance throughout recovery.
                 ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator.of({
                   reconcile: () => Effect.void,
                   reloadSecrets: () => Effect.void,
@@ -306,7 +270,6 @@ it.layer(layerTest)("CodexDriver", (it) => {
           "project",
         ]);
       }).pipe(
-        Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
         Effect.provideService(
           HttpClient.HttpClient,
           HttpClient.make((request) =>
@@ -335,23 +298,9 @@ it.layer(layerTest)("CodexDriver", (it) => {
   const checkManagedAccount = (replacementTiming: "unchanged" | "during-probe") =>
     Effect.gen(function* () {
       const instanceId = ProviderInstanceId.make("restored-managed-account");
-      const credentials = new Map<string, Uint8Array>();
       const catalogTokens: Array<string | undefined> = [];
       const probeEntered = yield* Deferred.make<void>();
       const resumeProbe = yield* Deferred.make<void>();
-      const secrets = ServerSecretStore.ServerSecretStore.of({
-        get: (key) => Effect.sync(() => Option.fromUndefinedOr(credentials.get(key))),
-        set: (key, value) =>
-          Effect.sync(() => {
-            credentials.set(key, value);
-          }),
-        remove: (key) =>
-          Effect.sync(() => {
-            credentials.delete(key);
-          }),
-        create: () => Effect.die("unused"),
-        getOrCreateRandom: () => Effect.die("unused"),
-      });
       yield* Effect.gen(function* () {
         const store = yield* ProviderCredentialStore.make("codex-chatgpt", instanceId);
         const json = yield* encodeCredentials({
@@ -393,6 +342,8 @@ it.layer(layerTest)("CodexDriver", (it) => {
         let interruptedChecks = 0;
         let failAcquire = false;
         const startupChecksInterrupted = yield* Deferred.make<void>();
+        // Interrupt the initial probe and both startup auth emissions (initial idle + methods load).
+        const expectedStartupChecks = 3;
         const acquire = () =>
           Effect.suspend(() => {
             if (failAcquire)
@@ -402,10 +353,10 @@ it.layer(layerTest)("CodexDriver", (it) => {
                   detail: "The fixture runtime is unavailable",
                 }),
               );
-            if (interruptedChecks === 2) return Effect.succeed(executable);
+            if (interruptedChecks === expectedStartupChecks) return Effect.succeed(executable);
             interruptedChecks += 1;
             return (
-              interruptedChecks === 2
+              interruptedChecks === expectedStartupChecks
                 ? Deferred.succeed(startupChecksInterrupted, undefined)
                 : Effect.void
             ).pipe(Effect.andThen(Effect.interrupt));
@@ -528,7 +479,13 @@ it.layer(layerTest)("CodexDriver", (it) => {
         const signedOutScan = yield* instance.snapshotForCwd!(serverConfig.stateDir);
         expect(signedOutScan.skills).toEqual([]);
       }).pipe(
-        Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
+        Effect.provide(
+          ServerSecretStore.layer.pipe(
+            Layer.provide(
+              ServerConfig.layerTest(process.cwd(), { prefix: "t3-codex-driver-secrets-" }),
+            ),
+          ),
+        ),
         Effect.provideService(
           HttpClient.HttpClient,
           HttpClient.make((request) =>
@@ -614,16 +571,6 @@ it.layer(layerTest)("CodexDriver", (it) => {
             checkForUpdate: Effect.void,
           }),
         ),
-        Effect.provideService(
-          ServerSecretStore.ServerSecretStore,
-          ServerSecretStore.ServerSecretStore.of({
-            get: () => Effect.succeedNone,
-            set: () => Effect.void,
-            remove: () => Effect.void,
-            create: () => Effect.die("unused"),
-            getOrCreateRandom: () => Effect.die("unused"),
-          }),
-        ),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn),
       );
 
@@ -636,7 +583,16 @@ it.layer(layerTest)("CodexDriver", (it) => {
         canUpdate: true,
         updateCommand: null,
       });
-    }).pipe(Effect.scoped),
+    }).pipe(
+      Effect.provide(
+        ServerSecretStore.layer.pipe(
+          Layer.provide(
+            ServerConfig.layerTest(process.cwd(), { prefix: "t3-codex-driver-outdated-secrets-" }),
+          ),
+        ),
+      ),
+      Effect.scoped,
+    ),
   );
 
   it.effect.skipIf(windowsHost)(
