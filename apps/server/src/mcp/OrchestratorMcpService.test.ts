@@ -3818,6 +3818,251 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
     );
   });
 
+  describe("scheduled task models", () => {
+    const projectId = ProjectId.make("project:scheduled-model");
+    const boundThreadId = ThreadId.make("thread:scheduled-model");
+    const current = { instanceId: codexInstanceId, model: "gpt-5.4" };
+    const picked = { instanceId: codexInstanceId, model: "gpt-5.5" };
+    const stored: ScheduledTask = {
+      id: ScheduledTaskId.make("scheduled-task:model"),
+      title: "Nightly",
+      prompt: "Check the build",
+      enabled: true,
+      schedule: { type: "interval", everyMs: 3_600_000 },
+      projectId,
+      threadId: null,
+      sendMode: "queue",
+      workspaceStrategy: { type: "root" },
+      modelSelection: current,
+      modelSource: "task",
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      createdBy: "agent",
+      creationSource: "mcp",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+      nextRunAt: null,
+      lastRunAt: null,
+      lastRunStatus: "never",
+      lastRunError: null,
+      runCount: 0,
+    };
+    const bound: ScheduledTask = {
+      ...stored,
+      id: ScheduledTaskId.make("scheduled-task:model-bound"),
+      threadId: boundThreadId,
+      threadMode: "continue",
+      modelSource: "thread",
+    };
+    const ownBound: ScheduledTask = {
+      ...bound,
+      id: ScheduledTaskId.make("scheduled-task:model-own"),
+      projectId: parentProjection([]).thread.projectId,
+      threadId: parentThreadId,
+    };
+    const fullAccessClient: McpInvocationScope = {
+      environmentId: EnvironmentId.make("environment:scheduled-model"),
+      requestNamespace: "client:scheduled-model",
+      thread: undefined,
+      client: { sessionId: "scheduled-model", label: "Claude Code", access: "full-access" },
+      capabilities: new Set(["orchestration"]),
+      issuedAt: 1,
+    };
+    const withModels = (upserts: Ref.Ref<ReadonlyArray<ScheduledTaskUpsertInput>>) =>
+      layerOrchestratorMcp({
+        providers: [
+          {
+            ...providerSnapshot({
+              instanceId: codexInstanceId,
+              driver: ProviderDriverKind.make("codex"),
+              model: current.model,
+            }),
+            models: [current.model, picked.model].map((slug) => ({
+              slug,
+              name: slug,
+              isCustom: false,
+              capabilities: null,
+            })),
+          },
+        ],
+        adapterInstanceIds: [codexInstanceId],
+        wrapGit: (real) =>
+          GitVcsDriver.GitVcsDriver.of({
+            ...real,
+            resolvePrimaryRemoteName: () => Effect.succeed("origin"),
+            resolveDefaultBranchName: () => Effect.succeed("main"),
+            resolveCommit: () => Effect.succeed({ commitSha: "abc123" }),
+          }),
+        wrapThreads: (real) =>
+          ThreadManagementService.ThreadManagementService.of({
+            ...real,
+            getThreadShell: (threadId) =>
+              Effect.succeed(
+                threadId === boundThreadId || threadId === parentThreadId
+                  ? liveThreadShell(threadId, { runtimeMode: "full-access" })
+                  : null,
+              ),
+            getThreadRecords: (...args) =>
+              args[0] === parentThreadId
+                ? Effect.succeed(parentProjection([]))
+                : real.getThreadRecords(...args),
+            isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+          }),
+        wrapProjects: (real) =>
+          ProjectService.ProjectService.of({
+            ...real,
+            getById: (id) =>
+              Effect.succeedSome(
+                makeProject({
+                  id,
+                  workspaceRoot: "/repo/scheduled-model",
+                  defaultModelSelection: current,
+                }),
+              ),
+          }),
+        wrapScheduledTasks: (real) =>
+          ScheduledTaskService.ScheduledTaskService.of({
+            ...real,
+            list: () => Effect.succeed({ tasks: [stored, bound, ownBound] }),
+            upsert: (input) =>
+              Ref.update(upserts, (all) => [...all, input]).pipe(
+                Effect.as({
+                  task: {
+                    ...(input.threadId === boundThreadId
+                      ? bound
+                      : input.threadId === parentThreadId
+                        ? ownBound
+                        : stored),
+                    modelSelection: input.modelSelection,
+                  },
+                }),
+              ),
+          }),
+      });
+
+    const saved = (input: ScheduledTaskUpsertInput) => [
+      input.threadId ?? null,
+      input.modelSelection.model,
+      input.applyModelToThread ?? false,
+    ];
+
+    it.effect("saves a picked model on create and on update of unbound and bound tasks", () =>
+      Effect.gen(function* () {
+        const upserts = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
+        const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(withModels(upserts)),
+        );
+        const created = yield* mcp.scheduleTask(fullAccessClient, {
+          projectId,
+          prompt: "Check the build",
+          schedule: { type: "interval", everyMs: 3_600_000 },
+          modelSelection: picked,
+        });
+        assert.equal(created.modelSelection?.model, picked.model);
+        yield* mcp.updateScheduledTask(fullAccessClient, {
+          scheduledTaskId: stored.id,
+          modelSelection: picked,
+        });
+        const switched = yield* mcp.updateScheduledTask(fullAccessClient, {
+          scheduledTaskId: bound.id,
+          modelSelection: picked,
+        });
+        assert.deepEqual(
+          [switched.modelSelection?.model, switched.modelSource],
+          [picked.model, "thread"],
+        );
+        // Other edits keep the model and leave a bound thread alone.
+        yield* mcp.updateScheduledTask(fullAccessClient, {
+          scheduledTaskId: bound.id,
+          enabled: false,
+        });
+        assert.deepEqual((yield* Ref.get(upserts)).map(saved), [
+          [null, picked.model, true],
+          [null, picked.model, true],
+          [boundThreadId, picked.model, true],
+          [boundThreadId, current.model, false],
+        ]);
+      }),
+    );
+
+    it.effect("never switches the calling thread's own model", () =>
+      Effect.gen(function* () {
+        const upserts = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
+        const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(withModels(upserts)),
+        );
+        const schedule = { type: "interval", everyMs: 3_600_000 } as const;
+        // Another model than the caller's runs in a new thread each time by default.
+        yield* mcp.scheduleTask(scope, {
+          prompt: "Check the build",
+          schedule,
+          modelSelection: picked,
+        });
+        yield* mcp.scheduleTask(scope, {
+          prompt: "Check the build",
+          schedule,
+          modelSelection: current,
+        });
+        const refusals = [
+          yield* mcp
+            .scheduleTask(scope, {
+              prompt: "Check the build",
+              schedule,
+              modelSelection: picked,
+              bindToCurrentThread: true,
+            })
+            .pipe(Effect.flip),
+          yield* mcp
+            .updateScheduledTask(scope, { scheduledTaskId: ownBound.id, modelSelection: picked })
+            .pipe(Effect.flip),
+        ];
+        assert.deepEqual(
+          refusals.map((error) => error.code),
+          ["invalid_request", "invalid_request"],
+        );
+        assert.deepEqual((yield* Ref.get(upserts)).map(saved), [
+          [null, picked.model, true],
+          [parentThreadId, current.model, true],
+        ]);
+      }),
+    );
+
+    it.effect("refuses a model its provider does not offer before saving", () =>
+      Effect.gen(function* () {
+        const upserts = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
+        const error = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.flatMap((mcp) =>
+            mcp.updateScheduledTask(fullAccessClient, {
+              scheduledTaskId: bound.id,
+              modelSelection: { instanceId: codexInstanceId, model: "no-such-model" },
+            }),
+          ),
+          Effect.provide(withModels(upserts)),
+          Effect.flip,
+        );
+        assert.equal(error.code, "model_unavailable");
+        assert.lengthOf(yield* Ref.get(upserts), 0);
+      }),
+    );
+
+    it.effect("lists the model each task runs on and where it comes from", () =>
+      Effect.gen(function* () {
+        const upserts = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
+        const listed = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.flatMap((mcp) => mcp.listScheduledTasks(fullAccessClient, { projectId })),
+          Effect.provide(withModels(upserts)),
+        );
+        assert.deepEqual(
+          listed.tasks.map((task) => [task.scheduledTaskId, task.modelSelection, task.modelSource]),
+          [
+            [stored.id, current, "task"],
+            [bound.id, current, "thread"],
+          ],
+        );
+      }),
+    );
+  });
+
   describe("the base branch of an unbound scheduled task", () => {
     const projectId = ProjectId.make("project:scheduled-base");
     const workspaceRoot = "/repo/scheduled-base";

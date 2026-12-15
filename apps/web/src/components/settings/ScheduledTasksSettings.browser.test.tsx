@@ -116,7 +116,12 @@ function environment() {
     entry: { target: { _tag: "PrimaryConnectionTarget" } },
     connection: { phase: state.connected ? "connected" : "disconnected" },
     serverConfig: state.connected
-      ? { environment: { platform: "linux", capabilities: { oneTimeSchedules: true } } }
+      ? {
+          environment: {
+            platform: "linux",
+            capabilities: { oneTimeSchedules: true, scheduledTaskBoundModels: true },
+          },
+        }
       : null,
   };
 }
@@ -352,6 +357,29 @@ describe("ScheduledTasksSettings", () => {
       }),
     );
   });
+  it("shows a bound task's thread model and asks to switch the thread only when one is picked", async () => {
+    setupEffortTask();
+    state.tasks = [task];
+    await using screen = await render(<ScheduledTasksSettings taskId={task.id} />);
+    const lastInput = () => state.upsert.mock.lastCall?.[1].input;
+    await page.getByRole("button", { name: "Save task" }).click();
+    await vi.waitFor(() => expect(lastInput()?.threadId).toBe(task.threadId));
+    expect(lastInput()?.applyModelToThread).toBeUndefined();
+
+    await screen.rerender(<ScheduledTasksSettings />);
+    await screen.rerender(<ScheduledTasksSettings taskId={task.id} />);
+    await page.getByRole("button", { name: "Bound model", exact: true }).click();
+    await page.getByRole("option", { name: /Plain model/ }).click();
+    await page.getByRole("button", { name: "Save task" }).click();
+    await vi.waitFor(() =>
+      expect(lastInput()).toMatchObject({
+        threadId: task.threadId,
+        modelSelection: { instanceId: task.modelSelection.instanceId, model: "plain" },
+        applyModelToThread: true,
+      }),
+    );
+  });
+
   it("creates on a permitted secondary and reacts to permission changes", async () => {
     setup();
     state.secondary = true;

@@ -221,6 +221,7 @@ const EMPTY_DRAFT: DraftState = {
   startFromOrigin: true,
   existingWorktreePath: "",
   modelSelection: null,
+  modelPicked: false,
   runtimeMode: "full-access",
   interactionMode: "default",
   gateScript: "",
@@ -1629,6 +1630,9 @@ function ScheduledTaskEditorForm({
     environment?.serverConfig?.environment.capabilities.scheduledTaskThreadModes === true;
   const offersGateScripts =
     environment?.serverConfig?.environment.capabilities.scheduledTaskGateScripts === true;
+  // Older servers only store a bound task's model, which its runs ignore.
+  const offersBoundModel =
+    environment?.serverConfig?.environment.capabilities.scheduledTaskBoundModels === true;
   const connected =
     environment?.connection.phase === "connected" && environment.serverConfig !== null;
   const tasksQuery = useEnvironmentQuery(
@@ -1713,18 +1717,18 @@ function ScheduledTaskEditorForm({
       : scheduledTaskDefaultModel(settings, selectedProject ?? null, instanceEntries);
   const activeInstanceId =
     activeSelection?.instanceId ?? firstInstance?.instanceId ?? ("" as ProviderInstanceId);
-  const activeModel = activeSelection?.model ?? "";
   const boundThread = useScheduledTaskThread(
     environmentId,
     draft.threadId ? (draft.threadId as ThreadId) : null,
   );
-  // Bound runs use the thread's current model, so the locked picker shows that one.
-  const shownSelection = draft.threadId
-    ? (boundThread?.modelSelection ?? null)
-    : { instanceId: activeInstanceId, model: activeModel };
+  // Bound runs use the thread's current model, so the picker shows it until the user picks another.
+  const shownSelection =
+    draft.threadId && !(offersBoundModel && draft.modelPicked)
+      ? (boundThread?.modelSelection ?? null)
+      : activeSelection;
   const shownInstanceId = shownSelection?.instanceId ?? activeInstanceId;
   const shownModel = shownSelection?.model ?? "";
-  const activeEntry = instanceEntries.find((entry) => entry.instanceId === activeInstanceId);
+  const shownEntry = instanceEntries.find((entry) => entry.instanceId === shownInstanceId);
   const modelOptionsByInstance = getCustomModelOptionsByInstance(
     settings,
     providers,
@@ -1829,6 +1833,9 @@ function ScheduledTaskEditorForm({
       ...(draft.sendMode === (task?.sendMode ?? "queue") ? {} : { sendMode: draft.sendMode }),
       workspaceStrategy,
       modelSelection: selection,
+      ...(draft.threadId && draft.modelPicked && offersBoundModel
+        ? { applyModelToThread: true }
+        : {}),
       // Tasks have no mode picker; a mode above the administrator's ceiling would fail every run.
       runtimeMode:
         clampManagedRuntimeMode(environment?.serverConfig?.managedPolicy, draft.runtimeMode) ??
@@ -1928,6 +1935,7 @@ function ScheduledTaskEditorForm({
                   ...unbindDraftFromThread(current),
                   projectId: defaultScheduledTaskProjectId(projectsOn(next.environmentId), scope),
                   modelSelection: null,
+                  modelPicked: false,
                   baseRef: "",
                   startFromOrigin: true,
                   existingWorktreePath: "",
@@ -2141,8 +2149,7 @@ function ScheduledTaskEditorForm({
             <div className="flex flex-wrap items-center gap-1.5">
               <ProviderModelPicker
                 environmentId={environmentId}
-                // The saved selection only seeds new threads; bound runs ignore it.
-                disabled={saving || !connected || draft.threadId !== ""}
+                disabled={saving || !connected || (draft.threadId !== "" && !offersBoundModel)}
                 activeInstanceId={shownInstanceId}
                 model={shownModel}
                 lockedProvider={null}
@@ -2151,28 +2158,29 @@ function ScheduledTaskEditorForm({
                 isComposerOwned={false}
                 triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
                 onInstanceModelChange={(instanceId, model) => {
-                  if (instanceId === activeSelection?.instanceId && model === activeSelection.model)
-                    return;
+                  if (instanceId === shownInstanceId && model === shownModel) return;
                   setDraft((current) => ({
                     ...current,
                     modelSelection: createModelSelection(instanceId, model),
+                    modelPicked: true,
                   }));
                 }}
               />
-              {!draft.threadId && activeSelection && activeEntry ? (
+              {(!draft.threadId || offersBoundModel) && shownSelection && shownEntry ? (
                 <TraitsPicker
-                  provider={activeEntry.driverKind}
-                  models={activeEntry.models}
-                  model={activeModel}
-                  modelOptions={activeSelection.options ?? []}
+                  provider={shownEntry.driverKind}
+                  models={shownEntry.models}
+                  model={shownModel}
+                  modelOptions={shownSelection.options ?? []}
                   allowPromptInjectedEffort={false}
-                  includePlanAgent={selectsPlanAgent(activeSelection.options)}
+                  includePlanAgent={selectsPlanAgent(shownSelection.options)}
                   disabled={saving || !connected}
                   triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
                   onModelOptionsChange={(options) =>
                     setDraft((current) => ({
                       ...current,
-                      modelSelection: createModelSelection(activeInstanceId, activeModel, options),
+                      modelSelection: createModelSelection(shownInstanceId, shownModel, options),
+                      modelPicked: true,
                     }))
                   }
                 />

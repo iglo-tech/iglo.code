@@ -1560,6 +1560,69 @@ it.effect("checks a task's destination thread only when the destination changes"
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
+it.effect("a bound task runs on its thread's model, which a save can switch", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const project = ProjectId.make("project:test");
+    const thread = ThreadId.make("thread:model");
+    const layer = makeScheduledTaskServiceLayer({
+      sql,
+      scheduler: { register: () => Effect.void },
+    });
+    yield* Effect.gen(function* () {
+      yield* seedThread(thread, project);
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const threadModel = () =>
+        threads.getThreadShell(thread).pipe(Effect.map((shell) => shell?.modelSelection));
+      const before = yield* threadModel();
+      const picked = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" };
+      const input = {
+        id: ScheduledTaskId.make("task:model"),
+        title: "Follow up",
+        prompt: "Check progress",
+        enabled: true,
+        schedule: { type: "interval", everyMs: 60_000 },
+        projectId: project,
+        threadId: thread,
+        threadMode: "continue",
+        workspaceStrategy: { type: "root" },
+        modelSelection: picked,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      } as const;
+
+      // Without the flag the model only seeds a new thread, so the task reports the thread's.
+      const seeded = yield* service.upsert(input);
+      assert.deepEqual([seeded.task.modelSelection, seeded.task.modelSource], [before, "thread"]);
+      assert.deepEqual(yield* threadModel(), before);
+
+      // A switch that fails stores nothing.
+      const missing = { instanceId: ProviderInstanceId.make("missing"), model: "x" };
+      yield* service
+        .upsert({ ...input, modelSelection: missing, applyModelToThread: true })
+        .pipe(Effect.flip);
+      assert.deepEqual((yield* service.find(input.id))?.modelSelection, picked);
+
+      yield* service.upsert({ ...input, applyModelToThread: true });
+      assert.equal((yield* threadModel())?.model, picked.model);
+      const [listed] = (yield* service.list()).tasks;
+      assert.deepEqual(
+        [listed?.modelSelection.model, listed?.modelSource],
+        [picked.model, "thread"],
+      );
+
+      const unbound = yield* service.upsert({
+        ...input,
+        threadId: null,
+        unbindThread: true,
+        threadMode: "new_thread",
+      });
+      assert.deepEqual([unbound.task.modelSelection, unbound.task.modelSource], [picked, "task"]);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
 it.effect("a task paused while the scheduler checks for a queued run does not start", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

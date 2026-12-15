@@ -108,6 +108,13 @@ without the agent's context growing. To move a one-thread task, pick another
 thread in its project under **Destination**. Moving such a task to another
 project starts a new thread there on its next run.
 
+Runs in a task's own thread use that thread's model, so its **Model** shows the
+thread's current model. Changing it there also switches the thread; while the
+thread is running a turn, a switch that needs a new session fails, so try again
+once it is idle. Tasks that start a new thread each run start it on the task's
+model. Agents can read and change a task's model with the `list_scheduled_tasks`
+and `schedule_task` tools, but never switch their own thread this way.
+
 Deleting a thread also deletes tasks that post into that thread. Tasks that start
 a new thread on each run survive deletion of their previous threads.
 An archived thread refuses messages, so a task that posts into one stays on and fails

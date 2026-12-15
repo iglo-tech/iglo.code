@@ -108,52 +108,66 @@ const handlers = {
         );
     }),
   ),
-  schedule_task: McpToolAccess.either(
-    (input) => input.scheduledTaskId === undefined,
-    McpToolAccess.startsThreads(
-      () => ({}),
-      ({ prompt, schedule, ...input }) =>
-        Effect.gen(function* () {
-          if (prompt === undefined || schedule === undefined) {
-            return yield* new OrchestratorMcpFailure({
-              code: "invalid_request",
-              message: "A new scheduled task needs `prompt` and `schedule`.",
+  schedule_task: McpToolAccess.afterForwarding(
+    McpToolAccess.either(
+      (input) => input.scheduledTaskId === undefined,
+      McpToolAccess.startsThreads(
+        () => ({}),
+        ({ prompt, schedule, ...input }) =>
+          Effect.gen(function* () {
+            if (prompt === undefined || schedule === undefined) {
+              return yield* new OrchestratorMcpFailure({
+                code: "invalid_request",
+                message: "A new scheduled task needs `prompt` and `schedule`.",
+              });
+            }
+            const scope = yield* McpInvocationContext.McpInvocationContext;
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+            return yield* service.scheduleTask(scope, { ...input, prompt, schedule });
+          }),
+        // A scheduled run starts long after its caller, with nothing to carry the link.
+        { refused: "schedule tasks in this environment" },
+      ),
+      McpToolAccess.writes(
+        ({
+          scheduledTaskId,
+          prompt,
+          title,
+          schedule,
+          enabled,
+          freshSession,
+          bindToCurrentThread,
+          sendMode,
+          modelSelection,
+        }) =>
+          Effect.gen(function* () {
+            if (scheduledTaskId === undefined) return yield* Effect.die("unreachable");
+            const scope = yield* McpInvocationContext.McpInvocationContext;
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+            return yield* service.updateScheduledTask(scope, {
+              scheduledTaskId,
+              prompt,
+              title,
+              schedule,
+              enabled,
+              freshSession,
+              bindToCurrentThread,
+              sendMode,
+              modelSelection,
             });
-          }
-          const scope = yield* McpInvocationContext.McpInvocationContext;
-          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-          return yield* service.scheduleTask(scope, { ...input, prompt, schedule });
-        }),
-      // A scheduled run starts long after its caller, with nothing to carry the link.
-      { refused: "schedule tasks in this environment" },
+          }),
+      ),
     ),
-    McpToolAccess.writes(
-      ({
-        scheduledTaskId,
-        prompt,
-        title,
-        schedule,
-        enabled,
-        freshSession,
-        bindToCurrentThread,
-        sendMode,
-      }) =>
-        Effect.gen(function* () {
-          if (scheduledTaskId === undefined) return yield* Effect.die("unreachable");
-          const scope = yield* McpInvocationContext.McpInvocationContext;
-          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-          return yield* service.updateScheduledTask(scope, {
-            scheduledTaskId,
-            prompt,
-            title,
-            schedule,
-            enabled,
-            freshSession,
-            bindToCurrentThread,
-            sendMode,
-          });
-        }),
-    ),
+    // Older environments drop an unknown `modelSelection` and save the rest.
+    (input, _environmentId, saved) =>
+      input.modelSelection === undefined || saved.modelSource !== undefined
+        ? Effect.succeed(saved)
+        : Effect.fail(
+            new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: `That environment saved task ${saved.scheduledTaskId} but did not confirm the model change; it may run an older iglo.code. Do not create it again: check it with list_scheduled_tasks, and after updating that environment pass this scheduledTaskId to schedule_task with modelSelection.`,
+            }),
+          ),
   ),
   list_scheduled_tasks: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
