@@ -446,12 +446,7 @@ export const make = Effect.fn("cloud.service_launcher_client.make")(function* (o
       }
 
       return Effect.sync(cleanup);
-    }).pipe(
-      Effect.timeoutOrElse({
-        duration: "30 seconds",
-        orElse: () => Effect.fail(new ServiceLauncherClientError({ operation: "timeout" })),
-      }),
-    );
+    });
 
   const requestUpdate = (input: { readonly targetVersion: string; readonly dbPath: string }) =>
     exchange(
@@ -485,6 +480,10 @@ export const make = Effect.fn("cloud.service_launcher_client.make")(function* (o
             { type: "prepared", updateId: pending.id },
             (reply) => reply.type === "committed" && reply.updateId === pending.id,
           ).pipe(
+            Effect.timeoutOrElse({
+              duration: "30 seconds",
+              orElse: () => Effect.fail(new ServiceLauncherClientError({ operation: "timeout" })),
+            }),
             Effect.flatMap((reply) =>
               reply.type !== "committed"
                 ? Effect.die("service launcher returned an impossible prepared response")

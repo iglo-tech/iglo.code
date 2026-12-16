@@ -4,6 +4,7 @@ import {
   ProviderInstanceId,
   type ServerSelfUpdateCapability,
 } from "@t3tools/contracts";
+import { mSource } from "gt-react";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { getProviderUpdateRunOutcome } from "../ProviderUpdateLaunchNotification.logic";
@@ -11,6 +12,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   activeProviderUpdateReason,
+  collectUpdateEverythingResult,
+  getUpdateEverythingToastView,
   collectChannelSwitchTargets,
   localSwitchBlockReason,
   collectServerUpdateTargets,
@@ -353,6 +356,38 @@ describe("runUpdateEverything", () => {
     });
     expect(restarts).toEqual([]);
     expect(result.servers).toHaveLength(0);
+  });
+
+  it("names the interrupted host in a mixed update summary", async () => {
+    const result = await runUpdateEverything({
+      machines: [target("WH1"), target("WH2")],
+      prepareLocal: async () => null,
+      updateProvider: async ({ label, environmentId }, provider) =>
+        label === "WH1"
+          ? { status: "updated", driver: provider.driver, message: null }
+          : getProviderUpdateRunOutcome({
+              ...provider,
+              environmentId,
+              machineLabel: label,
+              result: AsyncResult.failure(Cause.interrupt()),
+            }),
+      activeProviderUpdate: () => null,
+      providersFinished: () => {},
+      updateServer: async (server) => server.serverLabel,
+      waitForHandoff: async (_, finished) => {
+        await finished;
+      },
+    });
+    expect(await Promise.all(result.servers)).toEqual(["WH1"]);
+    const summary = collectUpdateEverythingResult(
+      { localVersion: null, localFailures: [], servers: [], providers: result.providers },
+      mSource,
+    );
+    expect(summary.updatedProviders).toBe(1);
+    expect(getUpdateEverythingToastView(summary, "1.0.0", mSource)).toMatchObject({
+      type: "error",
+      description: expect.stringMatching(/WH2.*interrupted/i),
+    });
   });
 
   it("advances each host after its own providers and never restarts a busy host", async () => {

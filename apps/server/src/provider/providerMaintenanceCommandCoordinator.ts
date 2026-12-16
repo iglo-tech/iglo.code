@@ -20,6 +20,7 @@ import type {
 export interface ProviderMaintenanceCommandCoordinatorShape<E> {
   readonly withServerRestart: <A, E2, R>(
     handoff: Effect.Effect<A, E2, R>,
+    rejected: (error: E2) => boolean,
   ) => Effect.Effect<A, E2 | ServerSelfUpdateError, R>;
   readonly withCommandLock: <A, R>(input: {
     readonly targetKey: string;
@@ -188,7 +189,7 @@ export const makeProviderMaintenanceCommandCoordinator = Effect.fn(
     });
 
   const withServerRestart = Effect.fn("providerMaintenanceCommandCoordinator.withServerRestart")(
-    function* <A, E2, R>(handoff: Effect.Effect<A, E2, R>) {
+    function* <A, E2, R>(handoff: Effect.Effect<A, E2, R>, rejected: (error: E2) => boolean) {
       const reserved = yield* Ref.modify(runningTargetsRef, (targets) =>
         targets?.size === 0 ? ([true, null] as const) : ([false, targets] as const),
       );
@@ -197,10 +198,11 @@ export const makeProviderMaintenanceCommandCoordinator = Effect.fn(
           reason: "A provider update is in progress. Try again when it finishes.",
         });
       return yield* handoff.pipe(
-        Effect.onError(() => Ref.set(runningTargetsRef, new Set<string>())),
+        Effect.tapError((error) =>
+          rejected(error) ? Ref.set(runningTargetsRef, new Set<string>()) : Effect.void,
+        ),
       );
     },
-    Effect.uninterruptible,
   );
 
   return {

@@ -13,6 +13,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -163,6 +164,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
   const releaseBaseUrl =
     mirror?.feedUrl ??
     Option.getOrUndefined(yield* Config.String(CLI_RELEASE_BASE_URL_ENV).pipe(Config.option));
+  const serviceScope = yield* Effect.scope;
   const installing = yield* Ref.make(false);
 
   yield* pruneRuntimes({ baseDir: serverConfig.baseDir, managed: launcher.managed }).pipe(
@@ -228,7 +230,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
       return yield* failWith("A server update is already in progress.");
     }
 
-    return yield* Effect.gen(function* () {
+    const paths = yield* Effect.gen(function* () {
       yield* reportProgress("downloading");
       const paths = yield* ensurePinnedRuntimeInstalled({
         baseDir: serverConfig.baseDir,
@@ -273,41 +275,69 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
         }),
       );
 
-      if (stageOnly) {
-        return { targetVersion, method: "boot-service" as const };
-      }
-      yield* reportProgress("installing");
-      const updateId = yield* Effect.uninterruptible(
+      if (!stageOnly) yield* reportProgress("installing");
+      return paths;
+    }).pipe(Effect.onError(() => (stageOnly ? Effect.void : Ref.set(installing, false))));
+    if (stageOnly) return { targetVersion, method: "boot-service" as const };
+
+    // Old launchers can accept after the caller times out. Keep listening in the
+    // service scope so only a definitive rejection can reopen maintenance.
+    const rejected = (
+      error:
+        | ServiceLauncherClient.ServiceLauncherRejectedError
+        | ServiceLauncherClient.ServiceLauncherClientError,
+    ) => error._tag === "ServiceLauncherRejectedError" || error.operation === "unmanaged";
+    const handoff = yield* maintenance
+      .withServerRestart(
         Effect.suspend(() =>
           launcher.requestUpdate({ targetVersion, dbPath: serverConfig.dbPath }),
-        ).pipe(
-          Effect.mapError((error) =>
+        ),
+        rejected,
+      )
+      .pipe(
+        Effect.tapError((error) =>
+          error._tag === "ServerSelfUpdateError" || rejected(error)
+            ? Ref.set(installing, false)
+            : Effect.void,
+        ),
+        Effect.mapError((error) =>
+          error._tag === "ServerSelfUpdateError"
+            ? error
+            : failWith(
+                rejected(error)
+                  ? error.message
+                  : "Could not confirm the service launcher handoff. Provider updates remain paused until the server restarts.",
+                error,
+              ),
+        ),
+        // The launcher stops this server next; one from before its serving lock holds nothing
+        // until the new server starts, so this marker is what an SSH launch waits on.
+        Effect.tap(() =>
+          DesktopUpdateMarker.publish(
+            path.join(serverConfig.baseDir, "runtime", DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE),
+          ).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.ignore({ log: true })),
+        ),
+        Effect.tap(() => onHandoffAccepted()),
+        Effect.forkIn(serviceScope),
+      );
+    const updateId = yield* Fiber.join(handoff).pipe(
+      Effect.timeoutOrElse({
+        duration: "30 seconds",
+        orElse: () =>
+          Effect.fail(
             failWith(
-              error._tag === "ServiceLauncherRejectedError"
-                ? error.reason
-                : "Could not ask the service launcher to activate the prepared update.",
-              error,
+              "The service launcher has not replied yet. Provider updates remain paused until it rejects the update or the server restarts.",
             ),
           ),
-          maintenance.withServerRestart,
-          // The launcher stops this server next; one from before its serving lock holds nothing
-          // until the new server starts, so this marker is what an SSH launch waits on.
-          Effect.tap(() =>
-            DesktopUpdateMarker.publish(
-              path.join(serverConfig.baseDir, "runtime", DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE),
-            ).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.ignore({ log: true })),
-          ),
-          Effect.tap(() => onHandoffAccepted()),
-        ),
-      );
+      }),
+    );
 
-      yield* Effect.logInfo("Server update prepared; handing off to the service launcher.", {
-        updateId,
-        targetVersion,
-        runtimePath: paths.entryPath,
-      });
-      return { targetVersion, method: "boot-service" as const, updateId };
-    }).pipe(Effect.onError(() => (stageOnly ? Effect.void : Ref.set(installing, false))));
+    yield* Effect.logInfo("Server update prepared; handing off to the service launcher.", {
+      updateId,
+      targetVersion,
+      runtimePath: paths.entryPath,
+    });
+    return { targetVersion, method: "boot-service" as const, updateId };
   });
 
   const channel = cliReleaseChannelOf(packageJson.version);

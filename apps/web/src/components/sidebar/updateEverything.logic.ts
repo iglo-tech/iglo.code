@@ -494,10 +494,7 @@ export interface UpdateEverythingSteps<Server> {
 }
 
 /** Each server waits for its own installers. A desktop restart still waits for every handoff. */
-export async function runUpdateEverything<Server>(
-  steps: UpdateEverythingSteps<Server>,
-  resolve: MessageResolver = mSource,
-) {
+export async function runUpdateEverything<Server>(steps: UpdateEverythingSteps<Server>) {
   const staged = new Map(
     Array.from(steps.stageServers?.() ?? [], ([id, stage]) => [id, stage.catch(() => undefined)]),
   );
@@ -510,18 +507,11 @@ export async function runUpdateEverything<Server>(
           machine.providers.map((provider) => steps.updateProvider(machine, provider)),
         );
         // A dropped request or duplicate rejection can leave an installer running.
-        const unsafe = providers.find(
-          (outcome) =>
-            outcome.status === "interrupted" ||
-            (outcome.status === "failed" && !outcome.safeToRestart),
+        const failures = providers.filter((outcome) => outcome.status !== "updated");
+        const unsafe = failures.find(
+          (outcome) => outcome.status === "interrupted" || !outcome.safeToRestart,
         );
-        const failure = unsafe ?? providers.find((outcome) => outcome.status === "failed");
-        const message =
-          failure?.status === "failed"
-            ? failure.line
-            : failure
-              ? resolve(msg("Provider update interrupted"))
-              : null;
+        const message = (unsafe ?? failures[0])?.line ?? null;
         const restart = server !== null && !unsafe;
         steps.providersFinished(environmentId, message, restart);
         if (!restart) return { providers, servers: [] };
@@ -780,7 +770,7 @@ export function collectUpdateEverythingResult(
       ...input.servers.flatMap(({ label, outcome }) =>
         outcome.status === "failed" ? [`${label}: ${outcome.message}`] : [],
       ),
-      ...input.providers.flatMap((outcome) => (outcome.status === "failed" ? [outcome.line] : [])),
+      ...input.providers.flatMap((outcome) => (outcome.status === "updated" ? [] : [outcome.line])),
     ],
   };
 }

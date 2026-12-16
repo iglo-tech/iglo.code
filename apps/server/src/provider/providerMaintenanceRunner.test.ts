@@ -1111,7 +1111,7 @@ describe("providerMaintenanceRunner", () => {
           yield* Deferred.await(spawned);
           yield* Fiber.interrupt(caller);
           const blocked = yield* updater
-            .withServerRestart(Effect.die("restart during detached install"))
+            .withServerRestart(Effect.die("restart during detached install"), () => false)
             .pipe(Effect.flip);
           assert.match(blocked.reason, /provider update/i);
 

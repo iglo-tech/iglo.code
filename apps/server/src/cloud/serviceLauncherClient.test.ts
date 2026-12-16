@@ -6,6 +6,7 @@ import * as Path from "effect/Path";
 import { assert, expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
+import * as TestClock from "effect/testing/TestClock";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -184,7 +185,7 @@ it.effect("returns the launcher-generated ID only after update acceptance", () =
       client.requestUpdate({ targetVersion: "1.1.0", dbPath: "/tmp/state.sqlite" }),
       { startImmediately: true },
     );
-    yield* Effect.yieldNow;
+    yield* TestClock.adjust("31 seconds");
     host.emit({
       type: "update-accepted",
       updateId: "launcher-id",
@@ -204,7 +205,7 @@ it.effect("preserves a launcher rejection as a distinct error", () =>
       client.requestUpdate({ targetVersion: "1.1.0", dbPath: "/tmp/state.sqlite" }),
       { startImmediately: true },
     );
-    yield* Effect.yieldNow;
+    yield* TestClock.adjust("31 seconds");
     host.emit({ type: "update-rejected", reason: "requires local update" });
     expect(yield* Fiber.join(requested).pipe(Effect.flip)).toMatchObject({
       _tag: "ServiceLauncherRejectedError",

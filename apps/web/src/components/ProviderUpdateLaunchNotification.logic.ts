@@ -224,7 +224,7 @@ export interface ProviderUpdateRun {
 }
 
 export type ProviderUpdateRunOutcome =
-  | { readonly status: "interrupted" }
+  | { readonly status: "interrupted"; readonly line: string }
   | {
       readonly status: "updated";
       readonly driver: ProviderDriverKind;
@@ -236,8 +236,13 @@ export function getProviderUpdateRunOutcome(
   run: ProviderUpdateRun,
   resolve: MessageResolver = mSource,
 ): ProviderUpdateRunOutcome {
-  if (isAtomCommandInterrupted(run.result)) return { status: "interrupted" };
   const label = `${run.machineLabel} · ${PROVIDER_DISPLAY_NAMES[run.driver] ?? run.driver}`;
+  if (isAtomCommandInterrupted(run.result)) {
+    return {
+      status: "interrupted",
+      line: label + ": " + resolve(msg("Provider update interrupted")),
+    };
+  }
   if (run.result._tag === "Failure") {
     const error = squashAtomCommandFailure(run.result);
     return {

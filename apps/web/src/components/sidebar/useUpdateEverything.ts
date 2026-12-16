@@ -169,63 +169,59 @@ export function useUpdateEverything(
 
       const finishedServers: Array<{ label: string; outcome: ServerUpdateOutcome }> = [];
       try {
-        const outcome = await runUpdateEverything(
-          {
-            machines: targets,
-            prepareLocal: () =>
-              downloadLocal ? downloadLocal(reportLocalError) : Promise.resolve(localVersion),
-            updateProvider: async ({ environmentId, label }, { driver, instanceId }) => {
-              const result = await updateProvider({
-                environmentId,
-                input: { provider: driver, instanceId },
-              });
-              return getProviderUpdateRunOutcome(
-                { environmentId, machineLabel: label, driver, instanceId, result },
-                resolve,
-              );
-            },
-            activeProviderUpdate: (id) =>
-              activeProviderUpdateReason(readEnvironmentProviders(id), resolve),
-            providersFinished: finishUpdateRunProviders,
-            ...(providers.length > 0
-              ? {
-                  stageServers: () =>
-                    new Map(
-                      servers
-                        .filter(
-                          (server) =>
-                            machines.find(
-                              (machine) => machine.environmentId === server.environmentId,
-                            )?.serverConfig?.environment.capabilities.serverUpdateStaging === true,
-                        )
-                        .map((server) => [
-                          server.environmentId,
-                          stageServerUpdate({
-                            environmentId: server.environmentId,
-                            input: { targetVersion: server.targetVersion, stageOnly: true },
-                          }),
-                        ]),
-                    ),
-                }
-              : {}),
-            waitForHandoff: waitForServerUpdateHandoff,
-            updateServer: async (server, providerFailure) => {
-              const outcome = await updateServer(server, { quiet: true });
-              settleUpdateRunMachine(
-                server.environmentId,
-                outcome.status === "failed" ? outcome.message : providerFailure,
-                {
-                  serverUpdated: outcome.status !== "failed",
-                  providerFailure,
-                },
-              );
-              const finished = { label: server.serverLabel, outcome };
-              finishedServers.push(finished);
-              return finished;
-            },
+        const outcome = await runUpdateEverything({
+          machines: targets,
+          prepareLocal: () =>
+            downloadLocal ? downloadLocal(reportLocalError) : Promise.resolve(localVersion),
+          updateProvider: async ({ environmentId, label }, { driver, instanceId }) => {
+            const result = await updateProvider({
+              environmentId,
+              input: { provider: driver, instanceId },
+            });
+            return getProviderUpdateRunOutcome(
+              { environmentId, machineLabel: label, driver, instanceId, result },
+              resolve,
+            );
           },
-          resolve,
-        );
+          activeProviderUpdate: (id) =>
+            activeProviderUpdateReason(readEnvironmentProviders(id), resolve),
+          providersFinished: finishUpdateRunProviders,
+          ...(providers.length > 0
+            ? {
+                stageServers: () =>
+                  new Map(
+                    servers
+                      .filter(
+                        (server) =>
+                          machines.find((machine) => machine.environmentId === server.environmentId)
+                            ?.serverConfig?.environment.capabilities.serverUpdateStaging === true,
+                      )
+                      .map((server) => [
+                        server.environmentId,
+                        stageServerUpdate({
+                          environmentId: server.environmentId,
+                          input: { targetVersion: server.targetVersion, stageOnly: true },
+                        }),
+                      ]),
+                  ),
+              }
+            : {}),
+          waitForHandoff: waitForServerUpdateHandoff,
+          updateServer: async (server, providerFailure) => {
+            const outcome = await updateServer(server, { quiet: true });
+            settleUpdateRunMachine(
+              server.environmentId,
+              outcome.status === "failed" ? outcome.message : providerFailure,
+              {
+                serverUpdated: outcome.status !== "failed",
+                providerFailure,
+              },
+            );
+            const finished = { label: server.serverLabel, outcome };
+            finishedServers.push(finished);
+            return finished;
+          },
+        });
         const result = (finished: ReadonlyArray<{ label: string; outcome: ServerUpdateOutcome }>) =>
           collectUpdateEverythingResult(
             {
