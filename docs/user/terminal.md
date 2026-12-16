@@ -16,6 +16,10 @@ This setting belongs to the machine hosting the server, including when you
 connect from another device. It does not change provider-run commands or the
 shell used by automatic project setup and settle scripts.
 
+## Links that open a browser
+
+On Linux, commands such as `gh auth login --web` can open a page in the thread’s Browser panel, even when the host is remote. The terminal prints the URL so you can open it yourself if needed. If you have set `BROWSER`, your choice takes precedence.
+
 ## Terminal history
 
 Each terminal keeps up to 5,000 lines and 8 MiB of scrollback on its environment

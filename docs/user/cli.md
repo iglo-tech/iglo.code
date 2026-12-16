@@ -44,10 +44,12 @@ See [Install iglo.code](./install.md#command-line) for installation.
 
 ## Diagnostics and maintenance
 
-| Command                   | Description                                                                                                |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `iglo.code doctor`        | Inspect database size and reclaim disk space (`--dry-run`, `--fix`); names a settings file it cannot read. |
-| `iglo.code browser setup` | One-time Linux host setup (AppArmor sandbox profile, libraries, fonts) for the headless preview browser.   |
-| `iglo.code trace summary` | Summarize local server trace latency and errors (`--since 30m`, `--limit 50`).                             |
-| `iglo.code triage`        | Launch Claude Code, Codex, or Antigravity in your terminal with the iglo.code triage playbook.             |
-| `iglo.code feedback`      | Send or inspect agent feedback reports (`list [--json]`, `--kind`, `--subject`, `--expected`, `--actual`). |
+| Command                        | Description                                                                                                    |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `iglo.code doctor`             | Inspect database size and reclaim disk space (`--dry-run`, `--fix`); names a settings file it cannot read.     |
+| `iglo.code mcp url`            | Print the running server’s MCP endpoint. Use `--json` for scripts.                                             |
+| `iglo.code browser open <url>` | Open a page in the current thread’s browser from the integrated terminal, with the host browser as a fallback. |
+| `iglo.code browser setup`      | One-time Linux host setup (AppArmor sandbox profile, libraries, fonts) for the headless preview browser.       |
+| `iglo.code trace summary`      | Summarize local server trace latency and errors (`--since 30m`, `--limit 50`).                                 |
+| `iglo.code triage`             | Launch Claude Code, Codex, or Antigravity in your terminal with the iglo.code triage playbook.                 |
+| `iglo.code feedback`           | Send or inspect agent feedback reports (`list [--json]`, `--kind`, `--subject`, `--expected`, `--actual`).     |

@@ -21,6 +21,7 @@ export const REMOVED_PATHS = [
   "apps/web/public/.well-known/assetlinks.json",
   "docs/operations/android-notifications.md",
   "docs/user/mobile-notifications.md",
+  "docs/user/home-screen-widgets.md",
   "oxlint-plugin-t3code/rules/no-mobile-*",
   "oxlint-plugin-t3code/rules/no-hermes-unsupported-apis.*",
   // Desktop app and its packaging.
@@ -110,6 +111,8 @@ export const REMOVED_PATHS = [
   "apps/server/src/cloud/CliTokenManager.test.ts",
   ".agents/skills/launch-video",
   "infra/relay",
+  "patches/@alchemy.run__test@*.patch",
+  "patches/alchemy@*.patch",
   "infra/task-cache",
   "scripts/lib/sharded-tests.*",
   "docs/user/t3-connect-troubleshooting.md",

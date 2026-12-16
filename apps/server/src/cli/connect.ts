@@ -2,11 +2,13 @@ import {
   AuthRelayReadScope,
   AuthRelayWriteScope,
   type EnvironmentConnectReachability,
+  EnvironmentHttpApi,
   formatConnectReachable,
   type RelayClientInstallProgressEvent,
   type RelayClientInstallProgressStage,
 } from "@t3tools/contracts";
 import { RelayOkResponse } from "@t3tools/contracts/relay";
+import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import * as RelayClient from "@t3tools/shared/relayClient";
 import { withRelayClientTracing } from "@t3tools/shared/relayTracing";
 import * as Cause from "effect/Cause";
@@ -24,7 +26,9 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as References from "effect/References";
 import { Command, Flag, GlobalFlag, Prompt } from "effect/cli";
+import * as CliError from "effect/cli/CliError";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
@@ -60,6 +64,7 @@ import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import * as RunningServer from "./runningServer.ts";
 import { resolveHostCliHint } from "./invocation.ts";
 import * as CliService from "./service.ts";
+import { printJson } from "./thread.ts";
 
 const jsonFlag = Flag.Boolean("json").pipe(
   Flag.withDescription("Emit JSON instead of human-readable output."),
@@ -676,6 +681,66 @@ const connectLinkCommand = Command.make("link", {
       }),
     ),
   ),
+);
+
+const mcpUrlCommand = Command.make("url", {
+  ...projectLocationFlags,
+  json: jsonFlag,
+}).pipe(
+  Command.withDescription("Print the MCP URL of the running server on this machine."),
+  Command.withHandler(
+    Effect.fn("cli.mcp.url")(function* (flags) {
+      const config = yield* resolveCliAuthConfig(flags, yield* GlobalFlag.LogLevel, {
+        quietLogs: true,
+        prepareDirectories: false,
+      });
+      const running = yield* readLiveServerRuntimeState(config.serverRuntimeStatePath).pipe(
+        Effect.provideService(References.MinimumLogLevel, "None"),
+      );
+      if (Option.isNone(running)) {
+        return yield* new CliError.UserError({
+          cause: "server-not-running",
+          userMessage: `No running iglo.code server uses ${config.baseDir}. Start iglo.code, then retry.`,
+        });
+      }
+      const { origin } = running.value;
+      const client = yield* HttpApiClient.group(EnvironmentHttpApi, {
+        group: "metadata",
+        httpClient: yield* HttpClient.HttpClient,
+        baseUrl: origin,
+      });
+      yield* client.descriptor().pipe(
+        Effect.timeout(CLOUD_CLI_LIVE_SERVER_TIMEOUT),
+        Effect.scoped,
+        Effect.mapError(
+          (cause) =>
+            new CliError.UserError({
+              cause,
+              userMessage: "Could not reach the running iglo.code server.",
+            }),
+        ),
+      );
+      const local = new URL(origin);
+      const loopback = isLocalLoopbackHost(local.hostname);
+      if (local.protocol !== "https:" && !loopback) {
+        return yield* new CliError.UserError({
+          cause: "no-mcp-url",
+          userMessage:
+            "MCP sign-in requires HTTPS or localhost. Use an HTTPS address for remote access.",
+        });
+      }
+      if (loopback) {
+        yield* Console.error("Only agents on this machine can reach this URL.");
+      }
+      const url = `${local.origin}/mcp`;
+      yield* flags.json ? printJson({ url, connect: false }) : Console.log(url);
+    }),
+  ),
+);
+
+export const mcpCommand = Command.make("mcp").pipe(
+  Command.withDescription("Connect outside agents to this environment over MCP."),
+  Command.withSubcommands([mcpUrlCommand]),
 );
 
 const connectStatusCommand = Command.make("status", {

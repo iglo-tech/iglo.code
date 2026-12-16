@@ -10,6 +10,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
@@ -94,6 +95,8 @@ import * as UsageHandlers from "./toolkits/usage/handlers.ts";
 import * as ThreadUsageService from "../usage/ThreadUsageService.ts";
 import { ProviderToolkit } from "./toolkits/provider/tools.ts";
 import * as ProviderHandlers from "./toolkits/provider/handlers.ts";
+import { HomeWidgetToolkit } from "./toolkits/homeWidgets/tools.ts";
+import * as HomeWidgetHandlers from "./toolkits/homeWidgets/handlers.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
 import { AttachmentToolkit } from "./toolkits/attachment/tools.ts";
@@ -471,6 +474,10 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
+      questionCursor:
+        limited.client?.linked === true
+          ? request.headers[McpInvocationContext.QUESTION_CURSOR_HEADER]
+          : undefined,
       linkedEnvironments: linksDisabled === undefined,
       agentFeedback,
       workflows,
@@ -1651,6 +1658,15 @@ const layerUsageToolkit = servedToolkitRegistration(UsageToolkit, UsageHandlers.
 
 export const layerMemoryToolkit = servedToolkitRegistration(MemoryToolkit, MemoryHandlers.layer);
 
+// Only the unreleased Nitro app can place these widgets, so agents see the tools behind a flag.
+const layerHomeWidgetToolkit = Layer.unwrap(
+  Effect.map(Effect.serviceOption(FeatureFlags.FeatureFlags), (flags) =>
+    Option.exists(flags, ({ homeWidgets }) => homeWidgets)
+      ? servedToolkitRegistration(HomeWidgetToolkit, HomeWidgetHandlers.layer)
+      : Layer.empty,
+  ),
+);
+
 export const layerProjectRegistration = servedToolkitRegistration(
   ProjectToolkit,
   ProjectHandlers.layer,
@@ -1742,6 +1758,7 @@ export const layerTools = Layer.mergeAll(
   layerUsageToolkit,
   layerMemoryToolkit,
   layerProviderToolkit,
+  layerHomeWidgetToolkit,
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
   layerPullRequestsToolkit,
@@ -1791,6 +1808,23 @@ const layerToolExposure = Layer.effect(
 const isMcpInternalError = Schema.is(McpSchema.InternalError);
 
 /**
+ * agy requires a display-only `toolSummary` on every MCP call and models copy it into the
+ * proxied arguments, where the target tool's strict argument check would reject the call.
+ */
+const withoutUndeclaredToolSummary = (
+  args: Record<string, unknown>,
+  inputSchema: unknown,
+): Record<string, unknown> => {
+  if (!("toolSummary" in args)) return args;
+  const properties = Predicate.isObject(inputSchema)
+    ? (inputSchema as { readonly properties?: unknown }).properties
+    : undefined;
+  if (Predicate.isObject(properties) && "toolSummary" in properties) return args;
+  const { toolSummary: _toolSummary, ...rest } = args;
+  return rest;
+};
+
+/**
  * Runs a deferred T3 MCP tool by name for ACP harnesses that freeze their tool list
  * per turn. Registered directly on `McpServer` so image results pass through intact.
  */
@@ -1828,7 +1862,7 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
         if (invocation?.thread === undefined) {
           return Effect.fail(
             new McpSchema.InvalidParams({
-              message: "tool_call requires an active T3 thread session.",
+              message: "tool_call requires an active iglo.code thread session.",
             }),
           );
         }
@@ -1872,7 +1906,10 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
         return server
           .callTool({
             name,
-            arguments: (rawArgs as Record<string, unknown> | undefined) ?? {},
+            arguments: withoutUndeclaredToolSummary(
+              (rawArgs as Record<string, unknown> | undefined) ?? {},
+              server.tools.find((candidate) => candidate.tool.name === name)?.tool.inputSchema,
+            ),
           })
           .pipe(
             Effect.provideService(McpSchema.McpServerClient, client),

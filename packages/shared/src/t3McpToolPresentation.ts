@@ -61,6 +61,9 @@ export type T3McpToolSummaryAction =
   | "provider-fleet"
   | "provider-install"
   | "provider-sign-in"
+  | "widget-set"
+  | "widget-list"
+  | "widget-delete"
   | "mcp-server-list"
   | "mcp-server-update"
   | "mcp-server-remove"
@@ -250,20 +253,20 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "schedule-delete",
   ),
   request_secret: tool(["Ask for", "Asking for", "Asked for", "a secret"], "secret-request"),
-  create_threads: tool(["Create", "Creating", "Created", "T3 threads"], "thread-create"),
-  thread_start: tool(["Start", "Starting", "Started", "a T3 thread"], "thread-create"),
-  thread_list: tool(["List", "Listing", "Listed", "T3 threads"], "thread-list"),
-  thread_read: tool(["Read", "Reading", "Read", "a T3 thread"], "thread-read"),
-  thread_send: tool(["Send", "Sending", "Sent", "to a T3 thread"], "thread-send"),
-  thread_wait: tool(["Wait", "Waiting", "Waited", "for a T3 thread"], "thread-wait"),
+  create_threads: tool(["Create", "Creating", "Created", "iglo.code threads"], "thread-create"),
+  thread_start: tool(["Start", "Starting", "Started", "a iglo.code thread"], "thread-create"),
+  thread_list: tool(["List", "Listing", "Listed", "iglo.code threads"], "thread-list"),
+  thread_read: tool(["Read", "Reading", "Read", "a iglo.code thread"], "thread-read"),
+  thread_send: tool(["Send", "Sending", "Sent", "to a iglo.code thread"], "thread-send"),
+  thread_wait: tool(["Wait", "Waiting", "Waited", "for a iglo.code thread"], "thread-wait"),
   workflow_stop: tool(["Stop", "Stopping", "Requested a stop for", "a workflow"], "workflow-stop"),
   background_wait: tool(["Update", "Updating", "Updated", "background waits"], "background-wait"),
   thread_interrupt: tool(
-    ["Interrupt", "Interrupting", "Requested an interrupt of", "a T3 thread"],
+    ["Interrupt", "Interrupting", "Requested an interrupt of", "a iglo.code thread"],
     "thread-interrupt",
   ),
   thread_force_stop: tool(
-    ["Interrupt", "Interrupting", "Requested an interrupt of", "a T3 thread"],
+    ["Interrupt", "Interrupting", "Requested an interrupt of", "a iglo.code thread"],
     "thread-interrupt",
   ),
   worktree_handoff: tool(
@@ -413,7 +416,10 @@ const T3_MCP_TOOL_DEFINITIONS = {
   thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
   thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
   thread_group: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
-  thread_update: tool(["Update", "Updating", "Updated", "T3 thread metadata"], "thread-update"),
+  thread_update: tool(
+    ["Update", "Updating", "Updated", "iglo.code thread metadata"],
+    "thread-update",
+  ),
   worktree_list: tool(["List", "Listing", "Listed", "workspace branches"], "worktree-list"),
   preview_list: tool(["List", "Listing", "Listed", "preview tabs"], "browser", "browser"),
   preview_close: tool(["Close", "Closing", "Closed", "a preview tab"], "browser", "browser"),
@@ -441,6 +447,9 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Update", "Updating", "Updated", "environment preferences"],
     "environment-update",
   ),
+  widget_set: tool(["Set", "Setting", "Set", "a Home Screen widget"], "widget-set"),
+  widget_list: tool(["List", "Listing", "Listed", "Home Screen widgets"], "widget-list"),
+  widget_delete: tool(["Delete", "Deleting", "Deleted", "a Home Screen widget"], "widget-delete"),
   thread_usage: tool(["Read", "Reading", "Read", "thread usage"], "thread-read"),
   theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),

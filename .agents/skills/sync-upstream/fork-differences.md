@@ -127,6 +127,7 @@ current when an authorized change replaces a decision.
   (`GuestLinksRow` / `guest-links`) stay removed. Upstream's
   release helpers that the local release never runs (`aur-release`, `notify-discord-release`,
   `resolve-previous-release-tag`) are pruned the same way.
+- **Web-only access.** `iglo.code mcp url` reports the running server’s own endpoint and never suggests a Connect tunnel. Keep shared Home Screen widget storage and migrations for compatibility, but leave the phone widget tools off by default and omit the native placement guide.
 - **No mobile app pairing link.** `iglo.code pair` and headless startup output
   (`cli/pair.ts`, `startupAccess.ts`) print the pairing URL, token, and a QR
   code of the pairing URL, never upstream's `App link: t3code://pair?…` line

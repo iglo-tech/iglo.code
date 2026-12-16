@@ -278,6 +278,8 @@ provider.
 The slash menu also includes skills unless you turn off **Settings → Chat →
 Show skills in slash menu**, under Advanced. Only skills enabled for the provider are listed.
 
+Type `:skill-name` to insert a local skill’s instructions into your draft without its YAML metadata. You can edit the text before sending. If the file is unreadable or truncated, the draft stays unchanged. Use `$` for remote-only skills.
+
 After you add or change skills, plugins, or MCP servers, use **Restart agent
 session** in the command palette. The conversation continues,
 and your next message starts the agent again with the new setup.

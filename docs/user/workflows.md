@@ -38,6 +38,16 @@ export default workflow(
 
 Start it with `iglo.code workflow start release --input '{"name":"v1.4"}' --key v1.4`, then answer its question in the app. `T3`, `Effect`, `Schema` and `Option` are provided (the global keeps upstream's name); a workflow file imports nothing from iglo.code or Effect. Name files with letters, digits, `-`, `_` and `.`; other names are skipped with a warning.
 
+## Wait for delegated work
+
+If a later step needs the result of delegated work, give `T3.agent` a `returns` schema. In the `brief`, tell the agent to end its turn while it waits and call `submit_output` when the result arrives.
+
+Choose a `quiet` period longer than the expected wait. With `quiet: "20 minutes"`, the workflow can prompt the agent for a missing result after its thread has been idle for 20 minutes, even if a delegated task is still running. The `timeout: "45 minutes"` timer starts after the first turn launches and includes the wait for the result and any corrections.
+
+Without `quiet`, the workflow asks for a missing result as soon as the turn ends. Without `returns`, the step ignores `quiet` and returns the agent's last message when the first turn completes. If the agent sends no text, iglo.code supplies `Child task completed without an assistant result.` on the workflow server or an empty string in a linked environment.
+
+## CLI commands
+
 Saving checks that the file loads, does not duplicate a workflow name and version, and does not remove a version with unfinished runs. A file that fails these checks keeps its last working version while the Workflows page (and the server log) shows why; other files are not affected. A change held back by unfinished runs goes in by itself once those runs end or are cancelled. Mistakes inside a workflow body surface when a run hits them and pauses. To change steps while runs are unfinished, add the new body under a higher `version` and keep the old one until those runs end.
 
 Dot-files and subfolders are ignored. Keep shared helpers in a subfolder; editing one reloads the workflows that import it.
