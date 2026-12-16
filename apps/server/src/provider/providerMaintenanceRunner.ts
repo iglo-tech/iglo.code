@@ -361,6 +361,7 @@ function isStillInstalled(provider: ServerProvider): boolean {
 
 function makeUpdateState(input: {
   readonly status: ServerProviderUpdateState["status"];
+  readonly blockedByActiveWork?: boolean;
   readonly startedAt: string | null;
   readonly finishedAt: string | null;
   readonly message: string | null;
@@ -368,6 +369,7 @@ function makeUpdateState(input: {
 }): ServerProviderUpdateState {
   return {
     status: input.status,
+    ...(input.blockedByActiveWork ? { blockedByActiveWork: true } : {}),
     startedAt: input.startedAt,
     finishedAt: input.finishedAt,
     message: input.message,
@@ -882,6 +884,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                 status: "failed",
                 startedAt,
                 finishedAt: yield* nowIso,
+                blockedByActiveWork: ProviderInstallationGate.isInstallationBusy(failure),
                 message: failure instanceof Error ? failure.message : "Update command failed.",
                 output: null,
               }),

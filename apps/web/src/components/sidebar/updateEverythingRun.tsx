@@ -53,6 +53,22 @@ function updateRunMachines(update: (machine: UpdateRunMachine) => UpdateRunMachi
   );
 }
 
+export function finishUpdateRunProviders(
+  environmentId: EnvironmentId,
+  failure: string | null,
+  restart: boolean,
+): void {
+  const startedAt = Date.now();
+  updateRunMachines((machine) => {
+    if (machine.environmentId !== environmentId) return machine;
+    const next = { ...machine, providers: [], providerFailure: failure };
+    // A server-only retry would bypass the busy provider's installation gate.
+    return restart
+      ? { ...next, startedAt }
+      : { ...next, server: null, failure, result: failure === null ? "done" : "failed" };
+  });
+}
+
 export function settleUpdateRunMachine(
   environmentId: EnvironmentId,
   failure: string | null,
@@ -317,7 +333,7 @@ function followHandedOffServers(
     machines: servers.map((server) => ({
       environmentId: server.environmentId,
       label: server.label,
-      updatesProviders: false,
+      providers: [],
       server: null,
       handedOffVersion: server.targetVersion,
       startedAt: server.startedAt,

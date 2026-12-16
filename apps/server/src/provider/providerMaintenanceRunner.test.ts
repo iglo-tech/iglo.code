@@ -942,6 +942,51 @@ describe("providerMaintenanceRunner", () => {
     );
   });
 
+  it.effect(
+    "leaves an active session running and releases queued work when the update cannot drain",
+    () => {
+      const calls: string[] = [];
+      return Effect.gen(function* () {
+        const { registry } = yield* makeRegistry();
+        const updater = yield* makeTestRunner(registry);
+        const gate = yield* ProviderInstallationGate.ProviderInstallationGate;
+        const requestIdleRelease = yield* Deferred.make<void>();
+        const closed = yield* Deferred.make<void>();
+        yield* gate.execute(CODEX_INSTANCE_ID, Effect.void, {
+          scope: yield* Effect.scope,
+          requestIdleRelease,
+          closed,
+        });
+        const update = yield* updater.updateProvider(CODEX_DRIVER).pipe(Effect.forkScoped);
+        yield* Deferred.await(requestIdleRelease);
+        const queued = yield* gate
+          .execute(CODEX_INSTANCE_ID, Effect.void)
+          .pipe(Effect.forkScoped({ startImmediately: true }));
+        yield* TestClock.adjust("3 minutes");
+        assert.isDefined(update.pollUnsafe());
+        const result = yield* Fiber.join(update);
+        assert.strictEqual(result.providers[0]?.updateState?.status, "failed");
+        assert.isTrue(result.providers[0]?.updateState?.blockedByActiveWork);
+        assert.isFalse(yield* Deferred.isDone(closed));
+        yield* Fiber.join(queued);
+        yield* Deferred.succeed(closed, undefined);
+        assert.deepStrictEqual(calls, []);
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            ProviderInstallationGate.layer,
+            layerNonWindowsPlatform,
+            layerLatestVersionHttpClient("1.0.0"),
+            layerMockSpawner((command) => {
+              calls.push(command);
+              return { stdout: "updated" };
+            }),
+          ),
+        ),
+      );
+    },
+  );
+
   it.effect("holds every instance that shares the updated installation", () => {
     const CODEX_WORK_INSTANCE_ID = ProviderInstanceId.make("codex_work");
     const localAccount = ProviderInstanceId.make("codex_local_account");
@@ -985,7 +1030,7 @@ describe("providerMaintenanceRunner", () => {
           Effect.sync(() => log.push("other driver ran")),
         )
         .pipe(Effect.forkScoped);
-      yield* TestClock.adjust("1 minute");
+      yield* TestClock.adjust("5 minutes");
       yield* Fiber.join(update);
       yield* Fiber.join(shared);
       yield* Fiber.join(other);
@@ -1004,7 +1049,7 @@ describe("providerMaintenanceRunner", () => {
           layerLatestVersionHttpClient("1.0.0"),
           layerMockSpawner(() => ({
             exitCode: Deferred.succeed(updateStarted, undefined).pipe(
-              Effect.andThen(Effect.sleep("1 minute")),
+              Effect.andThen(Effect.sleep("5 minutes")),
               Effect.andThen(Effect.sync(() => log.push("update command exited"))),
               Effect.as(ChildProcessSpawner.ExitCode(0)),
             ),

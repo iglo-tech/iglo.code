@@ -230,7 +230,7 @@ export type ProviderUpdateRunOutcome =
       readonly driver: ProviderDriverKind;
       readonly message: string | null;
     }
-  | { readonly status: "failed"; readonly line: string };
+  | { readonly status: "failed"; readonly line: string; readonly blockedByActiveWork?: boolean };
 
 export function getProviderUpdateRunOutcome(
   run: ProviderUpdateRun,
@@ -258,6 +258,7 @@ export function getProviderUpdateRunOutcome(
       }
     : {
         status: "failed",
+        ...(updateState?.blockedByActiveWork ? { blockedByActiveWork: true } : {}),
         line: `${label}: ${updateState?.message ?? resolve(msg("Provider update did not finish."))}`,
       };
 }

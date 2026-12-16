@@ -1,4 +1,9 @@
-import { EnvironmentId, type ServerSelfUpdateCapability } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerSelfUpdateCapability,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -282,20 +287,52 @@ describe("localSwitchBlockReason", () => {
 });
 
 describe("runUpdateEverything", () => {
-  it("still updates remote machines when the local download fails", async () => {
-    const calls: string[] = [];
-    const result = await runUpdateEverything({
-      prepareLocal: async () => null,
-      updateProviders: async () => {
-        calls.push("providers");
+  it("advances each host after its own providers and never restarts a busy host", async () => {
+    const target = (id: string): UpdateRunMachine => ({
+      environmentId: EnvironmentId.make(id),
+      label: id,
+      providers: [
+        { driver: ProviderDriverKind.make("codex"), instanceId: ProviderInstanceId.make("codex") },
+      ],
+      server: {
+        environmentId: EnvironmentId.make(id),
+        serverLabel: id,
+        selfUpdate: "boot-service",
+        targetVersion: "1.2.3",
       },
-      updateServers: async () => {
-        calls.push("servers");
-      },
+      handedOffVersion: null,
+      startedAt: 0,
+      result: null,
+      failure: null,
+      providerFailure: null,
     });
-
-    expect(calls).toEqual(["providers", "servers"]);
+    const slow = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const calls: string[] = [];
+    const running = runUpdateEverything({
+      machines: [target("busy"), target("ready")],
+      prepareLocal: async () => null,
+      updateProvider: async ({ environmentId }, { driver }) => {
+        if (environmentId === "busy") {
+          await slow.promise;
+          return { status: "failed", line: "Codex busy", blockedByActiveWork: true };
+        }
+        return { status: "updated", driver, message: null };
+      },
+      providersFinished: (id, failure) => calls.push(failure ?? id),
+      updateServer: async (server) => {
+        calls.push("restart " + server.serverLabel);
+        started.resolve();
+      },
+      waitForHandoff: (_, finished) => finished,
+    });
+    await started.promise;
+    expect(calls).toEqual(["ready", "restart ready"]);
+    slow.resolve();
+    const result = await running;
+    expect(calls).toEqual(["ready", "restart ready", "Codex busy"]);
     expect(result.localVersion).toBeNull();
+    expect(result.servers).toHaveLength(1);
   });
 });
 
@@ -304,7 +341,7 @@ describe("resolveRestoredRetry", () => {
   const restored = (id: string): UpdateRunMachine => ({
     environmentId: EnvironmentId.make(id),
     label: id,
-    updatesProviders: false,
+    providers: [],
     server: null,
     handedOffVersion: "0.1.12",
     startedAt: 0,

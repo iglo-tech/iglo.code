@@ -1,11 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useSyncExternalStore } from "react";
 
 import type { MessageResolver } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
+import { useEnvironmentProviders } from "~/state/environments";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentUpdateStatesAtom } from "~/state/server";
+import { isProviderUpdateActive } from "../ProviderUpdateLaunchNotification.logic";
 import { useServerUpdate } from "../ServerUpdateAction";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -91,6 +94,7 @@ export function SidebarUpdateCapsule({
   readonly onRestart?: () => Promise<void>;
 }) {
   const machines = useUpdateRunMachineViews(run, current);
+  const providers = useEnvironmentProviders();
   const hasActiveMachine = machines.some(
     ({ status }) => status !== "done" && status !== "failed" && status !== "waiting",
   );
@@ -221,6 +225,23 @@ export function SidebarUpdateCapsule({
                     : ""}
                 </span>
               </div>
+              {status === "providers"
+                ? providers
+                    .get(machine.environmentId)
+                    ?.filter(
+                      (provider) =>
+                        isProviderUpdateActive(provider) &&
+                        machine.providers.some(
+                          (target) => target.instanceId === provider.instanceId,
+                        ),
+                    )
+                    .map((provider) => (
+                      <span key={provider.instanceId} className="break-words text-muted-foreground">
+                        {PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver} ·{" "}
+                        {provider.updateState?.message}
+                      </span>
+                    ))
+                : null}
               {machine.failure !== null ? (
                 <span className="break-words text-muted-foreground">{machine.failure}</span>
               ) : null}

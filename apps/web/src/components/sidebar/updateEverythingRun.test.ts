@@ -144,7 +144,7 @@ describe("retryFailedUpdateRunServers", () => {
     const failedMachine = (environmentId: EnvironmentId) => ({
       environmentId,
       label: environmentId,
-      updatesProviders: false,
+      providers: [],
       server: {
         environmentId,
         serverLabel: environmentId,
