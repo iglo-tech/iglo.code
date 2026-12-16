@@ -3,6 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { ServerSelfUpdateError } from "@t3tools/contracts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { check, lock } from "proper-lockfile";
 import * as Effect from "effect/Effect";
@@ -17,6 +18,10 @@ import type {
 } from "./ProviderInstallationGate.ts";
 
 export interface ProviderMaintenanceCommandCoordinatorShape<E> {
+  readonly withServerRestart: <A, E2, R>(
+    handoff: Effect.Effect<A, E2, R>,
+    rejected: (error: E2) => boolean,
+  ) => Effect.Effect<A, E2 | ServerSelfUpdateError, R>;
   readonly withCommandLock: <A, R>(input: {
     readonly targetKey: string;
     readonly lockKey: string;
@@ -140,12 +145,14 @@ export const machineHasWork = (directory = lockDirectory()) =>
 export const makeProviderMaintenanceCommandCoordinator = Effect.fn(
   "makeProviderMaintenanceCommandCoordinator",
 )(function* <E>(input: { readonly makeAlreadyRunningError: (targetKey: string) => E }) {
-  const runningTargetsRef = yield* Ref.make<ReadonlySet<string>>(new Set());
+  // null reserves the old process for shutdown. No installer can enter between
+  // checking the last target and the launcher's acknowledgement.
+  const runningTargetsRef = yield* Ref.make<ReadonlySet<string> | null>(new Set());
   const locks = yield* KeyedLock.make<string>();
 
   const acquireTarget = Effect.fn("acquireTarget")(function* (targetKey: string) {
     return yield* Ref.modify(runningTargetsRef, (runningTargets) => {
-      if (runningTargets.has(targetKey)) {
+      if (runningTargets === null || runningTargets.has(targetKey)) {
         return [false, runningTargets] as const;
       }
       const next = new Set(runningTargets);
@@ -156,6 +163,7 @@ export const makeProviderMaintenanceCommandCoordinator = Effect.fn(
 
   const releaseTarget = (targetKey: string) =>
     Ref.update(runningTargetsRef, (runningTargets) => {
+      if (runningTargets === null) return null;
       const next = new Set(runningTargets);
       next.delete(targetKey);
       return next;
@@ -180,7 +188,25 @@ export const makeProviderMaintenanceCommandCoordinator = Effect.fn(
       );
     });
 
+  const withServerRestart = Effect.fn("providerMaintenanceCommandCoordinator.withServerRestart")(
+    function* <A, E2, R>(handoff: Effect.Effect<A, E2, R>, rejected: (error: E2) => boolean) {
+      const reserved = yield* Ref.modify(runningTargetsRef, (targets) =>
+        targets?.size === 0 ? ([true, null] as const) : ([false, targets] as const),
+      );
+      if (!reserved)
+        return yield* new ServerSelfUpdateError({
+          reason: "A provider update is in progress. Try again when it finishes.",
+        });
+      return yield* handoff.pipe(
+        Effect.tapError((error) =>
+          rejected(error) ? Ref.set(runningTargetsRef, new Set<string>()) : Effect.void,
+        ),
+      );
+    },
+  );
+
   return {
+    withServerRestart,
     withCommandLock,
   } satisfies ProviderMaintenanceCommandCoordinatorShape<E>;
 });

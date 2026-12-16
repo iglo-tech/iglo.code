@@ -246,6 +246,13 @@ current when an authorized change replaces a decision.
   Update everything as the servers' target, and offer Reload once the server
   runs ahead of the page. See [appRelease.ts](../../../apps/web/src/state/appRelease.ts);
   keep the web branches when upstream changes the desktop update UI.
+  Update everything advances each host after its own providers finish. Preserve
+  the bounded wait in ProviderInstallationGate and the blockedByActiveWork
+  result that keeps a busy host out of server restarts and server-only retries.
+  A disconnected request can leave an installer running. Keep the launcher
+  handoff mutually exclusive with the runner's queued and active updates.
+  Time out only the caller's wait. An older launcher can still accept or
+  reject the request after that deadline, so keep listening for its decision.
   A UI update supersedes a deferred local install (`iglo.code update` that
   skipped the restart): the service launcher starts the trial from the running
   server instead of rejecting with "Service selection changed", and the commit

@@ -18,6 +18,8 @@ import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
 import * as DesktopAppUpdate from "../desktopUpdate/DesktopAppUpdate.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import * as ProviderMaintenanceRunner from "../provider/providerMaintenanceRunner.ts";
+import { makeProviderMaintenanceCommandCoordinator } from "../provider/providerMaintenanceCommandCoordinator.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
@@ -152,7 +154,14 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
   const config = yield* ServerConfig.ServerConfig.pipe(
     Effect.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
   );
+  const maintenance = yield* makeProviderMaintenanceCommandCoordinator({
+    makeAlreadyRunningError: () => "busy",
+  });
   const selfUpdate = yield* ServerSelfUpdate.make().pipe(
+    Effect.provideService(ProviderMaintenanceRunner.ProviderMaintenanceRunner, {
+      withServerRestart: maintenance.withServerRestart,
+      updateProvider: () => Effect.die("unexpected provider update"),
+    }),
     Effect.provideService(ProcessRunner.ProcessRunner, runner),
     Effect.provideService(ServiceLauncherClient.ServiceLauncherClient, launcher),
     Effect.provideService(
@@ -175,7 +184,7 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
       ),
     ),
   );
-  return { selfUpdate, order, urls, baseDir, preflightProtocols };
+  return { selfUpdate, order, urls, baseDir, preflightProtocols, maintenance };
 });
 
 it.layer(NodeServices.layer)("server self update", (it) => {
@@ -344,6 +353,134 @@ it.layer(NodeServices.layer)("server self update", (it) => {
       yield* Deferred.succeed(accepted, "launcher-id");
       expect((yield* Fiber.join(first)).updateId).toBe("launcher-id");
     }),
+  );
+
+  it.effect(
+    "excludes provider maintenance at launcher handoff, even after staging or a retry",
+    () =>
+      Effect.gen(function* () {
+        let requests = 0;
+        const { selfUpdate, maintenance } = yield* makeHarness({
+          requestUpdate: ({ targetVersion }) =>
+            ++requests === 1
+              ? Effect.fail(
+                  new ServiceLauncherClient.ServiceLauncherRejectedError({
+                    targetVersion,
+                    reason: "rejected",
+                  }),
+                )
+              : Effect.succeed("accepted"),
+        });
+        const targetVersion = "1.1.0";
+        const started = yield* Deferred.make<void>();
+        const finish = yield* Deferred.make<void>();
+        const install = (run: Effect.Effect<void>) =>
+          maintenance.withCommandLock({
+            targetKey: "test-provider",
+            lockKey: "self-update-test",
+            run,
+          });
+        const prepared = yield* Deferred.make<void>();
+        const attempt = yield* selfUpdate
+          .update({ targetVersion }, (stage) =>
+            stage === "installing"
+              ? Deferred.succeed(prepared, undefined).pipe(Effect.andThen(Deferred.await(started)))
+              : Effect.void,
+          )
+          .pipe(Effect.flip, Effect.forkScoped);
+        yield* Deferred.await(prepared);
+        const running = yield* install(
+          Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(finish))),
+        ).pipe(Effect.forkScoped);
+        const blocked = yield* Fiber.join(attempt);
+        expect(blocked.reason).toMatch(/provider update/i);
+        expect(requests).toBe(0);
+        expect((yield* selfUpdate.update({ targetVersion }).pipe(Effect.flip)).reason).toBe(
+          blocked.reason,
+        );
+        yield* Deferred.succeed(finish, undefined);
+        yield* Fiber.join(running);
+        expect((yield* selfUpdate.update({ targetVersion }).pipe(Effect.flip)).reason).toBe(
+          "rejected",
+        );
+        yield* install(Effect.void);
+        expect((yield* selfUpdate.update({ targetVersion })).updateId).toBe("accepted");
+        expect(
+          yield* install(Effect.die("installer started after handoff")).pipe(Effect.flip),
+        ).toBe("busy");
+      }),
+  );
+
+  it.effect.each(["disconnect", "send", "timeout"] as const)(
+    "keeps provider maintenance out after an ambiguous launcher %s",
+    (operation) =>
+      Effect.gen(function* () {
+        const { selfUpdate, maintenance, baseDir } = yield* makeHarness({
+          requestUpdate: () =>
+            Effect.fail(new ServiceLauncherClient.ServiceLauncherClientError({ operation })),
+        });
+        yield* selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip);
+        expect(
+          yield* maintenance
+            .withCommandLock({
+              targetKey: "provider",
+              lockKey: baseDir,
+              run: Effect.die("installer started after an ambiguous handoff"),
+            })
+            .pipe(Effect.flip),
+        ).toBe("busy");
+      }),
+  );
+
+  it.effect.each(["accepted", "rejected"] as const)(
+    "resolves a late %s handoff after the caller times out",
+    (decision) =>
+      Effect.gen(function* () {
+        const requested = yield* Deferred.make<void>();
+        const reply = yield* Deferred.make<void>();
+        const accepted = yield* Deferred.make<void>();
+        const { selfUpdate, maintenance, baseDir } = yield* makeHarness({
+          requestUpdate: ({ targetVersion }) =>
+            Deferred.succeed(requested, undefined).pipe(
+              Effect.andThen(Deferred.await(reply)),
+              Effect.andThen(
+                decision === "accepted"
+                  ? Effect.succeed("launcher-id")
+                  : Effect.fail(
+                      new ServiceLauncherClient.ServiceLauncherRejectedError({
+                        targetVersion,
+                        reason: "rejected",
+                      }),
+                    ),
+              ),
+            ),
+        });
+        const install = maintenance.withCommandLock({
+          targetKey: "provider",
+          lockKey: baseDir,
+          run: Effect.void,
+        });
+        const caller = yield* selfUpdate
+          .update({ targetVersion: "1.1.0" }, undefined, () =>
+            Deferred.succeed(accepted, undefined).pipe(Effect.asVoid),
+          )
+          .pipe(Effect.flip, Effect.forkChild);
+        yield* Deferred.await(requested);
+        yield* TestClock.adjust("31 seconds");
+        expect((yield* Fiber.join(caller)).reason).toMatch(/launcher/);
+        expect(yield* install.pipe(Effect.flip)).toBe("busy");
+        expect(
+          (yield* selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason,
+        ).toMatch(/already in progress/);
+        yield* Deferred.succeed(reply, undefined);
+        if (decision === "accepted") {
+          yield* Deferred.await(accepted);
+          expect(yield* install.pipe(Effect.flip)).toBe("busy");
+        } else {
+          yield* TestClock.adjust(0);
+          yield* install;
+        }
+      }),
   );
 
   it.effect("stages the runtime without asking the launcher to restart", () =>

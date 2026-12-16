@@ -5,6 +5,7 @@ import * as Deferred from "effect/Deferred";
 import * as Scope from "effect/Scope";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 
@@ -41,6 +42,14 @@ export interface InstallingMarker {
   readonly hold: (installation: LocatedInstallation) => Effect.Effect<void, never, Scope.Scope>;
 }
 
+class InstallationBusy extends Schema.TaggedError<InstallationBusy>()("InstallationBusy", {}) {
+  override get message() {
+    return "Provider work is still running. Try updating again when it finishes.";
+  }
+}
+
+export const isInstallationBusy = Schema.is(InstallationBusy);
+
 export class ProviderInstallationGate extends Context.Service<
   ProviderInstallationGate,
   {
@@ -58,7 +67,7 @@ export class ProviderInstallationGate extends Context.Service<
       instanceIds: ReadonlyArray<ProviderInstanceId>,
       effect: Effect.Effect<A, E, R>,
       installation?: LocatedInstallation | null,
-    ) => Effect.Effect<A, E, R>;
+    ) => Effect.Effect<A, E | InstallationBusy, R>;
     /** Names the installation an instance runs, so `execute` can wait for another server's update. */
     readonly setInstallationResolver: (
       resolve: (instanceId: ProviderInstanceId) => Effect.Effect<Installation | null>,
@@ -164,19 +173,22 @@ export const make = (marker: InstallingMarker) => {
       : effect;
     // No launch can register another session while all rooms are held. Wake every idle
     // check before waiting, so a busy session doesn't delay teardown of its siblings.
-    const drainSessions = Effect.gen(function* () {
+    const drain = Effect.gen(function* () {
+      for (const gate of instanceGates) yield* gate.turnstile.takeScoped(1);
+      for (const gate of instanceGates) yield* gate.room.takeScoped(ROOM_PERMITS);
       const sessions = instanceGates.flatMap((gate) => [...gate.sessions]);
       for (const session of sessions)
         yield* Deferred.succeed(session.requestIdleRelease, undefined);
       for (const session of sessions) yield* Deferred.await(session.closed);
     });
-    const drained = instanceGates.reduceRight(
-      (inner, gate) => gate.room.withPermits(ROOM_PERMITS)(inner),
-      Effect.andThen(drainSessions, marked),
-    );
-    return yield* instanceGates.reduceRight(
-      (inner, gate) => gate.turnstile.withPermits(1)(inner),
-      drained,
+    // Allow a full two-minute idle check. Only give up while draining, never mid-install.
+    return yield* drain.pipe(
+      Effect.timeoutOrElse({
+        duration: "3 minutes",
+        orElse: () => Effect.fail(new InstallationBusy()),
+      }),
+      Effect.andThen(marked),
+      Effect.scoped,
     );
   });
 

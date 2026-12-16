@@ -18,11 +18,13 @@ import { APP_VERSION } from "~/branding";
 import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { desktopUpdateStateAtom } from "~/state/desktopUpdate";
+import { readEnvironmentProviders } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { resolveVersionMismatch } from "~/versionSkew";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
+  activeProviderUpdateReason,
   closeFinishedUpdateRun,
   getUpdateEverythingToastView,
   isServerUpdateHandedOff,
@@ -51,6 +53,22 @@ function updateRunMachines(update: (machine: UpdateRunMachine) => UpdateRunMachi
   setUpdateEverythingRun(
     (run) => run && closeFinishedUpdateRun({ ...run, machines: run.machines.map(update) }),
   );
+}
+
+export function finishUpdateRunProviders(
+  environmentId: EnvironmentId,
+  failure: string | null,
+  restart: boolean,
+): void {
+  const startedAt = Date.now();
+  updateRunMachines((machine) => {
+    if (machine.environmentId !== environmentId) return machine;
+    const next = { ...machine, providers: [], providerFailure: failure };
+    // A server-only retry would bypass the busy provider's installation gate.
+    return restart
+      ? { ...next, startedAt }
+      : { ...next, server: null, failure, result: failure === null ? "done" : "failed" };
+  });
 }
 
 export function settleUpdateRunMachine(
@@ -116,6 +134,11 @@ export function retryFailedUpdateRunServers(
     ) {
       settleUpdateRunMachine(environmentId, providerFailure, { serverUpdated: true });
     } else if (target !== "current") {
+      const active = activeProviderUpdateReason(readEnvironmentProviders(environmentId), m);
+      if (active !== null) {
+        settleUpdateRunMachine(environmentId, active);
+        continue;
+      }
       pending.push({ target, providerFailure });
     }
   }
@@ -317,7 +340,7 @@ function followHandedOffServers(
     machines: servers.map((server) => ({
       environmentId: server.environmentId,
       label: server.label,
-      updatesProviders: false,
+      providers: [],
       server: null,
       handedOffVersion: server.targetVersion,
       startedAt: server.startedAt,

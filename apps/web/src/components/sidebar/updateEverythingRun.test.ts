@@ -1,7 +1,14 @@
-import { EnvironmentId, type ServerConfig, type ServerSelfUpdateOutcome } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  type ServerProvider,
+  type ServerConfig,
+  type ServerSelfUpdateOutcome,
+} from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import * as environments from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { toastManager } from "../ui/toast";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
@@ -132,6 +139,7 @@ describe("retryFailedUpdateRunServers", () => {
     const serverVersions = new Map([
       [EnvironmentId.make("already-updated"), targetVersion],
       [EnvironmentId.make("behind"), "9.9.8"],
+      [EnvironmentId.make("installing"), "9.9.8"],
     ]);
     using _config = vi
       .spyOn(serverEnvironment, "configValueAtom")
@@ -140,11 +148,21 @@ describe("retryFailedUpdateRunServers", () => {
           environment: { serverVersion: serverVersions.get(environmentId!) },
         } as unknown as ServerConfig),
       );
+    using _providers = vi.spyOn(environments, "readEnvironmentProviders").mockImplementation((id) =>
+      id === "installing"
+        ? [
+            {
+              driver: ProviderDriverKind.make("codex"),
+              updateState: { status: "running", message: "Installing" },
+            } as ServerProvider,
+          ]
+        : [],
+    );
     const rejection = "Remote updates must select a newer server version.";
     const failedMachine = (environmentId: EnvironmentId) => ({
       environmentId,
       label: environmentId,
-      updatesProviders: false,
+      providers: [],
       server: {
         environmentId,
         serverLabel: environmentId,
@@ -184,6 +202,7 @@ describe("retryFailedUpdateRunServers", () => {
     ).toEqual([
       { environmentId: "already-updated", result: "done", retryable: false },
       { environmentId: "behind", result: null, retryable: true },
+      { environmentId: "installing", result: "failed", retryable: true },
     ]);
   });
 });

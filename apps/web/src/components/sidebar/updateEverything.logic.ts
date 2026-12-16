@@ -9,6 +9,7 @@ import {
   PROVIDER_DISPLAY_NAMES,
   type ProviderDriverKind,
   type ServerConfig,
+  type ServerProvider,
   type ServerSelfUpdateCapability,
 } from "@t3tools/contracts";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
@@ -23,6 +24,7 @@ import {
 } from "~/versionSkew";
 import {
   countUpdatedProviders,
+  isProviderUpdateActive,
   type ProviderUpdateRunOutcome,
 } from "../ProviderUpdateLaunchNotification.logic";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
@@ -42,6 +44,7 @@ export interface UpdateEverythingMachine {
   readonly turnedOff?: boolean;
   readonly hostedByThisApp: boolean;
   readonly canMaintain: boolean;
+  readonly activeProviderUpdate?: string | null;
   readonly updateState: ServerUpdateState;
 }
 
@@ -167,6 +170,16 @@ export function collectServerUpdateTargets(
   return { targets, skipped };
 }
 
+export function activeProviderUpdateReason(
+  providers: ReadonlyArray<Pick<ServerProvider, "driver" | "updateState">> | undefined,
+  resolve: MessageResolver = mSource,
+): string | null {
+  const active = providers?.find(isProviderUpdateActive);
+  if (!active) return null;
+  const name = PROVIDER_DISPLAY_NAMES[active.driver] ?? active.driver;
+  return `${name} · ${active.updateState?.message ?? resolve(msg("already updating"))}`;
+}
+
 function unavailableReason(
   machine: UpdateEverythingMachine,
   resolve: MessageResolver,
@@ -185,7 +198,7 @@ function unavailableReason(
     );
   if (!machine.canMaintain) return resolve(msg("no permission"));
   if (machine.updateState.status === "running") return resolve(msg("already updating"));
-  return null;
+  return machine.activeProviderUpdate ?? null;
 }
 
 /** The latest release on the track a fleet switches to, as a connected server reports it. */
@@ -463,34 +476,68 @@ function trackSwitchMove(
   return { selfUpdate };
 }
 
-export interface UpdateEverythingSteps<Providers, Servers> {
+export interface UpdateEverythingSteps<Server> {
+  readonly machines: ReadonlyArray<UpdateRunMachine>;
   readonly prepareLocal: () => Promise<string | null>;
-  readonly updateProviders: () => Promise<Providers>;
+  readonly updateProvider: (
+    machine: UpdateRunMachine,
+    provider: UpdateRunMachine["providers"][number],
+  ) => Promise<ProviderUpdateRunOutcome>;
   readonly stageServers?: () => ReadonlyMap<EnvironmentId, Promise<unknown>>;
-  readonly updateServers: (
-    staged: ReadonlyMap<EnvironmentId, Promise<unknown>>,
-  ) => Promise<Servers>;
+  readonly activeProviderUpdate: (id: EnvironmentId) => string | null;
+  readonly providersFinished: (id: EnvironmentId, failure: string | null, restart: boolean) => void;
+  readonly updateServer: (
+    target: ServerUpdateTarget,
+    providerFailure: string | null,
+  ) => Promise<Server>;
+  readonly waitForHandoff: (id: EnvironmentId, finished: Promise<Server>) => Promise<void>;
 }
 
-/** Providers finish before server restarts. Keep the prepared desktop version through
- * server handoff so a later poll cannot substitute another build during the countdown. */
-export async function runUpdateEverything<Providers, Servers>(
-  steps: UpdateEverythingSteps<Providers, Servers>,
-): Promise<{
-  readonly localVersion: string | null;
-  readonly providers: Providers;
-  readonly servers: Servers;
-}> {
+/** Each server waits for its own installers. A desktop restart still waits for every handoff. */
+export async function runUpdateEverything<Server>(steps: UpdateEverythingSteps<Server>) {
   const staged = new Map(
     Array.from(steps.stageServers?.() ?? [], ([id, stage]) => [id, stage.catch(() => undefined)]),
   );
   const [localVersion, remote] = await Promise.all([
     steps.prepareLocal(),
-    steps
-      .updateProviders()
-      .then(async (providers) => ({ providers, servers: await steps.updateServers(staged) })),
+    Promise.all(
+      steps.machines.map(async (machine) => {
+        const { environmentId, server } = machine;
+        const providers = await Promise.all(
+          machine.providers.map((provider) => steps.updateProvider(machine, provider)),
+        );
+        // A dropped request or duplicate rejection can leave an installer running.
+        const failures = providers.filter((outcome) => outcome.status !== "updated");
+        const unsafe = failures.find(
+          (outcome) => outcome.status === "interrupted" || !outcome.safeToRestart,
+        );
+        const message = (unsafe ?? failures[0])?.line ?? null;
+        const restart = server !== null && !unsafe;
+        steps.providersFinished(environmentId, message, restart);
+        if (!restart) return { providers, servers: [] };
+        await staged.get(environmentId);
+        const active = steps.activeProviderUpdate(environmentId);
+        if (active !== null) {
+          steps.providersFinished(environmentId, active, false);
+          return {
+            providers: [
+              ...providers,
+              { status: "failed" as const, line: machine.label + " · " + active },
+            ],
+            servers: [],
+          };
+        }
+        const finished = steps.updateServer(server, message);
+        await steps.waitForHandoff(environmentId, finished);
+        return { providers, servers: [finished] };
+      }),
+    ),
   ]);
-  return { localVersion, ...remote };
+  return {
+    localVersion,
+    providers: remote.flatMap((run) => run.providers),
+    servers: remote.flatMap((run) => run.servers),
+  };
 }
 
 export type UpdateRunMachineStatus =
@@ -504,7 +551,7 @@ export type UpdateRunMachineStatus =
 export interface UpdateRunMachine {
   readonly environmentId: EnvironmentId;
   readonly label: string;
-  readonly updatesProviders: boolean;
+  readonly providers: ReadonlyArray<Pick<ServerProvider, "driver" | "instanceId">>;
   readonly server: ServerUpdateTarget | null;
   readonly handedOffVersion: string | null;
   readonly startedAt: number;
@@ -529,7 +576,7 @@ export function resolveUpdateRunMachineStatus(
 ): UpdateRunMachineStatus {
   if (machine.result !== null) return machine.result;
   if (machine.handedOffVersion !== null) return "restarting";
-  if (phase === "providers" && machine.updatesProviders) return "providers";
+  if (phase === "providers" && machine.providers.length > 0) return "providers";
   if (machine.server !== null && serverState.status === "running") {
     return serverState.stage === "resuming" ? "restarting" : "downloading";
   }
@@ -723,7 +770,7 @@ export function collectUpdateEverythingResult(
       ...input.servers.flatMap(({ label, outcome }) =>
         outcome.status === "failed" ? [`${label}: ${outcome.message}`] : [],
       ),
-      ...input.providers.flatMap((outcome) => (outcome.status === "failed" ? [outcome.line] : [])),
+      ...input.providers.flatMap((outcome) => (outcome.status === "updated" ? [] : [outcome.line])),
     ],
   };
 }

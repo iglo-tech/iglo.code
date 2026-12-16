@@ -1,11 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useSyncExternalStore } from "react";
 
 import type { MessageResolver } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
+import { useEnvironmentProviders } from "~/state/environments";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentUpdateStatesAtom } from "~/state/server";
+import { isProviderUpdateActive } from "../ProviderUpdateLaunchNotification.logic";
 import { useServerUpdate } from "../ServerUpdateAction";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -91,6 +94,7 @@ export function SidebarUpdateCapsule({
   readonly onRestart?: () => Promise<void>;
 }) {
   const machines = useUpdateRunMachineViews(run, current);
+  const providers = useEnvironmentProviders();
   const hasActiveMachine = machines.some(
     ({ status }) => status !== "done" && status !== "failed" && status !== "waiting",
   );
@@ -221,11 +225,35 @@ export function SidebarUpdateCapsule({
                     : ""}
                 </span>
               </div>
+              {providers
+                .get(machine.environmentId)
+                ?.filter(isProviderUpdateActive)
+                .map((provider) => (
+                  <span key={provider.instanceId} className="break-words text-muted-foreground">
+                    {PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver} ·{" "}
+                    {provider.updateState?.message}
+                  </span>
+                ))}
               {machine.failure !== null ? (
                 <span className="break-words text-muted-foreground">{machine.failure}</span>
               ) : null}
             </div>
           ))}
+          {current
+            .filter(
+              (host) =>
+                host.connected &&
+                host.activeProviderUpdate &&
+                !machines.some(({ machine }) => machine.environmentId === host.environmentId),
+            )
+            .map((host) => (
+              <div key={host.environmentId} className="flex min-w-0 flex-col">
+                <span className="truncate">{host.label}</span>
+                <span className="break-words text-muted-foreground">
+                  {host.activeProviderUpdate}
+                </span>
+              </div>
+            ))}
           {view.action !== null ? (
             <div className="mt-1 flex justify-end gap-1">
               <Button size="xs" variant="outline" onClick={runAction}>

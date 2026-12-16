@@ -29,7 +29,10 @@ import * as NodeUtil from "node:util";
 import * as ModelManifest from "./ModelManifest.ts";
 import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
-import { makeProviderMaintenanceCommandCoordinator } from "./providerMaintenanceCommandCoordinator.ts";
+import {
+  makeProviderMaintenanceCommandCoordinator,
+  type ProviderMaintenanceCommandCoordinatorShape,
+} from "./providerMaintenanceCommandCoordinator.ts";
 import {
   enrichProviderSnapshotWithVersionAdvisory,
   HOMEBREW_UPDATE_LOCK_KEY,
@@ -60,6 +63,7 @@ export interface ProviderMaintenanceCommandResult {
 }
 
 export interface ProviderMaintenanceRunnerShape {
+  readonly withServerRestart: ProviderMaintenanceCommandCoordinatorShape<ServerProviderUpdateError>["withServerRestart"];
   readonly updateProvider: (
     target:
       | ProviderDriverKind
@@ -361,6 +365,7 @@ function isStillInstalled(provider: ServerProvider): boolean {
 
 function makeUpdateState(input: {
   readonly status: ServerProviderUpdateState["status"];
+  readonly blockedByActiveWork?: boolean;
   readonly startedAt: string | null;
   readonly finishedAt: string | null;
   readonly message: string | null;
@@ -368,6 +373,7 @@ function makeUpdateState(input: {
 }): ServerProviderUpdateState {
   return {
     status: input.status,
+    ...(input.blockedByActiveWork ? { blockedByActiveWork: true } : {}),
     startedAt: input.startedAt,
     finishedAt: input.finishedAt,
     message: input.message,
@@ -882,6 +888,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                 status: "failed",
                 startedAt,
                 finishedAt: yield* nowIso,
+                blockedByActiveWork: ProviderInstallationGate.isInstallationBusy(failure),
                 message: failure instanceof Error ? failure.message : "Update command failed.",
                 output: null,
               }),
@@ -932,6 +939,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
   });
 
   return ProviderMaintenanceRunner.of({
+    withServerRestart: commandCoordinator.withServerRestart,
     updateProvider,
   });
 });
