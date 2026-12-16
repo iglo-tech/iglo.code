@@ -230,7 +230,7 @@ export type ProviderUpdateRunOutcome =
       readonly driver: ProviderDriverKind;
       readonly message: string | null;
     }
-  | { readonly status: "failed"; readonly line: string; readonly blockedByActiveWork?: boolean };
+  | { readonly status: "failed"; readonly line: string; readonly safeToRestart?: boolean };
 
 export function getProviderUpdateRunOutcome(
   run: ProviderUpdateRun,
@@ -258,7 +258,9 @@ export function getProviderUpdateRunOutcome(
       }
     : {
         status: "failed",
-        ...(updateState?.blockedByActiveWork ? { blockedByActiveWork: true } : {}),
+        safeToRestart:
+          (updateState?.status === "failed" || updateState?.status === "unchanged") &&
+          !updateState.blockedByActiveWork,
         line: `${label}: ${updateState?.message ?? resolve(msg("Provider update did not finish."))}`,
       };
 }

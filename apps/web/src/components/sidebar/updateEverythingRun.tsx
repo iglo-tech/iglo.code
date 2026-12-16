@@ -18,11 +18,13 @@ import { APP_VERSION } from "~/branding";
 import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { desktopUpdateStateAtom } from "~/state/desktopUpdate";
+import { readEnvironmentProviders } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { resolveVersionMismatch } from "~/versionSkew";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
+  activeProviderUpdateReason,
   closeFinishedUpdateRun,
   getUpdateEverythingToastView,
   isServerUpdateHandedOff,
@@ -132,6 +134,11 @@ export function retryFailedUpdateRunServers(
     ) {
       settleUpdateRunMachine(environmentId, providerFailure, { serverUpdated: true });
     } else if (target !== "current") {
+      const active = activeProviderUpdateReason(readEnvironmentProviders(environmentId), m);
+      if (active !== null) {
+        settleUpdateRunMachine(environmentId, active);
+        continue;
+      }
       pending.push({ target, providerFailure });
     }
   }

@@ -249,6 +249,8 @@ current when an authorized change replaces a decision.
   Update everything advances each host after its own providers finish. Preserve
   the bounded wait in ProviderInstallationGate and the blockedByActiveWork
   result that keeps a busy host out of server restarts and server-only retries.
+  A disconnected request can leave an installer running. Keep the launcher
+  handoff mutually exclusive with the runner's queued and active updates.
   A UI update supersedes a deferred local install (`iglo.code update` that
   skipped the restart): the service launcher starts the trial from the running
   server instead of rejecting with "Service selection changed", and the commit

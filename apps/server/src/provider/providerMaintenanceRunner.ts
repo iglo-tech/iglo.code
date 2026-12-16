@@ -29,7 +29,10 @@ import * as NodeUtil from "node:util";
 import * as ModelManifest from "./ModelManifest.ts";
 import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
-import { makeProviderMaintenanceCommandCoordinator } from "./providerMaintenanceCommandCoordinator.ts";
+import {
+  makeProviderMaintenanceCommandCoordinator,
+  type ProviderMaintenanceCommandCoordinatorShape,
+} from "./providerMaintenanceCommandCoordinator.ts";
 import {
   enrichProviderSnapshotWithVersionAdvisory,
   HOMEBREW_UPDATE_LOCK_KEY,
@@ -60,6 +63,7 @@ export interface ProviderMaintenanceCommandResult {
 }
 
 export interface ProviderMaintenanceRunnerShape {
+  readonly withServerRestart: ProviderMaintenanceCommandCoordinatorShape<ServerProviderUpdateError>["withServerRestart"];
   readonly updateProvider: (
     target:
       | ProviderDriverKind
@@ -935,6 +939,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
   });
 
   return ProviderMaintenanceRunner.of({
+    withServerRestart: commandCoordinator.withServerRestart,
     updateProvider,
   });
 });

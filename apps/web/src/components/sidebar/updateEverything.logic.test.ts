@@ -4,9 +4,13 @@ import {
   ProviderInstanceId,
   type ServerSelfUpdateCapability,
 } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
+import { getProviderUpdateRunOutcome } from "../ProviderUpdateLaunchNotification.logic";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  activeProviderUpdateReason,
   collectChannelSwitchTargets,
   localSwitchBlockReason,
   collectServerUpdateTargets,
@@ -88,6 +92,20 @@ describe("collectServerUpdateTargets", () => {
         machine("offline", "0.0.40", "boot-service", { connected: false }),
         machine("never-connected", "0.0.40", "boot-service", { serverConfig: null }),
         machine("no-scope", "0.0.40", "boot-service", { canMaintain: false }),
+        machine("another-client", "0.0.40", "boot-service", {
+          activeProviderUpdate: activeProviderUpdateReason([
+            {
+              driver: ProviderDriverKind.make("codex"),
+              updateState: {
+                status: "queued",
+                message: "Waiting for work",
+                startedAt: null,
+                finishedAt: null,
+                output: null,
+              },
+            },
+          ]),
+        }),
         machine("busy", "0.0.40", "boot-service", {
           updateState: {
             status: "running",
@@ -113,6 +131,7 @@ describe("collectServerUpdateTargets", () => {
       ["offline", "not connected"],
       ["never-connected", "still loading"],
       ["no-scope", "no permission"],
+      ["another-client", "Codex · Waiting for work"],
       ["busy", "already updating"],
       ["manual", "needs a manual update"],
       ["wsl-backend", "update iglo.code on that machine"],
@@ -287,25 +306,56 @@ describe("localSwitchBlockReason", () => {
 });
 
 describe("runUpdateEverything", () => {
-  it("advances each host after its own providers and never restarts a busy host", async () => {
-    const target = (id: string): UpdateRunMachine => ({
+  const target = (id: string): UpdateRunMachine => ({
+    environmentId: EnvironmentId.make(id),
+    label: id,
+    providers: [
+      { driver: ProviderDriverKind.make("codex"), instanceId: ProviderInstanceId.make("codex") },
+    ],
+    server: {
       environmentId: EnvironmentId.make(id),
-      label: id,
-      providers: [
-        { driver: ProviderDriverKind.make("codex"), instanceId: ProviderInstanceId.make("codex") },
+      serverLabel: id,
+      selfUpdate: "boot-service",
+      targetVersion: "1.2.3",
+    },
+    handedOffVersion: null,
+    startedAt: 0,
+    result: null,
+    failure: null,
+    providerFailure: null,
+  });
+
+  it("does not restart a host after an interrupted or rejected provider request", async () => {
+    const restarts: string[] = [];
+    const result = await runUpdateEverything({
+      machines: [
+        target("interrupted"),
+        target("lost reply"),
+        target("duplicate"),
+        { ...target("already running"), providers: [] },
       ],
-      server: {
-        environmentId: EnvironmentId.make(id),
-        serverLabel: id,
-        selfUpdate: "boot-service",
-        targetVersion: "1.2.3",
+      prepareLocal: async () => null,
+      updateProvider: async ({ environmentId, label }, provider) =>
+        getProviderUpdateRunOutcome({
+          ...provider,
+          environmentId,
+          machineLabel: label,
+          result: AsyncResult.failure(
+            label === "interrupted" ? Cause.interrupt() : Cause.fail(new Error(label)),
+          ),
+        }),
+      activeProviderUpdate: (id) => (id === "already running" ? "Codex · Installing" : null),
+      providersFinished: () => {},
+      updateServer: async (target) => {
+        restarts.push(target.serverLabel);
       },
-      handedOffVersion: null,
-      startedAt: 0,
-      result: null,
-      failure: null,
-      providerFailure: null,
+      waitForHandoff: (_, finished) => finished,
     });
+    expect(restarts).toEqual([]);
+    expect(result.servers).toHaveLength(0);
+  });
+
+  it("advances each host after its own providers and never restarts a busy host", async () => {
     const slow = Promise.withResolvers<void>();
     const started = Promise.withResolvers<void>();
     const calls: string[] = [];
@@ -315,10 +365,11 @@ describe("runUpdateEverything", () => {
       updateProvider: async ({ environmentId }, { driver }) => {
         if (environmentId === "busy") {
           await slow.promise;
-          return { status: "failed", line: "Codex busy", blockedByActiveWork: true };
+          return { status: "failed", line: "Codex busy" };
         }
         return { status: "updated", driver, message: null };
       },
+      activeProviderUpdate: () => null,
       providersFinished: (id, failure) => calls.push(failure ?? id),
       updateServer: async (server) => {
         calls.push("restart " + server.serverLabel);

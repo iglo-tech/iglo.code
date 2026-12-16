@@ -35,6 +35,7 @@ import * as DesktopUpdateMarker from "../desktopUpdate/DesktopUpdateMarker.ts";
 import { databaseMigrationHead } from "../persistence/databaseMigrationHead.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { managedUpdateMirror, managedUpdateRefusal } from "../policy/managedUpdates.ts";
+import * as ProviderMaintenanceRunner from "../provider/providerMaintenanceRunner.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { forkParked } from "../serverActivation.ts";
 import {
@@ -151,6 +152,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
   const desktopAppUpdate = yield* DesktopAppUpdate.DesktopAppUpdate;
   const policy = yield* ManagedPolicy.ManagedPolicy;
   const launcher = yield* ServiceLauncherClient.ServiceLauncherClient;
+  const maintenance = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;
   const runner = yield* ProcessRunner.ProcessRunner;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -276,7 +278,9 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
       }
       yield* reportProgress("installing");
       const updateId = yield* Effect.uninterruptible(
-        launcher.requestUpdate({ targetVersion, dbPath: serverConfig.dbPath }).pipe(
+        Effect.suspend(() =>
+          launcher.requestUpdate({ targetVersion, dbPath: serverConfig.dbPath }),
+        ).pipe(
           Effect.mapError((error) =>
             failWith(
               error._tag === "ServiceLauncherRejectedError"
@@ -285,6 +289,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
               error,
             ),
           ),
+          maintenance.withServerRestart,
           // The launcher stops this server next; one from before its serving lock holds nothing
           // until the new server starts, so this marker is what an SSH launch waits on.
           Effect.tap(() =>

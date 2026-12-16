@@ -5,7 +5,11 @@ import { connectionErrorText } from "@t3tools/client-runtime/connection";
 import { APP_VERSION } from "~/branding";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isElectron } from "~/env";
-import { useEnvironments } from "~/state/environments";
+import {
+  readEnvironmentProviders,
+  useEnvironmentProviders,
+  useEnvironments,
+} from "~/state/environments";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentUpdateStatesAtom, serverEnvironment } from "~/state/server";
 import { environmentSessionStatesAtom } from "~/state/session";
@@ -14,6 +18,7 @@ import { getProviderUpdateRunOutcome } from "../ProviderUpdateLaunchNotification
 import { useProviderUpdates } from "../ProviderUpdatesAction";
 import { canUpdateServer, type ServerUpdateOutcome, useServerUpdate } from "../ServerUpdateAction";
 import {
+  activeProviderUpdateReason,
   type ChannelSwitchRelease,
   closeFinishedUpdateRun,
   collectChannelSwitchTargets,
@@ -63,6 +68,7 @@ export function useUpdateEverything(
   const environmentIds = environmentIdsKey(environments.map(({ environmentId }) => environmentId));
   const sessionStates = useAtomValue(environmentSessionStatesAtom(environmentIds));
   const updateStates = useAtomValue(environmentUpdateStatesAtom(environmentIds));
+  const providersByEnvironment = useEnvironmentProviders();
   const machines = environments.map((environment, index) => ({
     environmentId: environment.environmentId,
     label: environment.label,
@@ -71,6 +77,10 @@ export function useUpdateEverything(
     connectionError: connectionErrorText(environment.connection, resolve),
     turnedOff: !environment.entry.enabled,
     hostedByThisApp: isHostedByThisApp(environment),
+    activeProviderUpdate: activeProviderUpdateReason(
+      providersByEnvironment.get(environment.environmentId),
+      resolve,
+    ),
     canMaintain: canUpdateServer(sessionStates[index]!),
     updateState: updateStates[index]!,
   }));
@@ -174,6 +184,8 @@ export function useUpdateEverything(
                 resolve,
               );
             },
+            activeProviderUpdate: (id) =>
+              activeProviderUpdateReason(readEnvironmentProviders(id), resolve),
             providersFinished: finishUpdateRunProviders,
             ...(providers.length > 0
               ? {

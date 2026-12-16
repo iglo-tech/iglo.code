@@ -225,28 +225,35 @@ export function SidebarUpdateCapsule({
                     : ""}
                 </span>
               </div>
-              {status === "providers"
-                ? providers
-                    .get(machine.environmentId)
-                    ?.filter(
-                      (provider) =>
-                        isProviderUpdateActive(provider) &&
-                        machine.providers.some(
-                          (target) => target.instanceId === provider.instanceId,
-                        ),
-                    )
-                    .map((provider) => (
-                      <span key={provider.instanceId} className="break-words text-muted-foreground">
-                        {PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver} ·{" "}
-                        {provider.updateState?.message}
-                      </span>
-                    ))
-                : null}
+              {providers
+                .get(machine.environmentId)
+                ?.filter(isProviderUpdateActive)
+                .map((provider) => (
+                  <span key={provider.instanceId} className="break-words text-muted-foreground">
+                    {PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver} ·{" "}
+                    {provider.updateState?.message}
+                  </span>
+                ))}
               {machine.failure !== null ? (
                 <span className="break-words text-muted-foreground">{machine.failure}</span>
               ) : null}
             </div>
           ))}
+          {current
+            .filter(
+              (host) =>
+                host.connected &&
+                host.activeProviderUpdate &&
+                !machines.some(({ machine }) => machine.environmentId === host.environmentId),
+            )
+            .map((host) => (
+              <div key={host.environmentId} className="flex min-w-0 flex-col">
+                <span className="truncate">{host.label}</span>
+                <span className="break-words text-muted-foreground">
+                  {host.activeProviderUpdate}
+                </span>
+              </div>
+            ))}
           {view.action !== null ? (
             <div className="mt-1 flex justify-end gap-1">
               <Button size="xs" variant="outline" onClick={runAction}>

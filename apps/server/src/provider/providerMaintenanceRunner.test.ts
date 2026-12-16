@@ -1110,6 +1110,10 @@ describe("providerMaintenanceRunner", () => {
           const caller = yield* updater.updateProvider(OPENCODE_DRIVER).pipe(Effect.forkChild);
           yield* Deferred.await(spawned);
           yield* Fiber.interrupt(caller);
+          const blocked = yield* updater
+            .withServerRestart(Effect.die("restart during detached install"))
+            .pipe(Effect.flip);
+          assert.match(blocked.reason, /provider update/i);
 
           assert.deepStrictEqual(
             kills,

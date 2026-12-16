@@ -24,6 +24,7 @@ import {
 } from "~/versionSkew";
 import {
   countUpdatedProviders,
+  isProviderUpdateActive,
   type ProviderUpdateRunOutcome,
 } from "../ProviderUpdateLaunchNotification.logic";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
@@ -43,6 +44,7 @@ export interface UpdateEverythingMachine {
   readonly turnedOff?: boolean;
   readonly hostedByThisApp: boolean;
   readonly canMaintain: boolean;
+  readonly activeProviderUpdate?: string | null;
   readonly updateState: ServerUpdateState;
 }
 
@@ -168,6 +170,16 @@ export function collectServerUpdateTargets(
   return { targets, skipped };
 }
 
+export function activeProviderUpdateReason(
+  providers: ReadonlyArray<Pick<ServerProvider, "driver" | "updateState">> | undefined,
+  resolve: MessageResolver = mSource,
+): string | null {
+  const active = providers?.find(isProviderUpdateActive);
+  if (!active) return null;
+  const name = PROVIDER_DISPLAY_NAMES[active.driver] ?? active.driver;
+  return `${name} · ${active.updateState?.message ?? resolve(msg("already updating"))}`;
+}
+
 function unavailableReason(
   machine: UpdateEverythingMachine,
   resolve: MessageResolver,
@@ -186,7 +198,7 @@ function unavailableReason(
     );
   if (!machine.canMaintain) return resolve(msg("no permission"));
   if (machine.updateState.status === "running") return resolve(msg("already updating"));
-  return null;
+  return machine.activeProviderUpdate ?? null;
 }
 
 /** The latest release on the track a fleet switches to, as a connected server reports it. */
@@ -472,6 +484,7 @@ export interface UpdateEverythingSteps<Server> {
     provider: UpdateRunMachine["providers"][number],
   ) => Promise<ProviderUpdateRunOutcome>;
   readonly stageServers?: () => ReadonlyMap<EnvironmentId, Promise<unknown>>;
+  readonly activeProviderUpdate: (id: EnvironmentId) => string | null;
   readonly providersFinished: (id: EnvironmentId, failure: string | null, restart: boolean) => void;
   readonly updateServer: (
     target: ServerUpdateTarget,
@@ -496,20 +509,34 @@ export async function runUpdateEverything<Server>(
         const providers = await Promise.all(
           machine.providers.map((provider) => steps.updateProvider(machine, provider)),
         );
-        const busy = providers.find(
-          (outcome) => outcome.status === "failed" && outcome.blockedByActiveWork,
+        // A dropped request or duplicate rejection can leave an installer running.
+        const unsafe = providers.find(
+          (outcome) =>
+            outcome.status === "interrupted" ||
+            (outcome.status === "failed" && !outcome.safeToRestart),
         );
-        const failure = busy ?? providers.find((outcome) => outcome.status !== "updated");
+        const failure = unsafe ?? providers.find((outcome) => outcome.status === "failed");
         const message =
           failure?.status === "failed"
             ? failure.line
             : failure
               ? resolve(msg("Provider update interrupted"))
               : null;
-        const restart = server !== null && !busy;
+        const restart = server !== null && !unsafe;
         steps.providersFinished(environmentId, message, restart);
         if (!restart) return { providers, servers: [] };
         await staged.get(environmentId);
+        const active = steps.activeProviderUpdate(environmentId);
+        if (active !== null) {
+          steps.providersFinished(environmentId, active, false);
+          return {
+            providers: [
+              ...providers,
+              { status: "failed" as const, line: machine.label + " · " + active },
+            ],
+            servers: [],
+          };
+        }
         const finished = steps.updateServer(server, message);
         await steps.waitForHandoff(environmentId, finished);
         return { providers, servers: [finished] };
