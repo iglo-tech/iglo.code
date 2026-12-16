@@ -363,8 +363,20 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
 
   const { ref, base } = yield* comparisonBase(root, input.ref);
   // --no-renames lists a rename as its old and new path, as CI does.
-  const changedFiles = gitPaths(root, "diff", ["--name-only", "--no-renames", base, "--"]);
-  const untrackedFiles = gitPaths(root, "ls-files", ["--others", "--exclude-standard"]);
+  // A nightly can replace enough vendored references to exceed ARG_MAX before vp applies its ignores.
+  const changedFiles = gitPaths(root, "diff", [
+    "--name-only",
+    "--no-renames",
+    base,
+    "--",
+    ":!.repos/**",
+  ]);
+  const untrackedFiles = gitPaths(root, "ls-files", [
+    "--others",
+    "--exclude-standard",
+    "--",
+    ":!.repos/**",
+  ]);
   const listChangedFiles = Effect.gen(function* () {
     return [...new Set([...(yield* changedFiles), ...(yield* untrackedFiles)])].sort();
   });

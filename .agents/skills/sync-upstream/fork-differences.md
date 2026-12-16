@@ -446,6 +446,7 @@ current when an authorized change replaces a decision.
   `vp run i18n:check`, the smoke tests in
   [development checks](../../../docs/operations/00_development.md#pre-push-checks), and
   `vp run --filter t3 build`. Importing upstream is not a request to restore check CI.
+  Keep vendored `.repos` out of the changed-file command arguments. Nightly reference updates can exceed the OS argument limit before the formatter applies its ignores.
   When upstream changes archive building, reconcile it into the release workflow.
   Its Linux jobs start with the SHA-pinned `lockyer-labs/github-actions-hacks` runner tuning
   (Docker hack off), and the resource monitor compiles in the background during install and the
