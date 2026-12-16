@@ -452,7 +452,7 @@ it.effect("stop kills a hub that ignores SIGTERM instead of leaving it running",
     yield* Effect.promise(async () => {
       const home = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-ssh-hub-stop-"));
       const run = (mode: "start" | "stop") =>
-        NodeChildProcess.spawnSync(process.execPath, [], {
+        NodeChildProcess.spawnSync(bunPath, ["-"], {
           input: remoteDeviceScript("owner", mode),
           env: {
             HOME: home,
