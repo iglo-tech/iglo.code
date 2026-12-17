@@ -171,6 +171,7 @@ export type ProfileReporter = (input: PreviewReportProfilesInput) => Effect.Effe
 export class ServerBrowser extends Context.Service<
   ServerBrowser,
   {
+    readonly controlOffHost?: Effect.Effect<string | null>;
     readonly importBrowser?: (
       owner: string,
       action: BrowserImportAction,
@@ -238,7 +239,7 @@ import { ManagedPolicy } from "../policy/ManagedPolicy.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import { McpSessionRegistry } from "../mcp/McpSessionRegistry.ts";
-import { ArdiaGone, ArdiaHost } from "./ArdiaCli.ts";
+import { ArdiaGone, ArdiaHost, isControlOff } from "./ArdiaCli.ts";
 import { ArdiaPage } from "./ServerBrowserPage.ts";
 import { ArdiaStream } from "./ArdiaStream.ts";
 
@@ -706,7 +707,7 @@ const make = Effect.gen(function* () {
       await runPromise(
         Effect.tryPromise({
           try: async () => cli.open(await nativeProfile(profileId)),
-          catch: (error) => String(error),
+          catch: (error) => (isControlOff(error) ? error : String(error)),
         }).pipe(lock.withPermits(1)),
       ),
     );
@@ -923,7 +924,13 @@ const make = Effect.gen(function* () {
       request.tabId === undefined
         ? latestThreadTab(request.threadId, request.agentSessionId)
         : await runPromise(
-            findTab(request.threadId, request.tabId).pipe(Effect.orElseSucceed(constVoid)),
+            findTab(request.threadId, request.tabId).pipe(
+              Effect.catch((error) =>
+                error._tag === "ServerBrowserLaunchError" && isControlOff(error.cause)
+                  ? Effect.fail(error.cause)
+                  : Effect.void,
+              ),
+            ),
           );
     if (!tab) {
       throw new ServerBrowserPage.ServerBrowserOperationError({
@@ -1002,6 +1009,10 @@ const make = Effect.gen(function* () {
       const tab =
         (request.tabId ? tabs.get(tabKey(request.threadId, request.tabId)) : undefined) ??
         (request.tabIdExplicit ? undefined : latestThreadTab(request.threadId, agent));
+      if (!tab) {
+        const issue = await host.controlIssue();
+        if (issue) throw issue;
+      }
       if (tab) {
         if (!(await stillOpen(tab))) return status(undefined, agent);
         await refresh(tab).catch(constVoid);
@@ -1459,6 +1470,7 @@ const make = Effect.gen(function* () {
       catch: (cause) => new PreviewClearProfileError({ profileId, cause }),
     });
   return ServerBrowser.of({
+    controlOffHost: Effect.promise(async () => (await host.controlIssue())?.host ?? null),
     importBrowser,
     attachViewer,
     clearProfile,

@@ -1,3 +1,4 @@
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeVM from "node:vm";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -145,6 +146,64 @@ it.effect(
         _tag: "PreviewAutomationControlInterruptedError",
       });
     }).pipe(Effect.provide(layer)),
+);
+
+it.effect("reports disabled control in Settings and preview tools without a tab", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const directory = yield* fs.makeTempDirectoryScoped();
+    const executable = directory + "/ardia";
+    yield* fs.writeFileString(
+      executable,
+      `#!/usr/bin/env bun
+if(process.argv.includes("browse")){
+  console.log(JSON.stringify({success:false,data:null,error:"hello failed: Control is off."}));
+}else{
+  console.error("ardia: Ardia isn't running (hello failed: Control is off.)");
+}
+process.exit(1);
+`,
+      { mode: 0o700 },
+    );
+    const cli = new ArdiaCli(
+      executable,
+      { PATH: (yield* HostProcess.Environment).PATH },
+      directory,
+    );
+    vi.spyOn(ArdiaHost.prototype, "acquire").mockResolvedValue(cli);
+    vi.spyOn(ArdiaHost.prototype, "isManaged").mockResolvedValue(false);
+    const browser = yield* ServerBrowser.ServerBrowser;
+    const hostname = NodeOS.hostname();
+    const message =
+      "Ardia control is off on " +
+      hostname +
+      ": Ardia → Settings → Plugins → Command Line → turn Control on";
+    expect(yield* browser.controlOffHost!).toBe(hostname);
+    yield* Effect.promise(() => expect(cli.browse("test", ["snapshot"])).rejects.toThrow(message));
+    const broker = yield* Broker.PreviewAutomationBroker;
+    yield* Effect.yieldNow;
+    for (const operation of ["status", "open"] as const) {
+      const error = yield* Effect.flip(
+        broker.invoke<PreviewAutomationStatus>({ scope, operation, input: {} }),
+      );
+      expect(error.message).toContain(message);
+    }
+    const saved = yield* (yield* Manager.PreviewManager).open({
+      threadId: scope.thread.threadId,
+      runtime: "server",
+    });
+    const restored = yield* Effect.flip(
+      broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "snapshot",
+        tabId: saved.tabId,
+        input: {},
+      }),
+    );
+    expect(restored.message).toContain(message);
+    vi.spyOn(cli, "profiles").mockResolvedValue([{ id: "main", name: "Main", default: true }]);
+    expect(yield* browser.controlOffHost!).toBeNull();
+  }).pipe(Effect.provide(layer)),
 );
 
 it.effect("shares a window across parallel opens and restarts, closing only owned tabs", () =>

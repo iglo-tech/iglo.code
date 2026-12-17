@@ -26056,5 +26056,7 @@
     " w Ardii."
   ],
   "31f9dfb70d19d000": "Nie udało się uwierzytelnić na hoście. Połącz się ponownie i spróbuj jeszcze raz.",
-  "3d80f8500d5278fb": "To połączenie nie ma uprawnień do importowania danych przeglądarki."
+  "3d80f8500d5278fb": "To połączenie nie ma uprawnień do importowania danych przeglądarki.",
+  "efa77219f0b5aaf4": ["Sterowanie Ardią jest wyłączone na ", ["host"]],
+  "f6a9fa100dbe0bf5": "Ardia → Ustawienia → Wtyczki → Wiersz poleceń → włącz sterowanie"
 }

@@ -24076,5 +24076,7 @@
     "."
   ],
   "31f9dfb70d19d000": "Could not authenticate with the host. Reconnect and try again.",
-  "3d80f8500d5278fb": "This connection lacks permission to import browser data."
+  "3d80f8500d5278fb": "This connection lacks permission to import browser data.",
+  "efa77219f0b5aaf4": ["Ardia control is off on ", ["host"]],
+  "f6a9fa100dbe0bf5": "Ardia → Settings → Plugins → Command Line → turn Control on"
 }

@@ -38,6 +38,8 @@ window per profile. iglo.code minimizes that window where supported and keeps a 
 and disposable profiles are no longer available. Only grant browser access to
 agents you trust with those accounts.
 
+If Settings → Browser reports that Ardia control is off, open Ardia on the named host. Go to **Settings → Plugins → Command Line**, turn **Control** on, then choose **Retry** in iglo.code.
+
 On KDE, the live view and screenshots can stall while all displays are off, for example when a laptop lid is closed. Wake a display to restore frames. Agents can still request text-only snapshots.
 
 Agents can open tabs, navigate, click, type, inspect accessibility snapshots, and take screenshots using iglo.code's `preview_*` tools.
