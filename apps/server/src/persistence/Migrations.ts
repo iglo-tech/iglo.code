@@ -443,6 +443,27 @@ export const migrationEntries = [
   ],
   [153, "ActiveThreadGroupIndex", () => import("./Migrations/153_ActiveThreadGroupIndex.ts")],
   [154, "WebhookTaskDueIndex", () => import("./Migrations/154_WebhookTaskDueIndex.ts")],
+  [155, "GuestShareLookupIndex", () => import("./Migrations/155_GuestShareLookupIndex.ts")],
+  [156, "RunUpdatedEventIndex", () => import("./Migrations/156_RunUpdatedEventIndex.ts")],
+  [
+    157,
+    "WorkflowRunsByWorkflowIndex",
+    () => import("./Migrations/157_WorkflowRunsByWorkflowIndex.ts"),
+  ],
+  [158, "WorkflowExpiryIndexes", () => import("./Migrations/158_WorkflowExpiryIndexes.ts")],
+  [159, "WorkflowRunningStepIndex", () => import("./Migrations/159_WorkflowRunningStepIndex.ts")],
+  [160, "FreshContextRunIndex", () => import("./Migrations/160_FreshContextRunIndex.ts")],
+  [
+    161,
+    "WorkflowRunsParentWaitIndex",
+    () => import("./Migrations/161_WorkflowRunsParentWaitIndex.ts"),
+  ],
+  [162, "LiveRunForkIndex", () => import("./Migrations/162_LiveRunForkIndex.ts")],
+  [
+    163,
+    "ProjectSettledThreadsIndex",
+    () => import("./Migrations/163_ProjectSettledThreadsIndex.ts"),
+  ],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

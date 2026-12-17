@@ -128,6 +128,27 @@ it.effect.each([
     }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );
 
+it.effect("repository detection waits as long as any other Git command for a slow Git", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-detect-timeout-" });
+    const process = yield* VcsProcess.VcsProcess;
+    const timeouts: Array<number | undefined> = [];
+    const driver = yield* GitVcsDriver.makeVcsDriverShape().pipe(
+      Effect.provideService(VcsProcess.VcsProcess, {
+        run: (input) => {
+          if (input.operation === "GitVcsDriver.detectRepository") timeouts.push(input.timeoutMs);
+          return process.run(input);
+        },
+      }),
+    );
+    yield* runGit(cwd, ["init"]);
+
+    assert.notStrictEqual(yield* driver.detectRepository(cwd), null);
+    assert.deepStrictEqual(timeouts, [undefined]);
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
 interface CaptureIndexChange {
   readonly git: Effect.Success<ReturnType<typeof makeCheckpointFixture>>["git"];
   readonly write: (

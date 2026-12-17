@@ -120,7 +120,7 @@ current when an authorized change replaces a decision.
   switch is `hasCloudPublicConfig = false` in the server's
   `cloud/hasCloudPublicConfig.ts` (re-exported by its `cloud/publicConfig.ts`) and the web
   `cloud/publicConfig.ts`, which read no env var or build define; keep upstream's
-  relay/Clerk defines out of the Vite configs, and keep `infra/relay`, its catalog
+  relay/Clerk defines out of the Vite configs, and keep `infra/relay` (and the `infra/state-key` stack that guards its state), its catalog
   entries, and its patches removed. Tests that only cover dormant Connect, relay, Clerk,
   guest-link, and desktop-bridge paths are pruned in `fork-scope.ts` while their code stays;
   when upstream adds a test for such a path, add it there instead of fixing it. `iglo.code app`

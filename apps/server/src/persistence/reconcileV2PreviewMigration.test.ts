@@ -133,6 +133,15 @@ describe("V2 preview upgrade", () => {
         [152, "HomeWidgetInlineWorkOutput"],
         [153, "ActiveThreadGroupIndex"],
         [154, "WebhookTaskDueIndex"],
+        [155, "GuestShareLookupIndex"],
+        [156, "RunUpdatedEventIndex"],
+        [157, "WorkflowRunsByWorkflowIndex"],
+        [158, "WorkflowExpiryIndexes"],
+        [159, "WorkflowRunningStepIndex"],
+        [160, "FreshContextRunIndex"],
+        [161, "WorkflowRunsParentWaitIndex"],
+        [162, "LiveRunForkIndex"],
+        [163, "ProjectSettledThreadsIndex"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);

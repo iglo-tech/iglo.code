@@ -46,7 +46,7 @@ directory itself sits inside a Git checkout.
 When the work grows into something real, pick **Turn into project** from the
 thread's menu. The thread's folder becomes a project where it is, so nothing
 moves and the agent keeps working in the same place. Other threads in that folder
-move with it. Rename the project in its settings, and use **Initialize Git** to
+move with it. Rename the project in its settings, and use **Initialize Git** in [Git actions](./source-control.md#show-git-actions) to
 get branch and diff controls.
 
 ### Start in the background
@@ -404,7 +404,8 @@ and keeps the agent, the terminal, and iglo.code running. Stop needs terminal
 access to the environment.
 
 To choose what the thread details card shows, right-click the card or open
-**Settings → Appearance → Thread details**. Hidden rows keep their keyboard
+**Settings → Appearance → Thread details**. [Git actions](./source-control.md#show-git-actions)
+is hidden by default. Hidden rows keep their keyboard
 shortcuts, such as Open in editor and project scripts. **Reset to default** brings
 back the standard rows.
 

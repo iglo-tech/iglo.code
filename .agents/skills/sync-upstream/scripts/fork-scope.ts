@@ -114,6 +114,8 @@ export const REMOVED_PATHS = [
   "patches/@alchemy.run__test@*.patch",
   "patches/alchemy@*.patch",
   "infra/task-cache",
+  // KMS key stack for the relay and task-cache Alchemy state; both stacks are removed.
+  "infra/state-key",
   "scripts/lib/sharded-tests.*",
   "docs/user/t3-connect-troubleshooting.md",
   "docs/user/guest-links.md",
