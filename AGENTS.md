@@ -60,6 +60,7 @@ The most common defect in this repo is a change that works on the path you teste
 - **Agents.** A capability a user can trigger is usually one an agent should reach through MCP tools, and scheduled tasks run the same paths. That only works when it is a service method, not handler code. A task bound to a thread runs on that thread's model and modes, so a task setting the thread also owns must change the thread too (see `applyModelToThread` in `ScheduledTaskService.upsert`).
 - **Contracts.** Anything crossing the wire is typed in `packages/contracts`. Change the schema and the server and web client follow.
 - **Reverse states.** If you added a way in, add the way out and the way to see it. Snooze needs unsnooze. Close needs reopen. A one-way door is a bug.
+- **Thread visibility.** A linked task can belong to a different project than its parent. Keep sidebar filtering and active-row resolution on the same project scope.
 - **Connection modes.** Local, LAN, Tailscale, and SSH behave differently. Multi-device and multi-environment cases are real.
 - **Languages.** User-facing text ships in every locale: translate new keys in `apps/web/src/i18n/translations` after `vp run i18n:generate` (`vp run i18n:check` gates it). See [14_i18n.md](docs/internals/14_i18n.md).
 - **Fork differences.** Whenever you add, change, or remove fork-specific behavior, defaults, or tooling, update [fork-differences.md](.agents/skills/sync-upstream/fork-differences.md) in the same change so future upstream syncs preserve it.

@@ -1180,6 +1180,19 @@ describe("resolveSidebarRouteReveal", () => {
         findThread,
       }),
     ).toEqual({ pendingKey: hiddenKey, widensScope: true });
+    // Selecting another project makes the parent represent the same open remote task.
+    expect(
+      resolveSidebarRouteReveal({
+        reveal: { observedKey: "remote:task", pendingKey: null },
+        routeKey: hiddenKey,
+        routeIdentity: "remote:task",
+        routeKeyInPlace: false,
+        isSearching: false,
+        scopedProjectKeys,
+        delegatedUnderParent: new Set(),
+        findThread,
+      }),
+    ).toEqual({ pendingKey: null, widensScope: false });
   });
 });
 

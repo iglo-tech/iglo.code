@@ -81,7 +81,10 @@ import {
   type ThreadGroup,
   type ThreadId,
 } from "@t3tools/contracts";
-import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
+import {
+  resolveListedAncestorThreadRef,
+  scopedDelegatedUnderParent,
+} from "@t3tools/client-runtime/state/threads";
 
 import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import {
@@ -1253,10 +1256,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ? asLaunchingThread(thread)
             : thread,
         );
+  const scopedDelegates = scopedDelegatedUnderParent(
+    threads,
+    railFilterScope ? null : chosenScopeProjectKeys,
+    delegatedUnderParent,
+  );
   const routeRowThreadKey =
     routeThreadRef === null
       ? null
-      : scopedThreadKey(resolveListedAncestorThreadRef(routeThreadRef, threads));
+      : scopedThreadKey(resolveListedAncestorThreadRef(routeThreadRef, threads, scopedDelegates));
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const attentionWakeClock = useSnoozeWakeClock(threads);
   const attentionThreadKeys = selectSidebarAttentionThreadKeys({
@@ -1289,6 +1297,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? null
         : `page:${routeUtilityPathname}`);
 
+  // Changing projects can change the row representing a task without navigating.
+  const routeIdentity = routeThreadKey ?? routeRevealKey;
   // History, the palette and links can open a thread the scope hides or the list
   // scrolled away; a remount starts at the top, so each mount scrolls to the open
   // thread once. Render decides the widening, so the first frame of the new route
@@ -1296,6 +1306,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const { widensScope: revealWidensScope } = resolveSidebarRouteReveal({
     reveal: routeReveal,
     routeKey: routeRevealKey,
+    routeIdentity,
     routeKeyInPlace,
     isSearching: isSearchingThreads,
     scopedProjectKeys: chosenScopeProjectKeys,
@@ -1325,7 +1336,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     clearSelection();
     setPersistedProjectScopeKeys([]);
   }, [clearSelection, revealWidensScope, setPersistedProjectScopeKeys]);
-  const revealActiveRow = useActiveRowReveal(routeReveal, routeRevealKey, routeKeyInPlace);
+  const revealActiveRow = useActiveRowReveal(
+    routeReveal,
+    routeRevealKey,
+    routeKeyInPlace,
+    routeIdentity,
+  );
   const [departingThreadKey, setDepartingThreadKey] = useState<string | null>(null);
   if (departingThreadKey !== null && departingThreadKey !== routeThreadKey) {
     setDepartingThreadKey(null);
@@ -1543,7 +1559,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     connectedEnvironmentIds,
     optimisticDrop,
     threads: scopedListedThreads,
-    delegatedUnderParent,
+    delegatedUnderParent: revealWidensScope ? delegatedUnderParent : scopedDelegates,
     routeRowThreadKey,
     departingThreadKey,
     folderGroups: boringSidebarEnabled

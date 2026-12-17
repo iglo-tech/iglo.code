@@ -119,6 +119,29 @@ export function movedThreadCopyKeys(
   return new Set(departed.flatMap((copy) => (listed.has(copy.continuesAs) ? [copy.key] : [])));
 }
 
+// A project selection can include a remote task without the thread that delegated it.
+// Keep the global nesting for tasks outside the selection so route reveal finds their parent.
+export function scopedDelegatedUnderParent(
+  threads: readonly EnvironmentThreadShell[],
+  scopedProjectKeys: ReadonlySet<string> | null,
+  delegatedUnderParent: ReadonlySet<string>,
+): ReadonlySet<string> {
+  if (scopedProjectKeys === null || delegatedUnderParent.size === 0) return delegatedUnderParent;
+  const listed = new Set<string>();
+  const tasks: EnvironmentThreadShell[] = [];
+  for (const thread of threads) {
+    if (!scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)) continue;
+    listed.add(shellKey(thread));
+    if (thread.delegatedFrom != null) tasks.push(thread);
+  }
+  if (tasks.length === 0) return delegatedUnderParent;
+  const nested = new Set(delegatedUnderParent);
+  for (const task of tasks) {
+    if (!listed.has(threadKey(task.delegatedFrom!))) nested.delete(shellKey(task));
+  }
+  return nested;
+}
+
 // Subagents, side chats and tasks delegated from a listed parent have no list row,
 // so an open one is represented by its nearest listed ancestor. A broken chain
 // (missing or archived parent, cycle) resolves to the thread itself, which then matches no row.
@@ -128,6 +151,7 @@ export function resolveListedAncestorThreadRef(
     EnvironmentThreadShell,
     "id" | "environmentId" | "lineage" | "delegatedFrom" | "archivedAt"
   >[],
+  delegatedUnderParent?: ReadonlySet<string>,
 ): ScopedThreadRef {
   const findThread = (target: ScopedThreadRef) =>
     threads.find(
@@ -142,6 +166,7 @@ export function resolveListedAncestorThreadRef(
       if (thread.lineage.parentThreadId === null) return ref;
       parent = { environmentId: thread.environmentId, threadId: thread.lineage.parentThreadId };
     } else if (thread.delegatedFrom != null) {
+      if (delegatedUnderParent && !delegatedUnderParent.has(threadKey(current))) return current;
       parent = {
         environmentId: thread.delegatedFrom.environmentId,
         threadId: thread.delegatedFrom.threadId,
