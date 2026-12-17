@@ -693,6 +693,30 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
     }),
   );
 
+  // A deferred downgrade relies on the target supporting the fixed launcher's handoff.
+  if (
+    platform !== "win32" &&
+    serviceInstalled &&
+    !serviceCurrent &&
+    !restartService &&
+    compareExactServiceVersions(targetVersion, newestInstalled) < 0
+  ) {
+    const compatible = yield* runner
+      .run({
+        command: runtime.entryPath,
+        args: ["__service-launcher", "--check-version"],
+        timeout: "15 seconds",
+      })
+      .pipe(
+        Effect.map((result) => result.code === 0 && result.stdout.trim() === targetVersion),
+        Effect.orElseSucceed(() => false),
+      );
+    if (!compatible)
+      return yield* new CliUpdateError({
+        reason:
+          "This older service cannot defer activation. Rerun with --yes when ready to restart.",
+      });
+  }
   const launchedAs = (yield* HostProcess.IsExecutable) ? yield* resolveLauncherPath : undefined;
   const repointed = yield* repointLauncher({
     launchedAs,

@@ -23,6 +23,8 @@ import { runStagedServicePreflight } from "./servicePreflight.ts";
 import { acquireServiceSelectionLock } from "./serviceSelectionLock.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 import {
+  serviceSigningCurrent,
+  prepareServiceExecutable,
   publishServiceLauncher,
   serviceLauncherDir,
   serviceLauncherIsRunning,
@@ -322,6 +324,7 @@ const launchdPlistPath = (path: Path.Path, homeDir: string) =>
   path.join(homeDir, "Library", "LaunchAgents", BOOT_SERVICE_PLIST_FILE);
 
 function systemdManager(input: {
+  readonly baseDir: string;
   readonly path: Path.Path;
   readonly unitDir: string;
 }): BootServiceManager {
@@ -357,6 +360,7 @@ function systemdManager(input: {
   ];
   return {
     kind: "systemd",
+    launcherDir: serviceLauncherDir(input.baseDir),
     unitPath,
     render: renderBootServiceUnit,
     stop: [
@@ -571,6 +575,7 @@ function selectBootServiceManager(input: {
   }
   if (input.platform === "linux") {
     return systemdManager({
+      baseDir: input.baseDir,
       path: input.path,
       unitDir:
         input.systemdUnitDir ??
@@ -1126,7 +1131,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       installBinDir || serviceUnitEnvironmentValueOf(unit, "IGLO_CODE_INSTALL_BIN_DIR");
     return effectiveInstallBinDir ? { ...plan, installBinDir: effectiveInstallBinDir } : plan;
   };
-  // `__service-launcher` loads only Node built-ins, so the executable alone is the launcher.
+  // The launcher connects its selected runtime assets before starting serve.
   const publishLauncher = Effect.tryPromise({
     try: () =>
       publishServiceLauncher(launcherPaths.versionDir, runtimePaths.entryPath, input.cliVersion),
@@ -1458,6 +1463,11 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       installed && start && runningInsideService && manager.kind === "schtasks"
         ? manager.handoff
         : undefined;
+    if (manager.launcherDir !== undefined)
+      yield* Effect.tryPromise({
+        try: () => prepareServiceExecutable(input.baseDir, runtimePaths.entryPath),
+        catch: (cause) => new BootServiceInstallError({ cause }),
+      });
     if (installed && start && handoff === undefined) {
       yield* stopForRestart(manager.stop);
     }
@@ -1506,6 +1516,14 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
           yield* fs
             .makeDirectory(path.dirname(unitPath), { recursive: true })
             .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
+          // Leave the executable and workers of a deferred service on the running release.
+          if (
+            manager.launcherDir !== undefined &&
+            (start ||
+              !(yield* fs.exists(launcherPaths.entryPath)) ||
+              !(yield* fs.exists(path.join(manager.launcherDir, "client"))))
+          )
+            yield* publishLauncher;
           // Files can match the new version even when activation fails; keep that install retryable.
           yield* fs.writeFileString(restartPendingPath, `${input.cliVersion}\n`, { mode: 0o600 });
           const plan = planForUnit(currentlyInstalled ? yield* readUnit() : "");
@@ -1530,7 +1548,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
               return yield* new BootServiceUpdatePendingError();
             }
           }
-          if (manager.launcherDir !== undefined) yield* publishLauncher;
+
           const unit = manager.render(plan);
           yield* writeDurably(
             unitPath,
@@ -1730,6 +1748,11 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         normalizeUnit(thisHomeUnit) === normalizeUnit(manager.render(planForUnit(unit))) &&
         runtimeIsCurrent &&
         launcherIsCurrent &&
+        (manager.kind !== "launchd" ||
+          (yield* Effect.tryPromise({
+            try: () => serviceSigningCurrent(input.baseDir),
+            catch: (cause) => new BootServiceInstallError({ cause }),
+          }))) &&
         state?.activeVersion === input.cliVersion &&
         state?.update?.status !== "pending",
       unitPath,

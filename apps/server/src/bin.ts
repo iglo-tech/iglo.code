@@ -47,7 +47,9 @@ if (
   const launcher =
     command === "__service-launcher" ? await import("./cli/serviceLauncher.ts") : undefined;
   const launcherOptions = launcher?.parseServiceLauncherArgs(process.argv.slice(3));
-  if (launcher !== undefined && launcherOptions !== undefined) {
+  if (launcher && process.argv[3] === "--check-version") {
+    process.stdout.write(launcher.launcherVersion);
+  } else if (launcher !== undefined && launcherOptions !== undefined) {
     await launcher.runServiceLauncherCli(launcherOptions);
   } else {
     await runCliCommand(command);

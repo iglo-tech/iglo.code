@@ -523,10 +523,14 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         protocol: SERVICE_LAUNCHER_PROTOCOL,
         activeVersion: "1.2.3",
       });
-      expect(plan.program).toEqual([runtime.entryPath, "__service-launcher"]);
+      const executable = path.join(home, ".iglo.code", "runtime", "launcher", "iglo.code");
+      expect(plan.program).toEqual([executable, "__service-launcher"]);
+      expect(yield* fs.readFileString(executable)).toBe(
+        yield* fs.readFileString(runtime.entryPath),
+      );
       const unit = yield* fs.readFileString(plan.unitPath);
       expect(unit).not.toContain("IGLO_CODE_INSTALL_BIN_DIR");
-      expect(unit).toContain(`ExecStart=${runtime.entryPath} __service-launcher`);
+      expect(unit).toContain(`ExecStart=${executable} __service-launcher`);
       expect(unit).not.toContain("ManagedOOMPreference=");
       expect(yield* service.status).toMatchObject({
         current: true,
@@ -660,7 +664,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
           protocol: SERVICE_LAUNCHER_PROTOCOL,
           activeVersion: "1.2.4",
         });
-        expect(yield* fs.readFileString(plan.unitPath)).toContain("versions/1.2.4/iglo.code");
+        expect(yield* fs.readFileString(plan.unitPath)).toContain("launcher/iglo.code");
         expect(
           commands.filter(
             (command) => command.startsWith("systemctl ") && !command.includes("show-environment"),
@@ -681,7 +685,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
           protocol: SERVICE_LAUNCHER_PROTOCOL,
           activeVersion: "1.2.5",
         });
-        expect(yield* fs.readFileString(plan.unitPath)).toContain("versions/1.2.5/iglo.code");
+        expect(yield* fs.readFileString(plan.unitPath)).toContain("launcher/iglo.code");
         expect((yield* latest.status).current).toBe(true);
         expect(
           yield* fs.exists(path.join(path.dirname(statePath), SERVICE_RESTART_PENDING_FILE)),
@@ -993,6 +997,17 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       const newer = yield* makeService(undefined, "1.2.4");
       const newerEntry = path.join(plan.baseDir, "runtime", "versions", "1.2.4", "iglo.code");
       yield* fs.writeFileString(newerEntry, "#!/bin/sh\n# 1.2.4\n");
+      yield* fs.makeDirectory(path.join(path.dirname(program ?? ""), "client"));
+      yield* newer.install({ start: false });
+      expect(yield* fs.readFileString(program ?? "")).toBe("#!/bin/sh\n");
+      // oxlint-disable-next-line t3code/no-global-process-runtime -- The real codesign gate uses the host platform.
+      if (process.platform === "darwin") {
+        const env = path.join(plan.baseDir, SERVICE_ENV_FILE);
+        yield* fs.writeFileString(env, "IGLO_CODE_SERVICE_SIGN_IDENTITY=invalid");
+        yield* Effect.flip(newer.install());
+        expect(yield* fs.readFileString(program ?? "")).toBe("#!/bin/sh\n");
+        yield* fs.remove(env);
+      }
       yield* newer.install();
 
       expect(BootService.bootServiceProgramOf(yield* fs.readFileString(plan.unitPath))).toBe(
@@ -1005,6 +1020,11 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       const read = yield* running.read(buffer);
       expect(new TextDecoder().decode(buffer.subarray(0, Number(read)))).toBe("#!/bin/sh\n");
       expect((yield* newer.status).current).toBe(true);
+      yield* fs.writeFileString(
+        path.join(path.dirname(program ?? ""), ".signing-identity"),
+        "a".repeat(40),
+      );
+      expect((yield* newer.status).current).toBe(false);
     }),
   );
 

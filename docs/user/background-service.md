@@ -80,6 +80,23 @@ A missing file is ignored; other read failures stop service startup.
 If the file contains credentials, restrict access to that file with `chmod 600`
 (for the default home, `chmod 600 ~/.iglo.code/service.env`).
 
+## Keep macOS permissions across updates
+
+With a Developer ID Application certificate, you can have iglo.code sign each
+service update locally. Run `security find-identity -v -p codesigning` and set
+`IGLO_CODE_SERVICE_SIGN_IDENTITY` in `service.env` to the certificate's
+40-character fingerprint. Only enable this for releases you trust. Updates
+need access to the private key in your local keychain. The key stays on your Mac.
+
+Run `iglo.code service install` once with the updated CLI when ready to restart.
+Grant access to `~/.iglo.code/runtime/launcher/iglo.code` for the default home.
+The launcher and server both run there. After verifying the new service, you
+can remove grants for old paths under `runtime/versions`. Use Show in Finder
+on a permission row to check its path first.
+
+Without this setting the service keeps the release signature, which can change
+with each build. Tools such as Ardia have their own approval rules.
+
 ## Platform support
 
 Linux needs systemd user services. Setup enables lingering so iglo.code starts at

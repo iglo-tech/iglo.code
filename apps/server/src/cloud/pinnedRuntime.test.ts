@@ -677,6 +677,11 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
         "2.0.0",
         "2.1.0",
       ]);
+      yield* fs.makeDirectory(path.join(baseDir, "runtime", "launcher"));
+      yield* fs.writeFileString(
+        path.join(baseDir, "runtime", "launcher", ".install-complete"),
+        "1.1.0\n",
+      );
       // A downgrade another process installed but has not pointed anything at yet.
       yield* install("0.5.0", "just now");
       yield* install("1.0.1", "never");
@@ -729,7 +734,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       // 1.2.0 is the default launcher, 1.2.5 a recorded one, 1.3.0 running, 1.3.5 in the unit,
       // 1.4.0 active, 1.5.0 the rolled-back target, 2.0.0 the caller's, 0.5.0 just installed.
       // Being newer than the caller's version does not keep 2.1.0.
-      assert.deepEqual(removed.toSorted(), ["0.8.0", "1.0.0", "1.1.0", "2.1.0"]);
+      assert.deepEqual(removed.toSorted(), ["0.8.0", "1.0.0", "2.1.0"]);
       // The launcher found on PATH is remembered for a service that cannot see it.
       assert.equal(
         yield* fs.readFileString(path.join(baseDir, "runtime", "launchers")),
@@ -740,6 +745,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
         "0.5.0",
         "0.9.0",
         "1.0.1",
+        "1.1.0",
         "1.2.0",
         "1.2.5",
         "1.3.0",
