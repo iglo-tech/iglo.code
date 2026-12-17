@@ -16792,6 +16792,14 @@
       "v": "v"
     }
   ],
+  "8588082ee0b2921c": "Fenêtre d’importation Ardia",
+  "f2c9f35ba8360d1a": "Importer les données de l’ancien navigateur",
+  "0096035e58aceee3": "Une autre session importe des données.",
+  "9bd0e50efdf7e834": "Ouvrir l’outil d’importation Ardia",
+  "d2ee69663de24e7b": "Vérifiez la configuration du navigateur et le profil sélectionné. Le chemin du profil Chromium doit être libre.",
+  "1a5b018025d87157": "Choisissez Chromium, vérifiez la destination et sélectionnez Cookies. Confirmez dans Ardia ci-dessous.",
+  "ac98c97dfd50f35d": "Ouvrez un site dans ce profil. Confirmez uniquement si vous êtes toujours connecté.",
+  "64171ad71ed947b5": "J’ai vérifié ma connexion",
   "6926af8ef81aa40a": "Ordinateur de bureau",
   "e29138233134f2b1": "Mobile",
   "b496347fa0c25ab7": "Tablette",

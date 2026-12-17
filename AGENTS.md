@@ -73,6 +73,10 @@ On macOS the Command Line plugin can ship a CLI too old for streaming. Run brows
 its DevTools target ID. App tab IDs and browse refs belong to different namespaces.
 Never select the active desktop tab as a fallback. The separate Chrome installer
 is only for isolated HTML renders.
+Ardia’s Linux importer discovers browser roots under its own HOME. Test with
+a synthetic profile and a dedicated display. Never use live profile data.
+On Xvfb, the importer is a separate `ardia-import` window. Focus it before
+input and keep all input confined to that window.
 
 ## Dev servers and test data
 

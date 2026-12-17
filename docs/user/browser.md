@@ -17,6 +17,14 @@ Configure defaults in **Settings → Browser**:
 - **Viewport, zoom & appearance**: Set **Default browser viewport** (fill, freeform, or phone/tablet presets with portrait/landscape rotation), **Default browser zoom**, and **Default browser appearance** (system/light/dark).
 - **Links & search**: Configure **Open links in** and **Search engine**.
 
+## Import previous browser data
+
+On a headless Linux server, run `sudo iglo.code browser setup` again after updating. Connect with the administrative pairing link from server startup. In **Settings → Browser**, choose your old profile as the default. Under the matching host and profile, select **Open Ardia importer**.
+
+Choose **Chromium**, check **Import into** if shown, and select **Cookies**. Deselect any other data you don’t want. Follow Ardia’s prompts and finish the import. Only the import window is shared. The server uses a temporary copy and keeps the original. If the managed account already has a Chromium profile, setup leaves it alone and skips the import.
+
+Open a site you used before in that profile. If you’re signed in, return to **Settings → Browser** and choose **I verified my sign-in**. This dismisses the offer for that profile on that host. Cancel to retry instead. Expired sessions and sites that use other storage may still require sign-in.
+
 ## Pick elements, annotate, and record
 
 - **Element picker & annotations**: Pick elements or annotate regions on the page to attach them directly into the composer as inline context chips.

@@ -293,6 +293,9 @@ current when an authorized change replaces a decision.
   plugin predates stream URL files. Preserve the reported default across restarts. No private partitions,
   Playwright launchers or Chrome downloads in the pane. Only HTML rendering
   uses the isolated Chrome installer and its separate render-setup command.
+  Keep the headless Linux import prompt restricted to the initiating administrative
+  session and the managed Ardia importer window. Preserve the legacy profile
+  and wait for owner verification before recording completion.
 - **Agents treat the browser as the user's signed-in browser.** The injected
   "Visuals and preview" rules tell agents to open and read a URL behind a login
   in `preview_*` before claiming no access, and to read a tab the user already

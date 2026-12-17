@@ -16774,6 +16774,14 @@
       "v": "v"
     }
   ],
+  "8588082ee0b2921c": "Ardia-Importdialog",
+  "f2c9f35ba8360d1a": "Bisherige Browserdaten importieren",
+  "0096035e58aceee3": "Eine andere Sitzung importiert gerade Daten.",
+  "9bd0e50efdf7e834": "Ardia-Import öffnen",
+  "d2ee69663de24e7b": "Prüfe die Browsereinrichtung und das gewählte Profil. Der Pfad für das Chromium-Profil muss frei sein.",
+  "1a5b018025d87157": "Wähle Chromium, prüfe das Ziel und wähle Cookies. Bestätige unten in Ardia.",
+  "ac98c97dfd50f35d": "Öffne eine Website in diesem Browserprofil. Bestätige nur, wenn du noch angemeldet bist.",
+  "64171ad71ed947b5": "Ich habe die Anmeldung geprüft",
   "6926af8ef81aa40a": "Desktop",
   "e29138233134f2b1": "Mobilgerät",
   "b496347fa0c25ab7": "Tablet",

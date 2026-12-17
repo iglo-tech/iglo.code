@@ -18124,6 +18124,14 @@
       "v": "v"
     }
   ],
+  "8588082ee0b2921c": "Okno importu Ardia",
+  "f2c9f35ba8360d1a": "Importuj dane z poprzedniej przeglądarki",
+  "0096035e58aceee3": "Trwa import w innej sesji.",
+  "9bd0e50efdf7e834": "Otwórz import w Ardia",
+  "d2ee69663de24e7b": "Sprawdź konfigurację przeglądarki i wybrany profil. Ścieżka profilu Chromium musi być wolna.",
+  "1a5b018025d87157": "Wybierz Chromium, sprawdź profil docelowy i zaznacz Cookies. Potwierdź poniżej w Ardia.",
+  "ac98c97dfd50f35d": "Otwórz stronę w tym profilu. Potwierdź tylko wtedy, gdy nadal jesteś zalogowany.",
+  "64171ad71ed947b5": "Potwierdzam, że logowanie działa",
   "6926af8ef81aa40a": "Komputer stacjonarny",
   "e29138233134f2b1": "Telefon",
   "b496347fa0c25ab7": "Tablet",

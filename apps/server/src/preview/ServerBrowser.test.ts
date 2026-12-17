@@ -48,6 +48,7 @@ import { it } from "@effect/vitest";
 import { expect, vi, afterEach } from "vite-plus/test";
 import { ArdiaCli, ArdiaHost, MAC_CLI_DIRECTORY } from "./ArdiaCli.ts";
 import { ArdiaPage } from "./ServerBrowserPage.ts";
+import { ArdiaImport, legacySource, recoverImport } from "./ArdiaImport.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -206,4 +207,61 @@ it.effect("retries macOS acquisition after setup installs a streaming CLI for an
     yield* install("0.11.0");
     expect((yield* Effect.promise(() => create().acquire())).executable).toBe(plugin);
   }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "matches the displayed legacy profile, preserves the source and honors verified completion",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const profile = { id: "a/b", name: "Work", kind: "persistent" } as const;
+      const source = path.join(root, "profiles", "a%2Fb", "Default", "Preferences");
+      yield* fs.makeDirectory(path.dirname(source), { recursive: true });
+      yield* fs.writeFileString(source, "fixture");
+      const host = new ArdiaHost(root, "setup", "linux", { HOME: root }, root);
+      const acquire = vi.spyOn(host, "acquire").mockRejectedValue(new Error("not expected"));
+      const importer = new ArdiaImport(
+        host,
+        root,
+        () => profile,
+        async () => "unused",
+      );
+      const status = () => Effect.promise(() => importer.handle("owner", { action: "status" }));
+      expect(yield* status()).toMatchObject({ state: "available", profileId: "a/b" });
+      expect(
+        yield* Effect.promise(() =>
+          importer.handle("owner", { action: "start", profileId: "default", profile: "Default" }),
+        ),
+      ).toEqual({ state: "failed" });
+      expect(acquire).not.toHaveBeenCalled();
+      const legacy = yield* Effect.promise(() => legacySource(root, profile));
+      yield* fs.writeFileString(legacy!.marker, "verified\n");
+      expect(yield* status()).toEqual({ state: "hidden" });
+      expect(yield* fs.readFileString(source)).toBe("fixture");
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "recovers a staging link after interruption and never removes a replacement Chromium profile",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const stage = path.join(root, ".iglo-ardia-migration");
+      const link = path.join(root, ".config", "chromium");
+      const profile = path.join(stage, "profile");
+      yield* fs.makeDirectory(path.dirname(link));
+      for (const replaced of [false, true]) {
+        yield* fs.makeDirectory(profile, { recursive: true });
+        yield* fs.writeFileString(path.join(stage, "owner"), link);
+        if (replaced) yield* fs.makeDirectory(link);
+        else yield* fs.symlink(profile, link);
+        yield* Effect.promise(() => recoverImport(root, root));
+        expect(yield* fs.exists(stage)).toBe(false);
+        expect(yield* fs.exists(link)).toBe(replaced);
+      }
+    }).pipe(Effect.provide(NodeServices.layer)),
 );

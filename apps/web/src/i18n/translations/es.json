@@ -16714,6 +16714,14 @@
       "v": "v"
     }
   ],
+  "8588082ee0b2921c": "Diálogo de importación de Ardia",
+  "f2c9f35ba8360d1a": "Importar datos del navegador anterior",
+  "0096035e58aceee3": "Otra sesión está importando datos.",
+  "9bd0e50efdf7e834": "Abrir el importador de Ardia",
+  "d2ee69663de24e7b": "Revisa la configuración del navegador y el perfil seleccionado. La ruta del perfil de Chromium debe estar libre.",
+  "1a5b018025d87157": "Elige Chromium, comprueba el destino y selecciona Cookies. Confirma abajo en Ardia.",
+  "ac98c97dfd50f35d": "Abre un sitio en este perfil. Confirma solo si sigues conectado.",
+  "64171ad71ed947b5": "He verificado mi sesión",
   "6926af8ef81aa40a": "Escritorio",
   "e29138233134f2b1": "Móvil",
   "b496347fa0c25ab7": "Tableta",

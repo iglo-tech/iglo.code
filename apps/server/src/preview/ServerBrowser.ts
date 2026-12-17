@@ -1,5 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date -- Ardia callbacks run outside the Effect runtime.
 import {
+  type BrowserImportAction,
+  type BrowserImportView,
   BrowserProfile,
   BrowserProfileId,
   BUILT_IN_BROWSER_PROFILES,
@@ -169,6 +171,10 @@ export type ProfileReporter = (input: PreviewReportProfilesInput) => Effect.Effe
 export class ServerBrowser extends Context.Service<
   ServerBrowser,
   {
+    readonly importBrowser?: (
+      owner: string,
+      action: BrowserImportAction,
+    ) => Effect.Effect<BrowserImportView>;
     readonly attachViewer: (input: {
       readonly threadId: string;
       readonly tabId: string;
@@ -227,6 +233,8 @@ const modifiersOf = (message: Record<string, unknown>) => {
   const value = num(message.modifiers);
   return Number.isInteger(value) && value >= 0 && value < 16 ? value : 0;
 };
+import { ArdiaImport, recoverImport } from "./ArdiaImport.ts";
+import { ManagedPolicy } from "../policy/ManagedPolicy.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import { McpSessionRegistry } from "../mcp/McpSessionRegistry.ts";
@@ -522,15 +530,9 @@ const make = Effect.gen(function* () {
     });
   };
   const directory = NodePath.join(config.stateDir, "server-browser");
-  const host = new ArdiaHost(
-    directory,
-    setupCommand,
-    yield* HostProcess.Platform,
-    {
-      ...(yield* HostProcess.Environment),
-    },
-    config.baseDir,
-  );
+  const platform = yield* HostProcess.Platform;
+  const env = yield* HostProcess.Environment;
+  const host = new ArdiaHost(directory, setupCommand, platform, { ...env }, config.baseDir);
   // Client ids survive renames. Resolve a native name once, then pin its Ardia id.
   const mappings = new Map<string, Promise<string>>();
   const resolveNative = async (id: string, clearOnly = false) => {
@@ -577,6 +579,45 @@ const make = Effect.gen(function* () {
     mappings.set(id, lookup);
     return lookup;
   };
+  const policy = yield* Effect.serviceOption(ManagedPolicy);
+  const allowImport =
+    platform === "linux" &&
+    !env.DISPLAY &&
+    !env.WAYLAND_DISPLAY &&
+    Option.isSome(policy) &&
+    policy.value.document?.limits?.browserCookieImport !== false;
+  if (platform === "linux" && env.HOME)
+    yield* Effect.promise(() => recoverImport(directory, env.HOME!).catch(constVoid));
+  const importer = new ArdiaImport(
+    host,
+    directory,
+    () => {
+      const profiles = reportedProfiles?.profiles ?? BUILT_IN_BROWSER_PROFILES;
+      return (
+        findBrowserProfile(
+          profiles,
+          reportedProfiles?.defaultProfileId ?? DEFAULT_BROWSER_PROFILE_ID,
+        ) ?? BUILT_IN_BROWSER_PROFILES[0]!
+      );
+    },
+    nativeProfile,
+  );
+  const lock = yield* Semaphore.make(1);
+  const importBrowser = Effect.fn("ServerBrowser.importBrowser")(function* (
+    owner: string,
+    action: BrowserImportAction,
+  ) {
+    if (!allowImport) return { state: "hidden" } as const;
+    return yield* Effect.promise(() =>
+      importer.handle(owner, action).catch(() => ({ state: "failed" }) as const),
+    ).pipe(Effect.uninterruptible, lock.withPermits(1));
+  });
+  yield* Effect.promise(() => importer.expire().catch(constVoid)).pipe(
+    Effect.ignore,
+    lock.withPermits(1),
+    Effect.repeat(Schedule.spaced("1 minute")),
+    Effect.forkScoped,
+  );
   const updateStatus = async (tab: ServerTab) => {
     const dialog = await tab.page.dialog();
     if (dialog) {
@@ -662,7 +703,15 @@ const make = Effect.gen(function* () {
     const profileId =
       snapshot.profileId ?? reportedProfiles?.defaultProfileId ?? DEFAULT_BROWSER_PROFILE_ID;
     const cli = await host.acquire();
-    const page = new ArdiaPage(cli, await cli.open(await nativeProfile(profileId)));
+    const page = new ArdiaPage(
+      cli,
+      await runPromise(
+        Effect.tryPromise({
+          try: async () => cli.open(await nativeProfile(profileId)),
+          catch: (error) => String(error),
+        }).pipe(lock.withPermits(1)),
+      ),
+    );
     const viewers = new Set<Viewer>();
     const tab: ServerTab = {
       threadId: ThreadId.make(snapshot.threadId),
@@ -1383,6 +1432,7 @@ const make = Effect.gen(function* () {
     await Promise.allSettled([...pendingTabs.values()].map((item) => item.promise));
     for (const tab of tabs.values()) dropTab(tab, false);
     await Promise.allSettled(closing);
+    await importer.close().catch(constVoid);
     await host.close();
   };
   yield* Effect.addFinalizer(() => Effect.promise(shutdown));
@@ -1392,7 +1442,14 @@ const make = Effect.gen(function* () {
         const cli = await host.acquire();
         const id = await resolveNative(profileId, true);
         if (!id) return;
-        const page = new ArdiaPage(cli, await cli.open(id));
+        const page = new ArdiaPage(
+          cli,
+          await runPromise(
+            Effect.tryPromise({ try: () => cli.open(id), catch: (error) => String(error) }).pipe(
+              lock.withPermits(1),
+            ),
+          ),
+        );
         try {
           await page.send("Network.clearBrowserCookies");
           await page.send("Network.clearBrowserCache");
@@ -1403,6 +1460,7 @@ const make = Effect.gen(function* () {
       catch: (cause) => new PreviewClearProfileError({ profileId, cause }),
     });
   return ServerBrowser.of({
+    importBrowser,
     attachViewer,
     clearProfile,
     profileReporter,
