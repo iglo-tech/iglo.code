@@ -461,7 +461,9 @@ current when an authorized change replaces a decision.
     replaces upstream's project filter combobox. The sidebar's default and minimum
     widths are upstream's plus the rail's 56px, so upstream tests that size the sidebar
     (`w-64`) take the fork's default (`w-78`) to keep upstream's list width. Click switches the scope,
-    Shift-click toggles multi-selection, right-click opens the project menu. The
+    Shift-click toggles multi-selection, right-click opens the project menu.
+    A linked task gets its own row when the selection excludes its parent.
+    The
     edge pill is short for an unread finish, medium on hover, and tall when
     selected; the list has no scrollbar gutter so pills sit flush. A red count
     badges threads that need input or failed, and a blue dot marks running work

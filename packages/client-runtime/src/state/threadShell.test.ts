@@ -27,6 +27,8 @@ import {
   childThreadInputsTitle,
   createEnvironmentThreadShellAtoms,
   quietThreadShellList,
+  resolveListedAncestorThreadRef,
+  scopedDelegatedUnderParent,
 } from "./threadShell.ts";
 
 const environmentId = EnvironmentId.make("environment-v2");
@@ -787,6 +789,22 @@ describe("v2 thread shell lists", () => {
         .get(threads.navigationThreadShellsAtom)
         .map((thread) => `${thread.environmentId}/${thread.id}`);
     expect(listed()).toEqual([`${environmentId}/${parent.id}`]);
+
+    const shells = registry.get(threads.quietThreadShellsAtom);
+    const taskRef = { environmentId: remoteEnvironmentId, threadId: task.id };
+    const scope = new Set([`${remoteEnvironmentId}:${task.projectId}`]);
+    const inScope = () =>
+      scopedDelegatedUnderParent(shells, scope, registry.get(threads.delegatedUnderParentAtom));
+    const scopedRows = () =>
+      filterVisibleThreadListThreads(shells, {
+        scopedProjectKeys: scope,
+        delegatedUnderParent: inScope(),
+      }).map((row) => row.id);
+    expect(scopedRows()).toEqual([task.id]);
+    expect(resolveListedAncestorThreadRef(taskRef, shells, inScope())).toEqual(taskRef);
+    scope.add(`${environmentId}:${parent.projectId}`);
+    expect(scopedRows()).toEqual([parent.id]);
+    expect(resolveListedAncestorThreadRef(taskRef, shells, inScope())).toEqual(parentRef);
 
     // The helper the task started there asks for approval: the parent here hears of it.
     registry.set(snapshotAtom(remoteEnvironmentId), {

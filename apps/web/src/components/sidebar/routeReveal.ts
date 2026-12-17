@@ -22,12 +22,15 @@ function pendingSidebarRouteReveal(
   reveal: SidebarRouteReveal,
   routeKey: string | null,
   inPlace = false,
+  routeIdentity = routeKey,
 ): string | null {
   if (routeKey === null) return null;
-  if (reveal.observedKey !== routeKey) {
-    reveal.observedKey = routeKey;
+  if (reveal.observedKey !== routeIdentity) {
+    reveal.observedKey = routeIdentity;
     reveal.pendingKey = routeKey;
     reveal.pendingInPlace = inPlace;
+  } else if (reveal.pendingKey !== null) {
+    reveal.pendingKey = routeKey;
   }
   return reveal.pendingKey;
 }
@@ -43,9 +46,10 @@ export function useActiveRowReveal(
   reveal: SidebarRouteReveal,
   routeKey: string | null,
   inPlace = false,
+  routeIdentity = routeKey,
 ) {
   const mountRevealOwed = useRef(true);
-  pendingSidebarRouteReveal(reveal, routeKey, inPlace);
+  pendingSidebarRouteReveal(reveal, routeKey, inPlace, routeIdentity);
   // Returns a ref cleanup while it waits on a hidden row, so an unmount releases the wait.
   const revealRow = (row: HTMLElement | null, rowKey: string): (() => void) | undefined => {
     if (row === null) return undefined;
@@ -113,6 +117,7 @@ type RevealableThread = VisibleThreadListThread;
 export function resolveSidebarRouteReveal<T extends RevealableThread>(input: {
   readonly reveal: SidebarRouteReveal;
   readonly routeKey: string | null;
+  readonly routeIdentity?: string | null;
   readonly routeKeyInPlace: boolean;
   readonly isSearching: boolean;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
@@ -121,7 +126,12 @@ export function resolveSidebarRouteReveal<T extends RevealableThread>(input: {
 }): { readonly pendingKey: string | null; readonly widensScope: boolean } {
   const { reveal, routeKey, isSearching, scopedProjectKeys, delegatedUnderParent, findThread } =
     input;
-  const pendingKey = pendingSidebarRouteReveal(reveal, routeKey, input.routeKeyInPlace);
+  const pendingKey = pendingSidebarRouteReveal(
+    reveal,
+    routeKey,
+    input.routeKeyInPlace,
+    input.routeIdentity,
+  );
   // Search results replace the thread list; the reveal waits for it to return.
   const thread = pendingKey === null || isSearching ? undefined : findThread(pendingKey);
   const widensScope =
