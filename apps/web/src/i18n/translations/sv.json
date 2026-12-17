@@ -16636,9 +16636,9 @@
     }
   ],
   "8588082ee0b2921c": "Importfönster för Ardia",
-  "f2c9f35ba8360d1a": "Importera tidigare webbläsardata",
+  "a78395afa0ced1fa": "Importera inloggningar från den tidigare webbläsaren",
   "0096035e58aceee3": "En annan session importerar data.",
-  "9bd0e50efdf7e834": "Öppna Ardias importverktyg",
+  "9c0f379c2345a2b0": "Importera…",
   "aa279746d97d1f28": "Pekaren flyttades utanför importdialogen. Uppdatera och försök igen.",
   "20d1de396bda38d8": "Värden kunde inte skicka klicket till Ardia. Kontrollera X11-biblioteken för inmatning på värden.",
   "cd02dfbe5da06608": "Värden kunde inte ta en bild av importdialogen. Uppdatera och försök igen.",
@@ -24208,6 +24208,11 @@
   "9c15e9e307e225d3": "Ogiltigt svar från värden.",
   "6c3a23e8937c7668": "Importbegäran misslyckades.",
   "bc64d9f10a5d4510": "Det gick inte att nå värden.",
+  "72ceadbf026e0fc6": [
+    "Importera kakor och sparade lösenord från den tidigare inbyggda webbläsaren till Ardia-profilen ",
+    ["profile"],
+    " en gång."
+  ],
   "31f9dfb70d19d000": "Det gick inte att autentisera mot värden. Anslut igen och försök på nytt.",
   "3d80f8500d5278fb": "Den här anslutningen saknar behörighet att importera webbläsardata."
 }

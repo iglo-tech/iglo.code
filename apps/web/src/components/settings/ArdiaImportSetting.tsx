@@ -15,7 +15,8 @@ import {
 import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
 import { useEffectEvent, useEffect, useRef, useState } from "react";
-import { useEnvironments } from "~/state/environments";
+import { useSettingsScope } from "./SettingsScopeContext";
+import { SettingsRow } from "./settingsLayout";
 import { useEnvironmentSessionState } from "~/state/session";
 import { readPreviewStreamAccess } from "~/state/previewStream";
 import { Button } from "../ui/button";
@@ -68,8 +69,12 @@ async function importRequest(
   }
 }
 
-type Host = { environmentId: EnvironmentId; label: string };
-function ImportView({ environmentId, label }: Host) {
+type Host = { environmentId: EnvironmentId };
+function ImportTitle() {
+  return <T>Import logins from the previous browser</T>;
+}
+
+function ImportView({ environmentId }: Host) {
   const gt = useGT();
   const [view, setView] = useState<View>({ state: "hidden" });
   const [pending, setPending] = useState(false);
@@ -101,15 +106,12 @@ function ImportView({ environmentId, label }: Host) {
     return () => clearTimeout(timer);
   }, [view, pending]);
   if (view.state === "hidden") return null;
-  return (
-    <div className="space-y-2 py-3 text-sm">
-      <div className="font-medium">
-        {label} · <T>Import previous browser data</T>
-        {"profile" in view && <> · {view.profile}</>}
-      </div>
-      {view.state === "error" ? (
-        <>
-          <p role="alert">
+  if (view.state === "error") {
+    return (
+      <SettingsRow
+        title={<ImportTitle />}
+        description={
+          <span role="alert">
             {view.reason === "permission"
               ? gt`This connection lacks permission to import browser data.`
               : view.reason === "session"
@@ -120,112 +122,144 @@ function ImportView({ environmentId, label }: Host) {
                     ? gt`Import request failed.`
                     : gt`Could not reach the host.`}
             {view.code && " (HTTP " + view.code + ")"}
-          </p>
-          <Button disabled={pending} onClick={() => void send({ action: "status" })}>
+          </span>
+        }
+        control={
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => void send({ action: "status" })}
+          >
             <T>Retry</T>
           </Button>
-        </>
-      ) : view.state === "busy" ? (
-        <T>Another session is importing.</T>
-      ) : view.state === "available" ? (
+        }
+      />
+    );
+  }
+  if (view.state === "busy")
+    return (
+      <SettingsRow title={<ImportTitle />} description={<T>Another session is importing.</T>} />
+    );
+  const description =
+    "profile" in view
+      ? gt`One-time import of cookies and saved passwords from the old built-in browser into Ardia profile ${{ profile: view.profile }}.`
+      : undefined;
+  if (view.state === "available") {
+    return (
+      <SettingsRow
+        title={<ImportTitle />}
+        description={description}
+        control={
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() =>
+              void send({ action: "start", profileId: view.profileId, profile: view.profile })
+            }
+          >
+            <T>Import…</T>
+          </Button>
+        }
+      />
+    );
+  }
+  return (
+    <SettingsRow title={<ImportTitle />} description={description}>
+      <div className="space-y-2 py-2 text-sm">
+        {view.state === "failed" && (
+          <>
+            <p>
+              {view.reason === "pointer" ? (
+                <T>The pointer moved outside the import dialog. Refresh and try again.</T>
+              ) : view.reason === "input" ? (
+                <T>
+                  The host could not send the click to Ardia. Check the X11 input libraries on the
+                  host.
+                </T>
+              ) : view.reason === "frame" ? (
+                <T>The host could not capture the import dialog. Refresh and try again.</T>
+              ) : view.reason === "occupied" ? (
+                <T>Close Chromium and make sure its profile directory is unused.</T>
+              ) : (
+                <T>
+                  Check browser setup and the selected profile. Import needs an unused Chromium
+                  profile directory.
+                </T>
+              )}
+            </p>
+            <Button disabled={pending} onClick={() => void send({ action: "status" })}>
+              <T>Retry</T>
+            </Button>
+          </>
+        )}
+        {view.state === "dialog" && (
+          <>
+            <p>
+              <T>
+                Check the source, destination and selected categories. For sign-ins, choose Cookies
+                and Passwords. Confirm in Ardia below.
+              </T>
+            </p>
+            <button
+              type="button"
+              className="block w-full max-w-[640px] cursor-pointer"
+              disabled={pending}
+              onClick={(event) => {
+                const img = event.currentTarget.querySelector("img");
+                if (!img || !img.naturalWidth || event.detail === 0) return;
+                const rect = img.getBoundingClientRect();
+                void send({
+                  action: "click",
+                  frame: view.frame,
+                  x: Math.floor(((event.clientX - rect.left) * img.naturalWidth) / rect.width),
+                  y: Math.floor(((event.clientY - rect.top) * img.naturalHeight) / rect.height),
+                });
+              }}
+            >
+              <img
+                className="block h-auto w-full"
+                draggable={false}
+                src={"data:image/png;base64," + view.image}
+                alt={gt`Ardia import dialog`}
+              />
+            </button>
+          </>
+        )}
+        {view.state === "verify" && (
+          <>
+            <p>
+              <T>Open a site in this browser profile. Confirm only if you are still signed in.</T>
+            </p>
+            <Button disabled={pending} onClick={() => void send({ action: "verify" })}>
+              <T>I verified my sign-in</T>
+            </Button>
+          </>
+        )}
         <Button
           disabled={pending}
-          onClick={() =>
-            void send({ action: "start", profileId: view.profileId, profile: view.profile })
-          }
+          variant="outline"
+          onClick={() => void send({ action: "cancel" })}
         >
-          <T>Open Ardia importer</T>
+          <T>Cancel</T>
         </Button>
-      ) : (
-        <>
-          {view.state === "failed" && (
-            <>
-              <p>
-                {view.reason === "pointer" ? (
-                  <T>The pointer moved outside the import dialog. Refresh and try again.</T>
-                ) : view.reason === "input" ? (
-                  <T>
-                    The host could not send the click to Ardia. Check the X11 input libraries on the
-                    host.
-                  </T>
-                ) : view.reason === "frame" ? (
-                  <T>The host could not capture the import dialog. Refresh and try again.</T>
-                ) : view.reason === "occupied" ? (
-                  <T>Close Chromium and make sure its profile directory is unused.</T>
-                ) : (
-                  <T>
-                    Check browser setup and the selected profile. Import needs an unused Chromium
-                    profile directory.
-                  </T>
-                )}
-              </p>
-              <Button disabled={pending} onClick={() => void send({ action: "status" })}>
-                <T>Retry</T>
-              </Button>
-            </>
-          )}
-          {view.state === "dialog" && (
-            <>
-              <p>
-                <T>
-                  Check the source, destination and selected categories. For sign-ins, choose
-                  Cookies and Passwords. Confirm in Ardia below.
-                </T>
-              </p>
-              <button
-                type="button"
-                className="block w-full max-w-[640px] cursor-pointer"
-                disabled={pending}
-                onClick={(event) => {
-                  const img = event.currentTarget.querySelector("img");
-                  if (!img || !img.naturalWidth || event.detail === 0) return;
-                  const rect = img.getBoundingClientRect();
-                  void send({
-                    action: "click",
-                    frame: view.frame,
-                    x: Math.floor(((event.clientX - rect.left) * img.naturalWidth) / rect.width),
-                    y: Math.floor(((event.clientY - rect.top) * img.naturalHeight) / rect.height),
-                  });
-                }}
-              >
-                <img
-                  className="block h-auto w-full"
-                  draggable={false}
-                  src={"data:image/png;base64," + view.image}
-                  alt={gt`Ardia import dialog`}
-                />
-              </button>
-            </>
-          )}
-          {view.state === "verify" && (
-            <>
-              <p>
-                <T>Open a site in this browser profile. Confirm only if you are still signed in.</T>
-              </p>
-              <Button disabled={pending} onClick={() => void send({ action: "verify" })}>
-                <T>I verified my sign-in</T>
-              </Button>
-            </>
-          )}
-          <Button
-            disabled={pending}
-            variant="outline"
-            onClick={() => void send({ action: "cancel" })}
-          >
-            <T>Cancel</T>
-          </Button>
-        </>
-      )}
-    </div>
+      </div>
+    </SettingsRow>
   );
 }
 function HostImport(props: Host) {
   const { data, hasError } = useEnvironmentSessionState(props.environmentId);
   if (hasError)
     return (
-      <p role="alert">
-        {props.label} · <T>Could not authenticate with the host. Reconnect and try again.</T>
-      </p>
+      <SettingsRow
+        title={<ImportTitle />}
+        description={
+          <span role="alert">
+            <T>Could not authenticate with the host. Reconnect and try again.</T>
+          </span>
+        }
+      />
     );
   if (!data) return null;
   if (
@@ -234,27 +268,29 @@ function HostImport(props: Host) {
     )
   )
     return (
-      <p role="alert">
-        {props.label} · <T>This connection lacks permission to import browser data.</T>
-      </p>
+      <SettingsRow
+        title={<ImportTitle />}
+        description={
+          <span role="alert">
+            <T>This connection lacks permission to import browser data.</T>
+          </span>
+        }
+      />
     );
   return <ImportView key={data.sessionId} {...props} />;
 }
 export function ArdiaImportSetting() {
-  const { environments } = useEnvironments();
+  const { environments } = useSettingsScope();
   const selected = useClientSettings((settings) => settings.browserDefaultProfileId);
   const name = useClientSettings(
     (settings) => settings.browserProfiles.find((p) => p.id === selected)?.name,
   );
+  const host = environments.length === 1 ? environments[0] : undefined;
+  if (!host) return null;
   return (
-    <>
-      {environments.map(({ environmentId, label }) => (
-        <HostImport
-          key={JSON.stringify([environmentId, selected, name])}
-          environmentId={environmentId}
-          label={label}
-        />
-      ))}
-    </>
+    <HostImport
+      key={JSON.stringify([host.environmentId, selected, name])}
+      environmentId={host.environmentId}
+    />
   );
 }

@@ -16715,9 +16715,9 @@
     }
   ],
   "8588082ee0b2921c": "Diálogo de importación de Ardia",
-  "f2c9f35ba8360d1a": "Importar datos del navegador anterior",
+  "a78395afa0ced1fa": "Importar inicios de sesión del navegador anterior",
   "0096035e58aceee3": "Otra sesión está importando datos.",
-  "9bd0e50efdf7e834": "Abrir el importador de Ardia",
+  "9c0f379c2345a2b0": "Importar…",
   "aa279746d97d1f28": "El puntero salió del diálogo de importación. Actualiza la vista e inténtalo de nuevo.",
   "20d1de396bda38d8": "El host no pudo enviar el clic a Ardia. Revisa las bibliotecas de entrada X11 del host.",
   "cd02dfbe5da06608": "El host no pudo capturar el diálogo de importación. Actualiza la vista e inténtalo de nuevo.",
@@ -24356,6 +24356,11 @@
   "9c15e9e307e225d3": "Respuesta no válida del servidor.",
   "6c3a23e8937c7668": "Falló la solicitud de importación.",
   "bc64d9f10a5d4510": "No se pudo contactar con el servidor.",
+  "72ceadbf026e0fc6": [
+    "Importa una sola vez las cookies y contraseñas guardadas del antiguo navegador integrado al perfil ",
+    ["profile"],
+    " de Ardia."
+  ],
   "31f9dfb70d19d000": "No se pudo autenticar la conexión con el servidor. Vuelve a conectarte e inténtalo de nuevo.",
   "3d80f8500d5278fb": "Esta conexión no tiene permiso para importar datos del navegador."
 }
