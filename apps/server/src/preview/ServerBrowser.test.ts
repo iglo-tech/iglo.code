@@ -47,7 +47,13 @@ const dependencies = Layer.mergeAll(
 const layer = ServerBrowser.layer.pipe(Layer.provideMerge(dependencies));
 import { it } from "@effect/vitest";
 import { expect, vi, afterEach } from "vite-plus/test";
-import { ArdiaCli, ArdiaHost, DESKTOP_CLI_DIRECTORY, linuxDesktop } from "./ArdiaCli.ts";
+import {
+  ArdiaCli,
+  ArdiaHost,
+  desktopExecutable,
+  DESKTOP_CLI_DIRECTORY,
+  linuxDesktop,
+} from "./ArdiaCli.ts";
 import { ArdiaPage } from "./ServerBrowserPage.ts";
 import { importCloseEvent } from "./ArdiaImportX11.ts";
 import { ArdiaImport, legacyProfileBusy, legacySource, recoverImport } from "./ArdiaImport.ts";
@@ -186,7 +192,7 @@ it("never clicks or types into a noneditable target", async () => {
   expect(browse.mock.calls).toEqual([["session", ["is", "editable", "@e3"]]]);
 });
 
-it.effect("uses a streaming desktop CLI after setup and prefers a compatible plugin", () =>
+it.effect("pins the desktop CLI across restarts and only replaces a broken pin during setup", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -204,8 +210,14 @@ it.effect("uses a streaming desktop CLI after setup and prefers a compatible plu
     yield* fs.makeDirectory(path.dirname(fallback), { recursive: true });
     yield* install("0.11.0");
     yield* fs.copyFile(plugin, fallback);
+    expect((yield* Effect.promise(() => create().acquire())).executable).toBe(
+      yield* fs.realPath(plugin),
+    );
+    yield* fs.remove(path.join(root, "tools", "ardia-desktop"));
     yield* install("0.9.0");
-    expect((yield* Effect.promise(() => host.acquire())).executable).toBe(fallback);
+    expect((yield* Effect.promise(() => host.acquire())).executable).toBe(
+      yield* fs.realPath(fallback),
+    );
     const linux = () =>
       new ArdiaHost(
         path.join(root, "state"),
@@ -215,10 +227,24 @@ it.effect("uses a streaming desktop CLI after setup and prefers a compatible plu
         root,
       );
     yield* fs.writeFileString(plugin, "#!/bin/sh\necho Chromium 159.0.8154.58\n");
-    expect((yield* Effect.promise(() => linux().acquire())).executable).toBe(fallback);
+    expect((yield* Effect.promise(() => linux().acquire())).executable).toBe(
+      yield* fs.realPath(fallback),
+    );
     yield* install("0.11.0");
-    expect((yield* Effect.promise(() => create().acquire())).executable).toBe(plugin);
-    expect((yield* Effect.promise(() => linux().acquire())).executable).toBe(plugin);
+    const canonical = yield* fs.realPath(fallback);
+    expect((yield* Effect.promise(() => create().acquire())).executable).toBe(canonical);
+    expect((yield* Effect.promise(() => linux().acquire())).executable).toBe(canonical);
+    yield* fs.remove(fallback);
+    yield* Effect.promise(() => expect(linux().acquire()).rejects.toThrow("Ardia will ask once"));
+    const first = plugin + "-first";
+    yield* fs.rename(plugin, first);
+    yield* fs.symlink(first, plugin);
+    const pinned = yield* fs.realPath(first);
+    expect(yield* Effect.promise(() => desktopExecutable(root, { HOME: root }, true))).toBe(pinned);
+    yield* fs.remove(plugin);
+    yield* install("0.12.0");
+    expect((yield* Effect.promise(() => create().acquire())).executable).toBe(pinned);
+    expect((yield* Effect.promise(() => linux().acquire())).executable).toBe(pinned);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
