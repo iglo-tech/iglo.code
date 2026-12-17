@@ -1090,7 +1090,7 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(layerPullRequestService),
   Layer.provide(layerThreadIssueService),
   Layer.provide(layerIssueService),
-  Layer.provide(ServerBrowser.layer),
+  Layer.provide(ServerBrowser.layer.pipe(Layer.provide(ManagedPolicy.layer))),
   Layer.provide(PreviewBrowser.layer),
   // Links to other environments, shared by clients (WebSocket) and agents (/mcp).
   Layer.provide(

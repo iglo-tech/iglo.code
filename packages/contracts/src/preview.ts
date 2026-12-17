@@ -436,3 +436,35 @@ export const PreviewError = Schema.Union([
   PreviewControlRequiredError,
 ]);
 export type PreviewError = typeof PreviewError.Type;
+
+export const BrowserImportAction = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal("start"),
+    profileId: BrowserProfileId,
+    profile: Schema.String,
+  }),
+  Schema.Struct({ action: Schema.Literals(["status", "cancel", "verify", "frame"]) }),
+  Schema.Struct({
+    action: Schema.Literal("click"),
+    frame: Schema.String,
+    x: NonNegativeInt,
+    y: NonNegativeInt,
+  }),
+]);
+export type BrowserImportAction = typeof BrowserImportAction.Type;
+export const BrowserImportView = Schema.Union([
+  Schema.Struct({ state: Schema.Literals(["hidden", "busy", "failed"]) }),
+  Schema.Struct({
+    state: Schema.Literal("available"),
+    profileId: BrowserProfileId,
+    profile: Schema.String,
+  }),
+  Schema.Struct({ state: Schema.Literal("verify"), profile: Schema.String }),
+  Schema.Struct({
+    state: Schema.Literal("dialog"),
+    profile: Schema.String,
+    image: Schema.String,
+    frame: Schema.String,
+  }),
+]);
+export type BrowserImportView = typeof BrowserImportView.Type;

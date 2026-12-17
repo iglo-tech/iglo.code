@@ -188,6 +188,8 @@ const installArdia = Effect.fn("browserSetup.installArdia")(function* () {
     "fontconfig",
     "fonts-dejavu-core",
     "fonts-dejavu-mono",
+    "xdotool",
+    "libxcb-xtest0",
     "fonts-liberation",
     "ffmpeg",
   ]);

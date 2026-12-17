@@ -252,7 +252,7 @@ starts Xvfb and Ardia on first use and approves the pinned CLI automatically.
 The default server uses your normal Ardia profile. On a new install with group-writable
 `~/.local` or `~/.local/share`, the server keeps its main Ardia profile under
 `~/.ia/` instead. Custom server homes also keep their persistent profiles there.
-Sign in once through the Browser pane. Existing preview Chrome logins do not migrate.
+To carry over sign-ins from the old Chrome preview, follow [Import previous browser data](./browser.md#import-previous-browser-data). Otherwise sign in once through the Browser pane.
 Keep the home directory private. Ardia refuses control if other users can write to it.
 
 On an Apple Silicon Mac, run `iglo.code browser setup` with Homebrew available.

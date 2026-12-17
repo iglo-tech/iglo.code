@@ -16526,6 +16526,14 @@
       "v": "v"
     }
   ],
+  "8588082ee0b2921c": "Ardia import dialog",
+  "f2c9f35ba8360d1a": "Import previous browser data",
+  "0096035e58aceee3": "Another session is importing.",
+  "9bd0e50efdf7e834": "Open Ardia importer",
+  "d2ee69663de24e7b": "Check browser setup and the selected profile. Import needs an unused Chromium profile directory.",
+  "1a5b018025d87157": "Choose Chromium, check the destination and select Cookies. Confirm in Ardia below.",
+  "ac98c97dfd50f35d": "Open a site in this browser profile. Confirm only if you are still signed in.",
+  "64171ad71ed947b5": "I verified my sign-in",
   "6926af8ef81aa40a": "Desktop",
   "e29138233134f2b1": "Mobile",
   "b496347fa0c25ab7": "Tablet",

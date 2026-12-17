@@ -248,6 +248,9 @@ export class ArdiaHost {
     this.directory = directory;
     this.xvfb = new XvfbServer({ setupCommand });
   }
+  get managedPid() {
+    return this.child?.pid;
+  }
   acquire() {
     return (this.starting ??= this.start().catch((error: unknown) => {
       this.starting = undefined;
