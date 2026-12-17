@@ -1,3 +1,4 @@
+import { ArdiaControlSetting } from "./ArdiaControlSetting";
 import { ArdiaImportSetting } from "./ArdiaImportSetting";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { DeviceHostUpdates } from "../device/DeviceHostUpdates";
@@ -1697,6 +1698,7 @@ export function BrowserSettingsPanel() {
       </SettingsSection>
       <SettingsSection id="browser" title={gt`Browsing`}>
         <BrowserProfilesSetting disabled={false} />
+        <ArdiaControlSetting />
         <ArdiaImportSetting />
         <SettingsUnavailableGroup message={desktopOnlyMessage}>
           <BrowserLinkTargetSetting disabled={desktopOnly} />

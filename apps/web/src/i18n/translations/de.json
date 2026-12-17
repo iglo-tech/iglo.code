@@ -24435,5 +24435,7 @@
     "."
   ],
   "31f9dfb70d19d000": "Die Authentifizierung beim Host ist fehlgeschlagen. Stelle die Verbindung wieder her und versuche es erneut.",
-  "3d80f8500d5278fb": "Dieser Verbindung fehlt die Berechtigung, Browserdaten zu importieren."
+  "3d80f8500d5278fb": "Dieser Verbindung fehlt die Berechtigung, Browserdaten zu importieren.",
+  "efa77219f0b5aaf4": ["Ardia-Steuerung auf ", ["host"], " deaktiviert"],
+  "f6a9fa100dbe0bf5": "Ardia → Einstellungen → Plugins → Befehlszeile → Steuerung aktivieren"
 }

@@ -2,6 +2,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as Schema from "effect/Schema";
 import { constVoid } from "effect/Function";
@@ -116,6 +117,22 @@ export async function desktopExecutable(
   return undefined;
 }
 
+export class ArdiaControlOff extends Schema.TaggedError<ArdiaControlOff>()("ArdiaControlOff", {
+  host: Schema.String,
+  message: Schema.String,
+}) {}
+export const isControlOff = Schema.is(ArdiaControlOff);
+const controlOff = () => {
+  const host = NodeOS.hostname();
+  return new ArdiaControlOff({
+    host,
+    message:
+      "Ardia control is off on " +
+      host +
+      ": Ardia → Settings → Plugins → Command Line → turn Control on",
+  });
+};
+const disabled = (message: string) => message.includes("hello failed: Control is off");
 const setup =
   "Ardia is unavailable. Run iglo.code browser setup. On a desktop, keep Ardia running with Command Line enabled.";
 const connectionReset = new Error(setup);
@@ -155,15 +172,10 @@ export class ArdiaCli {
         },
         (error, stdout, stderr) => {
           // execFile errors include argv, which can contain user input and signed URLs.
-          if (error && !stdout.trim() && stderr.includes("Connection reset by peer"))
-            reject(connectionReset);
+          if (disabled(stderr) || (error && disabled(stdout))) reject(controlOff());
           else if (error && !stdout.trim())
             reject(
-              new Error(
-                stderr.includes("hello failed: Control is off")
-                  ? "Turn on Command Line in Ardia Settings → Plugins."
-                  : setup,
-              ),
+              stderr.includes("Connection reset by peer") ? connectionReset : new Error(setup),
             );
           else resolve(stdout);
         },
@@ -198,6 +210,7 @@ export class ArdiaCli {
         input,
       ),
     );
+    if (!result.success && disabled(result.error ?? "")) throw controlOff();
     if (!result.success && (result.code === "tab_gone" || result.error === "That tab was closed"))
       throw new ArdiaGone({ message: "The Ardia tab was closed." });
     if (!result.success) throw new Error(result.error ?? "Ardia could not complete the command.");
@@ -340,6 +353,16 @@ export class ArdiaHost {
       throw error;
     }));
   }
+  async controlIssue() {
+    try {
+      // Reading Settings must not start Xvfb or a managed browser.
+      const cli = await (this.starting ?? ((await this.isManaged()) ? undefined : this.acquire()));
+      await cli?.profiles();
+    } catch (error) {
+      if (isControlOff(error)) return error;
+    }
+    return null;
+  }
   async retryCleanup() {
     const cli = await this.starting;
     await cli?.windows.retry();
@@ -400,6 +423,7 @@ export class ArdiaHost {
         const running = new ArdiaCli(executable, env, this.directory, false, this.platform);
         if (
           await running.profiles().catch((error: unknown) => {
+            if (isControlOff(error)) return true;
             if (isMissingProfile(error)) throw error;
             return null;
           })
@@ -450,6 +474,7 @@ export class ArdiaHost {
       await delay(150);
       if (
         await cli.profiles().catch((error: unknown) => {
+          if (isControlOff(error)) return true;
           if (isMissingProfile(error)) {
             child.kill();
             throw error;

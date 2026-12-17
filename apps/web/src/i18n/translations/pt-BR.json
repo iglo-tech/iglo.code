@@ -24368,5 +24368,7 @@
     " do Ardia."
   ],
   "31f9dfb70d19d000": "Falha na autenticação com o host. Reconecte-se e tente novamente.",
-  "3d80f8500d5278fb": "Esta conexão não tem permissão para importar dados do navegador."
+  "3d80f8500d5278fb": "Esta conexão não tem permissão para importar dados do navegador.",
+  "efa77219f0b5aaf4": ["O controle do Ardia está desativado em ", ["host"]],
+  "f6a9fa100dbe0bf5": "Ardia → Configurações → Plugins → Linha de comando → ativar o controle"
 }

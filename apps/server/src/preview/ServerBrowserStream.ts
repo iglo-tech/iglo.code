@@ -2,6 +2,7 @@ import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequ
 import {
   AuthAccessWriteScope,
   AuthEnvironmentMaintainScope,
+  type BrowserControlStatus,
   BrowserImportAction,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
@@ -90,6 +91,13 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
   const request = yield* HttpServerRequest.HttpServerRequest;
   const url = requestUrl(request);
   if (Option.isNone(url)) return HttpServerResponse.text("Bad Request", { status: 400 });
+  if (url.value.pathname === `${PREVIEW_STREAM_ROUTE_PREFIX}/control` && request.method === "GET") {
+    yield* authenticateMediaRequest(AuthPreviewOperateScope);
+    const controlOffHost = browser.controlOffHost ? yield* browser.controlOffHost : null;
+    return HttpServerResponse.jsonUnsafe({ controlOffHost } satisfies BrowserControlStatus, {
+      headers: { "cache-control": "no-store" },
+    });
+  }
   if (url.value.pathname === `${PREVIEW_STREAM_ROUTE_PREFIX}/import`) {
     if (request.method !== "POST" || request.headers["content-type"] !== "application/json")
       return HttpServerResponse.empty({ status: 400 });

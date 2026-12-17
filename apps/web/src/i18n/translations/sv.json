@@ -24214,5 +24214,7 @@
     " en gång."
   ],
   "31f9dfb70d19d000": "Det gick inte att autentisera mot värden. Anslut igen och försök på nytt.",
-  "3d80f8500d5278fb": "Den här anslutningen saknar behörighet att importera webbläsardata."
+  "3d80f8500d5278fb": "Den här anslutningen saknar behörighet att importera webbläsardata.",
+  "efa77219f0b5aaf4": ["Styrning av Ardia är avstängd på ", ["host"]],
+  "f6a9fa100dbe0bf5": "Ardia → Inställningar → Insticksprogram → Kommandorad → aktivera styrning"
 }

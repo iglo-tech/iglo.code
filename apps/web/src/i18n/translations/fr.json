@@ -24471,5 +24471,7 @@
     "."
   ],
   "31f9dfb70d19d000": "Échec de l’authentification auprès de l’hôte. Reconnectez-vous et réessayez.",
-  "3d80f8500d5278fb": "Cette connexion ne permet pas d’importer les données du navigateur."
+  "3d80f8500d5278fb": "Cette connexion ne permet pas d’importer les données du navigateur.",
+  "efa77219f0b5aaf4": ["Le contrôle d’Ardia est désactivé sur ", ["host"]],
+  "f6a9fa100dbe0bf5": "Ardia → Paramètres → Extensions → Ligne de commande → activer le contrôle"
 }
