@@ -7,8 +7,10 @@ launchd, or Task Scheduler and is the only runtime writer of durable service sta
 request updates over inherited IPC and never rewrite their service definition. Foreground CLI
 processes do not self-update.
 
-Remote updates replace only the server child, not the launcher, so every existing background service
-lags behind after a launcher-protocol bump. Keep new server runtimes compatible with the previous
+On macOS and Linux, newly installed services run the launcher and server at the same fixed
+path. Updates check the staged launcher before re-executing it with the pending journal.
+Deferred installs leave that path and the running release's assets alone until restart.
+Older launchers and Windows may still replace only the child. Keep new server runtimes compatible with the previous
 launcher protocol unless impossible, and validate protocol compatibility during preflight.
 
 Installations use exact versions and stage/preflight before publishing an immutable runtime so

@@ -1,4 +1,7 @@
+import packageJson from "../../package.json" with { type: "json" };
 import { type LauncherOptions, main as runServiceLauncher } from "../serviceLauncher.ts";
+
+export const launcherVersion = packageJson.version;
 
 /** The flags a Windows task passes, parsed here so the launcher starts without the full CLI. */
 export function parseServiceLauncherArgs(args: ReadonlyArray<string>): LauncherOptions | undefined {

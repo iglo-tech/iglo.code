@@ -78,6 +78,10 @@ a synthetic profile and a dedicated display. Never use live profile data.
 On Xvfb, the importer is a separate `ardia-import` window. Focus it before
 input and keep all input confined to that window.
 
+For macOS permission tests, a shell can lend its own access to the child. Verify
+the signed service through launchd at the same fixed path across builds. Never
+request grants for temporary build paths.
+
 ## Dev servers and test data
 
 See [00_development.md](docs/operations/00_development.md) for setup, state and ports, and [reusable dev auth](docs/operations/00_development.md#reusable-dev-credential). Agent-specific rules:

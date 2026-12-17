@@ -2,6 +2,7 @@
 // oxlint-disable effecttsgo/global-timers -- the launcher has no Effect runtime; its kill grace, lock retries and polls are plain timers
 // The launcher must survive unloadable server versions; use Node built-ins without Effect.
 import * as NodeChildProcess from "node:child_process";
+import packageJson from "../package.json" with { type: "json" };
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
@@ -89,11 +90,6 @@ const runtimePaths = (baseDir: string, version: string) => {
     sentinelPath: NodePath.join(versionDir, ".install-complete"),
   };
 };
-
-const runtimeSpawnArguments = (paths: ReturnType<typeof runtimePaths>) => ({
-  command: paths.entryPath,
-  args: ["serve"],
-});
 
 function isRegularFile(fd: number): boolean {
   try {
@@ -267,7 +263,7 @@ const SERVICE_UNIT_PROGRAMS = [
   /(<Arguments>--headless "[^"<]*?[\\/]runtime[\\/]versions[\\/])([^\\/"<]+)([\\/]iglo\.code\.exe" "__service-launcher")/,
 ] as const;
 const SERVICE_UNIT_LAUNCHER_COPY =
-  /[\\/]runtime[\\/]launcher[\\/]iglo\.code<\/string>\s*<string>__service-launcher<\/string>/;
+  /[\\/]runtime[\\/]launcher[\\/]iglo\.code(?:<\/string>\s*<string>__service-launcher<\/string>|"? __service-launcher)/;
 
 /**
  * The unit contents with their program pointed at `version`'s runtime. A unit
@@ -671,16 +667,29 @@ async function startOnlineDatabaseBackup(
 // backup does: its backfill count could make SQLite trust pages the copy caught mid-checkpoint.
 async function openDatabaseSnapshot(
   dbPath: string,
+  readOnly = true,
 ): Promise<{ readonly close: () => void } | undefined> {
   const { DatabaseSync } = await import("node:sqlite");
   // Another process opening or closing the database holds its locks briefly; wait as servers do.
-  const snapshot = new DatabaseSync(dbPath, { readOnly: true, timeout: 5_000 });
+  const snapshot = new DatabaseSync(dbPath, { readOnly, timeout: 5_000 });
   try {
-    snapshot.exec("BEGIN");
+    snapshot.exec("PRAGMA query_only=ON; BEGIN");
     snapshot.prepare("SELECT count(*) FROM sqlite_schema").get();
     return snapshot;
   } catch (cause) {
     snapshot.close();
+    // Bun on macOS cannot open a clean WAL database read-only after SQLite removes
+    // both sidecars on shutdown. Allow SQLite to recreate them, keeping SQL query-only.
+    if (
+      readOnly &&
+      // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
+      process.platform === "darwin" &&
+      cause instanceof Error &&
+      "errcode" in cause &&
+      cause.errcode === 14 &&
+      (await pathExists(dbPath))
+    )
+      return openDatabaseSnapshot(dbPath, false);
     // SQLITE_NOTADB: nothing SQLite can lock, so copy the files as they are.
     if (cause instanceof Error && "errcode" in cause && cause.errcode === 26) return undefined;
     throw cause;
@@ -1148,35 +1157,125 @@ export const serviceLauncherLockPath = (baseDir: string) =>
 export const serviceLauncherDir = (baseDir: string) =>
   NodePath.join(baseDir, "runtime", "launcher");
 
-/**
- * Copies `entryPath` into `launcherDir` as the program for `version`. Each file is renamed over its
- * predecessor, so the program never goes missing and a running launcher keeps its old inode.
- */
+const runExecutable = NodeUtil.promisify(NodeChildProcess.execFile);
+
+async function signingIdentity(baseDir: string) {
+  // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
+  if (process.platform !== "darwin") return "";
+  return (
+    (
+      await readServiceEnvironment(baseDir, {})
+    ).IGLO_CODE_SERVICE_SIGN_IDENTITY?.trim().toLowerCase() ?? ""
+  );
+}
+
+export async function serviceSigningCurrent(baseDir: string) {
+  const identity = await signingIdentity(baseDir);
+  const marker = NodePath.join(serviceLauncherDir(baseDir), ".signing-identity");
+  return (
+    identity ===
+    (await NodeFSP.readFile(marker, "utf8").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return "";
+      throw error;
+    }))
+  );
+}
+
+// Cache a signed copy beside the immutable download so rollback never needs the private key.
+export async function prepareServiceExecutable(baseDir: string, entryPath: string) {
+  const identity = await signingIdentity(baseDir);
+  if (!identity) return { source: entryPath, identity };
+  if (!/^[a-f0-9]{40}$/i.test(identity))
+    throw new Error(
+      "IGLO_CODE_SERVICE_SIGN_IDENTITY must be a signing certificate SHA-1 fingerprint.",
+    );
+  const signed = entryPath + ".signed-" + identity;
+  const verify = (file: string) =>
+    runExecutable(
+      "/usr/bin/codesign",
+      [
+        "--verify",
+        "--strict",
+        "-R",
+        '=identifier "code.iglo.service" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf = H"' +
+          identity +
+          '"',
+        file,
+      ],
+      { timeout: 30000 },
+    );
+  if (NodeFS.existsSync(signed)) {
+    await verify(signed);
+    return { source: signed, identity };
+  }
+  const staged = signed + "." + NodeCrypto.randomUUID();
+  try {
+    await copyExecutable(entryPath, staged);
+    await runExecutable(
+      "/usr/bin/codesign",
+      [
+        "--force",
+        "--sign",
+        identity,
+        "--identifier",
+        "code.iglo.service",
+        "--timestamp=none",
+        "--preserve-metadata=entitlements",
+        staged,
+      ],
+      { timeout: 30000 },
+    );
+    await verify(staged);
+    await NodeFSP.rename(staged, signed);
+    return { source: signed, identity };
+  } finally {
+    await NodeFSP.rm(staged, { force: true });
+  }
+}
+
+async function copyExecutable(source: string, target: string) {
+  // cp -c clones on APFS and copies where it cannot.
+  // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
+  if (process.platform === "darwin" && (await runCp(["-c", "-p", source, target]))) return;
+  await NodeFSP.copyFile(source, target);
+  await NodeFSP.chmod(target, (await NodeFSP.stat(source)).mode);
+}
+
 export async function publishServiceLauncher(
   launcherDir: string,
   entryPath: string,
   version: string,
+  checkLauncher = false,
 ): Promise<void> {
+  const { source, identity } = await prepareServiceExecutable(
+    NodePath.dirname(NodePath.dirname(launcherDir)),
+    entryPath,
+  );
   await NodeFSP.mkdir(launcherDir, { recursive: true });
   const staging = await NodeFSP.mkdtemp(NodePath.join(launcherDir, ".staging-"));
   try {
     const entry = NodePath.join(staging, NodePath.basename(entryPath));
     const sentinel = NodePath.join(staging, ".install-complete");
-    // cp -c clones on APFS and copies where it cannot; fs.copyFile never clones on macOS.
-    if (!(await runCp(["-c", "-p", entryPath, entry]))) {
-      await NodeFSP.rm(entry, { force: true });
-      await NodeFSP.copyFile(entryPath, entry);
-      await NodeFSP.chmod(entry, (await NodeFSP.stat(entryPath)).mode);
+    await copyExecutable(source, entry);
+    if (checkLauncher) {
+      const { stdout } = await runExecutable(entry, ["__service-launcher", "--check-version"], {
+        timeout: 15000,
+      });
+      if (stdout.trim() !== version) throw new Error("Service launcher version mismatch.");
     }
-    await NodeFSP.writeFile(sentinel, `${version}\n`);
+    await NodeFSP.writeFile(sentinel, version + "\n");
+    // Never let a failed second rename label a new program with the previous version.
+    await NodeFSP.rm(NodePath.join(launcherDir, ".install-complete"), { force: true });
     await NodeFSP.rename(entry, NodePath.join(launcherDir, NodePath.basename(entryPath)));
+    const identityMarker = NodePath.join(launcherDir, ".signing-identity");
+    if (source === entryPath) await NodeFSP.rm(identityMarker, { force: true });
+    else await NodeFSP.writeFile(identityMarker, identity);
     await NodeFSP.rename(sentinel, NodePath.join(launcherDir, ".install-complete"));
   } finally {
     await NodeFSP.rm(staging, { recursive: true, force: true });
   }
 }
 
-/** Moves the launcher copy to `version` unless it is already there or newer, as for repointing. */
 async function refreshServiceLauncher(baseDir: string, version: string): Promise<void> {
   const launcherDir = serviceLauncherDir(baseDir);
   const current = (
@@ -1297,6 +1396,7 @@ export class Launcher {
   #stateDirFreeProbes = 0;
   readonly #output: number | undefined;
   readonly #writeLog: ((line: string) => void) | undefined;
+  readonly #fixedEntry: string | undefined;
   readonly #onChildSpawn: ((child: NodeChildProcess.ChildProcess) => void) | undefined;
   readonly #removeBackupStaging: ((stagingDir: string) => Promise<void>) | undefined;
   readonly #lockPath: string | undefined;
@@ -1315,6 +1415,7 @@ export class Launcher {
       /** Launcher and server output, for managers that cannot redirect it. */
       readonly output?: number;
       readonly writeLog?: (line: string) => void;
+      readonly fixedEntry?: string;
       readonly onChildSpawn?: (child: NodeChildProcess.ChildProcess) => void;
       readonly removeBackupStaging?: (stagingDir: string) => Promise<void>;
       /** Makes this the only launcher for its home; a replacement waits for the one stopping. */
@@ -1331,6 +1432,7 @@ export class Launcher {
     this.#environment = { ...(options.environment ?? process.env) };
     this.#output = options.output;
     this.#writeLog = options.writeLog;
+    this.#fixedEntry = options.fixedEntry;
     this.#onChildSpawn = options.onChildSpawn;
     this.#removeBackupStaging = options.removeBackupStaging;
     this.#lockPath = options.lockPath;
@@ -1676,10 +1778,53 @@ export class Launcher {
       childVersion: version,
       ...(update === undefined ? {} : { update }),
     };
-    const spawnArguments = runtimeSpawnArguments(paths);
+    const executable = this.#fixedEntry ?? paths.entryPath;
+    if (this.#fixedEntry !== undefined) {
+      let replaced = false;
+      const release = await acquireServiceSelectionLock(this.#statePath);
+      try {
+        if (!sameSelection(await readServiceState(this.#statePath), this.#state)) {
+          throw new Error("Service selection changed. Restart the service.");
+        }
+        const launcherDir = NodePath.dirname(executable);
+        const installed = (
+          await NodeFSP.readFile(NodePath.join(launcherDir, ".install-complete"), "utf8").catch(
+            () => "",
+          )
+        ).trim();
+        if (
+          installed !== version ||
+          packageJson.version !== version ||
+          !(await serviceSigningCurrent(this.#baseDir))
+        ) {
+          replaced = true;
+          await publishServiceLauncher(launcherDir, paths.entryPath, version, true);
+        }
+        // Resolve disk-backed assets beside the fixed executable before loading serve.
+        for (const name of ["client", "runtime", "node_modules", "resource-monitor"]) {
+          const link = NodePath.join(launcherDir, name);
+          const target = NodePath.join(paths.versionDir, name);
+          if ((await NodeFSP.readlink(link).catch(() => undefined)) === target) continue;
+          const staged = link + "." + NodeCrypto.randomUUID();
+          await NodeFSP.symlink(target, staged);
+          await NodeFSP.rename(staged, link);
+        }
+      } finally {
+        release();
+      }
+      if (this.#stopRequested) return;
+      if (replaced) {
+        if (!process.execve) throw new Error("Service updates require execve.");
+        process.execve(
+          executable,
+          [executable, "__service-launcher", ...process.argv.slice(3)],
+          process.env,
+        );
+      }
+    }
     const appendStdout = this.#output === undefined && isRegularFile(1);
     const appendStderr = this.#output === undefined && isRegularFile(2);
-    const child = NodeChildProcess.spawn(spawnArguments.command, spawnArguments.args, {
+    const child = NodeChildProcess.spawn(executable, ["serve"], {
       env: { ...this.#environment, [SERVICE_LAUNCHER_CONTEXT_ENV]: JSON.stringify(context) },
       stdio:
         this.#output === undefined
@@ -1884,7 +2029,8 @@ export class Launcher {
           return;
         }
         const launchAgent = launcherCopyServiceUnit(contents, version);
-        if (launchAgent !== undefined) await refreshServiceLauncher(this.#baseDir, version);
+        if (launchAgent !== undefined && !this.#fixedEntry)
+          await refreshServiceLauncher(this.#baseDir, version);
         const repointed = launchAgent ?? repointServiceUnit(contents, version);
         if (repointed !== contents) {
           await replaceFileDurably(
@@ -2107,7 +2253,11 @@ export async function main(options: LauncherOptions = {}): Promise<void> {
         SERVICE_LOG_CHECK_INTERVAL_MS,
       ).unref();
     }
+    const fixedEntry = NodePath.join(serviceLauncherDir(baseDir), "iglo.code");
+    const fixed =
+      !windows && (await NodeFSP.realpath(fixedEntry).catch(() => undefined)) === process.execPath;
     const launcher = new Launcher(baseDir, state, {
+      ...(fixed ? { fixedEntry } : {}),
       environment,
       ...(serviceUnit === undefined ? {} : { serviceUnit }),
       ...(output === undefined ? {} : { output }),
