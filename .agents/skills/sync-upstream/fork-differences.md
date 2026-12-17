@@ -292,8 +292,9 @@ current when an authorized change replaces a decision.
 - **Ardia browser pane.** Keep [ArdiaCli.ts](../../../apps/server/src/preview/ArdiaCli.ts)
   and the pinned CLI stream behind the server browser and preview tools. Each
   tab owns a normal window in a persistent Ardia profile, including unattended
-  opens. Preserve the verified macOS CLI fallback in the server home when the
-  plugin predates stream URL files. Preserve the reported default across restarts. No private partitions,
+  opens. Keep Linux desktops on the user's running browser even from SSH, and
+  reserve Xvfb for headless servers. Preserve apt, pacman and dnf setup and the
+  verified server-home CLI fallback for Linux desktops and macOS. Preserve the reported default across restarts. No private partitions,
   Playwright launchers or Chrome downloads in the pane. Only HTML rendering
   uses the isolated Chrome installer and its separate render-setup command.
   Keep the headless Linux import prompt restricted to the initiating administrative

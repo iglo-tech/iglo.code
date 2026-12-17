@@ -46,7 +46,7 @@ const dependencies = Layer.mergeAll(
 const layer = ServerBrowser.layer.pipe(Layer.provideMerge(dependencies));
 import { it } from "@effect/vitest";
 import { expect, vi, afterEach } from "vite-plus/test";
-import { ArdiaCli, ArdiaHost, MAC_CLI_DIRECTORY } from "./ArdiaCli.ts";
+import { ArdiaCli, ArdiaHost, DESKTOP_CLI_DIRECTORY, linuxDesktop } from "./ArdiaCli.ts";
 import { ArdiaPage } from "./ServerBrowserPage.ts";
 import { ArdiaImport, legacySource, recoverImport } from "./ArdiaImport.ts";
 
@@ -184,7 +184,7 @@ it("never clicks or types into a noneditable target", async () => {
   expect(browse.mock.calls).toEqual([["session", ["is", "editable", "@e3"]]]);
 });
 
-it.effect("retries macOS acquisition after setup installs a streaming CLI for an old plugin", () =>
+it.effect("uses a streaming desktop CLI after setup and prefers a compatible plugin", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -198,14 +198,25 @@ it.effect("retries macOS acquisition after setup installs a streaming CLI for an
       new ArdiaHost(path.join(root, "state"), "setup", "darwin", { HOME: root }, root);
     const host = create();
     yield* Effect.promise(() => expect(host.acquire()).rejects.toThrow("browser setup"));
-    const fallback = path.join(root, "tools", MAC_CLI_DIRECTORY, "bin", "ardia");
+    const fallback = path.join(root, "tools", DESKTOP_CLI_DIRECTORY, "bin", "ardia");
     yield* fs.makeDirectory(path.dirname(fallback), { recursive: true });
     yield* install("0.11.0");
     yield* fs.copyFile(plugin, fallback);
     yield* install("0.9.0");
     expect((yield* Effect.promise(() => host.acquire())).executable).toBe(fallback);
+    const linux = () =>
+      new ArdiaHost(
+        path.join(root, "state"),
+        "setup",
+        "linux",
+        { HOME: root, DISPLAY: ":0", PATH: "/usr/bin" },
+        root,
+      );
+    yield* fs.writeFileString(plugin, "#!/bin/sh\necho Chromium 159.0.8154.58\n");
+    expect((yield* Effect.promise(() => linux().acquire())).executable).toBe(fallback);
     yield* install("0.11.0");
     expect((yield* Effect.promise(() => create().acquire())).executable).toBe(plugin);
+    expect((yield* Effect.promise(() => linux().acquire())).executable).toBe(plugin);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
@@ -262,6 +273,36 @@ it.effect(
         yield* Effect.promise(() => recoverImport(root, root));
         expect(yield* fs.exists(stage)).toBe(false);
         expect(yield* fs.exists(link)).toBe(replaced);
+      }
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "uses the local Linux seat even from SSH and ignores forwarded displays and other users",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const run = yield* fs.makeTempDirectoryScoped();
+      const session = path.join(run, "systemd/sessions/3");
+      yield* fs.makeDirectory(path.dirname(session), { recursive: true });
+      yield* fs.makeDirectory(path.join(run, "systemd/users"));
+      yield* fs.writeFileString(path.join(run, "systemd/users/1000"), "SESSIONS=1 3\n");
+      const check = () =>
+        Effect.promise(() => linuxDesktop({ DISPLAY: "localhost:10.0" }, 1000, run));
+      expect(yield* check()).toBe(false);
+      for (const [uid, remote, type, expected] of [
+        [1001, 0, "wayland", false],
+        [1000, 1, "x11", false],
+        [1000, 0, "tty", false],
+        [1000, 0, "x11", true],
+        [1000, 0, "wayland", true],
+      ] as const) {
+        yield* fs.writeFileString(
+          session,
+          "UID=" + uid + "\nREMOTE=" + remote + "\nTYPE=" + type + "\n",
+        );
+        expect(yield* check()).toBe(expected);
       }
     }).pipe(Effect.provide(NodeServices.layer)),
 );

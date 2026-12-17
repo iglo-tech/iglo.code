@@ -582,8 +582,6 @@ const make = Effect.gen(function* () {
   const policy = yield* Effect.serviceOption(ManagedPolicy);
   const allowImport =
     platform === "linux" &&
-    !env.DISPLAY &&
-    !env.WAYLAND_DISPLAY &&
     Option.isSome(policy) &&
     policy.value.document?.limits?.browserCookieImport !== false;
   if (platform === "linux" && env.HOME)
@@ -607,7 +605,8 @@ const make = Effect.gen(function* () {
     owner: string,
     action: BrowserImportAction,
   ) {
-    if (!allowImport) return { state: "hidden" } as const;
+    if (!allowImport || !(yield* Effect.promise(() => host.isManaged())))
+      return { state: "hidden" } as const;
     return yield* Effect.promise(() =>
       importer.handle(owner, action).catch(() => ({ state: "failed" }) as const),
     ).pipe(Effect.uninterruptible, lock.withPermits(1));
