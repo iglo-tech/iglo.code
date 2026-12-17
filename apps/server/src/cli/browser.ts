@@ -2,7 +2,8 @@ import {
   linuxDesktop,
   LINUX_CLI,
   DESKTOP_CLI_DIRECTORY,
-  supportedCli,
+  desktopExecutable,
+  desktopSetupNotice,
 } from "../preview/ArdiaCli.ts";
 import {
   AuthPreviewOperateScope,
@@ -194,15 +195,24 @@ const desktopCli = Effect.fn("browserSetup.desktopCli")(function* (
       Effect.timeout("5 seconds"),
       Effect.orElseSucceed(() => ""),
     );
-  const version = yield* readVersion(cli);
-  if (platform === "darwin" && !version.trim())
+  if (platform === "darwin" && !(yield* readVersion(cli)).trim())
     return yield* new BrowserSetupStepError({
       step: "enable Ardia control",
       detail: "Enable Command Line in Ardia → Settings → Plugins and run setup again.",
     });
-  if (!supportedCli(version)) {
+  const home = yield* setupBaseDir(baseDir);
+  const select = Effect.fn("browserSetup.selectCli")(function* () {
+    return yield* Effect.tryPromise({
+      try: () => desktopExecutable(home, { ...env }, true),
+      catch: (cause) =>
+        new BrowserSetupStepError({ step: "pin the desktop CLI", detail: String(cause) }),
+    });
+  });
+  let selected = yield* select();
+  if (!selected) {
+    yield* Console.log(desktopSetupNotice);
     const path = yield* Path.Path;
-    const tools = path.join(yield* setupBaseDir(baseDir), "tools");
+    const tools = path.join(home, "tools");
     const target = path.join(tools, DESKTOP_CLI_DIRECTORY);
     const executable = path.join(target, "bin", "ardia");
     if (!(yield* fs.exists(executable))) {
@@ -227,8 +237,8 @@ const desktopCli = Effect.fn("browserSetup.desktopCli")(function* (
         }),
       );
     }
-    const installed = yield* readVersion(executable);
-    if (!supportedCli(installed))
+    selected = yield* select();
+    if (!selected)
       return yield* new BrowserSetupStepError({
         step: "check the Ardia CLI",
         detail:
@@ -236,10 +246,12 @@ const desktopCli = Effect.fn("browserSetup.desktopCli")(function* (
           target +
           " aside and run browser setup again.",
       });
-    yield* Console.log(installed.trim());
   }
   return yield* Console.log(
-    "Ardia CLI is ready. Enable Command Line in Ardia’s Plugins settings, keep Ardia running and allow control if prompted.",
+    "Using " +
+      selected +
+      ". Keep Ardia running with Command Line enabled. If the CLI changed, restart the iglo.code service. " +
+      desktopSetupNotice,
   );
 });
 

@@ -240,6 +240,8 @@ the background service, and restart it. Script preview URLs still appear.
 
 ### Browser host setup
 
+On desktop Linux and macOS, iglo.code keeps using the same Ardia CLI across updates. If that version disappears or is too old, run `iglo.code browser setup` to select a replacement, then restart the iglo.code service. Ardia will ask once to allow control for the new CLI.
+
 On **desktop Linux x86-64**, install Ardia and open it as your usual user.
 Enable **Settings → Plugins → Command Line** and run `iglo.code browser setup`.
 Keep Ardia running and allow control if prompted. The server uses your desktop

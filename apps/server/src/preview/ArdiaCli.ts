@@ -73,10 +73,59 @@ class MissingProfile extends Schema.TaggedError<MissingProfile>()("MissingProfil
   message: Schema.String,
 }) {}
 const isMissingProfile = Schema.is(MissingProfile);
-export const supportedCli = (version: string) => {
+const supportedCli = (version: string) => {
   const match = /^ardia (\d+)\.(\d+)\./.exec(version.trim());
   return !!match && (Number(match[1]) > 0 || Number(match[2]) >= 11);
 };
+export const desktopSetupNotice =
+  "Ardia CLI 0.11 or newer is required. Ardia will ask once to allow control for a new CLI.";
+
+export async function desktopExecutable(
+  baseDir: string,
+  env: NodeJS.ProcessEnv,
+  setupRequested = false,
+): Promise<string | undefined> {
+  const tools = NodePath.join(baseDir, "tools");
+  const pin = NodePath.join(tools, "ardia-desktop");
+  const pinned = await NodeFSP.readlink(pin).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return undefined;
+  });
+  const compatible = (file: string) =>
+    new Promise<boolean>((resolve) => {
+      NodeChildProcess.execFile(file, ["--version"], { env, timeout: 5000 }, (error, stdout) =>
+        resolve(!error && supportedCli(stdout)),
+      );
+    });
+  if (pinned) {
+    if (await compatible(pinned)) return pinned;
+    if (!setupRequested) return undefined;
+  }
+  // Resolve the plugin's moving "current" symlink before checking and saving its version.
+  for (const candidate of [
+    NodePath.join(env.HOME ?? "", ".local/bin/ardia"),
+    NodePath.join(tools, DESKTOP_CLI_DIRECTORY, "bin", "ardia"),
+  ]) {
+    const file = await NodeFSP.realpath(candidate).catch(() => undefined);
+    if (!file || !(await compatible(file))) continue;
+    await NodeFSP.mkdir(tools, { recursive: true, mode: 0o700 });
+    if (pinned) {
+      const temp = pin + "." + NodeCrypto.randomUUID();
+      await NodeFSP.symlink(file, temp);
+      await NodeFSP.rename(temp, pin);
+    } else {
+      try {
+        await NodeFSP.symlink(file, pin);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        return desktopExecutable(baseDir, env);
+      }
+    }
+    return file;
+  }
+  return undefined;
+}
+
 const setup =
   "Ardia is unavailable. Run iglo.code browser setup. On a desktop, keep Ardia running with Command Line enabled.";
 export class ArdiaCli {
@@ -290,24 +339,8 @@ export class ArdiaHost {
     await NodeFSP.mkdir(this.directory, { recursive: true, mode: 0o700 });
     const env = { ...this.environment };
     const managed = await this.isManaged();
-    let executable = managed ? LINUX_CLI : NodePath.join(env.HOME ?? "", ".local/bin/ardia");
-    if (!managed) {
-      const supported = async (path: string) =>
-        supportedCli(
-          await new Promise<string>((resolve) => {
-            NodeChildProcess.execFile(
-              path,
-              ["--version"],
-              { env, timeout: 5000 },
-              (error, stdout) => resolve(error ? "" : stdout),
-            );
-          }),
-        );
-      if (!(await supported(executable))) {
-        executable = NodePath.join(this.baseDir, "tools", DESKTOP_CLI_DIRECTORY, "bin", "ardia");
-        if (!(await supported(executable))) throw new Error(setup);
-      }
-    }
+    const executable = managed ? LINUX_CLI : await desktopExecutable(this.baseDir, env);
+    if (!executable) throw new Error(desktopSetupNotice + " Run iglo.code browser setup.");
     if (managed) {
       // A regular persistent profile, isolated from other iglo.code installs and dev servers.
       const hash = NodeCrypto.createHash("sha256")
