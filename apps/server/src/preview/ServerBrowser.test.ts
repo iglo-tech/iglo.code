@@ -56,7 +56,7 @@ import {
   linuxDesktop,
 } from "./ArdiaCli.ts";
 import { ArdiaPage } from "./ServerBrowserPage.ts";
-import { importCloseEvent } from "./ArdiaImportX11.ts";
+import { importCloseEvent, importModuleBase } from "./ArdiaImportX11.ts";
 import { ArdiaImport, legacyProfileBusy, legacySource, recoverImport } from "./ArdiaImport.ts";
 
 afterEach(() => {
@@ -415,6 +415,12 @@ it.effect("only ignores stale Chromium locks on the same host and leaves them in
     }
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it("resolves native X11 dependencies beside the packaged launcher and locally in development", () => {
+  const executable = "/home/test/.iglo.code/runtime/launcher/iglo.code";
+  expect(importModuleBase("file:///$bunfs/root/iglo.code", executable)).toBe(executable);
+  expect(importModuleBase(import.meta.url, executable)).toBe(import.meta.url);
+});
 
 it("addresses an ICCCM close request only to the importer without keyboard input", () => {
   const message = importCloseEvent(0x12345678, 0x1af, 0x2bc);

@@ -1,6 +1,9 @@
 import * as NodeModule from "node:module";
 
-const requireForFfi = NodeModule.createRequire(import.meta.url);
+// Bun compiles import.meta.url into /$bunfs. The launcher ships native modules next to the executable.
+export const importModuleBase = (url: string, executable: string) =>
+  url.startsWith("file:///$bunfs/") ? executable : url;
+const requireForFfi = NodeModule.createRequire(importModuleBase(import.meta.url, process.execPath));
 
 function withDisplay<T>(
   display: string,

@@ -139,18 +139,37 @@ function ImportView({ environmentId, label }: Host) {
       ) : (
         <>
           {view.state === "failed" && (
-            <p>
-              <T>
-                Check browser setup and the selected profile. Import needs an unused Chromium
-                profile directory.
-              </T>
-            </p>
+            <>
+              <p>
+                {view.reason === "pointer" ? (
+                  <T>The pointer moved outside the import dialog. Refresh and try again.</T>
+                ) : view.reason === "input" ? (
+                  <T>
+                    The host could not send the click to Ardia. Check the X11 input libraries on the
+                    host.
+                  </T>
+                ) : view.reason === "frame" ? (
+                  <T>The host could not capture the import dialog. Refresh and try again.</T>
+                ) : view.reason === "occupied" ? (
+                  <T>Close Chromium and make sure its profile directory is unused.</T>
+                ) : (
+                  <T>
+                    Check browser setup and the selected profile. Import needs an unused Chromium
+                    profile directory.
+                  </T>
+                )}
+              </p>
+              <Button disabled={pending} onClick={() => void send({ action: "status" })}>
+                <T>Retry</T>
+              </Button>
+            </>
           )}
           {view.state === "dialog" && (
             <>
               <p>
                 <T>
-                  Choose Chromium, check the destination and select Cookies. Confirm in Ardia below.
+                  Check the source, destination and selected categories. For sign-ins, choose
+                  Cookies and Passwords. Confirm in Ardia below.
                 </T>
               </p>
               <button
