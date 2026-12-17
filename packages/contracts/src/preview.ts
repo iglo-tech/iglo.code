@@ -453,7 +453,11 @@ export const BrowserImportAction = Schema.Union([
 ]);
 export type BrowserImportAction = typeof BrowserImportAction.Type;
 export const BrowserImportView = Schema.Union([
-  Schema.Struct({ state: Schema.Literals(["hidden", "busy", "failed"]) }),
+  Schema.Struct({ state: Schema.Literals(["hidden", "busy"]) }),
+  Schema.Struct({
+    state: Schema.Literal("failed"),
+    reason: Schema.optional(Schema.Literals(["pointer", "input", "frame", "occupied"])),
+  }),
   Schema.Struct({
     state: Schema.Literal("available"),
     profileId: BrowserProfileId,

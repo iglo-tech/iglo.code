@@ -73,6 +73,40 @@ export async function recoverImport(directory: string, home: string) {
 const hidden = { state: "hidden" } as const;
 const failed = { state: "failed" } as const;
 
+// Only the known 640×600 Chromium form. Fingerprint the dark text of the six
+// English labels independently of hover and the background gradient. Different
+// fonts, layouts or translations keep native defaults for manual selection.
+function importCheckboxes(rgb: Buffer) {
+  if (rgb.length !== 640 * 600 * 3) return [];
+  const mask = Buffer.alloc(640 * 600);
+  for (let y = 220; y < 310; y++) {
+    for (let x = 28; x < 550; x++) {
+      const i = y * 640 + x;
+      mask[i] = Number(rgb[3 * i]! < 80 && rgb[3 * i + 1]! < 90 && rgb[3 * i + 2]! < 100);
+    }
+  }
+  if (
+    NodeCrypto.createHash("sha256").update(mask).digest("hex") !==
+    "7ca086990152f45267e6ef760d64590032dd676bfacd6b1dc3d212da9746a905"
+  )
+    return [];
+  // History, passwords, cookies, addresses and cards, tabs, extensions.
+  const boxes = [
+    [39, 261],
+    [124, 261],
+    [230, 261],
+    [319, 261],
+    [492, 261],
+    [39, 298],
+  ] as const;
+  const checked = ([x, y]: readonly [number, number]) => {
+    const i = (640 * y + x + 3) * 3;
+    return rgb[i] === 0 && rgb[i + 1] === 122 && rgb[i + 2] === 255;
+  };
+  if (!checked(boxes[1]) || !checked(boxes[2])) return [];
+  return [boxes[0], boxes[3], boxes[4], boxes[5]].filter(checked);
+}
+
 export async function legacySource(directory: string, profile: BrowserProfile) {
   const id = encodeURIComponent(profile.id).replace(/^\.{1,2}$/, (value) =>
     value.replaceAll(".", "%2E"),
@@ -205,11 +239,69 @@ export class ArdiaImport {
       await keys("Down", "Return");
       session.dialog = await this.discover(cli, "ardia-import");
       await this.x(cli, "windowraise", session.dialog, "windowfocus", session.dialog);
+      await delay(150);
+      // Defaults are optional. If discovery fails, leave the native choices to the owner.
+      await this.selectDefaults(session).catch(constVoid);
       session.last = performance.now();
     } catch (error) {
       await this.close();
       throw error;
     }
+  }
+  private async selectDefaults(s: ImportSession) {
+    for (let remaining = 4; remaining > 0; remaining--) {
+      if (!(await this.windows(s.cli, "ardia-import")).includes(s.dialog)) return;
+      const boxes = importCheckboxes(await this.capture(s, true));
+      if (boxes.length !== remaining || !boxes[0]) return;
+      const [x, y] = boxes[0];
+      if (!(await this.click(s, x, y))) return;
+      await delay(100);
+    }
+  }
+  private async click(s: ImportSession, x: number, y: number) {
+    const geometry = await this.x(s.cli, "getwindowgeometry", "--shell", s.dialog);
+    const width = Number(/^WIDTH=(\d+)$/m.exec(geometry)?.[1]);
+    const height = Number(/^HEIGHT=(\d+)$/m.exec(geometry)?.[1]);
+    if (!(x < width && y < height)) return false;
+    await this.x(s.cli, "windowfocus", s.dialog);
+    const location = await this.x(
+      s.cli,
+      "mousemove",
+      "--window",
+      s.dialog,
+      String(x),
+      String(y),
+      "getmouselocation",
+      "--shell",
+    );
+    if (!location.split("\n").includes("WINDOW=" + s.dialog)) return false;
+    await delay(60);
+    return clickImportDialog(s.cli.env.DISPLAY!, Number(s.dialog), x, y);
+  }
+  private async capture(s: ImportSession, raw = false) {
+    await this.x(s.cli, "windowraise", s.dialog);
+    const { stdout } = await exec(
+      "ffmpeg",
+      [
+        "-nostdin",
+        "-loglevel",
+        "error",
+        "-f",
+        "x11grab",
+        "-draw_mouse",
+        "0",
+        "-window_id",
+        s.dialog,
+        "-i",
+        s.cli.env.DISPLAY!,
+        "-frames:v",
+        "1",
+        ...(raw ? ["-pix_fmt", "rgb24", "-f", "rawvideo"] : ["-c:v", "png", "-f", "image2pipe"]),
+        "pipe:1",
+      ],
+      { env: s.cli.env, timeout: 4000, encoding: "buffer", maxBuffer: 4000000 },
+    );
+    return stdout;
   }
   private async release(s: ImportSession) {
     if (s.closed) return;
@@ -255,7 +347,13 @@ export class ArdiaImport {
         action.profile !== source.profile.name
       )
         return failed;
-      await this.start(owner, source);
+      try {
+        await this.start(owner, source);
+      } catch (error) {
+        if (error instanceof Error && error.message === "Profile busy")
+          return { ...failed, reason: "occupied" };
+        throw error;
+      }
     }
     const s = this.session;
     if (!s) return failed;
@@ -279,25 +377,11 @@ export class ArdiaImport {
     }
     if (action.action === "click" && action.frame === s.frame && s.frame) {
       s.frame = "";
-      const geometry = await this.x(s.cli, "getwindowgeometry", "--shell", s.dialog);
-      const width = Number(/^WIDTH=(\d+)$/m.exec(geometry)?.[1]);
-      const height = Number(/^HEIGHT=(\d+)$/m.exec(geometry)?.[1]);
-      if (!(action.x < width && action.y < height)) return failed;
-      await this.x(s.cli, "windowfocus", s.dialog);
-      const location = await this.x(
-        s.cli,
-        "mousemove",
-        "--window",
-        s.dialog,
-        String(action.x),
-        String(action.y),
-        "getmouselocation",
-        "--shell",
-      );
-      if (!location.split("\n").includes("WINDOW=" + s.dialog)) return failed;
-      await delay(60);
-      if (!clickImportDialog(s.cli.env.DISPLAY!, Number(s.dialog), action.x, action.y))
-        return failed;
+      try {
+        if (!(await this.click(s, action.x, action.y))) return { ...failed, reason: "pointer" };
+      } catch {
+        return { ...failed, reason: "input" };
+      }
       s.nonce = NodeCrypto.randomUUID();
       await delay(100);
       if (!(await this.windows(s.cli, "ardia-import")).includes(s.dialog)) {
@@ -305,31 +389,8 @@ export class ArdiaImport {
         return { state: "verify", profile };
       }
     }
-    await this.x(s.cli, "windowraise", s.dialog);
-    const { stdout } = await exec(
-      "ffmpeg",
-      [
-        "-nostdin",
-        "-loglevel",
-        "error",
-        "-f",
-        "x11grab",
-        "-draw_mouse",
-        "0",
-        "-window_id",
-        s.dialog,
-        "-i",
-        s.cli.env.DISPLAY!,
-        "-frames:v",
-        "1",
-        "-c:v",
-        "png",
-        "-f",
-        "image2pipe",
-        "pipe:1",
-      ],
-      { env: s.cli.env, timeout: 4000, encoding: "buffer", maxBuffer: 4000000 },
-    );
+    const stdout = await this.capture(s).catch(() => undefined);
+    if (!stdout) return { ...failed, reason: "frame" };
     s.frame = NodeCrypto.createHash("sha256").update(s.nonce).update(stdout).digest("hex");
     return { state: "dialog", profile, frame: s.frame, image: stdout.toString("base64") };
   }
