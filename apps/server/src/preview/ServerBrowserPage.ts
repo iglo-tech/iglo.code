@@ -84,6 +84,32 @@ const state = Schema.decodeUnknownSync(
 const evaluated = Schema.decodeUnknownSync(
   Schema.Struct({ result: record, exceptionDetails: Schema.optional(record) }),
 );
+// Keep the pre-edit value in the renderer, including for password fields. A successful
+// Input.insertText response only means Chromium accepted the command.
+const observeEdit = (target: string) => `(() => {
+  let el = document.activeElement;
+  while (el) {
+    const inner = el.shadowRoot?.activeElement ?? el.contentDocument?.activeElement;
+    if (!inner) break;
+    el = inner;
+  }
+  if (!el || !(el.isContentEditable || el.matches("input,textarea"))) return null;
+  const selector = ${JSON.stringify(target)};
+  if (selector && CSS.supports("selector(" + selector + ")") && !el.matches(selector)) return null;
+  const read = () => el.isContentEditable ? el.innerText.replace(/\\u00a0/g, " ") : el.value;
+  const before = read();
+  const start = el.selectionStart, end = el.selectionEnd;
+  return (text, clear) => {
+    if (!el.isConnected) return false;
+    const after = read();
+    text = text.replace(/\\r\\n?/g, "\\n");
+    if (clear) return after === text;
+    if (typeof start === "number" && typeof end === "number") {
+      return after === before.slice(0, start) + text + before.slice(end);
+    }
+    return after !== before && after.includes(text);
+  };
+})()`;
 const dialogStatus = Schema.decodeUnknownSync(
   Schema.Struct({
     hasDialog: Schema.Boolean,
@@ -273,7 +299,7 @@ export class ArdiaPage {
           message: "The page did not match in time.",
         });
       }
-      case "type":
+      case "type": {
         if (target) {
           if (!editable(await this.browse("is", "editable", target)).editable)
             throw new ServerBrowserOperationError({
@@ -284,17 +310,47 @@ export class ArdiaPage {
           await this.browse("focus", target);
         }
         checkDeadline();
-        if (input.clear)
-          await this.send("Input.dispatchKeyEvent", {
-            type: "rawKeyDown",
-            key: "a",
-            code: "KeyA",
-            commands: ["selectAll"],
+        if (!input.text && !input.clear) return;
+        const { result } = evaluated(
+          await this.send("Runtime.evaluate", { expression: observeEdit(target) }),
+        );
+        const objectId = result.objectId;
+        if (typeof objectId !== "string")
+          throw new ServerBrowserOperationError({
+            tag: "PreviewAutomationTargetNotEditableError",
+            message: "The requested editable field does not have focus.",
           });
-        checkDeadline();
-        if (input.clear && !input.text) await this.browse("press", "Backspace");
-        else await this.send("Input.insertText", { text: input.text });
+        try {
+          checkDeadline();
+          if (input.clear)
+            await this.send("Input.dispatchKeyEvent", {
+              type: "rawKeyDown",
+              key: "a",
+              code: "KeyA",
+              commands: ["selectAll"],
+            });
+          checkDeadline();
+          if (input.clear && !input.text) await this.browse("press", "Backspace");
+          else await this.send("Input.insertText", { text: input.text });
+          const verified = evaluated(
+            await this.send("Runtime.callFunctionOn", {
+              objectId,
+              functionDeclaration: "function(text, clear) { return this(text, clear) }",
+              arguments: [{ value: input.text }, { value: !!input.clear }],
+              returnByValue: true,
+            }),
+          );
+          if (verified.result.value !== true)
+            throw new ServerBrowserOperationError({
+              tag: "PreviewAutomationExecutionError",
+              message:
+                "The field did not retain the edit. Check focus and the field value before retrying.",
+            });
+        } finally {
+          await this.send("Runtime.releaseObject", { objectId }).catch(() => undefined);
+        }
         return;
+      }
       case "click":
       case "hover": {
         if (target && request.operation === "hover") {

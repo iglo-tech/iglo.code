@@ -302,7 +302,7 @@ current when an authorized change replaces a decision.
   uses the isolated Chrome installer and its separate render-setup command.
   Keep the headless Linux import prompt restricted to the initiating paired management
   session and the managed Ardia importer window. Preserve targeted X11 window
-  closure so cancelling import cannot leave Escape held across the display. Standard pairing supports import without relay configuration. Preserve the legacy profile
+  closure so cancelling import cannot leave Escape held across the display. Verify agent edits in the focused field before reporting success. Standard pairing supports import without relay configuration. Preserve the legacy profile
   and wait for owner verification before recording completion.
 - **Agents treat the browser as the user's signed-in browser.** The injected
   "Visuals and preview" rules tell agents to open and read a URL behind a login
