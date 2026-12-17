@@ -90,6 +90,8 @@ the signed service through launchd at the same fixed path across builds. Never
 request grants for temporary build paths. Test the service permissions command
 with a stub listener. Native requests belong to the running launch agent so
 macOS does not assign the terminal or SSH host responsibility for the prompt.
+A working SSH login does not guarantee access to the Developer ID private key.
+Keep signing before service shutdown and never fall back to an unsigned update.
 
 ## Dev servers and test data
 

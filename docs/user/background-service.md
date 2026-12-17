@@ -88,6 +88,12 @@ service update locally. Run `security find-identity -v -p codesigning` and set
 40-character fingerprint. Only enable this for releases you trust. Updates
 need access to the private key in your local keychain. The key stays on your Mac.
 
+An SSH session may lack access to your signing key even when the Mac is
+unlocked. If an update installs the CLI but signing fails, unlock the login
+keychain and run the printed service install command in Terminal on the Mac.
+This finishes the update and restarts the service. Keep the signing identity
+configured so existing permissions continue to work.
+
 Run `iglo.code service install` once with the updated CLI when ready to restart.
 Run `iglo.code service permissions` while signed in to the Mac. Approve the prompts
 and enable iglo.code in Privacy & Security under Accessibility, Screen & System
