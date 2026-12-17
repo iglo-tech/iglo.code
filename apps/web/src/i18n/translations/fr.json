@@ -24455,5 +24455,12 @@
   ],
   "1d39176684bf17b3": "Impossible d'insérer les instructions de la compétence. Choisissez un fichier de compétence local complet et lisible.",
   "215ec8bfe5df602c": "Insertion des instructions de la compétence dans ce message en cours.",
-  "3f03e263cdc77407": "Renvoyez quand elles apparaissent dans le brouillon."
+  "3f03e263cdc77407": "Renvoyez quand elles apparaissent dans le brouillon.",
+  "93a37115405023fe": "Cette connexion ne permet pas d’importer les données du navigateur.",
+  "f07c3b97003b06d9": "Échec de l’authentification auprès de l’hôte. Reconnectez-vous et réessayez.",
+  "9c15e9e307e225d3": "Réponse de l’hôte non valide.",
+  "6c3a23e8937c7668": "La demande d’importation a échoué.",
+  "bc64d9f10a5d4510": "Impossible de joindre l’hôte.",
+  "31f9dfb70d19d000": "Échec de l’authentification auprès de l’hôte. Reconnectez-vous et réessayez.",
+  "3d80f8500d5278fb": "Cette connexion ne permet pas d’importer les données du navigateur."
 }

@@ -3,6 +3,7 @@ import { clickImportDialog } from "./ArdiaImportPointer.ts";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 import * as Schema from "effect/Schema";
@@ -16,6 +17,23 @@ const stat = (path: string) =>
     if (error.code === "ENOENT") return undefined;
     throw error;
   });
+// Chromium leaves hostname-PID symlinks after crashes. Never remove the original lock.
+export async function legacyProfileBusy(directory: string) {
+  const lock = NodePath.join(directory, "SingletonLock");
+  const info = await stat(lock);
+  if (!info) return false;
+  if (!info.isSymbolicLink()) return true;
+  const match = /^(.+)-([1-9]\d*)$/.exec(await NodeFSP.readlink(lock));
+  if (!match || match[1] !== NodeOS.hostname()) return true;
+  const pid = Number(match[2]);
+  if (!Number.isSafeInteger(pid) || pid > 2147483647) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
 const created = Schema.decodeUnknownSync(
   Schema.Struct({ id: Schema.String, profile: Schema.String }),
 );
@@ -128,7 +146,7 @@ export class ArdiaImport {
       throw new Error("Import unavailable");
     const profile = await this.resolveProfile(source.profile.id);
     const link = NodePath.join(cli.env.HOME, ".config/chromium");
-    if ((await stat(link)) || (await stat(NodePath.join(source.path, "SingletonLock"))))
+    if ((await stat(link)) || (await legacyProfileBusy(source.path)))
       throw new Error("Profile busy");
     await NodeFSP.mkdir(NodePath.dirname(link), { recursive: true, mode: 0o700 });
     const stage = NodePath.join(this.directory, stageName);
@@ -164,6 +182,7 @@ export class ArdiaImport {
           );
         },
       });
+      if (await legacyProfileBusy(source.path)) throw new Error("Profile busy");
       await NodeFSP.symlink(copy, link);
       const before = await this.windows(cli, "ardia");
       const target = created(

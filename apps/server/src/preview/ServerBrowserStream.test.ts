@@ -6,7 +6,6 @@ import { expect, it } from "@effect/vitest";
 import {
   AuthEnvironmentMaintainScope,
   AuthAccessWriteScope,
-  AuthRelayConfigureScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
@@ -717,7 +716,6 @@ it.effect("only permits authenticated host management sessions to operate the im
     const scopes = [
       AuthEnvironmentMaintainScope,
       AuthAccessWriteScope,
-      AuthRelayConfigureScope,
       AuthPreviewOperateScope,
     ] as const;
     for (const scope of scopes)

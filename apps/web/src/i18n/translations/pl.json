@@ -26040,5 +26040,12 @@
   ],
   "1d39176684bf17b3": "Nie udało się wstawić instrukcji umiejętności. Wybierz kompletny, czytelny lokalny plik umiejętności.",
   "215ec8bfe5df602c": "Nadal trwa wstawianie instrukcji umiejętności do tej wiadomości.",
-  "3f03e263cdc77407": "Wyślij ponownie, gdy pojawią się w wersji roboczej."
+  "3f03e263cdc77407": "Wyślij ponownie, gdy pojawią się w wersji roboczej.",
+  "93a37115405023fe": "To połączenie nie ma uprawnień do importowania danych przeglądarki.",
+  "f07c3b97003b06d9": "Nie udało się uwierzytelnić na hoście. Połącz się ponownie i spróbuj jeszcze raz.",
+  "9c15e9e307e225d3": "Nieprawidłowa odpowiedź hosta.",
+  "6c3a23e8937c7668": "Żądanie importu nie powiodło się.",
+  "bc64d9f10a5d4510": "Nie udało się połączyć z hostem.",
+  "31f9dfb70d19d000": "Nie udało się uwierzytelnić na hoście. Połącz się ponownie i spróbuj jeszcze raz.",
+  "3d80f8500d5278fb": "To połączenie nie ma uprawnień do importowania danych przeglądarki."
 }

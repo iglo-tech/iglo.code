@@ -24419,5 +24419,12 @@
   ],
   "1d39176684bf17b3": "Die Skill-Anweisungen konnten nicht eingefügt werden. Wähle eine vollständige, lesbare lokale Skill-Datei.",
   "215ec8bfe5df602c": "Die Skill-Anweisungen werden noch in diese Nachricht eingefügt.",
-  "3f03e263cdc77407": "Sende erneut, sobald sie im Entwurf erscheinen."
+  "3f03e263cdc77407": "Sende erneut, sobald sie im Entwurf erscheinen.",
+  "93a37115405023fe": "Dieser Verbindung fehlt die Berechtigung, Browserdaten zu importieren.",
+  "f07c3b97003b06d9": "Die Authentifizierung beim Host ist fehlgeschlagen. Stelle die Verbindung wieder her und versuche es erneut.",
+  "9c15e9e307e225d3": "Ungültige Antwort vom Host.",
+  "6c3a23e8937c7668": "Importanfrage fehlgeschlagen.",
+  "bc64d9f10a5d4510": "Host nicht erreichbar.",
+  "31f9dfb70d19d000": "Die Authentifizierung beim Host ist fehlgeschlagen. Stelle die Verbindung wieder her und versuche es erneut.",
+  "3d80f8500d5278fb": "Dieser Verbindung fehlt die Berechtigung, Browserdaten zu importieren."
 }

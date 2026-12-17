@@ -81,6 +81,8 @@ Ardia’s Linux importer discovers browser roots under its own HOME. Test with
 a synthetic profile and a dedicated display. Never use live profile data.
 On Xvfb, the importer is a separate `ardia-import` window. Focus it before
 input and keep all input confined to that window.
+Standard remote pairings lack relay:configure. Test the importer with a standard
+media ticket and keep authorization aligned with browser and host management.
 
 For macOS permission tests, a shell can lend its own access to the child. Verify
 the signed service through launchd at the same fixed path across builds. Never

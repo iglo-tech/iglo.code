@@ -24352,5 +24352,12 @@
   ],
   "1d39176684bf17b3": "Não foi possível inserir as instruções da habilidade. Escolha um arquivo de habilidade local completo e legível.",
   "215ec8bfe5df602c": "Ainda inserindo as instruções da habilidade nesta mensagem.",
-  "3f03e263cdc77407": "Envie novamente quando elas aparecerem no rascunho."
+  "3f03e263cdc77407": "Envie novamente quando elas aparecerem no rascunho.",
+  "93a37115405023fe": "Esta conexão não tem permissão para importar dados do navegador.",
+  "f07c3b97003b06d9": "Falha na autenticação com o host. Reconecte-se e tente novamente.",
+  "9c15e9e307e225d3": "Resposta inválida do host.",
+  "6c3a23e8937c7668": "Falha na solicitação de importação.",
+  "bc64d9f10a5d4510": "Não foi possível acessar o host.",
+  "31f9dfb70d19d000": "Falha na autenticação com o host. Reconecte-se e tente novamente.",
+  "3d80f8500d5278fb": "Esta conexão não tem permissão para importar dados do navegador."
 }
