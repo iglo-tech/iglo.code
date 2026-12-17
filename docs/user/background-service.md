@@ -89,7 +89,11 @@ service update locally. Run `security find-identity -v -p codesigning` and set
 need access to the private key in your local keychain. The key stays on your Mac.
 
 Run `iglo.code service install` once with the updated CLI when ready to restart.
-Grant access to `~/.iglo.code/runtime/launcher/iglo.code` for the default home.
+Run `iglo.code service permissions` while signed in to the Mac. Approve the prompts
+and enable iglo.code in Privacy & Security under Accessibility, Screen & System
+Audio Recording, and Full Disk Access. macOS may ask for your password. To open
+one pane, add `--only accessibility`, `--only screen`, or `--only files`. The requests
+come from `~/.iglo.code/runtime/launcher/iglo.code` for the default home.
 The launcher and server both run there. After verifying the new service, you
 can remove grants for old paths under `runtime/versions`. Use Show in Finder
 on a permission row to check its path first.
