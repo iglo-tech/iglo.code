@@ -1,5 +1,6 @@
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as NodeOS from "node:os";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -48,7 +49,7 @@ import { it } from "@effect/vitest";
 import { expect, vi, afterEach } from "vite-plus/test";
 import { ArdiaCli, ArdiaHost, DESKTOP_CLI_DIRECTORY, linuxDesktop } from "./ArdiaCli.ts";
 import { ArdiaPage } from "./ServerBrowserPage.ts";
-import { ArdiaImport, legacySource, recoverImport } from "./ArdiaImport.ts";
+import { ArdiaImport, legacyProfileBusy, legacySource, recoverImport } from "./ArdiaImport.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -305,4 +306,26 @@ it.effect(
         expect(yield* check()).toBe(expected);
       }
     }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("only ignores stale Chromium locks on the same host and leaves them in place", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = yield* fs.makeTempDirectoryScoped();
+    const lock = path.join(root, "SingletonLock");
+    const busy = () => Effect.promise(() => legacyProfileBusy(root));
+    expect(yield* busy()).toBe(false);
+    for (const [target, expected] of [
+      [NodeOS.hostname() + "-" + process.pid, true],
+      ["other-host-2147483647", true],
+      ["unknown", true],
+      [NodeOS.hostname() + "-2147483647", false],
+    ] as const) {
+      yield* fs.symlink(target, lock);
+      expect(yield* busy()).toBe(expected);
+      expect(yield* fs.readLink(lock)).toBe(target);
+      yield* fs.remove(lock);
+    }
+  }).pipe(Effect.provide(NodeServices.layer)),
 );

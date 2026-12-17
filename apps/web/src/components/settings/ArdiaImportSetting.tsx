@@ -4,8 +4,8 @@ import {
   type DeviceHubAccess,
 } from "@t3tools/client-runtime/state/deviceHubAccess";
 import {
+  sessionGrantsScope,
   AuthAccessWriteScope,
-  AuthRelayConfigureScope,
   AuthEnvironmentMaintainScope,
   AuthPreviewOperateScope,
   BrowserImportView,
@@ -16,8 +16,8 @@ import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
 import { useEffectEvent, useEffect, useRef, useState } from "react";
 import { useEnvironments } from "~/state/environments";
-import { useEnvironmentScope } from "~/state/session";
-import { readPreviewStreamAccess, usePreviewStreamAccess } from "~/state/previewStream";
+import { useEnvironmentSessionState } from "~/state/session";
+import { readPreviewStreamAccess } from "~/state/previewStream";
 import { Button } from "../ui/button";
 
 const decode = Schema.decodeUnknownSync(BrowserImportView);
@@ -28,56 +28,72 @@ async function request(access: DeviceHubAccess, action: BrowserImportAction) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(action),
     cache: "no-store",
+    signal: AbortSignal.timeout(action.action === "start" ? 120000 : 20000),
   });
 }
 
+type View =
+  | BrowserImportView
+  | {
+      state: "error";
+      reason: "connection" | "session" | "permission" | "response" | "http";
+      code?: number;
+    };
 async function importRequest(
-  access: DeviceHubAccess,
+  renew: boolean,
   action: BrowserImportAction,
   environmentId: EnvironmentId,
-): Promise<BrowserImportView> {
+): Promise<View> {
   try {
+    const access = await readPreviewStreamAccess(environmentId, renew);
+    if (!access) return { state: "error", reason: "session" };
     let result = await request(access, action);
     if (result.status === 401) {
       const renewed = await readPreviewStreamAccess(environmentId, true);
       if (renewed) result = await request(renewed, action);
     }
-    if (!result.ok) throw new Error("Import unavailable");
-
-    return decode(await result.json());
+    if (!result.ok)
+      return {
+        state: "error",
+        reason: result.status === 401 ? "session" : result.status === 403 ? "permission" : "http",
+        code: result.status,
+      };
+    try {
+      return decode(await result.json());
+    } catch {
+      return { state: "error", reason: "response" };
+    }
   } catch {
-    return { state: action.action === "status" ? "hidden" : "failed" };
+    return { state: "error", reason: "connection" };
   }
 }
 
 type Host = { environmentId: EnvironmentId; label: string };
 function ImportView({ environmentId, label }: Host) {
   const gt = useGT();
-  const access = usePreviewStreamAccess(environmentId, { retry: true });
-  const [view, setView] = useState<BrowserImportView>({ state: "hidden" });
+  const [view, setView] = useState<View>({ state: "hidden" });
   const [pending, setPending] = useState(false);
   const sequence = useRef(0);
   const send = async (action: BrowserImportAction) => {
-    if (!access) return;
     const id = ++sequence.current;
-    const passive = action.action === "frame" || action.action === "status";
+    const passive =
+      action.action === "frame" || (action.action === "status" && view.state !== "error");
     if (!passive) setPending(true);
-    const next = await importRequest(access, action, environmentId);
+    const next = await importRequest(view.state === "error", action, environmentId);
     if (sequence.current === id) {
       setView(next);
       setPending(false);
     }
   };
   const refresh = useEffectEvent((action: "status" | "frame") => send({ action }));
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read the connected host's migration state when its media credentials change.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read the connected host's migration state when the selected host or profile changes.
   useEffect(() => {
-    if (!access) return;
     const initial = setTimeout(() => void refresh("status"), 250);
     return () => {
       sequence.current++;
       clearTimeout(initial);
     };
-  }, [access]);
+  }, []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Sample only the active native dialog and stop when it closes or the settings page unmounts.
   useEffect(() => {
     if (view.state !== "dialog" || pending) return;
@@ -91,7 +107,25 @@ function ImportView({ environmentId, label }: Host) {
         {label} · <T>Import previous browser data</T>
         {"profile" in view && <> · {view.profile}</>}
       </div>
-      {view.state === "busy" ? (
+      {view.state === "error" ? (
+        <>
+          <p role="alert">
+            {view.reason === "permission"
+              ? gt`This connection lacks permission to import browser data.`
+              : view.reason === "session"
+                ? gt`Could not authenticate with the host. Reconnect and try again.`
+                : view.reason === "response"
+                  ? gt`Invalid response from the host.`
+                  : view.reason === "http"
+                    ? gt`Import request failed.`
+                    : gt`Could not reach the host.`}
+            {view.code && " (HTTP " + view.code + ")"}
+          </p>
+          <Button disabled={pending} onClick={() => void send({ action: "status" })}>
+            <T>Retry</T>
+          </Button>
+        </>
+      ) : view.state === "busy" ? (
         <T>Another session is importing.</T>
       ) : view.state === "available" ? (
         <Button
@@ -167,11 +201,25 @@ function ImportView({ environmentId, label }: Host) {
   );
 }
 function HostImport(props: Host) {
-  const admin = useEnvironmentScope(props.environmentId, AuthRelayConfigureScope);
-  const maintain = useEnvironmentScope(props.environmentId, AuthEnvironmentMaintainScope);
-  const access = useEnvironmentScope(props.environmentId, AuthAccessWriteScope);
-  const preview = useEnvironmentScope(props.environmentId, AuthPreviewOperateScope);
-  return admin && maintain && access && preview ? <ImportView {...props} /> : null;
+  const { data, hasError } = useEnvironmentSessionState(props.environmentId);
+  if (hasError)
+    return (
+      <p role="alert">
+        {props.label} · <T>Could not authenticate with the host. Reconnect and try again.</T>
+      </p>
+    );
+  if (!data) return null;
+  if (
+    ![AuthEnvironmentMaintainScope, AuthAccessWriteScope, AuthPreviewOperateScope].every((scope) =>
+      sessionGrantsScope(data, scope),
+    )
+  )
+    return (
+      <p role="alert">
+        {props.label} · <T>This connection lacks permission to import browser data.</T>
+      </p>
+    );
+  return <ImportView key={data.sessionId} {...props} />;
 }
 export function ArdiaImportSetting() {
   const { environments } = useEnvironments();

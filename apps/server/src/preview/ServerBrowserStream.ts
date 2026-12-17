@@ -1,7 +1,6 @@
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import {
   AuthAccessWriteScope,
-  AuthRelayConfigureScope,
   AuthEnvironmentMaintainScope,
   BrowserImportAction,
   AuthOrchestrationReadScope,
@@ -98,7 +97,6 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
     if (
       !owner.scopes.includes(AuthPreviewOperateScope) ||
       !owner.scopes.includes(AuthAccessWriteScope) ||
-      !owner.scopes.includes(AuthRelayConfigureScope) ||
       !browser.importBrowser
     )
       return HttpServerResponse.empty({ status: 403 });

@@ -24198,5 +24198,12 @@
   ],
   "1d39176684bf17b3": "Det gick inte att infoga färdighetens instruktioner. Välj en fullständig, läsbar lokal färdighetsfil.",
   "215ec8bfe5df602c": "Infogar fortfarande färdighetens instruktioner i det här meddelandet.",
-  "3f03e263cdc77407": "Skicka igen när de visas i utkastet."
+  "3f03e263cdc77407": "Skicka igen när de visas i utkastet.",
+  "93a37115405023fe": "Den här anslutningen saknar behörighet att importera webbläsardata.",
+  "f07c3b97003b06d9": "Det gick inte att autentisera mot värden. Anslut igen och försök på nytt.",
+  "9c15e9e307e225d3": "Ogiltigt svar från värden.",
+  "6c3a23e8937c7668": "Importbegäran misslyckades.",
+  "bc64d9f10a5d4510": "Det gick inte att nå värden.",
+  "31f9dfb70d19d000": "Det gick inte att autentisera mot värden. Anslut igen och försök på nytt.",
+  "3d80f8500d5278fb": "Den här anslutningen saknar behörighet att importera webbläsardata."
 }

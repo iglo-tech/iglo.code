@@ -19,7 +19,7 @@ Configure defaults in **Settings → Browser**:
 
 ## Import previous browser data
 
-On a headless Linux server, run `sudo iglo.code browser setup` again after updating. Connect with the administrative pairing link from server startup. In **Settings → Browser**, choose your old profile as the default. Under the matching host and profile, select **Open Ardia importer**.
+On a headless Linux server, run `sudo iglo.code browser setup` again after updating. Use an up-to-date web client with a standard pairing to that server. A restricted connection needs environment maintenance, access management and browser control permissions. In **Settings → Browser**, choose your old profile as the default. Under the matching host and profile, select **Open Ardia importer**. This starts the managed browser if needed. If a connection check fails, reconnect and choose **Retry**.
 
 Choose **Chromium**, check **Import into** if shown, and select **Cookies**. Deselect any other data you don’t want. Follow Ardia’s prompts and finish the import. Only the import window is shared. The server uses a temporary copy and keeps the original. If the managed account already has a Chromium profile, setup leaves it alone and skips the import.
 
