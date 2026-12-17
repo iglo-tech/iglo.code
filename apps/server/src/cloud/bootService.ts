@@ -1,5 +1,6 @@
 import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Console from "effect/Console";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -17,6 +18,7 @@ import * as Schema from "effect/Schema";
 
 import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
 
+import { requestPermissions } from "../servicePermissions.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { runStagedServicePreflight } from "./servicePreflight.ts";
@@ -1456,6 +1458,20 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     const installed = yield* fs
       .exists(unitPath)
       .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
+    if (installed && manager.kind === "launchd") {
+      const audit = yield* Effect.promise(() =>
+        requestPermissions(input.baseDir, "audit").catch(() => "iglo.code: unknown"),
+      );
+      if (audit !== "iglo.code: clean") {
+        yield* Console.warn(
+          (audit === "iglo.code: stale"
+            ? "Old macOS permission entries found."
+            : "Could not check all macOS permission entries.") +
+            " Review after starting the updated service with iglo.code service permissions --cleanup " +
+            formatBootServiceBaseDirOption(input.baseDir),
+        );
+      }
+    }
     // Stop outside the selection lock: the launcher may be waiting to acquire it.
     const start = options?.start !== false;
     if (installed && start && runningInsideService && manager.kind === "systemd") {

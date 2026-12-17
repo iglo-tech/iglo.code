@@ -255,6 +255,7 @@ current when an authorized change replaces a decision.
   signing, report local recovery steps for unavailable SSH keychains, and
   protect the running assets during deferred installs. Keep macOS
   permission requests opt-in through the running service (`iglo.code service permissions`).
+  Keep the macOS update audit and `--cleanup` review read-only, scoped to versioned paths.
   A disconnected request can leave an installer running. Keep the launcher
   handoff mutually exclusive with the runner's queued and active updates.
   Time out only the caller's wait. An older launcher can still accept or

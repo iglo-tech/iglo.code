@@ -100,9 +100,14 @@ and enable iglo.code in Privacy & Security under Accessibility, Screen & System
 Audio Recording, and Full Disk Access. macOS may ask for your password. To open
 one pane, add `--only accessibility`, `--only screen`, or `--only files`. The requests
 come from `~/.iglo.code/runtime/launcher/iglo.code` for the default home.
-The launcher and server both run there. After verifying the new service, you
-can remove grants for old paths under `runtime/versions`. Use Show in Finder
-on a permission row to check its path first.
+The launcher and server both run there.
+
+When replacing a Mac service, iglo.code checks the running launcher for old
+permission entries. After installation, run `iglo.code service permissions --cleanup`
+to list old paths and open Privacy & Security for review. macOS can hide some
+records even with Full Disk Access. Use Show in Finder to check each entry.
+Remove old versions under `runtime/versions` with the minus button where available.
+Keep the launcher and any browser apps. This command never changes grants.
 
 Without this setting the service keeps the release signature, which can change
 with each build. Tools such as Ardia have their own approval rules.
