@@ -123,7 +123,7 @@ it.effect(
         ).toMatchObject({ _tag: "PreviewAutomationControlInterruptedError" });
       }
       yield* broker.invoke({ scope, operation: "close", input: {}, tabId: first.tabId! });
-      expect(closed.mock.calls).toEqual([["1", "window-1", "tab-1"]]);
+      expect(closed.mock.calls).toEqual([["1"]]);
       vi.mocked(cli.hasTab).mockResolvedValueOnce(false);
       expect((yield* open("agent-b")).tabId).not.toEqual(second.tabId);
       const browser = yield* ServerBrowser.ServerBrowser;
@@ -147,31 +147,86 @@ it.effect(
     }).pipe(Effect.provide(layer)),
 );
 
-it("pins the new window by target ID and leaves additional tabs alone", async () => {
-  const cli = new ArdiaCli("unused", {}, ".");
-  const original = { id: "owned", activeTab: "mine", profile: "main", tabs: 1 };
-  const command = vi.spyOn(cli, "command").mockImplementation(async (args) => {
-    switch (args[1]) {
-      case "windows":
-        return [];
-      case "windows.create":
-        return original;
-      case "devtools.attach":
-        return { targetId: "pinned" };
-      case "windows.get":
-        return { ...original, tabs: 2, activeTab: "human" };
-      case "close":
-        return {};
-      default:
-        throw new Error("Unexpected " + args[1]);
-    }
-  });
-  const browse = vi.spyOn(cli, "browse").mockResolvedValue({ targetId: "pinned" });
-  const target = await cli.open("main");
-  expect(browse).toHaveBeenCalledWith(target.session, ["tab", "pinned"]);
-  await cli.close(target.session, target.windowId, target.tabId);
-  expect(command).toHaveBeenLastCalledWith(["tabs", "close", "mine"]);
-});
+it.effect("shares a window across parallel opens and restarts, closing only owned tabs", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const directory = yield* fs.makeTempDirectoryScoped();
+    let failClose = false;
+    let created = 0;
+    let serial = 0;
+    const tabs = new Map<string, string>();
+    const add = () => {
+      const id = "tab-" + ++serial;
+      tabs.set(id, "about:blank");
+      return id;
+    };
+    const connect = () => {
+      const cli = new ArdiaCli("unused", {}, directory);
+      vi.spyOn(cli, "command").mockImplementation(async (args) => {
+        switch (args[1]) {
+          case "windows":
+            return [
+              {
+                id: "shared",
+                profile: "main",
+                tabs: [...tabs].map(([id, url]) => ({ id, url, profile: "main" })),
+              },
+            ];
+          case "windows.create":
+            created++;
+            return { id: "shared", activeTab: add(), profile: "main" };
+          case "new_tab":
+            expect(JSON.parse(args[3] ?? "")).toMatchObject({
+              window: "shared",
+              background: true,
+            });
+            return { window: "shared", tab: add() };
+          case "devtools.attach":
+            return { targetId: "pinned-" + args[3] };
+          case "close":
+            if (failClose) throw new Error("Control socket closed");
+            tabs.delete(args[2] ?? "");
+            expect(tabs.size).toBeGreaterThan(0);
+            return {};
+          default:
+            throw new Error("Unexpected " + args[1]);
+        }
+      });
+      vi.spyOn(cli, "browse").mockImplementation(async (_, args) => ({ targetId: args[1] }));
+      return cli;
+    };
+    const first = connect();
+    const targets = yield* Effect.forEach(
+      [0, 1, 2, 3, 4],
+      () => Effect.promise(() => first.open("main")),
+      { concurrency: 5 },
+    );
+    expect(tabs.size).toBe(5);
+    expect(targets.map((t) => t.targetId)).toEqual(targets.map((t) => "pinned-tab=" + t.tabId));
+    yield* Effect.forEach(targets, (t) => Effect.promise(() => first.close(t.session)), {
+      concurrency: 5,
+    });
+    expect([...tabs.values()]).toEqual(["about:blank"]);
+    const failed = yield* Effect.promise(() => first.open("main"));
+    failClose = true;
+    yield* Effect.promise(() =>
+      expect(first.close(failed.session)).rejects.toThrow("Control socket closed"),
+    );
+    failClose = false;
+    yield* Effect.promise(() => first.windows.retry());
+    expect(tabs.has(failed.tabId)).toBe(false);
+    const stale = yield* Effect.promise(() => first.open("main"));
+    yield* Effect.promise(() => first.windows.retire());
+    tabs.set("human", "https://example.org/");
+    const restarted = connect();
+    const fresh = yield* Effect.promise(() => restarted.open("main"));
+    expect(tabs.has(stale.tabId)).toBe(false);
+    expect(created).toBe(1);
+    expect([...tabs.keys()]).toEqual(["human", fresh.tabId]);
+    yield* Effect.promise(() => restarted.close(fresh.session));
+    expect([...tabs.keys()]).toEqual(["human"]);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
 
 it("never clicks or types into a noneditable target", async () => {
   const cli = new ArdiaCli("unused", {}, ".");

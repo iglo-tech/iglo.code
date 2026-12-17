@@ -82,7 +82,7 @@ const EnvironmentPortTarget = BrowserNavigationTarget.members[1];
 const PreviewOpenTool = browserTool(
   Tool.make("preview_open", {
     description:
-      "Open a website or URL in the user's own browser, logged in to their accounts (Gmail and other email, docs, dashboards, private repos), and show it. Read pages behind a login here before saying you lack access. Your own Ardia window shares the configured profile’s logins. Read an existing thread tab with preview_snapshot. For a dev server, pass `target` instead of `url`. `open=false` keeps it in the background. Reuses your current tab unless `tabId` or `reuseExistingTab=false` says otherwise. Parallel subagents in one session must each use `reuseExistingTab=false`, then their own returned `tabId`.",
+      "Open a website or URL in the user's own browser, logged in to their accounts (Gmail and other email, docs, dashboards, private repos), and show it. Read pages behind a login here before saying you lack access. Your tab in the shared agent window uses the configured profile’s logins. Read an existing thread tab with preview_snapshot. For a dev server, pass `target` instead of `url`. `open=false` keeps it in the background. Reuses your current tab unless `tabId` or `reuseExistingTab=false` says otherwise. Parallel subagents in one session must each use `reuseExistingTab=false`, then their own returned `tabId`.",
     parameters: PreviewAutomationOpenInput.mapFields(
       (fields) => ({ ...fields, target: Schema.optional(EnvironmentPortTarget) }),
       { unsafePreserveChecks: true },

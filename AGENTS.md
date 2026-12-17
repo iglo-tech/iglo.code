@@ -74,7 +74,7 @@ graphical login. Check the server user's session, including under sudo.
 On Linux, /usr/bin/ardia starts the browser. Check the plugin or server-home
 CLI by version before using it. The plugin link can move during an Ardia update.
 Keep the resolved desktop CLI pinned across server restarts.
-On macOS the Command Line plugin can ship a CLI too old for streaming. Run browser setup in the test home and check a live frame. Ardia's scratch mode changes control approval behavior. Pin a new window by
+On macOS the Command Line plugin can ship a CLI too old for streaming. Run browser setup in the test home and check a live frame. Ardia's scratch mode changes control approval behavior. Ardia restores window and tab IDs across restarts. Keep one window per profile, create background tabs with new_tab and pin each by
 its DevTools target ID. App tab IDs and browse refs belong to different namespaces.
 Never select the active desktop tab as a fallback. The separate Chrome installer
 is only for isolated HTML renders.

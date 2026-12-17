@@ -294,7 +294,7 @@ current when an authorized change replaces a decision.
   [unresponsiveMachines.ts](../../../apps/web/src/components/fleet/unresponsiveMachines.ts).
 - **Ardia browser pane.** Keep [ArdiaCli.ts](../../../apps/server/src/preview/ArdiaCli.ts)
   and the pinned CLI stream behind the server browser and preview tools. Each
-  tab owns a normal window in a persistent Ardia profile, including unattended
+  tab shares one minimized agent window per persistent Ardia profile, including unattended
   opens. Keep Linux desktops on the user's running browser even from SSH, and
   reserve Xvfb for headless servers. Preserve apt, pacman and dnf setup and the
   verified server-home CLI fallback for Linux desktops and macOS. Pin the resolved desktop CLI across restarts. Only explicit browser setup may replace a missing or outdated pin. Preserve the reported default across restarts. No private partitions,
