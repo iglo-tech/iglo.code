@@ -1,11 +1,5 @@
-import type {
-  EditorId,
-  EnvironmentId,
-  ProjectId,
-  ProjectScript,
-  ResolvedKeybindingsConfig,
-  ThreadId,
-} from "@t3tools/contracts";
+import { repositoryGroupingKeyOf } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ProjectScript, ThreadId } from "@t3tools/contracts";
 
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
@@ -19,7 +13,7 @@ import ProjectScriptsControl, { type ProjectScriptActionResult } from "../Projec
 import { T } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
-import { OpenInPicker } from "./OpenInPicker";
+import { GitHubProjectMenu } from "./GitHubProjectMenu";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
@@ -74,10 +68,6 @@ interface ThreadDetailsPanelProps extends Pick<
   activeProjectName: string | undefined;
   activeProjectScripts: ReadonlyArray<ProjectScript> | undefined;
   preferredScriptId: string | null;
-  keybindings: ResolvedKeybindingsConfig;
-  availableEditors: ReadonlyArray<EditorId>;
-  showOpenInPicker: boolean;
-  openInShortcutEnabled: boolean;
   gitCwd: string | null;
   workspaceMutationId: string | null;
   isGitRepo: boolean;
@@ -123,6 +113,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
   const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
   const scratchWorkspaceRoot = useAtomValue(scratchWorkspaceRootAtomFamily(props.environmentId));
+  const identity = project?.repositoryIdentity;
+  const repositoryKey = identity ? repositoryGroupingKeyOf(identity) : undefined;
+  const githubRepository = repositoryKey?.match(/^github\.com\/([\w-]+\/[\w.-]+)$/iu)?.[1];
   const tracksFolders = (project?.trackedFolders?.length ?? 0) > 0;
   // A worktree thread reaches tracked repositories only through its own task folder.
   const taskFolderQuery = useEnvironmentQuery(
@@ -203,7 +196,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         const show = {
           environment: density === "full" && visible.environment,
           workspace: density === "full" && visible.workspace,
-          openIn: density !== "essential" && visible.openIn && props.showOpenInPicker,
+          openIn: density !== "essential" && visible.openIn && githubRepository !== undefined,
           scripts: visible.scripts && props.activeProjectScripts !== undefined,
           branch: offersGit && folderIsRepo && visible.branch,
           // Without a branch selector, linked pull requests and issues still need somewhere to show.
@@ -242,16 +235,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               machineRowHidden={!show.environment}
             />
           ) : null,
-          openIn: show.openIn ? (
-            <OpenInPicker
-              keybindings={props.keybindings}
-              environmentId={props.environmentId}
-              availableEditors={props.availableEditors}
-              openInCwd={props.gitCwd}
-              enableShortcut={props.openInShortcutEnabled}
-              displayMode="panel"
-            />
-          ) : null,
+          openIn:
+            show.openIn && githubRepository ? (
+              <GitHubProjectMenu repository={githubRepository} />
+            ) : null,
           scripts:
             show.scripts && props.activeProjectScripts ? (
               <ProjectScriptsControl

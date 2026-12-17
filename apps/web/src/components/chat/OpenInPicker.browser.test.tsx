@@ -97,7 +97,6 @@ async function setup() {
   const screen = stack.use(await renderUi(null));
   async function renderPicker(
     availableEditors: readonly EditorId[] = editors,
-    panel = false,
     { openInCwd = "/work/project", fileManagerAction = "open" as FileManagerAction } = {},
   ) {
     await act(async () => {
@@ -109,8 +108,7 @@ async function setup() {
           availableEditors={availableEditors}
           openInCwd={openInCwd}
           fileManagerAction={fileManagerAction}
-          displayMode={panel ? "panel" : "toolbar"}
-          compact={!panel}
+          compact
         />
       );
       await screen.rerender(node);
@@ -206,7 +204,7 @@ describe("previewed file targets", () => {
       input: { cwd: "/work/report.txt:12", editor: "vscode", position: {} },
     };
 
-    await renderPicker(editors, false, { openInCwd: "/work/report.txt:12" });
+    await renderPicker(editors, { openInCwd: "/work/report.txt:12" });
     await click(primaryButton());
     expect(state.run).toHaveBeenLastCalledWith(exact);
 

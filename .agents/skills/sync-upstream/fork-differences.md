@@ -6,6 +6,9 @@ improvements at the affected boundary instead of freezing an old implementation.
 Change a fork decision only when the maintainer requests it. Keep this list
 current when an authorized change replaces a decision.
 
+- **Project links in thread details.** Keep the GitHub repository and Codespaces
+  links in place of the project editor picker across machines. File previews
+  retain their editor picker.
 - **Identity and repository tooling.** Keep the iglo.code name, branding, README,
   repo-local skills, and fork-specific AGENTS.md guidance. User-facing, CLI,
   server, i18n, and agent-facing product copy uses `iglo.code` rather than

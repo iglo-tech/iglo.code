@@ -10190,6 +10190,9 @@
       }
     ]
   ],
+  "03ec711b0bd99f32": "Open on GitHub",
+  "472b73c9337391ed": "Open in GitHub Codespaces",
+  "df35133c36332c77": "GitHub actions",
   "63f75ec36920cae5": "Clipboard API is unavailable while copying guest link.",
   "c7ba48a2a49be332": "Failed to copy guest link to the clipboard.",
   "8d28dd7db37deb81": "Could not create a guest link.",
