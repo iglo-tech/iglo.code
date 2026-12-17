@@ -5,7 +5,11 @@ import * as NodeNet from "node:net";
 import * as NodePath from "node:path";
 
 export const permissions = ["all", "accessibility", "screen", "files"] as const;
-export type Permission = (typeof permissions)[number];
+const requests = [...permissions, "cleanup", "audit"] as const;
+export type Permission = (typeof requests)[number];
+export function permissionRequest(value: string | undefined) {
+  return requests.find((p) => p === value);
+}
 
 function endpoint(baseDir: string, create: boolean) {
   const home = NodeFS.realpathSync(baseDir);
@@ -51,7 +55,7 @@ export function listenForPermissions(
       }
       if (!data.includes("\n")) return;
       socket.pause();
-      const permission = permissions.find((p) => p + "\n" === data);
+      const permission = requests.find((p) => p + "\n" === data);
       if (!permission || busy) {
         reply("error");
         return;
@@ -86,7 +90,9 @@ export function requestPermissions(baseDir: string, permission: Permission) {
   return new Promise<string>((resolve, reject) => {
     const client = NodeNet.connect(endpoint(baseDir, false));
     client.on("connect", () => client.write(permission + "\n"));
-    client.setTimeout(125000, () => client.destroy(new Error("Timed out waiting for macOS.")));
+    client.setTimeout(permission === "audit" ? 3000 : 125000, () =>
+      client.destroy(new Error("Timed out waiting for macOS.")),
+    );
     let result = "";
     client.on("data", (chunk) => {
       result += chunk.toString();

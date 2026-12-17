@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { vi } from "vite-plus/test";
+import { stalePermissions } from "./macPermissions.ts";
 import { listenForPermissions, requestPermissions } from "./servicePermissions.ts";
 
 import {
@@ -128,6 +129,21 @@ const fakeServiceUnit = (
     return unit;
   });
 
+it("limits macOS cleanup to versioned executables in the selected home", () => {
+  const home = "/Users/me/My .iglo.code";
+  const rows = [
+    "runtime/versions/1.0.46/iglo.code",
+    "runtime/versions/1.0.47-preview.20261217.1/iglo.code",
+    "runtime/launcher/iglo.code",
+    "runtime/versions/1.0.46/sub/iglo.code",
+    "runtime/versions/../iglo.code",
+    "Applications/Chromium Apps.localized/iglo.code.app",
+  ].map((path) => ({ service: "kTCCServicePhotos", client: home + "/" + path }));
+  expect(
+    stalePermissions(home, [...rows, { ...rows[0]!, client: "/other" + rows[0]!.client }]),
+  ).toEqual(rows.slice(0, 2));
+});
+
 it.layer(NodeServices.layer)("service state persistence", (it) => {
   it.effect("serializes macOS prompts and aborts an unanswered request on shutdown", () =>
     Effect.gen(function* () {
@@ -137,7 +153,8 @@ it.layer(NodeServices.layer)("service state persistence", (it) => {
       yield* Effect.promise(async () => {
         const started = Promise.withResolvers<AbortSignal>();
         const close = listenForPermissions(home, async (permission, signal) => {
-          if (permission === "screen") return "iglo.code: screen";
+          if (permission === "screen" || permission === "audit" || permission === "cleanup")
+            return "iglo.code: " + permission;
           started.resolve(signal);
           return new Promise<string>((resolve) =>
             signal.addEventListener("abort", () => resolve("cancelled"), { once: true }),
@@ -145,6 +162,8 @@ it.layer(NodeServices.layer)("service state persistence", (it) => {
         });
         try {
           expect(await requestPermissions(home, "screen")).toBe("iglo.code: screen");
+          expect(await requestPermissions(home, "cleanup")).toBe("iglo.code: cleanup");
+          expect(await requestPermissions(home, "audit")).toBe("iglo.code: audit");
           const pending = requestPermissions(home, "all").catch(() => "cancelled");
           const signal = await started.promise;
           await expect(requestPermissions(home, "files")).rejects.toThrow("already in progress");

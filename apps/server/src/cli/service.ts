@@ -324,6 +324,11 @@ class ServicePermissionsError extends Schema.TaggedError<ServicePermissionsError
 
 const servicePermissionsCommand = Command.make("permissions", {
   ...projectLocationFlags,
+  cleanup: Flag.Boolean("cleanup").pipe(
+    Flag.withDescription(
+      "List old macOS permission entries and open Privacy & Security for review.",
+    ),
+  ),
   only: Flag.Literals("only", permissions).pipe(Flag.withDefault("all")),
 }).pipe(
   Command.withDescription(
@@ -339,8 +344,12 @@ const servicePermissionsCommand = Command.make("permissions", {
             reason: "Service permissions are only available on macOS.",
           });
         const { baseDir } = yield* ServerConfig.ServerConfig;
+        if (flags.cleanup && flags.only !== "all")
+          return yield* new ServicePermissionsError({
+            reason: "Use --cleanup separately from --only.",
+          });
         const result = yield* Effect.tryPromise({
-          try: () => requestPermissions(baseDir, flags.only),
+          try: () => requestPermissions(baseDir, flags.cleanup ? "cleanup" : flags.only),
           catch: (cause) =>
             new ServicePermissionsError({
               reason:

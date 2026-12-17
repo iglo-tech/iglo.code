@@ -87,7 +87,8 @@ Standard remote pairings lack relay:configure. Test the importer with a standard
 media ticket and keep authorization aligned with browser and host management.
 
 For macOS permission tests, a shell can lend its own access to the child. Verify
-the signed service through launchd at the same fixed path across builds. Never
+the signed service through launchd at the same fixed path across builds. On macOS 27 the user TCC database can be unavailable even with Full Disk Access.
+Treat that as an incomplete inventory. Never reset a whole service to clear a path client. Never
 request grants for temporary build paths. Test the service permissions command
 with a stub listener. Native requests belong to the running launch agent so
 macOS does not assign the terminal or SSH host responsibility for the prompt.
