@@ -117,7 +117,8 @@ current when an authorized change replaces a decision.
   sign-in, or the hosted `app.t3.codes` client. Keep it unreachable: no settings
   entry, no `up` option, no relay connection at server start, no relay deploys.
   Imported Connect code may stay dormant; do not re-enable an entry point. The
-  switch is `hasCloudPublicConfig = false` in the server and web
+  switch is `hasCloudPublicConfig = false` in the server's
+  `cloud/hasCloudPublicConfig.ts` (re-exported by its `cloud/publicConfig.ts`) and the web
   `cloud/publicConfig.ts`, which read no env var or build define; keep upstream's
   relay/Clerk defines out of the Vite configs, and keep `infra/relay`, its catalog
   entries, and its patches removed. Tests that only cover dormant Connect, relay, Clerk,

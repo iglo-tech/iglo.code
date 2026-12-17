@@ -3,13 +3,11 @@ import type { RelayClientTracingConfig } from "@t3tools/shared/relayTracing";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 
-/**
- * iglo.code does not run T3 Connect. No env var or build define configures the relay, Clerk, or
- * the hosted app, so relay or Clerk settings left in the environment for upstream T3 Code cannot
- * turn it on. The dormant Connect code reads only these values.
- */
-export const hasCloudPublicConfig: boolean = false;
+import { hasCloudPublicConfig } from "./hasCloudPublicConfig.ts";
 
+export { hasCloudPublicConfig };
+
+/** The dormant Connect code reads only these values; see hasCloudPublicConfig.ts. */
 const connectUnavailable = Config.fail(
   new ConfigProvider.SourceError({ message: "T3 Connect is not available in iglo.code." }),
 );
