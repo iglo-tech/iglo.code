@@ -2,6 +2,7 @@
 // oxlint-disable effecttsgo/global-timers -- the launcher has no Effect runtime; its kill grace, lock retries and polls are plain timers
 // The launcher must survive unloadable server versions; use Node built-ins without Effect.
 import * as NodeChildProcess from "node:child_process";
+import { listenForPermissions } from "./servicePermissions.ts";
 import packageJson from "../package.json" with { type: "json" };
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -2271,9 +2272,26 @@ export async function main(options: LauncherOptions = {}): Promise<void> {
       process.stdin.once("close", onConsoleLost);
       process.stdin.resume();
     }
+    // macOS may block while the owner answers a prompt. Keep supervision responsive.
+    const closePermissions =
+      fixed &&
+      // oxlint-disable-next-line t3code/no-global-process-runtime -- Launcher runs outside Effect.
+      process.platform === "darwin" &&
+      process.ppid === 1 &&
+      serviceUnit?.path.endsWith(".plist")
+        ? listenForPermissions(baseDir, async (permission, signal) => {
+            const { stdout } = await runExecutable(
+              fixedEntry,
+              ["__service-permissions", permission],
+              { timeout: 120000, env: managerEnvironment, signal },
+            );
+            return stdout.trim();
+          })
+        : undefined;
     try {
       await launcher.run();
     } finally {
+      closePermissions?.();
       if (watchConsole) {
         process.stdin.off("close", onConsoleLost);
         process.stdin.destroy();

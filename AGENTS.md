@@ -86,7 +86,9 @@ media ticket and keep authorization aligned with browser and host management.
 
 For macOS permission tests, a shell can lend its own access to the child. Verify
 the signed service through launchd at the same fixed path across builds. Never
-request grants for temporary build paths.
+request grants for temporary build paths. Test the service permissions command
+with a stub listener. Native requests belong to the running launch agent so
+macOS does not assign the terminal or SSH host responsibility for the prompt.
 
 ## Dev servers and test data
 

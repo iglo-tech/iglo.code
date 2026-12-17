@@ -1,3 +1,4 @@
+import * as Schema from "effect/Schema";
 import * as NodeUtil from "node:util";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -14,6 +15,7 @@ import * as BootService from "../cloud/bootService.ts";
 import type { PinnedRuntimeProgress } from "../cloud/pinnedRuntime.ts";
 import * as ServiceProtection from "../cloud/serviceProtection.ts";
 import { compareExactServiceVersions, SERVICE_ENV_FILE } from "../cloud/serviceProtocol.ts";
+import { permissions, requestPermissions } from "../servicePermissions.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
@@ -308,6 +310,50 @@ const serviceUpdateCommand = Command.make("update", serviceReconcileFlags).pipe(
   ),
 );
 
+class ServicePermissionsError extends Schema.TaggedError<ServicePermissionsError>()(
+  "ServicePermissionsError",
+  {
+    reason: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message() {
+    return this.reason;
+  }
+}
+
+const servicePermissionsCommand = Command.make("permissions", {
+  ...projectLocationFlags,
+  only: Flag.Literals("only", permissions).pipe(Flag.withDefault("all")),
+}).pipe(
+  Command.withDescription(
+    "Request macOS permissions from the running service. Use --only to open an individual pane.",
+  ),
+  Command.withHandler((flags) =>
+    runServiceCommand(
+      flags,
+      Effect.gen(function* () {
+        const platform = yield* HostProcess.Platform;
+        if (platform !== "darwin")
+          return yield* new ServicePermissionsError({
+            reason: "Service permissions are only available on macOS.",
+          });
+        const { baseDir } = yield* ServerConfig.ServerConfig;
+        const result = yield* Effect.tryPromise({
+          try: () => requestPermissions(baseDir, flags.only),
+          catch: (cause) =>
+            new ServicePermissionsError({
+              reason:
+                "Cannot request macOS permissions. Check that the updated service is running and try again.",
+              cause,
+            }),
+        });
+        yield* Console.log(result);
+      }),
+    ),
+  ),
+);
+
 const serviceRestartCommand = Command.make("restart", projectLocationFlags).pipe(
   Command.withDescription(
     "Restart the background service. Picks up a version installed by `iglo.code update` that was not restarted at the time.",
@@ -513,6 +559,7 @@ export const serviceCommand = Command.make("service").pipe(
   Command.withSubcommands([
     serviceInstallCommand,
     serviceRestartCommand,
+    servicePermissionsCommand,
     serviceUninstallCommand,
     serviceStatusCommand,
     serviceProtectCommand,

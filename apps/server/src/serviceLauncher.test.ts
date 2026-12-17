@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { vi } from "vite-plus/test";
+import { listenForPermissions, requestPermissions } from "./servicePermissions.ts";
 
 import {
   renderBootServicePlist,
@@ -128,6 +129,34 @@ const fakeServiceUnit = (
   });
 
 it.layer(NodeServices.layer)("service state persistence", (it) => {
+  it.effect("serializes macOS prompts and aborts an unanswered request on shutdown", () =>
+    Effect.gen(function* () {
+      if ((yield* HostProcess.Platform) === "win32") return;
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "iglo-ax-" });
+      yield* Effect.promise(async () => {
+        const started = Promise.withResolvers<AbortSignal>();
+        const close = listenForPermissions(home, async (permission, signal) => {
+          if (permission === "screen") return "iglo.code: screen";
+          started.resolve(signal);
+          return new Promise<string>((resolve) =>
+            signal.addEventListener("abort", () => resolve("cancelled"), { once: true }),
+          );
+        });
+        try {
+          expect(await requestPermissions(home, "screen")).toBe("iglo.code: screen");
+          const pending = requestPermissions(home, "all").catch(() => "cancelled");
+          const signal = await started.promise;
+          await expect(requestPermissions(home, "files")).rejects.toThrow("already in progress");
+          close();
+          expect(signal.aborted).toBe(true);
+          expect(await pending).toBe("cancelled");
+        } finally {
+          close();
+        }
+      });
+    }),
+  );
   it.effect.each([
     "startup",
     "log write fails",

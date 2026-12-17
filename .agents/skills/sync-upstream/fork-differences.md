@@ -252,7 +252,8 @@ current when an authorized change replaces a decision.
   result that keeps a busy host out of server restarts and server-only retries.
   Keep the macOS and Linux service launcher and server on the same fixed
   executable path, including trial and rollback. Preserve opt-in local Developer ID
-  signing and protect the running assets during deferred installs.
+  signing and protect the running assets during deferred installs. Keep macOS
+  permission requests opt-in through the running service (`iglo.code service permissions`).
   A disconnected request can leave an installer running. Keep the launcher
   handoff mutually exclusive with the runner's queued and active updates.
   Time out only the caller's wait. An older launcher can still accept or
