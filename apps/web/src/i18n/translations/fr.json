@@ -18242,7 +18242,7 @@
   "6e7dabc9f8ba117d": ["Cookies et cache de ", ["name"], " effacés"],
   "0b433751692060bb": "Connectez-vous à un environnement avant de supprimer ce profil.",
   "57b2f819950c1dde": "Impossible de supprimer les données du profil. Réessayez.",
-  "92644435a810d293": "Les profils séparent les cookies et les identifiants. Les données de navigation privée sont effacées à la fermeture de l’app.",
+  "16790e489b094f93": "Saisissez le nom exact d’un profil Ardia pour partager ses connexions. Un autre nom crée un profil à la première utilisation.",
   "12ba7656499a5d7b": ["Renommer ", ["name"]],
   "45c58c290029a7fc": "Par défaut",
   "dffcdfb797dc8a95": ["Options de ", ["name"]],
@@ -18273,14 +18273,14 @@
     }
   ],
   "093c68324c1b1280": "Ajouter un profil",
-  "1f404c456e5b2a0b": "Profil vierge",
+  "f69de9c341897e0f": "Profil Ardia",
   "d7671e975097e9e4": "Vous avez atteint la limite de profils",
   "a56f001b70acbcf6": "Importer depuis",
   "8911e269f60273b8": "Recherche de navigateurs…",
   "31188371d185c25a": "Aucun navigateur pris en charge trouvé",
   "c34451bfdacbb0a5": "Connectez-vous à un environnement pour importer des cookies",
   "c7bc4b65e857c63e": "Effacer les cookies et le cache",
-  "78dd698804a59bd5": "Supprimer le profil et ses données",
+  "0630a4909b1632be": "Supprimer le profil",
   "17167cfc58aefeb5": [
     "Supprimer « ",
     {
@@ -18289,8 +18289,8 @@
     },
     " » ?"
   ],
-  "a3de7be51efc0bf0": "Ses cookies et identifiants sont supprimés. Les onglets de bureau déjà ouverts dans ce profil restent ouverts jusqu’à ce que vous les fermiez ; les onglets du navigateur serveur se ferment maintenant.",
-  "9685712e18e4d104": "Connectez-vous à un environnement pour supprimer ce profil et ses données.",
+  "aa4ca35eaad5694d": "Les cookies et le cache sont effacés. Pour supprimer le profil lui-même, utilisez Ardia.",
+  "6a6235743de2f6bf": "Connectez-vous à un environnement avant de supprimer ce profil.",
   "8443338f33afbcf0": [
     "Effacer les cookies et le cache de « ",
     {
@@ -18299,7 +18299,7 @@
     },
     " » ?"
   ],
-  "e913ae62f3907911": "Vous êtes déconnecté de ses sites. Les onglets du navigateur serveur ouverts dans ce profil se ferment maintenant.",
+  "ca09d29142068f19": "Supprimer les cookies peut vous déconnecter dans toutes les fenêtres de ce profil Ardia.",
   "7a4464dfc6c856e5": "Effacer les données",
   "a7c420e54506ca34": "Gestionnaires de tickets",
   "6098c24bf1ab71d1": "Impossible de charger les gestionnaires de tickets",

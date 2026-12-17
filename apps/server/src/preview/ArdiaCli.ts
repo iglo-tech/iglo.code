@@ -1,0 +1,380 @@
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-date -- Browser and stream callbacks run outside the Effect runtime.
+import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
+import * as NodeFSP from "node:fs/promises";
+import * as NodePath from "node:path";
+import * as Schema from "effect/Schema";
+import { constVoid } from "effect/Function";
+import { XvfbServer } from "./XvfbServer.ts";
+
+export const LINUX_CLI = "/opt/iglo-ardia/ardia-cli-0.11.0/bin/ardia";
+const decodeApprovals = Schema.decodeSync(
+  Schema.fromJsonString(Schema.Array(Schema.Record(Schema.String, Schema.Unknown))),
+);
+const reply = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      success: Schema.Boolean,
+      data: Schema.Unknown,
+      error: Schema.NullOr(Schema.String),
+      code: Schema.optional(Schema.String),
+    }),
+  ),
+);
+const tabList = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ id: Schema.String })));
+const windows = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ id: Schema.String, focused: Schema.Boolean })),
+);
+const windowInfo = Schema.decodeUnknownSync(
+  Schema.Struct({
+    id: Schema.String,
+    profile: Schema.String,
+    activeTab: Schema.String,
+    tabs: Schema.Int,
+  }),
+);
+const attached = Schema.decodeUnknownSync(Schema.Struct({ targetId: Schema.String }));
+const profiles = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, default: Schema.Boolean })),
+);
+const streamInfo = Schema.decodeUnknownSync(
+  Schema.Struct({ port: Schema.Int, input: Schema.Boolean }),
+);
+export class ArdiaGone extends Schema.TaggedError<ArdiaGone>()("ArdiaGone", {
+  message: Schema.String,
+}) {}
+class MissingProfile extends Schema.TaggedError<MissingProfile>()("MissingProfile", {
+  message: Schema.String,
+}) {}
+const isMissingProfile = Schema.is(MissingProfile);
+export const supportedCli = (version: string) => {
+  const match = /^ardia (\d+)\.(\d+)\./.exec(version.trim());
+  return !!match && (Number(match[1]) > 0 || Number(match[2]) >= 11);
+};
+const setup = "Ardia is unavailable. Run iglo.code browser setup and enable Command Line in Ardia.";
+export class ArdiaCli {
+  readonly managed: boolean;
+  readonly executable: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly directory: string;
+  constructor(executable: string, env: NodeJS.ProcessEnv, directory: string, managed = false) {
+    this.managed = managed;
+    this.executable = executable;
+    this.env = env;
+    this.directory = directory;
+  }
+
+  private invoke(args: readonly string[], input?: string) {
+    return new Promise<string>((resolve, reject) => {
+      const child = NodeChildProcess.execFile(
+        this.executable,
+        ["--json", ...args],
+        {
+          cwd: this.directory,
+          env: this.env,
+          timeout: 30000,
+          maxBuffer: 16 * 1024 * 1024,
+          encoding: "utf8",
+        },
+        (error, stdout) => {
+          // execFile errors include argv, which can contain user input and signed URLs.
+          if (error && !stdout.trim()) reject(new Error(setup));
+          else resolve(stdout);
+        },
+      );
+      child.stdin?.on("error", constVoid).end(input);
+    });
+  }
+
+  async command(args: readonly string[]) {
+    return JSON.parse(await this.invoke(args)) as unknown;
+  }
+
+  async browse(session: string, args: readonly string[], input?: string) {
+    const result = reply(
+      await this.invoke(
+        ["browse", "--session", session, "--pin-tab", "--no-auto-dialog", ...args],
+        input,
+      ),
+    );
+    if (!result.success && (result.code === "tab_gone" || result.error === "That tab was closed"))
+      throw new ArdiaGone({ message: "The Ardia tab was closed." });
+    if (!result.success) throw new Error(result.error ?? "Ardia could not complete the command.");
+    return result.data;
+  }
+
+  async tabIds() {
+    return new Set(tabList(await this.command(["call", "tabs.list"])).map((tab) => tab.id));
+  }
+  async hasTab(id: string) {
+    return (await this.tabIds()).has(id);
+  }
+  async profiles() {
+    const available = profiles(await this.command(["call", "profiles.list"]));
+    if (!available.length)
+      throw new MissingProfile({
+        message: "No Ardia profile exists. Create a profile in Ardia first.",
+      });
+    return available;
+  }
+
+  async open(profile: string) {
+    const session = "iglo-" + NodeCrypto.randomUUID();
+    const previous = windows(await this.command(["call", "windows"])).find((item) => item.focused);
+    const window = windowInfo(
+      await this.command([
+        "call",
+        "windows.create",
+        "--params",
+        JSON.stringify({ profile, url: "about:blank" }),
+      ]),
+    );
+    try {
+      if (previous)
+        await this.command(["call", "windows.focus", "-p", "window=" + previous.id]).catch(
+          constVoid,
+        );
+      if (window.profile !== profile) throw new Error("Ardia opened another profile.");
+      // Ardia's app tab IDs and browse refs are different namespaces, even for the same page.
+      const mapping = attached(
+        await this.command(["call", "devtools.attach", "-p", "tab=" + window.activeTab]),
+      );
+      const selected = attached(await this.browse(session, ["tab", mapping.targetId]));
+      if (mapping.targetId !== selected.targetId)
+        throw new Error("Ardia changed tabs while opening the window.");
+      return { session, tabId: window.activeTab, windowId: window.id, targetId: selected.targetId };
+    } catch (error) {
+      await this.close(session, window.id, window.activeTab).catch(constVoid);
+      throw error;
+    }
+  }
+
+  async close(session: string, windowId: string, tabId: string) {
+    await this.browse(session, ["close"]).catch(constVoid);
+    if (!this.managed) {
+      await this.command(["tabs", "close", tabId]);
+      return;
+    }
+    const current = windowInfo(
+      await this.command(["call", "windows.get", "-p", "window=" + windowId]),
+    );
+    // Only the server can add tabs on its own Xvfb. Desktop users may add a tab
+    // between windows.get and windows.close, so target the borrowed tab there.
+    if (current.activeTab === tabId && current.tabs === 1) {
+      await this.command(["call", "windows.close", "-p", "window=" + windowId]);
+    } else {
+      await this.command(["tabs", "close", tabId]);
+    }
+  }
+
+  async enableStream(session: string) {
+    const directory = await NodeFSP.mkdtemp(NodePath.join(this.directory, "stream-"));
+    const file = NodePath.join(directory, "address");
+    try {
+      const info = streamInfo(
+        await this.browse(session, ["stream", "enable", "--input", "--url-file", file]),
+      );
+      const address = new URL((await NodeFSP.readFile(file, "utf8")).trim());
+      if (
+        !info.input ||
+        address.origin !== "ws://127.0.0.1:" + info.port ||
+        !address.searchParams.get("token")
+      )
+        throw new Error("Invalid Ardia stream address.");
+      return address;
+    } finally {
+      await NodeFSP.rm(directory, { recursive: true, force: true });
+    }
+  }
+}
+
+export const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// Only the checksum-pinned Linux release on the managed display gets unattended approval.
+// Never write into a native desktop user's approvals or click an arbitrary screen coordinate.
+const approveManagedCli = async (root: string, executable: string) => {
+  const path = await NodeFSP.realpath(NodePath.join(NodePath.dirname(executable), "ardia-core"));
+  const sha = NodeCrypto.createHash("sha256")
+    .update(await NodeFSP.readFile(path))
+    .digest("hex");
+  if (sha !== "c19ce8c8f97758f2181396ff050843f3353f0164e8db2fc1281302bab43afe02")
+    throw new Error(setup);
+  const key = "code:" + sha + ":" + path;
+  const file = NodePath.join(root, "ArdiaControlApprovals.json");
+  const existing = await NodeFSP.readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return "[]";
+    throw error;
+  });
+  const approvals = decodeApprovals(existing);
+  if (approvals.some((a) => a.key === key)) return;
+  const staged = file + "." + NodeCrypto.randomUUID();
+  await NodeFSP.writeFile(
+    staged,
+    JSON.stringify([
+      ...approvals,
+      {
+        key,
+        path,
+        name: "ardia-core",
+        signedBy: "Not signed by an identified developer",
+        added: Date.now() / 1000,
+      },
+    ]),
+    { mode: 0o600, flag: "wx" },
+  );
+  await NodeFSP.rename(staged, file);
+};
+
+export class ArdiaHost {
+  private readonly xvfb: XvfbServer;
+  private readonly directory: string;
+  private starting: Promise<ArdiaCli> | undefined;
+  private child: NodeChildProcess.ChildProcess | undefined;
+  private closed = false;
+  private readonly platform: string;
+  private readonly environment: NodeJS.ProcessEnv;
+  constructor(
+    directory: string,
+    setupCommand: string,
+    platform: string,
+    environment: NodeJS.ProcessEnv,
+  ) {
+    this.platform = platform;
+    this.environment = environment;
+    this.directory = directory;
+    this.xvfb = new XvfbServer({ setupCommand });
+  }
+  acquire() {
+    return (this.starting ??= this.start().catch((error: unknown) => {
+      this.starting = undefined;
+      throw error;
+    }));
+  }
+  private async start() {
+    await NodeFSP.mkdir(this.directory, { recursive: true, mode: 0o700 });
+    const env = { ...this.environment };
+    const managed = this.platform === "linux" && !env.DISPLAY && !env.WAYLAND_DISPLAY;
+    const executable =
+      this.platform === "linux" ? LINUX_CLI : NodePath.join(env.HOME ?? "", ".local/bin/ardia");
+    if (managed) {
+      // A regular persistent profile, isolated from other iglo.code installs and dev servers.
+      const hash = NodeCrypto.createHash("sha256")
+        .update(this.directory)
+        .digest("hex")
+        .slice(0, 12);
+      const ownerHome = env.HOME;
+      if (!ownerHome) throw new Error("Ardia requires a user home directory.");
+      const primary =
+        this.directory === NodePath.join(ownerHome, ".iglo.code", "userdata", "server-browser");
+      const managedHome = NodePath.join(ownerHome, ".ia", hash);
+      const dataRoot = (home: string) => NodePath.join(home, ".local/share/ardia-gpui");
+      const inspect = (path: string) =>
+        NodeFSP.stat(path).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT") return undefined;
+          throw error;
+        });
+      // Ardia refuses a group-writable parent. Keep a fresh install persistent
+      // without changing permissions on a shared directory or hiding a login.
+      const nativeRoot = dataRoot(ownerHome);
+      const native = primary && !!(await inspect(nativeRoot));
+      const unsafe =
+        primary &&
+        (
+          await Promise.all(
+            [NodePath.join(ownerHome, ".local"), NodePath.dirname(nativeRoot)].map(inspect),
+          )
+        ).some((stat) => stat && (stat.mode & 0o022) !== 0);
+      if (native && unsafe)
+        throw new Error(
+          "Ardia requires ~/.local and ~/.local/share to be writable by the owner only. Check those directories before starting Ardia.",
+        );
+      if (!primary || (!native && (unsafe || (await inspect(dataRoot(managedHome))))))
+        env.HOME = managedHome;
+      for (const key of [
+        "ARDIA_DATA_DIR",
+        "ARDIA_TEST",
+        "ARDIA_BACKGROUND",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_CACHE_HOME",
+      ])
+        delete env[key];
+      const root = dataRoot(env.HOME ?? ownerHome);
+      await NodeFSP.mkdir(root, { recursive: true, mode: 0o700 });
+      if (native && (await inspect(NodePath.join(root, "ArdiaControl.sock")))?.isSocket()) {
+        const running = new ArdiaCli(executable, env, this.directory);
+        if (
+          await running.profiles().catch((error: unknown) => {
+            if (isMissingProfile(error)) throw error;
+            return null;
+          })
+        )
+          return running;
+      }
+      await NodeFSP.writeFile(
+        NodePath.join(root, "session.json"),
+        JSON.stringify({
+          version: 2,
+          settings: {
+            cliControl: true,
+            onboardingCompleted: true,
+            warnBeforeQuitting: false,
+            warnBeforeClosingWindow: false,
+            warnBeforeClosingLastTab: false,
+          },
+        }),
+        { flag: "wx", mode: 0o600 },
+      ).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "EEXIST") throw error;
+      });
+      await approveManagedCli(root, executable).catch(() => {
+        throw new Error(setup);
+      });
+      env.DISPLAY = await this.xvfb.acquire();
+      env.XDG_SESSION_TYPE = "x11";
+    }
+    const cli = new ArdiaCli(executable, env, this.directory, managed);
+    if (!managed) return cli;
+    if (this.closed) throw new Error(setup);
+    const child = NodeChildProcess.spawn(
+      "/usr/bin/ardia",
+      ["--no-onboarding", "--ozone-platform=x11"],
+      { env, stdio: "ignore" },
+    );
+    this.child = child;
+    const lost = () => {
+      if (this.child === child) {
+        this.child = undefined;
+        this.starting = undefined;
+      }
+    };
+    child.once("exit", lost);
+    child.once("error", lost);
+    for (let i = 0; i < 80 && this.child === child && !this.closed; i++) {
+      await delay(150);
+      if (
+        await cli.profiles().catch((error: unknown) => {
+          if (isMissingProfile(error)) {
+            child.kill();
+            throw error;
+          }
+          return null;
+        })
+      )
+        return cli;
+    }
+    child.kill();
+    throw new Error(setup);
+  }
+  async close() {
+    this.closed = true;
+    const child = this.child;
+    if (child) {
+      const ended = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+      child.kill();
+      await Promise.race([ended, delay(2500)]);
+      if (this.child === child) child.kill("SIGKILL");
+    }
+    await this.xvfb.close();
+  }
+}

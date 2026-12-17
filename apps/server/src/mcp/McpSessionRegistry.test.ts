@@ -56,7 +56,11 @@ it.effect("stores only a token hash, resolves the bearer token, and revokes by t
       new Set(["preview", "orchestration", "worktree", "pull-requests", "issues"]),
     );
 
+    const revoked: string[] = [];
+    const remove = registry.onRevoke?.((scope) => revoked.push(scope.thread.providerSessionId));
     yield* registry.revokeThread(threadId);
+    remove?.();
+    expect(revoked).toEqual([issued.config.providerSessionId]);
     expect(yield* registry.resolve(token)).toBeUndefined();
 
     timestamp += 2_000;

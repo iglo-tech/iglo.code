@@ -65,6 +65,15 @@ The most common defect in this repo is a change that works on the path you teste
 - **Fork differences.** Whenever you add, change, or remove fork-specific behavior, defaults, or tooling, update [fork-differences.md](.agents/skills/sync-upstream/fork-differences.md) in the same change so future upstream syncs preserve it.
 - **Docs.** Check whether the change makes existing guidance inaccurate. Apply the [documentation rules](#documentation) before adding anything.
 
+## Browser work
+
+The preview pane and agents share signed-in Ardia profiles. For browser tests use
+a private test HOME and an isolated server home. Use a normal profile on Xvfb.
+Ardia's scratch mode changes control approval behavior. Pin a new window by
+its DevTools target ID. App tab IDs and browse refs belong to different namespaces.
+Never select the active desktop tab as a fallback. The separate Chrome installer
+is only for isolated HTML renders.
+
 ## Dev servers and test data
 
 See [00_development.md](docs/operations/00_development.md) for setup, state and ports, and [reusable dev auth](docs/operations/00_development.md#reusable-dev-credential). Agent-specific rules:

@@ -17956,7 +17956,7 @@
   "6e7dabc9f8ba117d": ["Cleared ", ["name"], "'s cookies and cache"],
   "0b433751692060bb": "Connect to an environment before removing this profile.",
   "57b2f819950c1dde": "Profile data could not be deleted. Try again.",
-  "92644435a810d293": "Profiles separate cookies and logins. Incognito data is cleared when the app closes.",
+  "16790e489b094f93": "Use an existing Ardia profile’s exact name to share its logins. Other names create a profile on first use.",
   "12ba7656499a5d7b": ["Rename ", ["name"]],
   "45c58c290029a7fc": "Default",
   "dffcdfb797dc8a95": [["name"], " options"],
@@ -17987,14 +17987,14 @@
     }
   ],
   "093c68324c1b1280": "Add profile",
-  "1f404c456e5b2a0b": "Blank profile",
+  "f69de9c341897e0f": "Ardia profile",
   "d7671e975097e9e4": "You’ve reached the profile limit",
   "a56f001b70acbcf6": "Import from",
   "8911e269f60273b8": "Looking for browsers…",
   "31188371d185c25a": "No supported browsers found",
   "c34451bfdacbb0a5": "Connect to an environment to import cookies",
   "c7bc4b65e857c63e": "Clear cookies and cache",
-  "78dd698804a59bd5": "Remove profile and data",
+  "0630a4909b1632be": "Remove profile",
   "17167cfc58aefeb5": [
     "Remove “",
     {
@@ -18003,8 +18003,8 @@
     },
     "”?"
   ],
-  "a3de7be51efc0bf0": "Its cookies and logins are deleted. Desktop tabs already open in this profile stay open until you close them; server browser tabs close now.",
-  "9685712e18e4d104": "Connect to an environment to remove this profile and its data.",
+  "aa4ca35eaad5694d": "Cookies and cache are cleared. To delete the profile itself, use Ardia.",
+  "6a6235743de2f6bf": "Connect to an environment before removing this profile.",
   "8443338f33afbcf0": [
     "Clear “",
     {
@@ -18013,7 +18013,7 @@
     },
     "”’s cookies and cache?"
   ],
-  "e913ae62f3907911": "You are signed out of its sites. Server browser tabs open in this profile close now.",
+  "ca09d29142068f19": "Clearing cookies can sign you out in every window using this Ardia profile.",
   "7a4464dfc6c856e5": "Clear data",
   "a7c420e54506ca34": "Issue trackers",
   "6098c24bf1ab71d1": "Could not load issue trackers",

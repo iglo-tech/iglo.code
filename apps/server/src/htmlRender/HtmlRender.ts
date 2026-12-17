@@ -516,7 +516,7 @@ const make = Effect.gen(function* () {
   // Keep Chrome sandboxed unless explicitly disabled; root must opt out to run.
   const noSandbox = PreviewBrowserHost.sandboxDisabled(yield* HostProcess.Environment);
   // sudo resets the environment, so the command has to name this server's home.
-  const setupCommand = yield* resolveRootCliCommand(PreviewBrowserHost.SETUP_SUBCOMMAND, [
+  const setupCommand = yield* resolveRootCliCommand("browser render-setup", [
     "--base-dir",
     config.baseDir,
   ]);

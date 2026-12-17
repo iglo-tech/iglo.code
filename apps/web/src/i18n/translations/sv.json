@@ -18060,7 +18060,7 @@
   "6e7dabc9f8ba117d": ["Rensade cookies och cache för ", ["name"]],
   "0b433751692060bb": "Anslut till en miljö innan du tar bort den här profilen.",
   "57b2f819950c1dde": "Profildata kunde inte tas bort. Försök igen.",
-  "92644435a810d293": "Profiler håller isär cookies och inloggningar. Inkognitodata rensas när appen stängs.",
+  "16790e489b094f93": "Ange det exakta namnet på en befintlig Ardia-profil för att dela inloggningar. Ett annat namn skapar en profil vid första användningen.",
   "12ba7656499a5d7b": ["Byt namn på ", ["name"]],
   "45c58c290029a7fc": "Standard",
   "dffcdfb797dc8a95": ["Alternativ för ", ["name"]],
@@ -18091,14 +18091,14 @@
     }
   ],
   "093c68324c1b1280": "Lägg till profil",
-  "1f404c456e5b2a0b": "Tom profil",
+  "f69de9c341897e0f": "Ardia-profil",
   "d7671e975097e9e4": "Du har nått gränsen för antal profiler",
   "a56f001b70acbcf6": "Importera från",
   "8911e269f60273b8": "Letar efter webbläsare…",
   "31188371d185c25a": "Inga webbläsare som stöds hittades",
   "c34451bfdacbb0a5": "Anslut till en miljö för att importera cookies",
   "c7bc4b65e857c63e": "Rensa cookies och cache",
-  "78dd698804a59bd5": "Ta bort profil och data",
+  "0630a4909b1632be": "Ta bort profil",
   "17167cfc58aefeb5": [
     "Ta bort ”",
     {
@@ -18107,8 +18107,8 @@
     },
     "”?"
   ],
-  "a3de7be51efc0bf0": "Dess cookies och inloggningar tas bort. Skrivbordsflikar som redan är öppna i profilen förblir öppna tills du stänger dem; serverns webbläsarflikar stängs nu.",
-  "9685712e18e4d104": "Anslut till en miljö för att ta bort den här profilen och dess data.",
+  "aa4ca35eaad5694d": "Cookies och cache rensas. Ta bort själva profilen i Ardia.",
+  "6a6235743de2f6bf": "Anslut till en miljö innan du tar bort den här profilen.",
   "8443338f33afbcf0": [
     "Rensa cookies och cache för ”",
     {
@@ -18117,7 +18117,7 @@
     },
     "”?"
   ],
-  "e913ae62f3907911": "Du loggas ut från dess webbplatser. Serverns webbläsarflikar som är öppna i profilen stängs nu.",
+  "ca09d29142068f19": "Om du rensar cookies kan du loggas ut i alla fönster med den här Ardia-profilen.",
   "7a4464dfc6c856e5": "Rensa data",
   "a7c420e54506ca34": "Ärendehanterare",
   "6098c24bf1ab71d1": "Kunde inte läsa in ärendehanterare",

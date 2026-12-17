@@ -41,10 +41,8 @@ const toBrowserDefaults = (settings: {
     autoShowFloatingPreview: settings.browserAutoShowFloatingPreview,
     profiles,
     profileId:
-      profiles.find(
-        (profile) =>
-          profile.id === settings.browserDefaultProfileId && profile.kind !== "incognito",
-      )?.id ?? DEFAULT_BROWSER_PROFILE_ID,
+      profiles.find((profile) => profile.id === settings.browserDefaultProfileId)?.id ??
+      DEFAULT_BROWSER_PROFILE_ID,
   };
 };
 
