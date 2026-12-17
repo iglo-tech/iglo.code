@@ -49,6 +49,7 @@ import { it } from "@effect/vitest";
 import { expect, vi, afterEach } from "vite-plus/test";
 import { ArdiaCli, ArdiaHost, DESKTOP_CLI_DIRECTORY, linuxDesktop } from "./ArdiaCli.ts";
 import { ArdiaPage } from "./ServerBrowserPage.ts";
+import { importCloseEvent } from "./ArdiaImportX11.ts";
 import { ArdiaImport, legacyProfileBusy, legacySource, recoverImport } from "./ArdiaImport.ts";
 
 afterEach(() => {
@@ -329,3 +330,11 @@ it.effect("only ignores stale Chromium locks on the same host and leaves them in
     }
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it("addresses an ICCCM close request only to the importer without keyboard input", () => {
+  const message = importCloseEvent(0x12345678, 0x1af, 0x2bc);
+  expect([...message.subarray(0, 16)]).toEqual([
+    33, 32, 0, 0, 0x78, 0x56, 0x34, 0x12, 0xaf, 1, 0, 0, 0xbc, 2, 0, 0,
+  ]);
+  expect(message.subarray(16)).toEqual(Buffer.alloc(16));
+});

@@ -1,5 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Ardia and X11 are host processes, scoped to the managed display.
-import { clickImportDialog } from "./ArdiaImportPointer.ts";
+import { clickImportDialog, closeImportDialog } from "./ArdiaImportX11.ts";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
@@ -218,8 +218,13 @@ export class ArdiaImport {
       alive &&
       s.dialog &&
       (await this.windows(s.cli, "ardia-import").catch(() => [] as string[])).includes(s.dialog)
-    )
-      await this.x(s.cli, "key", "--window", s.dialog, "Escape").catch(constVoid);
+    ) {
+      try {
+        closeImportDialog(s.cli.env.DISPLAY!, Number(s.dialog));
+      } catch {
+        // The dialog may have closed since discovery.
+      }
+    }
     if (alive && s.window)
       await s.cli.command(["call", "windows.close", "-p", "window=" + s.window]).catch(constVoid);
     if ((await NodeFSP.readlink(s.link).catch(() => null)) === s.copy) await NodeFSP.unlink(s.link);
