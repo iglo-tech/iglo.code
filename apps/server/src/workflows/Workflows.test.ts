@@ -3877,6 +3877,9 @@ it.effect("a watcher refreshes progress only for runs that change", () =>
         yield* store.runEnded("finished", "completed", null, null);
         yield* store.stepStarted("first", "review", "step");
 
+        const sidebar = yield* Stream.toPull(Workflows.wholeLists(workflows.sidebar));
+        const [visible] = yield* sidebar;
+        assert.deepEqual(visible.runs.map((run) => run.runId).sort(), ["first", "second"]);
         const pull = yield* Stream.toPull(Workflows.wholeLists(workflows.watch));
         const [initial] = yield* pull;
         assert.equal(initial.runs.find((run) => run.runId === "finished")?.progress?.done, 1);
@@ -3911,6 +3914,23 @@ it.effect("a watcher refreshes progress only for runs that change", () =>
         assert.deepEqual(
           reads.map((ids) => ids.toSorted()),
           [["finished", "first", "second"], ["first", "second"], ["first"], ["finished", "first"]],
+        );
+        yield* store.runEnded("first", "stopped", "dependency unavailable", null);
+        yield* store.stepStarted("second", "rest", "sleep");
+        const wake = "2030-01-01T10:00:00.000Z";
+        yield* store.stepDetail("second", "rest", wake);
+        yield* store.runStatus("second", "waiting", "sleep rest");
+        const [changed] = yield* sidebar;
+        assert.equal(
+          changed.runs.find((run) => run.runId === "first")?.detail,
+          "dependency unavailable",
+        );
+        assert.equal(changed.runs.find((run) => run.runId === "second")?.wakesAt, wake);
+        yield* store.runEnded("second", "completed", null, null);
+        const [ended] = yield* sidebar;
+        assert.deepEqual(
+          ended.runs.map((run) => run.runId),
+          ["first"],
         );
       }).pipe(Effect.scoped),
       [],

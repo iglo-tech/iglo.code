@@ -20,8 +20,10 @@ function shell(id: string, snoozedUntil: string | null): EnvironmentThreadShell 
 
 describe("partitionThreadList", () => {
   it("orders snoozed threads by wake time, missing or invalid wakes first, ties in input order", () => {
+    const step = shell("agent", "2026-04-10T14:00:00.000Z");
     const partition = partitionThreadList({
       threads: [
+        { ...step, lineage: { ...step.lineage, workflowStep: true } },
         shell("late", "2026-04-12T09:00:00.000Z"),
         shell("tie-a", "2026-04-11T09:00:00.000Z"),
         shell("invalid", "not a date"),

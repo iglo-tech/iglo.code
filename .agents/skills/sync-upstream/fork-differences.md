@@ -6,6 +6,9 @@ improvements at the affected boundary instead of freezing an old implementation.
 Change a fork decision only when the maintainer requests it. Keep this list
 current when an authorized change replaces a decision.
 
+- **Workflow visibility.** Preserve the collapsed, project-scoped Workflows shelf and its
+  live subscription beyond the history window. Show stopped and paused runs, distinguish
+  agent snoozes from workflow wake times, and keep step threads out of the thread shelves.
 - **Identity and repository tooling.** Keep the iglo.code name, branding, README,
   repo-local skills, and fork-specific AGENTS.md guidance. User-facing, CLI,
   server, i18n, and agent-facing product copy uses `iglo.code` rather than

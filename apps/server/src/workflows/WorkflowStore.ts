@@ -492,6 +492,9 @@ export class WorkflowStore extends Context.Service<
     readonly runSeen: (workflow: string, key: string) => Effect.Effect<boolean>;
     /** Whether the run started under `key` was a skipped one the sweep has deleted. */
     readonly runPruned: (workflow: string, key: string) => Effect.Effect<boolean>;
+    readonly sidebarRuns: (
+      ids?: readonly string[],
+    ) => Effect.Effect<ReadonlyArray<RunSummaryRow & { wakes_at: string | null }>>;
     readonly runs: (
       status: WorkflowRunStatus | undefined,
       result?: "preview",
@@ -1806,6 +1809,18 @@ export const make = Effect.gen(function* () {
         SELECT ${columns} FROM workflow_runs r ${index}
         WHERE ${where}
         ORDER BY started_at DESC, rowid DESC LIMIT ${filter.limit ?? 500}
+      `.pipe(Effect.orDie);
+    }),
+    sidebarRuns: Effect.fn("WorkflowStore.sidebarRuns")(function* (ids) {
+      return yield* sql<RunSummaryRow & { wakes_at: string | null }>`
+        SELECT ${runColumns}, NULL AS result_json,
+          (SELECT MIN(s.detail) FROM workflow_steps s
+           WHERE r.status = 'waiting' AND s.run_id = r.run_id
+             AND s.kind = 'sleep' AND s.status = 'running') AS wakes_at
+        FROM workflow_runs r
+        WHERE status IN ('running', 'waiting', 'paused', 'stopped')
+          ${ids === undefined ? sql`` : sql`AND run_id IN (SELECT value FROM json_each(${jsonText(ids)}))`}
+        ORDER BY started_at DESC, rowid DESC
       `.pipe(Effect.orDie);
     }),
     runs: Effect.fn("WorkflowStore.runs")(function* (status, result) {
