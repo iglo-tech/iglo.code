@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import { constVoid } from "effect/Function";
 import { XvfbServer } from "./XvfbServer.ts";
 
+export const MAC_CLI_DIRECTORY = "ardia-cli-0.11.0";
 export const LINUX_CLI = "/opt/iglo-ardia/ardia-cli-0.11.0/bin/ardia";
 const decodeApprovals = Schema.decodeSync(
   Schema.fromJsonString(Schema.Array(Schema.Record(Schema.String, Schema.Unknown))),
@@ -231,6 +232,7 @@ export class ArdiaHost {
   private starting: Promise<ArdiaCli> | undefined;
   private child: NodeChildProcess.ChildProcess | undefined;
   private closed = false;
+  private readonly baseDir: string;
   private readonly platform: string;
   private readonly environment: NodeJS.ProcessEnv;
   constructor(
@@ -238,7 +240,9 @@ export class ArdiaHost {
     setupCommand: string,
     platform: string,
     environment: NodeJS.ProcessEnv,
+    baseDir: string,
   ) {
+    this.baseDir = baseDir;
     this.platform = platform;
     this.environment = environment;
     this.directory = directory;
@@ -254,8 +258,24 @@ export class ArdiaHost {
     await NodeFSP.mkdir(this.directory, { recursive: true, mode: 0o700 });
     const env = { ...this.environment };
     const managed = this.platform === "linux" && !env.DISPLAY && !env.WAYLAND_DISPLAY;
-    const executable =
+    let executable =
       this.platform === "linux" ? LINUX_CLI : NodePath.join(env.HOME ?? "", ".local/bin/ardia");
+    if (this.platform === "darwin") {
+      const version = await new Promise<string>((resolve) => {
+        NodeChildProcess.execFile(
+          executable,
+          ["--version"],
+          { env, timeout: 5000 },
+          (error, stdout) => resolve(error ? "" : stdout),
+        );
+      });
+      if (!supportedCli(version)) {
+        executable = NodePath.join(this.baseDir, "tools", MAC_CLI_DIRECTORY, "bin", "ardia");
+        await NodeFSP.access(executable).catch(() => {
+          throw new Error(setup);
+        });
+      }
+    }
     if (managed) {
       // A regular persistent profile, isolated from other iglo.code installs and dev servers.
       const hash = NodeCrypto.createHash("sha256")

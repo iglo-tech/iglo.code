@@ -1,4 +1,4 @@
-import { LINUX_CLI, supportedCli } from "../preview/ArdiaCli.ts";
+import { LINUX_CLI, MAC_CLI_DIRECTORY, supportedCli } from "../preview/ArdiaCli.ts";
 import {
   AuthPreviewOperateScope,
   type BrowserLinkTarget,
@@ -140,35 +140,43 @@ const fontAvailable = Effect.gen(function* () {
 
 const FONT_PACKAGES = ["fontconfig", "fonts-liberation"];
 const XVFB_PACKAGES = ["xvfb"];
+const download = Effect.fn("browserSetup.download")(function* (
+  directory: string,
+  url: string,
+  digest: string,
+) {
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const file = path.join(directory, path.basename(url));
+  yield* runStep("download Ardia", "curl", [
+    "-q",
+    "--fail",
+    "--location",
+    "--proto",
+    "=https",
+    "--retry",
+    "2",
+    "--output",
+    file,
+    url,
+  ]);
+  const hash = yield* spawner.string(
+    (yield* HostProcess.Platform) === "darwin"
+      ? ChildProcess.make("/usr/bin/shasum", ["-a", "256", file])
+      : ChildProcess.make("sha256sum", [file]),
+  );
+  if (hash.split(" ")[0] !== digest)
+    return yield* new BrowserSetupStepError({
+      step: "verify Ardia",
+      detail: "Release checksum mismatch.",
+    });
+  return file;
+});
 const installArdia = Effect.fn("browserSetup.installArdia")(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const path = yield* Path.Path;
   const directory = yield* fs.makeTempDirectoryScoped({
     directory: "/var/tmp",
     prefix: "iglo-ardia-",
-  });
-  const download = Effect.fn("browserSetup.download")(function* (url: string, digest: string) {
-    const file = path.join(directory, path.basename(url));
-    yield* runStep("download Ardia", "curl", [
-      "-q",
-      "--fail",
-      "--location",
-      "--proto",
-      "=https",
-      "--retry",
-      "2",
-      "--output",
-      file,
-      url,
-    ]);
-    const hash = yield* spawner.string(ChildProcess.make("sha256sum", [file]));
-    if (hash.split(" ")[0] !== digest)
-      return yield* new BrowserSetupStepError({
-        step: "verify Ardia",
-        detail: "Release checksum mismatch.",
-      });
-    return file;
   });
   yield* runStep("install Ardia dependencies", "apt-get", [
     "install",
@@ -185,6 +193,7 @@ const installArdia = Effect.fn("browserSetup.installArdia")(function* () {
   ]);
   if (!(yield* fs.exists("/usr/bin/ardia"))) {
     const deb = yield* download(
+      directory,
       "https://github.com/ardia-browser/ardia/releases/download/v0.2.51/Ardia-0.2.51-linux-x64.deb",
       "d3da3ed0809d3bd50cfc192069246a90842d68acd36a00168048cbf5c21e4a6b",
     );
@@ -192,6 +201,7 @@ const installArdia = Effect.fn("browserSetup.installArdia")(function* () {
   }
   if (!(yield* fs.exists(LINUX_CLI))) {
     const archive = yield* download(
+      directory,
       "https://github.com/ardia-browser/plugins/releases/download/cli-v0.11.0/ardia-cli-0.11.0-linux-x64.tar.gz",
       "2b1d92816ee2f6fe50765cc98eaa9713c27f70975ca14d627efc3d62905a54bb",
     );
@@ -222,19 +232,45 @@ const browserSetupCommand = Command.make("setup", { baseDir: baseDirFlag }).pipe
         if (!(yield* fs.exists("/Applications/Ardia.app")))
           yield* runStep("install Ardia", "brew", ["install", "ardia-browser/tap/ardia"]);
         yield* runStep("install recording support", "brew", ["install", "ffmpeg"]);
-        yield* runStep("start Ardia", "open", ["-a", "Ardia"]);
+        yield* runStep("start Ardia", "open", ["-g", "-a", "Ardia"]);
         const cli = (yield* Path.Path).join(env.HOME ?? "", ".local/bin/ardia");
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const version = yield* spawner
           .string(ChildProcess.make(cli, ["--version"]))
           .pipe(Effect.orElseSucceed(() => ""));
-        if (!supportedCli(version))
+        if (!version.trim())
           return yield* new BrowserSetupStepError({
             step: "enable Ardia control",
-            detail:
-              "Enable or update Command Line in Ardia → Settings → Plugins. Run setup again with ardia 0.11 or newer.",
+            detail: "Enable Command Line in Ardia → Settings → Plugins and run setup again.",
           });
-        return yield* Console.log("Ardia CLI is ready. Keep Ardia running.");
+        if (!supportedCli(version)) {
+          const path = yield* Path.Path;
+          const tools = path.join(yield* setupBaseDir(baseDir), "tools");
+          const target = path.join(tools, MAC_CLI_DIRECTORY);
+          const executable = path.join(target, "bin", "ardia");
+          if (!(yield* fs.exists(executable))) {
+            yield* fs.makeDirectory(tools, { recursive: true });
+            yield* Effect.scoped(
+              Effect.gen(function* () {
+                const directory = yield* fs.makeTempDirectoryScoped({
+                  directory: tools,
+                  prefix: "ardia-",
+                });
+                const archive = yield* download(
+                  directory,
+                  "https://github.com/ardia-browser/plugins/releases/download/cli-v0.11.0/ardia-cli-0.11.0-macos-arm64.tar.gz",
+                  "3a055ca1bcb70a1a7972e1d5d96e7a68b8209fb1a4ceef51d8fb7aef0286d3cf",
+                );
+                yield* runStep("extract the Ardia CLI", "tar", ["-xzf", archive, "-C", directory]);
+                yield* fs.rename(path.join(directory, MAC_CLI_DIRECTORY), target);
+              }),
+            );
+          }
+          yield* runStep("check the Ardia CLI", executable, ["--version"]);
+        }
+        return yield* Console.log(
+          "Ardia CLI is ready. Keep Ardia running and allow control if prompted.",
+        );
       }
       if (platform !== "linux" || arch !== "x64")
         return yield* new BrowserSetupStepError({

@@ -256,8 +256,10 @@ Sign in once through the Browser pane. Existing preview Chrome logins do not mig
 Keep the home directory private. Ardia refuses control if other users can write to it.
 
 On an Apple Silicon Mac, run `iglo.code browser setup` with Homebrew available.
-On a desktop enable **Settings → Plugins → Command Line** in Ardia, update the
-plugin to 0.11 or later, and keep Ardia running under the server's account.
+On a desktop enable **Settings → Plugins → Command Line** in Ardia and keep
+Ardia running under the server's account. Run setup again after enabling the
+plugin. If the Mac plugin ships an older command, setup installs a verified
+CLI under the server home without changing your shell command.
 Allow the CLI if Ardia asks. The server uses your native Ardia profiles.
 Windows and Linux ARM hosts cannot run this integration yet.
 
