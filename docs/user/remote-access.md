@@ -207,7 +207,7 @@ administrator can also turn it off with a
 
 [Set up Ardia](#browser-host-setup) on the host. A browser tab in iglo.code
 opens its own normal Ardia window. The web client streams that page over your
-existing connection. On macOS you can also use the window in Ardia.
+existing connection. On a desktop you can also use the window in Ardia.
 
 **Agents use your signed-in profile**, including scheduled runs with no client
 connected. Windows share cookies and site storage. Take control in the pane to
@@ -240,14 +240,24 @@ the background service, and restart it. Script preview URLs still appear.
 
 ### Browser host setup
 
-On a Debian or Ubuntu x86-64 host, run the following once and after CLI upgrades.
+On **desktop Linux x86-64**, install Ardia and open it as your usual user.
+Enable **Settings → Plugins → Command Line** and run `iglo.code browser setup`.
+Keep Ardia running and allow control if prompted. The server uses your desktop
+profiles even when started over SSH or as a service on a host with a local
+graphical session. If the plugin lacks a recent CLI, setup installs a verified
+copy under the server home. It leaves the system browser command alone.
+
+On **headless Linux x86-64**, run the following once and after CLI upgrades.
+Linux setup supports apt-get, pacman and dnf. On Arch and Fedora, install
+Ardia at `/usr/bin/ardia` first. Use the same command on a Linux desktop
+if setup requests administrator privileges for missing dependencies.
 
 ```sh
 sudo iglo.code browser setup
 ```
 
-Setup installs Ardia, the verified Command Line plugin executable, Xvfb, fonts
-and ffmpeg. Run the server as your regular user. Without a display the server
+On headless hosts setup installs the verified CLI, Xvfb, fonts and ffmpeg.
+On Debian and Ubuntu it also installs Ardia if needed. Run the server as your regular user. Without a display the server
 starts Xvfb and Ardia on first use and approves the pinned CLI automatically.
 The default server uses your normal Ardia profile. On a new install with group-writable
 `~/.local` or `~/.local/share`, the server keeps its main Ardia profile under
@@ -256,7 +266,7 @@ To carry over sign-ins from the old Chrome preview, follow [Import previous brow
 Keep the home directory private. Ardia refuses control if other users can write to it.
 
 On an Apple Silicon Mac, run `iglo.code browser setup` with Homebrew available.
-On a desktop enable **Settings → Plugins → Command Line** in Ardia and keep
+On the Mac enable **Settings → Plugins → Command Line** in Ardia and keep
 Ardia running under the server's account. Run setup again after enabling the
 plugin. If the Mac plugin ships an older command, setup installs a verified
 CLI under the server home without changing your shell command.

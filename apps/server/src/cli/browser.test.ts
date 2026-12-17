@@ -17,7 +17,7 @@ import { ChildProcessSpawner } from "effect/process";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.ts";
-import { browserCommand, openBrowserUrl } from "./browser.ts";
+import { browserCommand, linuxPackages, openBrowserUrl } from "./browser.ts";
 
 const USERNS_RESTRICTION = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
 const BROWSER_ROOT = "/home/me/.iglo.code/tools/chrome";
@@ -263,3 +263,19 @@ it.effect.each([
     expect({ thread, host, printed: yield* TestConsole.errorLines }).toEqual(input.expected);
   }).pipe(Effect.provide(Layer.fresh(TestConsole.layer))),
 );
+
+it("keeps Xvfb and native import dependencies off desktops on each supported distribution", () => {
+  for (const [manager, xvfb, xtest] of [
+    ["apt-get", "xvfb", "libxcb-xtest0"],
+    ["pacman", "xorg-server-xvfb", "libxcb"],
+    ["dnf", "xorg-x11-server-Xvfb", "libxcb"],
+  ] as const) {
+    const packages = linuxPackages(manager, false);
+    expect(packages).toEqual(expect.arrayContaining([xvfb, xtest, "xdotool", "fontconfig"]));
+    const desktop = linuxPackages(manager, true);
+    expect(desktop).not.toContain(xvfb);
+    expect(desktop).not.toContain("xdotool");
+    expect(desktop).toContain(manager === "dnf" ? "ffmpeg-free" : "ffmpeg");
+    expect(desktop[0]).toBe(manager === "pacman" ? "-S" : "install");
+  }
+});

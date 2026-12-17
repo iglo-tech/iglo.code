@@ -7,8 +7,33 @@ import * as Schema from "effect/Schema";
 import { constVoid } from "effect/Function";
 import { XvfbServer } from "./XvfbServer.ts";
 
-export const MAC_CLI_DIRECTORY = "ardia-cli-0.11.0";
+export const DESKTOP_CLI_DIRECTORY = "ardia-cli-0.11.0";
 export const LINUX_CLI = "/opt/iglo-ardia/ardia-cli-0.11.0/bin/ardia";
+// SSH and system services often lack the display variables of the same user's desktop.
+export async function linuxDesktop(env: NodeJS.ProcessEnv, uid: number | undefined, run = "/run") {
+  if (env.WAYLAND_DISPLAY || /^(?:unix)?:\d+/.test(env.DISPLAY ?? "")) return true;
+  if (uid === undefined || !Number.isSafeInteger(uid) || uid < 0) return false;
+  const runtime = NodePath.join(run, "user", String(uid));
+  const entries = await NodeFSP.readdir(runtime, { withFileTypes: true }).catch(() => []);
+  if (entries.some((entry) => entry.isSocket() && /^wayland-\d+$/.test(entry.name))) return true;
+  const systemd = NodePath.join(run, "systemd");
+  const user = await NodeFSP.readFile(NodePath.join(systemd, "users", String(uid)), "utf8").catch(
+    () => "",
+  );
+  for (const id of /^SESSIONS=(.+)$/m.exec(user)?.[1]?.split(" ") ?? []) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(id)) continue;
+    const session = await NodeFSP.readFile(NodePath.join(systemd, "sessions", id), "utf8").catch(
+      () => "",
+    );
+    if (
+      session.split("\n").includes("UID=" + uid) &&
+      /^REMOTE=0$/m.test(session) &&
+      /^TYPE=(x11|wayland)$/m.test(session)
+    )
+      return true;
+  }
+  return false;
+}
 const decodeApprovals = Schema.decodeSync(
   Schema.fromJsonString(Schema.Array(Schema.Record(Schema.String, Schema.Unknown))),
 );
@@ -52,7 +77,8 @@ export const supportedCli = (version: string) => {
   const match = /^ardia (\d+)\.(\d+)\./.exec(version.trim());
   return !!match && (Number(match[1]) > 0 || Number(match[2]) >= 11);
 };
-const setup = "Ardia is unavailable. Run iglo.code browser setup and enable Command Line in Ardia.";
+const setup =
+  "Ardia is unavailable. Run iglo.code browser setup. On a desktop, keep Ardia running with Command Line enabled.";
 export class ArdiaCli {
   readonly managed: boolean;
   readonly executable: string;
@@ -248,6 +274,9 @@ export class ArdiaHost {
     this.directory = directory;
     this.xvfb = new XvfbServer({ setupCommand });
   }
+  async isManaged() {
+    return this.platform === "linux" && !(await linuxDesktop(this.environment, process.getuid?.()));
+  }
   get managedPid() {
     return this.child?.pid;
   }
@@ -260,23 +289,23 @@ export class ArdiaHost {
   private async start() {
     await NodeFSP.mkdir(this.directory, { recursive: true, mode: 0o700 });
     const env = { ...this.environment };
-    const managed = this.platform === "linux" && !env.DISPLAY && !env.WAYLAND_DISPLAY;
-    let executable =
-      this.platform === "linux" ? LINUX_CLI : NodePath.join(env.HOME ?? "", ".local/bin/ardia");
-    if (this.platform === "darwin") {
-      const version = await new Promise<string>((resolve) => {
-        NodeChildProcess.execFile(
-          executable,
-          ["--version"],
-          { env, timeout: 5000 },
-          (error, stdout) => resolve(error ? "" : stdout),
+    const managed = await this.isManaged();
+    let executable = managed ? LINUX_CLI : NodePath.join(env.HOME ?? "", ".local/bin/ardia");
+    if (!managed) {
+      const supported = async (path: string) =>
+        supportedCli(
+          await new Promise<string>((resolve) => {
+            NodeChildProcess.execFile(
+              path,
+              ["--version"],
+              { env, timeout: 5000 },
+              (error, stdout) => resolve(error ? "" : stdout),
+            );
+          }),
         );
-      });
-      if (!supportedCli(version)) {
-        executable = NodePath.join(this.baseDir, "tools", MAC_CLI_DIRECTORY, "bin", "ardia");
-        await NodeFSP.access(executable).catch(() => {
-          throw new Error(setup);
-        });
+      if (!(await supported(executable))) {
+        executable = NodePath.join(this.baseDir, "tools", DESKTOP_CLI_DIRECTORY, "bin", "ardia");
+        if (!(await supported(executable))) throw new Error(setup);
       }
     }
     if (managed) {

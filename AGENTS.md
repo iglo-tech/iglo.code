@@ -69,6 +69,10 @@ The most common defect in this repo is a change that works on the path you teste
 
 The preview pane and agents share signed-in Ardia profiles. For browser tests use
 a private test HOME and an isolated server home. Use a normal profile on Xvfb.
+Linux services and SSH shells can lack display variables despite a local
+graphical login. Check the server user's session, including under sudo.
+On Linux, /usr/bin/ardia starts the browser. Check the plugin or server-home
+CLI by version before using it.
 On macOS the Command Line plugin can ship a CLI too old for streaming. Run browser setup in the test home and check a live frame. Ardia's scratch mode changes control approval behavior. Pin a new window by
 its DevTools target ID. App tab IDs and browse refs belong to different namespaces.
 Never select the active desktop tab as a fallback. The separate Chrome installer
