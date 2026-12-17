@@ -205,24 +205,21 @@ host's browser tabs can still view its `localhost` pages there. An
 administrator can also turn it off with a
 [managed policy](./managed-policy.md#other-capabilities).
 
-The first tab downloads a full Chrome, about 200 MB, into the iglo.code home. It
-is the same browser [HTML renders](html-renders.md) use, so a host downloads it
-only once. It is full Chrome rather than a stripped-down headless shell, which is what
-lets you sign in to accounts such as Google and stay signed in. On Linux it
-runs as a real window, on the host's display or on a virtual one the server
-starts itself; on macOS and Windows it runs without a window, so nothing
-appears on your desktop. Some Linux hosts need
-[setup](#browser-host-setup) before it can start.
+[Set up Ardia](#browser-host-setup) on the host. A browser tab in iglo.code
+opens its own normal Ardia window. The web client streams that page over your
+existing connection. On macOS you can also use the window in Ardia.
 
-Agent tabs have separate storage and share a Chromium process. Take control before
-typing into an agent's tab, then release control when you want the agent to
-continue. Read-only connections can watch without changing the page.
+**Agents use your signed-in profile**, including scheduled runs with no client
+connected. Windows share cookies and site storage. Take control in the pane to
+type or click, then release control to let the agent continue. Read-only
+connections can watch. Close an agent tab to close its page and keep the login.
 
-While you have control, the tab works with your device: text the page copies or
-cuts goes to your clipboard, a file picker on the page opens your device's
-picker, a dropdown on the page shows its options on your device, and a finished
-download is offered for you to save. Popups such as sign-in windows open as
-their own tabs. Downloads stay on the host until the tab closes. Audio does not play on your device.
+On a desktop, closing the last automated tab may leave an empty Ardia window.
+This protects tabs you open there while an agent is working.
+
+The stream shows page content. Native browser menus, permission sheets, file
+pickers, downloads and new popup windows stay on the host. Audio is not streamed.
+On a headless host use a sign-in flow that stays in the page.
 
 On a phone, tap the floating preview's corner dot to show its controls, then
 **Pop into separate window** to keep watching in picture-in-picture over other
@@ -243,46 +240,26 @@ the background service, and restart it. Script preview URLs still appear.
 
 ### Browser host setup
 
-macOS and Linux desktops run the browser as is. Some Linux hosts need
-one-time setup: Ubuntu 23.10 and later block the sandbox the browser runs in,
-minimal images and containers lack libraries it loads, and a host without a
-display — a VM or server — needs Xvfb for the browser's window. When that
-happens, the server says so at startup, and browser tabs and HTML previews show
-the command to run on the host:
+On a Debian or Ubuntu x86-64 host, run the following once and after CLI upgrades.
 
 ```sh
 sudo iglo.code browser setup
 ```
 
-The server shows the exact line for how you started it, such as
-`sudo iglo.code browser setup`, and keeps your `PATH` when Bun or iglo.code is
-installed only for your user. Where `iglo.code` is not on your `PATH`, a standalone install names its
-full executable path. It allows Chrome's sandbox with an AppArmor profile and installs
-any missing libraries, system fonts, and Xvfb with apt; pages that load without text
-can mean the host has no fonts. It is safe to run again, and each run reloads
-the AppArmor profile: run it again if the browser reports a blocked sandbox on a
-host restored from an image or snapshot, where the profile can be on disk
-without being loaded. Without `sudo`, it only reports what it would change.
+Setup installs Ardia, the verified Command Line plugin executable, Xvfb, fonts
+and ffmpeg. Run the server as your regular user. Without a display the server
+starts Xvfb and Ardia on first use and approves the pinned CLI automatically.
+The default server uses your normal Ardia profile. On a new install with group-writable
+`~/.local` or `~/.local/share`, the server keeps its main Ardia profile under
+`~/.ia/` instead. Custom server homes also keep their persistent profiles there.
+Sign in once through the Browser pane. Existing preview Chrome logins do not migrate.
+Keep the home directory private. Ardia refuses control if other users can write to it.
 
-After setup, the server starts Xvfb on demand whenever a browser tab opens; no
-display needs configuring, and an inherited desktop display is used as is.
-
-The browser runs in Chrome's sandbox by default. Chrome cannot start that sandbox
-as root. If your iglo.code server runs as root, run it as a nonroot user to keep
-sandboxing enabled. `iglo.code browser setup` does not fix this root restriction.
-
-If you need to run as root, or cannot enable the sandbox on your host, set
-`IGLO_CODE_SERVER_BROWSER_SANDBOX=0` in the **iglo.code server's environment** and restart
-the server. This disables Chrome's sandbox. For a manual launch:
-
-```sh
-IGLO_CODE_SERVER_BROWSER_SANDBOX=0 iglo.code serve
-```
-
-For a systemd service, add `IGLO_CODE_SERVER_BROWSER_SANDBOX=0` to
-[`service.env`](./background-service.md#configure-the-service-environment) and
-run `iglo.code service restart`. Setting the variable in an agent's terminal does not change the
-environment of an already running server.
+On an Apple Silicon Mac, run `iglo.code browser setup` with Homebrew available.
+On a desktop enable **Settings → Plugins → Command Line** in Ardia, update the
+plugin to 0.11 or later, and keep Ardia running under the server's account.
+Allow the CLI if Ardia asks. The server uses your native Ardia profiles.
+Windows and Linux ARM hosts cannot run this integration yet.
 
 ## Connect an outside agent
 

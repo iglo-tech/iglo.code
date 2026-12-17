@@ -18234,7 +18234,7 @@
   "6e7dabc9f8ba117d": ["Cookies und Cache von ", ["name"], " gelöscht"],
   "0b433751692060bb": "Verbinde dich mit einer Umgebung, bevor du dieses Profil entfernst.",
   "57b2f819950c1dde": "Profildaten konnten nicht gelöscht werden. Versuch es erneut.",
-  "92644435a810d293": "Profile trennen Cookies und Anmeldungen. Inkognito-Daten werden beim Schließen der App gelöscht.",
+  "16790e489b094f93": "Gib den genauen Namen eines Ardia-Profils ein, um seine Anmeldungen zu nutzen. Andere Namen erstellen beim ersten Öffnen ein Profil.",
   "12ba7656499a5d7b": [["name"], " umbenennen"],
   "45c58c290029a7fc": "Standard",
   "dffcdfb797dc8a95": ["Optionen für ", ["name"]],
@@ -18265,14 +18265,14 @@
     }
   ],
   "093c68324c1b1280": "Profil hinzufügen",
-  "1f404c456e5b2a0b": "Leeres Profil",
+  "f69de9c341897e0f": "Ardia-Profil",
   "d7671e975097e9e4": "Du hast das Profillimit erreicht",
   "a56f001b70acbcf6": "Importieren aus",
   "8911e269f60273b8": "Browser werden gesucht…",
   "31188371d185c25a": "Keine unterstützten Browser gefunden",
   "c34451bfdacbb0a5": "Verbinde dich mit einer Umgebung, um Cookies zu importieren",
   "c7bc4b65e857c63e": "Cookies und Cache löschen",
-  "78dd698804a59bd5": "Profil und Daten entfernen",
+  "0630a4909b1632be": "Profil entfernen",
   "17167cfc58aefeb5": [
     "„",
     {
@@ -18281,8 +18281,8 @@
     },
     "“ entfernen?"
   ],
-  "a3de7be51efc0bf0": "Seine Cookies und Anmeldungen werden gelöscht. Bereits geöffnete Desktop-Tabs in diesem Profil bleiben offen, bis du sie schließt; Server-Browser-Tabs werden sofort geschlossen.",
-  "9685712e18e4d104": "Verbinde dich mit einer Umgebung, um dieses Profil und seine Daten zu entfernen.",
+  "aa4ca35eaad5694d": "Cookies und Cache werden gelöscht. Das Profil selbst kannst du in Ardia löschen.",
+  "6a6235743de2f6bf": "Verbinde dich mit einer Umgebung, bevor du dieses Profil entfernst.",
   "8443338f33afbcf0": [
     "Cookies und Cache von „",
     {
@@ -18291,7 +18291,7 @@
     },
     "“ löschen?"
   ],
-  "e913ae62f3907911": "Du wirst von den zugehörigen Websites abgemeldet. Server-Browser-Tabs in diesem Profil werden sofort geschlossen.",
+  "ca09d29142068f19": "Wenn du Cookies löschst, wirst du möglicherweise in allen Fenstern dieses Ardia-Profils abgemeldet.",
   "7a4464dfc6c856e5": "Daten löschen",
   "a7c420e54506ca34": "Issue-Tracker",
   "6098c24bf1ab71d1": "Issue-Tracker konnten nicht geladen werden",

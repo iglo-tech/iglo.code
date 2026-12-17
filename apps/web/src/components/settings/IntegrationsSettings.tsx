@@ -1235,9 +1235,9 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
   const profileWritesDisabled = disabled || !settingsHydrated;
 
   const profiles = resolveBrowserProfiles(userProfiles);
-  const listedProfiles = profiles.filter((profile) => profile.kind !== "incognito");
+
   const resolvedDefaultId =
-    findBrowserProfile(listedProfiles, defaultProfileId)?.id ?? DEFAULT_BROWSER_PROFILE_ID;
+    findBrowserProfile(profiles, defaultProfileId)?.id ?? DEFAULT_BROWSER_PROFILE_ID;
 
   const createProfile = (baseName: string) => {
     if (!settingsHydrated || importInFlightRef.current) return undefined;
@@ -1380,7 +1380,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
   return (
     <SettingsRow
       {...searchableSetting("browser-profiles")}
-      description={gt`Profiles separate cookies and logins. Incognito data is cleared when the app closes.`}
+      description={gt`Use an existing Ardia profile’s exact name to share its logins. Other names create a profile on first use.`}
       control={
         <Menu onOpenChange={(open) => open && loadSources()}>
           <MenuTrigger
@@ -1400,7 +1400,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
               disabled={!settingsHydrated || atProfileLimit}
               onClick={() => createProfile(gt`New profile`)}
             >
-              <T>Blank profile</T>
+              <T>Ardia profile</T>
             </MenuItem>
             {atProfileLimit ? (
               <MenuItem disabled>
@@ -1460,7 +1460,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
       }
     >
       <div className="mt-2 mb-2 overflow-hidden rounded-lg border border-border/60">
-        {listedProfiles.map((profile, index) => {
+        {profiles.map((profile, index) => {
           const builtIn = isBuiltInBrowserProfileId(profile.id);
           const isDefault = profile.id === resolvedDefaultId;
           return (
@@ -1542,7 +1542,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
                         if (settingsHydrated) setProfilePendingRemoval(profile);
                       }}
                     >
-                      <T>Remove profile and data</T>
+                      <T>Remove profile</T>
                     </MenuItem>
                   )}
                   {!removalAvailable ? (
@@ -1578,10 +1578,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
               </T>
             </AlertDialogTitle>
             <AlertDialogDescription>
-              <T>
-                Its cookies and logins are deleted. Desktop tabs already open in this profile stay
-                open until you close them; server browser tabs close now.
-              </T>
+              <T>Cookies and cache are cleared. To delete the profile itself, use Ardia.</T>
             </AlertDialogDescription>
             {profileRemovalError ? (
               <p aria-live="polite" className="text-sm text-destructive">
@@ -1590,7 +1587,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
             ) : null}
             {!removalAvailable ? (
               <p className="text-sm text-muted-foreground">
-                <T>Connect to an environment to remove this profile and its data.</T>
+                <T>Connect to an environment before removing this profile.</T>
               </p>
             ) : null}
           </AlertDialogHeader>
@@ -1629,9 +1626,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
               </T>
             </AlertDialogTitle>
             <AlertDialogDescription>
-              <T>
-                You are signed out of its sites. Server browser tabs open in this profile close now.
-              </T>
+              <T>Clearing cookies can sign you out in every window using this Ardia profile.</T>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1655,7 +1650,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
         <BrowserImportWizard
           source={importSession.source}
           destinationEnvironmentName={importSession.environmentName}
-          targetProfiles={listedProfiles.map((profile) => ({ id: profile.id, name: profile.name }))}
+          targetProfiles={profiles.map((profile) => ({ id: profile.id, name: profile.name }))}
           canCreateProfile={settingsHydrated && !atProfileLimit}
           onImport={(input) =>
             runWizardImport(importSession.source, importSession.environmentId, input)

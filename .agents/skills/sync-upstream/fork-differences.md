@@ -286,44 +286,12 @@ current when an authorized change replaces a decision.
   thread moving there) past a grace period: a red dot on the Fleet button. A
   machine that is simply off never raises it. See
   [unresponsiveMachines.ts](../../../apps/web/src/components/fleet/unresponsiveMachines.ts).
-- **Headed full-Chrome browser pane.** The pane and HTML renders share one
-  pinned full Chrome for Testing (`chrome` flavor, never upstream's
-  `chrome-headless-shell`), installed under `tools/chrome/<platform>/<version>`
-  with per-platform executable paths and the macOS bundle's symlinks; see
-  [PreviewBrowser.ts](../../../apps/server/src/preview/PreviewBrowser.ts).
-  Upstream pins and bumps the shell: port a bump as a full-Chrome re-pin with
-  fresh sizes and SHA-256 from the Chrome for Testing index, not by restoring
-  the shell release table, its `tools/chrome-headless-shell` install root, or
-  the UA-spoofing `presentAsChrome` path this fork deleted. On Linux the pane
-  launches headed (`headless: false` in
-  [ServerBrowserContexts.ts](../../../apps/server/src/preview/ServerBrowserContexts.ts));
-  there is no headless fallback. macOS and Windows have no Xvfb, and Chrome
-  ignores `--window-position` there and keeps at least 40 px of any window on a
-  display, so those hosts run the same full Chrome headless, as upstream does,
-  with a `--user-agent` that names plain `Chrome/<major>` instead of
-  `HeadlessChrome`. Persistent contexts keep one blank anchor
-  page open instead of closing all initial pages so headed Chrome does not exit
-  on Linux before `newPage()` runs. Every context also gets an init
-  script that rejects WebAuthn requests with `NotAllowedError` and reports no
-  platform, conditional-mediation, or hybrid support (including in
-  `getClientCapabilities`): headed Chrome's passkey sheet is browser UI the
-  screencast never shows, and it blocks the tab, so keep that script when
-  importing upstream context changes. For the same reason the launch disables
-  the `FedCm`, `WebIdentityDigitalCredentials`, and
-  `WebIdentityDigitalCredentialsCreation` Blink features alongside
-  `AutomationControlled`. A Linux host without a display gets one from
-  [XvfbServer.ts](../../../apps/server/src/preview/XvfbServer.ts), started on
-  demand and closed with the server; a missing Xvfb is a hard
-  `PreviewBrowserDisplayError`. `iglo.code browser setup` owns the host story:
-  it installs Xvfb, the fuller full-Chrome library list, and the `t3-chrome`
-  AppArmor profile, unloading the legacy `t3-chrome-headless-shell` profile. The
-  error reaches clients through the fork-only `"display"` value of
-  `PreviewStreamHostSetup.need`; keep that literal, its
-  [ServerBrowserStream.ts](../../../apps/server/src/preview/ServerBrowserStream.ts)
-  mapping, and the client decode in
-  [serverBrowserStream.ts](../../../packages/client-runtime/src/preview/serverBrowserStream.ts)
-  together when importing upstream contracts, which has only `"sandbox"` and
-  `"libraries"`.
+- **Ardia browser pane.** Keep [ArdiaCli.ts](../../../apps/server/src/preview/ArdiaCli.ts)
+  and the pinned CLI stream behind the server browser and preview tools. Each
+  tab owns a normal window in a persistent Ardia profile, including unattended
+  opens. Preserve the reported default across restarts. No private partitions,
+  Playwright launchers or Chrome downloads in the pane. Only HTML rendering
+  uses the isolated Chrome installer and its separate render-setup command.
 - **Agents treat the browser as the user's signed-in browser.** The injected
   "Visuals and preview" rules tell agents to open and read a URL behind a login
   in `preview_*` before claiming no access, and to read a tab the user already
@@ -334,12 +302,9 @@ current when an authorized change replaces a decision.
   `anthropic/alwaysLoad` (the hand-registered snapshot tool forwards
   `Tool.Meta` as `_meta` in
   [McpHttpServer.ts](../../../apps/server/src/mcp/McpHttpServer.ts)). The
-  server browser's `open` returns an unowned (human or unclaimed), non-incognito
-  thread tab already at the requested URL instead of creating another, and
-  without a `tabId` it keeps reusing the caller's own tab even when a user tab
-  became current. Mutating operations need an explicit `tabId` on a tab the
-  caller does not own (fork-only control reason `notYourTab`), and tab-less `status` falls back to the user's tab when
-  the remembered one is gone
+  server browser reuses only the agent's own window. Other tabs in the thread
+  can be inspected with a snapshot. Mutations require the caller's own tab.
+  Tab-less status falls back to the user's tab when the remembered one is gone
   ([ServerBrowser.ts](../../../apps/server/src/preview/ServerBrowser.ts)). Keep
   all of this when importing upstream rewrites of that text or of `open`.
 - **Peer links are two-way.** Upstream links one direction per sign-in; the fork

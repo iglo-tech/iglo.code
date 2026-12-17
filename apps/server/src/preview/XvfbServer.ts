@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- Owns a host Xvfb outside the Effect runtime, like ServerBrowserContexts owns Playwright.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- Owns a host Xvfb outside the Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";

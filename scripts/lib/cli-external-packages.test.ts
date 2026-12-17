@@ -56,15 +56,7 @@ describe("cliAotExternalArgs", () => {
     const patterns = args.filter((_, index) => index % 2 === 1);
     assert.strictEqual(args.length % 2, 0);
     assert.ok(args.every((value, index) => (index % 2 === 0 ? value === "--external" : true)));
-    for (const expected of [
-      "ws",
-      "@ff-labs/*",
-      "@cursor/sdk",
-      "@cursor/sdk/*",
-      "playwright-core",
-      "undici",
-      "zod",
-    ]) {
+    for (const expected of ["ws", "@ff-labs/*", "@cursor/sdk", "@cursor/sdk/*", "undici", "zod"]) {
       assert.ok(patterns.includes(expected), `missing --external ${expected}`);
     }
     assert.strictEqual(patterns.includes("ws-rpc"), false);
@@ -95,7 +87,6 @@ describe("selectCliRuntimeExternalDependencies", () => {
         "ffi-rs",
         "koffi",
         "onnxruntime-node",
-        "playwright-core",
         "speech-rule-engine",
         "transcribe-cpp",
         "undici",
@@ -159,7 +150,7 @@ it.layer(NodeServices.layer)("external package dependency closure", (it) => {
       // Without this the closure check below can pass vacuously: if nothing is
       // read, nothing is checked. Require the disk-backed roots shipped
       // on every supported target.
-      for (const required of ["@cursor/sdk", "@ff-labs/fff-node", "playwright-core"]) {
+      for (const required of ["@cursor/sdk", "@ff-labs/fff-node"]) {
         assert.ok(
           found.includes(required),
           `expected ${required} in the pnpm store; the closure check is only meaningful if it can read these (found ${found.length})`,

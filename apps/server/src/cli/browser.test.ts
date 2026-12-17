@@ -107,7 +107,7 @@ const runSetupAsRoot = (input: {
   );
   return Effect.gen(function* () {
     yield* Command.runWith(browserCommand, { version: packageJson.version })([
-      "setup",
+      "render-setup",
       "--base-dir",
       "/home/me/.iglo.code",
     ]);
@@ -147,7 +147,7 @@ it.effect.each([
     written: PreviewBrowserHost.APPARMOR_PROFILE,
     said: "Wrote and loaded",
   },
-])("iglo.code browser setup as root $label", (input) =>
+])("iglo.code browser render-setup as root $label", (input) =>
   Effect.gen(function* () {
     const result = yield* runSetupAsRoot({ profile: input.profile });
     expect(result.loads).toEqual([LOAD]);

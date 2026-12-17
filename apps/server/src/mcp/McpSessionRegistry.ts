@@ -28,6 +28,9 @@ export interface McpIssuedCredential {
 }
 
 export interface McpSessionRegistryShape {
+  readonly onRevoke?: (
+    notify: (scope: McpInvocationContext.McpThreadInvocationScope) => void,
+  ) => () => void;
   readonly issue: (request: McpCredentialRequest) => Effect.Effect<McpIssuedCredential>;
   readonly resolve: (
     rawToken: string,
@@ -200,12 +203,32 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
     },
   );
 
+  const listeners = new Set<(scope: McpInvocationContext.McpThreadInvocationScope) => void>();
   const revokeWhere = (predicate: (record: CredentialRecord) => boolean) =>
-    SynchronizedRef.update(state, ({ records }) => ({
-      records: new Map(Array.from(records).filter(([, record]) => !predicate(record))),
-    }));
-
+    SynchronizedRef.modify(state, ({ records }) => {
+      const remaining = new Map(records);
+      const revoked = [];
+      for (const [key, record] of records)
+        if (predicate(record)) {
+          remaining.delete(key);
+          revoked.push(record.scope);
+        }
+      return [revoked, { records: remaining }] as const;
+    }).pipe(
+      Effect.tap((scopes) =>
+        Effect.sync(() => {
+          for (const scope of scopes) for (const listener of listeners) listener(scope);
+        }),
+      ),
+      Effect.asVoid,
+    );
   return McpSessionRegistry.of({
+    onRevoke: (notify) => {
+      listeners.add(notify);
+      return () => {
+        listeners.delete(notify);
+      };
+    },
     issue,
     resolve,
     touch,
@@ -217,7 +240,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
     revokeThread: Effect.fn("McpSessionRegistry.revokeThread")(function* (threadId) {
       yield* revokeWhere((record) => record.scope.thread.threadId === threadId);
     }),
-    revokeAll: SynchronizedRef.set(state, { records: new Map() }),
+    revokeAll: revokeWhere(() => true),
   });
 });
 
