@@ -659,8 +659,7 @@ const make = Effect.gen(function* () {
     const work = tab.control
       .close()
       .then(async () => {
-        await tab.stream.close();
-        await tab.page.close();
+        await tab.stream.close().finally(() => tab.page.close());
       })
       .catch(constVoid)
       .finally(() => closing.delete(work));
@@ -894,7 +893,8 @@ const make = Effect.gen(function* () {
         }),
     );
   }, Effect.uninterruptible);
-  const closeIdleAgentTabs = () => {
+  const closeIdleAgentTabs = async () => {
+    await host.retryCleanup().catch(constVoid);
     for (const tab of idleAgentTabs()) dropTab(tab, true);
   };
   const resolveNavigationUrl = (input: PreviewAutomationNavigateInput) => {
@@ -939,7 +939,7 @@ const make = Effect.gen(function* () {
       });
     if (!READ_OPERATIONS.has(request.operation) && tab.control.agentId !== request.agentSessionId)
       throw new BrowserControlInterrupted({
-        message: "Open your own Ardia window with preview_open. Human tabs are read-only.",
+        message: "Open your own Ardia tab with preview_open. Human tabs are read-only.",
         reason: "notYourTab",
       });
     return tab;
@@ -1373,7 +1373,7 @@ const make = Effect.gen(function* () {
     Stream.runForEach(mirrorManagerEvent),
     Effect.forkScoped,
   );
-  yield* Effect.sync(closeIdleAgentTabs).pipe(
+  yield* Effect.promise(closeIdleAgentTabs).pipe(
     Effect.repeat(Schedule.spaced(IDLE_SWEEP_INTERVAL)),
     Effect.forkScoped,
   );

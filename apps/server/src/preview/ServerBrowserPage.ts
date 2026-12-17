@@ -141,6 +141,7 @@ const networkLog = Schema.decodeUnknownSync(
 const editable = Schema.decodeUnknownSync(Schema.Struct({ editable: Schema.Boolean }));
 const selected = Schema.decodeUnknownSync(Schema.Struct({ selected: Schema.Array(Schema.String) }));
 const tree = Schema.decodeUnknownSync(Schema.Struct({ snapshot: Schema.String }));
+const viewport = Schema.decodeUnknownSync(Schema.Struct({ width: Schema.Int, height: Schema.Int }));
 const capture = Schema.decodeUnknownSync(Schema.Struct({ data: Schema.String }));
 const locator = (source: string) => source.replace(/^aria-ref=(e\d+)$/, "@$1");
 const argument = (value: string) => {
@@ -157,7 +158,7 @@ export class ArdiaPage {
     this.target = target;
   }
   close() {
-    return this.cli.close(this.target.session, this.target.windowId, this.target.tabId);
+    return this.cli.close(this.target.session);
   }
   browse(...args: string[]) {
     return this.cli.browse(this.target.session, args);
@@ -165,7 +166,17 @@ export class ArdiaPage {
   async send(method: string, params: Record<string, unknown> = {}) {
     const data = await this.cli.browse(
       this.target.session,
-      ["cdp", method, "--params", "-"],
+      [
+        "cdp",
+        method,
+        "--params",
+        "-",
+        ...(method === "Page.captureScreenshot" &&
+        this.cli.platform === "linux" &&
+        !this.cli.managed
+          ? ["--timeout", "5s"]
+          : []),
+      ],
       JSON.stringify(params),
     );
     return cdpResult(data).result;
@@ -239,8 +250,34 @@ export class ArdiaPage {
   async snapshot(input: PreviewAutomationSnapshotInput) {
     const metadata = await this.read(true);
     const accessibilityTree = tree(await this.browse("snapshot", "-i")).snapshot;
+    if (input.pixelsRequired === false && !input.fullScreenshot) {
+      const size = viewport(await this.evaluate("({width:innerWidth,height:innerHeight})"));
+      return {
+        ...metadata,
+        accessibilityTree,
+        ...(await this.diagnostics()),
+        actionTimeline: [],
+        screenshot: size,
+      };
+    }
     const { data } = capture(
-      await this.send("Page.captureScreenshot", { format: "png", fromSurface: true }),
+      await this.send("Page.captureScreenshot", { format: "png", fromSurface: true }).catch(
+        (error: unknown) => {
+          if (
+            this.cli.platform === "linux" &&
+            !this.cli.managed &&
+            error instanceof Error &&
+            /didn't answer|timed out|timeout/i.test(error.message)
+          ) {
+            throw new ServerBrowserOperationError({
+              tag: "PreviewAutomationTimeoutError",
+              message:
+                "Ardia returned no frame. KDE can stop rendering when all displays are off. Wake a display or request a snapshot without an image.",
+            });
+          }
+          throw error;
+        },
+      ),
     );
     const bytes = Buffer.from(data, "base64");
     const size = { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };

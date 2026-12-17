@@ -5,6 +5,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import * as Schema from "effect/Schema";
 import { constVoid } from "effect/Function";
+import { ArdiaWindows } from "./ArdiaWindow.ts";
 import { XvfbServer } from "./XvfbServer.ts";
 
 export const DESKTOP_CLI_DIRECTORY = "ardia-cli-0.11.0";
@@ -48,17 +49,6 @@ const reply = Schema.decodeUnknownSync(
   ),
 );
 const tabList = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ id: Schema.String })));
-const windows = Schema.decodeUnknownSync(
-  Schema.Array(Schema.Struct({ id: Schema.String, focused: Schema.Boolean })),
-);
-const windowInfo = Schema.decodeUnknownSync(
-  Schema.Struct({
-    id: Schema.String,
-    profile: Schema.String,
-    activeTab: Schema.String,
-    tabs: Schema.Int,
-  }),
-);
 const attached = Schema.decodeUnknownSync(Schema.Struct({ targetId: Schema.String }));
 const profiles = Schema.decodeUnknownSync(
   Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, default: Schema.Boolean })),
@@ -128,16 +118,27 @@ export async function desktopExecutable(
 
 const setup =
   "Ardia is unavailable. Run iglo.code browser setup. On a desktop, keep Ardia running with Command Line enabled.";
+const connectionReset = new Error(setup);
 export class ArdiaCli {
+  readonly windows: ArdiaWindows;
+  readonly platform: string;
   readonly managed: boolean;
   readonly executable: string;
   readonly env: NodeJS.ProcessEnv;
   readonly directory: string;
-  constructor(executable: string, env: NodeJS.ProcessEnv, directory: string, managed = false) {
+  constructor(
+    executable: string,
+    env: NodeJS.ProcessEnv,
+    directory: string,
+    managed = false,
+    platform = "",
+  ) {
+    this.platform = platform;
     this.managed = managed;
     this.executable = executable;
     this.env = env;
     this.directory = directory;
+    this.windows = new ArdiaWindows(this);
   }
 
   private invoke(args: readonly string[], input?: string) {
@@ -152,9 +153,18 @@ export class ArdiaCli {
           maxBuffer: 16 * 1024 * 1024,
           encoding: "utf8",
         },
-        (error, stdout) => {
+        (error, stdout, stderr) => {
           // execFile errors include argv, which can contain user input and signed URLs.
-          if (error && !stdout.trim()) reject(new Error(setup));
+          if (error && !stdout.trim() && stderr.includes("Connection reset by peer"))
+            reject(connectionReset);
+          else if (error && !stdout.trim())
+            reject(
+              new Error(
+                stderr.includes("hello failed: Control is off")
+                  ? "Turn on Command Line in Ardia Settings → Plugins."
+                  : setup,
+              ),
+            );
           else resolve(stdout);
         },
       );
@@ -163,6 +173,21 @@ export class ArdiaCli {
   }
 
   async command(args: readonly string[]) {
+    // Parallel sessions can briefly exhaust Ardia's control socket. Only retry
+    // queries and attachment to a fixed target, never create or close a tab twice.
+    if (
+      args[0] === "call" &&
+      ["windows", "tabs.list", "profiles.list", "devtools.attach"].includes(args[1] ?? "")
+    ) {
+      for (const wait of [150, 400, 900]) {
+        try {
+          return JSON.parse(await this.invoke(args)) as unknown;
+        } catch (error) {
+          if (error !== connectionReset) throw error;
+          await delay(wait);
+        }
+      }
+    }
     return JSON.parse(await this.invoke(args)) as unknown;
   }
 
@@ -196,51 +221,30 @@ export class ArdiaCli {
 
   async open(profile: string) {
     const session = "iglo-" + NodeCrypto.randomUUID();
-    const previous = windows(await this.command(["call", "windows"])).find((item) => item.focused);
-    const window = windowInfo(
-      await this.command([
-        "call",
-        "windows.create",
-        "--params",
-        JSON.stringify({ profile, url: "about:blank" }),
-      ]),
-    );
     try {
-      if (previous)
-        await this.command(["call", "windows.focus", "-p", "window=" + previous.id]).catch(
-          constVoid,
-        );
-      if (window.profile !== profile) throw new Error("Ardia opened another profile.");
+      const { windowId, tabId } = await this.windows.reserve(profile, session);
       // Ardia's app tab IDs and browse refs are different namespaces, even for the same page.
+      // new_tab can return before the background renderer has a DevTools target.
+      const attach = () => this.command(["call", "devtools.attach", "-p", "tab=" + tabId]);
       const mapping = attached(
-        await this.command(["call", "devtools.attach", "-p", "tab=" + window.activeTab]),
+        await attach().catch(async () => {
+          await delay(150);
+          return attach();
+        }),
       );
       const selected = attached(await this.browse(session, ["tab", mapping.targetId]));
       if (mapping.targetId !== selected.targetId)
         throw new Error("Ardia changed tabs while opening the window.");
-      return { session, tabId: window.activeTab, windowId: window.id, targetId: selected.targetId };
+      return { session, tabId, windowId, targetId: selected.targetId };
     } catch (error) {
-      await this.close(session, window.id, window.activeTab).catch(constVoid);
+      await this.close(session).catch(constVoid);
       throw error;
     }
   }
 
-  async close(session: string, windowId: string, tabId: string) {
+  async close(session: string) {
     await this.browse(session, ["close"]).catch(constVoid);
-    if (!this.managed) {
-      await this.command(["tabs", "close", tabId]);
-      return;
-    }
-    const current = windowInfo(
-      await this.command(["call", "windows.get", "-p", "window=" + windowId]),
-    );
-    // Only the server can add tabs on its own Xvfb. Desktop users may add a tab
-    // between windows.get and windows.close, so target the borrowed tab there.
-    if (current.activeTab === tabId && current.tabs === 1) {
-      await this.command(["call", "windows.close", "-p", "window=" + windowId]);
-    } else {
-      await this.command(["tabs", "close", tabId]);
-    }
+    await this.windows.release(session);
   }
 
   async enableStream(session: string) {
@@ -304,6 +308,7 @@ const approveManagedCli = async (root: string, executable: string) => {
 export class ArdiaHost {
   private readonly xvfb: XvfbServer;
   private readonly directory: string;
+  private draining = Promise.resolve();
   private starting: Promise<ArdiaCli> | undefined;
   private child: NodeChildProcess.ChildProcess | undefined;
   private closed = false;
@@ -335,7 +340,12 @@ export class ArdiaHost {
       throw error;
     }));
   }
+  async retryCleanup() {
+    const cli = await this.starting;
+    await cli?.windows.retry();
+  }
   private async start() {
+    await this.draining;
     await NodeFSP.mkdir(this.directory, { recursive: true, mode: 0o700 });
     const env = { ...this.environment };
     const managed = await this.isManaged();
@@ -387,7 +397,7 @@ export class ArdiaHost {
       const root = dataRoot(env.HOME ?? ownerHome);
       await NodeFSP.mkdir(root, { recursive: true, mode: 0o700 });
       if (native && (await inspect(NodePath.join(root, "ArdiaControl.sock")))?.isSocket()) {
-        const running = new ArdiaCli(executable, env, this.directory);
+        const running = new ArdiaCli(executable, env, this.directory, false, this.platform);
         if (
           await running.profiles().catch((error: unknown) => {
             if (isMissingProfile(error)) throw error;
@@ -418,7 +428,7 @@ export class ArdiaHost {
       env.DISPLAY = await this.xvfb.acquire();
       env.XDG_SESSION_TYPE = "x11";
     }
-    const cli = new ArdiaCli(executable, env, this.directory, managed);
+    const cli = new ArdiaCli(executable, env, this.directory, managed, this.platform);
     if (!managed) return cli;
     if (this.closed) throw new Error(setup);
     const child = NodeChildProcess.spawn(
@@ -429,6 +439,7 @@ export class ArdiaHost {
     this.child = child;
     const lost = () => {
       if (this.child === child) {
+        this.draining = cli.windows.retire();
         this.child = undefined;
         this.starting = undefined;
       }

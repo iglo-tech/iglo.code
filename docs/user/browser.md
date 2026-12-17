@@ -33,10 +33,12 @@ Open a site you used before in that profile. If you’re signed in, return to **
 ## Agent browser access
 
 **Agents share your saved logins and site data.** This includes scheduled agents
-and runs started with no browser pane open. Each agent tab gets a separate
-window in the selected profile. Closing it keeps your sign-ins. Private tabs
+and runs started with no browser pane open. Agent sessions use separate tabs in one
+window per profile. iglo.code minimizes that window where supported and keeps a single blank tab when idle. Closing a tab keeps your sign-ins. Private tabs
 and disposable profiles are no longer available. Only grant browser access to
 agents you trust with those accounts.
+
+On KDE, the live view and screenshots can stall while all displays are off, for example when a laptop lid is closed. Wake a display to restore frames. Agents can still request text-only snapshots.
 
 Agents can open tabs, navigate, click, type, inspect accessibility snapshots, and take screenshots using iglo.code's `preview_*` tools.
 
