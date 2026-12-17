@@ -10931,7 +10931,6 @@
       }
     ]
   ],
-  "84abaaf04253aea5": "Work waits for a free CPU or for the disk, so agents run slowly.",
   "74e11fa4858279e7": "Memory",
   "1c528b5b00db717f": [["available"], " available"],
   "2a38ecc77815d9a8": "Agents keep waiting while the system frees up memory.",
@@ -24081,5 +24080,17 @@
   "31f9dfb70d19d000": "Could not authenticate with the host. Reconnect and try again.",
   "3d80f8500d5278fb": "This connection lacks permission to import browser data.",
   "efa77219f0b5aaf4": ["Ardia control is off on ", ["host"]],
-  "f6a9fa100dbe0bf5": "Ardia → Settings → Plugins → Command Line → turn Control on"
+  "f6a9fa100dbe0bf5": "Ardia → Settings → Plugins → Command Line → turn Control on",
+  "8ee720af9d54a762": "Preview unavailable",
+  "21143872c444ccc5": "Could not load artifacts",
+  "8a1f9bbe21d7c3c8": "Previous",
+  "5eb8c8980296dbfb": "Next",
+  "c317fa79a76d4963": "Source",
+  "552a619e54d5a384": "No artifacts for this revision",
+  "fbbc0fcfaa7c13a2": "Artifacts",
+  "a2ef71d438eccb33": "Some tasks are waiting for a free CPU.",
+  "17fa2f20e4ca5c3f": "Some tasks are waiting for disk reads or writes.",
+  "1e8399e4f616e26d": "Disk I/O",
+  "e8b1eff0331c7115": "High wait time",
+  "4c87b38125336ea7": "Elevated wait time"
 }

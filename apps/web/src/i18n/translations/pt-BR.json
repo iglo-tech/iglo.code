@@ -11115,7 +11115,6 @@
       }
     ]
   ],
-  "84abaaf04253aea5": "O trabalho espera por uma CPU livre ou pelo disco, então os agentes ficam lentos.",
   "74e11fa4858279e7": "Memória",
   "1c528b5b00db717f": [["available"], " disponíveis"],
   "2a38ecc77815d9a8": "Os agentes ficam esperando enquanto o sistema libera memória.",
@@ -24373,5 +24372,17 @@
   "31f9dfb70d19d000": "Falha na autenticação com o host. Reconecte-se e tente novamente.",
   "3d80f8500d5278fb": "Esta conexão não tem permissão para importar dados do navegador.",
   "efa77219f0b5aaf4": ["O controle do Ardia está desativado em ", ["host"]],
-  "f6a9fa100dbe0bf5": "Ardia → Configurações → Plugins → Linha de comando → ativar o controle"
+  "f6a9fa100dbe0bf5": "Ardia → Configurações → Plugins → Linha de comando → ativar o controle",
+  "8ee720af9d54a762": "Prévia indisponível",
+  "21143872c444ccc5": "Não foi possível carregar os artefatos",
+  "8a1f9bbe21d7c3c8": "Anterior",
+  "5eb8c8980296dbfb": "Próximo",
+  "c317fa79a76d4963": "Código-fonte",
+  "552a619e54d5a384": "Nenhum artefato para esta revisão",
+  "fbbc0fcfaa7c13a2": "Artefatos",
+  "a2ef71d438eccb33": "Algumas tarefas aguardam uma CPU livre.",
+  "17fa2f20e4ca5c3f": "Algumas tarefas aguardam a conclusão de leituras ou gravações em disco.",
+  "1e8399e4f616e26d": "E/S de disco",
+  "e8b1eff0331c7115": "Espera alta",
+  "4c87b38125336ea7": "Espera moderada"
 }

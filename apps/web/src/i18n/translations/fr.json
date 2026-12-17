@@ -11164,7 +11164,6 @@
       }
     ]
   ],
-  "84abaaf04253aea5": "Le travail attend un processeur libre ou le disque, les agents sont donc lents.",
   "74e11fa4858279e7": "Mémoire",
   "1c528b5b00db717f": [["available"], " disponibles"],
   "2a38ecc77815d9a8": "Les agents attendent sans cesse que le système libère de la mémoire.",
@@ -24476,5 +24475,17 @@
   "31f9dfb70d19d000": "Échec de l’authentification auprès de l’hôte. Reconnectez-vous et réessayez.",
   "3d80f8500d5278fb": "Cette connexion ne permet pas d’importer les données du navigateur.",
   "efa77219f0b5aaf4": ["Le contrôle d’Ardia est désactivé sur ", ["host"]],
-  "f6a9fa100dbe0bf5": "Ardia → Paramètres → Extensions → Ligne de commande → activer le contrôle"
+  "f6a9fa100dbe0bf5": "Ardia → Paramètres → Extensions → Ligne de commande → activer le contrôle",
+  "8ee720af9d54a762": "Aperçu indisponible",
+  "21143872c444ccc5": "Impossible de charger les artefacts",
+  "8a1f9bbe21d7c3c8": "Précédent",
+  "5eb8c8980296dbfb": "Suivant",
+  "c317fa79a76d4963": "Code source",
+  "552a619e54d5a384": "Aucun artefact pour cette révision",
+  "fbbc0fcfaa7c13a2": "Artefacts",
+  "a2ef71d438eccb33": "Certaines tâches attendent qu’un processeur se libère.",
+  "17fa2f20e4ca5c3f": "Certaines tâches attendent la fin des lectures ou écritures sur le disque.",
+  "1e8399e4f616e26d": "E/S disque",
+  "e8b1eff0331c7115": "Attente importante",
+  "4c87b38125336ea7": "Attente modérée"
 }

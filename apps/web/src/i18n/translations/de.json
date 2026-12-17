@@ -11185,7 +11185,6 @@
       }
     ]
   ],
-  "84abaaf04253aea5": "Die Arbeit wartet auf eine freie CPU oder auf die Festplatte, daher laufen Agents langsam.",
   "74e11fa4858279e7": "Arbeitsspeicher",
   "1c528b5b00db717f": [["available"], " verfügbar"],
   "2a38ecc77815d9a8": "Agents warten immer wieder, während das System Arbeitsspeicher freigibt.",
@@ -24440,5 +24439,17 @@
   "31f9dfb70d19d000": "Die Authentifizierung beim Host ist fehlgeschlagen. Stelle die Verbindung wieder her und versuche es erneut.",
   "3d80f8500d5278fb": "Dieser Verbindung fehlt die Berechtigung, Browserdaten zu importieren.",
   "efa77219f0b5aaf4": ["Ardia-Steuerung auf ", ["host"], " deaktiviert"],
-  "f6a9fa100dbe0bf5": "Ardia → Einstellungen → Plugins → Befehlszeile → Steuerung aktivieren"
+  "f6a9fa100dbe0bf5": "Ardia → Einstellungen → Plugins → Befehlszeile → Steuerung aktivieren",
+  "8ee720af9d54a762": "Vorschau nicht verfügbar",
+  "21143872c444ccc5": "Artefakte konnten nicht geladen werden",
+  "8a1f9bbe21d7c3c8": "Zurück",
+  "5eb8c8980296dbfb": "Weiter",
+  "c317fa79a76d4963": "Quelltext",
+  "552a619e54d5a384": "Keine Artefakte für diese Version",
+  "fbbc0fcfaa7c13a2": "Artefakte",
+  "a2ef71d438eccb33": "Einige Aufgaben warten auf eine freie CPU.",
+  "17fa2f20e4ca5c3f": "Einige Aufgaben warten auf Lese- oder Schreibvorgänge.",
+  "1e8399e4f616e26d": "Datenträger-I/O",
+  "e8b1eff0331c7115": "Hohe Wartezeit",
+  "4c87b38125336ea7": "Erhöhte Wartezeit"
 }

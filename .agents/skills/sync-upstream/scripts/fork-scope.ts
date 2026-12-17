@@ -131,7 +131,8 @@ export const REMOVED_PATHS = [
   "apps/web/src/components/ProjectComboboxRow.tsx",
   "apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx",
   // Sidebar host-pressure pill dismissals; the fork shows load on the Fleet page.
-  "packages/client-runtime/src/hostPressureDismissals.ts",
+  "packages/client-runtime/src/hostPressureDismissals.*",
+  "apps/web/src/components/sidebar/SidebarHostPressureWarning.*",
   // Terminal input and thread title helpers shared only by the native mobile apps.
   "packages/client-runtime/src/mobileTerminalInput.*",
   "packages/client-runtime/src/mobileThreadTitle.*",

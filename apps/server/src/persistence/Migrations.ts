@@ -464,6 +464,11 @@ export const migrationEntries = [
     "ProjectSettledThreadsIndex",
     () => import("./Migrations/163_ProjectSettledThreadsIndex.ts"),
   ],
+  [
+    164,
+    "TimelineHistoryReadIndexes",
+    () => import("./Migrations/164_TimelineHistoryReadIndexes.ts"),
+  ],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -471,7 +476,7 @@ export const migrationManifest = migrationEntries.map(([id, name]) => [id, name]
 // Each of these scans or rewrites every turn item, event, or message: 142 took 38s on a 10 GB
 // database while the rest took milliseconds. Startup screens warn before these, so tag new ones.
 const LONG_MIGRATION_IDS: ReadonlySet<number> = new Set([
-  62, 64, 66, 68, 70, 71, 74, 75, 83, 84, 87, 88, 90, 94, 96, 97, 101, 133, 136, 137, 142, 152,
+  62, 64, 66, 68, 70, 71, 74, 75, 83, 84, 87, 88, 90, 94, 96, 97, 101, 133, 136, 137, 142, 152, 164,
 ]);
 
 const makeMigrationLoader = (throughId?: number): Migrator.Loader<never> =>
