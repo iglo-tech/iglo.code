@@ -522,9 +522,15 @@ const make = Effect.gen(function* () {
     });
   };
   const directory = NodePath.join(config.stateDir, "server-browser");
-  const host = new ArdiaHost(directory, setupCommand, yield* HostProcess.Platform, {
-    ...(yield* HostProcess.Environment),
-  });
+  const host = new ArdiaHost(
+    directory,
+    setupCommand,
+    yield* HostProcess.Platform,
+    {
+      ...(yield* HostProcess.Environment),
+    },
+    config.baseDir,
+  );
   // Client ids survive renames. Resolve a native name once, then pin its Ardia id.
   const mappings = new Map<string, Promise<string>>();
   const resolveNative = async (id: string, clearOnly = false) => {

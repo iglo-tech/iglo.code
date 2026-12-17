@@ -1,3 +1,5 @@
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -44,7 +46,7 @@ const dependencies = Layer.mergeAll(
 const layer = ServerBrowser.layer.pipe(Layer.provideMerge(dependencies));
 import { it } from "@effect/vitest";
 import { expect, vi, afterEach } from "vite-plus/test";
-import { ArdiaCli, ArdiaHost } from "./ArdiaCli.ts";
+import { ArdiaCli, ArdiaHost, MAC_CLI_DIRECTORY } from "./ArdiaCli.ts";
 import { ArdiaPage } from "./ServerBrowserPage.ts";
 
 afterEach(() => {
@@ -180,3 +182,28 @@ it("never clicks or types into a noneditable target", async () => {
   ).rejects.toMatchObject({ tag: "PreviewAutomationTargetNotEditableError" });
   expect(browse.mock.calls).toEqual([["session", ["is", "editable", "@e3"]]]);
 });
+
+it.effect("retries macOS acquisition after setup installs a streaming CLI for an old plugin", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = yield* fs.makeTempDirectoryScoped();
+    const plugin = path.join(root, ".local/bin/ardia");
+    yield* fs.makeDirectory(path.dirname(plugin), { recursive: true });
+    const install = (version: string) =>
+      fs.writeFileString(plugin, "#!/bin/sh\necho ardia " + version + "\n", { mode: 0o700 });
+    yield* install("0.9.0");
+    const create = () =>
+      new ArdiaHost(path.join(root, "state"), "setup", "darwin", { HOME: root }, root);
+    const host = create();
+    yield* Effect.promise(() => expect(host.acquire()).rejects.toThrow("browser setup"));
+    const fallback = path.join(root, "tools", MAC_CLI_DIRECTORY, "bin", "ardia");
+    yield* fs.makeDirectory(path.dirname(fallback), { recursive: true });
+    yield* install("0.11.0");
+    yield* fs.copyFile(plugin, fallback);
+    yield* install("0.9.0");
+    expect((yield* Effect.promise(() => host.acquire())).executable).toBe(fallback);
+    yield* install("0.11.0");
+    expect((yield* Effect.promise(() => create().acquire())).executable).toBe(plugin);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
