@@ -674,6 +674,38 @@ export class BootServiceInstallError extends Schema.TaggedError<BootServiceInsta
   }
 }
 
+class BootServiceSigningError extends Schema.TaggedError<BootServiceSigningError>()(
+  "BootServiceSigningError",
+  { baseDir: Schema.String, entryPath: Schema.String, allowDowngrade: Schema.Boolean },
+) {
+  override get message(): string {
+    const command = `'${this.entryPath.replaceAll("'", `'"'"'`)}' service install ${formatBootServiceBaseDirOption(this.baseDir)}${this.allowDowngrade ? " --allow-downgrade" : ""}`;
+    return `macOS could not use the Developer ID signing key. SSH sessions may lack keychain access. Check the certificate and private key in Keychain Access. On the Mac, unlock the login keychain and run this in Terminal when ready to restart:\n${command}`;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+export function launcherInstallError(
+  cause: unknown,
+  baseDir: string,
+  entryPath: string,
+  allowDowngrade = false,
+) {
+  const stderr = cause instanceof Error && "stderr" in cause ? String(cause.stderr) : "";
+  const message = cause instanceof Error ? cause.message : "";
+  if (
+    /errSecInternalComponent|errSecInteractionNotAllowed|user interaction is not allowed|no identity found/i.test(
+      message + "\n" + stderr,
+    )
+  ) {
+    return new BootServiceSigningError({ baseDir, entryPath, allowDowngrade });
+  }
+  return new BootServiceInstallError({ cause });
+}
+
 const BootServiceProblem = Schema.Literals([
   "user-manager-unavailable",
   "linger-unavailable",
@@ -779,6 +811,7 @@ export type BootServiceError =
   | BootServiceOtherBaseDirError
   | BootServiceCommandError
   | BootServiceInstallError
+  | BootServiceSigningError
   | BootServicePrerequisiteError
   | BootServiceUpdatePendingError
   | BootServiceDowngradeRefusedError
@@ -1131,13 +1164,6 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       installBinDir || serviceUnitEnvironmentValueOf(unit, "IGLO_CODE_INSTALL_BIN_DIR");
     return effectiveInstallBinDir ? { ...plan, installBinDir: effectiveInstallBinDir } : plan;
   };
-  // The launcher connects its selected runtime assets before starting serve.
-  const publishLauncher = Effect.tryPromise({
-    try: () =>
-      publishServiceLauncher(launcherPaths.versionDir, runtimePaths.entryPath, input.cliVersion),
-    catch: (cause) => new BootServiceInstallError({ cause }),
-  });
-
   const requireManager = Effect.suspend(() =>
     detectedManager === undefined
       ? new BootServiceUnsupportedError({ platform })
@@ -1463,10 +1489,19 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       installed && start && runningInsideService && manager.kind === "schtasks"
         ? manager.handoff
         : undefined;
+    const signingFailure = (cause: unknown) =>
+      launcherInstallError(cause, input.baseDir, runtimePaths.entryPath, options?.allowDowngrade);
+    // The launcher connects its selected runtime assets before starting serve.
+    const publishLauncher = Effect.tryPromise({
+      try: () =>
+        publishServiceLauncher(launcherPaths.versionDir, runtimePaths.entryPath, input.cliVersion),
+      catch: signingFailure,
+    });
+
     if (manager.launcherDir !== undefined)
       yield* Effect.tryPromise({
         try: () => prepareServiceExecutable(input.baseDir, runtimePaths.entryPath),
-        catch: (cause) => new BootServiceInstallError({ cause }),
+        catch: signingFailure,
       });
     if (installed && start && handoff === undefined) {
       yield* stopForRestart(manager.stop);

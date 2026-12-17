@@ -32,6 +32,23 @@ import {
   serviceStateHasPendingUpdate,
 } from "./serviceProtocol.ts";
 
+it.each(["errSecInternalComponent", "User interaction is not allowed.", "no identity found"])(
+  "gives a local recovery command when codesign reports %s",
+  (stderr) => {
+    const baseDir = "/Users/Mac's home/.iglo.code";
+    const error = BootService.launcherInstallError(
+      Object.assign(new Error("codesign failed"), { stderr }),
+      baseDir,
+      baseDir + "/runtime/versions/1.2.4/iglo.code",
+    );
+    expect(error.message).toContain("keychain");
+    expect(error.message).toContain(
+      `'/Users/Mac'"'"'s home/.iglo.code/runtime/versions/1.2.4/iglo.code' service install --base-dir '/Users/Mac'"'"'s home/.iglo.code'`,
+    );
+    expect(error.message).not.toContain(stderr);
+  },
+);
+
 const SCHTASKS = "D:\\WinNT\\System32\\schtasks.exe";
 
 const windowsTaskOptions = {

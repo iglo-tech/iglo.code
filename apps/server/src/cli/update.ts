@@ -17,7 +17,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { Argument, Command, Flag, GlobalFlag, Prompt } from "effect/cli";
+import { Argument, CliError, Command, Flag, GlobalFlag, Prompt } from "effect/cli";
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import packageJson from "../../package.json" with { type: "json" };
@@ -57,6 +57,9 @@ export class CliUpdateError extends Schema.TaggedError<CliUpdateError>()("CliUpd
   reason: Schema.String,
   cause: Schema.optional(Schema.Defect()),
 }) {
+  override get [CliError.userMessage]() {
+    return this.reason;
+  }
   override get message(): string {
     return this.reason;
   }
