@@ -16527,9 +16527,9 @@
     }
   ],
   "8588082ee0b2921c": "Ardia import dialog",
-  "f2c9f35ba8360d1a": "Import previous browser data",
+  "a78395afa0ced1fa": "Import logins from the previous browser",
   "0096035e58aceee3": "Another session is importing.",
-  "9bd0e50efdf7e834": "Open Ardia importer",
+  "9c0f379c2345a2b0": "Import…",
   "aa279746d97d1f28": "The pointer moved outside the import dialog. Refresh and try again.",
   "20d1de396bda38d8": "The host could not send the click to Ardia. Check the X11 input libraries on the host.",
   "cd02dfbe5da06608": "The host could not capture the import dialog. Refresh and try again.",
@@ -24070,6 +24070,11 @@
   "9c15e9e307e225d3": "Invalid response from the host.",
   "6c3a23e8937c7668": "Import request failed.",
   "bc64d9f10a5d4510": "Could not reach the host.",
+  "72ceadbf026e0fc6": [
+    "One-time import of cookies and saved passwords from the old built-in browser into Ardia profile ",
+    ["profile"],
+    "."
+  ],
   "31f9dfb70d19d000": "Could not authenticate with the host. Reconnect and try again.",
   "3d80f8500d5278fb": "This connection lacks permission to import browser data."
 }

@@ -16793,9 +16793,9 @@
     }
   ],
   "8588082ee0b2921c": "Fenêtre d’importation Ardia",
-  "f2c9f35ba8360d1a": "Importer les données de l’ancien navigateur",
+  "a78395afa0ced1fa": "Importer les identifiants du navigateur précédent",
   "0096035e58aceee3": "Une autre session importe des données.",
-  "9bd0e50efdf7e834": "Ouvrir l’outil d’importation Ardia",
+  "9c0f379c2345a2b0": "Importer…",
   "aa279746d97d1f28": "Le pointeur est sorti de la fenêtre d’importation. Actualisez la vue et réessayez.",
   "20d1de396bda38d8": "L’hôte n’a pas pu transmettre le clic à Ardia. Vérifiez les bibliothèques de saisie X11 sur l’hôte.",
   "cd02dfbe5da06608": "L’hôte n’a pas pu capturer la fenêtre d’importation. Actualisez la vue et réessayez.",
@@ -24465,6 +24465,11 @@
   "9c15e9e307e225d3": "Réponse de l’hôte non valide.",
   "6c3a23e8937c7668": "La demande d’importation a échoué.",
   "bc64d9f10a5d4510": "Impossible de joindre l’hôte.",
+  "72ceadbf026e0fc6": [
+    "Importez une seule fois les cookies et les mots de passe enregistrés de l’ancien navigateur intégré dans le profil Ardia ",
+    ["profile"],
+    "."
+  ],
   "31f9dfb70d19d000": "Échec de l’authentification auprès de l’hôte. Reconnectez-vous et réessayez.",
   "3d80f8500d5278fb": "Cette connexion ne permet pas d’importer les données du navigateur."
 }

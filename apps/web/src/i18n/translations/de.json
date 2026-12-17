@@ -16775,9 +16775,9 @@
     }
   ],
   "8588082ee0b2921c": "Ardia-Importdialog",
-  "f2c9f35ba8360d1a": "Bisherige Browserdaten importieren",
+  "a78395afa0ced1fa": "Anmeldedaten aus dem vorherigen Browser importieren",
   "0096035e58aceee3": "Eine andere Sitzung importiert gerade Daten.",
-  "9bd0e50efdf7e834": "Ardia-Import öffnen",
+  "9c0f379c2345a2b0": "Importieren…",
   "aa279746d97d1f28": "Der Zeiger hat den Importdialog verlassen. Aktualisiere die Ansicht und versuche es erneut.",
   "20d1de396bda38d8": "Der Host konnte den Klick nicht an Ardia senden. Prüfe die X11-Eingabebibliotheken auf dem Host.",
   "cd02dfbe5da06608": "Der Host konnte den Importdialog nicht aufnehmen. Aktualisiere die Ansicht und versuche es erneut.",
@@ -24429,6 +24429,11 @@
   "9c15e9e307e225d3": "Ungültige Antwort vom Host.",
   "6c3a23e8937c7668": "Importanfrage fehlgeschlagen.",
   "bc64d9f10a5d4510": "Host nicht erreichbar.",
+  "72ceadbf026e0fc6": [
+    "Einmaliger Import von Cookies und gespeicherten Passwörtern aus dem alten integrierten Browser in das Ardia-Profil ",
+    ["profile"],
+    "."
+  ],
   "31f9dfb70d19d000": "Die Authentifizierung beim Host ist fehlgeschlagen. Stelle die Verbindung wieder her und versuche es erneut.",
   "3d80f8500d5278fb": "Dieser Verbindung fehlt die Berechtigung, Browserdaten zu importieren."
 }
