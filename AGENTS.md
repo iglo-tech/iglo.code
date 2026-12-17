@@ -83,6 +83,8 @@ a synthetic profile and a dedicated display. Never use live profile data.
 On Xvfb, the importer is a separate `ardia-import` window. Focus it before
 input and keep all input confined to that window. Close it with WM_DELETE_WINDOW.
 Escape can destroy it before keyup and clear later searches across Xvfb.
+Chromium can acknowledge Input.insertText even when beforeinput cancels the edit.
+Verify the resulting field in the renderer without returning its contents.
 Standard remote pairings lack relay:configure. Test the importer with a standard
 media ticket and keep authorization aligned with browser and host management.
 

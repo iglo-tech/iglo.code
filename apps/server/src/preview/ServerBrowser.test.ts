@@ -1,3 +1,4 @@
+import * as NodeVM from "node:vm";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as NodeOS from "node:os";
@@ -190,6 +191,64 @@ it("never clicks or types into a noneditable target", async () => {
     ),
   ).rejects.toMatchObject({ tag: "PreviewAutomationTargetNotEditableError" });
   expect(browse.mock.calls).toEqual([["session", ["is", "editable", "@e3"]]]);
+});
+
+it("checks that the focused input retained the requested edit and releases its handle", async () => {
+  const page = new ArdiaPage(new ArdiaCli("unused", {}, "."), {
+    session: "session",
+    tabId: "tab",
+    windowId: "window",
+    targetId: "target",
+  });
+  const field = {
+    value: "old",
+    selectionStart: 1,
+    selectionEnd: 2,
+    isConnected: true,
+    matches: (selector: string) => selector === "input,textarea" || selector === "#box",
+  };
+  vi.spyOn(page, "browse").mockResolvedValue({ editable: true });
+  let verify: ((text: string, clear: boolean) => boolean) | null;
+  let next = "old";
+  const send = vi.spyOn(page, "send").mockImplementation(async (method, params) => {
+    switch (method) {
+      case "Runtime.evaluate":
+        verify = NodeVM.runInNewContext(String(params?.expression), {
+          document: { activeElement: field },
+          CSS: { supports: () => true },
+        });
+        return { result: verify ? { objectId: "edit" } : { value: null } };
+      case "Input.insertText":
+        field.value = next;
+        return {};
+      case "Runtime.callFunctionOn":
+        return { result: { value: verify?.("Ardia", false) } };
+      case "Runtime.releaseObject":
+        return {};
+      default:
+        throw new Error(method);
+    }
+  });
+  const type = (selector = "#box") =>
+    page.operate(
+      {
+        operation: "type",
+        input: { selector, text: "Ardia" },
+      } as Parameters<typeof page.operate>[0],
+      Infinity,
+    );
+  await expect(type("#elsewhere")).rejects.toMatchObject({
+    tag: "PreviewAutomationTargetNotEditableError",
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+  for (next of ["old", "", "Rejected"]) {
+    field.value = "old";
+    await expect(type()).rejects.toMatchObject({ tag: "PreviewAutomationExecutionError" });
+    expect(send).toHaveBeenLastCalledWith("Runtime.releaseObject", { objectId: "edit" });
+  }
+  field.value = "old";
+  next = "oArdiad";
+  await type();
 });
 
 it.effect("pins the desktop CLI across restarts and only replaces a broken pin during setup", () =>
