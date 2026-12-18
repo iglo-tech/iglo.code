@@ -175,10 +175,20 @@ export const make = Effect.gen(function* () {
         runId = latest.id;
         records = yield* readRecords(threadId, runId, activeProviderThreadIds);
       }
-      const decision = contextRotationDecision(records, {
-        threshold,
-        nowMs: DateTime.toEpochMillis(yield* DateTime.now),
-      });
+      const decide = (snapshot: typeof records, now: DateTime.Utc) =>
+        contextRotationDecision(snapshot, { threshold, nowMs: DateTime.toEpochMillis(now) });
+      let decision = decide(records, yield* DateTime.now);
+      // A failed capture emits no run.updated. Wait for the effect itself, then check
+      // for messages queued during capture before announcing or dispatching /compact.
+      if (
+        decision.type === "over_limit" &&
+        decision.run.id === runId &&
+        decision.run.checkpointId === null
+      ) {
+        yield* outbox.awaitSettled(`effect:checkpoint.capture:${runId}`);
+        records = yield* readRecords(threadId, runId, activeProviderThreadIds);
+        decision = decide(records, yield* DateTime.now);
+      }
       switch (decision.type) {
         case "none":
           return;
@@ -220,11 +230,6 @@ export const make = Effect.gen(function* () {
             return;
           }
           if (decision.run.modelSelection.model !== records.thread.modelSelection.model) return;
-          // Dispatch would consume the command id while capture holds the run. A failed
-          // capture emits no run.updated, so wait for the effect itself in that case too.
-          if (decision.run.checkpointId === null) {
-            yield* outbox.awaitSettled(`effect:checkpoint.capture:${runId}`);
-          }
           // Dispatch even when the notice exists: a check cut off after writing it must still
           // compact, and the fixed command id makes a repeat a no-op.
           yield* Effect.uninterruptible(
@@ -276,10 +281,7 @@ export const make = Effect.gen(function* () {
           : Effect.void,
       ),
     );
-    yield* forkParked(
-      // Awaited, so the re-arm's concurrency limit throttles compactions after an upgrade.
-      rearmSettledThreads(projections, (threadId, run) => check(threadId, run.id)),
-    );
+    yield* forkParked(rearmSettledThreads(projections, (threadId, run) => check(threadId, run.id)));
   });
   return { start, check };
 });

@@ -808,7 +808,7 @@ describe("IdleCompactionService", () => {
     }),
   );
 
-  it.effect.each(["idle", "checkpoint", "failed capture", "busy"] as const)(
+  it.effect.each(["idle", "checkpoint", "failed capture", "queued", "busy"] as const)(
     "rechecks context compaction without cache expiry (%s)",
     (scenario) =>
       Effect.gen(function* () {
@@ -821,7 +821,30 @@ describe("IdleCompactionService", () => {
           const service = yield* ForkContextRotationService.make;
           const store = yield* ProjectionStore.ProjectionStoreV2;
           yield* sink.write({ events: seedEventsFromRecords(data, "limit") });
-          if (scenario === "checkpoint" || scenario === "failed capture") {
+          const addRun = (status: "running" | "queued") => {
+            const next = RunId.make("next");
+            return sink.write({
+              events: [
+                {
+                  id: EventId.make("next-run"),
+                  type: "run.created",
+                  threadId,
+                  runId: next,
+                  occurredAt: at(),
+                  payload: {
+                    ...data.runs[0]!,
+                    id: next,
+                    ordinal: 2,
+                    status,
+                    startedAt: status === "queued" ? null : at(),
+                    completedAt: null,
+                    userMessageId: MessageId.make("next-message"),
+                  },
+                },
+              ],
+            });
+          };
+          if (scenario === "checkpoint" || scenario === "failed capture" || scenario === "queued") {
             yield* outbox.enqueue([
               {
                 id: `effect:checkpoint.capture:${runId}`,
@@ -840,7 +863,13 @@ describe("IdleCompactionService", () => {
             const waiting = yield* service.check(threadId, runId).pipe(Effect.forkChild);
             yield* TestClock.adjust(1);
             expect((yield* store.getThreadProjection(threadId)).turnItems).toHaveLength(0);
-            if (scenario === "failed capture") {
+            if (scenario === "queued") {
+              yield* addRun("queued");
+              expect(yield* outbox.fail({ workerId, effectId, error: "capture failed" })).toBe(
+                true,
+              );
+              yield* Fiber.join(waiting);
+            } else if (scenario === "failed capture") {
               // An older server already spent the original command id while capture was pending.
               const orchestrator = yield* Orchestrator.OrchestratorV2;
               yield* orchestrator.dispatch({
@@ -883,26 +912,7 @@ describe("IdleCompactionService", () => {
             yield* TestClock.adjust(1);
             expect((yield* store.getThreadProjection(threadId)).runs).toHaveLength(1);
             if (scenario === "busy") {
-              const next = RunId.make("next");
-              yield* sink.write({
-                events: [
-                  {
-                    id: EventId.make("next-run"),
-                    type: "run.created",
-                    threadId,
-                    runId: next,
-                    occurredAt: at(),
-                    payload: {
-                      ...data.runs[0]!,
-                      id: next,
-                      ordinal: 2,
-                      status: "running",
-                      completedAt: null,
-                      userMessageId: MessageId.make("next-message"),
-                    },
-                  },
-                ],
-              });
+              yield* addRun("running");
             }
             yield* copies.dropWhere(() => true);
             yield* Fiber.join(check);
@@ -911,7 +921,7 @@ describe("IdleCompactionService", () => {
           }
           yield* service.check(threadId, runId);
           const after = yield* store.getThreadProjection(threadId);
-          const expected = scenario === "busy" ? 0 : 1;
+          const expected = scenario === "busy" || scenario === "queued" ? 0 : 1;
           expect(after.turnItems.filter((item) => item.type === "system_notice")).toHaveLength(
             expected,
           );
@@ -926,6 +936,37 @@ describe("IdleCompactionService", () => {
           ).toHaveLength(expected);
         }).pipe(Effect.provide(runtimeLayer));
       }),
+  );
+
+  it.effect(
+    "rejects expired cache and stale run triggers but still compacts the current Claude run at its limit",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW_MS);
+        const sink = yield* EventSink.EventSinkV2;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const store = yield* ProjectionStore.ProjectionStoreV2;
+        const data = records({ maxTokens: 300_000, cacheExpiresInMs: -MINUTE_MS });
+        yield* sink.write({ events: seedEventsFromRecords(data, "expired") });
+        const dispatch = (id: string) =>
+          orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make(`server:${id}`),
+            messageId: MessageId.make(id),
+            threadId,
+            text: IDLE_COMPACTION_TEXT,
+            attachments: [],
+            createdBy: "agent",
+            creationSource: "server",
+            idleCompaction: "beforeCacheExpires",
+            dispatchMode: { type: "start_immediately" },
+          });
+        yield* dispatch(`idle-compact:${threadId}:${runId}`);
+        yield* dispatch(`context-compact:${threadId}:older-run`);
+        expect((yield* store.getThreadProjection(threadId)).runs).toHaveLength(1);
+        yield* dispatch(`context-compact:${threadId}:${runId}`);
+        expect((yield* store.getThreadProjection(threadId)).runs).toHaveLength(2);
+      }).pipe(Effect.provide(compactionDispatchLayer("claudeAgent"))),
   );
 
   // The service checks eligibility from a snapshot, then dispatches; a Snooze or Settle that
