@@ -2,13 +2,20 @@
 
 > For maintainers. Using iglo.code? See [docs/user](../user/).
 
-Checks run locally before pushing; the fork has no check CI. Release archives build and publish
-on GitHub Actions. Nothing is published to npm, and tags do not deploy web previews or production.
+Checks and releases run on maintainer hardware. Tag pushes do not start Actions, publish
+to npm or deploy anything. Hosted Apple Silicon capacity can run out before a build starts.
 
 ## Publish a release
 
-Run the [pre-push checks](./00_development.md#pre-push-checks). Set the version in the package
-manifests and commit it, then push the tag:
+Use an Apple Silicon Mac with GitHub CLI authenticated for release writes and a trusted
+native Linux x64 host reachable over SSH. Both need Node and pnpm from `package.json`,
+Bun from `.bun-version`, stable Rust and the native build tools on PATH. Check the Linux
+host with a non-interactive SSH session. Its shell must keep stdout clean for archive
+transfer. Use disk-backed temporary storage with several GB free on each host (Linux
+defaults to `/var/tmp` when `TMPDIR` is unset).
+
+Run the [pre-push checks](./00_development.md#pre-push-checks). For stable, commit the
+version bump first. Nightly and preview builds can tag the selected commit directly.
 
 ```sh
 version=1.2.3
@@ -17,14 +24,37 @@ git commit -am "chore(release): v$version" && git push origin HEAD:main
 git tag "v$version" && git push origin "v$version"
 ```
 
-The tag push starts [the release workflow](../../.github/workflows/iglo-release.yml). It builds
-`darwin-arm64` on a hosted Apple Silicon runner and `linux-x64` on a hosted Ubuntu runner (Bun AOT
-cannot cross-compile, and the AOT server does not run under Rosetta), smoke-tests both archives,
-writes `release.json` and `SHA256SUMS`, and publishes them with the channel's release flags.
-Releases carry only those two archives; the installer and `iglo.code update` fail on
-`darwin-x64` and `linux-arm64`. To retry a tag, delete its release and run the workflow again
-from the Actions tab or with `gh workflow run iglo-release.yml -f tag=v$version`. Follow a run
-with `gh run watch`; its run list entry is named after the tag.
+From the repository root on the Mac, substitute your Linux SSH alias below. If you tagged
+elsewhere, fetch the tag first. Install dependencies with `vp i --frozen-lockfile`.
+
+```sh
+bun scripts/release-local.ts "v$version" --linux-host linux-builder
+```
+
+[The publisher](../../scripts/release-local.ts) checks the tag against GitHub and exports
+the same Git object to both hosts. Bun AOT needs native hardware for both compilation and
+execution, so do not substitute a Rosetta container. Each host builds the web client,
+server and resource monitor, packages its archive and runs the archive smoke test.
+The Mac verifies the Linux transfer and writes `SHA256SUMS` for both archives and
+`release.json`. Only `darwin-arm64` and `linux-x64` ship.
+
+Add `--build-only` to skip GitHub publication. Remove the printed asset directory
+after inspection or after a failed attempt. Successful publication removes it automatically.
+
+## Recover a release
+
+Check `gh release view "v$version"` first. Leave a complete published release alone.
+If publication stopped at a draft, verify the assets and checksums before publishing it
+with the channel flags below, or delete only the incomplete draft and keep the tag.
+Retry the local command for the same tag. Do not run two publishers at once.
+
+If local hardware is unavailable, the [manual workflow](../../.github/workflows/iglo-release.yml)
+builds and publishes both targets on hosted runners, subject to macOS capacity.
+Dispatch from main with the existing tag as input.
+
+```sh
+gh workflow run iglo-release.yml --ref main -f tag="v$version"
+```
 
 The tag picks the channel, matching [release naming](../../packages/shared/src/cliRelease.ts):
 
@@ -36,9 +66,9 @@ The tag picks the channel, matching [release naming](../../packages/shared/src/c
 
 The installer resolves stable through `/releases/latest`, and nightly or preview by listing
 releases, so a stable release must be the latest one. `iglo.code update` lists releases newest
-first and skips drafts, so the workflow publishes its draft only after every asset is attached.
+first and skips drafts, so the publisher releases its draft only after every asset is attached.
 
-Release macOS archives are signed ad hoc; a local build uses a Developer ID Application identity
+macOS archives are signed ad hoc by default. Local builds use a Developer ID Application identity
 when `IGLO_CODE_CLI_MAC_SIGN_IDENTITY` names one in the keychain. `curl` does not quarantine downloads, so ad hoc signing is
 enough for the installer.
 
