@@ -68,7 +68,8 @@ current when an authorized change replaces a decision.
   Upstream's `machineLocked` (a draft holding secured pasted keys) locks the chip as it
   locks upstream's toolbar picker: no retarget, add-to-machine or move.
 - **No GitHub star prompt.** Upstream's "Enjoying T3 Code? Give us a star"
-  popup (`apps/web/src/components/GitHubStarPrompt.*`), its composer send hook
+  popup (`apps/web/src/components/GitHubStarPrompt.*`, with its state in
+  `client-runtime/githubStarPrompt`), its composer send hook
   in `useComposerSend.ts`, and the web `canvas-confetti` dependencies are
   removed and pruned in `fork-scope.ts`.
 - **TypeScript on Bun only.** Repository tooling, including these sync helpers, is

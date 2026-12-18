@@ -259,7 +259,6 @@ export function humanizeThemeName(raw: string): string {
 let graphemeSegmenter: Intl.Segmenter | undefined;
 // Created on first use: only the web clients import this module, and Hermes lacks Intl.Segmenter.
 const themeNameGraphemes = (value: string) =>
-  // oxlint-disable-next-line t3code/no-hermes-unsupported-apis -- web-only subpath export
   (graphemeSegmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" })).segment(value);
 
 export function truncateThemeName(value: string): string {
