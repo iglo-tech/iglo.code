@@ -5,11 +5,6 @@ import type { PreviewCaptureFailureEncoded } from "./previewCapture.ts";
 import { SnapShotSource } from "./chatAttachment.ts";
 import { EnvironmentId, PortSchema, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { BrowserProfileId } from "./browserProfile.ts";
-import type {
-  BrowserImportResult,
-  BrowserImportSource,
-  BrowserImportSourceId,
-} from "./browserImport.ts";
 import { AuthAccessTokenResult, AuthSessionState } from "./auth.ts";
 import { AdvertisedEndpoint } from "./remoteAccess.ts";
 import { ProjectIconColor } from "./project.ts";
@@ -1126,9 +1121,6 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
   pcm: Schema.Uint8Array,
 });
 
-export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
-export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
-
 export interface DesktopBridge {
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
@@ -1248,8 +1240,6 @@ export interface DesktopBridge {
   readMedia: (url: string) => Promise<DesktopMediaRead | null>;
   /** Writes a PNG from the main process; the renderer's clipboard rejects writes while the window is unfocused. */
   writeClipboardPng: (png: Uint8Array) => Promise<void>;
-  openSystemSettings: (pane: SystemSettingsPane) => Promise<boolean>;
-  checkSystemPermission: (pane: SystemSettingsPane) => Promise<boolean>;
   probeRemoteEditors: () => Promise<readonly EditorId[]>;
   /**
    * Pastes the clipboard in the focused page of the main window, or of the thread pop-out
@@ -1424,13 +1414,6 @@ export interface DesktopPreviewBridge {
   /** Whether the environment runs on this machine, where its ports need no forward. */
   sharesLoopback: (environmentId: EnvironmentId) => Promise<boolean>;
   onPortForwards: (listener: (forwards: ReadonlyArray<DesktopPortForward>) => void) => () => void;
-  listBrowserImportSources: () => Promise<ReadonlyArray<BrowserImportSource>>;
-  importBrowserCookies: (input: {
-    readonly environmentId: EnvironmentId;
-    readonly sourceId: BrowserImportSourceId;
-    readonly sourceProfileDirectory: string;
-    readonly targetProfileId: string;
-  }) => Promise<BrowserImportResult>;
   setAnnotationTheme: (theme: DesktopPreviewAnnotationTheme) => Promise<void>;
   setAnnotationSendEnabled: (tabId: string, enabled: boolean) => Promise<void>;
   annotationVoice: {
@@ -1487,7 +1470,6 @@ export interface LocalApi {
   };
   shell: {
     openExternal: (url: string) => Promise<void>;
-    openSystemSettings: (pane: SystemSettingsPane) => Promise<void>;
   };
   contextMenu: {
     show: <T extends string>(

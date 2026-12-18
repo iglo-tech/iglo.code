@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Runtime from "effect/Runtime";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -48,29 +49,34 @@ export function managedPolicyPath(platform: NodeJS.Platform): string {
 
 // Unknown keys may be restrictions from a newer release; refusing them keeps a file this
 // build cannot fully enforce from looking enforced.
-const decodeDocumentJsonExit = Schema.decodeUnknownExit(
-  Schema.fromJsonString(ManagedPolicyDocument),
-  { onExcessProperty: "error" },
-);
+const decodeJsonExit = Schema.decodeUnknownExit(Schema.fromJsonString(Schema.Unknown));
 const decodeDocumentExit = Schema.decodeUnknownExit(ManagedPolicyDocument, {
   onExcessProperty: "error",
 });
 
+// Discard the retired setting before strict validation of all other policy keys.
+function withoutRetiredLimit(value: unknown) {
+  if (!Predicate.isObject(value) || !Predicate.isObject(value.limits)) return value;
+  const { browserCookieImport: _, ...limits } = value.limits;
+  return { ...value, limits };
+}
+
 /** Decode a policy from JSON text, or from a value a profile already parsed. */
-const decodeDocument = (path: string, raw: unknown) => {
-  const decoded = typeof raw === "string" ? decodeDocumentJsonExit(raw) : decodeDocumentExit(raw);
-  if (Exit.isSuccess(decoded)) return Effect.succeed(decoded.value);
+const decodeDocument = Effect.fn("decodeDocument")(function* (path: string, raw: unknown) {
+  const parsed = typeof raw === "string" ? decodeJsonExit(raw) : Exit.succeed(raw);
+  const decoded = Exit.isFailure(parsed)
+    ? parsed
+    : decodeDocumentExit(withoutRetiredLimit(parsed.value));
+  if (Exit.isSuccess(decoded)) return decoded.value;
   const error = Cause.squash(decoded.cause);
   // The schema message names the offending key, e.g. `Expected no excess property at ["limits"]`.
   const detail = Schema.isSchemaError(error) ? ` (${error.message.replace(/\s*\n\s*/g, " ")})` : "";
-  return Effect.fail(
-    new ManagedPolicyFileError({
-      path,
-      reason: `it is not valid JSON or does not match the policy schema${detail}`,
-      cause: decoded.cause,
-    }),
-  );
-};
+  return yield* new ManagedPolicyFileError({
+    path,
+    reason: `it is not valid JSON or does not match the policy schema${detail}`,
+    cause: decoded.cause,
+  });
+});
 
 /** Read the policy document at `path`; a missing file means no policy. */
 export const readManagedPolicyFile = Effect.fn("readManagedPolicyFile")(function* (path: string) {
@@ -112,7 +118,6 @@ export const WINDOWS_POLICY_VALUES = {
   Connect: { type: "boolean", path: ["limits", "connect"] },
   WebhookTasks: { type: "boolean", path: ["limits", "webhookTasks"] },
   Telemetry: { type: "boolean", path: ["limits", "telemetry"] },
-  BrowserCookieImport: { type: "boolean", path: ["limits", "browserCookieImport"] },
   PreviewTunnel: { type: "boolean", path: ["limits", "previewTunnel"] },
   WorktreeLayoutCommands: { type: "boolean", path: ["limits", "worktreeLayoutCommands"] },
   LinkedEnvironments: { type: "boolean", path: ["limits", "linkedEnvironments"] },
@@ -351,7 +356,6 @@ const run = Effect.fnUntraced(
   Effect.timeout(Duration.seconds(10)),
 );
 
-const decodeJsonExit = Schema.decodeUnknownExit(Schema.fromJsonString(Schema.Unknown));
 type PolicyRegistryValue = RegistryValue & {
   /** The list subkey the value sits in, or "" for the policy key itself. */
   readonly key: string;
@@ -427,6 +431,7 @@ function windowsPolicyDocument(
       }
       continue;
     }
+    if (value.name.toLowerCase() === "browsercookieimport") continue;
     if (Object.hasOwn(WINDOWS_POLICY_GROUPS, value.name)) continue;
     if (!Object.hasOwn(WINDOWS_POLICY_VALUES, value.name)) {
       return { error: `${value.name} is not an iglo.code policy value` };

@@ -1,9 +1,6 @@
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import {
-  AuthAccessWriteScope,
-  AuthEnvironmentMaintainScope,
   type BrowserControlStatus,
-  BrowserImportAction,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
@@ -97,24 +94,6 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
     return HttpServerResponse.jsonUnsafe({ controlOffHost } satisfies BrowserControlStatus, {
       headers: { "cache-control": "no-store" },
     });
-  }
-  if (url.value.pathname === `${PREVIEW_STREAM_ROUTE_PREFIX}/import`) {
-    if (request.method !== "POST" || request.headers["content-type"] !== "application/json")
-      return HttpServerResponse.empty({ status: 400 });
-    const owner = yield* authenticateMediaRequest(AuthEnvironmentMaintainScope);
-    if (
-      !owner.scopes.includes(AuthPreviewOperateScope) ||
-      !owner.scopes.includes(AuthAccessWriteScope) ||
-      !browser.importBrowser
-    )
-      return HttpServerResponse.empty({ status: 403 });
-    const action = yield* request.json.pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(BrowserImportAction)),
-      Effect.option,
-    );
-    if (Option.isNone(action)) return HttpServerResponse.empty({ status: 400 });
-    const result = yield* browser.importBrowser(owner.sessionId, action.value);
-    return HttpServerResponse.jsonUnsafe(result, { headers: { "cache-control": "no-store" } });
   }
   if (url.value.pathname === `${PREVIEW_STREAM_ROUTE_PREFIX}/download`) {
     return yield* serveDownload(browser, url.value.searchParams);
@@ -448,7 +427,6 @@ export const routeLayer = HttpRouter.use((router) =>
     >();
     const handler = makeHandler(browser).pipe(Effect.provideContext(platform));
     yield* router.add("GET", `${PREVIEW_STREAM_ROUTE_PREFIX}/*`, handler);
-    yield* router.add("POST", `${PREVIEW_STREAM_ROUTE_PREFIX}/import`, handler);
     yield* router.add("POST", `${PREVIEW_STREAM_ROUTE_PREFIX}/upload`, handler);
   }),
 );

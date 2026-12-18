@@ -81,17 +81,8 @@ On macOS the Command Line plugin can ship a CLI too old for streaming. Run brows
 its DevTools target ID. App tab IDs and browse refs belong to different namespaces.
 Never select the active desktop tab as a fallback. The separate Chrome installer
 is only for isolated HTML renders.
-Ardia’s Linux importer discovers browser roots under its own HOME. Test with
-a synthetic profile and a dedicated display. Never use live profile data.
-On Xvfb, the importer is a separate `ardia-import` window. Focus it before
-input and keep all input confined to that window. In the compiled launcher,
-resolve native packages beside the executable. Bun’s virtual module URL cannot
-find the installed X11 bindings. Test clicks and cancellation with a compiled build. Close it with WM_DELETE_WINDOW.
-Escape can destroy it before keyup and clear later searches across Xvfb.
 Chromium can acknowledge Input.insertText even when beforeinput cancels the edit.
 Verify the resulting field in the renderer without returning its contents.
-Standard remote pairings lack relay:configure. Test the importer with a standard
-media ticket and keep authorization aligned with browser and host management.
 
 For macOS permission tests, a shell can lend its own access to the child. Verify
 the signed service through launchd at the same fixed path across builds. On macOS 27 the user TCC database can be unavailable even with Full Disk Access.

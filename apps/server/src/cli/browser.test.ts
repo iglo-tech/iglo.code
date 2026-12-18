@@ -264,14 +264,14 @@ it.effect.each([
   }).pipe(Effect.provide(Layer.fresh(TestConsole.layer))),
 );
 
-it("keeps Xvfb and native import dependencies off desktops on each supported distribution", () => {
-  for (const [manager, xvfb, xtest] of [
-    ["apt-get", "xvfb", "libxcb-xtest0"],
-    ["pacman", "xorg-server-xvfb", "libxcb"],
-    ["dnf", "xorg-x11-server-Xvfb", "libxcb"],
+it("keeps Xvfb and window management dependencies off desktops on each supported distribution", () => {
+  for (const [manager, xvfb] of [
+    ["apt-get", "xvfb"],
+    ["pacman", "xorg-server-xvfb"],
+    ["dnf", "xorg-x11-server-Xvfb"],
   ] as const) {
     const packages = linuxPackages(manager, false);
-    expect(packages).toEqual(expect.arrayContaining([xvfb, xtest, "xdotool", "fontconfig"]));
+    expect(packages).toEqual(expect.arrayContaining([xvfb, "xdotool", "fontconfig"]));
     const desktop = linuxPackages(manager, true);
     expect(desktop).not.toContain(xvfb);
     expect(desktop).not.toContain("xdotool");
