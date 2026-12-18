@@ -429,7 +429,8 @@ current when an authorized change replaces a decision.
   expects the agent message to run; the fork's copy and `ThreadStop.test.ts` assert this.
 - **Release-only CI.** The fork's only GitHub workflow is
   [iglo-release.yml](../../../.github/workflows/iglo-release.yml), which builds and publishes
-  release archives on a tag push per [releases](../../../docs/operations/03_release.md). The
+  release archives only on manual dispatch. Keep tag pushes inert. The default is
+  [local publishing](../../../docs/operations/03_release.md). The
   pruning helper deletes every other file in `.github/workflows` on each import (it keeps
   `iglo-*`), including upstream's `release.yml` and `ci.yml`. Checks run locally before pushing:
   `vp run check` (format, lint, type errors and Effect rules in one `effect-tsgo vp check` pass),
@@ -437,7 +438,7 @@ current when an authorized change replaces a decision.
   [development checks](../../../docs/operations/00_development.md#pre-push-checks), and
   `vp run --filter t3 build`. Importing upstream is not a request to restore check CI.
   Keep vendored `.repos` out of the changed-file command arguments. Nightly reference updates can exceed the OS argument limit before the formatter applies its ignores.
-  When upstream changes archive building, reconcile it into the release workflow.
+  When upstream changes archive building, reconcile it into both `scripts/release-local.ts` and the recovery workflow.
   Its Linux jobs start with the SHA-pinned `lockyer-labs/github-actions-hacks` runner tuning
   (Docker hack off), and the resource monitor compiles in the background during install and the
   web build; keep both when reconciling.
