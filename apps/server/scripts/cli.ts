@@ -14,7 +14,7 @@ import { DEVELOPMENT_ICON_OVERRIDES } from "../../../scripts/lib/brand-assets.ts
 import { findEsmImportsOfExternalPackages } from "../../../scripts/lib/cli-executable-imports.ts";
 import { cliAotExternalArgs } from "../../../scripts/lib/cli-external-packages.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { BUN_AOT_RELEASE, BUN_VERSION } from "@t3tools/shared/bunRuntime";
+import { BUN_VERSION } from "@t3tools/shared/bunRuntime";
 import { CLI_ARCHIVE_PLATFORM_KEYS, CLI_RELEASE_MANIFEST_FILE } from "@t3tools/shared/cliRelease";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import {
@@ -114,67 +114,14 @@ const supportsAotCompile = Effect.fn("supportsAotCompile")(function* (bunExecuta
   return output.includes("--aot");
 });
 
-/**
- * Resolves a Bun binary that supports `--compile --aot`: the active Bun once stable ships `--aot`,
- * otherwise `BUN_AOT_RELEASE` installed into the user cache.
- */
-const resolveAotBunExecutable = Effect.fn("resolveAotBunExecutable")(function* (verbose: boolean) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const env = yield* HostProcess.Environment;
+const resolveAotBunExecutable = Effect.fn("resolveAotBunExecutable")(function* () {
   const currentBun = yield* HostProcess.ExecutablePath;
-  if (yield* supportsAotCompile(currentBun)) {
-    return currentBun;
-  }
-
-  if (!BUN_AOT_RELEASE) {
+  if (!(yield* supportsAotCompile(currentBun))) {
     return yield* new ServerCliExecutableBuildConfigurationError({
       message: `Current Bun (${process.versions.bun ?? "unknown"}) does not support \`bun build --compile --aot\`.`,
     });
   }
-
-  const platform = yield* HostProcess.Platform;
-  const home = yield* HostProcess.HomeDirectory;
-  const cacheRoot =
-    platform === "darwin"
-      ? path.join(home, "Library", "Caches")
-      : env.XDG_CACHE_HOME?.trim() || path.join(home, ".cache");
-  const installDir = path.join(cacheRoot, "iglo.code-bun-aot", BUN_AOT_RELEASE);
-  const cachedBun = path.join(installDir, "bin", "bun");
-  if ((yield* fs.exists(cachedBun)) && (yield* supportsAotCompile(cachedBun))) {
-    return cachedBun;
-  }
-
-  yield* Effect.log(
-    `[cli] Installing Bun ${BUN_AOT_RELEASE} for AOT compilation into ${installDir}...`,
-  );
-  yield* fs.makeDirectory(installDir, { recursive: true });
-  yield* runCommand(
-    ChildProcess.make(
-      "bash",
-      [
-        "-c",
-        `set -euo pipefail; curl -fsSL https://bun.sh/install | bash -s -- "${BUN_AOT_RELEASE}"`,
-      ],
-      {
-        env: {
-          ...env,
-          BUN_INSTALL: installDir,
-          // Keep bun.sh/install from editing the user's shell rc files.
-          SHELL: "/bin/sh",
-          HOME: installDir,
-        },
-        stdout: verbose ? "inherit" : "ignore",
-        stderr: "inherit",
-      },
-    ),
-  );
-  if (!(yield* supportsAotCompile(cachedBun))) {
-    return yield* new ServerCliExecutableBuildConfigurationError({
-      message: `Installed Bun ${BUN_AOT_RELEASE} at ${cachedBun}, but it does not support \`--aot\`.`,
-    });
-  }
-  return cachedBun;
+  return currentBun;
 });
 
 const buildExeCmd = Command.make(
@@ -214,7 +161,7 @@ const buildExeCmd = Command.make(
           message: `Build the CLI with Bun ${BUN_VERSION}.`,
         });
       }
-      const aotBun = yield* resolveAotBunExecutable(config.verbose);
+      const aotBun = yield* resolveAotBunExecutable();
       yield* Effect.log(`[cli] Building Bun AOT executable with ${aotBun}...`);
       const spawnCommand = yield* resolveSpawnCommand("vp", ["pack"]);
       yield* runCommand(
