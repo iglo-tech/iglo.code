@@ -5,16 +5,14 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-export const BUN_VERSION = "1.4.5";
-
-// Experimental AOT (`bun build --compile --aot`) is canary-only on 1.4.5.
-// Remove this pin and bump BUN_VERSION once AOT lands in stable Bun.
-export const BUN_AOT_RELEASE: string | undefined = "canary";
+export const BUN_VERSION = "1.5.0";
+export const MINIMUM_BUN_VERSION = "1.4.5";
 
 export const isSupportedBunVersion = (version: string | undefined): boolean => {
   if (version === undefined || !/^\d+\.\d+\.\d+(?:[-+].*)?$/.test(version)) return false;
   const [major = 0, minor = 0, patch = 0] = version.split(/[.+-]/u).map(Number);
-  const [minimumMajor = 0, minimumMinor = 0, minimumPatch = 0] = BUN_VERSION.split(".").map(Number);
+  const [minimumMajor = 0, minimumMinor = 0, minimumPatch = 0] =
+    MINIMUM_BUN_VERSION.split(".").map(Number);
   return (
     major > minimumMajor ||
     (major === minimumMajor &&
@@ -33,7 +31,7 @@ const BunRuntimeFeature = Schema.Literals([
 ]);
 
 export const bunRuntimeUnavailableMessage = (feature: typeof BunRuntimeFeature.Type): string =>
-  `${feature} requires Bun ${BUN_VERSION} or newer. Install Bun and make sure bun is on PATH, then retry.`;
+  `${feature} requires Bun ${MINIMUM_BUN_VERSION} or newer. Install Bun and make sure bun is on PATH, then retry.`;
 
 export class BunRuntimeUnavailableError extends Schema.TaggedError<BunRuntimeUnavailableError>()(
   "BunRuntimeUnavailableError",

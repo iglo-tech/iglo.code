@@ -197,10 +197,8 @@ current when an authorized change replaces a decision.
   `linux-arm64-sea.ts`) stays out too; `build-exe` produces one Bun AOT executable
   (`bun build --compile --aot --aot-allow-code-from-disk` with `--external` args from
   `cliAotExternalArgs()` so `ws` and disk-backed `createRequire` packages stay external while
-  `ws-rpc` stays bundled). Until stable Bun ships `--aot` (tracked in
-  `iglo-tech/iglo.code#121`), `build-exe` installs `BUN_AOT_RELEASE = "canary"` from
-  `bunRuntime.ts` into the user cache for the compile step while `runtime/bun` stays on
-  `BUN_VERSION`. AOT cannot cross-compile and the AOT server crashes under Rosetta
+  `ws-rpc` stays bundled). Both `build-exe` and the bundled `runtime/bun` use the stable
+  `BUN_VERSION` pin. AOT cannot cross-compile and the AOT server crashes under Rosetta
   (`unable to mmap ExecutableHeap`), so each archive builds on its own hosted runner.
   Keep upstream's `--max-old-space-size` and its child-heap test out of
   [DocumentText](../../../apps/server/src/provider/DocumentText.ts): Bun ignores

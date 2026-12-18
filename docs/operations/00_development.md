@@ -2,7 +2,7 @@
 
 ## First checkout
 
-The application runs on Bun (version pinned in `.bun-version`, minimum 1.4.4) on macOS arm64, macOS x64, Linux x64, and Linux arm64. The Vite+/pnpm contributor toolchain uses the Node version pinned in `package.json` (provided by `vp`) independently of the application runtime. Install Bun and Vite+ (`vp`) first:
+The application runs on Bun (version pinned in `.bun-version`, minimum 1.4.5) on macOS arm64, macOS x64, Linux x64, and Linux arm64. The Vite+/pnpm contributor toolchain uses the Node version pinned in `package.json` (provided by `vp`) independently of the application runtime. Install Bun and Vite+ (`vp`) first:
 
 ```sh
 curl -fsSL https://vite.plus | bash

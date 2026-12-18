@@ -90,8 +90,7 @@ bun scripts/smoke-cli-archive.ts --archive "release-cli/iglo.code-$version-linux
 
 Use the pinned Bun version in `.bun-version`; `vp` must be on PATH, since archive packaging runs
 `vp install`. `build-exe` compiles the server ahead of time (`bun build --compile --aot`) on the target host
-itself. Until stable Bun ships `--aot` (tracked in `#121`), it installs `BUN_AOT_RELEASE` (Bun
-`canary`) into the user cache for the compile step only. The archive
+itself using the pinned stable Bun. The archive
 carries the web client, native assets, disk-backed SDK dependencies, and the pinned stable
 interpreter at `runtime/bun` for helper scripts, so installed execution needs no system Node,
 npm, or Bun. Installers and updates download from `iglo-tech/iglo.code` and never fall back to

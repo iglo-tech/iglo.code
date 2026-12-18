@@ -1,4 +1,4 @@
-import { BUN_VERSION } from "@t3tools/shared/bunRuntime";
+import { MINIMUM_BUN_VERSION } from "@t3tools/shared/bunRuntime";
 import { deviceToolMaintenanceScript } from "./deviceToolMaintenance.ts";
 import { AGENT_DEVICE_VERSION, DEVICE_HUB_VERSION } from "./DeviceToolchain.ts";
 
@@ -30,7 +30,7 @@ export const remoteDeviceScript = (
   mode: "probe" | "start" | "agent-start" | "stop-agent" | "stop",
 ) =>
   `
-const bunVersion = ${JSON.stringify(BUN_VERSION)};
+const bunVersion = ${JSON.stringify(MINIMUM_BUN_VERSION)};
 const owner = ${JSON.stringify(owner)};
 const mode = ${JSON.stringify(mode)};
 const hubVersion = ${JSON.stringify(DEVICE_HUB_VERSION)};
