@@ -67,6 +67,17 @@ export function normalizeComposerImageFileMimeType(file: File): File {
   });
 }
 
+// Draft and stash persistence keep these ids even after the upload gets its own server id.
+const ORIGINAL_PREFIX = "image-original-";
+
+export function imageOriginalId(imageId: string): string {
+  return ORIGINAL_PREFIX + imageId;
+}
+
+export function isImageOriginalId(fileId: string): boolean {
+  return fileId.startsWith(ORIGINAL_PREFIX);
+}
+
 function composerImageSignature(
   image: Pick<ComposerImageAttachment, "mimeType" | "sizeBytes" | "name">,
 ): string {

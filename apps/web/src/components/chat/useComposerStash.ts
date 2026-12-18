@@ -13,6 +13,7 @@ import {
   type ComposerFileAttachment,
   type ComposerThreadDraftState,
   type PersistedComposerFileAttachment,
+  type ComposerImageAttachment,
   type PersistedComposerImageAttachment,
   composerFileDedupKey,
   composerFileMatchesReattachMarker,
@@ -24,6 +25,7 @@ import {
 import { type ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import {
   MAX_STASH_ENTRIES,
+  MAX_STASH_ENTRY_ATTACHMENT_CHARS,
   type PromptStashEntry,
   partitionStashAttachments,
   usePromptStashStore,
@@ -35,7 +37,7 @@ import { collapseExpandedComposerCursor } from "../../composer-logic";
 import { restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
 import { collectComposerPromptInlineTokens } from "../../composer-editor-mentions";
 import { readResizeImageAttachments } from "../../hooks/useResizeImageAttachments";
-import { compressImageForStash } from "../../lib/imageCompression";
+import { compressImageForStash, dataUrlLength } from "../../lib/imageCompression";
 import {
   formatInlineContextReference,
   removeInlineContextReference,
@@ -59,7 +61,11 @@ import {
   verifyStashedAttachmentUpload,
 } from "../../lib/attachmentUploadQueue";
 import { remainingComposerAttachmentSlots } from "./composerThreadImport";
-import { composerImageDedupKey } from "./composerAttachmentFiles";
+import {
+  composerImageDedupKey,
+  imageOriginalId,
+  isImageOriginalId,
+} from "./composerAttachmentFiles";
 import {
   replaceComposerContextReferences,
   toKindScopedComposerContextId,
@@ -425,7 +431,7 @@ export function useComposerStash(input: {
           }
           continue;
         }
-        if (existingFileKeys.has(key)) {
+        if (existingFileKeys.has(key) && !isImageOriginalId(file.id)) {
           if (!expired && !retainedUploadIds.has(file.attachmentId)) {
             duplicateFiles.push(file);
           }
@@ -517,7 +523,12 @@ export function useComposerStash(input: {
       );
       const pending = hydrateImagesFromPersisted(entry.attachments).filter((image) => {
         const key = composerImageDedupKey(image);
-        if (existingIds.has(image.id) || existingDedupKeys.has(key)) return false;
+        if (
+          existingIds.has(image.id) ||
+          (existingDedupKeys.has(key) &&
+            !attachmentDraft.files.some((file) => file.id === imageOriginalId(image.id)))
+        )
+          return false;
         existingDedupKeys.add(key);
         return true;
       });
@@ -701,6 +712,23 @@ export function useComposerStash(input: {
       });
       return;
     }
+    const fileIds = new Set(files.map((file) => file.id));
+    const keepBytes = (image: ComposerImageAttachment) =>
+      !image.source && !fileIds.has(imageOriginalId(image.id));
+    if (
+      images.filter(keepBytes).reduce((total, image) => total + dataUrlLength(image.file), 0) >
+      MAX_STASH_ENTRY_ATTACHMENT_CHARS
+    ) {
+      toastManager.add({
+        type: "error",
+        title: m(
+          msg(
+            "These images are too large to stash without losing detail. Your draft is unchanged.",
+          ),
+        ),
+      });
+      return;
+    }
     const stashedFiles: PersistedComposerFileAttachment[] = [];
     for (const file of files) {
       if (composerFileNeedsReattach(file)) {
@@ -838,16 +866,19 @@ export function useComposerStash(input: {
       }
       pulseStashBadge();
 
-      // Images are re-encoded for the stash rather than stored verbatim: the
-      // composer allows up to 10MB per image, but localStorage gives the whole
-      // origin ~5MB.
+      // Spend the stash budget on originals first. Only previews and generated snapshots
+      // can be re-encoded without losing an upload.
       const candidateAttachments: PersistedComposerImageAttachment[] = [];
       const oversizedImageNames: string[] = [];
       const unreadableImageNames: string[] = [];
-      for (const image of images) {
-        const result = await compressImageForStash(image.file, undefined, {
-          resize: readResizeImageAttachments(),
-        });
+      for (const image of images.toSorted((a, b) => Number(keepBytes(b)) - Number(keepBytes(a)))) {
+        const result = await compressImageForStash(
+          image.file,
+          keepBytes(image) ? MAX_STASH_ENTRY_ATTACHMENT_CHARS : undefined,
+          {
+            resize: readResizeImageAttachments(),
+          },
+        );
         if (!result.ok) {
           (result.reason === "too-large" ? oversizedImageNames : unreadableImageNames).push(
             image.name,

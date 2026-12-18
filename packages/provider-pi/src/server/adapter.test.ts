@@ -432,10 +432,15 @@ describe("PiAdapter", () => {
       );
       const { fake, thread } = yield* openPi();
       yield* thread.startTurn("Hello pi", {
-        attachments: [png.attachment, mislabelled.attachment],
+        attachments: [
+          png.attachment,
+          mislabelled.attachment,
+          { ...png.attachment, type: "file", name: "original.png" },
+        ],
       });
       const prompt = yield* fake.takeRequest("prompt");
       assert.include(String(prompt["message"]), png.filePath);
+      assert.include(String(prompt["message"]), "original.png");
       assert.include(String(prompt["message"]), mislabelled.filePath);
       assert.deepEqual(prompt["images"], [
         { type: "image", data: "AQID", mimeType: "image/png" },

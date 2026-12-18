@@ -34,6 +34,8 @@ import {
   composerFileAttachmentMimeType,
   composerFilesHaveSameBytes,
   composerImageSourceKey,
+  imageOriginalId,
+  isImageOriginalId,
   readComposerImageBytes,
   normalizeComposerImageFileMimeType,
   rememberComposerImageSource,
@@ -58,6 +60,7 @@ import {
 import { requestConfirmDialog } from "~/confirmDialog";
 import { toastManager } from "../ui/toast";
 import type { RefObject } from "react";
+import { releaseAttachmentUpload } from "../../lib/attachmentUploadQueue";
 import { serializeComposerImages } from "./composerImagePersistence";
 import { pendingDraftWork } from "./pendingDraftWork";
 import {
@@ -209,13 +212,16 @@ export function useComposerAttachmentIntake(input: {
     // A pick that matches a needs-reattach marker replaces it in the draft, so
     // it must not consume a slot; a draft full of markers would otherwise hit
     // the capacity error before the replacement path could run.
-    const reattachMarkers = composerFilesRef.current.filter(composerFileNeedsReattach);
+    const reattachMarkers = (
+      getComposerDraft(attachmentDraftTarget)?.files ?? composerFilesRef.current
+    ).filter(composerFileNeedsReattach);
     const replacedReattachMarkerIds = new Set<string>();
     const localPathFallbacks: LocalFilePathFallbackEntry[] = [];
     let resolveFallbackPath:
       | ((file: File, replacesUpload: boolean) => string | null)
       | null
       | undefined;
+    const imageMarkers = new Map<File, string>();
     const acceptedImages: File[] = [];
     const acceptedFiles: ComposerFileAttachment[] = [];
     let error: string | null = null;
@@ -262,13 +268,16 @@ export function useComposerAttachmentIntake(input: {
                 ? m(msg`'${{ name: file.name }}' is too large to attach, even after compression.`)
                 : null;
       const matchingReattachMarker =
-        attachmentKind === "file"
+        attachmentKind === "file" || normalizedImage
           ? reattachMarkers.find(
               (marker) =>
+                isImageOriginalId(marker.id) === (normalizedImage !== null) &&
                 !replacedReattachMarkerIds.has(marker.id) &&
                 composerFileMatchesReattachMarker(marker, {
                   name: file.name.trim() ? file.name : "file",
-                  mimeType: fileMimeType,
+                  mimeType: normalizedImage
+                    ? composerFileAttachmentMimeType(normalizedImage)
+                    : fileMimeType,
                   sizeBytes: file.size,
                 }),
             )
@@ -309,6 +318,7 @@ export function useComposerAttachmentIntake(input: {
         continue;
       }
       if (normalizedImage !== null) {
+        if (matchingReattachMarker) imageMarkers.set(normalizedImage, matchingReattachMarker.id);
         acceptedImages.push(normalizedImage);
       } else {
         if (fileStagingLimit === null) {
@@ -490,6 +500,8 @@ export function useComposerAttachmentIntake(input: {
     }
 
     const compressed: { id: string; file: File }[] = [];
+    const originals = new Map<string, ComposerFileAttachment>();
+    const markerByImage = new Map<string, string>();
     // Keyed by image so a failure whose tile was removed (even mid-compression) is not reported.
     const compressionErrors = new Map<string, string>();
     for (const image of preparingImages) {
@@ -517,10 +529,47 @@ export function useComposerAttachmentIntake(input: {
         );
         continue;
       }
+      const marker = imageMarkers.get(file);
+      if (marker) markerByImage.set(id, marker);
+      if (result.recompressed) {
+        if (fileStagingLimit === null || file.size > fileStagingLimit) {
+          compressionErrors.set(
+            id,
+            fileStagingLimit === null
+              ? m(msg("This server does not support file attachments."))
+              : fileAttachmentTooLargeMessage(file.name, fileStagingLimit, m),
+          );
+          continue;
+        }
+        originals.set(id, { ...fileAttachment(file), id: imageOriginalId(id) });
+      }
       await inheritComposerImageThumbnail(file, result.file);
       await readComposerImageBytes(result.file);
       rememberComposerImageSource(file, result.file);
       compressed.push({ id, file: result.file });
+    }
+    // Equal previews can come from different originals (for example different EXIF).
+    // Only compare bytes on a possible repeat, before committing either attachment.
+    const repeats = new Map<string, string>();
+    for (const [id, original] of originals) {
+      const currentTarget =
+        preparingImages.map(movedPreparingImageThread).find(Boolean) ?? attachmentDraftTarget;
+      const candidates = [...(getComposerDraft(currentTarget)?.files ?? [])];
+      for (const [otherId, other] of originals) {
+        if (otherId === id) break;
+        candidates.push(other);
+      }
+      for (const held of candidates) {
+        if (
+          held.file &&
+          original.file &&
+          composerFileDedupKey(held) === composerFileDedupKey(original) &&
+          (await composerFilesHaveSameBytes(held.file, original.file))
+        ) {
+          repeats.set(id, held.id);
+          break;
+        }
+      }
     }
     pendingInsertion?.dispose();
     const movedThread = preparingImages.map(movedPreparingImageThread).find(Boolean);
@@ -530,7 +579,11 @@ export function useComposerAttachmentIntake(input: {
       .map(({ id, file }) => ({
         type: "image",
         id,
-        name: file.name.trim() ? file.name : "image",
+        name: originals.has(id)
+          ? `preview-${file.name.slice(-247)}`
+          : file.name.trim()
+            ? file.name
+            : "image",
         mimeType: file.type,
         sizeBytes: file.size,
         previewUrl: URL.createObjectURL(file),
@@ -538,17 +591,61 @@ export function useComposerAttachmentIntake(input: {
       }));
     const unrestoredImageNames: string[] = [];
     const draftStore = useComposerDraftStore.getState();
+    // Only the preview may be lossy. Keep originals on the file upload path so provider
+    // image limits never apply to them, including on queued edits and question answers.
+    const target = movedThread ?? attachmentDraftTarget;
+    const previews = nextImages.filter(({ id }) => {
+      const original = originals.get(id);
+      const markerId = markerByImage.get(id);
+      if (!original && !markerId) return true;
+      const draft = draftStore.getComposerDraft(target);
+      if (markerId) {
+        // Replace the stale pair together, even if the resize preference has changed.
+        if (!draft?.files.some((file) => file.id === markerId && composerFileNeedsReattach(file)))
+          return false;
+        const previous = draft.images.find((image) => imageOriginalId(image.id) === markerId);
+        joinPreparedImagesToDraft(() => {
+          releaseAttachmentUpload(markerId);
+          if (previous) {
+            releaseAttachmentUpload(previous.id);
+            draftStore.removeImage(target, previous.id);
+          } else {
+            draftStore.removeFile(target, markerId);
+          }
+        });
+      }
+      if (!original) return true;
+      if (draft?.files.some((held) => held.id === repeats.get(id))) return false;
+      const current = draftStore.getComposerDraft(target);
+      const reserved = movedThread
+        ? (current?.images.length ?? 0) +
+          (current?.files.length ?? 0) +
+          getPreparingComposerImages(completionTargetKey).length
+        : countReservedAttachments();
+      if (reserved >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
+        compressionErrors.set(id, attachmentLimitError);
+        return false;
+      }
+      const added = joinPreparedImagesToDraft(() =>
+        draftStore.addFiles(target, [original], { allowDuplicates: true }),
+      );
+      if (!added.committedIds.length) {
+        compressionErrors.set(id, attachmentLimitError);
+        return false;
+      }
+      return true;
+    });
     const storedImageIds = joinPreparedImagesToDraft(
       () =>
         new Set(
           movedThread
-            ? draftStore.addImages(movedThread, nextImages, {
+            ? draftStore.addImages(movedThread, previews, {
                 onCapacityExceeded: (image) => unrestoredImageNames.push(image.name),
               })
-            : nextImages.length === 1 && nextImages[0]
-              ? addComposerImage(nextImages[0])
-              : nextImages.length > 1
-                ? addComposerImagesToDraft(nextImages)
+            : previews.length === 1 && previews[0]
+              ? addComposerImage(previews[0])
+              : previews.length > 1
+                ? addComposerImagesToDraft(previews)
                 : [],
         ),
     );

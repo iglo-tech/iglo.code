@@ -39,8 +39,9 @@ it. Very large code blocks are shown without syntax highlighting.
 
 ## Attach files
 
-Attach up to 100 files per message. Each image can be up to 10 MiB, with at most
-80 MiB of images in one message. Other files, including videos, can be up to
+Attach up to 100 files per message. Original photos can be up to 50 MiB each.
+Inline images can be up to 10 MiB each. The 80 MiB image total includes JPEG,
+PNG, WebP and GIF originals and previews. Other files, including videos, can be up to
 50 MiB each, subject to the environment's upload support and limit. An
 environment on this computer or one you reach directly over Tailscale takes
 files up to 2 GiB each. The agent
@@ -53,9 +54,12 @@ Uploads begin when you add an attachment. All uploads must finish before the
 message can send. Retry or remove a failed upload. Reloading
 before an upload finishes requires you to attach that file again.
 
-You can drag or paste images into the composer. HEIC and HEIF
-photos are converted to JPEG there; photos over the image limit are also resized
-to fit.
+When you pick, drag or paste a photo, the agent gets the original bytes, including
+EXIF data such as camera settings and GPS location. If the composer resizes or
+converts the photo (including HEIC and HEIF), it attaches the original file and
+a separate `preview-` image for the model. These count as two attachments.
+Editing or removing the preview also removes the original from the draft.
+Remove just the original to share only the preview.
 
 See [images and videos](#images-and-videos-in-messages) for previewing and saving media.
 
