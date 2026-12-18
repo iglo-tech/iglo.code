@@ -21,11 +21,10 @@ export function sidebarWorkflowEntries(
   const projects = new Map<string, string>();
   const agents = new Map<string, AgentThread[]>();
   for (const thread of threads) {
-    if (scope)
-      projects.set(
-        `${thread.environmentId}:${thread.id}`,
-        `${thread.environmentId}:${thread.projectId}`,
-      );
+    projects.set(
+      `${thread.environmentId}:${thread.id}`,
+      `${thread.environmentId}:${thread.projectId}`,
+    );
     const origin = thread.workflowRun;
     if (!origin) continue;
     const key = JSON.stringify([origin.environmentId, origin.runId]);
@@ -41,23 +40,26 @@ export function sidebarWorkflowEntries(
           return [];
         const key = JSON.stringify([environmentId, run.runId]);
         const attempts = agents.get(key) ?? [];
-        if (scope) {
-          const subject = run.subject;
-          const ref =
-            subject && (workflowReferenceIssue(subject) ?? workflowReferencePullRequest(subject));
-          const threadId = subject && workflowReferenceThreadId(subject);
-          const project = ref
-            ? `${environmentId}:${ref.projectId}`
-            : threadId
-              ? projects.get(`${environmentId}:${threadId}`)
-              : undefined;
-          if (
-            project
-              ? !scope.has(project)
-              : !attempts.some((t) => scope.has(`${t.environmentId}:${t.projectId}`))
-          )
-            return [];
-        }
+        const subject = run.subject;
+        const ref =
+          subject && (workflowReferenceIssue(subject) ?? workflowReferencePullRequest(subject));
+        const threadId = subject && workflowReferenceThreadId(subject);
+        const project = ref
+          ? `${environmentId}:${ref.projectId}`
+          : threadId
+            ? projects.get(`${environmentId}:${threadId}`)
+            : undefined;
+        if (
+          scope &&
+          (project
+            ? !scope.has(project)
+            : !attempts.some((t) => scope.has(`${t.environmentId}:${t.projectId}`)))
+        )
+          return [];
+        const agent = attempts.find(
+          (t) => !scope || scope.has(`${t.environmentId}:${t.projectId}`),
+        );
+        const projectKey = project ?? (agent && `${agent.environmentId}:${agent.projectId}`);
         const agentWakes = [
           ...new Set(
             attempts.flatMap((t) =>
@@ -67,7 +69,7 @@ export function sidebarWorkflowEntries(
             ),
           ),
         ].sort();
-        return [{ key, environmentId, run, agentWakes }];
+        return [{ key, environmentId, run, agentWakes, projectKey }];
       }),
     )
     .sort((a, b) => b.run.updatedAt.localeCompare(a.run.updatedAt));

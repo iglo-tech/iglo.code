@@ -4462,6 +4462,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 <SidebarWorkflowShelf
                                   key="workflows-shelf"
                                   entries={workflowEntries}
+                                  projectByKey={projectByKey}
                                   className={cn(workingThreads.length === 0 && "mt-auto")}
                                   timestampFormat={timestampFormat}
                                   onOpen={() => {
