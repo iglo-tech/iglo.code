@@ -151,6 +151,11 @@ describe("readManagedPolicy", () => {
         );
       }
       assert.equal(yield* read("darwin", file), managedPolicyPath("darwin"));
+      const legacy = JSON.stringify({ ...settings, limits: { browserCookieImport: false } });
+      assert.equal(
+        yield* read("darwin", { [managedPolicyPath("darwin")]: legacy }),
+        managedPolicyPath("darwin"),
+      );
       const typo = JSON.stringify({ ...settings, limits: { maxRuntimeMod: "auto" } });
       assert.include(
         yield* read("darwin", { [managedPolicyPath("darwin")]: typo }),

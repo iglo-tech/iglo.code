@@ -57,8 +57,6 @@ import {
   linuxDesktop,
 } from "./ArdiaCli.ts";
 import { ArdiaPage } from "./ServerBrowserPage.ts";
-import { importCloseEvent, importModuleBase } from "./ArdiaImportX11.ts";
-import { ArdiaImport, legacyProfileBusy, legacySource, recoverImport } from "./ArdiaImport.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -422,63 +420,6 @@ it.effect("pins the desktop CLI across restarts and only replaces a broken pin d
 );
 
 it.effect(
-  "matches the displayed legacy profile, preserves the source and honors verified completion",
-  () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped();
-      const profile = { id: "a/b", name: "Work", kind: "persistent" } as const;
-      const source = path.join(root, "profiles", "a%2Fb", "Default", "Preferences");
-      yield* fs.makeDirectory(path.dirname(source), { recursive: true });
-      yield* fs.writeFileString(source, "fixture");
-      const host = new ArdiaHost(root, "setup", "linux", { HOME: root }, root);
-      const acquire = vi.spyOn(host, "acquire").mockRejectedValue(new Error("not expected"));
-      const importer = new ArdiaImport(
-        host,
-        root,
-        () => profile,
-        async () => "unused",
-      );
-      const status = () => Effect.promise(() => importer.handle("owner", { action: "status" }));
-      expect(yield* status()).toMatchObject({ state: "available", profileId: "a/b" });
-      expect(
-        yield* Effect.promise(() =>
-          importer.handle("owner", { action: "start", profileId: "default", profile: "Default" }),
-        ),
-      ).toEqual({ state: "failed" });
-      expect(acquire).not.toHaveBeenCalled();
-      const legacy = yield* Effect.promise(() => legacySource(root, profile));
-      yield* fs.writeFileString(legacy!.marker, "verified\n");
-      expect(yield* status()).toEqual({ state: "hidden" });
-      expect(yield* fs.readFileString(source)).toBe("fixture");
-    }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.effect(
-  "recovers a staging link after interruption and never removes a replacement Chromium profile",
-  () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped();
-      const stage = path.join(root, ".iglo-ardia-migration");
-      const link = path.join(root, ".config", "chromium");
-      const profile = path.join(stage, "profile");
-      yield* fs.makeDirectory(path.dirname(link));
-      for (const replaced of [false, true]) {
-        yield* fs.makeDirectory(profile, { recursive: true });
-        yield* fs.writeFileString(path.join(stage, "owner"), link);
-        if (replaced) yield* fs.makeDirectory(link);
-        else yield* fs.symlink(profile, link);
-        yield* Effect.promise(() => recoverImport(root, root));
-        expect(yield* fs.exists(stage)).toBe(false);
-        expect(yield* fs.exists(link)).toBe(replaced);
-      }
-    }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.effect(
   "uses the local Linux seat even from SSH and ignores forwarded displays and other users",
   () =>
     Effect.gen(function* () {
@@ -507,39 +448,3 @@ it.effect(
       }
     }).pipe(Effect.provide(NodeServices.layer)),
 );
-
-it.effect("only ignores stale Chromium locks on the same host and leaves them in place", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped();
-    const lock = path.join(root, "SingletonLock");
-    const busy = () => Effect.promise(() => legacyProfileBusy(root));
-    expect(yield* busy()).toBe(false);
-    for (const [target, expected] of [
-      [NodeOS.hostname() + "-" + process.pid, true],
-      ["other-host-2147483647", true],
-      ["unknown", true],
-      [NodeOS.hostname() + "-2147483647", false],
-    ] as const) {
-      yield* fs.symlink(target, lock);
-      expect(yield* busy()).toBe(expected);
-      expect(yield* fs.readLink(lock)).toBe(target);
-      yield* fs.remove(lock);
-    }
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it("resolves native X11 dependencies beside the packaged launcher and locally in development", () => {
-  const executable = "/home/test/.iglo.code/runtime/launcher/iglo.code";
-  expect(importModuleBase("file:///$bunfs/root/iglo.code", executable)).toBe(executable);
-  expect(importModuleBase(import.meta.url, executable)).toBe(import.meta.url);
-});
-
-it("addresses an ICCCM close request only to the importer without keyboard input", () => {
-  const message = importCloseEvent(0x12345678, 0x1af, 0x2bc);
-  expect([...message.subarray(0, 16)]).toEqual([
-    33, 32, 0, 0, 0x78, 0x56, 0x34, 0x12, 0xaf, 1, 0, 0, 0xbc, 2, 0, 0,
-  ]);
-  expect(message.subarray(16)).toEqual(Buffer.alloc(16));
-});

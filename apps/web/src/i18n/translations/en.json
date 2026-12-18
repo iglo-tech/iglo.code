@@ -33,7 +33,6 @@
   "38a44e5419e8155a": [["organization"], "'s policy does not allow connecting from other devices."],
   "9f63780fba436eaf": [["organization"], "'s policy does not allow T3 Connect."],
   "ce3cd163937e0408": [["organization"], "'s policy does not allow webhook tasks."],
-  "dd55ffa14363ed2b": [["organization"], "'s policy does not allow importing browser cookies."],
   "dd955cc248d3f3c2": [
     ["organization"],
     "'s policy does not allow opening this machine's local servers on other devices."
@@ -53,19 +52,6 @@
   "9166fb07e13f1ba7": "When you return",
   "6df173423afc9e8e": "Before the cache expires (beta)",
   "1606ea78606fccb5": "Never",
-  "173fdc5b4643db9d": "Not installed on this machine.",
-  "844111bf06abda7b": "Needs Keychain access to read its cookies.",
-  "5200d1e06ba2b6af": "No encryption key in your Keychain. Sign in to that browser once, then retry.",
-  "3a0b34e25f3dbbe7": "Give iglo.code Full Disk Access in System Settings → Privacy & Security, then retry.",
-  "0014fd338f658c7e": "Quit the browser first so its cookie database can be read.",
-  "a9c9b92f663fa340": "Importing from this browser isn't possible on this platform.",
-  "d8429a8868b599d8": "The system keyring could not be accessed. Make sure your desktop keyring is running and unlocked, then retry.",
-  "a243612ac78996e2": "That browser is no longer available to import from.",
-  "9079cb6102d596dd": "That browser profile no longer exists.",
-  "170738dcd2f8ec5b": "The target profile could not be opened.",
-  "b9180a40ba90af63": "The cookies were imported, but the new profile couldn't be saved. Try again.",
-  "912e399e7987bff4": "You've reached the profile limit. Delete a profile or import into an existing one.",
-  "809440738e384f2e": "The browser's cookie database could not be read.",
   "4fe3f14368dcf0d5": ["Install Git from ", ["url"], " or with your package manager."],
   "bf2f724f147bb77a": ["Install Jujutsu with ", ["command"], " or from ", ["url"], "."],
   "defd1e4eedbc1afe": [
@@ -16542,18 +16528,6 @@
       "v": "v"
     }
   ],
-  "8588082ee0b2921c": "Ardia import dialog",
-  "a78395afa0ced1fa": "Import logins from the previous browser",
-  "0096035e58aceee3": "Another session is importing.",
-  "9c0f379c2345a2b0": "Import…",
-  "aa279746d97d1f28": "The pointer moved outside the import dialog. Refresh and try again.",
-  "20d1de396bda38d8": "The host could not send the click to Ardia. Check the X11 input libraries on the host.",
-  "cd02dfbe5da06608": "The host could not capture the import dialog. Refresh and try again.",
-  "c68e13238132f773": "Close Chromium and make sure its profile directory is unused.",
-  "d2ee69663de24e7b": "Check browser setup and the selected profile. Import needs an unused Chromium profile directory.",
-  "d106e08ecff89099": "Check the source, destination and selected categories. For sign-ins, choose Cookies and Passwords. Confirm in Ardia below.",
-  "ac98c97dfd50f35d": "Open a site in this browser profile. Confirm only if you are still signed in.",
-  "64171ad71ed947b5": "I verified my sign-in",
   "6926af8ef81aa40a": "Desktop",
   "e29138233134f2b1": "Mobile",
   "b496347fa0c25ab7": "Tablet",
@@ -16695,147 +16669,7 @@
   "70f2226cebb3a0b0": "Reset branch naming instructions to default",
   "fbda18083a6279a9": "Mixed. Enter instructions to apply to all selected targets.",
   "dbbca9164c6ebe4b": "Use julius/ followed by the issue ID and a short description.",
-  "39960648c227d717": "no cookies",
-  "71d689a2e5a69553": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["formatted"], " cookie"],
-        "other": [["formatted"], " cookies"]
-      }
-    ]
-  ],
-  "13c5ed28dedd64dc": "That profile is no longer available. Choose where to import these cookies.",
-  "cd5e05a529847cb4": "Could not open System Settings. Try Allow again.",
-  "47fc369e9a4a7dd4": "Full Disk Access",
-  "a7d90441942c4c42": ["Read ", ["browser"], "'s cookies for this import."],
-  "735c56a41884d4cd": "Access is still required. Quit and reopen iglo.code if you just allowed it, then retry the import.",
-  "7c1c6c157039ca39": "If access doesn't update after you allow it, quit and reopen iglo.code, then retry the import.",
-  "e4955b221bd7c8ed": "You've reached the profile limit. Choose an existing profile to import into.",
-  "85ad4f28189b521f": "From",
-  "d61bde17529b8cf1": "Into",
   "4a823c3b43732ace": "New profile",
-  "f74db2a7ffe4b455": "Created for these cookies",
-  "ae0a862d2f967394": "Existing profile",
-  "1c1cbabb98e59c7d": "Checking Full Disk Access.",
-  "28632790712fbbcc": "Checking whether the browser has closed.",
-  "125988c7cb4700a3": "Checking access…",
-  "e956fbc064b49c9b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Imported ", ["formatted"], " cookie"],
-        "other": ["Imported ", ["formatted"], " cookies"]
-      }
-    ]
-  ],
-  "3d5a6604541ab778": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Skipped ", ["formatted"], " cookie"],
-        "other": ["Skipped ", ["formatted"], " cookies"]
-      }
-    ]
-  ],
-  "efe0ddbb5f1a3c1c": "No cookies found",
-  "5fd9f76e33025ce5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Added to ",
-          ["target"],
-          " for ",
-          ["environment"],
-          ". ",
-          ["formatted"],
-          " cookie skipped."
-        ],
-        "other": [
-          "Added to ",
-          ["target"],
-          " for ",
-          ["environment"],
-          ". ",
-          ["formatted"],
-          " cookies skipped."
-        ]
-      }
-    ]
-  ],
-  "6b411a91562115ed": ["Added to ", ["target"], " for ", ["environment"], "."],
-  "a438696633d7b7de": ["No cookies were imported for ", ["environment"], "."],
-  "4050e5eae632fe5e": ["There were no cookies to import for ", ["environment"], "."],
-  "6312d1646e5e3217": "Skipped",
-  "d6d2c6d7f90346d7": [
-    "Quit ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " to import"
-  ],
-  "9570ff190e6d1d9b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " is open, so its cookies can’t be read yet. Quit it, then continue."
-  ],
-  "33e46d95a6e43975": "I’ve quit it",
-  "f378cd77cf690b23": [
-    "Let iglo.code read ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "’s cookies"
-  ],
-  "c5fc2ccf838f7603": [
-    "To import cookies from ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ", iglo.code needs Full Disk Access. Turn it on in System Settings, then come back to finish the import. You can revoke it again once the import is done."
-  ],
-  "defcbc970d66a405": [
-    "Import from ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "11b0461e33ff1463": [
-    "Choose which cookies to import for ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "."
-  ],
-  "2860d54cde04d33f": "Importing cookies",
-  "81149d282e60295a": "This may take a moment.",
-  "f207560eef7a6e83": "Importing…",
-  "cc8e87df9bd2d18f": [
-    "Checking ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "2ece3d2e0fae668d": [
-    "Couldn’t import from ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "ed54c0ae91cde3e2": "Couldn't prepare the changes. Check Advanced for help.",
   "0a3b48e9d137869d": "Shortcut saved",
   "427e93936e9b1b90": ["Use ", ["shortcut"], " from another app."],
@@ -17991,8 +17825,6 @@
   "0a50dcfccedd6ac3": "Connect to an environment to clear profile data",
   "f0d321812ac7d718": "Removing…",
   "f49e36698fbde6b1": "Remove profile",
-  "f63f7adfba08c279": "Could not open System Settings",
-  "973682dea38b30bc": "Open Privacy & Security → Full Disk Access manually.",
   "6ab3d09cfcebe160": "Browsing",
   "b67fe984ae0fbbf8": "Recordings",
   "fedb5397301d3392": "Fill panel",
@@ -18017,10 +17849,6 @@
   "093c68324c1b1280": "Add profile",
   "f69de9c341897e0f": "Ardia profile",
   "d7671e975097e9e4": "You’ve reached the profile limit",
-  "a56f001b70acbcf6": "Import from",
-  "8911e269f60273b8": "Looking for browsers…",
-  "31188371d185c25a": "No supported browsers found",
-  "c34451bfdacbb0a5": "Connect to an environment to import cookies",
   "c7bc4b65e857c63e": "Clear cookies and cache",
   "0630a4909b1632be": "Remove profile",
   "17167cfc58aefeb5": [
@@ -21936,17 +21764,6 @@
   "d013fecdabd3c75f": "Start new worktrees from remote by default",
   "f679a90b37c71003": "Creation",
   "c7dc5fc7033b8b8f": "Branches",
-  "91cc78b8513ee55c": [["domains"], " and ", ["last"]],
-  "ef7f1a8e77e6e07d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["domains"], " and ", ["count"], " more"],
-        "other": [["domains"], " and ", ["count"], " more"]
-      }
-    ]
-  ],
   "abf30d2b57772b3b": "Low",
   "bba997742bff6876": "Medium",
   "822b2e379e3b5146": "High",
@@ -24082,18 +23899,6 @@
   "c626556267b04869": "Dictation wasn’t sent. Secure or remove the keys in the original draft, then send again.",
   "215ec8bfe5df602c": "Still inserting skill instructions into this message.",
   "3f03e263cdc77407": "Send again once they appear in the draft.",
-  "93a37115405023fe": "This connection lacks permission to import browser data.",
-  "f07c3b97003b06d9": "Could not authenticate with the host. Reconnect and try again.",
-  "9c15e9e307e225d3": "Invalid response from the host.",
-  "6c3a23e8937c7668": "Import request failed.",
-  "bc64d9f10a5d4510": "Could not reach the host.",
-  "72ceadbf026e0fc6": [
-    "One-time import of cookies and saved passwords from the old built-in browser into Ardia profile ",
-    ["profile"],
-    "."
-  ],
-  "31f9dfb70d19d000": "Could not authenticate with the host. Reconnect and try again.",
-  "3d80f8500d5278fb": "This connection lacks permission to import browser data.",
   "efa77219f0b5aaf4": ["Ardia control is off on ", ["host"]],
   "f6a9fa100dbe0bf5": "Ardia → Settings → Plugins → Command Line → turn Control on",
   "8ee720af9d54a762": "Preview unavailable",

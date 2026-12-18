@@ -40,11 +40,6 @@
   ],
   "9f63780fba436eaf": ["Zasady ", ["organization"], " nie zezwalają na T3 Connect."],
   "ce3cd163937e0408": ["Zasady ", ["organization"], " nie zezwalają na zadania webhook."],
-  "dd55ffa14363ed2b": [
-    "Zasady ",
-    ["organization"],
-    " nie zezwalają na importowanie plików cookie przeglądarki."
-  ],
   "dd955cc248d3f3c2": [
     "Zasady ",
     ["organization"],
@@ -66,19 +61,6 @@
   "9166fb07e13f1ba7": "Gdy wrócisz",
   "6df173423afc9e8e": "Zanim wygaśnie pamięć podręczna (beta)",
   "1606ea78606fccb5": "Nigdy",
-  "173fdc5b4643db9d": "Nie zainstalowano na tym komputerze.",
-  "844111bf06abda7b": "Potrzebuje dostępu do Pęku kluczy, aby odczytać swoje pliki cookie.",
-  "5200d1e06ba2b6af": "Brak klucza szyfrowania w Twoim Pęku kluczy. Zaloguj się raz w tej przeglądarce, a następnie spróbuj ponownie.",
-  "3a0b34e25f3dbbe7": "Nadaj iglo.code pełny dostęp do dysku w Ustawienia systemowe → Prywatność i ochrona, a następnie spróbuj ponownie.",
-  "0014fd338f658c7e": "Najpierw zamknij przeglądarkę, aby można było odczytać jej bazę plików cookie.",
-  "a9c9b92f663fa340": "Import z tej przeglądarki nie jest możliwy na tej platformie.",
-  "d8429a8868b599d8": "Nie udało się uzyskać dostępu do systemowego pęku kluczy. Upewnij się, że pęk kluczy pulpitu działa i jest odblokowany, a następnie spróbuj ponownie.",
-  "a243612ac78996e2": "Ta przeglądarka nie jest już dostępna do importu.",
-  "9079cb6102d596dd": "Ten profil przeglądarki już nie istnieje.",
-  "170738dcd2f8ec5b": "Nie udało się otworzyć profilu docelowego.",
-  "b9180a40ba90af63": "Pliki cookie zaimportowano, ale nie udało się zapisać nowego profilu. Spróbuj ponownie.",
-  "912e399e7987bff4": "Osiągnięto limit profili. Usuń profil albo zaimportuj do istniejącego.",
-  "809440738e384f2e": "Nie udało się odczytać bazy plików cookie przeglądarki.",
   "4fe3f14368dcf0d5": ["Zainstaluj Gita z ", ["url"], " albo menedżerem pakietów."],
   "bf2f724f147bb77a": ["Zainstaluj Jujutsu poleceniem ", ["command"], " albo z ", ["url"], "."],
   "defd1e4eedbc1afe": [
@@ -18140,18 +18122,6 @@
       "v": "v"
     }
   ],
-  "8588082ee0b2921c": "Okno importu Ardia",
-  "a78395afa0ced1fa": "Importuj loginy z poprzedniej przeglądarki",
-  "0096035e58aceee3": "Trwa import w innej sesji.",
-  "9c0f379c2345a2b0": "Importuj…",
-  "aa279746d97d1f28": "Wskaźnik znalazł się poza oknem importu. Odśwież widok i spróbuj ponownie.",
-  "20d1de396bda38d8": "Host nie mógł przekazać kliknięcia do Ardia. Sprawdź biblioteki obsługi wejścia X11 na hoście.",
-  "cd02dfbe5da06608": "Host nie mógł przechwycić okna importu. Odśwież widok i spróbuj ponownie.",
-  "c68e13238132f773": "Zamknij Chromium i upewnij się, że katalog profilu nie jest używany.",
-  "d2ee69663de24e7b": "Sprawdź konfigurację przeglądarki i wybrany profil. Ścieżka profilu Chromium musi być wolna.",
-  "d106e08ecff89099": "Sprawdź źródło, miejsce docelowe i wybrane kategorie. Aby przenieść logowania, wybierz pliki cookie i hasła. Potwierdź poniżej w Ardia.",
-  "ac98c97dfd50f35d": "Otwórz stronę w tym profilu. Potwierdź tylko wtedy, gdy nadal jesteś zalogowany.",
-  "64171ad71ed947b5": "Potwierdzam, że logowanie działa",
   "6926af8ef81aa40a": "Komputer stacjonarny",
   "e29138233134f2b1": "Telefon",
   "b496347fa0c25ab7": "Tablet",
@@ -18297,174 +18267,7 @@
   "70f2226cebb3a0b0": "Przywróć domyślne instrukcje nazywania gałęzi",
   "fbda18083a6279a9": "Mieszane. Wprowadź instrukcje, które mają obowiązywać dla wszystkich wybranych celów.",
   "dbbca9164c6ebe4b": "Użyj julius/, po którym następuje identyfikator zgłoszenia i krótki opis.",
-  "39960648c227d717": "brak plików cookie",
-  "71d689a2e5a69553": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["formatted"], " pliki cookie"],
-        "many": [["formatted"], " plików cookie"],
-        "one": [["formatted"], " plik cookie"],
-        "other": [["formatted"], " plików cookie"]
-      }
-    ]
-  ],
-  "13c5ed28dedd64dc": "Ten profil nie jest już dostępny. Wybierz, gdzie zaimportować te pliki cookie.",
-  "cd5e05a529847cb4": "Nie udało się otworzyć ustawień systemowych. Spróbuj ponownie zezwolić.",
-  "47fc369e9a4a7dd4": "Pełny dostęp do dysku",
-  "a7d90441942c4c42": [
-    "Odczytaj pliki cookie przeglądarki ",
-    ["browser"],
-    " na potrzeby tego importu."
-  ],
-  "735c56a41884d4cd": "Dostęp jest nadal wymagany. Zamknij i otwórz ponownie iglo.code, jeśli właśnie na to zezwoliłeś, a następnie ponów import.",
-  "7c1c6c157039ca39": "Jeśli dostęp nie zaktualizuje się po zezwoleniu, zamknij i otwórz ponownie iglo.code, a następnie ponów import.",
-  "e4955b221bd7c8ed": "Osiągnięto limit profili. Wybierz istniejący profil, do którego chcesz zaimportować.",
-  "85ad4f28189b521f": "Z",
-  "d61bde17529b8cf1": "Do",
   "4a823c3b43732ace": "Nowy profil",
-  "f74db2a7ffe4b455": "Utworzony dla tych plików cookie",
-  "ae0a862d2f967394": "Istniejący profil",
-  "1c1cbabb98e59c7d": "Sprawdzanie pełnego dostępu do dysku.",
-  "28632790712fbbcc": "Sprawdzanie, czy przeglądarka została zamknięta.",
-  "125988c7cb4700a3": "Sprawdzanie dostępu…",
-  "e956fbc064b49c9b": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Zaimportowano ", ["formatted"], " pliki cookie"],
-        "many": ["Zaimportowano ", ["formatted"], " plików cookie"],
-        "one": ["Zaimportowano ", ["formatted"], " plik cookie"],
-        "other": ["Zaimportowano ", ["formatted"], " plików cookie"]
-      }
-    ]
-  ],
-  "3d5a6604541ab778": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Pominięto ", ["formatted"], " pliki cookie"],
-        "many": ["Pominięto ", ["formatted"], " plików cookie"],
-        "one": ["Pominięto ", ["formatted"], " plik cookie"],
-        "other": ["Pominięto ", ["formatted"], " plików cookie"]
-      }
-    ]
-  ],
-  "efe0ddbb5f1a3c1c": "Nie znaleziono plików cookie",
-  "5fd9f76e33025ce5": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [
-          "Dodano do ",
-          ["target"],
-          " dla ",
-          ["environment"],
-          ". Pominięto ",
-          ["formatted"],
-          " pliki cookie."
-        ],
-        "many": [
-          "Dodano do ",
-          ["target"],
-          " dla ",
-          ["environment"],
-          ". Pominięto ",
-          ["formatted"],
-          " plików cookie."
-        ],
-        "one": [
-          "Dodano do ",
-          ["target"],
-          " dla ",
-          ["environment"],
-          ". Pominięto ",
-          ["formatted"],
-          " plik cookie."
-        ],
-        "other": [
-          "Dodano do ",
-          ["target"],
-          " dla ",
-          ["environment"],
-          ". Pominięto ",
-          ["formatted"],
-          " plików cookie."
-        ]
-      }
-    ]
-  ],
-  "6b411a91562115ed": ["Dodano do ", ["target"], " dla ", ["environment"], "."],
-  "a438696633d7b7de": ["Nie zaimportowano żadnych plików cookie dla ", ["environment"], "."],
-  "4050e5eae632fe5e": ["Nie było plików cookie do zaimportowania dla ", ["environment"], "."],
-  "6312d1646e5e3217": "Pominięte",
-  "d6d2c6d7f90346d7": [
-    "Zamknij ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " aby zaimportować"
-  ],
-  "9570ff190e6d1d9b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " jest otwarta, więc jej pliki cookie nie mogą być jeszcze odczytane. Zamknij ją, a następnie kontynuuj."
-  ],
-  "33e46d95a6e43975": "Zamknąłem ją",
-  "f378cd77cf690b23": [
-    "Zezwól iglo.code na odczyt ciasteczek z ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "c5fc2ccf838f7603": [
-    "Aby zaimportować ciasteczka z ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ", iglo.code potrzebuje pełnego dostępu do dysku. Włącz go w Ustawieniach systemowych, a potem wróć, by dokończyć import. Po imporcie możesz go cofnąć."
-  ],
-  "defcbc970d66a405": [
-    "Importuj z ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "11b0461e33ff1463": [
-    "Wybierz, które pliki cookie zaimportować dla ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "."
-  ],
-  "2860d54cde04d33f": "Importowanie plików cookie",
-  "81149d282e60295a": "To może chwilę potrwać.",
-  "f207560eef7a6e83": "Importowanie…",
-  "cc8e87df9bd2d18f": [
-    "Sprawdzanie ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "2ece3d2e0fae668d": [
-    "Nie udało się zaimportować z ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "ed54c0ae91cde3e2": "Nie udało się przygotować zmian. Sprawdź sekcję Zaawansowane, aby uzyskać pomoc.",
   "0a3b48e9d137869d": "Zapisano skrót",
   "427e93936e9b1b90": ["Użyj ", ["shortcut"], " z innej aplikacji."],
@@ -19672,8 +19475,6 @@
   "0a50dcfccedd6ac3": "Połącz się ze środowiskiem, aby wyczyścić dane profilu",
   "f0d321812ac7d718": "Usuwanie…",
   "f49e36698fbde6b1": "Usuń profil",
-  "f63f7adfba08c279": "Nie udało się otworzyć ustawień systemowych",
-  "973682dea38b30bc": "Otwórz ręcznie sekcję Prywatność i bezpieczeństwo → Pełny dostęp do dysku.",
   "6ab3d09cfcebe160": "Przeglądanie",
   "b67fe984ae0fbbf8": "Nagrania",
   "fedb5397301d3392": "Wypełnij panel",
@@ -19698,10 +19499,6 @@
   "093c68324c1b1280": "Dodaj profil",
   "f69de9c341897e0f": "Profil Ardia",
   "d7671e975097e9e4": "Osiągnięto limit profili",
-  "a56f001b70acbcf6": "Importuj z",
-  "8911e269f60273b8": "Wyszukiwanie przeglądarek…",
-  "31188371d185c25a": "Nie znaleziono obsługiwanych przeglądarek",
-  "c34451bfdacbb0a5": "Połącz się ze środowiskiem, aby zaimportować pliki cookies",
   "c7bc4b65e857c63e": "Wyczyść pliki cookies i cache",
   "0630a4909b1632be": "Usuń profil",
   "17167cfc58aefeb5": [
@@ -23742,19 +23539,6 @@
   "d013fecdabd3c75f": "Domyślnie zaczynaj nowe worktree od zdalnego repo",
   "f679a90b37c71003": "Tworzenie",
   "c7dc5fc7033b8b8f": "Gałęzie",
-  "91cc78b8513ee55c": [["domains"], " i ", ["last"]],
-  "ef7f1a8e77e6e07d": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["domains"], " i jeszcze ", ["count"]],
-        "many": [["domains"], " i jeszcze ", ["count"]],
-        "one": [["domains"], " i jeszcze ", ["count"]],
-        "other": [["domains"], " i jeszcze ", ["count"]]
-      }
-    ]
-  ],
   "abf30d2b57772b3b": "Niski",
   "bba997742bff6876": "Średni",
   "822b2e379e3b5146": "Wysoki",
@@ -26062,18 +25846,6 @@
   "c626556267b04869": "Nie wysłano podyktowanej wiadomości. Zabezpiecz lub usuń klucze w pierwotnej wersji roboczej i wyślij ponownie.",
   "215ec8bfe5df602c": "Nadal trwa wstawianie instrukcji umiejętności do tej wiadomości.",
   "3f03e263cdc77407": "Wyślij ponownie, gdy pojawią się w wersji roboczej.",
-  "93a37115405023fe": "To połączenie nie ma uprawnień do importowania danych przeglądarki.",
-  "f07c3b97003b06d9": "Nie udało się uwierzytelnić na hoście. Połącz się ponownie i spróbuj jeszcze raz.",
-  "9c15e9e307e225d3": "Nieprawidłowa odpowiedź hosta.",
-  "6c3a23e8937c7668": "Żądanie importu nie powiodło się.",
-  "bc64d9f10a5d4510": "Nie udało się połączyć z hostem.",
-  "72ceadbf026e0fc6": [
-    "Jednorazowy import plików cookie i zapisanych haseł ze starej wbudowanej przeglądarki do profilu ",
-    ["profile"],
-    " w Ardii."
-  ],
-  "31f9dfb70d19d000": "Nie udało się uwierzytelnić na hoście. Połącz się ponownie i spróbuj jeszcze raz.",
-  "3d80f8500d5278fb": "To połączenie nie ma uprawnień do importowania danych przeglądarki.",
   "efa77219f0b5aaf4": ["Sterowanie Ardią jest wyłączone na ", ["host"]],
   "f6a9fa100dbe0bf5": "Ardia → Ustawienia → Wtyczki → Wiersz poleceń → włącz sterowanie",
   "8ee720af9d54a762": "Podgląd niedostępny",

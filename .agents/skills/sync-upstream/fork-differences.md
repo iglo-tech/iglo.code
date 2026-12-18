@@ -308,10 +308,7 @@ current when an authorized change replaces a decision.
   verified server-home CLI fallback for Linux desktops and macOS. Surface disabled Ardia control on the affected host in Browser settings and preview tools. Pin the resolved desktop CLI across restarts. Only explicit browser setup may replace a missing or outdated pin. Preserve the reported default across restarts. No private partitions,
   Playwright launchers or Chrome downloads in the pane. Only HTML rendering
   uses the isolated Chrome installer and its separate render-setup command.
-  Show the login import row only for a single host in the settings scope, using SettingsRow. Keep the headless Linux import prompt restricted to the initiating paired management
-  session and the managed Ardia importer window. Preserve launcher-relative native binding resolution and the guarded Cookies and Passwords defaults. Never confirm the import automatically. Preserve targeted X11 window
-  closure so cancelling import cannot leave Escape held across the display. Verify agent edits in the focused field before reporting success. Standard pairing supports import without relay configuration. Preserve the legacy profile
-  and wait for owner verification before recording completion.
+  Verify agent edits in the focused field before reporting success.
 - **Agents treat the browser as the user's signed-in browser.** The injected
   "Visuals and preview" rules tell agents to open and read a URL behind a login
   in `preview_*` before claiming no access, and to read a tab the user already

@@ -37,11 +37,6 @@
   ],
   "9f63780fba436eaf": ["La política de ", ["organization"], " no permite T3 Connect."],
   "ce3cd163937e0408": ["La política de ", ["organization"], " no permite tareas de webhook."],
-  "dd55ffa14363ed2b": [
-    "La política de ",
-    ["organization"],
-    " no permite importar cookies del navegador."
-  ],
   "dd955cc248d3f3c2": [
     "La política de ",
     ["organization"],
@@ -63,19 +58,6 @@
   "9166fb07e13f1ba7": "Cuando vuelvas",
   "6df173423afc9e8e": "Antes de que caduque la caché (beta)",
   "1606ea78606fccb5": "Nunca",
-  "173fdc5b4643db9d": "No está instalado en esta máquina.",
-  "844111bf06abda7b": "Necesita acceso al Llavero para leer sus cookies.",
-  "5200d1e06ba2b6af": "No hay clave de cifrado en tu Llavero. Inicia sesión una vez en ese navegador y vuelve a intentarlo.",
-  "3a0b34e25f3dbbe7": "Concede a iglo.code acceso total al disco en Ajustes del Sistema → Privacidad y seguridad y vuelve a intentarlo.",
-  "0014fd338f658c7e": "Cierra primero el navegador para poder leer su base de datos de cookies.",
-  "a9c9b92f663fa340": "No se puede importar desde este navegador en esta plataforma.",
-  "d8429a8868b599d8": "No se pudo acceder al llavero del sistema. Asegúrate de que el llavero de tu escritorio está en ejecución y desbloqueado y vuelve a intentarlo.",
-  "a243612ac78996e2": "Ese navegador ya no está disponible para importar.",
-  "9079cb6102d596dd": "Ese perfil del navegador ya no existe.",
-  "170738dcd2f8ec5b": "No se pudo abrir el perfil de destino.",
-  "b9180a40ba90af63": "Las cookies se importaron, pero no se pudo guardar el nuevo perfil. Inténtalo de nuevo.",
-  "912e399e7987bff4": "Has alcanzado el límite de perfiles. Elimina un perfil o importa en uno existente.",
-  "809440738e384f2e": "No se pudo leer la base de datos de cookies del navegador.",
   "4fe3f14368dcf0d5": ["Instala Git desde ", ["url"], " o con tu gestor de paquetes."],
   "bf2f724f147bb77a": ["Instala Jujutsu con ", ["command"], " o desde ", ["url"], "."],
   "defd1e4eedbc1afe": [
@@ -16730,18 +16712,6 @@
       "v": "v"
     }
   ],
-  "8588082ee0b2921c": "Diálogo de importación de Ardia",
-  "a78395afa0ced1fa": "Importar inicios de sesión del navegador anterior",
-  "0096035e58aceee3": "Otra sesión está importando datos.",
-  "9c0f379c2345a2b0": "Importar…",
-  "aa279746d97d1f28": "El puntero salió del diálogo de importación. Actualiza la vista e inténtalo de nuevo.",
-  "20d1de396bda38d8": "El host no pudo enviar el clic a Ardia. Revisa las bibliotecas de entrada X11 del host.",
-  "cd02dfbe5da06608": "El host no pudo capturar el diálogo de importación. Actualiza la vista e inténtalo de nuevo.",
-  "c68e13238132f773": "Cierra Chromium y comprueba que no se esté usando su directorio de perfil.",
-  "d2ee69663de24e7b": "Revisa la configuración del navegador y el perfil seleccionado. La ruta del perfil de Chromium debe estar libre.",
-  "d106e08ecff89099": "Revisa el origen, el destino y las categorías seleccionadas. Para iniciar sesión, elige Cookies y Contraseñas. Confirma abajo en Ardia.",
-  "ac98c97dfd50f35d": "Abre un sitio en este perfil. Confirma solo si sigues conectado.",
-  "64171ad71ed947b5": "He verificado mi sesión",
   "6926af8ef81aa40a": "Escritorio",
   "e29138233134f2b1": "Móvil",
   "b496347fa0c25ab7": "Tableta",
@@ -16883,146 +16853,7 @@
   "70f2226cebb3a0b0": "Restablecer las instrucciones de nomenclatura de ramas al valor predeterminado",
   "fbda18083a6279a9": "Mixto. Introduce instrucciones para aplicarlas a todos los destinos seleccionados.",
   "dbbca9164c6ebe4b": "Usa julius/ seguido del ID de la issue y una descripción breve.",
-  "39960648c227d717": "sin cookies",
-  "71d689a2e5a69553": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["formatted"], " cookie"],
-        "other": [["formatted"], " cookies"]
-      }
-    ]
-  ],
-  "13c5ed28dedd64dc": "Ese perfil ya no está disponible. Elige dónde importar estas cookies.",
-  "cd5e05a529847cb4": "No se pudo abrir Ajustes del Sistema. Vuelve a intentar Permitir.",
-  "47fc369e9a4a7dd4": "Acceso total al disco",
-  "a7d90441942c4c42": ["Leer las cookies de ", ["browser"], " para esta importación."],
-  "735c56a41884d4cd": "Sigue haciendo falta el acceso. Si acabas de permitirlo, cierra y vuelve a abrir iglo.code, y reintenta la importación.",
-  "7c1c6c157039ca39": "Si el acceso no se actualiza después de permitirlo, cierra y vuelve a abrir iglo.code, y reintenta la importación.",
-  "e4955b221bd7c8ed": "Has alcanzado el límite de perfiles. Elige un perfil existente en el que importar.",
-  "85ad4f28189b521f": "De",
-  "d61bde17529b8cf1": "A",
   "4a823c3b43732ace": "Perfil nuevo",
-  "f74db2a7ffe4b455": "Creado para estas cookies",
-  "ae0a862d2f967394": "Perfil existente",
-  "1c1cbabb98e59c7d": "Comprobando el acceso total al disco.",
-  "28632790712fbbcc": "Comprobando si el navegador se ha cerrado.",
-  "125988c7cb4700a3": "Comprobando el acceso…",
-  "e956fbc064b49c9b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Se importó ", ["formatted"], " cookie"],
-        "other": ["Se importaron ", ["formatted"], " cookies"]
-      }
-    ]
-  ],
-  "3d5a6604541ab778": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Se omitió ", ["formatted"], " cookie"],
-        "other": ["Se omitieron ", ["formatted"], " cookies"]
-      }
-    ]
-  ],
-  "efe0ddbb5f1a3c1c": "No se encontraron cookies",
-  "5fd9f76e33025ce5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Añadido a ",
-          ["target"],
-          " para ",
-          ["environment"],
-          ". Se omitió ",
-          ["formatted"],
-          " cookie."
-        ],
-        "other": [
-          "Añadido a ",
-          ["target"],
-          " para ",
-          ["environment"],
-          ". Se omitieron ",
-          ["formatted"],
-          " cookies."
-        ]
-      }
-    ]
-  ],
-  "6b411a91562115ed": ["Añadido a ", ["target"], " para ", ["environment"], "."],
-  "a438696633d7b7de": ["No se importaron cookies para ", ["environment"], "."],
-  "4050e5eae632fe5e": ["No había cookies que importar para ", ["environment"], "."],
-  "6312d1646e5e3217": "Omitidas",
-  "d6d2c6d7f90346d7": [
-    "Cierra ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " para importar"
-  ],
-  "9570ff190e6d1d9b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " está abierto, así que aún no se pueden leer sus cookies. Ciérralo y continúa."
-  ],
-  "33e46d95a6e43975": "Ya lo he cerrado",
-  "f378cd77cf690b23": [
-    "Permitir que iglo.code lea las cookies de ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "c5fc2ccf838f7603": [
-    "Para importar cookies de ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ", iglo.code necesita Acceso total al disco. Actívalo en Ajustes del Sistema y vuelve para terminar la importación. Puedes revocarlo cuando termine."
-  ],
-  "defcbc970d66a405": [
-    "Importar de ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "11b0461e33ff1463": [
-    "Elige qué cookies importar para ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "."
-  ],
-  "2860d54cde04d33f": "Importando cookies",
-  "81149d282e60295a": "Puede tardar un momento.",
-  "f207560eef7a6e83": "Importando…",
-  "cc8e87df9bd2d18f": [
-    "Comprobando ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "2ece3d2e0fae668d": [
-    "No se pudo importar de ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "ed54c0ae91cde3e2": "No se pudieron preparar los cambios. Consulta Avanzado para obtener ayuda.",
   "0a3b48e9d137869d": "Atajo guardado",
   "427e93936e9b1b90": ["Usa ", ["shortcut"], " desde otra app."],
@@ -18183,8 +18014,6 @@
   "0a50dcfccedd6ac3": "Conéctate a un entorno para borrar los datos del perfil",
   "f0d321812ac7d718": "Quitando…",
   "f49e36698fbde6b1": "Quitar perfil",
-  "f63f7adfba08c279": "No se pudo abrir Ajustes del Sistema",
-  "973682dea38b30bc": "Abre manualmente Privacidad y seguridad → Acceso total al disco.",
   "6ab3d09cfcebe160": "Navegación",
   "b67fe984ae0fbbf8": "Grabaciones",
   "fedb5397301d3392": "Llenar panel",
@@ -18209,10 +18038,6 @@
   "093c68324c1b1280": "Añadir perfil",
   "f69de9c341897e0f": "Perfil de Ardia",
   "d7671e975097e9e4": "Has alcanzado el límite de perfiles",
-  "a56f001b70acbcf6": "Importar de",
-  "8911e269f60273b8": "Buscando navegadores…",
-  "31188371d185c25a": "No se encontraron navegadores compatibles",
-  "c34451bfdacbb0a5": "Conéctate a un entorno para importar cookies",
   "c7bc4b65e857c63e": "Borrar cookies y caché",
   "0630a4909b1632be": "Quitar perfil",
   "17167cfc58aefeb5": [
@@ -22162,17 +21987,6 @@
   "d013fecdabd3c75f": "Crear los worktrees nuevos desde el remoto por defecto",
   "f679a90b37c71003": "Creación",
   "c7dc5fc7033b8b8f": "Ramas",
-  "91cc78b8513ee55c": [["domains"], " y ", ["last"]],
-  "ef7f1a8e77e6e07d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["domains"], " y ", ["count"], " más"],
-        "other": [["domains"], " y ", ["count"], " más"]
-      }
-    ]
-  ],
   "abf30d2b57772b3b": "Bajo",
   "bba997742bff6876": "Medio",
   "822b2e379e3b5146": "Alto",
@@ -24368,18 +24182,6 @@
   "c626556267b04869": "No se envió el dictado. Guarda de forma segura o elimina las claves del borrador original y vuelve a enviarlo.",
   "215ec8bfe5df602c": "Aún se están insertando las instrucciones de la habilidad en este mensaje.",
   "3f03e263cdc77407": "Vuelve a enviar cuando aparezcan en el borrador.",
-  "93a37115405023fe": "Esta conexión no tiene permiso para importar datos del navegador.",
-  "f07c3b97003b06d9": "No se pudo autenticar la conexión con el servidor. Vuelve a conectarte e inténtalo de nuevo.",
-  "9c15e9e307e225d3": "Respuesta no válida del servidor.",
-  "6c3a23e8937c7668": "Falló la solicitud de importación.",
-  "bc64d9f10a5d4510": "No se pudo contactar con el servidor.",
-  "72ceadbf026e0fc6": [
-    "Importa una sola vez las cookies y contraseñas guardadas del antiguo navegador integrado al perfil ",
-    ["profile"],
-    " de Ardia."
-  ],
-  "31f9dfb70d19d000": "No se pudo autenticar la conexión con el servidor. Vuelve a conectarte e inténtalo de nuevo.",
-  "3d80f8500d5278fb": "Esta conexión no tiene permiso para importar datos del navegador.",
   "efa77219f0b5aaf4": ["El control de Ardia está desactivado en ", ["host"]],
   "f6a9fa100dbe0bf5": "Ardia → Ajustes → Complementos → Línea de comandos → activar Control",
   "8ee720af9d54a762": "Vista previa no disponible",

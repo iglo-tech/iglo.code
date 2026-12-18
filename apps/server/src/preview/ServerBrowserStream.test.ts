@@ -4,8 +4,6 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
-  AuthEnvironmentMaintainScope,
-  AuthAccessWriteScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
@@ -702,60 +700,5 @@ it.effect("requires preview access to check control on a remote browser host", (
     const response = yield* get([AuthPreviewOperateScope]);
     expect(response.status).toBe(200);
     expect(yield* Effect.promise(() => response.json())).toEqual({ controlOffHost: "mac-mini" });
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-);
-
-it.effect("only permits authenticated host management sessions to operate the import dialog", () =>
-  Effect.gen(function* () {
-    const owners: string[] = [];
-    const browser = ServerBrowser.ServerBrowser.of({
-      clearProfile: () => Effect.void,
-      profileReporter: Effect.succeed(() => Effect.void),
-      openDownload: () => Effect.succeedNone,
-      answerFileChooser: () => Effect.succeed(false),
-      attachViewer: () => Effect.die("unused"),
-      importBrowser: (owner) =>
-        Effect.sync(() => {
-          owners.push(owner);
-          return { state: "hidden" as const };
-        }),
-    });
-    const { auth, handler } = yield* makeWebHandler(browser);
-    const post = (
-      scopes: ReadonlyArray<AuthEnvironmentScope>,
-      body: unknown,
-      contentType = "application/json",
-    ) =>
-      Effect.gen(function* () {
-        const { ticket } = yield* issueMediaTicket(auth, scopes);
-        return yield* Effect.promise(() =>
-          handler(
-            new Request(`http://t3.test/api/preview-stream/import?wsTicket=${ticket}`, {
-              method: "POST",
-              headers: { "content-type": contentType },
-              body: JSON.stringify(body),
-            }),
-          ),
-        );
-      });
-    const scopes = [
-      AuthEnvironmentMaintainScope,
-      AuthAccessWriteScope,
-      AuthPreviewOperateScope,
-    ] as const;
-    for (const scope of scopes)
-      expect(
-        (yield* post(
-          scopes.filter((value) => value !== scope),
-          { action: "start" },
-        )).status,
-      ).toBe(403);
-    expect((yield* post(scopes, { action: "start" }, "text/plain")).status).toBe(400);
-    expect((yield* post(scopes, { action: "click", x: 1, y: 1 })).status).toBe(400);
-    expect(owners).toEqual([]);
-    const accepted = yield* post(scopes, { action: "status" });
-    expect(accepted.status).toBe(200);
-    expect(accepted.headers.get("cache-control")).toBe("no-store");
-    expect(owners).toHaveLength(1);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

@@ -37,11 +37,6 @@
   ],
   "9f63780fba436eaf": ["Policyn för ", ["organization"], " tillåter inte T3 Connect."],
   "ce3cd163937e0408": ["Policyn för ", ["organization"], " tillåter inte webhook-uppgifter."],
-  "dd55ffa14363ed2b": [
-    "Policyn för ",
-    ["organization"],
-    " tillåter inte import av cookies från webbläsare."
-  ],
   "dd955cc248d3f3c2": [
     ["organization"],
     "s policy tillåter inte att den här datorns lokala servrar öppnas på andra enheter."
@@ -62,19 +57,6 @@
   "9166fb07e13f1ba7": "När du kommer tillbaka",
   "6df173423afc9e8e": "Innan cachen går ut (beta)",
   "1606ea78606fccb5": "Aldrig",
-  "173fdc5b4643db9d": "Inte installerad på den här datorn.",
-  "844111bf06abda7b": "Behöver åtkomst till nyckelringen för att läsa sina cookies.",
-  "5200d1e06ba2b6af": "Ingen krypteringsnyckel i nyckelringen. Logga in i webbläsaren en gång och försök sedan igen.",
-  "3a0b34e25f3dbbe7": "Ge iglo.code Full skivåtkomst i Systeminställningar → Integritet och säkerhet och försök sedan igen.",
-  "0014fd338f658c7e": "Avsluta webbläsaren först så att dess cookie-databas kan läsas.",
-  "a9c9b92f663fa340": "Import från den här webbläsaren går inte på den här plattformen.",
-  "d8429a8868b599d8": "Systemets nyckelring kunde inte nås. Kontrollera att skrivbordets nyckelring körs och är upplåst och försök sedan igen.",
-  "a243612ac78996e2": "Den webbläsaren går inte längre att importera från.",
-  "9079cb6102d596dd": "Den webbläsarprofilen finns inte längre.",
-  "170738dcd2f8ec5b": "Målprofilen kunde inte öppnas.",
-  "b9180a40ba90af63": "Cookies importerades, men den nya profilen kunde inte sparas. Försök igen.",
-  "912e399e7987bff4": "Du har nått gränsen för profiler. Ta bort en profil eller importera till en befintlig.",
-  "809440738e384f2e": "Webbläsarens cookie-databas kunde inte läsas.",
   "4fe3f14368dcf0d5": ["Installera Git från ", ["url"], " eller med din pakethanterare."],
   "bf2f724f147bb77a": ["Installera Jujutsu med ", ["command"], " eller från ", ["url"], "."],
   "defd1e4eedbc1afe": [
@@ -16651,18 +16633,6 @@
       "v": "v"
     }
   ],
-  "8588082ee0b2921c": "Importfönster för Ardia",
-  "a78395afa0ced1fa": "Importera inloggningar från den tidigare webbläsaren",
-  "0096035e58aceee3": "En annan session importerar data.",
-  "9c0f379c2345a2b0": "Importera…",
-  "aa279746d97d1f28": "Pekaren flyttades utanför importdialogen. Uppdatera och försök igen.",
-  "20d1de396bda38d8": "Värden kunde inte skicka klicket till Ardia. Kontrollera X11-biblioteken för inmatning på värden.",
-  "cd02dfbe5da06608": "Värden kunde inte ta en bild av importdialogen. Uppdatera och försök igen.",
-  "c68e13238132f773": "Stäng Chromium och kontrollera att profilkatalogen inte används.",
-  "d2ee69663de24e7b": "Kontrollera webbläsarens inställningar och vald profil. Sökvägen för Chromium-profilen måste vara ledig.",
-  "d106e08ecff89099": "Kontrollera källa, mål och valda kategorier. Välj kakor och lösenord för inloggningar. Bekräfta i Ardia nedan.",
-  "ac98c97dfd50f35d": "Öppna en webbplats med den här profilen. Bekräfta bara om du fortfarande är inloggad.",
-  "64171ad71ed947b5": "Jag har verifierat min inloggning",
   "6926af8ef81aa40a": "Skrivbord",
   "e29138233134f2b1": "Mobil",
   "b496347fa0c25ab7": "Surfplatta",
@@ -16804,146 +16774,7 @@
   "70f2226cebb3a0b0": "Återställ instruktioner för namngivning av grenar till standard",
   "fbda18083a6279a9": "Blandat. Ange instruktioner som ska gälla för alla valda mål.",
   "dbbca9164c6ebe4b": "Använd julius/ följt av ärende-ID:t och en kort beskrivning.",
-  "39960648c227d717": "inga cookies",
-  "71d689a2e5a69553": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["formatted"], " cookie"],
-        "other": [["formatted"], " cookies"]
-      }
-    ]
-  ],
-  "13c5ed28dedd64dc": "Den profilen är inte längre tillgänglig. Välj var de här cookies ska importeras.",
-  "cd5e05a529847cb4": "Kunde inte öppna Systeminställningar. Försök med Tillåt igen.",
-  "47fc369e9a4a7dd4": "Full skivåtkomst",
-  "a7d90441942c4c42": ["Läs cookies från ", ["browser"], " för den här importen."],
-  "735c56a41884d4cd": "Åtkomst krävs fortfarande. Avsluta och öppna iglo.code igen om du precis tillät det, och försök sedan importera igen.",
-  "7c1c6c157039ca39": "Om åtkomsten inte uppdateras efter att du har tillåtit den, avsluta och öppna iglo.code igen och försök sedan importera igen.",
-  "e4955b221bd7c8ed": "Du har nått gränsen för profiler. Välj en befintlig profil att importera till.",
-  "85ad4f28189b521f": "Från",
-  "d61bde17529b8cf1": "Till",
   "4a823c3b43732ace": "Ny profil",
-  "f74db2a7ffe4b455": "Skapad för de här cookies",
-  "ae0a862d2f967394": "Befintlig profil",
-  "1c1cbabb98e59c7d": "Kontrollerar Full skivåtkomst.",
-  "28632790712fbbcc": "Kontrollerar om webbläsaren har stängts.",
-  "125988c7cb4700a3": "Kontrollerar åtkomst…",
-  "e956fbc064b49c9b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Importerade ", ["formatted"], " cookie"],
-        "other": ["Importerade ", ["formatted"], " cookies"]
-      }
-    ]
-  ],
-  "3d5a6604541ab778": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Hoppade över ", ["formatted"], " cookie"],
-        "other": ["Hoppade över ", ["formatted"], " cookies"]
-      }
-    ]
-  ],
-  "efe0ddbb5f1a3c1c": "Inga cookies hittades",
-  "5fd9f76e33025ce5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Tillagd i ",
-          ["target"],
-          " för ",
-          ["environment"],
-          ". ",
-          ["formatted"],
-          " cookie hoppades över."
-        ],
-        "other": [
-          "Tillagd i ",
-          ["target"],
-          " för ",
-          ["environment"],
-          ". ",
-          ["formatted"],
-          " cookies hoppades över."
-        ]
-      }
-    ]
-  ],
-  "6b411a91562115ed": ["Tillagd i ", ["target"], " för ", ["environment"], "."],
-  "a438696633d7b7de": ["Inga cookies importerades för ", ["environment"], "."],
-  "4050e5eae632fe5e": ["Det fanns inga cookies att importera för ", ["environment"], "."],
-  "6312d1646e5e3217": "Överhoppade",
-  "d6d2c6d7f90346d7": [
-    "Avsluta ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " för att importera"
-  ],
-  "9570ff190e6d1d9b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " är öppen, så dess cookies kan inte läsas än. Avsluta den och fortsätt sedan."
-  ],
-  "33e46d95a6e43975": "Jag har avslutat den",
-  "f378cd77cf690b23": [
-    "Låt iglo.code läsa cookies från ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "c5fc2ccf838f7603": [
-    "För att importera cookies från ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " behöver iglo.code Full skivåtkomst. Slå på det i Systeminställningar och kom sedan tillbaka för att slutföra importen. Du kan återkalla det när importen är klar."
-  ],
-  "defcbc970d66a405": [
-    "Importera från ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "11b0461e33ff1463": [
-    "Välj vilka cookies som ska importeras för ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "."
-  ],
-  "2860d54cde04d33f": "Importerar cookies",
-  "81149d282e60295a": "Det här kan ta en stund.",
-  "f207560eef7a6e83": "Importerar…",
-  "cc8e87df9bd2d18f": [
-    "Kontrollerar ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "2ece3d2e0fae668d": [
-    "Kunde inte importera från ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "ed54c0ae91cde3e2": "Kunde inte förbereda ändringarna. Se Avancerat för hjälp.",
   "0a3b48e9d137869d": "Kortkommandot sparades",
   "427e93936e9b1b90": ["Använd ", ["shortcut"], " från en annan app."],
@@ -18095,8 +17926,6 @@
   "0a50dcfccedd6ac3": "Anslut till en miljö för att rensa profildata",
   "f0d321812ac7d718": "Tar bort…",
   "f49e36698fbde6b1": "Ta bort profil",
-  "f63f7adfba08c279": "Kunde inte öppna Systeminställningar",
-  "973682dea38b30bc": "Öppna Integritet och säkerhet → Full skivåtkomst manuellt.",
   "6ab3d09cfcebe160": "Surfning",
   "b67fe984ae0fbbf8": "Inspelningar",
   "fedb5397301d3392": "Fyll panelen",
@@ -18121,10 +17950,6 @@
   "093c68324c1b1280": "Lägg till profil",
   "f69de9c341897e0f": "Ardia-profil",
   "d7671e975097e9e4": "Du har nått gränsen för antal profiler",
-  "a56f001b70acbcf6": "Importera från",
-  "8911e269f60273b8": "Letar efter webbläsare…",
-  "31188371d185c25a": "Inga webbläsare som stöds hittades",
-  "c34451bfdacbb0a5": "Anslut till en miljö för att importera cookies",
   "c7bc4b65e857c63e": "Rensa cookies och cache",
   "0630a4909b1632be": "Ta bort profil",
   "17167cfc58aefeb5": [
@@ -22073,17 +21898,6 @@
   "d013fecdabd3c75f": "Starta nya worktrees från fjärrgrenen som standard",
   "f679a90b37c71003": "Skapande",
   "c7dc5fc7033b8b8f": "Grenar",
-  "91cc78b8513ee55c": [["domains"], " och ", ["last"]],
-  "ef7f1a8e77e6e07d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["domains"], " och ", ["count"], " till"],
-        "other": [["domains"], " och ", ["count"], " till"]
-      }
-    ]
-  ],
   "abf30d2b57772b3b": "Låg",
   "bba997742bff6876": "Medel",
   "822b2e379e3b5146": "Hög",
@@ -24220,18 +24034,6 @@
   "c626556267b04869": "Dikteringen skickades inte. Spara nycklarna säkert eller ta bort dem från det ursprungliga utkastet och skicka igen.",
   "215ec8bfe5df602c": "Infogar fortfarande färdighetens instruktioner i det här meddelandet.",
   "3f03e263cdc77407": "Skicka igen när de visas i utkastet.",
-  "93a37115405023fe": "Den här anslutningen saknar behörighet att importera webbläsardata.",
-  "f07c3b97003b06d9": "Det gick inte att autentisera mot värden. Anslut igen och försök på nytt.",
-  "9c15e9e307e225d3": "Ogiltigt svar från värden.",
-  "6c3a23e8937c7668": "Importbegäran misslyckades.",
-  "bc64d9f10a5d4510": "Det gick inte att nå värden.",
-  "72ceadbf026e0fc6": [
-    "Importera kakor och sparade lösenord från den tidigare inbyggda webbläsaren till Ardia-profilen ",
-    ["profile"],
-    " en gång."
-  ],
-  "31f9dfb70d19d000": "Det gick inte att autentisera mot värden. Anslut igen och försök på nytt.",
-  "3d80f8500d5278fb": "Den här anslutningen saknar behörighet att importera webbläsardata.",
   "efa77219f0b5aaf4": ["Styrning av Ardia är avstängd på ", ["host"]],
   "f6a9fa100dbe0bf5": "Ardia → Inställningar → Insticksprogram → Kommandorad → aktivera styrning",
   "8ee720af9d54a762": "Förhandsvisning saknas",

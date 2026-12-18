@@ -266,7 +266,7 @@ export function linuxPackages(manager: string, desktop: boolean) {
       ...base,
       "ffmpeg",
       ...headless,
-      ...(desktop ? [] : ["xorg-server-xvfb", "ttf-dejavu", "ttf-liberation", "libxcb"]),
+      ...(desktop ? [] : ["xorg-server-xvfb", "ttf-dejavu", "ttf-liberation"]),
     ];
   if (manager === "dnf")
     return [
@@ -282,7 +282,6 @@ export function linuxPackages(manager: string, desktop: boolean) {
             "dejavu-sans-fonts",
             "dejavu-sans-mono-fonts",
             "liberation-fonts",
-            "libxcb",
           ]),
     ];
   return [
@@ -292,9 +291,7 @@ export function linuxPackages(manager: string, desktop: boolean) {
     ...base,
     "ffmpeg",
     ...headless,
-    ...(desktop
-      ? []
-      : ["xvfb", "fonts-dejavu-core", "fonts-dejavu-mono", "libxcb-xtest0", "fonts-liberation"]),
+    ...(desktop ? [] : ["xvfb", "fonts-dejavu-core", "fonts-dejavu-mono", "fonts-liberation"]),
   ];
 }
 const installArdia = Effect.fn("browserSetup.installArdia")(function* (desktop: boolean) {
@@ -314,7 +311,7 @@ const installArdia = Effect.fn("browserSetup.installArdia")(function* (desktop: 
         "Install Ardia at /usr/bin/ardia, curl, ca-certificates, tar and ffmpeg" +
         (desktop
           ? " and run browser setup as your desktop user."
-          : ", Xvfb, fontconfig, DejaVu and Liberation fonts, xdotool and the XCB XTest library. Automatic setup supports apt-get, pacman and dnf. Install Ardia first on non-Debian systems."),
+          : ", Xvfb, fontconfig, DejaVu and Liberation fonts, and xdotool. Automatic setup supports apt-get, pacman and dnf. Install Ardia first on non-Debian systems."),
     });
   yield* runStep("install Ardia dependencies", manager, linuxPackages(manager, desktop));
   if (!installed) {

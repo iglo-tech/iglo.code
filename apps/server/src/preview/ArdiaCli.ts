@@ -344,9 +344,6 @@ export class ArdiaHost {
   async isManaged() {
     return this.platform === "linux" && !(await linuxDesktop(this.environment, process.getuid?.()));
   }
-  get managedPid() {
-    return this.child?.pid;
-  }
   acquire() {
     return (this.starting ??= this.start().catch((error: unknown) => {
       this.starting = undefined;
