@@ -32,7 +32,8 @@ it.layer(NodeServices.layer)("toOpenCodeFileParts", (it) => {
         attachments: [
           attachment("application/pdf"),
           attachment("text/plain"),
-          attachment("image/png"),
+          { ...attachment("image/png"), type: "image" },
+          attachment("image/jpeg"),
           // ZIP file parts fail Anthropic before turn start; send only the prompt's path line.
           attachment("application/zip"),
           // OpenCode inlines only text/plain; other text MIME parts fail Anthropic/OpenAI.

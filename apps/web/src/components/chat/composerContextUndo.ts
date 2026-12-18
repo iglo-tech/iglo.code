@@ -15,6 +15,7 @@ import {
   getOrCreateComposerDraftPayloads,
   markComposerDraftMounted,
 } from "./composerDraftHistoryCache";
+import { isImageOriginalId } from "./composerAttachmentFiles";
 import { isQueuedFileAttachment, isQueuedImageAttachment } from "./queuedMessageEdit";
 
 interface RetainedPreviewAnnotation {
@@ -106,6 +107,8 @@ export function reconcileAttachmentContextReferences(input: {
   );
   const filesToRemove: string[] = [];
   for (const file of input.files) {
+    // Photo originals live in the strip without a prompt chip.
+    if (isImageOriginalId(file.id)) continue;
     const contextId = fileContextReference(file).contextId;
     if (input.referencedContextIds.has(contextId)) continue;
     input.retained.files.set(contextId, file);

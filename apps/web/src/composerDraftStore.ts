@@ -1,6 +1,8 @@
 import {
   composerFileAttachmentMimeType,
   composerImageDedupKey,
+  imageOriginalId,
+  isImageOriginalId,
   rememberComposerImageBytes,
 } from "./components/chat/composerAttachmentFiles";
 import {
@@ -2950,7 +2952,7 @@ function toHydratedThreadDraft(
       ...(persistedDraft.previewAnnotations ?? []).map(previewAnnotationContextReference),
       ...(persistedDraft.threadContexts ?? []).map(threadContextReference),
       ...(persistedDraft.environmentContexts ?? []).map(environmentContextReference),
-      ...files.map(fileContextReference),
+      ...files.filter((file) => !isImageOriginalId(file.id)).map(fileContextReference),
     ]),
     images,
     files,
@@ -3848,13 +3850,16 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const existingDedupKeys = new Set(
               existing.images.map((image) => composerImageDedupKey(image)),
             );
+            const fileIds = new Set(existing.files.map((file) => file.id));
             const acceptedPreviewUrls = new Set(existing.images.map((image) => image.previewUrl));
             const dedupedIncoming: ComposerImageAttachment[] = [];
             for (const image of images) {
               const dedupKey = composerImageDedupKey(image);
               if (
                 existingIds.has(image.id) ||
-                (!options?.allowDuplicates && existingDedupKeys.has(dedupKey))
+                (!options?.allowDuplicates &&
+                  !fileIds.has(imageOriginalId(image.id)) &&
+                  existingDedupKeys.has(dedupKey))
               ) {
                 // Avoid revoking a blob URL that's still referenced by an accepted image.
                 if (!acceptedPreviewUrls.has(image.previewUrl)) {
@@ -3906,6 +3911,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           const removedImage = existing.images.find((image) => image.id === imageId);
           if (removedImage) {
             revokeObjectPreviewUrl(removedImage.previewUrl);
+            get().removeFile(threadRef, imageOriginalId(imageId));
           }
           set((state) => {
             const current = state.draftsByThreadKey[threadKey];
@@ -3938,6 +3944,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           const existing = get().draftsByThreadKey[threadKey];
           const previous = existing?.images.find((image) => image.id === imageId);
           if (!existing || !previous) return false;
+          // An edit may be a redaction. Never send the unedited original alongside it.
+          get().removeFile(threadRef, imageOriginalId(imageId));
           const replacement: ComposerImageAttachment = {
             ...previous,
             name: file.name,
@@ -3995,7 +4003,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                       composerFileNeedsReattach(candidate) &&
                       !replacements.has(candidate.id) &&
                       composerFileMatchesReattachMarker(candidate, file),
-                  ) ?? knownFiles.get(key));
+                  ) ?? (isImageOriginalId(file.id) ? undefined : knownFiles.get(key)));
               if (duplicate) {
                 if (composerFileNeedsReattach(duplicate) && !replacements.has(duplicate.id)) {
                   replacements.set(duplicate.id, file);
@@ -4041,7 +4049,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                   prompt: options?.appendReference
                     ? ensureInlineContextReferences(
                         prompt,
-                        [...accepted, ...replacements.values()].map(fileContextReference),
+                        [...accepted, ...replacements.values()]
+                          .filter((file) => !isImageOriginalId(file.id))
+                          .map(fileContextReference),
                       )
                     : prompt,
                   files: [...retained, ...accepted],

@@ -6,6 +6,9 @@ improvements at the affected boundary instead of freezing an old implementation.
 Change a fork decision only when the maintainer requests it. Keep this list
 current when an authorized change replaces a decision.
 
+- **Photo originals.** When composer image preparation changes bytes, keep the
+  original as a file alongside the inline preview. Preserve EXIF and keep files
+  out of native image blocks even when their MIME type is an image.
 - **Project links in thread details.** Keep the GitHub repository and Codespaces
   links in place of the project editor picker across machines. File previews
   retain their editor picker.
