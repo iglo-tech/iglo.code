@@ -143,6 +143,9 @@ export const REMOVED_PATHS = [
   "apps/web/src/components/BranchToolbarEnvironmentSelector.*",
   // Upstream GitHub star nag popup removed in iglo.code.
   "apps/web/src/components/GitHubStarPrompt.*",
+  "packages/client-runtime/src/githubStarPrompt.*",
+  // Fake GitHub dev host built on the removed metrics fixtures and e2e scenarios.
+  "scripts/dev-fake-github.*",
   // Typings patch for the mobile app's GB18030 TextDecoder polyfill.
   "patches/@exodus__bytes@*.patch",
   // Upstream release helpers for its Discord announcement and CI tag lookup; the fork has its own release workflow.

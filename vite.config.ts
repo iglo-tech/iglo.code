@@ -553,8 +553,8 @@ export default defineConfig({
         rules: Object.fromEntries(Object.keys(EFFECT_RULES).map((rule) => [rule, "off" as const])),
       },
       {
-        // The client has no Effect platform layer to supply these.
-        files: ["apps/web/**"],
+        // The clients have no Effect platform layer to supply these.
+        files: ["apps/web/**", "packages/terminal-ghostty/**"],
         rules: {
           "effecttsgo/global-console": "off",
           "effecttsgo/global-date": "off",

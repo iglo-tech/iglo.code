@@ -65,6 +65,8 @@ The workarounds live in the [web entry](../../apps/web/src/bootstrap.ts), [Tailw
 
 `--share --built` skips the Vite dev server: it runs `vp build --watch` and the backend serves `apps/web/dist` on the same tailnet URL. Use it over slow links; there is no HMR (wait for the `built in` line, then reload), and the license manifest is not generated. It requires `--share` and `dev` mode.
 
+Subagents and background shells only exist on ACP v2. To see them, add another local ACP agent in Settings → Providers with command `node` and arguments `apps/server/scripts/dev-replay-agent.ts --acp-v2` (absolute path), then pick its `Subagents` or `Background shell` model.
+
 ### Reusable dev credential
 
 Only use this on a hostname where you trust every service: browsers send cookies to all ports on a hostname, so any service there can receive the reusable admin credential. Generate one value once and put it in the main checkout's gitignored `.env`:

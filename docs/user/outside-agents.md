@@ -73,6 +73,10 @@ iglo.code.
 - To hand off work, start a thread with `thread_launch`, then follow it with
   `thread_wait` or `thread_read`, instead of `create_threads` or
   `delegate_task`.
+- If a launch reply is lost, call `thread_list` from the same session with the
+  original `clientRequestId`, project and environment (`allProjects: true` for
+  Scratch). An empty list can mean the launch is still in flight. Retrying
+  `thread_launch` can start work if the first request never arrived.
 - Tools that default to the caller's own project or thread need an explicit
   `projectId` or `threadId`.
 - To list threads across projects, call `thread_list` with

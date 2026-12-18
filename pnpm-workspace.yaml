@@ -44,13 +44,16 @@ catalog:
   "@tailwindcss/node": 4.3.3
   "@tailwindcss/oxide": 4.3.3
   "@tailwindcss/vite": 4.3.3
+  "@types/culori": ^4.0.1
   "@types/node": 24.12.4
   "@types/react": ~19.3.0
   "@types/react-dom": ~19.3.0
   "@types/ws": 8.18.2
+  culori: ^4.0.2
   effect: 4.2.0
   jose: 6.2.2
   jsonc-parser: 3.3.1
+  jszip: 3.10.1
   lightningcss: 1.33.0
   pele: ^1.8.0
   react: 19.3.0
