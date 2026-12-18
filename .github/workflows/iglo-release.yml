@@ -1,11 +1,10 @@
 # Builds the standalone CLI archives on each target's own hardware (Bun AOT cannot
 # cross-compile or run under Rosetta) and publishes them, with release.json and SHA256SUMS,
 # as the GitHub Release that scripts/install.sh and `iglo.code update` read.
-name: Release
+name: Release (manual recovery)
+run-name: Release ${{ inputs.tag }}
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -17,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: iglo-release-${{ inputs.tag || github.ref_name }}
+  group: iglo-release-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -35,7 +34,7 @@ jobs:
       - id: meta
         name: Resolve version and channel
         env:
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           version="${TAG#v}"
