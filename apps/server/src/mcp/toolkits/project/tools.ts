@@ -163,7 +163,7 @@ const ThreadLaunchWorkspaceStrategy = Schema.Union([
 const ThreadLaunchTool = Tool.make("thread_launch", {
   ...shared,
   description:
-    "Top-level thread. Task in `message`. Inherits project, model and modes. Outside a thread, pass `projectId` or `scratch`. Reuse `clientRequestId` to retry or check via `thread_list`. Follow with `thread_read` or `thread_wait`. Cite its `link`.",
+    "Top-level thread. Task in `message`. Inherits project, model, modes (cannot exceed yours). Outside a thread: `projectId` or `scratch`. Reuse `clientRequestId` to retry or check via `thread_list`. Follow: `thread_read`/`thread_wait`. Cite `link`.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     projectId: Schema.optional(ProjectId),

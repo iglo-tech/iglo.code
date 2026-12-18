@@ -48,6 +48,8 @@ export const REMOVED_PATHS = [
   "scripts/sign-macos.*",
   "scripts/verify-windows-desktop-artifact.*",
   "scripts/linux-after-pack.*",
+  "scripts/macos-after-pack.*",
+  "scripts/lib/mac-update-assets.*",
   "scripts/linux-glibc.*",
   "scripts/smoke-desktop-app.*",
   "packaging/aur",
