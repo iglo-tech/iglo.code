@@ -136,6 +136,8 @@ export const REMOVED_PATHS = [
   "apps/web/src/components/ProjectComboboxRow.tsx",
   "apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx",
   "apps/web/src/components/sidebar/SidebarEnvironmentFilter.tsx",
+  // Native markdown autolink parsing for the removed mobile client.
+  "packages/shared/src/markdownNativeAutolinks.*",
   // Sidebar host-pressure pill dismissals; the fork shows load on the Fleet page.
   "packages/client-runtime/src/hostPressureDismissals.*",
   "apps/web/src/components/sidebar/SidebarHostPressureWarning.*",
