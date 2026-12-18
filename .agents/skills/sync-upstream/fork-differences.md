@@ -37,6 +37,9 @@ current when an authorized change replaces a decision.
   driver deletes upstream-era `usage-home` copies at startup. See 03_providers.md.
   Upstream's Node.js precheck in the driver's health check (`resolveNodeExecutable`, "requires
   Node.js") stays out: the browser helper runs on the server's own Bun interpreter.
+  Upstream forces `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` for Google sign-in (#55951); the fork sets it
+  everywhere except macOS, whose sign-in stays in the login Keychain that the quota read and the
+  account fingerprint use. Upstream's mise-shim directories (`miseDirectories`) apply to the usage read.
 - **Antigravity limits pool by account.** `agy` reports no account, so a successful quota read sets
   `credentialFingerprint` to a SHA-256 of the e-mail in the session's stored sign-in (Linux: the
   profile's `antigravity-oauth-token`; macOS: the `gemini`/`antigravity` Keychain item read with
@@ -225,6 +228,8 @@ current when an authorized change replaces a decision.
   the server's `dev` script is `bun --watch src/bin.ts`.
   Upstream's `AsarSafeFileSystem` (Electron `original-fs` recursive deletes) stays pruned in
   `fork-scope.ts`, along with its `layerFileSystem` wiring in `server.ts`; no Electron app ships here.
+  Upstream's Windows-only `loopbackClaim.ts` (holding 127.0.0.1 against WSL forwarding) is pruned the
+  same way with its `server.ts` wiring; no Windows server ships here.
   Vitest runs under Node. Tests that invoke the server CLI, including document extraction
   and worktree removal, provide `HostProcess.ExecutablePath` from `@t3tools/shared/testing/bunExecutable`.
   Keep mobile module and dependency scans out of the changed-file patch check.
