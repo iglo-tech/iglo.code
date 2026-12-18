@@ -172,6 +172,11 @@ import {
   unattendedSteerAllowed,
 } from "./CommandPolicy.ts";
 import { CommandReceiptStoreV2, type CommandReceiptV2 } from "./CommandReceiptStore.ts";
+import {
+  contextLimitCompactionMessageId,
+  contextRotationDecision,
+  isContextLimitCompaction,
+} from "./ForkContextRotation.ts";
 import { idleCompactionWindow } from "./IdleCompaction.ts";
 import {
   ContextHandoffServiceV2,
@@ -8352,6 +8357,32 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
   });
 
+  const idleCompactionEligible = Effect.fn("Orchestrator.idleCompactionEligible")(function* (
+    command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
+    projection: OrchestrationV2ThreadProjection,
+  ) {
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    // Both triggers share the wire marker for older peers. Only the cache timer needs a TTL.
+    if (!isContextLimitCompaction({ ...command, id: command.messageId, role: "user" })) {
+      return idleCompactionWindow(projection, nowMs) !== null;
+    }
+    const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
+    const threshold = settings.contextRotationRatio;
+    const { thread } = projection;
+    if (
+      threshold === null ||
+      !resolveProjectProviderInstanceEnabled(settings, thread.projectId, thread.providerInstanceId)
+    )
+      return false;
+    const decision = contextRotationDecision(projection, { threshold, nowMs });
+    return (
+      decision.type === "over_limit" &&
+      decision.run.completedAt !== null &&
+      decision.run.modelSelection.model === thread.modelSelection.model &&
+      command.messageId === contextLimitCompactionMessageId(thread.id, decision.run.id)
+    );
+  });
+
   const dispatchMessage = Effect.fn("Orchestrator.dispatchMessage")(function* (
     command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
@@ -8549,7 +8580,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // undone; a run or a delegated result that landed since makes the thread busy.
     if (
       command.idleCompaction === "beforeCacheExpires" &&
-      (idleCompactionWindow(projection, DateTime.toEpochMillis(yield* DateTime.now)) === null ||
+      (!(yield* idleCompactionEligible(command, projection)) ||
         projection.runs.some(
           (run) =>
             run.status === "queued" ||

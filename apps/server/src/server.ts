@@ -283,6 +283,7 @@ import * as BackgroundWaitInference from "./orchestration-v2/BackgroundWaitInfer
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 import * as ThreadSettlementService from "./orchestration-v2/ThreadSettlementService.ts";
 import * as IdleCompactionService from "./orchestration-v2/IdleCompactionService.ts";
+import * as EffectOutbox from "./orchestration-v2/EffectOutbox.ts";
 import * as ForkContextRotationService from "./orchestration-v2/ForkContextRotationService.ts";
 import { OrchestratorV2 } from "./orchestration-v2/Orchestrator.ts";
 import * as BackgroundCompactionService from "./orchestration-v2/BackgroundCompactionService.ts";
@@ -740,7 +741,12 @@ const layerForkContextRotationWorker = Layer.effectDiscard(
 ).pipe(
   // The runtime's memoized event sink, so notices publish like any other event.
   Layer.provide(
-    Layer.mergeAll(ProjectionStoreV2.layer, RuntimeLayer.layerEventSink, IdAllocator.layer),
+    Layer.mergeAll(
+      ProjectionStoreV2.layer,
+      RuntimeLayer.layerEventSink,
+      IdAllocator.layer,
+      EffectOutbox.layer,
+    ),
   ),
 );
 

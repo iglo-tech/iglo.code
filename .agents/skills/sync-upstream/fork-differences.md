@@ -662,7 +662,12 @@ current when an authorized change replaces a decision.
   writes a `context-rotation` notice on the run instead. The `/compact` travels
   as an ordinary `idleCompaction: "beforeCacheExpires"` message, so older clients
   and linked environments decode it and the Orchestrator's idle busy check
-  applies; it is recognized by its `context-compact:` message id, which
+  applies. Wait for the capture effect itself because failure emits no run
+  update. Wait for any background copy so the turn can use it. Keep the v2
+  command id separate from pre-fix receipts for skipped commands.
+  In Orchestrator recheck the ratio and source run for the server's
+  `context-compact:` message instead of requiring a warm cache or a token
+  minimum. Keep the expiry check for ordinary idle compactions. The id is what
   `compactionReasonOf` in
   [userMessage.ts](../../../packages/client-runtime/src/userMessage.ts) maps to
   the fork's "near the context limit" labels. Its idle checks mirror

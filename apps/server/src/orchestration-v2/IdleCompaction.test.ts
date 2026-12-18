@@ -19,9 +19,12 @@ import {
   type OrchestrationV2DomainEvent,
   type ScheduledTask,
 } from "@t3tools/contracts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -34,6 +37,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
+import * as ForkContextRotationService from "./ForkContextRotationService.ts";
 import { idleCompactionWindow, type IdleCompactionRecords } from "./IdleCompaction.ts";
 import * as IdleCompactionService from "./IdleCompactionService.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -74,8 +78,18 @@ function scheduledTaskLookupLayer(tasks: ReadonlyMap<ScheduledTaskId, ScheduledT
 }
 
 function records(
-  usage: { readonly usedTokens?: number; readonly cacheExpiresInMs?: number } = {},
+  usage: {
+    readonly usedTokens?: number;
+    readonly cacheExpiresInMs?: number;
+    readonly maxTokens?: number;
+    readonly driver?: string;
+  } = {},
 ): { -readonly [Key in keyof IdleCompactionRecords]: IdleCompactionRecords[Key] } {
+  const instanceId = ProviderInstanceId.make(usage.driver ?? "claudeAgent");
+  const modelSelection = {
+    instanceId,
+    model: usage.driver === "codex" ? "gpt-5" : "claude-opus-5-5",
+  };
   const messageId = MessageId.make("message-1");
   const nodeId = NodeId.make("root-node");
   return {
@@ -140,7 +154,7 @@ function records(
     providerThreads: [
       {
         id: providerThreadId,
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: ProviderDriverKind.make(instanceId),
         providerInstanceId: instanceId,
         providerSessionId: null,
         appThreadId: threadId,
@@ -170,6 +184,7 @@ function records(
         completedAt: at(),
         tokenUsage: {
           usedTokens: usage.usedTokens ?? 250_000,
+          ...(usage.maxTokens === undefined ? {} : { maxTokens: usage.maxTokens }),
           ...(usage.cacheExpiresInMs === undefined
             ? {}
             : { promptCacheExpiresAt: DateTime.formatIso(at(usage.cacheExpiresInMs)) }),
@@ -230,6 +245,29 @@ function seedEventsFromRecords(
       payload: turn,
     })),
   ];
+}
+
+function compactionDispatchLayer(driver: "codex" | "claudeAgent") {
+  const settings = {
+    idleCompaction: "beforeCacheExpires",
+    backgroundCompactionEnabled: true,
+  } as const;
+  const adapter = {
+    instanceId: ProviderInstanceId.make(driver),
+    driver: ProviderDriverKind.make(driver),
+    getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
+    planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
+    openSession: () => Effect.die("no provider session expected"),
+  } as unknown as Parameters<typeof ProviderAdapterRegistry.layerFromAdapters>[0][number];
+  return Layer.mergeAll(
+    ProviderReplayHarness.layerWithRegistry(
+      { name: "compaction-dispatch" },
+      ProviderAdapterRegistry.layerFromAdapters([adapter]),
+      { databaseLayer: SqlitePersistence.layerMemory, runEffectWorker: false, settings },
+    ),
+    ServerSettings.layerTest(settings),
+    IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layer)),
+  );
 }
 
 function makeIdleCompactionRuntime(input: {
@@ -770,6 +808,126 @@ describe("IdleCompactionService", () => {
     }),
   );
 
+  it.effect.each(["idle", "checkpoint", "failed capture", "busy"] as const)(
+    "rechecks context compaction without cache expiry (%s)",
+    (scenario) =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW_MS);
+        const data = records({ driver: "codex", usedTokens: 214_409, maxTokens: 258_400 });
+        const runtimeLayer = compactionDispatchLayer("codex");
+        yield* Effect.gen(function* () {
+          const sink = yield* EventSink.EventSinkV2;
+          const outbox = yield* EffectOutbox.EffectOutboxV2;
+          const service = yield* ForkContextRotationService.make;
+          const store = yield* ProjectionStore.ProjectionStoreV2;
+          yield* sink.write({ events: seedEventsFromRecords(data, "limit") });
+          if (scenario === "checkpoint" || scenario === "failed capture") {
+            yield* outbox.enqueue([
+              {
+                id: `effect:checkpoint.capture:${runId}`,
+                commandId: CommandId.make("capture"),
+                threadId,
+                request: {
+                  type: "checkpoint.capture",
+                  runId,
+                  scopeId: CheckpointScopeId.make("scope"),
+                },
+              },
+            ]);
+            const workerId = "checkpoint-worker";
+            const effectId = `effect:checkpoint.capture:${runId}`;
+            yield* outbox.claimNext({ workerId });
+            const waiting = yield* service.check(threadId, runId).pipe(Effect.forkChild);
+            yield* TestClock.adjust(1);
+            expect((yield* store.getThreadProjection(threadId)).turnItems).toHaveLength(0);
+            if (scenario === "failed capture") {
+              // An older server already spent the original command id while capture was pending.
+              const orchestrator = yield* Orchestrator.OrchestratorV2;
+              yield* orchestrator.dispatch({
+                type: "message.dispatch",
+                commandId: CommandId.make(`server:context-compact:${threadId}:${runId}`),
+                messageId: MessageId.make(`context-compact:${threadId}:${runId}`),
+                threadId,
+                text: IDLE_COMPACTION_TEXT,
+                attachments: [],
+                createdBy: "agent",
+                creationSource: "server",
+                idleCompaction: "beforeCacheExpires",
+                dispatchMode: { type: "start_immediately" },
+              });
+              expect(yield* outbox.fail({ workerId, effectId, error: "capture failed" })).toBe(
+                true,
+              );
+              yield* Fiber.join(waiting);
+              expect((yield* store.getThreadProjection(threadId)).runs).toHaveLength(2);
+            } else {
+              yield* Fiber.interrupt(waiting);
+              yield* sink.write({
+                events: [
+                  {
+                    id: EventId.make("captured"),
+                    type: "run.updated",
+                    threadId,
+                    runId,
+                    occurredAt: at(),
+                    payload: { ...data.runs[0]!, checkpointId: CheckpointId.make("checkpoint") },
+                  },
+                ],
+              });
+            }
+          }
+          if (scenario === "checkpoint" || scenario === "busy") {
+            const copies = yield* BackgroundCompactionService.BackgroundCompactions;
+            yield* copies.reserve({ appThreadId: threadId, providerThreadId });
+            const check = yield* service.check(threadId, runId).pipe(Effect.forkChild);
+            yield* TestClock.adjust(1);
+            expect((yield* store.getThreadProjection(threadId)).runs).toHaveLength(1);
+            if (scenario === "busy") {
+              const next = RunId.make("next");
+              yield* sink.write({
+                events: [
+                  {
+                    id: EventId.make("next-run"),
+                    type: "run.created",
+                    threadId,
+                    runId: next,
+                    occurredAt: at(),
+                    payload: {
+                      ...data.runs[0]!,
+                      id: next,
+                      ordinal: 2,
+                      status: "running",
+                      completedAt: null,
+                      userMessageId: MessageId.make("next-message"),
+                    },
+                  },
+                ],
+              });
+            }
+            yield* copies.dropWhere(() => true);
+            yield* Fiber.join(check);
+          } else {
+            yield* service.check(threadId, runId);
+          }
+          yield* service.check(threadId, runId);
+          const after = yield* store.getThreadProjection(threadId);
+          const expected = scenario === "busy" ? 0 : 1;
+          expect(after.turnItems.filter((item) => item.type === "system_notice")).toHaveLength(
+            expected,
+          );
+          expect(after.messages.filter((message) => message.text === "/compact")).toHaveLength(
+            expected,
+          );
+          const effects = yield* outbox.listByCommandId(
+            CommandId.make(`server:context-compact:v2:${threadId}:${runId}`),
+          );
+          expect(
+            effects.filter((effect) => effect.request.type === "provider-turn.start"),
+          ).toHaveLength(expected);
+        }).pipe(Effect.provide(runtimeLayer));
+      }),
+  );
+
   // The service checks eligibility from a snapshot, then dispatches; a Snooze or Settle that
   // commits in between must not be undone by the stale /compact.
   it.effect.each([
@@ -781,22 +939,7 @@ describe("IdleCompactionService", () => {
   ] as const)("drops an idle compaction that reaches a thread the user $label", (test) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(NOW_MS);
-      const settings = { idleCompaction: "beforeCacheExpires" } as const;
-      const adapter = {
-        instanceId,
-        driver: ProviderDriverKind.make("claudeAgent"),
-        getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
-        planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
-        openSession: () => Effect.die("no provider session expected"),
-      } as unknown as Parameters<typeof ProviderAdapterRegistry.layerFromAdapters>[0][number];
-      const runtimeLayer = Layer.mergeAll(
-        ProviderReplayHarness.layerWithRegistry(
-          { name: "idle-compaction-stale" },
-          ProviderAdapterRegistry.layerFromAdapters([adapter]),
-          { databaseLayer: SqlitePersistence.layerMemory, runEffectWorker: false, settings },
-        ),
-        ServerSettings.layerTest(settings),
-      );
+      const runtimeLayer = compactionDispatchLayer("claudeAgent");
       yield* Effect.gen(function* () {
         const sink = yield* EventSink.EventSinkV2;
         const orchestrator = yield* Orchestrator.OrchestratorV2;

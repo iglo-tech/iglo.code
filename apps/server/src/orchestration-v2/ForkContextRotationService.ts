@@ -17,6 +17,8 @@ import * as Stream from "effect/Stream";
 
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
+import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import { providerThreadCompacts } from "./ForkCompactionSupport.ts";
 import {
@@ -43,8 +45,10 @@ export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const outbox = yield* EffectOutbox.EffectOutboxV2;
   const eventSink = yield* EventSink.EventSinkV2;
   const ids = yield* IdAllocator.IdAllocatorV2;
+  const backgroundCompactions = yield* BackgroundCompactionService.BackgroundCompactions;
   const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
   // Only dedupes the log line; the decision itself never reads memory.
   const reportedUnknownWindow = new Set<ThreadId>();
@@ -155,6 +159,11 @@ export const make = Effect.gen(function* () {
         return;
       const activeProviderThreadIds =
         thread.activeProviderThreadId === null ? [] : [thread.activeProviderThreadId];
+      // A prepared copy can satisfy /compact. Read eligibility after waiting so a new run
+      // that started during preparation also suppresses the old run's notice.
+      if (thread.activeProviderThreadId !== null) {
+        yield* backgroundCompactions.settled(thread.activeProviderThreadId);
+      }
       let records = yield* readRecords(threadId, runId, activeProviderThreadIds);
       const latest = latestStartedRun(records.runs);
       // A late update for an earlier run replaced the latest run's check, so take it over.
@@ -210,6 +219,12 @@ export const make = Effect.gen(function* () {
             yield* rotate(decision.run, decision.providerThread, decision.usage, "rotate");
             return;
           }
+          if (decision.run.modelSelection.model !== records.thread.modelSelection.model) return;
+          // Dispatch would consume the command id while capture holds the run. A failed
+          // capture emits no run.updated, so wait for the effect itself in that case too.
+          if (decision.run.checkpointId === null) {
+            yield* outbox.awaitSettled(`effect:checkpoint.capture:${runId}`);
+          }
           // Dispatch even when the notice exists: a check cut off after writing it must still
           // compact, and the fixed command id makes a repeat a no-op.
           yield* Effect.uninterruptible(
@@ -223,7 +238,8 @@ export const make = Effect.gen(function* () {
               Effect.andThen(
                 orchestrator.dispatch({
                   type: "message.dispatch",
-                  commandId: CommandId.make(`server:context-compact:${threadId}:${runId}`),
+                  // Older servers stored successful receipts even when the cache gate skipped /compact.
+                  commandId: CommandId.make(`server:context-compact:v2:${threadId}:${runId}`),
                   messageId: MessageId.make(contextLimitCompactionMessageId(threadId, runId)),
                   threadId,
                   text: IDLE_COMPACTION_TEXT,
