@@ -244,6 +244,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     }
     const home = yield* usageHomeFor();
     const env = antigravityUsageEnvironment({
+      platform,
       baseEnv: input.environment,
       geminiHome,
       home,

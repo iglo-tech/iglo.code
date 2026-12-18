@@ -94,6 +94,8 @@ export const REMOVED_PATHS = [
   "apps/server/src/process/processLauncherWorker.ts",
   // Electron-only recursive-delete workaround for .asar files; the fork ships no Electron app.
   "apps/server/src/AsarSafeFileSystem.*",
+  // Windows-only loopback claim against WSL forwarding; the fork ships no Windows server.
+  "apps/server/src/loopbackClaim.*",
   // node-pty adapter and tests; the fork's server spawns terminals through BunPtyAdapter.
   "apps/server/src/terminal/NodePtyAdapter.*",
   "apps/server/src/terminal/nodePty*.test.ts",
