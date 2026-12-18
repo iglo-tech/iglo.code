@@ -75,6 +75,7 @@ export const REMOVED_PATHS = [
   "scripts/install.ps1",
   "scripts/prepare-server-compile-cache.*",
   "scripts/lib/server-compile-cache.*",
+  "scripts/lib/compile-cache.*",
   "scripts/test-cached.*",
   "scripts/lib/cached-tests.*",
   // Node SEA CLI packaging (compile cache, embedded chunk assets, linux-arm64 injection); the fork builds with Bun.

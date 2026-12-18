@@ -160,6 +160,7 @@ interface BranchToolbarProps {
   autoEnvironmentLabel?: string | undefined;
   onAutoEnvironment?: (() => void) | undefined;
   envLocked: boolean;
+  machineLocked?: boolean;
   onCheckoutPullRequestRequest?: (reference: string) => void;
   onComposerFocusRequest?: () => void;
   composerTarget?: ComposerThreadTarget | undefined;
@@ -751,6 +752,7 @@ export const BranchToolbar = memo(function BranchToolbar({
   autoEnvironmentLabel,
   onAutoEnvironment,
   envLocked,
+  machineLocked = envLocked,
   onCheckoutPullRequestRequest,
   onComposerFocusRequest,
   composerTarget,
@@ -812,13 +814,16 @@ export const BranchToolbar = memo(function BranchToolbar({
   // In the composer the machine chip beside the model picker owns the machine; the panel keeps it.
   const environmentInToolbar = layout === "panel";
   const projectAddTargets = useAddProjectTargets(activeProject, availableEnvironments);
-  const addTargets = environmentInToolbar ? projectAddTargets : [];
+  const addTargets = environmentInToolbar && !machineLocked ? projectAddTargets : [];
   const onAddToMachine = (targetEnvironmentId: EnvironmentId | null) =>
     openAddProjectToMachine({ projectRef: activeProjectRef, targetEnvironmentId });
   // A project on one machine still gets the picker when it can be added to another.
   const hasMultipleEnvironments = (availableEnvironments?.length ?? 0) > 1 || addTargets.length > 0;
   const showEnvironmentPicker =
-    environmentInToolbar && hasMultipleEnvironments && onEnvironmentChange !== undefined;
+    environmentInToolbar &&
+    !machineLocked &&
+    hasMultipleEnvironments &&
+    onEnvironmentChange !== undefined;
   const activeEnvironmentOption =
     availableEnvironments?.find((env) => env.environmentId === environmentId) ?? null;
   // Started threads get no handler but still show which machine they run on,

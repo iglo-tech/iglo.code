@@ -59,6 +59,8 @@ current when an authorized change replaces a decision.
   is deleted), and on a started thread choosing another machine starts the
   thread move at once, with no dialog. The thread details panel keeps its own
   machine row. Its width counts as fixed in `restingComposerControlsMeasurement.ts`.
+  Upstream's `machineLocked` (a draft holding secured pasted keys) locks the chip as it
+  locks upstream's toolbar picker: no retarget, add-to-machine or move.
 - **No GitHub star prompt.** Upstream's "Enjoying T3 Code? Give us a star"
   popup (`apps/web/src/components/GitHubStarPrompt.*`), its composer send hook
   in `useComposerSend.ts`, and the web `canvas-confetti` dependencies are
