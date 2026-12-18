@@ -1083,7 +1083,10 @@ export function environmentThemeFileHasColors(file: EnvironmentThemeFile): boole
   );
 }
 
-/** tailnet means this machine's Tailscale interface; other private addresses are lan. */
+/**
+ * This server reports only its Tailscale Serve HTTPS address, as tailnet. Older servers and
+ * upstream T3 Code also report plain-http lan addresses, which clients drop.
+ */
 export const ServerDirectEndpointKind = Schema.Literals(["lan", "tailnet"]);
 export type ServerDirectEndpointKind = typeof ServerDirectEndpointKind.Type;
 

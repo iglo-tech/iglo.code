@@ -580,7 +580,6 @@ const make = Effect.gen(function* () {
   const cookieInput = {
     mode: serverConfig.mode,
     port: serverConfig.port,
-    host: serverConfig.host,
     instanceKey: serverConfig.stateDir,
     environmentId: yield* serverEnvironment.getEnvironmentId,
     development: serverConfig.devUrl !== undefined,

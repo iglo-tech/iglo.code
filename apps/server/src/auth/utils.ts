@@ -19,11 +19,17 @@ import * as Result from "effect/Result";
 
 const SESSION_COOKIE_NAME = "iglo_code_session";
 
-/** Cookies span ports; use separate names for servers sharing a hostname. */
+const cookieHash = (value: string) =>
+  NodeCrypto.createHash("sha256").update(value).digest("hex").slice(0, 12);
+
+/**
+ * Cookies span ports; use separate names for servers sharing a hostname. A web server's name
+ * follows its environment, not its bind or port, so browsers reaching it through Tailscale Serve
+ * stay signed in when those change.
+ */
 export function resolveSessionCookieName(input: {
   readonly mode: "web" | "desktop";
   readonly port: number;
-  readonly host: string | undefined;
   readonly instanceKey: string;
   readonly environmentId: string;
   readonly development: boolean;
@@ -31,30 +37,21 @@ export function resolveSessionCookieName(input: {
   if (input.mode === "desktop") {
     return `${SESSION_COOKIE_NAME}_${input.port}`;
   }
-
-  const instanceHash = NodeCrypto.createHash("sha256")
-    .update(
-      !input.development && isRemoteReachableHost(input.host)
-        ? input.environmentId
-        : input.instanceKey,
-    )
-    .digest("hex")
-    .slice(0, 12);
-
-  if (!input.development && isRemoteReachableHost(input.host)) {
-    return `${SESSION_COOKIE_NAME}_${instanceHash}`;
+  if (input.development) {
+    return `${SESSION_COOKIE_NAME}_${input.port}_${cookieHash(input.instanceKey)}`;
   }
-
-  return `${SESSION_COOKIE_NAME}_${input.port}_${instanceHash}`;
+  return `${SESSION_COOKIE_NAME}_${cookieHash(input.environmentId)}`;
 }
 
+/** The name a web server bound to loopback used before every server was; still read once. */
 export function resolveLegacySessionCookieName(input: {
   readonly mode: "web" | "desktop";
-  readonly host: string | undefined;
+  readonly port: number;
+  readonly instanceKey: string;
   readonly development: boolean;
 }): string | undefined {
-  return input.mode === "web" && !input.development && isRemoteReachableHost(input.host)
-    ? SESSION_COOKIE_NAME
+  return input.mode === "web" && !input.development
+    ? `${SESSION_COOKIE_NAME}_${input.port}_${cookieHash(input.instanceKey)}`
     : undefined;
 }
 

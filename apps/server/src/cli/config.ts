@@ -1,5 +1,4 @@
 import * as NetService from "@t3tools/shared/Net";
-import { isWildcardHost, normalizeHostname } from "@t3tools/shared/hostClassification";
 import {
   OtlpHeadersFromString,
   OtlpProtocol,
@@ -23,7 +22,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as CliError from "effect/cli/CliError";
 
 import { readBootstrapEnvelope } from "../bootstrap.ts";
-import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
+import { loopbackBindAddress } from "../auth/utils.ts";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
@@ -113,7 +112,6 @@ const EnvServerConfig = Config.all({
     Config.option,
     Config.map(Option.getOrUndefined),
   ),
-  lan: Config.Boolean("IGLO_CODE_LAN").pipe(Config.option, Config.map(Option.getOrUndefined)),
 });
 
 const DevAuthTokenConfig = Config.Redacted("IGLO_CODE_DEV_AUTH_TOKEN").pipe(
@@ -149,7 +147,6 @@ export interface CliServerFlags {
   readonly logWebSocketEvents: Option.Option<boolean>;
   readonly tailscaleServeEnabled: Option.Option<boolean>;
   readonly tailscaleServePort: Option.Option<number>;
-  readonly lan: Option.Option<boolean>;
 }
 
 export interface CliAuthLocationFlags {
@@ -223,7 +220,6 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     logWebSocketEvents: flags.logWebSocketEvents ?? Option.none(),
     tailscaleServeEnabled: flags.tailscaleServeEnabled ?? Option.none(),
     tailscaleServePort: flags.tailscaleServePort ?? Option.none(),
-    lan: flags.lan ?? Option.none(),
   } satisfies CliServerFlags;
   const bootstrapFd = Option.getOrUndefined(normalizedFlags.bootstrapFd) ?? env.bootstrapFd;
   const bootstrapEnvelope =
@@ -350,34 +346,19 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     () => 443,
   );
   const staticDir = devUrl ? undefined : yield* ServerConfig.resolveStaticDir();
-  const explicitHost = resolveOptionPrecedence(
+  // Only loopback: other devices reach this server through Tailscale Serve, which proxies to it.
+  const requestedHost = resolveOptionPrecedence(
     normalizedFlags.host,
     Option.fromUndefinedOr(env.host),
     Option.fromUndefinedOr(bootstrap?.host),
-  ).pipe(
-    Option.map((host) => {
-      if (isWildcardHost(host)) return normalizeHostname(host);
-      // `localhost` resolves to either loopback family, and another OS account can hold this
-      // port on the other one. Bind and announce one address so pairing URLs reach this server.
-      return normalizeHostname(host) === "localhost" ? "127.0.0.1" : host;
-    }),
   );
-  // Private networks only, so clients learn a LAN address and prefer it over
-  // T3 Connect. `iglo.code service install` writes IGLO_CODE_LAN=false for a new
-  // service; one installed before IGLO_CODE_LAN existed keeps listening.
-  const lan = resolveOptionPrecedence(normalizedFlags.lan, Option.fromUndefinedOr(env.lan));
-  const privateNetworkOnly =
-    Option.isNone(explicitHost) &&
-    mode === "web" &&
-    (Option.isSome(lan)
-      ? lan.value
-      : yield* resolveServiceLauncherMode().pipe(
-          Effect.map((launcher) => launcher.managed),
-          Effect.orElseSucceed(() => false),
-        ));
-  const host = Option.getOrElse(explicitHost, () =>
-    privateNetworkOnly ? "0.0.0.0" : mode === "desktop" ? "127.0.0.1" : undefined,
-  );
+  const host = Option.isNone(requestedHost)
+    ? "127.0.0.1"
+    : (loopbackBindAddress(requestedHost.value) ??
+      (yield* Effect.logWarning(
+        "iglo.code listens only on loopback; reach it from other devices through Tailscale Serve",
+        { ignoredHost: requestedHost.value },
+      ).pipe(Effect.as("127.0.0.1"))));
   const port = yield* Option.match(
     resolveOptionPrecedence(
       normalizedFlags.port,
@@ -458,7 +439,6 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     ...derivedPaths,
     serverTracePath,
     host,
-    ...(privateNetworkOnly ? { privateNetworkOnly } : {}),
     staticDir,
     devUrl,
     ...(devAuthToken === undefined ? {} : { devAuthToken }),
@@ -503,7 +483,6 @@ export const resolveCliAuthConfig = (
       logWebSocketEvents: Option.none(),
       tailscaleServeEnabled: Option.none(),
       tailscaleServePort: Option.none(),
-      lan: Option.none(),
     },
     cliLogLevel,
     options,

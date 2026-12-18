@@ -3025,7 +3025,6 @@
   "cf60d69dc03bf548": "This route changed or was removed while pairing.",
   "dbd54874f8c4c135": "The route order must list every saved route once.",
   "35ae3cbd471897be": ["Connection profile ", ["connectionId"], " is not a bearer connection."],
-  "da5aa1c1c5cb3638": ["Connection profile ", ["connectionId"], " is not an SSH connection."],
   "05d5d32d5a866e9e": "Tailscale HTTPS",
   "ef14eca641b5417e": "Remote link",
   "8e52844c1ee827e5": [["host"], " connection failed unexpectedly."],
@@ -8851,30 +8850,9 @@
   ],
   "536d19946cd9f550": "The current titles already fit these threads.",
   "086b6cef06dbbd41": "Those titles already fit their threads.",
-  "5bbacca51fb6de81": ["Could not prepare the SSH environment: ", ["message"]],
-  "7961921fa0027283": "The SSH environment did not issue a pairing credential.",
-  "5f186df546f1f73c": [
-    "That host reaches ",
-    ["label"],
-    ", a different machine. Add it as its own environment instead."
-  ],
-  "5a2d8943bb0afead": [
-    ["label"],
-    " runs iglo.code ",
-    ["serverVersion"],
-    ", but this desktop is ",
-    ["appVersion"],
-    ", and that server could not accept its pairing. Restart the T3 server on ",
-    ["label"],
-    " so it runs ",
-    ["appVersion"],
-    ", then retry."
-  ],
   "c491de1edb2de01a": "Sign in to T3 Connect to connect this environment.",
   "1ffd2114f5398807": "The T3 Connect session is unavailable.",
   "584160a2f4e6cbc8": ["Could not load the desktop primary credential: ", ["cause"]],
-  "a35015b99f6767d7": "SSH environments are only available in the desktop app.",
-  "56bf3393b6277ba5": ["Could not disconnect the SSH environment: ", ["cause"]],
   "286aeaf4c29719a2": ["Desktop-local backend ", ["id"], " is not ready yet."],
   "e0481a08ad44c426": ["Could not open the local connection catalog: ", ["cause"]],
   "4a07bc71be027b42": ["Could not read the local connection catalog: ", ["cause"]],
@@ -9488,8 +9466,6 @@
   "cd762e21e23327b2": "Failed to load desktop server exposure state.",
   "fdc822182cb2f080": "Failed to load advertised desktop endpoints.",
   "ad42a5a54e037bcd": "Couldn't check capture setup",
-  "b55661ec711116fa": "Desktop SSH host discovery is unavailable.",
-  "ce1c7cc8780d4a14": "Failed to discover SSH hosts.",
   "b7a347c64e32125e": [
     "Failed to read the initial desktop update state after ",
     ["count"],
@@ -16339,14 +16315,10 @@
   "512373bedfc9726f": "Adding account…",
   "dcd0fc3afe1b15d5": "Finish later",
   "05c20e07375e8110": "Route added",
-  "ecf6d25bd856417f": "Environment connected",
-  "3b10ff2dab001152": [["environment"], " can now be reached over SSH ", ["host"], "."],
-  "21dd63edce4ce9e5": [["host"], " is ready over an SSH-managed tunnel."],
   "1ccb63be368ad475": [["environment"], " now has another way to connect."],
   "51b74d20061e5f02": "PAIRCODE",
   "4a3e39e3a6861334": "Could not add the route.",
   "151bdbc3fd1566aa": "Add environment",
-  "f4a7346fa861118f": "Search hosts or type devbox",
   "c1870c996d00a8f9": ["Add a route to ", ["environment"]],
   "5cfe84c84ebab779": ["Connect to ", ["environment"]],
   "92d06a062c5b5236": "Add Environment",
@@ -16357,23 +16329,10 @@
     ", in its Settings → Sharing & access or with `t3 auth pairing create`, and enter it here."
   ],
   "b8202934a70c3f04": "Pair another environment to this client.",
-  "6376c778fad07067": "Enter a backend host and pairing code.",
-  "b9ef8b708adba03c": "Use local SSH config, agent, and tunnels for the backend.",
   "e147ee6a5a38e6cd": "Host",
   "5e11277c0af743da": "Paste a full pairing URL here to fill both fields automatically.",
   "4573320c3e8ab4b7": "This machine is on your T3 Connect account. Use it as a fallback route.",
   "7a790e431eace2aa": "Add T3 Connect",
-  "5cb52026e1ff75f1": "SSH host or alias",
-  "41f365a84e96f8ec": "Loading hosts…",
-  "1c39480bc32ff60c": [
-    "No hosts match \"",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "\"."
-  ],
-  "6498bf7f6fb1554a": "Username",
   "f625bc5e4ff61842": "Port",
   "c062521c475d6cf9": "Add environment",
   "1b623443ebf74d30": "Provider",
@@ -16997,11 +16956,8 @@
   "ebe3d7c09c1fc470": ["Update ", ["version"], " downloaded"],
   "44493efcb69fb407": ["Update ", ["version"], " available"],
   "bc180ba81f137d59": "Update available",
-  "9cbd84a5ede57a8d": "SSH host or alias is required.",
-  "f3e39020b6a86231": "SSH port must be between 1 and 65535.",
   "55db22de95835682": "Enter a backend host.",
   "c6acf88eaa6bb6a3": "Enter a pairing code.",
-  "52d8d9d6e2c07f51": "Failed to connect SSH host.",
   "760cd2da38226a41": [
     [
       "count",
@@ -17083,10 +17039,10 @@
   "ceb45e2895196b36": ["Exposed on all interfaces. Pairing links use ", ["host"], "."],
   "366db3049be070cc": "Exposed on all interfaces.",
   "e296d3b314d1ec4c": "Limited to this machine.",
-  "792ac45bbfe850bd": "This connection cannot view or change network exposure.",
-  "95fdc73f6ac30759": "Remote access is already configured. Change network exposure where the server starts.",
-  "a85d67300d52c648": "Only this machine can connect. Restart with a non-loopback host for remote pairing.",
-  "4014c9f0505a6337": "Network exposure information is unavailable.",
+  "ead5dc0743e15c8f": ["Other devices connect through Tailscale Serve at ", ["url"], "."],
+  "575cb62d47be157f": "Other devices connect through Tailscale Serve.",
+  "cb37ac68c3748db2": "Only this machine can connect. To reach it from your other devices, run `iglo.code up --tailscale` on it.",
+  "a6490e2dd1e2211b": "Remote access information is unavailable.",
   "49811d498a77ce28": "Primary environment",
   "7174ec78d27b54d4": "More actions for this machine",
   "70cf445fcddd0a13": "Unpin",
@@ -17142,7 +17098,6 @@
     }
   ],
   "2b382086196fdd96": "Default distro",
-  "dd2ebe5b11195240": "Network exposure changes restart the backend and must be controlled where the server process is launched.",
   "a7f525695195f5b3": "Rename…",
   "5efa21c55ba2ac54": "This connection can create access links but cannot view authorized clients.",
   "40335d08877bc746": "Applying…",
@@ -22118,8 +22073,8 @@
   "56530cce23d87a06": "Environment icon",
   "1101a5eddb2993e3": "machine glyph sidebar mac mini studio laptop desktop server cloud vm",
   "5c848638dd4603b3": "turn off on disable enable local server agents remote only restart",
-  "58a065da212cdd50": "Network access",
-  "9664d6196205ab00": "expose backend remote pairing local machine interfaces host restart",
+  "dc3efd230fd7c520": "Remote access",
+  "9756f6f1a662baa8": "tailscale serve https remote pairing other devices",
   "e40a92cba662a890": "serve magicdns endpoint remote secure network",
   "da569a02e37e8e7a": "windows subsystem linux distro second server projects stop windows backend restart wsl only",
   "8e35418e7d8df684": "managed tunnel cloud other devices remote tunnels limit t3 chat",
@@ -23955,11 +23910,21 @@
     " owner in Source control settings."
   ],
   "a21254b9f28477f8": [["label"], " account for ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Default (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Default (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Default",
   "9074ac3bf0bf490a": [
     "This login is no longer signed in, so ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " uses the default account."
   ],
   "4e1b110c75783939": "Clear override",

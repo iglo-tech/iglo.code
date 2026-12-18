@@ -41,20 +41,15 @@ downloaded versions after showing you the list and asking once. Your projects,
 threads, and settings under `~/.iglo.code/userdata` are kept, along with `service.env`
 in the iglo.code home directory. Pass `--yes` from a script.
 
-## Local network access
+## Tailscale access
 
-A new service answers only on this machine. Choose the local network in
-`iglo.code up` (or run `iglo.code up --lan`, which sets `IGLO_CODE_LAN=true` in
-`service.env`) to let other devices reach it. It then listens on your local
-network and Tailscale addresses. It still does not answer on public addresses.
-Anyone on the same network can reach the port, so a pairing code is all that
-keeps them out. For other ways in, see [Remote access](./remote-access.md).
+The service listens only on this machine. Choose Tailscale in `iglo.code up` (or
+run `iglo.code up --tailscale`, which sets `IGLO_CODE_TAILSCALE_SERVE=true` in
+`service.env`) and the service publishes itself on your tailnet with Tailscale
+Serve when it starts, and removes that route when it stops. A pairing code is
+all that keeps other tailnet devices out. See [Remote access](./remote-access.md).
 
 The service never writes a pairing code to its log. To connect a device, run `iglo.code pair` on the host, or `iglo.code up` to set up access from your other devices.
-
-A service installed before `IGLO_CODE_LAN` existed keeps listening on the local
-network. `iglo.code status` says so, and `iglo.code up --no-lan` turns it off. Any
-`IGLO_CODE_HOST` value replaces this setting.
 
 ## Configure the service environment
 

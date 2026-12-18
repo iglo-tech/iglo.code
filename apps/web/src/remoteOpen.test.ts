@@ -1,11 +1,5 @@
-import {
-  PrimaryConnectionTarget,
-  RelayConnectionTarget,
-  SshConnectionProfile,
-  SshConnectionTarget,
-} from "@t3tools/client-runtime/connection";
+import { PrimaryConnectionTarget, RelayConnectionTarget } from "@t3tools/client-runtime/connection";
 import { buildRemoteOpenUrl, EnvironmentId } from "@t3tools/contracts";
-import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 
 import { remoteFallbackEditors, resolveRemoteOpenState } from "./remoteOpen";
@@ -20,18 +14,6 @@ const primaryTarget = (httpBaseUrl: string) =>
     wsBaseUrl: httpBaseUrl.replace("http", "ws"),
   });
 
-const sshRoute = (target: { readonly alias: string; readonly username: string | null }) => ({
-  target: new SshConnectionTarget({ environmentId, label: "sol", connectionId: "ssh-1" }),
-  profile: Option.some(
-    new SshConnectionProfile({
-      connectionId: "ssh-1",
-      environmentId,
-      label: "sol",
-      target: { ...target, hostname: "sol.tail1234.ts.net", port: null },
-    }),
-  ),
-});
-
 const TAILSCALE_TARGETS = [
   { kind: "tailscale", host: "sol.tail1234.ts.net" },
   { kind: "mdns", host: "sol.local" },
@@ -42,7 +24,6 @@ describe("resolveRemoteOpenState", () => {
     expect(
       resolveRemoteOpenState({
         target: primaryTarget("http://127.0.0.1:8000"),
-        routes: [],
         isDesktopRenderer: false,
         remoteOpenTargets: TAILSCALE_TARGETS,
         hostEnvironmentId: null,
@@ -54,7 +35,6 @@ describe("resolveRemoteOpenState", () => {
     expect(
       resolveRemoteOpenState({
         target: primaryTarget("https://sol.tail1234.ts.net"),
-        routes: [],
         isDesktopRenderer: false,
         remoteOpenTargets: TAILSCALE_TARGETS,
         hostEnvironmentId: null,
@@ -65,63 +45,11 @@ describe("resolveRemoteOpenState", () => {
     });
   });
 
-  it("leaves a bare desktop SSH alias for the editor to resolve through SSH config", () => {
-    const state = resolveRemoteOpenState({
-      target: new SshConnectionTarget({ environmentId, label: "sol", connectionId: "ssh-1" }),
-      routes: [sshRoute({ alias: "sol", username: null })],
-      isDesktopRenderer: true,
-      remoteOpenTargets: [
-        { kind: "tailscale", host: "sol.tail1234.ts.net", username: "server-user" },
-      ],
-      hostEnvironmentId: null,
-    });
-    expect(state).toEqual({ mode: "remote-links", host: { kind: "ssh-alias", host: "sol" } });
-    if (state.mode !== "remote-links") throw new Error("Expected a remote link");
-    expect(
-      buildRemoteOpenUrl({ editor: "vscode", ...state.host, absolutePath: "/work/project" }),
-    ).toBe("vscode://vscode-remote/ssh-remote+sol/work/project?windowId=_blank");
-    expect(
-      buildRemoteOpenUrl({ editor: "zed", ...state.host, absolutePath: "/work/project" }),
-    ).toBe("zed://ssh/sol/work/project");
-    expect(
-      buildRemoteOpenUrl({ editor: "idea", ...state.host, absolutePath: "/work/project" }),
-    ).toBe(
-      "jetbrains://gateway/ssh/environment?h=sol&launchIde=true&ideHint=IU&projectHint=%2Fwork%2Fproject",
-    );
-  });
-
-  it.each([
-    { alias: "server", username: "admin-user" },
-    { alias: "admin-user@server", username: null },
-  ])("keeps one login username in editor links for $alias (username: '$username')", (sshTarget) => {
-    const state = resolveRemoteOpenState({
-      target: new SshConnectionTarget({ environmentId, label: "server", connectionId: "ssh-1" }),
-      routes: [sshRoute(sshTarget)],
-      isDesktopRenderer: true,
-      remoteOpenTargets: TAILSCALE_TARGETS,
-      hostEnvironmentId: null,
-    });
-    expect(state.mode).toBe("remote-links");
-    if (state.mode !== "remote-links") throw new Error("Expected a remote link");
-    expect(
-      buildRemoteOpenUrl({ editor: "vscode", ...state.host, absolutePath: "/work/project" }),
-    ).toBe("vscode://vscode-remote/ssh-remote+admin-user%40server/work/project?windowId=_blank");
-    expect(
-      buildRemoteOpenUrl({ editor: "zed", ...state.host, absolutePath: "/work/project" }),
-    ).toBe("zed://ssh/admin-user@server/work/project");
-    expect(
-      buildRemoteOpenUrl({ editor: "idea", ...state.host, absolutePath: "/work/project" }),
-    ).toBe(
-      "jetbrains://gateway/ssh/environment?h=server&launchIde=true&ideHint=IU&projectHint=%2Fwork%2Fproject&u=admin-user",
-    );
-  });
-
   it("reports unavailable when a remote environment advertises no hosts", () => {
     for (const remoteOpenTargets of [[], undefined] as const) {
       expect(
         resolveRemoteOpenState({
           target: new RelayConnectionTarget({ environmentId, label: "sol" }),
-          routes: [],
           isDesktopRenderer: false,
           remoteOpenTargets,
           hostEnvironmentId: null,

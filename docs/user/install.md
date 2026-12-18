@@ -58,7 +58,7 @@ iOS.
 
 Browsers offer installation only over HTTPS or on `localhost`. To install on
 another device, connect through [Tailscale HTTPS](./remote-access.md#tailscale-https)
-rather than a plain HTTP LAN address.
+rather than a plain HTTP address.
 
 ### Run from source
 

@@ -3063,7 +3063,6 @@
   "cf60d69dc03bf548": "Den här rutten ändrades eller togs bort under parkopplingen.",
   "dbd54874f8c4c135": "Ruttordningen måste ta med varje sparad rutt en gång.",
   "35ae3cbd471897be": ["Anslutningsprofilen ", ["connectionId"], " är ingen bearer-anslutning."],
-  "da5aa1c1c5cb3638": ["Anslutningsprofilen ", ["connectionId"], " är ingen SSH-anslutning."],
   "05d5d32d5a866e9e": "Tailscale HTTPS",
   "ef14eca641b5417e": "Fjärrlänk",
   "8e52844c1ee827e5": ["Anslutningen till ", ["host"], " misslyckades oväntat."],
@@ -8934,33 +8933,12 @@
   ],
   "536d19946cd9f550": "De nuvarande titlarna passar redan trådarna.",
   "086b6cef06dbbd41": "De titlarna passar redan sina trådar.",
-  "5bbacca51fb6de81": ["Kunde inte förbereda SSH-miljön: ", ["message"]],
-  "7961921fa0027283": "SSH-miljön utfärdade ingen parkopplingsuppgift.",
-  "5f186df546f1f73c": [
-    "Den värden når ",
-    ["label"],
-    ", en annan dator. Lägg till den som en egen miljö i stället."
-  ],
-  "5a2d8943bb0afead": [
-    ["label"],
-    " kör iglo.code ",
-    ["serverVersion"],
-    ", men den här skrivbordsappen är ",
-    ["appVersion"],
-    ", och servern kunde inte ta emot parkopplingen. Starta om T3-servern på ",
-    ["label"],
-    " så att den kör ",
-    ["appVersion"],
-    " och försök sedan igen."
-  ],
   "c491de1edb2de01a": "Logga in på T3 Connect för att ansluta den här miljön.",
   "1ffd2114f5398807": "T3 Connect-sessionen är inte tillgänglig.",
   "584160a2f4e6cbc8": [
     "Kunde inte läsa in skrivbordsappens primära autentiseringsuppgift: ",
     ["cause"]
   ],
-  "a35015b99f6767d7": "SSH-miljöer finns bara i skrivbordsappen.",
-  "56bf3393b6277ba5": ["Kunde inte koppla från SSH-miljön: ", ["cause"]],
   "286aeaf4c29719a2": ["Den lokala skrivbordsbackenden ", ["id"], " är inte redo än."],
   "e0481a08ad44c426": ["Kunde inte öppna den lokala anslutningskatalogen: ", ["cause"]],
   "4a07bc71be027b42": ["Kunde inte läsa den lokala anslutningskatalogen: ", ["cause"]],
@@ -9573,8 +9551,6 @@
   "cd762e21e23327b2": "Det gick inte att läsa in skrivbordsserverns exponeringsstatus.",
   "fdc822182cb2f080": "Det gick inte att läsa in skrivbordsappens annonserade slutpunkter.",
   "ad42a5a54e037bcd": "Kunde inte kontrollera inspelningskonfigurationen",
-  "b55661ec711116fa": "Identifiering av SSH-värdar i skrivbordsappen är inte tillgänglig.",
-  "ce1c7cc8780d4a14": "Det gick inte att hitta SSH-värdar.",
   "b7a347c64e32125e": [
     "Det gick inte att läsa skrivbordsappens första uppdateringsstatus efter ",
     ["count"],
@@ -16444,14 +16420,10 @@
   "512373bedfc9726f": "Lägger till konto…",
   "dcd0fc3afe1b15d5": "Slutför senare",
   "05c20e07375e8110": "Rutten lades till",
-  "ecf6d25bd856417f": "Miljön ansluten",
-  "3b10ff2dab001152": [["environment"], " kan nu nås via SSH ", ["host"], "."],
-  "21dd63edce4ce9e5": [["host"], " är redo via en SSH-hanterad tunnel."],
   "1ccb63be368ad475": [["environment"], " har nu ytterligare ett sätt att ansluta."],
   "51b74d20061e5f02": "PARKOPPLINGSKOD",
   "4a3e39e3a6861334": "Kunde inte lägga till rutten.",
   "151bdbc3fd1566aa": "Lägg till miljö",
-  "f4a7346fa861118f": "Sök värdar eller skriv devbox",
   "c1870c996d00a8f9": ["Lägg till en rutt till ", ["environment"]],
   "5cfe84c84ebab779": ["Anslut till ", ["environment"]],
   "92d06a062c5b5236": "Lägg till miljö",
@@ -16462,23 +16434,10 @@
     ", i dess Inställningar → Delning och åtkomst eller med `t3 auth pairing create`, och ange den här."
   ],
   "b8202934a70c3f04": "Parkoppla en annan miljö med den här klienten.",
-  "6376c778fad07067": "Ange en backend-värd och en parkopplingskod.",
-  "b9ef8b708adba03c": "Använd lokal SSH-konfiguration, agent och tunnlar för backenden.",
   "e147ee6a5a38e6cd": "Värd",
   "5e11277c0af743da": "Klistra in en fullständig parkopplings-URL här för att fylla i båda fälten automatiskt.",
   "4573320c3e8ab4b7": "Den här datorn finns på ditt T3 Connect-konto. Använd den som reservväg.",
   "7a790e431eace2aa": "Lägg till T3 Connect",
-  "5cb52026e1ff75f1": "SSH-värd eller alias",
-  "41f365a84e96f8ec": "Läser in värdar…",
-  "1c39480bc32ff60c": [
-    "Inga värdar matchar ”",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "”."
-  ],
-  "6498bf7f6fb1554a": "Användarnamn",
   "f625bc5e4ff61842": "Port",
   "c062521c475d6cf9": "Lägg till miljö",
   "1b623443ebf74d30": "Leverantör",
@@ -17102,11 +17061,8 @@
   "ebe3d7c09c1fc470": ["Uppdateringen ", ["version"], " har laddats ned"],
   "44493efcb69fb407": ["Uppdateringen ", ["version"], " är tillgänglig"],
   "bc180ba81f137d59": "Uppdatering tillgänglig",
-  "9cbd84a5ede57a8d": "SSH-värd eller alias krävs.",
-  "f3e39020b6a86231": "SSH-porten måste vara mellan 1 och 65535.",
   "55db22de95835682": "Ange en backend-värd.",
   "c6acf88eaa6bb6a3": "Ange en parkopplingskod.",
-  "52d8d9d6e2c07f51": "Det gick inte att ansluta SSH-värden.",
   "760cd2da38226a41": [
     [
       "count",
@@ -17189,10 +17145,10 @@
   "ceb45e2895196b36": ["Exponerad på alla gränssnitt. Parkopplingslänkar använder ", ["host"], "."],
   "366db3049be070cc": "Exponerad på alla gränssnitt.",
   "e296d3b314d1ec4c": "Begränsad till den här datorn.",
-  "792ac45bbfe850bd": "Den här anslutningen kan inte visa eller ändra nätverksexponeringen.",
-  "95fdc73f6ac30759": "Fjärråtkomst är redan konfigurerad. Ändra nätverksexponeringen där servern startas.",
-  "a85d67300d52c648": "Bara den här datorn kan ansluta. Starta om med en värd som inte är loopback för fjärrparkoppling.",
-  "4014c9f0505a6337": "Information om nätverksexponering är inte tillgänglig.",
+  "ead5dc0743e15c8f": ["Andra enheter ansluter via Tailscale Serve på ", ["url"], "."],
+  "575cb62d47be157f": "Andra enheter ansluter via Tailscale Serve.",
+  "cb37ac68c3748db2": "Bara den här datorn kan ansluta. Kör `iglo.code up --tailscale` på den för att nå den från dina andra enheter.",
+  "a6490e2dd1e2211b": "Information om fjärråtkomst är inte tillgänglig.",
   "49811d498a77ce28": "Primär miljö",
   "7174ec78d27b54d4": "Fler åtgärder för den här datorn",
   "70cf445fcddd0a13": "Lossa",
@@ -17248,7 +17204,6 @@
     }
   ],
   "2b382086196fdd96": "Standarddistribution",
-  "dd2ebe5b11195240": "Ändringar av nätverksexponering startar om backenden och måste styras där serverprocessen startas.",
   "a7f525695195f5b3": "Byt namn…",
   "5efa21c55ba2ac54": "Den här anslutningen kan skapa åtkomstlänkar men kan inte visa auktoriserade klienter.",
   "40335d08877bc746": "Tillämpar…",
@@ -22258,8 +22213,8 @@
   "56530cce23d87a06": "Miljöns ikon",
   "1101a5eddb2993e3": "dator symbol sidofält mac mini studio laptop skrivbord server moln vm",
   "5c848638dd4603b3": "stäng av slå på inaktivera aktivera lokal server agenter bara fjärr starta om",
-  "58a065da212cdd50": "Nätverksåtkomst",
-  "9664d6196205ab00": "exponera backend fjärr parkoppling lokal dator gränssnitt värd starta om",
+  "dc3efd230fd7c520": "Fjärråtkomst",
+  "9756f6f1a662baa8": "tailscale serve https fjärråtkomst parkoppling andra enheter",
   "e40a92cba662a890": "serve magicdns slutpunkt fjärr säkert nätverk",
   "da569a02e37e8e7a": "windows subsystem linux distro andra server projekt stoppa windows backend starta om bara wsl",
   "8e35418e7d8df684": "hanterad tunnel moln andra enheter fjärr tunnlar gräns t3 chat",
@@ -24090,11 +24045,21 @@
     " i inställningarna för versionshantering."
   ],
   "a21254b9f28477f8": [["label"], "-konto för ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Standard (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Standard (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Standard",
   "9074ac3bf0bf490a": [
     "Den här inloggningen är inte längre inloggad, så ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " använder standardkontot."
   ],
   "4e1b110c75783939": "Ta bort åsidosättning",

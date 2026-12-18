@@ -3063,7 +3063,6 @@
   "cf60d69dc03bf548": "Esta ruta se modificó o se eliminó durante el emparejamiento.",
   "dbd54874f8c4c135": "El orden de rutas debe incluir cada ruta guardada una vez.",
   "35ae3cbd471897be": ["El perfil de conexión ", ["connectionId"], " no es una conexión bearer."],
-  "da5aa1c1c5cb3638": ["El perfil de conexión ", ["connectionId"], " no es una conexión SSH."],
   "05d5d32d5a866e9e": "Tailscale HTTPS",
   "ef14eca641b5417e": "Enlace remoto",
   "8e52844c1ee827e5": ["La conexión con ", ["host"], " falló de forma inesperada."],
@@ -8993,30 +8992,9 @@
   ],
   "536d19946cd9f550": "Los títulos actuales ya encajan con estos hilos.",
   "086b6cef06dbbd41": "Esos títulos ya encajan con sus hilos.",
-  "5bbacca51fb6de81": ["No se pudo preparar el entorno SSH: ", ["message"]],
-  "7961921fa0027283": "El entorno SSH no emitió una credencial de emparejamiento.",
-  "5f186df546f1f73c": [
-    "Ese host lleva a ",
-    ["label"],
-    ", otra máquina. Añádelo como un entorno propio."
-  ],
-  "5a2d8943bb0afead": [
-    ["label"],
-    " ejecuta iglo.code ",
-    ["serverVersion"],
-    ", pero este escritorio tiene la ",
-    ["appVersion"],
-    ", y ese servidor no pudo aceptar su emparejamiento. Reinicia el servidor T3 en ",
-    ["label"],
-    " para que ejecute la ",
-    ["appVersion"],
-    " y vuelve a intentarlo."
-  ],
   "c491de1edb2de01a": "Inicia sesión en T3 Connect para conectar este entorno.",
   "1ffd2114f5398807": "La sesión de T3 Connect no está disponible.",
   "584160a2f4e6cbc8": ["No se pudo cargar la credencial principal del escritorio: ", ["cause"]],
-  "a35015b99f6767d7": "Los entornos SSH solo están disponibles en la app de escritorio.",
-  "56bf3393b6277ba5": ["No se pudo desconectar el entorno SSH: ", ["cause"]],
   "286aeaf4c29719a2": ["El backend local del escritorio ", ["id"], " aún no está listo."],
   "e0481a08ad44c426": ["No se pudo abrir el catálogo de conexiones local: ", ["cause"]],
   "4a07bc71be027b42": ["No se pudo leer el catálogo de conexiones local: ", ["cause"]],
@@ -9621,8 +9599,6 @@
   "cd762e21e23327b2": "No se pudo cargar el estado de exposición del servidor de escritorio.",
   "fdc822182cb2f080": "No se pudieron cargar los endpoints anunciados del escritorio.",
   "ad42a5a54e037bcd": "No se pudo comprobar la configuración de captura",
-  "b55661ec711116fa": "La detección de hosts SSH del escritorio no está disponible.",
-  "ce1c7cc8780d4a14": "No se pudieron detectar hosts SSH.",
   "b7a347c64e32125e": [
     "No se pudo leer el estado inicial de actualización del escritorio tras ",
     ["count"],
@@ -16523,14 +16499,10 @@
   "512373bedfc9726f": "Añadiendo la cuenta…",
   "dcd0fc3afe1b15d5": "Terminar más tarde",
   "05c20e07375e8110": "Ruta añadida",
-  "ecf6d25bd856417f": "Entorno conectado",
-  "3b10ff2dab001152": ["Ahora se puede acceder a ", ["environment"], " por SSH ", ["host"], "."],
-  "21dd63edce4ce9e5": [["host"], " está listo mediante un túnel gestionado por SSH."],
   "1ccb63be368ad475": [["environment"], " tiene ahora otra forma de conectarse."],
   "51b74d20061e5f02": "CÓDIGO",
   "4a3e39e3a6861334": "No se pudo añadir la ruta.",
   "151bdbc3fd1566aa": "Añadir entorno",
-  "f4a7346fa861118f": "Busca hosts o escribe devbox",
   "c1870c996d00a8f9": ["Añadir una ruta a ", ["environment"]],
   "5cfe84c84ebab779": ["Conectar con ", ["environment"]],
   "92d06a062c5b5236": "Añadir entorno",
@@ -16541,23 +16513,10 @@
     ", en sus Ajustes → Compartir y acceso o con `t3 auth pairing create`, e introdúcelo aquí."
   ],
   "b8202934a70c3f04": "Empareja otro entorno con este cliente.",
-  "6376c778fad07067": "Introduce un host de backend y un código de emparejamiento.",
-  "b9ef8b708adba03c": "Usa la configuración SSH local, el agente y los túneles para el backend.",
   "e147ee6a5a38e6cd": "Host",
   "5e11277c0af743da": "Pega aquí una URL de emparejamiento completa para rellenar ambos campos automáticamente.",
   "4573320c3e8ab4b7": "Esta máquina está en tu cuenta de T3 Connect. Úsala como ruta alternativa.",
   "7a790e431eace2aa": "Añadir T3 Connect",
-  "5cb52026e1ff75f1": "Host o alias SSH",
-  "41f365a84e96f8ec": "Cargando hosts…",
-  "1c39480bc32ff60c": [
-    "Ningún host coincide con \"",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "\"."
-  ],
-  "6498bf7f6fb1554a": "Nombre de usuario",
   "f625bc5e4ff61842": "Puerto",
   "c062521c475d6cf9": "Añadir entorno",
   "1b623443ebf74d30": "Proveedor",
@@ -17181,11 +17140,8 @@
   "ebe3d7c09c1fc470": ["Actualización ", ["version"], " descargada"],
   "44493efcb69fb407": ["Actualización ", ["version"], " disponible"],
   "bc180ba81f137d59": "Actualización disponible",
-  "9cbd84a5ede57a8d": "El host o alias SSH es obligatorio.",
-  "f3e39020b6a86231": "El puerto SSH debe estar entre 1 y 65535.",
   "55db22de95835682": "Introduce un host de backend.",
   "c6acf88eaa6bb6a3": "Introduce un código de emparejamiento.",
-  "52d8d9d6e2c07f51": "No se pudo conectar con el host SSH.",
   "760cd2da38226a41": [
     [
       "count",
@@ -17272,10 +17228,14 @@
   ],
   "366db3049be070cc": "Expuesto en todas las interfaces.",
   "e296d3b314d1ec4c": "Limitado a esta máquina.",
-  "792ac45bbfe850bd": "Esta conexión no puede ver ni cambiar la exposición de red.",
-  "95fdc73f6ac30759": "El acceso remoto ya está configurado. Cambia la exposición de red donde se inicia el servidor.",
-  "a85d67300d52c648": "Solo esta máquina puede conectarse. Reinicia con un host que no sea de loopback para el emparejamiento remoto.",
-  "4014c9f0505a6337": "La información de exposición de red no está disponible.",
+  "ead5dc0743e15c8f": [
+    "Otros dispositivos se conectan a través de Tailscale Serve en ",
+    ["url"],
+    "."
+  ],
+  "575cb62d47be157f": "Otros dispositivos se conectan a través de Tailscale Serve.",
+  "cb37ac68c3748db2": "Solo esta máquina puede conectarse. Para acceder desde tus otros dispositivos, ejecuta `iglo.code up --tailscale` en ella.",
+  "a6490e2dd1e2211b": "La información de acceso remoto no está disponible.",
   "49811d498a77ce28": "Entorno principal",
   "7174ec78d27b54d4": "Más acciones para esta máquina",
   "70cf445fcddd0a13": "Desfijar",
@@ -17331,7 +17291,6 @@
     }
   ],
   "2b382086196fdd96": "Distro predeterminada",
-  "dd2ebe5b11195240": "Los cambios de exposición de red reinician el backend y deben controlarse donde se inicia el proceso del servidor.",
   "a7f525695195f5b3": "Cambiar nombre…",
   "5efa21c55ba2ac54": "Esta conexión puede crear enlaces de acceso, pero no puede ver los clientes autorizados.",
   "40335d08877bc746": "Aplicando…",
@@ -22347,8 +22306,8 @@
   "56530cce23d87a06": "Icono del entorno",
   "1101a5eddb2993e3": "máquina glifo barra lateral mac mini studio portátil escritorio servidor nube vm",
   "5c848638dd4603b3": "apagar encender desactivar activar servidor local agentes solo remoto reiniciar",
-  "58a065da212cdd50": "Acceso a la red",
-  "9664d6196205ab00": "exponer backend remoto emparejamiento máquina local interfaces host reiniciar",
+  "dc3efd230fd7c520": "Acceso remoto",
+  "9756f6f1a662baa8": "tailscale serve https acceso remoto emparejamiento otros dispositivos",
   "e40a92cba662a890": "serve magicdns endpoint remoto seguro red",
   "da569a02e37e8e7a": "windows subsistema linux distro segundo servidor proyectos detener backend de windows reiniciar solo wsl",
   "8e35418e7d8df684": "túnel gestionado nube otros dispositivos remoto túneles límite t3 chat",
@@ -24238,11 +24197,21 @@
     " en la configuración de Control de versiones."
   ],
   "a21254b9f28477f8": ["Cuenta de ", ["label"], " para ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Predeterminada (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Predeterminada (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Predeterminada",
   "9074ac3bf0bf490a": [
     "Este inicio de sesión ya no está activo, así que ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " usa la cuenta predeterminada."
   ],
   "4e1b110c75783939": "Quitar anulación",

@@ -192,15 +192,10 @@ The limit decides which modes iglo.code asks the provider for. It is not a sandb
 `remote` is the line that matters. A server reachable from the network also accepts browsers on
 this machine.
 
-Without `remote`, the server listens only on a loopback address, creates no pairing links, and
-signs out devices that paired earlier. It does not start with a host other than a loopback
-address or `localhost`. A [background service](./background-service.md) installed before
-`IGLO_CODE_LAN` existed keeps private-network access, so without `remote` it refuses to start.
-Run `iglo.code up --no-lan` when its `service.env` sets no `IGLO_CODE_HOST`, or set
-`IGLO_CODE_HOST=127.0.0.1` in `service.env`, then run `iglo.code service restart`.
+Without `remote`, the server creates no pairing links and signs out devices that paired earlier.
 
 When it starts, the server also turns off each Tailscale Serve route, HTTPS or TCP, that forwards
-to it, such as one `iglo.code pair --tailscale` set up, and leaves other routes alone. It does not start
+to it, such as one `iglo.code pair` set up, and leaves other routes alone. It does not start
 while such a route stays on, or while Tailscale's answer cannot be read; the error names the
 command that turns the route off. A route whose target is a name, such as `localhost` or another
 machine on the same port, also stops it, since a name can resolve to this server; change the route

@@ -210,14 +210,10 @@ function routeKindLabel(kind: ConnectionRouteKind, gt: GT): string {
       return "T3 Connect";
     case "loopback":
       return gt`This device`;
-    case "lan":
-      return "LAN";
     case "tailnet":
       return "Tailscale";
     case "vpn":
       return "VPN";
-    case "ssh":
-      return "SSH";
     case "public":
       return gt({ context: "kind of network route: a public internet address" })`Public`;
   }

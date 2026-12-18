@@ -1648,10 +1648,10 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "network-access",
-    title: msg("Network access"),
+    title: msg("Remote access"),
     to: "/settings/access",
     targetId: "connections-environment",
-    searchTerms: [msg("expose backend remote pairing local machine interfaces host restart")],
+    searchTerms: [msg("tailscale serve https remote pairing other devices")],
     localBackendManagementOnly: true,
   },
   {

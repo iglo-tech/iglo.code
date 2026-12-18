@@ -147,11 +147,11 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       }),
     );
 
-    it.effect("drops an inherited IGLO_CODE_HOST and IGLO_CODE_LAN from a parent server", () =>
+    it.effect("drops an inherited IGLO_CODE_HOST from a parent server", () =>
       Effect.gen(function* () {
         const env = yield* createDevRunnerEnv({
           mode: "dev",
-          baseEnv: { IGLO_CODE_PORT: "4773", IGLO_CODE_HOST: "0.0.0.0", IGLO_CODE_LAN: "true" },
+          baseEnv: { IGLO_CODE_PORT: "4773", IGLO_CODE_HOST: "127.0.0.1" },
           serverOffset: 0,
           webOffset: 0,
           t3Home: undefined,
@@ -165,7 +165,6 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
 
         assert.equal(env.IGLO_CODE_PORT, "23773");
         assert.equal(env.IGLO_CODE_HOST, undefined);
-        assert.equal(env.IGLO_CODE_LAN, undefined);
       }),
     );
   });
@@ -299,9 +298,9 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           return { env: captured, vpArgs, tailscaleCalls };
         });
 
-      it.effect("--built --host :: targets the IPv6 loopback a v6-only wildcard answers on", () =>
+      it.effect("--built --host ::1 targets the IPv6 loopback", () =>
         Effect.gen(function* () {
-          const { env, tailscaleCalls } = yield* shareSpawned({ built: true, host: "::" });
+          const { env, tailscaleCalls } = yield* shareSpawned({ built: true, host: "::1" });
           const serve = tailscaleCalls.find((args) => args.includes("--bg"));
           assert.equal(serve?.at(-1), `http://[::1]:${env?.IGLO_CODE_PORT}`);
         }),

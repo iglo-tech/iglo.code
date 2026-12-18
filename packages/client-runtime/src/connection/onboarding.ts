@@ -1,15 +1,10 @@
 import { msg } from "gt-i18n";
 import { detailFromError, translatableDetail } from "../errors/translatable.ts";
-import type {
-  DesktopSshEnvironmentTarget,
-  EnvironmentId,
-  ExecutionEnvironmentDescriptor,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -35,8 +30,6 @@ import {
   type ConnectionCatalogEntry,
   type ConnectionCredential,
   DpopConnectionCredential,
-  SshConnectionProfile,
-  SshConnectionRegistration,
 } from "./catalog.ts";
 import * as ConnectionCredentialStore from "./credentialStore.ts";
 import { mapRemoteDpopEnvironmentError, mapRemoteEnvironmentError } from "./errors.ts";
@@ -44,7 +37,6 @@ import {
   BearerConnectionTarget,
   ConnectionBlockedError,
   ConnectionTransientError,
-  SshConnectionTarget,
   type ConnectionAttemptError,
 } from "./model.ts";
 import * as Persistence from "../platform/persistence.ts";
@@ -58,19 +50,12 @@ import {
   isRelayLearnedRoute,
   routeEntry,
   signsInThroughConnect,
-  sshTargetKey,
 } from "./routes.ts";
 
 export interface PairingConnectionInput {
   readonly pairingUrl?: string;
   readonly host?: string;
   readonly pairingCode?: string;
-  readonly expectedEnvironmentId?: EnvironmentId;
-}
-
-export interface SshConnectionInput {
-  readonly target: DesktopSshEnvironmentTarget;
-  readonly label?: string;
   readonly expectedEnvironmentId?: EnvironmentId;
 }
 
@@ -90,12 +75,6 @@ export class ConnectionOnboarding extends Context.Service<
   {
     readonly registerPairing: (
       input: PairingConnectionInput,
-    ) => Effect.Effect<
-      EnvironmentId,
-      ConnectionAttemptError | Persistence.ConnectionPersistenceError
-    >;
-    readonly registerSsh: (
-      input: SshConnectionInput,
     ) => Effect.Effect<
       EnvironmentId,
       ConnectionAttemptError | Persistence.ConnectionPersistenceError
@@ -480,79 +459,11 @@ export const prepareBearerConnectionUpdate = Effect.fn(
   });
 });
 
-const provisionSshRegistration = Effect.fn(
-  "clientRuntime.connection.onboarding.prepareSshRegistration",
-)(function* (input: SshConnectionInput) {
-  const gateway = yield* ClientCapabilities.SshEnvironmentGateway;
-  const provisioned = yield* gateway.provision(input.target, input.expectedEnvironmentId);
-  const connectionId = `ssh:${provisioned.environmentId}:${sshTargetKey(provisioned.bootstrap.target)}`;
-  const label = input.label?.trim() || provisioned.label || provisioned.bootstrap.target.alias;
-
-  const registration = new SshConnectionRegistration({
-    target: new SshConnectionTarget({
-      environmentId: provisioned.environmentId,
-      label,
-      connectionId,
-    }),
-    profile: new SshConnectionProfile({
-      connectionId,
-      environmentId: provisioned.environmentId,
-      label,
-      target: provisioned.bootstrap.target,
-    }),
-    credential: new BearerConnectionCredential({ token: provisioned.bearerToken }),
-  });
-  return {
-    registration,
-    finishTunnelClaim: provisioned.finishTunnelClaim,
-    sshTunnelClaim: provisioned.bootstrap.tunnelClaim,
-  };
-});
-
-const registerSshConnection = Effect.fn(
-  "clientRuntime.connection.onboarding.registerSshConnection",
-)(function* (input: SshConnectionInput) {
-  const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
-  return yield* Effect.uninterruptibleMask((restore) =>
-    Effect.gen(function* () {
-      const { registration, finishTunnelClaim, sshTunnelClaim } = yield* restore(
-        provisionSshRegistration(input),
-      );
-      const { environmentId, label } = registration.target;
-      // Once the write starts, its outcome must decide whether the tunnel is retained.
-      const registered = yield* Effect.gen(function* () {
-        if (
-          input.expectedEnvironmentId !== undefined &&
-          environmentId !== input.expectedEnvironmentId
-        ) {
-          return yield* differentMachineError(label);
-        }
-        return yield* registry.register(registration, {
-          knownAddressOnly: input.expectedEnvironmentId === undefined,
-          ...(sshTunnelClaim === undefined ? {} : { sshTunnelClaim }),
-        });
-      }).pipe(
-        Effect.onExit(
-          (exit) => finishTunnelClaim?.(Exit.isSuccess(exit) && exit.value) ?? Effect.void,
-        ),
-      );
-      if (registered) {
-        yield* registry.setCompatibility(environmentId, null);
-        yield* registry
-          .setEnabled(environmentId, true)
-          .pipe(Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }));
-      }
-      return environmentId;
-    }),
-  );
-});
-
 /** @public */
 export const make = Effect.gen(function* () {
   const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
   const presentation = yield* ClientCapabilities.ClientPresentation;
   const httpClient = yield* HttpClient.HttpClient;
-  const ssh = yield* ClientCapabilities.SshEnvironmentGateway;
   const credentials = yield* ConnectionCredentialStore.ConnectionCredentialStore;
 
   // Provisioning retains the delegated onboarding operation spans.
@@ -572,13 +483,6 @@ export const make = Effect.gen(function* () {
       Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, registry),
       Effect.provideService(ClientCapabilities.ClientPresentation, presentation),
       Effect.provideService(HttpClient.HttpClient, httpClient),
-    ),
-    registerSsh: Effect.fnUntraced(
-      function* (input) {
-        return yield* registerSshConnection(input);
-      },
-      Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, registry),
-      Effect.provideService(ClientCapabilities.SshEnvironmentGateway, ssh),
     ),
     updateBearer: Effect.fnUntraced(
       function* (input) {

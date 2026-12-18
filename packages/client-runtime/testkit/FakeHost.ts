@@ -252,7 +252,7 @@ export interface HostEndpointBehavior {
   httpNetworkError: boolean;
   /** Artificial HTTP error status (e.g. 503) for `/.well-known/t3/environment`. */
   descriptorStatus: number | null;
-  /** Override descriptor returned by this origin (e.g. wrong machine on a LAN IP). */
+  /** Override descriptor returned by this origin (e.g. wrong machine behind a saved address). */
   descriptorOverride: ExecutionEnvironmentDescriptor | null;
   /** Fail WebSocket open immediately with a close/error before entering OPEN. */
   failSocketOpen: boolean;
@@ -287,7 +287,7 @@ export interface FakeHostOptions {
   readonly label?: string;
   readonly httpBaseUrl: string;
   readonly wsBaseUrl?: string;
-  /** Additional HTTP/WS origins routed to this same host (e.g. LAN, tailnet, tunnel). */
+  /** Additional HTTP/WS origins routed to this same host (e.g. tailnet, tunnel). */
   readonly aliasOrigins?: ReadonlyArray<string>;
   readonly serverVersion?: string;
   readonly orchestrationProtocolVersion?: number;

@@ -3084,11 +3084,6 @@
     ["connectionId"],
     " n’est pas une connexion bearer."
   ],
-  "da5aa1c1c5cb3638": [
-    "Le profil de connexion ",
-    ["connectionId"],
-    " n’est pas une connexion SSH."
-  ],
   "05d5d32d5a866e9e": "Tailscale HTTPS",
   "ef14eca641b5417e": "Lien distant",
   "8e52844c1ee827e5": ["La connexion à ", ["host"], " a échoué de manière inattendue."],
@@ -9044,33 +9039,12 @@
   ],
   "536d19946cd9f550": "Les titres actuels conviennent déjà à ces fils.",
   "086b6cef06dbbd41": "Ces titres conviennent déjà à leurs fils.",
-  "5bbacca51fb6de81": ["Impossible de préparer l’environnement SSH : ", ["message"]],
-  "7961921fa0027283": "L’environnement SSH n’a pas émis d’identifiant d’appairage.",
-  "5f186df546f1f73c": [
-    "Cet hôte mène à ",
-    ["label"],
-    ", une autre machine. Ajoutez-la plutôt comme environnement à part entière."
-  ],
-  "5a2d8943bb0afead": [
-    ["label"],
-    " exécute iglo.code ",
-    ["serverVersion"],
-    ", mais cette app desktop est en ",
-    ["appVersion"],
-    ", et ce serveur n’a pas pu accepter l’appairage. Redémarrez le serveur T3 sur ",
-    ["label"],
-    " pour qu’il exécute ",
-    ["appVersion"],
-    ", puis réessayez."
-  ],
   "c491de1edb2de01a": "Connectez-vous à T3 Connect pour connecter cet environnement.",
   "1ffd2114f5398807": "La session T3 Connect est indisponible.",
   "584160a2f4e6cbc8": [
     "Impossible de charger l’identifiant principal de l’app desktop : ",
     ["cause"]
   ],
-  "a35015b99f6767d7": "Les environnements SSH ne sont disponibles que dans l’app desktop.",
-  "56bf3393b6277ba5": ["Impossible de déconnecter l’environnement SSH : ", ["cause"]],
   "286aeaf4c29719a2": ["Le backend local de l’app desktop ", ["id"], " n’est pas encore prêt."],
   "e0481a08ad44c426": ["Impossible d’ouvrir le catalogue de connexions local : ", ["cause"]],
   "4a07bc71be027b42": ["Impossible de lire le catalogue de connexions local : ", ["cause"]],
@@ -9688,8 +9662,6 @@
   "cd762e21e23327b2": "Échec du chargement de l’état d’exposition du serveur desktop.",
   "fdc822182cb2f080": "Échec du chargement des points de terminaison desktop annoncés.",
   "ad42a5a54e037bcd": "Impossible de vérifier la configuration de capture",
-  "b55661ec711116fa": "La découverte d’hôtes SSH de l’app desktop n’est pas disponible.",
-  "ce1c7cc8780d4a14": "Échec de la découverte des hôtes SSH.",
   "b7a347c64e32125e": [
     "Échec de la lecture de l’état initial de mise à jour de l’app desktop après ",
     ["count"],
@@ -16601,14 +16573,10 @@
   "512373bedfc9726f": "Ajout du compte…",
   "dcd0fc3afe1b15d5": "Terminer plus tard",
   "05c20e07375e8110": "Route ajoutée",
-  "ecf6d25bd856417f": "Environnement connecté",
-  "3b10ff2dab001152": [["environment"], " est maintenant joignable via SSH ", ["host"], "."],
-  "21dd63edce4ce9e5": [["host"], " est prêt via un tunnel géré par SSH."],
   "1ccb63be368ad475": [["environment"], " dispose maintenant d’un autre moyen de connexion."],
   "51b74d20061e5f02": "CODEAPPAIRAGE",
   "4a3e39e3a6861334": "Impossible d’ajouter la route.",
   "151bdbc3fd1566aa": "Ajouter un environnement",
-  "f4a7346fa861118f": "Rechercher des hôtes ou saisir devbox",
   "c1870c996d00a8f9": ["Ajouter une route vers ", ["environment"]],
   "5cfe84c84ebab779": ["Se connecter à ", ["environment"]],
   "92d06a062c5b5236": "Ajouter un environnement",
@@ -16619,23 +16587,10 @@
     ", dans ses Paramètres → Partage et accès ou avec `t3 auth pairing create`, puis saisissez-le ici."
   ],
   "b8202934a70c3f04": "Appairez un autre environnement à ce client.",
-  "6376c778fad07067": "Saisissez un hôte de backend et un code d’appairage.",
-  "b9ef8b708adba03c": "Utiliser la configuration SSH locale, l’agent et les tunnels pour le backend.",
   "e147ee6a5a38e6cd": "Hôte",
   "5e11277c0af743da": "Collez ici une URL d’appairage complète pour remplir automatiquement les deux champs.",
   "4573320c3e8ab4b7": "Cette machine est sur votre compte T3 Connect. Utilisez-la comme route de secours.",
   "7a790e431eace2aa": "Ajouter T3 Connect",
-  "5cb52026e1ff75f1": "Hôte ou alias SSH",
-  "41f365a84e96f8ec": "Chargement des hôtes…",
-  "1c39480bc32ff60c": [
-    "Aucun hôte ne correspond à « ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " »."
-  ],
-  "6498bf7f6fb1554a": "Nom d’utilisateur",
   "f625bc5e4ff61842": "Port",
   "c062521c475d6cf9": "Ajouter un environnement",
   "1b623443ebf74d30": "Fournisseur",
@@ -17267,11 +17222,8 @@
   "ebe3d7c09c1fc470": ["Mise à jour ", ["version"], " téléchargée"],
   "44493efcb69fb407": ["Mise à jour ", ["version"], " disponible"],
   "bc180ba81f137d59": "Mise à jour disponible",
-  "9cbd84a5ede57a8d": "L’hôte ou l’alias SSH est obligatoire.",
-  "f3e39020b6a86231": "Le port SSH doit être compris entre 1 et 65535.",
   "55db22de95835682": "Saisissez un hôte de backend.",
   "c6acf88eaa6bb6a3": "Saisissez un code d’appairage.",
-  "52d8d9d6e2c07f51": "Échec de la connexion à l’hôte SSH.",
   "760cd2da38226a41": [
     [
       "count",
@@ -17358,10 +17310,10 @@
   ],
   "366db3049be070cc": "Exposé sur toutes les interfaces.",
   "e296d3b314d1ec4c": "Limité à cette machine.",
-  "792ac45bbfe850bd": "Cette connexion ne peut pas voir ni modifier l’exposition réseau.",
-  "95fdc73f6ac30759": "L’accès à distance est déjà configuré. Modifiez l’exposition réseau là où le serveur démarre.",
-  "a85d67300d52c648": "Seule cette machine peut se connecter. Redémarrez avec un hôte autre que loopback pour l’appairage à distance.",
-  "4014c9f0505a6337": "Les informations sur l’exposition réseau ne sont pas disponibles.",
+  "ead5dc0743e15c8f": ["Les autres appareils se connectent via Tailscale Serve à ", ["url"], "."],
+  "575cb62d47be157f": "Les autres appareils se connectent via Tailscale Serve.",
+  "cb37ac68c3748db2": "Seule cette machine peut se connecter. Pour y accéder depuis vos autres appareils, exécutez `iglo.code up --tailscale` sur celle-ci.",
+  "a6490e2dd1e2211b": "Les informations d’accès à distance ne sont pas disponibles.",
   "49811d498a77ce28": "Environnement principal",
   "7174ec78d27b54d4": "Plus d’actions pour cette machine",
   "70cf445fcddd0a13": "Désépingler",
@@ -17417,7 +17369,6 @@
     }
   ],
   "2b382086196fdd96": "Distribution par défaut",
-  "dd2ebe5b11195240": "Les changements d’exposition réseau redémarrent le backend et doivent être gérés là où le processus serveur est lancé.",
   "a7f525695195f5b3": "Renommer…",
   "5efa21c55ba2ac54": "Cette connexion peut créer des liens d’accès, mais ne peut pas voir les clients autorisés.",
   "40335d08877bc746": "Application…",
@@ -22475,8 +22426,8 @@
   "56530cce23d87a06": "Icône de l’environnement",
   "1101a5eddb2993e3": "machine glyphe barre latérale mac mini studio portable bureau serveur cloud vm",
   "5c848638dd4603b3": "désactiver activer serveur local agents distant uniquement redémarrer",
-  "58a065da212cdd50": "Accès réseau",
-  "9664d6196205ab00": "exposer backend distant appairage machine locale interfaces hôte redémarrer",
+  "dc3efd230fd7c520": "Accès à distance",
+  "9756f6f1a662baa8": "tailscale serve https accès à distance appairage autres appareils",
   "e40a92cba662a890": "serve magicdns point de terminaison distant sécurisé réseau",
   "da569a02e37e8e7a": "windows sous-système linux distribution second serveur projets arrêter backend windows redémarrer wsl uniquement",
   "8e35418e7d8df684": "tunnel géré cloud autres appareils tunnels distants limite t3 chat",
@@ -24347,11 +24298,21 @@
     " dans les réglages de Gestion de versions."
   ],
   "a21254b9f28477f8": ["Compte ", ["label"], " pour ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Par défaut (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Par défaut (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Par défaut",
   "9074ac3bf0bf490a": [
     "Cet identifiant n’est plus connecté, ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " utilise donc le compte par défaut."
   ],
   "4e1b110c75783939": "Supprimer le remplacement",

@@ -223,16 +223,12 @@ export const checkServerReachability = Effect.fn("managedLimits.checkServerReach
       readonly authPolicy: ServerAuthPolicy;
       readonly host: string | undefined;
       readonly tailscaleServeEnabled: boolean;
-      /** The background service chose `host` to reach private networks; the user did not. */
-      readonly privateNetworkOnly?: boolean | undefined;
     },
   ) {
     const cannotListen = () =>
       refuseRemoteClients(
         policy,
-        input.privateNetworkOnly === true
-          ? "so the background service cannot listen on private networks; set IGLO_CODE_HOST=127.0.0.1 in its service.env"
-          : `so the server cannot listen on ${input.host === "" ? "every interface" : (input.host ?? "this host")}`,
+        `so the server cannot listen on ${input.host === "" ? "every interface" : (input.host ?? "this host")}`,
       );
     if (!allowsAuthPolicy(policy, input.authPolicy)) {
       return yield* input.authPolicy === "remote-reachable"

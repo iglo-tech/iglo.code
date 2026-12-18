@@ -140,13 +140,6 @@ export const reconcileService = Effect.fn("cli.service.reconcile")(function* (op
   if (status.installed && status.current) {
     return { changed: false, status } satisfies ServiceReconcileResult;
   }
-  if (status.supported && !status.installed) {
-    // A new service listens on this machine only, until `iglo.code up` opens the local network.
-    const { entries } = yield* readServiceEnv(baseDir);
-    if (entries.IGLO_CODE_LAN === undefined && entries.IGLO_CODE_HOST === undefined) {
-      yield* writeServiceEnv(baseDir, { IGLO_CODE_LAN: "false" });
-    }
-  }
   if (
     status.installedVersion !== undefined &&
     options?.allowDowngrade !== true &&

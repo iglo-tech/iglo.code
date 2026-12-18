@@ -74,7 +74,7 @@ const SILENT_SOCKET_CHECK_AFTER = "500 millis";
 // A socket that died while the app was suspended gives no close event, and
 // waiting for its probe to time out costs seconds. A resume whose probe
 // is still unanswered this long connects a replacement beside the socket, and
-// whichever answers first wins. A healthy LAN or tailnet socket answers sooner.
+// whichever answers first wins. A healthy loopback or tailnet socket answers sooner.
 const RESUME_REPLACEMENT_AFTER = "150 millis";
 // Pooled HTTP connections usually died with the socket, and a request on one
 // stalls until it times out. Before a replacement connects, host checks start
@@ -88,7 +88,7 @@ const FRAME_CHECK_EVERY = "100 millis";
 // A request no frame has followed for this long checks the socket, which the
 // ping timeout would otherwise leave stalled for 15 seconds or more.
 const UNANSWERED_REQUEST_CHECK_NANOS = Duration.toNanosUnsafe("1 second");
-// Off the LAN one lost packet can stall a live socket for a second, so a remote
+// Off loopback one lost packet can stall a live socket for a second, so a remote
 // socket must stay silent this long, except after a long resume. It must end
 // before QUICK_CONNECTION_PROBE_TIMEOUT so a resume replaces a silent socket
 // instead of timing out.
@@ -100,7 +100,7 @@ const BETTER_ROUTE_CHECK_INTERVAL_MS = 60_000;
 // changes and it may answer again.
 const SILENT_ROUTE_BACKOFF_MAX_MS = 1_800_000;
 // A better route that answered the check but then failed to connect is not
-// tried again for this long, so a flaky LAN cannot bounce the connection.
+// tried again for this long, so a flaky network cannot bounce the connection.
 const BETTER_ROUTE_COOLDOWN_MS = 300_000;
 const HTTP_ORIGIN_CHECK_COOLDOWN_MS = 5_000;
 // Server config discovery runs sequential 5s timeouts (editors -> file manager), so wait past both.
@@ -1188,8 +1188,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     signal._tag === "Wakeup" &&
     (signal.reason === "application-active-probe" || signal.reason === "application-active-long");
 
-  const answersQuickly = (routeKind: ConnectionRouteKind | undefined) =>
-    routeKind === "loopback" || routeKind === "lan";
+  const answersQuickly = (routeKind: ConnectionRouteKind | undefined) => routeKind === "loopback";
 
   const probeTimeoutFor = (
     next: ConnectedLeaseSignal,
@@ -1213,7 +1212,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         if (next.reason !== "application-active-probe" && next.reason !== "network-changed") {
           return undefined;
         }
-        // Only loopback and LAN answer within 3 seconds reliably. A tailnet
+        // Only loopback answers within 3 seconds reliably. A tailnet
         // over DERP, a VPN, or the relay can spike past it on a live socket;
         // a dead one is still caught early by the silent socket check.
         return answersQuickly(routeKind)
@@ -1550,17 +1549,8 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       Effect.gen(function* () {
         const routes = connectionRoutes(yield* Ref.get(currentEntry));
         const setup = Duration.toNanosUnsafe(Duration.times(establishmentTimeout, routes.length));
-        // The desktop bounds SSH preparation, which may download a server
-        // release, so for SSH-only entries the clock stops while preparing.
-        const pausesWhilePreparing = routes.every((route) => connectionRouteKind(route) === "ssh");
-        const preparing = (expected: boolean) =>
-          SubscriptionRef.changes(state).pipe(
-            Stream.filter((current) => (current.stage === "preparing") === expected),
-            Stream.runHead,
-          );
         let spent = 0n;
         while (true) {
-          if (pausesWhilePreparing) yield* preparing(false);
           const synchronized = BigInt(yield* Ref.get(synchronizedRoutes));
           const remaining =
             setup + synchronized * Duration.toNanosUnsafe(synchronizationTimeout) - spent;
@@ -1568,8 +1558,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
             return { _tag: "TimedOut" } as const satisfies EstablishmentEvent;
           }
           const resumedAt = yield* Clock.monotonicTimeNanos;
-          const sleep = Effect.sleep(Duration.nanos(remaining));
-          yield* pausesWhilePreparing ? Effect.raceFirst(sleep, preparing(true)) : sleep;
+          yield* Effect.sleep(Duration.nanos(remaining));
           spent += (yield* Clock.monotonicTimeNanos) - resumedAt;
         }
       }),

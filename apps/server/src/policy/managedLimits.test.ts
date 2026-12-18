@@ -48,13 +48,6 @@ it.effect("binds only the loopback address it approved when remote clients are n
     ] as const) {
       assert.equal(yield* bind(host), address);
     }
-    const service = yield* ManagedLimits.checkServerReachability(desktopAndLocal, {
-      authPolicy: "remote-reachable",
-      host: "0.0.0.0",
-      tailscaleServeEnabled: false,
-      privateNetworkOnly: true,
-    }).pipe(Effect.flip);
-    assert.include(service.message, "set IGLO_CODE_HOST=127.0.0.1 in its service.env");
     assert.equal(yield* bind("localhost", { document: undefined }), "localhost");
     assert.equal(yield* bind(undefined, { document: undefined }), "127.0.0.1");
   }),

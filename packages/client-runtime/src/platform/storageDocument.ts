@@ -8,7 +8,11 @@ import {
   ConnectionProfile,
 } from "../connection/catalog.ts";
 import { type ConnectionTarget, PersistedConnectionTarget } from "../connection/model.ts";
-import { connectionRouteId } from "../connection/routes.ts";
+import {
+  connectionRouteId,
+  credentialConnectionId,
+  isSupportedAddress,
+} from "../connection/routes.ts";
 import * as TokenStore from "../authorization/tokenStore.ts";
 import { StoredPullRequestRoutingPermission } from "../connection/pullRequestRoutingPermissions.ts";
 
@@ -55,6 +59,75 @@ export const EMPTY_CONNECTION_CATALOG_DOCUMENT: ConnectionCatalogDocument = Obje
   pinnedEnvironmentIds: [],
 });
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+/**
+ * Drops routes saved before remote access became Tailscale-only: SSH forwards and plain-http
+ * addresses other than loopback. It runs on the stored JSON before decoding, so a catalog that
+ * still holds them loads instead of being discarded as corrupt.
+ */
+export function withoutRetiredRoutes(document: unknown): unknown {
+  if (!isRecord(document) || !Array.isArray(document.targets) || !Array.isArray(document.profiles))
+    return document;
+  const retired = new Set<string>();
+  const retire = (value: Record<string, unknown>) => {
+    if (typeof value.connectionId === "string") retired.add(value.connectionId);
+    return false;
+  };
+  const profiles = document.profiles.filter((profile) =>
+    !isRecord(profile) ||
+    !(
+      profile._tag === "SshConnectionProfile" ||
+      (profile._tag === "BearerConnectionProfile" &&
+        typeof profile.httpBaseUrl === "string" &&
+        !isSupportedAddress(profile.httpBaseUrl))
+    )
+      ? true
+      : retire(profile),
+  );
+  const targets = document.targets.filter((target) =>
+    !isRecord(target) ||
+    !(
+      target._tag === "SshConnectionTarget" ||
+      (typeof target.connectionId === "string" && retired.has(target.connectionId))
+    )
+      ? true
+      : retire(target),
+  );
+  if (retired.size === 0) return document;
+  // A learned route borrows the credential of the route it was learned over.
+  const borrowed = new Set(
+    targets.flatMap((target) =>
+      isRecord(target) && typeof target.connectionId === "string"
+        ? [credentialConnectionId(target.connectionId)]
+        : [],
+    ),
+  );
+  const keeps = (value: unknown, id: unknown) =>
+    !isRecord(value) || typeof id !== "string" || !retired.has(id) || borrowed.has(id);
+  return {
+    ...document,
+    targets,
+    profiles,
+    ...(Array.isArray(document.credentials)
+      ? {
+          credentials: document.credentials.filter((value) =>
+            keeps(value, isRecord(value) ? value.connectionId : undefined),
+          ),
+        }
+      : {}),
+    ...(Array.isArray(document.lastConnectedRoutes)
+      ? {
+          lastConnectedRoutes: document.lastConnectedRoutes.filter(
+            (value) =>
+              !isRecord(value) || typeof value.routeId !== "string" || !retired.has(value.routeId),
+          ),
+        }
+      : {}),
+  };
+}
+
 export function replaceCatalogValue<A>(
   values: ReadonlyArray<A>,
   key: (value: A) => string,
@@ -78,7 +151,6 @@ function connectionIdOf(target: ConnectionTarget): string | null {
     case "RelayConnectionTarget":
       return null;
     case "BearerConnectionTarget":
-    case "SshConnectionTarget":
       return target.connectionId;
   }
 }
@@ -165,7 +237,6 @@ export function registerConnectionInCatalog(
     case "RelayConnectionRegistration":
       return next;
     case "BearerConnectionRegistration":
-    case "SshConnectionRegistration":
       return {
         ...next,
         profiles: replaceCatalogValue(

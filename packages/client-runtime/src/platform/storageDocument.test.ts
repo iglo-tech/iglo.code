@@ -10,15 +10,14 @@ import {
   BearerConnectionProfile,
   BearerConnectionRegistration,
   RelayConnectionRegistration,
-  SshConnectionProfile,
 } from "../connection/catalog.ts";
 import {
   BearerConnectionTarget,
   PrimaryConnectionTarget,
   RelayConnectionTarget,
-  SshConnectionTarget,
 } from "../connection/model.ts";
 import { makePullRequestRoutingPermissions } from "../connection/pullRequestRoutingPermissions.ts";
+import { connectionRouteId } from "../connection/routes.ts";
 import {
   ConnectionCatalogDocument,
   EMPTY_CONNECTION_CATALOG_DOCUMENT,
@@ -31,6 +30,7 @@ import {
   setConnectionEnabledInCatalog,
   setConnectionPinnedInCatalog,
   setLastConnectedRouteInCatalog,
+  withoutRetiredRoutes,
 } from "./storageDocument.ts";
 
 const decodeConnectionCatalogDocument = Schema.decodeUnknownEffect(ConnectionCatalogDocument);
@@ -71,6 +71,87 @@ const REMOTE_TOKEN = new TokenStore.RemoteDpopAccessToken({
 });
 
 describe("ConnectionCatalogDocument", () => {
+  it("loads a catalog saved with SSH and LAN routes, keeping only loopback and HTTPS ones", () => {
+    const bearer = (connectionId: string, httpBaseUrl: string) => ({
+      target: {
+        _tag: "BearerConnectionTarget",
+        environmentId: ENVIRONMENT_ID,
+        label: "Desk",
+        connectionId,
+      },
+      profile: {
+        _tag: "BearerConnectionProfile",
+        environmentId: ENVIRONMENT_ID,
+        label: "Desk",
+        connectionId,
+        httpBaseUrl,
+        wsBaseUrl: httpBaseUrl.replace(/^http/, "ws"),
+      },
+      credential: {
+        connectionId,
+        credential: { _tag: "BearerConnectionCredential", token: connectionId },
+      },
+    });
+    const lan = bearer("lan", "http://192.168.1.10:3773/");
+    const learnedOverLan = bearer(
+      `learned:${ENVIRONMENT_ID}:https://desk.ts.net@lan`,
+      "https://desk.ts.net/",
+    );
+    const loopback = bearer("loopback", "http://127.0.0.1:3773/");
+    const tailnetIp = bearer("ts-ip", "http://100.101.102.103:3773/");
+    const ssh = {
+      _tag: "SshConnectionTarget",
+      environmentId: "environment-2",
+      label: "SSH",
+      connectionId: "ssh-1",
+    };
+    const sshProfile = {
+      _tag: "SshConnectionProfile",
+      environmentId: "environment-2",
+      label: "SSH",
+      connectionId: "ssh-1",
+      target: { alias: "work", hostname: "work.example.test", username: null, port: null },
+    };
+    const document = decodeCatalogDocument(
+      withoutRetiredRoutes({
+        schemaVersion: 1,
+        targets: [lan.target, learnedOverLan.target, loopback.target, tailnetIp.target, ssh],
+        profiles: [
+          lan.profile,
+          learnedOverLan.profile,
+          loopback.profile,
+          tailnetIp.profile,
+          sshProfile,
+        ],
+        credentials: [
+          lan.credential,
+          loopback.credential,
+          tailnetIp.credential,
+          {
+            connectionId: "ssh-1",
+            credential: { _tag: "BearerConnectionCredential", token: "ssh" },
+          },
+        ],
+        remoteDpopTokens: [],
+        lastConnectedRoutes: [
+          { environmentId: ENVIRONMENT_ID, routeId: "ts-ip" },
+          { environmentId: "environment-2", routeId: "ssh-1" },
+        ],
+      }),
+    );
+    expect(document.targets.map((target) => connectionRouteId(target))).toEqual([
+      learnedOverLan.target.connectionId,
+      "loopback",
+    ]);
+    expect(document.profiles.map((profile) => profile.connectionId)).toEqual([
+      learnedOverLan.target.connectionId,
+      "loopback",
+    ]);
+    // The learned route still signs in with the LAN pairing's token.
+    expect(document.credentials.map((value) => value.connectionId)).toEqual(["lan", "loopback"]);
+    expect(document.lastConnectedRoutes).toEqual([]);
+  });
+
   it.effect("persists explicit GitHub trust and forgets it when a connection is removed", () =>
     Effect.gen(function* () {
       let document = EMPTY_CONNECTION_CATALOG_DOCUMENT;
@@ -147,22 +228,6 @@ describe("ConnectionCatalogDocument", () => {
           enabled: true,
         },
         { target: RELAY_TARGET, profile: Option.none(), enabled: true },
-        {
-          enabled: true,
-          target: new SshConnectionTarget({
-            environmentId: ENVIRONMENT_ID,
-            label: "SSH",
-            connectionId: "ssh-1",
-          }),
-          profile: Option.some(
-            new SshConnectionProfile({
-              environmentId: ENVIRONMENT_ID,
-              label: "SSH",
-              connectionId: "ssh-1",
-              target: { alias: "work", hostname: "work.example.test", username: "maria", port: 22 },
-            }),
-          ),
-        },
       ];
       for (const entry of entries) {
         expect(yield* permissions.get(entry)).toBe("off");

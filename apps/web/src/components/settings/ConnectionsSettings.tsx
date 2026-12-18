@@ -88,7 +88,6 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button } from "../ui/button";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { type ServerClientSessionRecord } from "~/environments/primary";
@@ -1253,41 +1252,18 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       managed={isLocalBackendNetworkAccessible ? undefined : remoteClientsDenial}
     />
   );
-  const renderDisabledNetworkAccessRow = () => (
+  const servedEndpointUrl = accessEnvironment?.serverConfig?.directEndpoints?.[0]?.httpBaseUrl;
+  const renderRemoteAccessRow = () => (
     <SettingsRow
       title={searchableSetting("network-access").title}
       description={
-        desktopBridge
-          ? gt`This connection cannot view or change network exposure.`
-          : isLocalBackendNetworkAccessible
-            ? gt`Remote access is already configured. Change network exposure where the server starts.`
-            : currentAuthPolicy === "loopback-browser"
-              ? gt`Only this machine can connect. Restart with a non-loopback host for remote pairing.`
-              : gt`Network exposure information is unavailable.`
-      }
-      control={
-        !desktopBridge &&
-        (currentAuthPolicy === "remote-reachable" || currentAuthPolicy === "loopback-browser") ? (
-          <SharedTooltipTrigger
-            render={
-              <span className="inline-flex">
-                <Switch
-                  checked={isLocalBackendNetworkAccessible}
-                  disabled
-                  aria-label={gt`Enable network access`}
-                />
-              </span>
-            }
-            label={
-              <>
-                <T>
-                  Network exposure changes restart the backend and must be controlled where the
-                  server process is launched.
-                </T>
-              </>
-            }
-          />
-        ) : undefined
+        isLocalBackendNetworkAccessible
+          ? servedEndpointUrl
+            ? gt`Other devices connect through Tailscale Serve at ${{ url: servedEndpointUrl }}.`
+            : gt`Other devices connect through Tailscale Serve.`
+          : currentAuthPolicy === "loopback-browser"
+            ? gt`Only this machine can connect. To reach it from your other devices, run \`iglo.code up --tailscale\` on it.`
+            : gt`Remote access information is unavailable.`
       }
     />
   );
@@ -1441,7 +1417,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                 {renderWslRow()}
               </>
             ) : canManageLocalBackend ? (
-              renderDisabledNetworkAccessRow()
+              renderRemoteAccessRow()
             ) : null}
             {canReadRelay || canManageRelay ? (
               <CloudLinkRow
@@ -1917,7 +1893,6 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
               prefill={addPrefill}
               routeTarget={routeTarget}
               error={savedBackendError}
-              savedEnvironments={savedEnvironments}
               onOpenChange={handleAddBackendDialogOpenChange}
               onErrorChange={setSavedBackendError}
             />

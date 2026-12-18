@@ -96,7 +96,6 @@ describe("session cookie isolation", () => {
     const first = resolveSessionCookieName({
       mode: "web",
       port: 5775,
-      host: "127.0.0.1",
       instanceKey: "/tmp/t3-agent-one",
       environmentId: "environment-one",
       development: true,
@@ -104,7 +103,6 @@ describe("session cookie isolation", () => {
     const second = resolveSessionCookieName({
       mode: "web",
       port: 5775,
-      host: "127.0.0.1",
       instanceKey: "/tmp/t3-agent-two",
       environmentId: "environment-two",
       development: true,
@@ -116,11 +114,10 @@ describe("session cookie isolation", () => {
   });
 
   // regression: #8085 isolate remote web session cookies
-  it("isolates remote web servers by server state", () => {
+  it("isolates web servers by environment, whatever port they listen on", () => {
     const first = resolveSessionCookieName({
       mode: "web",
       port: 3773,
-      host: "192.168.1.50",
       instanceKey: "/srv/t3-one",
       environmentId: "environment-one",
       development: false,
@@ -128,7 +125,6 @@ describe("session cookie isolation", () => {
     const second = resolveSessionCookieName({
       mode: "web",
       port: 5775,
-      host: "192.168.1.50",
       instanceKey: "/srv/t3-two",
       environmentId: "environment-two",
       development: false,

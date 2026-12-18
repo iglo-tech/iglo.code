@@ -3085,7 +3085,6 @@
   "cf60d69dc03bf548": "Diese Route wurde während der Kopplung geändert oder entfernt.",
   "dbd54874f8c4c135": "Die Routenreihenfolge muss jede gespeicherte Route genau einmal enthalten.",
   "35ae3cbd471897be": ["Verbindungsprofil ", ["connectionId"], " ist keine Bearer-Verbindung."],
-  "da5aa1c1c5cb3638": ["Verbindungsprofil ", ["connectionId"], " ist keine SSH-Verbindung."],
   "05d5d32d5a866e9e": "Tailscale HTTPS",
   "ef14eca641b5417e": "Remote-Verbindung",
   "8e52844c1ee827e5": ["Die Verbindung zu ", ["host"], " ist unerwartet fehlgeschlagen."],
@@ -9049,33 +9048,12 @@
   ],
   "536d19946cd9f550": "Die aktuellen Titel passen bereits zu diesen Threads.",
   "086b6cef06dbbd41": "Diese Titel passen bereits zu ihren Threads.",
-  "5bbacca51fb6de81": ["Die SSH-Umgebung konnte nicht vorbereitet werden: ", ["message"]],
-  "7961921fa0027283": "Die SSH-Umgebung hat keine Kopplungsdaten ausgestellt.",
-  "5f186df546f1f73c": [
-    "Dieser Host erreicht ",
-    ["label"],
-    ", einen anderen Rechner. Füge ihn stattdessen als eigene Umgebung hinzu."
-  ],
-  "5a2d8943bb0afead": [
-    ["label"],
-    " verwendet iglo.code ",
-    ["serverVersion"],
-    ", dieser Desktop aber ",
-    ["appVersion"],
-    ", und der Server konnte die Kopplung nicht annehmen. Starte den T3-Server auf ",
-    ["label"],
-    " neu, damit er ",
-    ["appVersion"],
-    " verwendet, und versuche es dann erneut."
-  ],
   "c491de1edb2de01a": "Melde dich bei T3 Connect an, um diese Umgebung zu verbinden.",
   "1ffd2114f5398807": "Die T3-Connect-Sitzung ist nicht verfügbar.",
   "584160a2f4e6cbc8": [
     "Die primären Anmeldedaten des Desktops konnten nicht geladen werden: ",
     ["cause"]
   ],
-  "a35015b99f6767d7": "SSH-Umgebungen sind nur in der Desktop-App verfügbar.",
-  "56bf3393b6277ba5": ["Die SSH-Umgebung konnte nicht getrennt werden: ", ["cause"]],
   "286aeaf4c29719a2": ["Das lokale Desktop-Backend ", ["id"], " ist noch nicht bereit."],
   "e0481a08ad44c426": ["Der lokale Verbindungskatalog konnte nicht geöffnet werden: ", ["cause"]],
   "4a07bc71be027b42": ["Der lokale Verbindungskatalog konnte nicht gelesen werden: ", ["cause"]],
@@ -9703,8 +9681,6 @@
   "cd762e21e23327b2": "Der Freigabestatus des Desktop-Servers konnte nicht geladen werden.",
   "fdc822182cb2f080": "Die angebotenen Desktop-Endpunkte konnten nicht geladen werden.",
   "ad42a5a54e037bcd": "Aufnahme-Einrichtung konnte nicht geprüft werden",
-  "b55661ec711116fa": "Die SSH-Host-Erkennung des Desktops ist nicht verfügbar.",
-  "ce1c7cc8780d4a14": "SSH-Hosts konnten nicht erkannt werden.",
   "b7a347c64e32125e": [
     "Der anfängliche Update-Status des Desktops konnte nach ",
     ["count"],
@@ -16583,14 +16559,10 @@
   "512373bedfc9726f": "Konto wird hinzugefügt…",
   "dcd0fc3afe1b15d5": "Später abschließen",
   "05c20e07375e8110": "Route hinzugefügt",
-  "ecf6d25bd856417f": "Umgebung verbunden",
-  "3b10ff2dab001152": [["environment"], " ist jetzt über SSH ", ["host"], " erreichbar."],
-  "21dd63edce4ce9e5": [["host"], " ist über einen SSH-verwalteten Tunnel bereit."],
   "1ccb63be368ad475": [["environment"], " hat jetzt eine weitere Verbindungsmöglichkeit."],
   "51b74d20061e5f02": "KOPPLUNGSCODE",
   "4a3e39e3a6861334": "Die Route konnte nicht hinzugefügt werden.",
   "151bdbc3fd1566aa": "Umgebung hinzufügen",
-  "f4a7346fa861118f": "Hosts durchsuchen oder devbox eingeben",
   "c1870c996d00a8f9": ["Route zu ", ["environment"], " hinzufügen"],
   "5cfe84c84ebab779": ["Mit ", ["environment"], " verbinden"],
   "92d06a062c5b5236": "Umgebung hinzufügen",
@@ -16601,23 +16573,10 @@
     " einen Kopplungscode, in dessen Einstellungen → Freigabe & Zugriff oder mit `t3 auth pairing create`, und gib ihn hier ein."
   ],
   "b8202934a70c3f04": "Eine weitere Umgebung mit diesem Client koppeln.",
-  "6376c778fad07067": "Gib einen Backend-Host und einen Kopplungscode ein.",
-  "b9ef8b708adba03c": "Lokale SSH-Konfiguration, Agent und Tunnel für das Backend verwenden.",
   "e147ee6a5a38e6cd": "Host",
   "5e11277c0af743da": "Füge hier eine vollständige Kopplungs-URL ein, um beide Felder automatisch auszufüllen.",
   "4573320c3e8ab4b7": "Dieser Rechner ist in deinem T3-Connect-Konto. Verwende ihn als Ausweichroute.",
   "7a790e431eace2aa": "T3 Connect hinzufügen",
-  "5cb52026e1ff75f1": "SSH-Host oder Alias",
-  "41f365a84e96f8ec": "Hosts werden geladen…",
-  "1c39480bc32ff60c": [
-    "Keine Hosts passen zu „",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "“."
-  ],
-  "6498bf7f6fb1554a": "Benutzername",
   "f625bc5e4ff61842": "Port",
   "c062521c475d6cf9": "Umgebung hinzufügen",
   "1b623443ebf74d30": "Anbieter",
@@ -17253,11 +17212,8 @@
   "ebe3d7c09c1fc470": ["Update ", ["version"], " heruntergeladen"],
   "44493efcb69fb407": ["Update ", ["version"], " verfügbar"],
   "bc180ba81f137d59": "Update verfügbar",
-  "9cbd84a5ede57a8d": "SSH-Host oder Alias ist erforderlich.",
-  "f3e39020b6a86231": "Der SSH-Port muss zwischen 1 und 65535 liegen.",
   "55db22de95835682": "Gib einen Backend-Host ein.",
   "c6acf88eaa6bb6a3": "Gib einen Kopplungscode ein.",
-  "52d8d9d6e2c07f51": "Verbindung mit dem SSH-Host fehlgeschlagen.",
   "760cd2da38226a41": [
     [
       "count",
@@ -17343,10 +17299,10 @@
   ],
   "366db3049be070cc": "Auf allen Schnittstellen freigegeben.",
   "e296d3b314d1ec4c": "Auf diesen Rechner beschränkt.",
-  "792ac45bbfe850bd": "Diese Verbindung kann die Netzwerkfreigabe weder anzeigen noch ändern.",
-  "95fdc73f6ac30759": "Der Remote-Zugriff ist bereits konfiguriert. Ändere die Netzwerkfreigabe dort, wo der Server gestartet wird.",
-  "a85d67300d52c648": "Nur dieser Rechner kann sich verbinden. Starte mit einem Nicht-Loopback-Host neu, um Remote-Kopplung zu ermöglichen.",
-  "4014c9f0505a6337": "Informationen zur Netzwerkfreigabe sind nicht verfügbar.",
+  "ead5dc0743e15c8f": ["Andere Geräte verbinden sich über Tailscale Serve unter ", ["url"], "."],
+  "575cb62d47be157f": "Andere Geräte verbinden sich über Tailscale Serve.",
+  "cb37ac68c3748db2": "Nur dieser Rechner kann sich verbinden. Um ihn von deinen anderen Geräten zu erreichen, führe dort `iglo.code up --tailscale` aus.",
+  "a6490e2dd1e2211b": "Informationen zum Fernzugriff sind nicht verfügbar.",
   "49811d498a77ce28": "Primäre Umgebung",
   "7174ec78d27b54d4": "Weitere Aktionen für diesen Rechner",
   "70cf445fcddd0a13": "Loslösen",
@@ -17402,7 +17358,6 @@
     }
   ],
   "2b382086196fdd96": "Standard-Distribution",
-  "dd2ebe5b11195240": "Änderungen an der Netzwerkfreigabe starten das Backend neu und müssen dort gesteuert werden, wo der Serverprozess gestartet wird.",
   "a7f525695195f5b3": "Umbenennen…",
   "5efa21c55ba2ac54": "Diese Verbindung kann Zugriffslinks erstellen, aber keine autorisierten Clients anzeigen.",
   "40335d08877bc746": "Wird angewendet…",
@@ -22436,8 +22391,8 @@
   "56530cce23d87a06": "Umgebungssymbol",
   "1101a5eddb2993e3": "rechner symbol seitenleiste mac mini studio laptop desktop server cloud vm",
   "5c848638dd4603b3": "ausschalten einschalten deaktivieren aktivieren lokaler server agenten nur remote neustart",
-  "58a065da212cdd50": "Netzwerkzugriff",
-  "9664d6196205ab00": "backend freigeben remote kopplung lokaler rechner schnittstellen host neustart",
+  "dc3efd230fd7c520": "Fernzugriff",
+  "9756f6f1a662baa8": "tailscale serve https fernzugriff kopplung andere geräte",
   "e40a92cba662a890": "serve magicdns endpunkt remote sicher netzwerk",
   "da569a02e37e8e7a": "windows subsystem linux distro zweiter server projekte stoppen windows backend neustart nur wsl",
   "8e35418e7d8df684": "verwalteter tunnel cloud andere geräte remote tunnel limit t3 chat",
@@ -24309,11 +24264,21 @@
     " in den Versionskontrolle-Einstellungen."
   ],
   "a21254b9f28477f8": [["label"], " Konto für ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Standard (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Standard (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Standard",
   "9074ac3bf0bf490a": [
     "Diese Anmeldung ist nicht mehr angemeldet, daher verwendet ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " das Standardkonto."
   ],
   "4e1b110c75783939": "Überschreibung entfernen",

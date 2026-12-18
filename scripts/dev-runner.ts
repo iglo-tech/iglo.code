@@ -48,18 +48,14 @@ const DEV_PORT_PROBE_HOSTS = ["127.0.0.1", "::1"] as const;
 // Migration prunes after copying, so large sources also need an automatic-seeding limit.
 const LARGE_DEV_DATABASE_BYTES = 500 * 1024 * 1024;
 
-/** Only loopback and wildcard binds keep the loopback proxy target reachable. */
+/** The server listens only on loopback, so only a loopback host is honored. */
 export function isProxiableBindHost(host: string): boolean {
   const normalized = host.trim();
   return (
-    normalized === "" ||
     normalized === "localhost" ||
     normalized === "127.0.0.1" ||
     normalized === "::1" ||
-    normalized === "[::1]" ||
-    normalized === "0.0.0.0" ||
-    normalized === "::" ||
-    normalized === "[::]"
+    normalized === "[::1]"
   );
 }
 
@@ -69,8 +65,7 @@ export function isProxiableBindHost(host: string): boolean {
  */
 function backendLoopbackHost(host: string | undefined): string {
   const normalized = host?.trim().replace(/^\[|\]$/gu, "") ?? "";
-  // A `::` wildcard can be IPv6-only (bindv6only), but it always answers on ::1.
-  return normalized === "::1" || normalized === "::" ? "[::1]" : "127.0.0.1";
+  return normalized === "::1" ? "[::1]" : "127.0.0.1";
 }
 
 export const DEFAULT_T3_HOME = Effect.map(Effect.service(Path.Path), (path) =>
@@ -193,7 +188,7 @@ export class DevRunnerHostNotProxiableError extends Schema.TaggedError<DevRunner
   },
 ) {
   override get message(): string {
-    return `--host ${this.host} cannot be combined with ${this.mode}: single-origin browser dev proxies the backend over loopback, and a backend bound only to ${this.host} leaves loopback unanswered, so every proxied request fails. Use a wildcard (0.0.0.0 or ::) to serve that interface and loopback together, or --share for remote access.`;
+    return `--host ${this.host} cannot be combined with ${this.mode}: iglo.code listens only on loopback (127.0.0.1 or ::1). Use --share for remote access over Tailscale.`;
   }
 }
 
@@ -369,8 +364,7 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
     delete output.IGLO_CODE_SINGLE_ORIGIN_DEV;
   }
 
-  // Agent shells inherit the parent server's bind settings; only --host widens the dev server.
-  delete output.IGLO_CODE_LAN;
+  // Agent shells inherit the parent server's bind settings; only --host changes the dev server's.
   if (host !== undefined) {
     output.IGLO_CODE_HOST = host;
   } else {
@@ -856,8 +850,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
       const shared = yield* Effect.acquireRelease(
         shareDevServer({
           webPort: sharedWebPort,
-          // The backend binds 127.0.0.1 unless --host changes it. A wildcard
-          // or `localhost` still answers there; `--host ::1` binds only the IPv6 loopback.
+          // The backend binds 127.0.0.1 unless `--host ::1` moves it to the IPv6 loopback.
           ...(input.built
             ? {
                 localTarget: {
@@ -1016,7 +1009,7 @@ const devRunnerCli = Command.make("dev-runner", {
   ),
   host: Flag.String("host").pipe(
     Flag.withDescription(
-      "Server host/interface override (forwards to IGLO_CODE_HOST). Ambient IGLO_CODE_HOST is ignored: agent shells inherit it from the server that spawned them.",
+      "Loopback address for the server (127.0.0.1 or ::1; forwards to IGLO_CODE_HOST). Ambient IGLO_CODE_HOST is ignored: agent shells inherit it from the server that spawned them.",
     ),
     Flag.optional,
     Flag.map(Option.getOrUndefined),

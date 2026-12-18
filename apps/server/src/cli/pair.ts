@@ -43,7 +43,7 @@ import {
   buildPairingUrl,
   isLoopbackHost,
   renderTerminalQrCode,
-  resolveHeadlessConnectionString,
+  resolveLocalOrigin,
 } from "../startupAccess.ts";
 import { authScopesFlag } from "./authScopes.ts";
 import { baseDirFlag, DurationFromString } from "./config.ts";
@@ -156,7 +156,7 @@ export class TailscaleServeTargetRefusedError extends Schema.TaggedError<Tailsca
   { localHost: Schema.String },
 ) {
   override get message(): string {
-    return `This Tailscale install can only proxy to localhost, and the server listens on ${this.localHost}. Restart it with \`--host 127.0.0.1\` or \`--host 0.0.0.0\`, then run this command again.`;
+    return `This Tailscale install can only proxy to localhost, and the server listens on ${this.localHost}. Restart it with \`--host 127.0.0.1\`, then run this command again.`;
   }
 }
 
@@ -169,22 +169,15 @@ export class ServePortOccupiedError extends Schema.TaggedError<ServePortOccupied
   }
 }
 
-const resolveDirectPairingBaseUrl = (
-  state: PersistedServerRuntimeState,
-  platform: NodeJS.Platform,
-): string =>
-  state.devUrl ??
-  resolveHeadlessConnectionString(state.host, state.port, {
-    privateNetworkOnly: state.privateNetworkOnly,
-    platform,
-  });
+const resolveLocalPairingBaseUrl = (state: PersistedServerRuntimeState): string =>
+  state.devUrl ?? resolveLocalOrigin(state.host, state.port);
 
 export class DevServerNotProxiableError extends Schema.TaggedError<DevServerNotProxiableError>()(
   "DevServerNotProxiableError",
   { devUrl: Schema.String },
 ) {
   override get message(): string {
-    return `Tailscale Serve can only proxy plain-HTTP local targets, and this dev server runs at ${this.devUrl}. Pair without --tailscale instead.`;
+    return `Tailscale Serve can only proxy plain-HTTP local targets, and this dev server runs at ${this.devUrl}. Pair with --no-tailscale instead.`;
   }
 }
 
@@ -515,14 +508,14 @@ const labelFlag = Flag.String("label").pipe(
 
 const tailscaleFlag = Flag.Boolean("tailscale").pipe(
   Flag.withDescription(
-    "Publish the server over Tailscale Serve HTTPS and pair through the tailnet URL.",
+    "Pair through the Tailscale Serve HTTPS URL, publishing the server there if needed. On by default, except for a dev server, which pairs through its own web URL. --no-tailscale pairs a browser on this machine.",
   ),
-  Flag.withDefault(false),
+  Flag.optional,
 );
 
 const tailscaleServePortFlag = Flag.Int("tailscale-serve-port").pipe(
   Flag.withSchema(PortSchema),
-  Flag.withDescription("HTTPS port for Tailscale Serve when --tailscale is enabled."),
+  Flag.withDescription("HTTPS port for Tailscale Serve."),
   Flag.withDefault(DEFAULT_TAILSCALE_SERVE_PORT),
 );
 
@@ -563,7 +556,8 @@ export const pairCommand = Command.make("pair", {
 
       const notes: Array<string> = [];
       let pairingBaseUrl: string;
-      if (flags.tailscale) {
+      // A dev server pairs through its web URL, which `vp run dev --share` already publishes.
+      if (Option.getOrElse(flags.tailscale, () => target.state.devUrl === undefined)) {
         // Serve stays on after this command exits, so refuse before turning it on.
         const policy = yield* ManagedPolicy.ManagedPolicy.pipe(Effect.provide(ManagedPolicy.layer));
         if (!ManagedLimits.allowsRemoteClients(policy)) {
@@ -579,18 +573,14 @@ export const pairCommand = Command.make("pair", {
         pairingBaseUrl = resolved.baseUrl;
         notes.push(...resolved.notes);
       } else {
-        pairingBaseUrl = resolveDirectPairingBaseUrl(target.state, yield* HostProcess.Platform);
+        pairingBaseUrl = resolveLocalPairingBaseUrl(target.state);
         if (isLoopbackHost(new URL(pairingBaseUrl).hostname)) {
-          const upCommand = yield* resolveHostCliHint(
-            "up",
+          const pairCommand = yield* resolveHostCliHint(
+            "pair",
             Option.filter(flags.baseDir, (dir) => dir.trim().length > 0),
           );
           notes.push(
-            `This URL is only reachable from this machine. To reach it from your other devices, run \`${upCommand}\`, or re-run with --tailscale.`,
-          );
-        } else if (target.state.privateNetworkOnly) {
-          notes.push(
-            "This URL works only from this machine's local network. From elsewhere, re-run with --tailscale or use T3 Connect.",
+            `This URL works only on this machine. To pair another device over Tailscale, run \`${pairCommand}\`.`,
           );
         }
         if (target.variant === "dev" && target.state.devUrl === undefined) {

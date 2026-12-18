@@ -281,7 +281,7 @@ current when an authorized change replaces a decision.
   [serviceLauncher.ts](../../../apps/server/src/serviceLauncher.ts).
 - **Device and remote features.** Retain the Device panel, local/SSH device hosts,
   `expo-device-hub`, `agent-device`, provider helpers, Browser streams, and
-  local, LAN, Tailscale, and SSH connections. Device tool installation and execution
+  local and Tailscale connections. Device tool installation and execution
   use the supported Bun interpreter, including remote version checks; removing
   native T3 clients must not remove users' device-project support.
 - **Tailscale devices join without pairing.** A browser on a device Tailscale
@@ -353,7 +353,7 @@ current when an authorized change replaces a decision.
   server requires it), while
   an accepted reciprocal offer and stored rows keep an older peer's lower access. The offered link-back addresses
   are MagicDNS names probed to answer as this server, even when Serve was
-  published by `pair --tailscale` rather than the service, and the CLI reads the
+  published by `pair` rather than the service, and the CLI reads the
   running server's bind and port from its runtime state; that self-probe waits
   out a Serve certificate being issued (`TAILNET_NAME_PROBE_TIMEOUT` in
   [DirectEndpoints.ts](../../../apps/server/src/environment/DirectEndpoints.ts)).
@@ -371,7 +371,7 @@ current when an authorized change replaces a decision.
   `peerLinks` group with its `PeerLinkAuthenticated` middleware
   ([environmentHttp.ts](../../../packages/contracts/src/environmentHttp.ts)),
   [OwnLinkOrigins.ts](../../../apps/server/src/peer/OwnLinkOrigins.ts) (addresses
-  a peer can reach back: tailnet entries only — plain-http LAN and loopback are
+  a peer can reach back: tailnet entries only — plain-http and loopback are
   refused by the peer's own address rules — and `preferHttps`, which drops every
   non-loopback plain-http origin once an https one is known; PeerLinks applies it
   when offering, reading, storing and merging a link's addresses, and a check
@@ -908,3 +908,13 @@ current when an authorized change replaces a decision.
   `probeCodexAppServerProvider` uses an independent scope and closes it directly when the
   provider scope is closed (`CodexProvider.test.ts` covers it). Keep this until upstream
   handles the retired case itself.
+- **Tailscale only; no LAN or SSH client routes.** The server binds loopback only, and
+  remote access is Tailscale Serve HTTPS. Upstream's `--lan`/`IGLO_CODE_LAN`,
+  private-network listener, LAN address discovery
+  ([startupAccess.ts](../../../apps/server/src/startupAccess.ts),
+  [DirectEndpoints.ts](../../../apps/server/src/environment/DirectEndpoints.ts)), LAN route kind
+  and SSH routes in `packages/client-runtime/src/connection`, and the web SSH connection UI and
+  network-access toggle are removed; strip them again after each sync. The wire schema still
+  accepts `lan` endpoints and clients ignore them. `iglo.code up` offers Tailscale
+  (`IGLO_CODE_TAILSCALE_SERVE`) instead of Local network, and `iglo.code pair` defaults to the
+  Tailscale Serve URL (`--no-tailscale` for loopback). SSH device hosts stay.
