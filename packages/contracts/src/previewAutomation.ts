@@ -67,7 +67,6 @@ export const PreviewAutomationTabOwner = Schema.Literals(["agent", "human", "unc
 export const PreviewAutomationProfile = Schema.Struct({
   id: BrowserProfileId,
   name: Schema.String,
-  incognito: Schema.optional(Schema.Boolean),
 });
 export type PreviewAutomationProfile = typeof PreviewAutomationProfile.Type;
 
@@ -888,7 +887,7 @@ export class PreviewAutomationInvalidSelectorError extends Schema.TaggedError<Pr
     if (this.selectorKind !== undefined && this.selectorLength !== undefined) {
       const guidance =
         this.selectorKind === "locator"
-          ? "Use aria-ref=<ref> from the latest snapshot or a Playwright role/text selector; put CSS in selector."
+          ? "Use aria-ref=<ref> from the latest snapshot or an Ardia role/text selector; put CSS in selector."
           : "selector takes CSS; use locator for aria-ref=<ref>, role, or text targets.";
       return `Preview automation ${this.operation} received an invalid ${this.selectorKind} (${this.selectorLength} characters). ${guidance}`;
     }

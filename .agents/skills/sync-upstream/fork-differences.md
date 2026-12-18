@@ -7,8 +7,14 @@ Change a fork decision only when the maintainer requests it. Keep this list
 current when an authorized change replaces a decision.
 
 - **Workflow visibility.** Preserve the collapsed, project-scoped Workflows shelf and its
-  live subscription beyond the history window. Show stopped and paused runs, distinguish
-  agent snoozes from workflow wake times, and keep step threads out of the thread shelves.
+  live subscription beyond the history window. Keep one compact row per run with a muted pause icon. Use the tooltip to distinguish
+  agent snoozes from workflow wake times. Keep step threads out of the thread shelves.
+- **Photo originals.** When composer image preparation changes bytes, keep the
+  original as a file alongside the inline preview. Preserve EXIF and keep files
+  out of native image blocks even when their MIME type is an image.
+- **Project links in thread details.** Keep the GitHub repository and Codespaces
+  links in place of the project editor picker across machines. File previews
+  retain their editor picker.
 - **Identity and repository tooling.** Keep the iglo.code name, branding, README,
   repo-local skills, and fork-specific AGENTS.md guidance. User-facing, CLI,
   server, i18n, and agent-facing product copy uses `iglo.code` rather than
@@ -34,6 +40,9 @@ current when an authorized change replaces a decision.
   driver deletes upstream-era `usage-home` copies at startup. See 03_providers.md.
   Upstream's Node.js precheck in the driver's health check (`resolveNodeExecutable`, "requires
   Node.js") stays out: the browser helper runs on the server's own Bun interpreter.
+  Upstream forces `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` for Google sign-in (#55951); the fork sets it
+  everywhere except macOS, whose sign-in stays in the login Keychain that the quota read and the
+  account fingerprint use. Upstream's mise-shim directories (`miseDirectories`) apply to the usage read.
 - **Antigravity limits pool by account.** `agy` reports no account, so a successful quota read sets
   `credentialFingerprint` to a SHA-256 of the e-mail in the session's stored sign-in (Linux: the
   profile's `antigravity-oauth-token`; macOS: the `gemini`/`antigravity` Keychain item read with
@@ -59,8 +68,11 @@ current when an authorized change replaces a decision.
   is deleted), and on a started thread choosing another machine starts the
   thread move at once, with no dialog. The thread details panel keeps its own
   machine row. Its width counts as fixed in `restingComposerControlsMeasurement.ts`.
+  Upstream's `machineLocked` (a draft holding secured pasted keys) locks the chip as it
+  locks upstream's toolbar picker: no retarget, add-to-machine or move.
 - **No GitHub star prompt.** Upstream's "Enjoying T3 Code? Give us a star"
-  popup (`apps/web/src/components/GitHubStarPrompt.*`), its composer send hook
+  popup (`apps/web/src/components/GitHubStarPrompt.*`, with its state in
+  `client-runtime/githubStarPrompt`), its composer send hook
   in `useComposerSend.ts`, and the web `canvas-confetti` dependencies are
   removed and pruned in `fork-scope.ts`.
 - **TypeScript on Bun only.** Repository tooling, including these sync helpers, is
@@ -120,9 +132,10 @@ current when an authorized change replaces a decision.
   sign-in, or the hosted `app.t3.codes` client. Keep it unreachable: no settings
   entry, no `up` option, no relay connection at server start, no relay deploys.
   Imported Connect code may stay dormant; do not re-enable an entry point. The
-  switch is `hasCloudPublicConfig = false` in the server and web
+  switch is `hasCloudPublicConfig = false` in the server's
+  `cloud/hasCloudPublicConfig.ts` (re-exported by its `cloud/publicConfig.ts`) and the web
   `cloud/publicConfig.ts`, which read no env var or build define; keep upstream's
-  relay/Clerk defines out of the Vite configs, and keep `infra/relay`, its catalog
+  relay/Clerk defines out of the Vite configs, and keep `infra/relay` (and the `infra/state-key` stack that guards its state), its catalog
   entries, and its patches removed. Tests that only cover dormant Connect, relay, Clerk,
   guest-link, and desktop-bridge paths are pruned in `fork-scope.ts` while their code stays;
   when upstream adds a test for such a path, add it there instead of fixing it. `iglo.code app`
@@ -219,6 +232,8 @@ current when an authorized change replaces a decision.
   the server's `dev` script is `bun --watch src/bin.ts`.
   Upstream's `AsarSafeFileSystem` (Electron `original-fs` recursive deletes) stays pruned in
   `fork-scope.ts`, along with its `layerFileSystem` wiring in `server.ts`; no Electron app ships here.
+  Upstream's Windows-only `loopbackClaim.ts` (holding 127.0.0.1 against WSL forwarding) is pruned the
+  same way with its `server.ts` wiring; no Windows server ships here.
   Vitest runs under Node. Tests that invoke the server CLI, including document extraction
   and worktree removal, provide `HostProcess.ExecutablePath` from `@t3tools/shared/testing/bunExecutable`.
   Keep mobile module and dependency scans out of the changed-file patch check.
@@ -252,6 +267,12 @@ current when an authorized change replaces a decision.
   Update everything advances each host after its own providers finish. Preserve
   the bounded wait in ProviderInstallationGate and the blockedByActiveWork
   result that keeps a busy host out of server restarts and server-only retries.
+  Keep the macOS and Linux service launcher and server on the same fixed
+  executable path, including trial and rollback. Preserve opt-in local Developer ID
+  signing, report local recovery steps for unavailable SSH keychains, and
+  protect the running assets during deferred installs. Keep macOS
+  permission requests opt-in through the running service (`iglo.code service permissions`).
+  Keep the macOS update audit and `--cleanup` review read-only, scoped to versioned paths.
   A disconnected request can leave an installer running. Keep the launcher
   handoff mutually exclusive with the runner's queued and active updates.
   Time out only the caller's wait. An older launcher can still accept or
@@ -288,44 +309,18 @@ current when an authorized change replaces a decision.
   thread moving there) past a grace period: a red dot on the Fleet button. A
   machine that is simply off never raises it. See
   [unresponsiveMachines.ts](../../../apps/web/src/components/fleet/unresponsiveMachines.ts).
-- **Headed full-Chrome browser pane.** The pane and HTML renders share one
-  pinned full Chrome for Testing (`chrome` flavor, never upstream's
-  `chrome-headless-shell`), installed under `tools/chrome/<platform>/<version>`
-  with per-platform executable paths and the macOS bundle's symlinks; see
-  [PreviewBrowser.ts](../../../apps/server/src/preview/PreviewBrowser.ts).
-  Upstream pins and bumps the shell: port a bump as a full-Chrome re-pin with
-  fresh sizes and SHA-256 from the Chrome for Testing index, not by restoring
-  the shell release table, its `tools/chrome-headless-shell` install root, or
-  the UA-spoofing `presentAsChrome` path this fork deleted. On Linux the pane
-  launches headed (`headless: false` in
-  [ServerBrowserContexts.ts](../../../apps/server/src/preview/ServerBrowserContexts.ts));
-  there is no headless fallback. macOS and Windows have no Xvfb, and Chrome
-  ignores `--window-position` there and keeps at least 40 px of any window on a
-  display, so those hosts run the same full Chrome headless, as upstream does,
-  with a `--user-agent` that names plain `Chrome/<major>` instead of
-  `HeadlessChrome`. Persistent contexts keep one blank anchor
-  page open instead of closing all initial pages so headed Chrome does not exit
-  on Linux before `newPage()` runs. Every context also gets an init
-  script that rejects WebAuthn requests with `NotAllowedError` and reports no
-  platform, conditional-mediation, or hybrid support (including in
-  `getClientCapabilities`): headed Chrome's passkey sheet is browser UI the
-  screencast never shows, and it blocks the tab, so keep that script when
-  importing upstream context changes. For the same reason the launch disables
-  the `FedCm`, `WebIdentityDigitalCredentials`, and
-  `WebIdentityDigitalCredentialsCreation` Blink features alongside
-  `AutomationControlled`. A Linux host without a display gets one from
-  [XvfbServer.ts](../../../apps/server/src/preview/XvfbServer.ts), started on
-  demand and closed with the server; a missing Xvfb is a hard
-  `PreviewBrowserDisplayError`. `iglo.code browser setup` owns the host story:
-  it installs Xvfb, the fuller full-Chrome library list, and the `t3-chrome`
-  AppArmor profile, unloading the legacy `t3-chrome-headless-shell` profile. The
-  error reaches clients through the fork-only `"display"` value of
-  `PreviewStreamHostSetup.need`; keep that literal, its
-  [ServerBrowserStream.ts](../../../apps/server/src/preview/ServerBrowserStream.ts)
-  mapping, and the client decode in
-  [serverBrowserStream.ts](../../../packages/client-runtime/src/preview/serverBrowserStream.ts)
-  together when importing upstream contracts, which has only `"sandbox"` and
-  `"libraries"`.
+- **Ardia browser pane.** Keep [ArdiaCli.ts](../../../apps/server/src/preview/ArdiaCli.ts)
+  and the pinned CLI stream behind the server browser and preview tools. Each
+  tab shares one minimized agent window per persistent Ardia profile, including unattended
+  opens. Keep Linux desktops on the user's running browser even from SSH, and
+  reserve Xvfb for headless servers. The managed Xvfb Ardia runs with
+  `--ignore-gpu-blocklist` so WebGL works on Mesa llvmpipe (setup installs Mesa);
+  without it DataDome sites such as allegro.pl block the browser. Never fake the
+  fingerprint instead. Preserve apt, pacman and dnf setup and the
+  verified server-home CLI fallback for Linux desktops and macOS. Surface disabled Ardia control on the affected host in Browser settings and preview tools. Pin the resolved desktop CLI across restarts. Only explicit browser setup may replace a missing or outdated pin. Preserve the reported default across restarts. No private partitions,
+  Playwright launchers or Chrome downloads in the pane. Only HTML rendering
+  uses the isolated Chrome installer and its separate render-setup command.
+  Verify agent edits in the focused field before reporting success.
 - **Agents treat the browser as the user's signed-in browser.** The injected
   "Visuals and preview" rules tell agents to open and read a URL behind a login
   in `preview_*` before claiming no access, and to read a tab the user already
@@ -336,12 +331,9 @@ current when an authorized change replaces a decision.
   `anthropic/alwaysLoad` (the hand-registered snapshot tool forwards
   `Tool.Meta` as `_meta` in
   [McpHttpServer.ts](../../../apps/server/src/mcp/McpHttpServer.ts)). The
-  server browser's `open` returns an unowned (human or unclaimed), non-incognito
-  thread tab already at the requested URL instead of creating another, and
-  without a `tabId` it keeps reusing the caller's own tab even when a user tab
-  became current. Mutating operations need an explicit `tabId` on a tab the
-  caller does not own (fork-only control reason `notYourTab`), and tab-less `status` falls back to the user's tab when
-  the remembered one is gone
+  server browser reuses only the agent's own window. Other tabs in the thread
+  can be inspected with a snapshot. Mutations require the caller's own tab.
+  Tab-less status falls back to the user's tab when the remembered one is gone
   ([ServerBrowser.ts](../../../apps/server/src/preview/ServerBrowser.ts)). Keep
   all of this when importing upstream rewrites of that text or of `open`.
 - **Peer links are two-way.** Upstream links one direction per sign-in; the fork
@@ -449,7 +441,8 @@ current when an authorized change replaces a decision.
   expects the agent message to run; the fork's copy and `ThreadStop.test.ts` assert this.
 - **Release-only CI.** The fork's only GitHub workflow is
   [iglo-release.yml](../../../.github/workflows/iglo-release.yml), which builds and publishes
-  release archives on a tag push per [releases](../../../docs/operations/03_release.md). The
+  release archives only on manual dispatch. Keep tag pushes inert. The default is
+  [local publishing](../../../docs/operations/03_release.md). The
   pruning helper deletes every other file in `.github/workflows` on each import (it keeps
   `iglo-*`), including upstream's `release.yml` and `ci.yml`. Checks run locally before pushing:
   `vp run check` (format, lint, type errors and Effect rules in one `effect-tsgo vp check` pass),
@@ -457,7 +450,7 @@ current when an authorized change replaces a decision.
   [development checks](../../../docs/operations/00_development.md#pre-push-checks), and
   `vp run --filter t3 build`. Importing upstream is not a request to restore check CI.
   Keep vendored `.repos` out of the changed-file command arguments. Nightly reference updates can exceed the OS argument limit before the formatter applies its ignores.
-  When upstream changes archive building, reconcile it into the release workflow.
+  When upstream changes archive building, reconcile it into both `scripts/release-local.ts` and the recovery workflow.
   Its Linux jobs start with the SHA-pinned `lockyer-labs/github-actions-hacks` runner tuning
   (Docker hack off), and the resource monitor compiles in the background during install and the
   web build; keep both when reconciling.
@@ -483,7 +476,9 @@ current when an authorized change replaces a decision.
     replaces upstream's project filter combobox. The sidebar's default and minimum
     widths are upstream's plus the rail's 56px, so upstream tests that size the sidebar
     (`w-64`) take the fork's default (`w-78`) to keep upstream's list width. Click switches the scope,
-    Shift-click toggles multi-selection, right-click opens the project menu. The
+    Shift-click toggles multi-selection, right-click opens the project menu.
+    A linked task gets its own row when the selection excludes its parent.
+    The
     edge pill is short for an unread finish, medium on hover, and tall when
     selected; the list has no scrollbar gutter so pills sit flush. A red count
     badges threads that need input or failed, and a blue dot marks running work
@@ -679,7 +674,12 @@ current when an authorized change replaces a decision.
   writes a `context-rotation` notice on the run instead. The `/compact` travels
   as an ordinary `idleCompaction: "beforeCacheExpires"` message, so older clients
   and linked environments decode it and the Orchestrator's idle busy check
-  applies; it is recognized by its `context-compact:` message id, which
+  applies. Wait for the capture effect itself because failure emits no run
+  update. Wait for any background copy so the turn can use it. Keep the v2
+  command id separate from pre-fix receipts for skipped commands.
+  In Orchestrator recheck the ratio and source run for the server's
+  `context-compact:` message instead of requiring a warm cache or a token
+  minimum. Keep the expiry check for ordinary idle compactions. The id is what
   `compactionReasonOf` in
   [userMessage.ts](../../../packages/client-runtime/src/userMessage.ts) maps to
   the fork's "near the context limit" labels. Its idle checks mirror

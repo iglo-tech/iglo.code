@@ -119,8 +119,7 @@ export class ServiceLauncherClient extends Context.Service<
   ServiceLauncherClient,
   {
     readonly managed: boolean;
-    /** The supervising launcher's protocol. A remote update never replaces the launcher,
-        so it can be older than this runtime's own. */
+    /** The supervising launcher's protocol. Legacy launchers can predate this runtime. */
     readonly protocol: SupportedLauncherProtocol | undefined;
     readonly requestUpdate: (input: {
       readonly targetVersion: string;

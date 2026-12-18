@@ -156,7 +156,12 @@ const ALLOW: [string, string, string][] = [
     "tests for the sanctioned T3 Code import command",
   ],
   [
-    "apps/server/src/cli/server.ts",
+    "apps/server/src/binCli.ts",
+    "product name",
+    "help text of the sanctioned T3 Code import command",
+  ],
+  [
+    "apps/server/src/cli/serverCommand.ts",
     "product name",
     "comment documenting the sanctioned first-run T3 Code import offer",
   ],

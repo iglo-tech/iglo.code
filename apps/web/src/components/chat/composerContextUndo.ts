@@ -14,7 +14,8 @@ import type { ReviewCommentContext } from "../../reviewCommentContext";
 import {
   getOrCreateComposerDraftPayloads,
   markComposerDraftMounted,
-} from "./composerDraftHistoryCache";
+} from "@t3tools/client-runtime/composer-editor/draft-history-cache";
+import { isImageOriginalId } from "./composerAttachmentFiles";
 import { isQueuedFileAttachment, isQueuedImageAttachment } from "./queuedMessageEdit";
 
 interface RetainedPreviewAnnotation {
@@ -106,6 +107,8 @@ export function reconcileAttachmentContextReferences(input: {
   );
   const filesToRemove: string[] = [];
   for (const file of input.files) {
+    // Photo originals live in the strip without a prompt chip.
+    if (isImageOriginalId(file.id)) continue;
     const contextId = fileContextReference(file).contextId;
     if (input.referencedContextIds.has(contextId)) continue;
     input.retained.files.set(contextId, file);

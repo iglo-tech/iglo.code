@@ -17,7 +17,7 @@ import { ChildProcessSpawner } from "effect/process";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.ts";
-import { browserCommand, openBrowserUrl } from "./browser.ts";
+import { browserCommand, linuxPackages, openBrowserUrl } from "./browser.ts";
 
 const USERNS_RESTRICTION = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
 const BROWSER_ROOT = "/home/me/.iglo.code/tools/chrome";
@@ -107,7 +107,7 @@ const runSetupAsRoot = (input: {
   );
   return Effect.gen(function* () {
     yield* Command.runWith(browserCommand, { version: packageJson.version })([
-      "setup",
+      "render-setup",
       "--base-dir",
       "/home/me/.iglo.code",
     ]);
@@ -147,7 +147,7 @@ it.effect.each([
     written: PreviewBrowserHost.APPARMOR_PROFILE,
     said: "Wrote and loaded",
   },
-])("iglo.code browser setup as root $label", (input) =>
+])("iglo.code browser render-setup as root $label", (input) =>
   Effect.gen(function* () {
     const result = yield* runSetupAsRoot({ profile: input.profile });
     expect(result.loads).toEqual([LOAD]);
@@ -263,3 +263,20 @@ it.effect.each([
     expect({ thread, host, printed: yield* TestConsole.errorLines }).toEqual(input.expected);
   }).pipe(Effect.provide(Layer.fresh(TestConsole.layer))),
 );
+
+it("keeps Xvfb, its WebGL renderer and window management dependencies off desktops on each supported distribution", () => {
+  for (const [manager, xvfb, mesa] of [
+    ["apt-get", "xvfb", "libgl1-mesa-dri"],
+    ["pacman", "xorg-server-xvfb", "mesa"],
+    ["dnf", "xorg-x11-server-Xvfb", "mesa-dri-drivers"],
+  ] as const) {
+    const packages = linuxPackages(manager, false);
+    expect(packages).toEqual(expect.arrayContaining([xvfb, mesa, "xdotool", "fontconfig"]));
+    const desktop = linuxPackages(manager, true);
+    expect(desktop).not.toContain(xvfb);
+    expect(desktop).not.toContain(mesa);
+    expect(desktop).not.toContain("xdotool");
+    expect(desktop).toContain(manager === "dnf" ? "ffmpeg-free" : "ffmpeg");
+    expect(desktop[0]).toBe(manager === "pacman" ? "-S" : "install");
+  }
+});

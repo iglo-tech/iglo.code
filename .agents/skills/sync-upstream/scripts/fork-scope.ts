@@ -75,6 +75,7 @@ export const REMOVED_PATHS = [
   "scripts/install.ps1",
   "scripts/prepare-server-compile-cache.*",
   "scripts/lib/server-compile-cache.*",
+  "scripts/lib/compile-cache.*",
   "scripts/test-cached.*",
   "scripts/lib/cached-tests.*",
   // Node SEA CLI packaging (compile cache, embedded chunk assets, linux-arm64 injection); the fork builds with Bun.
@@ -93,6 +94,8 @@ export const REMOVED_PATHS = [
   "apps/server/src/process/processLauncherWorker.ts",
   // Electron-only recursive-delete workaround for .asar files; the fork ships no Electron app.
   "apps/server/src/AsarSafeFileSystem.*",
+  // Windows-only loopback claim against WSL forwarding; the fork ships no Windows server.
+  "apps/server/src/loopbackClaim.*",
   // node-pty adapter and tests; the fork's server spawns terminals through BunPtyAdapter.
   "apps/server/src/terminal/NodePtyAdapter.*",
   "apps/server/src/terminal/nodePty*.test.ts",
@@ -114,6 +117,8 @@ export const REMOVED_PATHS = [
   "patches/@alchemy.run__test@*.patch",
   "patches/alchemy@*.patch",
   "infra/task-cache",
+  // KMS key stack for the relay and task-cache Alchemy state; both stacks are removed.
+  "infra/state-key",
   "scripts/lib/sharded-tests.*",
   "docs/user/t3-connect-troubleshooting.md",
   "docs/user/guest-links.md",
@@ -129,7 +134,8 @@ export const REMOVED_PATHS = [
   "apps/web/src/components/ProjectComboboxRow.tsx",
   "apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx",
   // Sidebar host-pressure pill dismissals; the fork shows load on the Fleet page.
-  "packages/client-runtime/src/hostPressureDismissals.ts",
+  "packages/client-runtime/src/hostPressureDismissals.*",
+  "apps/web/src/components/sidebar/SidebarHostPressureWarning.*",
   // Terminal input and thread title helpers shared only by the native mobile apps.
   "packages/client-runtime/src/mobileTerminalInput.*",
   "packages/client-runtime/src/mobileThreadTitle.*",
@@ -137,6 +143,9 @@ export const REMOVED_PATHS = [
   "apps/web/src/components/BranchToolbarEnvironmentSelector.*",
   // Upstream GitHub star nag popup removed in iglo.code.
   "apps/web/src/components/GitHubStarPrompt.*",
+  "packages/client-runtime/src/githubStarPrompt.*",
+  // Fake GitHub dev host built on the removed metrics fixtures and e2e scenarios.
+  "scripts/dev-fake-github.*",
   // Typings patch for the mobile app's GB18030 TextDecoder polyfill.
   "patches/@exodus__bytes@*.patch",
   // Upstream release helpers for its Discord announcement and CI tag lookup; the fork has its own release workflow.

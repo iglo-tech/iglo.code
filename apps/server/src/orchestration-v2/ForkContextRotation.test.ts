@@ -28,6 +28,8 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSettings from "../serverSettings.ts";
+import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
+import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import {
   CONTEXT_LIMIT_COMPACTION_SIGNAL,
@@ -303,6 +305,8 @@ const serviceHarness = (input: {
       payload: projection.runs.find((run) => run.id === id)!,
     });
     const dependencies = Layer.mergeAll(
+      BackgroundCompactionService.layer,
+      Layer.mock(EffectOutbox.EffectOutboxV2)({ awaitSettled: () => Effect.void }),
       Layer.mock(Orchestrator.OrchestratorV2)({
         streamDomainEvents: Stream.fromIterable((input.events ?? []).map(completed)),
         dispatch: (command) =>
@@ -372,7 +376,7 @@ describe("ForkContextRotationService", () => {
       // Duplicate completions of one run reuse one command id, which the orchestrator dedupes.
       const result = yield* harness({ data: records(), events: [runId, runId] });
       expect(new Set(result.commands.map((command) => command.commandId))).toEqual(
-        new Set(["server:context-compact:long-thread:run-1"]),
+        new Set(["server:context-compact:v2:long-thread:run-1"]),
       );
       expect(result.commands[0]).toMatchObject({
         type: "message.dispatch",
@@ -443,7 +447,7 @@ describe("ForkContextRotationService", () => {
     Effect.gen(function* () {
       const result = yield* harness({ data: records(), recentThreads: true });
       expect(result.commands.map((command) => command.commandId)).toEqual([
-        "server:context-compact:long-thread:run-1",
+        "server:context-compact:v2:long-thread:run-1",
       ]);
     }),
   );
@@ -459,7 +463,7 @@ describe("ForkContextRotationService recovery", () => {
       });
       expect(result.notice(CONTEXT_LIMIT_COMPACTION_SIGNAL)?.type).toBe("system_notice");
       expect(result.commands.map((command) => command.commandId)).toContain(
-        "server:context-compact:long-thread:run-1",
+        "server:context-compact:v2:long-thread:run-1",
       );
     }),
   );

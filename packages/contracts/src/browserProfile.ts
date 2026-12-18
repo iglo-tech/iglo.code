@@ -15,7 +15,7 @@ export const BrowserProfileName = TrimmedNonEmptyString.check(
   Schema.isMaxLength(BROWSER_PROFILE_NAME_MAX_LENGTH),
 );
 
-export const BrowserProfileKind = Schema.Literals(["persistent", "incognito"]);
+export const BrowserProfileKind = Schema.Literal("persistent");
 export type BrowserProfileKind = typeof BrowserProfileKind.Type;
 
 export const BrowserProfile = Schema.Struct({
@@ -30,23 +30,22 @@ export const INCOGNITO_BROWSER_PROFILE_ID: BrowserProfileId = "incognito";
 
 export const BUILT_IN_BROWSER_PROFILES: ReadonlyArray<BrowserProfile> = [
   { id: DEFAULT_BROWSER_PROFILE_ID, name: "Default", kind: "persistent" },
-  { id: INCOGNITO_BROWSER_PROFILE_ID, name: "Incognito", kind: "incognito" },
 ];
 
 export function isBuiltInBrowserProfileId(id: string): boolean {
   return BUILT_IN_BROWSER_PROFILES.some((profile) => profile.id === id);
 }
 
-/** Deduplicates ids sharing a partition; only the built-in incognito id is actually ephemeral. */
+/** Stale clients may still send the retired private partition. */
 export function resolveBrowserProfiles(
   userProfiles: ReadonlyArray<BrowserProfile>,
 ): ReadonlyArray<BrowserProfile> {
   const seen = new Set(BUILT_IN_BROWSER_PROFILES.map((profile) => profile.id));
   const resolved = [...BUILT_IN_BROWSER_PROFILES];
   for (const profile of userProfiles) {
-    if (seen.has(profile.id)) continue;
+    if (profile.id === INCOGNITO_BROWSER_PROFILE_ID || seen.has(profile.id)) continue;
     seen.add(profile.id);
-    resolved.push(profile.kind === "persistent" ? profile : { ...profile, kind: "persistent" });
+    resolved.push(profile);
   }
   return resolved;
 }

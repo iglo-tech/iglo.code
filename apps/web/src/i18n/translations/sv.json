@@ -37,11 +37,6 @@
   ],
   "9f63780fba436eaf": ["Policyn för ", ["organization"], " tillåter inte T3 Connect."],
   "ce3cd163937e0408": ["Policyn för ", ["organization"], " tillåter inte webhook-uppgifter."],
-  "dd55ffa14363ed2b": [
-    "Policyn för ",
-    ["organization"],
-    " tillåter inte import av cookies från webbläsare."
-  ],
   "dd955cc248d3f3c2": [
     ["organization"],
     "s policy tillåter inte att den här datorns lokala servrar öppnas på andra enheter."
@@ -62,19 +57,6 @@
   "9166fb07e13f1ba7": "När du kommer tillbaka",
   "6df173423afc9e8e": "Innan cachen går ut (beta)",
   "1606ea78606fccb5": "Aldrig",
-  "173fdc5b4643db9d": "Inte installerad på den här datorn.",
-  "844111bf06abda7b": "Behöver åtkomst till nyckelringen för att läsa sina cookies.",
-  "5200d1e06ba2b6af": "Ingen krypteringsnyckel i nyckelringen. Logga in i webbläsaren en gång och försök sedan igen.",
-  "3a0b34e25f3dbbe7": "Ge iglo.code Full skivåtkomst i Systeminställningar → Integritet och säkerhet och försök sedan igen.",
-  "0014fd338f658c7e": "Avsluta webbläsaren först så att dess cookie-databas kan läsas.",
-  "a9c9b92f663fa340": "Import från den här webbläsaren går inte på den här plattformen.",
-  "d8429a8868b599d8": "Systemets nyckelring kunde inte nås. Kontrollera att skrivbordets nyckelring körs och är upplåst och försök sedan igen.",
-  "a243612ac78996e2": "Den webbläsaren går inte längre att importera från.",
-  "9079cb6102d596dd": "Den webbläsarprofilen finns inte längre.",
-  "170738dcd2f8ec5b": "Målprofilen kunde inte öppnas.",
-  "b9180a40ba90af63": "Cookies importerades, men den nya profilen kunde inte sparas. Försök igen.",
-  "912e399e7987bff4": "Du har nått gränsen för profiler. Ta bort en profil eller importera till en befintlig.",
-  "809440738e384f2e": "Webbläsarens cookie-databas kunde inte läsas.",
   "4fe3f14368dcf0d5": ["Installera Git från ", ["url"], " eller med din pakethanterare."],
   "bf2f724f147bb77a": ["Installera Jujutsu med ", ["command"], " eller från ", ["url"], "."],
   "defd1e4eedbc1afe": [
@@ -2791,7 +2773,16 @@
   "fa8574804caba656": ["Sover vid ", ["step"]],
   "2f83677044ff3a39": ["Köar för ", ["pool"]],
   "9857884318f5d36c": ["Kör ", ["run"]],
-  "b587ba15d20394a8": [["count"], " körningar pågår"],
+  "9be4e622660e62f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " körning pågår"],
+        "other": [["count"], " körningar pågår"]
+      }
+    ]
+  ],
   "6826ad7049c1da32": "Väntar",
   "3f4c4394275ba960": ["Väntar på ", ["step"]],
   "96e261ec462ae465": "Klar",
@@ -4077,11 +4068,19 @@
   "9993eae2878cea04": "Komprimerar kontext",
   "652d49a870f94e28": ["Kontexten komprimerades ", ["before"], " → ", ["after"], " token"],
   "16c02d4e869171fd": "Kontexten komprimerades",
+  "5ef0f0c490befdec": ["Nekad · ", ["label"]],
+  "dd7a0e610bf902ea": ["Stoppad · ", ["label"]],
+  "9853fc48123a72bc": ["Misslyckades · ", ["label"]],
   "72161971be7a78f6": "Kör kommando",
   "0ab0a23e9ef2d537": "Misslyckat kommando",
   "f1a5c9265c6696b0": "Avböjt kommando",
   "0e2fac3a29f00795": "Stoppat kommando",
   "88a050751d858e0e": "Körde kommando",
+  "07376fb60aafbb40": ["Nekad · ", ["path"]],
+  "fab434b13ad60559": ["Stoppad · ", ["path"]],
+  "ab679a5ba95bf9b2": ["Kunde inte skapa ", ["label"]],
+  "ff98175d9ea0ed3b": ["Kunde inte redigera ", ["label"]],
+  "2c35be7a859941f0": ["Skapar ", ["label"]],
   "c86bded629290a45": [
     [
       "count",
@@ -4164,7 +4163,6 @@
     ]
   ],
   "55be5bf2ac6ed38e": [["first"], " och ", ["second"]],
-  "b3b574a4fc90cc14": [["items"], " och ", ["last"]],
   "645318050ff9cf71": "Tanke",
   "fa44b4c161a9e427": ["Tanke (×", ["count"], ")"],
   "db156f54150910d9": [
@@ -6230,7 +6228,6 @@
   "2ecc2a03a970aa21": "Kunde inte öppna filen",
   "b493dfbf4be54572": "Det gick inte att visa filen",
   "1526b2291263031f": "Det gick inte att öppna länken.",
-  "0e9bcadb0926d4dd": "Det gick inte att öppna Systeminställningar.",
   "1fa5fc7da32a345d": "Open VSX returnerade felformaterad temainformation.",
   "c2e3c3c3b63ea680": "Open VSX tog för lång tid att svara.",
   "027f403ccd41459f": "Sökning i Open VSX är inte tillgänglig just nu.",
@@ -8660,6 +8657,8 @@
   "455a49ba1fb24aef": "Ny terminal",
   "cbbd08753f9cc234": ["Stäng terminal (", ["shortcut"], ")"],
   "c058cbab7f260701": "Stäng terminal",
+  "f438fadd0a448d3c": ["Dölj terminal (", ["shortcut"], ")"],
+  "e78f574e0e98f656": "Dölj terminal",
   "9b1326a11cfe3308": "Inga terminalsessioner för den här tråden än.",
   "f49a87f1d9610d58": "Körs när en worktree-tråd startar och när dess mapp återställs",
   "98afc858aabb8604": "Körs när en tråds worktree tas bort",
@@ -9826,7 +9825,8 @@
   "c186a804cc67f057": "Öppna godkännande",
   "f7a70ef48552c98f": "Öppna fråga",
   "b90e87f4b7125237": "Detaljer",
-  "16dc67f5429d8bae": "Bakgrundsarbete",
+  "d95c0ec500affcbd": "Dölj",
+  "a3a757da09429992": "Bakgrundsarbete",
   "6bcba3423677e621": "Botens trådar",
   "1421243263cb729a": "Botens trådar",
   "d05bdbd13421e325": "Trådar som den här boten startar eller delegerar till visas här.",
@@ -9841,6 +9841,8 @@
   "cd4d7b3556bc9fdf": "Den inklistrade bilden har inte kopierats klart. Klistra in igen om en stund.",
   "3a630343c380cc91": "Terminalutdata kan inte läggas till i ett svar på en fråga.",
   "f18898795b277134": "Svara på eller stäng frågan först och lägg sedan till det i chatten.",
+  "f375755981ab2e2b": "Åtgärda dubbla nyckelnamn innan du skickar.",
+  "32137d14e14a2f21": "Skydda eller ta bort väntande nycklar innan du skickar.",
   "8178a60ae9696668": "Uppdatera servern för att skicka filer med svar på frågor",
   "ed9c6eb7c5321dcf": "Bifoga den avbrutna filen igen eller ta bort den",
   "9c1fd8d1616cfe23": "Bifoga de avbrutna filerna igen eller ta bort dem",
@@ -9862,6 +9864,8 @@
   "bbe74fb72b580e54": "Det gick inte att lägga till mappen",
   "3d8f1885a3a44cc6": "Mappar kan bara refereras på en server som körs på den här datorn",
   "06b27eebdd3f33be": "Kunde inte öppna mappväljaren",
+  "107939c6a1f8b95e": "Du måste göra ett val. Granska de inklistrade nycklarna i utkastet när du har svarat.",
+  "ceb38970ff933095": "Det gick inte att skydda alla nycklar. Försök igen.",
   "e09777ac514010b6": "Läser in trådkontext…",
   "479375e8d537cea3": [
     [
@@ -9895,6 +9899,8 @@
   "94722bcbd8fb621e": "Aktivera en leverantör i Inställningar för att skicka ett meddelande",
   "7f610236cf4b0adb": "Vad ska den här boten göra? Beskriv dess roll eller ge en första uppgift…",
   "aa043d5d3cbc027c": "Använd föreslagen prompt",
+  "6f4555929091e289": "Skydda nyckel",
+  "c26bcadea290b1d5": ["Skydda alla (", ["count"], ")"],
   "f8f53a7be3e36bb7": [
     "Byt till",
     " ",
@@ -10272,6 +10278,9 @@
       }
     ]
   ],
+  "03ec711b0bd99f32": "Öppna på GitHub",
+  "472b73c9337391ed": "Öppna i GitHub Codespaces",
+  "df35133c36332c77": "GitHub-åtgärder",
   "63f75ec36920cae5": "Urklipps-API:t är inte tillgängligt vid kopiering av gästlänken.",
   "c7ba48a2a49be332": "Kunde inte kopiera gästlänken till urklipp.",
   "8d28dd7db37deb81": "Kunde inte skapa en gästlänk.",
@@ -10600,9 +10609,6 @@
     " token"
   ],
   "5e304d3afa0b58f1": "Avbröts av en omstyrning",
-  "4e3942af3dfcf2dc": "Synkronisera minikartan med systemljudet",
-  "73b77a70fe8f8de2": "När minikartan visas följer den automatiskt allt ljud på enheten, inklusive samtal och aviseringar. Skärmåtkomst krävs för att starta. Videon stoppas omedelbart. Ljudet stannar på enheten och sparas aldrig.",
-  "823d3d690f50920d": "Det gick inte att starta synkroniseringen med systemljudet. Kontrollera behörigheterna för skärmen och systemljudet.",
   "a060187e70ab99ff": "Ny modell",
   "9c02cb24883723b8": "Ny",
   "6be60e9733a1cef6": "Ta bort från favoriter",
@@ -10686,6 +10692,11 @@
   "c49793ad30124210": "Maximera panelen",
   "624adfca6a962529": ["Återställ panelens storlek (", ["shortcut"], ")"],
   "045ede436cff0fe1": ["Maximera panelen (", ["shortcut"], ")"],
+  "e899a947a2091ee6": "Nyckelnamn",
+  "0754bbb9be3c7dbc": "Klistra in som den är",
+  "9b20df3e21a3d401": "Byt namn",
+  "8cbef9d49220e19b": "Dubblett av nyckelnamn",
+  "8322e484448eb9c1": "Ersätt befintlig",
   "6235ffd3f9e6e53e": "Urklipps-API:t är inte tillgängligt vid kopiering av planen.",
   "b2087513c8c98673": "Kunde inte kopiera planen till urklipp.",
   "4ec45d8f95fdcfe2": "Kunde inte kopiera planen",
@@ -10839,6 +10850,7 @@
   "9d4dd7d1d3c2c1bf": "Ärenden är inte tillgängliga",
   "a2f7586d0a374145": "Uppdatera iglo.code-servern i den här miljön för att bläddra bland ärenden.",
   "d11234c744676a1e": ["Visa ", ["label"]],
+  "fe7cbb7c366db384": "Hela nyckeln visas i utkastet och i chatthistoriken om du skickar det.",
   "993dcd04611f9571": "Spara säkert",
   "37369a29116b293b": "Tillbaka till subagenter",
   "c4e024a0269050de": ["Ta bort sidochatten ”", ["title"], "”?"],
@@ -11024,7 +11036,6 @@
       }
     ]
   ],
-  "84abaaf04253aea5": "Arbetet väntar på en ledig processor eller på disken, så agenterna går långsamt.",
   "74e11fa4858279e7": "Minne",
   "1c528b5b00db717f": [["available"], " tillgängligt"],
   "2a38ecc77815d9a8": "Agenterna väntar hela tiden medan systemet frigör minne.",
@@ -11859,6 +11870,8 @@
   "8adb8d5bf0dd8021": "Datorns belastning",
   "65ffeb57c792abf4": "Härkomst och sidochattar",
   "be81ceabbb653b72": ["Redigerar ", ["label"]],
+  "0f8f5455c3cd666f": ["Skapade ", ["label"]],
+  "e33b2780c2056117": ["Redigerade ", ["label"]],
   "42f51f3ddf0d05fa": ["Söker på webben efter ", ["label"]],
   "d5e49858274cf431": ["Söker efter ", ["label"]],
   "d68b45e475008816": [["text"], " Mer i tråden."],
@@ -12045,10 +12058,12 @@
   "742ce4cd7cd769fd": "Vissa bilagor återställdes inte",
   "6ca648b265e746d8": "Den undanlagda prompten kan komma tillbaka",
   "989a6088ad746efc": "Webbläsarens lagring avvisade raderingen, så prompten kan dyka upp igen efter en omladdning.",
+  "fca93266dde179b4": "Skydda eller ta bort väntande nycklar innan du lägger undan utkastet.",
   "b345a9b725d6628f": "Lägg undan igen när dess etikett har lästs in.",
   "eb62502ae9bd9efb": "Komprimerar fortfarande en inklistrad bild.",
   "007822d7fd32df98": "Lägg undan igen när komprimeringen är klar.",
   "6b1b95bae924cf54": "Försök igen eller ta bort misslyckade filuppladdningar innan du sparar denna prompt",
+  "0739f29232552996": "Bilderna är för stora för att läggas undan utan att detaljer går förlorade. Ditt utkast är oförändrat.",
   "890633db902ad836": "Bifoga släppta filer igen eller ta bort dem innan du lägger undan",
   "1b44d2ecd47e4eed": "Vänta på filuppladdningarna innan du lägger undan den här prompten",
   "26fefa51882ff187": "Undanlagringen är full",
@@ -12906,6 +12921,7 @@
   "56d3f4a265db57b9": "Uppdaterar…",
   "17b6d4a362afabc4": "Uppdatera filer",
   "3e7ac644de5ef747": "Sök filer",
+  "fa7de5b27d4622aa": "Öppna i ny flik",
   "c505637f45050dc1": "Öppna förhandsvisning",
   "9b06e8601b5b3727": "Kopiera omnämnande",
   "b0e67819483ba238": "Det gick inte att kopiera omnämnandet",
@@ -13445,6 +13461,7 @@
   "df5572b5037fcc00": "Den här länken har upphört",
   "b9c414af6d2a3ed0": "Ägaren har slutat dela den här tråden.",
   "f6edcb17e2af24fe": "Ditt namn",
+  "04251538afa1eaf4": "Ägare",
   "f5506b73a24c8877": "Du",
   "9133aab202ae40be": ["Modell: ", ["model"]],
   "d850daf1b6b2ef12": "Bifogade filer",
@@ -16574,8 +16591,11 @@
   "8945d4f46f6f548f": "Återställ visning av ansträngning till standard",
   "ed11c79aa6b8865d": "Visning av ansträngning",
   "09e3374ce6e149d0": "Ord (standard)",
+  "45b09710cf223ed7": "Dölj identifierade e-postadresser, IP-adresser och API-nycklar på skärmen. Vissa uppgifter kan fortfarande synas. Text som skickas och kopieras förblir oförändrad.",
   "b39959839820cb3f": "Typsätt LaTeX-matematik, till exempel $x^2$ eller \\[x^2\\], i meddelanden och Markdown-förhandsvisningar. Inmatningsfältet behåller TeX-källan redigerbar.",
   "fbf55f7b88a7ed01": "Återställ matematikrendering till standard",
+  "a81738c75c1f0847": "Sändningsläge",
+  "2b918a120ee107fa": "strömning skärmdelning integritet hemligheter",
   "742e09370bcf1022": "Rendera matematik",
   "d63c0bde4186681f": "Ange hur snabbt paneler öppnas och stängs.",
   "a7bf434e6b31c8fd": "Animationstid för paneler",
@@ -16757,146 +16777,7 @@
   "70f2226cebb3a0b0": "Återställ instruktioner för namngivning av grenar till standard",
   "fbda18083a6279a9": "Blandat. Ange instruktioner som ska gälla för alla valda mål.",
   "dbbca9164c6ebe4b": "Använd julius/ följt av ärende-ID:t och en kort beskrivning.",
-  "39960648c227d717": "inga cookies",
-  "71d689a2e5a69553": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["formatted"], " cookie"],
-        "other": [["formatted"], " cookies"]
-      }
-    ]
-  ],
-  "13c5ed28dedd64dc": "Den profilen är inte längre tillgänglig. Välj var de här cookies ska importeras.",
-  "cd5e05a529847cb4": "Kunde inte öppna Systeminställningar. Försök med Tillåt igen.",
-  "47fc369e9a4a7dd4": "Full skivåtkomst",
-  "a7d90441942c4c42": ["Läs cookies från ", ["browser"], " för den här importen."],
-  "735c56a41884d4cd": "Åtkomst krävs fortfarande. Avsluta och öppna iglo.code igen om du precis tillät det, och försök sedan importera igen.",
-  "7c1c6c157039ca39": "Om åtkomsten inte uppdateras efter att du har tillåtit den, avsluta och öppna iglo.code igen och försök sedan importera igen.",
-  "e4955b221bd7c8ed": "Du har nått gränsen för profiler. Välj en befintlig profil att importera till.",
-  "85ad4f28189b521f": "Från",
-  "d61bde17529b8cf1": "Till",
   "4a823c3b43732ace": "Ny profil",
-  "f74db2a7ffe4b455": "Skapad för de här cookies",
-  "ae0a862d2f967394": "Befintlig profil",
-  "1c1cbabb98e59c7d": "Kontrollerar Full skivåtkomst.",
-  "28632790712fbbcc": "Kontrollerar om webbläsaren har stängts.",
-  "125988c7cb4700a3": "Kontrollerar åtkomst…",
-  "e956fbc064b49c9b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Importerade ", ["formatted"], " cookie"],
-        "other": ["Importerade ", ["formatted"], " cookies"]
-      }
-    ]
-  ],
-  "3d5a6604541ab778": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Hoppade över ", ["formatted"], " cookie"],
-        "other": ["Hoppade över ", ["formatted"], " cookies"]
-      }
-    ]
-  ],
-  "efe0ddbb5f1a3c1c": "Inga cookies hittades",
-  "5fd9f76e33025ce5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Tillagd i ",
-          ["target"],
-          " för ",
-          ["environment"],
-          ". ",
-          ["formatted"],
-          " cookie hoppades över."
-        ],
-        "other": [
-          "Tillagd i ",
-          ["target"],
-          " för ",
-          ["environment"],
-          ". ",
-          ["formatted"],
-          " cookies hoppades över."
-        ]
-      }
-    ]
-  ],
-  "6b411a91562115ed": ["Tillagd i ", ["target"], " för ", ["environment"], "."],
-  "a438696633d7b7de": ["Inga cookies importerades för ", ["environment"], "."],
-  "4050e5eae632fe5e": ["Det fanns inga cookies att importera för ", ["environment"], "."],
-  "6312d1646e5e3217": "Överhoppade",
-  "d6d2c6d7f90346d7": [
-    "Avsluta ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " för att importera"
-  ],
-  "9570ff190e6d1d9b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " är öppen, så dess cookies kan inte läsas än. Avsluta den och fortsätt sedan."
-  ],
-  "33e46d95a6e43975": "Jag har avslutat den",
-  "f378cd77cf690b23": [
-    "Låt iglo.code läsa cookies från ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "c5fc2ccf838f7603": [
-    "För att importera cookies från ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " behöver iglo.code Full skivåtkomst. Slå på det i Systeminställningar och kom sedan tillbaka för att slutföra importen. Du kan återkalla det när importen är klar."
-  ],
-  "defcbc970d66a405": [
-    "Importera från ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "11b0461e33ff1463": [
-    "Välj vilka cookies som ska importeras för ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "."
-  ],
-  "2860d54cde04d33f": "Importerar cookies",
-  "81149d282e60295a": "Det här kan ta en stund.",
-  "f207560eef7a6e83": "Importerar…",
-  "cc8e87df9bd2d18f": [
-    "Kontrollerar ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "2ece3d2e0fae668d": [
-    "Kunde inte importera från ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "ed54c0ae91cde3e2": "Kunde inte förbereda ändringarna. Se Avancerat för hjälp.",
   "0a3b48e9d137869d": "Kortkommandot sparades",
   "427e93936e9b1b90": ["Använd ", ["shortcut"], " från en annan app."],
@@ -16981,7 +16862,26 @@
     ["path"],
     " körs först i en ny terminal. Ta bort den för att använda den från iglo.code."
   ],
+  "ef4293f76059cc93": [
+    "Kör iglo.codes CLI som `iglo.code` från valfri terminal i WSL (",
+    ["distro"],
+    ")."
+  ],
   "ae6a5a24e2b9f95e": "Kör iglo.codes CLI som `iglo.code` från valfri terminal.",
+  "985671631c3dd1db": [
+    "Installerad i WSL (",
+    ["distro"],
+    ") i ",
+    ["path"],
+    ". Öppna en ny WSL-terminal för att använda den."
+  ],
+  "211a4c24f6e6b46f": [
+    "Installerad i WSL (",
+    ["distro"],
+    ") i ",
+    ["path"],
+    ", som inte finns i din PATH än. Lägg till mappen i din PATH för att köra `iglo.code`."
+  ],
   "497204e7b2dfae2d": ["Installerad i ", ["path"], ". Öppna en ny terminal för att använda den."],
   "08a21c563e58a6e1": [
     "Installerad i ",
@@ -18041,15 +17941,13 @@
   "6e7dabc9f8ba117d": ["Rensade cookies och cache för ", ["name"]],
   "0b433751692060bb": "Anslut till en miljö innan du tar bort den här profilen.",
   "57b2f819950c1dde": "Profildata kunde inte tas bort. Försök igen.",
-  "92644435a810d293": "Profiler håller isär cookies och inloggningar. Inkognitodata rensas när appen stängs.",
+  "16790e489b094f93": "Ange det exakta namnet på en befintlig Ardia-profil för att dela inloggningar. Ett annat namn skapar en profil vid första användningen.",
   "12ba7656499a5d7b": ["Byt namn på ", ["name"]],
   "45c58c290029a7fc": "Standard",
   "dffcdfb797dc8a95": ["Alternativ för ", ["name"]],
   "0a50dcfccedd6ac3": "Anslut till en miljö för att rensa profildata",
   "f0d321812ac7d718": "Tar bort…",
   "f49e36698fbde6b1": "Ta bort profil",
-  "f63f7adfba08c279": "Kunde inte öppna Systeminställningar",
-  "973682dea38b30bc": "Öppna Integritet och säkerhet → Full skivåtkomst manuellt.",
   "6ab3d09cfcebe160": "Surfning",
   "b67fe984ae0fbbf8": "Inspelningar",
   "fedb5397301d3392": "Fyll panelen",
@@ -18072,14 +17970,10 @@
     }
   ],
   "093c68324c1b1280": "Lägg till profil",
-  "1f404c456e5b2a0b": "Tom profil",
+  "f69de9c341897e0f": "Ardia-profil",
   "d7671e975097e9e4": "Du har nått gränsen för antal profiler",
-  "a56f001b70acbcf6": "Importera från",
-  "8911e269f60273b8": "Letar efter webbläsare…",
-  "31188371d185c25a": "Inga webbläsare som stöds hittades",
-  "c34451bfdacbb0a5": "Anslut till en miljö för att importera cookies",
   "c7bc4b65e857c63e": "Rensa cookies och cache",
-  "78dd698804a59bd5": "Ta bort profil och data",
+  "0630a4909b1632be": "Ta bort profil",
   "17167cfc58aefeb5": [
     "Ta bort ”",
     {
@@ -18088,8 +17982,8 @@
     },
     "”?"
   ],
-  "a3de7be51efc0bf0": "Dess cookies och inloggningar tas bort. Skrivbordsflikar som redan är öppna i profilen förblir öppna tills du stänger dem; serverns webbläsarflikar stängs nu.",
-  "9685712e18e4d104": "Anslut till en miljö för att ta bort den här profilen och dess data.",
+  "aa4ca35eaad5694d": "Cookies och cache rensas. Ta bort själva profilen i Ardia.",
+  "6a6235743de2f6bf": "Anslut till en miljö innan du tar bort den här profilen.",
   "8443338f33afbcf0": [
     "Rensa cookies och cache för ”",
     {
@@ -18098,7 +17992,7 @@
     },
     "”?"
   ],
-  "e913ae62f3907911": "Du loggas ut från dess webbplatser. Serverns webbläsarflikar som är öppna i profilen stängs nu.",
+  "ca09d29142068f19": "Om du rensar cookies kan du loggas ut i alla fönster med den här Ardia-profilen.",
   "7a4464dfc6c856e5": "Rensa data",
   "a7c420e54506ca34": "Ärendehanterare",
   "6098c24bf1ab71d1": "Kunde inte läsa in ärendehanterare",
@@ -18191,6 +18085,8 @@
   "7e162f5e585f704e": "Tråd: stoppa",
   "fc6b079f314157b8": "Tråd: föregående",
   "1c49865d3474a6fc": "Tråd: nästa",
+  "b81f5fc9003057ee": "Tråd: föregående omgång",
+  "173fd40dfa216f55": "Tråd: nästa omgång",
   "30d79ff11cedf981": "Tråd: Växla mellan läst och oläst",
   "f3d8f81de0f3f663": "Tråd: markera som klar",
   "81af34b9e2bb4ed7": "Tråd: fäst",
@@ -20178,7 +20074,7 @@
   "38eb041dfa98da64": "Återställ inmatningsfält med formaterad text till standard",
   "eeaf7e17a6924e98": "Välj när Enter skickar en prompt eller infogar en ny rad",
   "9258c0e31a62c306": "Återställ kortkommando för att skicka till standard",
-  "0385e3e3daecde0e": "Skala bifogade bilder till högst 2000px på den längsta sidan. Stäng av för att behålla originalmåtten upp till 10 MB; vissa leverantörer avvisar för stora bilder i långa trådar. Sparas på den här enheten.",
+  "adf68c0a183f4ccf": "Begränsa förhandsvisningen som skickas till leverantören till 2000 pixlar på längsta sidan. Originalfilen behåller upplösning och metadata. Sparas på den här enheten.",
   "1665f300c7036112": "Återställ storleksändring av bifogade bilder till standard",
   "67684646fd3d0740": "Ta även med färdigheter i kommandomenyn /. Färdigheter visas alltid när du skriver $.",
   "5330d83faeb09d76": "Återställ färdigheter i snedstrecksmenyn till standard",
@@ -22024,17 +21920,6 @@
   "d013fecdabd3c75f": "Starta nya worktrees från fjärrgrenen som standard",
   "f679a90b37c71003": "Skapande",
   "c7dc5fc7033b8b8f": "Grenar",
-  "91cc78b8513ee55c": [["domains"], " och ", ["last"]],
-  "ef7f1a8e77e6e07d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["domains"], " och ", ["count"], " till"],
-        "other": [["domains"], " och ", ["count"], " till"]
-      }
-    ]
-  ],
   "abf30d2b57772b3b": "Låg",
   "bba997742bff6876": "Medel",
   "822b2e379e3b5146": "Hög",
@@ -24170,6 +24055,59 @@
     }
   ],
   "1d39176684bf17b3": "Det gick inte att infoga färdighetens instruktioner. Välj en fullständig, läsbar lokal färdighetsfil.",
+  "c626556267b04869": "Dikteringen skickades inte. Spara nycklarna säkert eller ta bort dem från det ursprungliga utkastet och skicka igen.",
   "215ec8bfe5df602c": "Infogar fortfarande färdighetens instruktioner i det här meddelandet.",
-  "3f03e263cdc77407": "Skicka igen när de visas i utkastet."
+  "3f03e263cdc77407": "Skicka igen när de visas i utkastet.",
+  "efa77219f0b5aaf4": ["Styrning av Ardia är avstängd på ", ["host"]],
+  "f6a9fa100dbe0bf5": "Ardia → Inställningar → Insticksprogram → Kommandorad → aktivera styrning",
+  "8ee720af9d54a762": "Förhandsvisning saknas",
+  "21143872c444ccc5": "Det gick inte att läsa in artefakterna",
+  "8a1f9bbe21d7c3c8": "Föregående",
+  "5eb8c8980296dbfb": "Nästa",
+  "c317fa79a76d4963": "Källkod",
+  "552a619e54d5a384": "Inga artefakter för den här versionen",
+  "fbbc0fcfaa7c13a2": "Artefakter",
+  "a2ef71d438eccb33": "Vissa uppgifter väntar på en ledig processor.",
+  "17fa2f20e4ca5c3f": "Vissa uppgifter väntar på att läsning eller skrivning till disken ska bli klar.",
+  "1e8399e4f616e26d": "Disk-I/O",
+  "e8b1eff0331c7115": "Lång väntetid",
+  "4c87b38125336ea7": "Förhöjd väntetid",
+  "1774ab1bf4f8947d": "Delad panelbredd",
+  "0a29678f5952bd2d": "höger sida panel diff ändringar webbläsare ändra storlek storlek varje alla trådar",
+  "b782e83d7a9d58a7": "Använd samma bredd för högerpanelen i varje tråd. När avstängt behåller varje tråd sin egen bredd.",
+  "73002d07c97d5cdf": "Återställ delad panelbredd till standard",
+  "7617d40445b3d64c": "Använd samma bredd för högerpanelen i varje tråd",
+  "ecc1823f3b7b99dc": [["label"], "-konto för ", ["owner"], " på ", ["host"]],
+  "371d90deafc56de4": [["label"], "-konto för ", ["repository"], " på ", ["host"]],
+  "54603e12d94d2b7d": [["label"], "-konto · ", ["environment"]],
+  "d9d03bb9f1e156ab": [["label"], "-konto"],
+  "639231705b9eebf8": "Den valda inloggningen är inte längre inloggad, så standardkontot används.",
+  "cdea84304882e4b6": [
+    "Inloggningen som pull requests i ",
+    ["repository"],
+    " läses och skrivs som. Standard följer ägaren ",
+    ["owner"],
+    " i inställningarna för versionshantering."
+  ],
+  "a21254b9f28477f8": [["label"], "-konto för ", ["repository"]],
+  "ee6b90e6f14ca6b5": ["Standard (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "affaa9baf4210546": "Standard",
+  "9074ac3bf0bf490a": [
+    "Den här inloggningen är inte längre inloggad, så ",
+    { "i": 1, "v": "v" },
+    " använder standardkontot."
+  ],
+  "4e1b110c75783939": "Ta bort åsidosättning",
+  "8c55d525001ecbb6": "Ägare av repon",
+  "4e15e440ba9dc3f5": "Repon",
+  "3835b3c7433ed636": [
+    ["variable"],
+    " är satt på servern, så den åsidosätter det här valet tills den tas bort."
+  ],
+  "aaa9c9ba42349d8f": ["Ta bort åsidosättning för ", ["name"]],
+  "a53fb5c2c4ea1862": "Standardkonto",
+  "db7510b9fd01d062": "Åsidosättningar",
+  "4b0d04596075e4c8": "Alla repon använder standardkontot. Lägg till en åsidosättning för att använda en annan inloggning för en ägare eller ett repo.",
+  "1c62629150f90c20": "Alla repon som ägaren har",
+  "d474542c17ada902": "Lägg till åsidosättning"
 }

@@ -14,6 +14,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
+    "esbuild": "0.28.2",
     "typescript-legacy": "npm:typescript@~6.0.3",
     "vite-plus": "catalog:"
   }

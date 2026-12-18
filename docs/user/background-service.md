@@ -80,6 +80,38 @@ A missing file is ignored; other read failures stop service startup.
 If the file contains credentials, restrict access to that file with `chmod 600`
 (for the default home, `chmod 600 ~/.iglo.code/service.env`).
 
+## Keep macOS permissions across updates
+
+With a Developer ID Application certificate, you can have iglo.code sign each
+service update locally. Run `security find-identity -v -p codesigning` and set
+`IGLO_CODE_SERVICE_SIGN_IDENTITY` in `service.env` to the certificate's
+40-character fingerprint. Only enable this for releases you trust. Updates
+need access to the private key in your local keychain. The key stays on your Mac.
+
+An SSH session may lack access to your signing key even when the Mac is
+unlocked. If an update installs the CLI but signing fails, unlock the login
+keychain and run the printed service install command in Terminal on the Mac.
+This finishes the update and restarts the service. Keep the signing identity
+configured so existing permissions continue to work.
+
+Run `iglo.code service install` once with the updated CLI when ready to restart.
+Run `iglo.code service permissions` while signed in to the Mac. Approve the prompts
+and enable iglo.code in Privacy & Security under Accessibility, Screen & System
+Audio Recording, and Full Disk Access. macOS may ask for your password. To open
+one pane, add `--only accessibility`, `--only screen`, or `--only files`. The requests
+come from `~/.iglo.code/runtime/launcher/iglo.code` for the default home.
+The launcher and server both run there.
+
+When replacing a Mac service, iglo.code checks the running launcher for old
+permission entries. After installation, run `iglo.code service permissions --cleanup`
+to list old paths and open Privacy & Security for review. macOS can hide some
+records even with Full Disk Access. Use Show in Finder to check each entry.
+Remove old versions under `runtime/versions` with the minus button where available.
+Keep the launcher and any browser apps. This command never changes grants.
+
+Without this setting the service keeps the release signature, which can change
+with each build. Tools such as Ardia have their own approval rules.
+
 ## Platform support
 
 Linux needs systemd user services. Setup enables lingering so iglo.code starts at

@@ -1,5 +1,6 @@
 import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Console from "effect/Console";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -17,13 +18,17 @@ import * as Schema from "effect/Schema";
 
 import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
 
+import { requestPermissions } from "../servicePermissions.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { runStagedServicePreflight } from "./servicePreflight.ts";
 import { acquireServiceSelectionLock } from "./serviceSelectionLock.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 import {
+  serviceSigningCurrent,
+  prepareServiceExecutable,
   publishServiceLauncher,
+  restoreMarkerPath,
   serviceLauncherDir,
   serviceLauncherIsRunning,
   serviceLauncherLockPath,
@@ -322,6 +327,7 @@ const launchdPlistPath = (path: Path.Path, homeDir: string) =>
   path.join(homeDir, "Library", "LaunchAgents", BOOT_SERVICE_PLIST_FILE);
 
 function systemdManager(input: {
+  readonly baseDir: string;
   readonly path: Path.Path;
   readonly unitDir: string;
 }): BootServiceManager {
@@ -357,6 +363,7 @@ function systemdManager(input: {
   ];
   return {
     kind: "systemd",
+    launcherDir: serviceLauncherDir(input.baseDir),
     unitPath,
     render: renderBootServiceUnit,
     stop: [
@@ -571,6 +578,7 @@ function selectBootServiceManager(input: {
   }
   if (input.platform === "linux") {
     return systemdManager({
+      baseDir: input.baseDir,
       path: input.path,
       unitDir:
         input.systemdUnitDir ??
@@ -667,6 +675,38 @@ export class BootServiceInstallError extends Schema.TaggedError<BootServiceInsta
   override get message(): string {
     return "Could not set up the iglo.code background service.";
   }
+}
+
+class BootServiceSigningError extends Schema.TaggedError<BootServiceSigningError>()(
+  "BootServiceSigningError",
+  { baseDir: Schema.String, entryPath: Schema.String, allowDowngrade: Schema.Boolean },
+) {
+  override get message(): string {
+    const command = `'${this.entryPath.replaceAll("'", `'"'"'`)}' service install ${formatBootServiceBaseDirOption(this.baseDir)}${this.allowDowngrade ? " --allow-downgrade" : ""}`;
+    return `macOS could not use the Developer ID signing key. SSH sessions may lack keychain access. Check the certificate and private key in Keychain Access. On the Mac, unlock the login keychain and run this in Terminal when ready to restart:\n${command}`;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+export function launcherInstallError(
+  cause: unknown,
+  baseDir: string,
+  entryPath: string,
+  allowDowngrade = false,
+) {
+  const stderr = cause instanceof Error && "stderr" in cause ? String(cause.stderr) : "";
+  const message = cause instanceof Error ? cause.message : "";
+  if (
+    /errSecInternalComponent|errSecInteractionNotAllowed|user interaction is not allowed|no identity found/i.test(
+      message + "\n" + stderr,
+    )
+  ) {
+    return new BootServiceSigningError({ baseDir, entryPath, allowDowngrade });
+  }
+  return new BootServiceInstallError({ cause });
 }
 
 const BootServiceProblem = Schema.Literals([
@@ -774,6 +814,7 @@ export type BootServiceError =
   | BootServiceOtherBaseDirError
   | BootServiceCommandError
   | BootServiceInstallError
+  | BootServiceSigningError
   | BootServicePrerequisiteError
   | BootServiceUpdatePendingError
   | BootServiceDowngradeRefusedError
@@ -1126,13 +1167,6 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       installBinDir || serviceUnitEnvironmentValueOf(unit, "IGLO_CODE_INSTALL_BIN_DIR");
     return effectiveInstallBinDir ? { ...plan, installBinDir: effectiveInstallBinDir } : plan;
   };
-  // `__service-launcher` loads only Node built-ins, so the executable alone is the launcher.
-  const publishLauncher = Effect.tryPromise({
-    try: () =>
-      publishServiceLauncher(launcherPaths.versionDir, runtimePaths.entryPath, input.cliVersion),
-    catch: (cause) => new BootServiceInstallError({ cause }),
-  });
-
   const requireManager = Effect.suspend(() =>
     detectedManager === undefined
       ? new BootServiceUnsupportedError({ platform })
@@ -1425,6 +1459,20 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     const installed = yield* fs
       .exists(unitPath)
       .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
+    if (installed && manager.kind === "launchd") {
+      const audit = yield* Effect.promise(() =>
+        requestPermissions(input.baseDir, "audit").catch(() => "iglo.code: unknown"),
+      );
+      if (audit !== "iglo.code: clean") {
+        yield* Console.warn(
+          (audit === "iglo.code: stale"
+            ? "Old macOS permission entries found."
+            : "Could not check all macOS permission entries.") +
+            " Review after starting the updated service with iglo.code service permissions --cleanup " +
+            formatBootServiceBaseDirOption(input.baseDir),
+        );
+      }
+    }
     // Stop outside the selection lock: the launcher may be waiting to acquire it.
     const start = options?.start !== false;
     if (installed && start && runningInsideService && manager.kind === "systemd") {
@@ -1458,6 +1506,20 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       installed && start && runningInsideService && manager.kind === "schtasks"
         ? manager.handoff
         : undefined;
+    const signingFailure = (cause: unknown) =>
+      launcherInstallError(cause, input.baseDir, runtimePaths.entryPath, options?.allowDowngrade);
+    // The launcher connects its selected runtime assets before starting serve.
+    const publishLauncher = Effect.tryPromise({
+      try: () =>
+        publishServiceLauncher(launcherPaths.versionDir, runtimePaths.entryPath, input.cliVersion),
+      catch: signingFailure,
+    });
+
+    if (manager.launcherDir !== undefined)
+      yield* Effect.tryPromise({
+        try: () => prepareServiceExecutable(input.baseDir, runtimePaths.entryPath),
+        catch: signingFailure,
+      });
     if (installed && start && handoff === undefined) {
       yield* stopForRestart(manager.stop);
     }
@@ -1473,7 +1535,18 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
           const previousStateText = yield* fs.readFileString(statePath).pipe(Effect.option);
           if (Option.isSome(previousStateText)) {
             const installedVersion = serviceStateActiveVersion(previousStateText.value);
-            if (serviceStateHasPendingUpdate(previousStateText.value)) {
+            // Uninstall keeps the state file, so without a unit nothing can finish the update and
+            // this install's preflight vouches for the database. An interrupted rollback is the
+            // exception: only the old launcher finishes restoring the snapshot.
+            const pendingUpdate = serviceStateHasPendingUpdate(previousStateText.value)
+              ? (parseServiceState(previousStateText.value)?.update ?? null)
+              : undefined;
+            if (
+              pendingUpdate !== undefined &&
+              (currentlyInstalled ||
+                pendingUpdate === null ||
+                (yield* fs.exists(restoreMarkerPath(input.baseDir, pendingUpdate.id))))
+            ) {
               const windows = platform === "win32";
               const quote = (word: string) => `'${word.replaceAll("'", windows ? "''" : "'\\''")}'`;
               const launcher = (version: string) =>
@@ -1506,6 +1579,14 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
           yield* fs
             .makeDirectory(path.dirname(unitPath), { recursive: true })
             .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
+          // Leave the executable and workers of a deferred service on the running release.
+          if (
+            manager.launcherDir !== undefined &&
+            (start ||
+              !(yield* fs.exists(launcherPaths.entryPath)) ||
+              !(yield* fs.exists(path.join(manager.launcherDir, "client"))))
+          )
+            yield* publishLauncher;
           // Files can match the new version even when activation fails; keep that install retryable.
           yield* fs.writeFileString(restartPendingPath, `${input.cliVersion}\n`, { mode: 0o600 });
           const plan = planForUnit(currentlyInstalled ? yield* readUnit() : "");
@@ -1530,7 +1611,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
               return yield* new BootServiceUpdatePendingError();
             }
           }
-          if (manager.launcherDir !== undefined) yield* publishLauncher;
+
           const unit = manager.render(plan);
           yield* writeDurably(
             unitPath,
@@ -1730,6 +1811,11 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         normalizeUnit(thisHomeUnit) === normalizeUnit(manager.render(planForUnit(unit))) &&
         runtimeIsCurrent &&
         launcherIsCurrent &&
+        (manager.kind !== "launchd" ||
+          (yield* Effect.tryPromise({
+            try: () => serviceSigningCurrent(input.baseDir),
+            catch: (cause) => new BootServiceInstallError({ cause }),
+          }))) &&
         state?.activeVersion === input.cliVersion &&
         state?.update?.status !== "pending",
       unitPath,

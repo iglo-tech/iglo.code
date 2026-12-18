@@ -40,11 +40,6 @@
   ],
   "9f63780fba436eaf": ["Zasady ", ["organization"], " nie zezwalają na T3 Connect."],
   "ce3cd163937e0408": ["Zasady ", ["organization"], " nie zezwalają na zadania webhook."],
-  "dd55ffa14363ed2b": [
-    "Zasady ",
-    ["organization"],
-    " nie zezwalają na importowanie plików cookie przeglądarki."
-  ],
   "dd955cc248d3f3c2": [
     "Zasady ",
     ["organization"],
@@ -66,19 +61,6 @@
   "9166fb07e13f1ba7": "Gdy wrócisz",
   "6df173423afc9e8e": "Zanim wygaśnie pamięć podręczna (beta)",
   "1606ea78606fccb5": "Nigdy",
-  "173fdc5b4643db9d": "Nie zainstalowano na tym komputerze.",
-  "844111bf06abda7b": "Potrzebuje dostępu do Pęku kluczy, aby odczytać swoje pliki cookie.",
-  "5200d1e06ba2b6af": "Brak klucza szyfrowania w Twoim Pęku kluczy. Zaloguj się raz w tej przeglądarce, a następnie spróbuj ponownie.",
-  "3a0b34e25f3dbbe7": "Nadaj iglo.code pełny dostęp do dysku w Ustawienia systemowe → Prywatność i ochrona, a następnie spróbuj ponownie.",
-  "0014fd338f658c7e": "Najpierw zamknij przeglądarkę, aby można było odczytać jej bazę plików cookie.",
-  "a9c9b92f663fa340": "Import z tej przeglądarki nie jest możliwy na tej platformie.",
-  "d8429a8868b599d8": "Nie udało się uzyskać dostępu do systemowego pęku kluczy. Upewnij się, że pęk kluczy pulpitu działa i jest odblokowany, a następnie spróbuj ponownie.",
-  "a243612ac78996e2": "Ta przeglądarka nie jest już dostępna do importu.",
-  "9079cb6102d596dd": "Ten profil przeglądarki już nie istnieje.",
-  "170738dcd2f8ec5b": "Nie udało się otworzyć profilu docelowego.",
-  "b9180a40ba90af63": "Pliki cookie zaimportowano, ale nie udało się zapisać nowego profilu. Spróbuj ponownie.",
-  "912e399e7987bff4": "Osiągnięto limit profili. Usuń profil albo zaimportuj do istniejącego.",
-  "809440738e384f2e": "Nie udało się odczytać bazy plików cookie przeglądarki.",
   "4fe3f14368dcf0d5": ["Zainstaluj Gita z ", ["url"], " albo menedżerem pakietów."],
   "bf2f724f147bb77a": ["Zainstaluj Jujutsu poleceniem ", ["command"], " albo z ", ["url"], "."],
   "defd1e4eedbc1afe": [
@@ -3439,7 +3421,18 @@
   "fa8574804caba656": ["Uśpione przy kroku ", ["step"]],
   "2f83677044ff3a39": ["W kolejce dla ", ["pool"]],
   "9857884318f5d36c": ["Uruchomienia: ", ["run"]],
-  "b587ba15d20394a8": [["count"], " uruchomień w toku"],
+  "9be4e622660e62f6": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " uruchomienia w toku"],
+        "many": [["count"], " uruchomień w toku"],
+        "one": [["count"], " uruchomienie w toku"],
+        "other": [["count"], " uruchomienia w toku"]
+      }
+    ]
+  ],
   "6826ad7049c1da32": "Oczekuje",
   "3f4c4394275ba960": ["Oczekuje na ", ["step"]],
   "96e261ec462ae465": "Zakończone",
@@ -4795,11 +4788,19 @@
   "9993eae2878cea04": "Kompaktowanie kontekstu",
   "652d49a870f94e28": ["Kompaktowanie kontekstu: ", ["before"], " → ", ["after"], " tokenów"],
   "16c02d4e869171fd": "Kontekst skompaktowany",
+  "5ef0f0c490befdec": ["Odrzucono · ", ["label"]],
+  "dd7a0e610bf902ea": ["Zatrzymano · ", ["label"]],
+  "9853fc48123a72bc": ["Niepowodzenie · ", ["label"]],
   "72161971be7a78f6": "Wykonywanie polecenia",
   "0ab0a23e9ef2d537": "Nieudane polecenie",
   "f1a5c9265c6696b0": "Odrzucone polecenie",
   "0e2fac3a29f00795": "Zatrzymane polecenie",
   "88a050751d858e0e": "Wykonano polecenie",
+  "07376fb60aafbb40": ["Odrzucono · ", ["path"]],
+  "fab434b13ad60559": ["Zatrzymano · ", ["path"]],
+  "ab679a5ba95bf9b2": ["Nie udało się utworzyć ", ["label"]],
+  "ff98175d9ea0ed3b": ["Nie udało się edytować ", ["label"]],
+  "2c35be7a859941f0": ["Tworzenie ", ["label"]],
   "c86bded629290a45": [
     [
       "count",
@@ -4896,7 +4897,6 @@
     ]
   ],
   "55be5bf2ac6ed38e": [["first"], " i ", ["second"]],
-  "b3b574a4fc90cc14": [["items"], " i ", ["last"]],
   "645318050ff9cf71": "Myśl",
   "fa44b4c161a9e427": ["Myśl (×", ["count"], ")"],
   "db156f54150910d9": [
@@ -6988,7 +6988,6 @@
   "2ecc2a03a970aa21": "Nie udało się otworzyć pliku",
   "b493dfbf4be54572": "Nie można pokazać pliku",
   "1526b2291263031f": "Nie można otworzyć linku.",
-  "0e9bcadb0926d4dd": "Nie można otworzyć ustawień systemowych.",
   "1fa5fc7da32a345d": "Open VSX zwróciło nieprawidłowe szczegóły motywu.",
   "c2e3c3c3b63ea680": "Open VSX zbyt długo nie odpowiadało.",
   "027f403ccd41459f": "Wyszukiwanie Open VSX jest teraz niedostępne.",
@@ -9647,6 +9646,8 @@
   "455a49ba1fb24aef": "Nowy terminal",
   "cbbd08753f9cc234": ["Zamknij terminal (", ["shortcut"], ")"],
   "c058cbab7f260701": "Zamknij terminal",
+  "f438fadd0a448d3c": ["Ukryj terminal (", ["shortcut"], ")"],
+  "e78f574e0e98f656": "Ukryj terminal",
   "9b1326a11cfe3308": "Nie ma jeszcze sesji terminala dla tego wątku.",
   "f49a87f1d9610d58": "Uruchamia się podczas uruchamiania wątku worktree i przy przywracaniu jego folderu",
   "98afc858aabb8604": "Uruchamia się podczas usuwania worktree wątku",
@@ -10859,7 +10860,8 @@
   "c186a804cc67f057": "Otwórz zatwierdzenie",
   "f7a70ef48552c98f": "Otwórz pytanie",
   "b90e87f4b7125237": "Szczegóły",
-  "16dc67f5429d8bae": "Praca w tle",
+  "d95c0ec500affcbd": "Ukryj",
+  "a3a757da09429992": "Praca w tle",
   "6bcba3423677e621": "Wątki bota",
   "1421243263cb729a": "Wątki bota",
   "d05bdbd13421e325": "Tu pojawią się wątki, które ten bot uruchamia lub którym deleguje zadania.",
@@ -10874,6 +10876,8 @@
   "cd4d7b3556bc9fdf": "Wklejony obraz nie został jeszcze w pełni skopiowany. Wklej go ponownie za chwilę.",
   "3a630343c380cc91": "Wyjścia terminala nie można dodać do odpowiedzi na pytanie.",
   "f18898795b277134": "Najpierw odpowiedz na pytanie albo je odrzuć, a następnie dodaj je do czatu.",
+  "f375755981ab2e2b": "Przed wysłaniem usuń duplikaty nazw kluczy.",
+  "32137d14e14a2f21": "Przed wysłaniem zabezpiecz lub usuń oczekujące klucze.",
   "8178a60ae9696668": "Zaktualizuj ten serwer, aby wysyłać pliki z odpowiedziami na pytania",
   "ed9c6eb7c5321dcf": "Załącz ponownie przerwany plik albo usuń go",
   "9c1fd8d1616cfe23": "Załącz ponownie przerwane pliki albo usuń je",
@@ -10895,6 +10899,8 @@
   "bbe74fb72b580e54": "Nie udało się dodać folderu",
   "3d8f1885a3a44cc6": "Foldery można przywoływać tylko na serwerze działającym na tym komputerze",
   "06b27eebdd3f33be": "Nie udało się otworzyć wyboru folderu",
+  "107939c6a1f8b95e": "Ta odpowiedź wymaga wyboru. Po udzieleniu odpowiedzi sprawdź wklejone klucze w wersji roboczej.",
+  "ceb38970ff933095": "Nie udało się zabezpieczyć wszystkich kluczy. Spróbuj ponownie.",
   "e09777ac514010b6": "Wczytywanie kontekstu wątku…",
   "479375e8d537cea3": [
     [
@@ -10930,6 +10936,8 @@
   "94722bcbd8fb621e": "Włącz dostawcę w Ustawieniach, aby wysłać wiadomość",
   "7f610236cf4b0adb": "Co ma robić ten bot? Opisz jego rolę lub daj pierwsze zadanie…",
   "aa043d5d3cbc027c": "Użyj sugerowanego promptu",
+  "6f4555929091e289": "Zabezpiecz klucz",
+  "c26bcadea290b1d5": ["Zabezpiecz wszystkie (", ["count"], ")"],
   "f8f53a7be3e36bb7": [
     "Przełącz na",
     " ",
@@ -11325,6 +11333,9 @@
       }
     ]
   ],
+  "03ec711b0bd99f32": "Otwórz na GitHubie",
+  "472b73c9337391ed": "Otwórz w GitHub Codespaces",
+  "df35133c36332c77": "Akcje GitHuba",
   "63f75ec36920cae5": "Clipboard API jest niedostępne podczas kopiowania linku gościa.",
   "c7ba48a2a49be332": "Nie udało się skopiować linku gościa do schowka.",
   "8d28dd7db37deb81": "Nie udało się utworzyć linku gościa.",
@@ -11654,9 +11665,6 @@
     " tokenów"
   ],
   "5e304d3afa0b58f1": "Ucięte przez sterowanie",
-  "4e3942af3dfcf2dc": "Synchronizuj minimapę z dźwiękiem systemowym",
-  "73b77a70fe8f8de2": "Widoczna minimapa automatycznie reaguje na wszystkie dźwięki urządzenia, w tym rozmowy i powiadomienia. Uruchomienie wymaga dostępu do ekranu. Przechwytywanie obrazu kończy się natychmiast. Dźwięk pozostaje na urządzeniu i nigdy nie jest zapisywany.",
-  "823d3d690f50920d": "Nie udało się rozpocząć synchronizacji z dźwiękiem systemowym. Sprawdź uprawnienia dostępu do ekranu i dźwięku systemowego.",
   "a060187e70ab99ff": "Nowy model",
   "9c02cb24883723b8": "Nowy",
   "6be60e9733a1cef6": "Usuń z ulubionych",
@@ -11742,6 +11750,11 @@
   "c49793ad30124210": "Zmaksymalizuj panel",
   "624adfca6a962529": ["Przywróć rozmiar panelu (", ["shortcut"], ")"],
   "045ede436cff0fe1": ["Maksymalizuj panel (", ["shortcut"], ")"],
+  "e899a947a2091ee6": "Nazwa klucza",
+  "0754bbb9be3c7dbc": "Wklej bez zmian",
+  "9b20df3e21a3d401": "Zmień nazwę",
+  "8cbef9d49220e19b": "Powtórzona nazwa klucza",
+  "8322e484448eb9c1": "Zastąp istniejący",
   "6235ffd3f9e6e53e": "Clipboard API jest niedostępne podczas kopiowania planu.",
   "b2087513c8c98673": "Nie udało się skopiować planu do schowka.",
   "4ec45d8f95fdcfe2": "Nie udało się skopiować planu",
@@ -11897,6 +11910,7 @@
   "9d4dd7d1d3c2c1bf": "Zgłoszenia niedostępne",
   "a2f7586d0a374145": "Zaktualizuj serwer iglo.code tego środowiska, aby przeglądać zgłoszenia.",
   "d11234c744676a1e": ["Pokaż ", ["label"]],
+  "fe7cbb7c366db384": "Cały klucz pojawi się w wersji roboczej, a po wysłaniu również w historii czatu.",
   "993dcd04611f9571": "Zapisz bezpiecznie",
   "37369a29116b293b": "Wróć do subagentów",
   "c4e024a0269050de": ["Usuń czat boczny \\\"", ["title"], "\\\"?"],
@@ -12088,7 +12102,6 @@
       }
     ]
   ],
-  "84abaaf04253aea5": "Praca czeka na wolny procesor lub na dysk, więc agenci działają wolno.",
   "74e11fa4858279e7": "Pamięć",
   "1c528b5b00db717f": ["Dostępne: ", ["available"]],
   "2a38ecc77815d9a8": "Agenci ciągle czekają, aż system zwolni pamięć.",
@@ -12955,6 +12968,8 @@
   "8adb8d5bf0dd8021": "Obciążenie maszyny",
   "65ffeb57c792abf4": "Pochodzenie i czaty poboczne",
   "be81ceabbb653b72": ["Edytowanie ", ["label"]],
+  "0f8f5455c3cd666f": ["Utworzono ", ["label"]],
+  "e33b2780c2056117": ["Edytowano ", ["label"]],
   "42f51f3ddf0d05fa": ["Wyszukiwanie ", ["label"], " w internecie"],
   "d5e49858274cf431": ["Wyszukiwanie ", ["label"]],
   "d68b45e475008816": [["text"], " Więcej w wątku."],
@@ -13152,10 +13167,12 @@
   "742ce4cd7cd769fd": "Część załączników nie została przywrócona",
   "6ca648b265e746d8": "Wpis w schowku może wrócić",
   "989a6088ad746efc": "Pamięć przeglądarki odrzuciła usunięcie, więc ten prompt może ponownie się pojawić po odświeżeniu.",
+  "fca93266dde179b4": "Przed odłożeniem szkicu zabezpiecz lub usuń oczekujące klucze.",
   "b345a9b725d6628f": "Odłóż ponownie, gdy jego kafelek się rozwiąże.",
   "eb62502ae9bd9efb": "Nadal trwa kompresowanie wklejonego obrazu.",
   "007822d7fd32df98": "Odłóż ponownie, gdy skończy się kompresować.",
   "6b1b95bae924cf54": "Ponów albo usuń nieudane przesyłanie plików przed odłożeniem tego promptu",
+  "0739f29232552996": "Te obrazy są zbyt duże, by odłożyć je bez utraty szczegółów. Wersja robocza pozostała bez zmian.",
   "890633db902ad836": "Załącz ponownie upuszczone pliki albo usuń je przed odłożeniem",
   "1b44d2ecd47e4eed": "Poczekaj na przesłanie plików przed odłożeniem tego promptu",
   "26fefa51882ff187": "Schowek jest pełny",
@@ -14052,6 +14069,7 @@
   "56d3f4a265db57b9": "Odświeżanie…",
   "17b6d4a362afabc4": "Odśwież pliki",
   "3e7ac644de5ef747": "Szukaj plików",
+  "fa7de5b27d4622aa": "Otwórz w nowej karcie",
   "c505637f45050dc1": "Otwórz podgląd",
   "9b06e8601b5b3727": "Skopiuj wzmiankę",
   "b0e67819483ba238": "Nie udało się skopiować wzmianki",
@@ -14635,6 +14653,7 @@
   "df5572b5037fcc00": "Ten link wygasł",
   "b9c414af6d2a3ed0": "Właściciel zakończył udostępnianie tego wątku.",
   "f6edcb17e2af24fe": "Twoje imię",
+  "04251538afa1eaf4": "Właściciel",
   "f5506b73a24c8877": "Ty",
   "9133aab202ae40be": ["Model: ", ["model"]],
   "d850daf1b6b2ef12": "Załączone pliki",
@@ -18061,8 +18080,11 @@
   "8945d4f46f6f548f": "Przywróć domyślne wyświetlanie poziomu rozumowania",
   "ed11c79aa6b8865d": "Wyświetlanie poziomu rozumowania",
   "09e3374ce6e149d0": "Słowo (domyślnie)",
+  "45b09710cf223ed7": "Ukryj na ekranie wykryte adresy e-mail, adresy IP i klucze API. Niektóre dane mogą pozostać widoczne. Wysyłany i kopiowany tekst pozostaje bez zmian.",
   "b39959839820cb3f": "Składaj matematykę LaTeX, taką jak $x^2$ albo \\[x^2\\], w wiadomościach i podglądach Markdown. Edytor zachowuje edytowalne źródło TeX.",
   "fbf55f7b88a7ed01": "Przywróć domyślne renderowanie matematyki",
+  "a81738c75c1f0847": "Tryb transmisji",
+  "2b918a120ee107fa": "streaming udostępnianie ekranu prywatność sekrety",
   "742e09370bcf1022": "Renderowanie matematyki",
   "d63c0bde4186681f": "Ustaw, jak szybko panele się otwierają i zamykają.",
   "a7bf434e6b31c8fd": "Czas trwania animacji paneli",
@@ -18248,174 +18270,7 @@
   "70f2226cebb3a0b0": "Przywróć domyślne instrukcje nazywania gałęzi",
   "fbda18083a6279a9": "Mieszane. Wprowadź instrukcje, które mają obowiązywać dla wszystkich wybranych celów.",
   "dbbca9164c6ebe4b": "Użyj julius/, po którym następuje identyfikator zgłoszenia i krótki opis.",
-  "39960648c227d717": "brak plików cookie",
-  "71d689a2e5a69553": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["formatted"], " pliki cookie"],
-        "many": [["formatted"], " plików cookie"],
-        "one": [["formatted"], " plik cookie"],
-        "other": [["formatted"], " plików cookie"]
-      }
-    ]
-  ],
-  "13c5ed28dedd64dc": "Ten profil nie jest już dostępny. Wybierz, gdzie zaimportować te pliki cookie.",
-  "cd5e05a529847cb4": "Nie udało się otworzyć ustawień systemowych. Spróbuj ponownie zezwolić.",
-  "47fc369e9a4a7dd4": "Pełny dostęp do dysku",
-  "a7d90441942c4c42": [
-    "Odczytaj pliki cookie przeglądarki ",
-    ["browser"],
-    " na potrzeby tego importu."
-  ],
-  "735c56a41884d4cd": "Dostęp jest nadal wymagany. Zamknij i otwórz ponownie iglo.code, jeśli właśnie na to zezwoliłeś, a następnie ponów import.",
-  "7c1c6c157039ca39": "Jeśli dostęp nie zaktualizuje się po zezwoleniu, zamknij i otwórz ponownie iglo.code, a następnie ponów import.",
-  "e4955b221bd7c8ed": "Osiągnięto limit profili. Wybierz istniejący profil, do którego chcesz zaimportować.",
-  "85ad4f28189b521f": "Z",
-  "d61bde17529b8cf1": "Do",
   "4a823c3b43732ace": "Nowy profil",
-  "f74db2a7ffe4b455": "Utworzony dla tych plików cookie",
-  "ae0a862d2f967394": "Istniejący profil",
-  "1c1cbabb98e59c7d": "Sprawdzanie pełnego dostępu do dysku.",
-  "28632790712fbbcc": "Sprawdzanie, czy przeglądarka została zamknięta.",
-  "125988c7cb4700a3": "Sprawdzanie dostępu…",
-  "e956fbc064b49c9b": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Zaimportowano ", ["formatted"], " pliki cookie"],
-        "many": ["Zaimportowano ", ["formatted"], " plików cookie"],
-        "one": ["Zaimportowano ", ["formatted"], " plik cookie"],
-        "other": ["Zaimportowano ", ["formatted"], " plików cookie"]
-      }
-    ]
-  ],
-  "3d5a6604541ab778": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Pominięto ", ["formatted"], " pliki cookie"],
-        "many": ["Pominięto ", ["formatted"], " plików cookie"],
-        "one": ["Pominięto ", ["formatted"], " plik cookie"],
-        "other": ["Pominięto ", ["formatted"], " plików cookie"]
-      }
-    ]
-  ],
-  "efe0ddbb5f1a3c1c": "Nie znaleziono plików cookie",
-  "5fd9f76e33025ce5": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [
-          "Dodano do ",
-          ["target"],
-          " dla ",
-          ["environment"],
-          ". Pominięto ",
-          ["formatted"],
-          " pliki cookie."
-        ],
-        "many": [
-          "Dodano do ",
-          ["target"],
-          " dla ",
-          ["environment"],
-          ". Pominięto ",
-          ["formatted"],
-          " plików cookie."
-        ],
-        "one": [
-          "Dodano do ",
-          ["target"],
-          " dla ",
-          ["environment"],
-          ". Pominięto ",
-          ["formatted"],
-          " plik cookie."
-        ],
-        "other": [
-          "Dodano do ",
-          ["target"],
-          " dla ",
-          ["environment"],
-          ". Pominięto ",
-          ["formatted"],
-          " plików cookie."
-        ]
-      }
-    ]
-  ],
-  "6b411a91562115ed": ["Dodano do ", ["target"], " dla ", ["environment"], "."],
-  "a438696633d7b7de": ["Nie zaimportowano żadnych plików cookie dla ", ["environment"], "."],
-  "4050e5eae632fe5e": ["Nie było plików cookie do zaimportowania dla ", ["environment"], "."],
-  "6312d1646e5e3217": "Pominięte",
-  "d6d2c6d7f90346d7": [
-    "Zamknij ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " aby zaimportować"
-  ],
-  "9570ff190e6d1d9b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " jest otwarta, więc jej pliki cookie nie mogą być jeszcze odczytane. Zamknij ją, a następnie kontynuuj."
-  ],
-  "33e46d95a6e43975": "Zamknąłem ją",
-  "f378cd77cf690b23": [
-    "Zezwól iglo.code na odczyt ciasteczek z ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "c5fc2ccf838f7603": [
-    "Aby zaimportować ciasteczka z ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ", iglo.code potrzebuje pełnego dostępu do dysku. Włącz go w Ustawieniach systemowych, a potem wróć, by dokończyć import. Po imporcie możesz go cofnąć."
-  ],
-  "defcbc970d66a405": [
-    "Importuj z ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "11b0461e33ff1463": [
-    "Wybierz, które pliki cookie zaimportować dla ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "."
-  ],
-  "2860d54cde04d33f": "Importowanie plików cookie",
-  "81149d282e60295a": "To może chwilę potrwać.",
-  "f207560eef7a6e83": "Importowanie…",
-  "cc8e87df9bd2d18f": [
-    "Sprawdzanie ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "2ece3d2e0fae668d": [
-    "Nie udało się zaimportować z ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "ed54c0ae91cde3e2": "Nie udało się przygotować zmian. Sprawdź sekcję Zaawansowane, aby uzyskać pomoc.",
   "0a3b48e9d137869d": "Zapisano skrót",
   "427e93936e9b1b90": ["Użyj ", ["shortcut"], " z innej aplikacji."],
@@ -18500,7 +18355,26 @@
     ["path"],
     " uruchamia się pierwszy w nowym terminalu. Usuń go, aby używać tego z iglo.code."
   ],
+  "ef4293f76059cc93": [
+    "Uruchamiaj CLI iglo.code jako `iglo.code` z dowolnego terminala w WSL (",
+    ["distro"],
+    ")."
+  ],
   "ae6a5a24e2b9f95e": "Uruchamiaj CLI iglo.code jako `iglo.code` z dowolnego terminala.",
+  "985671631c3dd1db": [
+    "Zainstalowano w WSL (",
+    ["distro"],
+    ") w ",
+    ["path"],
+    ". Otwórz nowy terminal WSL, aby z niego korzystać."
+  ],
+  "211a4c24f6e6b46f": [
+    "Zainstalowano w WSL (",
+    ["distro"],
+    ") w ",
+    ["path"],
+    ", ale ten katalog nie jest jeszcze w Twoim PATH. Dodaj jego folder do PATH, aby uruchamiać `iglo.code`."
+  ],
   "497204e7b2dfae2d": [
     "Zainstalowano w ",
     ["path"],
@@ -19616,15 +19490,13 @@
   "6e7dabc9f8ba117d": ["Wyczyszczono pliki cookies i cache ", ["name"], "'s"],
   "0b433751692060bb": "Połącz się ze środowiskiem przed usunięciem tego profilu.",
   "57b2f819950c1dde": "Nie udało się usunąć danych profilu. Spróbuj ponownie.",
-  "92644435a810d293": "Profile rozdzielają pliki cookie i loginy. Dane incognito są czyszczone po zamknięciu aplikacji.",
+  "16790e489b094f93": "Wpisz dokładną nazwę profilu Ardia, aby korzystać z jego sesji. Inna nazwa utworzy profil przy pierwszym użyciu.",
   "12ba7656499a5d7b": ["Zmień nazwę ", ["name"]],
   "45c58c290029a7fc": "Domyślny",
   "dffcdfb797dc8a95": ["Opcje ", ["name"]],
   "0a50dcfccedd6ac3": "Połącz się ze środowiskiem, aby wyczyścić dane profilu",
   "f0d321812ac7d718": "Usuwanie…",
   "f49e36698fbde6b1": "Usuń profil",
-  "f63f7adfba08c279": "Nie udało się otworzyć ustawień systemowych",
-  "973682dea38b30bc": "Otwórz ręcznie sekcję Prywatność i bezpieczeństwo → Pełny dostęp do dysku.",
   "6ab3d09cfcebe160": "Przeglądanie",
   "b67fe984ae0fbbf8": "Nagrania",
   "fedb5397301d3392": "Wypełnij panel",
@@ -19647,14 +19519,10 @@
     }
   ],
   "093c68324c1b1280": "Dodaj profil",
-  "1f404c456e5b2a0b": "Pusty profil",
+  "f69de9c341897e0f": "Profil Ardia",
   "d7671e975097e9e4": "Osiągnięto limit profili",
-  "a56f001b70acbcf6": "Importuj z",
-  "8911e269f60273b8": "Wyszukiwanie przeglądarek…",
-  "31188371d185c25a": "Nie znaleziono obsługiwanych przeglądarek",
-  "c34451bfdacbb0a5": "Połącz się ze środowiskiem, aby zaimportować pliki cookies",
   "c7bc4b65e857c63e": "Wyczyść pliki cookies i cache",
-  "78dd698804a59bd5": "Usuń profil i dane",
+  "0630a4909b1632be": "Usuń profil",
   "17167cfc58aefeb5": [
     "Usuń „",
     {
@@ -19663,8 +19531,8 @@
     },
     "”?"
   ],
-  "a3de7be51efc0bf0": "Ich pliki cookies i loginy zostaną usunięte. Karty aplikacji pulpitowej otwarte w tym profilu pozostaną otwarte, dopóki ich nie zamkniesz; karty przeglądarki serwerowej zamykają się teraz.",
-  "9685712e18e4d104": "Połącz się ze środowiskiem, aby usunąć ten profil i jego dane.",
+  "aa4ca35eaad5694d": "Pliki cookie i pamięć podręczna zostaną wyczyszczone. Sam profil możesz usunąć w Ardia.",
+  "6a6235743de2f6bf": "Połącz się ze środowiskiem przed usunięciem tego profilu.",
   "8443338f33afbcf0": [
     "Wyczyścić pliki cookies i cache profilu „",
     {
@@ -19673,7 +19541,7 @@
     },
     "”?"
   ],
-  "e913ae62f3907911": "Zostaniesz wylogowany z jego stron. Karty przeglądarki serwerowej otwarte w tym profilu zamykają się teraz.",
+  "ca09d29142068f19": "Usunięcie plików cookie może wylogować Cię we wszystkich oknach tego profilu Ardia.",
   "7a4464dfc6c856e5": "Wyczyść dane",
   "a7c420e54506ca34": "Trackery zgłoszeń",
   "6098c24bf1ab71d1": "Nie udało się wczytać trackerów zgłoszeń",
@@ -19766,6 +19634,8 @@
   "7e162f5e585f704e": "Wątek: Zatrzymaj",
   "fc6b079f314157b8": "Wątek: Poprzedni",
   "1c49865d3474a6fc": "Wątek: Następny",
+  "b81f5fc9003057ee": "Wątek: Poprzednia tura",
+  "173fd40dfa216f55": "Wątek: Następna tura",
   "30d79ff11cedf981": "Wątek: Przełącz stan przeczytania",
   "f3d8f81de0f3f663": "Wątek: Dokończ",
   "81af34b9e2bb4ed7": "Wątek: Przypnij",
@@ -21279,6 +21149,11 @@
   "0f484a0f0e6fd385": ["Ładowanie zaplanowanych zadań na ", ["environments"]],
   "b8a4f85c2d1fe38e": ["Nie udało się wczytać zaplanowanych zadań: ", ["environments"]],
   "8e9ec7138b378b59": ["Brak zadań na ", ["environments"]],
+  "ee29435a561b86a5": "Nie zaplanowano",
+  "91c0fe1419e4a850": "za niecałą minutę",
+  "7137f6f0bd5b92f5": ["za ", ["minutes"], " min"],
+  "6a7f69bef2f46ade": ["za ", ["hours"], " godz."],
+  "1f2255cd761b5a11": ["za ", ["days"], " dni"],
   "e28153207f21dbf5": "Codziennie o 02:00",
   "c7ad0565a997b609": "Nocne sprawdzanie zależności",
   "a9578aef80c2bf95": "Zaktualizuj przestarzałe zależności i otwórz PR, jeśli testy przejdą.",
@@ -21323,7 +21198,6 @@
   "916cac37cfe13e64": "Tego nie można cofnąć.",
   "b0526919863fa87e": "Nie udało się zaktualizować zaplanowanego zadania",
   "1c4e8f979f5fe1f0": "Nasłuchiwanie",
-  "ee29435a561b86a5": "Nie zaplanowano",
   "7434809c62781474": "W kolejce",
   "1c591b1c1adf51f3": ["Ostatnie dostarczenie: ", ["status"]],
   "9eef6c4b1c023fee": ["Włącz ", ["title"]],
@@ -21788,7 +21662,7 @@
   "38eb041dfa98da64": "Zresetuj composer tekstu sformatowanego do domyślnego",
   "eeaf7e17a6924e98": "Wybierz, kiedy Enter wysyła prompt lub wstawia nowy wiersz",
   "9258c0e31a62c306": "Zresetuj skrót wysyłania do domyślnego",
-  "0385e3e3daecde0e": "Skaluj załączone obrazy do maksymalnie 2000px na dłuższym boku. Wyłącz, aby zachować oryginalne wymiary do 10 MB; niektórzy dostawcy odrzucają zbyt duże obrazy w długich wątkach. Zapisane na tym urządzeniu.",
+  "adf68c0a183f4ccf": "Ogranicz dłuższy bok podglądu wysyłanego do dostawcy do 2000 pikseli. Oryginalny plik zachowuje rozdzielczość i metadane. Ustawienie zapisuje się na tym urządzeniu.",
   "1665f300c7036112": "Przywróć domyślne skalowanie załączonych obrazów",
   "67684646fd3d0740": "Uwzględnij też umiejętności w menu poleceń /. Umiejętności pojawiają się zawsze, gdy wpisujesz $.",
   "5330d83faeb09d76": "Zresetuj umiejętności w menu slash do domyślnych",
@@ -23687,19 +23561,6 @@
   "d013fecdabd3c75f": "Domyślnie zaczynaj nowe worktree od zdalnego repo",
   "f679a90b37c71003": "Tworzenie",
   "c7dc5fc7033b8b8f": "Gałęzie",
-  "91cc78b8513ee55c": [["domains"], " i ", ["last"]],
-  "ef7f1a8e77e6e07d": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["domains"], " i jeszcze ", ["count"]],
-        "many": [["domains"], " i jeszcze ", ["count"]],
-        "one": [["domains"], " i jeszcze ", ["count"]],
-        "other": [["domains"], " i jeszcze ", ["count"]]
-      }
-    ]
-  ],
   "abf30d2b57772b3b": "Niski",
   "bba997742bff6876": "Średni",
   "822b2e379e3b5146": "Wysoki",
@@ -23802,10 +23663,6 @@
   "422484200eafc3e7": "Za stare",
   "f7dd19c838cedc00": "Otwarte okno",
   "501f7cad16bb6365": "Uruchomiono",
-  "91c0fe1419e4a850": "za niecałą minutę",
-  "7137f6f0bd5b92f5": ["za ", ["minutes"], " min"],
-  "6a7f69bef2f46ade": ["za ", ["hours"], " godz."],
-  "1f2255cd761b5a11": ["za ", ["days"], " dni"],
   "78f1a93496fc08c7": "To ustawienie dotyczy całego środowiska i nie może być nadpisane przez projekt.",
   "2cd5344147152fed": "Połącz wybrane checkouty albo zaktualizuj ich środowiska, aby zapisać nadpisanie projektu.",
   "7adfab5b775b2fbe": ["Połącz ", ["environment"], ", aby zapisać to ustawienie."],
@@ -24424,7 +24281,7 @@
   "27800417c1db21cd": "Informacje o wydaniu aktualizacji",
   "9dd53d8800e2c835": "Wersja Intel na Apple Silicon",
   "e5c53813e256fccc": "dziś",
-  "9775810a912ece0a": [["days"], " dni temu"],
+  "9775810a912ece0a": [["days"], "d temu"],
   "1e6116e85bb1f518": "Zobacz wydanie na GitHubie",
   "bc16a7ddd4f105fc": [
     [
@@ -26010,6 +25867,59 @@
     }
   ],
   "1d39176684bf17b3": "Nie udało się wstawić instrukcji umiejętności. Wybierz kompletny, czytelny lokalny plik umiejętności.",
+  "c626556267b04869": "Nie wysłano podyktowanej wiadomości. Zabezpiecz lub usuń klucze w pierwotnej wersji roboczej i wyślij ponownie.",
   "215ec8bfe5df602c": "Nadal trwa wstawianie instrukcji umiejętności do tej wiadomości.",
-  "3f03e263cdc77407": "Wyślij ponownie, gdy pojawią się w wersji roboczej."
+  "3f03e263cdc77407": "Wyślij ponownie, gdy pojawią się w wersji roboczej.",
+  "efa77219f0b5aaf4": ["Sterowanie Ardią jest wyłączone na ", ["host"]],
+  "f6a9fa100dbe0bf5": "Ardia → Ustawienia → Wtyczki → Wiersz poleceń → włącz sterowanie",
+  "8ee720af9d54a762": "Podgląd niedostępny",
+  "21143872c444ccc5": "Nie udało się wczytać artefaktów",
+  "8a1f9bbe21d7c3c8": "Wstecz",
+  "5eb8c8980296dbfb": "Dalej",
+  "c317fa79a76d4963": "Źródło",
+  "552a619e54d5a384": "Brak artefaktów dla tej wersji",
+  "fbbc0fcfaa7c13a2": "Artefakty",
+  "a2ef71d438eccb33": "Niektóre zadania czekają na wolny procesor.",
+  "17fa2f20e4ca5c3f": "Niektóre zadania czekają na odczyt lub zapis danych na dysku.",
+  "1e8399e4f616e26d": "Operacje dysku",
+  "e8b1eff0331c7115": "Długi czas oczekiwania",
+  "4c87b38125336ea7": "Wydłużony czas oczekiwania",
+  "1774ab1bf4f8947d": "Wspólna szerokość panelu",
+  "0a29678f5952bd2d": "prawy boczny panel diff zmiany przeglądarka zmiana rozmiaru rozmiar każdy wszystkie wątki",
+  "b782e83d7a9d58a7": "Używaj jednej szerokości prawego panelu w każdym wątku. Po wyłączeniu każdy wątek zachowuje własną szerokość.",
+  "73002d07c97d5cdf": "Przywróć domyślną wspólną szerokość panelu",
+  "7617d40445b3d64c": "Używaj tej samej szerokości prawego panelu w każdym wątku",
+  "ecc1823f3b7b99dc": ["Konto ", ["label"], " dla ", ["owner"], " na ", ["host"]],
+  "371d90deafc56de4": ["Konto ", ["label"], " dla ", ["repository"], " na ", ["host"]],
+  "54603e12d94d2b7d": ["Konto ", ["label"], " · ", ["environment"]],
+  "d9d03bb9f1e156ab": ["Konto ", ["label"]],
+  "639231705b9eebf8": "Wybrany login nie jest już zalogowany, więc używane jest konto domyślne.",
+  "cdea84304882e4b6": [
+    "Login, jako który odczytywane i zapisywane są pull requesty w ",
+    ["repository"],
+    ". Domyślne podąża za właścicielem ",
+    ["owner"],
+    " w ustawieniach Kontroli wersji."
+  ],
+  "a21254b9f28477f8": ["Konto ", ["label"], " dla ", ["repository"]],
+  "ee6b90e6f14ca6b5": ["Domyślne (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "affaa9baf4210546": "Domyślne",
+  "9074ac3bf0bf490a": [
+    "Ten login nie jest już zalogowany, więc ",
+    { "i": 1, "v": "v" },
+    " używa konta domyślnego."
+  ],
+  "4e1b110c75783939": "Usuń nadpisanie",
+  "8c55d525001ecbb6": "Właściciele repozytoriów",
+  "4e15e440ba9dc3f5": "Repozytoria",
+  "3835b3c7433ed636": [
+    ["variable"],
+    " jest ustawione na serwerze, więc zastępuje ten wybór, dopóki nie zostanie usunięte."
+  ],
+  "aaa9c9ba42349d8f": ["Usuń nadpisanie dla ", ["name"]],
+  "a53fb5c2c4ea1862": "Konto domyślne",
+  "db7510b9fd01d062": "Nadpisania",
+  "4b0d04596075e4c8": "Każde repozytorium używa konta domyślnego. Dodaj nadpisanie, aby użyć innego loginu dla właściciela lub repozytorium.",
+  "1c62629150f90c20": "Wszystkie repozytoria tego właściciela",
+  "d474542c17ada902": "Dodaj nadpisanie"
 }

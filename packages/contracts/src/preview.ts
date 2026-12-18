@@ -436,3 +436,6 @@ export const PreviewError = Schema.Union([
   PreviewControlRequiredError,
 ]);
 export type PreviewError = typeof PreviewError.Type;
+
+export const BrowserControlStatus = Schema.Struct({ controlOffHost: Schema.NullOr(Schema.String) });
+export type BrowserControlStatus = typeof BrowserControlStatus.Type;

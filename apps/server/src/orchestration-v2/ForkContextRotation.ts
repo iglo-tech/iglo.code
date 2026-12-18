@@ -27,7 +27,7 @@ export const CONTEXT_LIMIT_COMPACTION_SIGNAL = "context-limit-compaction";
 const CONTEXT_LIMIT_MESSAGE_PREFIX = "context-compact:";
 export const contextLimitCompactionMessageId = (threadId: ThreadId, runId: RunId) =>
   `${CONTEXT_LIMIT_MESSAGE_PREFIX}${threadId}:${runId}`;
-const isContextLimitCompaction = (
+export const isContextLimitCompaction = (
   message: Pick<
     OrchestrationV2ConversationMessage,
     "id" | "role" | "text" | "attachments" | "createdBy" | "creationSource"

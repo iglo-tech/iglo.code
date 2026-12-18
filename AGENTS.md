@@ -2,7 +2,7 @@
 
 ## Fork scope
 
-iglo.code is a personal fork of T3 Code that ships only the server and the web client the server hosts. The desktop and native mobile apps, the marketing site, the npm package, and the devcontainer are intentionally removed. It installs as the `iglo.code` command with its own home (`~/.iglo.code`), `IGLO_CODE_*` variables, and default port 4773, so it runs side by side with an installed T3 Code. Apply [sync-upstream](.agents/skills/sync-upstream/SKILL.md) when importing upstream changes to preserve this scope and naming. Shared runtime, server compatibility, remote access, and the Device panel remain supported. T3 Connect (upstream's relay, Clerk sign-in, and hosted app) is disabled: `hasCloudPublicConfig` is hard-coded false in the server and web `cloud/publicConfig.ts`, and `infra/relay` is removed.
+iglo.code is a personal fork of T3 Code that ships only the server and the web client the server hosts. The desktop and native mobile apps, the marketing site, the npm package, and the devcontainer are intentionally removed. It installs as the `iglo.code` command with its own home (`~/.iglo.code`), `IGLO_CODE_*` variables, and default port 4773, so it runs side by side with an installed T3 Code. Apply [sync-upstream](.agents/skills/sync-upstream/SKILL.md) when importing upstream changes to preserve this scope and naming. Shared runtime, server compatibility, remote access, and the Device panel remain supported. T3 Connect (upstream's relay, Clerk sign-in, and hosted app) is disabled: `hasCloudPublicConfig` is hard-coded false in the server `cloud/hasCloudPublicConfig.ts` and web `cloud/publicConfig.ts`, and `infra/relay` is removed.
 
 T3 Code is a minimal GUI for coding agents. A WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Grok Build, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx, and others) and serves the web client.
 
@@ -56,14 +56,42 @@ The most common defect in this repo is a change that works on the path you teste
 - **Entry points.** A behavior reachable from the chat view is usually also reachable from Settings, the command palette, and a keybinding. Fixing one is not fixing the feature.
 - **Client.** The web client served by the server, in desktop-width and phone-width browsers. Shared logic lives in `packages/client-runtime`.
 - **Providers.** Each built-in driver in `apps/server/src/provider/builtInDrivers.ts` (Codex, Claude, Grok Build (driver `cursor`), Fx, OpenCode, Antigravity, Kiro, Pi, Muse, and ACP registry agents) has an adapter. Provider-shaped features need a decision per adapter, even if the decision is "not supported here".
+- **Image uploads.** An attachment with an image MIME type can be a full-resolution original sent as a file. Gate inline images on the attachment type too, or the provider may receive both the preview and an oversized original.
 - **Provider updates.** A completed RPC span only accounts for that request. Check for unfinished updates on sibling instances and other hosts. Bound the wait for active work before installation in `ProviderInstallationGate`. Never time out an installer mid-replacement or restart a host to clear a busy provider.
 - **Agents.** A capability a user can trigger is usually one an agent should reach through MCP tools, and scheduled tasks run the same paths. That only works when it is a service method, not handler code. A task bound to a thread runs on that thread's model and modes, so a task setting the thread also owns must change the thread too (see `applyModelToThread` in `ScheduledTaskService.upsert`).
 - **Contracts.** Anything crossing the wire is typed in `packages/contracts`. Change the schema and the server and web client follow.
 - **Reverse states.** If you added a way in, add the way out and the way to see it. Snooze needs unsnooze. Close needs reopen. A one-way door is a bug.
+- **Thread visibility.** A linked task can belong to a different project than its parent. Keep sidebar filtering and active-row resolution on the same project scope.
 - **Connection modes.** Local, LAN, Tailscale, and SSH behave differently. Multi-device and multi-environment cases are real.
 - **Languages.** User-facing text ships in every locale: translate new keys in `apps/web/src/i18n/translations` after `vp run i18n:generate` (`vp run i18n:check` gates it). See [14_i18n.md](docs/internals/14_i18n.md).
 - **Fork differences.** Whenever you add, change, or remove fork-specific behavior, defaults, or tooling, update [fork-differences.md](.agents/skills/sync-upstream/fork-differences.md) in the same change so future upstream syncs preserve it.
 - **Docs.** Check whether the change makes existing guidance inaccurate. Apply the [documentation rules](#documentation) before adding anything.
+
+## Browser work
+
+The preview pane and agents share signed-in Ardia profiles. For browser tests use
+a private test HOME and an isolated server home. Use a normal profile on Xvfb.
+Linux services and SSH shells can lack display variables despite a local
+graphical login. Check the server user's session, including under sudo.
+On Linux, /usr/bin/ardia starts the browser. Check the plugin or server-home
+CLI by version before using it. The plugin link can move during an Ardia update.
+Keep the resolved desktop CLI pinned across server restarts.
+Ardia can report Command Line as running while Control is off. Check the CLI handshake and preserve the host-specific error for preview tools and Settings.
+On macOS the Command Line plugin can ship a CLI too old for streaming. Run browser setup in the test home and check a live frame. Ardia's scratch mode changes control approval behavior. Ardia restores window and tab IDs across restarts. Keep one window per profile, create background tabs with new_tab and pin each by
+its DevTools target ID. App tab IDs and browse refs belong to different namespaces.
+Never select the active desktop tab as a fallback. The separate Chrome installer
+is only for isolated HTML renders.
+Chromium can acknowledge Input.insertText even when beforeinput cancels the edit.
+Verify the resulting field in the renderer without returning its contents.
+
+For macOS permission tests, a shell can lend its own access to the child. Verify
+the signed service through launchd at the same fixed path across builds. On macOS 27 the user TCC database can be unavailable even with Full Disk Access.
+Treat that as an incomplete inventory. Never reset a whole service to clear a path client. Never
+request grants for temporary build paths. Test the service permissions command
+with a stub listener. Native requests belong to the running launch agent so
+macOS does not assign the terminal or SSH host responsibility for the prompt.
+A working SSH login does not guarantee access to the Developer ID private key.
+Keep signing before service shutdown and never fall back to an unsigned update.
 
 ## Dev servers and test data
 
@@ -80,7 +108,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, state and 
 ## Verifying
 
 - `scripts/verify --changed` is the fast gate for your branch (it runs `check:changed`); `scripts/verify` (or `--full`) is the full gate and covers the [pre-push checks](docs/operations/00_development.md#pre-push-checks). Run `--changed` once per change set before you push, not after every edit: several agents often verify on this host at once, so CPU bounds check time. This fork has no check CI (GitHub Actions only builds releases), so before pushing to `main` run the pre-push checks (or `scripts/verify` when asked). **Do not run repo-wide checks** (`scripts/verify` with or without `--full`, `vp run check` without paths, `vp run -r test`) unless I ask; use focused tests for the behavior you change.
-- Release CI ([iglo-release.yml](.github/workflows/iglo-release.yml)) runs only on tags and manual dispatch. GitHub scopes caches to the run's ref or the default branch, so a tag run only hits caches saved by a rare manual dispatch from `main`: speed it up with in-job parallelism, not caching. The macOS build is the critical path.
+- For releases, follow [the release runbook](docs/operations/03_release.md). Push the tag and run `bun scripts/release-local.ts` on Apple Silicon with a native Linux x64 SSH builder. Tag pushes must stay inert. [Release CI](.github/workflows/iglo-release.yml) is manual recovery only because hosted macOS ARM capacity is unreliable.
 - Iterate with `vp test run <files>` (add `-t "<name>"` for large files) and `vp run check <paths>` (format, lint, type errors and the Effect rules in one pass; there is no `typescript` package). Plain `vp lint` and `vp check` fail with an unknown `effecttsgo` plugin: only this script loads the Effect build of Oxlint. Run `node -e` snippets from the owning package (`effect` does not resolve from repo root).
 - Proof of a fix is not automatically a permanent test: commit a new test only when it clears the keep bar in [15_testing.md](docs/internals/15_testing.md) (zero new tests is valid, and almost never add a new standalone test file for a single bug fix). Follow it for draining async work (no sleeps/polling) and web browser tests (`await using screen = await render(...)`).
 - Web browser tests that render `AppRoot` load no app CSS, so a control whose box comes only from CSS (the `Switch` in `components/ui/switch.tsx`) is never "visible" to `locator.click()`; click its element directly (`act(() => el.element().click())`). Backend behavior changes ship with focused tests for that behavior.

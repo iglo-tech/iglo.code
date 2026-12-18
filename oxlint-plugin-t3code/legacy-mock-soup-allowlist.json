@@ -21,8 +21,6 @@
   "apps/desktop/src/ipc/methods/preview.test.ts",
   "apps/desktop/src/ipc/methods/window.test.ts",
   "apps/desktop/src/permissions/MacSettingsWindow.test.ts",
-  "apps/desktop/src/preview/BrowserImport/BrowserImport.test.ts",
-  "apps/desktop/src/preview/BrowserImport/ChromiumKeys.test.ts",
   "apps/desktop/src/preview/BrowserSession.test.ts",
   "apps/desktop/src/preview/LoopbackTunnel.test.ts",
   "apps/desktop/src/preview/Manager.test.ts",

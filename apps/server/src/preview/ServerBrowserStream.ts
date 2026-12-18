@@ -1,5 +1,6 @@
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import {
+  type BrowserControlStatus,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
@@ -25,7 +26,6 @@ import * as Socket from "effect/socket/Socket";
 import { authenticateMediaRequest, failEnvironmentInternal } from "../auth/http.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import { assetResponseHeaders } from "../http.ts";
-import * as PreviewBrowser from "./PreviewBrowser.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
 import { makePreviewFrameWindow } from "./PreviewFrameWindow.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
@@ -88,6 +88,13 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
   const request = yield* HttpServerRequest.HttpServerRequest;
   const url = requestUrl(request);
   if (Option.isNone(url)) return HttpServerResponse.text("Bad Request", { status: 400 });
+  if (url.value.pathname === `${PREVIEW_STREAM_ROUTE_PREFIX}/control` && request.method === "GET") {
+    yield* authenticateMediaRequest(AuthPreviewOperateScope);
+    const controlOffHost = browser.controlOffHost ? yield* browser.controlOffHost : null;
+    return HttpServerResponse.jsonUnsafe({ controlOffHost } satisfies BrowserControlStatus, {
+      headers: { "cache-control": "no-store" },
+    });
+  }
   if (url.value.pathname === `${PREVIEW_STREAM_ROUTE_PREFIX}/download`) {
     return yield* serveDownload(browser, url.value.searchParams);
   }
@@ -143,9 +150,13 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
             ServerBrowserLaunchError: (error) => {
               const setup = hostSetup(error.cause);
               if (setup !== undefined) return Effect.succeed({ _tag: "hostSetup" as const, setup });
-              return isBrowserUnavailable(error.cause)
-                ? Effect.succeed({ _tag: "unavailable" as const, message: error.cause.message })
-                : Effect.fail(error);
+              return Effect.succeed({
+                _tag: "unavailable" as const,
+                message:
+                  error.cause instanceof Error && /^(?:No )?Ardia/.test(error.cause.message)
+                    ? error.cause.message
+                    : "Ardia could not start. Run iglo.code browser setup and check the selected profile.",
+              });
             },
           }),
         );
@@ -173,7 +184,7 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
             PREVIEW_STREAM_UNAVAILABLE_CLOSE_CODE,
             Buffer.byteLength(attached.message) <= 123
               ? attached.message
-              : "T3's headless browser is not available.",
+              : "Ardia is not available.",
           ),
         );
         return HttpServerResponse.empty();
@@ -303,15 +314,7 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
         Effect.onInterrupt(() => Effect.sync(() => transport.destroy())),
       );
     }),
-  ).pipe(
-    Effect.catchTags({
-      ServerBrowserLaunchError: (error) =>
-        Effect.logWarning("server preview browser failed to start", { cause: error.cause }).pipe(
-          Effect.as(HttpServerResponse.text("Service Unavailable", { status: 503 })),
-        ),
-    }),
-    Effect.orElseSucceed(() => HttpServerResponse.empty()),
-  );
+  ).pipe(Effect.orElseSucceed(() => HttpServerResponse.empty()));
   return yield* Effect.raceFirst(
     stream,
     sessions.awaitInvalidation(session.sessionId).pipe(
@@ -336,13 +339,6 @@ const isSandboxError = Schema.is(PreviewBrowserHost.PreviewBrowserSandboxError);
 const isLibrariesError = Schema.is(PreviewBrowserHost.PreviewBrowserLibrariesError);
 const isDisplayError = Schema.is(PreviewBrowserHost.PreviewBrowserDisplayError);
 const encodeHostSetupJson = Schema.encodeSync(Schema.fromJsonString(PreviewStreamHostSetup));
-const isBrowserUnavailable = Schema.is(
-  Schema.Union([
-    PreviewBrowser.PreviewBrowserInstallError,
-    PreviewBrowser.PreviewBrowserInstallingError,
-    PreviewBrowser.PreviewBrowserUnsupportedError,
-  ]),
-);
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 // ws throws on a close reason over 123 bytes, so a long install path falls back to the PATH command;
 // the full command goes ahead as a message.

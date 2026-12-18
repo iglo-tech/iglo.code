@@ -1161,6 +1161,11 @@ const selectUnusedRuntimes = Effect.fn("cloud.pinned_runtime.select_unused")(fun
       keep.add(state.update.targetVersion);
     }
   }
+  // A deferred install can select a newer release while the fixed service still uses these assets.
+  const serving = yield* fs
+    .readFileString(path.join(input.baseDir, PINNED_RUNTIME_DIR, "launcher", ".install-complete"))
+    .pipe(Effect.orElseSucceed(() => ""));
+  keep.add(serving.trim());
   const executables = yield* runningExecutables();
   // Without a process list, a runtime in use would look unused.
   if (Option.isNone(executables)) return pruned;

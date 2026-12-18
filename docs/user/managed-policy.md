@@ -122,6 +122,8 @@ A few settings need care:
   or pin single fields with [`providers.instances`](#providers). iglo.code refuses a lock on one
   field inside an instance. A whole-instance lock covers only that instance; to cover every
   instance of a provider, use `providers.instances`.
+- A locked object also locks the fields you leave out, at their defaults. This includes fields a
+  later version adds.
 
 ## Limits
 
@@ -135,7 +137,6 @@ A few settings need care:
     "maxRuntimeMode": "auto-accept-edits",
     "clients": ["local-browser"],
     "webhookTasks": false,
-    "browserCookieImport": false,
     "previewTunnel": false,
     "worktreeLayoutCommands": false,
     "telemetry": false,
@@ -214,8 +215,6 @@ so restart iglo.code after that.
 - `webhookTasks: false`: scheduled tasks cannot use webhook triggers. Existing webhook tasks stay
   but do not run, and cannot be turned back on. Users can still edit or delete them.
   Workflow webhooks are refused too.
-- `browserCookieImport: false`: users cannot import cookies from another browser into iglo.code's
-  browser.
 - `previewTunnel: false`: other devices cannot load this machine's `localhost` pages themselves;
   browser tabs stream from it instead. This wins over the user's
   [Preview tunnel setting](./remote-access.md#browser-on-a-remote-environment).

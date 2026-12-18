@@ -67,7 +67,8 @@ hand show up too.
 
 ## Commit, push, and open pull requests
 
-Git actions run in one repository at a time.
+Git actions run in one repository at a time. They are hidden by default;
+[turn them on](source-control.md#show-git-actions) first.
 
 The thread details panel lists the repositories the thread changed, most recent first, each with
 its branch and uncommitted changes. Expand one to commit, push, or open a pull request there.

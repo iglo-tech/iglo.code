@@ -1,9 +1,12 @@
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Migrator from "effect/sql/Migrator";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import * as Option from "effect/Option";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Ref from "effect/Ref";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 import {
@@ -16,331 +19,500 @@ import {
   reconcileV2PreviewMigration,
 } from "./reconcileV2PreviewMigration.ts";
 
-import Migration0001 from "./Migrations/001_OrchestrationEvents.ts";
-import Migration0002 from "./Migrations/002_OrchestrationCommandReceipts.ts";
-import Migration0003 from "./Migrations/003_CheckpointDiffBlobs.ts";
-import Migration0004 from "./Migrations/004_ProviderSessionRuntime.ts";
-import Migration0005 from "./Migrations/005_Projections.ts";
-import Migration0006 from "./Migrations/006_ProjectionThreadSessionRuntimeModeColumns.ts";
-import Migration0007 from "./Migrations/007_ProjectionThreadMessageAttachments.ts";
-import Migration0008 from "./Migrations/008_ProjectionThreadActivitySequence.ts";
-import Migration0009 from "./Migrations/009_ProviderSessionRuntimeMode.ts";
-import Migration0010 from "./Migrations/010_ProjectionThreadsRuntimeMode.ts";
-import Migration0011 from "./Migrations/011_OrchestrationThreadCreatedRuntimeMode.ts";
-import Migration0012 from "./Migrations/012_ProjectionThreadsInteractionMode.ts";
-import Migration0013 from "./Migrations/013_ProjectionThreadProposedPlans.ts";
-import Migration0014 from "./Migrations/014_ProjectionThreadProposedPlanImplementation.ts";
-import Migration0015 from "./Migrations/015_ProjectionTurnsSourceProposedPlan.ts";
-import Migration0016 from "./Migrations/016_CanonicalizeModelSelections.ts";
-import Migration0017 from "./Migrations/017_ProjectionThreadsArchivedAt.ts";
-import Migration0018 from "./Migrations/018_ProjectionThreadsArchivedAtIndex.ts";
-import Migration0019 from "./Migrations/019_ProjectionSnapshotLookupIndexes.ts";
-import Migration0020 from "./Migrations/020_AuthAccessManagement.ts";
-import Migration0021 from "./Migrations/021_AuthSessionClientMetadata.ts";
-import Migration0022 from "./Migrations/022_AuthSessionLastConnectedAt.ts";
-import Migration0023 from "./Migrations/023_ProjectionThreadShellSummary.ts";
-import Migration0024 from "./Migrations/024_BackfillProjectionThreadShellSummary.ts";
-import Migration0025 from "./Migrations/025_CleanupInvalidProjectionPendingApprovals.ts";
-import Migration0026 from "./Migrations/026_CanonicalizeModelSelectionOptions.ts";
-import Migration0027 from "./Migrations/027_ProviderSessionRuntimeInstanceId.ts";
-import Migration0028 from "./Migrations/028_ProjectionThreadSessionInstanceId.ts";
-import Migration0029 from "./Migrations/029_ProjectionThreadDetailOrderingIndexes.ts";
-import Migration0030 from "./Migrations/030_ProjectionThreadShellArchiveIndexes.ts";
-import Migration0031 from "./Migrations/031_AuthAuthorizationScopes.ts";
-import Migration0032 from "./Migrations/032_AuthPairingProofKeyThumbprint.ts";
-import Migration0033 from "./Migrations/033_ProjectionThreadsSettled.ts";
-import Migration0034 from "./Migrations/034_ProjectionThreadsSnoozed.ts";
-import Migration0035 from "./Migrations/035_ProjectionThreadTitleRegeneration.ts";
-import Migration0036 from "./Migrations/036_ProjectionThreadsPinned.ts";
-import Migration0037 from "./Migrations/037_ProjectionTurnsKeysetIndex.ts";
-import Migration0038 from "./Migrations/038_ProjectionThreadsPinOrderKey.ts";
-import Migration0039 from "./Migrations/039_ProjectionProjectsDefaultThreadEnvMode.ts";
-import Migration0040 from "./Migrations/040_ProjectionProjectFaviconPath.ts";
-import Migration0041 from "./Migrations/041_AuthSessionClientConnection.ts";
-import Migration0042 from "./Migrations/042_ProjectionThreadLinkedPullRequest.ts";
-import Migration0043 from "./Migrations/043_ProjectionThreadsUnsettledAt.ts";
-import Migration0044 from "./Migrations/044_ClearAutomaticProjectModelDefaults.ts";
-import Migration0045 from "./Migrations/045_ProjectionProjectsAutoPull.ts";
-import Migration0046 from "./Migrations/046_RepairAutomaticSettlementTimestamps.ts";
-import Migration0047 from "./Migrations/047_ProjectionProjectIcon.ts";
-import Migration0048 from "./Migrations/048_ProjectionThreadBranchPullRequest.ts";
-import Migration0049 from "./Migrations/049_ProjectionThreadsActiveOrderKey.ts";
-import Migration0050 from "./Migrations/050_ProjectionThreadPullRequests.ts";
-import Migration0051 from "./Migrations/051_ProjectionThreadMessageContext.ts";
-import Migration0052 from "./Migrations/052_ProjectionThreadTitleState.ts";
-import Migration0053 from "./Migrations/053_PullRequestFilesViewed.ts";
-import Migration0054 from "./Migrations/054_ProjectionThreadsAutoSettleDisabledAt.ts";
-import Migration0055 from "./Migrations/055_OrchestrationV2.ts";
-import Migration0056 from "./Migrations/056_RemoveRedundantProjectionIndexes.ts";
-import Migration0057 from "./Migrations/057_ScheduledTaskWebhooks.ts";
-import Migration0058 from "./Migrations/058_WebhookRelayDeliveries.ts";
-import Migration0059 from "./Migrations/059_ScheduledTaskDelivery.ts";
-import Migration0060 from "./Migrations/060_ScheduleDispatchTargets.ts";
-import Migration0061 from "./Migrations/061_McpAppModelContext.ts";
-import Migration0062 from "./Migrations/062_ThreadSnapshotWindowIndexes.ts";
-import Migration0063 from "./Migrations/063_PullRequestReviewGuides.ts";
-import Migration0064 from "./Migrations/064_ThreadFailureLookupIndex.ts";
-import Migration0065 from "./Migrations/065_DropUnusedV1Projections.ts";
-import Migration0066 from "./Migrations/066_CanonicalizeThreadPullRequestLinks.ts";
-import Migration0067 from "./Migrations/067_CodexUsageNativeTurnIndex.ts";
-import Migration0068 from "./Migrations/068_RepairClientSettlementTimestamps.ts";
-import Migration0069 from "./Migrations/069_WebhookDedupe.ts";
-import Migration0070 from "./Migrations/070_ShellStopRequestIndex.ts";
-import Migration0071 from "./Migrations/071_ThreadMessageSearch.ts";
-import Migration0072 from "./Migrations/072_PeerLinks.ts";
-import Migration0073 from "./Migrations/073_PeerLinkFence.ts";
-import Migration0074 from "./Migrations/074_WaitingLinkRequestIndex.ts";
-import Migration0075 from "./Migrations/075_ActiveTurnItemIndexes.ts";
-import Migration0076 from "./Migrations/076_ExcludeAttachmentPlaceholdersFromSearch.ts";
-import Migration0077 from "./Migrations/077_SubagentDeliveryState.ts";
-import Migration0078 from "./Migrations/078_ProjectionProjectsPinArchive.ts";
-import Migration0079 from "./Migrations/079_RepairBooleanSettledOverride.ts";
-import Migration0080 from "./Migrations/080_DropOrchestrationEventCorrelationIndex.ts";
-import Migration0081 from "./Migrations/081_DelegatedRecoveryIndexes.ts";
-import Migration0082 from "./Migrations/082_ScheduledTaskThreadMode.ts";
-import Migration0083 from "./Migrations/083_ProjectionMessageSearchText.ts";
-import Migration0084 from "./Migrations/084_TurnItemConversationIndex.ts";
-import Migration0085 from "./Migrations/085_CommandReadIndexes.ts";
-import Migration0086 from "./Migrations/086_LastExecutedRunIndex.ts";
-import Migration0087 from "./Migrations/087_TurnItemCounts.ts";
-import Migration0088 from "./Migrations/088_QueuedTurnInputIndex.ts";
-import Migration0089 from "./Migrations/089_ProjectionProjectsCustomTitle.ts";
-import Migration0090 from "./Migrations/090_TurnItemTypeStatusIndex.ts";
-import Migration0091 from "./Migrations/091_ShellThreadReadIndexes.ts";
-import Migration0092 from "./Migrations/092_AuthConnectDevices.ts";
-import Migration0093 from "./Migrations/093_AuthConnectDeniedRequests.ts";
-import Migration0094 from "./Migrations/094_QueuedTurnInputIndexJsonValid.ts";
-import Migration0095 from "./Migrations/095_ProviderTurnAttemptIndex.ts";
-import Migration0096 from "./Migrations/096_TurnItemMessageOrdinalIndex.ts";
-import Migration0097 from "./Migrations/097_TurnItemInlineWorkOutput.ts";
-import Migration0098 from "./Migrations/098_RepairStaleTitleRegeneration.ts";
-import Migration0099 from "./Migrations/099_IssueTrackerBindings.ts";
-import Migration0100 from "./Migrations/100_ActiveShellIndexIndexes.ts";
-import Migration0101 from "./Migrations/101_BackgroundRecoveryIndexes.ts";
-import Migration0102 from "./Migrations/102_TurnStartReadIndexes.ts";
-import Migration0103 from "./Migrations/103_DelegatedTaskReadIndexes.ts";
-import Migration0104 from "./Migrations/104_ThreadItemCounts.ts";
-// Fork-only migration; upstream migrations after it shift by +3.
-import Migration0105 from "./Migrations/105_PeerLinkSessionBinding.ts";
-import Migration0106 from "./Migrations/106_IssueTrackerAdditionalScopes.ts";
-import Migration0107 from "./Migrations/107_ProjectionProjectsTrackedFolders.ts";
-import Migration0108 from "./Migrations/108_TaskFolders.ts";
-import Migration0109 from "./Migrations/109_WorktreePathKeyIndex.ts";
-import Migration0110 from "./Migrations/110_DeferredSlashCommandIndex.ts";
-import Migration0111 from "./Migrations/111_AgentFeedback.ts";
-import Migration0112 from "./Migrations/112_IssueTrackerAccounts.ts";
-import Migration0113 from "./Migrations/113_Workflows.ts";
-import Migration0114 from "./Migrations/114_SupersededRunAttemptIndex.ts";
-import Migration0115 from "./Migrations/115_LayoutCommandApprovals.ts";
-import Migration0116 from "./Migrations/116_WorkflowSkippedRuns.ts";
-import Migration0117 from "./Migrations/117_WorkflowRunIndexes.ts";
-import Migration0118 from "./Migrations/118_WorkflowRunTags.ts";
-import Migration0119 from "./Migrations/119_ForkHistoryMembership.ts";
-import Migration0120 from "./Migrations/120_WorkflowMailSender.ts";
-import Migration0121 from "./Migrations/121_WorkflowPools.ts";
-import Migration0122 from "./Migrations/122_WorkflowRunSubject.ts";
-import Migration0123 from "./Migrations/123_PeerLinkReachabilityErrors.ts";
-import Migration0124 from "./Migrations/124_AgentFeedbackErrorCode.ts";
-import Migration0125 from "./Migrations/125_WorkflowOpenedRunReceipts.ts";
-import Migration0126 from "./Migrations/126_WorkflowRunTagIndex.ts";
-import Migration0127 from "./Migrations/127_PullRequestThreadIndex.ts";
-import Migration0128 from "./Migrations/128_WorkflowRunReferenceLookup.ts";
-import Migration0129 from "./Migrations/129_ScheduledTaskPendingOutcome.ts";
-import Migration0130 from "./Migrations/130_ScheduledRunPromptIndex.ts";
-import Migration0131 from "./Migrations/131_RunRestartContinuationIndex.ts";
-import Migration0132 from "./Migrations/132_PendingSettleScripts.ts";
-import Migration0133 from "./Migrations/133_CleanMessageSearchIndex.ts";
-import Migration0134 from "./Migrations/134_WorkflowRunResultPreviews.ts";
-import Migration0135 from "./Migrations/135_DropCommandReceiptSequenceIndex.ts";
-import Migration0136 from "./Migrations/136_StripStoredToolOutputImageBytes.ts";
-import Migration0137 from "./Migrations/137_RefreshLinkLabelSearchText.ts";
-import Migration0138 from "./Migrations/138_ScheduledTaskGateScript.ts";
-import Migration0139 from "./Migrations/139_DropUnusedNodeAndTurnItemIndexes.ts";
-import Migration0140 from "./Migrations/140_EffectClaimIndex.ts";
-import Migration0141 from "./Migrations/141_ActiveShellIndexDelegatedFrom.ts";
-import Migration0142 from "./Migrations/142_TurnItemFoldPlanningIndexes.ts";
-import Migration0143 from "./Migrations/143_LimitRecoveryWakeIndex.ts";
-import Migration0144 from "./Migrations/144_PendingHandoffIndex.ts";
-import Migration0145 from "./Migrations/145_ThreadWorktreeLookupIndex.ts";
-import Migration0146 from "./Migrations/146_IssueThreadIndex.ts";
-import Migration0147 from "./Migrations/147_ScheduledTaskSendMode.ts";
-import Migration0148 from "./Migrations/148_SubagentResultTransferIndex.ts";
-import Migration0149 from "./Migrations/149_EffectOutboxPruneIndex.ts";
-import Migration0150 from "./Migrations/150_WorkflowStepThreadIndex.ts";
-import Migration0151 from "./Migrations/151_HomeWidgets.ts";
-import Migration0152 from "./Migrations/152_HomeWidgetInlineWorkOutput.ts";
-
 export const migrationEntries = [
-  [1, "OrchestrationEvents", Migration0001],
-  [2, "OrchestrationCommandReceipts", Migration0002],
-  [3, "CheckpointDiffBlobs", Migration0003],
-  [4, "ProviderSessionRuntime", Migration0004],
-  [5, "Projections", Migration0005],
-  [6, "ProjectionThreadSessionRuntimeModeColumns", Migration0006],
-  [7, "ProjectionThreadMessageAttachments", Migration0007],
-  [8, "ProjectionThreadActivitySequence", Migration0008],
-  [9, "ProviderSessionRuntimeMode", Migration0009],
-  [10, "ProjectionThreadsRuntimeMode", Migration0010],
-  [11, "OrchestrationThreadCreatedRuntimeMode", Migration0011],
-  [12, "ProjectionThreadsInteractionMode", Migration0012],
-  [13, "ProjectionThreadProposedPlans", Migration0013],
-  [14, "ProjectionThreadProposedPlanImplementation", Migration0014],
-  [15, "ProjectionTurnsSourceProposedPlan", Migration0015],
-  [16, "CanonicalizeModelSelections", Migration0016],
-  [17, "ProjectionThreadsArchivedAt", Migration0017],
-  [18, "ProjectionThreadsArchivedAtIndex", Migration0018],
-  [19, "ProjectionSnapshotLookupIndexes", Migration0019],
-  [20, "AuthAccessManagement", Migration0020],
-  [21, "AuthSessionClientMetadata", Migration0021],
-  [22, "AuthSessionLastConnectedAt", Migration0022],
-  [23, "ProjectionThreadShellSummary", Migration0023],
-  [24, "BackfillProjectionThreadShellSummary", Migration0024],
-  [25, "CleanupInvalidProjectionPendingApprovals", Migration0025],
-  [26, "CanonicalizeModelSelectionOptions", Migration0026],
-  [27, "ProviderSessionRuntimeInstanceId", Migration0027],
-  [28, "ProjectionThreadSessionInstanceId", Migration0028],
-  [29, "ProjectionThreadDetailOrderingIndexes", Migration0029],
-  [30, "ProjectionThreadShellArchiveIndexes", Migration0030],
-  [31, "AuthAuthorizationScopes", Migration0031],
-  [32, "AuthPairingProofKeyThumbprint", Migration0032],
-  [33, "ProjectionThreadsSettled", Migration0033],
-  [34, "ProjectionThreadsSnoozed", Migration0034],
-  [35, "ProjectionThreadTitleRegeneration", Migration0035],
-  [36, "ProjectionThreadsPinned", Migration0036],
-  [37, "ProjectionTurnsKeysetIndex", Migration0037],
-  [38, "ProjectionThreadsPinOrderKey", Migration0038],
-  [39, "ProjectionProjectsDefaultThreadEnvMode", Migration0039],
-  [40, "ProjectionProjectFaviconPath", Migration0040],
-  [41, "AuthSessionClientConnection", Migration0041],
-  [42, "ProjectionThreadLinkedPullRequest", Migration0042],
-  [43, "ProjectionThreadsUnsettledAt", Migration0043],
-  [44, "ClearAutomaticProjectModelDefaults", Migration0044],
-  [45, "ProjectionProjectsAutoPull", Migration0045],
-  [46, "RepairAutomaticSettlementTimestamps", Migration0046],
-  [47, "ProjectionProjectIcon", Migration0047],
-  [48, "ProjectionThreadBranchPullRequest", Migration0048],
-  [49, "ProjectionThreadsActiveOrderKey", Migration0049],
-  [50, "ProjectionThreadPullRequests", Migration0050],
-  [51, "ProjectionThreadMessageContext", Migration0051],
-  [52, "ProjectionThreadTitleState", Migration0052],
-  [53, "PullRequestFilesViewed", Migration0053],
-  [54, "ProjectionThreadsAutoSettleDisabledAt", Migration0054],
-  // Preserve this migration's schema. Future V2 schema changes need new migrations.
-  [55, "OrchestrationV2", Migration0055],
-  [56, "RemoveRedundantProjectionIndexes", Migration0056],
-  [57, "ScheduledTaskWebhooks", Migration0057],
-  [58, "WebhookRelayDeliveries", Migration0058],
-  [59, "ScheduledTaskDelivery", Migration0059],
-  [60, "ScheduleDispatchTargets", Migration0060],
-  [61, "McpAppModelContext", Migration0061],
-  [62, "ThreadSnapshotWindowIndexes", Migration0062],
-  [63, "PullRequestReviewGuides", Migration0063],
-  [64, "ThreadFailureLookupIndex", Migration0064],
-  [65, "DropUnusedV1Projections", Migration0065],
-  [66, "CanonicalizeThreadPullRequestLinks", Migration0066],
-  [67, "CodexUsageNativeTurnIndex", Migration0067],
-  [68, "RepairClientSettlementTimestamps", Migration0068],
-  [69, "WebhookDedupe", Migration0069],
-  [70, "ShellStopRequestIndex", Migration0070],
-  [71, "ThreadMessageSearch", Migration0071],
-  [72, "PeerLinks", Migration0072],
-  [73, "PeerLinkFence", Migration0073],
-  [74, "WaitingLinkRequestIndex", Migration0074],
-  [75, "ActiveTurnItemIndexes", Migration0075],
-  [76, "ExcludeAttachmentPlaceholdersFromSearch", Migration0076],
-  [77, "SubagentDeliveryState", Migration0077],
-  [78, "ProjectionProjectsPinArchive", Migration0078],
-  [79, "RepairBooleanSettledOverride", Migration0079],
-  [80, "DropOrchestrationEventCorrelationIndex", Migration0080],
-  [81, "DelegatedRecoveryIndexes", Migration0081],
-  [82, "ScheduledTaskThreadMode", Migration0082],
-  [83, "ProjectionMessageSearchText", Migration0083],
-  [84, "TurnItemConversationIndex", Migration0084],
-  [85, "CommandReadIndexes", Migration0085],
-  [86, "LastExecutedRunIndex", Migration0086],
-  [87, "TurnItemCounts", Migration0087],
-  [88, "QueuedTurnInputIndex", Migration0088],
-  [89, "ProjectionProjectsCustomTitle", Migration0089],
-  [90, "TurnItemTypeStatusIndex", Migration0090],
-  [91, "ShellThreadReadIndexes", Migration0091],
-  [92, "AuthConnectDevices", Migration0092],
-  [93, "AuthConnectDeniedRequests", Migration0093],
-  [94, "QueuedTurnInputIndexJsonValid", Migration0094],
-  [95, "ProviderTurnAttemptIndex", Migration0095],
-  [96, "TurnItemMessageOrdinalIndex", Migration0096],
-  [97, "TurnItemInlineWorkOutput", Migration0097],
-  [98, "RepairStaleTitleRegeneration", Migration0098],
-  [99, "IssueTrackerBindings", Migration0099],
-  [100, "ActiveShellIndexIndexes", Migration0100],
-  [101, "BackgroundRecoveryIndexes", Migration0101],
-  [102, "TurnStartReadIndexes", Migration0102],
-  [103, "DelegatedTaskReadIndexes", Migration0103],
-  [104, "ThreadItemCounts", Migration0104],
-  [105, "PeerLinkSessionBinding", Migration0105],
-  [106, "IssueTrackerAdditionalScopes", Migration0106],
-  [107, "ProjectionProjectsTrackedFolders", Migration0107],
-  [108, "TaskFolders", Migration0108],
-  [109, "WorktreePathKeyIndex", Migration0109],
-  [110, "DeferredSlashCommandIndex", Migration0110],
-  [111, "AgentFeedback", Migration0111],
-  [112, "IssueTrackerAccounts", Migration0112],
-  [113, "Workflows", Migration0113],
-  [114, "SupersededRunAttemptIndex", Migration0114],
-  [115, "LayoutCommandApprovals", Migration0115],
-  [116, "WorkflowSkippedRuns", Migration0116],
-  [117, "WorkflowRunIndexes", Migration0117],
-  [118, "WorkflowRunTags", Migration0118],
-  [119, "ForkHistoryMembership", Migration0119],
-  [120, "WorkflowMailSender", Migration0120],
-  [121, "WorkflowPools", Migration0121],
-  [122, "WorkflowRunSubject", Migration0122],
-  [123, "PeerLinkReachabilityErrors", Migration0123],
-  [124, "AgentFeedbackErrorCode", Migration0124],
-  [125, "WorkflowOpenedRunReceipts", Migration0125],
-  [126, "WorkflowRunTagIndex", Migration0126],
-  [127, "PullRequestThreadIndex", Migration0127],
-  [128, "WorkflowRunReferenceLookup", Migration0128],
-  [129, "ScheduledTaskPendingOutcome", Migration0129],
-  [130, "ScheduledRunPromptIndex", Migration0130],
-  [131, "RunRestartContinuationIndex", Migration0131],
-  [132, "PendingSettleScripts", Migration0132],
-  [133, "CleanMessageSearchIndex", Migration0133],
-  [134, "WorkflowRunResultPreviews", Migration0134],
-  [135, "DropCommandReceiptSequenceIndex", Migration0135],
-  [136, "StripStoredToolOutputImageBytes", Migration0136],
-  [137, "RefreshLinkLabelSearchText", Migration0137],
-  [138, "ScheduledTaskGateScript", Migration0138],
-  [139, "DropUnusedNodeAndTurnItemIndexes", Migration0139],
-  [140, "EffectClaimIndex", Migration0140],
-  [141, "ActiveShellIndexDelegatedFrom", Migration0141],
-  [142, "TurnItemFoldPlanningIndexes", Migration0142],
-  [143, "LimitRecoveryWakeIndex", Migration0143],
-  [144, "PendingHandoffIndex", Migration0144],
-  [145, "ThreadWorktreeLookupIndex", Migration0145],
-  [146, "IssueThreadIndex", Migration0146],
-  [147, "ScheduledTaskSendMode", Migration0147],
-  [148, "SubagentResultTransferIndex", Migration0148],
-  [149, "EffectOutboxPruneIndex", Migration0149],
-  [150, "WorkflowStepThreadIndex", Migration0150],
-  [151, "HomeWidgets", Migration0151],
-  [152, "HomeWidgetInlineWorkOutput", Migration0152],
+  [1, "OrchestrationEvents", () => import("./Migrations/001_OrchestrationEvents.ts")],
+  [
+    2,
+    "OrchestrationCommandReceipts",
+    () => import("./Migrations/002_OrchestrationCommandReceipts.ts"),
+  ],
+  [3, "CheckpointDiffBlobs", () => import("./Migrations/003_CheckpointDiffBlobs.ts")],
+  [4, "ProviderSessionRuntime", () => import("./Migrations/004_ProviderSessionRuntime.ts")],
+  [5, "Projections", () => import("./Migrations/005_Projections.ts")],
+  [
+    6,
+    "ProjectionThreadSessionRuntimeModeColumns",
+    () => import("./Migrations/006_ProjectionThreadSessionRuntimeModeColumns.ts"),
+  ],
+  [
+    7,
+    "ProjectionThreadMessageAttachments",
+    () => import("./Migrations/007_ProjectionThreadMessageAttachments.ts"),
+  ],
+  [
+    8,
+    "ProjectionThreadActivitySequence",
+    () => import("./Migrations/008_ProjectionThreadActivitySequence.ts"),
+  ],
+  [9, "ProviderSessionRuntimeMode", () => import("./Migrations/009_ProviderSessionRuntimeMode.ts")],
+  [
+    10,
+    "ProjectionThreadsRuntimeMode",
+    () => import("./Migrations/010_ProjectionThreadsRuntimeMode.ts"),
+  ],
+  [
+    11,
+    "OrchestrationThreadCreatedRuntimeMode",
+    () => import("./Migrations/011_OrchestrationThreadCreatedRuntimeMode.ts"),
+  ],
+  [
+    12,
+    "ProjectionThreadsInteractionMode",
+    () => import("./Migrations/012_ProjectionThreadsInteractionMode.ts"),
+  ],
+  [
+    13,
+    "ProjectionThreadProposedPlans",
+    () => import("./Migrations/013_ProjectionThreadProposedPlans.ts"),
+  ],
+  [
+    14,
+    "ProjectionThreadProposedPlanImplementation",
+    () => import("./Migrations/014_ProjectionThreadProposedPlanImplementation.ts"),
+  ],
+  [
+    15,
+    "ProjectionTurnsSourceProposedPlan",
+    () => import("./Migrations/015_ProjectionTurnsSourceProposedPlan.ts"),
+  ],
+  [
+    16,
+    "CanonicalizeModelSelections",
+    () => import("./Migrations/016_CanonicalizeModelSelections.ts"),
+  ],
+  [
+    17,
+    "ProjectionThreadsArchivedAt",
+    () => import("./Migrations/017_ProjectionThreadsArchivedAt.ts"),
+  ],
+  [
+    18,
+    "ProjectionThreadsArchivedAtIndex",
+    () => import("./Migrations/018_ProjectionThreadsArchivedAtIndex.ts"),
+  ],
+  [
+    19,
+    "ProjectionSnapshotLookupIndexes",
+    () => import("./Migrations/019_ProjectionSnapshotLookupIndexes.ts"),
+  ],
+  [20, "AuthAccessManagement", () => import("./Migrations/020_AuthAccessManagement.ts")],
+  [21, "AuthSessionClientMetadata", () => import("./Migrations/021_AuthSessionClientMetadata.ts")],
+  [
+    22,
+    "AuthSessionLastConnectedAt",
+    () => import("./Migrations/022_AuthSessionLastConnectedAt.ts"),
+  ],
+  [
+    23,
+    "ProjectionThreadShellSummary",
+    () => import("./Migrations/023_ProjectionThreadShellSummary.ts"),
+  ],
+  [
+    24,
+    "BackfillProjectionThreadShellSummary",
+    () => import("./Migrations/024_BackfillProjectionThreadShellSummary.ts"),
+  ],
+  [
+    25,
+    "CleanupInvalidProjectionPendingApprovals",
+    () => import("./Migrations/025_CleanupInvalidProjectionPendingApprovals.ts"),
+  ],
+  [
+    26,
+    "CanonicalizeModelSelectionOptions",
+    () => import("./Migrations/026_CanonicalizeModelSelectionOptions.ts"),
+  ],
+  [
+    27,
+    "ProviderSessionRuntimeInstanceId",
+    () => import("./Migrations/027_ProviderSessionRuntimeInstanceId.ts"),
+  ],
+  [
+    28,
+    "ProjectionThreadSessionInstanceId",
+    () => import("./Migrations/028_ProjectionThreadSessionInstanceId.ts"),
+  ],
+  [
+    29,
+    "ProjectionThreadDetailOrderingIndexes",
+    () => import("./Migrations/029_ProjectionThreadDetailOrderingIndexes.ts"),
+  ],
+  [
+    30,
+    "ProjectionThreadShellArchiveIndexes",
+    () => import("./Migrations/030_ProjectionThreadShellArchiveIndexes.ts"),
+  ],
+  [31, "AuthAuthorizationScopes", () => import("./Migrations/031_AuthAuthorizationScopes.ts")],
+  [
+    32,
+    "AuthPairingProofKeyThumbprint",
+    () => import("./Migrations/032_AuthPairingProofKeyThumbprint.ts"),
+  ],
+  [33, "ProjectionThreadsSettled", () => import("./Migrations/033_ProjectionThreadsSettled.ts")],
+  [34, "ProjectionThreadsSnoozed", () => import("./Migrations/034_ProjectionThreadsSnoozed.ts")],
+  [
+    35,
+    "ProjectionThreadTitleRegeneration",
+    () => import("./Migrations/035_ProjectionThreadTitleRegeneration.ts"),
+  ],
+  [36, "ProjectionThreadsPinned", () => import("./Migrations/036_ProjectionThreadsPinned.ts")],
+  [
+    37,
+    "ProjectionTurnsKeysetIndex",
+    () => import("./Migrations/037_ProjectionTurnsKeysetIndex.ts"),
+  ],
+  [
+    38,
+    "ProjectionThreadsPinOrderKey",
+    () => import("./Migrations/038_ProjectionThreadsPinOrderKey.ts"),
+  ],
+  [
+    39,
+    "ProjectionProjectsDefaultThreadEnvMode",
+    () => import("./Migrations/039_ProjectionProjectsDefaultThreadEnvMode.ts"),
+  ],
+  [
+    40,
+    "ProjectionProjectFaviconPath",
+    () => import("./Migrations/040_ProjectionProjectFaviconPath.ts"),
+  ],
+  [
+    41,
+    "AuthSessionClientConnection",
+    () => import("./Migrations/041_AuthSessionClientConnection.ts"),
+  ],
+  [
+    42,
+    "ProjectionThreadLinkedPullRequest",
+    () => import("./Migrations/042_ProjectionThreadLinkedPullRequest.ts"),
+  ],
+  [
+    43,
+    "ProjectionThreadsUnsettledAt",
+    () => import("./Migrations/043_ProjectionThreadsUnsettledAt.ts"),
+  ],
+  [
+    44,
+    "ClearAutomaticProjectModelDefaults",
+    () => import("./Migrations/044_ClearAutomaticProjectModelDefaults.ts"),
+  ],
+  [
+    45,
+    "ProjectionProjectsAutoPull",
+    () => import("./Migrations/045_ProjectionProjectsAutoPull.ts"),
+  ],
+  [
+    46,
+    "RepairAutomaticSettlementTimestamps",
+    () => import("./Migrations/046_RepairAutomaticSettlementTimestamps.ts"),
+  ],
+  [47, "ProjectionProjectIcon", () => import("./Migrations/047_ProjectionProjectIcon.ts")],
+  [
+    48,
+    "ProjectionThreadBranchPullRequest",
+    () => import("./Migrations/048_ProjectionThreadBranchPullRequest.ts"),
+  ],
+  [
+    49,
+    "ProjectionThreadsActiveOrderKey",
+    () => import("./Migrations/049_ProjectionThreadsActiveOrderKey.ts"),
+  ],
+  [
+    50,
+    "ProjectionThreadPullRequests",
+    () => import("./Migrations/050_ProjectionThreadPullRequests.ts"),
+  ],
+  [
+    51,
+    "ProjectionThreadMessageContext",
+    () => import("./Migrations/051_ProjectionThreadMessageContext.ts"),
+  ],
+  [
+    52,
+    "ProjectionThreadTitleState",
+    () => import("./Migrations/052_ProjectionThreadTitleState.ts"),
+  ],
+  [53, "PullRequestFilesViewed", () => import("./Migrations/053_PullRequestFilesViewed.ts")],
+  [
+    54,
+    "ProjectionThreadsAutoSettleDisabledAt",
+    () => import("./Migrations/054_ProjectionThreadsAutoSettleDisabledAt.ts"),
+  ],
+  [55, "OrchestrationV2", () => import("./Migrations/055_OrchestrationV2.ts")],
+  [
+    56,
+    "RemoveRedundantProjectionIndexes",
+    () => import("./Migrations/056_RemoveRedundantProjectionIndexes.ts"),
+  ],
+  [57, "ScheduledTaskWebhooks", () => import("./Migrations/057_ScheduledTaskWebhooks.ts")],
+  [58, "WebhookRelayDeliveries", () => import("./Migrations/058_WebhookRelayDeliveries.ts")],
+  [59, "ScheduledTaskDelivery", () => import("./Migrations/059_ScheduledTaskDelivery.ts")],
+  [60, "ScheduleDispatchTargets", () => import("./Migrations/060_ScheduleDispatchTargets.ts")],
+  [61, "McpAppModelContext", () => import("./Migrations/061_McpAppModelContext.ts")],
+  [
+    62,
+    "ThreadSnapshotWindowIndexes",
+    () => import("./Migrations/062_ThreadSnapshotWindowIndexes.ts"),
+  ],
+  [63, "PullRequestReviewGuides", () => import("./Migrations/063_PullRequestReviewGuides.ts")],
+  [64, "ThreadFailureLookupIndex", () => import("./Migrations/064_ThreadFailureLookupIndex.ts")],
+  [65, "DropUnusedV1Projections", () => import("./Migrations/065_DropUnusedV1Projections.ts")],
+  [
+    66,
+    "CanonicalizeThreadPullRequestLinks",
+    () => import("./Migrations/066_CanonicalizeThreadPullRequestLinks.ts"),
+  ],
+  [67, "CodexUsageNativeTurnIndex", () => import("./Migrations/067_CodexUsageNativeTurnIndex.ts")],
+  [
+    68,
+    "RepairClientSettlementTimestamps",
+    () => import("./Migrations/068_RepairClientSettlementTimestamps.ts"),
+  ],
+  [69, "WebhookDedupe", () => import("./Migrations/069_WebhookDedupe.ts")],
+  [70, "ShellStopRequestIndex", () => import("./Migrations/070_ShellStopRequestIndex.ts")],
+  [71, "ThreadMessageSearch", () => import("./Migrations/071_ThreadMessageSearch.ts")],
+  [72, "PeerLinks", () => import("./Migrations/072_PeerLinks.ts")],
+  [73, "PeerLinkFence", () => import("./Migrations/073_PeerLinkFence.ts")],
+  [74, "WaitingLinkRequestIndex", () => import("./Migrations/074_WaitingLinkRequestIndex.ts")],
+  [75, "ActiveTurnItemIndexes", () => import("./Migrations/075_ActiveTurnItemIndexes.ts")],
+  [
+    76,
+    "ExcludeAttachmentPlaceholdersFromSearch",
+    () => import("./Migrations/076_ExcludeAttachmentPlaceholdersFromSearch.ts"),
+  ],
+  [77, "SubagentDeliveryState", () => import("./Migrations/077_SubagentDeliveryState.ts")],
+  [
+    78,
+    "ProjectionProjectsPinArchive",
+    () => import("./Migrations/078_ProjectionProjectsPinArchive.ts"),
+  ],
+  [
+    79,
+    "RepairBooleanSettledOverride",
+    () => import("./Migrations/079_RepairBooleanSettledOverride.ts"),
+  ],
+  [
+    80,
+    "DropOrchestrationEventCorrelationIndex",
+    () => import("./Migrations/080_DropOrchestrationEventCorrelationIndex.ts"),
+  ],
+  [81, "DelegatedRecoveryIndexes", () => import("./Migrations/081_DelegatedRecoveryIndexes.ts")],
+  [82, "ScheduledTaskThreadMode", () => import("./Migrations/082_ScheduledTaskThreadMode.ts")],
+  [
+    83,
+    "ProjectionMessageSearchText",
+    () => import("./Migrations/083_ProjectionMessageSearchText.ts"),
+  ],
+  [84, "TurnItemConversationIndex", () => import("./Migrations/084_TurnItemConversationIndex.ts")],
+  [85, "CommandReadIndexes", () => import("./Migrations/085_CommandReadIndexes.ts")],
+  [86, "LastExecutedRunIndex", () => import("./Migrations/086_LastExecutedRunIndex.ts")],
+  [87, "TurnItemCounts", () => import("./Migrations/087_TurnItemCounts.ts")],
+  [88, "QueuedTurnInputIndex", () => import("./Migrations/088_QueuedTurnInputIndex.ts")],
+  [
+    89,
+    "ProjectionProjectsCustomTitle",
+    () => import("./Migrations/089_ProjectionProjectsCustomTitle.ts"),
+  ],
+  [90, "TurnItemTypeStatusIndex", () => import("./Migrations/090_TurnItemTypeStatusIndex.ts")],
+  [91, "ShellThreadReadIndexes", () => import("./Migrations/091_ShellThreadReadIndexes.ts")],
+  [92, "AuthConnectDevices", () => import("./Migrations/092_AuthConnectDevices.ts")],
+  [93, "AuthConnectDeniedRequests", () => import("./Migrations/093_AuthConnectDeniedRequests.ts")],
+  [
+    94,
+    "QueuedTurnInputIndexJsonValid",
+    () => import("./Migrations/094_QueuedTurnInputIndexJsonValid.ts"),
+  ],
+  [95, "ProviderTurnAttemptIndex", () => import("./Migrations/095_ProviderTurnAttemptIndex.ts")],
+  [
+    96,
+    "TurnItemMessageOrdinalIndex",
+    () => import("./Migrations/096_TurnItemMessageOrdinalIndex.ts"),
+  ],
+  [97, "TurnItemInlineWorkOutput", () => import("./Migrations/097_TurnItemInlineWorkOutput.ts")],
+  [
+    98,
+    "RepairStaleTitleRegeneration",
+    () => import("./Migrations/098_RepairStaleTitleRegeneration.ts"),
+  ],
+  [99, "IssueTrackerBindings", () => import("./Migrations/099_IssueTrackerBindings.ts")],
+  [100, "ActiveShellIndexIndexes", () => import("./Migrations/100_ActiveShellIndexIndexes.ts")],
+  [101, "BackgroundRecoveryIndexes", () => import("./Migrations/101_BackgroundRecoveryIndexes.ts")],
+  [102, "TurnStartReadIndexes", () => import("./Migrations/102_TurnStartReadIndexes.ts")],
+  [103, "DelegatedTaskReadIndexes", () => import("./Migrations/103_DelegatedTaskReadIndexes.ts")],
+  [104, "ThreadItemCounts", () => import("./Migrations/104_ThreadItemCounts.ts")],
+  [105, "PeerLinkSessionBinding", () => import("./Migrations/105_PeerLinkSessionBinding.ts")],
+  [
+    106,
+    "IssueTrackerAdditionalScopes",
+    () => import("./Migrations/106_IssueTrackerAdditionalScopes.ts"),
+  ],
+  [
+    107,
+    "ProjectionProjectsTrackedFolders",
+    () => import("./Migrations/107_ProjectionProjectsTrackedFolders.ts"),
+  ],
+  [108, "TaskFolders", () => import("./Migrations/108_TaskFolders.ts")],
+  [109, "WorktreePathKeyIndex", () => import("./Migrations/109_WorktreePathKeyIndex.ts")],
+  [110, "DeferredSlashCommandIndex", () => import("./Migrations/110_DeferredSlashCommandIndex.ts")],
+  [111, "AgentFeedback", () => import("./Migrations/111_AgentFeedback.ts")],
+  [112, "IssueTrackerAccounts", () => import("./Migrations/112_IssueTrackerAccounts.ts")],
+  [113, "Workflows", () => import("./Migrations/113_Workflows.ts")],
+  [114, "SupersededRunAttemptIndex", () => import("./Migrations/114_SupersededRunAttemptIndex.ts")],
+  [115, "LayoutCommandApprovals", () => import("./Migrations/115_LayoutCommandApprovals.ts")],
+  [116, "WorkflowSkippedRuns", () => import("./Migrations/116_WorkflowSkippedRuns.ts")],
+  [117, "WorkflowRunIndexes", () => import("./Migrations/117_WorkflowRunIndexes.ts")],
+  [118, "WorkflowRunTags", () => import("./Migrations/118_WorkflowRunTags.ts")],
+  [119, "ForkHistoryMembership", () => import("./Migrations/119_ForkHistoryMembership.ts")],
+  [120, "WorkflowMailSender", () => import("./Migrations/120_WorkflowMailSender.ts")],
+  [121, "WorkflowPools", () => import("./Migrations/121_WorkflowPools.ts")],
+  [122, "WorkflowRunSubject", () => import("./Migrations/122_WorkflowRunSubject.ts")],
+  [
+    123,
+    "PeerLinkReachabilityErrors",
+    () => import("./Migrations/123_PeerLinkReachabilityErrors.ts"),
+  ],
+  [124, "AgentFeedbackErrorCode", () => import("./Migrations/124_AgentFeedbackErrorCode.ts")],
+  [125, "WorkflowOpenedRunReceipts", () => import("./Migrations/125_WorkflowOpenedRunReceipts.ts")],
+  [126, "WorkflowRunTagIndex", () => import("./Migrations/126_WorkflowRunTagIndex.ts")],
+  [127, "PullRequestThreadIndex", () => import("./Migrations/127_PullRequestThreadIndex.ts")],
+  [
+    128,
+    "WorkflowRunReferenceLookup",
+    () => import("./Migrations/128_WorkflowRunReferenceLookup.ts"),
+  ],
+  [
+    129,
+    "ScheduledTaskPendingOutcome",
+    () => import("./Migrations/129_ScheduledTaskPendingOutcome.ts"),
+  ],
+  [130, "ScheduledRunPromptIndex", () => import("./Migrations/130_ScheduledRunPromptIndex.ts")],
+  [
+    131,
+    "RunRestartContinuationIndex",
+    () => import("./Migrations/131_RunRestartContinuationIndex.ts"),
+  ],
+  [132, "PendingSettleScripts", () => import("./Migrations/132_PendingSettleScripts.ts")],
+  [133, "CleanMessageSearchIndex", () => import("./Migrations/133_CleanMessageSearchIndex.ts")],
+  [134, "WorkflowRunResultPreviews", () => import("./Migrations/134_WorkflowRunResultPreviews.ts")],
+  [
+    135,
+    "DropCommandReceiptSequenceIndex",
+    () => import("./Migrations/135_DropCommandReceiptSequenceIndex.ts"),
+  ],
+  [
+    136,
+    "StripStoredToolOutputImageBytes",
+    () => import("./Migrations/136_StripStoredToolOutputImageBytes.ts"),
+  ],
+  [
+    137,
+    "RefreshLinkLabelSearchText",
+    () => import("./Migrations/137_RefreshLinkLabelSearchText.ts"),
+  ],
+  [138, "ScheduledTaskGateScript", () => import("./Migrations/138_ScheduledTaskGateScript.ts")],
+  [
+    139,
+    "DropUnusedNodeAndTurnItemIndexes",
+    () => import("./Migrations/139_DropUnusedNodeAndTurnItemIndexes.ts"),
+  ],
+  [140, "EffectClaimIndex", () => import("./Migrations/140_EffectClaimIndex.ts")],
+  [
+    141,
+    "ActiveShellIndexDelegatedFrom",
+    () => import("./Migrations/141_ActiveShellIndexDelegatedFrom.ts"),
+  ],
+  [
+    142,
+    "TurnItemFoldPlanningIndexes",
+    () => import("./Migrations/142_TurnItemFoldPlanningIndexes.ts"),
+  ],
+  [143, "LimitRecoveryWakeIndex", () => import("./Migrations/143_LimitRecoveryWakeIndex.ts")],
+  [144, "PendingHandoffIndex", () => import("./Migrations/144_PendingHandoffIndex.ts")],
+  [145, "ThreadWorktreeLookupIndex", () => import("./Migrations/145_ThreadWorktreeLookupIndex.ts")],
+  [146, "IssueThreadIndex", () => import("./Migrations/146_IssueThreadIndex.ts")],
+  [147, "ScheduledTaskSendMode", () => import("./Migrations/147_ScheduledTaskSendMode.ts")],
+  [
+    148,
+    "SubagentResultTransferIndex",
+    () => import("./Migrations/148_SubagentResultTransferIndex.ts"),
+  ],
+  [149, "EffectOutboxPruneIndex", () => import("./Migrations/149_EffectOutboxPruneIndex.ts")],
+  [150, "WorkflowStepThreadIndex", () => import("./Migrations/150_WorkflowStepThreadIndex.ts")],
+  [151, "HomeWidgets", () => import("./Migrations/151_HomeWidgets.ts")],
+  [
+    152,
+    "HomeWidgetInlineWorkOutput",
+    () => import("./Migrations/152_HomeWidgetInlineWorkOutput.ts"),
+  ],
+  [153, "ActiveThreadGroupIndex", () => import("./Migrations/153_ActiveThreadGroupIndex.ts")],
+  [154, "WebhookTaskDueIndex", () => import("./Migrations/154_WebhookTaskDueIndex.ts")],
+  [155, "GuestShareLookupIndex", () => import("./Migrations/155_GuestShareLookupIndex.ts")],
+  [156, "RunUpdatedEventIndex", () => import("./Migrations/156_RunUpdatedEventIndex.ts")],
+  [
+    157,
+    "WorkflowRunsByWorkflowIndex",
+    () => import("./Migrations/157_WorkflowRunsByWorkflowIndex.ts"),
+  ],
+  [158, "WorkflowExpiryIndexes", () => import("./Migrations/158_WorkflowExpiryIndexes.ts")],
+  [159, "WorkflowRunningStepIndex", () => import("./Migrations/159_WorkflowRunningStepIndex.ts")],
+  [160, "FreshContextRunIndex", () => import("./Migrations/160_FreshContextRunIndex.ts")],
+  [
+    161,
+    "WorkflowRunsParentWaitIndex",
+    () => import("./Migrations/161_WorkflowRunsParentWaitIndex.ts"),
+  ],
+  [162, "LiveRunForkIndex", () => import("./Migrations/162_LiveRunForkIndex.ts")],
+  [
+    163,
+    "ProjectSettledThreadsIndex",
+    () => import("./Migrations/163_ProjectSettledThreadsIndex.ts"),
+  ],
+  [
+    164,
+    "TimelineHistoryReadIndexes",
+    () => import("./Migrations/164_TimelineHistoryReadIndexes.ts"),
+  ],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
 
-// Each of these scans or rewrites every turn item, event, or message: 142 took 38s on a 10 GB
-// database while the rest took milliseconds. Startup screens warn before these, so tag new ones.
+// Startup screens warn before steps that scan or rewrite every turn item, event, or message.
 const LONG_MIGRATION_IDS: ReadonlySet<number> = new Set([
-  62, 64, 66, 68, 70, 71, 74, 75, 83, 84, 87, 88, 90, 94, 96, 97, 101, 133, 136, 137, 142, 152,
+  62, 64, 66, 68, 70, 71, 74, 75, 83, 84, 87, 88, 90, 94, 96, 97, 101, 133, 136, 137, 142, 152, 156,
+  164,
 ]);
 
-const makeMigrationLoader = (throughId?: number) =>
-  Migrator.fromRecord(
-    Object.fromEntries(
-      migrationEntries
-        .filter(([id]) => throughId === undefined || id <= throughId)
-        .map(([id, name, migration]) => [`${id}_${name}`, migration]),
-    ),
+// On cold APFS files, skipping overflow pages defeats read-ahead during the item and event scans.
+// Read sequentially alongside SQLite. Closing a second descriptor in this process would release
+// SQLite's POSIX locks, so a scoped child does the read and discards the bytes.
+const prefetchMigrationPages = Effect.fn("prefetchMigrationPages")(function* () {
+  if ((yield* HostProcess.Platform) !== "darwin") return;
+  const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
+  if (Option.isNone(spawner)) return;
+  const sql = yield* SqlClient.SqlClient;
+  const [db] = yield* sql<{ file: string; bytes: number }>`
+    SELECT file, page_count * page_size AS bytes
+    FROM pragma_database_list, pragma_page_count, pragma_page_size
+    WHERE name = 'main'
+  `;
+  const MiB = 1024 * 1024;
+  if (!db?.file || db.bytes < 128 * MiB) return;
+  const totalMemory = yield* HostProcess.TotalMemoryBytes;
+  const blocks = Math.floor(totalMemory() / 2 / MiB);
+  yield* spawner.value.spawn(
+    ChildProcess.make("/bin/dd", [`if=${db.file}`, "of=/dev/null", "bs=1m", `count=${blocks}`], {
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+    }),
+  );
+}, Effect.ignore);
+
+const makeMigrationLoader = (throughId?: number): Migrator.Loader<never> =>
+  Effect.succeed(
+    migrationEntries
+      .filter(([id]) => throughId === undefined || id <= throughId)
+      .map(([id, name, load]) => [id, name, Effect.promise(load)] as const),
   );
 
 const FIRST_V2_MIGRATION_ID = 55;
@@ -514,10 +686,13 @@ const reconcileScheduleDispatchMigration = Effect.fn("reconcileScheduleDispatchM
             message: "Cannot reconcile plugin schedule migration with unexpected later migrations.",
           });
         if (legacy.migration_id === 57) {
-          yield* Migration0057;
-          yield* Migration0058;
+          yield* (yield* Effect.promise(() => import("./Migrations/057_ScheduledTaskWebhooks.ts")))
+            .default;
+          yield* (yield* Effect.promise(() => import("./Migrations/058_WebhookRelayDeliveries.ts")))
+            .default;
         }
-        yield* Migration0059;
+        yield* (yield* Effect.promise(() => import("./Migrations/059_ScheduledTaskDelivery.ts")))
+          .default;
         yield* sql`UPDATE effect_sql_migrations SET migration_id = 60 WHERE migration_id = ${legacy.migration_id}`;
         if (legacy.migration_id === 57)
           yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (57, 'ScheduledTaskWebhooks'), (58, 'WebhookRelayDeliveries')`;
@@ -572,6 +747,9 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
     ...scheduleDispatchMigrations,
   ];
   yield* Effect.gen(function* () {
+    if (latestRecordedId > 0 && pending.some(([id]) => id === 142 || id === 152 || id === 156)) {
+      yield* prefetchMigrationPages();
+    }
     for (const [index, [id, name]] of pending.entries()) {
       const step = {
         current: index + 1,
@@ -592,6 +770,7 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
       executedMigrations.push(...(yield* run({ loader: makeMigrationLoader(id) })));
     }
   }).pipe(
+    Effect.scoped,
     Effect.ensuring(Option.isSome(progress) ? Ref.set(progress.value.current, null) : Effect.void),
   );
   const migrations = executedMigrations.map(([id, name]) => `${id}_${name}`);

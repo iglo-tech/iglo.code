@@ -5,7 +5,7 @@ iglo.code includes a built-in preview browser beside your conversation so you an
 ## Open and navigate
 
 - Open the right panel in a thread and choose **Browser** (or click a running dev server in the thread's **Servers** list).
-- **Where tabs run**: Tabs stream from the host's Chromium (about a 200 MB one-time download; see [Browser on a remote environment](./remote-access.md#browser-on-a-remote-environment) and [Browser host setup](./remote-access.md#browser-host-setup)). Browser tabs belong to the environment, so you and your agents see the same tabs from any device.
+- **Where tabs run** — [Set up Ardia on the host](./remote-access.md#browser-host-setup). The pane shows the same page the agent controls.
 - **Passkeys and browser sign-in prompts**: The built-in browser can't use passkeys, security keys, browser account pickers (FedCM), or digital ID wallets. Sign-in pages that ask for one fall back to their other methods, such as **Try another way** on Google.
 - **Find on page**: Press `mod+f` inside a browser tab (or use its **⋮** menu if the page intercepts `mod+f`).
 
@@ -13,7 +13,7 @@ iglo.code includes a built-in preview browser beside your conversation so you an
 
 Configure defaults in **Settings → Browser**:
 
-- **Browser profiles**: Maintain separate cookie/storage profiles and set a **Default browser profile**.
+- **Browser profiles** — Default uses Ardia’s main profile. To use another Ardia profile, add its exact name and choose **Set as default**. A new name creates a profile on first use. Removing the entry clears cookies and cache. Delete the profile itself in Ardia.
 - **Viewport, zoom & appearance**: Set **Default browser viewport** (fill, freeform, or phone/tablet presets with portrait/landscape rotation), **Default browser zoom**, and **Default browser appearance** (system/light/dark).
 - **Links & search**: Configure **Open links in** and **Search engine**.
 
@@ -23,6 +23,16 @@ Configure defaults in **Settings → Browser**:
 - **Screen recordings**: Record browser interactions directly from the tab toolbar. Configure **Browser recording frame rate**, **Show key presses in recordings**, and **Show mouse presses in recordings** in **Settings → Browser**.
 
 ## Agent browser access
+
+**Agents share your saved logins and site data.** This includes scheduled agents
+and runs started with no browser pane open. Agent sessions use separate tabs in one
+window per profile. iglo.code minimizes that window where supported and keeps a single blank tab when idle. Closing a tab keeps your sign-ins. Private tabs
+and disposable profiles are no longer available. Only grant browser access to
+agents you trust with those accounts.
+
+If Settings → Browser reports that Ardia control is off, open Ardia on the named host. Go to **Settings → Plugins → Command Line**, turn **Control** on, then choose **Retry** in iglo.code.
+
+On KDE, the live view and screenshots can stall while all displays are off, for example when a laptop lid is closed. Wake a display to restore frames. Agents can still request text-only snapshots.
 
 Agents can open tabs, navigate, click, type, inspect accessibility snapshots, and take screenshots using iglo.code's `preview_*` tools.
 

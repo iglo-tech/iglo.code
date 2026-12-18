@@ -61,7 +61,11 @@ import {
 } from "../../lib/composerContextRecords";
 import type { TerminalContextDraft } from "../../lib/terminalContext";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
-import { formatInlineContextReference } from "../../lib/composerContextReferences";
+import { imageOriginalId } from "./composerAttachmentFiles";
+import {
+  formatInlineContextReference,
+  producerIdFromComposerContextId,
+} from "@t3tools/client-runtime/composer-editor/inline-context-references";
 
 // Kept per route so a send in flight, and the multiple-model selections, survive
 // ChatView remounting while the user navigates.
@@ -270,15 +274,33 @@ export async function rewindToMessage(input: {
     const images: ComposerImageAttachment[] = [];
     const restoredFiles: ComposerFileAttachment[] = [];
     const chipsByAttachmentId = new Map<string, string>();
+    // Rewind assigns fresh draft ids. Rebuild photo pairs from the local ids retained
+    // in the message context so redacting a restored preview still removes its original.
+    const restoredIds = new Map<string, string>();
+    const originals = new Map<string, string>();
+    for (const record of message.context?.records ?? []) {
+      if (record.kind !== "image" || !("attachmentId" in record)) continue;
+      const id = randomUUID();
+      restoredIds.set(record.attachmentId, id);
+      originals.set(
+        imageOriginalId(producerIdFromComposerContextId("image", record.contextId)),
+        imageOriginalId(id),
+      );
+    }
+    for (const record of message.context?.records ?? []) {
+      if (record.kind !== "file" || !("attachmentId" in record)) continue;
+      const id = originals.get(producerIdFromComposerContextId("file", record.contextId));
+      if (id) restoredIds.set(record.attachmentId, id);
+    }
     files.forEach((file, index) => {
+      const original = message.attachments?.[index];
       const attachment = {
-        id: randomUUID(),
+        id: (original && restoredIds.get(original.id)) ?? randomUUID(),
         name: file.name,
         mimeType: file.type,
         sizeBytes: file.size,
         file,
       };
-      const original = message.attachments?.[index];
       let reference;
       if (original?.type === "image") {
         const image = {
@@ -407,8 +429,8 @@ export function restoreComposerDraft(
     current?.prompt.trim() ? `${current.prompt}\n\n${snapshot.draftText}` : snapshot.draftText,
   );
   store.setReplyTo(draftTarget, current?.replyTo ?? snapshot.replyTo);
-  store.addImages(draftTarget, images);
   store.addFiles(draftTarget, snapshot.files);
+  store.addImages(draftTarget, images);
   store.setTerminalContexts(
     draftTarget,
     withRestored(current?.terminalContexts, snapshot.terminalContexts, (context) => context.id),

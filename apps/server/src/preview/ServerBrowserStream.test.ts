@@ -677,3 +677,28 @@ it.effect("pauses, resumes and resizes frame streaming over the wire for read-on
     expect(attachments).toHaveLength(1);
   }),
 );
+
+it.effect("requires preview access to check control on a remote browser host", () =>
+  Effect.gen(function* () {
+    const browser = ServerBrowser.ServerBrowser.of({
+      clearProfile: () => Effect.void,
+      profileReporter: Effect.succeed(() => Effect.void),
+      openDownload: () => Effect.succeedNone,
+      answerFileChooser: () => Effect.succeed(false),
+      attachViewer: () => Effect.die("unused"),
+      controlOffHost: Effect.succeed("mac-mini"),
+    });
+    const { auth, handler } = yield* makeWebHandler(browser);
+    const get = (scopes: ReadonlyArray<AuthEnvironmentScope>) =>
+      Effect.gen(function* () {
+        const { ticket } = yield* issueMediaTicket(auth, scopes);
+        return yield* Effect.promise(() =>
+          handler(new Request(`http://t3.test/api/preview-stream/control?wsTicket=${ticket}`)),
+        );
+      });
+    expect((yield* get([AuthOrchestrationReadScope])).status).toBe(403);
+    const response = yield* get([AuthPreviewOperateScope]);
+    expect(response.status).toBe(200);
+    expect(yield* Effect.promise(() => response.json())).toEqual({ controlOffHost: "mac-mini" });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

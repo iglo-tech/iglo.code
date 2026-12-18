@@ -47,7 +47,23 @@ if (
   const launcher =
     command === "__service-launcher" ? await import("./cli/serviceLauncher.ts") : undefined;
   const launcherOptions = launcher?.parseServiceLauncherArgs(process.argv.slice(3));
-  if (launcher !== undefined && launcherOptions !== undefined) {
+  if (command === "__service-permissions") {
+    const { permissionRequest } = await import("./servicePermissions.ts");
+    const permission = permissionRequest(process.argv[3]);
+    const home = process.env.IGLO_CODE_HOME;
+    if (
+      // oxlint-disable-next-line t3code/no-global-process-runtime -- Bootstrap runs outside Effect.
+      process.platform !== "darwin" ||
+      !home ||
+      !permission ||
+      NodeFS.realpathSync(home + "/runtime/launcher/iglo.code") !== process.execPath
+    )
+      throw new Error("Run iglo.code service permissions from the installed CLI.");
+    const { promptForPermissions } = await import("./macPermissions.ts");
+    process.stdout.write(promptForPermissions(permission, home));
+  } else if (launcher && process.argv[3] === "--check-version") {
+    process.stdout.write(launcher.launcherVersion);
+  } else if (launcher !== undefined && launcherOptions !== undefined) {
     await launcher.runServiceLauncherCli(launcherOptions);
   } else {
     await runCliCommand(command);

@@ -9,7 +9,6 @@ import {
   updateFeedFileName,
   type CliReleaseChannel,
 } from "@t3tools/shared/cliRelease";
-import { fromYaml } from "@t3tools/shared/schemaYaml";
 import * as Console from "effect/Console";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -18,7 +17,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { Argument, Command, Flag, GlobalFlag, Prompt } from "effect/cli";
+import { Argument, CliError, Command, Flag, GlobalFlag, Prompt } from "effect/cli";
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import packageJson from "../../package.json" with { type: "json" };
@@ -58,6 +57,9 @@ export class CliUpdateError extends Schema.TaggedError<CliUpdateError>()("CliUpd
   reason: Schema.String,
   cause: Schema.optional(Schema.Defect()),
 }) {
+  override get [CliError.userMessage]() {
+    return this.reason;
+  }
   override get message(): string {
     return this.reason;
   }
@@ -203,6 +205,7 @@ export const resolveMirrorVersion = Effect.fn("cli.update.resolve_mirror")(funct
       orElse: () => Effect.fail(unreadable),
     }),
   );
+  const { fromYaml } = yield* Effect.promise(() => import("@t3tools/shared/schemaYaml"));
   const { version } = yield* Schema.decodeEffect(
     fromYaml(Schema.Struct({ version: Schema.String })),
   )(body).pipe(Effect.mapError(() => unreadable));
@@ -693,6 +696,30 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
     }),
   );
 
+  // A deferred downgrade relies on the target supporting the fixed launcher's handoff.
+  if (
+    platform !== "win32" &&
+    serviceInstalled &&
+    !serviceCurrent &&
+    !restartService &&
+    compareExactServiceVersions(targetVersion, newestInstalled) < 0
+  ) {
+    const compatible = yield* runner
+      .run({
+        command: runtime.entryPath,
+        args: ["__service-launcher", "--check-version"],
+        timeout: "15 seconds",
+      })
+      .pipe(
+        Effect.map((result) => result.code === 0 && result.stdout.trim() === targetVersion),
+        Effect.orElseSucceed(() => false),
+      );
+    if (!compatible)
+      return yield* new CliUpdateError({
+        reason:
+          "This older service cannot defer activation. Rerun with --yes when ready to restart.",
+      });
+  }
   const launchedAs = (yield* HostProcess.IsExecutable) ? yield* resolveLauncherPath : undefined;
   const repointed = yield* repointLauncher({
     launchedAs,

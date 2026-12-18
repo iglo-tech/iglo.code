@@ -53,11 +53,11 @@ const seedUpstreamThrough = Effect.fn("seedUpstreamThrough")(function* (
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations({ toMigrationInclusive: FIRST_UPSTREAM_DIVERGENT_ID - 1 });
       let upstreamId = FIRST_UPSTREAM_DIVERGENT_ID - 1;
-      for (const [forkId, name, migration] of migrationEntries) {
+      for (const [forkId, name, load] of migrationEntries) {
         if (forkId < FIRST_UPSTREAM_DIVERGENT_ID || FORK_ONLY_MIGRATION_IDS.has(forkId)) continue;
         upstreamId += 1;
         if (forkId > throughForkId) break;
-        yield* migration;
+        yield* (yield* Effect.promise(load)).default;
         yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (${upstreamId}, ${name})`;
       }
     }),

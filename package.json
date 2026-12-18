@@ -72,6 +72,7 @@
     "start": "vp run --filter t3 start",
     "icons:export": "bun scripts/export-brand-icons.ts",
     "icons:check": "bun scripts/export-brand-icons.ts --check",
+    "html-render:generate": "bun scripts/generate-html-render.ts",
     "i18n:check": "bun scripts/i18n-check.ts",
     "licenses:sync": "bun scripts/sync-third-party-license-notices.ts",
     "build": "vp run --filter './apps/*' build",

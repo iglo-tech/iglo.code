@@ -1,3 +1,4 @@
+import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   deriveLogicalProjectKeyFromSettings,
@@ -5,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 
+import { hasPendingKeys } from "../components/chat/pendingKeys";
 import { carryFanoutSelections } from "../components/chat/useDraftEnvironmentRouting";
 import {
   composerDraftHasUserContent,
@@ -23,7 +25,7 @@ import { retargetDraftWorkspace } from "./retargetDraftWorkspace";
 import { seedDraftModelSelection } from "./seedDraftModelSelection";
 
 /**
- * Moves an unsent draft with content or active dictation to `project`. For an empty draft with
+ * Moves an unsent draft with content, pending keys or active dictation to `project`. For an empty draft with
  * no active dictation, the caller should open the project's own draft to avoid replacing it
  * and stranding browser tabs on it. With `followDefaultMachine`, a project picked without
  * naming a machine lands on its default machine, like a new thread does.
@@ -35,10 +37,12 @@ export function moveDraftToProject(
 ): boolean {
   const store = useComposerDraftStore.getState();
   const session = store.getDraftSession(draftId);
+  const draft = store.getComposerDraft(draftId);
   if (
     session === null ||
     session.promotedTo != null ||
-    (!composerDraftHasUserContent(store.getComposerDraft(draftId)) &&
+    (!composerDraftHasUserContent(draft) &&
+      !hasPendingKeys(composerTargetKey(draftId)) &&
       !hasActiveVoiceInput(composerTargetKey(draftId)))
   ) {
     return false;
@@ -65,6 +69,13 @@ export function moveDraftToProject(
           candidate.id === defaultRef.projectId,
       )) ||
     requestedProject;
+  // Secured key files live on the draft's machine and cannot follow it to another.
+  if (
+    session.environmentId !== project.environmentId &&
+    pastedSecretReferenceFiles(draft?.prompt ?? "").length > 0
+  ) {
+    return false;
+  }
   const projectRef = scopeProjectRef(project.environmentId, project.id);
   carryFanoutSelections(session, project.environmentId);
   store.setLogicalProjectDraftThreadId(

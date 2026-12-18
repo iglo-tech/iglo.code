@@ -141,8 +141,12 @@
     ".": {
       // Keep vendored reference repositories outside the root project.
       "project": ["*.{js,mjs,cjs,ts,mts,cts}"],
-      // CodeRabbit loads its configuration by filename.
-      "entry": [".coderabbit.config.ts"],
+      "entry": [
+        // CodeRabbit loads its configuration by filename.
+        ".coderabbit.config.ts",
+        // scripts/i18n-untranslated.ts passes it to `vp lint --config`.
+        "vite.i18n-audit.config.ts",
+      ],
     },
     "evals": {
       // The grader loads these answers by path, as the server loads a definitions file.
@@ -161,6 +165,7 @@
         "export-brand-icons.ts",
         "generate-release-notes.ts",
         "i18n-check.ts",
+        "release-local.ts",
         "release-smoke.ts",
         "resolve-nightly-release.ts",
         "smoke-cli-archive.ts",
@@ -229,6 +234,11 @@
     "packages/*": {
       // These workspace packages are private to this monorepo.
       "includeEntryExports": true,
+    },
+    "packages/shared": {
+      "includeEntryExports": true,
+      // The HTML render generator bundles these entries by path.
+      "entry": ["src/htmlRender/{bootstrap,escape,filePreviewScroll,nativeOpenImage}.js!"],
     },
     "packages/effect-acp": {
       "includeEntryExports": true,

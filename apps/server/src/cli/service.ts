@@ -1,3 +1,4 @@
+import * as Schema from "effect/Schema";
 import * as NodeUtil from "node:util";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -14,6 +15,7 @@ import * as BootService from "../cloud/bootService.ts";
 import type { PinnedRuntimeProgress } from "../cloud/pinnedRuntime.ts";
 import * as ServiceProtection from "../cloud/serviceProtection.ts";
 import { compareExactServiceVersions, SERVICE_ENV_FILE } from "../cloud/serviceProtocol.ts";
+import { permissions, requestPermissions } from "../servicePermissions.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
@@ -308,6 +310,59 @@ const serviceUpdateCommand = Command.make("update", serviceReconcileFlags).pipe(
   ),
 );
 
+class ServicePermissionsError extends Schema.TaggedError<ServicePermissionsError>()(
+  "ServicePermissionsError",
+  {
+    reason: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message() {
+    return this.reason;
+  }
+}
+
+const servicePermissionsCommand = Command.make("permissions", {
+  ...projectLocationFlags,
+  cleanup: Flag.Boolean("cleanup").pipe(
+    Flag.withDescription(
+      "List old macOS permission entries and open Privacy & Security for review.",
+    ),
+  ),
+  only: Flag.Literals("only", permissions).pipe(Flag.withDefault("all")),
+}).pipe(
+  Command.withDescription(
+    "Request macOS permissions from the running service. Use --only to open an individual pane.",
+  ),
+  Command.withHandler((flags) =>
+    runServiceCommand(
+      flags,
+      Effect.gen(function* () {
+        const platform = yield* HostProcess.Platform;
+        if (platform !== "darwin")
+          return yield* new ServicePermissionsError({
+            reason: "Service permissions are only available on macOS.",
+          });
+        const { baseDir } = yield* ServerConfig.ServerConfig;
+        if (flags.cleanup && flags.only !== "all")
+          return yield* new ServicePermissionsError({
+            reason: "Use --cleanup separately from --only.",
+          });
+        const result = yield* Effect.tryPromise({
+          try: () => requestPermissions(baseDir, flags.cleanup ? "cleanup" : flags.only),
+          catch: (cause) =>
+            new ServicePermissionsError({
+              reason:
+                "Cannot request macOS permissions. Check that the updated service is running and try again.",
+              cause,
+            }),
+        });
+        yield* Console.log(result);
+      }),
+    ),
+  ),
+);
+
 const serviceRestartCommand = Command.make("restart", projectLocationFlags).pipe(
   Command.withDescription(
     "Restart the background service. Picks up a version installed by `iglo.code update` that was not restarted at the time.",
@@ -434,6 +489,7 @@ const serviceProtectCommand = Command.make("protect", {
             return yield* Console.log(unsupported);
           }
           const userUnitDir = (yield* Path.Path).dirname(unitPath);
+          const restart = yield* resolveHostCliHint("service restart", flags.baseDir);
 
           if (flags.undo) {
             const installed = yield* ServiceProtection.installedProtection(
@@ -458,7 +514,7 @@ const serviceProtectCommand = Command.make("protect", {
             if (!(yield* confirm(flags.yes, "Remove iglo.code service protection?"))) return;
             yield* ServiceProtection.removeProtection(installed);
             return yield* Console.log(
-              "Removed iglo.code service protection. The server's OOM score returns to normal after `iglo.code service restart`.",
+              `Removed iglo.code service protection. The server's OOM score returns to normal after \`${restart}\`.`,
             );
           }
 
@@ -498,8 +554,8 @@ const serviceProtectCommand = Command.make("protect", {
           yield* ServiceProtection.applyProtection(plan);
           yield* Console.log(
             memoryController
-              ? "Protected iglo.code. Memory protection applies now; the server takes its OOM score after `iglo.code service restart`. Undo with `iglo.code service protect --undo`."
-              : "Protected iglo.code's OOM score; the server takes it after `iglo.code service restart`. Memory protection applies once the kernel's memory controller is enabled. Undo with `iglo.code service protect --undo`.",
+              ? `Protected iglo.code. Memory protection applies now; the server takes its OOM score after \`${restart}\`. Undo with \`iglo.code service protect --undo\`.`
+              : `Protected iglo.code's OOM score; the server takes it after \`${restart}\`. Memory protection applies once the kernel's memory controller is enabled. Undo with \`iglo.code service protect --undo\`.`,
           );
         }).pipe(Effect.provide(ProcessRunner.layer)),
       );
@@ -512,6 +568,7 @@ export const serviceCommand = Command.make("service").pipe(
   Command.withSubcommands([
     serviceInstallCommand,
     serviceRestartCommand,
+    servicePermissionsCommand,
     serviceUninstallCommand,
     serviceStatusCommand,
     serviceProtectCommand,
