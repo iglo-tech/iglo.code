@@ -264,16 +264,17 @@ it.effect.each([
   }).pipe(Effect.provide(Layer.fresh(TestConsole.layer))),
 );
 
-it("keeps Xvfb and window management dependencies off desktops on each supported distribution", () => {
-  for (const [manager, xvfb] of [
-    ["apt-get", "xvfb"],
-    ["pacman", "xorg-server-xvfb"],
-    ["dnf", "xorg-x11-server-Xvfb"],
+it("keeps Xvfb, its WebGL renderer and window management dependencies off desktops on each supported distribution", () => {
+  for (const [manager, xvfb, mesa] of [
+    ["apt-get", "xvfb", "libgl1-mesa-dri"],
+    ["pacman", "xorg-server-xvfb", "mesa"],
+    ["dnf", "xorg-x11-server-Xvfb", "mesa-dri-drivers"],
   ] as const) {
     const packages = linuxPackages(manager, false);
-    expect(packages).toEqual(expect.arrayContaining([xvfb, "xdotool", "fontconfig"]));
+    expect(packages).toEqual(expect.arrayContaining([xvfb, mesa, "xdotool", "fontconfig"]));
     const desktop = linuxPackages(manager, true);
     expect(desktop).not.toContain(xvfb);
+    expect(desktop).not.toContain(mesa);
     expect(desktop).not.toContain("xdotool");
     expect(desktop).toContain(manager === "dnf" ? "ffmpeg-free" : "ffmpeg");
     expect(desktop[0]).toBe(manager === "pacman" ? "-S" : "install");

@@ -452,9 +452,11 @@ export class ArdiaHost {
     const cli = new ArdiaCli(executable, env, this.directory, managed, this.platform);
     if (!managed) return cli;
     if (this.closed) throw new Error(setup);
+    // Xvfb offers only Mesa llvmpipe, which Chromium blocklists, leaving WebGL off: maps and
+    // canvas apps break, and bot checks such as DataDome block the browser outright.
     const child = NodeChildProcess.spawn(
       "/usr/bin/ardia",
-      ["--no-onboarding", "--ozone-platform=x11"],
+      ["--no-onboarding", "--ozone-platform=x11", "--ignore-gpu-blocklist"],
       { env, stdio: "ignore" },
     );
     this.child = child;

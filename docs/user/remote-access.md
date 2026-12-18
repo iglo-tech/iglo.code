@@ -258,7 +258,7 @@ if setup requests administrator privileges for missing dependencies.
 sudo iglo.code browser setup
 ```
 
-On headless hosts setup installs the verified CLI, Xvfb, fonts and ffmpeg.
+On headless hosts setup installs the verified CLI, Xvfb, Mesa (for WebGL), fonts and ffmpeg.
 On Debian and Ubuntu it also installs Ardia if needed. Run the server as your regular user. Without a display the server
 starts Xvfb and Ardia on first use and approves the pinned CLI automatically.
 The default server uses your normal Ardia profile. On a new install with group-writable

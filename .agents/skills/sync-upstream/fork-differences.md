@@ -309,7 +309,10 @@ current when an authorized change replaces a decision.
   and the pinned CLI stream behind the server browser and preview tools. Each
   tab shares one minimized agent window per persistent Ardia profile, including unattended
   opens. Keep Linux desktops on the user's running browser even from SSH, and
-  reserve Xvfb for headless servers. Preserve apt, pacman and dnf setup and the
+  reserve Xvfb for headless servers. The managed Xvfb Ardia runs with
+  `--ignore-gpu-blocklist` so WebGL works on Mesa llvmpipe (setup installs Mesa);
+  without it DataDome sites such as allegro.pl block the browser. Never fake the
+  fingerprint instead. Preserve apt, pacman and dnf setup and the
   verified server-home CLI fallback for Linux desktops and macOS. Surface disabled Ardia control on the affected host in Browser settings and preview tools. Pin the resolved desktop CLI across restarts. Only explicit browser setup may replace a missing or outdated pin. Preserve the reported default across restarts. No private partitions,
   Playwright launchers or Chrome downloads in the pane. Only HTML rendering
   uses the isolated Chrome installer and its separate render-setup command.
