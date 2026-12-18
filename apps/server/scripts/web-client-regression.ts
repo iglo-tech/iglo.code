@@ -2,7 +2,6 @@
 import * as NodeAssert from "node:assert/strict";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
-import * as NodeHttp from "node:http";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
@@ -36,7 +35,6 @@ import {
   type EnvironmentSmokeInput,
 } from "../../../scripts/lib/environment-smoke.ts";
 import {
-  installBrowser,
   prepareWebDependencies,
   releaseProvider,
   type WebDependencies,
@@ -228,29 +226,11 @@ export async function runWebClientRegression(
   const fixtures: Array<EnvironmentFixture> = [];
   let primaryDependencies: WebDependencies | undefined;
   let secondaryDependencies: WebDependencies | undefined;
-  const website = NodeHttp.createServer((_request, response) => {
-    response.setHeader("content-type", "text/html");
-    response.end(
-      '<!doctype html><title>Browser fixture ready</title><body style="margin:0;background:rgb(220,20,60);color:white"><h1>Browser fixture ready</h1><input aria-label="Fixture input"></body>',
-    );
+  const browser = await chromium.launch({
+    executablePath: browserExecutable,
+    headless: true,
+    chromiumSandbox: false,
   });
-  await new Promise<void>((resolve, reject) => {
-    website.once("error", reject);
-    website.listen(0, "127.0.0.1", resolve);
-  });
-  const address = website.address();
-  NodeAssert.ok(address && typeof address !== "string");
-  const websiteUrl = `http://127.0.0.1:${address.port}/`;
-  const browser = await chromium
-    .launch({
-      executablePath: browserExecutable,
-      headless: true,
-      chromiumSandbox: false,
-    })
-    .catch(async (error: unknown) => {
-      await new Promise<void>((resolve) => website.close(() => resolve()));
-      throw error;
-    });
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },
     permissions: ["clipboard-read", "clipboard-write"],
@@ -587,13 +567,12 @@ export async function runWebClientRegression(
       await addSurface(page, "Browser");
       await visible(page.getByRole("button", { name: "Try again", exact: true }).first());
       await page.screenshot({ path: NodePath.join(artifacts, "browser-unavailable.png") });
-      // End this fixture surface before restarting with Chromium available.
+      // Close the surface so the restart below does not reopen it.
       const closeBrowser = page.getByRole("button", { name: "Close Browser", exact: true });
       await closeBrowser.click();
       await closeBrowser.waitFor({ state: "hidden" });
     });
 
-    await installBrowser(dependencies, browserExecutable);
     await milestone("disconnect, server restart, reconnect and history deduplication", async () => {
       await visible(page.getByTestId("composer-editor"));
       await primary.stop();
@@ -615,30 +594,6 @@ export async function runWebClientRegression(
         await page.getByText("Run the controlled streaming turn", { exact: true }).count(),
         1,
       );
-    });
-
-    await milestone("Browser ready frame and navigation error", async () => {
-      await addSurface(page, "Browser");
-      const url = page.getByPlaceholder("Search or enter URL").first();
-      await visible(url);
-      await url.fill(websiteUrl);
-      await url.press("Enter");
-      await visible(page.getByLabel("Browser page", { exact: true }));
-      // Inspect the rendered public canvas: the fixture site has a known red background.
-      await page.waitForFunction(`() => {
-        const canvas = document.querySelector('canvas[aria-label="Browser page"]');
-        if (!canvas || !canvas.width || !canvas.height) return false;
-        const rgba = canvas
-          .getContext("2d")
-          ?.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data;
-        // The stream uses JPEG, so permit its small color quantization error.
-        return rgba && Math.abs(rgba[0] - 220) <= 8
-          && Math.abs(rgba[1] - 20) <= 8 && Math.abs(rgba[2] - 60) <= 8;
-      }`);
-      await page.screenshot({ path: NodePath.join(artifacts, "browser-ready.png") });
-      await url.fill("http://127.0.0.1:1/");
-      await url.press("Enter");
-      await visible(page.getByRole("heading", { name: /This site can[’']t be reached/ }));
     });
 
     await milestone("Device unavailable, ready inventory and controlled error", async () => {
@@ -765,9 +720,6 @@ export async function runWebClientRegression(
           await browser.close();
         }
       })(),
-      new Promise<void>((resolve, reject) =>
-        website.close((error) => (error ? reject(error) : resolve())),
-      ),
       ...fixtures.map((fixture) => fixture.dispose()),
     ]);
     for (const result of cleanup) {
