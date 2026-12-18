@@ -318,6 +318,10 @@ current when an authorized change replaces a decision.
   Playwright launchers or Chrome downloads in the pane. Only HTML rendering
   uses the isolated Chrome installer and its separate render-setup command.
   Verify agent edits in the focused field before reporting success.
+  Bound every Ardia CLI call by its caller's deadline and kill the client when it
+  expires: Ardia holds a session's later commands behind one in flight, and Chromium
+  answers `Page.navigate` only at commit. An agent navigate that misses its deadline
+  stops the load; a human or restored one keeps loading, and status reports it as loading.
 - **Agents treat the browser as the user's signed-in browser.** The injected
   "Visuals and preview" rules tell agents to open and read a URL behind a login
   in `preview_*` before claiming no access, and to read a tab the user already

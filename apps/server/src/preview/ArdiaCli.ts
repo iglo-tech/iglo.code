@@ -158,7 +158,7 @@ export class ArdiaCli {
     this.windows = new ArdiaWindows(this);
   }
 
-  private invoke(args: readonly string[], input?: string) {
+  private invoke(args: readonly string[], input?: string, timeoutMs = 30000) {
     return new Promise<string>((resolve, reject) => {
       const child = NodeChildProcess.execFile(
         this.executable,
@@ -166,13 +166,16 @@ export class ArdiaCli {
         {
           cwd: this.directory,
           env: this.env,
-          timeout: 30000,
+          timeout: timeoutMs,
           maxBuffer: 16 * 1024 * 1024,
           encoding: "utf8",
         },
         (error, stdout, stderr) => {
           // execFile errors include argv, which can contain user input and signed URLs.
           if (disabled(stderr) || (error && disabled(stdout))) reject(controlOff());
+          // Killing the client frees the Ardia session; Chromium keeps any navigation it started.
+          else if (error?.killed && !stdout.trim())
+            reject(new DOMException("Ardia did not answer in time.", "TimeoutError"));
           else if (error && !stdout.trim())
             reject(
               stderr.includes("Connection reset by peer") ? connectionReset : new Error(setup),
@@ -203,11 +206,12 @@ export class ArdiaCli {
     return JSON.parse(await this.invoke(args)) as unknown;
   }
 
-  async browse(session: string, args: readonly string[], input?: string) {
+  async browse(session: string, args: readonly string[], input?: string, timeoutMs?: number) {
     const result = reply(
       await this.invoke(
         ["browse", "--session", session, "--pin-tab", "--no-auto-dialog", ...args],
         input,
+        timeoutMs,
       ),
     );
     if (!result.success && disabled(result.error ?? "")) throw controlOff();
