@@ -135,6 +135,7 @@ export const REMOVED_PATHS = [
   // Old project filter combobox row replaced by Discord project switcher rail.
   "apps/web/src/components/ProjectComboboxRow.tsx",
   "apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx",
+  "apps/web/src/components/sidebar/SidebarEnvironmentFilter.tsx",
   // Sidebar host-pressure pill dismissals; the fork shows load on the Fleet page.
   "packages/client-runtime/src/hostPressureDismissals.*",
   "apps/web/src/components/sidebar/SidebarHostPressureWarning.*",

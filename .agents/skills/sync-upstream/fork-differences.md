@@ -505,7 +505,11 @@ current when an authorized change replaces a decision.
     environment has not reported its scratch root still merges into the one No project
     entry (`isScratchProjectOrDefault`).
     Upstream's combobox pieces (`ProjectComboboxRow.tsx`, `filterSidebarProjectScopeItems`,
-    `reduceSidebarProjectScopeMenuState`) stay removed.
+    `reduceSidebarProjectScopeMenuState`) stay removed, and so does upstream's
+    environment filter that lives in that menu (`SidebarEnvironmentFilter.tsx`,
+    `sidebarExcludedEnvironmentIds`, `filterSidebarProjectScopeKeysByEnvironment`, and the
+    `excludedEnvironmentIds` plumbing through the sidebar, drafts, project groups, and
+    `chat.new`): the rail has no place for it.
   - **New thread.** The header is the search field with a ghost pencil icon beside
     it, with no Add project or filter buttons (adding lives in the command palette). A
     one-project rail scope starts the thread there, preferring the open thread's

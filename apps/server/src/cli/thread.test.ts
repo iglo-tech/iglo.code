@@ -486,9 +486,9 @@ it.effect("list resolves external tracked folders without overriding registered 
         ...(project === undefined ? [] : ["--project", project]),
       ]).pipe(
         provideToolSession((tool, args) => {
-          if (tool === "t3_project_list")
+          if (tool === "project_list")
             return Effect.succeed({ structuredContent: { projects, nextCursor: null } });
-          if (tool === "t3_thread_list") {
+          if (tool === "thread_list") {
             calls.push(args.projectId);
             return Effect.succeed({
               structuredContent: {

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type EnvironmentId,
   type ProviderInstanceId,
+  type ServerProvider,
   type ServerProviderUsageWindow,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
@@ -85,21 +86,32 @@ function openUsageLimits() {
 }
 
 export function ThreadDetailsUsage({
-  environmentId,
-  providerInstanceId,
-  model,
-  sources,
   cwd,
+  ...props
 }: Omit<ThreadDetailsUsageInput, "contextWindow"> & {
   readonly environmentId: EnvironmentId;
   readonly cwd: string | null;
 }) {
-  const gt = useGT();
-  const m = useMessages();
   const providers = resolveProvidersForCwd(
-    useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS,
+    useAtomValue(serverEnvironment.providersValueAtom(props.environmentId)) ??
+      EMPTY_SERVER_PROVIDERS,
     cwd,
   );
+  return <ThreadDetailsUsageLimits {...props} providers={providers} />;
+}
+
+export function ThreadDetailsUsageLimits({
+  environmentId,
+  providerInstanceId,
+  model,
+  sources,
+  providers,
+}: Omit<ThreadDetailsUsageInput, "contextWindow"> & {
+  readonly environmentId: EnvironmentId;
+  readonly providers: readonly ServerProvider[];
+}) {
+  const gt = useGT();
+  const m = useMessages();
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const limitsRef = useRef<HTMLDivElement>(null);
