@@ -88,6 +88,9 @@ export const REMOVED_PATHS = [
   "apps/server/src/binMain.ts",
   // Node/V8-inspector server benchmark; the fork's server runs on Bun.
   "scripts/server-metrics*",
+  // Node --import startup profiler (T3CODE_STARTUP_PROFILE_DIR); the fork starts on Bun.
+  "scripts/profile-startup.mjs",
+  "scripts/profile-startup-modules.mjs",
   // Upstream benchmarks build on the removed e2e scenarios (scripts/scenarios) and Playwright.
   "scripts/metrics",
   // Node-only spawn helper (fd passing over IPC) for libuv fork stalls; Bun spawns without forking.

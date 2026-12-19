@@ -30,8 +30,9 @@ do what they expected, a confusing instruction, or a missing capability. Choose 
 - **When I ask**: agents send a report only when you ask them to, about anything in iglo.code.
 - **Automatic**: agents also report iglo.code problems they hit on their own, such as an iglo.code tool that
   failed and made them find another way. These go out without asking you, so they carry only the
-  kind of problem and the tool or command it concerns, with no agent-written text, outline, or
-  conversation. `iglo.code feedback --kind bug --subject "iglo.code thread send" --expected "…" --actual "…"`
+  kind of problem, the tool or command it concerns, the error code, provider, and model, with no
+  agent-written text, outline, or conversation.
+  `iglo.code feedback --kind bug --subject "iglo.code thread send" --expected "…" --actual "…"`
   sends one the same way, so it works only in this mode.
 
 When you ask your agent for a report, in either mode, iglo.code shows it in the thread as a card
