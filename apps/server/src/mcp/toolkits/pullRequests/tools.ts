@@ -87,10 +87,14 @@ export type PullRequestTargetInput = typeof PullRequestTargetInput.Type;
 
 export class PullRequestThreadRequiredError extends Schema.TaggedError<PullRequestThreadRequiredError>()(
   "PullRequestThreadRequiredError",
-  {},
+  {
+    acceptsThreadId: Schema.optional(Schema.Boolean),
+  },
 ) {
   override get message(): string {
-    return "Pass threadId: this MCP client is not running inside a iglo.code thread.";
+    return this.acceptsThreadId === false
+      ? "This tool requires an iglo.code thread: this MCP client is not running inside one."
+      : "Pass threadId: this MCP client is not running inside an iglo.code thread.";
   }
 }
 
