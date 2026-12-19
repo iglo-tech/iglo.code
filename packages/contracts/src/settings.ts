@@ -1549,8 +1549,10 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed("paragraph" as const)),
   ),
   agentFeedback: Schema.Struct({
-    mode: AgentFeedbackMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("off" as const))),
-  }).pipe(Schema.withDecodingDefault(Effect.succeed({ mode: "off" as const }))),
+    mode: AgentFeedbackMode.pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed("on-request" as const)),
+    ),
+  }).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   enableProviderUpdateChecks: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Installs and removes managed provider runtimes as linked environments do. Never syncs sign-ins. */
   providerFleetSync: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),

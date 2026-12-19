@@ -4,7 +4,7 @@ import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";
 import { botRuntimeInstructions } from "./botInstructions.ts";
 import { T3_CODE_MEMORY_INSTRUCTIONS } from "./orchestrationInstructions.ts";
 
-/** None while agent feedback is off, so users who never opt in pay no context for it. */
+/** Omit feedback instructions when the tool is disabled. */
 const AGENT_FEEDBACK_INSTRUCTIONS = {
   off: "",
   "on-request": "Use `feedback` only when the user asks you to send T3 feedback.",

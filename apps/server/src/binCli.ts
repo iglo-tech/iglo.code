@@ -39,6 +39,7 @@ import type { triageCommand } from "./cli/triage.ts";
 import type { uninstallCommand } from "./cli/uninstall.ts";
 import type { connectCommand, statusCommand, upCommand } from "./cli/up.ts";
 import type { updateCommand } from "./cli/update.ts";
+import type { usageCommand } from "./cli/usage.ts";
 import type { workflowCommand } from "./cli/workflow.ts";
 import { hasCloudPublicConfig } from "./cloud/hasCloudPublicConfig.ts";
 import { extendConnectionAttemptTimeout, keepOutboundFetchOnHttp1 } from "./outboundHttp.ts";
@@ -124,6 +125,7 @@ type LoadedCliSubcommand =
   | typeof threadCommand
   | typeof providerCommand
   | typeof feedbackCommand
+  | typeof usageCommand
   | typeof workflowCommand
   | typeof upCommand
   | typeof statusCommand
@@ -228,9 +230,14 @@ function makeSubcommandEntries(
       load: () => import("./cli/provider.ts").then((m) => m.providerCommand),
     },
     {
+      name: "usage",
+      description: "Read usage and subscription limits as JSON from the running local server.",
+      load: () => import("./cli/usage.ts").then((m) => m.usageCommand),
+    },
+    {
       name: "feedback",
       description:
-        "Send feedback about iglo.code to the T3 team. Needs Agent feedback set to Automatic in Settings > Labs; to approve a report first, ask your agent in a thread.",
+        "Send feedback about iglo.code to the T3 team. Set Agent feedback to Automatic in Settings > Maintenance to send from the CLI. To review a report first, ask your agent in a thread.",
       load: () => import("./cli/feedback.ts").then((m) => m.feedbackCommand),
     },
     {

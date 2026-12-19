@@ -1457,19 +1457,20 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
           arguments: { kind: "bug", subject: "", expected: "a", actual: "b", workaround: "" },
         });
 
-      expect(yield* found).toEqual([]);
-      for (const token of [agentToken, "cliToken"]) {
-        expect(yield* listed(token)).toEqual([]);
-        // `t3 feedback` turns exactly this answer into the Labs message.
-        expect(yield* report(token)).toMatchObject({
-          error: { code: -32602, message: "Tool 'feedback' not found" },
-        });
-      }
-
-      yield* settings.updateSettings({ agentFeedback: { mode: "on-request" } });
+      expect((yield* settings.getSettings).agentFeedback.mode).toBe("on-request");
       expect(yield* found).toEqual(expect.arrayContaining(["feedback"]));
       for (const token of [agentToken, "cliToken"]) {
         expect(yield* listed(token)).toEqual(["feedback"]);
+      }
+
+      yield* settings.updateSettings({ agentFeedback: { mode: "off" } });
+      expect(yield* found).toEqual([]);
+      for (const token of [agentToken, "cliToken"]) {
+        expect(yield* listed(token)).toEqual([]);
+        // `iglo.code feedback` turns exactly this answer into the feedback-off message.
+        expect(yield* report(token)).toMatchObject({
+          error: { code: -32602, message: "Tool 'feedback' not found" },
+        });
       }
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),

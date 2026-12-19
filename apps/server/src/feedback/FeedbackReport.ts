@@ -74,7 +74,7 @@ export const FeedbackAwaitingApproval = Schema.Struct({
 export type FeedbackAwaitingApproval = typeof FeedbackAwaitingApproval.Type;
 
 export const FEEDBACK_OFF_MESSAGE =
-  "Agent feedback is off. Turn it on in iglo.code under Settings > Labs, then try again.";
+  "Agent feedback is off. Turn it on in iglo.code under Settings > Maintenance, then try again.";
 
 export class FeedbackOffError extends Schema.TaggedError<FeedbackOffError>()(
   "FeedbackOffError",
@@ -175,6 +175,10 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "iglo.code thread send",
   "iglo.code thread show",
   "iglo.code thread configure",
+  "iglo.code usage",
+  "iglo.code usage limits",
+  "iglo.code usage tokens",
+  "iglo.code usage cost",
   "iglo.code provider",
   "iglo.code provider check",
   "iglo.code provider disable",

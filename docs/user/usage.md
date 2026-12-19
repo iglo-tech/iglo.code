@@ -77,6 +77,26 @@ saved totals first, then updates them when its API responds.
 If recent work is missing or a new model shows no cost, refresh to rescan session history and
 update model pricing.
 
+## Read usage from the CLI
+
+Run these commands on the machine hosting your iglo.code server. Each prints one JSON object for
+the running local environment. Use `--base-dir /path/to/iglo.code-home` or `IGLO_CODE_HOME` to
+select another local server.
+
+```sh
+iglo.code usage limits
+iglo.code usage tokens
+iglo.code usage cost --since 2026-09-01 --until 2026-09-26
+```
+
+`limits` reads cached quotas, counts duplicate accounts once, and reports remaining percentages,
+reset times, and when each account was checked. HTTP quotas appear under `quotaSources`. Check
+`notices` for failed readings. The command never refreshes providers or spends reset credits.
+
+`tokens` and `cost` report daily totals by model. Each date defaults to today in UTC. Both dates
+are inclusive. Token totals count reasoning tokens once. Costs estimate what the same usage would
+cost at API rates. Check `unpricedRecords` for records with no known price.
+
 ## Measure usage per thread
 
 Ask an agent how much a thread or a project costs in tokens; it reads the numbers with the
