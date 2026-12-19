@@ -7884,24 +7884,10 @@
       }
     ]
   ],
-  "f5e82c05eb031bff": [["provider"], " braucht noch ein Update"],
-  "b3ed76a98fa8e927": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Anbieter braucht noch Updates"],
-        "other": [["count"], " Anbieter brauchen noch Updates"]
-      }
-    ]
-  ],
-  "c7dc53543ebb1c74": [
+  "437a320f927b1859": [["provider"], " -Update nicht bestätigt"],
+  "cfdade08885a8271": [
     ["providers"],
-    " scheint noch veraltet zu sein. Details findest du in den Anbietereinstellungen."
-  ],
-  "91bfb9996047cceb": [
-    ["providers"],
-    " scheinen noch veraltet zu sein. Details findest du in den Anbietereinstellungen."
+    " konnte nicht bestätigt werden. Details in den Anbietereinstellungen."
   ],
   "ba9fd08b4b063516": [
     ["providers"],

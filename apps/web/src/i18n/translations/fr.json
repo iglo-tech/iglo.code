@@ -7864,24 +7864,10 @@
       }
     ]
   ],
-  "f5e82c05eb031bff": [["provider"], " doit encore être mis à jour"],
-  "b3ed76a98fa8e927": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fournisseur doit encore être mis à jour"],
-        "other": [["count"], " fournisseurs doivent encore être mis à jour"]
-      }
-    ]
-  ],
-  "c7dc53543ebb1c74": [
+  "437a320f927b1859": [["provider"], " : mise à jour non vérifiée"],
+  "cfdade08885a8271": [
     ["providers"],
-    " semble toujours obsolète. Consultez les paramètres des fournisseurs pour plus de détails."
-  ],
-  "91bfb9996047cceb": [
-    ["providers"],
-    " semblent toujours obsolètes. Consultez les paramètres des fournisseurs pour plus de détails."
+    " : vérification impossible. Consultez les paramètres du fournisseur pour plus de détails."
   ],
   "ba9fd08b4b063516": [
     "Échec de la mise à jour de ",

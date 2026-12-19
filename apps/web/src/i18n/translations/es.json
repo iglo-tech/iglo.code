@@ -7817,24 +7817,10 @@
       }
     ]
   ],
-  "f5e82c05eb031bff": [["provider"], " aún necesita una actualización"],
-  "b3ed76a98fa8e927": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " proveedor aún necesita actualizarse"],
-        "other": [["count"], " proveedores aún necesitan actualizarse"]
-      }
-    ]
-  ],
-  "c7dc53543ebb1c74": [
+  "437a320f927b1859": [["provider"], ": actualización sin verificar"],
+  "cfdade08885a8271": [
     ["providers"],
-    " aún parece desactualizado. Revisa los ajustes del proveedor para ver los detalles."
-  ],
-  "91bfb9996047cceb": [
-    ["providers"],
-    " aún parecen desactualizados. Revisa los ajustes de los proveedores para ver los detalles."
+    ": no se pudo verificar. Revisa la configuración del proveedor para más detalles."
   ],
   "ba9fd08b4b063516": [
     "No se pudo actualizar ",

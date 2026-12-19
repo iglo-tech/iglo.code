@@ -7751,24 +7751,10 @@
       }
     ]
   ],
-  "f5e82c05eb031bff": [["provider"], " behöver fortfarande uppdateras"],
-  "b3ed76a98fa8e927": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " leverantör behöver fortfarande uppdateras"],
-        "other": [["count"], " leverantörer behöver fortfarande uppdateras"]
-      }
-    ]
-  ],
-  "c7dc53543ebb1c74": [
+  "437a320f927b1859": [["provider"], ": uppdateringen kunde inte bekräftas"],
+  "cfdade08885a8271": [
     ["providers"],
-    " verkar fortfarande vara inaktuell. Se leverantörsinställningarna för mer information."
-  ],
-  "91bfb9996047cceb": [
-    ["providers"],
-    " verkar fortfarande vara inaktuella. Se leverantörsinställningarna för mer information."
+    ": kunde inte bekräftas. Se leverantörsinställningarna för detaljer."
   ],
   "ba9fd08b4b063516": [
     ["providers"],

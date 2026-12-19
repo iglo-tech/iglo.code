@@ -172,9 +172,9 @@ export function collectServerUpdateTargets(
 }
 
 /**
- * `settled` is the provider list an update request returned. Provider pushes are debounced, so an
- * instance the request already settled can still show as running here; the server still refuses a
- * restart while an installer runs.
+ * `settled` holds the provider lists update requests returned. Provider pushes are debounced, so
+ * an update a request already finished can still show as running here. Only that same update
+ * (same start) counts as finished; the server still refuses a restart while an installer runs.
  */
 export function activeProviderUpdateReason(
   providers:
@@ -183,13 +183,16 @@ export function activeProviderUpdateReason(
   resolve: MessageResolver = mSource,
   settled?: ReadonlyArray<Pick<ServerProvider, "instanceId" | "updateState">>,
 ): string | null {
+  const finishedElsewhere = (provider: Pick<ServerProvider, "instanceId" | "updateState">) =>
+    settled?.some(
+      (candidate) =>
+        candidate.instanceId === provider.instanceId &&
+        candidate.updateState?.finishedAt != null &&
+        (provider.updateState?.startedAt == null ||
+          candidate.updateState.startedAt === provider.updateState.startedAt),
+    ) === true;
   const active = providers?.find(
-    (provider) =>
-      isProviderUpdateActive(provider) &&
-      !settled?.some(
-        (candidate) =>
-          candidate.instanceId === provider.instanceId && !isProviderUpdateActive(candidate),
-      ),
+    (provider) => isProviderUpdateActive(provider) && !finishedElsewhere(provider),
   );
   if (!active) return null;
   const name = PROVIDER_DISPLAY_NAMES[active.driver] ?? active.driver;

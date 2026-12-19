@@ -7691,24 +7691,10 @@
       }
     ]
   ],
-  "f5e82c05eb031bff": [["provider"], " still needs an update"],
-  "b3ed76a98fa8e927": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " providers still need updates"],
-        "other": [["count"], " providers still need updates"]
-      }
-    ]
-  ],
-  "c7dc53543ebb1c74": [
+  "437a320f927b1859": [["provider"], " update not verified"],
+  "cfdade08885a8271": [
     ["providers"],
-    " still appears outdated. Review provider settings for details."
-  ],
-  "91bfb9996047cceb": [
-    ["providers"],
-    " still appear outdated. Review provider settings for details."
+    " could not be verified. Review provider settings for details."
   ],
   "ba9fd08b4b063516": [["providers"], " failed to update. Check provider settings for details."],
   "3f3fb8081d9b9948": "Refresh failed.",

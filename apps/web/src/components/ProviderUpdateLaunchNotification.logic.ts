@@ -504,23 +504,22 @@ export function getProviderUpdateSidebarPillView(
       tone: "warning",
       title:
         unchangedProviders.length === 1
-          ? resolve(msg`${{ provider: unchangedProviderName }} still needs an update`)
+          ? resolve(msg`${{ provider: unchangedProviderName }} update not verified`)
           : resolve(
               msg`${plural(
                 { count: unchangedProviders.length },
                 {
-                  one: part`${{ count: unchangedProviders.length }} providers still need updates`,
-                  other: part`${{ count: unchangedProviders.length }} providers still need updates`,
+                  one: part`${{ count: unchangedProviders.length }} provider updates not verified`,
+                  other: part`${{ count: unchangedProviders.length }} provider updates not verified`,
                 },
               )}`,
             ),
+      // The server's message names what it saw, such as the version the CLI still reports.
       description:
-        unchangedProviders.length === 1
-          ? resolve(
-              msg`${{ providers: formatProviderList(unchangedProviders, resolve) }} still appears outdated. Review provider settings for details.`,
-            )
+        unchangedProviders.length === 1 && unchangedProvider.updateState?.message
+          ? unchangedProvider.updateState.message
           : resolve(
-              msg`${{ providers: formatProviderList(unchangedProviders, resolve) }} still appear outdated. Review provider settings for details.`,
+              msg`${{ providers: formatProviderList(unchangedProviders, resolve) }} could not be verified. Review provider settings for details.`,
             ),
       dismissible: true,
     });

@@ -424,20 +424,37 @@ describe("runUpdateEverything", () => {
 });
 
 describe("provider update outcomes", () => {
-  const opencode = (status: "running" | "succeeded" | "unchanged", message: string) => ({
+  const opencode = (
+    status: "running" | "succeeded" | "unchanged",
+    message: string,
+    startedAt: string | null = "2026-12-19T23:00:18.000Z",
+  ) => ({
     driver: ProviderDriverKind.make("opencode"),
     instanceId: ProviderInstanceId.make("opencode"),
-    updateState: { status, message, startedAt: null, finishedAt: null, output: null },
+    updateState: {
+      status,
+      message,
+      startedAt,
+      finishedAt: status === "running" ? null : "2026-12-19T23:02:04.000Z",
+      output: null,
+    },
   });
 
   // The request answers before the debounced provider push carries its final state.
-  it("trusts the settled request over a provider push that has not arrived", () => {
+  it("trusts a settled request over a provider push that has not arrived", () => {
     const pushed = [opencode("running", "Verifying the installed version")];
+    const done = opencode("succeeded", "Provider updated.");
     expect(activeProviderUpdateReason(pushed)).toBe("OpenCode · Verifying the installed version");
+    // A sibling request answering later still carries the earlier running state.
+    expect(activeProviderUpdateReason(pushed, mSource, [done, ...pushed])).toBeNull();
+    // An update that started after the request settled is still running.
     expect(
-      activeProviderUpdateReason(pushed, mSource, [opencode("succeeded", "Provider updated.")]),
-    ).toBeNull();
-    expect(activeProviderUpdateReason(pushed, mSource, pushed)).not.toBeNull();
+      activeProviderUpdateReason(
+        [opencode("running", "Installing", "2026-12-19T23:05:00.000Z")],
+        mSource,
+        [done],
+      ),
+    ).toBe("OpenCode · Installing");
   });
 
   it("restarts over an unverified update and reports it as a warning with its reason", async () => {

@@ -276,6 +276,11 @@ current when an authorized change replaces a decision.
   ProviderInstallationGate); preserve the fork's blockedByActiveWork flag on its
   busy failure in providerMaintenanceRunner, which keeps a busy host out of server
   restarts and server-only retries.
+  Before restarting a host, Update everything trusts the provider list each update
+  request returned over the debounced provider push for that same update (matched
+  by its `startedAt`), and shows an update that finished without proving its new
+  version (`unchanged`) as "not verified", not failed. Keep the runner's verify
+  messages naming the CLI path and the version it reports.
   Keep the macOS and Linux service launcher and server on the same fixed
   executable path, including trial and rollback. Preserve opt-in local Developer ID
   signing, report local recovery steps for unavailable SSH keychains, and
