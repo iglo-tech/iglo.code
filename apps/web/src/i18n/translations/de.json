@@ -9828,9 +9828,6 @@
   "5c2718d4f7ef8bb4": "Authentifizierung fehlgeschlagen.",
   "bc7a91e980bb3f7e": "Diese Umgebung erwartet vertrauenswürdige Kopplungsdaten, bevor die App sich verbinden kann.",
   "04d7c7702163bd03": "Gib ein Kopplungstoken ein, um eine Sitzung mit dieser Umgebung zu starten.",
-  "e61e79836e5bca45": "Für diese Umgebung werden sowohl vom Desktop verwaltete Kopplung als auch einmalige Kopplungstokens akzeptiert.",
-  "55713c5bebdb24d3": "Diese Umgebung wird vom Desktop verwaltet. Öffne sie in der Desktop-App oder füge Bootstrap-Anmeldedaten ein, falls ausdrücklich welche ausgestellt wurden.",
-  "8ac3744ac74d19db": "Diese Umgebung akzeptiert einmalige Kopplungstokens. Kopplungslinks können diese Seite direkt öffnen, oder du fügst das Token hier ein.",
   "7cb779231e4f820f": "Kopplung mit dieser Umgebung",
   "99858026f977832b": "Der Kopplungslink wird geprüft und deine Sitzung vorbereitet.",
   "fc03a0237e29235f": "Mit dieser Umgebung koppeln",
@@ -9849,6 +9846,7 @@
   "d3d17822e1244e3f": "Dieses Backend hinzufügen?",
   "a27785e04cae4305": "Backend wird gekoppelt",
   "8049e9ba2e8b4867": "Kopplungstoken",
+  "499d24397f7c2feb": "Noch kein Link? Öffne auf einem Gerät, das iglo.code bereits nutzt, Einstellungen → Freigabe & Zugriff und klicke auf Gerät koppeln. Öffne dann den Link auf diesem Gerät oder scanne seinen QR-Code.",
   "4f7aa9206a014532": [
     "Host:",
     " ",
@@ -16560,7 +16558,6 @@
   "4573320c3e8ab4b7": "Dieser Rechner ist in deinem T3-Connect-Konto. Verwende ihn als Ausweichroute.",
   "7a790e431eace2aa": "T3 Connect hinzufügen",
   "f625bc5e4ff61842": "Port",
-  "c062521c475d6cf9": "Umgebung hinzufügen",
   "1b623443ebf74d30": "Anbieter",
   "f52bb55b43d2db0c": "Identität",
   "13b83d289879b6f2": "Konfiguration",
@@ -16761,10 +16758,6 @@
   "dd875ef79956ae6a": "Andere widerrufen",
   "83415d81aad5dbb9": "Wird erstellt…",
   "25176b1cb8c27a0a": "Gerät koppeln",
-  "7a561a33e7334fdb": "z. B. iPad im Wohnzimmer",
-  "d8b7199edb364a4e": "Standard",
-  "b9a29a7513949379": "Terminalbefehle können Dateien im Rahmen der Berechtigungen des Serverkontos lesen oder ändern.",
-  "cd904b1454c70227": "Dieser Client kann ändern, wer Kopplungsdaten ausstellen darf.",
   "d15bc134303f23f2": "Standard",
   "814f90c6276141ed": "Einrichten",
   "deac3ea8d60804a3": "Deaktivieren",
@@ -16775,16 +16768,7 @@
   "5adbfd44f824ee4e": "Diesen Rechner erreichen über",
   "ee9a4237b04b3cf5": "Kein QR-Code für diesen Endpunkt. Ein anderes Gerät, das einen Loopback-Link scannt, würde sich selbst anwählen; kopiere stattdessen die URL zur Verwendung auf diesem Rechner.",
   "415be9664d98e332": "Dieses Gerät",
-  "ee9249732796c1e0": "In einer anderen App verwenden (MCP)",
   "34a235917a595f07": "Gerät koppeln",
-  "9986fa12a0979651": "Eigener Link",
-  "1565dfce5dec4b82": "Kopplungslink erstellen",
-  "b40e476b23c85e10": "Einen Einmal-Link erzeugen, mit dem sich ein anderes Gerät als autorisierter Client mit diesem Backend koppeln kann.",
-  "f9688fef8cc2ff10": "Client-Bezeichnung (optional)",
-  "f65d50129cd76fd7": "Einschränken, was der gekoppelte Client tun darf.",
-  "4e3d361728cb9b37": "Nur lesen",
-  "e9b142be5c4b1e9a": "Wähle mindestens eine Berechtigung.",
-  "3ac47fc45cfe7327": "Dieser Client kann Zugriff für andere Geräte erstellen oder widerrufen.",
   "d7b3a54919b1e460": "Keine Kopplungslinks oder Client-Sitzungen.",
   "cbff27b770de81c2": "Einrichtung erforderlich",
   "1c5879d287821457": "Als Standard festlegen",
@@ -17166,6 +17150,10 @@
     }
   ],
   "220872060b083701": "Noch kein Gerät hat sich über T3 Connect verbunden.",
+  "e611b84f470ea60a": "Füge den ganzen Link aus „Gerät koppeln“ auf dem anderen Rechner ein.",
+  "ebeaf6821a086482": "Mit diesem Link konnte keine Verbindung hergestellt werden.",
+  "43c267a86086ab0f": "Rechner verbinden",
+  "1c3a98a13750a370": ["Rechner mit ", ["source"], " verbinden"],
   "4de11659532e840c": "Fehlgeschlagen",
   "1bd6cbce8aeaade3": "Nicht geprüft",
   "7c40c7c6662797ee": "Die Zwischenablage-API ist beim Kopieren der Verbindungsdiagnose nicht verfügbar.",
@@ -17691,17 +17679,14 @@
     ]
   ],
   "9e5076c1053ab874": "Auswahl aufheben",
-  "cbe87b0ff0470f8e": "Mehrere verknüpfen…",
-  "41a2829acf1b4b06": ["Von ", ["source"]],
   "e4646a16c0d24ef2": "So funktioniert die Karte",
   "e53a08b8508be90d": "Wähle einen Rechner aus, um ihn zu verwalten.",
-  "ab83e8515a739c23": "Ziehe ein Plus auf einen Rechner, um beide zu verknüpfen.",
+  "cbf4d1e0f7567007": "Zieh ein Plus auf einen Rechner, um beide zu verbinden.",
   "64de9ca9d84bb8cb": "Eine Verknüpfung reicht bis zu einem Rechner und endet dort.",
   "f02ff57194cbeff4": "Karte einpassen",
   "62b4e3182bebeb65": "So liest man die Linien",
   "c64204c20545e11c": "Verknüpfung",
   "4d23b5f990f701dd": "Beidseitig",
-  "5cbab5f9826a2a0b": "Einen mit Code verknüpfen…",
   "8b13cec7d974839e": [["label"], ", ausgewählt"],
   "19dc308cff111a9d": "Karte deiner Rechner",
   "eecfcadd76f5b188": "Mit den Pfeiltasten wechselst du zwischen Rechnern. Die Eingabetaste öffnet die Details eines Rechners mit seinen Routen und Verknüpfungen. Die Leertaste wählt einen Rechner aus, um mehrere auf einmal zu verknüpfen. Tab führt von einer Umgebung zu ihrer Verknüpfen-Schaltfläche. Plus und Minus zoomen, Null passt die Karte ein.",
@@ -17767,7 +17752,7 @@
     ["status"]
   ],
   "386326d53cb75a3d": [["status"], ". Verknüpfungen unbekannt"],
-  "c2879fcb4586a015": [["label"], " mit einem anderen Rechner verknüpfen"],
+  "223ae190bb11dd31": [["label"], " mit einem anderen Rechner verbinden"],
   "707b6166d96ab097": "Zum Verknüpfen auf einem Rechner ablegen",
   "d6d44db75e57322b": "In Verwendung",
   "34592a8c83a457e2": "Bereit",
@@ -17915,7 +17900,7 @@
   "5bd3710d01a7adb0": "Diese Rechner nach Namen filtern",
   "e8d82adfda357fd2": "Nach Namen filtern",
   "636887a1984f3fcf": [["shown"], " von ", ["count"]],
-  "a8407ad2baaf4575": "Verknüpfen",
+  "9ede432ba41d5885": "Verbinden",
   "97fbdbbff412a096": [["connected"], " von ", ["total"], " verbunden"],
   "d4c276eefad167a3": "Jede Linie von hier ist eine gespeicherte Route zu einer Umgebung.",
   "c1352e0a5ec0144f": [
@@ -17944,7 +17929,6 @@
     ]
   ],
   "68e242fbb4e1a37a": "ist verknüpft mit",
-  "dcc6b032569c1cb0": "Zurückverknüpfen…",
   "0c2929c8027270be": "Jetzt prüfen",
   "27f71c8c19d5b9e2": "Wird vergessen…",
   "fe2704928c9f0189": "Vergessen",
@@ -18316,14 +18300,11 @@
     },
     ". Eine Alpha-Version, die sich ändern oder kaputtgehen kann. iglo.code installiert Simlock nie."
   ],
-  "3aea27773d2ebc38": "Andere Adresse…",
   "9cab5bd6475291cf": "Diese Adresse prüfen",
   "03ce9bea5f88ddbd": "Diese App kann nicht bestätigen, dass es einer deiner Rechner ist. Der eingefügte Kopplungscode wird dorthin gesendet.",
   "906ff163a619191c": "Stattdessen einen Kopplungscode verwenden",
   "30b696434167411f": "Verknüpft",
   "80bbda74ee500b82": "Rechner",
-  "613383a88d730855": "Mehrere Umgebungen verknüpfen",
-  "5b94e4df777b5267": ["Mehrere Rechner von ", ["source"], " aus verknüpfen"],
   "7a06c344a44a1337": "Nichts auswählen",
   "9dd213c5175c8eca": "Alles auswählen",
   "9a39c49efb0558f8": [
@@ -18334,31 +18315,22 @@
   "bb486e5e3f188b25": "In eine Richtung verknüpft",
   "84612fadbee54841": "Verknüpft",
   "aa7197da5137502b": ["Zurückverknüpfen fehlgeschlagen: ", ["reason"]],
-  "a9787085b681a2a1": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " Rechner braucht einen Kopplungscode und ist daher nicht aufgeführt."],
-        "other": [0, " Rechner brauchen einen Kopplungscode und sind daher nicht aufgeführt."]
-      }
-    ]
-  ],
-  "dbc792cc6573e39b": [
+  "db4cd119deea7f52": "Link aus „Gerät koppeln“ auf diesem Rechner einfügen",
+  "321b15249625899e": [
     [
       "linked",
       "plural",
       {
-        "one": [0, " Rechner verknüpft."],
-        "other": [0, " Rechner verknüpft."]
+        "one": ["", 0, " Rechner verbunden."],
+        "other": ["", 0, " Rechner verbunden."]
       }
     ]
   ],
-  "63f700e941af192e": [
+  "e9745271a890436b": [
     ["linked"],
     " von ",
     ["total"],
-    " verknüpft. Die fehlgeschlagenen bleiben ausgewählt, damit du es erneut versuchen kannst."
+    " verbunden. Die fehlgeschlagenen bleiben ausgewählt, damit du es erneut versuchen kannst."
   ],
   "a2d96a546ef79c08": [
     [
@@ -18370,38 +18342,26 @@
       }
     ]
   ],
-  "d0b7b6ce548dcd16": [
+  "862204794e3b4130": "Verbinden",
+  "aaf8157a2b85bbcf": [
     [
       "count",
       "plural",
       {
-        "one": [0, " Rechner verknüpfen"],
-        "other": [0, " Rechner verknüpfen"]
+        "one": ["", 0, " Rechner verbinden"],
+        "other": ["", 0, " Rechner verbinden"]
       }
     ]
   ],
-  "8e3378b526d615f4": "Mehrere verknüpfen…",
-  "d16d7cd5c0a5fb5a": "Agenten hier können dann mit vollem Zugriff auf jedem ausgewählten Rechner Threads starten, ihnen Nachrichten senden und auf sie warten. Jede Verknüpfung erscheint unter „Autorisierte Clients“ in „Freigabe & Zugriff“ des jeweiligen Rechners und kann dort widerrufen werden.",
-  "e1c2c3bd84d7bcd7": "Diese App ist mit keinem der ausgewählten Rechner verbunden.",
-  "c2553b323479499a": "Diese App kennt keine anderen Rechner. Füge sie zuerst unter „Umgebungen“ hinzu.",
+  "64e8c8e872f14ee5": "Jeder verbundene Rechner wird in beide Richtungen mit vollem Zugriff verknüpft, und jeder Browser, der einen davon erreicht, erreicht auch die anderen. Jede Verknüpfung erscheint unter „Autorisierte Clients“ in „Freigabe & Zugriff“ dieses Rechners, wo sie widerrufen werden kann.",
+  "e1e429e1fb459e47": "Diese App erreicht diesen Rechner noch nicht. Füge unten einen Link von ihm ein.",
+  "9f19bd8988a1dfd9": "Diese App kennt noch keine anderen Rechner. Füge unten einen Link von einem ein.",
   "18b1d4d42b945b34": "Rechner",
   "03860d65c4052ab5": "Es wird geprüft, welche Rechner bereits verknüpft sind…",
+  "4a51f420e954185a": "Rechner nicht aufgeführt?",
   "6ae265d3fb660da8": "Verknüpfte Umgebungen konnten nicht geladen werden",
   "0b6c86f601844b68": "Keine verknüpften Umgebungen",
-  "1c34075f0e624336": "Verknüpfe einen anderen Rechner mit iglo.code, etwa einen VPS, damit Agenten hier dort Threads starten und steuern können.",
-  "193ef0f7d070bed2": [["via"], " konnte keinen Kopplungscode von ", ["target"], " abrufen"],
-  "bd3cdefd7c725f7f": "Gib stattdessen die Adresse und einen Kopplungscode von dort ein.",
-  "0e731b3862330fb5": "Umgebung konnte nicht verknüpft werden",
-  "97f7b4eb0cb13847": [["source"], " und ", ["target"], " in beide Richtungen verknüpft"],
-  "eb9b861bbe2728a8": [["label"], " verknüpft"],
-  "e01e1cfb9b6fd380": [["source"], " mit ", ["target"], " verknüpfen"],
-  "88daa05602e5637c": [
-    ["via"],
-    " ist mit ",
-    ["target"],
-    " verknüpft und holt daher den Kopplungscode. Kein Code zum Einfügen nötig."
-  ],
-  "78e0e39b03f5bf31": "Unter „Freigabe & Zugriff“ dort oder mit iglo.code pair",
+  "a2de8d23b2bf8db5": "Verbinde einen anderen Rechner mit iglo.code, etwa einen VPS, damit Agents von hier dort Threads starten und steuern können.",
   "5835688d5cff8329": "Die Verknüpfung konnte nicht geprüft werden",
   "b9f62b172b3374e1": [
     "Diese Seite nutzt https, daher kann dieser Browser die reinen http-Adressen von ",
@@ -18427,9 +18387,6 @@
     ", um die Sitzung auch dort zu beenden."
   ],
   "135dc50eb50cd920": "Verknüpfung konnte nicht vergessen werden",
-  "130e51beb6cf5aad": "Umgebung verknüpfen",
-  "25bb225c9320ccf9": "Agenten hier können dort dann mit vollem Zugriff Threads starten, ihnen Nachrichten senden und auf sie warten. Sie erscheint unter „Autorisierte Clients“ in „Freigabe & Zugriff“ dieser Umgebung und kann dort widerrufen werden.",
-  "1b2c76b5140eab75": "Bereits verknüpft. Erneutes Verknüpfen verlängert sie.",
   "9920fdb274a59504": "Bevorzugen",
   "ca272a649715dd4d": "Normal",
   "796905c02c52d80b": "Seltener",
@@ -19670,8 +19627,8 @@
   "3bcb3fc1a1c35db7": "Deine Sitzung hat keine Berechtigung, den Zugriff zu verwalten.",
   "02e1b594e2acb6ed": "T3 Connect",
   "74e07ef595e2da40": "Um diese Einstellungen zu bearbeiten, kopple diese Verbindung mit den Berechtigungen „Relay anzeigen“ und „Relay verwalten“.",
-  "381a8aa201ad37bb": "Klicke auf „Umgebung hinzufügen“, um eine weitere Umgebung zu koppeln, oder verbinde eine über T3 Connect.",
-  "65bd4de1da736b95": "Klicke auf „Umgebung hinzufügen“, um eine weitere Umgebung zu koppeln.",
+  "97d7f632c09c90fe": "Klicke auf Verbinden, um einen weiteren Rechner hinzuzufügen, oder verbinde einen über T3 Connect.",
+  "d7ad52c0b46f0e06": "Klicke auf Verbinden, um einen weiteren Rechner hinzuzufügen.",
   "579a261154e2db62": "MCP-URL kopieren",
   "4a1e6124e121d54f": "Trace-ID kopieren",
   "ffd3cdd328e21c9d": "Kopieren",
@@ -22390,7 +22347,7 @@
   "c9830652a255727f": "verbindungen server backend lokal remote zugriff administrativ berechtigungen bereich kopplungslinks qr-code autorisierte clients sitzungen widerrufen endpunkt",
   "1c1929d5704758d3": "Verknüpfte Umgebungen",
   "7a08bf5ecf7df3eb": "verknüpfen peer anderer rechner vps agenten dort arbeiten übergabe kopplungscode",
-  "3a07654a7089858b": "hinzufügen koppeln backend host code ssh konfiguration agent tunnel gespeichert iglo.code connect",
+  "1b9388cbb89dcf34": "hinzufügen koppeln backend host code ssh konfiguration agent tunnel gespeichert iglo.code verbinden verknüpfen rechner",
   "4bfcc5874edbfbc4": "Lastverteilung",
   "71d313d6073a3f20": "automatisch rechner umgebung ressourcen cpu speicher kapazität präferenz gewichtung gemeinsame projekte",
   "27c0cd860622936f": "Pull-Request-Freigabe",

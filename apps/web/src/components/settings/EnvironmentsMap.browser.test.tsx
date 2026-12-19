@@ -99,7 +99,7 @@ const hub: FleetEnvironmentInput = {
 };
 
 describe("EnvironmentsMap", () => {
-  it("adds a machine known only through a link as that machine, at its address", async () => {
+  it("connects a machine known only through a link from the machine that links to it", async () => {
     const vm = EnvironmentId.make("vm-1");
     const graph = buildFleetGraph({
       clientLabel: "This browser",
@@ -115,7 +115,7 @@ describe("EnvironmentsMap", () => {
       connectMachines: [],
       now: linkedAt,
     });
-    const onAddEnvironment = vi.fn();
+    const onConnectTo = vi.fn();
     await using _screen = await render(
       <FleetDetails
         graph={graph}
@@ -130,18 +130,16 @@ describe("EnvironmentsMap", () => {
         onToggleStack={() => {}}
         renderSavedEnvironment={() => null}
         renderConnectMachine={() => null}
-        onAddEnvironment={onAddEnvironment}
+        onConnectTo={onConnectTo}
       />,
     );
 
-    await page.getByRole("button", { name: "Add environment" }).click();
+    await page.getByRole("button", { name: "Connect" }).click();
 
-    // The pairing code goes only to an address that still answers as this machine.
-    expect(onAddEnvironment).toHaveBeenCalledWith({
-      environmentId: vm,
-      label: "vm-1",
-      host: "https://vm.example.ts.net",
-    });
+    expect(onConnectTo).toHaveBeenCalledWith(
+      fleetEnvironmentNodeId(hub.environmentId),
+      fleetEnvironmentNodeId(vm),
+    );
   });
 
   it("checks a failing link now from its details", async () => {
@@ -174,7 +172,7 @@ describe("EnvironmentsMap", () => {
         onToggleStack={() => {}}
         renderSavedEnvironment={() => null}
         renderConnectMachine={() => null}
-        onAddEnvironment={() => {}}
+        onConnectTo={() => {}}
       />,
     );
     await expect

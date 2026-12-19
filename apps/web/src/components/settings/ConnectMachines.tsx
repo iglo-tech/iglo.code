@@ -7,13 +7,19 @@ import {
   linkListState,
   runLinkBatch,
 } from "@t3tools/client-runtime/link-batch";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import { AuthAccessWriteScope, type EnvironmentId } from "@t3tools/contracts";
 import * as Result from "effect/Result";
+import { PlusIcon } from "lucide-react";
 import { T, useGT, useMessages, plural, part, n } from "gt-react";
 import { RegistryContext } from "@effect/atom-react";
 import { useContext, useId, useRef, useState } from "react";
 
+import { connectPairing as connectPairingAtom } from "~/connection/onboarding";
 import { useEnvironments } from "~/state/environments";
 import { mintPairingCodeOn } from "~/state/peerPairingCode";
 import { peerLinkEnvironment, useLinkableMachines } from "~/state/peerLinks";
@@ -23,6 +29,8 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { Input } from "../ui/input";
+import { parsePairingUrlFields } from "./ConnectionsSettings.logic";
 import {
   Dialog,
   DialogClose,
@@ -37,7 +45,8 @@ import {
 const NO_MACHINES: ReadonlySet<EnvironmentId> = new Set();
 const NO_OUTCOMES: ReadonlyMap<EnvironmentId, LinkBatchOutcome> = new Map();
 
-export function LinkSeveralEnvironmentsAction({
+/** The one way to connect machines: this one and the ones the user picks or pastes a link to. */
+export function ConnectMachinesAction({
   environmentId,
 }: {
   readonly environmentId: EnvironmentId;
@@ -45,24 +54,22 @@ export function LinkSeveralEnvironmentsAction({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="xs" variant="outline" onClick={() => setOpen(true)}>
-        <T>Link several…</T>
+      <Button size="xs" variant="default" onClick={() => setOpen(true)}>
+        <PlusIcon className="size-3" />
+        <T>Connect</T>
       </Button>
-      <LinkSeveralEnvironmentsDialog
-        environmentId={environmentId}
-        open={open}
-        onOpenChange={setOpen}
-      />
+      <ConnectMachinesDialog environmentId={environmentId} open={open} onOpenChange={setOpen} />
     </>
   );
 }
 
 /**
- * Links the machines this app already reaches in one go. Each pairing code is
- * minted on its machine and passed straight to the linking environment; none
- * is ever held in state, shown, or logged.
+ * Links `environmentId` both ways with the machines the user picks. A machine this app
+ * does not reach yet joins it first from a pasted Pair device link. Each link's pairing code
+ * is minted on its machine and passed straight to the linking environment; none is ever held
+ * in state, shown, or logged. Devices follow links, so every browser then reaches them too.
  */
-export function LinkSeveralEnvironmentsDialog({
+export function ConnectMachinesDialog({
   environmentId,
   open,
   onOpenChange,
@@ -98,12 +105,16 @@ export function LinkSeveralEnvironmentsDialog({
   const [selected, setSelected] = useState<ReadonlySet<EnvironmentId>>(() => new Set(preset));
   const [outcomes, setOutcomes] = useState(NO_OUTCOMES);
   const [linking, setLinking] = useState(NO_MACHINES);
+  const [pairingLink, setPairingLink] = useState("");
+  const [pairingError, setPairingError] = useState<string | null>(null);
+  const [pairing, setPairing] = useState(false);
+  const connectPairing = useAtomCommand(connectPairingAtom, { reportFailure: false });
   // Enter then a click can both run before a re-render; this guard is synchronous.
   const inFlight = useRef(false);
   // The failure cause holds the request, and with it the code; keep it out of the console.
   const quiet = { reportFailure: false, reportDefect: false };
   const link = useAtomCommand(peerLinkEnvironment.linkInBatch, {
-    label: "link several environments",
+    label: "connect machines",
     ...quiet,
   });
   const candidates = linkBatchCandidates(machines, writable, linksState);
@@ -111,16 +122,13 @@ export function LinkSeveralEnvironmentsDialog({
     blocked === null && outcomes.get(machine.environmentId)?.kind !== "linked" ? [machine] : [],
   );
   const chosen = selectable.filter((machine) => selected.has(machine.environmentId));
-  const busy = linking.size > 0;
+  const busy = linking.size > 0 || pairing;
+  const pasted = pairingLink.trim() !== "";
   const summary = linkBatchSummary(outcomes);
   const oneWay = [...outcomes.values()].filter(
     (outcome) =>
       outcome.kind === "linked" &&
       (outcome.reciprocal?.kind === "failed" || outcome.reciprocal?.kind === "unsupported"),
-  ).length;
-  // Picked on the map, but only another machine's link names them: this app has no session there.
-  const unlisted = (preset ?? []).filter(
-    (id) => !candidates.some(({ machine }) => machine.environmentId === id),
   ).length;
 
   const handleOpenChange = (next: boolean) => {
@@ -128,6 +136,8 @@ export function LinkSeveralEnvironmentsDialog({
     if (!next) {
       setSelected(NO_MACHINES);
       setOutcomes(NO_OUTCOMES);
+      setPairingLink("");
+      setPairingError(null);
     }
   };
   const toggle = (id: EnvironmentId, checked: boolean) =>
@@ -137,12 +147,52 @@ export function LinkSeveralEnvironmentsDialog({
       else next.delete(id);
       return next;
     });
+  /** Joins the machine a pasted Pair device link names, as a machine the batch can link. */
+  const joinPasted = async () => {
+    const fields = parsePairingUrlFields(pairingLink);
+    if (fields === null) {
+      setPairingError(gt`Paste the whole link from Pair device on the other machine.`);
+      return null;
+    }
+    setPairing(true);
+    setPairingError(null);
+    const result = await connectPairing(fields);
+    setPairing(false);
+    if (result._tag === "Failure") {
+      if (!isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        setPairingError(
+          error instanceof Error
+            ? (thrownErrorMessage(error, m) ?? error.message)
+            : gt`Could not connect with that link.`,
+        );
+      }
+      return null;
+    }
+    setPairingLink("");
+    const joined = result.value;
+    if (joined === environmentId) return [];
+    return [{ environmentId: joined, label: new URL(fields.host).hostname, urls: [fields.host] }];
+  };
   const submit = async () => {
-    if (inFlight.current || chosen.length === 0) return;
+    if (inFlight.current || (chosen.length === 0 && !pasted)) return;
     inFlight.current = true;
-    setLinking(new Set(chosen.map((machine) => machine.environmentId)));
+    const extra = pasted ? await joinPasted() : [];
+    if (extra === null) {
+      inFlight.current = false;
+      return;
+    }
+    const machinesToLink = [
+      ...chosen,
+      ...extra.filter((machine) => !chosen.some((c) => c.environmentId === machine.environmentId)),
+    ];
+    if (machinesToLink.length === 0) {
+      inFlight.current = false;
+      return;
+    }
+    setLinking(new Set(machinesToLink.map((machine) => machine.environmentId)));
     const results = await runLinkBatch({
-      machines: chosen,
+      machines: machinesToLink,
       mint: mintPairingCodeOn,
       link: async (input) => {
         const result = await link({ environmentId, input });
@@ -153,7 +203,10 @@ export function LinkSeveralEnvironmentsDialog({
       // Devices follow link names, on this machine and each linked one.
       refreshLinks: () => {
         links.refresh();
-        for (const id of [environmentId, ...chosen.map((machine) => machine.environmentId)]) {
+        for (const id of [
+          environmentId,
+          ...machinesToLink.map((machine) => machine.environmentId),
+        ]) {
           registry.refresh(peerLinkEnvironment.names({ environmentId: id, input: {} }));
         }
       },
@@ -184,14 +237,14 @@ export function LinkSeveralEnvironmentsDialog({
         <DialogHeader>
           <DialogTitle>
             {sourceLabel === undefined
-              ? gt`Link several environments`
-              : gt`Link several machines from ${{ source: sourceLabel }}`}
+              ? gt`Connect machines`
+              : gt`Connect machines with ${{ source: sourceLabel }}`}
           </DialogTitle>
           <DialogDescription>
             <T>
-              Agents here can then launch, message and wait on threads on each machine you pick,
-              with full access. Each appears under Authorized clients in that machine's Sharing &
-              access, where it can be revoked.
+              Each machine you connect is linked both ways with full access, and every browser that
+              reaches one of them reaches the others too. Each link appears under Authorized clients
+              in that machine's Sharing & access, where it can be revoked.
             </T>
           </DialogDescription>
         </DialogHeader>
@@ -207,9 +260,9 @@ export function LinkSeveralEnvironmentsDialog({
             {candidates.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 {presetOnly ? (
-                  <T>This app is not connected to any of the machines you picked.</T>
+                  <T>This app does not reach that machine yet. Paste a link from it below.</T>
                 ) : (
-                  <T>This app knows no other machines. Add them under Environments first.</T>
+                  <T>This app knows no other machines yet. Paste a link from one below.</T>
                 )}
               </p>
             ) : (
@@ -268,7 +321,7 @@ export function LinkSeveralEnvironmentsDialog({
                     const available = blocked === null && outcome?.kind !== "linked";
                     const reciprocal = outcome?.kind === "linked" ? outcome.reciprocal : undefined;
                     const status = linking.has(id)
-                      ? gt`Linking…`
+                      ? gt`Connecting…`
                       : outcome?.kind === "linked"
                         ? reciprocal?.kind === "linked"
                           ? gt({
@@ -333,28 +386,37 @@ export function LinkSeveralEnvironmentsDialog({
                 </ul>
               </div>
             )}
-            {unlisted > 0 ? (
-              <p className="text-xs text-muted-foreground">
-                {gt`${plural(
-                  { count: unlisted },
-                  {
-                    one: part`${n} machine needs a pairing code, so it is not listed.`,
-                    other: part`${n} machines need a pairing code, so they are not listed.`,
-                  },
-                )}`}
-              </p>
-            ) : null}
+            <div className="space-y-1.5">
+              <label htmlFor={`${formId}-link`} className="text-xs font-medium text-foreground">
+                <T>Machine not listed?</T>
+              </label>
+              <Input
+                id={`${formId}-link`}
+                value={pairingLink}
+                disabled={busy}
+                placeholder={gt`Paste a link from Pair device on that machine`}
+                spellCheck={false}
+                autoComplete="off"
+                onChange={(event) => {
+                  setPairingLink(event.target.value);
+                  setPairingError(null);
+                }}
+              />
+              {pairingError === null ? null : (
+                <p className="text-xs text-destructive">{pairingError}</p>
+              )}
+            </div>
             {outcomes.size > 0 && !busy ? (
               <p role="status" className="text-xs text-muted-foreground">
                 {summary.failed.length === 0
                   ? gt`${plural(
                       { linked: summary.linked },
                       {
-                        one: part`Linked ${n} machine.`,
-                        other: part`Linked ${n} machines.`,
+                        one: part`Connected ${n} machine.`,
+                        other: part`Connected ${n} machines.`,
                       },
                     )}`
-                  : gt`Linked ${{ linked: summary.linked }} of ${{ total: outcomes.size }}. The ones that failed stay selected, so you can try them again.`}
+                  : gt`Connected ${{ linked: summary.linked }} of ${{ total: outcomes.size }}. The ones that failed stay selected, so you can try them again.`}
                 {oneWay > 0
                   ? ` ${gt`${plural(
                       { count: oneWay },
@@ -372,17 +434,19 @@ export function LinkSeveralEnvironmentsDialog({
           <DialogClose disabled={busy} render={<Button variant="outline" type="button" />}>
             {outcomes.size > 0 ? gt`Done` : gt`Cancel`}
           </DialogClose>
-          {outcomes.size > 0 && !busy && chosen.length === 0 ? null : (
-            <Button form={formId} type="submit" disabled={busy || chosen.length === 0}>
+          {outcomes.size > 0 && !busy && chosen.length === 0 && !pasted ? null : (
+            <Button form={formId} type="submit" disabled={busy || (chosen.length === 0 && !pasted)}>
               {busy
-                ? gt`Linking…`
-                : gt`${plural(
-                    { count: chosen.length },
-                    {
-                      one: part`Link ${n} machine`,
-                      other: part`Link ${n} machines`,
-                    },
-                  )}`}
+                ? gt`Connecting…`
+                : chosen.length === 0
+                  ? gt({ context: "button: connect the machine a pasted link names" })`Connect`
+                  : gt`${plural(
+                      { count: chosen.length + (pasted ? 1 : 0) },
+                      {
+                        one: part`Connect ${n} machine`,
+                        other: part`Connect ${n} machines`,
+                      },
+                    )}`}
             </Button>
           )}
         </DialogFooter>
