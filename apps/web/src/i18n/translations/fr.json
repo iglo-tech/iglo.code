@@ -9821,9 +9821,6 @@
   "5c2718d4f7ef8bb4": "Échec de l’authentification.",
   "bc7a91e980bb3f7e": "Cet environnement attend un identifiant d’appairage de confiance avant que l’app puisse se connecter.",
   "04d7c7702163bd03": "Saisissez un jeton d’appairage pour ouvrir une session avec cet environnement.",
-  "e61e79836e5bca45": "Cet environnement accepte l’appairage géré par l’app desktop et les jetons d’appairage à usage unique.",
-  "55713c5bebdb24d3": "Cet environnement est géré par l’app desktop. Ouvrez-le depuis l’app desktop ou collez un identifiant d’amorçage s’il en a été émis un explicitement.",
-  "8ac3744ac74d19db": "Cet environnement accepte les jetons d’appairage à usage unique. Les liens d’appairage peuvent ouvrir cette page directement, ou vous pouvez coller le jeton ici.",
   "7cb779231e4f820f": "Appairage avec cet environnement",
   "99858026f977832b": "Validation du lien d’appairage et préparation de votre session.",
   "fc03a0237e29235f": "Appairer avec cet environnement",
@@ -9842,6 +9839,7 @@
   "d3d17822e1244e3f": "Ajouter ce backend ?",
   "a27785e04cae4305": "Backend d’appairage",
   "8049e9ba2e8b4867": "Jeton d’appairage",
+  "499d24397f7c2feb": "Pas encore de lien ? Sur un appareil qui utilise déjà iglo.code, ouvrez Paramètres → Partage et accès et cliquez sur Associer un appareil. Ouvrez ensuite le lien sur cet appareil ou scannez son QR code.",
   "4f7aa9206a014532": [
     "Hôte :",
     " ",
@@ -16586,7 +16584,6 @@
   "4573320c3e8ab4b7": "Cette machine est sur votre compte T3 Connect. Utilisez-la comme route de secours.",
   "7a790e431eace2aa": "Ajouter T3 Connect",
   "f625bc5e4ff61842": "Port",
-  "c062521c475d6cf9": "Ajouter un environnement",
   "1b623443ebf74d30": "Fournisseur",
   "f52bb55b43d2db0c": "Identité",
   "13b83d289879b6f2": "Configuration",
@@ -16787,10 +16784,6 @@
   "dd875ef79956ae6a": "Révoquer les autres",
   "83415d81aad5dbb9": "Création…",
   "25176b1cb8c27a0a": "Associer un appareil",
-  "7a561a33e7334fdb": "ex. iPad du salon",
-  "d8b7199edb364a4e": "Standard",
-  "b9a29a7513949379": "Les commandes du terminal peuvent lire ou modifier des fichiers selon les autorisations du compte serveur.",
-  "cd904b1454c70227": "Ce client peut modifier les personnes autorisées à émettre des identifiants d’appairage.",
   "d15bc134303f23f2": "Par défaut",
   "814f90c6276141ed": "Configurer",
   "deac3ea8d60804a3": "Désactiver",
@@ -16801,16 +16794,7 @@
   "5adbfd44f824ee4e": "Joindre cette machine via",
   "ee9a4237b04b3cf5": "Pas de QR code pour ce point de terminaison. Un autre appareil qui scannerait un lien de loopback s’appellerait lui-même ; copiez plutôt l’URL pour l’utiliser sur cette machine.",
   "415be9664d98e332": "Cet appareil",
-  "ee9249732796c1e0": "Utiliser dans une autre app (MCP)",
   "34a235917a595f07": "Associer un appareil",
-  "9986fa12a0979651": "Lien personnalisé",
-  "1565dfce5dec4b82": "Créer un lien d’appairage",
-  "b40e476b23c85e10": "Générez un lien à usage unique qu’un autre appareil peut utiliser pour s’appairer avec ce backend en tant que client autorisé.",
-  "f9688fef8cc2ff10": "Libellé du client (facultatif)",
-  "f65d50129cd76fd7": "Limitez ce que le client appairé peut faire.",
-  "4e3d361728cb9b37": "Lecture seule",
-  "e9b142be5c4b1e9a": "Sélectionnez au moins une autorisation.",
-  "3ac47fc45cfe7327": "Ce client peut créer ou révoquer l’accès d’autres appareils.",
   "d7b3a54919b1e460": "Aucun lien d’appairage ni aucune session client.",
   "cbff27b770de81c2": "Configuration requise",
   "1c5879d287821457": "Définir par défaut",
@@ -17188,6 +17172,11 @@
     }
   ],
   "220872060b083701": "Aucun appareil ne s’est encore connecté via T3 Connect.",
+  "e611b84f470ea60a": "Collez le lien complet d’« Associer un appareil » depuis l’autre machine.",
+  "ebeaf6821a086482": "Impossible de se connecter avec ce lien.",
+  "f50588b6d6bc3166": "Ce lien vient de cette machine elle-même. Collez celui de la machine à connecter.",
+  "43c267a86086ab0f": "Connecter des machines",
+  "1c3a98a13750a370": ["Connecter des machines à ", ["source"]],
   "4de11659532e840c": "Échec",
   "1bd6cbce8aeaade3": "Non vérifié",
   "7c40c7c6662797ee": "L’API Presse-papiers n’est pas disponible pour copier les diagnostics de connexion.",
@@ -17713,17 +17702,14 @@
     ]
   ],
   "9e5076c1053ab874": "Effacer",
-  "cbe87b0ff0470f8e": "Lier plusieurs…",
-  "41a2829acf1b4b06": ["Depuis ", ["source"]],
   "e4646a16c0d24ef2": "Comment utiliser la carte",
   "e53a08b8508be90d": "Sélectionnez une machine pour la gérer.",
-  "ab83e8515a739c23": "Faites glisser un plus sur une machine pour les associer.",
+  "cbf4d1e0f7567007": "Faites glisser un plus sur une machine pour les connecter.",
   "64de9ca9d84bb8cb": "Une association atteint une machine et s’arrête là.",
   "f02ff57194cbeff4": "Ajuster la carte à la vue",
   "62b4e3182bebeb65": "Comment lire les lignes",
   "c64204c20545e11c": "Association",
   "4d23b5f990f701dd": "Dans les deux sens",
-  "5cbab5f9826a2a0b": "Associer une machine avec un code…",
   "8b13cec7d974839e": [["label"], ", sélectionnée"],
   "19dc308cff111a9d": "Carte de vos machines",
   "eecfcadd76f5b188": "Les flèches déplacent entre les machines. Entrée ouvre les détails d'une machine, avec ses routes et ses liens. Espace sélectionne une machine pour en lier plusieurs à la fois. Tab depuis un environnement atteint son bouton de lien. Plus et moins zooment, zéro ajuste la carte.",
@@ -17790,22 +17776,12 @@
     ["status"]
   ],
   "386326d53cb75a3d": [["status"], ". Associations inconnues"],
-  "c2879fcb4586a015": ["Associer ", ["label"], " à une autre machine"],
+  "223ae190bb11dd31": ["Connecter ", ["label"], " à une autre machine"],
   "707b6166d96ab097": "Déposez sur une machine pour associer",
   "d6d44db75e57322b": "Utilisée",
   "34592a8c83a457e2": "En attente",
   "ac1779e153e2402e": "Non utilisée",
   "40f2237f3d34185f": "Connexion refusée",
-  "6cf4ef73b9286a55": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " machine nécessite un code d’appairage"],
-        "other": [0, " machines nécessitent chacune un code d’appairage"]
-      }
-    ]
-  ],
   "d7e8ecca12b8195f": "Machines associées",
   "211599bb644d7351": ["Association de ", ["source"], " vers ", ["target"], " : ", ["summary"]],
   "c6ae2c7244afd1ab": [
@@ -17865,21 +17841,8 @@
       }
     ]
   ],
-  "b0627a486502b587": "Association impossible avec cet élément",
-  "265d3037f20e74a3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Associer à ", 0, " machine"],
-        "other": ["Associer à ", 0, " machines"]
-      }
-    ]
-  ],
-  "af795bee65c3f591": ["Renouveler l’association avec ", ["target"]],
-  "d4ed9b258c52c74c": ["Associer à ", ["target"]],
-  "85d84266c832b8af": ["Renouveler l’association avec ", ["target"], " avec un code d’appairage"],
-  "4200d7a1377a9ab0": ["Associer à ", ["target"], " avec un code d’appairage"],
+  "66f3841eaffc9345": "Impossible de se connecter à cet élément",
+  "e3d67e1769ad60a0": ["Connecter ", ["target"]],
   "c50d044a5c197a2c": "Deux associations, une dans chaque sens.",
   "7faa182e9651f8ac": [
     [
@@ -17938,7 +17901,7 @@
   "5bd3710d01a7adb0": "Filtrer ces machines par nom",
   "e8d82adfda357fd2": "Filtrer par nom",
   "636887a1984f3fcf": [["shown"], " sur ", ["count"]],
-  "a8407ad2baaf4575": "Associer",
+  "9ede432ba41d5885": "Connecter",
   "97fbdbbff412a096": [["connected"], " sur ", ["total"], " connectés"],
   "d4c276eefad167a3": "Chaque ligne partant d’ici est une route enregistrée vers un environnement.",
   "c1352e0a5ec0144f": [
@@ -17967,7 +17930,6 @@
     ]
   ],
   "68e242fbb4e1a37a": "est associé à",
-  "dcc6b032569c1cb0": "Associer en retour…",
   "0c2929c8027270be": "Vérifier maintenant",
   "27f71c8c19d5b9e2": "Oubli en cours…",
   "fe2704928c9f0189": "Oublier",
@@ -18335,14 +18297,11 @@
     },
     ". Une version alpha susceptible de changer ou de casser. iglo.code n’installe jamais Simlock."
   ],
-  "3aea27773d2ebc38": "Autre adresse…",
   "9cab5bd6475291cf": "Vérifier cette adresse",
   "03ce9bea5f88ddbd": "Cette app ne peut pas confirmer qu’il s’agit de l’une de vos machines. Le code d’appairage que vous collez y est envoyé.",
   "906ff163a619191c": "Utiliser plutôt un code d’appairage",
   "30b696434167411f": "Associé",
   "80bbda74ee500b82": "Machine",
-  "613383a88d730855": "Associer plusieurs environnements",
-  "5b94e4df777b5267": ["Lier plusieurs machines depuis ", ["source"]],
   "7a06c344a44a1337": "Tout désélectionner",
   "9dd213c5175c8eca": "Tout sélectionner",
   "9a39c49efb0558f8": [
@@ -18353,31 +18312,22 @@
   "bb486e5e3f188b25": "Associée dans un seul sens",
   "84612fadbee54841": "Associée",
   "aa7197da5137502b": ["Impossible d’associer en retour : ", ["reason"]],
-  "a9787085b681a2a1": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " machine nécessite un code d’appairage, elle n’est donc pas listée."],
-        "other": [0, " machines nécessitent un code d’appairage, elles ne sont donc pas listées."]
-      }
-    ]
-  ],
-  "dbc792cc6573e39b": [
+  "db4cd119deea7f52": "Collez un lien d’« Associer un appareil » de cette machine",
+  "321b15249625899e": [
     [
       "linked",
       "plural",
       {
-        "one": [0, " machine associée."],
-        "other": [0, " machines associées."]
+        "one": ["", 0, " machine connectée."],
+        "other": ["", 0, " machines connectées."]
       }
     ]
   ],
-  "63f700e941af192e": [
+  "e9745271a890436b": [
     ["linked"],
     " sur ",
     ["total"],
-    " associées. Celles qui ont échoué restent sélectionnées pour que vous puissiez réessayer."
+    " connectées. Celles qui ont échoué restent sélectionnées pour que vous puissiez réessayer."
   ],
   "a2d96a546ef79c08": [
     [
@@ -18389,38 +18339,26 @@
       }
     ]
   ],
-  "d0b7b6ce548dcd16": [
+  "862204794e3b4130": "Connecter",
+  "aaf8157a2b85bbcf": [
     [
       "count",
       "plural",
       {
-        "one": ["Associer ", 0, " machine"],
-        "other": ["Associer ", 0, " machines"]
+        "one": ["Connecter ", 0, " machine"],
+        "other": ["Connecter ", 0, " machines"]
       }
     ]
   ],
-  "8e3378b526d615f4": "Associer plusieurs…",
-  "d16d7cd5c0a5fb5a": "Les agents d’ici pourront alors lancer des fils sur chaque machine choisie avec un accès complet, leur envoyer des messages et les attendre. Chaque association apparaît sous Clients autorisés dans Partage et accès de la machine concernée, où elle peut être révoquée.",
-  "e1c2c3bd84d7bcd7": "Cette app n’est connectée à aucune des machines choisies.",
-  "c2553b323479499a": "Cette app ne connaît aucune autre machine. Ajoutez-les d’abord dans Environnements.",
+  "64e8c8e872f14ee5": "Chaque machine connectée est liée dans les deux sens avec un accès complet, et tout navigateur qui atteint l’une d’elles atteint aussi les autres. Chaque lien apparaît dans Clients autorisés, dans Partage et accès de cette machine, où il peut être révoqué.",
+  "e1e429e1fb459e47": "Cette app n’atteint pas encore cette machine. Collez ci-dessous un lien provenant d’elle.",
+  "9f19bd8988a1dfd9": "Cette app ne connaît encore aucune autre machine. Collez ci-dessous un lien provenant de l’une d’elles.",
   "18b1d4d42b945b34": "Machines",
   "03860d65c4052ab5": "Vérification des machines déjà associées…",
+  "4a51f420e954185a": "Machine absente de la liste ?",
   "6ae265d3fb660da8": "Impossible de charger les environnements associés",
   "0b6c86f601844b68": "Aucun environnement associé",
-  "1c34075f0e624336": "Associez une autre machine qui exécute iglo.code, comme un VPS, pour que les agents d’ici puissent y lancer et piloter des fils.",
-  "193ef0f7d070bed2": [["via"], " n’a pas pu obtenir de code d’appairage auprès de ", ["target"]],
-  "bd3cdefd7c725f7f": "Saisissez plutôt son adresse et un code d’appairage fourni par cette machine.",
-  "0e731b3862330fb5": "Impossible d’associer l’environnement",
-  "97f7b4eb0cb13847": [["source"], " et ", ["target"], " associés dans les deux sens"],
-  "eb9b861bbe2728a8": [["label"], " associé"],
-  "e01e1cfb9b6fd380": ["Associer ", ["source"], " à ", ["target"]],
-  "88daa05602e5637c": [
-    ["via"],
-    " est associé à ",
-    ["target"],
-    " et obtient donc le code d’appairage. Aucun code à coller."
-  ],
-  "78e0e39b03f5bf31": "Depuis Partage et accès sur cette machine, ou iglo.code pair",
+  "a2de8d23b2bf8db5": "Connectez une autre machine qui exécute iglo.code, comme un VPS, pour que les agents d’ici puissent y lancer et piloter des fils.",
   "5835688d5cff8329": "Impossible de vérifier le lien",
   "b9f62b172b3374e1": [
     "Cette page utilise https : ce navigateur ne peut donc pas ouvrir les adresses http non chiffrées de ",
@@ -18445,9 +18383,6 @@
     " pour y fermer aussi la session."
   ],
   "135dc50eb50cd920": "Impossible d’oublier l’association",
-  "130e51beb6cf5aad": "Associer un environnement",
-  "25bb225c9320ccf9": "Les agents d’ici pourront alors lancer des fils là-bas avec un accès complet, leur envoyer des messages et les attendre. L’association apparaît sous Clients autorisés dans Partage et accès de cet environnement, où elle peut être révoquée.",
-  "1b2c76b5140eab75": "Déjà associé. Associer à nouveau renouvelle l’association.",
   "9920fdb274a59504": "Privilégier",
   "ca272a649715dd4d": "Normal",
   "796905c02c52d80b": "Moins souvent",
@@ -19711,8 +19646,8 @@
   "3bcb3fc1a1c35db7": "Votre session n’est pas autorisée à gérer l’accès.",
   "02e1b594e2acb6ed": "T3 Connect",
   "74e07ef595e2da40": "Pour modifier ces paramètres, appairez cette connexion avec les autorisations Voir le relais et Gérer le relais.",
-  "381a8aa201ad37bb": "Cliquez sur « Ajouter un environnement » pour appairer un autre environnement, ou connectez-en un depuis T3 Connect.",
-  "65bd4de1da736b95": "Cliquez sur « Ajouter un environnement » pour appairer un autre environnement.",
+  "9745521de76f2a5b": "Les machines que vous connectez, ou connectez depuis T3 Connect, apparaissent ici.",
+  "08308bede9cad9d3": "Les machines que vous connectez apparaissent ici.",
   "579a261154e2db62": "Copier l’URL MCP",
   "4a1e6124e121d54f": "Copier l’ID de trace",
   "ffd3cdd328e21c9d": "Copier",
@@ -22436,7 +22371,7 @@
   "c9830652a255727f": "connexions serveur backend local accès distant autorisations administratives portée liens d’appairage code qr clients autorisés sessions révoquer point de terminaison",
   "1c1929d5704758d3": "Environnements associés",
   "7a08bf5ecf7df3eb": "associer pair autre machine vps agents y travaillent transfert code d’appairage",
-  "3a07654a7089858b": "ajouter appairer backend hôte code ssh config agent tunnel enregistré iglo.code connect",
+  "1b9388cbb89dcf34": "ajouter associer backend hôte code ssh configuration agent tunnel enregistré iglo.code connecter lier machines",
   "4bfcc5874edbfbc4": "Répartition de charge",
   "71d313d6073a3f20": "automatique machine environnement ressources cpu mémoire capacité préférence poids projets partagés",
   "27c0cd860622936f": "Partage des pull requests",

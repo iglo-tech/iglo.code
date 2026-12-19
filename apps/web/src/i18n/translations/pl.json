@@ -10745,9 +10745,6 @@
   "5c2718d4f7ef8bb4": "Uwierzytelnianie nie powiodło się.",
   "bc7a91e980bb3f7e": "To środowisko oczekuje zaufanego poświadczenia parowania, zanim aplikacja będzie mogła się połączyć.",
   "04d7c7702163bd03": "Wpisz token parowania, aby rozpocząć sesję z tym środowiskiem.",
-  "e61e79836e5bca45": "Parowanie zarządzane przez desktop i jednorazowe tokeny parowania są akceptowane dla tego środowiska.",
-  "55713c5bebdb24d3": "To środowisko jest zarządzane przez desktop. Otwórz je z aplikacji desktopowej albo wklej poświadczenie bootstrap, jeśli takie zostało jawnie wydane.",
-  "8ac3744ac74d19db": "To środowisko akceptuje jednorazowe tokeny parowania. Linki parowania mogą otwierać tę stronę bezpośrednio, a możesz też wkleić token tutaj.",
   "7cb779231e4f820f": "Parowanie z tym środowiskiem",
   "99858026f977832b": "Sprawdzanie linku parowania i przygotowywanie Twojej sesji.",
   "fc03a0237e29235f": "Sparuj z tym środowiskiem",
@@ -10766,6 +10763,7 @@
   "d3d17822e1244e3f": "Dodać ten backend?",
   "a27785e04cae4305": "Parowanie backendu",
   "8049e9ba2e8b4867": "Token parowania",
+  "499d24397f7c2feb": "Nie masz jeszcze linku? Na urządzeniu, które już używa iglo.code, otwórz Ustawienia → Udostępnianie i dostęp i kliknij Sparuj urządzenie. Potem otwórz link na tym urządzeniu albo zeskanuj jego kod QR.",
   "4f7aa9206a014532": [
     "Host:",
     " ",
@@ -17919,7 +17917,6 @@
   "4573320c3e8ab4b7": "Ten komputer jest na Twoim koncie T3 Connect. Użyj go jako trasy zapasowej.",
   "7a790e431eace2aa": "Dodaj T3 Connect",
   "f625bc5e4ff61842": "Port",
-  "c062521c475d6cf9": "Dodaj środowisko",
   "1b623443ebf74d30": "Dostawca",
   "f52bb55b43d2db0c": "Tożsamość",
   "13b83d289879b6f2": "Konfiguracja",
@@ -18121,10 +18118,6 @@
   "dd875ef79956ae6a": "Unieważnij pozostałe",
   "83415d81aad5dbb9": "Tworzenie…",
   "25176b1cb8c27a0a": "Sparuj urządzenie",
-  "7a561a33e7334fdb": "np. iPad w salonie",
-  "d8b7199edb364a4e": "Standardowe",
-  "b9a29a7513949379": "Polecenia terminala mogą odczytywać lub zmieniać pliki w ramach uprawnień konta serwera.",
-  "cd904b1454c70227": "Ten klient może zmieniać, kto może wystawiać dane parowania.",
   "d15bc134303f23f2": "Domyślne",
   "814f90c6276141ed": "Konfiguracja",
   "deac3ea8d60804a3": "Wyłącz",
@@ -18135,16 +18128,7 @@
   "5adbfd44f824ee4e": "Można dotrzeć do tego komputera przez",
   "ee9a4237b04b3cf5": "Brak kodu QR dla tego punktu końcowego. Inne urządzenie skanujące link pętli zwrotnej wybrałoby samo siebie; zamiast tego skopiuj adres URL do użycia na tym komputerze.",
   "415be9664d98e332": "To urządzenie",
-  "ee9249732796c1e0": "Użyj w innej aplikacji (MCP)",
   "34a235917a595f07": "Sparuj urządzenie",
-  "9986fa12a0979651": "Własny link",
-  "1565dfce5dec4b82": "Utwórz link parowania",
-  "b40e476b23c85e10": "Wygeneruj jednorazowy link, którego inne urządzenie może użyć do sparowania z tym backendem jako autoryzowany klient.",
-  "f9688fef8cc2ff10": "Etykieta klienta (opcjonalnie)",
-  "f65d50129cd76fd7": "Ogranicz, co sparowany klient może robić.",
-  "4e3d361728cb9b37": "Tylko odczyt",
-  "e9b142be5c4b1e9a": "Wybierz co najmniej jedno uprawnienie.",
-  "3ac47fc45cfe7327": "Ten klient może tworzyć albo unieważniać dostęp dla innych urządzeń.",
   "d7b3a54919b1e460": "Brak linków parowania lub sesji klientów.",
   "cbff27b770de81c2": "Wymagana konfiguracja",
   "1c5879d287821457": "Ustaw jako domyślne",
@@ -18524,6 +18508,11 @@
     }
   ],
   "220872060b083701": "Żadne urządzenie nie połączyło się jeszcze przez T3 Connect.",
+  "e611b84f470ea60a": "Wklej cały link z „Sparuj urządzenie” z tamtej maszyny.",
+  "ebeaf6821a086482": "Nie udało się połączyć przez ten link.",
+  "f50588b6d6bc3166": "Ten link prowadzi do tej samej maszyny. Wklej link z maszyny, którą chcesz połączyć.",
+  "43c267a86086ab0f": "Połącz maszyny",
+  "1c3a98a13750a370": ["Połącz maszyny z ", ["source"]],
   "4de11659532e840c": "Niepowodzenie",
   "1bd6cbce8aeaade3": "Nie sprawdzono",
   "7c40c7c6662797ee": "API schowka jest niedostępne podczas kopiowania diagnostyki połączenia.",
@@ -19055,17 +19044,14 @@
     ]
   ],
   "9e5076c1053ab874": "Wyczyść",
-  "cbe87b0ff0470f8e": "Powiąż kilka…",
-  "41a2829acf1b4b06": ["Z ", ["source"]],
   "e4646a16c0d24ef2": "Jak używać mapy",
   "e53a08b8508be90d": "Wybierz komputer, aby nim zarządzać.",
-  "ab83e8515a739c23": "Przeciągnij plus na komputer, aby je powiązać.",
+  "cbf4d1e0f7567007": "Przeciągnij plus na maszynę, aby je połączyć.",
   "64de9ca9d84bb8cb": "Powiązanie dociera do jednego komputera i tam się kończy.",
   "f02ff57194cbeff4": "Dopasuj mapę do widoku",
   "62b4e3182bebeb65": "Jak czytać linie",
   "c64204c20545e11c": "Powiąż",
   "4d23b5f990f701dd": "Dwustronne",
-  "5cbab5f9826a2a0b": "Powiąż jeden z kodem…",
   "8b13cec7d974839e": [["label"], ", zaznaczone"],
   "19dc308cff111a9d": "Mapa Twoich komputerów",
   "eecfcadd76f5b188": "Strzałki przenoszą między komputerami. Enter otwiera szczegóły komputera wraz z jego trasami i powiązaniami. Spacja zaznacza komputer, aby powiązać kilka naraz. Tab z poziomu środowiska prowadzi do jego przycisku powiązania. Plus i minus zmieniają powiększenie, zero dopasowuje mapę.",
@@ -19139,24 +19125,12 @@
     ["status"]
   ],
   "386326d53cb75a3d": [["status"], ". Powiązania nieznane"],
-  "c2879fcb4586a015": ["Powiąż ", ["label"], " z innym komputerem"],
+  "223ae190bb11dd31": ["Połącz ", ["label"], " z inną maszyną"],
   "707b6166d96ab097": "Upuść na komputerze, aby powiązać",
   "d6d44db75e57322b": "W użyciu",
   "34592a8c83a457e2": "Gotowość",
   "ac1779e153e2402e": "Nieużywane",
   "40f2237f3d34185f": "Logowanie odrzucone",
-  "6cf4ef73b9286a55": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [0, " komputery potrzebują kodu parowania"],
-        "many": [0, " komputerów potrzebuje kodu parowania"],
-        "one": [0, " komputer potrzebuje kodu parowania"],
-        "other": [0, " komputerów potrzebuje kodu parowania"]
-      }
-    ]
-  ],
   "d7e8ecca12b8195f": "Powiązane komputery",
   "211599bb644d7351": ["Powiązanie z ", ["source"], " do ", ["target"], ": ", ["summary"]],
   "c6ae2c7244afd1ab": [
@@ -19218,23 +19192,8 @@
       }
     ]
   ],
-  "b0627a486502b587": "Nie można tego powiązać",
-  "265d3037f20e74a3": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Powiąż z ", 0, " komputerami"],
-        "many": ["Powiąż z ", 0, " komputerami"],
-        "one": ["Powiąż z ", 0, " komputerem"],
-        "other": ["Powiąż z ", 0, " komputerami"]
-      }
-    ]
-  ],
-  "af795bee65c3f591": ["Odnów powiązanie z ", ["target"]],
-  "d4ed9b258c52c74c": ["Powiąż z ", ["target"]],
-  "85d84266c832b8af": ["Odnów powiązanie z ", ["target"], " kodem parowania"],
-  "4200d7a1377a9ab0": ["Powiąż z ", ["target"], " kodem parowania"],
+  "66f3841eaffc9345": "Nie można się z tym połączyć",
+  "e3d67e1769ad60a0": ["Połącz z ", ["target"]],
   "c50d044a5c197a2c": "Dwa powiązania, po jednym w każdą stronę.",
   "7faa182e9651f8ac": [
     [
@@ -19303,7 +19262,7 @@
   "5bd3710d01a7adb0": "Filtruj te komputery według nazwy",
   "e8d82adfda357fd2": "Filtruj według nazwy",
   "636887a1984f3fcf": [["shown"], " z ", ["count"]],
-  "a8407ad2baaf4575": "Powiąż",
+  "9ede432ba41d5885": "Połącz",
   "97fbdbbff412a096": ["Połączonych: ", ["connected"], " z ", ["total"]],
   "d4c276eefad167a3": "Każda linia stąd to zapisana trasa do środowiska.",
   "c1352e0a5ec0144f": [
@@ -19336,7 +19295,6 @@
     ]
   ],
   "68e242fbb4e1a37a": "powiązane z",
-  "dcc6b032569c1cb0": "Powiąż z powrotem…",
   "0c2929c8027270be": "Sprawdź teraz",
   "27f71c8c19d5b9e2": "Zapominanie…",
   "fe2704928c9f0189": "Zapomnij",
@@ -19705,14 +19663,11 @@
     },
     ". Wersja alfa, która może się zmienić lub zepsuć. iglo.code nigdy nie instaluje Simlock."
   ],
-  "3aea27773d2ebc38": "Inny adres…",
   "9cab5bd6475291cf": "Sprawdź ten adres",
   "03ce9bea5f88ddbd": "Ta aplikacja nie może potwierdzić, że to jeden z Twoich komputerów. Wklejany kod parowania jest tam wysyłany.",
   "906ff163a619191c": "Użyj zamiast tego kodu parowania",
   "30b696434167411f": "Powiązany",
   "80bbda74ee500b82": "Komputer",
-  "613383a88d730855": "Powiąż kilka środowisk",
-  "5b94e4df777b5267": ["Powiąż kilka komputerów z ", ["source"]],
   "7a06c344a44a1337": "Odznacz wszystko",
   "9dd213c5175c8eca": "Zaznacz wszystkie",
   "9a39c49efb0558f8": [
@@ -19723,36 +19678,25 @@
   "bb486e5e3f188b25": "Powiązane w jedną stronę",
   "84612fadbee54841": "Powiązany",
   "aa7197da5137502b": ["Nie udało się powiązać z powrotem: ", ["reason"]],
-  "a9787085b681a2a1": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [0, " komputery wymagają kodu parowania, więc nie ma ich na liście."],
-        "many": [0, " komputerów wymaga kodu parowania, więc nie ma ich na liście."],
-        "one": [0, " komputer wymaga kodu parowania, więc nie ma go na liście."],
-        "other": [0, " komputerów wymaga kodu parowania, więc nie ma ich na liście."]
-      }
-    ]
-  ],
-  "dbc792cc6573e39b": [
+  "db4cd119deea7f52": "Wklej link z „Sparuj urządzenie” z tamtej maszyny",
+  "321b15249625899e": [
     [
       "linked",
       "plural",
       {
-        "few": ["Powiązano ", 0, " komputery."],
-        "many": ["Powiązano ", 0, " komputerów."],
-        "one": ["Powiązano ", 0, " komputer."],
-        "other": ["Powiązano ", 0, " komputerów."]
+        "one": ["Połączono ", 0, " maszynę."],
+        "few": ["Połączono ", 0, " maszyny."],
+        "many": ["Połączono ", 0, " maszyn."],
+        "other": ["Połączono ", 0, " maszyny."]
       }
     ]
   ],
-  "63f700e941af192e": [
-    "Powiązano ",
+  "e9745271a890436b": [
+    "Połączono ",
     ["linked"],
     " z ",
     ["total"],
-    ". Te, które się nie udały, pozostają zaznaczone, więc możesz spróbować ponownie."
+    ". Te, które się nie udały, zostają zaznaczone, więc możesz spróbować ponownie."
   ],
   "a2d96a546ef79c08": [
     [
@@ -19766,40 +19710,28 @@
       }
     ]
   ],
-  "d0b7b6ce548dcd16": [
+  "862204794e3b4130": "Połącz",
+  "aaf8157a2b85bbcf": [
     [
       "count",
       "plural",
       {
-        "few": ["Powiąż ", 0, " komputery"],
-        "many": ["Powiąż ", 0, " komputerów"],
-        "one": ["Powiąż ", 0, " komputer"],
-        "other": ["Powiąż ", 0, " komputerów"]
+        "one": ["Połącz ", 0, " maszynę"],
+        "few": ["Połącz ", 0, " maszyny"],
+        "many": ["Połącz ", 0, " maszyn"],
+        "other": ["Połącz ", 0, " maszyny"]
       }
     ]
   ],
-  "8e3378b526d615f4": "Powiąż kilka…",
-  "d16d7cd5c0a5fb5a": "Agenci tutaj będą mogli wtedy uruchamiać wątki, wysyłać do nich wiadomości i na nie czekać na każdym wybranym komputerze, z pełnym dostępem. Każdy pojawi się w Autoryzowanych klientach w sekcji Udostępnianie i dostęp tego komputera, gdzie można go cofnąć.",
-  "e1c2c3bd84d7bcd7": "Ta aplikacja nie jest połączona z żadnym z wybranych komputerów.",
-  "c2553b323479499a": "Ta aplikacja nie zna innych komputerów. Najpierw dodaj je w sekcji Środowiska.",
+  "64e8c8e872f14ee5": "Każda połączona maszyna jest powiązana w obie strony z pełnym dostępem, a każda przeglądarka, która widzi jedną z nich, widzi też pozostałe. Każde powiązanie pojawia się w Autoryzowanych klientach w ustawieniach Udostępnianie i dostęp tamtej maszyny, gdzie można je unieważnić.",
+  "e1e429e1fb459e47": "Ta aplikacja jeszcze nie łączy się z tą maszyną. Wklej poniżej link z niej.",
+  "9f19bd8988a1dfd9": "Ta aplikacja nie zna jeszcze innych maszyn. Wklej poniżej link z jednej z nich.",
   "18b1d4d42b945b34": "Komputery",
   "03860d65c4052ab5": "Sprawdzanie, które komputery są już powiązane…",
+  "4a51f420e954185a": "Brak maszyny na liście?",
   "6ae265d3fb660da8": "Nie udało się wczytać powiązanych środowisk",
   "0b6c86f601844b68": "Brak powiązanych środowisk",
-  "1c34075f0e624336": "Powiąż inny komputer z uruchomionym iglo.code, np. VPS, aby agenci tutaj mogli tam uruchamiać wątki i sterować nimi.",
-  "193ef0f7d070bed2": [["via"], " nie udało się pobrać kodu parowania z ", ["target"]],
-  "bd3cdefd7c725f7f": "Zamiast tego podaj jego adres i kod parowania z niego.",
-  "0e731b3862330fb5": "Nie udało się powiązać środowiska",
-  "97f7b4eb0cb13847": ["Powiązano ", ["source"], " i ", ["target"], " w obie strony"],
-  "eb9b861bbe2728a8": ["Powiązano ", ["label"]],
-  "e01e1cfb9b6fd380": ["Powiąż ", ["source"], " z ", ["target"]],
-  "88daa05602e5637c": [
-    ["via"],
-    " jest powiązane z ",
-    ["target"],
-    ", więc dostaje kod parowania. Nie trzeba go wklejać."
-  ],
-  "78e0e39b03f5bf31": "Z Udostępnianie i dostęp tam albo przez iglo.code pair",
+  "a2de8d23b2bf8db5": "Połącz inną maszynę z iglo.code, na przykład VPS, aby agenci stąd mogli tam uruchamiać i prowadzić wątki.",
   "5835688d5cff8329": "Nie udało się sprawdzić powiązania",
   "b9f62b172b3374e1": [
     "Ta strona używa https, więc ta przeglądarka nie może otworzyć adresów plain-http środowiska ",
@@ -19824,9 +19756,6 @@
     "'s, aby tam też zakończyć sesję."
   ],
   "135dc50eb50cd920": "Nie udało się zapomnieć powiązania",
-  "130e51beb6cf5aad": "Powiąż środowisko",
-  "25bb225c9320ccf9": "Agenci tutaj będą mogli wtedy uruchamiać wątki, wysyłać do nich wiadomości i na nie czekać, z pełnym dostępem. Pojawi się w Autoryzowanych klientach w sekcji Udostępnianie i dostęp tego środowiska, gdzie można je cofnąć.",
-  "1b2c76b5140eab75": "Już powiązane. Ponowne powiązanie je odnawia.",
   "9920fdb274a59504": "Preferuj",
   "ca272a649715dd4d": "Normalnie",
   "796905c02c52d80b": "Rzadziej",
@@ -21082,8 +21011,8 @@
   "3bcb3fc1a1c35db7": "Twoja sesja nie ma uprawnień do zarządzania dostępem.",
   "02e1b594e2acb6ed": "T3 Connect",
   "74e07ef595e2da40": "Aby edytować te ustawienia, sparuj to połączenie z uprawnieniami View relay i Manage relay.",
-  "381a8aa201ad37bb": "Kliknij „Dodaj środowisko”, aby sparować inne środowisko, albo połącz je z T3 Connect.",
-  "65bd4de1da736b95": "Kliknij „Dodaj środowisko”, aby sparować inne środowisko.",
+  "9745521de76f2a5b": "Tu pojawiają się maszyny, które połączysz, także przez T3 Connect.",
+  "08308bede9cad9d3": "Tu pojawiają się maszyny, które połączysz.",
   "579a261154e2db62": "Skopiuj adres URL MCP",
   "4a1e6124e121d54f": "Skopiuj Trace ID",
   "ffd3cdd328e21c9d": "Kopiuj",
@@ -23868,7 +23797,7 @@
   "c9830652a255727f": "połączenia serwer backend lokalny zdalny dostęp administracyjne uprawnienia zakres parowanie linki kod qr autoryzowani klienci sesje cofnij punkt końcowy",
   "1c1929d5704758d3": "Powiązane środowiska",
   "7a08bf5ecf7df3eb": "link peer inna maszyna vps agenci praca tam przekazanie kod parowania",
-  "3a07654a7089858b": "dodaj parowanie backend host kod ssh konfiguracja agent tunel zapisane iglo.code connect",
+  "1b9388cbb89dcf34": "dodaj sparuj backend host kod ssh konfiguracja agent tunel zapisane iglo.code połącz powiąż maszyny",
   "4bfcc5874edbfbc4": "Równoważenie obciążenia",
   "71d313d6073a3f20": "automatyczne maszyna środowisko zasoby cpu pamięć pojemność preferencja waga współdzielone projekty",
   "27c0cd860622936f": "Udostępnianie pull requestów",

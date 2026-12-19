@@ -52,11 +52,11 @@ Once a device is in, it also joins every machine the host is
 ## Pair a device
 
 In **Settings → Sharing & access**, choose **Pair device** and scan the QR code
-on your phone. **Custom link** picks a label and narrower permissions. From a
-terminal on the host, `iglo.code pair` does the same.
+on your phone. From a terminal on the host, `iglo.code pair` does the same.
 
 Scan the QR code on your phone, or paste the pairing URL into a browser that can
-reach the host or into **Add environment** in another iglo.code web app.
+reach the host. To bring the host into another iglo.code web app, paste the
+link into **Connect** there.
 Connection settings are under **Settings → Environments**. A loopback address
 such as `127.0.0.1` reaches only the device opening the link.
 
@@ -265,12 +265,11 @@ Update both machines first: older versions refuse links unless **Settings → La
 Linked environments** is on there, or `"linkedEnvironmentsEnabled": true` is in
 `settings.json` in its `userdata` directory.
 
-On the machine you will work from, open **Settings → Environments → Linked environments**,
-choose **Link**, and pick the other machine or enter its address. The list
-holds the machines this app knows. If this
-app is connected to that machine with a session that manages access there, it
-makes the pairing code itself; otherwise paste one from that machine's
-**Settings → Sharing & access**. From a terminal, use
+On the machine you will work from, open **Settings → Environments** and choose
+**Connect**. Tick the machines to connect, or, for a machine that is not listed,
+paste a link from **Pair device** in that machine's **Settings → Sharing & access**.
+The app works out the rest: it joins the pasted machine, makes each pairing code
+with its own session there, and links. From a terminal, use
 `iglo.code environment link <address> --pairing-code <code>`. Every link has full
 access: linked machines are both yours, so there is no access level to pick.
 
@@ -287,12 +286,11 @@ Every link goes both ways: the other machine also links back to this one, also
 at full access, using a pairing code this machine mints and delivers to it over
 the link's own sign-in. There is no one-way option.
 
-To link many machines at once, choose **Link several…** (it appears once this
-app has two other machines saved). Tick the machines and confirm once. A machine can be ticked when this app is
-connected to it with a session that manages access there and has an address
-another machine can reach; the list says why when it cannot. Each machine
-reports its own result, and the ones that failed stay ticked so you can try
-only those again. Machines already linked are left as they are.
+A machine can be ticked when this app is connected to it with a session that
+manages access there and has an address another machine can reach; the list
+says why when it cannot. Each machine reports its own result, and the ones that
+failed stay ticked so you can try only those again. Machines already linked are
+left as they are.
 
 For machines no app is connected to, put one `<address> <pairing-code>` per
 line in a file (make each code with `iglo.code pair` on that machine) and run
@@ -306,8 +304,8 @@ send credentials to: its Tailscale name, either its Tailscale HTTPS address
 (`iglo.code pair` publishes one). If it has none, the link still works this
 direction, and you are told the other machine could not link back.
 The other machine's version must also know how; update it and link again.
-A machine that could not link back keeps the link it has, and **Link back…**
-(see the map below) completes it.
+A machine that could not link back keeps the link it has, and **Connect** on
+that link (see the map below) completes it.
 
 You can also ask an agent to link a machine by name, such as "delegate this to
 my vps". It shows a card in the thread where you pick the machine the same way,
@@ -349,33 +347,27 @@ Paste one only for an address you trust: the code is sent there.
 On web and desktop, **Settings → Environments** opens as a map of your machines:
 this app, each environment with one line per route (the one in use is
 highlighted), and the machines an environment links to. Select a machine to
-manage it, or switch to **List** for the same controls as rows. To link from
-the map, drag the plus on an environment onto another machine, or press it and
-pick one. If this app is connected to both machines, knows an address the first
-can reach the other at, and its session on the other one manages access there,
-it needs no pairing code.
-
-A machine this app is not connected to, shown only because another environment
-links to it, can still be linked without a code when that link has full access:
-drop the plus on it and the environment holding the link gets the pairing code
-from it. Your session on that environment must manage access there and hold full
-access. The result is a separate link, listed and revocable on the linked
-machine like any other. Links still do not chain.
+manage it, or switch to **List** to see them as rows; there, **Connect** links
+machines with this app's own environment. To connect from
+another environment on the map, drag its plus onto a machine, or press it; this
+opens the same **Connect** dialog with that environment as the one connecting.
+A machine this app does not reach yet, shown only because another environment
+links to it, has **Connect** in its details: paste a **Pair device** link from
+it, and this app joins it and links it with this app's own environment.
 
 Two machines linked to each other are drawn as one line with an arrowhead at each
 end; they are still two links, and each is forgotten on its own. Only a link
 made by an older version, or one whose link back failed, goes one way; select it
-and use **Link back…** to complete it. That is offered when this app is
+and use **Connect** to complete it. That is offered when this app is
 connected to both machines and may manage access on each. The map names a
 link's access only when it is below full access.
 
 To link one environment to several machines at once, Shift-click the machines
 (or Shift-drag a box around them, or press Space on a focused machine), then
-drag the environment's plus onto any of them, or use **Link several…** above
-the map. Dropping the plus on a stack offers the stack's machines. The dialog
-ticks the machines it can link without a pairing code and says why for the
-rest. When this app is connected to none of them, each needs a pairing code,
-so the map says so and offers to link one at a time instead.
+drag the environment's plus onto any of them. Dropping the plus on a stack
+offers the stack's machines. The dialog ticks the machines it can link and says
+why for the rest; a machine this app does not reach yet is connected on its own,
+from its details.
 
 Large setups fold: machines known only through links that share the same
 linking environments and access levels become one stack, and once this app
@@ -486,7 +478,8 @@ and `orchestration:operate`.
 
 To change an existing client's permissions, create a fresh pairing link with the
 scopes it needs. In a browser opened directly on the environment, open that link
-to replace the browser's current grant. For a saved remote environment in the web client, use **Add Environment** with the fresh link or code; pairing
+to replace the browser's current grant. For a saved remote environment in the web
+client, pair the fresh link with **Add route** in that machine's route list; pairing
 the same environment replaces its saved grant. Reconnecting alone does not change
 permissions.
 

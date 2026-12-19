@@ -57,6 +57,8 @@ export interface PairingConnectionInput {
   readonly host?: string;
   readonly pairingCode?: string;
   readonly expectedEnvironmentId?: EnvironmentId;
+  /** The machine asking, which a link to itself would only re-pair. */
+  readonly refusedEnvironmentId?: EnvironmentId;
 }
 
 export interface DirectPairingInput {
@@ -140,6 +142,14 @@ const preparePairingRegistration = Effect.fn(
     descriptor.environmentId !== input.expectedEnvironmentId
   ) {
     return yield* differentMachineError(descriptor.label);
+  }
+  if (descriptor.environmentId === input.refusedEnvironmentId) {
+    return yield* new ConnectionBlockedError({
+      reason: "configuration",
+      ...translatableDetail(
+        msg("That link is for this machine itself. Paste one from the machine to connect."),
+      ),
+    });
   }
   const connectionId = bearerConnectionId(descriptor.environmentId, target.httpBaseUrl);
   const route = {

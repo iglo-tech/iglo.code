@@ -16,10 +16,7 @@ import {
   type AdvertisedEndpoint,
   type AuthClientMetadata,
   type AuthClientSession,
-  type AuthGrantScope,
   type AuthPairingLink,
-  AuthTerminalOperateScope,
-  AuthTerminalReadScope,
   type DesktopBridge,
   type DesktopServerExposureState,
   type DesktopUpdateState,
@@ -32,25 +29,6 @@ import {
   getDesktopUpdateDownloadedVersion,
   resolveDesktopUpdateButtonAction,
 } from "../desktopUpdate.logic";
-
-/** Keep terminal:read with terminal:operate to avoid creating unseen shells on every script run. */
-export function togglePairingScopeSelection(
-  current: ReadonlyArray<AuthGrantScope>,
-  scope: AuthGrantScope,
-  checked: boolean,
-): ReadonlyArray<AuthGrantScope> {
-  const without = (scopes: ReadonlyArray<AuthGrantScope>) =>
-    scopes.filter((currentScope) => currentScope !== scope);
-  if (!checked) {
-    return scope === AuthTerminalReadScope
-      ? without(current).filter((currentScope) => currentScope !== AuthTerminalOperateScope)
-      : without(current);
-  }
-  const next = [...without(current), scope];
-  return scope === AuthTerminalOperateScope && !next.includes(AuthTerminalReadScope)
-    ? [...next, AuthTerminalReadScope]
-    : next;
-}
 
 export function canRevokeOtherClients(
   clientSessions: ReadonlyArray<{ readonly current: boolean }> | null,

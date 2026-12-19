@@ -20,7 +20,6 @@ import {
   DialogPanel,
   DialogPopup,
   DialogTitle,
-  DialogTrigger,
 } from "../ui/dialog";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Button } from "../ui/button";
@@ -30,7 +29,6 @@ import { type EnvironmentPresentation, useRelayEnvironmentDiscovery } from "~/st
 import type { AddEnvironmentPrefill } from "~/state/linkedThreadView";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { parsePairingUrlFields, parseRemotePairingFields } from "./ConnectionsSettings.logic";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export function AddEnvironmentDialog({
   open,
@@ -256,25 +254,6 @@ export function AddEnvironmentDialog({
   );
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <SharedTooltipTrigger
-        render={
-          <DialogTrigger
-            render={
-              <Button size="xs" variant="ghost-muted" aria-label={gt`Add environment`}>
-                <PlusIcon className="size-3" />
-                <span>
-                  <T>Add environment</T>
-                </span>
-              </Button>
-            }
-          />
-        }
-        label={
-          <>
-            <T>Add environment</T>
-          </>
-        }
-      />
       <DialogPopup className="max-h-[80dvh] sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>

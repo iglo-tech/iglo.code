@@ -9758,9 +9758,6 @@
   "5c2718d4f7ef8bb4": "Falló la autenticación.",
   "bc7a91e980bb3f7e": "Este entorno espera una credencial de emparejamiento de confianza antes de que la app pueda conectarse.",
   "04d7c7702163bd03": "Introduce un token de emparejamiento para iniciar una sesión con este entorno.",
-  "e61e79836e5bca45": "Este entorno acepta tanto el emparejamiento gestionado por el escritorio como los tokens de emparejamiento de un solo uso.",
-  "55713c5bebdb24d3": "Este entorno lo gestiona el escritorio. Ábrelo desde la app de escritorio o pega una credencial de arranque si se emitió una de forma explícita.",
-  "8ac3744ac74d19db": "Este entorno acepta tokens de emparejamiento de un solo uso. Los enlaces de emparejamiento pueden abrir esta página directamente, o puedes pegar aquí el token.",
   "7cb779231e4f820f": "Emparejando con este entorno",
   "99858026f977832b": "Validando el enlace de emparejamiento y preparando tu sesión.",
   "fc03a0237e29235f": "Emparejar con este entorno",
@@ -9779,6 +9776,7 @@
   "d3d17822e1244e3f": "¿Añadir este backend?",
   "a27785e04cae4305": "Backend de emparejamiento",
   "8049e9ba2e8b4867": "Token de emparejamiento",
+  "499d24397f7c2feb": "¿Aún no tienes enlace? En un dispositivo que ya use iglo.code, abre Ajustes → Compartir y acceso y haz clic en Vincular dispositivo. Después abre el enlace en este dispositivo o escanea su código QR.",
   "4f7aa9206a014532": [
     "Host:",
     " ",
@@ -16512,7 +16510,6 @@
   "4573320c3e8ab4b7": "Esta máquina está en tu cuenta de T3 Connect. Úsala como ruta alternativa.",
   "7a790e431eace2aa": "Añadir T3 Connect",
   "f625bc5e4ff61842": "Puerto",
-  "c062521c475d6cf9": "Añadir entorno",
   "1b623443ebf74d30": "Proveedor",
   "f52bb55b43d2db0c": "Identidad",
   "13b83d289879b6f2": "Configuración",
@@ -16713,10 +16710,6 @@
   "dd875ef79956ae6a": "Revocar los demás",
   "83415d81aad5dbb9": "Creando…",
   "25176b1cb8c27a0a": "Vincular dispositivo",
-  "7a561a33e7334fdb": "p. ej., iPad del salón",
-  "d8b7199edb364a4e": "Estándar",
-  "b9a29a7513949379": "Los comandos de terminal pueden leer o modificar archivos según los permisos de la cuenta del servidor.",
-  "cd904b1454c70227": "Este cliente puede cambiar quién puede emitir credenciales de emparejamiento.",
   "d15bc134303f23f2": "Predeterminado",
   "814f90c6276141ed": "Configurar",
   "deac3ea8d60804a3": "Desactivar",
@@ -16727,16 +16720,7 @@
   "5adbfd44f824ee4e": "Acceder a esta máquina mediante",
   "ee9a4237b04b3cf5": "No hay QR para este endpoint. Otro dispositivo que escanee un enlace de loopback se conectaría a sí mismo; copia la URL para usarla en esta máquina.",
   "415be9664d98e332": "Este dispositivo",
-  "ee9249732796c1e0": "Usar en otra app (MCP)",
   "34a235917a595f07": "Vincular dispositivo",
-  "9986fa12a0979651": "Enlace personalizado",
-  "1565dfce5dec4b82": "Crear enlace de emparejamiento",
-  "b40e476b23c85e10": "Genera un enlace de un solo uso que otro dispositivo puede usar para emparejarse con este backend como cliente autorizado.",
-  "f9688fef8cc2ff10": "Etiqueta del cliente (opcional)",
-  "f65d50129cd76fd7": "Limita lo que puede hacer el cliente emparejado.",
-  "4e3d361728cb9b37": "Solo lectura",
-  "e9b142be5c4b1e9a": "Selecciona al menos un permiso.",
-  "3ac47fc45cfe7327": "Este cliente puede crear o revocar el acceso de otros dispositivos.",
   "d7b3a54919b1e460": "No hay enlaces de emparejamiento ni sesiones de clientes.",
   "cbff27b770de81c2": "Configuración necesaria",
   "1c5879d287821457": "Establecer como predeterminado",
@@ -17106,6 +17090,11 @@
     }
   ],
   "220872060b083701": "Aún no se ha conectado ningún dispositivo a través de T3 Connect.",
+  "e611b84f470ea60a": "Pega el enlace completo de «Vincular dispositivo» de la otra máquina.",
+  "ebeaf6821a086482": "No se pudo conectar con ese enlace.",
+  "f50588b6d6bc3166": "Ese enlace es de esta misma máquina. Pega uno de la máquina que quieres conectar.",
+  "43c267a86086ab0f": "Conectar máquinas",
+  "1c3a98a13750a370": ["Conectar máquinas con ", ["source"]],
   "4de11659532e840c": "Falló",
   "1bd6cbce8aeaade3": "Sin comprobar",
   "7c40c7c6662797ee": "La API del portapapeles no está disponible al copiar el diagnóstico de la conexión.",
@@ -17627,17 +17616,14 @@
     ]
   ],
   "9e5076c1053ab874": "Borrar",
-  "cbe87b0ff0470f8e": "Vincular varias…",
-  "41a2829acf1b4b06": ["Desde ", ["source"]],
   "e4646a16c0d24ef2": "Cómo usar el mapa",
   "e53a08b8508be90d": "Selecciona una máquina para gestionarla.",
-  "ab83e8515a739c23": "Arrastra un más sobre una máquina para vincularlas.",
+  "cbf4d1e0f7567007": "Arrastra un más sobre una máquina para conectarlas.",
   "64de9ca9d84bb8cb": "Un vínculo llega a una máquina y termina ahí.",
   "f02ff57194cbeff4": "Ajustar el mapa a la vista",
   "62b4e3182bebeb65": "Cómo leer las líneas",
   "c64204c20545e11c": "Vínculo",
   "4d23b5f990f701dd": "Bidireccional",
-  "5cbab5f9826a2a0b": "Vincular una con un código…",
   "8b13cec7d974839e": [["label"], ", seleccionada"],
   "19dc308cff111a9d": "Mapa de tus máquinas",
   "eecfcadd76f5b188": "Las flechas mueven entre máquinas. Intro abre los detalles de una máquina, con sus rutas y vínculos. Espacio selecciona una máquina para vincular varias a la vez. Tab desde un entorno llega a su botón de vincular. Más y menos hacen zoom, cero ajusta el mapa.",
@@ -17704,22 +17690,12 @@
     ["status"]
   ],
   "386326d53cb75a3d": [["status"], ". Vínculos desconocidos"],
-  "c2879fcb4586a015": ["Vincular ", ["label"], " con otra máquina"],
+  "223ae190bb11dd31": ["Conectar ", ["label"], " con otra máquina"],
   "707b6166d96ab097": "Suelta sobre una máquina para vincular",
   "d6d44db75e57322b": "En uso",
   "34592a8c83a457e2": "En espera",
   "ac1779e153e2402e": "Sin usar",
   "40f2237f3d34185f": "Inicio de sesión rechazado",
-  "6cf4ef73b9286a55": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " máquina necesita un código de emparejamiento"],
-        "other": [0, " máquinas necesitan cada una un código de emparejamiento"]
-      }
-    ]
-  ],
   "d7e8ecca12b8195f": "Máquinas vinculadas",
   "211599bb644d7351": ["Vínculo de ", ["source"], " a ", ["target"], ": ", ["summary"]],
   "c6ae2c7244afd1ab": [
@@ -17779,21 +17755,8 @@
       }
     ]
   ],
-  "b0627a486502b587": "No se puede vincular con esto",
-  "265d3037f20e74a3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Vincular a ", 0, " máquina"],
-        "other": ["Vincular a ", 0, " máquinas"]
-      }
-    ]
-  ],
-  "af795bee65c3f591": ["Renovar el vínculo con ", ["target"]],
-  "d4ed9b258c52c74c": ["Vincular con ", ["target"]],
-  "85d84266c832b8af": ["Renovar el vínculo con ", ["target"], " con un código de emparejamiento"],
-  "4200d7a1377a9ab0": ["Vincular con ", ["target"], " con un código de emparejamiento"],
+  "66f3841eaffc9345": "No se puede conectar con esto",
+  "e3d67e1769ad60a0": ["Conectar ", ["target"]],
   "c50d044a5c197a2c": "Dos vínculos, uno en cada sentido.",
   "7faa182e9651f8ac": [
     [
@@ -17852,7 +17815,7 @@
   "5bd3710d01a7adb0": "Filtrar estas máquinas por nombre",
   "e8d82adfda357fd2": "Filtrar por nombre",
   "636887a1984f3fcf": [["shown"], " de ", ["count"]],
-  "a8407ad2baaf4575": "Vincular",
+  "9ede432ba41d5885": "Conectar",
   "97fbdbbff412a096": [["connected"], " de ", ["total"], " conectados"],
   "d4c276eefad167a3": "Cada línea que sale de aquí es una ruta guardada hacia un entorno.",
   "c1352e0a5ec0144f": [
@@ -17881,7 +17844,6 @@
     ]
   ],
   "68e242fbb4e1a37a": "vincula con",
-  "dcc6b032569c1cb0": "Vincular de vuelta…",
   "0c2929c8027270be": "Comprobar ahora",
   "27f71c8c19d5b9e2": "Olvidando…",
   "fe2704928c9f0189": "Olvidar",
@@ -18248,14 +18210,11 @@
     },
     ". Es una versión alfa que puede cambiar o fallar. iglo.code nunca instala Simlock."
   ],
-  "3aea27773d2ebc38": "Otra dirección…",
   "9cab5bd6475291cf": "Comprobar esta dirección",
   "03ce9bea5f88ddbd": "Esta app no puede confirmar que sea una de tus máquinas. El código de emparejamiento que pegues se envía allí.",
   "906ff163a619191c": "Usar un código de emparejamiento en su lugar",
   "30b696434167411f": "Vinculado",
   "80bbda74ee500b82": "Máquina",
-  "613383a88d730855": "Vincular varios entornos",
-  "5b94e4df777b5267": ["Vincular varias máquinas desde ", ["source"]],
   "7a06c344a44a1337": "No seleccionar nada",
   "9dd213c5175c8eca": "Seleccionar todo",
   "9a39c49efb0558f8": [
@@ -18266,34 +18225,19 @@
   "bb486e5e3f188b25": "Vinculada en un sentido",
   "84612fadbee54841": "Vinculada",
   "aa7197da5137502b": ["No se pudo vincular de vuelta: ", ["reason"]],
-  "a9787085b681a2a1": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          0,
-          " máquina necesita un código de emparejamiento, así que no aparece en la lista."
-        ],
-        "other": [
-          0,
-          " máquinas necesitan un código de emparejamiento, así que no aparecen en la lista."
-        ]
-      }
-    ]
-  ],
-  "dbc792cc6573e39b": [
+  "db4cd119deea7f52": "Pega un enlace de «Vincular dispositivo» de esa máquina",
+  "321b15249625899e": [
     [
       "linked",
       "plural",
       {
-        "one": ["Se vinculó ", 0, " máquina."],
-        "other": ["Se vincularon ", 0, " máquinas."]
+        "one": ["", 0, " máquina conectada."],
+        "other": ["", 0, " máquinas conectadas."]
       }
     ]
   ],
-  "63f700e941af192e": [
-    "Se vincularon ",
+  "e9745271a890436b": [
+    "Conectadas ",
     ["linked"],
     " de ",
     ["total"],
@@ -18309,38 +18253,26 @@
       }
     ]
   ],
-  "d0b7b6ce548dcd16": [
+  "862204794e3b4130": "Conectar",
+  "aaf8157a2b85bbcf": [
     [
       "count",
       "plural",
       {
-        "one": ["Vincular ", 0, " máquina"],
-        "other": ["Vincular ", 0, " máquinas"]
+        "one": ["Conectar ", 0, " máquina"],
+        "other": ["Conectar ", 0, " máquinas"]
       }
     ]
   ],
-  "8e3378b526d615f4": "Vincular varios…",
-  "d16d7cd5c0a5fb5a": "Así los agentes de aquí podrán iniciar hilos en cada máquina que elijas, con acceso total, enviarles mensajes y esperarlos. Cada vínculo aparece en Clientes autorizados, en Compartir y acceso de esa máquina, donde se puede revocar.",
-  "e1c2c3bd84d7bcd7": "Esta app no está conectada a ninguna de las máquinas que elegiste.",
-  "c2553b323479499a": "Esta app no conoce otras máquinas. Añádelas primero en Entornos.",
+  "64e8c8e872f14ee5": "Cada máquina que conectes se vincula en ambos sentidos con acceso total, y cualquier navegador que llegue a una de ellas llega también a las demás. Cada vínculo aparece en Clientes autorizados, en Compartir y acceso de esa máquina, donde se puede revocar.",
+  "e1e429e1fb459e47": "Esta app aún no llega a esa máquina. Pega abajo un enlace suyo.",
+  "9f19bd8988a1dfd9": "Esta app aún no conoce otras máquinas. Pega abajo un enlace de una.",
   "18b1d4d42b945b34": "Máquinas",
   "03860d65c4052ab5": "Comprobando qué máquinas ya están vinculadas…",
+  "4a51f420e954185a": "¿No aparece la máquina?",
   "6ae265d3fb660da8": "No se pudieron cargar los entornos vinculados",
   "0b6c86f601844b68": "No hay entornos vinculados",
-  "1c34075f0e624336": "Vincula otra máquina que ejecute iglo.code, como un VPS, para que los agentes de aquí puedan iniciar y controlar hilos allí.",
-  "193ef0f7d070bed2": [["via"], " no pudo obtener un código de emparejamiento de ", ["target"]],
-  "bd3cdefd7c725f7f": "Introduce su dirección y un código de emparejamiento de esa máquina.",
-  "0e731b3862330fb5": "No se pudo vincular el entorno",
-  "97f7b4eb0cb13847": [["source"], " y ", ["target"], " vinculados en ambos sentidos"],
-  "eb9b861bbe2728a8": [["label"], " vinculado"],
-  "e01e1cfb9b6fd380": ["Vincular ", ["source"], " con ", ["target"]],
-  "88daa05602e5637c": [
-    ["via"],
-    " está vinculado con ",
-    ["target"],
-    ", así que obtiene el código de emparejamiento. No hay que pegar ningún código."
-  ],
-  "78e0e39b03f5bf31": "Desde Compartir y acceso allí, o iglo.code pair",
+  "a2de8d23b2bf8db5": "Conecta otra máquina con iglo.code, como un VPS, para que los agentes de aquí puedan iniciar y dirigir hilos allí.",
   "5835688d5cff8329": "No se pudo comprobar el vínculo",
   "b9f62b172b3374e1": [
     "Esta página usa https, así que este navegador no puede abrir las direcciones http sin cifrar de ",
@@ -18365,9 +18297,6 @@
     " para cerrar también la sesión allí."
   ],
   "135dc50eb50cd920": "No se pudo olvidar el vínculo",
-  "130e51beb6cf5aad": "Vincular un entorno",
-  "25bb225c9320ccf9": "Así los agentes de aquí podrán iniciar hilos allí, con acceso total, enviarles mensajes y esperarlos. Aparece en Clientes autorizados, en Compartir y acceso de ese entorno, donde se puede revocar.",
-  "1b2c76b5140eab75": "Ya está vinculado. Vincularlo de nuevo lo renueva.",
   "9920fdb274a59504": "Preferir",
   "ca272a649715dd4d": "Normal",
   "796905c02c52d80b": "Con menos frecuencia",
@@ -19621,8 +19550,8 @@
   "3bcb3fc1a1c35db7": "Tu sesión no tiene permiso para gestionar el acceso.",
   "02e1b594e2acb6ed": "T3 Connect",
   "74e07ef595e2da40": "Para editar estos ajustes, empareja esta conexión con los permisos Ver relay y Gestionar relay.",
-  "381a8aa201ad37bb": "Haz clic en «Añadir entorno» para emparejar otro entorno, o conecta uno desde T3 Connect.",
-  "65bd4de1da736b95": "Haz clic en «Añadir entorno» para emparejar otro entorno.",
+  "9745521de76f2a5b": "Aquí aparecen las máquinas que conectes, o que conectes desde T3 Connect.",
+  "08308bede9cad9d3": "Aquí aparecen las máquinas que conectes.",
   "579a261154e2db62": "Copiar URL de MCP",
   "4a1e6124e121d54f": "Copiar ID de traza",
   "ffd3cdd328e21c9d": "Copiar",
@@ -22316,7 +22245,7 @@
   "c9830652a255727f": "conexiones servidor backend local remoto acceso administrativo permisos ámbito enlaces de emparejamiento código qr clientes autorizados sesiones revocar endpoint",
   "1c1929d5704758d3": "Entornos vinculados",
   "7a08bf5ecf7df3eb": "vincular par otra máquina vps agentes trabajar allí traspaso código de emparejamiento",
-  "3a07654a7089858b": "añadir emparejar backend host código ssh config agente túnel guardado iglo.code connect",
+  "1b9388cbb89dcf34": "añadir vincular backend host código ssh configuración agente túnel guardado iglo.code conectar enlazar máquinas",
   "4bfcc5874edbfbc4": "Equilibrio de carga",
   "71d313d6073a3f20": "automático máquina entorno recursos cpu memoria capacidad preferencia peso proyectos compartidos",
   "27c0cd860622936f": "Compartir pull requests",

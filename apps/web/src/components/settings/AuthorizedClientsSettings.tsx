@@ -1,22 +1,14 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
-import { AUTH_SCOPE_OPTIONS as PAIRING_SCOPE_OPTIONS } from "@t3tools/shared/authScopeOptions";
-import { CheckIcon, PlugIcon, QrCodeIcon } from "lucide-react";
-import { type ReactNode, memo, useId, useRef, useState } from "react";
+import { CheckIcon, QrCodeIcon } from "lucide-react";
+import { type ReactNode, memo, useId, useState } from "react";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 import {
   AuthAccessWriteScope,
-  AuthDiagnosticsReadScope,
-  AuthOrchestrationReadScope,
-  AuthFilesystemReadScope,
-  AuthRelayConfigureScope,
   AuthStandardClientScopes,
-  AuthTerminalOperateScope,
-  AuthTerminalReadScope,
   type AuthClientMetadata,
   type AuthEnvironmentScope,
-  type AuthGrantScope,
   type AuthPairingCredentialResult,
   type AdvertisedEndpoint,
   type EnvironmentId,
@@ -36,11 +28,8 @@ import {
   canRevokeOtherClients,
   isQrShareableEndpoint,
   selectQrEndpointOption,
-  togglePairingScopeSelection,
 } from "./ConnectionsSettings.logic";
 import { useNowSecond } from "../../hooks/useNowSecond";
-import { Input } from "../ui/input";
-import { Checkbox } from "../ui/checkbox";
 import {
   Dialog,
   DialogFooter,
@@ -65,8 +54,6 @@ import { readEnvironmentScope } from "~/state/session";
 import { useManagedPolicy, usePrimaryManagedPolicy } from "~/state/managedPolicy";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { ManagedControl } from "../ManagedPolicy";
-import { openUseInAnotherApp } from "../mcp/useInAnotherAppDialogStore";
-import { hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { ConnectionStatusDot } from "../ConnectionStatusDot";
 import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "./itemRows";
 import {
@@ -623,18 +610,13 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
 type AuthorizedClientsHeaderActionProps = {
   environmentId: EnvironmentId;
   onPairingLinkCreated: (result: AuthPairingCredentialResult) => void;
-  clientSessions: ReadonlyArray<ServerClientSessionRecord> | null;
-  isRevokingOtherClients: boolean;
-  onRevokeOtherClients: () => void;
   delegatableScopes: ReadonlyArray<AuthEnvironmentScope>;
 };
 
+/** The one way to pair a device: a link with the standard permissions this session can hand out. */
 export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHeaderAction({
   environmentId,
   onPairingLinkCreated,
-  clientSessions,
-  isRevokingOtherClients,
-  onRevokeOtherClients,
   delegatableScopes,
 }: AuthorizedClientsHeaderActionProps) {
   const gt = useGT();
@@ -647,46 +629,20 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
   const createPairingCredential = useAtomCommand(authEnvironment.createPairingCredential, {
     reportFailure: false,
   });
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const pairingDialogSessionRef = useRef(0);
-  const [pairingLabel, setPairingLabel] = useState("");
-  const [pairingScopes, setPairingScopes] = useState<ReadonlyArray<AuthGrantScope>>([
-    ...AuthStandardClientScopes,
-  ]);
-  const selectedScopes = pairingScopes.filter((scope) => delegatableScopes.includes(scope));
-  const terminalSelected = selectedScopes.includes(AuthTerminalOperateScope);
-  const relayAdminSelected = selectedScopes.includes(AuthRelayConfigureScope);
   const [isCreatingPairingLink, setIsCreatingPairingLink] = useState(false);
 
-  const handlePairingDialogOpenChange = (open: boolean) => {
-    setDialogOpen(open);
-    if (!open) {
-      pairingDialogSessionRef.current += 1;
-      setPairingLabel("");
-      setPairingScopes(
-        AuthStandardClientScopes.filter((scope) => delegatableScopes.includes(scope)),
-      );
-    }
-  };
-
-  const createLink = async (scopes: ReadonlyArray<AuthGrantScope>, label: string) => {
+  const handlePairDevice = async () => {
+    const scopes = AuthStandardClientScopes.filter((scope) => delegatableScopes.includes(scope));
     if (
       scopes.length === 0 ||
       !readEnvironmentScope(environmentId, AuthAccessWriteScope) ||
       !scopes.every((scope) => readEnvironmentScope(environmentId, scope))
     )
       return;
-    const dialogSession = pairingDialogSessionRef.current;
     setIsCreatingPairingLink(true);
-    const result = await createPairingCredential({
-      environmentId,
-      input: { ...(label ? { label } : {}), scopes },
-    });
+    const result = await createPairingCredential({ environmentId, input: { scopes } });
     if (result._tag === "Success") {
       onPairingLinkCreated(result.value);
-      if (dialogSession === pairingDialogSessionRef.current) {
-        handlePairingDialogOpenChange(false);
-      }
     } else if (!isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       const message =
@@ -703,221 +659,52 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
     }
     setIsCreatingPairingLink(false);
   };
-  const handleCreatePairingLink = () => createLink(selectedScopes, pairingLabel.trim());
-  // The usual case: a device of your own, with what this session may hand out.
-  const handlePairDevice = () =>
-    createLink(
-      AuthStandardClientScopes.filter((scope) => delegatableScopes.includes(scope)),
-      "",
-    );
 
-  const togglePairingScope = (scope: AuthGrantScope, checked: boolean) => {
-    setPairingScopes((current) => togglePairingScopeSelection(current, scope, checked));
-  };
-
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      {hasCloudPublicConfig() ? (
-        <Button
-          size="xs-multiline"
-          className="max-w-full"
-          variant="outline"
-          onClick={() => openUseInAnotherApp(environmentId)}
-        >
-          <PlugIcon className="size-3" />
-          <T>Use in another app (MCP)</T>
+  if (pairingDenial !== undefined) {
+    return (
+      <ManagedControl reason={pairingDenial}>
+        <Button size="xs-multiline" className="max-w-full" variant="default" disabled>
+          <QrCodeIcon className="size-3" />
+          <T>Pair device</T>
         </Button>
-      ) : null}
-      <Button
-        size="xs-multiline"
-        className="max-w-full"
-        variant="destructive-outline"
-        disabled={isRevokingOtherClients || !canRevokeOtherClients(clientSessions)}
-        onClick={() => void onRevokeOtherClients()}
-      >
-        {isRevokingOtherClients ? gt`Revoking…` : gt`Revoke others`}
-      </Button>
-      {pairingDenial !== undefined ? (
-        <ManagedControl reason={pairingDenial}>
-          <Button size="xs-multiline" className="max-w-full" variant="default" disabled>
-            <QrCodeIcon className="size-3" />
-            <T>Pair device</T>
-          </Button>
-        </ManagedControl>
-      ) : null}
-      <Dialog
-        open={dialogOpen && pairingDenial === undefined}
-        onOpenChange={handlePairingDialogOpenChange}
-      >
-        {pairingDenial === undefined ? (
-          <>
-            <DialogTrigger
-              render={
-                <Button
-                  size="xs-multiline"
-                  className="max-w-full"
-                  variant="outline"
-                  disabled={isCreatingPairingLink}
-                />
-              }
-            >
-              <T>Custom link</T>
-            </DialogTrigger>
-            <Button
-              size="xs-multiline"
-              className="max-w-full"
-              variant="default"
-              disabled={isCreatingPairingLink}
-              onClick={() => void handlePairDevice()}
-            >
-              <QrCodeIcon className="size-3" />
-              {isCreatingPairingLink ? gt`Creating…` : gt`Pair device`}
-            </Button>
-          </>
-        ) : null}
-        <DialogPopup className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              <T>Create pairing link</T>
-            </DialogTitle>
-            <DialogDescription>
-              <T>
-                Generate a one-time link that another device can use to pair with this backend as an
-                authorized client.
-              </T>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogPanel>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-foreground">
-                <T>Client label (optional)</T>
-              </span>
-              <Input
-                data-broadcast-field
-                value={pairingLabel}
-                onChange={(event) => setPairingLabel(event.target.value)}
-                placeholder={gt`e.g. Living room iPad`}
-                dir="auto"
-                disabled={isCreatingPairingLink}
-                autoFocus
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-                  if (event.keyCode === 229) return;
-                  event.preventDefault();
-                  if (selectedScopes.length > 0) void handleCreatePairingLink();
-                }}
-              />
-            </label>
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-xs font-medium text-foreground">
-                    <T>Permissions</T>
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    <T>Limit what the paired client can do.</T>
-                  </p>
-                </div>
-                <div className="flex gap-1">
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    disabled={isCreatingPairingLink}
-                    onClick={() =>
-                      setPairingScopes(
-                        [
-                          AuthOrchestrationReadScope,
-                          AuthFilesystemReadScope,
-                          AuthDiagnosticsReadScope,
-                          AuthTerminalReadScope,
-                        ].filter((scope) => delegatableScopes.includes(scope)),
-                      )
-                    }
-                  >
-                    <T>Read only</T>
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    disabled={isCreatingPairingLink}
-                    onClick={() =>
-                      setPairingScopes(
-                        AuthStandardClientScopes.filter((scope) =>
-                          delegatableScopes.includes(scope),
-                        ),
-                      )
-                    }
-                  >
-                    {gt({ context: "standard permission preset" })`Standard`}
-                  </Button>
-                </div>
-              </div>
-              <div className="divide-y divide-border/60 rounded-lg border border-input bg-muted/25">
-                {PAIRING_SCOPE_OPTIONS.filter(({ scope }) => delegatableScopes.includes(scope)).map(
-                  ({ scope, title, description }) => (
-                    <label
-                      key={scope}
-                      className="flex cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors hover:bg-muted/40"
-                    >
-                      <Checkbox
-                        className="mt-0.5"
-                        checked={pairingScopes.includes(scope)}
-                        disabled={isCreatingPairingLink}
-                        onCheckedChange={(checked) => togglePairingScope(scope, checked === true)}
-                      />
-                      <span className="min-w-0">
-                        <span className="block text-xs font-medium text-foreground">
-                          {m(title)}
-                        </span>
-                        <span className="block text-xs leading-snug text-muted-foreground">
-                          {m(description)}
-                        </span>
-                        {terminalSelected && scope === AuthTerminalOperateScope ? (
-                          <span className="block text-xs text-warning">
-                            {gt`Terminal commands can read or change files within the server account’s permissions.`}
-                          </span>
-                        ) : null}
-                        {relayAdminSelected && scope === AuthRelayConfigureScope ? (
-                          <span className="block text-xs text-warning">
-                            {gt`This client can change who can issue pairing credentials.`}
-                          </span>
-                        ) : null}
-                      </span>
-                    </label>
-                  ),
-                )}
-              </div>
-              {selectedScopes.length === 0 ? (
-                <p className="text-xs text-destructive">
-                  <T>Select at least one permission.</T>
-                </p>
-              ) : selectedScopes.includes(AuthAccessWriteScope) ? (
-                <p className="text-xs text-warning">
-                  <T>This client can create or revoke access for other devices.</T>
-                </p>
-              ) : null}
-            </section>
-          </DialogPanel>
-          <DialogFooter variant="bare">
-            <Button
-              variant="outline"
-              disabled={isCreatingPairingLink}
-              onClick={() => setDialogOpen(false)}
-            >
-              <T>Cancel</T>
-            </Button>
-            <Button
-              disabled={isCreatingPairingLink || selectedScopes.length === 0}
-              onClick={() => void handleCreatePairingLink()}
-            >
-              {isCreatingPairingLink ? gt`Creating…` : gt`Create link`}
-            </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </div>
+      </ManagedControl>
+    );
+  }
+  return (
+    <Button
+      size="xs-multiline"
+      className="max-w-full"
+      variant="default"
+      disabled={isCreatingPairingLink}
+      onClick={() => void handlePairDevice()}
+    >
+      <QrCodeIcon className="size-3" />
+      {isCreatingPairingLink ? gt`Creating…` : gt`Pair device`}
+    </Button>
   );
 });
+
+export function RevokeOtherClientsRow({
+  clientSessions,
+  isRevoking,
+  onRevoke,
+}: {
+  clientSessions: ReadonlyArray<ServerClientSessionRecord> | null;
+  isRevoking: boolean;
+  onRevoke: () => void;
+}) {
+  const gt = useGT();
+  if (!canRevokeOtherClients(clientSessions)) return null;
+  return (
+    <div className={ITEM_ROW_CLASSNAME}>
+      <div className="flex justify-end">
+        <Button size="xs" variant="destructive-outline" disabled={isRevoking} onClick={onRevoke}>
+          {isRevoking ? gt`Revoking…` : gt`Revoke others`}
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 type PairingClientsListProps = {
   servedByEnvironment: boolean;
