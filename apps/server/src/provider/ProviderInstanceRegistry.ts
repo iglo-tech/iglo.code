@@ -135,6 +135,7 @@ const withLivePresentation = (
     if (isVendorCliInstallDriver(created.driver)) {
       const offer = offersVendorInstall && !snapshot.installed;
       next.setup = {
+        ...snapshot.setup,
         canAuthenticate: snapshot.setup?.canAuthenticate ?? false,
         canInstall: offer || snapshot.setup?.canInstall === true,
       };
