@@ -325,9 +325,10 @@ same link to return to the branch PR, if one exists.
 The linked pull request participates in automatic settlement.
 
 Merging or closing a pull request settles the thread only if you opened it there, checked it
-out there, or linked it yourself, and the same goes for other pull requests in its stack. An
-unrelated pull request the agent links shows its status without settling the thread. While any
-linked pull request is open, merging or closing another one does not settle the thread.
+out there, or linked it yourself, and the same goes for other pull requests in its stack. While any linked pull request is open, merging or closing another one does not
+settle the thread.
+
+An agent can also designate a PR for review when it launches a dedicated thread. That PR can settle the review thread even in a separate worktree. A fork keeps the PR link but loses the review designation. Asking for a review in an existing thread or having the agent link a PR for context doesn’t give it that designation.
 
 ## Find and reference work
 

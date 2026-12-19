@@ -162,7 +162,7 @@ export function useUpdateEverything(
       setUpdateEverythingRun(() => ({
         ...(channelSwitch ? { trackSwitch: true } : {}),
         localVersion,
-        phase: "providers",
+        phase: "updating",
         restartAt: null,
         machines: targets,
       }));
@@ -252,7 +252,7 @@ export function useUpdateEverything(
             run &&
             closeFinishedUpdateRun({
               ...run,
-              phase: "servers",
+              phase: "updating",
               restartAt: null,
               localVersion: null,
             }),

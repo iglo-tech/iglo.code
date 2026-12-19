@@ -118,6 +118,12 @@ export class ProviderRegistry extends Context.Service<
     }) => Effect.Effect<ReadonlyArray<ServerProvider>>;
 
     /**
+     * Queues a rescan of `cwd` for every instance that already scanned it, for when T3 itself
+     * changed its skills (a worktree setup script). Clients refetch when the result differs.
+     */
+    readonly rescanWorkspace: (cwd: string) => Effect.Effect<void>;
+
+    /**
      * Modes the instance offers that cannot run in `scanCwd`. Empty for an unknown instance and
      * for a provider that reports none.
      */
@@ -1634,6 +1640,13 @@ export const layer = Layer.effect(
         Effect.ignoreCause({ log: true }),
       ),
     ).pipe(Effect.forkScoped);
+    const rescanWorkspace = Effect.fn("ProviderRegistry.rescanWorkspace")(function* (cwd: string) {
+      const instances = yield* instanceRegistry.listInstances;
+      yield* Queue.offerAll(
+        workspaceRescans,
+        instances.map((instance) => ({ instance, cwd })),
+      );
+    });
 
     const preloadAdapter = Effect.fn("ProviderRegistry.preloadAdapter")(function* (
       instanceId: ProviderInstanceId,
@@ -1840,6 +1853,7 @@ export const layer = Layer.effect(
         applySecretAndRefresh(reference, value).pipe(Effect.catchCause(recoverRefreshFailure)),
       refreshWorkspaceSnapshot: (input) =>
         refreshWorkspaceSnapshot(input).pipe(Effect.catchCause(recoverRefreshFailure)),
+      rescanWorkspace,
       prepareUpdate,
       // An updated CLI can change its skills, so cached workspace snapshots are stale too.
       refreshAfterUpdate: (provider: ProviderDriverKind, selectedInstanceId: ProviderInstanceId) =>
@@ -1897,6 +1911,7 @@ export const layerEmpty: Layer.Layer<ProviderRegistry> = Layer.succeed(
     refreshWorkspaceSnapshot: Effect.fn("ProviderRegistry.refreshWorkspaceSnapshot")(() =>
       Effect.succeed([]),
     ),
+    rescanWorkspace: Effect.fn("ProviderRegistry.rescanWorkspace")(() => Effect.void),
     runtimeModeLimits: Effect.fn("ProviderRegistry.runtimeModeLimits")(() => Effect.succeed([])),
     invalidateModelCaches: Effect.fn("ProviderRegistry.invalidateModelCaches")(() => Effect.void),
     refreshModelCatalog: Effect.void,
