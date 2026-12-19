@@ -14,6 +14,10 @@ cost, split by token type and by speed. These estimates are not your subscriptio
 split, such as a provider-reported cost for a model without public rates, shows as **Other**.
 Select a model under **Breakdown** to see its trend, cache hit rate, and cost per million tokens.
 
+Cache savings compare the price of cached input with the full input price. A provider can report
+the total charge even when those rates are missing. Usage then shows **Unavailable** for savings. A
+partial amount covers only the cached input with known rates.
+
 iglo.code reads an agent's local history for every agent you have turned on. To stop
 reading one agent, switch off **Settings → Providers → Usage access** for it; no
 prompt asks first. Grok Build, OpenCode Go, and Antigravity limits, Claude reset credits, and
@@ -95,7 +99,8 @@ reset times, and when each account was checked. HTTP quotas appear under `quotaS
 
 `tokens` and `cost` report daily totals by model. Each date defaults to today in UTC. Both dates
 are inclusive. Token totals count reasoning tokens once. Costs estimate what the same usage would
-cost at API rates. Check `unpricedRecords` for records with no known price.
+cost at API rates. In `cost`, check `cacheSavingsStatus` before using `cacheSavingsUsd`. Check
+`unpricedRecords` for records with no known price.
 
 ## Measure usage per thread
 

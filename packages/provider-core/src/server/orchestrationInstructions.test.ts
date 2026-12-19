@@ -162,6 +162,33 @@ describe("T3 device instructions", () => {
       "PR #123 checks failed.\nPlease fix them.",
     );
     assert.equal(stripT3PromptInstructions(runtimeBlock), "");
+    const fullRuntimeBlock = buildRuntimeInstructions({
+      harness: "acpRegistry",
+      agentFeedback: "auto",
+      runtimePolicy: {
+        cwd: "/repo/a",
+        workspace: {
+          folders: [{ name: "a", path: "/repo/a", isGitRepository: true }],
+          extraRoots: [],
+        },
+      },
+    });
+    assert.equal(stripT3PromptInstructions(`Continue.${fullRuntimeBlock}`), "Continue.");
+    assert.equal(stripT3PromptInstructions(`Continue.\n${fullRuntimeBlock}`), "Continue.");
+    // iglo.code fork: the memory note and a bot thread's block also ride in the runtime block.
+    const forkRuntimeBlock = buildRuntimeInstructions({
+      harness: "acpRegistry",
+      memoryTools: true,
+      runtimePolicy: { cwd: "/repo/a", botInstructions: "<bot>\nTriage </bot> mail\n</bot>" },
+    });
+    assert.equal(stripT3PromptInstructions(`Continue.\n${forkRuntimeBlock}`), "Continue.");
+    const quotedRuntimeBlock = `${fullRuntimeBlock}\nWhy is this in my prompt?`;
+    assert.equal(stripT3PromptInstructions(quotedRuntimeBlock), quotedRuntimeBlock);
+    const quotedWithFeedback = `Please explain this output: ${buildRuntimeInstructions({
+      harness: "acpRegistry",
+      agentFeedback: "on-request",
+    })} Why does it say that?`;
+    assert.equal(stripT3PromptInstructions(quotedWithFeedback), quotedWithFeedback);
     const proseExample = `Explain ${wrappedAcp}`;
     assert.equal(stripT3PromptInstructions(proseExample), proseExample);
 

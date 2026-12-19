@@ -6157,6 +6157,7 @@
   "68a6002c522ab033": ["Leu um arquivo e mais ", ["count"]],
   "27b24e3e8eaada60": ["Leu ", ["path"], " e mais ", ["count"]],
   "1eda8f0046341481": ["Leu ", ["path"]],
+  "9934be8a15d616f3": [["amount"], " (parcial)"],
   "730cbd27813906fc": [
     [
       "count",
@@ -9267,6 +9268,22 @@
   "9ade536105186bfc": "O servidor deste ambiente ainda não permite fixar threads. Atualize o servidor para usar Fixar.",
   "9f6d295cdaf7958b": "O servidor deste ambiente ainda não permite reordenar threads fixadas. Atualize o servidor para reordená-las.",
   "3b890173a6021412": "Atualize o servidor deste ambiente para reordenar as threads ativas.",
+  "54604e3f4e62f601": ["Desafixar o grupo \"", ["name"], "\"?"],
+  "a7c968e6e1d16e87": "As threads do grupo sairão da seção de fixadas.",
+  "7bac7ac07f4f49f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Desafixar ", ["count"], " thread?"],
+        "other": ["Desafixar ", ["count"], " threads?"]
+      }
+    ]
+  ],
+  "d6c1accd646153b4": "Essas threads sairão da seção de fixadas.",
+  "d1b05dce314d9c1e": "Desafixar a thread \"esta thread\"?",
+  "d76787f796274a3c": ["Desafixar a thread \"", ["title"], "\"?"],
+  "6695b76e97426e7a": "A thread sairá da seção de fixadas.",
   "705d2c620bd5c963": "Thread excluída, mas a navegação falhou",
   "e7948a6f2bea1555": "Falha ao desfazer o arquivamento",
   "99a1e8b0fadf39c2": "Esta é a única thread vinculada a este worktree:",
@@ -9278,11 +9295,6 @@
   "397b79de870fa784": "1 thread fixada",
   "f61766fb193b1c87": "Falha ao desfazer a desafixação",
   "94a54b6af4ff09a7": "Falha ao desfazer a conclusão",
-  "54604e3f4e62f601": ["Desafixar o grupo \"", ["name"], "\"?"],
-  "a7c968e6e1d16e87": "As threads do grupo sairão da seção de fixadas.",
-  "d1b05dce314d9c1e": "Desafixar a thread \"esta thread\"?",
-  "d76787f796274a3c": ["Desafixar a thread \"", ["title"], "\"?"],
-  "6695b76e97426e7a": "A thread sairá da seção de fixadas.",
   "d87195520fdeccd9": "Excluir a thread \"esta thread\"?",
   "bc18f98389414e13": "Não foi possível desfazer a movimentação",
   "73ea724d46b688d0": "Barra lateral exibida",
@@ -24143,5 +24155,6 @@
   "4b0d04596075e4c8": "Todos os repositórios usam a conta padrão. Adicione uma substituição para usar outro login em um proprietário ou repositório.",
   "1c62629150f90c20": "Todos os repositórios deste proprietário",
   "d474542c17ada902": "Adicionar substituição",
-  "8077d6efcae6cf94": "Carregando issues"
+  "8077d6efcae6cf94": "Carregando issues",
+  "cd87cdd348f8dc82": "Não foi possível carregar as issues"
 }
