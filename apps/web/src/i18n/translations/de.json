@@ -6220,6 +6220,7 @@
   "68a6002c522ab033": ["Datei gelesen +", ["count"], " weitere"],
   "27b24e3e8eaada60": [["path"], " gelesen +", ["count"], " weitere"],
   "1eda8f0046341481": [["path"], " gelesen"],
+  "9934be8a15d616f3": [["amount"], " (teilweise)"],
   "730cbd27813906fc": [
     [
       "count",
@@ -9323,6 +9324,22 @@
   "9ade536105186bfc": "Der Server dieser Umgebung unterstützt das Anheften noch nicht. Aktualisiere den Server, um „Anheften“ zu nutzen.",
   "9f6d295cdaf7958b": "Der Server dieser Umgebung unterstützt das Umsortieren angehefteter Threads noch nicht. Aktualisiere den Server, um sie umzusortieren.",
   "3b890173a6021412": "Aktualisiere den Server dieser Umgebung, um aktive Threads umzusortieren.",
+  "54604e3f4e62f601": ["Gruppe „", ["name"], "“ loslösen?"],
+  "a7c968e6e1d16e87": "Dadurch werden die Threads der Gruppe aus deinem Bereich „Angeheftet“ entfernt.",
+  "7bac7ac07f4f49f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thread loslösen?"],
+        "other": [["count"], " Threads loslösen?"]
+      }
+    ]
+  ],
+  "d6c1accd646153b4": "Dadurch werden diese Threads aus deinem Bereich „Angeheftet“ entfernt.",
+  "d1b05dce314d9c1e": "Thread „dieser Thread“ loslösen?",
+  "d76787f796274a3c": ["Thread „", ["title"], "“ loslösen?"],
+  "6695b76e97426e7a": "Dadurch wird der Thread aus deinem Bereich „Angeheftet“ entfernt.",
   "705d2c620bd5c963": "Thread gelöscht, aber die Navigation ist fehlgeschlagen",
   "e7948a6f2bea1555": "Archivieren konnte nicht rückgängig gemacht werden",
   "99a1e8b0fadf39c2": "Dieser Thread ist der einzige, der mit diesem Worktree verknüpft ist:",
@@ -9334,11 +9351,6 @@
   "397b79de870fa784": "1 Thread angeheftet",
   "f61766fb193b1c87": "Loslösen konnte nicht rückgängig gemacht werden",
   "94a54b6af4ff09a7": "Erledigen konnte nicht rückgängig gemacht werden",
-  "54604e3f4e62f601": ["Gruppe „", ["name"], "“ loslösen?"],
-  "a7c968e6e1d16e87": "Dadurch werden die Threads der Gruppe aus deinem Bereich „Angeheftet“ entfernt.",
-  "d1b05dce314d9c1e": "Thread „dieser Thread“ loslösen?",
-  "d76787f796274a3c": ["Thread „", ["title"], "“ loslösen?"],
-  "6695b76e97426e7a": "Dadurch wird der Thread aus deinem Bereich „Angeheftet“ entfernt.",
   "d87195520fdeccd9": "Thread „dieser Thread“ löschen?",
   "bc18f98389414e13": "Verschieben konnte nicht rückgängig gemacht werden",
   "73ea724d46b688d0": "Seitenleiste eingeblendet",
@@ -24274,5 +24286,6 @@
   "4b0d04596075e4c8": "Jedes Repository verwendet das Standardkonto. Füge eine Überschreibung hinzu, um für einen Besitzer oder ein Repository eine andere Anmeldung zu verwenden.",
   "1c62629150f90c20": "Alle Repositorys dieses Besitzers",
   "d474542c17ada902": "Überschreibung hinzufügen",
-  "8077d6efcae6cf94": "Issues werden geladen"
+  "8077d6efcae6cf94": "Issues werden geladen",
+  "cd87cdd348f8dc82": "Issues konnten nicht geladen werden"
 }

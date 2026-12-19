@@ -5,7 +5,7 @@ import { botRuntimeInstructions } from "./botInstructions.ts";
 import { T3_CODE_MEMORY_INSTRUCTIONS } from "./orchestrationInstructions.ts";
 
 /** Omit feedback instructions when the tool is disabled. */
-const AGENT_FEEDBACK_INSTRUCTIONS = {
+export const AGENT_FEEDBACK_INSTRUCTIONS = {
   off: "",
   "on-request": "Use `feedback` only when the user asks you to send T3 feedback.",
   auto: "`feedback` reports are wanted and cheap. Send one, then continue, when a T3 tool or `iglo.code` command fails or gives a wrong result, the user corrects how you use iglo.code, or a T3 capability you looked for is missing. Once per problem; also when the user asks. Only about iglo.code, never the user's code or other tools.",

@@ -20,6 +20,7 @@ import {
   sharedServerCommandFlags,
 } from "./config.ts";
 import { maybeOfferFirstRunImport } from "./importT3.ts";
+import { markServerRunning } from "./serverStop.ts";
 
 const encodeCommand = Schema.encodeEffect(Schema.fromJsonString(Schema.String));
 
@@ -82,6 +83,7 @@ const runServerCommand = Effect.fnUntraced(function* (
       : offer === "hinted"
         ? { ...config, autoBootstrapProjectFromCwd: false }
         : config;
+  yield* markServerRunning;
   const run = Effect.raceFirst(
     DatabaseMaintenance.withReclaimOnExit(
       activeConfig,

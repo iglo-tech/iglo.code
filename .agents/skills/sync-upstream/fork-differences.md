@@ -764,7 +764,10 @@ current when an authorized change replaces a decision.
   reads them once from `IGLO_CODE_PI_BOT_INSTRUCTIONS` in its extension and deletes it from
   `process.env` (also when iglo.code's MCP is absent). Fx and Kiro take none, so a bot there runs
   as a plain thread. On upstream syncs keep these hooks in `runtimeInstructions.ts`,
-  `CodexAdapter.ts`, `ClaudeAdapter.ts`, the Pi extension, and `runtimeLayer.ts`. `thread_launch`
+  `CodexAdapter.ts`, `ClaudeAdapter.ts`, the Pi extension, and `runtimeLayer.ts`. Upstream's
+  `isT3RuntimeBlock` (`orchestrationInstructions.ts`), which strips a runtime block an ACP agent
+  replays after a follow-up, also accepts the fork's memory note and a trailing `<bot>` block, and
+  reads `AGENT_FEEDBACK_INSTRUCTIONS` lazily because `runtimeInstructions.ts` imports it back. `thread_launch`
   and `create_threads` stamp `launchedByThreadId` with their caller (server-only:
   `withCreationProvenance` strips it from clients; forks drop it but stay bots, subagent children
   drop it and `bot`),
