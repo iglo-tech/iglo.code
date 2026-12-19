@@ -260,9 +260,11 @@ current when an authorized change replaces a decision.
   Update everything as the servers' target, and offer Reload once the server
   runs ahead of the page. See [appRelease.ts](../../../apps/web/src/state/appRelease.ts);
   keep the web branches when upstream changes the desktop update UI.
-  Update everything advances each host after its own providers finish. Preserve
-  the bounded wait in ProviderInstallationGate and the blockedByActiveWork
-  result that keeps a busy host out of server restarts and server-only retries.
+  Update everything advances each host after its own providers finish. The
+  bounded drain wait is upstream's (`drainTimeout`/`onTimeout` in
+  ProviderInstallationGate); preserve the fork's blockedByActiveWork flag on its
+  busy failure in providerMaintenanceRunner, which keeps a busy host out of server
+  restarts and server-only retries.
   Keep the macOS and Linux service launcher and server on the same fixed
   executable path, including trial and rollback. Preserve opt-in local Developer ID
   signing, report local recovery steps for unavailable SSH keychains, and
