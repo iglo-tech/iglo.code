@@ -1197,6 +1197,46 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     }),
   );
 
+  const sidebar: Workflows["Service"]["sidebar"] = Stream.unwrap(
+    Effect.gen(function* () {
+      const changes = yield* PubSub.subscribe(store.changes);
+      const dirty = new Set<string>();
+      const read = (ids?: readonly string[]) =>
+        store
+          .sidebarRuns(ids)
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row) =>
+                row.wakes_at === null ? toRun(row) : { ...toRun(row), wakesAt: row.wakes_at },
+              ),
+            ),
+          );
+      const runs = yield* read();
+      return Stream.concat(
+        Stream.make({ workflows: [], runs, questions: [] }),
+        Stream.fromSubscription(changes).pipe(
+          Stream.tap((id) => Effect.sync(() => dirty.add(id))),
+          Stream.debounce(WATCH_SETTLE),
+          Stream.mapEffect(() =>
+            Effect.gen(function* () {
+              const ids = [...dirty];
+              dirty.clear();
+              const updated = yield* read(ids);
+              const present = new Set(updated.map((run) => run.runId));
+              return {
+                _tag: "changed" as const,
+                runs: updated,
+                removed: ids.filter((id) => !present.has(id)),
+                questions: [],
+                closed: [],
+              };
+            }),
+          ),
+        ),
+      );
+    }),
+  );
+
   const counts: Workflows["Service"]["counts"] = Stream.unwrap(
     Effect.gen(function* () {
       const changes = yield* PubSub.subscribe(store.changes);
@@ -1694,6 +1734,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
       yield* keyValues.delete(key);
     }),
     watch,
+    sidebar,
     sweep: Effect.all([sweep, recoverCancels], { concurrency: 2, discard: true }),
   });
 });

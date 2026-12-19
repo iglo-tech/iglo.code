@@ -1409,14 +1409,14 @@ export function createServerEnvironmentAtoms<R, E>(
     return (get: Atom.AtomContext) => Option.getOrUndefined(AsyncResult.value(get(live)));
   };
   // Keyed by a JSON array of environment ids, like the compaction notice, to read them as one.
-  const workflowsLiveAcross = Atom.family((environmentIdsKey: string) => {
+  const workflowSidebarAcross = Atom.family((environmentIdsKey: string) => {
     const sources = (JSON.parse(environmentIdsKey) as EnvironmentId[]).map((environmentId) => ({
       environmentId,
-      atom: workflowsLive({ environmentId, input: {} }),
+      atom: workflowsLive({ environmentId, input: { sidebar: true } }),
     }));
     return Atom.make((get) =>
       sources.map(({ environmentId, atom }) => ({ environmentId, result: get(atom) })),
-    ).pipe(Atom.withLabel(`environment-data:server:workflows:live-across:${environmentIdsKey}`));
+    ).pipe(Atom.withLabel(`environment-data:server:workflows:sidebar-across:${environmentIdsKey}`));
   });
   // One change of a run or file at a time per target, so a double click does not act twice.
   const workflowRunConcurrency = {
@@ -1701,7 +1701,7 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.scheduledTasksGetWebhookDelivery,
     }),
     workflowsLive,
-    workflowsLiveAcross,
+    workflowSidebarAcross,
     workflowRun: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:workflows:run",
       tag: WS_METHODS.workflowsGet,
