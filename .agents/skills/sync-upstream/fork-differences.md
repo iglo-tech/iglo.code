@@ -316,6 +316,9 @@ current when an authorized change replaces a decision.
   Playwright launchers or Chrome downloads in the pane. Only HTML rendering
   uses the isolated Chrome installer and its separate render-setup command.
   Verify agent edits in the focused field before reporting success.
+  Upstream's browser data import (cookie import, its `BrowserCookieImport` policy and Group Policy
+  name) stays removed (#149); drop that name from upstream's shipped-names list in
+  `policyTemplates.test.ts`. Fork-only manageable settings go in `policy/fixtures/current.json`.
   Bound every Ardia CLI call by its caller's deadline and kill the client when it
   expires: Ardia holds a session's later commands behind one in flight, and Chromium
   answers `Page.navigate` only at commit. An agent navigate that misses its deadline
