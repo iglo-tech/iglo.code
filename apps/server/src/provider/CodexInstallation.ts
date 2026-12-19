@@ -1,4 +1,5 @@
 import { ProviderDriverKind, type ServerProviderCompatibilityAdvisory } from "@t3tools/contracts";
+import { withVendorCliInstallPath } from "@t3tools/provider-core/server/instanceEnvironment";
 import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -93,6 +94,7 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const platform = yield* HostProcess.Platform;
   const environment = yield* HostProcess.Environment;
+  const home = yield* HostProcess.HomeDirectory;
   // Spawns extend process.env, so only an env with the AppImage keys set to undefined removes them.
   const appImageFreeEnv = stripAppImageRuntimeEnv(environment);
   const spawnEnv = appImageFreeEnv === environment ? {} : { env: appImageFreeEnv, extendEnv: true };
@@ -212,7 +214,11 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
   });
   const resolveLocal = Effect.fn("CodexInstallation.resolveLocal")(
     function* () {
-      const executablePath = yield* resolveCommandPath("codex", { env: environment }).pipe(
+      const env = yield* withVendorCliInstallPath(environment).pipe(
+        Effect.provideService(HostProcess.Platform, platform),
+        Effect.provideService(HostProcess.HomeDirectory, home),
+      );
+      const executablePath = yield* resolveCommandPath("codex", { env }).pipe(
         Effect.provideService(HostProcess.Platform, platform),
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.provideService(Path.Path, path),

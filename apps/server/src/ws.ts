@@ -4261,7 +4261,13 @@ const layerWsRpc = (
             providerAuth.subscribe(input, currentSessionId),
           [WS_METHODS.providerInstallStart]: (input) => providerInstallation.start(input),
           [WS_METHODS.providerInstallCancel]: (input) => providerInstallation.cancel(input),
-          [WS_METHODS.providerInstallSubscribe]: (input) => providerInstallation.subscribe(input),
+          // Installer output can name paths and hosts, so only a session that may install sees it.
+          [WS_METHODS.providerInstallSubscribe]: (input) =>
+            currentSession.scopes.includes(AuthProvidersManageScope)
+              ? providerInstallation.subscribe(input)
+              : providerInstallation
+                  .subscribe(input)
+                  .pipe(Stream.map(({ output: _output, ...state }) => state)),
           [WS_METHODS.serverUpdateServer]: (input) => serverSelfUpdate.update(input),
           [WS_METHODS.serverGetRelease]: (input) => releaseLookup.get(input),
           [WS_METHODS.serverUpdateServerWithProgress]: (input) =>

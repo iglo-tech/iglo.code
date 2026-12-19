@@ -14,6 +14,7 @@ import {
   WindowsPathRegistry,
   WindowsShellEnvironment,
 } from "@t3tools/shared/shell";
+import { vendorCliInstallDirectories } from "@t3tools/shared/vendorCliInstall";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -211,16 +212,31 @@ export const fixPath = Effect.fn("fixPath")(function* (options?: {
       }),
     ),
   );
-  if (options?.shellEnvironmentPrepared === true) return;
-  const execFile = yield* PosixShellProbeExecFile;
-  yield* Effect.sync(() => hydratePosixPath(env, platform, execFile)).pipe(
-    Effect.catchDefect((defect) =>
-      Effect.sync(() => {
-        logPathHydrationWarning("Failed to hydrate PATH from the user environment.", defect);
-      }),
-    ),
-  );
+  if (options?.shellEnvironmentPrepared !== true) {
+    const execFile = yield* PosixShellProbeExecFile;
+    yield* Effect.sync(() => hydratePosixPath(env, platform, execFile)).pipe(
+      Effect.catchDefect((defect) =>
+        Effect.sync(() => {
+          logPathHydrationWarning("Failed to hydrate PATH from the user environment.", defect);
+        }),
+      ),
+    );
+  }
+  appendVendorCliInstallDirs(env, platform);
 });
+
+// Last, and whether or not they exist yet: a provider CLI installed later with its vendor's
+// installer must resolve by name in this process and every driver built from its env.
+function appendVendorCliInstallDirs(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): void {
+  const home = env.HOME?.trim();
+  if (!home) return;
+  const merged = mergePathEntries(
+    env.PATH,
+    vendorCliInstallDirectories({ platform, home, env }).join(":"),
+    platform,
+  );
+  if (merged) env.PATH = merged;
+}
 
 const readLoginShellOutput = Effect.fn("readLoginShellOutput")(
   function* (shell: string, names: ReadonlyArray<string>) {

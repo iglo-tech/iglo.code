@@ -29,7 +29,7 @@ it.effect("hydrates PATH when the desktop handoff is absent", () =>
 );
 
 // The inherited PATH already holds the absolute fallback dirs, so each case only
-// depends on whether the fixture HOME has ~/.local/bin, not on this host.
+// depends on the fixture HOME, not on this host.
 it.effect("adds existing CLI dirs a service's login shell can leave out", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -78,8 +78,11 @@ it.effect("adds existing CLI dirs a service's login shell can leave out", () =>
         env.PATH?.split(":").slice(0, testCase.expected(home).split(":").length).join(":"),
         testCase.expected(home),
       );
-      // A vendor installer's ~/.local/bin is found even when the shell's PATH lacks it.
-      assert.equal(env.PATH?.split(":").includes(`${home}/.local/bin`), testCase.localBin);
+      // A vendor installer's folders are on PATH even before the first install creates them.
+      const entries = env.PATH?.split(":") ?? [];
+      for (const dir of [".local/bin", ".opencode/bin", ".pi/agent/bin"]) {
+        assert.isTrue(entries.includes(`${home}/${dir}`), dir);
+      }
     }
   }).pipe(Effect.provide(NodeServices.layer)),
 );

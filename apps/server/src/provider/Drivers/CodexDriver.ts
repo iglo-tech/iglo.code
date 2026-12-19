@@ -177,7 +177,7 @@ export const CodexDriver: ProviderDriver<
       // The vendor installer puts `codex` on PATH, so it cannot fill a custom binary path.
       setup: {
         canAuthenticate: true,
-        canInstall: ["", "codex"].includes(config.binaryPath.trim()),
+        canInstall: !draft.installed && ["", "codex"].includes(config.binaryPath.trim()),
       },
     });
     yield* materializeCodexShadowHome(homeLayout).pipe(

@@ -447,7 +447,7 @@ function ManagedCodexSetup({
     !unavailable &&
     !busy &&
     installation !== null &&
-    provider?.setup?.canInstall
+    (installed ? provider?.setup?.canAuthenticate : provider?.setup?.canInstall)
   ) {
     setAutoStartHandled(true);
   }

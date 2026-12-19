@@ -13,6 +13,7 @@ import {
   vendorCliInstallCommand,
 } from "@t3tools/shared/vendorCliInstall";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -82,6 +83,7 @@ const DISPLAY_NAMES: Record<VendorCliInstallDriver, string> = {
   fx: "fx",
 };
 const OUTPUT_TAIL_BYTES = 4_000;
+const OUTPUT_UPDATE_INTERVAL_MS = 250;
 const SCRIPT_TIMEOUT = "15 minutes";
 const VERSION_TIMEOUT = "30 seconds";
 const VERSION_PATTERN = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/u;
@@ -146,6 +148,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
     totalBytes: null,
     version: null,
     installedVersion: null,
+    canRemove: false,
     message: null,
     command: vendorCliInstallCommand(driver, platformKey(platform)),
   });
@@ -252,18 +255,29 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
           forceKillAfter: "5 seconds",
         }),
       );
-      yield* child.all.pipe(
+      let lastSentAt = 0;
+      const reader = yield* child.all.pipe(
         Stream.decodeText(),
-        Stream.runForEach((chunk) => {
-          // Progress bars redraw with carriage returns; keep only what a terminal would show.
-          tail = `${tail}${chunk}`.replace(/[^\n]*\r(?!\n)/gu, "").slice(-OUTPUT_TAIL_BYTES);
-          return onOutput(redactUrlSecrets(tail));
-        }),
+        Stream.runForEach((chunk) =>
+          Effect.gen(function* () {
+            // Progress bars redraw with carriage returns; keep only what a terminal would show.
+            // A trailing \r waits for the next chunk, which may start with its \n.
+            tail = `${tail}${chunk}`.replace(/[^\n]*\r(?=[^\n])/gu, "").slice(-OUTPUT_TAIL_BYTES);
+            const now = yield* Clock.currentTimeMillis;
+            if (now - lastSentAt < OUTPUT_UPDATE_INTERVAL_MS) return;
+            lastSentAt = now;
+            yield* onOutput(redactUrlSecrets(tail));
+          }),
+        ),
         Effect.ignore,
         Effect.forkScoped,
       );
       const exitCode = Number(yield* child.exitCode);
-      return { exitCode, output: redactUrlSecrets(tail) };
+      // The last chunks can still be in flight; a background child holding the pipe must not block.
+      yield* Fiber.join(reader).pipe(Effect.timeout("2 seconds"), Effect.ignore);
+      const output = redactUrlSecrets(tail);
+      yield* onOutput(output);
+      return { exitCode, output };
     }).pipe(
       Effect.scoped,
       Effect.timeoutOrElse({

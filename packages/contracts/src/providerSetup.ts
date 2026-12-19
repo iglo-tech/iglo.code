@@ -171,6 +171,8 @@ export const ProviderInstallState = Schema.Struct({
   installedVersion: Schema.NullOr(TrimmedNonEmptyString),
   executablePath: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
   source: Schema.optionalKey(Schema.NullOr(Schema.Literals(["managed", "local"]))),
+  /** Always false: nothing is removed anymore. Clients before 1.0.98 require the key. */
+  canRemove: Schema.optionalKey(Schema.Boolean),
   message: Schema.NullOr(Schema.String),
   /** The vendor's own install command this operation runs, shown as is. */
   command: Schema.optionalKey(

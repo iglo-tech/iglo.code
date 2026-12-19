@@ -103,7 +103,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("VendorCliInsta
   it.live("fails with the exit code and the script's output, URL secrets masked", () =>
     Effect.gen(function* () {
       const { service, env, finished } = yield* makeHarness(
-        `echo "Downloading https://downloads.example/cli?token=hunter2"\necho "Proxy http://alice:hunter3@proxy.example:8080 refused"\necho "Unsupported platform" >&2\nexit 3\n`,
+        `printf 'Fetching  10%%\\rFetching 100%%\\r\\n'\necho "Downloading https://downloads.example/cli?token=hunter2"\necho "Proxy http://alice:hunter3@proxy.example:8080 refused"\necho "Unsupported platform" >&2\nexit 3\n`,
       );
       const started = yield* service.start({ driver: "codex", env });
       assert.strictEqual(
@@ -114,6 +114,9 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("VendorCliInsta
       assert.strictEqual(done.phase, "failed");
       assert.strictEqual(done.message, "The Codex installer failed (exit code 3).");
       assert.include(done.output, "Unsupported platform");
+      // A progress bar keeps only its last redraw, as a terminal shows it.
+      assert.include(done.output, "Fetching 100%\r\n");
+      assert.notInclude(done.output, "Fetching  10%");
       assert.include(done.output, "https://downloads.example/cli?***");
       assert.include(done.output, "http://***@proxy.example:8080");
       assert.notInclude(done.output, "hunter");

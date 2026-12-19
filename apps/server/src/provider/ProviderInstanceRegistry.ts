@@ -28,7 +28,12 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
-import { isVendorCliInstallDriver, vendorCliBinary } from "@t3tools/shared/vendorCliInstall";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import {
+  isVendorCliInstallDriver,
+  vendorCliBinary,
+  vendorCliInstallCommand,
+} from "@t3tools/shared/vendorCliInstall";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 
 import { buildUnavailableProviderSnapshot } from "./unavailableProviderSnapshot.ts";
@@ -111,6 +116,7 @@ const withLivePresentation = (
   instance: ProviderInstance,
   created: ProviderInstanceConfig,
   defaultSnapshotDisplayName: string | undefined,
+  platform: NodeJS.Platform,
 ) => {
   let current = created;
   const configuredBinary = hasBinaryPath(created.config) ? created.config.binaryPath.trim() : "";
@@ -118,6 +124,7 @@ const withLivePresentation = (
   // Binary path is the user's own install, so it is never offered there.
   const offersVendorInstall =
     isVendorCliInstallDriver(created.driver) &&
+    vendorCliInstallCommand(created.driver, platform === "win32" ? "windows" : "linux") !== null &&
     (configuredBinary === "" || configuredBinary === vendorCliBinary(created.driver));
   const restamp = <S extends ServerProvider>(snapshot: S): S => {
     const next: { -readonly [K in keyof S]: S[K] } = {
@@ -495,6 +502,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
     },
     entry,
     driver.metadata.snapshotOmitsDisplayName ? undefined : driver.metadata.displayName,
+    yield* HostProcess.Platform,
   );
   const setLiveEntry = (next: ProviderInstanceConfig) => {
     setPresentation(next);

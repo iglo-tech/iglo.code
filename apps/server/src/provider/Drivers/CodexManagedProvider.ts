@@ -110,6 +110,12 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
     Effect.provideService(ProviderLatestVersions.ProviderLatestVersions, latestVersions),
   );
   const setup = { canAuthenticate: true, canInstall: true };
+  // An installed device CLI updates through its own channel; only a missing one or an earlier
+  // release's copy offers the vendor installer.
+  const installedSetup = (source: "managed" | "local") => ({
+    canAuthenticate: true,
+    canInstall: source === "managed",
+  });
   const runtimePaths = {
     homePath: runtime.homeLayout.sharedHomePath,
     shadowHomePath: runtime.homeLayout.mode === "authOverlay" ? runtime.homePath : null,
@@ -145,6 +151,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
         ...base,
         installed: true,
         version: executable.value.version,
+        setup: installedSetup(executable.value.source),
         models: [],
         message:
           "Signed in with ChatGPT, but token sharing is disabled. Sign in again and enable token sharing, or use another provider.",
@@ -159,6 +166,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
         ...base,
         installed: true,
         version: executable.value.version,
+        setup: installedSetup(executable.value.source),
         models: [],
         message: "Sign in with ChatGPT to use Codex.",
         auth: { status: "unauthenticated" as const },
@@ -227,8 +235,13 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
                 }
               : {}),
           })),
-          setup,
+          setup: installedSetup(executable.value.source),
           runtimePaths,
+          ...(executable.value.source === "managed"
+            ? {
+                message: `Using a Codex copy an earlier iglo.code release installed at ${executable.value.executablePath}. iglo.code no longer updates it: install Codex on this device to switch.`,
+              }
+            : {}),
           ...(draft.slashCommands
             ? {
                 slashCommands: draft.slashCommands.filter((command) => command.name !== "feedback"),
@@ -243,6 +256,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
             ...base,
             installed: true,
             version: executable.value.version,
+            setup: installedSetup(executable.value.source),
             models: [],
             auth: {
               status:

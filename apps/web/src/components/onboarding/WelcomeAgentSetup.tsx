@@ -549,15 +549,18 @@ export function SetupAgentRow({
   const messages = useMessages();
   const instanceId = provider.instanceId;
   const target = { environmentId, input: { instanceId } };
+  const started = setup.installs.get(instanceId);
+  // Kept after the install lands: the server stops offering it once the CLI is installed.
   const installQuery = useEnvironmentQuery(
-    provider.setup?.canInstall ? serverEnvironment.providerInstallState(target) : null,
+    provider.setup?.canInstall || started !== undefined
+      ? serverEnvironment.providerInstallState(target)
+      : null,
     messages,
   );
   const authQuery = useEnvironmentQuery(
     provider.setup?.canAuthenticate ? serverEnvironment.providerAuthState(target) : null,
     messages,
   );
-  const started = setup.installs.get(instanceId);
   const install = started === undefined ? null : ownInstallState(started, installQuery.data);
   const auth = authQuery.data;
   const name = agentName(provider);

@@ -279,10 +279,9 @@ function ProviderSetupActions({
                     <T>Cancel installation</T>
                   </Button>
                 ) : !installActive &&
+                  // The server offers it while the CLI is missing or only an earlier release's copy runs.
                   provider.setup?.canInstall &&
-                  !usesCustomBinary &&
-                  // An earlier release's own copy is installed but no longer updates.
-                  (!installed || provider.versionAdvisory?.canUpdate !== true) ? (
+                  !usesCustomBinary ? (
                   <Button
                     size="sm"
                     variant="outline"

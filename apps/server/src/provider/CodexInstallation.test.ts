@@ -46,6 +46,7 @@ const makeHarness = Effect.fn("test.makeCodexInstallation")(function* (
       refreshInBackground: Effect.void,
     }),
     Effect.provideService(HostProcess.Platform, "darwin"),
+    Effect.provideService(HostProcess.HomeDirectory, baseDir),
     Effect.provideService(HostProcess.Environment, {
       PATH: input.local ? localDirectory : "",
       ...input.environment,
