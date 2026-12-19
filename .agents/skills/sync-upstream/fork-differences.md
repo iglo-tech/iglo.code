@@ -599,7 +599,12 @@ current when an authorized change replaces a decision.
   (`isProviderUsageAccessAllowed` in `contracts/providerInstance.ts`), `UsageSummary`
   no longer carries `accessRequests`, and the Welcome checkbox, Usage question, and
   thread-details dialog are gone. Only an explicit `denied` from the Settings switch
-  stops reading. Keep this when upstream changes usage access.
+  stops reading. Keep this when upstream changes usage access. Since access starts
+  allowed here, denying it is the common change, so `ClaudeDriver` publishes its snapshot through
+  `hideDeniedWorkspace`: the managed snapshot keeps a workspace a later probe omits,
+  so without it the organization read from Claude's sign-in file stays visible after
+  the user denies access. `ProviderRegistry` also resyncs a carried-over instance whose
+  published workspace changed, so the toggle reaches clients without waiting for a probe.
 
 - **Provider setup through MCP and the CLI.** Agents check, install, update,
   and sign in providers with `provider_status`, `provider_install`,
