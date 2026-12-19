@@ -28,6 +28,12 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import {
+  isVendorCliInstallDriver,
+  vendorCliBinary,
+  vendorCliInstallCommand,
+} from "@t3tools/shared/vendorCliInstall";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 
 import { buildUnavailableProviderSnapshot } from "./unavailableProviderSnapshot.ts";
@@ -104,17 +110,36 @@ function catalogOnly(a: ProviderInstanceConfig, b: ProviderInstanceConfig): bool
 
 // Drivers stamp the presentation they were created with into every snapshot, so a renamed
 // instance kept live restamps what it reports. Clients learn `investigatesCheckout` here too.
+const hasBinaryPath = Schema.is(Schema.Struct({ binaryPath: Schema.String }));
+
 const withLivePresentation = (
   instance: ProviderInstance,
   created: ProviderInstanceConfig,
   defaultSnapshotDisplayName: string | undefined,
+  platform: NodeJS.Platform,
 ) => {
   let current = created;
+  const configuredBinary = hasBinaryPath(created.config) ? created.config.binaryPath.trim() : "";
+  // Every driver with an official installer offers it while its CLI is missing; a custom
+  // Binary path is the user's own install, so it is never offered there.
+  const offersVendorInstall =
+    isVendorCliInstallDriver(created.driver) &&
+    vendorCliInstallCommand(created.driver, platform === "win32" ? "windows" : "linux") !== null &&
+    (configuredBinary === "" || configuredBinary === vendorCliBinary(created.driver));
   const restamp = <S extends ServerProvider>(snapshot: S): S => {
     const next: { -readonly [K in keyof S]: S[K] } = {
       ...snapshot,
       investigatesCheckout: instance.investigatesCheckout === true,
     };
+    // Every vendor-installed driver reports setup, so clients can tell it from an older server.
+    if (isVendorCliInstallDriver(created.driver)) {
+      const offer = offersVendorInstall && !snapshot.installed;
+      next.setup = {
+        ...snapshot.setup,
+        canAuthenticate: snapshot.setup?.canAuthenticate ?? false,
+        canInstall: offer || snapshot.setup?.canInstall === true,
+      };
+    }
     for (const key of ["displayName", "accentColor"] as const) {
       const value = current[key];
       if (value === created[key]) continue;
@@ -483,6 +508,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
     },
     entry,
     driver.metadata.snapshotOmitsDisplayName ? undefined : driver.metadata.displayName,
+    yield* HostProcess.Platform,
   );
   const setLiveEntry = (next: ProviderInstanceConfig) => {
     setPresentation(next);

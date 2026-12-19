@@ -94,18 +94,25 @@ computer.
 | Codex               | **Set up** on the Welcome page installs [Codex CLI](https://developers.openai.com/codex/cli) and signs in, or run `codex login`.        |
 | Claude              | **Set up** on the Welcome page installs [Claude Code](https://claude.com/product/claude-code) and signs in, or run `claude auth login`. |
 | Grok Build          | Enable Grok Build and sign in in Settings, or set `CURSOR_API_KEY`.                                                                     |
-| Kiro                | Install [Kiro CLI](https://kiro.dev/docs/cli/), then run `kiro-cli login`.                                                              |
-| OpenCode            | Install [OpenCode](https://opencode.ai), then run `opencode auth login`.                                                                |
-| Antigravity         | **Set up** on the Welcome page installs iglo.code's managed runtime and signs in with Google.                                           |
+| Kiro                | **Install** in Settings runs [Kiro CLI](https://kiro.dev/docs/cli/)'s installer (macOS and Linux), then run `kiro-cli login`.           |
+| OpenCode            | **Install** in Settings runs [OpenCode](https://opencode.ai)'s installer (macOS and Linux), then run `opencode auth login`.             |
+| Antigravity         | **Set up** on the Welcome page installs [`agy`](./providers-antigravity.md#install-and-update-agy) and signs in with Google.            |
 | Pi                  | Install [Pi](./providers-pi.md#set-up-pi) with Node.js 22.19 or newer, then run `pi` and `/login`.                                      |
 | Muse Code           | Install [Muse Code](https://dev.meta.ai/docs/muse-code) on the server, run `muse login`, then enable it in Settings → Providers.        |
 | fx                  | Install [fx](https://fx.sh) with `curl -fsSL https://fx.sh/setup.sh \| bash`, then run `fx login`.                                      |
 | ACP Registry agents | Add GitHub Copilot and other [ACP agents](./providers-acp.md#add-an-agent) from **Settings → Providers → Add provider → Show more**.    |
 
-Provider CLIs must be on the server's `PATH`. If iglo.code cannot find one, set
-its **Binary path** in provider settings, especially when using a version
-manager. Codex connected through ChatGPT and Antigravity can use their
-managed runtimes without a `PATH` entry.
+iglo.code has no install method of its own for provider CLIs. **Install** in a
+provider's settings, on the Welcome page, or from an agent runs the vendor's
+official installer on that machine (for example
+`curl -fsSL https://claude.ai/install.sh | bash`), shows the command and its
+output, and then links to the CLI where the installer put it. Each provider's
+settings show the path and version it links to.
+
+iglo.code looks for provider CLIs on the server's `PATH`, plus `~/.local/bin`,
+mise shims, nvm's default Node, Bun, Volta, npm's `~/.npm-global`, and
+Homebrew, even when the server runs as a service with a shorter `PATH`. If it
+still cannot find one, set its **Binary path** in provider settings.
 
 iglo.code warns when a provider version has known compatibility problems with
 your release. Check **Settings → Providers** on that environment for the
@@ -124,13 +131,17 @@ only for a tool your mise config requests as `latest` when the provider's binary
 path is a mise shim or under the tool's `installs/<tool>/latest` link; update a
 pinned version, or a path into one version's directory, through mise yourself.
 Update a CLI installed with Nix through Nix.
-Grok Build and Antigravity update with iglo.code. Homebrew and Chocolatey installs
+Grok Build updates with iglo.code, and Antigravity's `agy` updates with
+`agy update`. Homebrew and Chocolatey installs
 compare against the version their package manager offers, which can trail the
 npm release; update Claude installed with Chocolatey through Chocolatey.
 
-The managed runtimes for Antigravity and for Codex connected through ChatGPT
-first install the release iglo.code tested. When iglo.code finds a newer compatible
-release, their setup in **Settings → Providers** offers an update.
+Earlier iglo.code releases downloaded their own copies of Antigravity and of
+Codex for ChatGPT connections. When the CLI is not installed on the machine,
+iglo.code still runs such a copy, but it no longer updates it: provider settings
+say so and offer the official install. iglo.code never deletes these copies;
+remove the `tools/antigravity-acp` and `tools/codex` folders in iglo.code's home
+yourself once the device CLI works.
 
 Add another provider instance for a separate account or configuration. Each
 instance can have its own environment variables, such as API keys or a custom
@@ -145,7 +156,7 @@ For provider-specific setup and accounts, see [Codex](./providers-codex.md),
 
 ### Set up providers from an agent or the command line
 
-An agent with full access can check, install, update, remove, enable, and sign
+An agent with full access can check, install, update, enable, and sign
 providers in or out for you, on this environment or on a [linked one](./remote-access.md#link-another-environment).
 Ask it, for example, to install Antigravity on your workstation. It cannot
 enter passwords or API keys: for a browser sign-in it gives you the link (and
@@ -172,48 +183,19 @@ and names the ids. `login --paste` lets you
 paste the address a sign-in page redirected to when that page cannot load, as
 on a server on another machine. If `login` stops before it finishes, it cancels
 the sign-in so you can start again anywhere. Sign-ins that run in a terminal
-start only from **Settings → Providers**. `install`, `remove`, and `update` manage the runtimes iglo.code installs
-itself (Antigravity, and Codex connected through ChatGPT); `update` also runs a
-CLI's own update when its provider card offers one. For other providers, install
-the CLI on that machine and run `iglo.code provider check`.
+start only from **Settings → Providers**. `install` runs the vendor's installer on
+that machine and `update` runs the update its provider card offers (npm,
+Homebrew, mise, or the CLI's own updater). For a provider without an official
+installer, install the CLI on that machine and run `iglo.code provider check`.
 
-### Keep providers in sync across linked environments
+### See providers across linked environments
 
-When you install or remove Antigravity, or Codex connected through ChatGPT, on
-one machine, your other [linked environments](./remote-access.md#link-another-environment)
-do the same within about ten minutes. A machine that installs a provider this
-way enables it once the install works. Updates are not passed on, and disabling
-a provider stays on the machine where you do it. Only an install that added a
-runtime, or a removal that removed one, is passed on.
-
-Sign-ins never sync. Each machine signs in on its own: after a synced install
-the provider shows as installed but not signed in there. Run
-`iglo.code provider fleet` (or ask an agent) to see every machine's providers,
-what sync did there, and what still needs a sign-in, then
+Run `iglo.code provider fleet` (or ask an agent) to see every
+[linked environment](./remote-access.md#link-another-environment)'s providers:
+the CLI each links to, its version, and what still needs an install or a
+sign-in. Each machine installs and signs in on its own; then use
+`iglo.code provider install <id> --environment <id>` and
 `iglo.code provider login <id> --environment <id>`.
-
-Removing a provider removes only the runtime iglo.code installed. Sign-ins stay,
-and a provider you installed yourself (a custom binary path, or a CLI on `PATH`)
-is never touched by sync. A runtime still in use is tried again later, for
-about a day. When two machines change the same provider, the latest change
-wins. A machine that has just joined, or turned sync back on, installs what the
-rest of the fleet has but keeps everything it has, never acting on a removal
-that happened while it was out.
-
-A machine follows another only while that machine holds a full-access link to
-it: link both ways for both to follow each other. Changes spread through the
-whole fleet, so a machine also passes on what it followed from others. `iglo.code provider fleet`
-marks the ones a machine does not follow. Revoking a link in
-**Sharing & access** stops it, and a link made before this version needs
-linking again. Machines on an older iglo.code are left out. A machine where a
-provider has no build for its platform reports it and does not retry until the
-next change; a failed download is retried, further apart each time.
-
-Turn off **Provider sync** in **Settings → Maintenance**, or run
-`iglo.code provider sync off`, to keep a machine out of it entirely: what you
-change there while it is off is never passed on, even after you turn it back
-on, and turning it back on can install providers the fleet added meanwhile. `iglo.code provider sync --local-only antigravity` keeps only that
-provider to itself; `--local-only ""` clears the list.
 
 ### Provider check timeouts
 

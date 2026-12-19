@@ -46,7 +46,6 @@ import {
   settleHandoffAuthorizationPage,
   settleProviderInstall,
 } from "./CodexSetupSection.logic";
-import { useFormattingLocale } from "~/i18n/I18nProvider";
 
 const noop = () => undefined;
 
@@ -134,10 +133,6 @@ function ManagedCodexSetup({
 }) {
   const resolveMessage = useMessages();
   const gt = useGT();
-  const megabytes = new Intl.NumberFormat(useFormattingLocale(), {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
   const target = { environmentId, input: { instanceId } };
   const authQuery = useEnvironmentQuery(serverEnvironment.providerAuthState(target), useMessages());
   const installQuery = useEnvironmentQuery(
@@ -207,13 +202,8 @@ function ManagedCodexSetup({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- aborts the in-flight setup or sign-in AbortController on unmount
   useEffect(() => () => operation.current?.abort(), []);
   const [autoStartHandled, setAutoStartHandled] = useState(false);
-  const installed = installation?.installedVersion != null;
+  const installed = provider?.installed === true;
   const authenticated = provider?.auth.status === "authenticated";
-  const updateAvailable =
-    installed &&
-    installation?.source !== "local" &&
-    installation?.version != null &&
-    installation.version !== installation.installedVersion;
   const finishingSignIn =
     awaitingProvider !== null &&
     !authenticated &&
@@ -432,7 +422,7 @@ function ManagedCodexSetup({
   const setup = async (methodId = "chatgpt") => {
     if (unavailable || busy) return;
     const signal = beginOperation();
-    if (installed && !updateAvailable) {
+    if (installed) {
       await signIn(methodId, signal);
       return;
     }
@@ -457,7 +447,7 @@ function ManagedCodexSetup({
     !unavailable &&
     !busy &&
     installation !== null &&
-    provider?.setup?.canInstall
+    (installed ? provider?.setup?.canAuthenticate : provider?.setup?.canInstall)
   ) {
     setAutoStartHandled(true);
   }
@@ -480,24 +470,28 @@ function ManagedCodexSetup({
     };
   }, [clientCallback, url]);
 
+  // Still running an earlier release's copy: the server offers OpenAI's installer to switch.
+  const legacyInstall =
+    installed && provider?.setup?.canInstall ? (
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={unavailable || busy || readOnly}
+        onClick={() => void run(() => startInstall({ environmentId, input: { instanceId } }))}
+      >
+        {gt`Install ${{ name: "Codex" }}`}
+      </Button>
+    ) : null;
   const runtimeDescription =
-    installation?.phase === "downloading"
-      ? installation.totalBytes === null
-        ? gt`Downloading ${{ downloaded: megabytes.format(installation.downloadedBytes / 1_000_000) }} MB.`
-        : gt`Downloading ${{ downloaded: megabytes.format(installation.downloadedBytes / 1_000_000) }} of ${{ total: megabytes.format(installation.totalBytes / 1_000_000) }} MB.`
-      : installation?.phase === "extracting"
-        ? gt`Installing Codex.`
-        : installation?.phase === "verifying"
-          ? gt`Checking Codex.`
-          : installed
-            ? installation?.installedVersion
-              ? installation?.source === "local"
-                ? gt`Using your installed Codex · v${{ version: installation.installedVersion }}.`
-                : gt`Managed by iglo.code · v${{ version: installation.installedVersion }}.`
-              : installation?.source === "local"
-                ? gt`Using your installed Codex.`
-                : gt`Managed by iglo.code.`
-            : (installation?.message ?? gt`iglo.code downloads and manages Codex for you.`);
+    installation?.phase === "downloading" || installation?.phase === "extracting"
+      ? gt`Running OpenAI's Codex installer.`
+      : installation?.phase === "verifying"
+        ? gt`Checking Codex.`
+        : installed
+          ? provider?.version
+            ? gt`Using Codex installed on this device · v${{ version: provider.version }}.`
+            : gt`Using Codex installed on this device.`
+          : gt`Installs Codex with OpenAI's own installer, then signs in.`;
   const accountDescription = finishingSignIn ? (
     gt`Finishing sign-in...`
   ) : installActive ? (
@@ -733,18 +727,7 @@ function ManagedCodexSetup({
               </Button>
             ) : authenticated ? (
               <>
-                {updateAvailable ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={unavailable || busy}
-                    onClick={() =>
-                      void run(() => startInstall({ environmentId, input: { instanceId } }))
-                    }
-                  >
-                    <T>Update Codex</T>
-                  </Button>
-                ) : null}
+                {legacyInstall}
                 <Button
                   size="sm"
                   variant="outline"
@@ -764,6 +747,7 @@ function ManagedCodexSetup({
               </>
             ) : (
               <>
+                {legacyInstall}
                 <ChatGptConnectionButton
                   size="sm"
                   disabled={
@@ -826,6 +810,15 @@ function ManagedCodexSetup({
               : gt`Could not read Codex setup status. Reconnect and try again.`)}
         </p>
       ) : null}
+      {!error && installation?.phase === "failed" && installation.output ? (
+        <pre
+          aria-label={gt`Codex installer output`}
+          className="mx-3 mb-2 max-h-40 overflow-auto rounded-md bg-muted px-2 py-1.5 font-mono text-2xs whitespace-pre-wrap [overflow-wrap:anywhere] sm:mx-4"
+          dir="ltr"
+        >
+          {installation.output}
+        </pre>
+      ) : null}
     </section>
   );
 }
@@ -847,12 +840,13 @@ export function CodexManagedRuntimeFields({
     }),
     useMessages(),
   );
-  const executablePath = installation.data?.executablePath ?? "";
+  const executablePath =
+    provider?.versionAdvisory?.executablePath ?? installation.data?.executablePath ?? "";
   return (
     <>
       <SettingsRow
         title={gt`Binary path`}
-        description={gt`Selected by iglo.code.`}
+        description={gt`The Codex CLI installed on this device.`}
         control={
           <div className="w-full sm:w-80">
             <Input

@@ -81,7 +81,7 @@ export const makeCodexManagedRuntime = Effect.fn("makeCodexManagedRuntime")(func
           new ProviderSetupError({
             instanceId: options.instanceId,
             operation: "install",
-            detail: "Set up managed Codex before starting a session.",
+            detail: cause.detail,
             cause,
           }),
       ),

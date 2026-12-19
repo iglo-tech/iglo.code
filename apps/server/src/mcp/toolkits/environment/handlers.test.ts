@@ -166,27 +166,6 @@ const layerEnvironment = (
   );
 };
 
-it.effect("keeps only synced providers local, and saves provider sync preferences", () =>
-  Effect.gen(function* () {
-    const toolkit = yield* EnvironmentToolkit;
-    const settings = yield* Settings.ServerSettingsService;
-    const call = (params: Record<string, unknown>) =>
-      toolkit.handle("environment_preferences_update", params as never).pipe(
-        Stream.unwrap,
-        Stream.runCollect,
-        Effect.map((parts) => parts.at(-1)?.result),
-      );
-    expect(yield* call({ providerFleetSyncLocalOnly: ["cursor"] })).toMatchObject({
-      code: "invalid_request",
-    });
-    expect((yield* settings.getSettings).providerFleetSyncLocalOnly).toEqual([]);
-    yield* call({ providerFleetSync: false, providerFleetSyncLocalOnly: ["antigravity"] });
-    const saved = yield* settings.getSettings;
-    expect(saved.providerFleetSync).toBe(false);
-    expect(saved.providerFleetSyncLocalOnly).toEqual(["antigravity"]);
-  }).pipe(Effect.provide(layerEnvironment())),
-);
-
 it.effect("mcp_server_update saves a secretRef as a secret and never shows it back", () => {
   const ref = SecretRef.make("secret-ref:linear");
   const clientRef = SecretRef.make("secret-ref:linear-client");

@@ -1,16 +1,16 @@
 # Antigravity
 
-iglo.code runs Google's official Antigravity ACP agent on your selected environment.
-iglo.code manages its own CLI installation and sign-in, separate from your terminal or IDE. Google controls
+iglo.code runs Google's official Antigravity CLI (`agy`) on your selected environment,
+through its ACP agent. iglo.code keeps its own sign-in, separate from your terminal or IDE. Google controls
 which models and account access are available through this agent.
 
 ## Set up Antigravity
 
 Click **Set up** next to Antigravity on the Welcome page. It turns Antigravity
-on, installs iglo.code's managed runtime, then starts Google sign-in.
+on, installs `agy` with Google's installer if it is missing, then starts Google sign-in.
 
 To set it up from settings instead, open **Settings > Providers**, choose the environment that runs
-your project, and enable Antigravity. Install its runtime there, then choose
+your project, and enable Antigravity. Install it there, then choose
 **Sign in** and complete the browser sign-in. Wait for iglo.code to confirm
 account access and load models before starting a thread.
 
@@ -44,33 +44,33 @@ ambient `GEMINI_API_KEY` and Google credential variables do not override them.
 Changing the method stops the instance's sessions. Sign out before replacing an
 account.
 
-## Runtime installation
+## Install and update agy
 
-Managed installation supports Apple Silicon and Intel macOS, and Linux x64 or ARM64
-with glibc or musl. Allow at least 1.25 GiB of free disk
-space for downloading and staging an update.
+**Install Antigravity** runs Google's installer on the environment:
 
-### Use a manual installation
+```sh
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+```
 
-Install [Antigravity CLI](https://antigravity.google/docs/getting-started) on the environment.
-Set **Binary path** to its `agy` executable and update it yourself.
-Leave the field blank to use the managed runtime. iglo.code never picks up an `agy`
-from `PATH` on its own.
+It puts `agy` in `~/.local/bin`, and iglo.code links to the `agy` it finds on the
+environment's `PATH` (or in `~/.local/bin`). You can also run the installer
+yourself, then choose **Refresh provider status**. Provider settings show the
+path and version iglo.code links to. If the installer fails, its output is shown
+under the button.
 
-## Update the managed runtime
+To use an `agy` somewhere else, set **Binary path** to it and update it yourself.
 
-An outdated managed runtime updates with your other providers from the sidebar
-**Update** button (see [Updating](updating.md)), or choose **Update Antigravity** in
-provider settings. iglo.code checks Google's CLI release channel while provider update checks
-are enabled. Installing or reinstalling also checks that channel. Updates keep
-your profile and existing runtime available if the new release fails validation.
+When Google releases a newer `agy`, it updates with your other providers from the
+sidebar **Update** button (see [Updating](updating.md)), which runs `agy update`.
+iglo.code needs Antigravity 1.5.1 or newer and recommends 1.5.12 or newer;
+sessions do not start on an older one. You may need to sign in again after
+updating from a version older than 1.5.1. Threads already running finish with
+their original version; new sessions use the updated one.
 
-iglo.code needs Antigravity 1.5.1 or newer and recommends 1.5.12 or newer. Sessions do not
-start on an older runtime: update the managed runtime here, or update the executable
-a custom binary path points at. You may need to sign in again after
-updating from a runtime older than 1.5.1. Threads already running finish with their
-original runtime; new sessions use the updated release. Custom binary paths keep
-using the executable you selected.
+Earlier iglo.code releases downloaded their own copy of Antigravity. If `agy` is
+not installed, iglo.code still runs that copy, but it no longer updates, and
+provider settings ask you to install `agy`. Once `agy` is installed, iglo.code
+uses it. The old copy stays in iglo.code's `tools` folder until you delete it.
 
 ## Models and threads
 
@@ -93,9 +93,9 @@ Antigravity. Antigravity cannot rewind its own conversation, so the next turn
 starts a fresh Antigravity session and iglo.code sends it the kept conversation,
 without the turns you removed.
 
-Use `/compact` to summarize a long conversation when your Antigravity runtime
-offers that command. If it is unavailable, update Antigravity in provider settings
-or send `/clear` when you need a fresh context.
+Use `/compact` to summarize a long conversation when your Antigravity version
+offers that command. If it is unavailable, update `agy` or send `/clear` when you
+need a fresh context.
 
 ### Skills and attachments
 
@@ -138,24 +138,18 @@ activity.
 ## Accounts and removal
 
 Add an Antigravity provider instance for each Google account in
-**Settings > Providers**. Each has its own sign-in; downloaded
-runtimes are shared on the environment.
+**Settings > Providers**. Each has its own sign-in; they share the environment's `agy`.
 
-| Action                    | Effect                                                            |
-| ------------------------- | ----------------------------------------------------------------- |
-| Disable                   | Stops the instance's sessions and keeps its Google sign-in.       |
-| Sign out                  | Stops the instance's sessions and removes its saved Google login. |
-| Remove downloaded runtime | Removes the shared installation and keeps Google credentials.     |
+| Action   | Effect                                                            |
+| -------- | ----------------------------------------------------------------- |
+| Disable  | Stops the instance's sessions and keeps its Google sign-in.       |
+| Sign out | Stops the instance's sessions and removes its saved Google login. |
 
-All three keep thread history and workspace files. Sending `/logout` by itself in
+Both keep thread history and workspace files. Sending `/logout` by itself in
 a thread signs out its instance, including stopping that instance's other sessions.
 That needs a client allowed to manage providers, and it has to be your own message:
 `/logout` from an agent or a scheduled task is refused.
 Sign out, then sign in again to replace an account.
-
-Before removing a managed runtime, disable its instances and cancel any active
-installation. Clear any explicit binary path pointing into that runtime. Removal
-is refused while the runtime is in use.
 
 ## Run a native goal
 

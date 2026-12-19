@@ -12,7 +12,6 @@ const install = (overrides: Partial<ProviderInstallState>) =>
     totalBytes: null,
     version: "0.2.0",
     installedVersion: "0.1.0",
-    canRemove: true,
     message: null,
     ...overrides,
   }) as ProviderInstallState;
