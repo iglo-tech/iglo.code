@@ -1552,12 +1552,6 @@ export const ServerSettings = Schema.Struct({
     mode: AgentFeedbackMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("off" as const))),
   }).pipe(Schema.withDecodingDefault(Effect.succeed({ mode: "off" as const }))),
   enableProviderUpdateChecks: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  /** Installs and removes managed provider runtimes as linked environments do. Never syncs sign-ins. */
-  providerFleetSync: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  /** Drivers this environment keeps to itself: it neither follows nor shares their changes. */
-  providerFleetSyncLocalOnly: Schema.Array(ProviderDriverKind).pipe(
-    Schema.withDecodingDefault(Effect.succeed([])),
-  ),
   autoUpdateProviders: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   continueThreadsAfterServerUpdate: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
@@ -2391,8 +2385,6 @@ export const ServerSettingsPatch = Schema.Struct({
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   agentFeedback: Schema.optionalKey(Schema.Struct({ mode: AgentFeedbackMode })),
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),
-  providerFleetSync: Schema.optionalKey(Schema.Boolean),
-  providerFleetSyncLocalOnly: Schema.optionalKey(Schema.Array(ProviderDriverKind)),
   autoUpdateProviders: Schema.optionalKey(Schema.Boolean),
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),
@@ -2631,8 +2623,6 @@ export function requiredScopesForServerSettingsPatch(
     } else if (
       key === "providers" ||
       key === "providerInstances" ||
-      key === "providerFleetSync" ||
-      key === "providerFleetSyncLocalOnly" ||
       key === "usageLimitSources" ||
       key === "textGenerators" ||
       key === "secretProviders" ||

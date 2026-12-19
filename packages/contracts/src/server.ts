@@ -247,6 +247,8 @@ export const ServerProviderVersionAdvisory = Schema.Struct({
   updateCommand: Schema.NullOr(TrimmedNonEmptyString),
   canUpdate: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   canInstallVersion: Schema.optionalKey(Schema.Boolean),
+  /** The CLI on the device this instance runs, as resolved from Binary path or PATH. */
+  executablePath: Schema.optionalKey(TrimmedNonEmptyString),
   checkedAt: Schema.NullOr(IsoDateTime),
   message: Schema.NullOr(TrimmedNonEmptyString),
 });

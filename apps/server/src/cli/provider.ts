@@ -9,7 +9,6 @@ import {
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import { Argument, Command, Flag } from "effect/cli";
@@ -80,6 +79,11 @@ const printProvider = Effect.fn("cli.provider.print")(function* (provider: Provi
       authLabel(provider),
     ].join("  "),
   );
+  if (provider.executablePath !== undefined)
+    yield* Console.log(`  linked: ${provider.executablePath}`);
+  if (provider.installCommand !== undefined) {
+    yield* Console.log(`  install on this device: ${provider.installCommand}`);
+  }
   if (provider.message !== undefined) yield* Console.log(`  ${provider.message}`);
   if (provider.next !== undefined) yield* Console.log(`  next: ${provider.next}`);
 });
@@ -113,11 +117,8 @@ const providerStatusCommand = (name: "status" | "check") =>
           );
           if (flags.json) return yield* printJson(result);
           for (const provider of result.providers) yield* printProvider(provider);
-          if (result.install !== undefined) {
-            const { installedVersion, version, source } = result.install;
-            yield* Console.log(
-              `  runtime: ${installedVersion ?? "none"}${source ? ` (${source})` : ""}${version !== null && version !== installedVersion ? `, ${version} available` : ""}`,
-            );
+          if (result.install !== undefined && result.install.phase !== "idle") {
+            yield* Console.log(`  last install: ${installProgress(result.install)}`);
           }
         }),
       ),
@@ -137,13 +138,14 @@ const providerListCommand = Command.make("list", sharedFlags).pipe(
   ),
 );
 
-const providerInstallCommand = (action: "install" | "update" | "remove" | "enable" | "disable") =>
+const providerInstallCommand = (action: "install" | "update" | "enable" | "disable") =>
   Command.make(action, { ...sharedFlags, provider: providerArgument }).pipe(
     Command.withDescription(
       {
-        install: "Install a provider's managed runtime and wait until it finishes.",
-        update: "Update a provider's runtime or CLI to its latest version.",
-        remove: "Remove a provider's managed runtime. Its sign-in stays.",
+        install:
+          "Install a provider's CLI on that machine with the vendor's own installer and wait until it finishes.",
+        update:
+          "Update a provider's CLI through whatever installed it (npm, Homebrew, mise, or its own updater).",
         enable: "Enable a provider.",
         disable: "Disable a provider.",
       }[action],
@@ -321,7 +323,7 @@ const providerFleetCommand = Command.make("fleet", {
   ),
 }).pipe(
   Command.withDescription(
-    "Show every provider on this server and its linked environments: installed, version, sign-in, and provider sync.",
+    "Show every provider on this server and its linked environments: the device CLI each runs, its version, and sign-in.",
   ),
   Command.withHandler((flags) =>
     withProviderTools({ ...flags, environment: Option.none() }, (tools) =>
@@ -333,16 +335,8 @@ const providerFleetCommand = Command.make("fleet", {
         );
         if (flags.json) return yield* printJson(result);
         for (const environment of result.environments) {
-          const sync =
-            environment.sync === undefined
-              ? "provider sync unsupported"
-              : !environment.sync.enabled
-                ? "provider sync off"
-                : environment.followed === false
-                  ? "provider sync on, not followed here (it holds no full-access link to this machine)"
-                  : "provider sync on";
           yield* Console.log(
-            `${environment.label} (${environment.environmentId})  ${environment.error === undefined ? sync : `unreachable: ${environment.error}`}`,
+            `${environment.label} (${environment.environmentId})${environment.error === undefined ? "" : `  unreachable: ${environment.error}`}`,
           );
           for (const provider of environment.providers) {
             yield* Console.log(
@@ -352,16 +346,8 @@ const providerFleetCommand = Command.make("fleet", {
                   ? `installed${provider.version === null ? "" : ` ${provider.version}`}`
                   : "not installed",
                 authLabel(provider),
+                ...(provider.executablePath === undefined ? [] : [provider.executablePath]),
               ].join("  ")}`,
-            );
-          }
-          for (const outcome of environment.sync?.outcomes ?? []) {
-            if (outcome.result === "unchanged") continue;
-            const origin = environment.sync?.records.find(
-              (entry) => entry.driver === outcome.driver,
-            )?.origin;
-            yield* Console.log(
-              `  sync ${outcome.driver}: ${outcome.result} (${outcome.changedAt}${origin === undefined ? "" : `, from ${origin}`})${outcome.detail === undefined ? "" : `: ${outcome.detail}`}`,
             );
           }
         }
@@ -370,63 +356,9 @@ const providerFleetCommand = Command.make("fleet", {
   ),
 );
 
-const SyncPreferences = Schema.Struct({
-  providerFleetSync: Schema.Boolean,
-  providerFleetSyncLocalOnly: Schema.Array(Schema.String),
-});
-
-const providerSyncCommand = Command.make("sync", {
-  ...sharedFlags,
-  set: Argument.Literals("state", ["on", "off"]).pipe(
-    Argument.withDescription("Turn provider sync on or off here."),
-    Argument.optional,
-  ),
-  localOnly: Flag.String("local-only").pipe(
-    Flag.withDescription(
-      "Comma-separated providers this environment keeps to itself (antigravity, codex); empty for none.",
-    ),
-    Flag.optional,
-  ),
-}).pipe(
-  Command.withDescription(
-    "Show or change whether this environment follows linked environments' managed provider installs and removals. Sign-ins never sync.",
-  ),
-  Command.withHandler((flags) =>
-    withProviderTools(flags, (tools, target) =>
-      Effect.gen(function* () {
-        const patch = {
-          ...Option.match(flags.set, {
-            onNone: () => ({}),
-            onSome: (state) => ({ providerFleetSync: state === "on" }),
-          }),
-          ...Option.match(flags.localOnly, {
-            onNone: () => ({}),
-            onSome: (list) => ({
-              providerFleetSyncLocalOnly: list
-                .split(",")
-                .map((entry) => entry.trim())
-                .filter((entry) => entry.length > 0),
-            }),
-          }),
-        };
-        const result = yield* Object.keys(patch).length === 0
-          ? tools
-              .call("environment_read", target, Schema.Struct({ preferences: SyncPreferences }))
-              .pipe(Effect.map((read) => read.preferences))
-          : tools.call("environment_preferences_update", { ...target, ...patch }, SyncPreferences);
-        if (flags.json) return yield* printJson(result);
-        yield* Console.log(`Provider sync: ${result.providerFleetSync ? "on" : "off"}`);
-        yield* Console.log(
-          `Kept local: ${result.providerFleetSyncLocalOnly.length === 0 ? "none" : result.providerFleetSyncLocalOnly.join(", ")}`,
-        );
-      }),
-    ),
-  ),
-);
-
 export const providerCommand = Command.make("provider").pipe(
   Command.withDescription(
-    "Inspect, install, update, remove, enable, and sign in providers on the running server or a linked environment, and see them across linked environments.",
+    "Inspect, install, update, enable, and sign in providers on the running server or a linked environment, and see them across linked environments.",
   ),
   Command.withSubcommands([
     providerListCommand,
@@ -434,12 +366,10 @@ export const providerCommand = Command.make("provider").pipe(
     providerStatusCommand("check"),
     providerInstallCommand("install"),
     providerInstallCommand("update"),
-    providerInstallCommand("remove"),
     providerInstallCommand("enable"),
     providerInstallCommand("disable"),
     providerLoginCommand,
     providerLogoutCommand,
     providerFleetCommand,
-    providerSyncCommand,
   ]),
 );

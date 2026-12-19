@@ -1442,7 +1442,6 @@ function ProviderInstanceRow({
             readOnly={readOnly}
             onEnable={() => actions.enableInstance(instanceId, { ...instance, enabled: true })}
             displayName={driverOption?.label ?? "Antigravity"}
-            managedRuntime
           />
         ) : mode === "editor" && codexSetupMode === "managed" ? (
           <CodexSetupSection

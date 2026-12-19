@@ -16,7 +16,6 @@ import * as ServerSettings from "../../../serverSettings.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as ProviderAuthService from "../../../provider/ProviderAuthService.ts";
-import * as ProviderFleetSync from "../../../provider/ProviderFleetSync.ts";
 import * as ProviderInstallation from "../../../provider/providerInstallation.ts";
 import * as ProviderInstanceRegistry from "../../../provider/ProviderInstanceRegistry.ts";
 import * as ProviderMaintenanceRunner from "../../../provider/providerMaintenanceRunner.ts";
@@ -36,14 +35,13 @@ const shared = {
     ThreadManagementService.ThreadManagementService,
     ProviderRegistry.ProviderRegistry,
     ProviderInstanceRegistry.ProviderInstanceRegistry,
-    ProviderFleetSync.ProviderFleetSync,
   ],
 };
 
 const ProviderStatusTool = Tool.make("provider_status", {
   ...shared,
   description:
-    "Provider instances: installed, version, sign-in, and `next` step. `instanceId` adds managed install state. `recheck` probes again, e.g. after sign-in or for an unchecked account.",
+    "Provider instances: the device CLI each runs (`executablePath`, version), sign-in, and `next` step. `instanceId` adds install progress. `recheck` probes again, e.g. after sign-in or a manual install.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     instanceId: Schema.optional(ProviderInstanceId),
@@ -58,11 +56,11 @@ const ProviderStatusTool = Tool.make("provider_status", {
 const ProviderInstallTool = Tool.make("provider_install", {
   ...shared,
   description:
-    "Install, update, remove, or cancel a provider runtime, or enable or disable the provider, only when the user asks. With provider sync on, linked environments follow installs and removals. Waits for the result; on `done: false` call again with `install.operationId`.",
+    "Install, update, or cancel a provider's CLI, or enable or disable the provider, only when the user asks. Install runs the vendor's own installer on this device and update its own update path (npm, Homebrew, mise, or the CLI's updater); the result shows the command and its output. Waits for the result; on `done: false` call again with `install.operationId`.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     instanceId: ProviderInstanceId,
-    action: Schema.Literals(["install", "update", "remove", "cancel", "enable", "disable"]),
+    action: Schema.Literals(["install", "update", "cancel", "enable", "disable"]),
     operationId: Schema.optional(
       TrimmedNonEmptyString.check(Schema.isMaxLength(128)).annotate({
         description: "Keep waiting on this install; never starts another.",
@@ -115,7 +113,7 @@ const ProviderSignInTool = Tool.make("provider_sign_in", {
 const ProviderFleetTool = Tool.make("provider_fleet", {
   ...shared,
   description:
-    "Providers on this and every linked environment: installed, version, sign-in, and provider sync state. Shows what still needs a sign-in where. `recheck` probes each first.",
+    "Providers on this and every linked environment: the device CLI each runs (path, version) and sign-in. Shows what still needs an install or a sign-in where. `recheck` probes each first.",
   parameters: Schema.Struct({ recheck: Schema.optional(Schema.Boolean) }),
   success: ProviderMcpFleetResult,
   dependencies: [...shared.dependencies, PeerLinks.PeerLinks, PeerForwarding.PeerForwarding],

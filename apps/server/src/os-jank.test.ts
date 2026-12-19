@@ -23,13 +23,14 @@ it.effect("hydrates PATH when the desktop handoff is absent", () =>
     );
 
     assert.equal(calls, 1);
-    assert.equal(env.PATH, "/opt/tools/bin:/usr/bin");
+    // The shell's own entries come first; this host's existing CLI folders may follow.
+    assert.match(env.PATH ?? "", /^\/opt\/tools\/bin:\/usr\/bin(?::|$)/u);
   }),
 );
 
 // The inherited PATH already holds the absolute fallback dirs, so each case only
 // depends on whether the fixture HOME has ~/.local/bin, not on this host.
-it.effect("falls back to existing CLI dirs when probes return no PATH", () =>
+it.effect("adds existing CLI dirs a service's login shell can leave out", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const cases = [
@@ -72,7 +73,13 @@ it.effect("falls back to existing CLI dirs when probes return no PATH", () =>
         Effect.provideService(PosixShellProbeExecFile, () => testCase.probe),
       );
 
-      assert.equal(env.PATH, testCase.expected(home));
+      // Absolute folders this host happens to have (Homebrew, mise) may come last.
+      assert.equal(
+        env.PATH?.split(":").slice(0, testCase.expected(home).split(":").length).join(":"),
+        testCase.expected(home),
+      );
+      // A vendor installer's ~/.local/bin is found even when the shell's PATH lacks it.
+      assert.equal(env.PATH?.split(":").includes(`${home}/.local/bin`), testCase.localBin);
     }
   }).pipe(Effect.provide(NodeServices.layer)),
 );
@@ -94,7 +101,7 @@ it.effect("waits longer for a login shell that times out at startup", () =>
       Effect.provide(NodeServices.layer),
     );
 
-    assert.equal(env.PATH, "/opt/tools/bin:/usr/bin");
+    assert.match(env.PATH ?? "", /^\/opt\/tools\/bin:\/usr\/bin(?::|$)/u);
   }),
 );
 

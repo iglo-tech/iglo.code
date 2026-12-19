@@ -470,6 +470,7 @@ it.layer(
         expect(capabilities).toEqual({
           provider: driver("packageTool"),
           packageName: "@example/package-tool",
+          executablePath: NodePath.join(tempDir, "bin", "package-tool"),
           latestVersion: null,
           lookupLatestVersion: expect.anything(),
           latestVersionCacheKey: expect.any(String),
@@ -1050,6 +1051,7 @@ it.layer(
       expect(capabilities).toEqual({
         provider: driver("nativePackageTool"),
         packageName: "@example/native-package-tool",
+        executablePath: expect.stringMatching(/\/native-package-tool$/u),
         update: {
           command: `${nativePath} update`,
           executable: nativePath,
@@ -1114,6 +1116,7 @@ it.layer(
 
         expect(capabilities).toEqual({
           ...manualPackageTool,
+          executablePath: customPath,
           installPath: NodeFS.realpathSync(customPath),
           commandPath: normalizeCommandPath(customPath),
         });

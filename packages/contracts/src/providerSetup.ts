@@ -171,8 +171,13 @@ export const ProviderInstallState = Schema.Struct({
   installedVersion: Schema.NullOr(TrimmedNonEmptyString),
   executablePath: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
   source: Schema.optionalKey(Schema.NullOr(Schema.Literals(["managed", "local"]))),
-  canRemove: Schema.Boolean,
   message: Schema.NullOr(Schema.String),
+  /** The vendor's own install command this operation runs, shown as is. */
+  command: Schema.optionalKey(
+    Schema.NullOr(TrimmedNonEmptyString.check(Schema.isMaxLength(1_024))),
+  ),
+  /** The end of the command's output, so a failure is actionable. */
+  output: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(4_096)))),
 });
 export type ProviderInstallState = typeof ProviderInstallState.Type;
 

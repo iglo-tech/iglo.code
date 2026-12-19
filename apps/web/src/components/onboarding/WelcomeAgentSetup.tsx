@@ -508,8 +508,6 @@ function openSignInPage(url: string) {
   return ensureLocalApi().shell.openExternal(url);
 }
 
-const megabytes = (bytes: number) => Math.round(bytes / 1_000_000);
-
 /**
  * A first-class agent's row on the Welcome page. Closed, it is one line with a status and an
  * action. Open, it lists the numbered steps to set the agent up, with one main action on the
@@ -579,22 +577,20 @@ export function SetupAgentRow({
         ? gt`Installed · up next`
         : gt({ context: "agent setup status" })`Up next`;
     const detail =
-      state === "ready" ? (
-        provider.auth.label
-      ) : installing ? (
-        <InstallProgressText install={install} />
-      ) : phase === "done" ? (
-        (provider.compatibilityAdvisory?.message ??
-        provider.unavailableReason ??
-        provider.message ??
-        null)
-      ) : phase === "wait" ? (
-        gt`Checking…`
-      ) : waiting ? (
-        installedLine
-      ) : (
-        gt`Not set up`
-      );
+      state === "ready"
+        ? provider.auth.label
+        : installing
+          ? gt`Installing…`
+          : phase === "done"
+            ? (provider.compatibilityAdvisory?.message ??
+              provider.unavailableReason ??
+              provider.message ??
+              null)
+            : phase === "wait"
+              ? gt`Checking…`
+              : waiting
+                ? installedLine
+                : gt`Not set up`;
     const trailing =
       state === "ready" ? (
         <ReadyMark />
@@ -636,12 +632,6 @@ export function SetupAgentRow({
       onOpenTerminal={onOpenTerminal}
     />
   );
-}
-
-function InstallProgressText({ install }: { readonly install: ProviderInstallState | null }) {
-  const gt = useGT();
-  if (install === null || install.totalBytes === null) return gt`Installing…`;
-  return gt`Installing · ${{ downloaded: megabytes(install.downloadedBytes) }} of ${{ total: megabytes(install.totalBytes) }} MB`;
 }
 
 // Keyed by the sign-in flow, so what the user did on one sign-in never carries to the next.
@@ -951,35 +941,35 @@ function StepBody({
       const running = isInstallRunning(install);
       const startError = setup.installErrors.get(instanceId) ?? null;
       const failed = startError !== null || install?.phase === "failed";
-      const command = isFirstClassAgentDriver(provider.driver)
-        ? vendorCliInstallCommand(provider.driver, platform)
-        : null;
+      const command =
+        install?.command ??
+        (isFirstClassAgentDriver(provider.driver)
+          ? vendorCliInstallCommand(provider.driver, platform)
+          : null);
       return (
         <>
           {title}
-          {running && install?.totalBytes ? (
-            <div className="mt-2 h-0.5 w-48 max-w-full rounded-full bg-border">
-              <div
-                className="h-0.5 rounded-full bg-foreground"
-                style={{
-                  width: `${Math.min(100, Math.round((install.downloadedBytes / install.totalBytes) * 100))}%`,
-                }}
-              />
-            </div>
-          ) : null}
           {failed ? (
-            <p role="alert" className="mt-0.5 text-destructive">
-              {startError ?? install?.message ?? gt`Could not install.`}
-            </p>
+            <>
+              <p role="alert" className="mt-0.5 text-destructive">
+                {startError ?? install?.message ?? gt`Could not install.`}
+              </p>
+              {startError === null && install?.output ? (
+                <pre
+                  className="mt-1 max-h-32 overflow-auto rounded-md bg-muted px-2 py-1.5 font-mono text-2xs whitespace-pre-wrap [overflow-wrap:anywhere]"
+                  dir="ltr"
+                >
+                  {install.output}
+                </pre>
+              ) : null}
+            </>
           ) : (
             <StepText>
-              {running ? (
-                <InstallProgressText install={install} />
-              ) : setup.preparing.has(instanceId) ? (
-                gt`Starting the official installer…`
-              ) : (
-                gt`Installs with the official installer.`
-              )}
+              {running
+                ? gt`Installing…`
+                : setup.preparing.has(instanceId)
+                  ? gt`Starting the official installer…`
+                  : gt`Installs with the official installer.`}
             </StepText>
           )}
           <StepActions>

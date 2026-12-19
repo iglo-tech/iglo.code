@@ -151,14 +151,14 @@ function hydratePosixPath(
   const launchctlPath =
     platform === "darwin" && !shellEnvironment.PATH ? readPathFromLaunchctl(execFile) : undefined;
   applyLoginShellEnvironment(env, platform, shellEnvironment, launchctlPath);
-  if (!shellEnvironment.PATH && !launchctlPath) {
-    const withCliDirs = mergePathEntries(
-      env.PATH,
-      listExistingPosixCliDirs(env, platform).join(":"),
-      platform,
-    );
-    if (withCliDirs) env.PATH = withCliDirs;
-  }
+  // After the shell's own entries, so a CLI installed where its vendor puts it is found even when
+  // the profile that adds that folder is not read by a service's login shell.
+  const withCliDirs = mergePathEntries(
+    env.PATH,
+    listExistingPosixCliDirs(env, platform).join(":"),
+    platform,
+  );
+  if (withCliDirs) env.PATH = withCliDirs;
 }
 
 function hydratePosixHome(

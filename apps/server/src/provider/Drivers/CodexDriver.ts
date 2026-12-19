@@ -9,14 +9,13 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 
 import type * as CodexUsageHistory from "../../usage/CodexUsageHistory.ts";
@@ -61,10 +60,7 @@ import {
 import {
   enrichProviderSnapshotWithVersionAdvisory,
   makeCachedProviderMaintenanceResolution,
-  makePackageManagedProviderMaintenanceResolver,
   resolveProviderMaintenanceCapabilitiesEffect,
-  type ProviderMaintenanceCapabilities,
-  type ProviderMaintenanceCapabilitiesResolver,
 } from "@t3tools/provider-core/server/maintenanceResolver";
 import {
   haveProviderSnapshotSettingsChanged,
@@ -79,6 +75,7 @@ import {
   withCodexSqliteHome,
 } from "./CodexHomeLayout.ts";
 import { makeManagedCodexProvider } from "./CodexManagedProvider.ts";
+import { makeCodexMaintenanceResolver, withCodexNativeLatestVersion } from "./CodexMaintenance.ts";
 import { makeCodexCliAuth } from "../CodexCliAuth.ts";
 import { codexUsageReader } from "./codexUsage.ts";
 import * as CodexInstallation from "../CodexInstallation.ts";
@@ -89,81 +86,6 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
 
 const DRIVER_KIND = ProviderDriverKind.make("codex");
-const CODEX_STANDALONE_HOME_PATTERN = /^(.*)\/packages\/standalone\//is;
-
-function codexStandaloneHome(commandPath: string): string | null {
-  // Slash replacement preserves indices; Unicode lowercasing can change the path length.
-  const match = CODEX_STANDALONE_HOME_PATTERN.exec(commandPath.replaceAll("\\", "/"));
-  if (!match) {
-    return null;
-  }
-  const home = match[1]!;
-  // Keep root separators: `C:` is drive-relative, and an empty home is not `/`.
-  const isRoot = home === "" || /^[a-z]:$/i.test(home);
-  return commandPath.slice(0, home.length + (isRoot ? 1 : 0));
-}
-
-// Standalone updates locate their install through CODEX_HOME. Account and auth-overlay
-// homes can share an executable, so only the updater uses the executable's owning home.
-function makeCodexMaintenanceResolver(
-  sharedHomePath: string,
-): ProviderMaintenanceCapabilitiesResolver {
-  const resolver = makePackageManagedProviderMaintenanceResolver({
-    provider: DRIVER_KIND,
-    npmPackageName: "@openai/codex",
-    mise: { tool: "codex" },
-    nativeUpdate: {
-      args: ["update"],
-      isCommandPath: (commandPath) => codexStandaloneHome(commandPath) !== null,
-      requiresCommandPath: true,
-      env: (context) => ({
-        CODEX_HOME:
-          codexStandaloneHome(context.realCommandPath) ??
-          codexStandaloneHome(context.resolvedCommandPath) ??
-          sharedHomePath,
-      }),
-    },
-  });
-  // A managed account can reuse this PATH launcher without offering an update command.
-  return {
-    resolve: (context) =>
-      resolver
-        .resolve(context)
-        .pipe(
-          Effect.map((capabilities) =>
-            context && capabilities.update
-              ? { ...capabilities, installPath: context.resolvedCommandPath }
-              : capabilities,
-          ),
-        ),
-  };
-}
-
-// `codex update` installs this channel's release, which can lag npm's latest tag.
-const CODEX_NATIVE_CHANNEL = "https://releases.openai.com/codex/channels/latest";
-const CodexNativeRelease = Schema.Struct({ tag_name: Schema.String });
-
-function withCodexNativeLatestVersion(
-  capabilities: ProviderMaintenanceCapabilities,
-  http: HttpClient.HttpClient,
-): ProviderMaintenanceCapabilities {
-  if (capabilities.update?.lockKey !== `${DRIVER_KIND}-native`) return capabilities;
-  return {
-    ...capabilities,
-    latestVersion: null,
-    latestVersionCacheKey: CODEX_NATIVE_CHANNEL,
-    lookupLatestVersion: http.get(CODEX_NATIVE_CHANNEL).pipe(
-      Effect.flatMap(HttpClientResponse.filterStatusOk),
-      Effect.flatMap((response) => response.json),
-      Effect.flatMap(Schema.decodeUnknownEffect(CodexNativeRelease)),
-      Effect.map((release) => /^rust-v(\d+\.\d+\.\d+)$/.exec(release.tag_name)?.[1] ?? null),
-      Effect.timeoutOption("4 seconds"),
-      Effect.map(Option.getOrNull),
-      Effect.orElseSucceed(() => null),
-    ),
-  };
-}
-
 export type CodexDriverEnv =
   | CodexAdapterDriverEnv
   | ProviderHost.ProviderHost

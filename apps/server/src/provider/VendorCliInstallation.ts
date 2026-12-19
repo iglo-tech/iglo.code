@@ -7,6 +7,7 @@ import {
   resolveSpawnCommand,
 } from "@t3tools/shared/shell";
 import {
+  VENDOR_CLI_INSTALL_DRIVERS,
   type VendorCliInstallDriver,
   vendorCliBinary,
   vendorCliInstallCommand,
@@ -47,21 +48,12 @@ export interface VendorCliExecutable {
   readonly version: string | null;
 }
 
-/** Another installer that takes over when the vendor script fails, as Antigravity's managed runtime does. */
-export interface VendorCliFallback {
-  readonly start: Effect.Effect<ProviderInstallState, { readonly detail: string }>;
-  readonly state: Effect.Effect<ProviderInstallState>;
-  readonly changes: Stream.Stream<ProviderInstallState>;
-  readonly cancel: (operationId: string) => Effect.Effect<unknown, { readonly detail: string }>;
-}
-
 export interface VendorCliInstallInput {
   readonly driver: VendorCliInstallDriver;
   /** The provider instance's environment, with the vendor install folders on PATH. */
   readonly env: NodeJS.ProcessEnv;
   /** Finds a usable CLI, or fails. It runs before the script too, so a usable CLI is never reinstalled. */
   readonly verify?: Effect.Effect<VendorCliExecutable, VendorCliInstallationError>;
-  readonly fallback?: VendorCliFallback;
 }
 
 export class VendorCliInstallation extends Context.Service<
@@ -83,53 +75,55 @@ const DISPLAY_NAMES: Record<VendorCliInstallDriver, string> = {
   claudeAgent: "Claude Code",
   codex: "Codex",
   antigravity: "Antigravity",
+  opencode: "OpenCode",
+  kiro: "Kiro",
+  pi: "Pi",
+  muse: "Muse Code",
+  fx: "fx",
 };
+const OUTPUT_TAIL_BYTES = 4_000;
 const SCRIPT_TIMEOUT = "15 minutes";
 const VERSION_TIMEOUT = "30 seconds";
 const VERSION_PATTERN = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/u;
 
 const isTerminal = (state: ProviderInstallState) =>
   state.phase === "succeeded" || state.phase === "failed" || state.phase === "cancelled";
-// The fallback fields a client acts on; a change to any of them makes a finished operation stale.
-const FALLBACK_SHOWN_FIELDS = [
-  "operationId",
-  "phase",
-  "version",
-  "installedVersion",
-  "canRemove",
-] as const;
 const sameEnvironment = (left: NodeJS.ProcessEnv, right: NodeJS.ProcessEnv) => {
   const keys = Object.keys(left);
   return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key]);
 };
+
+const platformKey = (platform: NodeJS.Platform) =>
+  platform === "win32" ? "windows" : platform === "darwin" ? "darwin" : "linux";
 
 export interface VendorCliInstallationOptions {
   /** The program that runs a vendor command. Tests replace it; the server runs the vendor's script. */
   readonly scriptCommand?: (
     driver: VendorCliInstallDriver,
     platform: NodeJS.Platform,
-  ) => { readonly command: string; readonly args: ReadonlyArray<string> };
+  ) => { readonly command: string; readonly args: ReadonlyArray<string> } | null;
 }
 
 function defaultScriptCommand(driver: VendorCliInstallDriver, platform: NodeJS.Platform) {
+  const script = vendorCliInstallCommand(driver, platformKey(platform));
+  if (script === null) return null;
   if (platform === "win32") {
     return {
       command: "powershell.exe",
-      args: [
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-Command",
-        vendorCliInstallCommand(driver, "windows"),
-      ],
+      args: ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
     };
   }
   return {
     command: "/bin/sh",
-    args: ["-c", vendorCliInstallCommand(driver, platform === "darwin" ? "darwin" : "linux")],
+    args: ["-c", script],
   };
 }
+
+// Every subscriber sees the output, so URL credentials and query strings (signed links) are masked.
+const redactUrlSecrets = (text: string) =>
+  text
+    .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/giu, "$1***@")
+    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#]*)\?[^\s#]+/giu, "$1?***");
 
 export const make = Effect.fn("VendorCliInstallation.make")(function* (
   options: VendorCliInstallationOptions = {},
@@ -152,21 +146,22 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
     totalBytes: null,
     version: null,
     installedVersion: null,
-    canRemove: false,
     message: null,
+    command: vendorCliInstallCommand(driver, platformKey(platform)),
   });
-  const states = {
-    claudeAgent: yield* SubscriptionRef.make(idle("claudeAgent")),
-    codex: yield* SubscriptionRef.make(idle("codex")),
-    antigravity: yield* SubscriptionRef.make(idle("antigravity")),
-  } satisfies Record<VendorCliInstallDriver, SubscriptionRef.SubscriptionRef<ProviderInstallState>>;
+  const states = new Map<
+    VendorCliInstallDriver,
+    SubscriptionRef.SubscriptionRef<ProviderInstallState>
+  >();
+  for (const driver of VENDOR_CLI_INSTALL_DRIVERS) {
+    states.set(driver, yield* SubscriptionRef.make(idle(driver)));
+  }
+  const stateOf = (driver: VendorCliInstallDriver) => states.get(driver)!;
   // The one install running per driver. While it runs, its operation is the driver's state.
   const running = new Map<
     VendorCliInstallDriver,
     { operationId: string; env: NodeJS.ProcessEnv; fiber: Fiber.Fiber<void> }
   >();
-  // Watches the fallback after an operation that had one, so a later change to it supersedes the result.
-  const followers = new Map<VendorCliInstallDriver, Fiber.Fiber<void>>();
 
   const failure = (
     driver: VendorCliInstallDriver,
@@ -230,15 +225,21 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
     } satisfies VendorCliExecutable;
   });
 
-  /**
-   * Runs the vendor script to the end and returns its exit code. The script's output is read and
-   * dropped: install status reaches every subscriber, so it never carries script text.
-   */
+  /** Runs the vendor's command to the end and returns its exit code and the end of its output. */
   const runScript = Effect.fn("VendorCliInstallation.runScript")(function* (
     driver: VendorCliInstallDriver,
     env: NodeJS.ProcessEnv,
+    onOutput: (tail: string) => Effect.Effect<void>,
   ) {
     const script = scriptCommand(driver, platform);
+    if (script === null) {
+      return yield* failure(
+        driver,
+        "install",
+        `${DISPLAY_NAMES[driver]} has no official installer for this platform. Install it yourself, then recheck.`,
+      );
+    }
+    let tail = "";
     return yield* Effect.gen(function* () {
       const child = yield* spawner.spawn(
         ChildProcess.make(script.command, script.args, {
@@ -251,8 +252,18 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
           forceKillAfter: "5 seconds",
         }),
       );
-      yield* child.all.pipe(Stream.runDrain, Effect.ignore, Effect.forkScoped);
-      return Number(yield* child.exitCode);
+      yield* child.all.pipe(
+        Stream.decodeText(),
+        Stream.runForEach((chunk) => {
+          // Progress bars redraw with carriage returns; keep only what a terminal would show.
+          tail = `${tail}${chunk}`.replace(/[^\n]*\r(?!\n)/gu, "").slice(-OUTPUT_TAIL_BYTES);
+          return onOutput(redactUrlSecrets(tail));
+        }),
+        Effect.ignore,
+        Effect.forkScoped,
+      );
+      const exitCode = Number(yield* child.exitCode);
+      return { exitCode, output: redactUrlSecrets(tail) };
     }).pipe(
       Effect.scoped,
       Effect.timeoutOrElse({
@@ -281,7 +292,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
 
   const start = Effect.fn("VendorCliInstallation.start")(function* (input: VendorCliInstallInput) {
     const { driver } = input;
-    const state = states[driver];
+    const state = stateOf(driver);
     const name = DISPLAY_NAMES[driver];
     const verify = input.verify ?? probeBinary(driver, input.env);
     return yield* gate.withPermit(
@@ -305,15 +316,8 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
           SubscriptionRef.update(state, (value) =>
             value.operationId === operationId ? { ...value, ...patch } : value,
           );
-        // The fallback state this operation's result covers; any later change to it makes the
-        // result stale. Read before each terminal state is published, so no change is missed.
-        let fallbackSeen: ProviderInstallState | undefined;
-        const settle = Effect.fnUntraced(function* (patch: Partial<ProviderInstallState>) {
-          if (input.fallback) fallbackSeen = yield* input.fallback.state;
-          yield* update(patch);
-        });
         const succeed = (executable: VendorCliExecutable) =>
-          settle({
+          update({
             phase: "succeeded",
             source: "local",
             executablePath: executable.executablePath,
@@ -327,102 +331,32 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
           phase: "verifying",
           message: `Checking for ${name}.`,
         };
-        const stale = followers.get(driver);
-        followers.delete(driver);
-        if (stale !== undefined) yield* Fiber.interrupt(stale);
         yield* SubscriptionRef.set(state, next);
-
-        // Mirrors the fallback's own operation into this one, so clients follow one operation id.
-        const runFallback = Effect.fnUntraced(function* (fallback: VendorCliFallback) {
-          const mirror = (value: ProviderInstallState) => {
-            fallbackSeen = value;
-            return update({
-              phase: value.phase,
-              downloadedBytes: value.downloadedBytes,
-              totalBytes: value.totalBytes,
-              version: value.version,
-              installedVersion: value.installedVersion,
-              executablePath: value.executablePath ?? null,
-              source: value.source ?? null,
-              canRemove: value.canRemove,
-              message: value.message,
-            });
-          };
-          // Once the fallback has an operation, a cancel of this one always cancels it too.
-          yield* Effect.uninterruptibleMask((restore) =>
-            Effect.gen(function* () {
-              // Uninterruptible: the fallback forks its work before it returns the id cancel needs.
-              const started = yield* fallback.start.pipe(
-                Effect.mapError((error) => failure(driver, "install", error.detail)),
-              );
-              const fallbackId = started.operationId;
-              yield* mirror(started);
-              if (fallbackId === null || isTerminal(started)) return;
-              yield* restore(
-                fallback.changes.pipe(
-                  Stream.filter((value) => value.operationId === fallbackId),
-                  Stream.takeUntil(isTerminal),
-                  Stream.runForEach(mirror),
-                ),
-              ).pipe(Effect.onInterrupt(() => fallback.cancel(fallbackId).pipe(Effect.ignore)));
-            }),
-          );
-        });
-
-        // Once the fallback state changes (a new operation, a remove, an update check), this
-        // result is stale; going idle shows the fallback's own state again.
-        const followFallback = Effect.fnUntraced(function* (
-          fallback: VendorCliFallback,
-          seen: ProviderInstallState,
-        ) {
-          yield* fallback.changes.pipe(
-            Stream.filter((value) => FALLBACK_SHOWN_FIELDS.some((key) => value[key] !== seen[key])),
-            Stream.runHead,
-          );
-          yield* SubscriptionRef.update(state, (value) =>
-            value.operationId === operationId ? idle(driver) : value,
-          );
-        });
 
         const run = Effect.gen(function* () {
           const existing = yield* verify.pipe(Effect.option);
           if (Option.isSome(existing)) return yield* succeed(existing.value);
           yield* update({ phase: "downloading", message: `Running the ${name} installer.` });
-          const script = yield* runScript(driver, input.env).pipe(Effect.result);
-          const scriptFailure =
-            script._tag === "Failure"
-              ? script.failure
-              : script.success !== 0
-                ? failure(
-                    driver,
-                    "install",
-                    `The ${name} installer failed (exit code ${script.success}).`,
-                  )
-                : undefined;
-          if (scriptFailure === undefined) {
-            // Lookups remember a missing command for a while; the CLI exists now.
-            (yield* CommandResolutionCache).clear();
-            yield* update({ phase: "verifying", message: `Checking the new ${name} CLI.` });
-            const installed = yield* verify.pipe(Effect.result);
-            if (installed._tag === "Success") return yield* succeed(installed.success);
-            if (!input.fallback) return yield* installed.failure;
-          } else if (!input.fallback) {
-            return yield* scriptFailure;
-          }
-          yield* Effect.logInfo(
-            "Vendor CLI installer did not produce a usable CLI; using fallback.",
-            {
+          const script = yield* runScript(driver, input.env, (output) => update({ output }));
+          if (script.exitCode !== 0) {
+            yield* update({ output: script.output || null });
+            return yield* failure(
               driver,
-            },
-          );
-          yield* runFallback(input.fallback);
+              "install",
+              `The ${name} installer failed (exit code ${script.exitCode}).`,
+            );
+          }
+          // Lookups remember a missing command for a while; the CLI exists now.
+          (yield* CommandResolutionCache).clear();
+          yield* update({ phase: "verifying", message: `Checking the new ${name} CLI.` });
+          return yield* succeed(yield* verify);
         });
 
         // Uninterruptible outside `run`, so the bookkeeping always finishes.
         const fiber = yield* Effect.forkIn(
           Effect.interruptible(run).pipe(
             Effect.onError((cause) =>
-              settle(
+              update(
                 Cause.hasInterruptsOnly(cause)
                   ? { phase: "cancelled", message: "Installation cancelled." }
                   : {
@@ -435,19 +369,6 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
               ),
             ),
             Effect.ignoreCause,
-            Effect.ensuring(
-              Effect.gen(function* () {
-                const current = yield* SubscriptionRef.get(state);
-                if (input.fallback && current.operationId === operationId) {
-                  const seen = fallbackSeen ?? (yield* input.fallback.state);
-                  const follower = yield* Effect.forkIn(
-                    followFallback(input.fallback, seen),
-                    serviceScope,
-                  );
-                  followers.set(driver, follower);
-                }
-              }),
-            ),
             Effect.ensuring(
               Effect.sync(() => {
                 if (running.get(driver)?.operationId === operationId) running.delete(driver);
@@ -467,7 +388,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
     driver: VendorCliInstallDriver,
     operationId: string,
   ) {
-    const state = states[driver];
+    const state = stateOf(driver);
     // Only this driver's operations: another driver's id never cancels its install.
     const active = running.get(driver);
     if (active?.operationId === operationId) {
@@ -486,9 +407,9 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
     start,
     cancel,
     state: Effect.fn("VendorCliInstallation.state")(function* (driver) {
-      return yield* SubscriptionRef.get(states[driver]);
+      return yield* SubscriptionRef.get(stateOf(driver));
     }),
-    changes: (driver) => SubscriptionRef.changes(states[driver]),
+    changes: (driver) => SubscriptionRef.changes(stateOf(driver)),
   });
 });
 

@@ -266,7 +266,7 @@ function toProgressLine(line: string): string | null {
 }
 
 function updateLockKey(capabilities: ProviderMaintenanceCapabilities): string | null {
-  return capabilities.update?.lockKey ?? capabilities.managedUpdate?.lockKey ?? null;
+  return capabilities.update?.lockKey ?? null;
 }
 
 export function installationTargetKey(
@@ -654,7 +654,6 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
               targetVersion !== undefined
                 ? makeTargetedProviderUpdateAction(fresh, targetVersion)
                 : resolveLatestProviderUpdateAction(fresh, candidateVersion);
-            const managedUpdate = targetVersion === undefined ? fresh.managedUpdate : undefined;
             const rejected =
               targetVersion !== undefined
                 ? !command ||
@@ -663,7 +662,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                 : unverifiedLatest ||
                   advisory?.status === "broken" ||
                   advisory?.status === "unsupported";
-            if (rejected || (!command && !managedUpdate)) {
+            if (rejected || !command) {
               return yield* finish(
                 makeUpdateState({
                   status: "failed",
@@ -723,72 +722,67 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
             let postDrainFailure: string | null = null;
             // The drain can also outlast the reason an automatic update was started.
             let drainedOut = false;
-            const result = yield* command
-              ? setRunningMessage("Waiting for running provider work to finish.").pipe(
-                  Effect.andThen(
-                    instancesSharingInstallation(instanceId, provider, lockKey, fresh.installPath),
-                  ),
-                  Effect.flatMap((sharingInstances) =>
-                    installationGate.update(
-                      sharingInstances,
-                      Effect.gen(function* () {
-                        // The drain can take minutes; recheck ownership before running the command.
-                        const current =
-                          yield* providerRegistry.getProviderMaintenanceCapabilitiesForInstance(
-                            instanceId,
-                            provider,
-                            { fresh: true },
-                          );
-                        if (
-                          updateLockKey(current) !== lockKey ||
-                          installationTargetKey(provider, current) !==
-                            installationTargetKey(provider, fresh)
-                        ) {
-                          postDrainFailure =
-                            "Provider installation changed. Refresh and try again.";
-                          return MANAGED_UPDATE_SUCCEEDED;
-                        }
-                        if (
-                          targetVersion === undefined &&
-                          fresh.requireVerifiedLatestVersion === true
-                        ) {
-                          yield* setRunningMessage("Checking for the latest version");
-                          const rechecked = yield* resolveCandidate;
-                          if (rechecked.unverifiedLatest) {
-                            postDrainFailure =
-                              "Could not verify the latest provider version. Check the network connection and try again.";
-                            return MANAGED_UPDATE_SUCCEEDED;
-                          }
-                          if (
-                            rechecked.advisory?.status === "broken" ||
-                            rechecked.advisory?.status === "unsupported"
-                          ) {
-                            postDrainFailure =
-                              "The latest provider version is incompatible with this iglo.code release. Review provider settings.";
-                            return MANAGED_UPDATE_SUCCEEDED;
-                          }
-                        }
-                        // The latest release can change while the drain runs.
-                        if (
-                          canStart &&
-                          !(yield* canStart((yield* resolveCandidate).candidateVersion))
-                        ) {
-                          drainedOut = true;
-                          return MANAGED_UPDATE_SUCCEEDED;
-                        }
-                        yield* providerRegistry.prepareUpdate(sharingInstances);
-                        yield* setRunningMessage(`Running ${describeCommand(command)}`);
-                        return yield* runMaintenanceCommand(command, setRunningMessage);
-                      }),
-                      ProviderInstallationGate.installingIdentity(fresh),
-                    ),
-                  ),
-                )
-              : // A managed install lands beside the runtime that open sessions hold, so nothing drains.
-                setRunningMessage("Installing the latest version").pipe(
-                  Effect.andThen(managedUpdate!.run(setRunningMessage)),
-                  Effect.as(MANAGED_UPDATE_SUCCEEDED),
-                );
+            const result = yield* setRunningMessage(
+              "Waiting for running provider work to finish.",
+            ).pipe(
+              Effect.andThen(
+                instancesSharingInstallation(instanceId, provider, lockKey, fresh.installPath),
+              ),
+              Effect.flatMap((sharingInstances) =>
+                installationGate.update(
+                  sharingInstances,
+                  Effect.gen(function* () {
+                    // The drain can take minutes; recheck ownership before running the command.
+                    const current =
+                      yield* providerRegistry.getProviderMaintenanceCapabilitiesForInstance(
+                        instanceId,
+                        provider,
+                        { fresh: true },
+                      );
+                    if (
+                      updateLockKey(current) !== lockKey ||
+                      installationTargetKey(provider, current) !==
+                        installationTargetKey(provider, fresh)
+                    ) {
+                      postDrainFailure = "Provider installation changed. Refresh and try again.";
+                      return MANAGED_UPDATE_SUCCEEDED;
+                    }
+                    if (
+                      targetVersion === undefined &&
+                      fresh.requireVerifiedLatestVersion === true
+                    ) {
+                      yield* setRunningMessage("Checking for the latest version");
+                      const rechecked = yield* resolveCandidate;
+                      if (rechecked.unverifiedLatest) {
+                        postDrainFailure =
+                          "Could not verify the latest provider version. Check the network connection and try again.";
+                        return MANAGED_UPDATE_SUCCEEDED;
+                      }
+                      if (
+                        rechecked.advisory?.status === "broken" ||
+                        rechecked.advisory?.status === "unsupported"
+                      ) {
+                        postDrainFailure =
+                          "The latest provider version is incompatible with this iglo.code release. Review provider settings.";
+                        return MANAGED_UPDATE_SUCCEEDED;
+                      }
+                    }
+                    // The latest release can change while the drain runs.
+                    if (
+                      canStart &&
+                      !(yield* canStart((yield* resolveCandidate).candidateVersion))
+                    ) {
+                      drainedOut = true;
+                      return MANAGED_UPDATE_SUCCEEDED;
+                    }
+                    yield* providerRegistry.prepareUpdate(sharingInstances);
+                    yield* setRunningMessage(`Running ${describeCommand(command)}`);
+                    return yield* runMaintenanceCommand(command, setRunningMessage);
+                  }),
+                  ProviderInstallationGate.installingIdentity(fresh),
+                ),
+              ),
+            );
             if (drainedOut) return yield* finish(previousUpdateState);
             const finishedAt = yield* nowIso;
             if (postDrainFailure !== null) {
@@ -804,7 +798,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
             if (result.exitCode !== 0) {
               yield* Effect.logWarning("Provider update command failed", {
                 provider,
-                command: command && describeCommand(command),
+                command: describeCommand(command),
                 exitCode: result.exitCode,
                 output: commandOutput(result),
               });

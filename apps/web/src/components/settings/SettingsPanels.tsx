@@ -631,9 +631,6 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.enableProviderUpdateChecks !== DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks
       ? [gt`Provider update checks`]
       : []),
-    ...(settings.providerFleetSync !== DEFAULT_UNIFIED_SETTINGS.providerFleetSync
-      ? [gt`Provider sync`]
-      : []),
     ...(settings.continueThreadsAfterServerUpdate !==
     DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate
       ? [gt`Continue threads after restarts`]
@@ -778,8 +775,6 @@ export function useSettingsRestore(onRestored?: () => void) {
       snoozePresets: DEFAULT_UNIFIED_SETTINGS.snoozePresets,
       responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
       enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
-      providerFleetSync: DEFAULT_UNIFIED_SETTINGS.providerFleetSync,
-      providerFleetSyncLocalOnly: DEFAULT_UNIFIED_SETTINGS.providerFleetSyncLocalOnly,
       continueThreadsAfterServerUpdate: DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate,
       backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
       keepAwakeWhileAgentsWork: DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork,
@@ -2718,30 +2713,6 @@ export function MaintenanceSettingsPanel() {
                 updateSettings({ enableProviderUpdateChecks: Boolean(checked) })
               }
               aria-label={gt`Check provider versions`}
-            />
-          }
-        />
-        <SettingsRow
-          serverScoped
-          settingKeys={["providerFleetSync"]}
-          {...setting("provider-fleet-sync")}
-          description={gt`Install and remove the provider runtimes iglo.code manages when your linked environments do. Each machine signs in on its own; sign-ins are never copied.`}
-          resetAction={
-            settings.providerFleetSync !== DEFAULT_UNIFIED_SETTINGS.providerFleetSync ? (
-              <SettingResetButton
-                ariaLabel={gt`Reset provider sync to default`}
-                onClick={() =>
-                  updateSettings({ providerFleetSync: DEFAULT_UNIFIED_SETTINGS.providerFleetSync })
-                }
-              />
-            ) : null
-          }
-          control={
-            <ScopedSwitch
-              settingKeys={["providerFleetSync"]}
-              checked={settings.providerFleetSync}
-              onCheckedChange={(checked) => updateSettings({ providerFleetSync: Boolean(checked) })}
-              aria-label={gt`Sync providers with linked environments`}
             />
           }
         />

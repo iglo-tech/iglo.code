@@ -23,8 +23,6 @@ const setup = vi.hoisted(() => ({
   logoutAuth: vi.fn(),
   startInstall: vi.fn(),
   cancelInstall: vi.fn(),
-  removeInstall: vi.fn(),
-  confirm: vi.fn(),
 }));
 
 vi.mock(import("../../state/server"), async (original) => {
@@ -42,7 +40,6 @@ vi.mock(import("../../state/server"), async (original) => {
       logoutProviderAuth: setup.logoutAuth as never,
       startProviderInstall: setup.startInstall as never,
       cancelProviderInstall: setup.cancelInstall as never,
-      removeProviderInstallation: setup.removeInstall as never,
     },
   };
 });
@@ -73,10 +70,6 @@ const publish = () =>
   act(async () => {
     for (const listener of queryListeners) listener();
   });
-vi.mock(import("../../localApi"), async (original) => ({
-  ...(await original()),
-  ensureLocalApi: () => ({ dialogs: { confirm: setup.confirm } }) as never,
-}));
 
 import { ProviderSetupSection } from "./ProviderSetupSection";
 
@@ -128,7 +121,6 @@ function section(options: SectionOptions = {}) {
       readOnly={options.readOnly ?? false}
       onEnable={vi.fn()}
       displayName="Antigravity"
-      managedRuntime
     />
   );
 }
@@ -165,7 +157,6 @@ function resetSetup() {
     totalBytes: null,
     version: null,
     installedVersion: null,
-    canRemove: false,
     message: null,
   };
   for (const command of [
@@ -175,11 +166,9 @@ function resetSetup() {
     setup.logoutAuth,
     setup.startInstall,
     setup.cancelInstall,
-    setup.removeInstall,
   ]) {
     command.mockReset().mockResolvedValue({ _tag: "Success", value: undefined });
   }
-  setup.confirm.mockReset().mockResolvedValue(false);
 }
 
 describe("Antigravity setup", () => {
@@ -207,5 +196,43 @@ describe("Antigravity setup", () => {
       }),
     );
     expect(screen.occurrences("Signed in.")).toBe(1);
+  });
+
+  it("shows the device CLI it links to, and the installer's command and output", async () => {
+    resetSetup();
+    await using screen = await renderSetup({
+      provider: {
+        ...provider,
+        version: "1.6.1",
+        versionAdvisory: {
+          status: "current",
+          currentVersion: "1.6.1",
+          latestVersion: "1.6.1",
+          updateCommand: null,
+          canUpdate: false,
+          checkedAt: null,
+          message: null,
+          executablePath: "/home/ada/.local/bin/agy",
+        },
+      },
+    });
+    expect(screen.occurrences("Linked to /home/ada/.local/bin/agy.")).toBe(1);
+    expect(screen.occurrences("Installed, version 1.6.1.")).toBe(1);
+
+    const command = "curl -fsSL https://antigravity.google/cli/install.sh | bash";
+    setup.auth = authState({ phase: "idle", flowId: null, authorizationUrl: null });
+    setup.installation = {
+      ...setup.installation!,
+      operationId: "op-1",
+      phase: "failed",
+      message: "The Antigravity installer failed (exit code 1).",
+      command,
+      output: "curl: (6) Could not resolve host",
+    };
+    await screen.rerender(section({ provider: { ...provider, installed: false, version: null } }));
+    expect(screen.occurrences(command)).toBe(1);
+    expect(screen.occurrences("curl: (6) Could not resolve host")).toBe(1);
+    await screen.click("Retry installation");
+    expect(setup.startInstall).toHaveBeenCalledWith({ environmentId, input: { instanceId } });
   });
 });

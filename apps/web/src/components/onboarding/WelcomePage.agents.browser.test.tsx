@@ -165,7 +165,6 @@ function install(overrides: Partial<ProviderInstallState>): ProviderInstallState
     totalBytes: null,
     version: null,
     installedVersion: null,
-    canRemove: false,
     message: null,
     ...overrides,
   };
@@ -354,7 +353,7 @@ it("starts with three closed rows, then installs every agent at once and opens t
     );
   });
   // Codex waits its turn, and its row still shows its install.
-  expect(pageText()).toContain("Installing · 96 of 160 MB");
+  expect(pageText()).toContain("Installing…");
   await click("Show command");
   expect(pageText()).toContain("curl -fsSL https://claude.ai/install.sh | bash");
   expect(pageText()).not.toMatch(NO_CHATGPT_CONNECTION);
