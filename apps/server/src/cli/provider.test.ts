@@ -14,12 +14,13 @@ import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
 import { vi } from "vite-plus/test";
 
-import * as McpBridge from "../mcp/AcpMcpStdioBridge.ts";
+import type { McpToolSession } from "../mcp/AcpMcpStdioBridge.ts";
 import {
   makePersistedServerRuntimeState,
   persistServerRuntimeState,
 } from "../serverRuntimeState.ts";
 import { providerCommand } from "./provider.ts";
+import { ThreadToolSessionConnector } from "./thread.ts";
 
 vi.mock("../auth/EnvironmentAuth.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../auth/EnvironmentAuth.ts")>();
@@ -36,6 +37,9 @@ vi.mock("../auth/EnvironmentAuth.ts", async (importOriginal) => {
     }),
   };
 });
+
+const provideToolSession = (call: McpToolSession["call"]) =>
+  Effect.provideService(ThreadToolSessionConnector, () => Effect.succeed({ call }));
 
 const summary = {
   instanceId: "antigravity",
@@ -90,14 +94,10 @@ it.effect("install keeps waiting on the same install in a linked environment unt
       { done: false, install: install("downloading") },
       { done: true, install: install("succeeded"), provider: summary },
     ];
-    using _session = vi.spyOn(McpBridge, "mcpToolSession").mockReturnValue(
-      Effect.succeed({
-        call: (tool, args) => {
-          calls.push([tool, args]);
-          return Effect.succeed({ structuredContent: results.shift() });
-        },
-      }),
-    );
+    const call: McpToolSession["call"] = (tool, args) => {
+      calls.push([tool, args]);
+      return Effect.succeed({ structuredContent: results.shift() });
+    };
     yield* Command.runWith(providerCommand, { version: "0.0.0" })([
       "install",
       "antigravity",
@@ -105,7 +105,7 @@ it.effect("install keeps waiting on the same install in a linked environment unt
       "environment:workhorse",
       "--base-dir",
       baseDir,
-    ]);
+    ]).pipe(provideToolSession(call));
     assert.deepStrictEqual(calls, [
       [
         "provider_install",
@@ -151,20 +151,16 @@ it.effect("login prints the link and code, then waits for the user to finish", (
         provider: summary,
       },
     ];
-    using _session = vi.spyOn(McpBridge, "mcpToolSession").mockReturnValue(
-      Effect.succeed({
-        call: (_tool, args) => {
-          calls.push(args);
-          return Effect.succeed({ structuredContent: results.shift() });
-        },
-      }),
-    );
+    const call: McpToolSession["call"] = (_tool, args) => {
+      calls.push(args);
+      return Effect.succeed({ structuredContent: results.shift() });
+    };
     yield* Command.runWith(providerCommand, { version: "0.0.0" })([
       "login",
       "antigravity",
       "--base-dir",
       baseDir,
-    ]);
+    ]).pipe(provideToolSession(call));
     assert.deepStrictEqual(
       calls.map((args) => args.action),
       ["start", "status", "status"],
@@ -187,21 +183,17 @@ it.effect("check asks the server to recheck the provider", () =>
   Effect.gen(function* () {
     const baseDir = yield* runningServer;
     const calls: Array<[string, Record<string, unknown>]> = [];
-    using _session = vi.spyOn(McpBridge, "mcpToolSession").mockReturnValue(
-      Effect.succeed({
-        call: (tool, args) => {
-          calls.push([tool, args]);
-          return Effect.succeed({ structuredContent: { providers: [summary] } });
-        },
-      }),
-    );
+    const call: McpToolSession["call"] = (tool, args) => {
+      calls.push([tool, args]);
+      return Effect.succeed({ structuredContent: { providers: [summary] } });
+    };
     yield* Command.runWith(providerCommand, { version: "0.0.0" })([
       "check",
       "antigravity",
       "--json",
       "--base-dir",
       baseDir,
-    ]);
+    ]).pipe(provideToolSession(call));
     assert.deepStrictEqual(calls, [
       ["provider_status", { instanceId: "antigravity", recheck: true }],
     ]);
@@ -214,25 +206,21 @@ it.effect("check asks the server to recheck the provider", () =>
 it.effect("install --json still fails when the install fails", () =>
   Effect.gen(function* () {
     const baseDir = yield* runningServer;
-    using _session = vi.spyOn(McpBridge, "mcpToolSession").mockReturnValue(
+    const call: McpToolSession["call"] = () =>
       Effect.succeed({
-        call: () =>
-          Effect.succeed({
-            structuredContent: {
-              done: true,
-              install: install("failed"),
-              message: "No space left.",
-            },
-          }),
-      }),
-    );
+        structuredContent: {
+          done: true,
+          install: install("failed"),
+          message: "No space left.",
+        },
+      });
     const exit = yield* Command.runWith(providerCommand, { version: "0.0.0" })([
       "install",
       "antigravity",
       "--json",
       "--base-dir",
       baseDir,
-    ]).pipe(Effect.exit);
+    ]).pipe(provideToolSession(call), Effect.exit);
     assert.isTrue(Exit.isFailure(exit));
     assert.include(String((yield* TestConsole.logLines).at(-1)), '"phase":"failed"');
   }).pipe(Effect.scoped, Effect.provide(cliLayer)),
@@ -247,20 +235,16 @@ it.effect("a login that does not finish cancels its flow, so another client can 
       { phase: "cancelled", flowId: null, needs: "settings", message: "Start it there." },
       { phase: "cancelled", flowId: null, message: null },
     ];
-    using _session = vi.spyOn(McpBridge, "mcpToolSession").mockReturnValue(
-      Effect.succeed({
-        call: (_tool, args) => {
-          actions.push(args.action);
-          return Effect.succeed({ structuredContent: results.shift() });
-        },
-      }),
-    );
+    const call: McpToolSession["call"] = (_tool, args) => {
+      actions.push(args.action);
+      return Effect.succeed({ structuredContent: results.shift() });
+    };
     const exit = yield* Command.runWith(providerCommand, { version: "0.0.0" })([
       "login",
       "antigravity",
       "--base-dir",
       baseDir,
-    ]).pipe(Effect.exit);
+    ]).pipe(provideToolSession(call), Effect.exit);
     assert.isTrue(Exit.isFailure(exit));
     assert.deepStrictEqual(actions, ["start", "cancel"]);
   }).pipe(Effect.scoped, Effect.provide(cliLayer)),
@@ -269,32 +253,32 @@ it.effect("a login that does not finish cancels its flow, so another client can 
 it.effect("fleet prints each environment's providers and the CLI each links", () =>
   Effect.gen(function* () {
     const baseDir = yield* runningServer;
-    using _session = vi.spyOn(McpBridge, "mcpToolSession").mockReturnValue(
+    const call: McpToolSession["call"] = () =>
       Effect.succeed({
-        call: () =>
-          Effect.succeed({
-            structuredContent: {
-              environments: [
-                {
-                  environmentId: "environment:here",
-                  label: "This environment",
-                  here: true,
-                  providers: [{ ...summary, executablePath: "/home/ada/.local/bin/agy" }],
-                },
-                {
-                  environmentId: "environment:workhorse",
-                  label: "Workhorse",
-                  here: false,
-                  providers: [
-                    { ...summary, installed: false, version: null, auth: { status: "unknown" } },
-                  ],
-                },
+        structuredContent: {
+          environments: [
+            {
+              environmentId: "environment:here",
+              label: "This environment",
+              here: true,
+              providers: [{ ...summary, executablePath: "/home/ada/.local/bin/agy" }],
+            },
+            {
+              environmentId: "environment:workhorse",
+              label: "Workhorse",
+              here: false,
+              providers: [
+                { ...summary, installed: false, version: null, auth: { status: "unknown" } },
               ],
             },
-          }),
-      }),
-    );
-    yield* Command.runWith(providerCommand, { version: "0.0.0" })(["fleet", "--base-dir", baseDir]);
+          ],
+        },
+      });
+    yield* Command.runWith(providerCommand, { version: "0.0.0" })([
+      "fleet",
+      "--base-dir",
+      baseDir,
+    ]).pipe(provideToolSession(call));
     const lines = (yield* TestConsole.logLines).map(String);
     assert.includeMembers(lines, [
       "This environment (environment:here)",
