@@ -13,6 +13,7 @@ import {
   type ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { isVendorCliInstallDriver, vendorCliBinary } from "@t3tools/shared/vendorCliInstall";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { useRef, useState } from "react";
 
@@ -45,6 +46,14 @@ export function readAntigravityAuthMethod(config: unknown): AntigravityAuthMetho
       : undefined;
   return (
     ANTIGRAVITY_AUTH_METHODS.find((method) => method.value === value)?.value ?? "oauth-personal"
+  );
+}
+
+/** Whether the runtime row applies: an install is offered, or a vendor-installed CLI is linked. */
+export function showsProviderSetup(provider: ServerProvider): boolean {
+  return (
+    provider.setup?.canInstall === true ||
+    (provider.installed && isVendorCliInstallDriver(provider.driver))
   );
 }
 
@@ -139,7 +148,14 @@ function ProviderSetupActions({
     installation?.phase === "downloading" ||
     installation?.phase === "extracting" ||
     installation?.phase === "verifying";
-  const usesCustomBinary = Boolean(binaryPath?.trim());
+  // The vendor's own command name (such as `claude`) is the default, found on PATH.
+  const configuredBinary = binaryPath?.trim() ?? "";
+  const usesCustomBinary =
+    configuredBinary !== "" &&
+    !(
+      isVendorCliInstallDriver(provider.driver) &&
+      configuredBinary === vendorCliBinary(provider.driver)
+    );
   const installed =
     provider.installed || (!usesCustomBinary && installation?.installedVersion != null);
   const queryError = authQuery.error ?? installQuery.error;

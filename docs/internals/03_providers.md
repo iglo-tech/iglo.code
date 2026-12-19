@@ -85,7 +85,9 @@ and permission claims match what the protocol can enforce.
   the CLI; there is no download into the iglo.code home, pinned version, or remove action. A copy
   in `tools/` from an earlier release is only run, read-only, when no device CLI exists, and is
   never deleted. Service PATHs are short, so the server appends the usual install folders
-  (`listExistingPosixCliDirs`) after the login shell's PATH.
+  (`listExistingPosixCliDirs`) after the login shell's PATH, then every vendor install folder
+  whether or not it exists yet: drivers copy this env when built, and a CLI installed later must
+  still resolve without a restart.
 - **Attachments stay outside the project workspace.** Never copy uploads into the project tree to
   bypass a provider's sandbox or approval rules.
 - **iglo.code MCP tools.** Inject the thread's authenticated MCP server so agents can reach iglo.code tools, and keep turns

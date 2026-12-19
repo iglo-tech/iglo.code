@@ -473,8 +473,11 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
       if (instanceId === undefined) return { providers: providers.map(summarize) };
       const provider = yield* findProvider(instanceId, providers);
       const installation = yield* ProviderInstallation.ProviderInstallation;
+      // A read: installer output can name paths and hosts, so only provider_install returns it.
       const install = installation.canInstall(provider.driver)
-        ? Option.flatten(yield* currentInstall(instanceId).pipe(Effect.option))
+        ? Option.flatten(yield* currentInstall(instanceId).pipe(Effect.option)).pipe(
+            Option.map(({ output: _output, ...state }) => state),
+          )
         : Option.none();
       return {
         providers: [summarize(provider)],

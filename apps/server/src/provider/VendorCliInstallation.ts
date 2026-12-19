@@ -13,7 +13,6 @@ import {
   vendorCliInstallCommand,
 } from "@t3tools/shared/vendorCliInstall";
 import * as Cause from "effect/Cause";
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -22,6 +21,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -83,7 +83,15 @@ const DISPLAY_NAMES: Record<VendorCliInstallDriver, string> = {
   fx: "fx",
 };
 const OUTPUT_TAIL_BYTES = 4_000;
-const OUTPUT_UPDATE_INTERVAL_MS = 250;
+const OUTPUT_UPDATE_INTERVAL = "250 millis";
+
+// Cut at a line start where one exists, so a URL is never cut before its secrets are masked.
+const keepTail = (text: string) => {
+  if (text.length <= OUTPUT_TAIL_BYTES) return text;
+  const cut = text.length - OUTPUT_TAIL_BYTES;
+  const lineStart = text.indexOf("\n", cut) + 1;
+  return lineStart === 0 || lineStart >= text.length ? text.slice(cut) : text.slice(lineStart);
+};
 const SCRIPT_TIMEOUT = "15 minutes";
 const VERSION_TIMEOUT = "30 seconds";
 const VERSION_PATTERN = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/u;
@@ -255,23 +263,26 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
           forceKillAfter: "5 seconds",
         }),
       );
-      let lastSentAt = 0;
+      let unsent = false;
       const reader = yield* child.all.pipe(
         Stream.decodeText(),
         Stream.runForEach((chunk) =>
-          Effect.gen(function* () {
+          Effect.sync(() => {
             // Progress bars redraw with carriage returns; keep only what a terminal would show.
             // A trailing \r waits for the next chunk, which may start with its \n.
-            tail = `${tail}${chunk}`.replace(/[^\n]*\r(?=[^\n])/gu, "").slice(-OUTPUT_TAIL_BYTES);
-            const now = yield* Clock.currentTimeMillis;
-            if (now - lastSentAt < OUTPUT_UPDATE_INTERVAL_MS) return;
-            lastSentAt = now;
-            yield* onOutput(redactUrlSecrets(tail));
+            tail = keepTail(`${tail}${chunk}`.replace(/[^\n]*\r(?=[^\n])/gu, ""));
+            unsent = true;
           }),
         ),
         Effect.ignore,
         Effect.forkScoped,
       );
+      // At most one update per interval, and the latest output always goes out.
+      yield* Effect.suspend(() => {
+        if (!unsent) return Effect.void;
+        unsent = false;
+        return onOutput(redactUrlSecrets(tail));
+      }).pipe(Effect.repeat(Schedule.spaced(OUTPUT_UPDATE_INTERVAL)), Effect.forkScoped);
       const exitCode = Number(yield* child.exitCode);
       // The last chunks can still be in flight; a background child holding the pipe must not block.
       yield* Fiber.join(reader).pipe(Effect.timeout("2 seconds"), Effect.ignore);
