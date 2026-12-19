@@ -174,7 +174,8 @@ export function collectServerUpdateTargets(
 /**
  * `settled` holds the provider lists update requests returned. Provider pushes are debounced, so
  * an update a request already finished can still show as running here. Only that same update
- * (same start) counts as finished; the server still refuses a restart while an installer runs.
+ * (same start) counts as finished. A queued update has no start yet, so a finished one can hide
+ * it; the server still refuses a restart while an installer runs.
  */
 export function activeProviderUpdateReason(
   providers:
