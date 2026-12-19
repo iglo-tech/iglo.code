@@ -16896,6 +16896,7 @@
   "220872060b083701": "No device has connected through T3 Connect yet.",
   "e611b84f470ea60a": "Paste the whole link from Pair device on the other machine.",
   "ebeaf6821a086482": "Could not connect with that link.",
+  "f50588b6d6bc3166": "That link is for this machine itself. Paste one from the machine to connect.",
   "43c267a86086ab0f": "Connect machines",
   "1c3a98a13750a370": ["Connect machines with ", ["source"]],
   "4de11659532e840c": "Failed",

@@ -141,8 +141,8 @@ export interface FleetDetailsProps {
   /** The list's own row for a saved environment, or null where the list has none. */
   readonly renderSavedEnvironment: (environment: EnvironmentPresentation) => ReactNode;
   readonly renderConnectMachine: (environmentId: EnvironmentId) => ReactNode;
-  /** Opens the Connect flow from `sourceId` on `targetId`. */
-  readonly onConnectTo: (sourceId: string, targetId: string) => void;
+  /** Connects this app's own environment with `targetId`, or null when it cannot. */
+  readonly connectTo: (targetId: string) => (() => void) | null;
 }
 
 const SECTION = "px-3 py-3 sm:px-4";
@@ -702,7 +702,7 @@ function NodeDetails({
   onLinkFrom,
   renderSavedEnvironment,
   renderConnectMachine,
-  onConnectTo,
+  connectTo,
 }: Omit<FleetDetailsProps, "selection" | "found" | "stacks" | "onToggleStack" | "onSelect"> & {
   readonly node: FleetNode;
   readonly links: ReadonlyArray<FleetLinkEdge>;
@@ -757,15 +757,15 @@ function NodeDetails({
     );
   }
   if (node.kind === "target") {
-    const via = incoming[0];
+    const connect = connectTo(node.id);
     return (
       <div className={SECTION}>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <Heading detail={gt`Known only through a link`}>
             <span dir={textDirection(node.label)}>{node.label}</span>
           </Heading>
-          {via === undefined ? null : (
-            <Button size="xs" variant="outline" onClick={() => onConnectTo(via.from, node.id)}>
+          {connect === null ? null : (
+            <Button size="xs" variant="outline" onClick={connect}>
               <PlusIcon className="size-3" />
               {gt({ context: "verb, connects machines" })`Connect`}
             </Button>

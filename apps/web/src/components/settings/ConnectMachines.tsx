@@ -1,3 +1,4 @@
+import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import {
   linkBatchBlockLabel,
   linkBatchCandidates,
@@ -16,11 +17,11 @@ import { AuthAccessWriteScope, type EnvironmentId } from "@t3tools/contracts";
 import * as Result from "effect/Result";
 import { PlusIcon } from "lucide-react";
 import { T, useGT, useMessages, plural, part, n } from "gt-react";
-import { RegistryContext } from "@effect/atom-react";
-import { useContext, useId, useRef, useState } from "react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
 import { connectPairing as connectPairingAtom } from "~/connection/onboarding";
-import { useEnvironments } from "~/state/environments";
+import { useEnvironment, useEnvironments } from "~/state/environments";
 import { mintPairingCodeOn } from "~/state/peerPairingCode";
 import { peerLinkEnvironment, useLinkableMachines } from "~/state/peerLinks";
 import { useEnvironmentQuery } from "~/state/query";
@@ -52,6 +53,9 @@ export function ConnectMachinesAction({
   readonly environmentId: EnvironmentId;
 }) {
   const [open, setOpen] = useState(false);
+  const canLink = useAtomValue(peerLinkEnvironment.link.permissionAtom(environmentId));
+  const offers = offersLinkedEnvironments(useEnvironment(environmentId)?.serverConfig);
+  if (!canLink || !offers) return null;
   return (
     <>
       <Button size="xs" variant="default" onClick={() => setOpen(true)}>
@@ -91,9 +95,15 @@ export function ConnectMachinesDialog({
     (environment) => environment.environmentId === environmentId,
   )?.label;
   const known = useLinkableMachines(environmentId, open);
+  // Machines joined here from a pasted link: listed even when the dialog lists only `preset`.
+  const [joined, setJoined] = useState(NO_MACHINES);
+  // Joined machines still to link, once their connection is up and they can be linked.
+  const [awaiting, setAwaiting] = useState(NO_MACHINES);
   const machines =
     presetOnly && preset !== undefined
-      ? known.filter((machine) => preset.includes(machine.environmentId))
+      ? known.filter(
+          (machine) => preset.includes(machine.environmentId) || joined.has(machine.environmentId),
+        )
       : known;
   // The same shared list `useLinkableMachines` reads `linked` from.
   const links = useEnvironmentQuery(
@@ -123,6 +133,7 @@ export function ConnectMachinesDialog({
   );
   const chosen = selectable.filter((machine) => selected.has(machine.environmentId));
   const busy = linking.size > 0 || pairing;
+  const readyToLink = selectable.filter((machine) => awaiting.has(machine.environmentId));
   const pasted = pairingLink.trim() !== "";
   const summary = linkBatchSummary(outcomes);
   const oneWay = [...outcomes.values()].filter(
@@ -138,6 +149,8 @@ export function ConnectMachinesDialog({
       setOutcomes(NO_OUTCOMES);
       setPairingLink("");
       setPairingError(null);
+      setJoined(NO_MACHINES);
+      setAwaiting(NO_MACHINES);
     }
   };
   const toggle = (id: EnvironmentId, checked: boolean) =>
@@ -147,12 +160,17 @@ export function ConnectMachinesDialog({
       else next.delete(id);
       return next;
     });
-  /** Joins the machine a pasted Pair device link names, as a machine the batch can link. */
+  const addTo = (current: ReadonlySet<EnvironmentId>, id: EnvironmentId) =>
+    new Set(current).add(id);
+  /**
+   * Joins the machine a pasted Pair device link names. It is linked once this app's session
+   * there is connected and it passes the same checks as any listed machine.
+   */
   const joinPasted = async () => {
     const fields = parsePairingUrlFields(pairingLink);
     if (fields === null) {
       setPairingError(gt`Paste the whole link from Pair device on the other machine.`);
-      return null;
+      return;
     }
     setPairing(true);
     setPairingError(null);
@@ -167,29 +185,23 @@ export function ConnectMachinesDialog({
             : gt`Could not connect with that link.`,
         );
       }
-      return null;
+      return;
     }
     setPairingLink("");
-    const joined = result.value;
-    if (joined === environmentId) return [];
-    return [{ environmentId: joined, label: new URL(fields.host).hostname, urls: [fields.host] }];
+    const id = result.value;
+    if (id === environmentId) {
+      setPairingError(
+        gt`That link is for this machine itself. Paste one from the machine to connect.`,
+      );
+      return;
+    }
+    setJoined((current) => addTo(current, id));
+    setAwaiting((current) => addTo(current, id));
+    setSelected((current) => addTo(current, id));
   };
-  const submit = async () => {
-    if (inFlight.current || (chosen.length === 0 && !pasted)) return;
+  const linkMachines = async (machinesToLink: ReadonlyArray<(typeof selectable)[number]>) => {
+    if (inFlight.current || machinesToLink.length === 0) return;
     inFlight.current = true;
-    const extra = pasted ? await joinPasted() : [];
-    if (extra === null) {
-      inFlight.current = false;
-      return;
-    }
-    const machinesToLink = [
-      ...chosen,
-      ...extra.filter((machine) => !chosen.some((c) => c.environmentId === machine.environmentId)),
-    ];
-    if (machinesToLink.length === 0) {
-      inFlight.current = false;
-      return;
-    }
     setLinking(new Set(machinesToLink.map((machine) => machine.environmentId)));
     const results = await runLinkBatch({
       machines: machinesToLink,
@@ -224,6 +236,25 @@ export function ConnectMachinesDialog({
     // What failed stays picked, so linking again retries only those.
     setSelected(new Set(linkBatchSummary(results).failed));
   };
+  const submit = async () => {
+    if (inFlight.current || (chosen.length === 0 && !pasted)) return;
+    if (pasted) await joinPasted();
+    await linkMachines(chosen.filter((machine) => !awaiting.has(machine.environmentId)));
+  };
+  const linkReady = useEffectEvent(() => {
+    if (inFlight.current || readyToLink.length === 0) return;
+    setAwaiting((current) => {
+      const next = new Set(current);
+      for (const machine of readyToLink) next.delete(machine.environmentId);
+      return next;
+    });
+    void linkMachines(readyToLink);
+  });
+  const readyKey = readyToLink.map((machine) => machine.environmentId).join(",");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a joined machine is linked once its connection, an external system, comes up
+  useEffect(() => {
+    if (readyKey !== "" && !busy) linkReady();
+  }, [readyKey, busy]);
 
   return (
     <Dialog
@@ -320,25 +351,26 @@ export function ConnectMachinesDialog({
                     const outcome = outcomes.get(id);
                     const available = blocked === null && outcome?.kind !== "linked";
                     const reciprocal = outcome?.kind === "linked" ? outcome.reciprocal : undefined;
-                    const status = linking.has(id)
-                      ? gt`Connecting…`
-                      : outcome?.kind === "linked"
-                        ? reciprocal?.kind === "linked"
-                          ? gt({
-                              context:
-                                "status of a machine that was just linked in both directions",
-                            })`Linked both ways`
-                          : reciprocal?.kind === "failed" || reciprocal?.kind === "unsupported"
+                    const status =
+                      linking.has(id) || (awaiting.has(id) && blocked === "not_connected")
+                        ? gt`Connecting…`
+                        : outcome?.kind === "linked"
+                          ? reciprocal?.kind === "linked"
                             ? gt({
                                 context:
-                                  "status of a machine: the link to it was made, the link back from it failed",
-                              })`Linked one way`
-                            : gt({ context: "status of a machine that was just linked" })`Linked`
-                        : outcome?.kind === "failed"
-                          ? linkBatchFailureLabel(outcome.failure, m)
-                          : blocked === null
-                            ? null
-                            : linkBatchBlockLabel(blocked, m);
+                                  "status of a machine that was just linked in both directions",
+                              })`Linked both ways`
+                            : reciprocal?.kind === "failed" || reciprocal?.kind === "unsupported"
+                              ? gt({
+                                  context:
+                                    "status of a machine: the link to it was made, the link back from it failed",
+                                })`Linked one way`
+                              : gt({ context: "status of a machine that was just linked" })`Linked`
+                          : outcome?.kind === "failed"
+                            ? linkBatchFailureLabel(outcome.failure, m)
+                            : blocked === null
+                              ? null
+                              : linkBatchBlockLabel(blocked, m);
                     return (
                       <li key={id}>
                         <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm has-data-disabled:cursor-default">

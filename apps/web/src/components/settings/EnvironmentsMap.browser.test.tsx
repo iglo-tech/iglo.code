@@ -99,7 +99,7 @@ const hub: FleetEnvironmentInput = {
 };
 
 describe("EnvironmentsMap", () => {
-  it("connects a machine known only through a link from the machine that links to it", async () => {
+  it("connects a machine known only through a link with this app's own environment", async () => {
     const vm = EnvironmentId.make("vm-1");
     const graph = buildFleetGraph({
       clientLabel: "This browser",
@@ -115,7 +115,8 @@ describe("EnvironmentsMap", () => {
       connectMachines: [],
       now: linkedAt,
     });
-    const onConnectTo = vi.fn();
+    const connect = vi.fn();
+    const connectTo = vi.fn(() => connect);
     await using _screen = await render(
       <FleetDetails
         graph={graph}
@@ -130,16 +131,14 @@ describe("EnvironmentsMap", () => {
         onToggleStack={() => {}}
         renderSavedEnvironment={() => null}
         renderConnectMachine={() => null}
-        onConnectTo={onConnectTo}
+        connectTo={connectTo}
       />,
     );
 
     await page.getByRole("button", { name: "Connect" }).click();
 
-    expect(onConnectTo).toHaveBeenCalledWith(
-      fleetEnvironmentNodeId(hub.environmentId),
-      fleetEnvironmentNodeId(vm),
-    );
+    expect(connectTo).toHaveBeenCalledWith(fleetEnvironmentNodeId(vm));
+    expect(connect).toHaveBeenCalledOnce();
   });
 
   it("checks a failing link now from its details", async () => {
@@ -172,7 +171,7 @@ describe("EnvironmentsMap", () => {
         onToggleStack={() => {}}
         renderSavedEnvironment={() => null}
         renderConnectMachine={() => null}
-        onConnectTo={() => {}}
+        connectTo={() => null}
       />,
     );
     await expect

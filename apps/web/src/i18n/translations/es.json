@@ -17080,6 +17080,7 @@
   "220872060b083701": "Aún no se ha conectado ningún dispositivo a través de T3 Connect.",
   "e611b84f470ea60a": "Pega el enlace completo de «Vincular dispositivo» de la otra máquina.",
   "ebeaf6821a086482": "No se pudo conectar con ese enlace.",
+  "f50588b6d6bc3166": "Ese enlace es de esta misma máquina. Pega uno de la máquina que quieres conectar.",
   "43c267a86086ab0f": "Conectar máquinas",
   "1c3a98a13750a370": ["Conectar máquinas con ", ["source"]],
   "4de11659532e840c": "Falló",

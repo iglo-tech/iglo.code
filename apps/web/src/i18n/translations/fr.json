@@ -17162,6 +17162,7 @@
   "220872060b083701": "Aucun appareil ne s’est encore connecté via T3 Connect.",
   "e611b84f470ea60a": "Collez le lien complet d’« Associer un appareil » depuis l’autre machine.",
   "ebeaf6821a086482": "Impossible de se connecter avec ce lien.",
+  "f50588b6d6bc3166": "Ce lien vient de cette machine elle-même. Collez celui de la machine à connecter.",
   "43c267a86086ab0f": "Connecter des machines",
   "1c3a98a13750a370": ["Connecter des machines à ", ["source"]],
   "4de11659532e840c": "Échec",

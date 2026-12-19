@@ -351,7 +351,8 @@ manage it, or switch to **List** for the same controls as rows. To connect from
 another environment on the map, drag its plus onto a machine, or press it; this
 opens the same **Connect** dialog with that environment as the one connecting.
 A machine this app does not reach yet, shown only because another environment
-links to it, asks for a **Pair device** link from it there.
+links to it, has **Connect** in its details: paste a **Pair device** link from
+it, and this app joins it and links it with this app's own environment.
 
 Two machines linked to each other are drawn as one line with an arrowhead at each
 end; they are still two links, and each is forgotten on its own. Only a link

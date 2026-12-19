@@ -54,6 +54,7 @@ import { textDirection } from "~/textDirection";
 import {
   type EnvironmentPresentation,
   useEnvironments,
+  usePrimaryEnvironmentId,
   useRelayEnvironmentDiscovery,
   useRetainedRelayEnvironments,
 } from "~/state/environments";
@@ -389,6 +390,10 @@ export function EnvironmentsMap(
   // The machine a search landed on inside a stack, for the stack's list to scroll to.
   const [found, setFound] = useState<string | null>(null);
   const [batchRequest, setBatchRequest] = useState<BatchRequest | null>(null);
+  // A machine seen only through a link is connected with this app's own environment.
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const primaryNodeId =
+    primaryEnvironmentId === null ? null : fleetEnvironmentNodeId(primaryEnvironmentId);
   const pairs = fleetTwoWayLinks(graph);
   const present =
     picked === null
@@ -502,7 +507,13 @@ export function EnvironmentsMap(
           onSelect={select}
           onLinkFrom={(sourceId) => requestLink(sourceId, null)}
           onLinkBack={(edge) => requestOneLink(edge.to, edge.from)}
-          onConnectTo={requestOneLink}
+          connectTo={(targetId) => {
+            if (primaryNodeId === null) return null;
+            const offer = fleetLinkOffer(graph, primaryNodeId, targetId);
+            return offer.kind === "link"
+              ? () => openLinkOffer(offer.sourceEnvironmentId, offer)
+              : null;
+          }}
           onToggleStack={toggleStack}
         />
       </SettingsSearchTarget>
