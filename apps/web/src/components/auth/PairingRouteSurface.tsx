@@ -138,7 +138,10 @@ export function PairingRouteSurface({
       </form>
 
       <div className="mt-6 rounded-lg border border-border/70 bg-background/55 px-3 py-3 text-xs leading-relaxed text-muted-foreground">
-        {describeSupportedMethods(auth.bootstrapMethods, messages)}
+        <T>
+          No link yet? On a device that already uses iglo.code, open Settings → Sharing & access and
+          click Pair device. Then open the link on this device or scan its QR code.
+        </T>
       </div>
     </StandalonePage>
   );
@@ -317,34 +320,4 @@ function describeAuthGate(
   }
 
   return resolve(msg("Enter a pairing token to start a session with this environment."));
-}
-
-function describeSupportedMethods(
-  bootstrapMethods: ReadonlyArray<string>,
-  resolve: MessageResolver,
-): string {
-  if (
-    bootstrapMethods.includes("desktop-bootstrap") &&
-    bootstrapMethods.includes("one-time-token")
-  ) {
-    return resolve(
-      msg(
-        "Desktop-managed pairing and one-time pairing tokens are both accepted for this environment.",
-      ),
-    );
-  }
-
-  if (bootstrapMethods.includes("desktop-bootstrap")) {
-    return resolve(
-      msg(
-        "This environment is desktop-managed. Open it from the desktop app or paste a bootstrap credential if one was issued explicitly.",
-      ),
-    );
-  }
-
-  return resolve(
-    msg(
-      "This environment accepts one-time pairing tokens. Pairing links can open this page directly, or you can paste the token here.",
-    ),
-  );
 }

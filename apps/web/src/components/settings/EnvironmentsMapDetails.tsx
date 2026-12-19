@@ -16,7 +16,6 @@ import { environmentCatalog } from "~/connection/catalog";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import type { EnvironmentPresentation } from "~/state/environments";
-import type { AddEnvironmentPrefill } from "~/state/linkedThreadView";
 import { peerLinkEnvironment } from "~/state/peerLinks";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -142,8 +141,8 @@ export interface FleetDetailsProps {
   /** The list's own row for a saved environment, or null where the list has none. */
   readonly renderSavedEnvironment: (environment: EnvironmentPresentation) => ReactNode;
   readonly renderConnectMachine: (environmentId: EnvironmentId) => ReactNode;
-  /** Pairs with a machine seen only through a link, as that machine and at its address. */
-  readonly onAddEnvironment: (target: AddEnvironmentPrefill) => void;
+  /** Opens the Connect flow from `sourceId` on `targetId`. */
+  readonly onConnectTo: (sourceId: string, targetId: string) => void;
 }
 
 const SECTION = "px-3 py-3 sm:px-4";
@@ -620,7 +619,7 @@ function LinkAnother({
   return (
     <Button size="xs" onClick={() => onLinkFrom(node.id)}>
       <PlusIcon className="size-3" />
-      {gt({ context: "verb, links an environment" })`Link`}
+      {gt({ context: "verb, connects machines" })`Connect`}
     </Button>
   );
 }
@@ -703,7 +702,7 @@ function NodeDetails({
   onLinkFrom,
   renderSavedEnvironment,
   renderConnectMachine,
-  onAddEnvironment,
+  onConnectTo,
 }: Omit<FleetDetailsProps, "selection" | "found" | "stacks" | "onToggleStack" | "onSelect"> & {
   readonly node: FleetNode;
   readonly links: ReadonlyArray<FleetLinkEdge>;
@@ -758,26 +757,19 @@ function NodeDetails({
     );
   }
   if (node.kind === "target") {
+    const via = incoming[0];
     return (
       <div className={SECTION}>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <Heading detail={gt`Known only through a link`}>
             <span dir={textDirection(node.label)}>{node.label}</span>
           </Heading>
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() =>
-              onAddEnvironment({
-                environmentId: node.environmentId,
-                label: node.label,
-                host: node.address,
-              })
-            }
-          >
-            <PlusIcon className="size-3" />
-            {gt`Add environment`}
-          </Button>
+          {via === undefined ? null : (
+            <Button size="xs" variant="outline" onClick={() => onConnectTo(via.from, node.id)}>
+              <PlusIcon className="size-3" />
+              {gt({ context: "verb, connects machines" })`Connect`}
+            </Button>
+          )}
         </div>
         {/* A machine known only through its links is its links, so each one is shown in full. */}
         <div className="space-y-4">
@@ -903,7 +895,7 @@ function LinkDetails({
         <div className="flex items-center gap-2">
           {onLinkBack ? (
             <Button size="xs" variant="outline" onClick={onLinkBack}>
-              {gt({ context: "button: also link the second machine to the first one" })`Link back…`}
+              {gt({ context: "verb, connects machines" })`Connect`}
             </Button>
           ) : null}
           {checking.canCheck ? (

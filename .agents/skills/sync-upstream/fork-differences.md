@@ -302,9 +302,22 @@ current when an authorized change replaces a decision.
   ([TailnetTrust.ts](../../../apps/server/src/auth/TailnetTrust.ts)), which the
   web client tries before showing the pairing page. The `trustTailnetDevices`
   server setting (on by default, a switch in Sharing & access) turns it off, and
-  a managed policy without remote clients refuses it. Sharing & access makes a
-  pairing link in one click (**Pair device**, standard scopes, QR shown); the
-  label and scope picker moved to **Custom link**.
+  a managed policy without remote clients refuses it. Pairing has one action:
+  **Pair device** at the top of Sharing & access makes a link with the standard
+  scopes in one click. Upstream's **Custom link** dialog (label and scope picker)
+  is removed, **Revoke others** lives inside the expanded client list, and the
+  pairing page tells an unpaired browser where that button is.
+- **One Connect action for machines.** Settings → Environments has a single
+  **Connect** button ([ConnectMachines.tsx](../../../apps/web/src/components/settings/ConnectMachines.tsx),
+  upstream's `LinkSeveralEnvironments.tsx`): tick reachable machines, or paste a
+  **Pair device** link for one this app does not reach yet, which joins it
+  (`connectPairing`) and then links it like the rest (minted code, both ways).
+  Every map gesture (the plus, drops, details, link back) opens the same dialog.
+  Upstream's **Add environment** button, the **Link** button and single
+  `LinkEnvironmentDialog` (manual address and code, through-link codes),
+  **Link several…** and the map's code-only drop notice are removed;
+  `AddEnvironmentDialog` stays only for **Add route** and a linked thread's
+  pairing fallback. Keep them out on sync.
 - **Fleet page.** `/fleet` is fork-only: host health for every connected or linked
   machine. Its overview is a map of servers only, with no browser or route column
   (that stays in the Settings map): each card branches off one backbone from a
@@ -412,7 +425,7 @@ current when an authorized change replaces a decision.
   the wire means one way. The accepting link passes `reciprocal: false` so
   offers never loop, a failed offer revokes its one-time code, and each teardown
   hop fires only when a row was removed, so the hops stop. Web: the outcome notices in
-  [LinkedEnvironmentsSettings.tsx](../../../apps/web/src/components/settings/LinkedEnvironmentsSettings.tsx)
+  [ConnectMachines.tsx](../../../apps/web/src/components/settings/ConnectMachines.tsx)
   and [LinkRequestCard.tsx](../../../apps/web/src/components/chat/LinkRequestCard.tsx),
   the answer field in
   [linkRequest.ts](../../../packages/client-runtime/src/linkRequest.ts), and the

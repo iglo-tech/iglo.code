@@ -9698,9 +9698,6 @@
   "5c2718d4f7ef8bb4": "Autentiseringen misslyckades.",
   "bc7a91e980bb3f7e": "Den här miljön kräver en betrodd parkopplingsuppgift innan appen kan ansluta.",
   "04d7c7702163bd03": "Ange en parkopplingstoken för att starta en session med den här miljön.",
-  "e61e79836e5bca45": "Både skrivbordshanterad parkoppling och engångstoken för parkoppling godtas i den här miljön.",
-  "55713c5bebdb24d3": "Den här miljön hanteras av skrivbordsappen. Öppna den från skrivbordsappen eller klistra in en startuppgift om en har utfärdats uttryckligen.",
-  "8ac3744ac74d19db": "Den här miljön godtar engångstoken för parkoppling. Parkopplingslänkar kan öppna den här sidan direkt, eller så kan du klistra in token här.",
   "7cb779231e4f820f": "Parkopplar med den här miljön",
   "99858026f977832b": "Validerar parkopplingslänken och förbereder din session.",
   "fc03a0237e29235f": "Parkoppla med den här miljön",
@@ -9719,6 +9716,7 @@
   "d3d17822e1244e3f": "Lägga till den här backenden?",
   "a27785e04cae4305": "Parkopplar backend",
   "8049e9ba2e8b4867": "Parkopplingstoken",
+  "499d24397f7c2feb": "Ingen länk än? Öppna Inställningar → Delning och åtkomst på en enhet som redan använder iglo.code och klicka på Parkoppla enhet. Öppna sedan länken på den här enheten eller skanna dess QR-kod.",
   "4f7aa9206a014532": [
     "Värd:",
     " ",
@@ -16421,7 +16419,6 @@
   "4573320c3e8ab4b7": "Den här datorn finns på ditt T3 Connect-konto. Använd den som reservväg.",
   "7a790e431eace2aa": "Lägg till T3 Connect",
   "f625bc5e4ff61842": "Port",
-  "c062521c475d6cf9": "Lägg till miljö",
   "1b623443ebf74d30": "Leverantör",
   "f52bb55b43d2db0c": "Identitet",
   "13b83d289879b6f2": "Konfiguration",
@@ -16622,10 +16619,6 @@
   "dd875ef79956ae6a": "Återkalla andra",
   "83415d81aad5dbb9": "Skapar…",
   "25176b1cb8c27a0a": "Parkoppla enhet",
-  "7a561a33e7334fdb": "t.ex. iPad i vardagsrummet",
-  "d8b7199edb364a4e": "Standard",
-  "b9a29a7513949379": "Terminalkommandon kan läsa eller ändra filer inom serverkontots behörigheter.",
-  "cd904b1454c70227": "Den här klienten kan ändra vem som får utfärda parkopplingsuppgifter.",
   "d15bc134303f23f2": "Standard",
   "814f90c6276141ed": "Konfigurera",
   "deac3ea8d60804a3": "Inaktivera",
@@ -16636,16 +16629,7 @@
   "5adbfd44f824ee4e": "Nå den här datorn via",
   "ee9a4237b04b3cf5": "Ingen QR-kod för den här slutpunkten. En annan enhet som skannar en loopback-länk skulle ringa upp sig själv; kopiera URL:en för att använda den på den här datorn i stället.",
   "415be9664d98e332": "Den här enheten",
-  "ee9249732796c1e0": "Använd i en annan app (MCP)",
   "34a235917a595f07": "Parkoppla enhet",
-  "9986fa12a0979651": "Anpassad länk",
-  "1565dfce5dec4b82": "Skapa parkopplingslänk",
-  "b40e476b23c85e10": "Generera en engångslänk som en annan enhet kan använda för att parkoppla med den här backenden som auktoriserad klient.",
-  "f9688fef8cc2ff10": "Klientetikett (valfritt)",
-  "f65d50129cd76fd7": "Begränsa vad den parkopplade klienten kan göra.",
-  "4e3d361728cb9b37": "Endast läsning",
-  "e9b142be5c4b1e9a": "Välj minst en behörighet.",
-  "3ac47fc45cfe7327": "Den här klienten kan skapa eller återkalla åtkomst för andra enheter.",
   "d7b3a54919b1e460": "Inga parkopplingslänkar eller klientsessioner.",
   "cbff27b770de81c2": "Konfiguration krävs",
   "1c5879d287821457": "Ange som standard",
@@ -17019,6 +17003,10 @@
     }
   ],
   "220872060b083701": "Ingen enhet har anslutit via T3 Connect än.",
+  "e611b84f470ea60a": "Klistra in hela länken från ”Parkoppla enhet” på den andra datorn.",
+  "ebeaf6821a086482": "Det gick inte att ansluta med den länken.",
+  "43c267a86086ab0f": "Anslut datorer",
+  "1c3a98a13750a370": ["Anslut datorer till ", ["source"]],
   "4de11659532e840c": "Misslyckades",
   "1bd6cbce8aeaade3": "Inte kontrollerad",
   "7c40c7c6662797ee": "Urklipps-API:t är inte tillgängligt vid kopiering av anslutningsdiagnostiken.",
@@ -17534,17 +17522,14 @@
     ]
   ],
   "9e5076c1053ab874": "Rensa",
-  "cbe87b0ff0470f8e": "Länka flera…",
-  "41a2829acf1b4b06": ["Från ", ["source"]],
   "e4646a16c0d24ef2": "Så använder du kartan",
   "e53a08b8508be90d": "Välj en maskin för att hantera den.",
-  "ab83e8515a739c23": "Dra ett plus till en maskin för att länka dem.",
+  "cbf4d1e0f7567007": "Dra ett plus till en dator för att ansluta dem.",
   "64de9ca9d84bb8cb": "En länk når en maskin och slutar där.",
   "f02ff57194cbeff4": "Anpassa kartan till vyn",
   "62b4e3182bebeb65": "Så läser du linjerna",
   "c64204c20545e11c": "Länk",
   "4d23b5f990f701dd": "Åt båda håll",
-  "5cbab5f9826a2a0b": "Länka en med en kod…",
   "8b13cec7d974839e": [["label"], ", vald"],
   "19dc308cff111a9d": "Karta över dina maskiner",
   "eecfcadd76f5b188": "Piltangenterna flyttar mellan maskiner. Enter öppnar en maskins detaljer med dess rutter och länkar. Blanksteg väljer en maskin för att länka flera på en gång. Tabb från en miljö når dess länkknapp. Plus och minus zoomar, noll anpassar kartan.",
@@ -17604,7 +17589,7 @@
     ["status"]
   ],
   "386326d53cb75a3d": [["status"], ". Länkar okända"],
-  "c2879fcb4586a015": ["Länka ", ["label"], " till en annan maskin"],
+  "223ae190bb11dd31": ["Anslut ", ["label"], " till en annan dator"],
   "707b6166d96ab097": "Släpp på en maskin för att länka",
   "d6d44db75e57322b": "Används",
   "34592a8c83a457e2": "Reserv",
@@ -17752,7 +17737,7 @@
   "5bd3710d01a7adb0": "Filtrera dessa maskiner efter namn",
   "e8d82adfda357fd2": "Filtrera efter namn",
   "636887a1984f3fcf": [["shown"], " av ", ["count"]],
-  "a8407ad2baaf4575": "Länka",
+  "9ede432ba41d5885": "Anslut",
   "97fbdbbff412a096": [["connected"], " av ", ["total"], " anslutna"],
   "d4c276eefad167a3": "Varje linje härifrån är en sparad rutt till en miljö.",
   "c1352e0a5ec0144f": [
@@ -17781,7 +17766,6 @@
     ]
   ],
   "68e242fbb4e1a37a": "länkar till",
-  "dcc6b032569c1cb0": "Länka tillbaka…",
   "0c2929c8027270be": "Kontrollera nu",
   "27f71c8c19d5b9e2": "Glömmer…",
   "fe2704928c9f0189": "Glöm",
@@ -18148,14 +18132,11 @@
     },
     ". En alfaversion som kan ändras eller sluta fungera. iglo.code installerar aldrig Simlock."
   ],
-  "3aea27773d2ebc38": "En annan adress…",
   "9cab5bd6475291cf": "Kontrollera den här adressen",
   "03ce9bea5f88ddbd": "Appen kan inte bekräfta att det är en av dina datorer. Parkopplingskoden du klistrar in skickas dit.",
   "906ff163a619191c": "Använd en parkopplingskod i stället",
   "30b696434167411f": "Länkad",
   "80bbda74ee500b82": "Dator",
-  "613383a88d730855": "Länka flera miljöer",
-  "5b94e4df777b5267": ["Länka flera maskiner från ", ["source"]],
   "7a06c344a44a1337": "Avmarkera allt",
   "9dd213c5175c8eca": "Markera allt",
   "9a39c49efb0558f8": [
@@ -18166,32 +18147,23 @@
   "bb486e5e3f188b25": "Länkad åt ett håll",
   "84612fadbee54841": "Länkad",
   "aa7197da5137502b": ["Kunde inte länka tillbaka: ", ["reason"]],
-  "a9787085b681a2a1": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " maskin behöver en parkopplingskod och visas därför inte i listan."],
-        "other": [0, " maskiner behöver en parkopplingskod och visas därför inte i listan."]
-      }
-    ]
-  ],
-  "dbc792cc6573e39b": [
+  "db4cd119deea7f52": "Klistra in en länk från ”Parkoppla enhet” på den datorn",
+  "321b15249625899e": [
     [
       "linked",
       "plural",
       {
-        "one": ["Länkade ", 0, " dator."],
-        "other": ["Länkade ", 0, " datorer."]
+        "one": ["Anslöt ", 0, " dator."],
+        "other": ["Anslöt ", 0, " datorer."]
       }
     ]
   ],
-  "63f700e941af192e": [
-    "Länkade ",
+  "e9745271a890436b": [
+    "Anslöt ",
     ["linked"],
     " av ",
     ["total"],
-    ". De som misslyckades är fortfarande markerade så att du kan försöka igen."
+    ". De som misslyckades förblir markerade så att du kan försöka igen."
   ],
   "a2d96a546ef79c08": [
     [
@@ -18203,38 +18175,26 @@
       }
     ]
   ],
-  "d0b7b6ce548dcd16": [
+  "862204794e3b4130": "Anslut",
+  "aaf8157a2b85bbcf": [
     [
       "count",
       "plural",
       {
-        "one": ["Länka ", 0, " dator"],
-        "other": ["Länka ", 0, " datorer"]
+        "one": ["Anslut ", 0, " dator"],
+        "other": ["Anslut ", 0, " datorer"]
       }
     ]
   ],
-  "8e3378b526d615f4": "Länka flera…",
-  "d16d7cd5c0a5fb5a": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar på varje dator du väljer, med full åtkomst. Varje länk visas under Auktoriserade klienter i den datorns Delning och åtkomst, där den kan återkallas.",
-  "e1c2c3bd84d7bcd7": "Den här appen är inte ansluten till någon av datorerna du valde.",
-  "c2553b323479499a": "Den här appen känner inte till några andra datorer. Lägg först till dem under Miljöer.",
+  "64e8c8e872f14ee5": "Varje dator du ansluter länkas åt båda hållen med full åtkomst, och varje webbläsare som når en av dem når även de andra. Varje länk visas under Behöriga klienter i den datorns Delning och åtkomst, där den kan återkallas.",
+  "e1e429e1fb459e47": "Den här appen når inte den datorn ännu. Klistra in en länk från den nedan.",
+  "9f19bd8988a1dfd9": "Den här appen känner inte till några andra datorer ännu. Klistra in en länk från en nedan.",
   "18b1d4d42b945b34": "Datorer",
   "03860d65c4052ab5": "Kontrollerar vilka datorer som redan är länkade…",
+  "4a51f420e954185a": "Saknas datorn i listan?",
   "6ae265d3fb660da8": "Kunde inte läsa in länkade miljöer",
   "0b6c86f601844b68": "Inga länkade miljöer",
-  "1c34075f0e624336": "Länka en annan dator som kör iglo.code, till exempel en VPS, så att agenter här kan starta och styra trådar där.",
-  "193ef0f7d070bed2": [["via"], " kunde inte hämta en parkopplingskod från ", ["target"]],
-  "bd3cdefd7c725f7f": "Ange dess adress och en parkopplingskod därifrån i stället.",
-  "0e731b3862330fb5": "Kunde inte länka miljön",
-  "97f7b4eb0cb13847": ["Länkade ", ["source"], " och ", ["target"], " åt båda håll"],
-  "eb9b861bbe2728a8": ["Länkade ", ["label"]],
-  "e01e1cfb9b6fd380": ["Länka ", ["source"], " till ", ["target"]],
-  "88daa05602e5637c": [
-    ["via"],
-    " är länkad till ",
-    ["target"],
-    " och hämtar därför kopplingskoden. Ingen kod att klistra in."
-  ],
-  "78e0e39b03f5bf31": "Från Delning och åtkomst där, eller iglo.code pair",
+  "a2de8d23b2bf8db5": "Anslut en annan dator som kör iglo.code, till exempel en VPS, så att agenter här kan starta och styra trådar där.",
   "5835688d5cff8329": "Det gick inte att kontrollera länken",
   "b9f62b172b3374e1": [
     "Den här sidan använder https, så den här webbläsaren kan inte öppna de okrypterade http-adresserna till ",
@@ -18259,9 +18219,6 @@
     " för att avsluta sessionen där också."
   ],
   "135dc50eb50cd920": "Kunde inte glömma länken",
-  "130e51beb6cf5aad": "Länka en miljö",
-  "25bb225c9320ccf9": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar där, med full åtkomst. Den visas under Auktoriserade klienter i miljöns Delning och åtkomst, där den kan återkallas.",
-  "1b2c76b5140eab75": "Redan länkad. Om du länkar igen förnyas den.",
   "9920fdb274a59504": "Föredra",
   "ca272a649715dd4d": "Normal",
   "796905c02c52d80b": "Mer sällan",
@@ -19502,8 +19459,8 @@
   "3bcb3fc1a1c35db7": "Din session har inte behörighet att hantera åtkomst.",
   "02e1b594e2acb6ed": "T3 Connect",
   "74e07ef595e2da40": "Parkoppla den här anslutningen med både behörigheterna Visa relä och Hantera relä för att redigera de här inställningarna.",
-  "381a8aa201ad37bb": "Klicka på ”Lägg till miljö” för att parkoppla en annan miljö, eller anslut en från T3 Connect.",
-  "65bd4de1da736b95": "Klicka på ”Lägg till miljö” för att parkoppla en annan miljö.",
+  "97d7f632c09c90fe": "Klicka på Anslut för att lägga till en dator till, eller anslut en från T3 Connect.",
+  "d7ad52c0b46f0e06": "Klicka på Anslut för att lägga till en dator till.",
   "579a261154e2db62": "Kopiera MCP-URL",
   "4a1e6124e121d54f": "Kopiera spårnings-ID",
   "ffd3cdd328e21c9d": "Kopiera",
@@ -22215,7 +22172,7 @@
   "c9830652a255727f": "anslutningar server backend lokal fjärråtkomst administrativa behörigheter omfång parkopplingslänkar qr-kod auktoriserade klienter sessioner återkalla slutpunkt",
   "1c1929d5704758d3": "Länkade miljöer",
   "7a08bf5ecf7df3eb": "länka peer annan dator vps agenter arbetar där överlämning parkopplingskod",
-  "3a07654a7089858b": "lägg till parkoppla backend värd kod ssh-konfiguration agent tunnel sparad iglo.code connect",
+  "1b9388cbb89dcf34": "lägg till parkoppla backend värd kod ssh konfiguration agent tunnel sparad iglo.code anslut länka datorer",
   "4bfcc5874edbfbc4": "Lastbalansering",
   "71d313d6073a3f20": "automatisk dator miljö resurser cpu minne kapacitet preferens vikt delade projekt",
   "27c0cd860622936f": "Delning av pull requests",
