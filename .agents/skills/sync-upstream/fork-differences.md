@@ -211,6 +211,7 @@ current when an authorized change replaces a decision.
   under Bun through a `Bun.plugin` namespace, which also records local helpers it could not
   find (upstream does that in its Node hook) and never the entry file itself. Upstream's benchmarks (`scripts/metrics`: Node/V8-inspector server, web and
   mobile) stay removed: they build on the removed e2e scenarios and Playwright.
+  Upstream's Node `--import` startup profiler (`scripts/profile-startup*.mjs`) stays removed too.
   Upstream's Linux `ProcessLauncher` (`process/ProcessLauncher.ts`, now Effect's
   `NodeChildProcessProxy`, with its `__process-launcher` dispatch in `bin.ts` and its
   `processRunner.test.ts` cases) stays removed and the server keeps `NonBlockingSpawner`: it works around libuv forking the
