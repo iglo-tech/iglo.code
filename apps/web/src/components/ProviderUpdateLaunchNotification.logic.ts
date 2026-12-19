@@ -265,7 +265,10 @@ export function getProviderUpdateRunOutcome(
   const updateState = provider?.updateState;
   const restartNotice = provider ? getProviderRestartNotice(provider) : null;
   if (updateState?.status === "unchanged") {
-    return { status: "unverified", line: `${label}: ${updateState.message ?? ""}`.trim() };
+    return {
+      status: "unverified",
+      line: `${label}: ${updateState.message ?? resolve(msg("Provider update not verified."))}`,
+    };
   }
   return updateState?.status === "succeeded"
     ? {

@@ -97,9 +97,8 @@ export function settleUpdateRunMachine(
           result:
             failure === null
               ? "done"
-              : failure ===
-                    (providerFailure === undefined ? machine.providerFailure : providerFailure) &&
-                  machine.providerUnverified === true
+              : // With the server updated, what is left is the providers' own issue.
+                serverUpdated && machine.providerUnverified === true
                 ? "unverified"
                 : "failed",
           failure,

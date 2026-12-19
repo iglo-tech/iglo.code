@@ -855,11 +855,11 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
             // Cursor about probes can fail transiently; missing versions alone do not imply failure.
             const unverifiedReason =
               verifiedProviders.length === 0
-                ? "iglo.code could not refresh the provider."
+                ? "the provider could not be refreshed."
                 : verifiedProviders
                     .map((verifiedProvider) => {
                       if (!isStillInstalled(verifiedProvider)) {
-                        return "iglo.code no longer finds the provider CLI.";
+                        return "the provider CLI is no longer found.";
                       }
                       if (
                         verifiedProvider.status === "error" &&
