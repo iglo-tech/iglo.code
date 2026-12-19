@@ -367,6 +367,10 @@ function isStillInstalled(provider: ServerProvider): boolean {
   return provider.installed;
 }
 
+function verifiedExecutable(provider: ServerProvider): string {
+  return provider.versionAdvisory?.executablePath ?? "the provider";
+}
+
 function makeUpdateState(input: {
   readonly status: ServerProviderUpdateState["status"];
   readonly blockedByActiveWork?: boolean;
@@ -843,44 +847,69 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
               instanceId,
               "post-update",
             );
+            const reportedVersion = (verifiedProvider: ServerProvider) =>
+              (verifiedProvider.installedVersion !== undefined
+                ? verifiedProvider.installedVersion
+                : verifiedProvider.version
+              )?.replace(/^v/, "") ?? null;
             // Cursor about probes can fail transiently; missing versions alone do not imply failure.
-            const couldNotVerify =
-              verifiedProviders.length === 0 ||
-              verifiedProviders.some((verifiedProvider) => {
-                const installedVersion =
-                  verifiedProvider.installedVersion !== undefined
-                    ? verifiedProvider.installedVersion
-                    : verifiedProvider.version;
-                return (
-                  !isStillInstalled(verifiedProvider) ||
-                  (verifiedProvider.status === "error" &&
-                    (verifiedProvider.auth.status !== "unauthenticated" ||
-                      !verifiedProvider.version)) ||
-                  (targetVersion !== undefined &&
-                    installedVersion?.replace(/^v/, "") !== targetVersion)
-                );
-              });
+            const unverifiedReason =
+              verifiedProviders.length === 0
+                ? "iglo.code could not refresh the provider."
+                : verifiedProviders
+                    .map((verifiedProvider) => {
+                      if (!isStillInstalled(verifiedProvider)) {
+                        return "iglo.code no longer finds the provider CLI.";
+                      }
+                      if (
+                        verifiedProvider.status === "error" &&
+                        verifiedProvider.auth.status === "unauthenticated" &&
+                        !verifiedProvider.version
+                      ) {
+                        return "the provider reported no version.";
+                      }
+                      const version = reportedVersion(verifiedProvider);
+                      if (targetVersion !== undefined && version !== targetVersion) {
+                        return `${verifiedExecutable(verifiedProvider)} reports ${version ?? "no version"}, not ${targetVersion}.`;
+                      }
+                      return null;
+                    })
+                    .find((reason) => reason !== null);
             const startupFailure = verifiedProviders.find(
               (verifiedProvider) =>
-                verifiedProvider.status === "error" && verifiedProvider.message?.trim(),
-            )?.message;
-            const stillOutdated =
-              targetVersion === undefined &&
-              verifiedProviders.some((verifiedProvider) => isOutdatedProvider(verifiedProvider));
+                verifiedProvider.status === "error" &&
+                verifiedProvider.auth.status !== "unauthenticated",
+            );
+            const outdated =
+              targetVersion === undefined ? verifiedProviders.find(isOutdatedProvider) : undefined;
+            // A failed probe right after the swap is not proof the install is broken, so it stays
+            // unverified, with the provider's own error as the reason.
+            const unverifiedMessage =
+              startupFailure !== undefined
+                ? `Update command completed, but the provider cannot start: ${
+                    startupFailure.message?.trim() || "it reported an error."
+                  }`
+                : unverifiedReason !== undefined
+                  ? `Update command completed, but iglo.code could not verify it: ${unverifiedReason}`
+                  : outdated !== undefined
+                    ? `Update command completed, but ${verifiedExecutable(outdated)} still reports ${
+                        reportedVersion(outdated) ?? "an older version"
+                      }${
+                        outdated.versionAdvisory?.latestVersion
+                          ? ` (latest ${outdated.versionAdvisory.latestVersion})`
+                          : ""
+                      }.`
+                    : null;
             return yield* finish(
               makeUpdateState({
-                status: couldNotVerify || stillOutdated ? "unchanged" : "succeeded",
+                status: unverifiedMessage !== null ? "unchanged" : "succeeded",
                 startedAt,
                 finishedAt,
-                message: couldNotVerify
-                  ? startupFailure
-                    ? `Update command completed, but the provider cannot start: ${startupFailure.trim()}`
-                    : "Update command completed, but iglo.code could not verify the provider version."
-                  : stillOutdated
-                    ? "Update command completed, but iglo.code still detects an outdated provider version."
-                    : needsOpenCodeServerRestart(verifiedProviders)
-                      ? OPENCODE_SERVER_RESTART_MESSAGE
-                      : "Provider updated.",
+                message:
+                  unverifiedMessage ??
+                  (needsOpenCodeServerRestart(verifiedProviders)
+                    ? OPENCODE_SERVER_RESTART_MESSAGE
+                    : "Provider updated."),
                 output: commandOutput(result),
               }),
             );

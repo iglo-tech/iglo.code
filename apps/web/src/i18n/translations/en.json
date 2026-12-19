@@ -7634,6 +7634,17 @@
   "1482213d4e81a5b6": [["provider"], " update failed"],
   "666af1b83069d690": "Provider update failed.",
   "eb94b23fe20192fe": "Provider update did not finish.",
+  "3581809091cb4777": "Provider update not verified",
+  "992f9f3c6bc88df2": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " provider updates not verified"],
+        "other": [["count"], " provider updates not verified"]
+      }
+    ]
+  ],
   "eb080430ec6f90b7": "Provider updated",
   "dfd683e458979c89": [
     [
@@ -22494,9 +22505,21 @@
   "6b03a76101be7b38": [["done"], " of ", ["total"], " updated"],
   "ec53e7669c2028c5": ["Downloading ", ["percent"], "%"],
   "ad034b5017a756fd": [["machine"], " failed"],
+  "e1499e46014822d5": [["machine"], " not verified"],
+  "1c33d2f9b280869a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " not verified"],
+        "other": [["count"], " not verified"]
+      }
+    ]
+  ],
   "dc8379827614781d": "updating providers",
   "702991d004304b1c": "waiting",
   "ff69810de5340bfb": "done",
+  "d7303a3ed8081ed8": "not verified",
   "165a1c9ccc2ccb64": "failed",
   "34a97cfcb55a8a1b": ["This app: ", ["failure"]],
   "ade9e9a774a9731d": [
@@ -22509,6 +22532,7 @@
       }
     ]
   ],
+  "4adb2e7e7ef8aa68": "Update not verified",
   "510fc278326d3020": [
     "Update this app, ",
     [

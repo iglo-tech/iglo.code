@@ -7760,6 +7760,17 @@
   "1482213d4e81a5b6": ["Falló la actualización de ", ["provider"]],
   "666af1b83069d690": "Falló la actualización del proveedor.",
   "eb94b23fe20192fe": "La actualización del proveedor no terminó.",
+  "3581809091cb4777": "Actualización del proveedor sin verificar",
+  "992f9f3c6bc88df2": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " actualización de proveedor sin verificar"],
+        "other": [["count"], " actualizaciones de proveedores sin verificar"]
+      }
+    ]
+  ],
   "eb080430ec6f90b7": "Proveedor actualizado",
   "dfd683e458979c89": [
     [
@@ -22747,9 +22758,21 @@
   "6b03a76101be7b38": [["done"], " de ", ["total"], " actualizados"],
   "ec53e7669c2028c5": ["Descargando ", ["percent"], "%"],
   "ad034b5017a756fd": [["machine"], " falló"],
+  "e1499e46014822d5": [["machine"], ": sin verificar"],
+  "1c33d2f9b280869a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sin verificar"],
+        "other": [["count"], " sin verificar"]
+      }
+    ]
+  ],
   "dc8379827614781d": "actualizando proveedores",
   "702991d004304b1c": "esperando",
   "ff69810de5340bfb": "hecho",
+  "d7303a3ed8081ed8": "sin verificar",
   "165a1c9ccc2ccb64": "falló",
   "34a97cfcb55a8a1b": ["Esta app: ", ["failure"]],
   "ade9e9a774a9731d": [
@@ -22762,6 +22785,7 @@
       }
     ]
   ],
+  "4adb2e7e7ef8aa68": "Actualización sin verificar",
   "510fc278326d3020": [
     "Actualizar esta app, ",
     [

@@ -171,11 +171,26 @@ export function collectServerUpdateTargets(
   return { targets, skipped };
 }
 
+/**
+ * `settled` is the provider list an update request returned. Provider pushes are debounced, so an
+ * instance the request already settled can still show as running here; the server still refuses a
+ * restart while an installer runs.
+ */
 export function activeProviderUpdateReason(
-  providers: ReadonlyArray<Pick<ServerProvider, "driver" | "updateState">> | undefined,
+  providers:
+    | ReadonlyArray<Pick<ServerProvider, "driver" | "instanceId" | "updateState">>
+    | undefined,
   resolve: MessageResolver = mSource,
+  settled?: ReadonlyArray<Pick<ServerProvider, "instanceId" | "updateState">>,
 ): string | null {
-  const active = providers?.find(isProviderUpdateActive);
+  const active = providers?.find(
+    (provider) =>
+      isProviderUpdateActive(provider) &&
+      !settled?.some(
+        (candidate) =>
+          candidate.instanceId === provider.instanceId && !isProviderUpdateActive(candidate),
+      ),
+  );
   if (!active) return null;
   const name = PROVIDER_DISPLAY_NAMES[active.driver] ?? active.driver;
   return `${name} · ${active.updateState?.message ?? resolve(msg("already updating"))}`;
@@ -486,7 +501,12 @@ export interface UpdateEverythingSteps<Server> {
   ) => Promise<ProviderUpdateRunOutcome>;
   readonly stageServers?: () => ReadonlyMap<EnvironmentId, Promise<unknown>>;
   readonly activeProviderUpdate: (id: EnvironmentId) => string | null;
-  readonly providersFinished: (id: EnvironmentId, failure: string | null, restart: boolean) => void;
+  readonly providersFinished: (
+    id: EnvironmentId,
+    failure: string | null,
+    restart: boolean,
+    unverified?: boolean,
+  ) => void;
   readonly updateServer: (
     target: ServerUpdateTarget,
     providerFailure: string | null,
@@ -510,11 +530,16 @@ export async function runUpdateEverything<Server>(steps: UpdateEverythingSteps<S
         // A dropped request or duplicate rejection can leave an installer running.
         const failures = providers.filter((outcome) => outcome.status !== "updated");
         const unsafe = failures.find(
-          (outcome) => outcome.status === "interrupted" || !outcome.safeToRestart,
+          (outcome) =>
+            outcome.status === "interrupted" ||
+            (outcome.status === "failed" && !outcome.safeToRestart),
         );
-        const message = (unsafe ?? failures[0])?.line ?? null;
+        // A finished installer that only lacks proof of its version is safe to restart over.
+        const issue =
+          unsafe ?? failures.find((outcome) => outcome.status !== "unverified") ?? failures[0];
+        const message = issue?.line ?? null;
         const restart = server !== null && !unsafe;
-        steps.providersFinished(environmentId, message, restart);
+        steps.providersFinished(environmentId, message, restart, issue?.status === "unverified");
         if (!restart) return { providers, servers: [] };
         await staged.get(environmentId);
         const active = steps.activeProviderUpdate(environmentId);
@@ -547,6 +572,7 @@ export type UpdateRunMachineStatus =
   | "downloading"
   | "restarting"
   | "done"
+  | "unverified"
   | "failed";
 
 export interface UpdateRunMachine {
@@ -556,9 +582,11 @@ export interface UpdateRunMachine {
   readonly server: ServerUpdateTarget | null;
   readonly handedOffVersion: string | null;
   readonly startedAt: number;
-  readonly result: "done" | "failed" | null;
+  readonly result: "done" | "unverified" | "failed" | null;
   readonly failure: string | null;
   readonly providerFailure: string | null;
+  /** The provider issue is an update that finished without proof of its version. */
+  readonly providerUnverified?: boolean;
 }
 
 export interface UpdateEverythingRun {
@@ -641,13 +669,15 @@ export type UpdateRunLocalState =
   | null;
 
 export interface UpdateCapsuleView {
-  readonly tone: "default" | "slow" | "failed";
+  readonly tone: "default" | "slow" | "unverified" | "failed";
   readonly label: string;
   readonly slow?: { readonly status: string; readonly elapsed: string };
   readonly action: "later" | "retry" | "dismiss" | null;
 }
 
-const isActive = (status: UpdateRunMachineStatus) => status !== "done" && status !== "failed";
+export const isUpdateRunMachineActive = (status: UpdateRunMachineStatus) =>
+  status !== "done" && status !== "unverified" && status !== "failed";
+const isActive = isUpdateRunMachineActive;
 
 export function describeUpdateCapsule(
   run: UpdateEverythingRun,
@@ -723,6 +753,25 @@ export function describeUpdateCapsule(
           : "dismiss",
     };
   }
+  const unverified = machines.filter(({ status }) => status === "unverified");
+  if (unverified.length > 0) {
+    return {
+      tone: "unverified",
+      label:
+        unverified.length === 1
+          ? resolve(msg`${{ machine: unverified[0]!.machine.label }} not verified`)
+          : resolve(
+              msg`${plural(
+                { count: unverified.length },
+                {
+                  one: part`${{ count: unverified.length }} not verified`,
+                  other: part`${{ count: unverified.length }} not verified`,
+                },
+              )}`,
+            ),
+      action: "dismiss",
+    };
+  }
   return {
     tone: "default",
     label: resolve(msg`${{ done }} of ${{ total: machines.length }} updated`),
@@ -737,6 +786,7 @@ export const RUN_STATUS_LABELS: Record<UpdateRunMachineStatus, string> = {
   downloading: msg("downloading"),
   restarting: msg("restarting"),
   done: msg("done"),
+  unverified: msg("not verified"),
   failed: msg("failed"),
 };
 
@@ -745,6 +795,8 @@ export interface UpdateEverythingResult {
   readonly updatedServers: number;
   readonly updatedProviders: number;
   readonly failures: ReadonlyArray<string>;
+  /** Provider updates that finished without proof of their version. */
+  readonly unverified?: ReadonlyArray<string>;
   readonly restarting: ReadonlyArray<string>;
 }
 
@@ -770,8 +822,13 @@ export function collectUpdateEverythingResult(
       ...input.servers.flatMap(({ label, outcome }) =>
         outcome.status === "failed" ? [`${label}: ${outcome.message}`] : [],
       ),
-      ...input.providers.flatMap((outcome) => (outcome.status === "updated" ? [] : [outcome.line])),
+      ...input.providers.flatMap((outcome) =>
+        outcome.status === "updated" || outcome.status === "unverified" ? [] : [outcome.line],
+      ),
     ],
+    unverified: input.providers.flatMap((outcome) =>
+      outcome.status === "unverified" ? [outcome.line] : [],
+    ),
   };
 }
 
@@ -780,7 +837,7 @@ export function getUpdateEverythingToastView(
   appVersion: string,
   m: MessageResolver,
 ): {
-  readonly type: "success" | "error";
+  readonly type: "success" | "warning" | "error";
   readonly title: string;
   readonly description?: string;
 } | null {
@@ -808,6 +865,14 @@ export function getUpdateEverythingToastView(
             )}`,
           ),
         ];
+  const unverified = result.unverified ?? [];
+  if (result.failures.length === 0 && unverified.length > 0) {
+    return {
+      type: "warning",
+      title: updated ?? m(msg("Update not verified")),
+      description: [...unverified, ...restarting].join("\n"),
+    };
+  }
   if (result.failures.length === 0) {
     if (updated === null) return null;
     return {
@@ -819,7 +884,7 @@ export function getUpdateEverythingToastView(
   return {
     type: "error",
     title: updated === null ? m(msg("Update failed")) : updated,
-    description: [...result.failures, ...restarting].join("\n"),
+    description: [...result.failures, ...unverified, ...restarting].join("\n"),
   };
 }
 

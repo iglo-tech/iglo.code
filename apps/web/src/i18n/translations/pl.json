@@ -8517,6 +8517,19 @@
   "1482213d4e81a5b6": ["Aktualizacja ", ["provider"], " nie powiodła się"],
   "666af1b83069d690": "Aktualizacja dostawcy nie powiodła się.",
   "eb94b23fe20192fe": "Aktualizacja dostawcy nie zakończyła się.",
+  "3581809091cb4777": "Nie potwierdzono aktualizacji dostawcy",
+  "992f9f3c6bc88df2": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " niepotwierdzone aktualizacje dostawców"],
+        "many": [["count"], " niepotwierdzonych aktualizacji dostawców"],
+        "one": [["count"], " niepotwierdzona aktualizacja dostawcy"],
+        "other": [["count"], " niepotwierdzonych aktualizacji dostawców"]
+      }
+    ]
+  ],
   "eb080430ec6f90b7": "Dostawca zaktualizowany",
   "dfd683e458979c89": [
     [
@@ -24351,9 +24364,23 @@
   "6b03a76101be7b38": ["Zaktualizowano ", ["done"], " z ", ["total"]],
   "ec53e7669c2028c5": ["Pobieranie ", ["percent"], "%"],
   "ad034b5017a756fd": ["Niepowodzenie: ", ["machine"]],
+  "e1499e46014822d5": ["Niepotwierdzone: ", ["machine"]],
+  "1c33d2f9b280869a": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " niepotwierdzone"],
+        "many": [["count"], " niepotwierdzonych"],
+        "one": [["count"], " niepotwierdzone"],
+        "other": [["count"], " niepotwierdzonych"]
+      }
+    ]
+  ],
   "dc8379827614781d": "aktualizowanie dostawców",
   "702991d004304b1c": "oczekiwanie",
   "ff69810de5340bfb": "gotowe",
+  "d7303a3ed8081ed8": "niepotwierdzone",
   "165a1c9ccc2ccb64": "niepowodzenie",
   "34a97cfcb55a8a1b": ["Ta aplikacja: ", ["failure"]],
   "ade9e9a774a9731d": [
@@ -24368,6 +24395,7 @@
       }
     ]
   ],
+  "4adb2e7e7ef8aa68": "Nie potwierdzono aktualizacji",
   "510fc278326d3020": [
     "Zaktualizuj tę aplikację, ",
     [
