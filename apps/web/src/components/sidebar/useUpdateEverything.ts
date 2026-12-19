@@ -1,6 +1,7 @@
 import { getMessages, useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionErrorText } from "@t3tools/client-runtime/connection";
+import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
 
 import { APP_VERSION } from "~/branding";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
@@ -168,6 +169,8 @@ export function useUpdateEverything(
       }));
 
       const finishedServers: Array<{ label: string; outcome: ServerUpdateOutcome }> = [];
+      // Each request answers with the whole provider list as of its end.
+      const settledProviders = new Map<EnvironmentId, ReadonlyArray<ServerProvider>>();
       try {
         const outcome = await runUpdateEverything({
           machines: targets,
@@ -178,13 +181,23 @@ export function useUpdateEverything(
               environmentId,
               input: { provider: driver, instanceId },
             });
+            if (result._tag === "Success") {
+              settledProviders.set(environmentId, [
+                ...(settledProviders.get(environmentId) ?? []),
+                ...result.value.providers,
+              ]);
+            }
             return getProviderUpdateRunOutcome(
               { environmentId, machineLabel: label, driver, instanceId, result },
               resolve,
             );
           },
           activeProviderUpdate: (id) =>
-            activeProviderUpdateReason(readEnvironmentProviders(id), resolve),
+            activeProviderUpdateReason(
+              readEnvironmentProviders(id),
+              resolve,
+              settledProviders.get(id),
+            ),
           providersFinished: finishUpdateRunProviders,
           ...(providers.length > 0
             ? {

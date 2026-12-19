@@ -7751,7 +7751,19 @@
   "b05986334730cc93": ["Falha ao atualizar ", ["provider"], " ", ["version"]],
   "1482213d4e81a5b6": ["Falha ao atualizar ", ["provider"]],
   "666af1b83069d690": "Falha ao atualizar o provedor.",
+  "516d9bdceea541cb": "Atualização do provedor não verificada.",
   "eb94b23fe20192fe": "A atualização do provedor não terminou.",
+  "3581809091cb4777": "Atualização do provedor não verificada",
+  "992f9f3c6bc88df2": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " atualização de provedor não verificada"],
+        "other": [["count"], " atualizações de provedores não verificadas"]
+      }
+    ]
+  ],
   "eb080430ec6f90b7": "Provedor atualizado",
   "dfd683e458979c89": [
     [
@@ -7798,24 +7810,10 @@
       }
     ]
   ],
-  "f5e82c05eb031bff": [["provider"], " ainda precisa de uma atualização"],
-  "b3ed76a98fa8e927": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " provedor ainda precisa de atualização"],
-        "other": [["count"], " provedores ainda precisam de atualização"]
-      }
-    ]
-  ],
-  "c7dc53543ebb1c74": [
+  "437a320f927b1859": [["provider"], ": atualização não verificada"],
+  "cfdade08885a8271": [
     ["providers"],
-    " ainda parece desatualizado. Veja os detalhes nas configurações de provedores."
-  ],
-  "91bfb9996047cceb": [
-    ["providers"],
-    " ainda parecem desatualizados. Veja os detalhes nas configurações de provedores."
+    ": não foi possível verificar. Consulte as configurações do provedor para mais detalhes."
   ],
   "ba9fd08b4b063516": [
     "Falha ao atualizar ",
@@ -22766,9 +22764,21 @@
   "6b03a76101be7b38": [["done"], " de ", ["total"], " atualizados"],
   "ec53e7669c2028c5": ["Baixando ", ["percent"], "%"],
   "ad034b5017a756fd": [["machine"], " falhou"],
+  "e1499e46014822d5": [["machine"], ": não verificado"],
+  "1c33d2f9b280869a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " não verificado"],
+        "other": [["count"], " não verificados"]
+      }
+    ]
+  ],
   "dc8379827614781d": "atualizando provedores",
   "702991d004304b1c": "aguardando",
   "ff69810de5340bfb": "concluído",
+  "d7303a3ed8081ed8": "não verificado",
   "165a1c9ccc2ccb64": "falhou",
   "34a97cfcb55a8a1b": ["Este app: ", ["failure"]],
   "ade9e9a774a9731d": [
@@ -22781,6 +22791,7 @@
       }
     ]
   ],
+  "4adb2e7e7ef8aa68": "Atualização não verificada",
   "510fc278326d3020": [
     "Atualizar este app, ",
     [

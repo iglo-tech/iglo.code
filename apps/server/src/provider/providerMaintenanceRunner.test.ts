@@ -783,7 +783,10 @@ describe("providerMaintenanceRunner", () => {
         const result = yield* updater.updateProvider(CODEX_DRIVER);
 
         assert.strictEqual(result.providers[0]?.updateState?.status, "unchanged");
-        assert.include(result.providers[0]?.updateState?.message ?? "", "still detects");
+        assert.include(
+          result.providers[0]?.updateState?.message ?? "",
+          "still reports 0.1.0 (latest 9.9.9)",
+        );
       }).pipe(
         Effect.provide(
           Layer.mergeAll(

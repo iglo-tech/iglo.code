@@ -7826,7 +7826,19 @@
   "b05986334730cc93": ["Update von ", ["provider"], " ", ["version"], " fehlgeschlagen"],
   "1482213d4e81a5b6": ["Update von ", ["provider"], " fehlgeschlagen"],
   "666af1b83069d690": "Anbieter-Update fehlgeschlagen.",
+  "516d9bdceea541cb": "Anbieter-Update nicht bestätigt.",
   "eb94b23fe20192fe": "Anbieter-Update wurde nicht abgeschlossen.",
+  "3581809091cb4777": "Anbieter-Update nicht bestätigt",
+  "992f9f3c6bc88df2": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Anbieter-Updates nicht bestätigt"],
+        "other": [["count"], " Anbieter-Updates nicht bestätigt"]
+      }
+    ]
+  ],
   "eb080430ec6f90b7": "Anbieter aktualisiert",
   "dfd683e458979c89": [
     [
@@ -7873,24 +7885,10 @@
       }
     ]
   ],
-  "f5e82c05eb031bff": [["provider"], " braucht noch ein Update"],
-  "b3ed76a98fa8e927": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Anbieter braucht noch Updates"],
-        "other": [["count"], " Anbieter brauchen noch Updates"]
-      }
-    ]
-  ],
-  "c7dc53543ebb1c74": [
+  "437a320f927b1859": [["provider"], " -Update nicht bestätigt"],
+  "cfdade08885a8271": [
     ["providers"],
-    " scheint noch veraltet zu sein. Details findest du in den Anbietereinstellungen."
-  ],
-  "91bfb9996047cceb": [
-    ["providers"],
-    " scheinen noch veraltet zu sein. Details findest du in den Anbietereinstellungen."
+    " konnte nicht bestätigt werden. Details in den Anbietereinstellungen."
   ],
   "ba9fd08b4b063516": [
     ["providers"],
@@ -22833,9 +22831,21 @@
   "6b03a76101be7b38": [["done"], " von ", ["total"], " aktualisiert"],
   "ec53e7669c2028c5": ["Wird heruntergeladen ", ["percent"], " %"],
   "ad034b5017a756fd": [["machine"], " fehlgeschlagen"],
+  "e1499e46014822d5": [["machine"], " nicht bestätigt"],
+  "1c33d2f9b280869a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " nicht bestätigt"],
+        "other": [["count"], " nicht bestätigt"]
+      }
+    ]
+  ],
   "dc8379827614781d": "Anbieter werden aktualisiert",
   "702991d004304b1c": "wartet",
   "ff69810de5340bfb": "fertig",
+  "d7303a3ed8081ed8": "nicht bestätigt",
   "165a1c9ccc2ccb64": "fehlgeschlagen",
   "34a97cfcb55a8a1b": ["Diese App: ", ["failure"]],
   "ade9e9a774a9731d": [
@@ -22848,6 +22858,7 @@
       }
     ]
   ],
+  "4adb2e7e7ef8aa68": "Update nicht bestätigt",
   "510fc278326d3020": [
     "Diese App, ",
     [

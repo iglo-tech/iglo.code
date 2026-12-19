@@ -15,6 +15,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import {
   describeUpdateCapsule,
   formatUpdateElapsed,
+  isUpdateRunMachineActive,
   RUN_STATUS_LABELS,
   resolveRestoredRetry,
   resolveUpdateRunMachineStatus,
@@ -96,14 +97,14 @@ export function SidebarUpdateCapsule({
   const machines = useUpdateRunMachineViews(run, current);
   const providers = useEnvironmentProviders();
   const hasActiveMachine = machines.some(
-    ({ status }) => status !== "done" && status !== "failed" && status !== "waiting",
+    ({ status }) => isUpdateRunMachineActive(status) && status !== "waiting",
   );
   const now = useNow(run.phase === "countdown" ? 1_000 : hasActiveMachine ? 30_000 : null);
   const gt = useGT();
   const m = useMessages();
   const view = describeUpdateCapsule(run, machines, local, now, m);
   const updateServer = useServerUpdate();
-  const failed = machines.some(({ status }) => status === "failed");
+  const failed = machines.some(({ status }) => status === "failed" || status === "unverified");
   const settled = !hasActiveMachine && run.localVersion === null;
   const restartSeconds = restartSecondsLeft(run, now);
   const compactCountdown = restartSeconds === null ? null : m(msg`${{ seconds: restartSeconds }}s`);
@@ -130,7 +131,8 @@ export function SidebarUpdateCapsule({
       <div
         className={cn(
           "relative ml-auto flex h-8 w-8 shrink-0 items-center justify-end rounded-full bg-sidebar-control-surface text-sidebar-foreground transition-[width] duration-200 ease-out motion-reduce:transition-none @min-[5rem]/sidebar-update:w-full",
-          view.tone === "slow" && "ring-1 ring-warning/40 ring-inset",
+          (view.tone === "slow" || view.tone === "unverified") &&
+            "ring-1 ring-warning/40 ring-inset",
           view.tone === "failed" && "ring-1 ring-destructive/40 ring-inset",
         )}
       >
@@ -156,7 +158,14 @@ export function SidebarUpdateCapsule({
               <span className="min-w-max basis-full">{view.label}</span>
             </span>
           ) : (
-            <span className={cn(view.tone === "failed" && "text-destructive")}>{view.label}</span>
+            <span
+              className={cn(
+                view.tone === "failed" && "text-destructive",
+                view.tone === "unverified" && "text-warning",
+              )}
+            >
+              {view.label}
+            </span>
           )}
           {view.slow ? (
             <span className="text-warning tabular-nums"> {view.slow.elapsed}</span>
@@ -215,11 +224,15 @@ export function SidebarUpdateCapsule({
                 <span
                   className={cn(
                     "shrink-0 tabular-nums",
-                    status === "failed" ? "text-destructive" : "text-muted-foreground",
+                    status === "failed"
+                      ? "text-destructive"
+                      : status === "unverified"
+                        ? "text-warning"
+                        : "text-muted-foreground",
                   )}
                 >
                   {m(RUN_STATUS_LABELS[status])}
-                  {status !== "done" && status !== "failed" && status !== "waiting"
+                  {isUpdateRunMachineActive(status) && status !== "waiting"
                     ? ` ${formatUpdateElapsed(now - machine.startedAt, m)}`
                     : ""}
                 </span>

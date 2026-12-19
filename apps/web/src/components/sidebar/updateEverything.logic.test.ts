@@ -99,6 +99,7 @@ describe("collectServerUpdateTargets", () => {
           activeProviderUpdate: activeProviderUpdateReason([
             {
               driver: ProviderDriverKind.make("codex"),
+              instanceId: ProviderInstanceId.make("codex"),
               updateState: {
                 status: "queued",
                 message: "Waiting for work",
@@ -419,6 +420,88 @@ describe("runUpdateEverything", () => {
     expect(calls).toEqual(["ready", "restart ready", "Codex busy"]);
     expect(result.localVersion).toBeNull();
     expect(result.servers).toHaveLength(1);
+  });
+});
+
+describe("provider update outcomes", () => {
+  const opencode = (
+    status: "running" | "succeeded" | "unchanged",
+    message: string,
+    startedAt: string | null = "2026-12-19T23:00:18.000Z",
+  ) => ({
+    driver: ProviderDriverKind.make("opencode"),
+    instanceId: ProviderInstanceId.make("opencode"),
+    updateState: {
+      status,
+      message,
+      startedAt,
+      finishedAt: status === "running" ? null : "2026-12-19T23:02:04.000Z",
+      output: null,
+    },
+  });
+
+  // The request answers before the debounced provider push carries its final state.
+  it("trusts a settled request over a provider push that has not arrived", () => {
+    const pushed = [opencode("running", "Verifying the installed version")];
+    const done = opencode("succeeded", "Provider updated.");
+    expect(activeProviderUpdateReason(pushed)).toBe("OpenCode · Verifying the installed version");
+    // A sibling request answering later still carries the earlier running state.
+    expect(activeProviderUpdateReason(pushed, mSource, [done, ...pushed])).toBeNull();
+    // An update that started after the request settled is still running.
+    expect(
+      activeProviderUpdateReason(
+        [opencode("running", "Installing", "2026-12-19T23:05:00.000Z")],
+        mSource,
+        [done],
+      ),
+    ).toBe("OpenCode · Installing");
+  });
+
+  it("restarts over an unverified update and reports it as a warning with its reason", async () => {
+    const reason =
+      "Update command completed, but ~/.bun/bin/opencode still reports 2.6.4 (latest 2.6.5).";
+    const finished: Array<[string | null, boolean, boolean | undefined]> = [];
+    const restarts: string[] = [];
+    const result = await runUpdateEverything({
+      machines: [
+        {
+          environmentId: EnvironmentId.make("mb"),
+          label: "mb",
+          providers: [opencode("unchanged", reason)],
+          server: {
+            environmentId: EnvironmentId.make("mb"),
+            serverLabel: "mb",
+            selfUpdate: "boot-service",
+            targetVersion: "1.2.3",
+          },
+          handedOffVersion: null,
+          startedAt: 0,
+          result: null,
+          failure: null,
+          providerFailure: null,
+        },
+      ],
+      prepareLocal: async () => null,
+      updateProvider: async () => ({ status: "unverified", line: `mb · OpenCode: ${reason}` }),
+      activeProviderUpdate: () => null,
+      providersFinished: (_, failure, restart, unverified) =>
+        finished.push([failure, restart, unverified]),
+      updateServer: async (server) => {
+        restarts.push(server.serverLabel);
+      },
+      waitForHandoff: (_, done) => done,
+    });
+    expect(finished).toEqual([[`mb · OpenCode: ${reason}`, true, true]]);
+    expect(restarts).toEqual(["mb"]);
+    const summary = collectUpdateEverythingResult(
+      { localVersion: null, localFailures: [], servers: [], providers: result.providers },
+      mSource,
+    );
+    expect(getUpdateEverythingToastView(summary, "1.0.0", mSource)).toEqual({
+      type: "warning",
+      title: "Update not verified",
+      description: `mb · OpenCode: ${reason}`,
+    });
   });
 });
 

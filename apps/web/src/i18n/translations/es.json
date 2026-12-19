@@ -7759,7 +7759,19 @@
   "b05986334730cc93": ["Falló la actualización de ", ["provider"], " ", ["version"]],
   "1482213d4e81a5b6": ["Falló la actualización de ", ["provider"]],
   "666af1b83069d690": "Falló la actualización del proveedor.",
+  "516d9bdceea541cb": "Actualización del proveedor sin verificar.",
   "eb94b23fe20192fe": "La actualización del proveedor no terminó.",
+  "3581809091cb4777": "Actualización del proveedor sin verificar",
+  "992f9f3c6bc88df2": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " actualización de proveedor sin verificar"],
+        "other": [["count"], " actualizaciones de proveedores sin verificar"]
+      }
+    ]
+  ],
   "eb080430ec6f90b7": "Proveedor actualizado",
   "dfd683e458979c89": [
     [
@@ -7806,24 +7818,10 @@
       }
     ]
   ],
-  "f5e82c05eb031bff": [["provider"], " aún necesita una actualización"],
-  "b3ed76a98fa8e927": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " proveedor aún necesita actualizarse"],
-        "other": [["count"], " proveedores aún necesitan actualizarse"]
-      }
-    ]
-  ],
-  "c7dc53543ebb1c74": [
+  "437a320f927b1859": [["provider"], ": actualización sin verificar"],
+  "cfdade08885a8271": [
     ["providers"],
-    " aún parece desactualizado. Revisa los ajustes del proveedor para ver los detalles."
-  ],
-  "91bfb9996047cceb": [
-    ["providers"],
-    " aún parecen desactualizados. Revisa los ajustes de los proveedores para ver los detalles."
+    ": no se pudo verificar. Revisa la configuración del proveedor para más detalles."
   ],
   "ba9fd08b4b063516": [
     "No se pudo actualizar ",
@@ -22747,9 +22745,21 @@
   "6b03a76101be7b38": [["done"], " de ", ["total"], " actualizados"],
   "ec53e7669c2028c5": ["Descargando ", ["percent"], "%"],
   "ad034b5017a756fd": [["machine"], " falló"],
+  "e1499e46014822d5": [["machine"], ": sin verificar"],
+  "1c33d2f9b280869a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sin verificar"],
+        "other": [["count"], " sin verificar"]
+      }
+    ]
+  ],
   "dc8379827614781d": "actualizando proveedores",
   "702991d004304b1c": "esperando",
   "ff69810de5340bfb": "hecho",
+  "d7303a3ed8081ed8": "sin verificar",
   "165a1c9ccc2ccb64": "falló",
   "34a97cfcb55a8a1b": ["Esta app: ", ["failure"]],
   "ade9e9a774a9731d": [
@@ -22762,6 +22772,7 @@
       }
     ]
   ],
+  "4adb2e7e7ef8aa68": "Actualización sin verificar",
   "510fc278326d3020": [
     "Actualizar esta app, ",
     [

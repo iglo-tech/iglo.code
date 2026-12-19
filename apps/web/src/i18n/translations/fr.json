@@ -7806,7 +7806,19 @@
   "b05986334730cc93": ["Échec de la mise à jour de ", ["provider"], " ", ["version"]],
   "1482213d4e81a5b6": ["Échec de la mise à jour de ", ["provider"]],
   "666af1b83069d690": "Échec de la mise à jour du fournisseur.",
+  "516d9bdceea541cb": "Mise à jour du fournisseur non vérifiée.",
   "eb94b23fe20192fe": "La mise à jour du fournisseur ne s’est pas terminée.",
+  "3581809091cb4777": "Mise à jour du fournisseur non vérifiée",
+  "992f9f3c6bc88df2": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " mise à jour de fournisseur non vérifiée"],
+        "other": [["count"], " mises à jour de fournisseurs non vérifiées"]
+      }
+    ]
+  ],
   "eb080430ec6f90b7": "Fournisseur mis à jour",
   "dfd683e458979c89": [
     [
@@ -7853,24 +7865,10 @@
       }
     ]
   ],
-  "f5e82c05eb031bff": [["provider"], " doit encore être mis à jour"],
-  "b3ed76a98fa8e927": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fournisseur doit encore être mis à jour"],
-        "other": [["count"], " fournisseurs doivent encore être mis à jour"]
-      }
-    ]
-  ],
-  "c7dc53543ebb1c74": [
+  "437a320f927b1859": [["provider"], " : mise à jour non vérifiée"],
+  "cfdade08885a8271": [
     ["providers"],
-    " semble toujours obsolète. Consultez les paramètres des fournisseurs pour plus de détails."
-  ],
-  "91bfb9996047cceb": [
-    ["providers"],
-    " semblent toujours obsolètes. Consultez les paramètres des fournisseurs pour plus de détails."
+    " : vérification impossible. Consultez les paramètres du fournisseur pour plus de détails."
   ],
   "ba9fd08b4b063516": [
     "Échec de la mise à jour de ",
@@ -22861,9 +22859,21 @@
   "6b03a76101be7b38": [["done"], " sur ", ["total"], " mis à jour"],
   "ec53e7669c2028c5": ["Téléchargement ", ["percent"], " %"],
   "ad034b5017a756fd": ["Échec sur ", ["machine"]],
+  "e1499e46014822d5": [["machine"], " : non vérifié"],
+  "1c33d2f9b280869a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " non vérifié"],
+        "other": [["count"], " non vérifiés"]
+      }
+    ]
+  ],
   "dc8379827614781d": "mise à jour des fournisseurs",
   "702991d004304b1c": "en attente",
   "ff69810de5340bfb": "terminé",
+  "d7303a3ed8081ed8": "non vérifié",
   "165a1c9ccc2ccb64": "échec",
   "34a97cfcb55a8a1b": ["Cette app : ", ["failure"]],
   "ade9e9a774a9731d": [
@@ -22876,6 +22886,7 @@
       }
     ]
   ],
+  "4adb2e7e7ef8aa68": "Mise à jour non vérifiée",
   "510fc278326d3020": [
     "Mettre à jour cette app, ",
     [

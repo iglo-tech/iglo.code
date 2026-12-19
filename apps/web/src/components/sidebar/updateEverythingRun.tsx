@@ -59,15 +59,26 @@ export function finishUpdateRunProviders(
   environmentId: EnvironmentId,
   failure: string | null,
   restart: boolean,
+  unverified = false,
 ): void {
   const startedAt = Date.now();
   updateRunMachines((machine) => {
     if (machine.environmentId !== environmentId) return machine;
-    const next = { ...machine, providers: [], providerFailure: failure };
+    const next = {
+      ...machine,
+      providers: [],
+      providerFailure: failure,
+      providerUnverified: failure !== null && unverified,
+    };
     // A server-only retry would bypass the busy provider's installation gate.
     return restart
       ? { ...next, startedAt }
-      : { ...next, server: null, failure, result: failure === null ? "done" : "failed" };
+      : {
+          ...next,
+          server: null,
+          failure,
+          result: failure === null ? "done" : unverified ? "unverified" : "failed",
+        };
   });
 }
 
@@ -83,7 +94,13 @@ export function settleUpdateRunMachine(
     machine.environmentId === environmentId
       ? {
           ...machine,
-          result: failure === null ? "done" : "failed",
+          result:
+            failure === null
+              ? "done"
+              : // With the server updated, what is left is the providers' own issue.
+                serverUpdated && machine.providerUnverified === true
+                ? "unverified"
+                : "failed",
           failure,
           ...(serverUpdated ? { server: null } : {}),
           ...(providerFailure === undefined ? {} : { providerFailure }),
@@ -247,6 +264,7 @@ const SavedResult = Schema.Struct({
   updatedServers: Schema.Number,
   updatedProviders: Schema.Number,
   failures: Schema.Array(Schema.String),
+  unverified: Schema.optionalKey(Schema.Array(Schema.String)),
   handedOff: Schema.optional(Schema.Array(HandedOffServer)),
   // Restored track switches retry through their planner, not the capsule.
   trackSwitch: Schema.optionalKey(Schema.Boolean),
@@ -283,6 +301,7 @@ export function saveUpdateEverythingResult(result: UpdateEverythingResult): void
         updatedServers: result.updatedServers,
         updatedProviders: result.updatedProviders,
         failures: result.failures,
+        ...(result.unverified?.length ? { unverified: result.unverified } : {}),
         handedOff,
         ...(run?.trackSwitch ? { trackSwitch: true } : {}),
       } satisfies typeof SavedResult.Type),
