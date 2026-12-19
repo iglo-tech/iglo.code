@@ -17684,16 +17684,6 @@
   "34592a8c83a457e2": "En espera",
   "ac1779e153e2402e": "Sin usar",
   "40f2237f3d34185f": "Inicio de sesión rechazado",
-  "6cf4ef73b9286a55": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " máquina necesita un código de emparejamiento"],
-        "other": [0, " máquinas necesitan cada una un código de emparejamiento"]
-      }
-    ]
-  ],
   "d7e8ecca12b8195f": "Máquinas vinculadas",
   "211599bb644d7351": ["Vínculo de ", ["source"], " a ", ["target"], ": ", ["summary"]],
   "c6ae2c7244afd1ab": [
@@ -17753,21 +17743,8 @@
       }
     ]
   ],
-  "b0627a486502b587": "No se puede vincular con esto",
-  "265d3037f20e74a3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Vincular a ", 0, " máquina"],
-        "other": ["Vincular a ", 0, " máquinas"]
-      }
-    ]
-  ],
-  "af795bee65c3f591": ["Renovar el vínculo con ", ["target"]],
-  "d4ed9b258c52c74c": ["Vincular con ", ["target"]],
-  "85d84266c832b8af": ["Renovar el vínculo con ", ["target"], " con un código de emparejamiento"],
-  "4200d7a1377a9ab0": ["Vincular con ", ["target"], " con un código de emparejamiento"],
+  "66f3841eaffc9345": "No se puede conectar con esto",
+  "e3d67e1769ad60a0": ["Conectar ", ["target"]],
   "c50d044a5c197a2c": "Dos vínculos, uno en cada sentido.",
   "7faa182e9651f8ac": [
     [
@@ -19561,8 +19538,8 @@
   "3bcb3fc1a1c35db7": "Tu sesión no tiene permiso para gestionar el acceso.",
   "02e1b594e2acb6ed": "T3 Connect",
   "74e07ef595e2da40": "Para editar estos ajustes, empareja esta conexión con los permisos Ver relay y Gestionar relay.",
-  "97d7f632c09c90fe": "Haz clic en Conectar para añadir otra máquina o conecta una desde T3 Connect.",
-  "d7ad52c0b46f0e06": "Haz clic en Conectar para añadir otra máquina.",
+  "9745521de76f2a5b": "Aquí aparecen las máquinas que conectes, o que conectes desde T3 Connect.",
+  "08308bede9cad9d3": "Aquí aparecen las máquinas que conectes.",
   "579a261154e2db62": "Copiar URL de MCP",
   "4a1e6124e121d54f": "Copiar ID de traza",
   "ffd3cdd328e21c9d": "Copiar",

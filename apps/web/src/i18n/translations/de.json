@@ -17759,16 +17759,6 @@
   "34592a8c83a457e2": "Bereit",
   "ac1779e153e2402e": "Nicht in Verwendung",
   "40f2237f3d34185f": "Anmeldung abgelehnt",
-  "6cf4ef73b9286a55": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " Rechner braucht einen Kopplungscode"],
-        "other": [0, " Rechner brauchen je einen Kopplungscode"]
-      }
-    ]
-  ],
   "d7e8ecca12b8195f": "Verknüpfte Rechner",
   "211599bb644d7351": ["Verknüpfung von ", ["source"], " zu ", ["target"], ": ", ["summary"]],
   "c6ae2c7244afd1ab": [
@@ -17828,21 +17818,8 @@
       }
     ]
   ],
-  "b0627a486502b587": "Damit ist keine Verknüpfung möglich",
-  "265d3037f20e74a3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Mit ", 0, " Rechner verknüpfen"],
-        "other": ["Mit ", 0, " Rechnern verknüpfen"]
-      }
-    ]
-  ],
-  "af795bee65c3f591": ["Verknüpfung zu ", ["target"], " erneuern"],
-  "d4ed9b258c52c74c": ["Mit ", ["target"], " verknüpfen"],
-  "85d84266c832b8af": ["Verknüpfung zu ", ["target"], " mit Kopplungscode erneuern"],
-  "4200d7a1377a9ab0": ["Mit ", ["target"], " per Kopplungscode verknüpfen"],
+  "66f3841eaffc9345": "Damit kann nicht verbunden werden",
+  "e3d67e1769ad60a0": ["Mit ", ["target"], " verbinden"],
   "c50d044a5c197a2c": "Zwei Verknüpfungen, eine je Richtung.",
   "7faa182e9651f8ac": [
     [
@@ -19628,8 +19605,8 @@
   "3bcb3fc1a1c35db7": "Deine Sitzung hat keine Berechtigung, den Zugriff zu verwalten.",
   "02e1b594e2acb6ed": "T3 Connect",
   "74e07ef595e2da40": "Um diese Einstellungen zu bearbeiten, kopple diese Verbindung mit den Berechtigungen „Relay anzeigen“ und „Relay verwalten“.",
-  "97d7f632c09c90fe": "Klicke auf Verbinden, um einen weiteren Rechner hinzuzufügen, oder verbinde einen über T3 Connect.",
-  "d7ad52c0b46f0e06": "Klicke auf Verbinden, um einen weiteren Rechner hinzuzufügen.",
+  "9745521de76f2a5b": "Hier erscheinen Rechner, die du verbindest oder über T3 Connect verbindest.",
+  "08308bede9cad9d3": "Hier erscheinen Rechner, die du verbindest.",
   "579a261154e2db62": "MCP-URL kopieren",
   "4a1e6124e121d54f": "Trace-ID kopieren",
   "ffd3cdd328e21c9d": "Kopieren",

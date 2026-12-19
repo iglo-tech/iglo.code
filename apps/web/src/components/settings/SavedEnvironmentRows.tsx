@@ -986,8 +986,8 @@ function EmptyRemoteEnvironments({ cloudEnabled = true }: { readonly cloudEnable
         </EmptyTitle>
         <EmptyDescription>
           {cloudEnabled
-            ? gt`Click Connect to add another machine, or connect one from T3 Connect.`
-            : gt`Click Connect to add another machine.`}
+            ? gt`Machines you connect, or connect from T3 Connect, appear here.`
+            : gt`Machines you connect appear here.`}
         </EmptyDescription>
       </EmptyHeader>
     </Empty>

@@ -368,6 +368,8 @@ interface BatchRequest {
   readonly preset: ReadonlyArray<EnvironmentId>;
   /** The machines were dropped on or selected for this link, so the dialog lists only them. */
   readonly presetOnly: boolean;
+  /** The one machine this app does not reach that the request is for. */
+  readonly expectedEnvironmentId?: EnvironmentId;
   readonly open: boolean;
 }
 
@@ -434,12 +436,14 @@ export function EnvironmentsMap(
     environmentId: EnvironmentId,
     preset: ReadonlyArray<EnvironmentId>,
     presetOnly: boolean,
+    expectedEnvironmentId?: EnvironmentId,
   ) =>
     setBatchRequest((current) => ({
       serial: (current?.serial ?? 0) + 1,
       environmentId,
       preset,
       presetOnly,
+      ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }),
       open: true,
     }));
   const openLinkOffer = (
@@ -448,11 +452,14 @@ export function EnvironmentsMap(
   ) =>
     offer === null
       ? openConnect(environmentId, [], false)
-      : openConnect(
-          environmentId,
-          offer.target.kind === "machine" ? [offer.target.environmentId] : [],
-          true,
-        );
+      : offer.target.kind === "machine"
+        ? openConnect(environmentId, [offer.target.environmentId], true)
+        : openConnect(
+            environmentId,
+            [],
+            true,
+            offer.target.expected?.environmentId ?? offer.target.through?.environmentId,
+          );
   /** One link from `sourceId` to `targetId`, whatever is selected. */
   const requestOneLink = (sourceId: string, targetId: string) => {
     const offer = fleetLinkOffer(graph, sourceId, targetId);
@@ -524,6 +531,9 @@ export function EnvironmentsMap(
           open={batchRequest.open}
           preset={batchRequest.preset}
           presetOnly={batchRequest.presetOnly}
+          {...(batchRequest.expectedEnvironmentId === undefined
+            ? {}
+            : { expectedEnvironmentId: batchRequest.expectedEnvironmentId })}
           onOpenChange={(open) =>
             setBatchRequest((current) => (current === null ? null : { ...current, open }))
           }
@@ -1145,38 +1155,18 @@ function linkName(
       : gt`Two-way link between ${{ source }} and ${{ target }}, ${{ access: m(accessConfig[edge.link.access].label) }}. ${{ source }} to ${{ target }}: ${{ forward: healthLabel(edge.health, gt) }}. ${{ target }} to ${{ source }}: ${{ back: healthLabel(back.health, gt) }}`;
 }
 
-const needsCodeText = (count: number, gt: GT) =>
-  gt`${plural(
-    { count },
+function actionText(action: FleetLinkAction | null, target: string, gt: GT): string {
+  if (action === null || (action.kind === "single" && action.offer === null)) {
+    return gt`Cannot connect to this`;
+  }
+  if (action.kind === "single") return gt`Connect ${{ target }}`;
+  return gt`${plural(
+    { count: action.kind === "batch" ? action.environmentIds.length : action.machineIds.length },
     {
-      one: part`${n} machine needs a pairing code`,
-      other: part`${n} machines each need a pairing code`,
+      one: part`Connect ${n} machine`,
+      other: part`Connect ${n} machines`,
     },
   )}`;
-
-function actionText(action: FleetLinkAction | null, target: string, gt: GT): string {
-  if (action === null) return gt`Cannot link to this`;
-  if (action.kind === "code-only") return needsCodeText(action.machineIds.length, gt);
-  if (action.kind === "batch") {
-    return gt`${plural(
-      { count: action.environmentIds.length },
-      {
-        one: part`Link to ${n} machine`,
-        other: part`Link to ${n} machines`,
-      },
-    )}`;
-  }
-  const { offer } = action;
-  if (offer === null) return gt`Cannot link to this`;
-  if (offer.path === "code-less") {
-    return offer.renews ? gt`Renew link to ${{ target }}` : gt`Link to ${{ target }}`;
-  }
-  if (offer.path === "through-link") {
-    return offer.renews ? gt`Renew link to ${{ target }}` : gt`Link to ${{ target }}`;
-  }
-  return offer.renews
-    ? gt`Renew link to ${{ target }} with a pairing code`
-    : gt`Link to ${{ target }} with a pairing code`;
 }
 
 function foldGroupLabel(group: FleetFoldGroup, gt: GT): string {

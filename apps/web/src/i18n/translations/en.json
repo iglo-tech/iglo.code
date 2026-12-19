@@ -17491,16 +17491,6 @@
   "34592a8c83a457e2": "Standby",
   "ac1779e153e2402e": "Not in use",
   "40f2237f3d34185f": "Sign-in refused",
-  "6cf4ef73b9286a55": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " machine needs a pairing code"],
-        "other": [0, " machines each need a pairing code"]
-      }
-    ]
-  ],
   "d7e8ecca12b8195f": "Linked machines",
   "211599bb644d7351": ["Link from ", ["source"], " to ", ["target"], ": ", ["summary"]],
   "c6ae2c7244afd1ab": [
@@ -17560,21 +17550,8 @@
       }
     ]
   ],
-  "b0627a486502b587": "Cannot link to this",
-  "265d3037f20e74a3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Link to ", 0, " machine"],
-        "other": ["Link to ", 0, " machines"]
-      }
-    ]
-  ],
-  "af795bee65c3f591": ["Renew link to ", ["target"]],
-  "d4ed9b258c52c74c": ["Link to ", ["target"]],
-  "85d84266c832b8af": ["Renew link to ", ["target"], " with a pairing code"],
-  "4200d7a1377a9ab0": ["Link to ", ["target"], " with a pairing code"],
+  "66f3841eaffc9345": "Cannot connect to this",
+  "e3d67e1769ad60a0": ["Connect ", ["target"]],
   "c50d044a5c197a2c": "Two links, one each way.",
   "7faa182e9651f8ac": [
     [
@@ -19356,8 +19333,8 @@
   "3bcb3fc1a1c35db7": "Your session does not have permission to manage access.",
   "02e1b594e2acb6ed": "T3 Connect",
   "74e07ef595e2da40": "To edit these settings, pair this connection with both View relay and Manage relay permissions.",
-  "97d7f632c09c90fe": "Click Connect to add another machine, or connect one from T3 Connect.",
-  "d7ad52c0b46f0e06": "Click Connect to add another machine.",
+  "9745521de76f2a5b": "Machines you connect, or connect from T3 Connect, appear here.",
+  "08308bede9cad9d3": "Machines you connect appear here.",
   "579a261154e2db62": "Copy MCP URL",
   "4a1e6124e121d54f": "Copy trace ID",
   "ffd3cdd328e21c9d": "Copy",

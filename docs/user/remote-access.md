@@ -347,7 +347,8 @@ Paste one only for an address you trust: the code is sent there.
 On web and desktop, **Settings → Environments** opens as a map of your machines:
 this app, each environment with one line per route (the one in use is
 highlighted), and the machines an environment links to. Select a machine to
-manage it, or switch to **List** for the same controls as rows. To connect from
+manage it, or switch to **List** to see them as rows; there, **Connect** links
+machines with this app's own environment. To connect from
 another environment on the map, drag its plus onto a machine, or press it; this
 opens the same **Connect** dialog with that environment as the one connecting.
 A machine this app does not reach yet, shown only because another environment
@@ -365,7 +366,8 @@ To link one environment to several machines at once, Shift-click the machines
 (or Shift-drag a box around them, or press Space on a focused machine), then
 drag the environment's plus onto any of them. Dropping the plus on a stack
 offers the stack's machines. The dialog ticks the machines it can link and says
-why for the rest.
+why for the rest; a machine this app does not reach yet is connected on its own,
+from its details.
 
 Large setups fold: machines known only through links that share the same
 linking environments and access levels become one stack, and once this app
@@ -476,7 +478,8 @@ and `orchestration:operate`.
 
 To change an existing client's permissions, create a fresh pairing link with the
 scopes it needs. In a browser opened directly on the environment, open that link
-to replace the browser's current grant. For a saved remote environment in the web client, paste the fresh link into **Connect**; pairing
+to replace the browser's current grant. For a saved remote environment in the web
+client, pair the fresh link with **Add route** in that machine's route list; pairing
 the same environment replaces its saved grant. Reconnecting alone does not change
 permissions.
 

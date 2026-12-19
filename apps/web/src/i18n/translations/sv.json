@@ -17596,16 +17596,6 @@
   "34592a8c83a457e2": "Reserv",
   "ac1779e153e2402e": "Används inte",
   "40f2237f3d34185f": "Inloggning nekad",
-  "6cf4ef73b9286a55": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " maskin behöver en parkopplingskod"],
-        "other": [0, " maskiner behöver varsin parkopplingskod"]
-      }
-    ]
-  ],
   "d7e8ecca12b8195f": "Länkade maskiner",
   "211599bb644d7351": ["Länk från ", ["source"], " till ", ["target"], ": ", ["summary"]],
   "c6ae2c7244afd1ab": [
@@ -17665,21 +17655,8 @@
       }
     ]
   ],
-  "b0627a486502b587": "Går inte att länka till detta",
-  "265d3037f20e74a3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Länka till ", 0, " maskin"],
-        "other": ["Länka till ", 0, " maskiner"]
-      }
-    ]
-  ],
-  "af795bee65c3f591": ["Förnya länken till ", ["target"]],
-  "d4ed9b258c52c74c": ["Länka till ", ["target"]],
-  "85d84266c832b8af": ["Förnya länken till ", ["target"], " med en parkopplingskod"],
-  "4200d7a1377a9ab0": ["Länka till ", ["target"], " med en parkopplingskod"],
+  "66f3841eaffc9345": "Det går inte att ansluta till detta",
+  "e3d67e1769ad60a0": ["Anslut ", ["target"]],
   "c50d044a5c197a2c": "Två länkar, en åt varje håll.",
   "7faa182e9651f8ac": [
     [
@@ -19460,8 +19437,8 @@
   "3bcb3fc1a1c35db7": "Din session har inte behörighet att hantera åtkomst.",
   "02e1b594e2acb6ed": "T3 Connect",
   "74e07ef595e2da40": "Parkoppla den här anslutningen med både behörigheterna Visa relä och Hantera relä för att redigera de här inställningarna.",
-  "97d7f632c09c90fe": "Klicka på Anslut för att lägga till en dator till, eller anslut en från T3 Connect.",
-  "d7ad52c0b46f0e06": "Klicka på Anslut för att lägga till en dator till.",
+  "9745521de76f2a5b": "Datorer du ansluter, eller ansluter från T3 Connect, visas här.",
+  "08308bede9cad9d3": "Datorer du ansluter visas här.",
   "579a261154e2db62": "Kopiera MCP-URL",
   "4a1e6124e121d54f": "Kopiera spårnings-ID",
   "ffd3cdd328e21c9d": "Kopiera",

@@ -17713,16 +17713,6 @@
   "34592a8c83a457e2": "Em espera",
   "ac1779e153e2402e": "Sem uso",
   "40f2237f3d34185f": "Login recusado",
-  "6cf4ef73b9286a55": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " máquina precisa de um código de pareamento"],
-        "other": [0, " máquinas precisam cada uma de um código de pareamento"]
-      }
-    ]
-  ],
   "d7e8ecca12b8195f": "Máquinas vinculadas",
   "211599bb644d7351": ["Vínculo de ", ["source"], " para ", ["target"], ": ", ["summary"]],
   "c6ae2c7244afd1ab": [
@@ -17782,21 +17772,8 @@
       }
     ]
   ],
-  "b0627a486502b587": "Não é possível vincular a isto",
-  "265d3037f20e74a3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Vincular a ", 0, " máquina"],
-        "other": ["Vincular a ", 0, " máquinas"]
-      }
-    ]
-  ],
-  "af795bee65c3f591": ["Renovar o vínculo com ", ["target"]],
-  "d4ed9b258c52c74c": ["Vincular a ", ["target"]],
-  "85d84266c832b8af": ["Renovar o vínculo com ", ["target"], " com um código de pareamento"],
-  "4200d7a1377a9ab0": ["Vincular a ", ["target"], " com um código de pareamento"],
+  "66f3841eaffc9345": "Não é possível conectar a isto",
+  "e3d67e1769ad60a0": ["Conectar ", ["target"]],
   "c50d044a5c197a2c": "Dois vínculos, um em cada sentido.",
   "7faa182e9651f8ac": [
     [
@@ -19579,8 +19556,8 @@
   "3bcb3fc1a1c35db7": "Sua sessão não tem permissão para gerenciar o acesso.",
   "02e1b594e2acb6ed": "T3 Connect",
   "74e07ef595e2da40": "Para editar estas configurações, pareie esta conexão com as permissões View relay e Manage relay.",
-  "97d7f632c09c90fe": "Clique em Conectar para adicionar outra máquina ou conecte uma pelo T3 Connect.",
-  "d7ad52c0b46f0e06": "Clique em Conectar para adicionar outra máquina.",
+  "9745521de76f2a5b": "As máquinas que você conectar, ou conectar pelo T3 Connect, aparecem aqui.",
+  "08308bede9cad9d3": "As máquinas que você conectar aparecem aqui.",
   "579a261154e2db62": "Copiar URL do MCP",
   "4a1e6124e121d54f": "Copiar ID de rastreamento",
   "ffd3cdd328e21c9d": "Copiar",

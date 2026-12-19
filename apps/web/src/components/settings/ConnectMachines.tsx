@@ -8,6 +8,7 @@ import {
   linkListState,
   runLinkBatch,
 } from "@t3tools/client-runtime/link-batch";
+import { connectionStatusText } from "@t3tools/client-runtime/connection";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -79,6 +80,7 @@ export function ConnectMachinesDialog({
   onOpenChange,
   preset,
   presetOnly = false,
+  expectedEnvironmentId,
 }: {
   readonly environmentId: EnvironmentId;
   readonly open: boolean;
@@ -87,6 +89,8 @@ export function ConnectMachinesDialog({
   readonly preset?: ReadonlyArray<EnvironmentId>;
   /** Lists only the `preset` machines: they were picked for this link, not as a suggestion. */
   readonly presetOnly?: boolean;
+  /** The one machine a pasted link must be from: the dialog was opened to connect it. */
+  readonly expectedEnvironmentId?: EnvironmentId;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -134,6 +138,19 @@ export function ConnectMachinesDialog({
   const chosen = selectable.filter((machine) => selected.has(machine.environmentId));
   const busy = linking.size > 0 || pairing;
   const readyToLink = selectable.filter((machine) => awaiting.has(machine.environmentId));
+  // A joined machine whose connection failed for good is not waited for.
+  const failedToConnect = new Map(
+    machines.flatMap((machine) =>
+      awaiting.has(machine.environmentId) &&
+      (machine.saved?.connection.phase === "error" ||
+        machine.saved?.connection.phase === "unsupported")
+        ? [[machine.environmentId, machine.saved.connection] as const]
+        : [],
+    ),
+  );
+  const waiting = [...awaiting].some(
+    (id) => !failedToConnect.has(id) && !readyToLink.some((m) => m.environmentId === id),
+  );
   const pasted = pairingLink.trim() !== "";
   const summary = linkBatchSummary(outcomes);
   const oneWay = [...outcomes.values()].filter(
@@ -174,7 +191,11 @@ export function ConnectMachinesDialog({
     }
     setPairing(true);
     setPairingError(null);
-    const result = await connectPairing(fields);
+    const result = await connectPairing({
+      ...fields,
+      refusedEnvironmentId: environmentId,
+      ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }),
+    });
     setPairing(false);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
@@ -189,12 +210,6 @@ export function ConnectMachinesDialog({
     }
     setPairingLink("");
     const id = result.value;
-    if (id === environmentId) {
-      setPairingError(
-        gt`That link is for this machine itself. Paste one from the machine to connect.`,
-      );
-      return;
-    }
     setJoined((current) => addTo(current, id));
     setAwaiting((current) => addTo(current, id));
     setSelected((current) => addTo(current, id));
@@ -220,6 +235,10 @@ export function ConnectMachinesDialog({
           ...machinesToLink.map((machine) => machine.environmentId),
         ]) {
           registry.refresh(peerLinkEnvironment.names({ environmentId: id, input: {} }));
+          // Each link went both ways, so the peer's own list changed too.
+          if (id !== environmentId) {
+            registry.refresh(peerLinkEnvironment.list({ environmentId: id, input: {} }));
+          }
         }
       },
       onOutcome: (id, outcome) => {
@@ -234,7 +253,14 @@ export function ConnectMachinesDialog({
     inFlight.current = false;
     setLinking(NO_MACHINES);
     // What failed stays picked, so linking again retries only those.
-    setSelected(new Set(linkBatchSummary(results).failed));
+    const failed = new Set(linkBatchSummary(results).failed);
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const machine of machinesToLink) {
+        if (!failed.has(machine.environmentId)) next.delete(machine.environmentId);
+      }
+      return next;
+    });
   };
   const submit = async () => {
     if (inFlight.current || (chosen.length === 0 && !pasted)) return;
@@ -351,26 +377,31 @@ export function ConnectMachinesDialog({
                     const outcome = outcomes.get(id);
                     const available = blocked === null && outcome?.kind !== "linked";
                     const reciprocal = outcome?.kind === "linked" ? outcome.reciprocal : undefined;
+                    const lost = failedToConnect.get(id);
                     const status =
-                      linking.has(id) || (awaiting.has(id) && blocked === "not_connected")
-                        ? gt`Connecting…`
-                        : outcome?.kind === "linked"
-                          ? reciprocal?.kind === "linked"
-                            ? gt({
-                                context:
-                                  "status of a machine that was just linked in both directions",
-                              })`Linked both ways`
-                            : reciprocal?.kind === "failed" || reciprocal?.kind === "unsupported"
+                      lost !== undefined
+                        ? connectionStatusText(lost, m)
+                        : linking.has(id) || (awaiting.has(id) && blocked === "not_connected")
+                          ? gt`Connecting…`
+                          : outcome?.kind === "linked"
+                            ? reciprocal?.kind === "linked"
                               ? gt({
                                   context:
-                                    "status of a machine: the link to it was made, the link back from it failed",
-                                })`Linked one way`
-                              : gt({ context: "status of a machine that was just linked" })`Linked`
-                          : outcome?.kind === "failed"
-                            ? linkBatchFailureLabel(outcome.failure, m)
-                            : blocked === null
-                              ? null
-                              : linkBatchBlockLabel(blocked, m);
+                                    "status of a machine that was just linked in both directions",
+                                })`Linked both ways`
+                              : reciprocal?.kind === "failed" || reciprocal?.kind === "unsupported"
+                                ? gt({
+                                    context:
+                                      "status of a machine: the link to it was made, the link back from it failed",
+                                  })`Linked one way`
+                                : gt({
+                                    context: "status of a machine that was just linked",
+                                  })`Linked`
+                            : outcome?.kind === "failed"
+                              ? linkBatchFailureLabel(outcome.failure, m)
+                              : blocked === null
+                                ? null
+                                : linkBatchBlockLabel(blocked, m);
                     return (
                       <li key={id}>
                         <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm has-data-disabled:cursor-default">
@@ -403,7 +434,9 @@ export function ConnectMachinesDialog({
                           {status === null ? null : (
                             <span
                               className={
-                                outcome?.kind === "failed" || reciprocal?.kind === "failed"
+                                lost !== undefined ||
+                                outcome?.kind === "failed" ||
+                                reciprocal?.kind === "failed"
                                   ? "shrink-0 text-xs text-destructive"
                                   : "shrink-0 text-xs text-muted-foreground"
                               }
@@ -438,7 +471,7 @@ export function ConnectMachinesDialog({
                 <p className="text-xs text-destructive">{pairingError}</p>
               )}
             </div>
-            {outcomes.size > 0 && !busy ? (
+            {outcomes.size > 0 && !busy && !waiting ? (
               <p role="status" className="text-xs text-muted-foreground">
                 {summary.failed.length === 0
                   ? gt`${plural(
@@ -464,11 +497,15 @@ export function ConnectMachinesDialog({
         </DialogPanel>
         <DialogFooter variant="bare">
           <DialogClose disabled={busy} render={<Button variant="outline" type="button" />}>
-            {outcomes.size > 0 ? gt`Done` : gt`Cancel`}
+            {outcomes.size > 0 && !waiting ? gt`Done` : gt`Cancel`}
           </DialogClose>
-          {outcomes.size > 0 && !busy && chosen.length === 0 && !pasted ? null : (
-            <Button form={formId} type="submit" disabled={busy || (chosen.length === 0 && !pasted)}>
-              {busy
+          {outcomes.size > 0 && !busy && !waiting && chosen.length === 0 && !pasted ? null : (
+            <Button
+              form={formId}
+              type="submit"
+              disabled={busy || waiting || (chosen.length === 0 && !pasted)}
+            >
+              {busy || waiting
                 ? gt`Connecting…`
                 : chosen.length === 0
                   ? gt({ context: "button: connect the machine a pasted link names" })`Connect`

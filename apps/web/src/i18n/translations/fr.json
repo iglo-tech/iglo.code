@@ -17770,16 +17770,6 @@
   "34592a8c83a457e2": "En attente",
   "ac1779e153e2402e": "Non utilisée",
   "40f2237f3d34185f": "Connexion refusée",
-  "6cf4ef73b9286a55": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " machine nécessite un code d’appairage"],
-        "other": [0, " machines nécessitent chacune un code d’appairage"]
-      }
-    ]
-  ],
   "d7e8ecca12b8195f": "Machines associées",
   "211599bb644d7351": ["Association de ", ["source"], " vers ", ["target"], " : ", ["summary"]],
   "c6ae2c7244afd1ab": [
@@ -17839,21 +17829,8 @@
       }
     ]
   ],
-  "b0627a486502b587": "Association impossible avec cet élément",
-  "265d3037f20e74a3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Associer à ", 0, " machine"],
-        "other": ["Associer à ", 0, " machines"]
-      }
-    ]
-  ],
-  "af795bee65c3f591": ["Renouveler l’association avec ", ["target"]],
-  "d4ed9b258c52c74c": ["Associer à ", ["target"]],
-  "85d84266c832b8af": ["Renouveler l’association avec ", ["target"], " avec un code d’appairage"],
-  "4200d7a1377a9ab0": ["Associer à ", ["target"], " avec un code d’appairage"],
+  "66f3841eaffc9345": "Impossible de se connecter à cet élément",
+  "e3d67e1769ad60a0": ["Connecter ", ["target"]],
   "c50d044a5c197a2c": "Deux associations, une dans chaque sens.",
   "7faa182e9651f8ac": [
     [
@@ -19657,8 +19634,8 @@
   "3bcb3fc1a1c35db7": "Votre session n’est pas autorisée à gérer l’accès.",
   "02e1b594e2acb6ed": "T3 Connect",
   "74e07ef595e2da40": "Pour modifier ces paramètres, appairez cette connexion avec les autorisations Voir le relais et Gérer le relais.",
-  "97d7f632c09c90fe": "Cliquez sur Connecter pour ajouter une autre machine, ou connectez-en une depuis T3 Connect.",
-  "d7ad52c0b46f0e06": "Cliquez sur Connecter pour ajouter une autre machine.",
+  "9745521de76f2a5b": "Les machines que vous connectez, ou connectez depuis T3 Connect, apparaissent ici.",
+  "08308bede9cad9d3": "Les machines que vous connectez apparaissent ici.",
   "579a261154e2db62": "Copier l’URL MCP",
   "4a1e6124e121d54f": "Copier l’ID de trace",
   "ffd3cdd328e21c9d": "Copier",
