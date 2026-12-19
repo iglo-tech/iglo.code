@@ -7,7 +7,7 @@ import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { Button } from "../ui/button";
 import { WizardFooter, WizardPanel } from "../ui/wizard";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
-import { ProviderSetupSection } from "./ProviderSetupSection";
+import { ProviderSetupSection, showsProviderSetup } from "./ProviderSetupSection";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsRow } from "./settingsLayout";
 
@@ -43,7 +43,7 @@ export function ProviderWizardAuthenticationStep({
     <>
       <WizardPanel className="min-h-72">
         <SettingsGroup variant="plain">
-          {provider?.setup?.canInstall ? (
+          {provider && showsProviderSetup(provider) ? (
             // Installs the provider's CLI first when it is missing, then signs in.
             <ProviderSetupSection
               environmentId={environmentId}

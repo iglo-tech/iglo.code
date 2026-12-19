@@ -173,7 +173,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     const canInstall = ["", "claude"].includes(config.binaryPath.trim());
     const stampIdentity = (provider: Parameters<typeof stampInstanceIdentity>[0]) => ({
       ...stampInstanceIdentity(provider),
-      setup: { canAuthenticate: true, canInstall },
+      // Offered only while missing: an installed CLI updates through its own channel.
+      setup: { canAuthenticate: true, canInstall: canInstall && !provider.installed },
     });
 
     const scopedLimitNames = yield* makeClaudeScopedLimitNames;

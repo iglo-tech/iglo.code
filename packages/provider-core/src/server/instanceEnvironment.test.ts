@@ -186,24 +186,26 @@ describe("mergeProviderInstanceEnvironment", () => {
 });
 
 describe("withVendorCliInstallPath", () => {
+  const vendorDirs = (home: string) =>
+    [".local/bin", ".opencode/bin", ".pi/agent/bin"].map((dir) => `${home}/${dir}`).join(":");
   it.effect.each([
     {
       label: "appends them after the user's entries",
       path: "/usr/bin",
-      expected: "/usr/bin:/home/ada/.local/bin",
+      expected: `/usr/bin:${vendorDirs("/home/ada")}`,
     },
     {
       label: "keeps an entry the user already has",
       path: "/home/ada/.local/bin/:/usr/bin",
-      expected: "/home/ada/.local/bin/:/usr/bin",
+      expected: "/home/ada/.local/bin/:/usr/bin:/home/ada/.opencode/bin:/home/ada/.pi/agent/bin",
     },
     // An empty POSIX PATH entry means the working directory, so it stays.
-    { label: "keeps an empty PATH entry", path: "", expected: ":/home/ada/.local/bin" },
+    { label: "keeps an empty PATH entry", path: "", expected: `:${vendorDirs("/home/ada")}` },
     {
       label: "follows the instance's HOME, where its installer writes",
       path: "/usr/bin",
       home: "/srv/work",
-      expected: "/usr/bin:/srv/work/.local/bin",
+      expected: `/usr/bin:${vendorDirs("/srv/work")}`,
     },
   ])("puts vendor CLI install folders on PATH: $label", ({ path, home, expected }) =>
     Effect.gen(function* () {

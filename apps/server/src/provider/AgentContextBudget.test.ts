@@ -1,3 +1,4 @@
+import { isVendorCliInstallDriver } from "@t3tools/shared/vendorCliInstall";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -107,7 +108,6 @@ import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { buildCodexAdditionalContext } from "./CodexDeveloperInstructions.ts";
 import * as DocumentText from "./DocumentText.ts";
 import * as ModelManifest from "./ModelManifest.ts";
-import * as ProviderFleetSync from "./ProviderFleetSync.ts";
 import * as ProviderInstallation from "./providerInstallation.ts";
 import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
@@ -319,14 +319,12 @@ const layerPeerClients = PeerMcpClient.layer.pipe(Layer.provideMerge(layerPeerCo
 
 const layerProviderInstallation = Layer.succeed(
   ProviderInstallation.ProviderInstallation,
-  // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The context budget needs fleet sync without starting managed CLI installers.
+  // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The context budget lists provider tools without running installers.
   ProviderInstallation.ProviderInstallation.of({
     start: () => Effect.die("unused"),
     cancel: () => Effect.die("unused"),
     subscribe: () => Stream.empty,
-    changes: () => Stream.empty,
-    remove: () => Effect.die("unused"),
-    subscribeLocalChanges: Effect.succeed(Stream.empty),
+    canInstall: isVendorCliInstallDriver,
   }),
 );
 
@@ -337,7 +335,7 @@ const layerMemory = MemoryService.layer.pipe(
 
 const layerForkProviderServices = Layer.mergeAll(
   layerMemory,
-  ProviderFleetSync.layer.pipe(Layer.provideMerge(layerProviderInstallation)),
+  layerProviderInstallation,
   ProviderMaintenanceRunner.layer,
 ).pipe(Layer.provideMerge(layerPeerClients));
 

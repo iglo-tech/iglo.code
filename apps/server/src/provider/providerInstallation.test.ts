@@ -1,4 +1,3 @@
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
@@ -6,22 +5,13 @@ import {
   ProviderInstanceId,
   type ProviderInstallState,
 } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
-import * as HttpClient from "effect/http/HttpClient";
 
-import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as CodexInstallation from "./CodexInstallation.ts";
-import * as AntigravityInstallation from "./AntigravityInstallation.ts";
-import * as ModelManifest from "./ModelManifest.ts";
-import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as ProviderInstallation from "./providerInstallation.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
@@ -39,7 +29,6 @@ const state: ProviderInstallState = {
   totalBytes: null,
   version: null,
   installedVersion: null,
-  canRemove: false,
   message: null,
 };
 
@@ -72,18 +61,7 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
 ) {
   const calls: string[] = [];
   const observed = yield* Deferred.make<void>();
-  let protectedPaths: ReadonlyArray<string> = [];
   const configured = input.instance ?? instance();
-  const installationInfra = Layer.mergeAll(
-    ServerConfig.layerTest(process.cwd(), { prefix: "t3-provider-install-route-test-" }),
-    ModelManifest.layerTest,
-    Layer.succeed(HostProcess.Environment, {}),
-    Layer.succeed(
-      HttpClient.HttpClient,
-      HttpClient.make(() => Effect.die("Installation routing tests must not make HTTP requests.")),
-    ),
-    NodeCrypto.layer,
-  );
   const dependencies = Layer.mergeAll(
     ServerSettings.layerTest(input.settings),
     Layer.effect(
@@ -136,59 +114,15 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
             driver: ProviderDriverKind.make(vendorDriver),
             phase: "idle",
           }),
+        // Ends after its last state is handled, so `observed` marks the end of the service's watch.
         changes: (vendorDriver) =>
-          Stream.succeed({ ...state, driver: ProviderDriverKind.make(vendorDriver) }),
+          vendorDriver === driver
+            ? Stream.fromIterable(input.installStates ?? [state]).pipe(
+                Stream.ensuring(Deferred.succeed(observed, undefined)),
+              )
+            : Stream.empty,
       }),
     ),
-    Layer.effect(
-      CodexInstallation.CodexInstallation,
-      Effect.gen(function* () {
-        const config = yield* ServerConfig.ServerConfig;
-        const base = yield* CodexInstallation.makeCodexInstallation({ baseDir: config.baseDir });
-        return CodexInstallation.CodexInstallation.of({
-          ...base,
-          start: Effect.sync(() => {
-            calls.push("codex-start");
-            return { ...state, driver: ProviderDriverKind.make("codex") };
-          }),
-          state: Effect.succeed({ ...state, driver: ProviderDriverKind.make("codex") }),
-          changes: Stream.succeed({ ...state, driver: ProviderDriverKind.make("codex") }),
-        });
-      }),
-    ).pipe(Layer.provide(installationInfra)),
-    Layer.effect(
-      AntigravityInstallation.AntigravityInstallation,
-      Effect.gen(function* () {
-        const config = yield* ServerConfig.ServerConfig;
-        const base = yield* AntigravityInstallation.makeAntigravityInstallation({
-          baseDir: config.baseDir,
-          updateChecksEnabled: Effect.succeed(false),
-        });
-        return AntigravityInstallation.AntigravityInstallation.of({
-          ...base,
-          supported: true,
-          start: Effect.sync(() => {
-            calls.push("start");
-            return { ...state, operationId: "install-1", phase: "downloading" as const };
-          }),
-          cancel: () =>
-            Effect.sync(() => {
-              calls.push("cancel");
-              return state;
-            }),
-          state: Effect.succeed(state),
-          // Ends after its last state is handled, so `observed` marks the end of the service's watch.
-          changes: Stream.fromIterable(input.installStates ?? [state]).pipe(
-            Stream.ensuring(Deferred.succeed(observed, undefined)),
-          ),
-          remove: (paths) =>
-            Effect.sync(() => {
-              protectedPaths = paths ?? [];
-              calls.push("remove");
-            }),
-        });
-      }),
-    ).pipe(Layer.provide(installationInfra)),
   );
   const context = yield* Layer.build(ProviderInstallation.layer.pipe(Layer.provide(dependencies)));
   const router = yield* Effect.service(ProviderInstallation.ProviderInstallation).pipe(
@@ -198,7 +132,6 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
     router,
     calls,
     observed,
-    protectedPaths: () => protectedPaths,
   };
 });
 
@@ -211,14 +144,13 @@ const installed = (operationId: string, phase: ProviderInstallState["phase"]) =>
 
 describe("provider installation routing", () => {
   it.effect.each([
-    { phase: "succeeded", checkFails: false, expectedChecks: 1 },
-    { phase: "succeeded", checkFails: true, expectedChecks: 1 },
-    { phase: "cancelled", checkFails: false, expectedChecks: 0 },
+    { phase: "succeeded", expected: ["refresh"] },
+    { phase: "failed", expected: [] },
+    { phase: "cancelled", expected: [] },
   ] as const)(
-    "checks account access once after an installation is $phase, checkFails=$checkFails",
-    ({ phase, checkFails, expectedChecks }) =>
+    "re-probes the driver's instances once after an install is $phase",
+    ({ phase, expected }) =>
       Effect.gen(function* () {
-        let checks = 0;
         // No client starts this install: the provider update flow runs the installer itself.
         const harness = yield* makeHarness({
           installStates: [
@@ -226,69 +158,21 @@ describe("provider installation routing", () => {
             installed("install-1", phase),
             { ...installed("install-1", phase), version: "1.5.8" },
           ],
-          instance: Object.assign(instance(), {
-            enabled: true,
-            refreshModels: () =>
-              Effect.sync(() => {
-                checks++;
-              }).pipe(
-                Effect.andThen(
-                  checkFails
-                    ? Effect.fail(
-                        new ProviderDriverError({
-                          driver,
-                          instanceId,
-                          detail: "Sign in required.",
-                        }),
-                      )
-                    : Effect.void,
-                ),
-              ),
-          }),
         });
         yield* Deferred.await(harness.observed);
-        assert.strictEqual(checks, expectedChecks);
-        assert.deepEqual(harness.calls, expectedChecks > 0 ? ["refresh"] : []);
+        assert.deepEqual(harness.calls, [...expected]);
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("protects another instance's binary found through its own PATH", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const platform = yield* HostProcess.Platform;
-      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-provider-install-route-" });
-      const binary = platform === "win32" ? "agy-test.exe" : "agy-test";
-      const executable = path.join(directory, binary);
-      yield* fs.writeFileString(executable, "test");
-      yield* fs.chmod(executable, 0o755);
-      const other = ProviderInstanceId.make("antigravity-work");
-      const harness = yield* makeHarness({
-        settings: {
-          providerInstances: {
-            [other]: {
-              driver,
-              config: { binaryPath: binary },
-              environment: [{ name: "PATH", value: directory, sensitive: false }],
-            },
-          },
-        },
-      });
-      yield* harness.router.remove({ instanceId });
-      assert.include(harness.protectedPaths(), executable);
-      assert.deepEqual(harness.calls, ["remove", "refresh"]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  );
-
   it.effect.each([
-    { kind: "claudeAgent", config: {}, expected: "vendor-start:claudeAgent" },
-    { kind: "claudeAgent", config: { binaryPath: "claude" }, expected: "vendor-start:claudeAgent" },
-    { kind: "codex", config: {}, expected: "vendor-start:codex" },
-    { kind: "codex", config: { setupMode: "existing" }, expected: "vendor-start:codex" },
-    { kind: "codex", config: { setupMode: "managed" }, expected: "codex-start" },
-    // iglo.code runs only its own Antigravity install, never the vendor script's PATH `agy`.
-    { kind: "antigravity", config: {}, expected: "start" },
-  ] as const)("installs $kind with $config through $expected", ({ kind, config, expected }) =>
+    { kind: "claudeAgent", config: {} },
+    { kind: "claudeAgent", config: { binaryPath: "claude" } },
+    { kind: "codex", config: { setupMode: "existing" } },
+    { kind: "codex", config: { setupMode: "managed" } },
+    { kind: "antigravity", config: {} },
+    { kind: "opencode", config: {} },
+    { kind: "pi", config: {} },
+  ] as const)("installs $kind with $config through the vendor's installer", ({ kind, config }) =>
     Effect.gen(function* () {
       const id = ProviderInstanceId.make(kind);
       const harness = yield* makeHarness({
@@ -298,14 +182,19 @@ describe("provider installation routing", () => {
         },
       });
       yield* harness.router.start({ instanceId: id });
-      assert.deepEqual(harness.calls, [expected]);
+      assert.deepEqual(harness.calls, [`vendor-start:${kind}`]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.effect.each([
-    { kind: "claudeAgent", binaryPath: "/opt/claude/bin/claude" },
-    { kind: "codex", binaryPath: "~/bin/codex" },
-  ])("refuses to install $kind over a custom executable", ({ kind, binaryPath }) =>
+    {
+      kind: "claudeAgent",
+      binaryPath: "/opt/claude/bin/claude",
+      detail: "Install or update it there yourself",
+    },
+    { kind: "codex", binaryPath: "~/bin/codex", detail: "Install or update it there yourself" },
+    { kind: "cursor", binaryPath: "", detail: "no official installer" },
+  ])("refuses to install $kind with binaryPath '$binaryPath'", ({ kind, binaryPath, detail }) =>
     Effect.gen(function* () {
       const id = ProviderInstanceId.make(kind);
       const harness = yield* makeHarness({
@@ -317,7 +206,7 @@ describe("provider installation routing", () => {
         },
       });
       const error = yield* Effect.flip(harness.router.start({ instanceId: id }));
-      assert.include(error.detail, "custom executable");
+      assert.include(error.detail, detail);
       assert.deepEqual(harness.calls, []);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );

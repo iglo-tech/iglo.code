@@ -3,15 +3,14 @@ import {
   ProviderSetupError,
   TextGenerationError,
   type CodexSettings,
-  type ProviderInstallState,
   type ServerProvider,
 } from "@t3tools/contracts";
 import {
-  createProviderVersionAdvisory,
-  makeManualOnlyProviderMaintenanceCapabilities,
-  type ProviderMaintenanceCapabilities,
+  enrichProviderSnapshotWithVersionAdvisory,
+  makeCachedProviderMaintenanceResolution,
+  resolveProviderMaintenanceCapabilitiesEffect,
 } from "@t3tools/provider-core/server/maintenanceResolver";
-import type { ProviderMaintenanceManagedAction } from "@t3tools/provider-core/server/maintenance";
+import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -23,7 +22,7 @@ import { makeCodexTextGeneration } from "../../textGeneration/CodexTextGeneratio
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { chatGptModels } from "../CodexChatGptModels.ts";
 import { makeCodexManagedRuntime } from "../CodexManagedRuntime.ts";
-import { CodexInstallationError, type CodexExecutable } from "../CodexInstallation.ts";
+import { makeCodexMaintenanceResolver, withCodexNativeLatestVersion } from "./CodexMaintenance.ts";
 import { ProviderDriverError } from "../Errors.ts";
 import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
@@ -37,7 +36,10 @@ import {
   probeCodexSkillsForCwd,
 } from "../CodexProvider.ts";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import {
+  mergeProviderInstanceEnvironment,
+  withVendorCliInstallPath,
+} from "@t3tools/provider-core/server/instanceEnvironment";
 import {
   type ProviderDriverCreateInput,
   type ProviderInstance,
@@ -46,15 +48,6 @@ import { codexContinuationIdentity } from "./CodexHomeLayout.ts";
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
 import { HttpClient } from "effect/http";
 const DRIVER = ProviderDriverKind.make("codex");
-const INSTALLING_PHASES: ReadonlySet<ProviderInstallState["phase"]> = new Set([
-  "downloading",
-  "extracting",
-  "verifying",
-]);
-const manualMaintenance = makeManualOnlyProviderMaintenanceCapabilities({
-  provider: DRIVER,
-  packageName: null,
-});
 
 export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(function* (
   input: ProviderDriverCreateInput<CodexSettings>,
@@ -80,69 +73,49 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
     accentColor,
     continuationGroupKey: continuationIdentity.continuationKey,
   });
-  const installation = runtime.installation;
+  const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
   const updateChecksEnabled = host.settings.get.pipe(
     Effect.map((current) => current.enableProviderUpdateChecks),
     Effect.orElseSucceed(() => true),
   );
-  const updateManagedRuntime: ProviderMaintenanceManagedAction["run"] = Effect.fn(
-    "CodexManagedProvider.updateManagedRuntime",
-  )(function* (onProgress) {
-    const started = yield* installation.start;
-    // Download progress repeats one state many times, so each phase reports once.
-    const finished = yield* installation.changes.pipe(
-      Stream.takeUntil(
-        (state) => state.operationId !== started.operationId || !INSTALLING_PHASES.has(state.phase),
-      ),
-      Stream.changesWith(
-        (previous, next) => previous.phase === next.phase && previous.message === next.message,
-      ),
-      Stream.tap((state) =>
-        state.message !== null && INSTALLING_PHASES.has(state.phase)
-          ? onProgress(state.message)
-          : Effect.void,
-      ),
-      Stream.runLast,
-      Effect.map(Option.getOrElse(() => started)),
+  // The device's `codex`, updated through whatever installed it (npm, Homebrew, mise, `codex update`).
+  const resolveInstallation = yield* makeCachedProviderMaintenanceResolution(
+    resolveProviderMaintenanceCapabilitiesEffect(
+      makeCodexMaintenanceResolver(runtime.homeLayout.sharedHomePath),
+      {
+        binaryPath: "codex",
+        env: yield* withVendorCliInstallPath(
+          yield* mergeProviderInstanceEnvironment(input.environment),
+        ),
+        npmCacheDir: path.join(host.paths.providerStatusCacheDir, "npm"),
+      },
+    ).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    ),
+  );
+  const resolveMaintenance: typeof resolveInstallation = (options) =>
+    resolveInstallation(options).pipe(
+      Effect.map((capabilities) => withCodexNativeLatestVersion(capabilities, http)),
     );
-    if (finished.phase !== "succeeded") {
-      return yield* new CodexInstallationError({
-        operation: "update",
-        detail: finished.message ?? "Could not update Codex.",
+  const advise = Effect.fn("CodexManagedProvider.advise")(
+    function* (snapshot: ServerProvider) {
+      const capabilities = yield* resolveMaintenance();
+      return yield* enrichProviderSnapshotWithVersionAdvisory(snapshot, capabilities, {
+        enableProviderUpdateChecks: yield* updateChecksEnabled,
       });
-    }
-  });
-  // Only a managed install moves to the release the installation offers; a local Codex stays manual.
-  const managedMaintenance = (state: ProviderInstallState): ProviderMaintenanceCapabilities =>
-    state.source === "managed" && state.installedVersion != null
-      ? {
-          ...manualMaintenance,
-          latestVersion: state.version,
-          managedUpdate: { lockKey: `${DRIVER}-managed`, run: updateManagedRuntime },
-        }
-      : state.source === "local" && state.executablePath
-        ? { ...manualMaintenance, installPath: state.executablePath }
-        : manualMaintenance;
-  const withVersionAdvisory =
-    (executable: CodexExecutable) =>
-    (snapshot: ServerProvider): Effect.Effect<ServerProvider> =>
-      Effect.gen(function* () {
-        if (executable.source !== "managed" || !(yield* updateChecksEnabled)) return snapshot;
-        const state = yield* installation.state;
-        if (state.installedVersion !== executable.version || state.version === null)
-          return snapshot;
-        return {
-          ...snapshot,
-          versionAdvisory: createProviderVersionAdvisory({
-            driver: DRIVER,
-            currentVersion: state.installedVersion,
-            latestVersion: state.version,
-            checkedAt: snapshot.checkedAt,
-            maintenanceCapabilities: managedMaintenance(state),
-          }),
-        };
-      });
+    },
+    Effect.provideService(HttpClient.HttpClient, http),
+    Effect.provideService(ProviderLatestVersions.ProviderLatestVersions, latestVersions),
+  );
   const setup = { canAuthenticate: true, canInstall: true };
+  // An installed device CLI updates through its own channel; only a missing one or an earlier
+  // release's copy offers the vendor installer.
+  const installedSetup = (source: "managed" | "local") => ({
+    canAuthenticate: true,
+    canInstall: source === "managed",
+  });
   const runtimePaths = {
     homePath: runtime.homeLayout.sharedHomePath,
     shadowHomePath: runtime.homeLayout.mode === "authOverlay" ? runtime.homePath : null,
@@ -162,24 +135,23 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
   const check = Effect.gen(function* () {
     const base = yield* pending;
     if (!enabled) return base;
-    const executable = yield* runtime.installation.resolve().pipe(Effect.option);
-    if (Option.isNone(executable))
+    const resolved = yield* runtime.installation.resolve().pipe(Effect.result);
+    if (resolved._tag === "Failure")
       return {
         ...base,
         installed: false,
         models: [],
-        message: "Set up Codex to get started.",
+        message: resolved.failure.detail,
         auth: { status: "unauthenticated" as const },
       };
-    if (executable.value.source === "managed" && (yield* updateChecksEnabled))
-      yield* Effect.forkIn(installation.checkForUpdate, providerScope);
-    const advise = withVersionAdvisory(executable.value);
+    const executable = { value: resolved.success };
     const saved = yield* runtime.auth.read.pipe(Effect.orElseSucceed(() => Option.none()));
     if (Option.isSome(saved) && !saved.value.scopes.includes("chatgpt.tokens.use.direct"))
-      return yield* advise({
+      return {
         ...base,
         installed: true,
         version: executable.value.version,
+        setup: installedSetup(executable.value.source),
         models: [],
         message:
           "Signed in with ChatGPT, but token sharing is disabled. Sign in again and enable token sharing, or use another provider.",
@@ -188,16 +160,17 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
           label: "ChatGPT",
           ...(saved.value.email?.trim() ? { email: saved.value.email.trim() } : {}),
         },
-      });
+      };
     if (Option.isNone(saved))
-      return yield* advise({
+      return {
         ...base,
         installed: true,
         version: executable.value.version,
+        setup: installedSetup(executable.value.source),
         models: [],
         message: "Sign in with ChatGPT to use Codex.",
         auth: { status: "unauthenticated" as const },
-      });
+      };
     const usageLimits = {
       checkedAt: base.checkedAt,
       windows: [],
@@ -262,8 +235,13 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
                 }
               : {}),
           })),
-          setup,
+          setup: installedSetup(executable.value.source),
           runtimePaths,
+          ...(executable.value.source === "managed"
+            ? {
+                message: `Using a Codex copy an earlier iglo.code release installed at ${executable.value.executablePath}. iglo.code no longer updates it: install Codex on this device to switch.`,
+              }
+            : {}),
           ...(draft.slashCommands
             ? {
                 slashCommands: draft.slashCommands.filter((command) => command.name !== "feedback"),
@@ -278,6 +256,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
             ...base,
             installed: true,
             version: executable.value.version,
+            setup: installedSetup(executable.value.source),
             models: [],
             auth: {
               status:
@@ -301,7 +280,6 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
         ),
       ),
       Effect.scoped,
-      Effect.flatMap(advise),
     );
   }).pipe(
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -309,12 +287,14 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
     Effect.provideService(Path.Path, path),
   );
   const snapshot = yield* makeManagedServerProvider({
-    resolveMaintenance: () => installation.state.pipe(Effect.map(managedMaintenance)),
+    resolveMaintenance,
     getSettings: host.settings.get,
     streamSettings: host.settings.changes,
     haveSettingsChanged: () => false,
     initialSnapshot: () => pending,
     checkProvider: check,
+    enrichSnapshot: ({ snapshot, publishSnapshot }) =>
+      advise(snapshot).pipe(Effect.flatMap(publishSnapshot)),
   }).pipe(
     Effect.mapError(
       (cause) =>
@@ -329,16 +309,6 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
   yield* runtime.auth.controller.subscribe("managed-codex-snapshot").pipe(
     Stream.filter((state) => ["idle", "succeeded", "failed", "cancelled"].includes(state.phase)),
     // Sign-out interrupts in-flight probes; keep listening for its subsequent idle refresh.
-    Stream.runForEach(() => snapshot.refresh.pipe(Effect.ignoreCause({ log: true }))),
-    Effect.forkScoped,
-  );
-  // An update lookup or a finished update changes what is offered or installed.
-  yield* installation.changes.pipe(
-    Stream.changesWith(
-      (previous, next) =>
-        previous.version === next.version && previous.installedVersion === next.installedVersion,
-    ),
-    Stream.drop(1),
     Stream.runForEach(() => snapshot.refresh.pipe(Effect.ignoreCause({ log: true }))),
     Effect.forkScoped,
   );

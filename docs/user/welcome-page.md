@@ -27,8 +27,8 @@ computer follow, then **Add more agents** for everything else.
 
 **Set up** opens one agent and walks you through numbered steps, one agent at a time:
 
-1. **Install** runs the vendor's own installer (iglo.code's managed runtime for
-   Antigravity). **Show command** shows what runs. Skipped when the agent is installed.
+1. **Install** runs the vendor's own installer on the computer, which puts the CLI
+   where it normally goes. **Show command** shows what runs. Skipped when the agent is installed.
 2. **Sign in**: press **Open** to open the vendor's sign-in page in a new tab.
 3. **Paste the code**: when the page shows a code, paste it and press **Finish**.
    On the same computer the page finishes the sign-in by itself.

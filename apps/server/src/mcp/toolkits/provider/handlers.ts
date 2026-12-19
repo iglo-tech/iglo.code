@@ -13,13 +13,17 @@ import {
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import {
+  isVendorCliInstallDriver,
+  vendorCliInstallCommand,
+} from "@t3tools/shared/vendorCliInstall";
 
 import * as ServerSettings from "../../../serverSettings.ts";
 import { deriveProviderInstanceConfigMap } from "../../../provider/ProviderInstanceRegistryHydration.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as ProviderAuthService from "../../../provider/ProviderAuthService.ts";
-import * as ProviderFleetSync from "../../../provider/ProviderFleetSync.ts";
 import * as ProviderInstallation from "../../../provider/providerInstallation.ts";
 import * as ProviderInstanceRegistry from "../../../provider/ProviderInstanceRegistry.ts";
 import * as ProviderMaintenanceRunner from "../../../provider/providerMaintenanceRunner.ts";
@@ -49,15 +53,28 @@ const invalid = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });
 const setupFailure = (error: ProviderSetupError) => invalid(error.detail);
 
+/** The vendor's own install command for this driver on this machine, if it publishes one. */
+const installCommandFor = (driver: string): string | undefined => {
+  if (!isVendorCliInstallDriver(driver)) return undefined;
+  const platform = HostProcess.Platform.defaultValue();
+  return (
+    vendorCliInstallCommand(
+      driver,
+      platform === "win32" ? "windows" : platform === "darwin" ? "darwin" : "linux",
+    ) ?? undefined
+  );
+};
+
 const nextStep = (provider: ServerProvider): string | undefined => {
   const docs = provider.setup?.documentationUrl;
   // An unavailable instance reads as disabled; its message says why, and enabling will not help.
   if (provider.availability === "unavailable") return undefined;
   if (!provider.enabled) return "Disabled: provider_install with action enable.";
   if (!provider.installed) {
-    return provider.setup?.canInstall
-      ? "Not installed: provider_install with action install."
-      : `Not installed, and iglo.code cannot install it. Install its CLI on that machine${docs === undefined ? "" : ` (${docs})`}, then provider_status with recheck.`;
+    const command = installCommandFor(provider.driver);
+    return provider.setup?.canInstall && command !== undefined
+      ? `Not installed: provider_install with action install runs \`${command}\` on that machine.`
+      : `Not installed. Install its CLI on that machine${command === undefined ? (docs === undefined ? "" : ` (${docs})`) : ` with \`${command}\``}, then provider_status with recheck.`;
   }
   if (provider.auth.status === "unauthenticated") {
     return provider.setup?.canAuthenticate
@@ -72,6 +89,8 @@ const nextStep = (provider: ServerProvider): string | undefined => {
 const summarize = (provider: ServerProvider): ProviderMcpSummary => {
   const next = nextStep(provider);
   const latestVersion = provider.versionAdvisory?.latestVersion ?? undefined;
+  const executablePath = provider.installed ? provider.versionAdvisory?.executablePath : undefined;
+  const installCommand = provider.installed ? undefined : installCommandFor(provider.driver);
   return {
     instanceId: provider.instanceId,
     driver: provider.driver,
@@ -86,6 +105,8 @@ const summarize = (provider: ServerProvider): ProviderMcpSummary => {
       ...(provider.auth.email === undefined ? {} : { email: provider.auth.email }),
     },
     ...(provider.message === undefined ? {} : { message: provider.message }),
+    ...(executablePath === undefined ? {} : { executablePath }),
+    ...(installCommand === undefined ? {} : { installCommand }),
     canInstall: provider.setup?.canInstall ?? false,
     canSignIn: provider.setup?.canAuthenticate ?? false,
     ...(latestVersion === undefined ? {} : { latestVersion }),
@@ -126,7 +147,7 @@ const recheckInstance = Effect.fn("ProviderMcp.recheckInstance")(function* (
 
 const currentInstall = (instanceId: ProviderInstanceId) =>
   Effect.flatMap(ProviderInstallation.ProviderInstallation, (installation) =>
-    installation.changes({ instanceId }).pipe(Stream.runHead),
+    installation.subscribe({ instanceId }).pipe(Stream.runHead),
   );
 
 const awaitInstall = Effect.fn("ProviderMcp.awaitInstall")(function* (
@@ -137,7 +158,7 @@ const awaitInstall = Effect.fn("ProviderMcp.awaitInstall")(function* (
   if (started.operationId === null || INSTALL_SETTLED.has(started.phase)) return started;
   const installation = yield* ProviderInstallation.ProviderInstallation;
   let latest = started;
-  yield* installation.changes({ instanceId }).pipe(
+  yield* installation.subscribe({ instanceId }).pipe(
     Stream.tap((state) =>
       Effect.sync(() => {
         if (state.operationId === started.operationId) latest = state;
@@ -387,7 +408,6 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
         environmentId: scope.environmentId,
         label: "This environment",
         here: true,
-        sync: yield* (yield* ProviderFleetSync.ProviderFleetSync).state,
         providers: (recheck === true
           ? yield* registry.refresh()
           : yield* registry.getProviders
@@ -420,13 +440,10 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
                     }),
                   ),
               }),
-              Effect.zip(links.holdsSessionHere(link.environmentId)),
-              Effect.map(([result, followed]) => ({
+              Effect.map((result) => ({
                 environmentId: link.environmentId,
                 label: link.label,
                 here: false,
-                followed,
-                ...(result.sync === undefined ? {} : { sync: result.sync }),
                 providers: result.providers,
               })),
               Effect.catch((error) =>
@@ -453,16 +470,18 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
           : instanceId === undefined
             ? yield* registry.refresh()
             : yield* recheckInstance(instanceId);
-      const sync = yield* (yield* ProviderFleetSync.ProviderFleetSync).state;
-      if (instanceId === undefined) return { providers: providers.map(summarize), sync };
+      if (instanceId === undefined) return { providers: providers.map(summarize) };
       const provider = yield* findProvider(instanceId, providers);
-      const install = provider.setup?.canInstall
-        ? Option.flatten(yield* currentInstall(instanceId).pipe(Effect.option))
+      const installation = yield* ProviderInstallation.ProviderInstallation;
+      // A read: installer output can name paths and hosts, so only provider_install returns it.
+      const install = installation.canInstall(provider.driver)
+        ? Option.flatten(yield* currentInstall(instanceId).pipe(Effect.option)).pipe(
+            Option.map(({ output: _output, ...state }) => state),
+          )
         : Option.none();
       return {
         providers: [summarize(provider)],
         ...(Option.isSome(install) ? { install: install.value } : {}),
-        sync,
       };
     }),
   ),
@@ -498,8 +517,7 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
           };
         }
         const installation = yield* ProviderInstallation.ProviderInstallation;
-        const managed = provider.setup?.canInstall === true;
-        if (action === "update" && !managed) {
+        if (action === "update") {
           if (provider.versionAdvisory?.canUpdate !== true) {
             const command = provider.versionAdvisory?.updateCommand;
             return yield* invalid(
@@ -527,9 +545,12 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
           ) {
             return yield* new OrchestratorMcpFailure({
               code: "orchestration_error",
-              message:
+              message: [
                 after.updateState.message ??
-                `Updating ${provider.driver} did not take effect. Check it in Settings → Providers.`,
+                  `Updating ${provider.driver} did not take effect. Check it in Settings → Providers.`,
+                // The command's own output makes a failure actionable.
+                ...(after.updateState.output ? [after.updateState.output.slice(-2_000)] : []),
+              ].join("\n"),
             });
           }
           return {
@@ -538,17 +559,11 @@ export const layer = McpToolAccess.toLayer(ProviderToolkit, {
             ...(after === undefined ? {} : { provider: summarize(after) }),
           };
         }
-        if (!managed) {
+        if (!installation.canInstall(provider.driver)) {
           const docs = provider.setup?.documentationUrl;
           return yield* invalid(
-            `iglo.code does not manage the ${provider.driver} runtime, so it cannot ${action} it. Install or remove its CLI on that machine${docs === undefined ? "" : ` (${docs})`}, then provider_status with recheck.`,
+            `${provider.driver} has no official installer iglo.code can run. Install its CLI on that machine${docs === undefined ? "" : ` (${docs})`}, then provider_status with recheck.`,
           );
-        }
-        if (action === "remove") {
-          const removed = yield* installation
-            .remove({ instanceId })
-            .pipe(Effect.mapError(setupFailure));
-          return yield* installResult(instanceId, removed);
         }
         if (action === "cancel") {
           const current = Option.flatten(

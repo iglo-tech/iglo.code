@@ -31,16 +31,8 @@ export interface ProviderMaintenanceCapabilities {
   readonly commandPath?: string;
   /** Displayed for manual updates; never executed by iglo.code. */
   readonly manualCommand?: string;
-  /** Updates a runtime iglo.code installed itself, used when there is no `update` command. */
-  readonly managedUpdate?: ProviderMaintenanceManagedAction;
-}
-
-export interface ProviderMaintenanceManagedAction {
-  readonly lockKey: string;
-  /** Completes once the new runtime is installed. `onProgress` takes each step's status line. */
-  readonly run: (
-    onProgress: (message: string) => Effect.Effect<void>,
-  ) => Effect.Effect<void, Error>;
+  /** The executable this instance runs, as resolved from Binary path or PATH. */
+  readonly executablePath?: string;
 }
 
 export interface ProviderMaintenanceCommandAction {

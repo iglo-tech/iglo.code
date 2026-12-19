@@ -875,6 +875,31 @@ const followVitePlusSystemFirstShim = Effect.fn("followVitePlusSystemFirstShim")
   return yield* resolveNextOnPath(context);
 });
 
+/**
+ * A mise shim for a CLI that is an npm global under mise's own Node: npm owns that install, so
+ * maintenance follows the shim to it and updates it with that Node's npm.
+ */
+const followMiseNodeShim = Effect.fn("followMiseNodeShim")(function* (
+  context: ProviderMaintenanceResolutionContext,
+  packageName: string,
+) {
+  if (!isMiseExecutablePath(context.realCommandPath)) return context;
+  const commandName = normalizeCommandPath(context.resolvedCommandPath)
+    .split("/")
+    .at(-1)
+    ?.replace(/\.(?:exe|cmd|bat|ps1)$/, "");
+  if (!commandName) return context;
+  const which = nonEmptyString(
+    yield* runProbe(context.realCommandPath, ["which", commandName], context.env),
+  );
+  if (!which) return context;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const realCommandPath = yield* fileSystem.realPath(which).pipe(Effect.orElseSucceed(() => which));
+  if (!normalizeCommandPath(realCommandPath).includes("/mise/installs/node/")) return context;
+  if (npmGlobalPrefixFromCommandPath(realCommandPath, packageName) === null) return context;
+  return { ...context, resolvedCommandPath: which, realCommandPath };
+});
+
 /** Omarchy's per-account dispatcher is a plain script that drops its folder from PATH and execs the next same-named command. */
 const followOmarchyAccountDispatcher = Effect.fn("followOmarchyAccountDispatcher")(function* (
   context: ProviderMaintenanceResolutionContext,
@@ -928,8 +953,9 @@ export const resolvePackageManagedProviderMaintenance = Effect.fn(
       packageName: definition.npmPackageName,
     });
   }
-  const context = yield* followVitePlusSystemFirstShim(
-    yield* followOmarchyAccountDispatcher(configuredContext),
+  const context = yield* followMiseNodeShim(
+    yield* followVitePlusSystemFirstShim(yield* followOmarchyAccountDispatcher(configuredContext)),
+    definition.npmPackageName,
   );
   const manual = makeManualOnlyProviderMaintenanceCapabilities({
     provider: definition.provider,
@@ -1525,6 +1551,7 @@ export const resolveProviderMaintenanceCapabilitiesEffect = Effect.fn(
     const capabilities = yield* resolver.resolve(context);
     return {
       ...capabilities,
+      executablePath: capabilities.executablePath ?? resolvedCommandPath,
       commandPath:
         capabilities.commandPath ?? (yield* installationName(capabilities.packageName, context)),
     };
@@ -1574,7 +1601,7 @@ function deriveVersionAdvisory(input: {
     return {
       status: "behind_latest",
       message:
-        input.capabilities.update === null && !input.capabilities.managedUpdate
+        input.capabilities.update === null
           ? manualUpdateMessage(input.latestVersion, input.capabilities.installPath)
           : PROVIDER_UPDATE_ACTION_TOAST_MESSAGE,
     };
@@ -1606,8 +1633,9 @@ export function createProviderVersionAdvisory(input: {
       resolveLatestProviderUpdateAction(capabilities, latestVersion)?.command ??
       capabilities.manualCommand ??
       null,
-    canUpdate: capabilities.update !== null || capabilities.managedUpdate !== undefined,
+    canUpdate: capabilities.update !== null,
     canInstallVersion: makeTargetedProviderUpdateAction(capabilities, "0.0.0") !== null,
+    ...(capabilities.executablePath ? { executablePath: capabilities.executablePath } : {}),
     checkedAt: input.checkedAt ?? null,
     message: advisory.message,
   };

@@ -27,11 +27,22 @@ current when an authorized change replaces a decision.
   request, Antigravity-owned identifiers, runtime labels, and state files use
   `iglo-code`; legacy state filenames are read only to preserve
   existing profiles, and ACP/package API names remain upstream-owned.
-- **Antigravity runs only iglo.code's own install.** `AntigravityInstallation` resolves the managed
-  runtime or an explicit **Binary path**, never an `agy` found on PATH (upstream prefers a
-  compatible PATH `agy` and updates it with `agy update`). In `providerInstallation.ts` Antigravity's install route is `managedRoute(antigravityInstallation)` only; upstream's vendor-script route, `resolveCompatiblePath`, and vendor Antigravity watch stay out. The fork drops upstream's `resolvePath`
-  and its PATH probe cache; the `"path"` source literal and the driver's PATH branches stay so
-  upstream's driver merges cleanly, but `resolve` never returns them. Quota reads run `agy usage --json` with the session's sign-in environment instead of
+- **Provider CLIs install only through the vendor's own installer.** Install (Settings, Welcome,
+  `provider_install`, `iglo.code provider install`) runs the official command from
+  `packages/shared/src/vendorCliInstall.ts` for every driver that has one (Claude, Codex,
+  Antigravity, OpenCode, Kiro, Pi, Muse, fx) through `VendorCliInstallation`, streams its
+  output (URL credentials masked) into `ProviderInstallState.command`/`output`, and links to the
+  CLI it put on PATH. Upstream's managed downloads stay out: `AntigravityInstallation` and
+  `CodexInstallation` only resolve a device binary (PATH `agy`/`codex`, or Binary path) and fall
+  back to an earlier release's `tools/antigravity-acp` or `tools/codex` copy read-only, never
+  downloading, updating, or deleting it; `providerInstallRemove`, `managedUpdate`, and the
+  managed install phases are gone. Antigravity updates with `agy update`, managed-mode Codex
+  through the device Codex's own maintenance. `ProviderInstanceRegistry` offers
+  `setup.canInstall` for any vendor-installable driver whose CLI is missing and whose Binary path
+  is default. `hydratePosixPath` always appends existing CLI folders (mise shims, nvm default,
+  `~/.local/bin`, Homebrew) after the shell PATH, and the maintenance resolver follows a mise
+  shim to a mise Node's npm global. ACP Registry agents keep upstream's registry downloads.
+  Quota reads run `agy usage --json` with the session's sign-in environment instead of
   upstream's token copy in `usage-home`: on Linux `usage-home/.gemini/antigravity-cli` links to the
   profile's `antigravity-acp`; on macOS the read keeps the real home for the login Keychain. The
   driver deletes upstream-era `usage-home` copies at startup. See 03_providers.md.
@@ -591,7 +602,7 @@ current when an authorized change replaces a decision.
   stops reading. Keep this when upstream changes usage access.
 
 - **Provider setup through MCP and the CLI.** Agents check, install, update,
-  remove, and sign in providers with `provider_status`, `provider_install`,
+  and sign in providers with `provider_status`, `provider_install`,
   and `provider_sign_in`
   ([toolkits/provider](../../../apps/server/src/mcp/toolkits/provider/)), which
   take `environmentId` and so route to linked environments like the project
@@ -608,29 +619,6 @@ current when an authorized change replaces a decision.
   schemas live in
   [contracts providerMcp.ts](../../../packages/contracts/src/providerMcp.ts).
   Upstream has no equivalent; if it adds its own, keep one set of tools.
-- **Provider sync across linked environments.**
-  [ProviderFleetSync.ts](../../../apps/server/src/provider/ProviderFleetSync.ts)
-  keeps one newest-wins record per managed runtime (Antigravity, managed Codex)
-  in `<stateDir>/provider-fleet-sync.json`. `ProviderInstallation.subscribeLocalChanges`
-  reports installs that added a runtime and removals that removed one, from any
-  surface; sync's own calls pass `fromSync`, and updates are not reported.
-  Every ten minutes it reads the optional `sync` block of `provider_status`
-  from peers whose bound session here is live and spent from a full-access
-  peer-link grant (`peerSessionHereIsFullAccess` in PeerLinks.ts) and that
-  advertise the `providerFleetSync` capability; it adopts newer records (not
-  more than a day ahead) and applies them. It never creates or enables an
-  instance it does not manage (custom binary paths excluded), enables only after
-  installing, leaves an already installed provider's enabled state alone, and
-  does not act on a removal for a driver it had no record of. Turning sync off
-  or keeping a driver local forgets that driver's records at once (settings
-  subscription), so rejoining installs what the fleet has but never removes.
-  Adopted records are re-shared, so changes spread fleet-wide.
-  Records name a driver, a time and an origin only; removal deletes only
-  `<baseDir>/tools/<runtime>`, never a `local` install. Platform, custom-path and
-  not-managed refusals are final; other failures back off (8 tries). Settings
-  `providerFleetSync` and `providerFleetSyncLocalOnly` (Settings switch,
-  `iglo.code provider sync`, `environment_preferences_update`);
-  `provider_fleet` and `iglo.code provider fleet` show the matrix.
 - **Move a thread between projects.** Upstream ships the server side
   (`threads.moveWorkspace` in
   [ThreadWorkspaceService.ts](../../../apps/server/src/project/ThreadWorkspaceService.ts),
@@ -842,8 +830,8 @@ current when an authorized change replaces a decision.
   cap. It removes any ambient `OPENROUTER_API_KEY` and passes only iglo.code's key (`memory`
   settings, or the Cloud speech OpenRouter key with `keySource: "cloudSpeech"`); with none,
   the CLI reads its own credentials file. `MemoryBinaryResolver` picks `memory.binaryPath`,
-  then the managed copy, then `PATH`. `MemoryInstallation` (modelled on `CodexInstallation`,
-  no fleet sync) installs the latest GitHub release of `iglo-tech/iglo.memory` (tag from the
+  then the managed copy, then `PATH`. `MemoryInstallation` (modelled on upstream's managed `CodexInstallation`)
+  installs the latest GitHub release of `iglo-tech/iglo.memory` (tag from the
   `releases/latest` redirect, SHA-256 from `SHA256SUMS`) into
   `<baseDir>/tools/iglo.memory/<version>/` behind an atomic `active.json`, after tar entry
   validation and a staged `--version` check; the previous version stays active until the new

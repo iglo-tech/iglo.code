@@ -14,15 +14,12 @@ import {
   RunId,
   ThreadId,
   type AntigravitySettings,
-  type ProviderInstallState,
   type ServerProvider,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -42,10 +39,7 @@ import {
   ANTIGRAVITY_AUTH_STDOUT_PREFIX,
   resolveAntigravityInstanceDirectories,
 } from "../antigravityAuthSupport.ts";
-import {
-  resolveProviderStatusCachePath,
-  writeProviderStatusCache,
-} from "../providerStatusCache.ts";
+import { writeProviderStatusCache } from "../providerStatusCache.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
@@ -79,32 +73,12 @@ function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'"'"'`)}'`;
 }
 
-const noManagedRuntime: ProviderInstallState = {
-  driver: ProviderDriverKind.make("antigravity"),
-  operationId: null,
-  phase: "idle",
-  downloadedBytes: 0,
-  totalBytes: null,
-  version: null,
-  installedVersion: null,
-  canRemove: false,
-  message: null,
-};
-
-const outdatedManagedRuntime: ProviderInstallState = {
-  ...noManagedRuntime,
-  version: "1.5.18",
-  installedVersion: "1.5.17",
-  canRemove: true,
-};
-
 const makeTestInstallation = (
   managedDirectory: string,
   overrides: Partial<AntigravityInstallation.AntigravityInstallation["Service"]> = {},
 ): AntigravityInstallation.AntigravityInstallation["Service"] =>
   AntigravityInstallation.AntigravityInstallation.of({
     managedDirectory,
-    supported: true,
     resolve: () => Effect.die("unused"),
     acquire: () => Effect.die("unused"),
     compatibility: (version) =>
@@ -115,16 +89,11 @@ const makeTestInstallation = (
           version,
         ),
       ),
-    start: Effect.succeed(noManagedRuntime),
-    cancel: () => Effect.succeed(noManagedRuntime),
-    state: Effect.succeed(noManagedRuntime),
-    changes: Stream.make(noManagedRuntime),
     latestVersion: Effect.succeed(null),
     latestVersionChanges: Stream.make(null),
     checkForUpdate: Effect.void,
     fetchChannelVersion: Effect.succeed(null),
     invalidateUpdateCheck: Effect.void,
-    remove: () => Effect.void,
     ...overrides,
   });
 
@@ -141,9 +110,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     };
     readonly legacyUsageCopy?: boolean;
     readonly customRuntime?: boolean;
-    readonly installState?: ProviderInstallState;
-    /** The states an install started by `start` passes through, the first one included. */
-    readonly installSteps?: ReadonlyArray<ProviderInstallState>;
+    /** Google's latest agy version, as the manifest reports it. */
+    readonly latestVersion?: string | null;
     /** Replaces the chat default that the bundled manifest names. */
     readonly defaultChatModel?: string;
     /** Whether the user allows usage reads. Absent allows them, as an unanswered instance is read. */
@@ -199,7 +167,12 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     yield* fs.writeFileString(legacyTokenPath, "copied legacy token");
   }
   // Ends with the vendor CLI folder, so the driver appends nothing whatever the host PATH holds.
-  const instancePath = `${path.join(root, "instance-bin")}:${baseEnv.PATH ?? ""}:${baseEnv.HOME?.trim() || (yield* HostProcess.HomeDirectory)}/.local/bin`;
+  const vendorHome = baseEnv.HOME?.trim() || (yield* HostProcess.HomeDirectory);
+  const instancePath = [
+    path.join(root, "instance-bin"),
+    baseEnv.PATH ?? "",
+    ...[".local/bin", ".opencode/bin", ".pi/agent/bin"].map((dir) => `${vendorHome}/${dir}`),
+  ].join(":");
 
   const agentExecutables = new Set<string>();
   const makeExecutable = Effect.fn("AntigravityDriverTest.makeExecutable")(function* (
@@ -293,22 +266,12 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     handle: ChildProcessSpawner.ChildProcessHandle;
   }> = [];
 
-  const installState = yield* SubscriptionRef.make(options.installState ?? noManagedRuntime);
-  const manifestVersion = yield* SubscriptionRef.make<string | null>(
-    options.installState?.version ?? null,
-  );
+  const manifestVersion = yield* SubscriptionRef.make<string | null>(options.latestVersion ?? null);
   const updateChecked = yield* Deferred.make<void>();
   let updateCheckInvalidations = 0;
-  const installSteps = options.installSteps ?? [];
   const installation = makeTestInstallation(root, {
-    state: SubscriptionRef.get(installState),
-    changes:
-      installSteps.length > 0
-        ? Stream.fromIterable(installSteps)
-        : SubscriptionRef.changes(installState),
     latestVersion: SubscriptionRef.get(manifestVersion),
     latestVersionChanges: SubscriptionRef.changes(manifestVersion),
-    start: Effect.succeed(installSteps[0] ?? noManagedRuntime),
     checkForUpdate: Deferred.succeed(updateChecked, undefined).pipe(Effect.asVoid),
     fetchChannelVersion: SubscriptionRef.get(manifestVersion),
     invalidateUpdateCheck: Effect.sync(() => {
@@ -448,7 +411,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     second,
     signedOut,
     controls,
-    installState,
+    manifestVersion,
     updateChecked,
     updateCheckInvalidations: () => updateCheckInvalidations,
     acquisitions,
@@ -900,22 +863,23 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
   );
 
   it.effect.skipIf(windowsHost)(
-    "reports an outdated managed runtime as a provider update (#43402)",
+    "runs a copy an earlier release downloaded without updating it, and offers the device install",
     () =>
       Effect.gen(function* () {
-        const h = yield* makeHarness({ installState: outdatedManagedRuntime });
+        const h = yield* makeHarness({ latestVersion: "1.5.18" });
         h.controls.selected = yield* h.makeExecutable("1.5.17", { agentVersion: "1.5.17" });
         yield* h.refresh();
         const snapshot = yield* h.instance.snapshot.getSnapshot;
-        expect(snapshot.versionAdvisory?.status).toBe("behind_latest");
-        expect(snapshot.versionAdvisory?.latestVersion).toBe("1.5.18");
-        expect(snapshot.versionAdvisory?.canUpdate).toBe(true);
-        // An install replaces the runtime before the next probe reads its version.
-        yield* SubscriptionRef.set(h.installState, {
-          ...outdatedManagedRuntime,
-          installedVersion: "1.5.18",
+        expect(snapshot.setup?.canInstall).toBe(true);
+        expect(snapshot.message).toContain(
+          "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+        );
+        expect(snapshot.versionAdvisory).toMatchObject({
+          latestVersion: "1.5.18",
+          canUpdate: false,
         });
-        expect((yield* h.instance.snapshot.getSnapshot).versionAdvisory?.status).toBe("current");
+        const maintenance = yield* h.instance.snapshot.resolveMaintenance();
+        expect(maintenance.update).toBeNull();
         yield* h.instance.invalidateCaches ?? Effect.void;
         expect(h.updateCheckInvalidations()).toBe(1);
         yield* h.assertClosed;
@@ -936,11 +900,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
 
         const h = yield* makeHarness({
           environment: [{ name: "HOME", value: fakeHome }],
-          installState: {
-            ...outdatedManagedRuntime,
-            installedVersion: "1.5.10",
-            version: "1.5.18",
-          },
+          latestVersion: "1.5.18",
         });
         h.controls.selected = {
           executablePath: standalonePath,
@@ -961,7 +921,6 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           updateCommand: "agy update",
         });
         const maintenance = yield* h.instance.snapshot.resolveMaintenance();
-        expect(maintenance.managedUpdate).toBeUndefined();
         expect(maintenance.latestVersion).toBeNull();
         expect(maintenance.requireVerifiedLatestVersion).toBe(true);
         expect(yield* maintenance.lookupLatestVersion ?? Effect.succeed(null)).toBe("1.5.18");
@@ -976,13 +935,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         );
         expect(maintenance.update?.env?.AGY_CLI_DISABLE_AUTO_UPDATE).toBeUndefined();
 
-        // A PATH agy at the manifest version stays current even if a newer managed build pins
-        // installer state.version above the manifest.
-        yield* SubscriptionRef.set(h.installState, {
-          ...outdatedManagedRuntime,
-          installedVersion: "1.5.20",
-          version: "1.5.20",
-        });
+        // A PATH agy at the manifest version stays current.
         h.controls.selected = {
           executablePath: standalonePath,
           source: "path",
@@ -994,58 +947,6 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           status: "current",
           latestVersion: "1.5.18",
         });
-      }),
-  );
-
-  it.effect.skipIf(windowsHost)(
-    "a disabled instance does not pair the remembered PATH version with the managed runtime's update (#59214)",
-    () =>
-      Effect.gen(function* () {
-        const config = yield* ServerConfig.ServerConfig;
-        const managedBehind: ProviderInstallState = {
-          ...outdatedManagedRuntime,
-          installedVersion: "1.5.26",
-          version: "1.6.0",
-        };
-        const h = yield* makeHarness({ installState: managedBehind });
-        h.controls.selected = {
-          ...(yield* h.makeExecutable("path-agy", { agentVersion: "1.6.0" })),
-          source: "path",
-          version: "1.6.0",
-          managedVersionDirectory: null,
-        };
-        yield* h.instance.snapshot.refresh;
-        const enabled = yield* h.instance.snapshot.getSnapshot;
-        expect(enabled.version).toBe("1.6.0");
-        expect(enabled.versionAdvisory?.status).not.toBe("behind_latest");
-        yield* writeProviderStatusCache({
-          filePath: yield* resolveProviderStatusCachePath({
-            cacheDir: config.providerStatusCacheDir,
-            instanceId: h.instance.instanceId,
-          }),
-          provider: enabled,
-        });
-
-        const disabled = yield* AntigravityDriver.create({
-          instanceId: h.instance.instanceId,
-          displayName: "Google test account",
-          enabled: false,
-          config: AntigravityDriver.defaultConfig(),
-          environment: [],
-        }).pipe(
-          Effect.provideService(
-            AntigravityInstallation.AntigravityInstallation,
-            makeTestInstallation(config.stateDir, {
-              state: Effect.succeed(managedBehind),
-              latestVersion: Effect.succeed("1.6.0"),
-            }),
-          ),
-        );
-        const snapshot = yield* disabled.snapshot.getSnapshot;
-        // The provider card draws the update arrow beside `snapshot.version`, so both must
-        // describe the same installation.
-        expect(snapshot.versionAdvisory?.currentVersion ?? snapshot.version).toBe(snapshot.version);
-        yield* h.assertClosed;
       }),
   );
 
@@ -1124,10 +1025,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
 
         const h = yield* makeHarness({
           environment: [{ name: "HOME", value: fakeHome }],
-          installState: {
-            ...noManagedRuntime,
-            version: "1.5.18",
-          },
+          latestVersion: "1.5.18",
         });
 
         for (const [candidate, expectedInstallPath] of [
@@ -1154,7 +1052,6 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           expect(snapshot.versionAdvisory?.message).toContain(expectedInstallPath);
           const maintenance = yield* h.instance.snapshot.resolveMaintenance();
           expect(maintenance.update).toBeNull();
-          expect(maintenance.managedUpdate).toBeUndefined();
           expect(maintenance.installPath).toBe(expectedInstallPath);
         }
 
@@ -1179,65 +1076,21 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
   );
 
   it.effect.skipIf(windowsHost)(
-    "disables managed install and automatic updates when a custom binaryPath is configured",
+    "disables install and automatic updates when a custom binaryPath is configured",
     () =>
       Effect.gen(function* () {
         const h = yield* makeHarness({
           config: { binaryPath: "/custom/agy" },
-          installState: outdatedManagedRuntime,
+          latestVersion: "1.5.18",
         });
         yield* h.instance.snapshot.refresh;
         const snapshot = yield* h.instance.snapshot.getSnapshot;
         expect(snapshot.setup?.canInstall).toBe(false);
-        expect(snapshot.versionAdvisory).toBeUndefined();
+        expect(snapshot.versionAdvisory?.canUpdate ?? false).toBe(false);
         const maintenance = yield* h.instance.snapshot.resolveMaintenance();
         expect(maintenance.update).toBeNull();
-        expect(maintenance.managedUpdate).toBeUndefined();
       }),
   );
-
-  for (const finished of [
-    { phase: "succeeded", message: null },
-    { phase: "failed", message: "The download failed its checksum check." },
-  ] as const) {
-    it.effect.skipIf(windowsHost)(
-      `updates the managed runtime through its installer and reports each phase: ${finished.phase}`,
-      () =>
-        Effect.gen(function* () {
-          const step = (
-            phase: ProviderInstallState["phase"],
-            message: string | null,
-            downloadedBytes = 0,
-          ) => ({
-            ...outdatedManagedRuntime,
-            operationId: "install-1",
-            phase,
-            message,
-            downloadedBytes,
-          });
-          const h = yield* makeHarness({
-            installState: outdatedManagedRuntime,
-            installSteps: [
-              step("downloading", "Downloading.", 1),
-              step("downloading", "Downloading.", 2),
-              step("verifying", "Checking."),
-              step(finished.phase, finished.message),
-            ],
-          });
-          const update = (yield* h.instance.snapshot.resolveMaintenance()).managedUpdate;
-          if (!update) return yield* Effect.die("The managed runtime has no update action.");
-          const progress: Array<string> = [];
-          const exit = yield* update
-            .run((message) => Effect.sync(() => void progress.push(message)))
-            .pipe(Effect.exit);
-          expect(progress).toEqual(["Downloading.", "Checking."]);
-          expect(Exit.isSuccess(exit)).toBe(finished.phase === "succeeded");
-          if (Exit.isFailure(exit)) {
-            expect(Cause.squash(exit.cause)).toMatchObject({ message: finished.message });
-          }
-        }),
-    );
-  }
 
   it.effect.skipIf(windowsHost)("keeps the previous catalog when executable resolution fails", () =>
     Effect.gen(function* () {
