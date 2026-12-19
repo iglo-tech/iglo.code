@@ -131,8 +131,13 @@ const withLivePresentation = (
       ...snapshot,
       investigatesCheckout: instance.investigatesCheckout === true,
     };
-    if (offersVendorInstall && !snapshot.installed && snapshot.setup?.canInstall !== true) {
-      next.setup = { canAuthenticate: snapshot.setup?.canAuthenticate ?? false, canInstall: true };
+    // Every vendor-installed driver reports setup, so clients can tell it from an older server.
+    if (isVendorCliInstallDriver(created.driver)) {
+      const offer = offersVendorInstall && !snapshot.installed;
+      next.setup = {
+        canAuthenticate: snapshot.setup?.canAuthenticate ?? false,
+        canInstall: offer || snapshot.setup?.canInstall === true,
+      };
     }
     for (const key of ["displayName", "accentColor"] as const) {
       const value = current[key];

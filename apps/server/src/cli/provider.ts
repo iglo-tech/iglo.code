@@ -173,6 +173,10 @@ const providerInstallCommand = (action: "install" | "update" | "enable" | "disab
             result = yield* call(result.install?.operationId ?? undefined);
           }
           if (flags.json) yield* printJson(result);
+          else if (result.install?.phase === "failed") {
+            if (result.install.command) yield* Console.error(`Ran: ${result.install.command}`);
+            if (result.install.output) yield* Console.error(result.install.output);
+          }
           if (result.install?.phase === "failed" || result.install?.phase === "cancelled") {
             return yield* new ThreadToolFailedError({
               tool: "provider_install",

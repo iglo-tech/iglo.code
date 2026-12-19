@@ -94,15 +94,15 @@ computer.
 | Codex               | **Set up** on the Welcome page installs [Codex CLI](https://developers.openai.com/codex/cli) and signs in, or run `codex login`.        |
 | Claude              | **Set up** on the Welcome page installs [Claude Code](https://claude.com/product/claude-code) and signs in, or run `claude auth login`. |
 | Grok Build          | Enable Grok Build and sign in in Settings, or set `CURSOR_API_KEY`.                                                                     |
-| Kiro                | Install [Kiro CLI](https://kiro.dev/docs/cli/), then run `kiro-cli login`.                                                              |
-| OpenCode            | Install [OpenCode](https://opencode.ai), then run `opencode auth login`.                                                                |
+| Kiro                | **Install** in Settings runs [Kiro CLI](https://kiro.dev/docs/cli/)'s installer (macOS and Linux), then run `kiro-cli login`.           |
+| OpenCode            | **Install** in Settings runs [OpenCode](https://opencode.ai)'s installer (macOS and Linux), then run `opencode auth login`.             |
 | Antigravity         | **Set up** on the Welcome page installs [`agy`](./providers-antigravity.md#install-and-update-agy) and signs in with Google.            |
 | Pi                  | Install [Pi](./providers-pi.md#set-up-pi) with Node.js 22.19 or newer, then run `pi` and `/login`.                                      |
 | Muse Code           | Install [Muse Code](https://dev.meta.ai/docs/muse-code) on the server, run `muse login`, then enable it in Settings → Providers.        |
 | fx                  | Install [fx](https://fx.sh) with `curl -fsSL https://fx.sh/setup.sh \| bash`, then run `fx login`.                                      |
 | ACP Registry agents | Add GitHub Copilot and other [ACP agents](./providers-acp.md#add-an-agent) from **Settings → Providers → Add provider → Show more**.    |
 
-iglo.code never installs a provider CLI a way of its own. **Install** in a
+iglo.code has no install method of its own for provider CLIs. **Install** in a
 provider's settings, on the Welcome page, or from an agent runs the vendor's
 official installer on that machine (for example
 `curl -fsSL https://claude.ai/install.sh | bash`), shows the command and its

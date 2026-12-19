@@ -145,6 +145,10 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
     } satisfies CodexExecutable;
   });
 
+  const hasLegacyCopy = fs
+    .exists(path.join(managedDirectory, "active.json"))
+    .pipe(Effect.orElseSucceed(() => false));
+
   const runCommand = Effect.fn("CodexInstallation.runCommand")(function* (
     command: string,
     args: ReadonlyArray<string>,
@@ -272,10 +276,17 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
   );
 
   const resolve = Effect.fn("CodexInstallation.resolve")(function* () {
+    // An unsupported device Codex fails here with "update it on this device", not the old copy.
     const local = yield* resolveLocal();
     if (local !== null) return local;
     const legacy = yield* resolveLegacyManaged;
     if (legacy !== null) return legacy;
+    if (yield* hasLegacyCopy) {
+      return yield* installationError(
+        "resolve",
+        `The Codex copy an earlier iglo.code release installed no longer works with this release, and iglo.code no longer updates it. Install Codex on this device with \`${installCommand}\`, then recheck.`,
+      );
+    }
     return yield* installationError(
       "resolve",
       `Codex is not installed on this device. Install it with \`${installCommand}\`, then recheck.`,

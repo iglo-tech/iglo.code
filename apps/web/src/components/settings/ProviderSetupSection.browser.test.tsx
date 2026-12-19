@@ -236,3 +236,22 @@ describe("Antigravity setup", () => {
     expect(setup.startInstall).toHaveBeenCalledWith({ environmentId, input: { instanceId } });
   });
 });
+
+describe("providers without a sign-in", () => {
+  it("installs them without reading an auth state they do not have", async () => {
+    resetSetup();
+    await using screen = await renderSetup({
+      provider: {
+        ...provider,
+        driver: ProviderDriverKind.make("opencode"),
+        installed: false,
+        version: null,
+        setup: { canAuthenticate: false, canInstall: true },
+      },
+    });
+    expect(setup.authState).not.toHaveBeenCalled();
+    expect(screen.occurrences("Sign in")).toBe(0);
+    await screen.click("Install Antigravity");
+    expect(setup.startInstall).toHaveBeenCalledWith({ environmentId, input: { instanceId } });
+  });
+});

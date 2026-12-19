@@ -470,6 +470,18 @@ function ManagedCodexSetup({
     };
   }, [clientCallback, url]);
 
+  // Still running an earlier release's copy: the server offers OpenAI's installer to switch.
+  const legacyInstall =
+    installed && provider?.setup?.canInstall ? (
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={unavailable || busy || readOnly}
+        onClick={() => void run(() => startInstall({ environmentId, input: { instanceId } }))}
+      >
+        {gt`Install ${{ name: "Codex" }}`}
+      </Button>
+    ) : null;
   const runtimeDescription =
     installation?.phase === "downloading" || installation?.phase === "extracting"
       ? gt`Running OpenAI's Codex installer.`
@@ -715,6 +727,7 @@ function ManagedCodexSetup({
               </Button>
             ) : authenticated ? (
               <>
+                {legacyInstall}
                 <Button
                   size="sm"
                   variant="outline"
@@ -734,6 +747,7 @@ function ManagedCodexSetup({
               </>
             ) : (
               <>
+                {legacyInstall}
                 <ChatGptConnectionButton
                   size="sm"
                   disabled={
