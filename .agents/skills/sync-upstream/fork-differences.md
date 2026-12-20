@@ -16,7 +16,9 @@ current when an authorized change replaces a decision.
   links in place of the project editor picker across machines. File previews
   retain their editor picker.
 - **Identity and repository tooling.** Keep the iglo.code name, branding, README,
-  repo-local skills, and fork-specific AGENTS.md guidance. User-facing, CLI,
+  repo-local skills, and fork-specific AGENTS.md guidance. Preserve the
+  [PR workflow](../../../AGENTS.md#pull-requests) for independent review,
+  default merging and owner approval of UX-changing features. User-facing, CLI,
   server, i18n, and agent-facing product copy uses `iglo.code` rather than
   `T3 Code` (enforced repo-wide by `check-fork-identity.ts`, with explicit
   attribution exceptions only). The igloo icon set

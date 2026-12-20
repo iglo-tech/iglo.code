@@ -121,7 +121,9 @@ See [00_development.md](docs/operations/00_development.md) for setup, state and 
 
 ## Pull requests
 
-- Never make a PR unless the developer explicitly asks you to do so.
+- Unless the user sets a narrower scope, the primary agent owns each requested change through delivery. Implement it, test it, push the branch and open a PR without waiting for a separate request. Have another agent review the final diff against the request. Resolve findings, rerun affected checks and get the updated diff reviewed.
+- **Merge by default** once checks pass and the independent reviewer approves. Verify the merge on the target branch. This includes bug fixes that restore intended UI behavior, maintenance and features that leave the app's UX unchanged.
+- **Only feature requests that change the app's UX** need the owner's decision. After testing and independent review, leave the PR open with auto-merge off. Show the owner what changed, link the PR and ask for feedback. Wait for explicit approval before merging.
 - Conventional commit titles, plain language: `fix(web): new threads no longer spike CPU`.
 - Body: the problem in a sentence or two, then how you fixed it. In Verification, list your proof (including ephemeral repro output or captures); `Tests kept: none` is normal when a fix does not clear the keep bar. End with the model and harness that did the work.
 - UI changes need before/after images; motion or timing needs a short video. Upload PR evidence to GitHub—never commit PR-only screenshots or assets.
