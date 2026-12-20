@@ -140,7 +140,6 @@ const layerProjectAndGit = Layer.mergeAll(
   ProjectEnrichmentService.layer,
   SourceControlProviderRegistry.layer,
   ProviderInstallationGate.layer,
-  Layer.fresh(HandoffImport.layer),
 ).pipe(Layer.provideMerge(layerVcsDerived));
 
 const layerWorkspaceServices = Layer.mergeAll(
@@ -155,6 +154,7 @@ const layerProjectOrchestration = Layer.mergeAll(
   ProjectSetupScriptRunner.layer,
   Layer.fresh(RemoteDelegation.layer),
   Layer.fresh(ThreadHandoff.layer),
+  Layer.fresh(HandoffImport.layer),
 ).pipe(
   Layer.provideMerge(ManagedProjectFolders.layer.pipe(Layer.provideMerge(layerWorkspaceServices))),
 );

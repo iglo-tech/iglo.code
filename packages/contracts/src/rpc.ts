@@ -555,6 +555,7 @@ import {
   SourceControlSignInResult,
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
+import { RepositoryIdentity } from "./environment.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
 
 export const WS_METHODS = {
@@ -1088,6 +1089,22 @@ const ThreadHandoffProjectChoice = Schema.Struct({
   workspaceRoot: Project.fields.workspaceRoot,
 });
 export type ThreadHandoffProjectChoice = typeof ThreadHandoffProjectChoice.Type;
+
+// Older project_list replies can identify a repository by canonicalKey alone.
+const HandoffRepositoryIdentity = Schema.Struct({
+  canonicalKey: RepositoryIdentity.fields.canonicalKey,
+  origin: RepositoryIdentity.fields.origin,
+});
+export const ThreadHandoffProjectPage = Schema.Struct({
+  projects: Schema.Array(
+    Schema.Struct({
+      ...ThreadHandoffProjectChoice.fields,
+      repositoryIdentity: Schema.optional(Schema.NullOr(HandoffRepositoryIdentity)),
+    }),
+  ),
+  nextCursor: Schema.NullOr(NonNegativeInt),
+});
+export type ThreadHandoffProjectPage = typeof ThreadHandoffProjectPage.Type;
 
 const ThreadHandoffOption = Schema.Struct({
   environmentId: EnvironmentId,

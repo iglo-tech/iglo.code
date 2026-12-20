@@ -105,11 +105,7 @@ function PendingHandoffRequest(props: {
   const target = toLink ?? chosen;
   const suggestedProject =
     target?.environmentId === item.environmentId ? item.projectId : undefined;
-  const needsProject =
-    suggestedProject === undefined &&
-    (toLink !== undefined
-      ? targets.data?.scratch !== true
-      : chosen?.projectSelectionRequired === true);
+  const needsProject = suggestedProject === undefined && chosen?.projectSelectionRequired === true;
   const project = useHandoffProject(
     { environmentId: props.environmentId, threadId: item.threadId },
     target?.environmentId,

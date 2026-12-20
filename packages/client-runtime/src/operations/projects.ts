@@ -11,18 +11,8 @@ import type {
   SourceControlRepositoryInfo,
 } from "@t3tools/contracts";
 import { FilesystemBrowseError, SourceControlProviderKind } from "@t3tools/contracts";
-import {
-  cloneUrlProtocol,
-  cloneUrlRepositoryPath,
-  isScpLikeCloneUrl,
-  withoutScpQuery,
-} from "@t3tools/shared/cloneUrl";
-import {
-  isAbsolutePath,
-  isExplicitRelativePath,
-  isHostPath,
-  newProjectFolderName,
-} from "@t3tools/shared/path";
+import { getCloneDestinationPath, getCloneDirectoryPath } from "@t3tools/shared/cloneDestination";
+import { newProjectFolderName } from "@t3tools/shared/path";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
@@ -30,7 +20,6 @@ import * as Schema from "effect/Schema";
 
 import {
   appendBrowsePathSegment,
-  ensureBrowseDirectoryPath,
   findProjectByPath,
   getBrowseParentPath,
   inferProjectTitleFromPath,
@@ -44,6 +33,14 @@ import type { SourceControlDefinition } from "../sourceControlClients.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { sourceControlInstallHintText } from "../contractLabels.ts";
+
+export {
+  getAddProjectInitialQuery,
+  getCloneDirectoryName,
+  getCloneDirectoryPath,
+  getCloneDestinationPath,
+  projectSubdirectory,
+} from "@t3tools/shared/cloneDestination";
 
 export type AddProjectRemoteSource = SourceControlProviderKind | "url";
 
@@ -262,71 +259,6 @@ export function buildAddProjectRemoteSourceReadiness(
   };
 }
 
-export function getAddProjectInitialQuery(baseDirectory: string | null | undefined): string {
-  const trimmed = baseDirectory?.trim() ?? "";
-  if (trimmed.length === 0) return "~/";
-  // A bare relative setting such as `Desktop/dev` means a folder under home. The browser
-  // navigates `~/` but not `~\` home paths.
-  const isAnchored =
-    trimmed === "~" ||
-    isAbsolutePath(trimmed) ||
-    trimmed.startsWith("~/") ||
-    isExplicitRelativePath(trimmed);
-  return ensureBrowseDirectoryPath(isAnchored ? trimmed : `~/${trimmed}`);
-}
-
-/**
- * A project can be rooted below its repository's top folder. The clone lands at the top,
- * so this is the `/`-separated folder the project opens at once cloned ("" when none).
- */
-export function projectSubdirectory(repositoryRoot: string | undefined, workspaceRoot: string) {
-  if (!repositoryRoot) return "";
-  const prefix = repositoryRoot.replace(/[\\/]+$/, "");
-  const rest = workspaceRoot.slice(prefix.length);
-  return workspaceRoot.startsWith(prefix) && /^[\\/]/.test(rest)
-    ? rest.slice(1).replaceAll("\\", "/")
-    : "";
-}
-
-export function getCloneDirectoryName(repositoryOrRemoteUrl: string | null | undefined): string {
-  const trimmed = (repositoryOrRemoteUrl ?? "").trim();
-  // Local paths keep both delimiters. SSH remotes keep a literal # in the repository path.
-  const isLocalPath =
-    !trimmed.includes("://") && (isHostPath(trimmed) || isExplicitRelativePath(trimmed));
-  const withoutQuery = isLocalPath
-    ? trimmed
-    : isScpLikeCloneUrl(trimmed)
-      ? withoutScpQuery(trimmed)
-      : trimmed.split(cloneUrlProtocol(trimmed) === "ssh" ? "?" : /[?#]/, 1)[0]!;
-  const schemeIndex = withoutQuery.indexOf("://");
-  const hasHost =
-    (schemeIndex >= 0 && !/^file:\/\/\//i.test(withoutQuery)) ||
-    /^[^/\\:]+@[^/\\:]+:/.test(withoutQuery);
-  const pathPart = schemeIndex >= 0 ? withoutQuery.slice(schemeIndex + "://".length) : withoutQuery;
-  const segments = pathPart.split(/[/\\:]+/).filter((segment) => segment.trim().length > 0);
-  if (hasHost && segments.length < 2) {
-    return "";
-  }
-
-  const lastSegment = segments.at(-1)?.trim() ?? "";
-  if (hasHost && segments.length === 2 && /^\d+$/.test(lastSegment)) {
-    return "";
-  }
-  const name = lastSegment.endsWith(".git") ? lastSegment.slice(0, -".git".length) : lastSegment;
-  return name === "." || name === ".." ? "" : name;
-}
-
-/** The folder a clone gets below its base: `<repo>`, or `<host>/<owner>/<repo>` like ghq. */
-export function getCloneDirectoryPath(
-  remoteUrl: string,
-  ghqCloneLayout: boolean,
-  repository = remoteUrl,
-): string {
-  return (
-    (ghqCloneLayout ? cloneUrlRepositoryPath(remoteUrl) : null) ?? getCloneDirectoryName(repository)
-  );
-}
-
 /** The clone's own folder, which folder browsing keeps at the end of the destination. */
 export function getCloneDirectoryLeafName(
   remoteUrl: string,
@@ -334,18 +266,6 @@ export function getCloneDirectoryLeafName(
   repository = remoteUrl,
 ): string {
   return getCloneDirectoryPath(remoteUrl, ghqCloneLayout, repository).split("/").at(-1) ?? "";
-}
-
-export function getCloneDestinationPath(
-  directoryPath: string,
-  directoryName: string | null | undefined,
-): string {
-  const name = directoryName?.trim() ?? "";
-  if (name.length === 0) {
-    return directoryPath;
-  }
-  const base = ensureBrowseDirectoryPath(directoryPath);
-  return `${base}${base.endsWith("\\") ? name.replaceAll("/", "\\") : name}`;
 }
 
 export function getNewProjectPathPreview(newProjectsRoot: string, name: string): string {

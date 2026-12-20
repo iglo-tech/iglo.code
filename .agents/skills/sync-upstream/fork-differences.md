@@ -87,6 +87,15 @@ current when an authorized change replaces a decision.
   machine row. Its width counts as fixed in `restingComposerControlsMeasurement.ts`.
   Upstream's `machineLocked` (a draft holding secured pasted keys) locks the chip as it
   locks upstream's toolbar picker: no retarget, add-to-machine or move.
+- **Moving to a missing project.** On full-access links, the receiving server
+  registers a missing Git project using its own clone location and layout.
+  Match forks by origin so concurrent moves share one clone. If cloning
+  fails the sender can retry with a complete bundle while keeping the
+  source locked until import is resolved. Local-only repositories use a complete
+  bundle directly. Seed the project root detached so the thread's worktree
+  can keep its branch. A Git checkout in No project uses its own folder for matching
+  and naming the project. Keep project selection for multiple matches
+  and older fenced links.
 - **No GitHub star prompt.** Upstream's "Enjoying T3 Code? Give us a star"
   popup (`apps/web/src/components/GitHubStarPrompt.*`, with its state in
   `client-runtime/githubStarPrompt`), its composer send hook

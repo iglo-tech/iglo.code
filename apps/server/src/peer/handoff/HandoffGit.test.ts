@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as HttpServer from "effect/http/HttpServer";
-import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import { serveGitRoot } from "../../../testkit/serveGitRoot.ts";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -109,39 +109,6 @@ const workOnLaptop = (laptop: string) =>
     yield* sh(laptop, ["add", "new.ts"]);
   });
 
-/** Serves bare git repos under `root` over dumb HTTP for submodule clone tests. */
-const serveGitRoot = (root: string) =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const app = Effect.gen(function* () {
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      const rel = decodeURIComponent(request.url.split("?")[0] ?? "/").replace(/^\/+/, "");
-      const target = path.resolve(root, rel);
-      const relativeTarget = path.relative(root, target);
-      if (
-        relativeTarget === "" ||
-        relativeTarget === ".." ||
-        relativeTarget.startsWith(`..${path.sep}`) ||
-        path.isAbsolute(relativeTarget)
-      ) {
-        return HttpServerResponse.empty({ status: 404 });
-      }
-      const bytes = yield* fileSystem.readFile(target).pipe(Effect.option);
-      return bytes._tag === "None"
-        ? HttpServerResponse.empty({ status: 404 })
-        : HttpServerResponse.uint8Array(bytes.value, { status: 200 });
-    });
-    const ctx = yield* HttpServer.serve(app).pipe(
-      Layer.provideMerge(NodeHttpServer.layerTest),
-      Layer.fresh,
-      Layer.build,
-    );
-    const address = Context.get(ctx, HttpServer.HttpServer).address;
-    if (address._tag === "UnixPathAddress") return yield* Effect.die("expected a TCP address");
-    return `http://127.0.0.1:${address.port}`;
-  });
-
 const makeHttpSubmodule = (
   root: string,
   baseUrl: string,
@@ -169,7 +136,47 @@ const makeHttpSubmodule = (
     return { bare, seed, url: `${baseUrl}/${name}.git` };
   });
 
+it("keeps IPv6 literals in handoff remotes", () => {
+  for (const url of ["https://[::1]/repo", "git://[::1]/repo", "git@[::1]:org/repo"]) {
+    assert.equal(HandoffGit.handoffRemoteUrl(url), url);
+  }
+});
+
 it.layer(layer)("handing a thread's git work to another checkout", (it) => {
+  it.effect(
+    "only a complete bundle can seed a fresh clone, and a mismatched snapshot leaves no folder",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const handoff = yield* HandoffGit.HandoffGit;
+          const { laptop, root, outDir } = yield* repos;
+          yield* workOnLaptop(laptop);
+          const handoffId = "seed";
+          const destinationPath = path.join(root, "seeded");
+          const delta = yield* handoff.pack({ cwd: laptop, handoffId, outDir });
+          assert.isFalse(yield* handoff.isSelfContainedBundle(delta.bundlePath));
+          const full = yield* handoff.pack({ cwd: laptop, handoffId, outDir, full: true });
+          assert.isTrue(yield* handoff.isSelfContainedBundle(full.bundlePath));
+          const input = { ...full, handoffId, destinationPath };
+          yield* handoff.seedFromBundle({ ...input, tip: full.snapshot }).pipe(Effect.flip);
+          assert.isFalse(yield* fileSystem.exists(destinationPath));
+          yield* handoff.seedFromBundle({
+            ...input,
+            remoteUrl: "https://name:secret@forge.example/org/app.git?token=secret",
+          });
+          assert.equal(
+            yield* sh(destinationPath, ["config", "remote.origin.url"]),
+            "https://forge.example/org/app.git",
+          );
+          assert.equal(yield* sh(destinationPath, ["rev-parse", "HEAD"]), full.tip);
+          assert.equal(yield* sh(destinationPath, ["branch", "--show-current"]), "");
+          assert.equal(yield* sh(destinationPath, ["for-each-ref", "refs/iglo.code"]), "");
+          assert.deepEqual(yield* status(destinationPath), []);
+        }),
+      ),
+  );
   it.effect("moves a sparse checkout containing orphaned gitlinks without .gitmodules", () =>
     Effect.scoped(
       Effect.gen(function* () {

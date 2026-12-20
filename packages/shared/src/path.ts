@@ -278,3 +278,32 @@ export function resolveWorkspaceFilePath(path: string, workspaceRoot: string): s
   const base = workspaceRoot.replace(isWindows ? /[/\\]+$/ : /\/+$/, "");
   return isWindows ? `${base}\\${path.replaceAll("/", "\\")}` : `${base}/${path}`;
 }
+
+export function getAbsolutePathKind(value: string): "unix" | "windows" | null {
+  if (isWindowsDrivePath(value) || isUncPath(value)) {
+    return "windows";
+  }
+  if (value.startsWith("/")) {
+    return "unix";
+  }
+  return null;
+}
+
+export function preferredPathSeparator(value: string): "/" | "\\" {
+  const absolutePathKind = getAbsolutePathKind(value);
+  if (absolutePathKind === "windows") return "\\";
+  if (absolutePathKind === "unix") return "/";
+  return value.includes("\\") ? "\\" : "/";
+}
+
+export function hasTrailingPathSeparator(value: string): boolean {
+  return (getAbsolutePathKind(value) === "unix" ? /\/$/ : /[\\/]$/).test(value);
+}
+
+export function ensureBrowseDirectoryPath(currentPath: string): string {
+  const trimmed = currentPath.trim();
+  if (trimmed.length === 0 || hasTrailingPathSeparator(trimmed)) {
+    return trimmed;
+  }
+  return `${trimmed}${preferredPathSeparator(trimmed)}`;
+}

@@ -4,6 +4,7 @@ import {
   VcsProcessTimeoutError,
   type WorktreeSubmodules,
 } from "@t3tools/contracts";
+import { cloneUrlProtocol, withoutRemoteUrlCredentials } from "@t3tools/shared/cloneUrl";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectFileBackedSetting } from "@t3tools/shared/projectSettings";
@@ -165,11 +166,22 @@ export class HandoffGit extends Context.Service<
   {
     /** Whether `cwd` is a git checkout with a commit, which `pack` needs. */
     readonly canPack: (cwd: string) => Effect.Effect<boolean>;
+    readonly isSelfContainedBundle: (
+      bundlePath: string,
+    ) => Effect.Effect<boolean, HandoffGitStepError>;
+    readonly seedFromBundle: (
+      input: Pick<HandoffPackage, "tip" | "snapshot" | "bundlePath"> & {
+        readonly handoffId: string;
+        readonly destinationPath: string;
+        readonly remoteUrl?: string | undefined;
+      },
+    ) => Effect.Effect<void, HandoffGitStepError>;
     /**
      * Packages `cwd`'s branch and working tree into a bundle in `outDir`. Refuses when a
      * separate repository among `trackedFolders` has uncommitted changes the bundle leaves behind.
      */
     readonly pack: (input: {
+      readonly full?: boolean;
       readonly cwd: string;
       readonly handoffId: string;
       readonly outDir: string;
@@ -228,6 +240,13 @@ interface PlannedSubmodule {
 }
 
 const CONTROL_CHARS = /[\x00-\x1f\x7f]/;
+
+/** A peer can supply a network remote, never a path on this host or a Git transport helper. */
+export function handoffRemoteUrl(raw: string): string | undefined {
+  if (/[\p{Cc}\\]/u.test(raw) || /^(?:-|file:|[a-z]:|[^/[]*::)/i.test(raw.trim())) return undefined;
+  const url = withoutRemoteUrlCredentials(raw.trim());
+  return cloneUrlProtocol(url) !== null || /^git:\/\/[^/\s]+\/.+/.test(url) ? url : undefined;
+}
 
 const isGitMetadataSegment = (segment: string): boolean =>
   segment.replace(/[. ]+$/, "").toLowerCase() === ".git";
@@ -1445,7 +1464,7 @@ const make = Effect.gen(function* () {
             "create",
             bundlePath,
             ...refs.map(({ ref }) => ref),
-            ...(remote === null ? [] : ["--not", `--remotes=${remote}`]),
+            ...(input.full === true || remote === null ? [] : ["--not", `--remotes=${remote}`]),
           ]),
         ),
         Effect.ensuring(
@@ -1909,6 +1928,93 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const validateSnapshot = Effect.fn("HandoffGit.validateSnapshot")(function* (
+    repoRoot: string,
+    fetched: string,
+    input: Pick<HandoffPackage, "snapshot" | "tip">,
+  ) {
+    if ((yield* out(repoRoot, ["rev-parse", fetched])) !== input.snapshot) {
+      return yield* new HandoffGitStepError({
+        step: "fetch",
+        detail: "The bundle does not hold the snapshot it was sent with.",
+      });
+    }
+    // The snapshot is the working tree on top of the tip, and of nothing else.
+    const lineage = yield* out(repoRoot, ["rev-list", "--parents", "-n", "1", fetched]);
+    if (lineage !== `${input.snapshot} ${input.tip}`) {
+      return yield* new HandoffGitStepError({
+        step: "fetch",
+        detail: "The snapshot was not made on the commit it was sent with.",
+      });
+    }
+  });
+
+  const isSelfContainedBundle: HandoffGit["Service"]["isSelfContainedBundle"] = Effect.fn(
+    "HandoffGit.isSelfContainedBundle",
+  )(function* (bundlePath) {
+    // Git writes all prerequisites before the first advertised ref, after any v3 capabilities.
+    const bytes = yield* fileSystem.open(bundlePath).pipe(
+      Effect.flatMap((file) => file.readAlloc(8192)),
+      Effect.scoped,
+      Effect.mapError((cause) => new HandoffGitStepError({ step: "read bundle", cause })),
+    );
+    if (Option.isNone(bytes)) return false;
+    const header = new TextDecoder().decode(bytes.value);
+    return /^# v[23] git bundle\n(?:@[^\n]*\n)*[a-f0-9]{40,64} refs\//.test(header);
+  });
+
+  const seedFromBundle: HandoffGit["Service"]["seedFromBundle"] = Effect.fn(
+    "HandoffGit.seedFromBundle",
+  )(function* (input) {
+    const dir = input.destinationPath;
+    const initError = (cause: unknown) => new HandoffGitStepError({ step: "init", cause });
+    yield* fileSystem.makeDirectory(dir, { recursive: true }).pipe(Effect.mapError(initError));
+    if ((yield* fileSystem.readDirectory(dir).pipe(Effect.mapError(initError))).length !== 0)
+      return yield* new HandoffGitStepError({ step: "init" });
+    yield* Effect.gen(function* () {
+      const remote = input.remoteUrl === undefined ? undefined : handoffRemoteUrl(input.remoteUrl);
+      if (input.remoteUrl !== undefined && !remote)
+        return yield* new HandoffGitStepError({ step: "remote" });
+      const args = [
+        ...NO_HOOKS_ARGS,
+        "-c",
+        "filter.lfs.smudge=",
+        "-c",
+        "filter.lfs.process=",
+        "-c",
+        "filter.lfs.required=false",
+      ];
+      const env = withGitConfigs(NON_INTERACTIVE_ENV, HOOK_EVENT_DISABLES, hostPlatform);
+      yield* git(
+        dir,
+        [
+          ...args,
+          "init",
+          "--template=",
+          "--initial-branch=main",
+          ...(input.tip.length === 64 ? ["--object-format=sha256"] : []),
+        ],
+        { env },
+      );
+      const noHooksEnv = withGitConfigs(env, yield* readConfiguredHookDisables(dir), hostPlatform);
+      const run = (...command: string[]) => git(dir, [...args, ...command], { env: noHooksEnv });
+      const seed = handoffRef(input.handoffId, "seed");
+      yield* run("check-ref-format", seed);
+      yield* run(
+        "fetch",
+        "--no-tags",
+        "--no-recurse-submodules",
+        input.bundlePath,
+        `+${handoffRef(input.handoffId, "snapshot")}:${seed}`,
+      );
+      yield* validateSnapshot(dir, seed, input);
+      // Leave the branch available for the thread's worktree.
+      yield* run("checkout", "--quiet", "--detach", input.tip);
+      yield* run("update-ref", "-d", seed);
+      if (remote) yield* run("remote", "add", "origin", remote);
+    }).pipe(Effect.onError(() => fileSystem.remove(dir, { recursive: true }).pipe(Effect.ignore)));
+  });
+
   const apply: HandoffGit["Service"]["apply"] = Effect.fn("HandoffGit.apply")(function* (input) {
     const fetched = handoffRef(input.handoffId, "snapshot");
     const fetchedStaged = handoffRef(input.handoffId, "index");
@@ -2003,20 +2109,7 @@ const make = Effect.gen(function* () {
         ],
         { env: noHooksEnv },
       );
-      if ((yield* out(repoRoot, ["rev-parse", fetched])) !== input.snapshot) {
-        return yield* new HandoffGitStepError({
-          step: "fetch",
-          detail: "The bundle does not hold the snapshot it was sent with.",
-        });
-      }
-      // The snapshot is the working tree on top of the tip, and of nothing else.
-      const lineage = yield* out(repoRoot, ["rev-list", "--parents", "-n", "1", fetched]);
-      if (lineage !== `${input.snapshot} ${input.tip}`) {
-        return yield* new HandoffGitStepError({
-          step: "fetch",
-          detail: "The snapshot was not made on the commit it was sent with.",
-        });
-      }
+      yield* validateSnapshot(repoRoot, fetched, input);
       const stagedCommit = hasStaged ? yield* out(repoRoot, ["rev-parse", fetchedStaged]) : null;
       if (
         stagedCommit !== null &&
@@ -2336,7 +2429,7 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return HandoffGit.of({ canPack, pack, apply });
+  return HandoffGit.of({ canPack, pack, apply, seedFromBundle, isSelfContainedBundle });
 });
 
 export const layer = Layer.effect(HandoffGit, make);
