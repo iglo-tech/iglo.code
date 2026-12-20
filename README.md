@@ -1,4 +1,4 @@
-# iglo.code
+# <img src="assets/iglo/mark.svg" width="36" height="36" align="center" alt=""> iglo.code
 
 **A fast, self-hosted web interface for coding agents — built on [T3 Code](https://t3.codes) and refined for multi-machine, long-running workflows.**
 

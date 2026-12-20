@@ -21,11 +21,11 @@ current when an authorized change replaces a decision.
   default merging and owner approval of UX-changing features. User-facing, CLI,
   server, i18n, and agent-facing product copy uses `iglo.code` rather than
   `T3 Code` (enforced repo-wide by `check-fork-identity.ts`, with explicit
-  attribution exceptions only). The igloo icon set
+  attribution exceptions only). The Kropka agent icon set
   (`assets/iglo`, `apps/web/public` favicons, 192/512 px app icons, and
   `manifest.webmanifest`) replaces upstream's T3 icons; keep the installable web
   app's manifest entries. Standalone pages (`ui/standalone-page.tsx`: error,
-  pairing, connect) show the `iglo.code` name, not upstream's `T3Wordmark`. Upstream attribution
+  pairing, connect) show the `iglo.code` name and `IgloCodeIcon`. Use the same icon for thread creation and iglo.code tool activity. Upstream attribution
   and internal code names that never leave the process (`@t3tools/*` packages,
   the `t3` workspace package, TypeScript identifiers, source file names) remain
   valid; renaming them generally causes merge conflicts. At the maintainer's
