@@ -1815,7 +1815,7 @@ export function VoiceSettingsPanel() {
           {...setting("speech-dictionary")}
           title={gt`Your dictionary`}
           devicePreference
-          description={gt`Names and terms to spell your way, saved on this device.`}
+          description={gt`Names and terms to spell your way.`}
         >
           <div className="mt-3 pb-2">
             <DeviceEditorLock>

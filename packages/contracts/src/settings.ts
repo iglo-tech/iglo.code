@@ -36,7 +36,7 @@ import {
   ThreadEnvMode,
   WorktreeSubmodules,
 } from "./environment.ts";
-import { KeybindingShortcut } from "./keybindings.ts";
+import { KeybindingShortcut, KeybindingsConfig } from "./keybindings.ts";
 import {
   CustomModelSetting,
   DEFAULT_TEXT_GENERATION_MODEL,
@@ -450,6 +450,20 @@ export const VoiceTranscriptionDestination = Schema.Union([
 export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination.Type;
 
 export const ClientSettingsSchema = Schema.Struct({
+  advancedTypography: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  resizeImageAttachments: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  themePreference: Schema.NullOr(
+    Schema.Struct({
+      theme: Schema.String,
+      themeSetAt: Schema.optionalKey(Schema.String),
+      appearanceSetAt: Schema.optionalKey(Schema.String),
+      appearance: Schema.Literals(["system", "light", "dark"]),
+      halves: Schema.Struct({
+        light: Schema.optionalKey(Schema.String),
+        dark: Schema.optionalKey(Schema.String),
+      }),
+    }),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
   ),
@@ -695,6 +709,11 @@ export const ClientSettingsSchema = Schema.Struct({
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
 export type ClientSettingsPatch = Partial<ClientSettings>;
+
+// Missing keys must stay missing during a patch, even for fields with decoding defaults.
+export const ClientPreferences = ClientSettingsSchema.mapFields(
+  Struct.map(Schema.toType),
+).mapFields(Struct.map(Schema.optionalKey));
 
 // iglo.code: client settings are saved whole, so fork defaults can live in the defaults themselves.
 export const DEFAULT_CLIENT_SETTINGS: ClientSettings = withForkClientDefaults(
@@ -1528,6 +1547,8 @@ export function codexMcpToolApprovalKey(approval: CodexMcpToolApproval): string 
 }
 
 export const ServerSettings = Schema.Struct({
+  fleetKeybindings: Schema.optionalKey(KeybindingsConfig),
+  clientPreferences: Schema.optionalKey(ClientPreferences),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(
@@ -2261,6 +2282,7 @@ export const resolveIdleCompaction = (
 };
 
 export const ServerSettingsOperation = Schema.Literals([
+  "fleet-sync",
   "normalize",
   "check-exists",
   "create-provider-instance",
@@ -2299,6 +2321,8 @@ export class ServerSettingsError extends Schema.TaggedError<ServerSettingsError>
   },
 ) {
   override get message(): string {
+    if (this.operation === "fleet-sync")
+      return "Could not synchronize fleet settings. Check the fleet service and this host’s credentials.";
     if (this.operation === "write-managed-setting") {
       return `${this.managedSetting ?? "This setting"} is managed by ${this.managedBy ?? "your organization"} and cannot be changed.`;
     }
@@ -2332,6 +2356,9 @@ const ModelSelectionPatch = Schema.Struct({
 });
 
 export const ServerSettingsPatch = Schema.Struct({
+  fleetKeybindings: Schema.optionalKey(KeybindingsConfig),
+  clientPreferences: Schema.optionalKey(ClientPreferences),
+  importClientPreferences: Schema.optionalKey(ClientPreferences),
   rememberCodexMcpToolApproval: Schema.optionalKey(CodexMcpToolApproval),
   revokeCodexMcpToolApprovals: Schema.optionalKey(Schema.Array(CodexMcpToolApproval)),
   setModelFavorites: Schema.optionalKey(
@@ -2575,6 +2602,7 @@ export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
 export const ClientServerSettingsPatch = ServerSettingsPatch.mapFields(
   Struct.omit([
     "rememberCodexMcpToolApproval",
+    "fleetKeybindings",
     "defaultTheme",
     "defaultThemeSetAt",
     "defaultAppearance",

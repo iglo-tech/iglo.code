@@ -71,6 +71,7 @@ function adoptDefaultTheme(): void {
   if (environmentId === null) return;
   const settings = appAtomRegistry.get(themeServerSettingsAtom);
   const { defaultTheme, defaultThemeSetAt } = settings;
+  if (settings.clientPreferences?.themePreference?.themeSetAt === defaultThemeSetAt) return;
   const definition = getThemeDefinition(defaultTheme);
   const storageKey = `${APPLIED_DEFAULT_THEME_STORAGE_PREFIX}${environmentId}`;
   const generation = defaultThemeToApply({
@@ -83,15 +84,16 @@ function adoptDefaultTheme(): void {
   if (generation === null) return;
   if (definition === null) {
     // The stock theme keeps the client's own light, dark, or system mode.
-    if (setTheme(getThemeSnapshot().appearanceMode)) writeAppliedGeneration(storageKey, generation);
+    if (setTheme(getThemeSnapshot().appearanceMode, "default"))
+      writeAppliedGeneration(storageKey, generation);
     return;
   }
 
   // A single-appearance theme needs both preference and appearance writes to take effect.
-  if (!setTheme(defaultTheme)) return;
+  if (!setTheme(defaultTheme, "default")) return;
   const half = singleAppearanceOf(definition);
   // Only record adoption after both writes succeed, so an appearance failure remains retryable.
-  if (half !== null && themeSetsOwnMode(settings) && !setAppearanceMode(half)) return;
+  if (half !== null && themeSetsOwnMode(settings) && !setAppearanceMode(half, "default")) return;
   writeAppliedGeneration(storageKey, generation);
 }
 
@@ -99,8 +101,9 @@ function adoptDefaultTheme(): void {
 function adoptDefaultAppearance(): boolean {
   if (typeof window === "undefined") return true;
   const environmentId = appAtomRegistry.get(localEnvironmentIdAtom);
-  const { defaultAppearance, defaultAppearanceSetAt } =
+  const { defaultAppearance, defaultAppearanceSetAt, clientPreferences } =
     appAtomRegistry.get(themeServerSettingsAtom);
+  if (clientPreferences?.themePreference?.appearanceSetAt === defaultAppearanceSetAt) return true;
   const storageKey = `${APPLIED_DEFAULT_APPEARANCE_STORAGE_PREFIX}${environmentId}`;
   const generation = defaultThemeToApply({
     environmentId,
@@ -110,7 +113,10 @@ function adoptDefaultAppearance(): boolean {
     resolves: true,
   });
   if (generation === null || defaultAppearance === "") return true;
-  return setAppearanceMode(defaultAppearance) && writeAppliedGeneration(storageKey, generation);
+  return (
+    setAppearanceMode(defaultAppearance, "default") &&
+    writeAppliedGeneration(storageKey, generation)
+  );
 }
 
 // The newest set queued, so repeated config pushes do not queue it again while it saves.
@@ -121,6 +127,8 @@ let pendingSidebarRowLayoutSetAt = "";
  * from every connected server, so hosted web, which has no local environment, adopts it too.
  */
 function adoptAgentSidebarRowLayout(): void {
+  // Server-backed clients derive this from the config stream without saving it as a user edit.
+  if (appAtomRegistry.get(themeServerSettingsAtom).clientPreferences) return;
   const newest = newestAgentSidebarRowLayout(
     appAtomRegistry.get(environmentServerConfigsAtom).values(),
     getClientSettings().sidebarRowLayoutSetAt,

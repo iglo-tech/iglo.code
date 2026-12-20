@@ -354,7 +354,7 @@ export function SettingsRow({
   serverScoped?: boolean;
   /** The caller saves to one environment directly, so a picked project does not lock the row. */
   savesToEnvironment?: boolean;
-  /** Saved on this device, so a project cannot override it and the row is read-only there. */
+  /** Shared across projects, so a project cannot override it and the row is read-only there. */
   devicePreference?: boolean;
   settingKeys?: readonly (keyof ServerSettings)[];
   /** Dot paths inside a setting, such as `storageCleanup.logsAfterDays`, an administrator can lock. */
@@ -652,7 +652,7 @@ export function useSettingsControlLock({
         : environmentWide
           ? gt`Environment-wide setting. Select All projects to change it.`
           : deviceReadOnly
-            ? gt`Saved on this device. Select All projects to change it.`
+            ? gt`Select All projects to change it.`
             : undefined);
   return {
     reason,

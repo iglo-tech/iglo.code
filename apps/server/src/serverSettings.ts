@@ -62,6 +62,7 @@ import {
   isModelSelectionProviderEnabled,
 } from "@t3tools/shared/serverSettings";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
+import { FleetSettings } from "./FleetSettings.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import { secretProviderDefinitions } from "./secrets/secretProviderDefinitions.ts";
 import { watchDirectoryReplacements } from "./watchDirectoryReplacements.ts";
@@ -194,8 +195,10 @@ export function redactServerSettingsForClient(
     : mapSettingsSecretValues(redacted, (value) =>
         isSecretReference(value) ? SECRET_REDACTED : value,
       );
+  const { fleetKeybindings: _rules, ...visible } = shaped;
   return redactMcpServerSecrets({
-    ...shaped,
+    ...visible,
+    clientPreferences: shaped.clientPreferences ?? {},
     observability: mapObservabilityUrls(shaped.observability, redactConfiguredUrl),
     secretProviders: withoutUnknownSecretProviderConfigs(shaped),
     // Older clients decode only "cliproxy" sources and reject the whole settings payload otherwise.
@@ -343,6 +346,7 @@ export class ServerSettingsService extends Context.Service<
     readonly start: Effect.Effect<void, ServerSettingsError>;
 
     readonly ready: Effect.Effect<void, ServerSettingsError>;
+    readonly startFleet?: Effect.Effect<void>;
 
     /** The administrator's policy as clients see it; absent when unmanaged. */
     readonly managedPolicy?: ManagedPolicySummary | undefined;
@@ -955,6 +959,11 @@ const make = Effect.gen(function* () {
       managedProviders.isDriverAllowed,
     );
   const writeSemaphore = yield* Semaphore.make(1);
+  const fleet = Option.getOrUndefined(yield* Effect.serviceOption(FleetSettings));
+  const fleetLocks = managedPolicy?.limits?.providers
+    ? [...managed.lockedPaths, "providerInstances"]
+    : managed.lockedPaths;
+  let fleetActive = false;
   const cacheKey = "settings" as const;
   const changesPubSub = yield* PubSub.unbounded<ServerSettings>();
   const startedRef = yield* Ref.make(false);
@@ -1504,6 +1513,7 @@ const make = Effect.gen(function* () {
   const updateAndPersistSettings = (
     patch: ServerSettingsPatch,
     update: (current: ServerSettings) => Effect.Effect<ServerSettings, ServerSettingsError>,
+    pull = false,
   ): Effect.Effect<ServerSettings, ServerSettingsError> =>
     writeSemaphore.withPermits(1)(
       Effect.gen(function* () {
@@ -1557,7 +1567,12 @@ const make = Effect.gen(function* () {
           current,
           withoutRemovedSecretProviderReferences(current, vettedProviders.settings),
         );
-        const next = yield* normalizeServerSettings(persisted.settings);
+        let next = yield* normalizeServerSettings(persisted.settings);
+        if (fleet && fleetActive) {
+          const synced = yield* fleet.sync(current, next, patch, fleetLocks, pull);
+          if (pull && Equal.equals(synced, current)) return yield* getMaterializedSettings;
+          if (synced !== next) next = yield* normalizeServerSettings(synced);
+        }
         const resolved = yield* Effect.uninterruptibleMask(() =>
           Effect.gen(function* () {
             yield* bumpSecretWriteGeneration;
@@ -1582,8 +1597,32 @@ const make = Effect.gen(function* () {
         );
         yield* emitChange(resolved);
         return resolved;
+      }).pipe(Effect.onError(() => Effect.sync(() => fleet?.invalidate()))),
+    );
+
+  const startFleet = Effect.gen(function* () {
+    if (!fleet || fleetActive) return;
+    fleetActive = true;
+    let failed = false;
+    const refresh = fleet.changed.pipe(
+      Effect.flatMap((changed) =>
+        changed ? updateAndPersistSettings({}, Effect.succeed, true) : Effect.void,
+      ),
+      Effect.tap(() => {
+        failed = false;
+        return Effect.void;
+      }),
+      Effect.catch(() => {
+        if (failed) return Effect.void;
+        failed = true;
+        return Effect.logWarning("Fleet settings unavailable, keeping the last snapshot.");
       }),
     );
+    yield* refresh;
+    yield* Effect.forever(Effect.sleep("5 seconds").pipe(Effect.andThen(refresh))).pipe(
+      Effect.forkIn(watcherScope),
+    );
+  });
 
   const withSettingsSnapshot: ServerSettingsService["Service"]["withSettingsSnapshot"] = (use) =>
     writeSemaphore.withPermits(1)(getMaterializedSettings.pipe(Effect.flatMap(use)));
@@ -1591,7 +1630,9 @@ const make = Effect.gen(function* () {
   // Changes carry secrets read under the lock, so a late consumer can't pair them with a later save.
   const revalidateAndEmit = writeSemaphore.withPermits(1)(
     Effect.gen(function* () {
+      const previous = materialized?.source;
       const { settings } = yield* reloadSettings;
+      if (fleetActive && !Equal.equals(previous, settings)) fleet?.invalidate();
       const value = yield* getMaterializedSettings.pipe(
         Effect.catch((error) =>
           Effect.logWarning("failed to materialize settings secrets", {
@@ -1741,6 +1782,7 @@ const make = Effect.gen(function* () {
     managedPolicy,
     start,
     ready: Deferred.await(startedDeferred),
+    ...(fleet && { startFleet }),
     getSettings: getMaterializedSettings,
     updateSettings: (patch) =>
       updateAndPersistSettings(patch, (current) =>

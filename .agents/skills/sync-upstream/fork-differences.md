@@ -326,7 +326,7 @@ current when an authorized change replaces a decision.
   **Link several…** and the map's code-only drop notice are removed;
   `AddEnvironmentDialog` stays only for **Add route** and a linked thread's
   pairing fallback. Keep them out on sync.
-- **Fleet page.** `/fleet` is fork-only: host health for every connected or linked
+- **Fleet page.** `/fleet` is fork-only: read-only health for every connected or linked
   machine. Its overview is a map of servers only, with no browser or route column
   (that stays in the Settings map): each card branches off one backbone from a
   Fleet node, and links are summarised as counts, with only troubled links
@@ -761,14 +761,28 @@ current when an authorized change replaces a decision.
   since it describes what the server stores. Preserve
   [forkSettingsDefaults.test.ts](../../../apps/server/src/forkSettingsDefaults.test.ts),
   which pins the Settings values to what the server applies.
-  Per-browser client settings have their own steps, `FORK_CLIENT_DEFAULTS_STEPS`
+  Legacy per-browser client settings have their own steps, `FORK_CLIENT_DEFAULTS_STEPS`
   in the same contracts file (step 1 queues follow-ups instead of steering).
   [clientPersistenceStorage.ts](../../../apps/web/src/clientPersistenceStorage.ts)
   applies pending steps once to the saved settings and records them in the
   `iglo-code:fork-client-defaults-version` localStorage key. Client settings
   are saved whole rather than sparse, so `DEFAULT_CLIENT_SETTINGS` does include
-  the steps: a browser with nothing saved starts from them, and Settings resets
-  to them. Same rule: never edit or renumber a shipped step.
+  the steps. Never edit or renumber a shipped step.
+- **Fleet settings.** Preserve the independent [workerd service](../../../infra/fleet-settings/README.md)
+  and [FleetSettings.ts](../../../apps/server/src/FleetSettings.ts). Enrolled servers import
+  after applying fork defaults. Wait for central confirmation before publishing changes,
+  except when tightening access. The stricter value wins on reconnect. Preserve
+  the keybindings bridge, settings write lock, provider metadata allowlist, host-scoped access
+  and managed policy exclusions. New server and client fields stay local until explicitly
+  allowed. Keep microphone identifiers scoped to the host.
+  Keep Vite sessions isolated from the installed fleet.
+- **Server-backed client preferences.** Preserve `startClientPreferencesSync` in
+  [useSettings.ts](../../../apps/web/src/hooks/useSettings.ts), the theme edit hook and
+  [appInit.tsx](../../../apps/web/src/appInit.tsx). A server advertises support by sending
+  `clientPreferences`, even when empty. Import non-default browser keys only into missing
+  slots under the server write lock. Replace whole values per preference, including empty
+  maps and explicit resets. Read-only sessions keep edits in memory. Manage host accounts
+  and access through the machine selector in Settings. Keep Fleet read-only.
 - **Bot threads.** A thread can be a bot: `bot: { brief }` on the thread payload (no
   migration), the brief being its first message cut to `BOT_BRIEF_MAX_LENGTH`, set by
   `launchThread`'s `bot` flag from the composer's **Bot** switch or `thread_launch`'s `bot`

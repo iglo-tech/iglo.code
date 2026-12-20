@@ -59,7 +59,7 @@ import {
   defaultThemeToApply,
   startDefaultThemeAdoption,
 } from "./useDefaultTheme";
-import { getThemeSnapshot, refreshTheme } from "./useTheme";
+import { getThemeSnapshot, refreshTheme, onThemeEdit } from "./useTheme";
 
 const BASE = {
   environmentId: "env-1",
@@ -122,6 +122,26 @@ describe("adopting both defaults together", () => {
     },
   ])("$name", ({ expected, name: _name, ...defaults }) => {
     expect(adopt({ ...defaults, defaultThemeSetAt: "2026-11-13T10:00:00.000Z" })).toEqual(expected);
+  });
+
+  it("adopts server defaults without publishing user edits even when writes are unavailable", () => {
+    const save = vi.fn(() => {
+      throw new Error("writes unavailable");
+    });
+    const unsubscribe = onThemeEdit(save);
+    try {
+      expect(
+        adopt({
+          defaultTheme: "nightfall",
+          defaultThemeSetAt: "2026-11-13T10:00:00.000Z",
+          defaultAppearance: "light",
+          defaultAppearanceSetAt: "2026-11-13T09:00:00.000Z",
+        }),
+      ).toEqual({ theme: "nightfall", appearanceMode: "dark" });
+      expect(save).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("applies each newer agent layout once, and never over a later local edit", async () => {
