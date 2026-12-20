@@ -248,6 +248,9 @@ it.effect("uses the fleet snapshot, protects credentials and rejects unconfirmed
       settingsPath,
       JSON.stringify({
         environmentName: "laptop",
+        responseStreamingMode: "paragraph",
+        pullRequestMergeMethod: "squash",
+        clientPreferences: { wordWrap: false, voiceMicrophone: "local-mic" },
         providerInstances: {
           work: {
             driver: "codex",
@@ -272,6 +275,10 @@ it.effect("uses the fleet snapshot, protects credentials and rejects unconfirmed
                 version: 1,
                 values: {
                   "client.language": "pl",
+                  "client.wordWrap": "future-value",
+                  "client.voiceMicrophone": "other-mic",
+                  "shared.responseStreamingMode": "future-mode",
+                  "shared.pullRequestMergeMethod": null,
                   "host.accounts": {
                     work: {
                       driver: "codex",
@@ -279,7 +286,7 @@ it.effect("uses the fleet snapshot, protects credentials and rejects unconfirmed
                       usageAccess: "denied",
                       config: { binaryPath: "unsafe" },
                     },
-                    extra: { driver: "codex" },
+                    extra: { driver: "codex", usageAccess: "future-access" },
                   },
                   "shared.defaultAutoPull": false,
                   "shared.environmentName": "other",
@@ -296,6 +303,12 @@ it.effect("uses the fleet snapshot, protects credentials and rejects unconfirmed
       yield* service.start;
       const snapshot = yield* service.getSettings;
       assert.strictEqual(snapshot.defaultAutoPull, false);
+      assert.strictEqual(snapshot.responseStreamingMode, "paragraph");
+      assert.isNull(snapshot.pullRequestMergeMethod);
+      assert.strictEqual(snapshot.clientPreferences?.wordWrap, false);
+      assert.strictEqual(snapshot.clientPreferences?.voiceMicrophone, "local-mic");
+      assert.include(requests[0]!, "host.voiceMicrophone");
+      assert.notInclude(requests[0]!, "client.voiceMicrophone");
       assert.strictEqual(snapshot.environmentName, "laptop");
       assert.strictEqual(snapshot.trustTailnetDevices, true);
       assert.strictEqual(snapshot.clientPreferences?.language, "pl");
@@ -318,6 +331,15 @@ it.effect("uses the fleet snapshot, protects credentials and rejects unconfirmed
         service.updateSettings({ clientPreferences: { language: "de" } }),
       );
       assert.strictEqual(error.operation, "fleet-sync");
+      const revoked = yield* service.updateSettings({ trustTailnetDevices: false });
+      assert.strictEqual(revoked.trustTailnetDevices, false);
+      const denied = yield* Effect.flip(service.updateSettings({ trustTailnetDevices: true }));
+      assert.strictEqual(denied.operation, "fleet-sync");
+      available = true;
+      yield* service.updateSettings({ branchNamePrefix: "test" });
+      assert.include(requests.at(-2)!, '"operation":"import"');
+      assert.include(requests.at(-1)!, '"operation":"write"');
+      assert.strictEqual((yield* service.getSettings).trustTailnetDevices, false);
       assert.strictEqual((yield* service.getSettings).clientPreferences?.language, "pl");
     }).pipe(Effect.provide(makeServerSettingsLayer(baseDir, { fleet })));
   }).pipe(Effect.provide(NodeServices.layer)),

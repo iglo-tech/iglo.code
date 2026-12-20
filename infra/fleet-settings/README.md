@@ -43,7 +43,8 @@ returns HTTP 401 over HTTPS.
 
 Place `fleet.json` in the server home beside the userdata directory. Use mode 0600 and
 the account running the server. Copy the HTTPS origin from Serve without a trailing slash.
-Only the corresponding server should receive each token.
+Only the corresponding server should receive each token. Invalid enrollment files stop
+startup. Correct or remove the file before starting the server again.
 
 ```json
 { "url": "https://settings.example.ts.net", "token": "<workstation-token>" }
@@ -52,7 +53,10 @@ Only the corresponding server should receive each token.
 Start the server whose settings should win the initial import first. Then start the
 others. Each server fills missing keys only. Open an existing browser profile with
 settings write access to import its non-default preferences. Once confirmed, the
-browser clears the old settings record. The theme is cached for page startup.
+browser clears the old settings record. The theme is cached for page startup. Clients
+without write access can adjust preferences for their current session only. Microphone
+identifiers belong to the host. A browser profile shares its name and ID across the fleet
+while its cookies stay local.
 
 Every enrolled host can write shared keys and its own private keys. Only enroll
 equally trusted servers. Use Fleet on a directly connected machine to manage its
@@ -64,7 +68,11 @@ Changes are confirmed by the central service. Concurrent edits to different keys
 survive. For the same key the last committed write wins, including for whole lists
 and maps. Other servers check for revisions every five seconds. During an outage
 they keep the last local snapshot and reject changes to synchronized keys. Retry
-failed saves after recovery. Development servers with a Vite URL skip enrollment.
+failed saves after recovery. An access restriction such as disabling tailnet trust can
+still take effect locally during an outage. On reconnection the stricter value wins.
+Use the host’s authorized settings panel to relax a restriction while connected.
+During rolling upgrades each server skips individual values it cannot decode.
+Development servers with a Vite URL skip enrollment.
 
 ## Maintain
 

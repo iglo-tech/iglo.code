@@ -48,7 +48,12 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { toastManager } from "~/components/ui/toast";
 import { isHostedStaticApp } from "~/hostedPairing";
 import { environmentCatalog } from "~/connection/catalog";
-import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
+import { newestAgentSidebarRowLayout } from "@t3tools/client-runtime/thread-row-layout";
+import {
+  environmentServerConfigsAtom,
+  primaryServerSettingsAtom,
+  serverEnvironment,
+} from "~/state/server";
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { applySavedTheme, currentThemePreference, onThemeEdit, useTheme } from "./useTheme";
@@ -195,6 +200,7 @@ function refreshClientSettingsFromOtherTab(): void {
 
 let preferenceHost: EnvironmentId | null = null;
 let confirmedPreferences: ClientSettingsPatch = {};
+let sessionPreferences: ClientSettingsPatch = {};
 
 function changedPreferences(before: ClientSettings, after: ClientSettings): ClientSettingsPatch {
   return Object.fromEntries(
@@ -228,10 +234,16 @@ function applyPreferences(preferences: ClientSettingsPatch) {
   confirmedPreferences = preferences;
   const next = { ...DEFAULT_CLIENT_SETTINGS, ...preferences };
   if (next.themePreference) {
-    const { theme, appearance, halves } = next.themePreference;
-    if (!Equal.equals({ theme, appearance, halves }, currentThemePreference())) {
-      applySavedTheme(next.themePreference);
-    }
+    const saved = next.themePreference;
+    const current = selectedTheme();
+    const newerTheme = current.themeSetAt > (saved.themeSetAt ?? "");
+    const newerAppearance = current.appearanceSetAt > (saved.appearanceSetAt ?? "");
+    const theme = {
+      theme: newerTheme ? current.theme : saved.theme,
+      halves: newerTheme ? current.halves : saved.halves,
+      appearance: newerAppearance || newerTheme ? current.appearance : saved.appearance,
+    };
+    if (!Equal.equals(theme, currentThemePreference())) applySavedTheme(theme);
   }
   if (!Equal.equals(clientSettingsSnapshot, next)) replaceClientSettingsSnapshot(next);
 }
@@ -242,9 +254,16 @@ const preferencesSource = Atom.make((get) => {
   const settings = get(serverEnvironment.settingsValueAtom(environmentId));
   if (!settings?.clientPreferences) return null;
   const session = get(environmentSession.sessionStateAtom(environmentId));
+  const preferences = settings.clientPreferences;
+  const layout = newestAgentSidebarRowLayout(
+    get(environmentServerConfigsAtom).values(),
+    preferences.sidebarRowLayoutSetAt ?? "",
+  );
   return {
     environmentId,
-    preferences: settings.clientPreferences,
+    preferences: layout
+      ? { ...preferences, sidebarRowLayout: layout.layout, sidebarRowLayoutSetAt: layout.setAt }
+      : preferences,
     writable: sessionHasScope(session, AuthSettingsWriteScope),
   };
 }).pipe(Atom.withEquality(Equal.equals));
@@ -258,6 +277,7 @@ export function startClientPreferencesSync() {
     preferencesSource,
     (source) => {
       if (!source) return;
+      if (preferenceHost !== source.environmentId || source.writable) sessionPreferences = {};
       preferenceHost = source.environmentId;
       void enqueueClientSettingsPersistence(async () => {
         if (appAtomRegistry.get(preferencesSource) !== source) return;
@@ -272,9 +292,11 @@ export function startClientPreferencesSync() {
             .catch(() => null);
           const theme = selectedTheme();
           const customTheme =
-            theme.theme !== "system" ||
-            theme.appearance !== "system" ||
-            Object.keys(theme.halves).length > 0;
+            !theme.themeSetAt &&
+            !theme.appearanceSetAt &&
+            (theme.theme !== "system" ||
+              theme.appearance !== "system" ||
+              Object.keys(theme.halves).length > 0);
           if (saved || (customTheme && !preferences.themePreference)) {
             const patch = {
               ...(saved && changedPreferences(DEFAULT_CLIENT_SETTINGS, saved)),
@@ -292,7 +314,7 @@ export function startClientPreferencesSync() {
           imported = true;
         }
         if (appAtomRegistry.get(preferencesSource) !== source) return;
-        applyPreferences(preferences);
+        applyPreferences({ ...preferences, ...sessionPreferences });
         setClientSettingsHydrationStatus("ready");
       }).catch((error) => {
         if (appAtomRegistry.get(preferencesSource) === source) applyPreferences(source.preferences);
@@ -306,6 +328,7 @@ export function startClientPreferencesSync() {
     unsubscribe();
     preferenceHost = null;
     confirmedPreferences = {};
+    sessionPreferences = {};
   };
 }
 
@@ -314,8 +337,12 @@ async function persistPreferences(settings: ClientSettings, patch: ClientSetting
   if (Object.keys(patch).length === 0) return;
   const source = appAtomRegistry.get(preferencesSource);
   try {
-    if (!source?.writable || source.environmentId !== preferenceHost) {
-      throw new Error("The primary server is unavailable or read-only.");
+    if (!source || source.environmentId !== preferenceHost) {
+      throw new Error("The primary server is unavailable.");
+    }
+    if (!source.writable) {
+      sessionPreferences = { ...sessionPreferences, ...patch };
+      return;
     }
     const saved = await savePreferences(preferenceHost, { clientPreferences: patch });
     if (saved && preferenceHost === source.environmentId) confirmedPreferences = saved;
@@ -833,6 +860,7 @@ export function updateClientSettings(patch: ClientSettingsPatch): Promise<void> 
 export function __resetClientSettingsPersistenceForTests(): void {
   preferenceHost = null;
   confirmedPreferences = {};
+  sessionPreferences = {};
   clientSettingsHydrationGeneration += 1;
   clientSettingsSnapshot = DEFAULT_CLIENT_SETTINGS;
   clientSettingsHydrationStatus = "pending";

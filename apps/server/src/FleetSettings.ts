@@ -14,6 +14,7 @@ import * as Equal from "effect/Equal";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -112,14 +113,12 @@ const hostSettings = [
   "disabledSkills",
 ] as const satisfies readonly (keyof ServerSettings)[];
 
-const Accounts = Schema.Record(
-  ProviderInstanceId,
-  ProviderInstanceConfig.mapFields(
-    Struct.pick(["driver", "displayName", "accentColor", "enabled", "usageAccess"]),
-  ),
+const Account = ProviderInstanceConfig.mapFields(
+  Struct.pick(["driver", "displayName", "accentColor", "enabled", "usageAccess"]),
 );
+const Accounts = Schema.Record(ProviderInstanceId, Account);
 const encodeAccounts = Schema.encodeSync(Accounts);
-const decodeAccounts = Schema.decodeUnknownEffect(Accounts);
+const decodeAccount = Schema.decodeUnknownOption(Account);
 
 const Connection = Schema.fromJsonString(
   Schema.Struct({
@@ -134,9 +133,129 @@ const Response = Schema.Struct({
 const keys = [...shared, ...hostSettings];
 const hostKeys = new Set<string>(hostSettings);
 const keyPath = (key: string) => (hostKeys.has(key) ? "host." : "shared.") + key;
-const preferences = Struct.keys(ClientPreferences.fields);
+const preferences = [
+  "advancedTypography",
+  "resizeImageAttachments",
+  "themePreference",
+  "notificationMode",
+  "inAppNotificationsEnabled",
+  "diffColorScheme",
+  "chatWidth",
+  "htmlPreviewWidth",
+  "usageLimitsShowUsed",
+  "effortDisplay",
+  "loadBalancingEnabled",
+  "loadBalancingWeights",
+  "projectDefaultEnvironments",
+  "appearanceContrast",
+  "panelAnimationDurationMs",
+  "browserDefaultViewport",
+  "browserDefaultZoomFactor",
+  "browserDefaultAppearance",
+  "browserRecordingFrameRate",
+  "browserRecordingShowKeyPresses",
+  "browserRecordingShowMousePresses",
+  "browserLinkTarget",
+  "browserSearchEngine",
+  "browserCustomSearchUrl",
+  "browserAutoShowFloatingPreview",
+  "browserProfiles",
+  "browserDefaultProfileId",
+  "confirmQuit",
+  "confirmThreadArchive",
+  "confirmTerminalClose",
+  "confirmThreadDelete",
+  "confirmThreadUnpin",
+  "diffFilesCollapsed",
+  "diffIgnoreWhitespace",
+  "diffLayout",
+  "environmentIdentificationMode",
+  "glassOpacity",
+  "fontSizeInterface",
+  "fontSizePrompt",
+  "fontSizeCode",
+  "fontSizeTerminal",
+  "fontFamilyCode",
+  "fontFamilyComposer",
+  "fontFamilySans",
+  "fontFamilyTerminal",
+  "fontSmoothing",
+  "historySwipeNavigation",
+  "onboardingCompletedAt",
+  "githubStarPromptDismissed",
+  "labsWarningAccepted",
+  "persistComposerContextStrip",
+  "sharedPanelWidth",
+  "favorites",
+  "providerModelPreferences",
+  "pullRequestMergeMethodOverrides",
+  "pullRequestLinksOpenInApp",
+  "composerRichTextEnabled",
+  "sendShortcut",
+  "followUpBehavior",
+  "sideThreadOpenTarget",
+  "proactivePanelsEnabled",
+  "showSkillsInSlashMenu",
+  "boringSidebarEnabled",
+  "boringSidebarMultilineRows",
+  "threadPopoutWindowsEnabled",
+  "toolCallVisibility",
+  "openThreadsAtLastUserMessage",
+  "screenReaderAnnouncements",
+  "screenReaderWindowTitle",
+  "threadDetailsUsageEnabled",
+  "threadDetailsItems",
+  "threadDetailsOrder",
+  "sidebarRowLayout",
+  "sidebarRowLayoutSetAt",
+  "sidebarWorkingShelfEnabled",
+  "sidebarThreadGroupTint",
+  "sidebarProjectGroupingMode",
+  "sidebarProjectGroupingOverrides",
+  "sidebarProjectSortOrder",
+  "sidebarProjectAutoSettleAfterDays",
+  "sidebarProjectSettlements",
+  "sidebarThreadSortOrder",
+  "timestampFormat",
+  "voiceMicrophone",
+  "voiceMicrophones",
+  "voiceShortcutMode",
+  "readAloud",
+  "speechLanguage",
+  "speechTranslateToEnglish",
+  "speechCustomWords",
+  "speechSilenceFiltering",
+  "speechStreaming",
+  "speechRemoveFillerWords",
+  "speechPostProcessingPrompt",
+  "speechCorrectionWord",
+  "language",
+  "snapShotEnabled",
+  "snapShotIncludeAccessibility",
+  "snapShotShortcut",
+  "snapShotPlaySound",
+  "snapShotSound",
+  "snapShotFlash",
+  "snapShotAnimations",
+  "wordWrap",
+  "broadcastMode",
+  "mathRenderingEnabled",
+] as const satisfies readonly (keyof typeof ClientPreferences.fields)[];
+const preferencePath = (key: (typeof preferences)[number]) =>
+  key === "voiceMicrophone" || key === "voiceMicrophones" ? "host." + key : "client." + key;
+
 const encode = Schema.encodeSync(ServerSettings.mapFields(Struct.pick(keys)));
-const decode = Schema.decodeUnknownEffect(ServerSettings);
+// A disconnected host must still be able to revoke access. A stale snapshot cannot reopen it.
+const restrictions = new Map<string, boolean>([
+  ["host.trustTailnetDevices", false],
+  ["host.requireConnectDeviceApproval", true],
+  ["host.enablePreviewTunnel", false],
+  ["host.enableAgentBrowserAccess", false],
+  ["host.enableAgentDeviceAccess", false],
+  ["host.enableDeviceSupport", false],
+  ["host.guestSharingEnabled", false],
+  ["host.mcpGatewayEnabled", false],
+]);
 
 type Values = Record<string, unknown>;
 function entries(settings: ServerSettings, locked: ReadonlySet<string>) {
@@ -153,7 +272,7 @@ function entries(settings: ServerSettings, locked: ReadonlySet<string>) {
   }
   for (const key of preferences) {
     const value = settings.clientPreferences?.[key];
-    if (value !== undefined) values["client." + key] = value;
+    if (value !== undefined) values[preferencePath(key)] = value;
   }
   return values;
 }
@@ -163,30 +282,41 @@ const merge = Effect.fn("FleetSettings.merge")(function* (
   values: Values,
   locked: ReadonlySet<string>,
 ) {
-  const fields: Values = {};
-  const clientPreferences: Values = { ...settings.clientPreferences };
+  const result = { ...settings, clientPreferences: { ...settings.clientPreferences } };
+  const skipped: string[] = [];
+  // A rolling upgrade can introduce an enum value that this host cannot read yet.
+  function read(target: object, key: string, path: string, schema: Schema.Decoder<unknown>) {
+    if (!Object.hasOwn(values, path)) return;
+    const parsed = Schema.decodeUnknownOption(schema)(values[path]);
+    if (Option.isSome(parsed)) Object.assign(target, { [key]: parsed.value });
+    else skipped.push(path);
+  }
   for (const key of preferences) {
-    if (Object.hasOwn(values, "client." + key)) clientPreferences[key] = values["client." + key];
+    read(result.clientPreferences, key, preferencePath(key), ClientPreferences.fields[key]);
   }
   for (const key of keys) {
-    const path = keyPath(key);
-    if (locked.has(key) || !Object.hasOwn(values, path)) continue;
-    const value = values[path];
-    if (value !== null || key !== "usageModelFilter") fields[key] = value;
+    if (!locked.has(key)) {
+      const strict = restrictions.get(keyPath(key));
+      if (strict !== undefined && settings[key] === strict) continue;
+      if (key === "usageModelFilter" && values[keyPath(key)] === null)
+        delete result.usageModelFilter;
+      else read(result, key, keyPath(key), ServerSettings.fields[key]);
+    }
   }
-  const parsed = yield* decode({ ...fields, clientPreferences });
-  const result = { ...settings, clientPreferences: parsed.clientPreferences ?? {} };
-  for (const key of keys) {
-    if (Object.hasOwn(fields, key)) Object.assign(result, { [key]: parsed[key] });
-  }
-  if (!locked.has("providerInstances") && Object.hasOwn(values, "host.accounts")) {
-    const accounts = yield* decodeAccounts(values["host.accounts"]);
+  const accounts = values["host.accounts"];
+  if (!locked.has("providerInstances") && typeof accounts === "object" && accounts !== null) {
     const instances = { ...settings.providerInstances };
-    for (const id of Struct.keys(accounts)) {
-      const account = accounts[id];
+    for (const id of Struct.keys(instances)) {
+      if (!Object.hasOwn(accounts, id)) continue;
+      const decoded = decodeAccount(Reflect.get(accounts, id));
+      if (Option.isNone(decoded)) {
+        skipped.push("host.accounts");
+        continue;
+      }
+      const account = decoded.value;
       const local = instances[id];
       // Identity and login belong to the local driver. A stale record cannot recreate an account.
-      if (!local || !account || local.driver !== account.driver) continue;
+      if (!local || local.driver !== account.driver) continue;
       instances[id] = {
         ...account,
         ...(local.config !== undefined && { config: local.config }),
@@ -195,9 +325,8 @@ const merge = Effect.fn("FleetSettings.merge")(function* (
     }
     result.providerInstances = instances;
   }
-  if (values["shared.usageModelFilter"] === null && !locked.has("usageModelFilter")) {
-    delete result.usageModelFilter;
-  }
+  if (skipped.length)
+    yield* Effect.logWarning("Ignoring incompatible fleet settings", { keys: skipped });
   return result;
 });
 
@@ -280,17 +409,46 @@ const make = Effect.gen(function* () {
         (patch.importClientPreferences !== undefined ||
           patch.migrateModelPreferences !== undefined);
       if (!pull && !Object.keys(changes).length) return after;
-      const response =
-        pull && pending
-          ? pending
-          : yield* request(
-              pull
-                ? { operation: "import", values: all }
-                : { operation: importing ? "import" : "write", values: changes },
-            );
+      const revocation =
+        !pull &&
+        Object.entries(changes).every(
+          ([key, value]) => restrictions.has(key) && restrictions.get(key) === value,
+        );
+      const exchange = Effect.gen(function* () {
+        if (!pull && version === undefined) {
+          yield* request({ operation: "import", values: previous });
+        }
+        let response =
+          pull && pending
+            ? pending
+            : yield* request(
+                pull
+                  ? { operation: "import", values: all }
+                  : { operation: importing ? "import" : "write", values: changes },
+              );
+        if (response.values) {
+          const remote = response.values;
+          const revoked = Object.fromEntries(
+            [...restrictions].filter(
+              ([key, value]) =>
+                all[key] === value && Object.hasOwn(remote, key) && remote[key] !== value,
+            ),
+          );
+          if (Object.keys(revoked).length)
+            response = yield* request({ operation: "write", values: revoked });
+        }
+        return response;
+      });
+      const response = yield* revocation
+        ? exchange.pipe(Effect.orElseSucceed(() => undefined))
+        : exchange;
       pending = undefined;
+      if (!response) {
+        version = undefined;
+        return after;
+      }
       if (!response.values) return yield* failure();
-      const result = yield* merge(after, response.values, locked).pipe(Effect.mapError(failure));
+      const result = yield* merge(after, response.values, locked);
       version = response.version;
       return result;
     },

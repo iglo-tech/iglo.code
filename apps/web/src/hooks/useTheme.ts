@@ -560,7 +560,7 @@ export function applySavedTheme(preference: SavedTheme) {
   }
 }
 
-export function setTheme(next: Theme): boolean {
+export function setTheme(next: Theme, source: "user" | "default" = "user"): boolean {
   if (typeof window === "undefined") return false;
   try {
     // Save the current mode first; inferring it from the new theme can switch dark to light.
@@ -599,11 +599,14 @@ export function setTheme(next: Theme): boolean {
     suppressTransitions: true,
   });
   emitChange();
-  publishTheme?.();
+  if (source === "user") publishTheme?.();
   return true;
 }
 
-export function setAppearanceMode(nextAppearanceMode: ThemePreferenceMode): boolean {
+export function setAppearanceMode(
+  nextAppearanceMode: ThemePreferenceMode,
+  source: "user" | "default" = "user",
+): boolean {
   if (typeof window === "undefined") return false;
   try {
     writeAppearanceModePreference(nextAppearanceMode);
@@ -624,7 +627,7 @@ export function setAppearanceMode(nextAppearanceMode: ThemePreferenceMode): bool
   }
   applyTheme(readSnapshot(), { suppressTransitions: true });
   emitChange();
-  publishTheme?.();
+  if (source === "user") publishTheme?.();
   return true;
 }
 
