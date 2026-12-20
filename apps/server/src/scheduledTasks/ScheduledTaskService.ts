@@ -2222,8 +2222,24 @@ export const layer = Layer.effect(
         keptThreadId === initial.threadId
           ? null
           : keptThreadId;
-      if (modelThreadId !== null && input.applyModelToThread === true)
+      if (modelThreadId !== null && input.applyModelToThread === true) {
+        // Refuse what the save would refuse before the thread switches.
+        if (input.requireExisting === true && initial === null) {
+          return yield* taskError("Schedule task not found.", { taskId: id });
+        }
+        if (input.schedule.type === "once") {
+          const schedule = {
+            type: "once",
+            runAt: iso(DateTime.makeUnsafe(input.schedule.runAt)),
+          } as const;
+          const unchanged =
+            initial?.enabled === input.enabled && isSameSchedule(initial.schedule, schedule);
+          if (!unchanged) {
+            yield* requireFutureOnce({ enabled: input.enabled, schedule }, yield* localNow, id);
+          }
+        }
         yield* applyModelToThread(modelThreadId, input, id);
+      }
       const origin = yield* readWebhookOrigin;
       const saved = yield* sql
         .withTransaction(
