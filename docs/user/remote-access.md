@@ -111,7 +111,7 @@ appears once two or more machines are switched on.
 Each machine starts at **Normal**. Choose **Prefer** to favor it when it has CPU and
 memory available, **Less often** to reduce its share, or **Manual only** to exclude
 it from automatic selection. These are preferences, not fixed traffic percentages.
-Preferences are saved separately in each client.
+Your primary server saves these preferences across browsers.
 
 The composer checks eligible machines when choosing a draft's environment, then keeps
 that choice stable. Choose **Auto balance** again to check current resources, or choose
@@ -133,8 +133,7 @@ To always start a project's new threads on one machine, open the project's
 settings and pick it under **Default machine**. It overrides auto balance for
 that project, and you can still switch machines in the composer before sending.
 If that machine is offline or has no checkout of the project, new threads start
-as if no default were set. Like load balancing, the choice is saved separately in
-each client.
+as if no default were set. Your primary server saves this choice across browsers.
 
 ### Tailscale HTTPS
 

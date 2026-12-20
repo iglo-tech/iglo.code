@@ -6,7 +6,7 @@ For one prompt on a timer or webhook, use a scheduled task. Use a workflow when 
 
 ## Turn on workflows
 
-Workflows are a Labs feature, off by default. Turn on **Settings → Labs → Workflows** for the server that runs them. To do it without the app, set `"workflowsEnabled": true` in `userdata/settings.json` in the iglo.code home (`~/.iglo.code` by default). While off, nothing in the workflows folder runs and `iglo.code workflow` says how to turn it on; runs are kept and continue once it is on again.
+Workflows are on by default. If they were disabled, turn on **Settings → Labs → Workflows** on the server that runs them. To do it without the app, set `"workflowsEnabled": true` in `userdata/settings.json` in the iglo.code home (`~/.iglo.code` by default). While off, nothing in the workflows folder runs and `iglo.code workflow` says how to turn it on; runs are kept and continue once it is on again.
 
 ## Create a workflow
 
