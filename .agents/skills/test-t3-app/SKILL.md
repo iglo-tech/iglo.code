@@ -1,13 +1,17 @@
 ---
 name: test-t3-app
-description: Test iglo.code's web UI through its built-in Browser panel against isolated development state. Use for browser verification, browser pairing recovery, and test fixtures.
+description: Test iglo.code's web UI in an isolated browser with development state or browser fixtures. Use for browser verification, browser pairing recovery, and test fixtures.
 ---
 
 # Test T3 web
 
-Use T3's built-in Browser panel for verification. If its tools are absent or
-the panel reports unavailable, explain the blocker and stop verification.
-Do not install or switch to another automation system.
+Run browser verification autonomously. Use a private test HOME and an isolated
+profile. For deterministic input, responsive layout, and regression checks, run
+focused `vp test run` browser tests with the real components and test fixtures.
+For a full client and server flow, use the built-in Browser panel with a test
+profile and the dev server below. Choose the coverage that exercises the change.
+If one route is unavailable, continue with another isolated route. Report what
+you verified and any gaps. Never use a personal login as a test fixture.
 
 ## Start the app
 
@@ -38,8 +42,7 @@ model, such as Haiku for Claude or Luna for Codex.
 Call `preview_status`. If no tab can be automated, call `preview_open`, including
 when status reports `available: false` or `tabId: null`. Status can report
 unavailable simply because no tab exists yet; opening a tab needs no user action.
-Stop verification and explain the blocker only if the tools are absent or
-`preview_open` reports unavailable or fails.
+If the panel is unavailable, use isolated browser tests for the affected flow.
 
 Navigate to the complete startup pairing URL once with
 `preview_navigate`, then use `preview_snapshot` and T3's interaction tools.
@@ -52,8 +55,8 @@ Exercise the affected flow and capture the state that proves it works. Actually
 look at the rendered result and think as a user using the feature—check layout,
 visual hierarchy, alignment, and end-to-end flow—and iterate on anything that
 feels awkward or unfinished until you are satisfied before handing back. Keep
-the server, state, and panel available while the user inspects or iterates.
-An assistant turn ending is not teardown. Stop only processes you started,
+the server and panel available when the user requests a live preview. Otherwise
+close test tabs and stop temporary servers after verification. Stop only processes you started,
 using retained terminal sessions or captured PIDs.
 
 When sharing is requested, start with `vp run dev --share` and give the user
