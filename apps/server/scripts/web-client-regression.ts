@@ -631,10 +631,17 @@ export async function runWebClientRegression(
       pairingActive = true;
       const remotePairing = await pairingUrl(secondary);
       await page.goto(new URL("/settings/connections", primary.origin).href);
-      await page.getByRole("button", { name: "Add environment", exact: true }).first().click();
-      const dialog = page.getByRole("dialog", { name: "Add Environment", exact: true });
-      await dialog.getByLabel("Host", { exact: true }).fill(remotePairing);
-      await dialog.getByRole("button", { name: "Add environment", exact: true }).click();
+      await page.getByRole("button", { name: "Connect", exact: true }).first().click();
+      const dialog = page.getByRole("dialog", { name: /^Connect machines/ });
+      const pastedLink = dialog.getByLabel("Machine not listed?", { exact: true });
+      await pastedLink.fill(remotePairing);
+      await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+      // A joined machine clears the field. Loopback fixtures have no address to link each other.
+      await page.waitForFunction(
+        (input) => (input as { value?: string } | null)?.value === "",
+        await pastedLink.elementHandle(),
+      );
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await dialog.waitFor({ state: "hidden" });
       pairingActive = false;
       await startTrace();
