@@ -15,7 +15,8 @@ Dictation**, and the hold or toggle behavior in **Settings → Voice**. See
 
 In **Settings → Chat → Send shortcut**, choose whether Enter sends, requires
 `mod+Enter` for multiline prompts, or always requires `mod+Enter`. `Shift+Enter`
-inserts a new line. This applies to the composer at desktop widths.
+inserts a new line. On touch-first devices and while the on-screen keyboard
+is open, the composer's send shortcuts are disabled. Use the send button instead.
 
 **Follow-up behavior** chooses Queue or Steer while the agent runs. Use
 `mod+Enter` to do the opposite for one message, even when the send shortcut
