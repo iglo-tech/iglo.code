@@ -150,6 +150,7 @@ describe("V2 preview upgrade", () => {
         [169, "PendingMergeBackTransferIndex"],
         [170, "RemoteDelegatedTaskIndex"],
         [171, "TurnPlanningIndexes"],
+        [172, "LiveWindowReadIndexes"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
