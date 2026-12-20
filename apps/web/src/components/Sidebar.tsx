@@ -7,7 +7,6 @@ import {
   type ScheduledTaskId,
   type ScopedProjectRef,
 } from "@t3tools/contracts";
-import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import {
   dropThreadContext,
   endThreadContextDrag,
@@ -172,7 +171,7 @@ import {
   useAllEnvironmentProjectSnapshotsReady,
   useDelegatedUnderParent,
   useProjects,
-  useServerConfigs,
+  useServerConfigEnvironmentIds,
   useQuietThreadShells,
   readEnvironmentThreadGroupsEnabled,
 } from "../state/entities";
@@ -451,7 +450,7 @@ interface SidebarThreadPartitionInput {
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   /** Tasks linked environments run for a listed thread; they show under it. */
   readonly delegatedUnderParent: ReadonlySet<string>;
-  readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
+  readonly serverConfigs: ReadonlySet<EnvironmentId>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly workingShelfEnabled: boolean;
@@ -542,7 +541,7 @@ function routeThreadOnly(
 function useSidebarThreads(input: {
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
-  readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
+  readonly serverConfigs: ReadonlySet<EnvironmentId>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly threads: readonly EnvironmentThreadShell[];
@@ -940,7 +939,7 @@ function isOptimisticDropReleased(input: {
 function useSidebarLookups() {
   const projects = useProjects();
   const environments = useEnvironmentIdentities();
-  const serverConfigs = useServerConfigs();
+  const serverConfigs = useServerConfigEnvironmentIds();
   const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
   const projectGroups = useSidebarProjectGroups();
   const groupingSettings = useClientSettings(selectProjectGroupingSettings);
@@ -3474,8 +3473,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               projects,
               environmentId: threadRef.environmentId,
               currentProjectId: thread.projectId,
-              scratchWorkspaceRoot: serverConfigs.get(threadRef.environmentId)
-                ?.scratchWorkspaceRoot,
+              scratchWorkspaceRoot: appAtomRegistry
+                .get(environmentPresentations.serverConfigsAtom)
+                .get(threadRef.environmentId)?.scratchWorkspaceRoot,
             })
           : [];
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.

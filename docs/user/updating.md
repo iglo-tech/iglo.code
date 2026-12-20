@@ -107,6 +107,17 @@ Only one server can use an iglo.code home directory at a time. If startup
 reports that another server owns it, stop that server before retrying, or use a
 separate home directory and pair with the running server.
 
+If the server refuses an update from the app and names a command to run on the
+server machine, a background service started by an older version could roll
+back a long database upgrade. Nothing was stopped or changed. In a terminal
+outside iglo.code (stopping the service closes iglo.code's terminals), stop the
+service (`systemctl --user stop iglo.code` on Linux), copy the database file the
+message names with any `-wal` and `-shm` files beside it, then run the command
+from the message (`iglo.code update --yes --base-dir <iglo.code home>`). It has
+no time limit, and the service finishes the upgrade. Follow "Upgrading database
+(N of M)" in `userdata/logs/boot-service.log` in that home. Later updates can
+run from the app again.
+
 ## Update providers
 
 **Settings → Providers** shows provider updates for the selected environment.

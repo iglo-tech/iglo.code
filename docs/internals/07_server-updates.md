@@ -13,6 +13,19 @@ Deferred installs leave that path and the running release's assets alone until r
 Older launchers and Windows may still replace only the child. Keep new server runtimes compatible with the previous
 launcher protocol unless impossible, and validate protocol compatibility during preflight.
 
+Older launchers give a trial a fixed deadline, and a fix to it never reaches a service that already
+runs one. So a launcher that waits for migrations says so in its context, and without that the
+staged target's preflight refuses a remote update that is likely to outlast the deadline and points
+at `iglo.code update --yes`. Do not infer this from the protocol, which did not change, or from the
+installed unit: a committed update repoints the unit while the old launcher keeps running. The first
+nightlies that wait do not say so and are treated like older launchers. That refuses only a retry
+after a timeout, since they have already run the migrations that are too slow. A local
+`iglo.code update` passes the same arguments, but must never be refused this way: it has no deadline and is
+the way out. Only the server's own request runs the preflight with the launcher's context and no
+agent thread id. A local update clears the context, but older CLIs pass on what their shell
+inherited. iglo.code terminals and most agents set the thread id, which covers those; an agent shell that
+does not can still be refused, so the message says to use a terminal outside iglo.code.
+
 Installations use exact versions and stage/preflight before publishing an immutable runtime so
 restarts never depend on a moving tag. Releases are GitHub Release archives from `iglo-tech/iglo.code`
 (see [release](../operations/03_release.md)); updates never fall back to upstream or npm.

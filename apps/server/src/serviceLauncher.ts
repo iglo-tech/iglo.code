@@ -1966,6 +1966,7 @@ export class Launcher {
       protocol: SERVICE_LAUNCHER_PROTOCOL,
       childVersion: version,
       ...(update === undefined ? {} : { update }),
+      waitsForMigrations: true,
     };
     const executable = this.#fixedEntry ?? paths.entryPath;
     if (this.#fixedEntry !== undefined) {
