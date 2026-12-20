@@ -131,6 +131,8 @@ try {
     process.execPath,
     [
       NodePath.resolve(repoRoot, "scripts/resolve-nightly-release.ts"),
+      "--bump",
+      "minor",
       "--date",
       "20260413",
       "--run-number",
@@ -147,19 +149,20 @@ try {
   );
   assertContains(
     nightlyReleaseMetadata,
-    "version=9.9.10-nightly.20260413.321",
+    "version=9.10.0-nightly.20260413.321",
     "Expected nightly metadata to contain the derived nightly version.",
   );
   assertContains(
     nightlyReleaseMetadata,
-    "tag=v9.9.10-nightly.20260413.321",
+    "tag=v9.10.0-nightly.20260413.321",
     "Expected nightly metadata to contain the derived nightly tag.",
   );
   assertContains(
     nightlyReleaseMetadata,
-    "name=iglo.code Nightly 9.9.10-nightly.20260413.321 (abcdef123456)",
-    "Expected nightly metadata to include the short commit SHA in the release name.",
+    "name=v9.10.0-nightly.20260413.321",
+    "Expected the nightly release name to match its tag.",
   );
+  assertContains(nightlyReleaseMetadata, "short_sha=abcdef123456", "Expected a short commit SHA.");
 
   Effect.runSync(Console.log("Release smoke checks passed."));
 } finally {

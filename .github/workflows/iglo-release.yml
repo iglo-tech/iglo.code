@@ -255,7 +255,7 @@ jobs:
           gh release create "$TAG" release-assets/* \
             --verify-tag \
             --draft \
-            --title "iglo.code $TAG" \
+            --title "$TAG" \
             --generate-notes \
             "${channel_flags[@]}"
           gh release edit "$TAG" --draft=false "${channel_flags[@]}"

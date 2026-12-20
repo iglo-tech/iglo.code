@@ -133,7 +133,7 @@ export const releaseLocal = Effect.fn("releaseLocal")(function* (
     test "$local_id" = "$(cat "$1/tag-id")"
     cd "$2"
     export GH_REPO=${repo}
-    gh release create ${tag} ${mac} ${linux} release.json SHA256SUMS --verify-tag --draft --title "iglo.code ${tag}" --generate-notes ${flags}
+    gh release create ${tag} ${mac} ${linux} release.json SHA256SUMS --verify-tag --draft --title "${tag}" --generate-notes ${flags}
     gh release edit ${tag} --draft=false ${flags}
   `,
     source,

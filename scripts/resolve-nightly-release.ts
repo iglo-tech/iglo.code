@@ -6,10 +6,10 @@ import * as Console from "effect/Console";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { Command, Flag } from "effect/cli";
+
+import { releaseVersionFlags, resolveReleaseVersion } from "./resolve-release-version.ts";
 
 export interface NightlyReleaseMetadata {
   readonly baseVersion: string;
@@ -25,33 +25,6 @@ const RunNumberSchema = Schema.FiniteFromString.check(
   Schema.isGreaterThanOrEqualTo(1),
 );
 const ShaSchema = Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,40}$/i));
-const ServerPackageJsonSchema = Schema.Struct({
-  version: Schema.NonEmptyString,
-});
-
-export class InvalidServerPackageVersionError extends Schema.TaggedError<InvalidServerPackageVersionError>()(
-  "InvalidServerPackageVersionError",
-  {
-    version: Schema.String,
-  },
-) {
-  override get message(): string {
-    return `Invalid server package version '${this.version}'.`;
-  }
-}
-
-export class NightlyReleaseServerPackageError extends Schema.TaggedError<NightlyReleaseServerPackageError>()(
-  "NightlyReleaseServerPackageError",
-  {
-    operation: Schema.Literals(["read", "decode"]),
-    packageJsonPath: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {
-  override get message(): string {
-    return `Failed to ${this.operation} server package metadata at ${this.packageJsonPath}.`;
-  }
-}
 
 export class NightlyReleaseGitHubOutputConfigError extends Schema.TaggedError<NightlyReleaseGitHubOutputConfigError>()(
   "NightlyReleaseGitHubOutputConfigError",
@@ -76,33 +49,8 @@ export class NightlyReleaseGitHubOutputAppendError extends Schema.TaggedError<Ni
   }
 }
 
-const RepoRoot = Effect.service(Path.Path).pipe(
-  Effect.flatMap((path) => path.fromFileUrl(new URL("..", import.meta.url))),
-);
-const decodeServerPackageJson = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(ServerPackageJsonSchema),
-);
-
-export const resolveNightlyBaseVersion = (version: string) => version.replace(/[-+].*$/, "");
-
-export const resolveNightlyTargetVersion = (version: string) => {
-  const stableCore = resolveNightlyBaseVersion(version);
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(stableCore);
-  if (!match) {
-    return Effect.fail(new InvalidServerPackageVersionError({ version }));
-  }
-
-  const [, major, minor, patch] = match;
-  return Effect.succeed(`${major}.${minor}.${Number(patch) + 1}`);
-};
-
 export const PrereleaseChannel = Schema.Literals(["nightly", "preview"]);
 export type PrereleaseChannel = typeof PrereleaseChannel.Type;
-
-const CHANNEL_RELEASE_LABELS: Record<PrereleaseChannel, string> = {
-  nightly: "Nightly",
-  preview: "Preview (maintainer test build, do not install)",
-};
 
 export const resolveNightlyReleaseMetadata = (
   baseVersion: string,
@@ -113,44 +61,15 @@ export const resolveNightlyReleaseMetadata = (
 ) => {
   const shortSha = sha.slice(0, 12);
   const version = `${baseVersion}-${channel}.${date}.${runNumber}`;
+  const tag = `v${version}`;
   return {
     baseVersion,
     version,
-    tag: `v${version}`,
-    name: `iglo.code ${CHANNEL_RELEASE_LABELS[channel]} ${version} (${shortSha})`,
+    tag,
+    name: tag,
     shortSha,
   };
 };
-
-export const readServerBaseVersion = Effect.fn("readServerBaseVersion")(function* (
-  rootDir: string | undefined,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const workspaceRoot = rootDir ? path.resolve(rootDir) : yield* RepoRoot;
-  const packageJsonPath = path.join(workspaceRoot, "apps/server/package.json");
-  const packageJsonSource = yield* fs.readFileString(packageJsonPath).pipe(
-    Effect.mapError(
-      (cause) =>
-        new NightlyReleaseServerPackageError({
-          operation: "read",
-          packageJsonPath,
-          cause,
-        }),
-    ),
-  );
-  const packageJson = yield* decodeServerPackageJson(packageJsonSource).pipe(
-    Effect.mapError(
-      (cause) =>
-        new NightlyReleaseServerPackageError({
-          operation: "decode",
-          packageJsonPath,
-          cause,
-        }),
-    ),
-  );
-  return yield* resolveNightlyTargetVersion(packageJson.version);
-});
 
 export const writeNightlyReleaseOutput = Effect.fn("writeNightlyReleaseOutput")(function* (
   metadata: NightlyReleaseMetadata,
@@ -195,6 +114,7 @@ export const writeNightlyReleaseOutput = Effect.fn("writeNightlyReleaseOutput")(
 const command = Command.make(
   "resolve-nightly-release",
   {
+    ...releaseVersionFlags,
     date: Flag.String("date").pipe(
       Flag.withSchema(DateSchema),
       Flag.withDescription("Nightly build date in YYYYMMDD."),
@@ -215,13 +135,9 @@ const command = Command.make(
       Flag.withDescription("Write values to GITHUB_OUTPUT instead of stdout."),
       Flag.withDefault(false),
     ),
-    root: Flag.String("root").pipe(
-      Flag.withDescription("Workspace root used to resolve apps/server/package.json."),
-      Flag.optional,
-    ),
   },
-  ({ date, runNumber, sha, channel, githubOutput, root }) =>
-    readServerBaseVersion(Option.getOrUndefined(root)).pipe(
+  ({ date, runNumber, sha, channel, githubOutput, ...versionOptions }) =>
+    resolveReleaseVersion(versionOptions).pipe(
       Effect.map((baseVersion) =>
         resolveNightlyReleaseMetadata(baseVersion, date, runNumber, sha, channel),
       ),
