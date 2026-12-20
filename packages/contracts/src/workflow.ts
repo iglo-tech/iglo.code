@@ -63,6 +63,8 @@ export const WorkflowRun = Schema.Struct({
   retired: Schema.Boolean,
   /** When a paused run is resumed without anyone asking; null when it waits for a person. */
   resumesAt: Schema.NullOr(Schema.String),
+  /** The next pending sleep in a sidebar summary. */
+  wakesAt: Schema.optional(Schema.String),
   /** The run that invoked this one and waits for it; null for a run started by itself. */
   parentRunId: Schema.NullOr(Schema.String),
   /** The step of that run this one was invoked as. */
@@ -304,6 +306,8 @@ function merged<A>(
 export const WorkflowRunsSubscribeInput = Schema.Struct({
   /** Send what changed after the first list instead of the whole list every time. */
   changes: Schema.optionalKey(Schema.Boolean),
+  /** Unsettled runs only, without results, questions or the history window. */
+  sidebar: Schema.optionalKey(Schema.Boolean),
 });
 
 export const WorkflowRunGetInput = Schema.Struct({ runId: Schema.String });

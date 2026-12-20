@@ -1,6 +1,7 @@
-import type { WorkflowRunsSnapshot } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId, type WorkflowRunsSnapshot } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import { sidebarWorkflowEntries } from "../sidebar/sidebarWorkflows";
 import { workflowInboxNext, workflowInboxRows } from "./workflowInbox.logic";
 
 const run = (runId: string, title: string, url: string) => ({
@@ -80,4 +81,55 @@ describe("workflow inbox queue", () => {
     expect(workflowInboxNext(rows, c, (key) => key === a)).toBe(a);
     expect(workflowInboxNext(rows, c, () => false)).toBeNull();
   });
+});
+
+it("lists a paused workflow once for its project despite snoozed retries on another host", () => {
+  const environmentId = EnvironmentId.make("origin");
+  const remote = EnvironmentId.make("worker");
+  const paused = {
+    ...run("r", "#172", "https://example.com/o/r/issues/172"),
+    status: "paused" as const,
+    detail: "Claude limit",
+    resumesAt: null,
+  };
+  const wake = "2026-12-01T14:00:00.000Z";
+  const attempts = ["a", "b"].map((id) => ({
+    id: ThreadId.make(id),
+    environmentId: remote,
+    projectId: ProjectId.make("p"),
+    workflowRun: { environmentId, runId: "r", step: "understand", workflow: paused.workflow },
+    archivedAt: null,
+    snoozedUntil: wake,
+  }));
+  const sources = [
+    { environmentId, runs: [paused] },
+    { environmentId: remote, runs: [paused] },
+  ];
+  const entries = (scope: ReadonlySet<string> | null) =>
+    sidebarWorkflowEntries(sources, attempts, scope, paused.startedAt);
+  expect(entries(new Set(["worker:p"]))).toMatchObject([
+    { environmentId, run: paused, agentWakes: [wake] },
+  ]);
+  expect(entries(new Set(["origin:p"]))).toEqual([]);
+  expect(entries(null)).toHaveLength(2);
+
+  const issue = {
+    ...paused,
+    subject: {
+      ...paused.subject,
+      kind: "issue",
+      key: "172",
+      address: { projectId: "p", tracker: "github", scope: "o/r", key: "172" },
+    },
+  };
+  const beforeFirstStep = sidebarWorkflowEntries(
+    [
+      { environmentId, runs: [issue] },
+      { environmentId: remote, runs: [issue] },
+    ],
+    [],
+    new Set(["origin:p"]),
+    paused.startedAt,
+  );
+  expect(beforeFirstStep).toMatchObject([{ environmentId, run: issue }]);
 });

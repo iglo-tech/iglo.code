@@ -6,6 +6,9 @@ improvements at the affected boundary instead of freezing an old implementation.
 Change a fork decision only when the maintainer requests it. Keep this list
 current when an authorized change replaces a decision.
 
+- **Workflow visibility.** Preserve the collapsed, project-scoped Workflows shelf and its
+  live subscription beyond the history window. Keep one compact row per run with a muted pause icon. Use the tooltip to distinguish
+  agent snoozes from workflow wake times. Keep step threads out of the thread shelves.
 - **Photo originals.** When composer image preparation changes bytes, keep the
   original as a file alongside the inline preview. Preserve EXIF and keep files
   out of native image blocks even when their MIME type is an image.

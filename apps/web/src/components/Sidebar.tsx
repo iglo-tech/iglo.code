@@ -155,6 +155,10 @@ import { setSidebarProjectSettled } from "./sidebar/setSidebarProjectSettled";
 import { resolveProjectLastActivity } from "./sidebar/projectSettling";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
+import { SidebarWorkflowShelf } from "./sidebar/SidebarWorkflowShelf";
+import { sidebarWorkflowEntries } from "./sidebar/sidebarWorkflows";
+import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
+import { serverEnvironment } from "../state/server";
 import { SidebarScheduledShelf, type SidebarScheduledEntry } from "./sidebar/SidebarScheduledShelf";
 import { scheduledTasksListAtom } from "../state/scheduledTasks";
 import { environmentIdsKey } from "../state/environmentAtomList";
@@ -1370,6 +1374,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     true,
     Schema.Boolean,
   );
+  const workflowIds = useWorkflowEnvironmentIds();
+  const workflowLists = useAtomValue(
+    serverEnvironment.workflowSidebarAcross(JSON.stringify(workflowIds)),
+  );
   const scheduledTaskLists = useAtomValue(
     scheduledTasksListAtom(environmentIdsKey(connectedEnvironmentIds)),
   );
@@ -1584,6 +1592,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
 
+  const workflowEntries = sidebarWorkflowEntries(
+    workflowLists.map(({ environmentId, result }) => ({
+      environmentId,
+      runs: AsyncResult.getOrElse(result, () => null)?.runs ?? [],
+    })),
+    threads,
+    scopedProjectKeys,
+    snoozeNow,
+  );
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
@@ -2581,6 +2598,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
+        workflowEntries.length +
         scheduledEntries.length +
         snoozedThreads.length +
         settledCount ===
@@ -2598,6 +2616,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (workingThreads.length > 0) {
       items.push({ kind: "marker", marker: "working-header" });
       items.push(...rowsOf(visibleWorkingThreads, "working"));
+    }
+    if (workflowEntries.length > 0) {
+      items.push({ kind: "marker", marker: "workflows-header" });
     }
     if (scheduledEntries.length > 0) {
       items.push({ kind: "marker", marker: "scheduled-header" });
@@ -4565,11 +4586,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 />,
                               );
                               break;
+                            case "workflows-header":
+                              items.push(
+                                <SidebarWorkflowShelf
+                                  key="workflows-shelf"
+                                  entries={workflowEntries}
+                                  projectByKey={projectByKey}
+                                  className={cn(workingThreads.length === 0 && "mt-auto")}
+                                  timestampFormat={timestampFormat}
+                                  onOpen={() => {
+                                    if (isMobile) setOpenMobile(false);
+                                  }}
+                                />,
+                              );
+                              break;
                             case "scheduled-header":
                               items.push(
                                 <SidebarScheduledShelf
                                   key="scheduled-shelf"
-                                  className={cn(workingThreads.length === 0 && "mt-auto")}
+                                  className={cn(
+                                    workingThreads.length + workflowEntries.length === 0 &&
+                                      "mt-auto",
+                                  )}
                                   entries={scheduledEntries}
                                   expanded={scheduledShelfExpanded}
                                   onToggle={() => setScheduledShelfExpanded((value) => !value)}
@@ -4585,8 +4623,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   key="snoozed-shelf-header"
                                   marker="snoozed-header"
                                   className={cn(
-                                    workingThreads.length + scheduledEntries.length === 0 &&
-                                      "mt-auto",
+                                    workingThreads.length +
+                                      workflowEntries.length +
+                                      scheduledEntries.length ===
+                                      0 && "mt-auto",
                                   )}
                                   label={gt({ context: "sidebar section" })`Snoozed`}
                                   count={snoozedThreads.length}
@@ -4604,6 +4644,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   marker="settled-header"
                                   className={cn(
                                     workingThreads.length +
+                                      workflowEntries.length +
                                       scheduledEntries.length +
                                       snoozedThreads.length ===
                                       0 && "mt-auto",
