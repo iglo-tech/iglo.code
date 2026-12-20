@@ -17,8 +17,8 @@ launch iglo.code and configure providers afterwards.
 
 ## Command line
 
-No release has been published yet. Until the first one, [run from
-source](#run-from-source). Once releases exist, install with:
+On Apple Silicon Macs and Linux x64, install the [latest release](https://github.com/iglo-tech/iglo.code/releases/latest)
+with the command below. On Intel Macs and Linux arm64, [run from source](#run-from-source).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/iglo-tech/iglo.code/main/scripts/install.sh | sh
