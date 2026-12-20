@@ -33,6 +33,7 @@ import { FetchHttpClient } from "effect/http";
 
 import { ATTACHMENT_UPLOAD_ROUTE_PREFIX } from "../../assets/AttachmentUpload.ts";
 import * as AssetSigner from "../../assets/AssetSigner.ts";
+import { createPendingAttachmentId } from "../../attachmentStore.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
@@ -51,6 +52,7 @@ import {
   type CapturedTurn,
   makeCapturingCodexAdapter,
 } from "../../../testkit/CapturingCodexAdapter.ts";
+import { serveGitRoot } from "../../../testkit/serveGitRoot.ts";
 import * as McpToolkitSupport from "../../../testkit/McpToolkitSupport.ts";
 import * as ProviderReplayHarness from "../../../testkit/ProviderReplayHarness.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
@@ -225,6 +227,7 @@ const serveBox = (
   captured: Ref.Ref<ReadonlyArray<CapturedTurn>>,
   projects: ReadonlyArray<Project> = [projectAt("project:box", boxRepo)],
   descriptor = box,
+  worktreesDirectory = "",
 ) =>
   Effect.gen(function* () {
     const core = yield* Layer.mergeAll(
@@ -277,7 +280,18 @@ const serveBox = (
       McpHttpServer.layerProjectRegistration,
       McpHttpServer.layerAttachmentToolkit,
     ).pipe(
-      Layer.provide(HandoffImport.layer.pipe(Layer.provide(HandoffGit.layer))),
+      Layer.provide(
+        HandoffImport.layer.pipe(
+          Layer.provide(HandoffGit.layer),
+          Layer.provide(
+            ServerSettings.layerTest({
+              addProjectBaseDirectory: `${stateDir}/clones`,
+              ghqCloneLayout: true,
+              worktreesDirectory,
+            }),
+          ),
+        ),
+      ),
       Layer.provide(layerBoxSupport),
       Layer.provide(layerCore),
       Layer.provide(layerUploads),
@@ -288,6 +302,10 @@ const serveBox = (
     );
     return {
       ...served,
+      projects: Context.get(
+        yield* ProjectStore.layer.pipe(Layer.provide(layerCore), Layer.build),
+        ProjectStore.ProjectStoreV2,
+      ),
       orchestrator: Context.get(core, Orchestrator.OrchestratorV2),
     };
   });
@@ -297,7 +315,7 @@ const makeLaptop = (
   laptopRepo: string,
   captured: Ref.Ref<ReadonlyArray<CapturedTurn>>,
   holdTurn?: Effect.Effect<void>,
-  lostImportReplies?: Ref.Ref<number>,
+  lostImportReplies?: Ref.Ref<number> | "legacy",
   pauseFirstPack?: Effect.Effect<void>,
   laptopProjects: ReadonlyArray<Project> = [projectAt("project:laptop", laptopRepo)],
   taskFolder?: TaskFolder,
@@ -331,26 +349,35 @@ const makeLaptop = (
               return PeerForwarding.PeerForwarding.of({
                 ...peer,
                 call: (scope, tool, environmentId, input) =>
-                  peer.call(scope, tool, environmentId, input).pipe(
-                    Effect.tap(() =>
-                      tool.name === "thread_import"
-                        ? Ref.getAndUpdate(lostImportReplies, (count) =>
-                            Math.max(0, count - 1),
-                          ).pipe(
-                            Effect.flatMap((count) =>
-                              count > 0
-                                ? Effect.fail(
-                                    new OrchestratorMcpFailure({
-                                      code: "orchestration_error",
-                                      message: "The linked environment stopped answering.",
-                                    }),
-                                  )
-                                : Effect.void,
-                            ),
-                          )
-                        : Effect.void,
-                    ),
-                  ),
+                  lostImportReplies === "legacy"
+                    ? tool.name === "thread_import"
+                      ? Effect.fail(
+                          new OrchestratorMcpFailure({
+                            code: "invalid_request",
+                            message: `Invalid parameters for tool 'thread_import': Unknown argument "provisionProject". Accepted arguments: projectId, bundle.`,
+                          }),
+                        )
+                      : peer.call(scope, tool, environmentId, input)
+                    : peer.call(scope, tool, environmentId, input).pipe(
+                        Effect.tap(() =>
+                          tool.name === "thread_import"
+                            ? Ref.getAndUpdate(lostImportReplies, (count) =>
+                                Math.max(0, count - 1),
+                              ).pipe(
+                                Effect.flatMap((count) =>
+                                  count > 0
+                                    ? Effect.fail(
+                                        new OrchestratorMcpFailure({
+                                          code: "orchestration_error",
+                                          message: "The linked environment stopped answering.",
+                                        }),
+                                      )
+                                    : Effect.void,
+                                ),
+                              )
+                            : Effect.void,
+                        ),
+                      ),
               });
             }),
           ).pipe(Layer.provide(PeerForwarding.layer));
@@ -506,6 +533,190 @@ const idle = (orchestrator: Orchestrator.OrchestratorV2["Service"], id: ThreadId
         (run) => !["queued", "starting", "running", "waiting", "preparing"].includes(run.status),
       ),
   );
+
+it.live.each(["clone", "fallback", "retry", "scratch", "local", "rollback", "legacy"] as const)(
+  "provisions a missing Git project during a move (%s)",
+  (mode) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const fs = yield* FileSystem.FileSystem;
+        const { root, laptopRepo: repo, boxRepo, origin } = yield* makeRepos;
+        const scratch = path.join(root, "laptop-state", "scratch");
+        const laptopRepo = mode === "scratch" ? path.join(scratch, "login") : repo;
+        if (mode === "scratch") {
+          yield* fs.makeDirectory(scratch, { recursive: true });
+          yield* fs.rename(repo, laptopRepo);
+        }
+        const state = path.join(root, "box-state");
+        const local = mode === "local" || mode === "rollback" || mode === "legacy";
+        const remoteRoot = path.join(root, "remote");
+        yield* fs.makeDirectory(path.join(remoteRoot, "acme"), { recursive: true });
+        const url = `${yield* serveGitRoot(remoteRoot)}/acme/handoff-app.git`;
+        const workspaceRoot = mode === "clone" ? path.join(laptopRepo, "client") : laptopRepo;
+        if (mode === "clone") {
+          yield* fs.makeDirectory(workspaceRoot);
+          yield* fs.writeFileString(path.join(workspaceRoot, "index.ts"), "export {};");
+          yield* git(laptopRepo, ["add", "client"]);
+          yield* git(laptopRepo, ["commit", "--quiet", "-m", "add client"]);
+          yield* git(laptopRepo, ["push", "--quiet", "origin", "main"]);
+        }
+        if (local) yield* git(laptopRepo, ["remote", "remove", "origin"]);
+        else {
+          yield* git(laptopRepo, ["remote", "set-url", "origin", url]);
+          if (mode === "clone") {
+            // Both moves must find the same fork, even though only the source has upstream.
+            yield* git(laptopRepo, [
+              "remote",
+              "add",
+              "upstream",
+              "https://github.com/base/app.git",
+            ]);
+            yield* git(origin, ["--git-dir=.", "update-server-info"]);
+            yield* fs.rename(origin, path.join(remoteRoot, "acme", "handoff-app.git"));
+          }
+        }
+        const featureBranch = mode === "local" || mode === "fallback";
+        if (featureBranch) yield* git(laptopRepo, ["checkout", "--quiet", "-b", "fix/login"]);
+        const preferred = path.join(state, "clones", local ? "app" : "127.0.0.1/acme/handoff-app");
+        if (mode === "clone") {
+          yield* fs.makeDirectory(preferred, { recursive: true });
+          yield* fs.writeFileString(path.join(preferred, "keep"), "original");
+        }
+        const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+        const b = yield* serveBox(boxRepo, state, turns, [], box, mode === "rollback" ? "/" : "");
+        const lost = yield* Ref.make(mode === "fallback" ? 2 : 0);
+        const a = yield* makeLaptop(
+          repo,
+          turns,
+          undefined,
+          mode === "legacy" ? "legacy" : lost,
+          undefined,
+          [
+            mode === "scratch"
+              ? { ...projectAt("project:laptop", scratch), title: "No project" }
+              : projectAt("project:laptop", workspaceRoot),
+          ],
+        );
+        yield* linkTo(a.links, b, "full-access");
+        yield* createThread(a, laptopRepo);
+        expect((yield* a.handoff.options(threadId)).options).toEqual([
+          { environmentId: box.environmentId, label: box.label, projectId: null, reason: null },
+        ]);
+        yield* fs.writeFileString(path.join(laptopRepo, "notes.md"), "unsaved");
+        const move = (id: ThreadId) =>
+          a.handoff.start({ threadId: id, environmentId: box.environmentId });
+        if (mode === "legacy") {
+          expect((yield* move(threadId).pipe(Effect.flip)).message).toBe(
+            "Update iglo.code on the other machine before moving a thread whose project is not there yet.",
+          );
+          expect((yield* a.orchestrator.getThreadProjection(threadId)).thread.handoff?.state).toBe(
+            "failed",
+          );
+          return;
+        }
+        if (mode === "rollback") {
+          expect((yield* move(threadId).pipe(Effect.flip)).message).toContain("worktree location");
+          expect(yield* b.projects.list()).toHaveLength(0);
+          expect(yield* fs.exists(preferred)).toBe(false);
+          return;
+        }
+        if (mode === "clone") {
+          const second = ThreadId.make("thread:second");
+          yield* createThread(a, laptopRepo, second);
+          yield* Effect.all([move(threadId), move(second)], { concurrency: 2 });
+          expect(yield* fs.readFileString(path.join(preferred, "keep"))).toBe("original");
+        } else if (mode === "fallback") {
+          yield* move(threadId).pipe(Effect.flip);
+          expect(
+            (yield* a.orchestrator.getThreadProjection(threadId)).thread.handoff,
+          ).toMatchObject({
+            state: "departing",
+            confirmingImport: true,
+          });
+          yield* a.handoff.settle(threadId);
+        } else if (mode === "retry") {
+          // A failed clone consumed the upload, but its reply never reached the source.
+          const tip = (yield* git(laptopRepo, ["rev-parse", "HEAD"])).trim();
+          yield* a.orchestrator.dispatch({
+            type: "thread.handoff.update",
+            commandId: CommandId.make("command:handoff:retry"),
+            threadId,
+            expected: null,
+            handoff: {
+              state: "departing",
+              handoffId: "retry",
+              environmentId: box.environmentId,
+              label: box.label,
+              confirmingImport: true,
+              sentBundle: {
+                attachmentId: createPendingAttachmentId("bundle"),
+                branch: "main",
+                tip,
+                snapshot: tip,
+              },
+            },
+          });
+          yield* a.handoff.settle(threadId);
+        } else yield* move(threadId);
+        const target = mode === "clone" ? `${preferred}-2` : preferred;
+        const registered = yield* b.projects.list();
+        if (mode === "scratch") expect(registered[0]?.title).toBe("login");
+        if (mode === "scratch" || mode === "clone") {
+          expect((yield* a.handoff.options(threadId)).options[0]?.projectId).toBe(
+            registered[0]!.projectId,
+          );
+        }
+        expect(registered.map((p) => p.workspaceRoot)).toEqual([
+          mode === "clone" ? path.join(target, "client") : target,
+        ]);
+        const landed = (yield* b.orchestrator.getShellSnapshot()).threads;
+        expect(landed).toHaveLength(mode === "clone" ? 2 : 1);
+        for (const thread of landed) {
+          expect(thread.projectId).toBe(registered[0]!.projectId);
+          if (featureBranch) expect(thread.branch).toBe("fix/login");
+          expect(yield* fs.readFileString(path.join(thread.worktreePath!, "notes.md"))).toBe(
+            "unsaved",
+          );
+        }
+        expect((yield* git(target, ["remote"])).trim()).toBe(local ? "" : "origin");
+        if (!local) {
+          expect((yield* git(target, ["remote", "get-url", "origin"])).trim()).toBe(url);
+          expect((yield* git(target, ["branch", "-r"])).includes("origin/main")).toBe(
+            mode === "clone",
+          );
+        }
+        expect((yield* a.orchestrator.getThreadProjection(threadId)).thread.handoff?.state).toBe(
+          "departed",
+        );
+      }),
+    ).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live.each(["multiple", "fenced"] as const)(
+  "retains explicit project selection for %s destinations",
+  (mode) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const { root, laptopRepo, boxRepo } = yield* makeRepos;
+        const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+        const projects =
+          mode === "multiple" ? [projectAt("first", boxRepo), projectAt("second", laptopRepo)] : [];
+        const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns, projects);
+        const a = yield* makeLaptop(laptopRepo, turns);
+        yield* linkTo(a.links, b, mode === "multiple" ? "full-access" : "auto");
+        yield* createThread(a, laptopRepo);
+        const [option] = (yield* a.handoff.options(threadId)).options;
+        expect(option?.projectSelectionRequired).toBe(true);
+        if (mode === "multiple") expect(option?.projectChoices).toHaveLength(2);
+        expect(
+          (yield* a.handoff.start({ threadId, environmentId: box.environmentId }).pipe(Effect.flip))
+            .reason,
+        ).toBe("project_required");
+      }),
+    ).pipe(Effect.provide(layerTestHost)),
+);
 
 it.live("finishes the original thread move after disconnecting during packaging", () =>
   Effect.scoped(
@@ -1435,7 +1646,7 @@ it.live(
         yield* a.handoff.start_();
         yield* createThread(a, laptopRepo);
         expect((yield* a.handoff.options(threadId)).options).toMatchObject([
-          { environmentId: box.environmentId, projectId: null, projectSelectionRequired: true },
+          { environmentId: box.environmentId, projectId: null, reason: null },
         ]);
         const send = (id: string, text: string) =>
           a.orchestrator.dispatch({

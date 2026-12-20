@@ -799,6 +799,14 @@ export const OrchestratorMcpThreadImportInput = Schema.Struct({
   }),
   /** A No project move carries its folder as a pending tar upload instead of a project. */
   projectId: Schema.optional(ProjectId),
+  provisionProject: Schema.optional(
+    Schema.Struct({
+      title: TrimmedNonEmptyString.check(Schema.isMaxLength(512)),
+      canonicalKey: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(512))),
+      remoteUrl: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2048))),
+      subdirectory: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1024))),
+    }),
+  ),
   scratch: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
   title: TrimmedNonEmptyString.check(Schema.isMaxLength(512)),
   modelSelection: ModelSelection,

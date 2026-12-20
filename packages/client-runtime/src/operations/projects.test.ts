@@ -9,6 +9,7 @@ import {
   getCloneDirectoryName,
   getCloneDirectoryPath,
   normalizePastedCloneUrl,
+  projectSubdirectory,
   resolveAddProjectEnvironment,
 } from "./projects.ts";
 import type { EnvironmentProject } from "../state/models.ts";
@@ -149,6 +150,10 @@ describe("add project shared logic", () => {
         getCloneDirectoryPath("git@github.com:owner/repo.git", true),
       ),
     ).toBe("C:\\Users\\me\\ghq\\github.com\\owner\\repo");
+  });
+
+  it("keeps a subproject when Git and Windows spell the repository root differently", () => {
+    expect(projectSubdirectory("C:/repo", "c:\\repo\\client")).toBe("client");
   });
 
   it("resolves a native-picker folder like an in-app clone selection", () => {

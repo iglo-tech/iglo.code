@@ -1,4 +1,7 @@
 import {
+  getAbsolutePathKind,
+  hasTrailingPathSeparator,
+  preferredPathSeparator,
   isExplicitRelativePath,
   isUncPath,
   isWindowsAbsolutePath,
@@ -7,7 +10,8 @@ import {
   normalizeProjectPathForDispatch,
 } from "@t3tools/shared/path";
 
-export { normalizeProjectPathForComparison };
+export { normalizeProjectPathForComparison, hasTrailingPathSeparator, preferredPathSeparator };
+export { ensureBrowseDirectoryPath } from "@t3tools/shared/path";
 
 export const isWindowsPlatform = (platform: string): boolean => {
   return /^win(dows)?/i.test(platform);
@@ -15,27 +19,6 @@ export const isWindowsPlatform = (platform: string): boolean => {
 
 export const collapsePosixRoot = (value: string, platform: string): string =>
   isWindowsPlatform(platform) ? value : value.replace(/^\/{2,}/, "/");
-
-function getAbsolutePathKind(value: string): "unix" | "windows" | null {
-  if (isWindowsDrivePath(value) || isUncPath(value)) {
-    return "windows";
-  }
-  if (value.startsWith("/")) {
-    return "unix";
-  }
-  return null;
-}
-
-export function preferredPathSeparator(value: string): "/" | "\\" {
-  const absolutePathKind = getAbsolutePathKind(value);
-  if (absolutePathKind === "windows") return "\\";
-  if (absolutePathKind === "unix") return "/";
-  return value.includes("\\") ? "\\" : "/";
-}
-
-export function hasTrailingPathSeparator(value: string): boolean {
-  return (getAbsolutePathKind(value) === "unix" ? /\/$/ : /[\\/]$/).test(value);
-}
 
 export { isExplicitRelativePath as isExplicitRelativeProjectPath };
 
@@ -230,14 +213,6 @@ export function getBrowseDirectoryPath(currentPath: string): string {
   }
   const lastSeparatorIndex = getLastPathSeparatorIndex(currentPath);
   return lastSeparatorIndex < 0 ? currentPath : currentPath.slice(0, lastSeparatorIndex + 1);
-}
-
-export function ensureBrowseDirectoryPath(currentPath: string): string {
-  const trimmed = currentPath.trim();
-  if (trimmed.length === 0 || hasTrailingPathSeparator(trimmed)) {
-    return trimmed;
-  }
-  return `${trimmed}${preferredPathSeparator(trimmed)}`;
 }
 
 export function getBrowseParentPath(currentPath: string): string | null {
