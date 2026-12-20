@@ -19,6 +19,10 @@ const FORK_CLIENT_DEFAULTS_STEPS = [
     version: 1,
     patch: { followUpBehavior: "queue" },
   },
+  {
+    version: 2,
+    patch: { resizeImageAttachments: false },
+  },
 ] as const satisfies ReadonlyArray<ForkClientDefaultsStep>;
 
 export const FORK_CLIENT_DEFAULTS_VERSION =

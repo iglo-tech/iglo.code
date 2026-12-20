@@ -125,7 +125,7 @@ it.each(["available", "full", "duplicate"] as const)(
     const resumeCompression = deferred<void>();
     compression.prepare.mockReset().mockImplementation(async (file: File) => {
       await resumeCompression.promise;
-      return { ...(await compress(file)), recompressed: false };
+      return compress(file);
     });
     const setThreadError = vi.fn();
     let intake!: Intake;
@@ -145,7 +145,7 @@ it.each(["available", "full", "duplicate"] as const)(
             questionAttachmentTarget: question,
             attachmentTargetKey: question,
             attachmentDraftTarget: question,
-            fileStagingLimit: 50 * 1024 * 1024,
+            fileStagingLimit: null,
             promptRef: { current: "" },
             composerImagesRef: { current: [] },
             composerFilesRef: { current: [] },
@@ -211,7 +211,7 @@ it.each(["available", "full", "duplicate"] as const)(
   },
 );
 
-it("keeps distinct originals across repeated pastes and JPEG preview encoding", async () => {
+it("prepares a repeated paste without a tile, and still keeps a different image", async () => {
   const target = DraftId.make("intake-repeat-paste");
   const store = useComposerDraftStore.getState();
   using _draft = { [Symbol.dispose]: () => store.clearComposerContent(target) };
@@ -241,7 +241,7 @@ it("keeps distinct originals across repeated pastes and JPEG preview encoding", 
     questionAttachmentTarget: null,
     attachmentTargetKey: target,
     attachmentDraftTarget: target,
-    fileStagingLimit: 50 * 1024 * 1024,
+    fileStagingLimit: null,
     promptRef: { current: "" },
     composerImagesRef,
     composerFilesRef: { current: [] },
@@ -284,47 +284,6 @@ it("keeps distinct originals across repeated pastes and JPEG preview encoding", 
   expect(visiblePreparing(target)).toHaveLength(0);
   await act(() => different);
   expect(composerImagesRef.current).toHaveLength(2);
-  expect(store.getComposerDraft(target)?.files).toHaveLength(2);
-
-  const canvas = new OffscreenCanvas(2400, 1600);
-  canvas.getContext("2d")!.fillRect(0, 0, canvas.width, canvas.height);
-  const jpeg = await canvas.convertToBlob({ type: "image/jpeg" });
-  // A JPEG APP1 EXIF segment with orientation 6, lost on canvas re-encoding.
-  const exif = new Uint8Array([
-    0xff, 0xe1, 0, 34, 69, 120, 105, 102, 0, 0, 73, 73, 42, 0, 8, 0, 0, 0, 1, 0, 18, 1, 3, 0, 1, 0,
-    0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
-  ]);
-  const photo = new File(
-    [jpeg.slice(0, 2), exif, jpeg.slice(2), new Uint8Array(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES)],
-    "photo.jpg",
-    { type: "image/jpeg" },
-  );
-  const actual = await vi.importActual<typeof import("../../lib/imageCompression")>(
-    "../../lib/imageCompression",
-  );
-  compression.prepare.mockImplementation(actual.prepareImageForAttachment);
-  await act(() => intake.addComposerAttachments([photo]));
-  const original = store.getComposerDraft(target)?.files.at(-1);
-  expect(original?.name).toBe("photo.jpg");
-  const digest = async (blob: Blob) => crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
-  expect(await digest(original!.file!)).toEqual(await digest(photo));
-  const preview = composerImagesRef.current.at(-1)!;
-  expect(preview.name).toBe("preview-photo.jpg");
-  expect(preview.sizeBytes).toBeLessThan(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES);
-  const bitmap = await createImageBitmap(preview.file);
-  expect([bitmap.width, bitmap.height]).toEqual([1333, 2000]);
-  bitmap.close();
-  store.removeFile(target, original!.id);
-  store.addFiles(target, [{ ...original!, file: null }]);
-  await act(() => intake.addComposerAttachments([photo]));
-  const restored = store.getComposerDraft(target)!;
-  expect(restored.images).toHaveLength(3);
-  expect(restored.files).toHaveLength(3);
-  expect(await digest(restored.files.at(-1)!.file!)).toEqual(await digest(photo));
-  expect(store.replaceImageFile(target, restored.images.at(-1)!.id, pastedImage())).toBe(true);
-  expect(store.getComposerDraft(target)?.files).toHaveLength(2);
-  store.removeImage(target, composerImagesRef.current[0]!.id);
-  expect(store.getComposerDraft(target)?.files).toHaveLength(1);
 });
 
 it("keeps a file whose bytes differ from a held file with the same name, type and size", async () => {
@@ -595,9 +554,7 @@ it("falls back to local file paths when files exceed attachment limits", async (
 
   // With one slot left and no local path, an image too large to compress does not take the slot from a valid one.
   reservedCount = PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1;
-  compression.prepare
-    .mockReset()
-    .mockImplementation(async (file: File) => ({ ok: true, file, recompressed: false }));
+  compression.prepare.mockReset().mockImplementation(compress);
   const unpathedHugePng = oversizedFile("huge.png", MAX_COMPRESSIBLE_SOURCE_BYTES + 1, "image/png");
   const validPng = pastedImage();
   const oneSlot = await act(() => intake.stageComposerAttachments([unpathedHugePng, validPng]));

@@ -190,7 +190,7 @@ export function readFileAsDataUrl(file: Blob): Promise<string> {
   });
 }
 
-export function dataUrlLength(blob: Blob): number {
+function dataUrlLength(blob: Blob): number {
   return (
     `data:${blob.type || "application/octet-stream"};base64,`.length + 4 * Math.ceil(blob.size / 3)
   );
