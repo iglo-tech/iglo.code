@@ -12,7 +12,6 @@ import {
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
@@ -489,5 +488,3 @@ export const make = Effect.fn("RelayEnvironmentDiscovery.make")(function* (
 
   return RelayEnvironmentDiscovery.of({ state, refresh });
 });
-
-export const layer = Layer.effect(RelayEnvironmentDiscovery, make());
