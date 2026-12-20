@@ -26,8 +26,9 @@ missing preferences once. It must never overwrite a later choice during migratio
 
 Enrolled servers confirm synchronized writes with the independent
 [fleet service](../../infra/fleet-settings/README.md) before publishing their local snapshot.
-The server owns the allowlist. Keep paths, access policy and account metadata bound to the
-authenticated host. Provider credentials and executable configuration stay local. Keep managed
+A host can still tighten access when the service is unreachable. The stricter policy wins on
+reconnection so a stale snapshot cannot reopen access. The server owns the allowlist. Keep paths,
+access policy and account metadata bound to the authenticated host. Provider credentials and executable configuration stay local. Keep managed
 locks outside the shared state so one server cannot impose its policy on the others.
 
 Project overrides belong to their server. **All environments** still targets connected servers

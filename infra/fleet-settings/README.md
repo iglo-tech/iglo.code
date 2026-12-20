@@ -59,7 +59,7 @@ identifiers belong to the host. A browser profile shares its name and ID across 
 while its cookies stay local.
 
 Every enrolled host can write shared keys and its own private keys. Only enroll
-equally trusted servers. Use Fleet on a directly connected machine to manage its
+equally trusted servers. Select a connected machine in Settings to manage its
 accounts and access with the usual permissions. Account labels, colors, enablement
 and usage access apply to existing instances of the same driver. Credentials, executable
 configuration, sign-in sessions, project overrides and scripts remain on the host.

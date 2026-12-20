@@ -1,10 +1,9 @@
 import type { HostHealthRange } from "@t3tools/contracts";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { T, useGT, useMessages } from "gt-react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { T, useGT } from "gt-react";
 
 import { isElectron } from "~/env";
 import { useEnvironments } from "../../state/environments";
-import { SETTINGS_SECTION_LABELS } from "../settings/settingsSearch";
 import { SidebarInset } from "../ui/sidebar";
 import {
   WorkspaceBreadcrumb,
@@ -28,7 +27,6 @@ export function FleetPage() {
   const search = useSearch({ from: "/_chat/fleet" });
   const navigate = useNavigate();
   const gt = useGT();
-  const m = useMessages();
   const hosts = useFleetHosts();
   const { isReady } = useEnvironments();
   const range = search.range ?? "1h";
@@ -98,32 +96,11 @@ export function FleetPage() {
             </ToggleGroup>
           )}
         </WorkspacePageHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {search.host === undefined ? (
             <FleetMap hosts={hosts} onOpen={(host) => go({ host: host.environmentId })} />
           ) : selected !== null ? (
-            <>
-              {selected.viaEnvironmentId === null && selected.availability !== "offline" ? (
-                <nav
-                  aria-label={gt`Settings`}
-                  className="mx-auto flex max-w-7xl flex-wrap gap-x-5 gap-y-2 px-4 pt-4 text-sm sm:px-6"
-                >
-                  {(["/settings/general", "/settings/providers", "/settings/access"] as const).map(
-                    (to) => (
-                      <Link
-                        key={to}
-                        to={to}
-                        search={{ machine: selected.environmentId }}
-                        className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                      >
-                        {m(SETTINGS_SECTION_LABELS[to])}
-                      </Link>
-                    ),
-                  )}
-                </nav>
-              ) : null}
-              <HostHealthDetail host={selected} range={range} />
-            </>
+            <HostHealthDetail host={selected} range={range} />
           ) : isReady ? (
             <p className="p-6 text-sm text-muted-foreground">
               <T>This machine is not connected or linked here anymore.</T>
