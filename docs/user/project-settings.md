@@ -254,9 +254,11 @@ repositories whose checkout settings changed.
 
 ## Storage cleanup
 
-Open **Settings → Worktrees → Cleanup** to enable automatic cleanup on one machine or all connected
-environments. Policies are off by default and run on the server at startup, when changed, and
-hourly. Offline machines keep their existing policies.
+Automatic worktree cleanup is on by default. Worktrees become eligible after two days of
+inactivity or one day after settlement. Cleanup also checks for merged or unchanged
+worktrees and worktrees left by deleted threads. Change these rules in
+**Settings → Worktrees → Cleanup** for one machine or all connected environments.
+The server checks at startup, when the rules change, and hourly. Offline machines keep their existing policies.
 
 Select a project to set **Automatic worktree cleanup** to **Inherit**, **Off**, or **Custom**.
 Inherit follows each machine's rules; Off keeps that project's worktrees until you remove them
@@ -268,22 +270,27 @@ merging, or when they have no commits beyond the default branch and their thread
 archived. Set settled retention to 0 days to remove a worktree at the next cleanup after
 settlement. In repositories without remotes,
 unchanged-worktree cleanup compares against the branch checked out in the project workspace;
-if that checkout has a detached HEAD, the worktree is kept. Only iglo.code-managed worktrees are eligible.
-Active sessions and shared worktrees prevent removal. **Keep worktrees with local changes** defaults
-to **Uncommitted changes**, which protects tracked edits and untracked files but deletes ignored
-files such as `.env` and build output. **Any local files** also protects ignored files other than
-`node_modules`. **Edited tracked files** protects only tracked edits and allows untracked and
-ignored files to be deleted. **Nothing, save changes first** keeps nothing: before a due worktree is
-deleted for age, settling or thread deletion, its tracked edits and untracked files are committed on top of its last commit under
-`refs/iglo.code-saved/<folder>-<time>` (ignored files are not saved), and the results name the ref.
+if that checkout has a detached HEAD, the worktree is kept. Active sessions and shared
+worktrees prevent removal.
+
+**Keep worktrees with local changes** defaults to **Nothing, save changes first**. To keep the
+whole checkout instead, choose **Uncommitted changes** for tracked edits and untracked files,
+**Any local files** to include ignored files other than `node_modules`, or **Edited tracked files**
+to protect only tracked edits.
+
+With the default setting, before removing a worktree for age, settlement or thread deletion,
+iglo.code commits tracked edits and untracked files on top of its last commit under
+`refs/iglo.code-saved/<name>` (ignored files are not saved), and the results name the ref.
 Restore one with `git checkout -b <branch> refs/iglo.code-saved/<name>` in the project; delete it
-with `git update-ref -d` when you no longer need it. A submodule with its own changes, a paused merge or
-rebase, or a worktree due only to the merged or unchanged rules is still kept. Branches and thread history stay; starting another turn recreates the checkout.
+with `git update-ref -d` when you no longer need it. Cleanup keeps worktrees with
+submodule changes or a paused merge or rebase. It also keeps local edits in place when
+only the merged or unchanged rule applies. Branches and thread history stay. Starting
+another turn recreates the checkout.
 Merge cleanup requires a merged pull request whose commits are included in the remote default
 branch. A squash or rebase merge on GitHub also counts when the pull request targeted the default
 branch and the worktree is still at the pull request's last commit.
 
-Enable **Delete worktrees with deleted threads** to remove safe worktrees after their last
+Leave **Delete worktrees with deleted threads** enabled to remove safe worktrees after their last
 thread is deleted, including archived threads and worktrees left by earlier deletions. The
 server waits for sessions and terminals to stop and retries skipped worktrees after restart.
 Existing prompts for deleting a worktree manually remain available when this policy is off.

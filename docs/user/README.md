@@ -21,7 +21,7 @@ iglo.code is a control plane for coding agents. It gives the coding agents alrea
 - **Your host must stay awake**: Your other devices are remote controls. If the host machine sleeps or shuts down, agents pause until it wakes. Use the [background service](./background-service.md) for always-on hosts.
 - **Git is optional but unlocks the best features**: Branching, isolated worktrees, turn diffs, and one-click PRs require a Git repository (and a signed-in host CLI or token for PRs/issues).
 - **No local-model focus**: iglo.code is designed for frontier coding agents (though OpenAI-compatible local endpoints like Ollama can be used for lightweight [text generation](./text-generation.md) like thread titles).
-- **Device vs. server settings**: Appearance, keybinding preferences, and saved PR views live per device; provider configs, thread rules, worktree cleanup, and scheduled tasks live on each server environment (with per-project overrides).
+- **Settings across browsers** — Your primary server saves preferences such as appearance and default machines. Each server manages its own providers, thread rules, worktree cleanup and scheduled tasks.
 
 ## Quickstart
 

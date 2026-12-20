@@ -192,7 +192,7 @@ icon to pin it, open its settings, or copy its path. A short mark beside an icon
 unread, a red count shows how many threads need your input or failed, and a blue dot means work is running.
 
 Projects with no activity for a week settle off the rail. Change or turn off the wait in
-**Settings → General → Auto-settle inactive projects**; each device keeps its own choice. To settle
+**Settings → General → Auto-settle inactive projects**. To settle
 one now, right-click it and choose **Settle project**. A settled project comes back as soon as
 something happens in it, and pinned projects never settle. The button at the end of the rail lists
 settled projects. Pick one to open it; to keep it on the rail, right-click its icon and choose
@@ -200,7 +200,7 @@ settled projects. Pick one to open it; to keep it on the rail, right-click its i
 
 ### Thread groups (beta)
 
-Enable **Settings → Labs → Thread groups** for each machine. The setting belongs to the machine, so every browser connected to it follows it. A group keeps threads with a shared goal together in the sidebar. Its threads can be in different projects and on different machines.
+Thread groups are on by default. Change **Settings → Labs → Thread groups** on each machine for all its connected browsers. A group keeps threads with a shared goal together in the sidebar. Its threads can be in different projects and on different machines.
 
 **Add to group** and **Move to group** hide a group once all its threads are settled. Reopen a thread to list the group again. Typing a listed group's name joins it. Typing a settled group's name creates a separate group.
 
