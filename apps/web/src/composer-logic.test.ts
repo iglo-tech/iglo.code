@@ -150,28 +150,10 @@ describe("composerSubmissionIntentForKey", () => {
     },
   );
 
-  it.each(["MacIntel", "Linux"])(
-    "keeps modifier submission available with the software keyboard open on %s",
-    (platform) => {
-      const modEnter = {
-        ...enter,
-        metaKey: platform === "MacIntel",
-        ctrlKey: platform !== "MacIntel",
-      };
-      const keyboardOpen = { ...input, platform, isSoftwareKeyboardOpen: true };
-      expect(composerSubmissionIntentForKey({ ...keyboardOpen, event: modEnter })).toBe("next");
-      expect(
-        composerSubmissionIntentForKey({ ...keyboardOpen, isRunning: true, event: modEnter }),
-      ).toBe("alternate");
-      expect(
-        composerSubmissionIntentForKey({ ...keyboardOpen, isDraftThread: true, event: modEnter }),
-      ).toBe("background");
-    },
-  );
-
   it.each([
-    { isSoftwareKeyboardOpen: true },
-    { hasSoftwareKeyboard: true, event: { ...enter, code: "" } },
+    { hasSoftwareKeyboard: true },
+    { hasSoftwareKeyboard: true, isRunning: true, event: { ...enter, ctrlKey: true } },
+    { isSoftwareKeyboardOpen: true, isDraftThread: true, event: { ...enter, ctrlKey: true } },
     { event: { ...enter, isComposing: true } },
     { event: { ...enter, keyCode: 229 } },
     { event: { ...enter, repeat: true } },

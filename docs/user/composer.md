@@ -28,7 +28,10 @@ Some styled text containing or touching literal Markdown characters, such as a
 bold `path\` or `2*3`, keeps its styling without showing markers. Use formatting
 shortcuts or turn off rich text to edit the formatting of those ranges.
 
-Enter sends. In a list or quote, **Shift+Enter** continues it, and Shift+Enter
+On phones and tablets that use touch as the primary input, Enter starts a new
+line. Tap **Send** to send your prompt, even with a keyboard attached.
+
+On desktop, Enter sends by default. In a list or quote, **Shift+Enter** continues it, and Shift+Enter
 on an empty line moves out one level, then leaves it; **Tab** nests a list item
 under the one above and **Shift+Tab** moves it back out. In a code block, Enter
 starts a new line at the current indentation, **Tab** and **Shift+Tab** indent

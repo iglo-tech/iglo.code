@@ -9,6 +9,8 @@ current when an authorized change replaces a decision.
 - **Workflow visibility.** Preserve the collapsed, project-scoped Workflows shelf and its
   live subscription beyond the history window. Keep one compact row per run with a muted pause icon. Use the tooltip to distinguish
   agent snoozes from workflow wake times. Keep step threads out of the thread shelves.
+- **Mobile composer.** Disable prompt send shortcuts on touch-first devices and
+  while the software keyboard is open. Keep desktop shortcuts at any window width.
 - **Project links in thread details.** Keep the GitHub repository and Codespaces
   links in place of the project editor picker across machines. File previews
   retain their editor picker.
