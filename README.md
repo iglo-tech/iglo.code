@@ -1,70 +1,56 @@
 # <img src="assets/iglo/mark.svg" width="36" height="36" align="center" alt=""> iglo.code
 
-**A self-hosted [T3 Code](https://github.com/pingdotgg/t3code) fork for running coding agents across machines.**
+A self-hosted [T3 Code](https://github.com/pingdotgg/t3code) fork for running coding agents across your own machines.
 
-[Install](#install) · [Migrate](./docs/user/migrate-from-t3-code.md) · [User guide](./docs/user/README.md) · [Latest release](https://github.com/iglo-tech/iglo.code/releases/latest)
+[Install](#install) · [Migrate](./docs/user/migrate-from-t3-code.md) · [Screenshots](#screenshots) · [User guide](./docs/user/README.md) · [Latest release](https://github.com/iglo-tech/iglo.code/releases/latest)
 
-Route bugs to a bot, share project memory and monitor every machine from one [web app](./docs/user/install.md#install-the-web-app).
+## What changes in the fork
+
+| Feature                                                                                | iglo.code                                                                                                                                    | T3 Code                                          |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 🌐 **[Access](./docs/user/install.md#install-the-web-app)**                            | Self-hosted web app only                                                                                                                     | Web (including hosted), desktop, iOS and Android |
+| [Connections](./docs/user/remote-access.md#tailscale-https)                            | Localhost or Tailscale HTTPS. Your untagged devices can skip pairing on Linux hosts.                                                         | Also LAN, SSH and hosted relay                   |
+| [Machine links](./docs/user/remote-access.md#link-another-environment)                 | **Full access both ways** with daily renewal. Link only trusted machines.                                                                    | One-way by default, 30-day idle expiry           |
+| [Linked hosts](./docs/user/remote-access.md#your-tailscale-devices)                    | Join one machine to reach every accessible host in the chain                                                                                 | Links don’t chain                                |
+| [Fleet](./docs/user/fleet.md)                                                          | Machine health, broken links and 30 days of resource history                                                                                 | Load warnings in the sidebar                     |
+| [Host picker](./docs/user/remote-access.md#choose-a-projects-default-machine)          | Choose a default per project. [Move idle threads](./docs/user/remote-access.md#continue-a-thread-on-another-machine) from the model toolbar. | Manual selection or auto balance                 |
+| [Preferences](./infra/fleet-settings/README.md)                                        | Shared across browsers, with optional settings and shortcut sync across servers                                                              | Per device                                       |
+| [Install](./docs/user/install.md#command-line)                                         | Standalone `iglo.code` for macOS and Linux, with [one-time import](./docs/user/migrate-from-t3-code.md)                                      | Also Windows and npm                             |
+| 📌 **[Project rail](./docs/user/thread-sidebar.md#switch-projects)**                   | Icons show activity. Shift-click to combine views. Quiet projects hide after a week.                                                         | Project filter menu                              |
+| [Needs you](./docs/user/thread-sidebar.md#switch-projects)                             | One inbox for approvals, questions, failures and limits across projects                                                                      | Per-thread status                                |
+| [Sidebar jobs](./docs/user/thread-sidebar.md#see-scheduled-tasks)                      | Upcoming jobs and active workflows for the selected projects                                                                                 | Settings and Workflows page                      |
+| [Move to project](./docs/user/thread-sidebar.md#move-a-thread-between-projects)        | Pick a destination in the thread menu, with undo. Schedules follow.                                                                          | Opens a dialog                                   |
+| Thread details                                                                         | GitHub and Codespaces links                                                                                                                  | Editor picker                                    |
+| 🤖 **[Providers](./docs/user/install.md#see-providers-across-linked-environments)**    | Full-access agents can check versions and run vendor installers across hosts                                                                 | Set up providers per host                        |
+| [Bots](./docs/user/bots.md)                                                            | Give a bot a standing role, like routing bugs to the right project and host                                                                  | No bot mode                                      |
+| [Memory](./docs/user/memory.md)                                                        | Search project notes in `.agent/` with iglo.memory (requires an OpenRouter key)                                                              | No shared memory index                           |
+| [Browser](./docs/user/browser.md#agent-browser-access)                                 | Ardia shares saved logins with agents, including scheduled runs                                                                              | Headless Chromium on the server                  |
+| [Photos](./docs/user/composer.md#attach-files)                                         | Keep the original with metadata alongside a resized or converted preview                                                                     | Sends the processed image                        |
+| 💬 **[Follow-ups](./docs/user/composer.md#send-while-the-agent-is-working)**           | Queue for the next turn by default                                                                                                           | Steer the active turn by default                 |
+| [After Stop](./docs/user/composer.md#queued-messages)                                  | Agent and [scheduled](./docs/user/project-settings.md#recurring-automations) messages wait for you to release the queue                      | Agent messages can run                           |
+| [Long threads](./docs/user/providers-claude.md#compact-long-conversations)             | At 78% context, compact idle threads or carry a summary into the next session                                                                | Compaction varies by provider                    |
+| [Schedules](./docs/user/project-settings.md#scheduled-tasks)                           | Move tasks between hosts. Changing a task’s model also updates its thread.                                                                   | Fixed host, model locked to thread               |
+| 📊 **[Usage](./docs/user/usage.md)**                                                   | Full page with Mistral Vibe, Codex limits during turns and stale quota warnings                                                              | Usage dialog                                     |
+| [Thread usage](./docs/user/usage.md#measure-usage-per-thread)                          | Ask agents to compare token counts and context growth across threads                                                                         | No per-thread usage tool                         |
+| [Usage access](./docs/user/usage.md#understand-your-usage)                             | Reads local usage by default. Opt out per provider.                                                                                          | Asks first                                       |
+| [Usage limits](./docs/user/thread-sidebar.md#inspect-agent-work)                       | Auto-resume at the reported reset time                                                                                                       | Opt-in                                           |
+| 🌱 **[Git defaults](./docs/user/project-settings.md#keep-the-default-branch-current)** | Separate worktrees and auto-pull by default                                                                                                  | Local checkout, auto-pull off                    |
+| [Worktree cleanup](./docs/user/project-settings.md#storage-cleanup)                    | Default 2 days idle or 1 day settled. Saves edits and untracked files first.                                                                 | Off by default                                   |
+| [Idle commands](./docs/user/thread-sidebar.md#settle-finished-work)                    | Unattended commands stop after an hour of chat inactivity. Restart from chat.                                                                | No idle timeout                                  |
+| [On by default](./docs/user/workflows.md)                                              | [Thread groups](./docs/user/thread-sidebar.md#thread-groups-beta), workflows and review guides                                               | Opt-in                                           |
+
+## Screenshots
+
+**The same six projects** in the iglo.code rail and the [T3 Code menu](https://github.com/pingdotgg/t3code/blob/9a06b37f31360d5f5ffb624bf655d89ee2680e1d/apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx). Blue dots mark running work. Red counts show where you’re needed.
+
+<p>
+  <img src="./.github/readme/project-rail.webp" alt="iglo.code project rail with two running projects and one approval request" width="207" />
+  <img src="./.github/readme/t3-project-menu.webp" alt="T3 Code project menu showing the same six sample projects" width="288" />
+</p>
+
+**Fleet** in a sample workspace. The runner’s disk is 92% full and Deploy needs approval.
 
 ![Fleet showing six linked machines beside active threads, an approval request and two scheduled checks](./.github/readme/fleet.webp)
-
-_Sample workspace · Deploy needs approval and the runner’s disk is 92% full._
-
-## 🖥️ What changes in the fork
-
-|                                                                                                             | iglo.code                                                                                             | T3 Code                                       |
-| ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Access                                                                                                      | Self-hosted web app over localhost or [Tailscale HTTPS](./docs/user/remote-access.md#tailscale-https) | Web, desktop, iOS, Android and optional relay |
-| [Machine links](./docs/user/remote-access.md#link-another-environment)                                      | **Connect** grants **full access both ways**. Only link machines you trust.                           | One-way by default, optional link back        |
-| Joining from a phone                                                                                        | Joins reachable machines, even through multiple links                                                 | Links don’t chain                             |
-| New Git threads                                                                                             | Separate worktrees and auto-pull by default                                                           | Local checkout, auto-pull off by default      |
-| [Thread groups](./docs/user/thread-sidebar.md#thread-groups-beta) and [workflows](./docs/user/workflows.md) | On by default                                                                                         | Opt-in                                        |
-| [Usage limits](./docs/user/thread-sidebar.md#inspect-agent-work)                                            | Resumes at the reported reset time                                                                    | Auto-resume is opt-in                         |
-
-### One workspace across machines
-
-- **[Fleet](./docs/user/fleet.md)** flags broken links, overheating and full disks. Explore 30 days of resource use.
-- **[Set a default machine](./docs/user/remote-access.md#choose-a-projects-default-machine)** per project. [Switch hosts](./docs/user/remote-access.md#continue-a-thread-on-another-machine) beside the model to move an idle thread, unpushed commits and edits immediately.
-- **Preferences** follow you across browsers. Optionally [sync settings and shortcuts across servers](./infra/fleet-settings/README.md). Logins stay local.
-- **[Check provider versions](./docs/user/install.md#see-providers-across-linked-environments)** across hosts with `iglo.code provider fleet`. Full-access agents can run vendor installers.
-
-## 📌 A sidebar for parallel work
-
-|                                  iglo.code · [Project rail](./docs/user/thread-sidebar.md#switch-projects)                                  | T3 Code · [Project menu](https://github.com/pingdotgg/t3code/blob/9a06b37f31360d5f5ffb624bf655d89ee2680e1d/apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx) |
-| :-----------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
-| <img src="./.github/readme/project-rail.webp" alt="Project rail with two blue running indicators and one red approval badge" width="207" /> |                       <img src="./.github/readme/t3-project-menu.webp" alt="The same six sample projects in the open project menu" width="288" />                       |
-|                                       Blue dots show activity. Red counts flag requests and failures.                                       |                                                                 Open the menu to find projects by name.                                                                 |
-
-- **Shift-click** to follow several projects. **Needs you** collects approvals, questions, failures and limits across projects.
-- **[Scheduled](./docs/user/thread-sidebar.md#see-scheduled-tasks)** lists upcoming jobs. **[Workflows](./docs/user/workflows.md)** shows each active run once.
-- **[Move to project](./docs/user/thread-sidebar.md#move-a-thread-between-projects)** moves a thread and its schedules together, with undo. Files stay put.
-
-## 🤖 Bots, memory and browser access
-
-- **[Bots](./docs/user/bots.md)** keep their role across requests. A triage bot can route bugs to the right project and machine.
-- **[iglo.memory](./docs/user/memory.md)** lets agents search project decisions saved as Markdown in `.agent/`. Opt in per repo with an OpenRouter key.
-- **[Ardia](./docs/user/browser.md#agent-browser-access)** shares a signed-in browser profile with agents, including scheduled runs.
-- **[Thread usage](./docs/user/usage.md#measure-usage-per-thread)** lets you ask “Which threads used the most tokens?” and compare context growth.
-
-## ⏱️ What happens while you’re away
-
-| When…                                                                                                             | By default, iglo.code…                                                                                           |
-| ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| A [thread](./docs/user/providers-claude.md#compact-long-conversations) reaches 78% of its reported context window | Compacts it when idle. If unsupported, the next turn starts a fresh session with a summary.                      |
-| A [recurring check](./docs/user/project-settings.md#recurring-automations) is pending in a thread                 | Keeps one outstanding check. **Run now** stays separate.                                                         |
-| An agent leaves a [dev server](./docs/user/thread-sidebar.md#settle-finished-work) running                        | Stops it after an hour of chat inactivity. Pinned threads are exempt. **Turn it back on** restarts it from chat. |
-| A [worktree](./docs/user/project-settings.md#storage-cleanup) is inactive for two days or settled for one         | Saves edits and untracked files to a Git ref before cleanup. Ignored files are excluded.                         |
-
-<details>
-<summary><strong>More changes from upstream</strong></summary>
-
-- Daily check-ins keep reachable machines linked. On Linux, [your own untagged Tailscale devices](./docs/user/remote-access.md#your-tailscale-devices) can skip pairing.
-- Inactive projects leave the rail after a week and return on activity. Thread details link directly to GitHub and Codespaces.
-- [Move a schedule](./docs/user/project-settings.md#scheduled-tasks) to another machine or change its model along with its thread.
-- [Usage](./docs/user/usage.md) opens as a full page, includes Mistral Vibe and marks stale quota readings. Usage access starts enabled and can be disabled per provider.
-- [Photo uploads](./docs/user/composer.md#attach-files) keep the original file, including metadata, when the preview is resized or converted. Remove the original to share just the preview.
-
-</details>
 
 ## Install
 
@@ -74,10 +60,9 @@ The installer bundles Bun for **Apple Silicon Macs and Linux x64**. On Intel Mac
 curl -fsSL https://raw.githubusercontent.com/iglo-tech/iglo.code/main/scripts/install.sh | sh
 ```
 
-**[Importing your history?](./docs/user/migrate-from-t3-code.md)** Stop T3 Code and run `iglo.code import` before first launch. Both can coexist. iglo.code uses `~/.iglo.code` and port `4773`.
+**[Importing your history?](./docs/user/migrate-from-t3-code.md)** Stop T3 Code and run `iglo.code import` before first launch. Both can run side by side. iglo.code uses `~/.iglo.code` and port `4773`.
 
-- **Local** — Run `iglo.code` and [sign in to your provider](./docs/user/install.md#providers).
-- **Remote** — Run `iglo.code up`, enable [Tailscale HTTPS](./docs/user/remote-access.md#tailscale-https) and open the URL on your phone. Use `iglo.code pair` if prompted.
+Run `iglo.code` and [sign in to your provider](./docs/user/install.md#providers). For [remote access](./docs/user/remote-access.md#tailscale-https), run `iglo.code up`, enable Tailscale HTTPS and open the URL on your phone. Use `iglo.code pair` if prompted.
 
 [Updates](./docs/user/updating.md) · [FAQ](./docs/user/faq.md) · [Development](./docs/operations/00_development.md) · [MIT license](./LICENSE) · [Trademarks](./TRADEMARK.md)
 
