@@ -8,9 +8,8 @@ export const releasePackageFiles = [
 ] as const;
 
 /**
- * A release is tagged on the commit it was built from, and the manifest bump lands on main
- * afterwards, so source at `vX.Y.Z` still carries the previous version. Server and web
- * builds must all resolve through here, or the client reports a different version than its server.
+ * Some source tags predate the manifest bump. Resolve the same version for server and web
+ * while allowing release builds to override it with a nightly or preview version.
  */
 export function resolveTaggedSourceVersion(repoRoot: string, manifestVersion: string): string {
   const git = (...args: ReadonlyArray<string>) =>

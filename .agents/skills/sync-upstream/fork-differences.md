@@ -477,6 +477,10 @@ current when an authorized change replaces a decision.
   (`queueBlocker` in `Orchestrator.ts`). Upstream's
   [SteeringAndStop story](../../../apps/server/stories/SteeringAndStop.story.ts)
   expects the agent message to run; the fork's copy and `ThreadStop.test.ts` assert this.
+- **Release versions.** Preserve the fork's [impact criteria](../../../docs/operations/03_release.md#choose-the-version)
+  and [shared version calculation](../../../scripts/resolve-release-version.ts). Stable, nightly
+  and preview all require an explicit bump from the fork's last stable version. An upstream
+  sync contributes only the changes that ship here.
 - **Release-only CI.** The fork's only GitHub workflow is
   [iglo-release.yml](../../../.github/workflows/iglo-release.yml), which builds and publishes
   release archives only on manual dispatch. Keep tag pushes inert. The default is
