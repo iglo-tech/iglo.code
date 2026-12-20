@@ -5367,7 +5367,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     runId={activeThread?.runtime?.activeRunId ?? null}
                     followUpBehavior={followUpBehavior}
                     canSteer={canSteer}
-                    alternateShortcutLabel={alternateSendShortcutLabel}
+                    alternateShortcutLabel={
+                      hasSoftwareKeyboard || isSoftwareKeyboardOpen
+                        ? null
+                        : alternateSendShortcutLabel
+                    }
                     stopShortcutLabel={stopShortcutLabel}
                     voiceInputActive={voiceInputActive}
                     isSendBusy={isSendBusy}

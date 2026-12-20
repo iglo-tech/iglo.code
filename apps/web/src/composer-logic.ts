@@ -65,13 +65,8 @@ export function composerSubmissionIntentForKey(input: {
 }): ComposerSubmissionIntent | null {
   const { event } = input;
   if (event.isComposing || event.keyCode === 229 || event.repeat) return null;
-  // A software keyboard's Enter has no physical key behind it, so its `code` is empty. Android
-  // resizes both viewports for the keyboard, which the viewport check reads as a window resize.
-  // Dictation and macro tools on a computer inject Enter with an empty `code` too, and theirs sends.
-  const isSoftwareKeyboardEnter =
-    input.isSoftwareKeyboardOpen || (input.hasSoftwareKeyboard && event.code === "");
-  if (isSoftwareKeyboardEnter && event.key === "Enter" && !event.metaKey && !event.ctrlKey)
-    return null;
+  // Mobile editors can replay Enter as a physical key even when the viewport never resized.
+  if (input.hasSoftwareKeyboard || input.isSoftwareKeyboardOpen) return null;
   const command = resolveShortcutCommand(event, input.keybindings, {
     ...(input.platform === undefined ? {} : { platform: input.platform }),
     ...(event.key === "Enter"
