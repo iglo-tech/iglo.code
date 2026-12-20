@@ -152,6 +152,7 @@ export const withForkSettingsDefaults = <E, R>(
         updateSettings: inner.updateSettings,
         updateProviderInstance: inner.updateProviderInstance,
         updateProjectMcpServer: inner.updateProjectMcpServer,
+        updateProjectSettingsOverrides: inner.updateProjectSettingsOverrides,
         withSettingsSnapshot: inner.withSettingsSnapshot,
         get streamChanges() {
           return inner.streamChanges;

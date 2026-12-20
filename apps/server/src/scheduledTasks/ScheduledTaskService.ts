@@ -2095,7 +2095,7 @@ export const layer = Layer.effect(
       },
     );
 
-    /** Bound runs use the thread's model. After the save's checks, so a refused save leaves it. */
+    /** Bound runs use the thread's model. */
     const applyModelToThread = Effect.fn("ScheduledTaskService.applyModelToThread")(function* (
       threadId: ThreadId,
       input: ScheduledTaskUpsertInput,
@@ -2210,6 +2210,20 @@ export const layer = Layer.effect(
         input.projectId,
         input.workspaceStrategy,
       );
+      // The orchestrator dispatch cannot run inside the save transaction, and a failed switch
+      // stores nothing, so the thread the save will keep gets the model first.
+      const keptThreadId =
+        input.threadMode === "new_thread"
+          ? null
+          : (input.threadId ?? (input.unbindThread === true ? null : (initial?.threadId ?? null)));
+      const modelThreadId =
+        initial !== null &&
+        initial.projectId !== input.projectId &&
+        keptThreadId === initial.threadId
+          ? null
+          : keptThreadId;
+      if (modelThreadId !== null && input.applyModelToThread === true)
+        yield* applyModelToThread(modelThreadId, input, id);
       const origin = yield* readWebhookOrigin;
       const saved = yield* sql
         .withTransaction(
@@ -2222,9 +2236,6 @@ export const layer = Layer.effect(
               : taskError("Could not save schedule task.", { taskId: id, cause }),
           ),
         );
-      // Outside the transaction: the dispatch writes through the orchestrator's own connection.
-      if (saved.threadId !== null && input.applyModelToThread === true)
-        yield* applyModelToThread(saved.threadId, input, id);
       yield* notifyChanged;
       return { task: yield* withRunModel(saved) };
     });
