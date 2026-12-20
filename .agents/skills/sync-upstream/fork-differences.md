@@ -11,6 +11,9 @@ current when an authorized change replaces a decision.
   agent snoozes from workflow wake times. Keep step threads out of the thread shelves.
 - **Browser verification.** Keep autonomous browser testing in AGENTS.md and
   test-t3-app, with isolated profiles, fixtures and dev state.
+- **No multi-client parity rules.** The fork ships only web, so upstream's
+  `docs/internals/18_client-parity.md`, the Macroscope `Surface Parity` check, the PR
+  template's Surfaces section, its CodeRabbit rule and the matching AGENTS.md wording stay out.
 - **Mobile composer.** Disable prompt send shortcuts on touch-first devices and
   while the software keyboard is open. Keep desktop shortcuts at any window width.
 - **Project links in thread details.** Keep the GitHub repository and Codespaces

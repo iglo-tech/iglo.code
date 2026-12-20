@@ -16,6 +16,9 @@ export const REMOVED_PATHS = [
   "docs/internals/*_mobile-*",
   ".github/scripts/mobile-*",
   "docs/internals/images/mobile-*",
+  // Upstream multi-client parity rules and their review check; the fork ships only web.
+  "docs/internals/18_client-parity.md",
+  ".macroscope/check-run-agents/surface-parity.md",
   "docs/operations/mobile-*",
   "apps/web/public/.well-known/apple-app-site-association.json",
   "apps/web/public/.well-known/assetlinks.json",
