@@ -11,9 +11,8 @@ import {
   MIN_PROMPT_FONT_SIZE,
   MIN_TERMINAL_FONT_SIZE,
 } from "@t3tools/contracts/settings";
-import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
-import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 import { isMacPlatform } from "../../lib/utils";
 import { Input } from "../ui/input";
@@ -25,7 +24,6 @@ import {
   resolveDefaultFamilyLabel,
   resolveTerminalFontPreference,
   resolveTerminalFontSizePreference,
-  TYPOGRAPHY_ADVANCED_STORAGE_KEY,
 } from "../../appearanceFonts";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { CodeFontPreview, PromptFontPreview, TerminalFontPreview } from "./SettingsFontPreviews";
@@ -355,16 +353,14 @@ function SimpleFontRows() {
 export function TypographySection() {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
-  const [advanced, setAdvanced] = useLocalStorage(
-    TYPOGRAPHY_ADVANCED_STORAGE_KEY,
-    false,
-    Schema.Boolean,
-  );
+  const advanced = useClientSettings((s) => s.advancedTypography);
+  const setAdvanced = (advancedTypography: boolean) =>
+    void updateClientSettings({ advancedTypography });
   // A deep link or history step must persist the flag too: the terminal reads it, so advanced
   // rows without it would make terminal font edits do nothing. The rows follow the target
   // directly so its row mounts in the first commit; the target clears once handled.
   const searchTargetId = useSettingsSearchTargetId();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes the advanced typography flag to localStorage when a search target needs it
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes the advanced typography preference when a search target needs it
   useEffect(() => {
     if (searchTargetId !== null) revealSettingsSearchTarget(searchTargetId);
   }, [searchTargetId]);

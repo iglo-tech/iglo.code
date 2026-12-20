@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   DEFAULT_SERVER_SETTINGS,
+  ProviderInstanceId,
   FORK_SERVER_DEFAULTS_STEPS,
   type ForkServerDefaultsStep,
   type ManagedPolicyDocument,
@@ -13,6 +14,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import { HttpClient, HttpClientResponse } from "effect/http";
+import * as FleetSettings from "./FleetSettings.ts";
 
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ServerConfig from "./config.ts";
@@ -28,12 +31,20 @@ import * as ServerSettingsModule from "./serverSettings.ts";
 const makeServerSettingsLayer = (
   baseDir: string,
   options?: {
+    readonly fleet?: HttpClient.HttpClient;
     readonly policy?: ManagedPolicyDocument;
     readonly steps?: ReadonlyArray<ForkServerDefaultsStep>;
   },
 ) => {
   const configLayer = ServerConfig.layerTest(process.cwd(), baseDir);
   return withForkSettingsDefaults(ServerSettingsModule.layer, options?.steps).pipe(
+    Layer.provide(
+      options?.fleet
+        ? FleetSettings.layer.pipe(
+            Layer.provide(Layer.succeed(HttpClient.HttpClient, options.fleet)),
+          )
+        : Layer.empty,
+    ),
     Layer.provide(ServerSecretStore.layer),
     Layer.provide(ManagedPolicy.layerTest(options?.policy)),
     Layer.provideMerge(Layer.fresh(SqlitePersistence.layerMemory)),
@@ -218,3 +229,96 @@ it("Settings resets to what the server applies", () => {
     );
   }
 });
+
+it.effect("uses the fleet snapshot, protects credentials and rejects unconfirmed edits", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "iglo-fleet-" });
+    const { settingsPath } = yield* ServerConfig.deriveServerPaths(baseDir, undefined);
+    yield* fs.makeDirectory(path.dirname(settingsPath), { recursive: true });
+    yield* fs.writeFileString(
+      path.join(baseDir, "fleet.json"),
+      JSON.stringify({
+        url: "https://config.example.ts.net",
+        token: "a".repeat(32),
+      }),
+    );
+    yield* fs.writeFileString(
+      settingsPath,
+      JSON.stringify({
+        environmentName: "laptop",
+        providerInstances: {
+          work: {
+            driver: "codex",
+            displayName: "Work",
+            config: { binaryPath: "local-path" },
+            environment: [{ name: "API_KEY", value: "private-value", sensitive: true }],
+          },
+        },
+        cloudSpeechCredentials: { openai: "private-key" },
+      }),
+    );
+    let available = true;
+    const requests: string[] = [];
+    const fleet = HttpClient.make((request) =>
+      Effect.sync(() => {
+        if (request.body._tag === "Uint8Array")
+          requests.push(new TextDecoder().decode(request.body.body));
+        return HttpClientResponse.fromWeb(
+          request,
+          available
+            ? Response.json({
+                version: 1,
+                values: {
+                  "client.language": "pl",
+                  "host.accounts": {
+                    work: {
+                      driver: "codex",
+                      displayName: "Office",
+                      usageAccess: "denied",
+                      config: { binaryPath: "unsafe" },
+                    },
+                    extra: { driver: "codex" },
+                  },
+                  "shared.defaultAutoPull": false,
+                  "shared.environmentName": "other",
+                  "shared.trustTailnetDevices": false,
+                  "shared.cloudSpeechCredentials": { openai: "foreign-key" },
+                },
+              })
+            : new Response(null, { status: 503 }),
+        );
+      }),
+    );
+    yield* Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      yield* service.start;
+      const snapshot = yield* service.getSettings;
+      assert.strictEqual(snapshot.defaultAutoPull, false);
+      assert.strictEqual(snapshot.environmentName, "laptop");
+      assert.strictEqual(snapshot.trustTailnetDevices, true);
+      assert.strictEqual(snapshot.clientPreferences?.language, "pl");
+      assert.strictEqual(snapshot.cloudSpeechCredentials.openai, "private-key");
+      const work = snapshot.providerInstances[ProviderInstanceId.make("work")];
+      assert.strictEqual(work?.displayName, "Office");
+      assert.strictEqual(work?.usageAccess, "denied");
+      assert.deepEqual(work?.config, { binaryPath: "local-path" });
+      assert.strictEqual(work?.environment?.[0]?.value, "private-value");
+      assert.deepEqual(Object.keys(snapshot.providerInstances), ["work"]);
+      assert.include(requests[0]!, "host.accounts");
+      assert.notInclude(requests[0]!, "API_KEY");
+      assert.notInclude(requests[0]!, "local-path");
+      assert.notInclude(requests[0]!, "private-value");
+      assert.include(requests[0]!, "host.environmentName");
+      assert.notInclude(requests[0]!, "private-key");
+      assert.notInclude(requests[0]!, "cloudSpeechCredentials");
+      available = false;
+      const error = yield* Effect.flip(
+        service.updateSettings({ clientPreferences: { language: "de" } }),
+      );
+      assert.strictEqual(error.operation, "fleet-sync");
+      assert.strictEqual((yield* service.getSettings).clientPreferences?.language, "pl");
+    }).pipe(Effect.provide(makeServerSettingsLayer(baseDir, { fleet })));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

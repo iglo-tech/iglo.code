@@ -1,21 +1,15 @@
-import * as Schema from "effect/Schema";
-import { readLocalStorageValue, useLocalStorage } from "./useLocalStorage";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { getClientSettings, updateClientSettings, useClientSettings } from "./useSettings";
 
-const RESIZE_IMAGE_ATTACHMENTS_KEY = "t3code.resizeImageAttachments";
-export const DEFAULT_RESIZE_IMAGE_ATTACHMENTS = true;
+export const DEFAULT_RESIZE_IMAGE_ATTACHMENTS = DEFAULT_CLIENT_SETTINGS.resizeImageAttachments;
 
 export function readResizeImageAttachments(): boolean {
-  return readLocalStorageValue(
-    RESIZE_IMAGE_ATTACHMENTS_KEY,
-    DEFAULT_RESIZE_IMAGE_ATTACHMENTS,
-    Schema.Boolean,
-  );
+  return getClientSettings().resizeImageAttachments;
 }
 
 export function useResizeImageAttachments() {
-  return useLocalStorage(
-    RESIZE_IMAGE_ATTACHMENTS_KEY,
-    DEFAULT_RESIZE_IMAGE_ATTACHMENTS,
-    Schema.Boolean,
-  );
+  return [
+    useClientSettings((settings) => settings.resizeImageAttachments),
+    (resizeImageAttachments: boolean) => void updateClientSettings({ resizeImageAttachments }),
+  ] as const;
 }

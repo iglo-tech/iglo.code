@@ -1,0 +1,11 @@
+{
+  "name": "iglo-fleet-settings",
+  "no_bundle": true,
+  "secrets": { "required": ["HOST_TOKENS"] },
+  "main": "worker.js",
+  "compatibility_date": "2026-01-01",
+  "durable_objects": {
+    "bindings": [{ "name": "FLEET", "class_name": "Fleet" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Fleet"] }],
+}

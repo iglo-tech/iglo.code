@@ -71,6 +71,7 @@ function adoptDefaultTheme(): void {
   if (environmentId === null) return;
   const settings = appAtomRegistry.get(themeServerSettingsAtom);
   const { defaultTheme, defaultThemeSetAt } = settings;
+  if (settings.clientPreferences?.themePreference?.themeSetAt === defaultThemeSetAt) return;
   const definition = getThemeDefinition(defaultTheme);
   const storageKey = `${APPLIED_DEFAULT_THEME_STORAGE_PREFIX}${environmentId}`;
   const generation = defaultThemeToApply({
@@ -99,8 +100,9 @@ function adoptDefaultTheme(): void {
 function adoptDefaultAppearance(): boolean {
   if (typeof window === "undefined") return true;
   const environmentId = appAtomRegistry.get(localEnvironmentIdAtom);
-  const { defaultAppearance, defaultAppearanceSetAt } =
+  const { defaultAppearance, defaultAppearanceSetAt, clientPreferences } =
     appAtomRegistry.get(themeServerSettingsAtom);
+  if (clientPreferences?.themePreference?.appearanceSetAt === defaultAppearanceSetAt) return true;
   const storageKey = `${APPLIED_DEFAULT_APPEARANCE_STORAGE_PREFIX}${environmentId}`;
   const generation = defaultThemeToApply({
     environmentId,
@@ -121,9 +123,12 @@ let pendingSidebarRowLayoutSetAt = "";
  * from every connected server, so hosted web, which has no local environment, adopts it too.
  */
 function adoptAgentSidebarRowLayout(): void {
+  const local = getClientSettings().sidebarRowLayoutSetAt;
+  const saved =
+    appAtomRegistry.get(themeServerSettingsAtom).clientPreferences?.sidebarRowLayoutSetAt ?? "";
   const newest = newestAgentSidebarRowLayout(
     appAtomRegistry.get(environmentServerConfigsAtom).values(),
-    getClientSettings().sidebarRowLayoutSetAt,
+    saved > local ? saved : local,
   );
   if (newest === null || newest.setAt <= pendingSidebarRowLayoutSetAt) return;
   pendingSidebarRowLayoutSetAt = newest.setAt;
@@ -141,7 +146,10 @@ function adoptAgentSidebarRowLayout(): void {
 /** The time to store with a layout edited or reset in this client's Settings. */
 export function localSidebarRowLayoutSetAt(): string {
   return sidebarRowLayoutEditedAt(
-    getClientSettings().sidebarRowLayoutSetAt,
+    [
+      getClientSettings().sidebarRowLayoutSetAt,
+      appAtomRegistry.get(themeServerSettingsAtom).clientPreferences?.sidebarRowLayoutSetAt ?? "",
+    ].sort()[1]!,
     new Date().toISOString(),
   );
 }

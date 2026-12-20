@@ -1,5 +1,5 @@
 import { pipe } from "effect/Function";
-import type { DesktopBridge } from "@t3tools/contracts";
+import type { ClientSettings, DesktopBridge } from "@t3tools/contracts";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
@@ -524,6 +524,42 @@ export function useRenderedAppearance() {
   return previewAppearance ?? resolvedTheme;
 }
 
+type SavedTheme = NonNullable<ClientSettings["themePreference"]>;
+let publishTheme: (() => void) | undefined;
+
+export function onThemeEdit(save: () => void) {
+  publishTheme = save;
+  return () => {
+    publishTheme = undefined;
+  };
+}
+
+export function currentThemePreference(): SavedTheme {
+  const snapshot = getSnapshot();
+  return {
+    theme: snapshot.theme,
+    appearance: snapshot.appearanceMode,
+    halves: readThemeHalvesRaw(),
+  };
+}
+
+export function applySavedTheme(preference: SavedTheme) {
+  if (typeof window === "undefined") return;
+  const { theme, appearance, halves } = preference;
+  try {
+    writeThemePreference(theme);
+    writeAppearanceModePreference(appearance);
+    if (halves.light || halves.dark) {
+      window.localStorage.setItem(THEME_HALVES_STORAGE_KEY, JSON.stringify(halves));
+    } else {
+      window.localStorage.removeItem(THEME_HALVES_STORAGE_KEY);
+    }
+    refreshTheme({ preservePreview: true });
+  } catch (error) {
+    console.error("Could not cache theme", safeErrorLogAttributes(error));
+  }
+}
+
 export function setTheme(next: Theme): boolean {
   if (typeof window === "undefined") return false;
   try {
@@ -563,6 +599,7 @@ export function setTheme(next: Theme): boolean {
     suppressTransitions: true,
   });
   emitChange();
+  publishTheme?.();
   return true;
 }
 
@@ -587,6 +624,7 @@ export function setAppearanceMode(nextAppearanceMode: ThemePreferenceMode): bool
   }
   applyTheme(readSnapshot(), { suppressTransitions: true });
   emitChange();
+  publishTheme?.();
   return true;
 }
 
@@ -617,6 +655,7 @@ function setThemeHalf(appearance: ThemeAppearance, themeId: string | null): bool
   }
   applyTheme(readSnapshot(), { suppressTransitions: true });
   emitChange();
+  publishTheme?.();
   return true;
 }
 
@@ -639,6 +678,7 @@ function clearThemeHalves(): boolean {
   }
   applyTheme(readSnapshot(), { suppressTransitions: true });
   emitChange();
+  publishTheme?.();
   return true;
 }
 

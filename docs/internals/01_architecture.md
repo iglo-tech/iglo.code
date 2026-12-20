@@ -21,10 +21,17 @@ or machine state for the environment's.
 
 ## Settings ownership
 
-Client preferences live in the current client; environment defaults and project overrides live on
-their owning server. An unavailable settings target must never fall back to another environment.
-**All environments** is an explicit bulk edit of currently connected servers, not a durable global
-default or sync promise.
+The browser reads preferences through the primary server. An older browser profile can seed
+missing preferences once. It must never overwrite a later choice during migration.
+
+Enrolled servers confirm synchronized writes with the independent
+[fleet service](../../infra/fleet-settings/README.md) before publishing their local snapshot.
+The server owns the allowlist. Keep paths, access policy and account metadata bound to the
+authenticated host. Provider credentials and executable configuration stay local. Keep managed
+locks outside the shared state so one server cannot impose its policy on the others.
+
+Project overrides belong to their server. **All environments** still targets connected servers
+for bulk edits. An unavailable target must never fall back to another environment.
 
 ## Durable intent and side effects
 

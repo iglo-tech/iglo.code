@@ -1,5 +1,10 @@
-import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ProviderInstanceId,
+  type ServerSettings,
+} from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
+import { Atom, AsyncResult } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const persistenceMocks = vi.hoisted(() => ({
@@ -11,7 +16,20 @@ vi.mock("~/localApi", () => ({
   ensureLocalApi: () => ({ persistence: persistenceMocks }),
 }));
 
+vi.mock(import("../state/primaryEnvironment"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  const { EnvironmentId } = await import("@t3tools/contracts");
+  return {
+    ...(await original()),
+    primaryEnvironmentIdAtom: Atom.make(EnvironmentId.make("primary")),
+  };
+});
+
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { serverEnvironment } from "../state/server";
+import { environmentSession } from "../state/session";
 import {
+  startClientPreferencesSync,
   __resetClientSettingsPersistenceForTests,
   __setClientSettingsForTests,
   ensureClientSettingsHydrated,
@@ -31,6 +49,42 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+it("follows primary server pushes without echoing preferences back into browser storage", async () => {
+  const settings = Atom.make<ServerSettings>({
+    ...DEFAULT_SERVER_SETTINGS,
+    clientPreferences: { language: "pl", wordWrap: false },
+  });
+  vi.spyOn(serverEnvironment, "settingsValueAtom").mockReturnValue(settings);
+  vi.spyOn(environmentSession, "sessionStateAtom").mockReturnValue(
+    Atom.make(AsyncResult.initial()),
+  );
+  persistenceMocks.getClientSettings.mockResolvedValue({
+    ...DEFAULT_CLIENT_SETTINGS,
+    language: "fr",
+  });
+  const stop = startClientPreferencesSync();
+  try {
+    const drain = () =>
+      persistClientSettingsUpdate(
+        (current) => current,
+        async () => {},
+      );
+    await drain();
+    expect(getClientSettings().language).toBe("pl");
+    expect(getClientSettings().wordWrap).toBe(false);
+    appAtomRegistry.set(settings, {
+      ...DEFAULT_SERVER_SETTINGS,
+      clientPreferences: { language: "de" },
+    });
+    await drain();
+    expect(getClientSettings().language).toBe("de");
+    expect(getClientSettings().wordWrap).toBe(true);
+    expect(persistenceMocks.setClientSettings).not.toHaveBeenCalled();
+  } finally {
+    stop();
+  }
 });
 
 describe("client settings hydration", () => {

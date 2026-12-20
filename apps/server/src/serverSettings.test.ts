@@ -143,6 +143,38 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
+  it.effect("imports browser preferences without reverting edits from other clients", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      yield* service.updateSettings({
+        clientPreferences: { language: "pl", threadDetailsItems: { tokens: false } },
+      });
+      yield* Effect.all(
+        [
+          service.updateSettings(
+            yield* decodeServerSettingsPatch({
+              importClientPreferences: { language: "en", wordWrap: false },
+            }),
+          ),
+          service.updateSettings(
+            yield* decodeServerSettingsPatch({
+              clientPreferences: { threadDetailsItems: {} },
+            }),
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const saved = yield* decodeServerSettingsJson(yield* fs.readFileString(config.settingsPath));
+      assert.deepEqual(saved.clientPreferences, {
+        language: "pl",
+        wordWrap: false,
+        threadDetailsItems: {},
+      });
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("persists and broadcasts model preferences to other connected clients", () =>
     Effect.scoped(
       Effect.gen(function* () {

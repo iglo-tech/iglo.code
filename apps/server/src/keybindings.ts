@@ -16,6 +16,8 @@ import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import { ServerSettingsService } from "./serverSettings.ts";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -308,6 +310,8 @@ const make = Effect.gen(function* () {
   const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const settings = Option.getOrUndefined(yield* Effect.serviceOption(ServerSettingsService));
+  const fleet = settings?.startFleet ? settings : undefined;
   const upsertSemaphore = yield* Semaphore.make(1);
   const resolvedConfigCacheKey = "resolved" as const;
   const changesPubSub = yield* PubSub.unbounded<KeybindingsChangeEvent>();
@@ -779,6 +783,26 @@ const make = Effect.gen(function* () {
     yield* Deferred.await(linkTargetReady);
   });
 
+  const saveRules = Effect.fn("Keybindings.saveRules")(function* (entries: ReadonlyArray<unknown>) {
+    if (fleet) {
+      const rules = entries.flatMap((entry) => {
+        const decoded = decodeKeybindingRuleExit(entry);
+        return Exit.isSuccess(decoded) ? [decoded.value] : [];
+      });
+      yield* fleet.updateSettings({ fleetKeybindings: rules }).pipe(
+        Effect.mapError(
+          (cause) =>
+            new KeybindingsConfigError({
+              configPath: keybindingsConfigPath,
+              detail: "failed to save fleet shortcuts",
+              cause,
+            }),
+        ),
+      );
+    }
+    yield* writeConfigAtomically(entries);
+  });
+
   const start = Effect.gen(function* () {
     const alreadyStarted = yield* Ref.getAndSet(startedRef, true);
     if (alreadyStarted) {
@@ -788,6 +812,39 @@ const make = Effect.gen(function* () {
     const startup = Effect.gen(function* () {
       yield* startWatcher;
       yield* syncDefaultKeybindingsOnStartup;
+      if (fleet) {
+        const changes = yield* fleet.subscribeChanges.pipe(
+          Effect.provideService(Scope.Scope, watcherScope),
+        );
+        const latest = yield* fleet.getSettings.pipe(Effect.option);
+        if (Option.isSome(latest) && latest.value.fleetKeybindings === undefined) {
+          const config = yield* loadRuntimeCustomKeybindingsConfig();
+          if (!config.issues.length && !Equal.equals(config.keybindings, DEFAULT_KEYBINDINGS)) {
+            yield* fleet
+              .updateSettings({ fleetKeybindings: config.keybindings })
+              .pipe(Effect.ignore);
+          }
+        }
+        yield* Stream.concat(Stream.fromIterable(Option.toArray(latest)), changes).pipe(
+          Stream.map((snapshot) => snapshot.fleetKeybindings),
+          Stream.changesWith((a, b) => Equal.equals(a, b)),
+          Stream.runForEach((rules) =>
+            !rules
+              ? Effect.void
+              : upsertSemaphore.withPermits(1)(
+                  Effect.gen(function* () {
+                    const existing = yield* loadWritableCustomKeybindingsConfig();
+                    const valid = existing.flatMap(({ rule }) => (rule ? [rule] : []));
+                    if (Equal.equals(valid, rules)) return;
+                    const unknown = existing.filter(({ rule }) => !rule).map(({ value }) => value);
+                    yield* writeConfigAtomically([...unknown, ...rules]);
+                    yield* reloadAndEmit;
+                  }).pipe(Effect.ignoreCause({ log: true })),
+                ),
+          ),
+          Effect.forkIn(watcherScope),
+        );
+      }
       yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
       const initialState = yield* loadConfigStateFromCacheOrDisk;
       yield* Ref.set(lastEmittedStateRef, initialState);
@@ -874,7 +931,7 @@ const make = Effect.gen(function* () {
               maxEntries: MAX_KEYBINDINGS_COUNT,
             });
           }
-          yield* writeConfigAtomically(nextConfig);
+          yield* saveRules(nextConfig);
           return yield* reloadAndEmit;
         }),
       ),
@@ -886,7 +943,7 @@ const make = Effect.gen(function* () {
           const nextConfig = customConfig.filter(
             ({ rule }) => !rule || !isSameKeybindingRule(rule, target),
           );
-          yield* writeConfigAtomically(nextConfig.map(({ value }) => value));
+          yield* saveRules(nextConfig.map(({ value }) => value));
           return yield* reloadAndEmit;
         }),
       ),

@@ -1,0 +1,18 @@
+[Unit]
+Description=iglo.code fleet settings
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=iglo-fleet
+StateDirectoryMode=0700
+WorkingDirectory=/opt/iglo-fleet
+EnvironmentFile=/etc/iglo-fleet.env
+ExecStart=/usr/local/bin/workerd serve wrangler.jsonc --data-dir /var/lib/iglo-fleet --socket-addr http=127.0.0.1:8787
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

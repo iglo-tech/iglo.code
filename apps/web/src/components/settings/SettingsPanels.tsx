@@ -1517,7 +1517,7 @@ export function ChatSettingsPanel() {
         <SettingsRow
           {...setting("resize-image-attachments")}
           devicePreference
-          description={gt`Limit the provider preview to 2000 pixels on the longest side. The original file keeps its resolution and metadata. Saved on this device.`}
+          description={gt`Limit the provider preview to 2000 pixels on the longest side. The original file keeps its resolution and metadata.`}
           resetAction={
             resizeImageAttachments !== DEFAULT_RESIZE_IMAGE_ATTACHMENTS ? (
               <SettingResetButton

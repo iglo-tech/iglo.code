@@ -421,6 +421,8 @@ export function applyServerSettingsPatch(
   const patch = translateLegacyProjectOverridePatch(current, rawPatch);
   const selectionPatch = patch.textGenerationModelSelection;
   const {
+    clientPreferences,
+    importClientPreferences,
     migrateModelPreferences,
     setModelFavorites,
     setModelsHidden,
@@ -554,6 +556,13 @@ export function applyServerSettingsPatch(
   const disabled = next.disabledAgentMcpServers;
   const nextWithReplacementsBase = {
     ...next,
+    ...((importClientPreferences || clientPreferences) && {
+      clientPreferences: {
+        ...importClientPreferences,
+        ...current.clientPreferences,
+        ...clientPreferences,
+      },
+    }),
     disabledAgentMcpServers:
       !setAgentMcpServerOff ||
       disabled.includes(setAgentMcpServerOff.name) === setAgentMcpServerOff.off

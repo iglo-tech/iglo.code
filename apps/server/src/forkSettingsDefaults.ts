@@ -141,8 +141,12 @@ export const withForkSettingsDefaults = <E, R>(
       );
 
       return {
+        ...(inner.startFleet && { startFleet: inner.startFleet }),
         managedPolicy: inner.managedPolicy,
-        start: inner.start.pipe(Effect.andThen(applyPendingSteps)),
+        start: inner.start.pipe(
+          Effect.andThen(applyPendingSteps),
+          Effect.andThen(inner.startFleet ?? Effect.void),
+        ),
         ready: inner.ready,
         getSettings: inner.getSettings,
         updateSettings: inner.updateSettings,

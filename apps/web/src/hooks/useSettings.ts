@@ -26,7 +26,10 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { ensureLocalApi } from "~/localApi";
-import { subscribeBrowserClientSettingsWrites } from "~/clientPersistenceStorage";
+import {
+  clearMigratedClientSettings,
+  subscribeBrowserClientSettingsWrites,
+} from "~/clientPersistenceStorage";
 import {
   getThemeDefinition,
   getThemePreviewSidebarArtwork,
@@ -48,9 +51,15 @@ import { environmentCatalog } from "~/connection/catalog";
 import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { useTheme } from "./useTheme";
-import { type M, useMessages, msg } from "gt-react";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import { applySavedTheme, currentThemePreference, onThemeEdit, useTheme } from "./useTheme";
+import { type M, getMessages, useMessages, msg } from "gt-react";
+import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
+import {
+  environmentSession,
+  sessionHasScope,
+  readEnvironmentScope,
+  useEnvironmentScope,
+} from "~/state/session";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 
 const CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE = "[CLIENT_SETTINGS]";
@@ -184,8 +193,146 @@ function refreshClientSettingsFromOtherTab(): void {
   });
 }
 
-const defaultClientSettingsPersistence = (settings: ClientSettings): Promise<void> =>
-  ensureLocalApi().persistence.setClientSettings(settings);
+let preferenceHost: EnvironmentId | null = null;
+let confirmedPreferences: ClientSettingsPatch = {};
+
+function changedPreferences(before: ClientSettings, after: ClientSettings): ClientSettingsPatch {
+  return Object.fromEntries(
+    Struct.keys(after).flatMap((key) =>
+      Equal.equals(before[key], after[key]) ? [] : [[key, after[key]]],
+    ),
+  );
+}
+
+async function savePreferences(environmentId: EnvironmentId, patch: ServerSettingsPatch) {
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    serverEnvironment.updateSettings,
+    { environmentId, input: { patch } },
+    { reportFailure: false },
+  );
+  if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+  return result.value.clientPreferences;
+}
+
+function selectedTheme() {
+  const settings = appAtomRegistry.get(primaryServerSettingsAtom);
+  return {
+    ...currentThemePreference(),
+    themeSetAt: settings.defaultThemeSetAt,
+    appearanceSetAt: settings.defaultAppearanceSetAt,
+  };
+}
+
+function applyPreferences(preferences: ClientSettingsPatch) {
+  confirmedPreferences = preferences;
+  const next = { ...DEFAULT_CLIENT_SETTINGS, ...preferences };
+  if (next.themePreference) {
+    const { theme, appearance, halves } = next.themePreference;
+    if (!Equal.equals({ theme, appearance, halves }, currentThemePreference())) {
+      applySavedTheme(next.themePreference);
+    }
+  }
+  if (!Equal.equals(clientSettingsSnapshot, next)) replaceClientSettingsSnapshot(next);
+}
+
+const preferencesSource = Atom.make((get) => {
+  const environmentId = get(primaryEnvironmentIdAtom);
+  if (!environmentId) return null;
+  const settings = get(serverEnvironment.settingsValueAtom(environmentId));
+  if (!settings?.clientPreferences) return null;
+  const session = get(environmentSession.sessionStateAtom(environmentId));
+  return {
+    environmentId,
+    preferences: settings.clientPreferences,
+    writable: sessionHasScope(session, AuthSettingsWriteScope),
+  };
+}).pipe(Atom.withEquality(Equal.equals));
+
+export function startClientPreferencesSync() {
+  let imported = false;
+  const unsubscribeTheme = onThemeEdit(() => {
+    void persistClientSettingsPatch({ themePreference: selectedTheme() });
+  });
+  const unsubscribe = appAtomRegistry.subscribe(
+    preferencesSource,
+    (source) => {
+      if (!source) return;
+      preferenceHost = source.environmentId;
+      void enqueueClientSettingsPersistence(async () => {
+        if (appAtomRegistry.get(preferencesSource) !== source) return;
+        await hydrateClientSettings().catch(() => undefined);
+        if (appAtomRegistry.get(preferencesSource) !== source) return;
+        unsubscribeOtherTabClientSettings?.();
+        unsubscribeOtherTabClientSettings = null;
+        let preferences = source.preferences;
+        if (!imported && source.writable) {
+          const saved = await ensureLocalApi()
+            .persistence.getClientSettings()
+            .catch(() => null);
+          const theme = selectedTheme();
+          const customTheme =
+            theme.theme !== "system" ||
+            theme.appearance !== "system" ||
+            Object.keys(theme.halves).length > 0;
+          if (saved || (customTheme && !preferences.themePreference)) {
+            const patch = {
+              ...(saved && changedPreferences(DEFAULT_CLIENT_SETTINGS, saved)),
+              ...(customTheme && { themePreference: theme }),
+            };
+            const confirmed =
+              Object.keys(patch).length === 0
+                ? preferences
+                : await savePreferences(source.environmentId, { importClientPreferences: patch });
+            if (confirmed) {
+              preferences = confirmed;
+              if (saved) clearMigratedClientSettings();
+            }
+          }
+          imported = true;
+        }
+        if (appAtomRegistry.get(preferencesSource) !== source) return;
+        applyPreferences(preferences);
+        setClientSettingsHydrationStatus("ready");
+      }).catch((error) => {
+        if (appAtomRegistry.get(preferencesSource) === source) applyPreferences(source.preferences);
+        console.error("Could not import client preferences", safeErrorLogAttributes(error));
+      });
+    },
+    { immediate: true },
+  );
+  return () => {
+    unsubscribeTheme();
+    unsubscribe();
+    preferenceHost = null;
+    confirmedPreferences = {};
+  };
+}
+
+async function persistPreferences(settings: ClientSettings, patch: ClientSettingsPatch) {
+  if (!preferenceHost) return ensureLocalApi().persistence.setClientSettings(settings);
+  if (Object.keys(patch).length === 0) return;
+  const source = appAtomRegistry.get(preferencesSource);
+  try {
+    if (!source?.writable || source.environmentId !== preferenceHost) {
+      throw new Error("The primary server is unavailable or read-only.");
+    }
+    const saved = await savePreferences(preferenceHost, { clientPreferences: patch });
+    if (saved && preferenceHost === source.environmentId) confirmedPreferences = saved;
+  } catch (error) {
+    applyPreferences(confirmedPreferences);
+    if (patch.themePreference && !confirmedPreferences.themePreference) {
+      applySavedTheme({ theme: "system", appearance: "system", halves: {} });
+    }
+    const m = await getMessages();
+    toastManager.add({
+      type: "error",
+      title: m(msg("Setting not saved")),
+      description: m(msg("The save failed. Try reconnecting and saving again.")),
+    });
+    throw error;
+  }
+}
 
 function enqueueClientSettingsPersistence<A>(work: () => Promise<A>): Promise<A> {
   const result = clientSettingsPersistenceQueue.then(work);
@@ -198,7 +345,7 @@ function enqueueClientSettingsPersistence<A>(work: () => Promise<A>): Promise<A>
 
 export function persistClientSettingsPatch(
   patch: ClientSettingsPatch,
-  persist: (settings: ClientSettings) => Promise<void> = defaultClientSettingsPersistence,
+  persist?: (settings: ClientSettings) => Promise<void>,
 ): Promise<void> {
   // Patches queued before hydration must publish before newer optimistic patches.
   const deferPatch =
@@ -225,7 +372,8 @@ export function persistClientSettingsPatch(
     ) {
       replaceClientSettingsSnapshot({ ...current, ...patch });
     }
-    await persist(getClientSettingsSnapshot());
+    if (persist) await persist(getClientSettingsSnapshot());
+    else await persistPreferences(getClientSettingsSnapshot(), patch);
   }).catch((error) => {
     console.error(`${CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE} persist failed`, {
       operation: "persist",
@@ -237,7 +385,7 @@ export function persistClientSettingsPatch(
 /** Reapply to newer snapshots after pending writes to avoid losing concurrent changes. */
 export async function persistClientSettingsUpdate(
   update: (current: ClientSettings) => ClientSettings,
-  persist: (settings: ClientSettings) => Promise<void> = defaultClientSettingsPersistence,
+  persist?: (settings: ClientSettings) => Promise<void>,
 ): Promise<ClientSettings> {
   return enqueueClientSettingsPersistence(async () => {
     if (clientSettingsHydrationStatus !== "ready") {
@@ -246,7 +394,8 @@ export async function persistClientSettingsUpdate(
     for (;;) {
       const current = getClientSettingsSnapshot();
       const next = update(current);
-      await persist(next);
+      if (persist) await persist(next);
+      else await persistPreferences(next, changedPreferences(current, next));
       if (getClientSettingsSnapshot() === current) {
         replaceClientSettingsSnapshot(next);
         return next;
@@ -682,6 +831,8 @@ export function updateClientSettings(patch: ClientSettingsPatch): Promise<void> 
 }
 
 export function __resetClientSettingsPersistenceForTests(): void {
+  preferenceHost = null;
+  confirmedPreferences = {};
   clientSettingsHydrationGeneration += 1;
   clientSettingsSnapshot = DEFAULT_CLIENT_SETTINGS;
   clientSettingsHydrationStatus = "pending";
