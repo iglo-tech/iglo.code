@@ -158,7 +158,7 @@ const refusesArgument = (failure: OrchestratorMcpFailure, name: string) =>
 
 // Older peers returned invalid_request for conflicts that prove the thread already landed.
 const ALREADY_IMPORTED_REFUSAL = /^This handoff was already imported /;
-const NOT_PENDING = "The file must be a pending upload from t3_attachment_prepare_upload.";
+const NOT_PENDING = "The file must be a pending upload from attachment_prepare_upload.";
 
 const isLegacyWorkspaceRefusal = (message: string) =>
   message === "Only the caller that prepared a pending upload can import it." ||
@@ -986,8 +986,7 @@ const make = Effect.gen(function* () {
         bundle !== undefined &&
         (reply.failure.code === "thread_not_found" || reply.failure.code === "invalid_request") &&
         (confirmOnly
-          ? reply.failure.message ===
-            "The file must be a pending upload from t3_attachment_prepare_upload."
+          ? reply.failure.message === NOT_PENDING
           : reply.failure.message === UPLOAD_OWNER_REFUSAL ||
             reply.failure.message === "The upload was not found. Upload it again.")
       ) {

@@ -114,7 +114,9 @@ current when an authorized change replaces a decision.
   `migrationManifest` by name. New upstream migrations need no change there,
   but any new or renumbered fork-only migration must be registered in
   `FORK_ONLY_MIGRATIONS` (prefer avoiding new interleaved fork-only
-  migrations whenever possible). Upstream checks the recorded history before
+  migrations whenever possible). Id constants copied from upstream, such as
+  `LONG_MIGRATION_IDS` and `LATEST_DEADLINE_BREAKING_MIGRATION_ID`, use fork ids:
+  map each by migration name. Upstream checks the recorded history before
   migrating (`checkMigrationHistory` in `persistence/Migrations.ts`, also used by
   the update preflight); the fork maps old plugin ledgers (`ScheduleDispatchTargets`
   at 57 or 59) through `reconciledScheduleDispatchHistory` there so
