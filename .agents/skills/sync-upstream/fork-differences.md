@@ -486,8 +486,9 @@ current when an authorized change replaces a decision.
   expects the agent message to run; the fork's copy and `ThreadStop.test.ts` assert this.
 - **Release versions.** Preserve the fork's [impact criteria](../../../docs/operations/03_release.md#choose-the-version)
   and [shared version calculation](../../../scripts/resolve-release-version.ts). Stable, nightly
-  and preview all require an explicit bump from the fork's last stable version. An upstream
-  sync contributes only the changes that ship here. The GitHub release title is the exact
+  and preview all require an explicit bump from the fork's last stable version. Only an
+  explicit owner request for that release permits a major bump. Breaking changes, including
+  those retained from upstream, otherwise count as minor. The GitHub release title is the exact
   tag in both the local publisher and the recovery workflow.
 - **Release-only CI.** The fork's only GitHub workflow is
   [iglo-release.yml](../../../.github/workflows/iglo-release.yml), which builds and publishes

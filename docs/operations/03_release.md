@@ -29,19 +29,21 @@ Review the net effect on iglo.code users, operators and integrations. Include ch
 from upstream that survived the merge. Ignore reverted changes, excluded platforms and
 upstream's version number. Commit prefixes are clues. Check the actual behavior.
 
+**Only the owner can request a major bump.** This applies to stable, nightly and preview.
+Use `--bump major --owner-requested-major` only when the owner explicitly requests a major
+for this release. A general request to publish leaves the choice to the rules below.
+
 Use the **first matching row** for the whole release. Examples start from `1.0.108`.
 
-| Bump  | What changed since stable?                                                    | Example                                                                         | Next version |
-| ----- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------ |
-| Major | A supported setup, workflow or integration breaks or requires manual changes. | Removing `--lan` forces LAN users to switch to Tailscale Serve.                 | `2.0.0`      |
-| Minor | Users can do something new while existing setups keep working.                | Add workflow controls in the sidebar, a provider, a CLI option or an MCP tool.  | `1.1.0`      |
-| Patch | Existing behavior is restored or improved without adding a capability.        | Fix duplicate photo sends, reduce memory use or ship a compatible security fix. | `1.0.109`    |
-| Skip  | Nothing changes in the shipped product.                                       | Only contributor docs, tests or release tooling changed.                        | Unchanged    |
+| Bump  | What changed since stable?                                             | Example                                                                         | Next version |
+| ----- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------ |
+| Minor | A new capability, a breaking change or a required manual migration.    | Add a provider or remove support for the `--lan` option.                        | `1.1.0`      |
+| Patch | Existing behavior is restored or improved without adding a capability. | Fix duplicate photo sends, reduce memory use or ship a compatible security fix. | `1.0.109`    |
+| Skip  | Nothing changes in the shipped product.                                | Only contributor docs, tests or release tooling changed.                        | Unchanged    |
 
-An automatic database migration takes the level of the change it supports. A required
-manual migration is major. For a major release, add migration steps for affected users
-to the generated GitHub release notes. Ten fixes still make a patch. One new capability alongside
-them makes a minor. Record the deciding change in the stable release commit body.
+An automatic database migration takes the level of the change it supports. For any
+breaking change, explain who is affected and how to migrate in the GitHub release notes.
+Record the deciding change or the owner's major request in the stable release commit body.
 
 ## Publish a release
 
