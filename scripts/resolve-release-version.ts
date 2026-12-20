@@ -14,6 +14,11 @@ const ServerPackageJsonSchema = Schema.Struct({
   version: Schema.NonEmptyString,
 });
 
+class MajorReleaseRequestError extends Schema.TaggedError<MajorReleaseRequestError>()(
+  "MajorReleaseRequestError",
+  { message: Schema.String },
+) {}
+
 class InvalidServerPackageVersionError extends Schema.TaggedError<InvalidServerPackageVersionError>()(
   "InvalidServerPackageVersionError",
   {
@@ -48,8 +53,12 @@ const decodeServerPackageJson = Schema.decodeUnknownEffect(
 export const releaseVersionFlags = {
   bump: Flag.Literals("bump", ["patch", "minor", "major"]).pipe(
     Flag.withDescription(
-      "Highest impact since the last stable release (fix, new capability, breaking change).",
+      "Patch for fixes, minor for new capabilities or breaking changes, major by owner request only.",
     ),
+  ),
+  ownerRequestedMajor: Flag.Boolean("owner-requested-major").pipe(
+    Flag.withDescription("Confirm the owner explicitly requested a major bump for this release."),
+    Flag.withDefault(false),
   ),
   root: Flag.String("root").pipe(
     Flag.withDescription("Workspace root used to resolve apps/server/package.json."),
@@ -59,8 +68,15 @@ export const releaseVersionFlags = {
 
 export const resolveReleaseVersion = Effect.fn("resolveReleaseVersion")(function* ({
   bump,
+  ownerRequestedMajor,
   root,
 }: Command.Command.Config.Infer<typeof releaseVersionFlags>) {
+  if ((bump === "major") !== ownerRequestedMajor) {
+    return yield* new MajorReleaseRequestError({
+      message:
+        "Use --bump major with --owner-requested-major only when the owner explicitly requests it for this release. Breaking changes normally use --bump minor.",
+    });
+  }
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const workspaceRoot = Option.isSome(root) ? path.resolve(root.value) : yield* RepoRoot;
