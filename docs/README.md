@@ -1,4 +1,4 @@
-# <img src="../assets/iglo/mark.svg" width="36" height="36" align="center" alt=""> iglo.code docs
+# <img src="../assets/iglo/mark.svg" width="32" height="32" align="absmiddle" alt=""> iglo.code docs
 
 ## Using iglo.code
 
