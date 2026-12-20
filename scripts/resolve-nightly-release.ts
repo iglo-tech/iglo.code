@@ -52,11 +52,6 @@ export class NightlyReleaseGitHubOutputAppendError extends Schema.TaggedError<Ni
 export const PrereleaseChannel = Schema.Literals(["nightly", "preview"]);
 export type PrereleaseChannel = typeof PrereleaseChannel.Type;
 
-const CHANNEL_RELEASE_LABELS: Record<PrereleaseChannel, string> = {
-  nightly: "Nightly",
-  preview: "Preview (maintainer test build, do not install)",
-};
-
 export const resolveNightlyReleaseMetadata = (
   baseVersion: string,
   date: string,
@@ -66,11 +61,12 @@ export const resolveNightlyReleaseMetadata = (
 ) => {
   const shortSha = sha.slice(0, 12);
   const version = `${baseVersion}-${channel}.${date}.${runNumber}`;
+  const tag = `v${version}`;
   return {
     baseVersion,
     version,
-    tag: `v${version}`,
-    name: `iglo.code ${CHANNEL_RELEASE_LABELS[channel]} ${version} (${shortSha})`,
+    tag,
+    name: tag,
     shortSha,
   };
 };

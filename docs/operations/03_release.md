@@ -103,7 +103,9 @@ Dispatch from main with the existing tag as input.
 gh workflow run iglo-release.yml --ref main -f tag="v$version"
 ```
 
-The tag picks the channel, matching [release naming](../../packages/shared/src/cliRelease.ts):
+Use the exact tag as the GitHub release title on every channel. The installer, updater
+and iglo.tech read the tag directly. The tag picks the channel, matching
+[release naming](../../packages/shared/src/cliRelease.ts).
 
 | Tag                         | Channel | Release flags            |
 | --------------------------- | ------- | ------------------------ |

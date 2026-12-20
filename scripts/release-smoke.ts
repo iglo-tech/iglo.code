@@ -159,9 +159,10 @@ try {
   );
   assertContains(
     nightlyReleaseMetadata,
-    "name=iglo.code Nightly 9.10.0-nightly.20260413.321 (abcdef123456)",
-    "Expected nightly metadata to include the short commit SHA in the release name.",
+    "name=v9.10.0-nightly.20260413.321",
+    "Expected the nightly release name to match its tag.",
   );
+  assertContains(nightlyReleaseMetadata, "short_sha=abcdef123456", "Expected a short commit SHA.");
 
   Effect.runSync(Console.log("Release smoke checks passed."));
 } finally {
