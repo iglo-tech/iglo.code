@@ -58,11 +58,18 @@ describe("clientPersistenceStorage", () => {
 
   it("applies fork client defaults to saved settings once", async () => {
     const testWindow = getTestWindow();
-    const saved = { ...DEFAULT_CLIENT_SETTINGS, followUpBehavior: "steer" as const };
+    const saved = {
+      ...DEFAULT_CLIENT_SETTINGS,
+      followUpBehavior: "steer" as const,
+      resizeImageAttachments: true,
+    };
     testWindow.localStorage.setItem("t3code:client-settings:v1", JSON.stringify(saved));
     const { readBrowserClientSettings } = await import("./clientPersistenceStorage");
 
-    expect(readBrowserClientSettings()?.followUpBehavior).toBe("queue");
+    expect(readBrowserClientSettings()).toMatchObject({
+      followUpBehavior: "queue",
+      resizeImageAttachments: false,
+    });
     expect(
       JSON.parse(testWindow.localStorage.getItem("t3code:client-settings:v1")!).followUpBehavior,
     ).toBe("queue");
@@ -81,6 +88,7 @@ describe("clientPersistenceStorage", () => {
 
     expect(readBrowserClientSettings()).toBeNull();
     expect(DEFAULT_CLIENT_SETTINGS.followUpBehavior).toBe("queue");
+    expect(DEFAULT_CLIENT_SETTINGS.resizeImageAttachments).toBe(false);
     expect(testWindow.localStorage.getItem("t3code:client-settings:v1")).toBeNull();
     expect(testWindow.localStorage.getItem("iglo-code:fork-client-defaults-version")).toBe(
       String(FORK_CLIENT_DEFAULTS_VERSION),

@@ -177,7 +177,6 @@ import {
   fileAttachmentCapabilityBlockReason,
   fileAttachmentStagingLimit,
   fileFitsUploadLimit,
-  imageOriginalId,
   isPreviewableComposerVideo,
   clipboardHtmlImageContent,
   imagesToAttachBesidePastedText,
@@ -1684,17 +1683,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       appendReference: questionAttachmentTarget === null,
     });
 
-  const releaseImageUploads = (imageId: string) => {
-    const original = getComposerDraft(attachmentDraftTarget)?.files.find(
-      (file) => file.id === imageOriginalId(imageId),
-    );
-    if (original) releaseDraftAttachment(original);
-    releaseAttachmentUpload(imageId);
-  };
-
   const removeComposerImageFromDraft = (imageId: string) => {
     if (questionAttachmentTarget && activePendingIsResponding) return;
-    releaseImageUploads(imageId);
+    releaseAttachmentUpload(imageId);
     removeComposerDraftImage(attachmentDraftTarget, imageId);
   };
 
@@ -1807,7 +1798,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (!prepared?.ok) return null;
     await readComposerImageBytes(prepared.file);
     // The edited bytes replace the old ones under the same id, so its finished upload is stale.
-    releaseImageUploads(imageId);
+    releaseAttachmentUpload(imageId);
     if (!replaceComposerDraftImageFile(attachmentDraftTarget, imageId, prepared.file)) return null;
     const stored = getComposerDraft(attachmentDraftTarget)?.images.find(
       (image) => image.id === imageId,

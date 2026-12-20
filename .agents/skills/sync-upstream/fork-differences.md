@@ -9,9 +9,6 @@ current when an authorized change replaces a decision.
 - **Workflow visibility.** Preserve the collapsed, project-scoped Workflows shelf and its
   live subscription beyond the history window. Keep one compact row per run with a muted pause icon. Use the tooltip to distinguish
   agent snoozes from workflow wake times. Keep step threads out of the thread shelves.
-- **Photo originals.** When composer image preparation changes bytes, keep the
-  original as a file alongside the inline preview. Preserve EXIF and keep files
-  out of native image blocks even when their MIME type is an image.
 - **Project links in thread details.** Keep the GitHub repository and Codespaces
   links in place of the project editor picker across machines. File previews
   retain their editor picker.
@@ -766,7 +763,7 @@ current when an authorized change replaces a decision.
   [forkSettingsDefaults.test.ts](../../../apps/server/src/forkSettingsDefaults.test.ts),
   which pins the Settings values to what the server applies.
   Legacy per-browser client settings have their own steps, `FORK_CLIENT_DEFAULTS_STEPS`
-  in the same contracts file (step 1 queues follow-ups instead of steering).
+  in the same contracts file (step 1 queues follow-ups and step 2 disables image resizing).
   [clientPersistenceStorage.ts](../../../apps/web/src/clientPersistenceStorage.ts)
   applies pending steps once to the saved settings and records them in the
   `iglo-code:fork-client-defaults-version` localStorage key. Client settings

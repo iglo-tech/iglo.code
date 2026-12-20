@@ -424,13 +424,16 @@ export function openCodeQuestionId(
 const OPENCODE_NATIVE_IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 const OPENCODE_NATIVE_FILE_PART_MAX_BYTES = 20 * 1024 * 1024;
 
-function isOpenCodeNativeFilePart(input: ChatAttachment): boolean {
+function isOpenCodeNativeFilePart(input: {
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+}): boolean {
   if (input.sizeBytes > OPENCODE_NATIVE_FILE_PART_MAX_BYTES) {
     return false;
   }
   const normalized = input.mimeType.trim().toLowerCase();
   return (
-    (input.type === "image" && OPENCODE_NATIVE_IMAGE_MIMES.has(normalized)) ||
+    OPENCODE_NATIVE_IMAGE_MIMES.has(normalized) ||
     normalized === "text/plain" ||
     normalized === "application/pdf"
   );
