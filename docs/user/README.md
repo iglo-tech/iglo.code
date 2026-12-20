@@ -1,4 +1,4 @@
-# iglo.code User Guide
+# <img src="../../assets/iglo/mark.svg" width="36" height="36" align="center" alt=""> iglo.code User Guide
 
 Welcome to iglo.code. This guide explains how iglo.code works, what you need before starting, what to expect, and where to find documentation for every feature.
 
