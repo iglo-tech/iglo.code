@@ -48,6 +48,8 @@ export const REMOVED_PATHS = [
   "scripts/sign-macos.*",
   "scripts/verify-windows-desktop-artifact.*",
   "scripts/linux-after-pack.*",
+  "scripts/macos-after-pack.*",
+  "scripts/lib/mac-update-assets.*",
   "scripts/linux-glibc.*",
   "scripts/smoke-desktop-app.*",
   "packaging/aur",
@@ -86,6 +88,9 @@ export const REMOVED_PATHS = [
   "apps/server/src/binMain.ts",
   // Node/V8-inspector server benchmark; the fork's server runs on Bun.
   "scripts/server-metrics*",
+  // Node --import startup profiler (T3CODE_STARTUP_PROFILE_DIR); the fork starts on Bun.
+  "scripts/profile-startup.mjs",
+  "scripts/profile-startup-modules.mjs",
   // Upstream benchmarks build on the removed e2e scenarios (scripts/scenarios) and Playwright.
   "scripts/metrics",
   // Node-only spawn helper (fd passing over IPC) for libuv fork stalls; Bun spawns without forking.
@@ -133,6 +138,9 @@ export const REMOVED_PATHS = [
   // Old project filter combobox row replaced by Discord project switcher rail.
   "apps/web/src/components/ProjectComboboxRow.tsx",
   "apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx",
+  "apps/web/src/components/sidebar/SidebarEnvironmentFilter.tsx",
+  // Native markdown autolink parsing for the removed mobile client.
+  "packages/shared/src/markdownNativeAutolinks.*",
   // Sidebar host-pressure pill dismissals; the fork shows load on the Fleet page.
   "packages/client-runtime/src/hostPressureDismissals.*",
   "apps/web/src/components/sidebar/SidebarHostPressureWarning.*",

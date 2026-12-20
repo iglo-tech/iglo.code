@@ -1034,7 +1034,7 @@ it.effect("a linked worktree reuses its index scan across clean-head probes", ()
     );
     assert.notStrictEqual(yield* countingDriver.checkpoints.resolveCleanHead(worktree), null);
     assert.notStrictEqual(yield* countingDriver.checkpoints.resolveCleanHead(worktree), null);
-    assert.strictEqual(scans, 1);
+    assert.strictEqual(scans, 0);
 
     // Give the flagged index the cached index's timestamps, as a coarse clock would.
     const index = path.join(cwd, ".git", "worktrees", "linked", "index");
@@ -1750,7 +1750,7 @@ it.effect.each(["committed", "prepared", "configured hook", "unborn"] as const)(
         "rev-parse",
         ...(head !== "unborn" ? ["log"] : []),
         "config",
-        ...(head === "committed" || head === "configured hook" ? ["read-tree", "ls-files"] : []),
+        ...(head === "committed" || head === "configured hook" ? ["read-tree"] : []),
         "add",
         "write-tree",
         "commit-tree",
@@ -2180,9 +2180,11 @@ it.effect("restores and deletes checkpoints inside populated submodules", () =>
       yield* fileSystem.writeFileString(file, "changed\n");
       yield* fileSystem.writeFileString(`${file}.added`, "new\n");
     }
+    yield* fileSystem.remove(path.join(root, ".gitmodules"));
     assert.isTrue(
       yield* driver.checkpoints.restoreCheckpoint({
         cwd: root,
+        excludePaths: [".gitmodules"],
         checkpointRef,
         fallbackToHead: false,
       }),

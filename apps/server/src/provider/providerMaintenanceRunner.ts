@@ -53,6 +53,9 @@ const UPDATE_PROGRESS_INTERVAL = Duration.seconds(1);
 const UPDATE_PROGRESS_MAX_LENGTH = 200;
 // An installer may write for minutes without a line ending; only its tail matters.
 const UPDATE_PARTIAL_LINE_MAX_LENGTH = 4_096;
+const UPDATE_DRAIN_TIMEOUT = Duration.seconds(5);
+const UPDATE_BUSY_MESSAGE =
+  "Active turns or a running server are using this provider. Finish or stop them, then try updating again.";
 
 export interface ProviderMaintenanceCommandResult {
   readonly stdout: string;
@@ -78,6 +81,7 @@ export interface ProviderMaintenanceRunnerShape {
           readonly canStart?:
             | ((candidateVersion: string | null) => Effect.Effect<boolean>)
             | undefined;
+          readonly dropIfBusy?: boolean | undefined;
         },
   ) => Effect.Effect<ServerProviderUpdatedPayload, ServerProviderUpdateError>;
 }
@@ -266,7 +270,7 @@ function toProgressLine(line: string): string | null {
 }
 
 function updateLockKey(capabilities: ProviderMaintenanceCapabilities): string | null {
-  return capabilities.update?.lockKey ?? capabilities.managedUpdate?.lockKey ?? null;
+  return capabilities.update?.lockKey ?? null;
 }
 
 export function installationTargetKey(
@@ -361,6 +365,10 @@ function isOutdatedProvider(provider: ServerProvider | undefined): boolean {
 
 function isStillInstalled(provider: ServerProvider): boolean {
   return provider.installed;
+}
+
+function verifiedExecutable(provider: ServerProvider): string {
+  return provider.versionAdvisory?.executablePath ?? "the provider";
 }
 
 function makeUpdateState(input: {
@@ -518,6 +526,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
         : (target.instanceId ?? defaultInstanceIdForDriver(provider));
     const targetVersion = typeof target === "string" ? undefined : target.targetVersion;
     const canStart = typeof target === "string" ? undefined : target.canStart;
+    const dropIfBusy = typeof target === "string" ? false : target.dropIfBusy === true;
     const capabilities = yield* providerRegistry.getProviderMaintenanceCapabilitiesForInstance(
       instanceId,
       provider,
@@ -654,7 +663,6 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
               targetVersion !== undefined
                 ? makeTargetedProviderUpdateAction(fresh, targetVersion)
                 : resolveLatestProviderUpdateAction(fresh, candidateVersion);
-            const managedUpdate = targetVersion === undefined ? fresh.managedUpdate : undefined;
             const rejected =
               targetVersion !== undefined
                 ? !command ||
@@ -663,7 +671,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                 : unverifiedLatest ||
                   advisory?.status === "broken" ||
                   advisory?.status === "unsupported";
-            if (rejected || (!command && !managedUpdate)) {
+            if (rejected || !command) {
               return yield* finish(
                 makeUpdateState({
                   status: "failed",
@@ -723,72 +731,75 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
             let postDrainFailure: string | null = null;
             // The drain can also outlast the reason an automatic update was started.
             let drainedOut = false;
-            const result = yield* command
-              ? setRunningMessage("Waiting for running provider work to finish.").pipe(
-                  Effect.andThen(
-                    instancesSharingInstallation(instanceId, provider, lockKey, fresh.installPath),
-                  ),
-                  Effect.flatMap((sharingInstances) =>
-                    installationGate.update(
-                      sharingInstances,
-                      Effect.gen(function* () {
-                        // The drain can take minutes; recheck ownership before running the command.
-                        const current =
-                          yield* providerRegistry.getProviderMaintenanceCapabilitiesForInstance(
-                            instanceId,
-                            provider,
-                            { fresh: true },
-                          );
-                        if (
-                          updateLockKey(current) !== lockKey ||
-                          installationTargetKey(provider, current) !==
-                            installationTargetKey(provider, fresh)
-                        ) {
-                          postDrainFailure =
-                            "Provider installation changed. Refresh and try again.";
-                          return MANAGED_UPDATE_SUCCEEDED;
-                        }
-                        if (
-                          targetVersion === undefined &&
-                          fresh.requireVerifiedLatestVersion === true
-                        ) {
-                          yield* setRunningMessage("Checking for the latest version");
-                          const rechecked = yield* resolveCandidate;
-                          if (rechecked.unverifiedLatest) {
-                            postDrainFailure =
-                              "Could not verify the latest provider version. Check the network connection and try again.";
-                            return MANAGED_UPDATE_SUCCEEDED;
-                          }
-                          if (
-                            rechecked.advisory?.status === "broken" ||
-                            rechecked.advisory?.status === "unsupported"
-                          ) {
-                            postDrainFailure =
-                              "The latest provider version is incompatible with this iglo.code release. Review provider settings.";
-                            return MANAGED_UPDATE_SUCCEEDED;
-                          }
-                        }
-                        // The latest release can change while the drain runs.
-                        if (
-                          canStart &&
-                          !(yield* canStart((yield* resolveCandidate).candidateVersion))
-                        ) {
-                          drainedOut = true;
-                          return MANAGED_UPDATE_SUCCEEDED;
-                        }
-                        yield* providerRegistry.prepareUpdate(sharingInstances);
-                        yield* setRunningMessage(`Running ${describeCommand(command)}`);
-                        return yield* runMaintenanceCommand(command, setRunningMessage);
-                      }),
-                      ProviderInstallationGate.installingIdentity(fresh),
-                    ),
-                  ),
-                )
-              : // A managed install lands beside the runtime that open sessions hold, so nothing drains.
-                setRunningMessage("Installing the latest version").pipe(
-                  Effect.andThen(managedUpdate!.run(setRunningMessage)),
-                  Effect.as(MANAGED_UPDATE_SUCCEEDED),
-                );
+            const result = yield* setRunningMessage(
+              "Waiting for running provider work to finish.",
+            ).pipe(
+              Effect.andThen(
+                instancesSharingInstallation(instanceId, provider, lockKey, fresh.installPath),
+              ),
+              Effect.flatMap((sharingInstances) =>
+                installationGate.update(
+                  sharingInstances,
+                  Effect.gen(function* () {
+                    // The drain can take minutes; recheck ownership before running the command.
+                    const current =
+                      yield* providerRegistry.getProviderMaintenanceCapabilitiesForInstance(
+                        instanceId,
+                        provider,
+                        { fresh: true },
+                      );
+                    if (
+                      updateLockKey(current) !== lockKey ||
+                      installationTargetKey(provider, current) !==
+                        installationTargetKey(provider, fresh)
+                    ) {
+                      postDrainFailure = "Provider installation changed. Refresh and try again.";
+                      return MANAGED_UPDATE_SUCCEEDED;
+                    }
+                    if (
+                      targetVersion === undefined &&
+                      fresh.requireVerifiedLatestVersion === true
+                    ) {
+                      yield* setRunningMessage("Checking for the latest version");
+                      const rechecked = yield* resolveCandidate;
+                      if (rechecked.unverifiedLatest) {
+                        postDrainFailure =
+                          "Could not verify the latest provider version. Check the network connection and try again.";
+                        return MANAGED_UPDATE_SUCCEEDED;
+                      }
+                      if (
+                        rechecked.advisory?.status === "broken" ||
+                        rechecked.advisory?.status === "unsupported"
+                      ) {
+                        postDrainFailure =
+                          "The latest provider version is incompatible with this iglo.code release. Review provider settings.";
+                        return MANAGED_UPDATE_SUCCEEDED;
+                      }
+                    }
+                    // The latest release can change while the drain runs.
+                    if (
+                      canStart &&
+                      !(yield* canStart((yield* resolveCandidate).candidateVersion))
+                    ) {
+                      drainedOut = true;
+                      return MANAGED_UPDATE_SUCCEEDED;
+                    }
+                    yield* providerRegistry.prepareUpdate(sharingInstances);
+                    yield* setRunningMessage(`Running ${describeCommand(command)}`);
+                    return yield* runMaintenanceCommand(command, setRunningMessage);
+                  }),
+                  ProviderInstallationGate.installingIdentity(fresh),
+                  {
+                    drainTimeout: UPDATE_DRAIN_TIMEOUT,
+                    onTimeout: Effect.sync(() => {
+                      if (dropIfBusy) drainedOut = true;
+                      else postDrainFailure = UPDATE_BUSY_MESSAGE;
+                      return MANAGED_UPDATE_SUCCEEDED;
+                    }),
+                  },
+                ),
+              ),
+            );
             if (drainedOut) return yield* finish(previousUpdateState);
             const finishedAt = yield* nowIso;
             if (postDrainFailure !== null) {
@@ -798,13 +809,14 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                   startedAt,
                   finishedAt,
                   message: postDrainFailure,
+                  blockedByActiveWork: postDrainFailure === UPDATE_BUSY_MESSAGE,
                 }),
               );
             }
             if (result.exitCode !== 0) {
               yield* Effect.logWarning("Provider update command failed", {
                 provider,
-                command: command && describeCommand(command),
+                command: describeCommand(command),
                 exitCode: result.exitCode,
                 output: commandOutput(result),
               });
@@ -835,44 +847,69 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
               instanceId,
               "post-update",
             );
+            const reportedVersion = (verifiedProvider: ServerProvider) =>
+              (verifiedProvider.installedVersion !== undefined
+                ? verifiedProvider.installedVersion
+                : verifiedProvider.version
+              )?.replace(/^v/, "") ?? null;
             // Cursor about probes can fail transiently; missing versions alone do not imply failure.
-            const couldNotVerify =
-              verifiedProviders.length === 0 ||
-              verifiedProviders.some((verifiedProvider) => {
-                const installedVersion =
-                  verifiedProvider.installedVersion !== undefined
-                    ? verifiedProvider.installedVersion
-                    : verifiedProvider.version;
-                return (
-                  !isStillInstalled(verifiedProvider) ||
-                  (verifiedProvider.status === "error" &&
-                    (verifiedProvider.auth.status !== "unauthenticated" ||
-                      !verifiedProvider.version)) ||
-                  (targetVersion !== undefined &&
-                    installedVersion?.replace(/^v/, "") !== targetVersion)
-                );
-              });
+            const unverifiedReason =
+              verifiedProviders.length === 0
+                ? "the provider could not be refreshed."
+                : verifiedProviders
+                    .map((verifiedProvider) => {
+                      if (!isStillInstalled(verifiedProvider)) {
+                        return "the provider CLI is no longer found.";
+                      }
+                      if (
+                        verifiedProvider.status === "error" &&
+                        verifiedProvider.auth.status === "unauthenticated" &&
+                        !verifiedProvider.version
+                      ) {
+                        return "the provider reported no version.";
+                      }
+                      const version = reportedVersion(verifiedProvider);
+                      if (targetVersion !== undefined && version !== targetVersion) {
+                        return `${verifiedExecutable(verifiedProvider)} reports ${version ?? "no version"}, not ${targetVersion}.`;
+                      }
+                      return null;
+                    })
+                    .find((reason) => reason !== null);
             const startupFailure = verifiedProviders.find(
               (verifiedProvider) =>
-                verifiedProvider.status === "error" && verifiedProvider.message?.trim(),
-            )?.message;
-            const stillOutdated =
-              targetVersion === undefined &&
-              verifiedProviders.some((verifiedProvider) => isOutdatedProvider(verifiedProvider));
+                verifiedProvider.status === "error" &&
+                verifiedProvider.auth.status !== "unauthenticated",
+            );
+            const outdated =
+              targetVersion === undefined ? verifiedProviders.find(isOutdatedProvider) : undefined;
+            // A failed probe right after the swap is not proof the install is broken, so it stays
+            // unverified, with the provider's own error as the reason.
+            const unverifiedMessage =
+              startupFailure !== undefined
+                ? `Update command completed, but the provider cannot start: ${
+                    startupFailure.message?.trim() || "it reported an error."
+                  }`
+                : unverifiedReason !== undefined
+                  ? `Update command completed, but iglo.code could not verify it: ${unverifiedReason}`
+                  : outdated !== undefined
+                    ? `Update command completed, but ${verifiedExecutable(outdated)} still reports ${
+                        reportedVersion(outdated) ?? "an older version"
+                      }${
+                        outdated.versionAdvisory?.latestVersion
+                          ? ` (latest ${outdated.versionAdvisory.latestVersion})`
+                          : ""
+                      }.`
+                    : null;
             return yield* finish(
               makeUpdateState({
-                status: couldNotVerify || stillOutdated ? "unchanged" : "succeeded",
+                status: unverifiedMessage !== null ? "unchanged" : "succeeded",
                 startedAt,
                 finishedAt,
-                message: couldNotVerify
-                  ? startupFailure
-                    ? `Update command completed, but the provider cannot start: ${startupFailure.trim()}`
-                    : "Update command completed, but iglo.code could not verify the provider version."
-                  : stillOutdated
-                    ? "Update command completed, but iglo.code still detects an outdated provider version."
-                    : needsOpenCodeServerRestart(verifiedProviders)
-                      ? OPENCODE_SERVER_RESTART_MESSAGE
-                      : "Provider updated.",
+                message:
+                  unverifiedMessage ??
+                  (needsOpenCodeServerRestart(verifiedProviders)
+                    ? OPENCODE_SERVER_RESTART_MESSAGE
+                    : "Provider updated."),
                 output: commandOutput(result),
               }),
             );
@@ -888,7 +925,6 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                 status: "failed",
                 startedAt,
                 finishedAt: yield* nowIso,
-                blockedByActiveWork: ProviderInstallationGate.isInstallationBusy(failure),
                 message: failure instanceof Error ? failure.message : "Update command failed.",
                 output: null,
               }),

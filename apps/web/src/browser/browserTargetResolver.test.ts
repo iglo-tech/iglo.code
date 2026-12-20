@@ -30,21 +30,21 @@ describe("browser target resolver", () => {
     expect(() =>
       resolveReachableExternalServerUrl(environmentId, "http://localhost:3000/docs"),
     ).toThrow();
-    readPreparedConnection.mockReturnValue({ httpBaseUrl: "http://192.168.1.25:3773" });
+    readPreparedConnection.mockReturnValue({ httpBaseUrl: "https://desk.tail1234.ts.net" });
     expect(
       resolveReachableExternalServerUrl(environmentId, "http://localhost:3000/docs?x=1#top"),
-    ).toBe("http://192.168.1.25:3000/docs?x=1#top");
+    ).toBe("http://desk.tail1234.ts.net:3000/docs?x=1#top");
     expect(resolveReachableExternalServerUrl(environmentId, "http://[::]:8000/")).toBe(
-      "http://192.168.1.25:8000/",
+      "http://desk.tail1234.ts.net:8000/",
     );
   });
 
   it("maps discovered loopback servers onto a remote environment host", async () => {
-    readPreparedConnection.mockReturnValue({ httpBaseUrl: "http://192.168.1.25:3773" });
+    readPreparedConnection.mockReturnValue({ httpBaseUrl: "https://desk.tail1234.ts.net" });
     const { resolveDiscoveredServerUrl } = await import("./browserTargetResolver");
     expect(
       resolveDiscoveredServerUrl(EnvironmentId.make("environment-1"), "localhost:3000/app"),
-    ).toBe("http://192.168.1.25:3000/app");
+    ).toBe("http://desk.tail1234.ts.net:3000/app");
   });
 
   it("keeps an explicit loopback host when the web client reaches the environment on loopback", async () => {
@@ -78,7 +78,7 @@ describe("browser target resolver", () => {
         ).toBe("http://localhost:3001/");
       }
       readPreparedConnection.mockReturnValue({
-        httpBaseUrl: "http://192.168.1.25:3773",
+        httpBaseUrl: "https://desk.tail1234.ts.net",
         target: { _tag: "BearerConnectionTarget", connectionId: "saved:remote" },
       });
       // The webview's partition tunnels to the environment; the system browser has no tunnel.
@@ -86,7 +86,7 @@ describe("browser target resolver", () => {
         resolveDiscoveredServerUrl(EnvironmentId.make("environment-1"), "localhost:3001/"),
       ).toBe("http://localhost:3001/");
       expect(resolveExternalServerUrl(EnvironmentId.make("environment-1"), "localhost:3001/")).toBe(
-        "http://192.168.1.25:3001/",
+        "http://desk.tail1234.ts.net:3001/",
       );
       readPreparedConnection.mockReturnValue({
         httpBaseUrl: "http://127.0.0.1:43123",

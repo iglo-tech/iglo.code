@@ -16,20 +16,20 @@ interface RoutingBenchmarkMetric {
 }
 
 const ROUTING_CEILINGS = {
-  "failover-lan-to-tailnet-ms": 4_000,
+  "failover-local-to-tailnet-ms": 4_000,
   // Tailnet intentionally uses CONNECTION_PROBE_TIMEOUT (15s) on blackhole to tolerate DERP spikes;
   // this ceiling guards that failover adds <= 1s of overhead on top of that 15s probe.
   "failover-tailnet-to-relay-ms": 16_000,
   "failover-open-sockets": 1,
-  "flapping-lan-drops-in-10m": 2,
-  "refused-lan-http-requests-in-30m": 15,
-  "silent-lan-tailnet-http-probes-in-30m": 10,
+  "flapping-local-drops-in-10m": 2,
+  "refused-local-http-requests-in-30m": 15,
+  "silent-local-tailnet-http-probes-in-30m": 10,
   "relay-refused-dead-direct-attempt-ms": 6_000,
   "relay-refused-dead-direct-http-probes": 4,
   "mobile-long-resume-dead-socket-ms": 1_500,
   "mobile-long-resume-open-sockets": 1,
   "cold-start-remembered-route-ms": 150,
-  "cold-start-dual-lan-same-tier-ms": 150,
+  "cold-start-dual-local-same-tier-ms": 150,
   "disposal-open-sockets-after-disable": 0,
   "disposal-idle-requests-in-5m": 0,
 } as const;
@@ -84,16 +84,16 @@ const measureTimeUntil = <E>(waiter: Effect.Effect<void, E>, stepMs: number, max
   });
 
 const measureThreeTierFailover = Effect.fn("routingBenchmark.threeTierFailover")(function* () {
-  const lanOrigin = "http://192.168.1.70:3773";
-  const tailnetOrigin = "http://100.101.102.70:3773";
+  const localOrigin = "http://127.0.0.1:30170";
+  const tailnetOrigin = "https://tail-70.tail1234.ts.net";
   const relayOrigin = "https://tunnel-tier3.example.test";
   const box = Story.Host.define("bench-tier3", {
     label: "3-Tier Box",
-    httpBaseUrl: lanOrigin,
+    httpBaseUrl: localOrigin,
     aliasOrigins: [tailnetOrigin, relayOrigin],
   });
 
-  let lanToTailnetMs = 0;
+  let localToTailnetMs = 0;
   let tailnetToRelayMs = 0;
   let maxOpenSockets = 0;
 
@@ -103,7 +103,10 @@ const measureThreeTierFailover = Effect.fn("routingBenchmark.threeTierFailover")
     hosts: [box],
   })(
     Story.Relay.linkHost(box, { httpBaseUrl: relayOrigin }),
-    Story.Client.registerBearer(box, { httpBaseUrl: lanOrigin, connectionId: "bearer:lan-tier3" }),
+    Story.Client.registerBearer(box, {
+      httpBaseUrl: localOrigin,
+      connectionId: "bearer:local-tier3",
+    }),
     Story.Client.registerBearer(box, {
       httpBaseUrl: tailnetOrigin,
       connectionId: "bearer:tail-tier3",
@@ -111,19 +114,19 @@ const measureThreeTierFailover = Effect.fn("routingBenchmark.threeTierFailover")
     Story.Client.registerRelay(box),
     Story.Client.awaitConnected(box, { minGeneration: 1 }),
     Story.do(
-      "blackhole LAN -> failover to Tailnet, then blackhole Tailnet -> failover to Relay",
+      "blackhole loopback -> failover to Tailnet, then blackhole Tailnet -> failover to Relay",
       (state) =>
         Effect.gen(function* () {
           const host = state.host(box);
           expect((yield* state.currentPrepared(box.environmentId))?.httpBaseUrl).toContain(
-            lanOrigin,
+            localOrigin,
           );
 
-          // 1. Blackhole LAN (leave home Wi-Fi) + network-changed -> failover to Tailnet.
-          host.endpointBehavior(lanOrigin).httpSilent = true;
-          host.endpointBehavior(lanOrigin).socketSilent = true;
+          // 1. Blackhole loopback (leave home Wi-Fi) + network-changed -> failover to Tailnet.
+          host.endpointBehavior(localOrigin).httpSilent = true;
+          host.endpointBehavior(localOrigin).socketSilent = true;
           yield* state.platform.emitWakeup("network-changed");
-          lanToTailnetMs = yield* measureTimeUntil(
+          localToTailnetMs = yield* measureTimeUntil(
             state
               .awaitState(box.environmentId, (s) => s.phase === "connected" && s.generation >= 2)
               .pipe(Effect.asVoid),
@@ -156,105 +159,107 @@ const measureThreeTierFailover = Effect.fn("routingBenchmark.threeTierFailover")
     ),
   );
 
-  return { lanToTailnetMs, tailnetToRelayMs, maxOpenSockets };
+  return { localToTailnetMs, tailnetToRelayMs, maxOpenSockets };
 });
 
-const measureFlappingLanOver10m = Effect.fn("routingBenchmark.flappingLan")(function* () {
-  const lanOrigin = "http://192.168.1.71:3773";
+const measureFlappingLocalOver10m = Effect.fn("routingBenchmark.flappingLocal")(function* () {
+  const localOrigin = "http://127.0.0.1:30171";
   const relayOrigin = "https://tunnel-flap.example.test";
   const box = Story.Host.define("bench-flap", {
-    label: "Flapping LAN Box",
-    httpBaseUrl: lanOrigin,
+    label: "Flapping loopback Box",
+    httpBaseUrl: localOrigin,
     aliasOrigins: [relayOrigin],
   });
 
-  let lanDropsIn10m = 0;
+  let localDropsIn10m = 0;
 
   yield* Story.make({
-    name: "bench-flapping-lan",
-    initialCloudAccount: { accountId: "account-1" },
-    hosts: [box],
-  })(
-    Story.Relay.linkHost(box, { httpBaseUrl: relayOrigin }),
-    Story.do("start on Relay while LAN is down, then make LAN flap every 500ms for 10m", (state) =>
-      Effect.gen(function* () {
-        const host = state.host(box);
-        host.endpointBehavior(lanOrigin).httpSilent = true;
-        host.endpointBehavior(lanOrigin).socketSilent = true;
-        yield* Story.Client.registerBearer(box, {
-          httpBaseUrl: lanOrigin,
-          connectionId: "bearer:lan-flap",
-        }).run(state);
-        yield* Story.Client.registerRelay(box).run(state);
-        yield* TestClock.adjust("600 millis");
-        yield* state.awaitState(box.environmentId, (s) => s.phase === "connected");
-        expect((yield* state.currentPrepared(box.environmentId))?.target._tag).toBe(
-          "RelayConnectionTarget",
-        );
-
-        // LAN starts answering HTTP 200 and opening WS, then drops 500ms after connecting.
-        host.endpointBehavior(lanOrigin).httpSilent = false;
-        host.endpointBehavior(lanOrigin).socketSilent = false;
-        yield* state.platform.emitWakeup("network-changed");
-
-        // Simulate 10 minutes in 400ms steps (< ROUTE_CHECK_HEAD_START_MS = 500ms so async LAN
-        // descriptor fetches settle before head-start expires): whenever connected on LAN, drop it.
-        let relayConnectedSteps = 0;
-        for (let step = 0; step < 1_500; step += 1) {
-          yield* TestClock.adjust("400 millis");
-          const s = yield* state.currentState(box.environmentId);
-          const p = yield* state.currentPrepared(box.environmentId);
-          if (s?.phase === "connected" && p?.target._tag === "RelayConnectionTarget") {
-            relayConnectedSteps += 1;
-          }
-          if (s?.phase === "connected" && p?.httpBaseUrl.includes(lanOrigin)) {
-            const openLan = host.sockets.filter(
-              (sock) =>
-                sock.origin.replace(/^ws/, "http") === lanOrigin &&
-                sock.readyState === FakeWebSocket.OPEN,
-            );
-            if (openLan.length > 0) {
-              host.dropSockets({ origin: lanOrigin, code: 1006, reason: "flaky-lan" });
-              lanDropsIn10m += 1;
-            }
-          }
-        }
-        // Guard against "fixing" flapping by never attempting LAN or by staying offline:
-        // the client must upgrade to LAN at least once, drop it, and then stay stably on Relay.
-        expect(lanDropsIn10m).toBeGreaterThanOrEqual(1);
-        expect(relayConnectedSteps).toBeGreaterThanOrEqual(1_400);
-      }),
-    ),
-  );
-
-  return lanDropsIn10m;
-});
-
-const measureRefusedLanProbesIn30m = Effect.fn("routingBenchmark.refusedLan30m")(function* () {
-  const lanOrigin = "http://192.168.1.72:3773";
-  const relayOrigin = "https://tunnel-refused.example.test";
-  const box = Story.Host.define("bench-refused-30m", {
-    label: "Refused LAN Box",
-    httpBaseUrl: lanOrigin,
-    aliasOrigins: [relayOrigin],
-  });
-
-  let refusedLanHttpRequests = 0;
-
-  yield* Story.make({
-    name: "bench-refused-lan-30m",
+    name: "bench-flapping-local",
     initialCloudAccount: { accountId: "account-1" },
     hosts: [box],
   })(
     Story.Relay.linkHost(box, { httpBaseUrl: relayOrigin }),
     Story.do(
-      "connect on Relay while LAN refuses ws-ticket with 401 and measure probes over 30m",
+      "start on Relay while loopback is down, then make loopback flap every 500ms for 10m",
+      (state) =>
+        Effect.gen(function* () {
+          const host = state.host(box);
+          host.endpointBehavior(localOrigin).httpSilent = true;
+          host.endpointBehavior(localOrigin).socketSilent = true;
+          yield* Story.Client.registerBearer(box, {
+            httpBaseUrl: localOrigin,
+            connectionId: "bearer:local-flap",
+          }).run(state);
+          yield* Story.Client.registerRelay(box).run(state);
+          yield* TestClock.adjust("600 millis");
+          yield* state.awaitState(box.environmentId, (s) => s.phase === "connected");
+          expect((yield* state.currentPrepared(box.environmentId))?.target._tag).toBe(
+            "RelayConnectionTarget",
+          );
+
+          // loopback starts answering HTTP 200 and opening WS, then drops 500ms after connecting.
+          host.endpointBehavior(localOrigin).httpSilent = false;
+          host.endpointBehavior(localOrigin).socketSilent = false;
+          yield* state.platform.emitWakeup("network-changed");
+
+          // Simulate 10 minutes in 400ms steps (< ROUTE_CHECK_HEAD_START_MS = 500ms so async loopback
+          // descriptor fetches settle before head-start expires): whenever connected on loopback, drop it.
+          let relayConnectedSteps = 0;
+          for (let step = 0; step < 1_500; step += 1) {
+            yield* TestClock.adjust("400 millis");
+            const s = yield* state.currentState(box.environmentId);
+            const p = yield* state.currentPrepared(box.environmentId);
+            if (s?.phase === "connected" && p?.target._tag === "RelayConnectionTarget") {
+              relayConnectedSteps += 1;
+            }
+            if (s?.phase === "connected" && p?.httpBaseUrl.includes(localOrigin)) {
+              const openLocal = host.sockets.filter(
+                (sock) =>
+                  sock.origin.replace(/^ws/, "http") === localOrigin &&
+                  sock.readyState === FakeWebSocket.OPEN,
+              );
+              if (openLocal.length > 0) {
+                host.dropSockets({ origin: localOrigin, code: 1006, reason: "flaky-local" });
+                localDropsIn10m += 1;
+              }
+            }
+          }
+          // Guard against "fixing" flapping by never attempting loopback or by staying offline:
+          // the client must upgrade to loopback at least once, drop it, and then stay stably on Relay.
+          expect(localDropsIn10m).toBeGreaterThanOrEqual(1);
+          expect(relayConnectedSteps).toBeGreaterThanOrEqual(1_400);
+        }),
+    ),
+  );
+
+  return localDropsIn10m;
+});
+
+const measureRefusedLocalProbesIn30m = Effect.fn("routingBenchmark.refusedLocal30m")(function* () {
+  const localOrigin = "http://127.0.0.1:30172";
+  const relayOrigin = "https://tunnel-refused.example.test";
+  const box = Story.Host.define("bench-refused-30m", {
+    label: "Refused loopback Box",
+    httpBaseUrl: localOrigin,
+    aliasOrigins: [relayOrigin],
+  });
+
+  let refusedLocalHttpRequests = 0;
+
+  yield* Story.make({
+    name: "bench-refused-local-30m",
+    initialCloudAccount: { accountId: "account-1" },
+    hosts: [box],
+  })(
+    Story.Relay.linkHost(box, { httpBaseUrl: relayOrigin }),
+    Story.do(
+      "connect on Relay while loopback refuses ws-ticket with 401 and measure probes over 30m",
       (state) =>
         Effect.gen(function* () {
           const host = state.host(box);
           let ticketCount = 0;
           host.setHttpHandler("/api/auth/websocket-ticket/rpc", ({ url }) =>
-            url.origin === lanOrigin
+            url.origin === localOrigin
               ? Effect.succeed(
                   Response.json(
                     {
@@ -275,8 +280,8 @@ const measureRefusedLanProbesIn30m = Effect.fn("routingBenchmark.refusedLan30m")
                 ),
           );
           yield* Story.Client.registerBearer(box, {
-            httpBaseUrl: lanOrigin,
-            connectionId: "bearer:lan-refused",
+            httpBaseUrl: localOrigin,
+            connectionId: "bearer:local-refused",
           }).run(state);
           yield* Story.Client.registerRelay(box).run(state);
           yield* TestClock.adjust("600 millis");
@@ -285,27 +290,27 @@ const measureRefusedLanProbesIn30m = Effect.fn("routingBenchmark.refusedLan30m")
             "RelayConnectionTarget",
           );
 
-          const countLanHttp = () =>
-            host.httpRequests.filter((r) => new URL(r.url).origin === lanOrigin).length;
-          const before = countLanHttp();
+          const countLocalHttp = () =>
+            host.httpRequests.filter((r) => new URL(r.url).origin === localOrigin).length;
+          const before = countLocalHttp();
           for (let m = 0; m < 30; m += 1) {
             yield* TestClock.adjust("1 minute");
           }
-          refusedLanHttpRequests = countLanHttp() - before;
+          refusedLocalHttpRequests = countLocalHttp() - before;
         }),
     ),
   );
 
-  return refusedLanHttpRequests;
+  return refusedLocalHttpRequests;
 });
 
 const measureSilentDirectProbesIn30m = Effect.fn("routingBenchmark.silentDirect30m")(function* () {
-  const lanOrigin = "http://192.168.1.73:3773";
-  const tailnetOrigin = "http://100.101.102.73:3773";
+  const localOrigin = "http://127.0.0.1:30173";
+  const tailnetOrigin = "https://tail-73.tail1234.ts.net";
   const relayOrigin = "https://tunnel-silent.example.test";
   const box = Story.Host.define("bench-silent-30m", {
     label: "Silent Direct Box",
-    httpBaseUrl: lanOrigin,
+    httpBaseUrl: localOrigin,
     aliasOrigins: [tailnetOrigin, relayOrigin],
   });
 
@@ -318,18 +323,18 @@ const measureSilentDirectProbesIn30m = Effect.fn("routingBenchmark.silentDirect3
   })(
     Story.Relay.linkHost(box, { httpBaseUrl: relayOrigin }),
     Story.do(
-      "connect on Relay while LAN + Tailnet are silent and measure probes over 30m",
+      "connect on Relay while loopback + Tailnet are silent and measure probes over 30m",
       (state) =>
         Effect.gen(function* () {
           const host = state.host(box);
-          host.endpointBehavior(lanOrigin).httpSilent = true;
-          host.endpointBehavior(lanOrigin).socketSilent = true;
+          host.endpointBehavior(localOrigin).httpSilent = true;
+          host.endpointBehavior(localOrigin).socketSilent = true;
           host.endpointBehavior(tailnetOrigin).httpSilent = true;
           host.endpointBehavior(tailnetOrigin).socketSilent = true;
 
           yield* Story.Client.registerBearer(box, {
-            httpBaseUrl: lanOrigin,
-            connectionId: "bearer:lan-silent",
+            httpBaseUrl: localOrigin,
+            connectionId: "bearer:local-silent",
           }).run(state);
           yield* Story.Client.registerBearer(box, {
             httpBaseUrl: tailnetOrigin,
@@ -344,7 +349,7 @@ const measureSilentDirectProbesIn30m = Effect.fn("routingBenchmark.silentDirect3
           const countDirectHttp = () =>
             host.httpRequests.filter((r) => {
               const o = new URL(r.url).origin;
-              return o === lanOrigin || o === tailnetOrigin;
+              return o === localOrigin || o === tailnetOrigin;
             }).length;
           const before = countDirectHttp();
           for (let m = 0; m < 30; m += 1) {
@@ -360,12 +365,12 @@ const measureSilentDirectProbesIn30m = Effect.fn("routingBenchmark.silentDirect3
 
 const measureRelayRefusedDeadDirectAttempt = Effect.fn("routingBenchmark.relayRefusedDeadDirect")(
   function* () {
-    const lanOrigin = "http://192.168.1.74:3773";
-    const tailnetOrigin = "http://100.101.102.74:3773";
+    const localOrigin = "http://127.0.0.1:30174";
+    const tailnetOrigin = "https://tail-74.tail1234.ts.net";
     const relayOrigin = "https://tunnel-refused-dead.example.test";
     const box = Story.Host.define("bench-relay-refused-dead", {
       label: "Relay Refused Dead Direct",
-      httpBaseUrl: lanOrigin,
+      httpBaseUrl: localOrigin,
       aliasOrigins: [tailnetOrigin, relayOrigin],
     });
 
@@ -380,18 +385,18 @@ const measureRelayRefusedDeadDirectAttempt = Effect.fn("routingBenchmark.relayRe
       Story.Relay.linkHost(box, { httpBaseUrl: relayOrigin }),
       Story.Auth.setRelay(box, { connectFault: { kind: "tunnel_not_enabled" } }),
       Story.do(
-        "measure single attempt duration and probes when LAN+Tailnet silent and Relay refuses",
+        "measure single attempt duration and probes when loopback+Tailnet silent and Relay refuses",
         (state) =>
           Effect.gen(function* () {
             const host = state.host(box);
-            host.endpointBehavior(lanOrigin).httpSilent = true;
-            host.endpointBehavior(lanOrigin).socketSilent = true;
+            host.endpointBehavior(localOrigin).httpSilent = true;
+            host.endpointBehavior(localOrigin).socketSilent = true;
             host.endpointBehavior(tailnetOrigin).httpSilent = true;
             host.endpointBehavior(tailnetOrigin).socketSilent = true;
 
             yield* Story.Client.registerBearer(box, {
-              httpBaseUrl: lanOrigin,
-              connectionId: "bearer:lan-rr",
+              httpBaseUrl: localOrigin,
+              connectionId: "bearer:local-rr",
             }).run(state);
             yield* Story.Client.registerBearer(box, {
               httpBaseUrl: tailnetOrigin,
@@ -406,7 +411,7 @@ const measureRelayRefusedDeadDirectAttempt = Effect.fn("routingBenchmark.relayRe
             );
             directHttpProbes = host.httpRequests.filter((r) => {
               const o = new URL(r.url).origin;
-              return o === lanOrigin || o === tailnetOrigin;
+              return o === localOrigin || o === tailnetOrigin;
             }).length;
           }),
       ),
@@ -418,17 +423,17 @@ const measureRelayRefusedDeadDirectAttempt = Effect.fn("routingBenchmark.relayRe
 
 const measureMobileLongResumeDeadSocket = Effect.fn("routingBenchmark.mobileLongResume")(
   function* () {
-    const lanOrigin = "http://192.168.1.75:3773";
+    const localOrigin = "http://127.0.0.1:30175";
     const box = Story.Host.define("bench-mobile-resume", {
       label: "Mobile Resume Box",
-      httpBaseUrl: lanOrigin,
+      httpBaseUrl: localOrigin,
     });
 
     let resumeMs = 0;
     let openSocketsAfter = 0;
 
     yield* Story.make({ name: "bench-mobile-long-resume", hosts: [box] })(
-      Story.Client.registerBearer(box, { httpBaseUrl: lanOrigin }),
+      Story.Client.registerBearer(box, { httpBaseUrl: localOrigin }),
       Story.Client.awaitConnected(box, { minGeneration: 1 }),
       Story.do(
         "kill live socket silently, fire application-active-long, measure recovery ms + socket disposal",
@@ -437,7 +442,7 @@ const measureMobileLongResumeDeadSocket = Effect.fn("routingBenchmark.mobileLong
             const host = state.host(box);
             // Simulate OS killing the suspended socket silently while the host itself is reachable.
             host.setProbeBehavior({ mode: "silent" });
-            host.endpointBehavior(lanOrigin).suppressPong = true;
+            host.endpointBehavior(localOrigin).suppressPong = true;
             yield* state.platform.emitWakeup("application-active-long");
             resumeMs = yield* measureTimeUntil(
               state
@@ -457,11 +462,11 @@ const measureMobileLongResumeDeadSocket = Effect.fn("routingBenchmark.mobileLong
 );
 
 const measureDisposalHygiene = Effect.fn("routingBenchmark.disposalHygiene")(function* () {
-  const lanOrigin = "http://192.168.1.76:3773";
+  const localOrigin = "http://127.0.0.1:30176";
   const relayOrigin = "https://tunnel-dispose.example.test";
   const box = Story.Host.define("bench-dispose", {
     label: "Disposal Hygiene Box",
-    httpBaseUrl: lanOrigin,
+    httpBaseUrl: localOrigin,
     aliasOrigins: [relayOrigin],
   });
 
@@ -474,7 +479,10 @@ const measureDisposalHygiene = Effect.fn("routingBenchmark.disposalHygiene")(fun
     hosts: [box],
   })(
     Story.Relay.linkHost(box, { httpBaseUrl: relayOrigin }),
-    Story.Client.registerBearer(box, { httpBaseUrl: lanOrigin, connectionId: "bearer:lan-disp" }),
+    Story.Client.registerBearer(box, {
+      httpBaseUrl: localOrigin,
+      connectionId: "bearer:local-disp",
+    }),
     Story.Client.registerRelay(box),
     Story.Client.awaitConnected(box, { minGeneration: 1 }),
     Story.do(
@@ -513,42 +521,42 @@ const measureDisposalHygiene = Effect.fn("routingBenchmark.disposalHygiene")(fun
 
 const measureColdStartRouteMemory = Effect.fn("routingBenchmark.coldStartRouteMemory")(
   function* () {
-    const officeWorkLan = "http://192.168.10.50:3773";
+    const officeWorkLocal = "http://127.0.0.1:31050";
     const officeRelayOrigin = "https://tunnel-coldstart-office.example.test";
-    const dualWorkLan = "http://192.168.10.51:3773";
-    const dualHomeLan = "http://192.168.1.51:3773";
+    const dualWorkLocal = "http://127.0.0.1:31051";
+    const dualHomeLocal = "http://127.0.0.1:30151";
     const dualRelayOrigin = "https://tunnel-coldstart-dual.example.test";
     const officeBox = Story.Host.define("bench-coldstart-office", {
       label: "Office Box",
-      httpBaseUrl: officeWorkLan,
+      httpBaseUrl: officeWorkLocal,
       aliasOrigins: [officeRelayOrigin],
     });
-    const dualLanBox = Story.Host.define("bench-coldstart-duallan", {
-      label: "Dual LAN Box",
-      httpBaseUrl: dualWorkLan,
-      aliasOrigins: [dualHomeLan, dualRelayOrigin],
+    const dualLocalBox = Story.Host.define("bench-coldstart-dual-local", {
+      label: "Dual loopback Box",
+      httpBaseUrl: dualWorkLocal,
+      aliasOrigins: [dualHomeLocal, dualRelayOrigin],
     });
 
     let rememberedReloadMs = 0;
-    let dualLanColdStartMs = 0;
+    let dualLocalColdStartMs = 0;
 
     yield* Story.make({
       name: "bench-cold-start-route-memory",
       initialCloudAccount: { accountId: "account-1" },
-      hosts: [officeBox, dualLanBox],
+      hosts: [officeBox, dualLocalBox],
     })(
       Story.Relay.linkHost(officeBox, { httpBaseUrl: officeRelayOrigin }),
-      Story.Relay.linkHost(dualLanBox, { httpBaseUrl: dualRelayOrigin }),
+      Story.Relay.linkHost(dualLocalBox, { httpBaseUrl: dualRelayOrigin }),
       Story.do("connect at home over Relay, reload app, and verify 0ms cold-start skip", (state) =>
         Effect.gen(function* () {
           const officeHost = state.host(officeBox);
-          officeHost.endpointBehavior(officeWorkLan).httpSilent = true;
-          officeHost.endpointBehavior(officeWorkLan).socketSilent = true;
+          officeHost.endpointBehavior(officeWorkLocal).httpSilent = true;
+          officeHost.endpointBehavior(officeWorkLocal).socketSilent = true;
 
-          // First session at home: pays the 500ms work-LAN head start once, lands on Relay.
+          // First session at home: pays the 500ms work-network head start once, lands on Relay.
           yield* Story.Client.registerBearer(officeBox, {
-            httpBaseUrl: officeWorkLan,
-            connectionId: "bearer:work-lan",
+            httpBaseUrl: officeWorkLocal,
+            connectionId: "bearer:work-local",
           }).run(state);
           yield* Story.Client.registerRelay(officeBox).run(state);
           yield* TestClock.adjust("600 millis");
@@ -558,7 +566,7 @@ const measureColdStartRouteMemory = Effect.fn("routingBenchmark.coldStartRouteMe
           );
           yield* state.storage.awaitLastConnectedRoute(officeBox.environmentId, "relay");
 
-          // Simulate reopening the phone app at home: must skip the 500ms dead work-LAN wait.
+          // Simulate reopening the phone app at home: must skip the 500ms dead work-loopback wait.
           yield* state.restart();
           rememberedReloadMs = yield* measureTimeUntil(
             state
@@ -571,10 +579,10 @@ const measureColdStartRouteMemory = Effect.fn("routingBenchmark.coldStartRouteMe
             "RelayConnectionTarget",
           );
 
-          // Arrive back at the office: background check after cold-start upgrades back to work-LAN
+          // Arrive back at the office: background check after cold-start upgrades back to work-loopback
           // and remembers it for subsequent office opens.
-          officeHost.endpointBehavior(officeWorkLan).httpSilent = false;
-          officeHost.endpointBehavior(officeWorkLan).socketSilent = false;
+          officeHost.endpointBehavior(officeWorkLocal).httpSilent = false;
+          officeHost.endpointBehavior(officeWorkLocal).socketSilent = false;
           yield* state.restart();
           yield* state.awaitState(officeBox.environmentId, (s) => s.phase === "connected");
           yield* TestClock.adjust("200 millis");
@@ -583,53 +591,56 @@ const measureColdStartRouteMemory = Effect.fn("routingBenchmark.coldStartRouteMe
             (s) => s.phase === "connected" && s.generation >= 2,
           );
           expect((yield* state.currentPrepared(officeBox.environmentId))?.httpBaseUrl).toContain(
-            officeWorkLan,
+            officeWorkLocal,
           );
-          yield* state.storage.awaitLastConnectedRoute(officeBox.environmentId, "bearer:work-lan");
+          yield* state.storage.awaitLastConnectedRoute(
+            officeBox.environmentId,
+            "bearer:work-local",
+          );
         }),
       ),
       Story.do(
-        "cold-start dual-LAN box ([work-LAN silent, home-LAN fast]) races same tier in <100ms",
+        "cold-start dual-local box ([work-loopback silent, home-loopback fast]) races same tier in <100ms",
         (state) =>
           Effect.gen(function* () {
-            const dualHost = state.host(dualLanBox);
-            dualHost.endpointBehavior(dualWorkLan).httpSilent = true;
-            dualHost.endpointBehavior(dualWorkLan).socketSilent = true;
+            const dualHost = state.host(dualLocalBox);
+            dualHost.endpointBehavior(dualWorkLocal).httpSilent = true;
+            dualHost.endpointBehavior(dualWorkLocal).socketSilent = true;
 
-            // Register home LAN before work LAN: upsertRoute inserts newer same-kind routes ahead
-            // of earlier ones, placing the silent work LAN at index 0 ahead of the fast home LAN.
-            yield* Story.Client.registerBearer(dualLanBox, {
-              httpBaseUrl: dualHomeLan,
-              connectionId: "bearer:dual-home-lan",
+            // Register home loopback before work loopback: upsertRoute inserts newer same-kind routes ahead
+            // of earlier ones, placing the silent work loopback at index 0 ahead of the fast home loopback.
+            yield* Story.Client.registerBearer(dualLocalBox, {
+              httpBaseUrl: dualHomeLocal,
+              connectionId: "bearer:dual-home-local",
             }).run(state);
-            yield* Story.Client.registerBearer(dualLanBox, {
-              httpBaseUrl: dualWorkLan,
-              connectionId: "bearer:dual-work-lan",
+            yield* Story.Client.registerBearer(dualLocalBox, {
+              httpBaseUrl: dualWorkLocal,
+              connectionId: "bearer:dual-work-local",
             }).run(state);
-            yield* Story.Client.registerRelay(dualLanBox).run(state);
-            expect(state.storage.targetsByEnv.get(dualLanBox.environmentId)?.[0]).toMatchObject({
+            yield* Story.Client.registerRelay(dualLocalBox).run(state);
+            expect(state.storage.targetsByEnv.get(dualLocalBox.environmentId)?.[0]).toMatchObject({
               _tag: "BearerConnectionTarget",
-              connectionId: "bearer:dual-work-lan",
+              connectionId: "bearer:dual-work-local",
             });
-            // Clear any remembered route so this measures a true first-time dual-LAN cold start.
-            state.storage.lastConnectedRoutes.delete(dualLanBox.environmentId);
+            // Clear any remembered route so this measures a true first-time dual-local cold start.
+            state.storage.lastConnectedRoutes.delete(dualLocalBox.environmentId);
             yield* state.restart();
 
-            dualLanColdStartMs = yield* measureTimeUntil(
+            dualLocalColdStartMs = yield* measureTimeUntil(
               state
-                .awaitState(dualLanBox.environmentId, (s) => s.phase === "connected")
+                .awaitState(dualLocalBox.environmentId, (s) => s.phase === "connected")
                 .pipe(Effect.asVoid),
               25,
               80,
             );
-            expect((yield* state.currentPrepared(dualLanBox.environmentId))?.httpBaseUrl).toContain(
-              dualHomeLan,
-            );
+            expect(
+              (yield* state.currentPrepared(dualLocalBox.environmentId))?.httpBaseUrl,
+            ).toContain(dualHomeLocal);
           }),
       ),
     );
 
-    return { rememberedReloadMs, dualLanColdStartMs };
+    return { rememberedReloadMs, dualLocalColdStartMs };
   },
 );
 
@@ -637,8 +648,8 @@ describe("client multi-route failover, anti-flapping & connection hygiene benchm
   it.effect("measures routing failover, anti-flapping, resume, and disposal ceilings", () =>
     Effect.gen(function* () {
       const tier3 = yield* measureThreeTierFailover();
-      const flappingDrops = yield* measureFlappingLanOver10m();
-      const refusedLanHttp = yield* measureRefusedLanProbesIn30m();
+      const flappingDrops = yield* measureFlappingLocalOver10m();
+      const refusedLocalHttp = yield* measureRefusedLocalProbesIn30m();
       const silentDirectProbes = yield* measureSilentDirectProbesIn30m();
       const relayRefused = yield* measureRelayRefusedDeadDirectAttempt();
       const mobileResume = yield* measureMobileLongResumeDeadSocket();
@@ -647,11 +658,11 @@ describe("client multi-route failover, anti-flapping & connection hygiene benchm
 
       const metrics: ReadonlyArray<RoutingBenchmarkMetric> = [
         {
-          id: "failover-lan-to-tailnet-ms",
-          label: "LAN -> Tailnet failover time on blackhole + network-changed",
+          id: "failover-local-to-tailnet-ms",
+          label: "loopback -> Tailnet failover time on blackhole + network-changed",
           unit: "ms",
-          observed: tier3.lanToTailnetMs,
-          ceiling: ROUTING_CEILINGS["failover-lan-to-tailnet-ms"],
+          observed: tier3.localToTailnetMs,
+          ceiling: ROUTING_CEILINGS["failover-local-to-tailnet-ms"],
         },
         {
           id: "failover-tailnet-to-relay-ms",
@@ -668,36 +679,36 @@ describe("client multi-route failover, anti-flapping & connection hygiene benchm
           ceiling: ROUTING_CEILINGS["failover-open-sockets"],
         },
         {
-          id: "flapping-lan-drops-in-10m",
-          label: "Flapping LAN connect/drop cycles over 10m (with healthy Relay)",
+          id: "flapping-local-drops-in-10m",
+          label: "Flapping loopback connect/drop cycles over 10m (with healthy Relay)",
           unit: "count",
           observed: flappingDrops,
-          ceiling: ROUTING_CEILINGS["flapping-lan-drops-in-10m"],
+          ceiling: ROUTING_CEILINGS["flapping-local-drops-in-10m"],
         },
         {
-          id: "refused-lan-http-requests-in-30m",
-          label: "HTTP requests sent to 401-refused LAN over 30m Relay session",
+          id: "refused-local-http-requests-in-30m",
+          label: "HTTP requests sent to 401-refused loopback over 30m Relay session",
           unit: "count",
-          observed: refusedLanHttp,
-          ceiling: ROUTING_CEILINGS["refused-lan-http-requests-in-30m"],
+          observed: refusedLocalHttp,
+          ceiling: ROUTING_CEILINGS["refused-local-http-requests-in-30m"],
         },
         {
-          id: "silent-lan-tailnet-http-probes-in-30m",
-          label: "HTTP probes sent to silent LAN + Tailnet over 30m Relay session",
+          id: "silent-local-tailnet-http-probes-in-30m",
+          label: "HTTP probes sent to silent loopback + Tailnet over 30m Relay session",
           unit: "count",
           observed: silentDirectProbes,
-          ceiling: ROUTING_CEILINGS["silent-lan-tailnet-http-probes-in-30m"],
+          ceiling: ROUTING_CEILINGS["silent-local-tailnet-http-probes-in-30m"],
         },
         {
           id: "relay-refused-dead-direct-attempt-ms",
-          label: "Outage attempt duration (silent LAN+Tailnet, Relay refused)",
+          label: "Outage attempt duration (silent loopback+Tailnet, Relay refused)",
           unit: "ms",
           observed: relayRefused.attemptMs,
           ceiling: ROUTING_CEILINGS["relay-refused-dead-direct-attempt-ms"],
         },
         {
           id: "relay-refused-dead-direct-http-probes",
-          label: "Direct HTTP probes per attempt (silent LAN+Tailnet, Relay refused)",
+          label: "Direct HTTP probes per attempt (silent loopback+Tailnet, Relay refused)",
           unit: "count",
           observed: relayRefused.directHttpProbes,
           ceiling: ROUTING_CEILINGS["relay-refused-dead-direct-http-probes"],
@@ -718,17 +729,17 @@ describe("client multi-route failover, anti-flapping & connection hygiene benchm
         },
         {
           id: "cold-start-remembered-route-ms",
-          label: "Cold-start connect latency at home with remembered Relay (dead work LAN)",
+          label: "Cold-start connect latency at home with remembered Relay (dead work loopback)",
           unit: "ms",
           observed: coldStart.rememberedReloadMs,
           ceiling: ROUTING_CEILINGS["cold-start-remembered-route-ms"],
         },
         {
-          id: "cold-start-dual-lan-same-tier-ms",
-          label: "First cold-start connect latency with [silent work LAN, fast home LAN]",
+          id: "cold-start-dual-local-same-tier-ms",
+          label: "First cold-start connect latency with [silent work loopback, fast home loopback]",
           unit: "ms",
-          observed: coldStart.dualLanColdStartMs,
-          ceiling: ROUTING_CEILINGS["cold-start-dual-lan-same-tier-ms"],
+          observed: coldStart.dualLocalColdStartMs,
+          ceiling: ROUTING_CEILINGS["cold-start-dual-local-same-tier-ms"],
         },
         {
           id: "disposal-open-sockets-after-disable",

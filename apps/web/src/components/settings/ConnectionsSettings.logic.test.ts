@@ -7,36 +7,8 @@ import {
   resolveLocalVersionStatusLabel,
   selectQrEndpointOption,
   sortDesktopClientSessions,
-  togglePairingScopeSelection,
+  summarizeAuthorizedClients,
 } from "./ConnectionsSettings.logic";
-
-describe("togglePairingScopeSelection", () => {
-  it.each([
-    {
-      label: "adds terminal:read when terminal:operate is selected",
-      current: ["orchestration:read"],
-      scope: "terminal:operate",
-      checked: true,
-      expected: ["orchestration:read", "terminal:operate", "terminal:read"],
-    },
-    {
-      label: "drops terminal:operate when terminal:read is cleared",
-      current: ["terminal:read", "terminal:operate", "relay:read"],
-      scope: "terminal:read",
-      checked: false,
-      expected: ["relay:read"],
-    },
-    {
-      label: "toggles unrelated scopes on their own",
-      current: ["terminal:read"],
-      scope: "filesystem:read",
-      checked: true,
-      expected: ["terminal:read", "filesystem:read"],
-    },
-  ] as const)("$label", ({ current, scope, checked, expected }) => {
-    expect(togglePairingScopeSelection(current, scope, checked)).toEqual(expected);
-  });
-});
 
 describe("resolveCurrentOriginPairingUrl", () => {
   it.each([
@@ -140,5 +112,13 @@ describe("sortDesktopClientSessions", () => {
       session("current", "2025-12-01T00:00:00.000Z", true),
     ]);
     expect(sorted.map((entry) => entry.sessionId)).toEqual(["current", "connected", "new", "old"]);
+  });
+});
+
+describe("summarizeAuthorizedClients", () => {
+  it("shows loading, not zero clients, until the access snapshot arrives", () => {
+    expect(summarizeAuthorizedClients(null, true)).toBe("Loading…");
+    expect(summarizeAuthorizedClients(null, false)).toBeNull();
+    expect(summarizeAuthorizedClients({ sessions: [], links: [] }, false)).toBe("0 clients");
   });
 });

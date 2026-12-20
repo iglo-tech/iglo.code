@@ -15,6 +15,7 @@ import {
   PullRequestRoutingResult,
   PullRequestStack,
   PullRequestSummary,
+  PullRequestUnavailableError,
   SourceControlProviderKind,
   WS_METHODS,
   type EnvironmentId,
@@ -42,12 +43,6 @@ import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
-import {
-  BearerConnectionCredential,
-  SshConnectionProfile,
-  SshConnectionRegistration,
-} from "../../src/connection/catalog.ts";
-import { ConnectionTransientError, SshConnectionTarget } from "../../src/connection/model.ts";
 import * as ConnectionProfileStore from "../../src/connection/profileStore.ts";
 import {
   PullRequestRoutingPermissions,
@@ -109,6 +104,7 @@ const enc = {
   issueLinkedThreads: Schema.encodeSync(IssueLinkedThreadsResult),
   refreshSignal: Schema.encodeSync(PullRequestRefreshSignal),
   prError: Schema.encodeSync(PullRequestOperationError),
+  prUnavailable: Schema.encodeSync(PullRequestUnavailableError),
 };
 const decodeJsonUnknown = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 
@@ -319,6 +315,7 @@ const defaultHostConfig = (traceLabel: string) => {
     stack: null as PullRequestStack | null,
     labelCandidates: { candidates: [], truncated: false } as PullRequestLabelCandidateList,
     unsupportedRouting: false,
+    providerUnsupportedRouting: false,
     failSummary: null as PullRequestOperationError | null,
     failMutation: null as PullRequestOperationError | null,
     failRunActionOnExpectedAccountId: null as {
@@ -643,6 +640,15 @@ const installHostHandlers = (host: FakeHost, sim: HostSim, trace: StoryTrace) =>
             socket.sendExitDie(
               request.id,
               `Unknown request tag: ${WS_METHODS.pullRequestsRouting}`,
+            );
+            return;
+          }
+          if (cfg.providerUnsupportedRouting) {
+            socket.sendExitFail(
+              request.id,
+              enc.prUnavailable(
+                new PullRequestUnavailableError({ reason: "provider-unsupported" }),
+              ),
             );
             return;
           }
@@ -1160,67 +1166,6 @@ export const PullRequests = {
         yield* permissions.set(entry, permission);
       }),
     );
-  },
-
-  registerSshHost(
-    hostRef: HostRef,
-    options: { readonly profile: SshConnectionProfile; readonly bearerToken: string },
-  ): StoryStep {
-    return doStep(`register SSH host ${hostRef.environmentId}`, (state) => {
-      const host = state.host(hostRef);
-      const { profile, bearerToken } = options;
-      state.platform.ssh.setPrepareHandler(() =>
-        Effect.succeed({
-          bearerToken,
-          bootstrap: {
-            httpBaseUrl: host.httpBaseUrl,
-            wsBaseUrl: host.wsBaseUrl,
-            pairingToken: null,
-            target: profile.target,
-          },
-        }),
-      );
-      return state.registry().register(
-        new SshConnectionRegistration({
-          target: new SshConnectionTarget({
-            environmentId: hostRef.environmentId,
-            connectionId: profile.connectionId,
-            label: profile.label,
-          }),
-          profile,
-          credential: new BearerConnectionCredential({ token: bearerToken }),
-        }),
-      );
-    });
-  },
-
-  configureSshProfile(
-    profile: SshConnectionProfile,
-    mode: "matching" | "changed" | "missing" | "unavailable" | "failed",
-  ): StoryStep {
-    return doStep(`configure stored SSH profile (${mode})`, (state) => {
-      state.storage.profiles.set(profile.connectionId, profile);
-      state.storage.beforeProfileGet = undefined;
-      if (mode === "changed") {
-        state.storage.profiles.set(
-          profile.connectionId,
-          new SshConnectionProfile({
-            ...profile,
-            target: { ...profile.target, hostname: "replacement.example.test" },
-          }),
-        );
-      } else if (mode === "missing") {
-        state.storage.profiles.delete(profile.connectionId);
-      } else if (mode === "failed") {
-        state.storage.beforeProfileGet = () =>
-          Effect.fail(
-            new ConnectionTransientError({
-              reason: "remote-unavailable",
-              detail: "Profile storage unavailable.",
-            }),
-          );
-      }
-    });
   },
 
   openClient(

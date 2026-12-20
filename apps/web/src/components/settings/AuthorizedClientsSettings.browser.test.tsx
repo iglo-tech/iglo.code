@@ -7,7 +7,6 @@ import {
 } from "@t3tools/contracts";
 import type { Atom } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -73,9 +72,6 @@ const renderHeader = (environmentId: EnvironmentId) =>
       <AuthorizedClientsHeaderAction
         environmentId={environmentId}
         onPairingLinkCreated={() => {}}
-        clientSessions={null}
-        isRevokingOtherClients={false}
-        onRevokeOtherClients={() => {}}
         delegatableScopes={[]}
       />
     </RegistryContext.Provider>,
@@ -92,33 +88,6 @@ describe("AuthorizedClientsHeaderAction", () => {
     await expect.element(screen.getByRole("button", { name: "Pair device" })).toBeDisabled();
   });
 
-  it("creates the link when Enter is pressed in the client label field", async () => {
-    setup([]);
-    state.createPairingCredential.mockReset();
-    state.createPairingCredential.mockReturnValue(new Promise(() => {}));
-    await using screen = await render(
-      <RegistryContext.Provider value={appAtomRegistry}>
-        <AuthorizedClientsHeaderAction
-          environmentId={localId}
-          onPairingLinkCreated={() => {}}
-          clientSessions={null}
-          isRevokingOtherClients={false}
-          onRevokeOtherClients={() => {}}
-          delegatableScopes={[...AuthStandardClientScopes]}
-        />
-      </RegistryContext.Provider>,
-    );
-    await screen.getByRole("button", { name: "Custom link" }).click();
-    const label = screen.getByPlaceholder("e.g. Living room iPad");
-    await expect.element(label).toHaveFocus();
-    await userEvent.keyboard("iPad{Enter}");
-
-    await vi.waitFor(() => expect(state.createPairingCredential).toHaveBeenCalledTimes(1));
-    expect(state.createPairingCredential).toHaveBeenCalledWith(
-      expect.objectContaining({ input: expect.objectContaining({ label: "iPad" }) }),
-    );
-  });
-
   it("pairs a device in one click with the standard permissions this session can hand out", async () => {
     setup([]);
     state.createPairingCredential.mockReset();
@@ -127,9 +96,6 @@ describe("AuthorizedClientsHeaderAction", () => {
       <AuthorizedClientsHeaderAction
         environmentId={localId}
         onPairingLinkCreated={() => {}}
-        clientSessions={null}
-        isRevokingOtherClients={false}
-        onRevokeOtherClients={() => {}}
         delegatableScopes={[...AuthStandardClientScopes]}
       />,
     );

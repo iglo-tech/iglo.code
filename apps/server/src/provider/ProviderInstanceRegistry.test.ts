@@ -357,6 +357,55 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect(
+    "offers the vendor installer only while the CLI is missing on a platform it supports",
+    () =>
+      Effect.gen(function* () {
+        // OpenCode's vendor ships no Windows installer.
+        const driverFor = (installed: boolean): typeof CodexDriver => ({
+          ...CodexDriver,
+          driverKind: ProviderDriverKind.make("opencode"),
+          create: (input) =>
+            CodexDriver.create(input).pipe(
+              Effect.map((instance) => ({
+                ...instance,
+                snapshot: {
+                  ...instance.snapshot,
+                  getSnapshot: instance.snapshot.getSnapshot.pipe(
+                    Effect.map((snapshot) => ({
+                      ...snapshot,
+                      installed,
+                      setup: { canAuthenticate: false, canInstall: false },
+                    })),
+                  ),
+                },
+              })),
+            ),
+        });
+        const canInstall = Effect.fn("test.canInstall")(function* (
+          installed: boolean,
+          platform: NodeJS.Platform,
+        ) {
+          const id = ProviderInstanceId.make("opencode");
+          const driver = driverFor(installed);
+          const { registry } = yield* makeProviderInstanceRegistry({
+            drivers: [driver],
+            configMap: {
+              [id]: {
+                driver: driver.driverKind,
+                enabled: false,
+                config: makeCodexConfig({ binaryPath: "" }),
+              },
+            },
+          }).pipe(Effect.provideService(HostProcess.Platform, platform));
+          return (yield* (yield* registry.getInstance(id))!.snapshot.getSnapshot).setup?.canInstall;
+        });
+        expect(yield* canInstall(false, "linux")).toBe(true);
+        expect(yield* canInstall(true, "linux")).toBe(false);
+        expect(yield* canInstall(false, "win32")).toBe(false);
+      }).pipe(Effect.provide(layerTest)),
+  );
+
   const drainCases = ["last session", "removal", "failed swap", "access change", "rotated secret"];
   it.effect.each(drainCases)("drains old catalogs on %s", (reason) =>
     Effect.gen(function* () {

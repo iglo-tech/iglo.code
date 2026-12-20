@@ -213,6 +213,8 @@ const READ_OPERATIONS: ReadonlySet<PreviewAutomationRequest["operation"]> = new 
 ]);
 
 const AGENT_TAB_LIMIT = 8;
+// A pending navigation holds renderer reads, so status polls give up and report it as loading.
+const STATUS_REFRESH_MS = 1500;
 const SERVER_TAB_LIMIT = 32;
 const AGENT_TAB_IDLE_MS = 30 * 60 * 1000;
 const IDLE_SWEEP_INTERVAL = "1 minute";
@@ -572,8 +574,8 @@ const make = Effect.gen(function* () {
     mappings.set(id, lookup);
     return lookup;
   };
-  const updateStatus = async (tab: ServerTab) => {
-    const dialog = await tab.page.dialog();
+  const updateStatus = async (tab: ServerTab, timeoutMs?: number) => {
+    const dialog = await tab.page.dialog(timeoutMs);
     if (dialog) {
       if (!tab.dialog) {
         tab.dialog = { ...dialog, dialogId: NodeCrypto.randomUUID() };
@@ -585,12 +587,12 @@ const make = Effect.gen(function* () {
       tab.dialog = null;
       broadcastControl(tab);
     }
-    const { url, title, loading } = await tab.page.read();
+    const { url, title, loading } = await tab.page.read(false, timeoutMs);
     tab.url = url;
     tab.title = truncatePreviewTitle(title);
     tab.loading = loading;
     if (!url || url === "about:blank" || url.startsWith("data:")) return;
-    const history = pageHistory(await tab.page.send("Page.getNavigationHistory"));
+    const history = pageHistory(await tab.page.send("Page.getNavigationHistory", {}, timeoutMs));
     const input: Parameters<typeof manager.reportStatus>[0] = {
       threadId: tab.threadId,
       tabId: tab.tabId,
@@ -621,12 +623,15 @@ const make = Effect.gen(function* () {
     closing.add(work);
     return work;
   };
-  const refresh = async (tab: ServerTab) => {
+  const refresh = async (tab: ServerTab, timeoutMs?: number) => {
     try {
-      await updateStatus(tab);
+      await updateStatus(tab, timeoutMs);
     } catch (error) {
       if (isGone(error)) void dropTab(tab, true);
-      else throw error;
+      else {
+        if (error instanceof Error && error.name === "TimeoutError") tab.loading = true;
+        throw error;
+      }
     }
   };
   const stillOpen = async (tab: ServerTab) => {
@@ -688,13 +693,15 @@ const make = Effect.gen(function* () {
       await applySetting(tab, tab.setting);
       await page.diagnostics();
       await applyRendering(tab, snapshot);
-      if (snapshot.navStatus._tag !== "Idle")
-        await page.navigate(normalizePreviewUrl(snapshot.navStatus.url));
+      const committed =
+        snapshot.navStatus._tag === "Idle" ||
+        (await page.navigate(normalizePreviewUrl(snapshot.navStatus.url)));
       if (closedPendingTabs.has(key))
         throw new ServerBrowserTabNotFoundError({ threadId: tab.threadId, tabId: tab.tabId });
       tabs.set(key, tab);
       reportLiveTabs();
-      await refresh(tab).catch(constVoid);
+      if (committed) await refresh(tab).catch(constVoid);
+      else tab.loading = true;
       return tab;
     } catch (error) {
       await page.close().catch(constVoid);
@@ -961,7 +968,7 @@ const make = Effect.gen(function* () {
       }
       if (tab) {
         if (!(await stillOpen(tab))) return status(undefined, agent);
-        await refresh(tab).catch(constVoid);
+        await refresh(tab, STATUS_REFRESH_MS).catch(constVoid);
       }
       return status(tab, agent);
     }
@@ -1023,7 +1030,7 @@ const make = Effect.gen(function* () {
         agent,
         async () => {
           if (reuse && url) {
-            await tab.page.navigate(url);
+            await tab.page.navigate(url, "load", deadlineMs);
             await refresh(tab);
           }
           await revealTab(tab, input.open ?? input.show, deadlineMs);
@@ -1052,7 +1059,11 @@ const make = Effect.gen(function* () {
       switch (request.operation) {
         case "navigate": {
           const navigation = input as PreviewAutomationNavigateInput;
-          await tab.page.navigate(resolveNavigationUrl(navigation), navigation.readiness);
+          await tab.page.navigate(
+            resolveNavigationUrl(navigation),
+            navigation.readiness,
+            deadlineMs,
+          );
           await refresh(tab);
           return status(tab, agent);
         }
@@ -1222,8 +1233,13 @@ const make = Effect.gen(function* () {
         return;
       }
       case "navigate":
-        if (typeof message.url === "string")
-          await page.navigate(normalizePreviewUrl(message.url), "none");
+        if (
+          typeof message.url === "string" &&
+          !(await page.navigate(normalizePreviewUrl(message.url), "none"))
+        ) {
+          tab.loading = true;
+          return;
+        }
         break;
       case "history":
         await page.browse(num(message.delta) < 0 ? "back" : "forward");
@@ -1376,7 +1392,7 @@ const make = Effect.gen(function* () {
     if (!ids) return;
     for (const tab of candidates) {
       if (tab.page.cli !== current || !ids.has(tab.page.target.tabId)) void dropTab(tab, true);
-      else if (isVisible(tab)) await refresh(tab).catch(constVoid);
+      else if (isVisible(tab)) await refresh(tab, STATUS_REFRESH_MS).catch(constVoid);
     }
   };
   yield* Effect.promise(refreshViewers).pipe(

@@ -237,7 +237,9 @@ export type ProviderUpdateRunOutcome =
       readonly driver: ProviderDriverKind;
       readonly message: string | null;
     }
-  | { readonly status: "failed"; readonly line: string; readonly safeToRestart?: boolean };
+  | { readonly status: "failed"; readonly line: string; readonly safeToRestart?: boolean }
+  /** The command finished but the provider did not prove the new version; the line says why. */
+  | { readonly status: "unverified"; readonly line: string };
 
 export function getProviderUpdateRunOutcome(
   run: ProviderUpdateRun,
@@ -262,6 +264,12 @@ export function getProviderUpdateRunOutcome(
   );
   const updateState = provider?.updateState;
   const restartNotice = provider ? getProviderRestartNotice(provider) : null;
+  if (updateState?.status === "unchanged") {
+    return {
+      status: "unverified",
+      line: `${label}: ${updateState.message ?? resolve(msg("Provider update not verified."))}`,
+    };
+  }
   return updateState?.status === "succeeded"
     ? {
         status: "updated",
@@ -270,9 +278,7 @@ export function getProviderUpdateRunOutcome(
       }
     : {
         status: "failed",
-        safeToRestart:
-          (updateState?.status === "failed" || updateState?.status === "unchanged") &&
-          !updateState.blockedByActiveWork,
+        safeToRestart: updateState?.status === "failed" && !updateState.blockedByActiveWork,
         line: `${label}: ${updateState?.message ?? resolve(msg("Provider update did not finish."))}`,
       };
 }
@@ -287,7 +293,7 @@ export function getProviderUpdateRunToastView(
   runs: ReadonlyArray<ProviderUpdateRun>,
   resolve: MessageResolver = mSource,
 ): {
-  readonly type: "success" | "error";
+  readonly type: "success" | "warning" | "error";
   readonly title: string;
   readonly description: string;
 } | null {
@@ -307,6 +313,27 @@ export function getProviderUpdateRunToastView(
       ),
     ),
   ];
+  const unverifiedLines = settled.flatMap((outcome) =>
+    outcome.status === "unverified" ? [outcome.line] : [],
+  );
+  if (failureLines.length === 0 && unverifiedLines.length > 0) {
+    return {
+      type: "warning",
+      title:
+        unverifiedLines.length === 1
+          ? resolve(msg("Provider update not verified"))
+          : resolve(
+              msg`${plural(
+                { count: unverifiedLines.length },
+                {
+                  one: part`${{ count: unverifiedLines.length }} provider updates not verified`,
+                  other: part`${{ count: unverifiedLines.length }} provider updates not verified`,
+                },
+              )}`,
+            ),
+      description: [...unverifiedLines, ...successMessages].join("\n"),
+    };
+  }
   if (failureLines.length === 0) {
     const count = countUpdatedProviders(settled);
     return {
@@ -342,7 +369,7 @@ export function getProviderUpdateRunToastView(
         : settled.length === 1
           ? resolve(msg("Provider update failed"))
           : resolve(msg("Provider updates failed")),
-    description: [...failureLines, ...successMessages].join("\n"),
+    description: [...failureLines, ...unverifiedLines, ...successMessages].join("\n"),
   };
 }
 
@@ -480,23 +507,22 @@ export function getProviderUpdateSidebarPillView(
       tone: "warning",
       title:
         unchangedProviders.length === 1
-          ? resolve(msg`${{ provider: unchangedProviderName }} still needs an update`)
+          ? resolve(msg`${{ provider: unchangedProviderName }} update not verified`)
           : resolve(
               msg`${plural(
                 { count: unchangedProviders.length },
                 {
-                  one: part`${{ count: unchangedProviders.length }} providers still need updates`,
-                  other: part`${{ count: unchangedProviders.length }} providers still need updates`,
+                  one: part`${{ count: unchangedProviders.length }} provider updates not verified`,
+                  other: part`${{ count: unchangedProviders.length }} provider updates not verified`,
                 },
               )}`,
             ),
+      // The server's message names what it saw, such as the version the CLI still reports.
       description:
-        unchangedProviders.length === 1
-          ? resolve(
-              msg`${{ providers: formatProviderList(unchangedProviders, resolve) }} still appears outdated. Review provider settings for details.`,
-            )
+        unchangedProviders.length === 1 && unchangedProvider.updateState?.message
+          ? unchangedProvider.updateState.message
           : resolve(
-              msg`${{ providers: formatProviderList(unchangedProviders, resolve) }} still appear outdated. Review provider settings for details.`,
+              msg`${{ providers: formatProviderList(unchangedProviders, resolve) }} could not be verified. Review provider settings for details.`,
             ),
       dismissible: true,
     });

@@ -1,10 +1,10 @@
+import { isVendorCliInstallDriver } from "@t3tools/shared/vendorCliInstall";
 import { expect, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   OrchestratorMcpFailure,
   type PeerLinkSummary,
-  type ProviderFleetSyncState,
   ProviderDriverKind,
   type ProviderAuthState,
   type ProviderInstallState,
@@ -26,7 +26,6 @@ import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../../peer/PeerMcpClient.ts";
 import * as ProviderAuthService from "../../../provider/ProviderAuthService.ts";
-import * as ProviderFleetSync from "../../../provider/ProviderFleetSync.ts";
 import * as ProviderInstallation from "../../../provider/providerInstallation.ts";
 import * as ProviderInstanceRegistry from "../../../provider/ProviderInstanceRegistry.ts";
 import * as ProviderMaintenanceRunner from "../../../provider/providerMaintenanceRunner.ts";
@@ -67,7 +66,6 @@ const installState = (overrides: Partial<ProviderInstallState>): ProviderInstall
   totalBytes: null,
   version: "2.0.0",
   installedVersion: null,
-  canRemove: false,
   message: null,
   ...overrides,
 });
@@ -96,13 +94,6 @@ interface Harness {
     readonly access: "auto-accept-edits";
   };
 }
-
-const SYNC_STATE: ProviderFleetSyncState = {
-  enabled: true,
-  localOnly: [],
-  records: [],
-  outcomes: [],
-};
 
 const run = <A>(
   harness: Harness,
@@ -176,9 +167,8 @@ const run = <A>(
     }),
     Layer.mock(ProviderInstallation.ProviderInstallation)({
       start: () => Effect.sync(() => (log.push("install.start"), installChanges[0]!)),
-      changes: () => Stream.fromIterable(installChanges),
-      remove: () =>
-        Effect.sync(() => (log.push("install.remove"), installState({ phase: "idle" }))),
+      subscribe: () => Stream.fromIterable(installChanges),
+      canInstall: isVendorCliInstallDriver,
       cancel: ({ operationId }) =>
         Effect.sync(
           () => (log.push(`install.cancel:${operationId}`), installState({ phase: "cancelled" })),
@@ -228,11 +218,6 @@ const run = <A>(
           return authState({ phase: "idle", message: "Signed out." });
         }),
     }),
-    Layer.mock(ProviderFleetSync.ProviderFleetSync)({
-      state: Effect.succeed(SYNC_STATE),
-      recordLocalChange: (driver, present) =>
-        Effect.sync(() => void log.push(`record:${driver}:${present}`)),
-    }),
     Layer.mock(PeerLinks.PeerLinks)({
       disabled: undefined,
       names: Effect.succeed(
@@ -244,7 +229,7 @@ const run = <A>(
     Layer.mock(PeerMcpClient.PeerMcpClient)({
       call: (input) =>
         input.environmentId === linkedEnvironmentId
-          ? Effect.succeed({ providers: [], sync: { ...SYNC_STATE, enabled: false } } as never)
+          ? Effect.succeed({ providers: [] } as never)
           : Effect.fail(
               new OrchestratorMcpFailure({
                 code: "orchestration_error",
@@ -264,9 +249,7 @@ const run = <A>(
           : Effect.sync(() => {
               log.push(`forward:${tool.name}:${target}:${JSON.stringify(params)}`);
               return (
-                tool.name === "provider_install"
-                  ? { done: true }
-                  : { providers: [], sync: { ...SYNC_STATE, enabled: false } }
+                tool.name === "provider_install" ? { done: true } : { providers: [] }
               ) as never;
             }),
     }),
@@ -326,13 +309,13 @@ it.effect("lists providers with what is missing and the next step", () =>
     (call) =>
       Effect.gen(function* () {
         expect(yield* call("provider_status", {})).toEqual({
-          sync: SYNC_STATE,
           providers: [
             expect.objectContaining({
               instanceId: antigravity,
               installed: false,
               canInstall: true,
-              next: "Not installed: provider_install with action install.",
+              installCommand: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+              next: "Not installed: provider_install with action install runs `curl -fsSL https://antigravity.google/cli/install.sh | bash` on that machine.",
             }),
             expect.objectContaining({
               instanceId: claude,
@@ -1009,7 +992,9 @@ it.effect(
                       };
                     }),
                 }),
-                Layer.mock(ProviderInstallation.ProviderInstallation)({}),
+                Layer.mock(ProviderInstallation.ProviderInstallation)({
+                  canInstall: isVendorCliInstallDriver,
+                }),
                 Layer.mock(ProviderMaintenanceRunner.ProviderMaintenanceRunner)({}),
                 Layer.mock(ProviderAuthService.ProviderAuthService)({}),
                 Layer.mock(PeerForwarding.PeerForwarding)({}),
@@ -1088,7 +1073,9 @@ it.effect("enable waits through a rebuild, while the instance is briefly missing
                     }),
                   ),
               }),
-              Layer.mock(ProviderInstallation.ProviderInstallation)({}),
+              Layer.mock(ProviderInstallation.ProviderInstallation)({
+                canInstall: isVendorCliInstallDriver,
+              }),
               Layer.mock(ProviderMaintenanceRunner.ProviderMaintenanceRunner)({}),
               Layer.mock(ProviderAuthService.ProviderAuthService)({}),
               Layer.mock(PeerForwarding.PeerForwarding)({}),
@@ -1128,14 +1115,12 @@ it.effect("shows every linked environment's providers, and why one could not ans
             {
               environmentId,
               here: true,
-              sync: SYNC_STATE,
               providers: [{ instanceId: antigravity, auth: { status: "unauthenticated" } }],
             },
             {
               environmentId: linkedEnvironmentId,
               label: "Workhorse",
-              followed: true,
-              sync: { enabled: false },
+              providers: [],
             },
             { label: "Laptop", error: "stopped answering", providers: [] },
           ],

@@ -1,11 +1,8 @@
 import {
   isLocalLoopbackHost,
-  isPrivateNetworkHost,
   isSharedAddressSpaceHost,
   isTailnetHost,
-  normalizeHostname,
 } from "@t3tools/shared/hostClassification";
-import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 
 import {
@@ -19,19 +16,11 @@ import {
   type PreparedConnection,
   PrimaryConnectionTarget,
   RelayConnectionTarget,
-  SshConnectionTarget,
 } from "./model.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
-export type ConnectionRouteKind =
-  | "relay"
-  | "loopback"
-  | "lan"
-  | "tailnet"
-  | "vpn"
-  | "public"
-  | "ssh";
+export type ConnectionRouteKind = "relay" | "loopback" | "tailnet" | "vpn" | "public";
 
 const RELAY_ROUTE_ID = "relay";
 
@@ -42,7 +31,6 @@ export function connectionRouteId(target: ConnectionTarget): string {
     case "RelayConnectionTarget":
       return RELAY_ROUTE_ID;
     case "BearerConnectionTarget":
-    case "SshConnectionTarget":
       return target.connectionId;
   }
 }
@@ -83,8 +71,6 @@ function targetWithLabel(target: ConnectionTarget, label: string): ConnectionTar
       return new BearerConnectionTarget({ ...target, label });
     case "RelayConnectionTarget":
       return new RelayConnectionTarget({ ...target, label });
-    case "SshConnectionTarget":
-      return new SshConnectionTarget({ ...target, label });
   }
 }
 
@@ -124,19 +110,13 @@ function routeHostname(route: ConnectionRoute): string | null {
 function directAddressKind(hostname: string, tailscale = false) {
   if (isLocalLoopbackHost(hostname)) return "loopback";
   if (tailscale || isTailnetHost(hostname)) return "tailnet";
-  if (isSharedAddressSpaceHost(hostname)) return "vpn";
-  // OpenWrt and many home routers name LAN hosts under `.lan`.
-  return isPrivateNetworkHost(hostname) || normalizeHostname(hostname).endsWith(".lan")
-    ? "lan"
-    : "public";
+  return isSharedAddressSpaceHost(hostname) ? "vpn" : "public";
 }
 
 export function connectionRouteKind(route: ConnectionRoute): ConnectionRouteKind {
   switch (route.target._tag) {
     case "RelayConnectionTarget":
       return "relay";
-    case "SshConnectionTarget":
-      return "ssh";
     case "PrimaryConnectionTarget":
     case "BearerConnectionTarget": {
       const hostname = routeHostname(route);
@@ -152,13 +132,26 @@ export function connectionRouteKind(route: ConnectionRoute): ConnectionRouteKind
 
 /**
  * Whether the route's address reaches the same machine on every network: TLS
- * proves who answers, and loopback cannot move. Any other plain http address,
- * a tailnet one too once Tailscale is down, can belong to another machine after
- * a network change, so an answer from it is not kept.
+ * proves who answers, and loopback cannot move.
  */
 export function routeKeepsItsHost(route: ConnectionRoute): boolean {
   if (routeHttpBaseUrl(route)?.startsWith("https:") === true) return true;
   return connectionRouteKind(route) === "loopback";
+}
+
+/**
+ * Remote access is loopback or HTTPS (Tailscale Serve) only. Plain-http addresses on a LAN or
+ * tailnet IP, and SSH forwards, are no longer supported; routes saved for them are dropped.
+ */
+export function isSupportedAddress(httpBaseUrl: string): boolean {
+  try {
+    const url = new URL(httpBaseUrl);
+    return (
+      url.protocol === "https:" || (url.protocol === "http:" && isLocalLoopbackHost(url.hostname))
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -182,11 +175,10 @@ export function isDirectUploadConnection(
   }
 }
 
-/** A loopback or LAN host answers within a few seconds or is not there. */
+/** A loopback host answers within a few seconds or is not there. */
 export function isNearbyAddress(httpBaseUrl: string): boolean {
   try {
-    const kind = directAddressKind(new URL(httpBaseUrl).hostname);
-    return kind === "loopback" || kind === "lan";
+    return isLocalLoopbackHost(new URL(httpBaseUrl).hostname);
   } catch {
     return false;
   }
@@ -194,12 +186,10 @@ export function isNearbyAddress(httpBaseUrl: string): boolean {
 
 const ROUTE_KIND_RANK: Record<ConnectionRouteKind, number> = {
   loopback: 0,
-  lan: 1,
-  tailnet: 2,
-  vpn: 2,
-  public: 3,
-  ssh: 4,
-  relay: 5,
+  tailnet: 1,
+  vpn: 1,
+  public: 2,
+  relay: 3,
 };
 
 export function insertRoute(
@@ -243,8 +233,6 @@ function routeAddressKey(route: ConnectionRoute): string | null {
   switch (profile?._tag) {
     case "BearerConnectionProfile":
       return `bearer:${profile.httpBaseUrl.replace(/\/+$/, "")}`;
-    case "SshConnectionProfile":
-      return `ssh:${sshTargetKey(profile.target)}`;
     default:
       return null;
   }
@@ -259,32 +247,16 @@ export function connectionRouteLabelText(route: ConnectionRoute, resolve: M = mS
       return T3_CONNECT_NAME;
     case "loopback":
       return resolve(msg("This device"));
-    case "lan":
-      return "LAN";
     case "tailnet":
-      // Tailscale Serve answers over HTTPS on the machine's name; the same machine's
-      // plain address is another route, so the two are told apart.
-      return routeHttpBaseUrl(route)?.startsWith("https:") === true
-        ? resolve(msg("Tailscale HTTPS"))
-        : "Tailscale";
+      return resolve(msg("Tailscale HTTPS"));
     case "vpn":
       return "VPN";
-    case "ssh": {
-      const profile = Option.getOrNull(route.profile);
-      return profile?._tag === "SshConnectionProfile"
-        ? `SSH ${profile.target.username ? `${profile.target.username}@` : ""}${profile.target.hostname}`
-        : "SSH";
-    }
     case "public":
       return routeHostname(route) ?? resolve(msg("Remote link"));
   }
 }
 
 export function connectionRouteAddress(route: ConnectionRoute): string | null {
-  if (route.target._tag === "SshConnectionTarget") {
-    const profile = Option.getOrNull(route.profile);
-    return profile?._tag === "SshConnectionProfile" ? profile.target.alias : null;
-  }
   return routeHttpBaseUrl(route);
 }
 
@@ -304,8 +276,6 @@ export function mergeLearnedRoutes(input: {
   readonly entry: ConnectionCatalogEntry;
   readonly activeRoute: ConnectionRoute;
   readonly reported: ReadonlyArray<ReportedEndpoint>;
-  /** Plain HTTP routes are unusable from an HTTPS page (mixed content). */
-  readonly allowInsecure: boolean;
 }): ReadonlyArray<ConnectionRoute> | null {
   const { entry } = input;
   const active = input.activeRoute.target;
@@ -333,10 +303,8 @@ export function mergeLearnedRoutes(input: {
     } catch {
       continue;
     }
-    if (url.protocol !== "http:" && url.protocol !== "https:") continue;
-    if (url.protocol === "http:" && !input.allowInsecure) continue;
-    // A loopback address names whichever device opens it, never the server.
-    if (isLocalLoopbackHost(url.hostname)) continue;
+    // Older servers also report plain-http LAN and tailnet addresses, which are not supported.
+    if (url.protocol !== "https:") continue;
     reported.set(url.origin, url);
     if (endpoint.kind === "tailnet") tailscaleOrigins.add(url.origin);
   }
@@ -357,21 +325,12 @@ export function mergeLearnedRoutes(input: {
       ];
     }
     if (url === null || !reported.has(normalized(url)) || known.has(normalized(url))) return [];
-    if (sendsTokenInClear(saved, route, tailscaleOrigins.has(normalized(url)))) return [];
     known.add(normalized(url));
     return [withNetwork(route, tailscaleOrigins.has(normalized(url)))];
   });
   let next: ReadonlyArray<ConnectionRoute> = kept;
   for (const url of reported.values()) {
     if (known.has(url.origin)) continue;
-    if (
-      url.protocol === "http:" &&
-      sharedCredential !== undefined &&
-      !tailscaleOrigins.has(url.origin) &&
-      !tokenAllowsPlainHttp(saved, sharedCredential)
-    ) {
-      continue;
-    }
     const httpBaseUrl = `${url.origin}/`;
     const connectionId = learnedConnectionId(
       entry.target.environmentId,
@@ -390,7 +349,7 @@ export function mergeLearnedRoutes(input: {
           environmentId: entry.target.environmentId,
           label: entry.target.label,
           httpBaseUrl,
-          wsBaseUrl: `${url.protocol === "https:" ? "wss:" : "ws:"}//${url.host}/`,
+          wsBaseUrl: `wss://${url.host}/`,
           learned: true,
           ...(authorization === undefined ? {} : { authorization }),
           ...(tailscaleOrigins.has(url.origin) ? { network: "tailscale" as const } : {}),
@@ -408,49 +367,14 @@ export function mergeLearnedRoutes(input: {
   return signature(saved) === signature(next) ? null : next;
 }
 
-// A paired token goes to a plain HTTP address outside the tailnet only when
-// it was paired that way, so a token paired over HTTPS, loopback, or the
-// tailnet keeps to the transports it was issued for.
-function tokenAllowsPlainHttp(
-  routes: ReadonlyArray<ConnectionRoute>,
-  credentialId: string,
-): boolean {
-  const credentialRoute = routes.find((route) => connectionRouteId(route.target) === credentialId);
-  return (
-    credentialRoute !== undefined &&
-    routeHttpBaseUrl(credentialRoute)?.startsWith("http:") === true &&
-    (connectionRouteKind(credentialRoute) === "lan" ||
-      connectionRouteKind(credentialRoute) === "public")
-  );
-}
-
-/**
- * Whether connecting over `route` would send a paired token over plain HTTP
- * that it wasn't paired over. Checked against the token the route borrows,
- * so a route learned before this rule existed is refused too.
- */
-export function sendsTokenInClear(
-  routes: ReadonlyArray<ConnectionRoute>,
-  route: ConnectionRoute,
-  tailscale?: boolean,
-): boolean {
-  const profile = Option.getOrNull(route.profile);
-  if (profile?._tag !== "BearerConnectionProfile" || profile.authorization === "t3-connect") {
-    return false;
-  }
-  if ((tailscale ?? profile.network === "tailscale") || !profile.httpBaseUrl.startsWith("http:")) {
-    return false;
-  }
-  const credentialId = credentialConnectionId(connectionRouteId(route.target));
-  return (
-    credentialId !== connectionRouteId(route.target) && !tokenAllowsPlainHttp(routes, credentialId)
-  );
-}
-
-/** Routes a connect may use: none sends a paired token over plain HTTP it wasn't paired over. */
+/** Routes a connect may use: loopback or HTTPS, never a plain-http remote address. */
 export function usableRoutes(entry: ConnectionCatalogEntry): ReadonlyArray<ConnectionRoute> {
-  const routes = connectionRoutes(entry);
-  return routes.filter((route) => !sendsTokenInClear(routes, route));
+  return connectionRoutes(entry).filter(isSupportedRoute);
+}
+
+export function isSupportedRoute(route: ConnectionRoute): boolean {
+  const url = routeHttpBaseUrl(route);
+  return url === null || isSupportedAddress(url);
 }
 
 export interface ReportedEndpoint {
@@ -594,8 +518,4 @@ export function pendingRouteOrder(
 /** Whether a T3 Connect sign-out removes the whole environment. */
 export function removedWithRelay(entry: ConnectionCatalogEntry): boolean {
   return routesAfterSignOut(connectionRoutes(entry)).length === 0;
-}
-
-export function sshTargetKey(target: DesktopSshEnvironmentTarget): string {
-  return JSON.stringify([target.alias, target.hostname, target.username, target.port]);
 }

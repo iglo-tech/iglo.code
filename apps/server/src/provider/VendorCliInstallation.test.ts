@@ -12,7 +12,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -101,16 +100,26 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("VendorCliInsta
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
-  it.live("fails with the exit code and none of the script's output", () =>
+  it.live("fails with the exit code and the script's output, URL secrets masked", () =>
     Effect.gen(function* () {
       const { service, env, finished } = yield* makeHarness(
-        `echo "Downloading https://downloads.example/cli?token=hunter2"\necho "Proxy http://alice:hunter3@proxy.example:8080 refused"\necho "Unsupported platform" >&2\nexit 3\n`,
+        `printf 'Fetching  10%%\\rFetching 100%%\\r\\n'\necho "Downloading https://downloads.example/cli?token=hunter2"\necho "Proxy http://alice:hunter3@proxy.example:8080 refused"\necho "Unsupported platform" >&2\nexit 3\n`,
       );
       const started = yield* service.start({ driver: "codex", env });
+      assert.strictEqual(
+        started.command,
+        "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh",
+      );
       const done = yield* finished("codex", started.operationId);
       assert.strictEqual(done.phase, "failed");
-      // Every subscriber sees this message, so it names the CLI and the exit code only.
       assert.strictEqual(done.message, "The Codex installer failed (exit code 3).");
+      assert.include(done.output, "Unsupported platform");
+      // A progress bar keeps only its last redraw, as a terminal shows it.
+      assert.include(done.output, "Fetching 100%\r\n");
+      assert.notInclude(done.output, "Fetching  10%");
+      assert.include(done.output, "https://downloads.example/cli?***");
+      assert.include(done.output, "http://***@proxy.example:8080");
+      assert.notInclude(done.output, "hunter");
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
@@ -128,110 +137,6 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("VendorCliInsta
       assert.strictEqual(cancelled.phase, "cancelled");
       assert.strictEqual((yield* finished("antigravity", started.operationId)).phase, "cancelled");
       assert.throws(() => process.kill(pid, 0));
-    }).pipe(Effect.scoped, Effect.provide(testLayer)),
-  );
-
-  it.live("hands a failed script to the fallback under the same operation", () =>
-    Effect.gen(function* () {
-      const { service, env, finished } = yield* makeHarness("exit 1\n");
-      const fallbackState = yield* SubscriptionRef.make<ProviderInstallState>({
-        driver: ProviderDriverKind.make("antigravity"),
-        operationId: null,
-        phase: "idle",
-        downloadedBytes: 0,
-        totalBytes: null,
-        version: null,
-        installedVersion: null,
-        canRemove: false,
-        message: null,
-      });
-      const fallback: VendorCliInstallation.VendorCliFallback = {
-        start: SubscriptionRef.updateAndGet(fallbackState, (state) => ({
-          ...state,
-          operationId: "managed-1",
-          phase: "downloading" as const,
-        })).pipe(
-          Effect.tap(() =>
-            SubscriptionRef.update(fallbackState, (state) => ({
-              ...state,
-              phase: "succeeded" as const,
-              source: "managed" as const,
-              installedVersion: "1.5.8",
-              executablePath: "/managed/agy",
-              canRemove: true,
-            })).pipe(Effect.forkDetach),
-          ),
-        ),
-        state: SubscriptionRef.get(fallbackState),
-        changes: SubscriptionRef.changes(fallbackState),
-        cancel: () => Effect.void,
-      };
-      const started = yield* service.start({
-        driver: "antigravity",
-        env,
-        verify: Effect.fail(
-          new VendorCliInstallation.VendorCliInstallationError({
-            driver: "antigravity",
-            operation: "verify",
-            detail: "No compatible CLI.",
-          }),
-        ),
-        fallback,
-      });
-      const done = yield* finished("antigravity", started.operationId);
-      assert.deepInclude(done, {
-        phase: "succeeded",
-        source: "managed",
-        installedVersion: "1.5.8",
-        executablePath: "/managed/agy",
-        canRemove: true,
-      });
-      const supersededBy = Effect.fnUntraced(function* (
-        operationId: string | null,
-        change: (state: ProviderInstallState) => ProviderInstallState,
-      ) {
-        yield* finished("antigravity", operationId);
-        const idle = yield* service.changes("antigravity").pipe(
-          Stream.filter((state) => state.phase === "idle"),
-          Stream.runHead,
-          Effect.forkScoped({ startImmediately: true }),
-        );
-        yield* SubscriptionRef.update(fallbackState, change);
-        yield* Fiber.join(idle);
-      });
-      // A later managed remove supersedes the result, so Settings stops offering Remove.
-      yield* supersededBy(started.operationId, (state) => ({
-        ...state,
-        operationId: null,
-        phase: "idle" as const,
-        canRemove: false,
-      }));
-      // The same holds for a script install next to an older managed runtime, whose remove and
-      // update checks leave its operation id unchanged.
-      yield* SubscriptionRef.update(fallbackState, (state) => ({
-        ...state,
-        canRemove: true,
-        installedVersion: "1.5.7",
-      }));
-      const verify = Effect.succeed({ executablePath: "/usr/local/bin/agy", version: "1.6.0" });
-      const local = yield* service.start({
-        driver: "antigravity",
-        env: { ...env, RUN: "local" },
-        verify,
-        fallback,
-      });
-      yield* supersededBy(local.operationId, (state) => ({
-        ...state,
-        canRemove: false,
-        installedVersion: null,
-      }));
-      const checked = yield* service.start({
-        driver: "antigravity",
-        env: { ...env, RUN: "checked" },
-        verify,
-        fallback,
-      });
-      yield* supersededBy(checked.operationId, (state) => ({ ...state, version: "1.6.1" }));
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 

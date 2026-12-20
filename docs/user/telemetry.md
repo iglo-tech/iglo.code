@@ -17,22 +17,24 @@ only as a custom model of that provider.
 
 Product events do not include prompts, responses, file contents, authentication tokens, conversation IDs,
 raw provider events, child-agent output, or identifiers from your provider accounts. The one exception is [agent feedback](#agent-feedback),
-which is off unless you turn it on.
+which sends nothing unless you approve a report or turn on Automatic mode.
 
 ## Agent feedback
 
 Agent feedback lets agents tell the iglo.code maintainers about iglo.code: an iglo.code tool or `iglo.code` command that did not
 do what they expected, a confusing instruction, or a missing capability. Choose a mode in
-**Agent feedback** in **Settings > Labs**:
+**Agent feedback** in **Settings > Maintenance**:
 
-- **Off**, the default: agents do not see the feedback tools, and `iglo.code feedback` stops with a
-  message pointing to Labs.
-- **When I ask**: agents send a report only when you ask them to, about anything in iglo.code.
+- **When I ask**, the default: agents send a report only when you ask them to, about anything in
+  iglo.code. Nothing is sent until you approve it.
+- **Off**: agents do not see the feedback tools, and `iglo.code feedback` stops with a message
+  pointing to Maintenance.
 - **Automatic**: agents also report iglo.code problems they hit on their own, such as an iglo.code tool that
   failed and made them find another way. These go out without asking you, so they carry only the
-  kind of problem and the tool or command it concerns, with no agent-written text, outline, or
-  conversation. `iglo.code feedback --kind bug --subject "iglo.code thread send" --expected "…" --actual "…"`
-  sends one the same way, so it works only in this mode.
+  kind of problem, the tool or command it concerns, the error code, provider, and model, with no
+  agent-written text, outline, or conversation.
+  `iglo.code feedback --kind bug --subject "iglo.code thread send" --expected "…" --actual "…"`
+  sends one the same way, so it works only in this mode (up to 10 reports per hour).
 
 When you ask your agent for a report, in either mode, iglo.code shows it in the thread as a card
 with exactly what would leave your machine, and sends it only if you press **Send**. The agent

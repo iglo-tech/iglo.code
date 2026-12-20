@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   type EnvironmentId,
   type ProviderInstanceId,
@@ -28,7 +29,9 @@ import { useRef, type ReactNode, type RefObject } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
@@ -66,7 +69,6 @@ const PACE_LABEL: Record<LimitPace, string> = {
 export interface ThreadDetailsUsageInput {
   readonly providerInstanceId: ProviderInstanceId | null;
   readonly model: string | null;
-  readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
 }
@@ -84,12 +86,30 @@ function openUsageLimits() {
 }
 
 export function ThreadDetailsUsage({
+  cwd,
+  ...props
+}: Omit<ThreadDetailsUsageInput, "contextWindow"> & {
+  readonly environmentId: EnvironmentId;
+  readonly cwd: string | null;
+}) {
+  const providers = resolveProvidersForCwd(
+    useAtomValue(serverEnvironment.providersValueAtom(props.environmentId)) ??
+      EMPTY_SERVER_PROVIDERS,
+    cwd,
+  );
+  return <ThreadDetailsUsageLimits {...props} providers={providers} />;
+}
+
+export function ThreadDetailsUsageLimits({
   environmentId,
   providerInstanceId,
   model,
-  providers,
   sources,
-}: Omit<ThreadDetailsUsageInput, "contextWindow"> & { readonly environmentId: EnvironmentId }) {
+  providers,
+}: Omit<ThreadDetailsUsageInput, "contextWindow"> & {
+  readonly environmentId: EnvironmentId;
+  readonly providers: readonly ServerProvider[];
+}) {
   const gt = useGT();
   const m = useMessages();
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);

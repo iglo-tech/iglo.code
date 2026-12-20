@@ -6,7 +6,7 @@ import type {
 import { isLoopbackHost, normalizePreviewUrl } from "@t3tools/shared/preview";
 import {
   isLocalLoopbackHost,
-  isPrivateNetworkHost,
+  isTailnetHost,
   isWildcardHost,
 } from "@t3tools/shared/hostClassification";
 
@@ -31,9 +31,10 @@ const resolveEnvironmentPortTarget = (
   requestedUrl?: string,
   sourceUrl?: URL,
 ): PreviewUrlResolution => {
-  if (!isPrivateNetworkHost(environmentUrl.hostname)) {
+  // Other devices reach a server only on loopback or over Tailscale, which also carries its ports.
+  if (!isLocalLoopbackHost(environmentUrl.hostname) && !isTailnetHost(environmentUrl.hostname)) {
     throw new Error(
-      "This environment port needs the planned authenticated preview gateway; its server address is not directly private-network reachable.",
+      "This environment port needs the planned authenticated preview gateway; its server address is not on this machine or your tailnet.",
     );
   }
   const protocol = target.protocol ?? "http";

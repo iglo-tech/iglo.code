@@ -22,7 +22,7 @@ Lots of apps have gotten bogged down with bad tech decisions and "slop". We have
 
 ### 3. Remote ready
 
-The architecture of the websocket layer enables a lot of awesome remote features. These have become core to the product. In this fork users connect over their local network, Tailscale (including Tailscale HTTPS), or SSH, and new features need to work on each.
+The architecture of the websocket layer enables a lot of awesome remote features. These have become core to the product. In this fork users connect over Tailscale (Tailscale Serve HTTPS) or loopback, and new features need to work on each.
 
 ### 4. One web surface
 
@@ -55,14 +55,14 @@ The most common defect in this repo is a change that works on the path you teste
 
 - **Entry points.** A behavior reachable from the chat view is usually also reachable from Settings, the command palette, and a keybinding. Fixing one is not fixing the feature.
 - **Client.** The web client served by the server, in desktop-width and phone-width browsers. Shared logic lives in `packages/client-runtime`.
-- **Providers.** Each built-in driver in `apps/server/src/provider/builtInDrivers.ts` (Codex, Claude, Grok Build (driver `cursor`), Fx, OpenCode, Antigravity, Kiro, Pi, Muse, and ACP registry agents) has an adapter. Provider-shaped features need a decision per adapter, even if the decision is "not supported here".
+- **Providers.** Each built-in driver in `apps/server/src/provider/builtInDrivers.ts` (Codex, Claude, Grok Build (driver `cursor`), Fx, OpenCode, Antigravity, Kiro, Pi, Muse, and ACP registry agents) has an adapter. Provider-shaped features need a decision per adapter, even if the decision is "not supported here". Provider CLIs are installed and updated only by the vendor's own method on the device ([vendorCliInstall.ts](packages/shared/src/vendorCliInstall.ts), the maintenance resolver); never download a provider into the iglo.code home.
 - **Image uploads.** An attachment with an image MIME type can be a full-resolution original sent as a file. Gate inline images on the attachment type too, or the provider may receive both the preview and an oversized original.
 - **Provider updates.** A completed RPC span only accounts for that request. Check for unfinished updates on sibling instances and other hosts. Bound the wait for active work before installation in `ProviderInstallationGate`. Never time out an installer mid-replacement or restart a host to clear a busy provider.
 - **Agents.** A capability a user can trigger is usually one an agent should reach through MCP tools, and scheduled tasks run the same paths. That only works when it is a service method, not handler code. A task bound to a thread runs on that thread's model and modes, so a task setting the thread also owns must change the thread too (see `applyModelToThread` in `ScheduledTaskService.upsert`).
 - **Contracts.** Anything crossing the wire is typed in `packages/contracts`. Change the schema and the server and web client follow.
 - **Reverse states.** If you added a way in, add the way out and the way to see it. Snooze needs unsnooze. Close needs reopen. A one-way door is a bug.
 - **Thread visibility.** A linked task can belong to a different project than its parent. Keep sidebar filtering and active-row resolution on the same project scope.
-- **Connection modes.** Local, LAN, Tailscale, and SSH behave differently. Multi-device and multi-environment cases are real.
+- **Connection modes.** Local (loopback) and Tailscale Serve behave differently. Multi-device and multi-environment cases are real.
 - **Languages.** User-facing text ships in every locale: translate new keys in `apps/web/src/i18n/translations` after `vp run i18n:generate` (`vp run i18n:check` gates it). See [14_i18n.md](docs/internals/14_i18n.md).
 - **Fork differences.** Whenever you add, change, or remove fork-specific behavior, defaults, or tooling, update [fork-differences.md](.agents/skills/sync-upstream/fork-differences.md) in the same change so future upstream syncs preserve it.
 - **Docs.** Check whether the change makes existing guidance inaccurate. Apply the [documentation rules](#documentation) before adding anything.
@@ -111,6 +111,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, state and 
 - For releases, follow [the release runbook](docs/operations/03_release.md). Push the tag and run `bun scripts/release-local.ts` on Apple Silicon with a native Linux x64 SSH builder. Tag pushes must stay inert. [Release CI](.github/workflows/iglo-release.yml) is manual recovery only because hosted macOS ARM capacity is unreliable.
 - Iterate with `vp test run <files>` (add `-t "<name>"` for large files) and `vp run check <paths>` (format, lint, type errors and the Effect rules in one pass; there is no `typescript` package). Plain `vp lint` and `vp check` fail with an unknown `effecttsgo` plugin: only this script loads the Effect build of Oxlint. Run `node -e` snippets from the owning package (`effect` does not resolve from repo root).
 - Proof of a fix is not automatically a permanent test: commit a new test only when it clears the keep bar in [15_testing.md](docs/internals/15_testing.md) (zero new tests is valid, and almost never add a new standalone test file for a single bug fix). Follow it for draining async work (no sleeps/polling) and web browser tests (`await using screen = await render(...)`).
+- A `Context.Reference` default is computed on its first use and reused after, so `vi.spyOn` on a function the default returns only reaches the first test in the file. Override the reference with `Effect.provideService` per test instead (see `ThreadToolSessionConnector` in `cli/thread.test.ts`).
 - Web browser tests that render `AppRoot` load no app CSS, so a control whose box comes only from CSS (the `Switch` in `components/ui/switch.tsx`) is never "visible" to `locator.click()`; click its element directly (`act(() => el.element().click())`). Backend behavior changes ship with focused tests for that behavior.
 - Upon request, user-visible frontend changes get one integrated pass in a real client with `test-t3-app` (primary agent only; subagents do not launch dev servers). Ask permission before computer use or spinning up browsers. Use the free `Replay (dev)` provider that `vp run dev` registers ([test-t3-app](.agents/skills/test-t3-app/SKILL.md)) unless the change depends on a real provider, then pick its cheapest model (Haiku for Claude, Luna for Codex).
 

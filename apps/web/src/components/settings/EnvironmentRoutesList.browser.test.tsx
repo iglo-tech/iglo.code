@@ -44,7 +44,7 @@ function direct(id: string, httpBaseUrl: string): ConnectionRoute {
   };
 }
 
-const LAN = direct("lan", "http://192.168.1.10:3773/");
+const PUBLIC = direct("public", "https://desk.example.com/");
 
 function routesList(routes: ReadonlyArray<ConnectionRoute>) {
   const [first, ...rest] = routes;
@@ -70,19 +70,20 @@ function routesList(routes: ReadonlyArray<ConnectionRoute>) {
 
 it("does not offer to remove the only route a found-automatically route depends on", async () => {
   const paired: ConnectionCatalogEntry = {
-    target: LAN.target,
-    profile: LAN.profile,
+    target: PUBLIC.target,
+    profile: PUBLIC.profile,
     alternateRoutes: [],
     enabled: true,
   };
   const learned = mergeLearnedRoutes({
     entry: paired,
-    activeRoute: LAN,
+    activeRoute: PUBLIC,
     reported: [{ httpBaseUrl: "https://desk.tail1234.ts.net/", kind: "tailnet" }],
-    allowInsecure: true,
   })!;
   await using screen = await render(routesList(learned));
   await expect.element(screen.getByText(/found automatically/)).toBeVisible();
 
-  expect(screen.getByRole("button", { name: "Remove LAN route" }).elements()).toHaveLength(0);
+  expect(
+    screen.getByRole("button", { name: "Remove desk.example.com route" }).elements(),
+  ).toHaveLength(0);
 });

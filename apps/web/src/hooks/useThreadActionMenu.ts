@@ -42,7 +42,7 @@ import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "..
 import { buildThreadRouteParams } from "../threadRoutes";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
-import { readCanMoveThreadWorkspace } from "../state/threadWorkspace";
+import { canMoveThreadWorkspace } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
 import { threadEnvironment } from "../state/threads";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
@@ -149,10 +149,7 @@ export function useThreadActionMenu(input: {
     };
     const isRegeneratingTitle = thread.titleRegeneration != null;
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId, m);
-    const canMoveWorkspace =
-      thread.lineage.relationshipToParent !== "subagent" &&
-      threadCanStartHandoff(thread.handoff) &&
-      readCanMoveThreadWorkspace(threadRef.environmentId);
+    const canMoveWorkspace = canMoveThreadWorkspace(thread);
     const moveTargets = canMoveWorkspace
       ? buildThreadProjectMoveTargets({
           projects: readProjects(),

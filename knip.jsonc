@@ -28,6 +28,7 @@
     "packages/client-runtime/src/connection/wakeups.ts": ["exports"],
     "packages/client-runtime/src/issueLinks.ts": ["exports"],
     "packages/client-runtime/src/issueList.ts": ["exports"],
+    "packages/client-runtime/src/state/threadSearch.ts": ["exports"],
     "packages/client-runtime/src/locales.ts": ["exports"],
     "packages/client-runtime/src/operations/projects.ts": ["exports"],
     "packages/client-runtime/src/operations/threadTitle.ts": ["exports"],

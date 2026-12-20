@@ -34,13 +34,12 @@ affected. This is a known issue on Anthropic's side.
 ## How do I use it remotely?
 
 Your agents run wherever iglo.code runs: a desktop, a server, a VPS. Run
-`iglo.code up` on that machine to allow access from your local network and
-tailnet, then pair your other devices. Tailscale HTTPS and SSH port forwarding
-work too. [Remote access](./remote-access.md)
+`iglo.code up` on that machine to publish it on your tailnet with Tailscale, then
+pair your other devices. [Remote access](./remote-access.md)
 
 ## How do I use it on my phone?
 
-Open the web app in your phone's browser over your LAN or Tailscale, and pair
+Open the web app in your phone's browser over Tailscale, and pair
 with a link from `iglo.code pair`. Add it to your home screen to use it like an
 app. The phone is a remote: your computer does the work and needs to stay on.
 [Remote access](./remote-access.md) · [Install the web app](./install.md#install-the-web-app)

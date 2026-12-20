@@ -3,7 +3,7 @@ import {
   createAtomCommandScheduler,
   createRuntimeCommand,
 } from "@t3tools/client-runtime/state/runtime";
-import type { DesktopSshEnvironmentTarget, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import { linkedAutoConnectStore } from "./linkedAutoConnectStore";
@@ -32,20 +32,6 @@ export const connectPairing = createRuntimeCommand(connectionAtomRuntime, {
           ? Effect.void
           : Effect.sync(() => linkedAutoConnectStore.own(environmentId)),
       ),
-    ),
-});
-
-export const connectSshEnvironment = createRuntimeCommand(connectionAtomRuntime, {
-  label: "web:connection:connect-ssh",
-  scheduler: onboardingScheduler,
-  concurrency: {
-    mode: "serial",
-    key: (input: { readonly target: DesktopSshEnvironmentTarget }) => JSON.stringify(input.target),
-  },
-  execute: (input: ConnectionOnboarding.SshConnectionInput) =>
-    ConnectionOnboarding.ConnectionOnboarding.pipe(
-      Effect.flatMap((onboarding) => onboarding.registerSsh(input)),
-      Effect.tap((environmentId) => Effect.sync(() => linkedAutoConnectStore.own(environmentId))),
     ),
 });
 

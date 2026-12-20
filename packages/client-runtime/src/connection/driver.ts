@@ -26,7 +26,7 @@ import {
   routeEntry,
   routeHttpBaseUrl,
   routeKeepsItsHost,
-  sendsTokenInClear,
+  isSupportedRoute,
   usableRoutes,
 } from "./routes.ts";
 import { issueRemoteWebSocketTicket } from "../authorization/remote.ts";
@@ -76,7 +76,7 @@ export const ConnectionRouteOrder = Context.Reference<RouteOrder>(
 
 const ROUTE_CHECK_TIMEOUT_MS = 2_500;
 // Preferred direct routes share one head start, so a relay connection does not
-// wait the full probe timeout for a LAN the device has already left. A route
+// wait the full probe timeout for a network the device has already left. A route
 // that misses it connects over relay, then upgrades with a second reconnect.
 const ROUTE_CHECK_HEAD_START_MS = 500;
 
@@ -209,7 +209,7 @@ const connectOverRoutes = Effect.fn("ConnectionDriver.connectOverRoutes")(functi
           if (result.failure.reason === "unsupported") return yield* result.failure;
         }
       } else {
-        // Multiple routes share the same tier (e.g. work LAN and home LAN): race their checks so a
+        // Multiple routes share the same tier (e.g. two Tailscale names): race their checks so a
         // reachable peer connects immediately instead of waiting out a silent peer's head start.
         const pending = Array.from({ length: end - start }, (_, offset) => ({
           route: routes[start + offset]!,
@@ -349,7 +349,7 @@ export const make = Effect.gen(function* () {
   const httpClient = yield* HttpClient.HttpClient;
 
   // The descriptor is public, so this sends no credential to whatever
-  // answers at a saved LAN address on a different network.
+  // answers at a saved address on a different network.
   const checkDescriptor = (httpBaseUrl: string, environmentId: string, keepsItsHost: boolean) =>
     fetchRemoteEnvironmentDescriptor({
       httpBaseUrl,
@@ -407,12 +407,7 @@ export const make = Effect.gen(function* () {
       use: "rpc",
       timeoutMs: ROUTE_CHECK_TIMEOUT_MS,
     }).pipe(
-      Effect.mapError((error) =>
-        mapRemoteEnvironmentError(
-          error,
-          prepared.target._tag === "SshConnectionTarget" ? "ssh" : "direct",
-        ),
-      ),
+      Effect.mapError((error) => mapRemoteEnvironmentError(error, "direct")),
       Effect.provideService(HttpClient.HttpClient, httpClient),
       Effect.matchEffect({
         onSuccess: () => Effect.fail(transportError),
@@ -490,9 +485,7 @@ export const make = Effect.gen(function* () {
 
   const preflight = (entry: ConnectionCatalogEntry, route: ConnectionRoute) =>
     preflightRoute(
-      sendsTokenInClear(connectionRoutes(entry), route)
-        ? Effect.succeed("silent" as const)
-        : checkRoute(entry, route),
+      !isSupportedRoute(route) ? Effect.succeed("silent" as const) : checkRoute(entry, route),
       resolver.prepare(routeEntry(entry, route)),
     ).pipe(Effect.withSpan("ConnectionDriver.preflight"));
 

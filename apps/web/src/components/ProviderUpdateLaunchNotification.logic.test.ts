@@ -1,8 +1,15 @@
+import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+} from "@t3tools/contracts";
 
 import {
   canOneClickUpdateProviderCandidate,
+  getProviderUpdateRunOutcome,
   getProviderUpdateSidebarPillView,
   isProviderUpdateCandidate,
   isProviderSettingsUpdateCandidate,
@@ -87,6 +94,40 @@ describe("provider update launch notification logic", () => {
       at("codex-b", "2026-04-23T10:02:00.000Z"),
     ]);
     expect(refreshedB.map((candidate) => candidate.instanceId)).toEqual(["codex-b"]);
+  });
+
+  it("reports an update that finished without proof of its version as unverified, with why", () => {
+    const run = (updateState: ServerProvider["updateState"]) =>
+      getProviderUpdateRunOutcome({
+        environmentId: EnvironmentId.make("mb"),
+        machineLabel: "mb",
+        driver: driver("opencode"),
+        instanceId: instanceId("opencode"),
+        result: AsyncResult.success({
+          providers: [provider({ driver: driver("opencode"), updateState })],
+        }),
+      });
+    const state = (status: "unchanged" | "failed", message: string | null) => ({
+      status,
+      message,
+      startedAt: checkedAt,
+      finishedAt: laterCheckedAt,
+      output: null,
+    });
+    const reason = "Update command completed, but opencode still reports 2.6.4 (latest 2.6.5).";
+    expect(run(state("unchanged", reason))).toEqual({
+      status: "unverified",
+      line: `mb · OpenCode: ${reason}`,
+    });
+    expect(run(state("unchanged", null))).toEqual({
+      status: "unverified",
+      line: "mb · OpenCode: Provider update not verified.",
+    });
+    expect(run(state("failed", "Update command exited with code 1: EACCES"))).toMatchObject({
+      status: "failed",
+      safeToRestart: true,
+      line: "mb · OpenCode: Update command exited with code 1: EACCES",
+    });
   });
 
   it("offers one-click updates for a managed runtime that has no update command", () => {

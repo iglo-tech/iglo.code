@@ -25,33 +25,33 @@ const none = Option.none<boolean>();
 it.each([
   {
     label: "a new machine starts from T3 Connect and asks",
-    setup: { installed: false, connect: false, lan: false },
-    flags: { connect: none, lan: none },
-    expected: { routes: { connect: true, lan: false }, ask: ["connect", "lan"] },
+    setup: { installed: false, connect: false, tailscale: false },
+    flags: { connect: none, tailscale: none },
+    expected: { routes: { connect: true, tailscale: false }, ask: ["connect", "tailscale"] },
   },
   {
     label: "a build without T3 Connect never offers it",
-    setup: { installed: false, connect: null, lan: false },
-    flags: { connect: none, lan: none },
-    expected: { routes: { connect: false, lan: false }, ask: ["lan"] },
+    setup: { installed: false, connect: null, tailscale: false },
+    flags: { connect: none, tailscale: none },
+    expected: { routes: { connect: false, tailscale: false }, ask: ["tailscale"] },
   },
   {
     label: "a rerun starts from the current setup",
-    setup: { installed: true, connect: false, lan: true },
-    flags: { connect: none, lan: none },
-    expected: { routes: { connect: false, lan: true }, ask: ["connect", "lan"] },
+    setup: { installed: true, connect: false, tailscale: true },
+    flags: { connect: none, tailscale: none },
+    expected: { routes: { connect: false, tailscale: true }, ask: ["connect", "tailscale"] },
   },
   {
     label: "a route flag on a new machine turns on only that route",
-    setup: { installed: false, connect: false, lan: false },
-    flags: { connect: none, lan: Option.some(true) },
-    expected: { routes: { connect: false, lan: true }, ask: [] },
+    setup: { installed: false, connect: false, tailscale: false },
+    flags: { connect: none, tailscale: Option.some(true) },
+    expected: { routes: { connect: false, tailscale: true }, ask: [] },
   },
   {
     label: "a route flag asks nothing and keeps the other route",
-    setup: { installed: true, connect: true, lan: true },
-    flags: { connect: none, lan: Option.some(false) },
-    expected: { routes: { connect: true, lan: false }, ask: [] },
+    setup: { installed: true, connect: true, tailscale: true },
+    flags: { connect: none, tailscale: Option.some(false) },
+    expected: { routes: { connect: true, tailscale: false }, ask: [] },
   },
 ])("$label", ({ setup, flags, expected }) => {
   expect(planRoutes(setup, flags)).toEqual(expected);
@@ -163,40 +163,40 @@ it.layer(
     {
       label: "nothing changed",
       installed: true,
-      env: "IGLO_CODE_LAN=false\n",
-      args: ["--no-lan"],
+      env: "IGLO_CODE_TAILSCALE_SERVE=false\n",
+      args: ["--no-tailscale"],
       installs: 0,
       restarts: 0,
-      envAfter: "IGLO_CODE_LAN=false\n",
+      envAfter: "IGLO_CODE_TAILSCALE_SERVE=false\n",
     },
     {
-      label: "the local network opens",
+      label: "Tailscale Serve turns on",
       prints: ["Run `iglo.code pair --base-dir <baseDir>`."],
       installed: true,
-      env: "IGLO_CODE_LAN=false\n",
-      args: ["--lan"],
+      env: "IGLO_CODE_TAILSCALE_SERVE=false\n",
+      args: ["--tailscale"],
       installs: 0,
       restarts: 1,
-      envAfter: "IGLO_CODE_LAN=true\n",
+      envAfter: "IGLO_CODE_TAILSCALE_SERVE=true\n",
     },
     {
       label: "a new service starts with its settings",
       installed: false,
       env: "",
-      args: ["--lan"],
+      args: ["--tailscale"],
       installs: 1,
       restarts: 0,
-      envAfter: "IGLO_CODE_LAN=true\n",
+      envAfter: "IGLO_CODE_TAILSCALE_SERVE=true\n",
     },
     {
       label: "preserves multiline values under keys with punctuation",
       installed: false,
-      env: 'build.profile="local\nIGLO_CODE_LAN=false\n"\napp:mode="dev\nIGLO_CODE_LAN=false\n"\n',
-      args: ["--lan"],
+      env: 'build.profile="local\nIGLO_CODE_TAILSCALE_SERVE=false\n"\napp:mode="dev\nIGLO_CODE_TAILSCALE_SERVE=false\n"\n',
+      args: ["--tailscale"],
       installs: 1,
       restarts: 0,
       envAfter:
-        'build.profile="local\nIGLO_CODE_LAN=false\n"\napp:mode="dev\nIGLO_CODE_LAN=false\n"\nIGLO_CODE_LAN=true\n',
+        'build.profile="local\nIGLO_CODE_TAILSCALE_SERVE=false\n"\napp:mode="dev\nIGLO_CODE_TAILSCALE_SERVE=false\n"\nIGLO_CODE_TAILSCALE_SERVE=true\n',
     },
     {
       label: "a failed update keeps service.env matching the old service",
@@ -206,7 +206,7 @@ it.layer(
       status: { current: false },
       installFails: true,
       env: "",
-      args: ["--no-lan"],
+      args: ["--no-tailscale"],
       installs: 0,
       restarts: 0,
       envAfter: "",
@@ -215,41 +215,41 @@ it.layer(
       label: "a failed restart puts service.env back and restarts on it",
       installed: true,
       restartFails: true,
-      env: "IGLO_CODE_LAN=false\n",
-      args: ["--lan"],
+      env: "IGLO_CODE_TAILSCALE_SERVE=false\n",
+      args: ["--tailscale"],
       installs: 0,
       restarts: 2,
-      envAfter: "IGLO_CODE_LAN=false\n",
+      envAfter: "IGLO_CODE_TAILSCALE_SERVE=false\n",
     },
     {
       label: "declining an update changes nothing",
       installed: true,
       status: { current: false },
       answer: "n",
-      env: "IGLO_CODE_LAN=false\n",
-      args: ["--lan"],
+      env: "IGLO_CODE_TAILSCALE_SERVE=false\n",
+      args: ["--tailscale"],
       installs: 0,
       restarts: 0,
-      envAfter: "IGLO_CODE_LAN=false\n",
+      envAfter: "IGLO_CODE_TAILSCALE_SERVE=false\n",
     },
     {
       label: "no service manager still records the choice",
       installed: false,
       status: { supported: false },
       env: "",
-      args: ["--lan"],
+      args: ["--tailscale"],
       installs: 0,
       restarts: 0,
-      envAfter: "IGLO_CODE_LAN=true\n",
+      envAfter: "IGLO_CODE_TAILSCALE_SERVE=true\n",
     },
     {
-      label: "the old default is kept",
+      label: "an older install's LAN setting is dropped",
       installed: true,
-      env: "",
+      env: "IGLO_CODE_LAN=true\n",
       args: ["--yes"],
       installs: 0,
       restarts: 0,
-      envAfter: "IGLO_CODE_LAN=true\n",
+      envAfter: "IGLO_CODE_TAILSCALE_SERVE=false\n",
     },
   ])("keeps service changes and access settings consistent: $label", (input) =>
     Effect.gen(function* () {
@@ -345,26 +345,39 @@ it("rewrites only the named service.env keys and keeps the user's lines", () => 
   const before = [
     "# my settings",
     "IGLO_CODE_PORT=4000",
-    "export IGLO_CODE_LAN=0",
-    "IGLO_CODE_LAN=1",
+    "export IGLO_CODE_TAILSCALE_SERVE=0",
+    "IGLO_CODE_TAILSCALE_SERVE=1",
     "",
   ];
   expect(
-    upsertServiceEnv(before.join("\n"), { IGLO_CODE_LAN: "true", IGLO_CODE_HOST: undefined }),
-  ).toBe(["# my settings", "IGLO_CODE_PORT=4000", "IGLO_CODE_LAN=true", ""].join("\n"));
-  expect(upsertServiceEnv("", { IGLO_CODE_LAN: "false" })).toBe("IGLO_CODE_LAN=false\n");
-  expect(
-    upsertServiceEnv('IGLO_CODE_LAN="a\nb"\nCUSTOM="x\nIGLO_CODE_LAN=y"\nIGLO_CODE_LAN=true\n', {
-      IGLO_CODE_LAN: "false",
+    upsertServiceEnv(before.join("\n"), {
+      IGLO_CODE_TAILSCALE_SERVE: "true",
+      IGLO_CODE_HOST: undefined,
     }),
-  ).toBe('IGLO_CODE_LAN=false\nCUSTOM="x\nIGLO_CODE_LAN=y"\n');
-  expect(
-    upsertServiceEnv('IGLO_CODE_LAN=\u00a0"unused\nCUSTOM=keep\nEND="\nIGLO_CODE_LAN=true\n', {
-      IGLO_CODE_LAN: "false",
-    }),
-  ).toBe('IGLO_CODE_LAN=false\nCUSTOM=keep\nEND="\n');
-  const long = `CUSTOM="${"\n".repeat(130_000)}"\n`;
-  expect(upsertServiceEnv(`${long}IGLO_CODE_LAN=true\n`, { IGLO_CODE_LAN: "false" })).toBe(
-    `${long}IGLO_CODE_LAN=false\n`,
+  ).toBe(["# my settings", "IGLO_CODE_PORT=4000", "IGLO_CODE_TAILSCALE_SERVE=true", ""].join("\n"));
+  expect(upsertServiceEnv("", { IGLO_CODE_TAILSCALE_SERVE: "false" })).toBe(
+    "IGLO_CODE_TAILSCALE_SERVE=false\n",
   );
+  expect(
+    upsertServiceEnv(
+      'IGLO_CODE_TAILSCALE_SERVE="a\nb"\nCUSTOM="x\nIGLO_CODE_TAILSCALE_SERVE=y"\nIGLO_CODE_TAILSCALE_SERVE=true\n',
+      {
+        IGLO_CODE_TAILSCALE_SERVE: "false",
+      },
+    ),
+  ).toBe('IGLO_CODE_TAILSCALE_SERVE=false\nCUSTOM="x\nIGLO_CODE_TAILSCALE_SERVE=y"\n');
+  expect(
+    upsertServiceEnv(
+      'IGLO_CODE_TAILSCALE_SERVE=\u00a0"unused\nCUSTOM=keep\nEND="\nIGLO_CODE_TAILSCALE_SERVE=true\n',
+      {
+        IGLO_CODE_TAILSCALE_SERVE: "false",
+      },
+    ),
+  ).toBe('IGLO_CODE_TAILSCALE_SERVE=false\nCUSTOM=keep\nEND="\n');
+  const long = `CUSTOM="${"\n".repeat(130_000)}"\n`;
+  expect(
+    upsertServiceEnv(`${long}IGLO_CODE_TAILSCALE_SERVE=true\n`, {
+      IGLO_CODE_TAILSCALE_SERVE: "false",
+    }),
+  ).toBe(`${long}IGLO_CODE_TAILSCALE_SERVE=false\n`);
 });

@@ -5,14 +5,14 @@ import * as Story from "../testkit/story/Story.ts";
 
 const { Auth, Connection, Onboarding } = Story;
 
-describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
+describe("Spec: Onboarding, Pairing, and Direct Pairing", () => {
   it.effect(
-    "negotiates DPoP pairing with restricted scopes, adds multi-route LAN pairing, and normalizes bearer URL updates",
+    "negotiates DPoP pairing with restricted scopes, adds multi-route Tailscale pairing, and normalizes bearer URL updates",
     () => {
       const hostA = Story.Host.define("env-pair-a", {
         label: "Studio Mac",
         httpBaseUrl: "https://studio.example.test",
-        aliasOrigins: ["http://192.168.1.40:4773"],
+        aliasOrigins: ["https://tail-40.tail1234.ts.net"],
         dpopEnabled: true,
         capabilities: {
           repositoryIdentity: true,
@@ -37,10 +37,10 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
         }),
         Onboarding.expectStorage(hostA, { credential: { tag: "DpopConnectionCredential" } }),
 
-        // Targeted multi-route pairing adds LAN route.
+        // Targeted multi-route pairing adds a second Tailscale route.
         Story.Client.pair(hostA, {
-          host: "http://192.168.1.40:4773",
-          pairingCode: "lan-code",
+          host: "https://tail-40.tail1234.ts.net",
+          pairingCode: "second-route-code",
           expectedEnvironmentId: hostA.environmentId,
         }),
         Onboarding.expectStorage(hostA, { routeCount: 2 }),
@@ -126,12 +126,12 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
   );
 
   it.effect(
-    "upgrades learned LAN route via pairDirectly and revokes pairing link on wrong-machine impersonation",
+    "upgrades learned Tailscale route via pairDirectly and revokes pairing link on wrong-machine impersonation",
     () => {
       const relayHost = Story.Host.define("env-pair-relay", {
         label: "Relay Studio",
         httpBaseUrl: "https://relay-studio.example.test",
-        aliasOrigins: ["http://192.168.1.44:4773"],
+        aliasOrigins: ["https://tail-44.tail1234.ts.net"],
         dpopEnabled: true,
         capabilities: {
           repositoryIdentity: true,
@@ -150,17 +150,17 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
         Story.Client.registerRelay(relayHost),
         Story.Client.awaitConnected(relayHost, { minGeneration: 1 }),
         Connection.pushDiscovery(relayHost, {
-          directEndpoints: [{ httpBaseUrl: "http://192.168.1.44:4773", kind: "lan" }],
+          directEndpoints: [{ httpBaseUrl: "https://tail-44.tail1234.ts.net", kind: "tailnet" }],
         }),
         Story.settle(12),
 
-        Auth.setIdentity(relayHost, "someone-else", { origin: "http://192.168.1.44:4773" }),
+        Auth.setIdentity(relayHost, "someone-else", { origin: "https://tail-44.tail1234.ts.net" }),
         Onboarding.pairDirectly(relayHost, {
           expectFailure: true,
           expectRevokedPairingLinks: ["link-1"],
         }),
 
-        Auth.setIdentity(relayHost, null, { origin: "http://192.168.1.44:4773" }),
+        Auth.setIdentity(relayHost, null, { origin: "https://tail-44.tail1234.ts.net" }),
         Onboarding.pairDirectly(relayHost),
         Onboarding.expectRoutes(relayHost, { pairedOverConnect: true }),
       );
@@ -168,99 +168,7 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
   );
 
   it.effect(
-    "rolls back mismatched SSH provision and connects after 4-minute slow prepare rotating bearer token",
-    () => {
-      const sshHost = Story.Host.define("env-ssh-1", {
-        label: "SSH Devbox",
-        httpBaseUrl: "http://127.0.0.1:4100",
-        acceptedBearerTokens: ["ssh-token-1", "ssh-token-2"],
-      });
-
-      return Story.make({ name: "ssh-provision-rollback-and-slow-prepare", hosts: [sshHost] })(
-        // Provision mismatch rolls back and calls finishTunnelClaim(false).
-        Onboarding.configureSsh(sshHost, {
-          provision: {
-            environmentId: "wrong-ssh-env",
-            label: "Wrong SSH",
-            bearerToken: "unused-ssh-token",
-          },
-        }),
-        Onboarding.registerSsh({
-          expectedEnvironmentId: sshHost.environmentId,
-          expectFailure: true,
-        }),
-        Onboarding.expectSsh({ tunnelClaims: [false] }),
-        Onboarding.expectStorage(sshHost, { routeCount: 0 }),
-
-        // Successful provision retains tunnel claim and connects after 4-minute slow prepare rotating token.
-        Onboarding.configureSsh(sshHost, {
-          provision: { label: "SSH Devbox", bearerToken: "ssh-token-1" },
-          prepare: { firstAttemptDelay: "4 minutes", firstAttemptBearerToken: "ssh-token-2" },
-        }),
-        Onboarding.registerSsh(),
-        Onboarding.expectSsh({ tunnelClaims: [false, true] }),
-        Story.advance("4 minutes"),
-        Story.advance("1 second"),
-        Story.Client.awaitConnected(sshHost, { minGeneration: 1 }),
-        Onboarding.expectSsh({ prepareOffer: [0, "ssh-token-1"] }),
-        Onboarding.expectStorage(sshHost, { storedBearerToken: "ssh-token-2" }),
-      );
-    },
-  );
-
-  it.effect(
-    "revokes PR routing consent atomically on SSH hostname change and cleans up state on removal",
-    () => {
-      const sshHost = Story.Host.define("env-ssh-pr", {
-        label: "SSH Devbox",
-        httpBaseUrl: "http://127.0.0.1:4101",
-        acceptedBearerTokens: ["ssh-token-1", "ssh-token-2"],
-      });
-
-      return Story.make({ name: "ssh-pr-consent-revocation-and-teardown", hosts: [sshHost] })(
-        Onboarding.configureSsh(sshHost, {
-          provision: { label: "SSH Devbox", bearerToken: "ssh-token-1" },
-          prepare: {
-            firstAttemptBearerToken: "ssh-token-2",
-            renameHostnameAtAttempt: { attempt: 3, hostname: "renamed-devbox.internal" },
-          },
-        }),
-        Onboarding.registerSsh(),
-        Story.Client.awaitConnected(sshHost, { minGeneration: 1 }),
-
-        Connection.setPrRoutingPermission(sshHost, "read-write"),
-        Connection.expectEntry(sshHost, { prRoutingPermission: "read-write" }),
-
-        // Attempt 2: unchanged hostname preserves read-write permission.
-        Onboarding.prepareRoute(sshHost),
-        Connection.expectEntry(sshHost, { prRoutingPermission: "read-write" }),
-        Onboarding.expectSsh({ prepareOffer: [1, "ssh-token-2"] }),
-
-        // Attempt 3: hostname change while permission store fails rolls back profile and keeps read-write.
-        Connection.injectStorageFault({
-          hook: "prPermissionWrite",
-          message: "permission store locked",
-        }),
-        Onboarding.prepareRoute(sshHost, { expectFailure: true }),
-        Connection.expectEntry(sshHost, { prRoutingPermission: "read-write" }),
-        Onboarding.expectStorage(sshHost, { sshProfileHostname: "devbox.internal" }),
-
-        // Attempt 4: recovered permission store revokes consent to "off" and updates profile hostname.
-        Connection.injectStorageFault({ hook: "prPermissionWrite", clear: true }),
-        Onboarding.prepareRoute(sshHost),
-        Connection.expectEntry(sshHost, { prRoutingPermission: "off" }),
-        Onboarding.expectStorage(sshHost, { sshProfileHostname: "renamed-devbox.internal" }),
-
-        // Explicit removal deletes profile, credential, DPoP cache, and calls ssh.disconnect.
-        Onboarding.seedStaleDpopToken(sshHost),
-        Story.Client.remove(sshHost),
-        Onboarding.expectStorage(sshHost, { removedCleanly: { expectedSshDisconnects: 1 } }),
-      );
-    },
-  );
-
-  it.effect(
-    "falls back to bearer on legacy hosts, clears flags on re-pair, protects platform primary, and rejects duplicate SSH",
+    "falls back to bearer on legacy hosts, clears flags on re-pair, and protects platform primary",
     () => {
       const legacyHost = Story.Host.define("env-legacy-no-renew", {
         label: "Legacy No-Renew",
@@ -303,19 +211,6 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
           targetTag: "PrimaryConnectionTarget",
           alternateRouteCount: 0,
         }),
-
-        // Untargeted registerSsh matching an already-saved env blocks without mutating and releases tunnel claim.
-        Onboarding.configureSsh(legacyHost, {
-          provision: {
-            label: "Legacy SSH",
-            bearerToken: "ssh-dup-token",
-            wsBaseUrl: "wss://legacy-norenew.example.test",
-            pairingToken: "ssh-dup-pair",
-            tunnelClaim: "claim-dup",
-          },
-        }),
-        Onboarding.registerSsh({ alias: "legacy-ssh", expectFailure: true }),
-        Onboarding.expectSsh({ tunnelClaims: [false] }),
       );
     },
   );
@@ -326,7 +221,7 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
       const hybridHost = Story.Host.define("env-hybrid", {
         label: "Hybrid Box",
         httpBaseUrl: "https://hybrid-relay.example.test",
-        aliasOrigins: ["http://192.168.1.88:4773", "http://192.168.1.98:4773"],
+        aliasOrigins: ["https://tail-88.tail1234.ts.net", "https://tail-98.tail1234.ts.net"],
         dpopEnabled: true,
         capabilities: {
           repositoryIdentity: true,
@@ -345,7 +240,7 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
         Story.Client.registerRelay(hybridHost),
         Story.Client.awaitConnected(hybridHost, { minGeneration: 1 }),
         Connection.pushDiscovery(hybridHost, {
-          directEndpoints: [{ httpBaseUrl: "http://192.168.1.88:4773", kind: "lan" }],
+          directEndpoints: [{ httpBaseUrl: "https://tail-88.tail1234.ts.net", kind: "tailnet" }],
         }),
         Story.settle(12),
 
@@ -369,8 +264,8 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
         }),
         Story.Client.registerBearer(hybridHost, {
           connectionId: `bearer:manual:${hybridHost.environmentId}`,
-          httpBaseUrl: "http://192.168.1.98:4773",
-          wsBaseUrl: "ws://192.168.1.98:4773",
+          httpBaseUrl: "https://tail-98.tail1234.ts.net",
+          wsBaseUrl: "wss://tail-98.tail1234.ts.net",
           bearerToken: "manual-tok",
           label: "Hybrid Box",
         }),
@@ -386,7 +281,7 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
       const hybridHost = Story.Host.define("env-hybrid", {
         label: "Hybrid Box",
         httpBaseUrl: "https://hybrid-relay.example.test",
-        aliasOrigins: ["http://192.168.1.98:4773"],
+        aliasOrigins: ["https://tail-98.tail1234.ts.net"],
         dpopEnabled: true,
         capabilities: {
           repositoryIdentity: true,
@@ -398,7 +293,7 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
       const pairedConnectHost = Story.Host.define("env-paired-connect", {
         label: "Paired-Over-Connect",
         httpBaseUrl: "https://paired-connect.example.test",
-        aliasOrigins: ["http://192.168.1.89:4773"],
+        aliasOrigins: ["https://tail-89.tail1234.ts.net"],
         dpopEnabled: true,
         capabilities: {
           repositoryIdentity: true,
@@ -420,15 +315,15 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
         Story.Client.registerRelay(hybridHost),
         Story.Client.registerBearer(hybridHost, {
           connectionId: `bearer:manual:${hybridHost.environmentId}`,
-          httpBaseUrl: "http://192.168.1.98:4773",
-          wsBaseUrl: "ws://192.168.1.98:4773",
+          httpBaseUrl: "https://tail-98.tail1234.ts.net",
+          wsBaseUrl: "wss://tail-98.tail1234.ts.net",
           bearerToken: "manual-tok",
           label: "Hybrid Box",
         }),
         Story.Client.registerRelay(pairedConnectHost),
         Story.Client.awaitConnected(pairedConnectHost, { minGeneration: 1 }),
         Connection.pushDiscovery(pairedConnectHost, {
-          directEndpoints: [{ httpBaseUrl: "http://192.168.1.89:4773", kind: "lan" }],
+          directEndpoints: [{ httpBaseUrl: "https://tail-89.tail1234.ts.net", kind: "tailnet" }],
         }),
         Story.settle(12),
         Onboarding.rememberRelayGeneration(pairedConnectHost, "before-signout"),
@@ -445,8 +340,8 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
         Story.Client.registerRelay(pairedConnectHost),
         Onboarding.expectStaleDirectPairingRejected(pairedConnectHost, {
           rememberedKey: "before-signout",
-          httpBaseUrl: "http://192.168.1.89:4773",
-          wsBaseUrl: "ws://192.168.1.89:4773",
+          httpBaseUrl: "https://tail-89.tail1234.ts.net",
+          wsBaseUrl: "wss://tail-89.tail1234.ts.net",
         }),
       );
     },

@@ -51,7 +51,6 @@ function install(overrides: Partial<ProviderInstallState>): ProviderInstallState
     totalBytes: null,
     version: null,
     installedVersion: null,
-    canRemove: false,
     message: null,
     ...overrides,
   };

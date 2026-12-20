@@ -143,6 +143,10 @@ const selected = Schema.decodeUnknownSync(Schema.Struct({ selected: Schema.Array
 const tree = Schema.decodeUnknownSync(Schema.Struct({ snapshot: Schema.String }));
 const viewport = Schema.decodeUnknownSync(Schema.Struct({ width: Schema.Int, height: Schema.Int }));
 const capture = Schema.decodeUnknownSync(Schema.Struct({ data: Schema.String }));
+const isTimeout = (error: unknown) => error instanceof Error && error.name === "TimeoutError";
+// Chromium answers Page.navigate only once the navigation commits, and while it is pending
+// Ardia holds later commands on the session and Chromium holds renderer commands. Bound it.
+const NAVIGATION_COMMIT_MS = 5000;
 const locator = (source: string) => source.replace(/^aria-ref=(e\d+)$/, "@$1");
 const argument = (value: string) => {
   if (value.startsWith("-") || value.includes("\0"))
@@ -163,7 +167,7 @@ export class ArdiaPage {
   browse(...args: string[]) {
     return this.cli.browse(this.target.session, args);
   }
-  async send(method: string, params: Record<string, unknown> = {}) {
+  async send(method: string, params: Record<string, unknown> = {}, timeoutMs?: number) {
     const data = await this.cli.browse(
       this.target.session,
       [
@@ -178,17 +182,22 @@ export class ArdiaPage {
           : []),
       ],
       JSON.stringify(params),
+      timeoutMs,
     );
     return cdpResult(data).result;
   }
   async evaluate(expression: string, awaitPromise = true, timeout = 10000) {
     const { result, exceptionDetails } = evaluated(
-      await this.send("Runtime.evaluate", {
-        expression,
-        awaitPromise,
-        returnByValue: true,
-        timeout,
-      }),
+      await this.send(
+        "Runtime.evaluate",
+        {
+          expression,
+          awaitPromise,
+          returnByValue: true,
+          timeout,
+        },
+        timeout + 2000,
+      ),
     );
     if (exceptionDetails) throw new Error(String(result.description ?? exceptionDetails.text));
     const value = "value" in result ? result.value : (result.description ?? null);
@@ -199,8 +208,10 @@ export class ArdiaPage {
       });
     return value;
   }
-  async dialog() {
-    const current = dialogStatus(await this.browse("dialog", "status"));
+  async dialog(timeoutMs?: number) {
+    const current = dialogStatus(
+      await this.cli.browse(this.target.session, ["dialog", "status"], undefined, timeoutMs),
+    );
     return current.hasDialog
       ? {
           type: current.type ?? "alert",
@@ -234,21 +245,59 @@ export class ArdiaPage {
       .catch(() => []);
     return { consoleEntries, networkEntries };
   }
-  async read(includeText = false) {
+  async read(includeText = false, timeoutMs?: number) {
     return state(
       await this.evaluate(
         `({url:location.href.slice(0,2048),title:document.title.slice(0,${PREVIEW_TITLE_MAX_LENGTH}),loading:document.readyState!=="complete",visibleText:${includeText ? '(document.body?.innerText??"").slice(0,15000)' : '""'}})`,
+        true,
+        timeoutMs,
       ),
     );
   }
-  async navigate(url: string, readiness = "load") {
-    const result = await this.send("Page.navigate", { url });
+  /**
+   * Without a deadline an uncommitted navigation keeps loading in the background and this
+   * returns false. With one, an agent gets a timeout and the tab is back on its last page.
+   */
+  async navigate(url: string, readiness = "load", deadlineMs?: number) {
+    const remaining = () =>
+      deadlineMs === undefined
+        ? NAVIGATION_COMMIT_MS
+        : Math.max(1, Math.floor(deadlineMs - performance.now()));
+    let result: Record<string, unknown>;
+    try {
+      result = await this.send("Page.navigate", { url }, remaining());
+    } catch (error) {
+      if (!isTimeout(error)) throw error;
+      if (deadlineMs === undefined) return false;
+      await this.send("Page.stopLoading", {}, NAVIGATION_COMMIT_MS).catch(() => undefined);
+      throw new ServerBrowserOperationError({
+        tag: "PreviewAutomationTimeoutError",
+        message:
+          "The page did not respond in time, so loading was stopped. Retry with a longer timeoutMs if the server is slow.",
+      });
+    }
     if (result.errorText) throw new Error(String(result.errorText));
-    if (readiness !== "none")
-      await this.browse("wait", "--load", readiness === "load" ? "load" : "domcontentloaded");
+    if (readiness !== "none") {
+      const waitMs = deadlineMs === undefined ? 25000 : remaining();
+      const event = readiness === "load" ? "load" : "domcontentloaded";
+      await this.cli.browse(
+        this.target.session,
+        ["wait", "--load", event, "--timeout", String(waitMs)],
+        undefined,
+        waitMs + 2000,
+      );
+    }
+    return true;
   }
   async snapshot(input: PreviewAutomationSnapshotInput) {
-    const metadata = await this.read(true);
+    const metadata = await this.read(true).catch((error: unknown) => {
+      if (!isTimeout(error)) throw error;
+      throw new ServerBrowserOperationError({
+        tag: "PreviewAutomationTimeoutError",
+        message:
+          "The page is still loading and does not answer yet. Check preview_status, wait, or navigate elsewhere.",
+      });
+    });
     const accessibilityTree = tree(await this.browse("snapshot", "-i")).snapshot;
     if (input.pixelsRequired === false && !input.fullScreenshot) {
       const size = viewport(await this.evaluate("({width:innerWidth,height:innerHeight})"));

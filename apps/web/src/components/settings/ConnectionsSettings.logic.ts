@@ -1,4 +1,3 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import * as DateTime from "effect/DateTime";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { mSource, msg, plural, part as gtPart } from "gt-react";
@@ -17,13 +16,9 @@ import {
   type AdvertisedEndpoint,
   type AuthClientMetadata,
   type AuthClientSession,
-  type AuthGrantScope,
   type AuthPairingLink,
-  AuthTerminalOperateScope,
-  AuthTerminalReadScope,
   type DesktopBridge,
   type DesktopServerExposureState,
-  type DesktopSshEnvironmentTarget,
   type DesktopUpdateState,
   type DesktopWslState,
   type EnvironmentId,
@@ -34,25 +29,6 @@ import {
   getDesktopUpdateDownloadedVersion,
   resolveDesktopUpdateButtonAction,
 } from "../desktopUpdate.logic";
-
-/** Keep terminal:read with terminal:operate to avoid creating unseen shells on every script run. */
-export function togglePairingScopeSelection(
-  current: ReadonlyArray<AuthGrantScope>,
-  scope: AuthGrantScope,
-  checked: boolean,
-): ReadonlyArray<AuthGrantScope> {
-  const without = (scopes: ReadonlyArray<AuthGrantScope>) =>
-    scopes.filter((currentScope) => currentScope !== scope);
-  if (!checked) {
-    return scope === AuthTerminalReadScope
-      ? without(current).filter((currentScope) => currentScope !== AuthTerminalOperateScope)
-      : without(current);
-  }
-  const next = [...without(current), scope];
-  return scope === AuthTerminalOperateScope && !next.includes(AuthTerminalReadScope)
-    ? [...next, AuthTerminalReadScope]
-    : next;
-}
 
 export function canRevokeOtherClients(
   clientSessions: ReadonlyArray<{ readonly current: boolean }> | null,
@@ -183,77 +159,6 @@ export function formatAccessTimestamp(value: string, timestampFormat: TimestampF
   return formatDateTimeTimestamp(value, timestampFormat) || value;
 }
 
-function decodeSshUriUsername(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
-
-export function parseManualDesktopSshTarget(
-  input: {
-    readonly host: string;
-    readonly username: string;
-    readonly port: string;
-  },
-  resolve: MessageResolver = mSource,
-): DesktopSshEnvironmentTarget {
-  const rawHost = input.host.trim();
-  if (rawHost.length === 0) {
-    throw new Error(resolve(msg("SSH host or alias is required.")));
-  }
-
-  // `ssh` also accepts its URI form, ssh://[user@]host[:port][/], with a percent-encoded user.
-  const sshUri = /^ssh:\/\/(.*?)\/?$/iu.exec(rawHost);
-  let hostname = sshUri ? sshUri[1]! : rawHost;
-  let username = input.username.trim() || null;
-  let port: number | null = null;
-
-  const atIndex = hostname.lastIndexOf("@");
-  if (atIndex > 0) {
-    const inlineUsername = hostname.slice(0, atIndex).trim();
-    hostname = hostname.slice(atIndex + 1).trim();
-    if (!username && inlineUsername.length > 0) {
-      username = sshUri ? decodeSshUriUsername(inlineUsername) : inlineUsername;
-    }
-  }
-
-  const bracketedHostMatch = /^\[([^\]]+)\](?::(\d+))?$/u.exec(hostname);
-  if (bracketedHostMatch) {
-    hostname = bracketedHostMatch[1]!.trim();
-    if (bracketedHostMatch[2]) {
-      port = Number.parseInt(bracketedHostMatch[2], 10);
-    }
-  } else {
-    const colonSegments = hostname.split(":");
-    if (colonSegments.length === 2 && /^\d+$/u.test(colonSegments[1] ?? "")) {
-      hostname = colonSegments[0]!.trim();
-      port = Number.parseInt(colonSegments[1]!, 10);
-    }
-  }
-
-  const rawPort = input.port.trim();
-  if (rawPort.length > 0) {
-    port = /^\d+$/u.test(rawPort) ? Number.parseInt(rawPort, 10) : Number.NaN;
-  }
-
-  if (hostname.length === 0) {
-    throw new Error(resolve(msg("SSH host or alias is required.")));
-  }
-
-  if (port !== null && (!Number.isInteger(port) || port <= 0 || port > 65_535)) {
-    throw new Error(resolve(msg("SSH port must be between 1 and 65535.")));
-  }
-
-  return {
-    alias: hostname,
-    hostname,
-    username,
-    port,
-  };
-}
-
 export function parsePairingUrlFields(
   input: string,
 ): { readonly host: string; readonly pairingCode: string } | null {
@@ -309,21 +214,6 @@ export function parseRemotePairingFields(
   return { host, pairingCode };
 }
 
-export function formatDesktopSshConnectionError(
-  error: unknown,
-  resolve: MessageResolver = mSource,
-): string {
-  const fallback = resolve(msg("Failed to connect SSH host."));
-  const rawMessage =
-    error instanceof Error ? (thrownErrorMessage(error, resolve) ?? error.message) : fallback;
-  const withoutIpcPrefix = rawMessage.replace(
-    /^Error invoking remote method 'desktop:ensure-ssh-environment':\s*/u,
-    "",
-  );
-  const withoutTaggedErrorPrefix = withoutIpcPrefix.replace(/^Ssh[A-Za-z]+Error:\s*/u, "");
-  return withoutTaggedErrorPrefix.trim() || fallback;
-}
-
 export function sortDesktopPairingLinks(links: ReadonlyArray<ServerPairingLinkRecord>) {
   if (links.length < 2) return [...links];
   return links
@@ -333,10 +223,15 @@ export function sortDesktopPairingLinks(links: ReadonlyArray<ServerPairingLinkRe
 }
 
 export function summarizeAuthorizedClients(
-  sessions: ReadonlyArray<ServerClientSessionRecord>,
-  links: ReadonlyArray<ServerPairingLinkRecord>,
+  access: {
+    readonly sessions: ReadonlyArray<ServerClientSessionRecord>;
+    readonly links: ReadonlyArray<ServerPairingLinkRecord>;
+  } | null,
+  isLoading: boolean,
   resolve: MessageResolver = mSource,
-): string {
+): string | null {
+  if (access === null) return isLoading ? resolve(msg("Loading…")) : null;
+  const { sessions, links } = access;
   const parts = [
     resolve(
       msg`${plural(

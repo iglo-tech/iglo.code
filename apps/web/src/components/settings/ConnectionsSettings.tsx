@@ -53,9 +53,10 @@ import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
 import { RenameEnvironmentDialog } from "./RenameEnvironmentDialog";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { EnvironmentsMap } from "./EnvironmentsMap";
+import { ConnectMachinesAction } from "./ConnectMachines";
 import { LinkedEnvironmentsSettings } from "./LinkedEnvironmentsSettings";
 import { textDirection } from "~/textDirection";
-import { type AddEnvironmentPrefill, addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
+import { addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { usePeerLinkHosts } from "~/state/peerLinks";
@@ -88,7 +89,6 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button } from "../ui/button";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { type ServerClientSessionRecord } from "~/environments/primary";
@@ -148,6 +148,7 @@ import {
 import {
   AdvertisedEndpointListRow,
   AuthorizedClientsHeaderAction,
+  RevokeOtherClientsRow,
   NetworkAccessDescription,
   PairingClientsList,
 } from "./AuthorizedClientsSettings";
@@ -395,12 +396,6 @@ function ConnectionsSettingsContent({
     setRouteTarget(target);
     setSavedBackendError(null);
     setAddBackendDialogOpen(true);
-  };
-  // A machine the map knows only through a link is paired as that machine, at its address.
-  const openAddEnvironment = (target: AddEnvironmentPrefill) => {
-    setRouteTarget(null);
-    setSavedBackendError(null);
-    setAddPrefill(target);
   };
   // The map is the page's main view where there is room; the list is its equivalent everywhere.
   const roomForMap = useMediaQuery("md");
@@ -1253,41 +1248,18 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       managed={isLocalBackendNetworkAccessible ? undefined : remoteClientsDenial}
     />
   );
-  const renderDisabledNetworkAccessRow = () => (
+  const servedEndpointUrl = accessEnvironment?.serverConfig?.directEndpoints?.[0]?.httpBaseUrl;
+  const renderRemoteAccessRow = () => (
     <SettingsRow
       title={searchableSetting("network-access").title}
       description={
-        desktopBridge
-          ? gt`This connection cannot view or change network exposure.`
-          : isLocalBackendNetworkAccessible
-            ? gt`Remote access is already configured. Change network exposure where the server starts.`
-            : currentAuthPolicy === "loopback-browser"
-              ? gt`Only this machine can connect. Restart with a non-loopback host for remote pairing.`
-              : gt`Network exposure information is unavailable.`
-      }
-      control={
-        !desktopBridge &&
-        (currentAuthPolicy === "remote-reachable" || currentAuthPolicy === "loopback-browser") ? (
-          <SharedTooltipTrigger
-            render={
-              <span className="inline-flex">
-                <Switch
-                  checked={isLocalBackendNetworkAccessible}
-                  disabled
-                  aria-label={gt`Enable network access`}
-                />
-              </span>
-            }
-            label={
-              <>
-                <T>
-                  Network exposure changes restart the backend and must be controlled where the
-                  server process is launched.
-                </T>
-              </>
-            }
-          />
-        ) : undefined
+        isLocalBackendNetworkAccessible
+          ? servedEndpointUrl
+            ? gt`Other devices connect through Tailscale Serve at ${{ url: servedEndpointUrl }}.`
+            : gt`Other devices connect through Tailscale Serve.`
+          : currentAuthPolicy === "loopback-browser"
+            ? gt`Only this machine can connect. To reach it from your other devices, run \`iglo.code up --tailscale\` on it.`
+            : gt`Remote access information is unavailable.`
       }
     />
   );
@@ -1327,6 +1299,64 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       {renameDialog}
       {accessEnvironmentId !== null ? (
         <>
+          {canReadAccess || canWriteAccess ? (
+            <FoldedSettingsSection
+              id="authorized-clients"
+              title={gt`Authorized clients`}
+              collapsedContent={
+                canReadAccess && newestPairingLink
+                  ? renderPairingClientsList([newestPairingLink], [])
+                  : undefined
+              }
+              summary={summarizeAuthorizedClients(
+                authAccessChanges.data?.type === "snapshot"
+                  ? { sessions: desktopClientSessions, links: visibleDesktopPairingLinks }
+                  : null,
+                isLoadingDesktopAccessManagement,
+                m,
+              )}
+              control={
+                canWriteAccess ? (
+                  <AuthorizedClientsHeaderAction
+                    environmentId={accessEnvironmentId}
+                    delegatableScopes={currentSessionScopes ?? []}
+                    onPairingLinkCreated={handlePairingLinkCreated}
+                  />
+                ) : undefined
+              }
+            >
+              <ScrollArea
+                scrollFade
+                chainVerticalScroll
+                className="max-h-[22.5rem]"
+                data-testid="authorized-clients-scroll-area"
+              >
+                {canReadAccess ? (
+                  <>
+                    {canWriteAccess ? (
+                      <RevokeOtherClientsRow
+                        clientSessions={
+                          authAccessChanges.error === null &&
+                          authAccessChanges.data?.type === "snapshot"
+                            ? desktopClientSessions
+                            : null
+                        }
+                        isRevoking={isRevokingOtherDesktopClients}
+                        onRevoke={() => void requestRevokeOtherClients()}
+                      />
+                    ) : null}
+                    {renderAuthorizedClients()}
+                  </>
+                ) : (
+                  <p className="px-4 py-3 text-xs text-muted-foreground">
+                    <T>
+                      This connection can create access links but cannot view authorized clients.
+                    </T>
+                  </p>
+                )}
+              </ScrollArea>
+            </FoldedSettingsSection>
+          ) : null}
           <SettingsSection
             {...searchableSetting("connections-environment")}
             title={
@@ -1441,7 +1471,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                 {renderWslRow()}
               </>
             ) : canManageLocalBackend ? (
-              renderDisabledNetworkAccessRow()
+              renderRemoteAccessRow()
             ) : null}
             {canReadRelay || canManageRelay ? (
               <CloudLinkRow
@@ -1515,57 +1545,6 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             ) : null}
           </SettingsSection>
 
-          {canReadAccess || canWriteAccess ? (
-            <FoldedSettingsSection
-              id="authorized-clients"
-              title={gt`Authorized clients`}
-              collapsedContent={
-                canReadAccess && newestPairingLink
-                  ? renderPairingClientsList([newestPairingLink], [])
-                  : undefined
-              }
-              summary={summarizeAuthorizedClients(
-                desktopClientSessions,
-                visibleDesktopPairingLinks,
-                m,
-              )}
-              control={
-                canWriteAccess ? (
-                  <AuthorizedClientsHeaderAction
-                    environmentId={accessEnvironmentId}
-                    delegatableScopes={currentSessionScopes ?? []}
-                    onPairingLinkCreated={handlePairingLinkCreated}
-                    clientSessions={
-                      canReadAccess &&
-                      authAccessChanges.error === null &&
-                      authAccessChanges.data?.type === "snapshot"
-                        ? desktopClientSessions
-                        : null
-                    }
-                    isRevokingOtherClients={isRevokingOtherDesktopClients}
-                    onRevokeOtherClients={requestRevokeOtherClients}
-                  />
-                ) : undefined
-              }
-            >
-              <ScrollArea
-                scrollFade
-                chainVerticalScroll
-                className="max-h-[22.5rem]"
-                data-testid="authorized-clients-scroll-area"
-              >
-                {canReadAccess ? (
-                  renderAuthorizedClients()
-                ) : (
-                  <p className="px-4 py-3 text-xs text-muted-foreground">
-                    <T>
-                      This connection can create access links but cannot view authorized clients.
-                    </T>
-                  </p>
-                )}
-              </ScrollArea>
-            </FoldedSettingsSection>
-          ) : null}
           {canReadAccess &&
           connectDevices !== null &&
           (connectDeviceRequests.length > 0 || connectDevices.length > 0) ? (
@@ -1910,14 +1889,15 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             {savedServerUpdateTargets.length > 0 ? (
               <ServerUpdatesAction targets={savedServerUpdateTargets} variant="ghost-muted" />
             ) : null}
-            {/* Actions on several machines at once, such as linking several, go here. */}
+            {primaryEnvironmentId === null ? null : (
+              <ConnectMachinesAction environmentId={primaryEnvironmentId} />
+            )}
             <AddEnvironmentDialog
               key={addPrefill?.environmentId ?? "any"}
               open={addBackendDialogOpen || addPrefill !== null}
               prefill={addPrefill}
               routeTarget={routeTarget}
               error={savedBackendError}
-              savedEnvironments={savedEnvironments}
               onOpenChange={handleAddBackendDialogOpenChange}
               onErrorChange={setSavedBackendError}
             />
@@ -1927,7 +1907,6 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
         {environmentsView === "map" ? (
           <EnvironmentsMap
             footerId={searchableSetting("linked-environments").id}
-            onAddEnvironment={openAddEnvironment}
             renderSavedEnvironment={(environment) =>
               listedEnvironments.some(
                 (listed) => listed.environmentId === environment.environmentId,

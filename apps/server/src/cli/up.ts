@@ -1,4 +1,3 @@
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Console from "effect/Console";
@@ -50,7 +49,7 @@ export const UpConnectHooks = Context.Reference<{
   }),
 });
 
-type Route = "connect" | "lan";
+type Route = "connect" | "tailscale";
 type Routes = Readonly<Record<Route, boolean>>;
 
 /** How other devices reach this machine now. */
@@ -60,10 +59,8 @@ interface Setup {
   readonly connect: boolean | null;
   /** T3 Connect revoked the link; `iglo.code connect` links again. */
   readonly connectRevoked: boolean;
-  readonly lan: boolean;
-  /** An installed service with no IGLO_CODE_LAN or IGLO_CODE_HOST keeps the old default: on. */
-  readonly lanFromOldDefault: boolean;
-  readonly host: string | undefined;
+  /** The service publishes itself on Tailscale Serve (IGLO_CODE_TAILSCALE_SERVE). */
+  readonly tailscale: boolean;
 }
 
 /**
@@ -84,7 +81,7 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
   const service = yield* (yield* BootService.BootService).status;
   const { entries } = yield* CliService.readServiceEnv(baseDir);
   // Parsed as the server parses it.
-  const lan = yield* Config.Boolean("IGLO_CODE_LAN")
+  const tailscale = yield* Config.Boolean("IGLO_CODE_TAILSCALE_SERVE")
     .pipe(Config.option)
     .parse(ConfigProvider.fromEnv({ env: entries }));
   const secrets = yield* ServerSecretStore.ServerSecretStore;
@@ -98,15 +95,11 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
         revoked: connectRevoked,
       })
     : null;
-  // Another home's service doesn't read this home's service.env.
-  const servesThisHome = service.installed && service.otherBaseDir === undefined;
   return {
     service,
     connect,
     connectRevoked,
-    lan: Option.getOrElse(lan, () => servesThisHome),
-    lanFromOldDefault: Option.isNone(lan) && servesThisHome && entries.IGLO_CODE_HOST === undefined,
-    host: entries.IGLO_CODE_HOST,
+    tailscale: Option.getOrElse(tailscale, () => false),
   } satisfies Setup;
 });
 
@@ -116,32 +109,39 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
  * means it asks nothing and keeps the routes not named as they are.
  */
 export const planRoutes = (
-  setup: { readonly installed: boolean; readonly connect: boolean | null; readonly lan: boolean },
-  flags: { readonly connect: Option.Option<boolean>; readonly lan: Option.Option<boolean> },
+  setup: {
+    readonly installed: boolean;
+    readonly connect: boolean | null;
+    readonly tailscale: boolean;
+  },
+  flags: { readonly connect: Option.Option<boolean>; readonly tailscale: Option.Option<boolean> },
 ) => {
-  const ask = Option.isNone(flags.connect) && Option.isNone(flags.lan);
+  const ask = Option.isNone(flags.connect) && Option.isNone(flags.tailscale);
   const start = {
     connect: setup.connect === true || (ask && !setup.installed && setup.connect !== null),
-    lan: setup.lan,
+    tailscale: setup.tailscale,
   };
   return {
     routes: {
       connect: Option.getOrElse(flags.connect, () => start.connect),
-      lan: Option.getOrElse(flags.lan, () => start.lan),
+      tailscale: Option.getOrElse(flags.tailscale, () => start.tailscale),
     } satisfies Routes,
     ask: ask
-      ? (["connect", "lan"] as const).filter((r) => r !== "connect" || setup.connect !== null)
+      ? (["connect", "tailscale"] as const).filter((r) => r !== "connect" || setup.connect !== null)
       : [],
   };
 };
 
-/** A running service reads IGLO_CODE_LAN and its T3 Connect link only when it starts. */
+/** A running service reads IGLO_CODE_TAILSCALE_SERVE and its T3 Connect link only when it starts. */
 const needsRestart = (before: Routes, after: Routes) =>
-  after.lan !== before.lan || (after.connect && !before.connect);
+  after.tailscale !== before.tailscale || (after.connect && !before.connect);
 
 const CHOICES = {
   connect: { title: "T3 Connect", description: "Creates a tunnel to control your PC." },
-  lan: { title: "Local network", description: "LAN and tailnet. Pairing code required." },
+  tailscale: {
+    title: "Tailscale",
+    description: "HTTPS on your tailnet through Tailscale Serve. Pairing code required.",
+  },
 } satisfies Record<Route, { readonly title: string; readonly description: string }>;
 
 /** The commands hints name, run with the caller's --base-dir and launcher. */
@@ -156,7 +156,6 @@ const resolveHints = Effect.fn("cli.up.resolve_hints")(function* (baseDir: Optio
     run: yield* command(""),
     pair: yield* command("pair"),
     up: yield* command("up"),
-    upNoLan: yield* command("up", ["--no-lan"]),
     connect: yield* command("connect"),
   };
 });
@@ -193,29 +192,9 @@ const formatSetup = (setup: Setup, hints: Hints) => {
                 : "off",
           ] as const,
         ]),
-    [
-      "Local network",
-      setup.host !== undefined
-        ? `overridden · IGLO_CODE_HOST=${setup.host}`
-        : setup.lanFromOldDefault
-          ? "on · kept from an older install"
-          : setup.lan
-            ? "on · pairing code only"
-            : "off",
-    ],
+    ["Tailscale", setup.tailscale ? "on · Tailscale Serve HTTPS, pairing code only" : "off"],
   ];
-  const notes = [
-    ...(setup.host === undefined && setup.lan
-      ? ["Anyone on your LAN or tailnet can reach the port. A pairing code is the only lock."]
-      : []),
-    ...(setup.lanFromOldDefault
-      ? [`Older installs keep LAN access on. Turn it off: \`${hints.upNoLan}\`.`]
-      : []),
-  ];
-  return [
-    ...rows.map(([label, value]) => `  ${label.padEnd(15)}${value}`),
-    ...(notes.length === 0 ? [] : ["", ...notes]),
-  ].join("\n");
+  return rows.map(([label, value]) => `  ${label.padEnd(15)}${value}`).join("\n");
 };
 
 const formatNextSteps = (routes: Routes, serviceInstalled: boolean, hints: Hints) =>
@@ -223,8 +202,10 @@ const formatNextSteps = (routes: Routes, serviceInstalled: boolean, hints: Hints
     ...(routes.connect
       ? ["On your other device, sign in to T3 Connect with the same account."]
       : []),
-    ...(routes.lan ? [`Run \`${hints.pair}\`. Use the code on your other device.`] : []),
-    ...(routes.connect || routes.lan
+    ...(routes.tailscale
+      ? [`Run \`${hints.pair}\`. Open the link on your other device in your tailnet.`]
+      : []),
+    ...(routes.connect || routes.tailscale
       ? []
       : [
           serviceInstalled
@@ -238,7 +219,7 @@ const interactiveTerminal = () => Boolean(process.stdin.isTTY && process.stdout.
 const setUp = Effect.fn("cli.up")(function* (flags: {
   readonly baseDir: Option.Option<string>;
   readonly connect: Option.Option<boolean>;
-  readonly lan: Option.Option<boolean>;
+  readonly tailscale: Option.Option<boolean>;
   readonly yes: boolean;
   readonly headless: boolean;
 }) {
@@ -265,7 +246,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     });
   }
 
-  const current = { connect: before.connect === true, lan: before.lan };
+  const current = { connect: before.connect === true, tailscale: before.tailscale };
   // A publish-only link is not "on", but a rollback must put it back.
   const priorPublishOnly =
     connectHooks.hasCloudPublicConfig &&
@@ -291,17 +272,17 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
       }),
     ).pipe(Effect.catchTags({ QuitError: () => Effect.succeed(null) }));
     if (picked === null) return yield* Console.log("Nothing changed.");
-    routes = { connect: picked.includes("connect"), lan: picked.includes("lan") };
+    routes = { connect: picked.includes("connect"), tailscale: picked.includes("tailscale") };
   } else if (plan.ask.length > 0 && !flags.yes && !before.service.installed) {
     return yield* new CliError.UserError({
       cause: "routes",
       userMessage: `No terminal. Choose access with ${
-        before.connect === null ? "--lan" : "--connect or --lan"
+        before.connect === null ? "--tailscale" : "--connect or --tailscale"
       }, or use --yes for the default. See \`iglo.code up --help\`.`,
     });
   }
   if (routes.connect && !current.connect) yield* requireConnectAllowed;
-  if (routes.lan && !current.lan) {
+  if (routes.tailscale && !current.tailscale) {
     const policy = yield* ManagedPolicy.ManagedPolicy;
     if (!ManagedLimits.allowsRemoteClients(policy)) {
       return yield* ManagedLimits.refuseRemoteClients(policy);
@@ -312,11 +293,13 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     clearAuthorization: false,
   });
   // Nothing to run in the background, but a route left on still gets turned off.
-  if (!before.service.installed && !routes.connect && !routes.lan) {
+  if (!before.service.installed && !routes.connect && !routes.tailscale) {
     if (current.connect || before.connectRevoked) {
       yield* disconnect;
     }
-    if (current.lan) yield* CliService.writeServiceEnv(baseDir, { IGLO_CODE_LAN: "false" });
+    if (current.tailscale) {
+      yield* CliService.writeServiceEnv(baseDir, { IGLO_CODE_TAILSCALE_SERVE: "false" });
+    }
     return yield* Console.log(formatNextSteps(routes, false, hints));
   }
   const { installedVersion } = before.service;
@@ -361,15 +344,22 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     !routes.connect && (current.connect || before.connectRevoked)
       ? (yield* disconnect).status === "failed"
       : false;
-  const previousLan = (yield* CliService.readServiceEnv(baseDir)).entries.IGLO_CODE_LAN;
+  const previousEntries = (yield* CliService.readServiceEnv(baseDir)).entries;
   // Also with no service manager: the file records the choice that `iglo.code status` shows.
-  yield* CliService.writeServiceEnv(baseDir, { IGLO_CODE_LAN: String(routes.lan) });
+  // Older versions listened on the LAN with IGLO_CODE_LAN; the server no longer reads it.
+  yield* CliService.writeServiceEnv(baseDir, {
+    IGLO_CODE_TAILSCALE_SERVE: String(routes.tailscale),
+    IGLO_CODE_LAN: undefined,
+  });
   // When the service step fails, an installed service still runs with the old
   // value, so the file goes back to match it.
   // A new T3 Connect link is undone too, with any tunnel the failed start saved, so a
   // rerun sees it as a change and restarts. The sign-in stays.
   const restoreServiceEnv = before.service.installed
-    ? CliService.writeServiceEnv(baseDir, { IGLO_CODE_LAN: previousLan }).pipe(
+    ? CliService.writeServiceEnv(baseDir, {
+        IGLO_CODE_TAILSCALE_SERVE: previousEntries.IGLO_CODE_TAILSCALE_SERVE,
+        IGLO_CODE_LAN: previousEntries.IGLO_CODE_LAN,
+      }).pipe(
         Effect.andThen(
           !routes.connect || current.connect
             ? Effect.void
@@ -384,26 +374,13 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   const rollBack = before.service.installed
     ? restoreServiceEnv.pipe(Effect.andThen(service.restart.pipe(Effect.ignore)))
     : Effect.void;
-  if (before.host !== undefined) {
-    yield* Console.warn(
-      `IGLO_CODE_HOST=${before.host} in service.env overrides the network choice. Remove it to apply it.`,
-    );
-  }
-
   const printServeCommand = Effect.fn(function* (reason: string) {
     const { command } = yield* resolveHostCliCommand("serve", [
       ...baseDirArgs,
-      // Explicit either way, so a IGLO_CODE_LAN in the shell cannot override the choice.
-      routes.lan ? "--lan" : "--no-lan",
+      // Explicit either way, so an IGLO_CODE_TAILSCALE_SERVE in the shell cannot override the choice.
+      routes.tailscale ? "--tailscale-serve" : "--no-tailscale-serve",
     ]);
     yield* Console.log(`${reason} Keep this command running:\n  ${command}`);
-    // A host wins over --lan and --no-lan, as it does in service.env.
-    const shellHost = (yield* HostProcess.Environment).IGLO_CODE_HOST;
-    if (shellHost !== undefined) {
-      yield* Console.warn(
-        `IGLO_CODE_HOST=${shellHost} in this shell overrides that choice. Unset it before you run the command.`,
-      );
-    }
   });
   let started = false;
   if (!before.service.supported) {
@@ -474,7 +451,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   yield* Console.log(
     // From what took effect: a failed service step can undo a choice.
     `\nThis machine\n${formatSetup(after, hints)}\n\n${formatNextSteps(
-      { connect: after.connect === true, lan: after.lan },
+      { connect: after.connect === true, tailscale: after.tailscale },
       after.service.installed,
       hints,
     )}`,
@@ -483,9 +460,9 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
 
 export const upCommand = Command.make("up", {
   ...projectLocationFlags,
-  lan: Flag.Boolean("lan").pipe(
+  tailscale: Flag.Boolean("tailscale").pipe(
     Flag.withDescription(
-      "Allow LAN and tailnet connections. Anyone there can reach the port; a pairing code is the only lock. Turn off with --no-lan.",
+      "Publish iglo.code on your tailnet over HTTPS with Tailscale Serve. Devices pair with a code. Turn off with --no-tailscale.",
     ),
     Flag.optional,
   ),
@@ -503,12 +480,12 @@ export const upCommand = Command.make("up", {
   ),
   Command.withExamples([
     { command: "iglo.code up", description: "Choose remote access." },
-    { command: "iglo.code up --lan", description: "Allow LAN access with pairing codes." },
-    { command: "iglo.code up --no-lan", description: "Stop LAN access." },
+    { command: "iglo.code up --tailscale", description: "Allow access over Tailscale Serve." },
+    { command: "iglo.code up --no-tailscale", description: "Stop Tailscale access." },
     { command: "iglo.code up --yes", description: "Take the defaults with no questions." },
     { command: "iglo.code status --json", description: "Read the settings from a script." },
   ]),
-  // iglo.code does not run T3 Connect, so `up` offers only the local network.
+  // iglo.code does not run T3 Connect, so `up` offers only Tailscale.
   Command.withHandler((flags) =>
     runCloudCommand(flags, setUp({ ...flags, connect: Option.none() }), { quietLogs: true }),
   ),
@@ -550,7 +527,7 @@ export const connectCommand = Command.make("connect", {
         return yield* setUp({
           ...flags,
           connect: Option.some(true),
-          lan: Option.none(),
+          tailscale: Option.none(),
           yes: false,
         });
       }),
@@ -572,11 +549,7 @@ const setupJson = (setup: Setup) =>
       },
       connect:
         setup.connect === null ? null : { enabled: setup.connect, revoked: setup.connectRevoked },
-      lan: {
-        enabled: setup.lan,
-        inheritedDefault: setup.lanFromOldDefault,
-        hostOverride: setup.host ?? null,
-      },
+      tailscale: { enabled: setup.tailscale },
     },
     null,
     2,

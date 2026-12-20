@@ -2,7 +2,7 @@
 
 **A fast, self-hosted web interface for coding agents — built on [T3 Code](https://t3.codes) and refined for multi-machine, long-running workflows.**
 
-Run your favorite coding agents on your Mac, Linux workstation, home server, or VPS, and drive them from any browser or phone over your local network, Tailscale, or SSH — with zero cloud relay, zero Node.js dependency, and sane defaults out of the box.
+Run your favorite coding agents on your Mac, Linux workstation, home server, or VPS, and drive them from any browser or phone over Tailscale — with zero cloud relay, zero Node.js dependency, and sane defaults out of the box.
 
 > **Unofficial fork notice:** iglo.code is an independent, unofficial fork of the open-source [T3 Code](https://github.com/pingdotgg/t3code) project and is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Almost all of the core engine, agent orchestration, git worktree workflow, diffs, checkpoints, remote sync, and UI foundation come directly from T3 Code. iglo.code tracks upstream closely so you keep getting T3 Code's improvements, while focusing on a lean self-hosted web experience and solving practical friction in daily use.
 
@@ -12,7 +12,7 @@ Powered by T3 Code's architecture and bring-your-own-subscription model:
 
 - **One workspace for all your agents.** Drive Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Kiro, Pi, Muse Code, fx, and ACP registry agents using the CLIs and logins you already have — including multiple accounts or API-key instances side by side.
 - **Isolated git worktrees, diffs & checkpoints.** Spin up parallel tasks without colliding in your working tree, inspect diffs and pull requests in place, and roll back cleanly with git checkpoints.
-- **Work from any device.** Host the server where your code lives and open the installable web app from a laptop or phone over `localhost`, LAN, Tailscale HTTPS, or SSH.
+- **Work from any device.** Host the server where your code lives and open the installable web app from a laptop or phone over `localhost` or Tailscale HTTPS.
 - **Built-in Browser, Terminal & Device panels.** Preview live web apps, drop into terminals, and stream iOS Simulators or Android Emulators right beside your threads.
 - **Schedules, webhooks & durable workflows.** Run recurring prompts, react to webhooks, or chain multi-step TypeScript workflows with human-in-the-loop approvals that survive server restarts.
 
@@ -69,14 +69,14 @@ curl -fsSL https://raw.githubusercontent.com/iglo-tech/iglo.code/main/scripts/in
 
 Common commands:
 
-| Goal                                      | Command                                                                     |
-| ----------------------------------------- | --------------------------------------------------------------------------- |
-| Start the server and open the web app     | `iglo.code`                                                                 |
-| Enable LAN / Tailscale access as a daemon | `iglo.code up` ([Remote access](./docs/user/remote-access.md))              |
-| Pair another browser or phone             | `iglo.code pair`                                                            |
-| Set up full Chrome + Xvfb on Linux        | `iglo.code browser setup`                                                   |
-| Import projects & threads from T3 Code    | `iglo.code import` ([Migration guide](./docs/user/migrate-from-t3-code.md)) |
-| Update to the latest release              | `iglo.code update` ([Updating](./docs/user/updating.md))                    |
+| Goal                                   | Command                                                                     |
+| -------------------------------------- | --------------------------------------------------------------------------- |
+| Start the server and open the web app  | `iglo.code`                                                                 |
+| Enable Tailscale access as a daemon    | `iglo.code up` ([Remote access](./docs/user/remote-access.md))              |
+| Pair another browser or phone          | `iglo.code pair`                                                            |
+| Set up full Chrome + Xvfb on Linux     | `iglo.code browser setup`                                                   |
+| Import projects & threads from T3 Code | `iglo.code import` ([Migration guide](./docs/user/migrate-from-t3-code.md)) |
+| Update to the latest release           | `iglo.code update` ([Updating](./docs/user/updating.md))                    |
 
 After starting, open **Settings → Providers** to enable any agent CLI installed on the host machine. Any device with a modern browser can connect — see [Install the web app](./docs/user/install.md#install-the-web-app) for adding it to your dock or home screen.
 

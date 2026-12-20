@@ -47,7 +47,6 @@ export const make = Effect.gen(function* () {
     sessionCookieName: resolveSessionCookieName({
       mode: config.mode,
       port: config.port,
-      host: config.host,
       instanceKey: config.stateDir,
       environmentId: yield* serverEnvironment.getEnvironmentId,
       development: config.devUrl !== undefined,

@@ -1,8 +1,18 @@
 # Remote architecture
 
-Each connection joins a client to one environment over HTTP and WebSocket. LAN, Tailscale, and SSH
+Each connection joins a client to one environment over HTTP and WebSocket. Loopback and Tailscale Serve
 change how the client reaches the server; they do not introduce a different execution model.
 Upstream's T3 Connect relay is disabled in this fork ([T3 Connect](./06_t3-connect.md)).
+
+## Reach is loopback or Tailscale Serve (fork)
+
+The server binds loopback only; a non-loopback `--host` is ignored with a warning. The only remote
+route is Tailscale Serve HTTPS. [DirectEndpoints](../../apps/server/src/environment/DirectEndpoints.ts)
+advertises just that URL, found by probing the MagicDNS name rather than by trusting
+`IGLO_CODE_TAILSCALE_SERVE`, since `pair` can publish Serve without the service. Clients drop saved
+and learned routes that are neither https nor loopback, and SSH routes, silently. The wire schema
+still accepts the `lan` endpoint kind from older servers and upstream; clients ignore it.
+Upstream's LAN and SSH-route code is stripped on each sync ([fork differences](../../.agents/skills/sync-upstream/fork-differences.md)).
 
 ## Identity is independent of the route
 
@@ -82,14 +92,6 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   layout command still runs only with a person's approval of its text, and for an agent only from
   a thread in Full access, both checked in
   [`TaskFolders`](../../apps/server/src/workspace/TaskFolders.ts) at every run.
-- **Links drive managed provider runtimes, never credentials.**
-  [`ProviderFleetSync`](../../apps/server/src/provider/ProviderFleetSync.ts) follows a peer only
-  while that peer holds a live full-access link session here (`PeerLinks.holdsSessionHere`), and
-  only peers advertising the `providerFleetSync` capability are asked. What travels is a record of
-  driver, time and origin; this machine applies it through its own installer, enables an instance
-  it already has only after the install works, and removes only a managed runtime directory.
-  Adopted records are shared on, so a change spreads through every machine that follows another,
-  not only pairwise.
 - **Namespace idempotency keys.** All callers on the linking side share one session on the receiving
   side, so idempotency keys must be hashed with the caller's namespace before forwarding.
 - **Clients read linked threads as standard thread streams.**
@@ -101,7 +103,7 @@ side lists and revokes it in Sharing & access like any other session, and owns i
 Each server serves the web client, and the browser stores its connection catalog locally and
 connects directly to each environment, including ones other than the server that served the page. No
 server proxies another's traffic or holds the catalog, so a page loaded over HTTPS (such as through
-Tailscale Serve) cannot reach a plain HTTP LAN backend. Pairing URLs carry the secret in the
+Tailscale Serve) cannot reach a plain HTTP backend. Pairing URLs carry the secret in the
 fragment, which never reaches a server in a request; the browser exchanges it and strips it from
 history. Moving the token into a query parameter would disclose it to whatever origin serves the page.
 
@@ -111,9 +113,7 @@ history. Moving the token into a query parameter would disclose it to whatever o
   owner's own Tailscale devices without pairing
   ([Environment authentication](./04_environment-auth.md#non-standard-principals)) and pairs
   everyone else.
-- SSH reaches a server through a port the user forwards to a server they started there. The browser has
-  no SSH launcher: upstream's desktop app owned that lifecycle, and the
-  [launcher](../../packages/ssh/src/tunnel.ts) has no caller here. The server uses only
+- SSH is not a client route. The server uses only
   [SSH commands](../../packages/ssh/src/command.ts) for remote device hosts.
 - Remote servers outlive client releases. Clients negotiate features via advertised capabilities
   rather than assuming version parity. Process replacement uses the

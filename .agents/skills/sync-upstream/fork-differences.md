@@ -30,11 +30,22 @@ current when an authorized change replaces a decision.
   request, Antigravity-owned identifiers, runtime labels, and state files use
   `iglo-code`; legacy state filenames are read only to preserve
   existing profiles, and ACP/package API names remain upstream-owned.
-- **Antigravity runs only iglo.code's own install.** `AntigravityInstallation` resolves the managed
-  runtime or an explicit **Binary path**, never an `agy` found on PATH (upstream prefers a
-  compatible PATH `agy` and updates it with `agy update`). In `providerInstallation.ts` Antigravity's install route is `managedRoute(antigravityInstallation)` only; upstream's vendor-script route, `resolveCompatiblePath`, and vendor Antigravity watch stay out. The fork drops upstream's `resolvePath`
-  and its PATH probe cache; the `"path"` source literal and the driver's PATH branches stay so
-  upstream's driver merges cleanly, but `resolve` never returns them. Quota reads run `agy usage --json` with the session's sign-in environment instead of
+- **Provider CLIs install only through the vendor's own installer.** Install (Settings, Welcome,
+  `provider_install`, `iglo.code provider install`) runs the official command from
+  `packages/shared/src/vendorCliInstall.ts` for every driver that has one (Claude, Codex,
+  Antigravity, OpenCode, Kiro, Pi, Muse, fx) through `VendorCliInstallation`, streams its
+  output (URL credentials masked) into `ProviderInstallState.command`/`output`, and links to the
+  CLI it put on PATH. Upstream's managed downloads stay out: `AntigravityInstallation` and
+  `CodexInstallation` only resolve a device binary (PATH `agy`/`codex`, or Binary path) and fall
+  back to an earlier release's `tools/antigravity-acp` or `tools/codex` copy read-only, never
+  downloading, updating, or deleting it; `providerInstallRemove`, `managedUpdate`, and the
+  managed install phases are gone. Antigravity updates with `agy update`, managed-mode Codex
+  through the device Codex's own maintenance. `ProviderInstanceRegistry` offers
+  `setup.canInstall` for any vendor-installable driver whose CLI is missing and whose Binary path
+  is default. `hydratePosixPath` always appends existing CLI folders (mise shims, nvm default,
+  `~/.local/bin`, Homebrew) after the shell PATH, and the maintenance resolver follows a mise
+  shim to a mise Node's npm global. ACP Registry agents keep upstream's registry downloads.
+  Quota reads run `agy usage --json` with the session's sign-in environment instead of
   upstream's token copy in `usage-home`: on Linux `usage-home/.gemini/antigravity-cli` links to the
   profile's `antigravity-acp`; on macOS the read keeps the real home for the login Keychain. The
   driver deletes upstream-era `usage-home` copies at startup. See 03_providers.md.
@@ -200,10 +211,8 @@ current when an authorized change replaces a decision.
   `linux-arm64-sea.ts`) stays out too; `build-exe` produces one Bun AOT executable
   (`bun build --compile --aot --aot-allow-code-from-disk` with `--external` args from
   `cliAotExternalArgs()` so `ws` and disk-backed `createRequire` packages stay external while
-  `ws-rpc` stays bundled). Until stable Bun ships `--aot` (tracked in
-  `iglo-tech/iglo.code#121`), `build-exe` installs `BUN_AOT_RELEASE = "canary"` from
-  `bunRuntime.ts` into the user cache for the compile step while `runtime/bun` stays on
-  `BUN_VERSION`. AOT cannot cross-compile and the AOT server crashes under Rosetta
+  `ws-rpc` stays bundled). Both `build-exe` and the bundled `runtime/bun` use the stable
+  `BUN_VERSION` pin. AOT cannot cross-compile and the AOT server crashes under Rosetta
   (`unable to mmap ExecutableHeap`), so each archive builds on its own hosted runner.
   Keep upstream's `--max-old-space-size` and its child-heap test out of
   [DocumentText](../../../apps/server/src/provider/DocumentText.ts): Bun ignores
@@ -216,6 +225,7 @@ current when an authorized change replaces a decision.
   under Bun through a `Bun.plugin` namespace, which also records local helpers it could not
   find (upstream does that in its Node hook) and never the entry file itself. Upstream's benchmarks (`scripts/metrics`: Node/V8-inspector server, web and
   mobile) stay removed: they build on the removed e2e scenarios and Playwright.
+  Upstream's Node `--import` startup profiler (`scripts/profile-startup*.mjs`) stays removed too.
   Upstream's Linux `ProcessLauncher` (`process/ProcessLauncher.ts`, now Effect's
   `NodeChildProcessProxy`, with its `__process-launcher` dispatch in `bin.ts` and its
   `processRunner.test.ts` cases) stays removed and the server keeps `NonBlockingSpawner`: it works around libuv forking the
@@ -264,9 +274,16 @@ current when an authorized change replaces a decision.
   Update everything as the servers' target, and offer Reload once the server
   runs ahead of the page. See [appRelease.ts](../../../apps/web/src/state/appRelease.ts);
   keep the web branches when upstream changes the desktop update UI.
-  Update everything advances each host after its own providers finish. Preserve
-  the bounded wait in ProviderInstallationGate and the blockedByActiveWork
-  result that keeps a busy host out of server restarts and server-only retries.
+  Update everything advances each host after its own providers finish. The
+  bounded drain wait is upstream's (`drainTimeout`/`onTimeout` in
+  ProviderInstallationGate); preserve the fork's blockedByActiveWork flag on its
+  busy failure in providerMaintenanceRunner, which keeps a busy host out of server
+  restarts and server-only retries.
+  Before restarting a host, Update everything trusts the provider list each update
+  request returned over the debounced provider push for that same update (matched
+  by its `startedAt`), and shows an update that finished without proving its new
+  version (`unchanged`) as "not verified", not failed. Keep the runner's verify
+  messages naming the CLI path and the version it reports.
   Keep the macOS and Linux service launcher and server on the same fixed
   executable path, including trial and rollback. Preserve opt-in local Developer ID
   signing, report local recovery steps for unavailable SSH keychains, and
@@ -284,7 +301,7 @@ current when an authorized change replaces a decision.
   [serviceLauncher.ts](../../../apps/server/src/serviceLauncher.ts).
 - **Device and remote features.** Retain the Device panel, local/SSH device hosts,
   `expo-device-hub`, `agent-device`, provider helpers, Browser streams, and
-  local, LAN, Tailscale, and SSH connections. Device tool installation and execution
+  local and Tailscale connections. Device tool installation and execution
   use the supported Bun interpreter, including remote version checks; removing
   native T3 clients must not remove users' device-project support.
 - **Tailscale devices join without pairing.** A browser on a device Tailscale
@@ -293,9 +310,22 @@ current when an authorized change replaces a decision.
   ([TailnetTrust.ts](../../../apps/server/src/auth/TailnetTrust.ts)), which the
   web client tries before showing the pairing page. The `trustTailnetDevices`
   server setting (on by default, a switch in Sharing & access) turns it off, and
-  a managed policy without remote clients refuses it. Sharing & access makes a
-  pairing link in one click (**Pair device**, standard scopes, QR shown); the
-  label and scope picker moved to **Custom link**.
+  a managed policy without remote clients refuses it. Pairing has one action:
+  **Pair device** at the top of Sharing & access makes a link with the standard
+  scopes in one click. Upstream's **Custom link** dialog (label and scope picker)
+  is removed, **Revoke others** lives inside the expanded client list, and the
+  pairing page tells an unpaired browser where that button is.
+- **One Connect action for machines.** Settings → Environments has a single
+  **Connect** button ([ConnectMachines.tsx](../../../apps/web/src/components/settings/ConnectMachines.tsx),
+  upstream's `LinkSeveralEnvironments.tsx`): tick reachable machines, or paste a
+  **Pair device** link for one this app does not reach yet, which joins it
+  (`connectPairing`) and then links it like the rest (minted code, both ways).
+  Every map gesture (the plus, drops, details, link back) opens the same dialog.
+  Upstream's **Add environment** button, the **Link** button and single
+  `LinkEnvironmentDialog` (manual address and code, through-link codes),
+  **Link several…** and the map's code-only drop notice are removed;
+  `AddEnvironmentDialog` stays only for **Add route** and a linked thread's
+  pairing fallback. Keep them out on sync.
 - **Fleet page.** `/fleet` is fork-only: host health for every connected or linked
   machine. Its overview is a map of servers only, with no browser or route column
   (that stays in the Settings map): each card branches off one backbone from a
@@ -321,6 +351,13 @@ current when an authorized change replaces a decision.
   Playwright launchers or Chrome downloads in the pane. Only HTML rendering
   uses the isolated Chrome installer and its separate render-setup command.
   Verify agent edits in the focused field before reporting success.
+  Upstream's browser data import (cookie import, its `BrowserCookieImport` policy and Group Policy
+  name) stays removed (#149); drop that name from upstream's shipped-names list in
+  `policyTemplates.test.ts`. Fork-only manageable settings go in `policy/fixtures/current.json`.
+  Bound every Ardia CLI call by its caller's deadline and kill the client when it
+  expires: Ardia holds a session's later commands behind one in flight, and Chromium
+  answers `Page.navigate` only at commit. An agent navigate that misses its deadline
+  stops the load; a human or restored one keeps loading, and status reports it as loading.
 - **Agents treat the browser as the user's signed-in browser.** The injected
   "Visuals and preview" rules tell agents to open and read a URL behind a login
   in `preview_*` before claiming no access, and to read a tab the user already
@@ -352,7 +389,7 @@ current when an authorized change replaces a decision.
   server requires it), while
   an accepted reciprocal offer and stored rows keep an older peer's lower access. The offered link-back addresses
   are MagicDNS names probed to answer as this server, even when Serve was
-  published by `pair --tailscale` rather than the service, and the CLI reads the
+  published by `pair` rather than the service, and the CLI reads the
   running server's bind and port from its runtime state; that self-probe waits
   out a Serve certificate being issued (`TAILNET_NAME_PROBE_TIMEOUT` in
   [DirectEndpoints.ts](../../../apps/server/src/environment/DirectEndpoints.ts)).
@@ -370,7 +407,7 @@ current when an authorized change replaces a decision.
   `peerLinks` group with its `PeerLinkAuthenticated` middleware
   ([environmentHttp.ts](../../../packages/contracts/src/environmentHttp.ts)),
   [OwnLinkOrigins.ts](../../../apps/server/src/peer/OwnLinkOrigins.ts) (addresses
-  a peer can reach back: tailnet entries only — plain-http LAN and loopback are
+  a peer can reach back: tailnet entries only — plain-http and loopback are
   refused by the peer's own address rules — and `preferHttps`, which drops every
   non-loopback plain-http origin once an https one is known; PeerLinks applies it
   when offering, reading, storing and merging a link's addresses, and a check
@@ -396,7 +433,7 @@ current when an authorized change replaces a decision.
   the wire means one way. The accepting link passes `reciprocal: false` so
   offers never loop, a failed offer revokes its one-time code, and each teardown
   hop fires only when a row was removed, so the hops stop. Web: the outcome notices in
-  [LinkedEnvironmentsSettings.tsx](../../../apps/web/src/components/settings/LinkedEnvironmentsSettings.tsx)
+  [ConnectMachines.tsx](../../../apps/web/src/components/settings/ConnectMachines.tsx)
   and [LinkRequestCard.tsx](../../../apps/web/src/components/chat/LinkRequestCard.tsx),
   the answer field in
   [linkRequest.ts](../../../packages/client-runtime/src/linkRequest.ts), and the
@@ -504,7 +541,11 @@ current when an authorized change replaces a decision.
     environment has not reported its scratch root still merges into the one No project
     entry (`isScratchProjectOrDefault`).
     Upstream's combobox pieces (`ProjectComboboxRow.tsx`, `filterSidebarProjectScopeItems`,
-    `reduceSidebarProjectScopeMenuState`) stay removed.
+    `reduceSidebarProjectScopeMenuState`) stay removed, and so does upstream's
+    environment filter that lives in that menu (`SidebarEnvironmentFilter.tsx`,
+    `sidebarExcludedEnvironmentIds`, `filterSidebarProjectScopeKeysByEnvironment`, and the
+    `excludedEnvironmentIds` plumbing through the sidebar, drafts, project groups, and
+    `chat.new`): the rail has no place for it.
   - **New thread.** The header is the search field with a ghost pencil icon beside
     it, with no Add project or filter buttons (adding lives in the command palette). A
     one-project rail scope starts the thread there, preferring the open thread's
@@ -579,10 +620,15 @@ current when an authorized change replaces a decision.
   (`isProviderUsageAccessAllowed` in `contracts/providerInstance.ts`), `UsageSummary`
   no longer carries `accessRequests`, and the Welcome checkbox, Usage question, and
   thread-details dialog are gone. Only an explicit `denied` from the Settings switch
-  stops reading. Keep this when upstream changes usage access.
+  stops reading. Keep this when upstream changes usage access. Since access starts
+  allowed here, denying it is the common change, so `ClaudeDriver` publishes its snapshot through
+  `hideDeniedWorkspace`: the managed snapshot keeps a workspace a later probe omits,
+  so without it the organization read from Claude's sign-in file stays visible after
+  the user denies access. `ProviderRegistry` also resyncs a carried-over instance whose
+  published workspace changed, so the toggle reaches clients without waiting for a probe.
 
 - **Provider setup through MCP and the CLI.** Agents check, install, update,
-  remove, and sign in providers with `provider_status`, `provider_install`,
+  and sign in providers with `provider_status`, `provider_install`,
   and `provider_sign_in`
   ([toolkits/provider](../../../apps/server/src/mcp/toolkits/provider/)), which
   take `environmentId` and so route to linked environments like the project
@@ -599,29 +645,6 @@ current when an authorized change replaces a decision.
   schemas live in
   [contracts providerMcp.ts](../../../packages/contracts/src/providerMcp.ts).
   Upstream has no equivalent; if it adds its own, keep one set of tools.
-- **Provider sync across linked environments.**
-  [ProviderFleetSync.ts](../../../apps/server/src/provider/ProviderFleetSync.ts)
-  keeps one newest-wins record per managed runtime (Antigravity, managed Codex)
-  in `<stateDir>/provider-fleet-sync.json`. `ProviderInstallation.subscribeLocalChanges`
-  reports installs that added a runtime and removals that removed one, from any
-  surface; sync's own calls pass `fromSync`, and updates are not reported.
-  Every ten minutes it reads the optional `sync` block of `provider_status`
-  from peers whose bound session here is live and spent from a full-access
-  peer-link grant (`peerSessionHereIsFullAccess` in PeerLinks.ts) and that
-  advertise the `providerFleetSync` capability; it adopts newer records (not
-  more than a day ahead) and applies them. It never creates or enables an
-  instance it does not manage (custom binary paths excluded), enables only after
-  installing, leaves an already installed provider's enabled state alone, and
-  does not act on a removal for a driver it had no record of. Turning sync off
-  or keeping a driver local forgets that driver's records at once (settings
-  subscription), so rejoining installs what the fleet has but never removes.
-  Adopted records are re-shared, so changes spread fleet-wide.
-  Records name a driver, a time and an origin only; removal deletes only
-  `<baseDir>/tools/<runtime>`, never a `local` install. Platform, custom-path and
-  not-managed refusals are final; other failures back off (8 tries). Settings
-  `providerFleetSync` and `providerFleetSyncLocalOnly` (Settings switch,
-  `iglo.code provider sync`, `environment_preferences_update`);
-  `provider_fleet` and `iglo.code provider fleet` show the matrix.
 - **Move a thread between projects.** Upstream ships the server side
   (`threads.moveWorkspace` in
   [ThreadWorkspaceService.ts](../../../apps/server/src/project/ThreadWorkspaceService.ts),
@@ -762,7 +785,10 @@ current when an authorized change replaces a decision.
   reads them once from `IGLO_CODE_PI_BOT_INSTRUCTIONS` in its extension and deletes it from
   `process.env` (also when iglo.code's MCP is absent). Fx and Kiro take none, so a bot there runs
   as a plain thread. On upstream syncs keep these hooks in `runtimeInstructions.ts`,
-  `CodexAdapter.ts`, `ClaudeAdapter.ts`, the Pi extension, and `runtimeLayer.ts`. `thread_launch`
+  `CodexAdapter.ts`, `ClaudeAdapter.ts`, the Pi extension, and `runtimeLayer.ts`. Upstream's
+  `isT3RuntimeBlock` (`orchestrationInstructions.ts`), which strips a runtime block an ACP agent
+  replays after a follow-up, also accepts the fork's memory note and a trailing `<bot>` block, and
+  reads `AGENT_FEEDBACK_INSTRUCTIONS` lazily because `runtimeInstructions.ts` imports it back. `thread_launch`
   and `create_threads` stamp `launchedByThreadId` with their caller (server-only:
   `withCreationProvenance` strips it from clients; forks drop it but stay bots, subagent children
   drop it and `bot`),
@@ -833,8 +859,8 @@ current when an authorized change replaces a decision.
   cap. It removes any ambient `OPENROUTER_API_KEY` and passes only iglo.code's key (`memory`
   settings, or the Cloud speech OpenRouter key with `keySource: "cloudSpeech"`); with none,
   the CLI reads its own credentials file. `MemoryBinaryResolver` picks `memory.binaryPath`,
-  then the managed copy, then `PATH`. `MemoryInstallation` (modelled on `CodexInstallation`,
-  no fleet sync) installs the latest GitHub release of `iglo-tech/iglo.memory` (tag from the
+  then the managed copy, then `PATH`. `MemoryInstallation` (modelled on upstream's managed `CodexInstallation`)
+  installs the latest GitHub release of `iglo-tech/iglo.memory` (tag from the
   `releases/latest` redirect, SHA-256 from `SHA256SUMS`) into
   `<baseDir>/tools/iglo.memory/<version>/` behind an atomic `active.json`, after tar entry
   validation and a staged `--version` check; the previous version stays active until the new
@@ -903,3 +929,13 @@ current when an authorized change replaces a decision.
   `probeCodexAppServerProvider` uses an independent scope and closes it directly when the
   provider scope is closed (`CodexProvider.test.ts` covers it). Keep this until upstream
   handles the retired case itself.
+- **Tailscale only; no LAN or SSH client routes.** The server binds loopback only, and
+  remote access is Tailscale Serve HTTPS. Upstream's `--lan`/`IGLO_CODE_LAN`,
+  private-network listener, LAN address discovery
+  ([startupAccess.ts](../../../apps/server/src/startupAccess.ts),
+  [DirectEndpoints.ts](../../../apps/server/src/environment/DirectEndpoints.ts)), LAN route kind
+  and SSH routes in `packages/client-runtime/src/connection`, and the web SSH connection UI and
+  network-access toggle are removed; strip them again after each sync. The wire schema still
+  accepts `lan` endpoints and clients ignore them. `iglo.code up` offers Tailscale
+  (`IGLO_CODE_TAILSCALE_SERVE`) instead of Local network, and `iglo.code pair` defaults to the
+  Tailscale Serve URL (`--no-tailscale` for loopback). SSH device hosts stay.

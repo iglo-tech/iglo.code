@@ -8,7 +8,7 @@ description: Import T3 Code upstream changes into iglo.code while preserving its
 This fork ships the web client and server. The desktop and native mobile apps are
 deliberately removed so agents cannot spend work customizing them. Keep shared
 contracts, client runtime, server compatibility, CLI distribution, remote access
-over LAN, Tailscale, and SSH, and the Device panel. iglo.code runs side by side
+over Tailscale, and the Device panel. iglo.code runs side by side
 with an installed T3 Code, so every import must keep its runtime identity apart. Testing a user's mobile project and using a mobile browser
 are separate features from shipping T3 Code's native clients.
 
@@ -106,6 +106,12 @@ improvements with the standalone distribution in
 rewrites known imports and does not preserve all fork customizations automatically.
 Retain shared implementation code even if it includes desktop/mobile adapters or
 comments. Preserve remote access, mobile browsers, and users' device projects.
+
+Upstream's LAN access and SSH-forward client routes are removed here. After an
+import, check that none came back (the `--lan` flag, private-network listener,
+LAN endpoint discovery, LAN and SSH route kinds in `client-runtime`, the web SSH
+connection UI) and strip them per the Tailscale entry in
+[fork-differences.md](fork-differences.md).
 
 Regenerate `pnpm-lock.yaml` with `vp i --lockfile-only --ignore-scripts` after
 pruning, then install with `vp i --frozen-lockfile`. If `vp` is absent, use the

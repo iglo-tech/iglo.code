@@ -158,7 +158,7 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
     () => {
       const box = Story.Host.define("env-wakeups", {
         label: "Workstation",
-        httpBaseUrl: "http://192.168.1.20:4773",
+        httpBaseUrl: "https://direct-20.tail1234.ts.net",
       });
 
       return Story.make({ name: "foreground-wakeups-and-mobile-resume-swap", hosts: [box] })(
@@ -199,26 +199,26 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
   );
 
   it.effect(
-    "switches from silent LAN HTTP origin to answering tailnet route on checkHttpOrigin",
+    "switches from silent loopback HTTP origin to answering tailnet route on checkHttpOrigin",
     () => {
       const box = Story.Host.define("env-http-switch", {
         label: "Workstation",
-        httpBaseUrl: "http://192.168.1.20:4773",
-        aliasOrigins: ["http://100.101.102.20:4773"],
+        httpBaseUrl: "http://127.0.0.1:4020",
+        aliasOrigins: ["https://tail-20.tail1234.ts.net"],
       });
 
       return Story.make({ name: "silent-http-origin-route-switch", hosts: [box] })(
         Story.Client.registerBearer(box, {
-          httpBaseUrl: "http://192.168.1.20:4773",
-          connectionId: "bearer:lan",
+          httpBaseUrl: "http://127.0.0.1:4020",
+          connectionId: "bearer:loopback",
         }),
         Story.Client.registerBearer(box, {
-          httpBaseUrl: "http://100.101.102.20:4773",
+          httpBaseUrl: "https://tail-20.tail1234.ts.net",
           connectionId: "bearer:tailnet",
         }),
         Story.Client.awaitConnected(box, { minGeneration: 1 }),
 
-        Connection.setEndpoint(box, { origin: "http://192.168.1.20:4773", httpSilent: true }),
+        Connection.setEndpoint(box, { origin: "http://127.0.0.1:4020", httpSilent: true }),
         Story.Client.expectConnected(box),
         Connection.checkHttpOrigin(box),
         Story.settle(),
@@ -226,18 +226,20 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
         Story.advance("2600 millis"),
         Story.advance("500 millis"),
         Story.Client.awaitConnected(box, { minGeneration: 2 }),
-        Connection.expectState(box, { prepared: { httpBaseUrl: "http://100.101.102.20:4773" } }),
+        Connection.expectState(box, {
+          prepared: { httpBaseUrl: "https://tail-20.tail1234.ts.net" },
+        }),
       );
     },
   );
 
   it.effect(
-    "races LAN vs relay, tracks refused preferred routes, restores on auth recovery, and saves learned tailnet endpoints",
+    "races a preferred direct route vs relay, tracks refused preferred routes, restores on auth recovery, and saves learned tailnet endpoints",
     () => {
       const box = Story.Host.define("env-routes", {
         label: "Multi-route Box",
-        httpBaseUrl: "http://192.168.1.50:4773",
-        aliasOrigins: ["https://tunnel-routes.example.test", "http://100.101.102.50:4773"],
+        httpBaseUrl: "https://direct-50.tail1234.ts.net",
+        aliasOrigins: ["https://tunnel-routes.example.test", "https://tail-50.tail1234.ts.net"],
       });
 
       return Story.make({
@@ -247,27 +249,30 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
       })(
         Story.Relay.linkHost(box, { httpBaseUrl: "https://tunnel-routes.example.test" }),
 
-        // Slow LAN (>500ms head-start) yields to Relay.
+        // Slow direct route (>500ms head-start) yields to Relay.
         Connection.setEndpoint(box, {
-          origin: "http://192.168.1.50:4773",
+          origin: "https://direct-50.tail1234.ts.net",
           httpDelay: "2500 millis",
         }),
         Story.Client.registerBearer(box, {
-          httpBaseUrl: "http://192.168.1.50:4773",
-          connectionId: "bearer:lan-routes",
+          httpBaseUrl: "https://direct-50.tail1234.ts.net",
+          connectionId: "bearer:direct-routes",
         }),
         Story.Client.registerRelay(box),
         Story.advance("600 millis"),
         Story.Client.awaitConnected(box, { minGeneration: 1 }),
         Connection.expectState(box, { prepared: { targetTag: "RelayConnectionTarget" } }),
 
-        // Fast LAN refusing auth keeps Relay active and records refusedRouteIds.
-        Connection.setEndpoint(box, { origin: "http://192.168.1.50:4773", httpDelay: null }),
+        // Fast direct route refusing auth keeps Relay active and records refusedRouteIds.
+        Connection.setEndpoint(box, {
+          origin: "https://direct-50.tail1234.ts.net",
+          httpDelay: null,
+        }),
         Auth.setHostFault(box, {
           wsTicket: {
             status: 401,
             credentialFailureReason: "session_revoked",
-            traceId: "trace-lan-refused",
+            traceId: "trace-direct-refused",
           },
         }),
         Story.Network.wakeup("network-changed"),
@@ -279,7 +284,7 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
           prepared: { targetTag: "RelayConnectionTarget" },
         }),
 
-        // Restored LAN auth switches back to preferred LAN and clears refusedRouteIds.
+        // Restored direct auth switches back to the preferred direct route and clears refusedRouteIds.
         Auth.setHostFault(box, { wsTicket: null }),
         Story.Network.wakeup("network-changed"),
         Story.advance("1 second"),
@@ -291,12 +296,12 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
 
         // Learned tailnet endpoint from discoveryUpdated is saved without churning active session.
         Connection.pushDiscovery(box, {
-          directEndpoints: [{ httpBaseUrl: "http://100.101.102.50:4773", kind: "tailnet" }],
+          directEndpoints: [{ httpBaseUrl: "https://tail-50.tail1234.ts.net", kind: "tailnet" }],
         }),
         Story.settle(12),
         Connection.expectStorage(box, {
           learnedProfile: {
-            httpBaseUrlPrefix: "http://100.101.102.50:4773",
+            httpBaseUrlPrefix: "https://tail-50.tail1234.ts.net",
             network: "tailscale",
           },
         }),
@@ -306,16 +311,16 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
   );
 
   it.effect(
-    "blocks publish-only relay alone but backs off transiently alongside silent LAN",
+    "blocks publish-only relay alone but backs off transiently alongside silent loopback",
     () => {
       const publishOnly = Story.Host.define("env-publish-only", {
         label: "Publish Only Box",
-        httpBaseUrl: "http://192.168.1.51:4773",
+        httpBaseUrl: "http://127.0.0.1:4051",
         aliasOrigins: ["https://tunnel-publish-only.example.test"],
       });
 
       return Story.make({
-        name: "publish-only-relay-vs-silent-lan",
+        name: "publish-only-relay-vs-silent-loopback",
         initialCloudAccount: { accountId: "account-1" },
         hosts: [publishOnly],
       })(
@@ -330,12 +335,12 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
         }),
 
         Connection.setEndpoint(publishOnly, {
-          origin: "http://192.168.1.51:4773",
+          origin: "http://127.0.0.1:4051",
           httpSilent: true,
         }),
         Story.Client.registerBearer(publishOnly, {
-          httpBaseUrl: "http://192.168.1.51:4773",
-          connectionId: "bearer:publish-only-lan",
+          httpBaseUrl: "http://127.0.0.1:4051",
+          connectionId: "bearer:publish-only-loopback",
         }),
         Story.advance("1 second"),
         Story.advance("5 seconds"),
@@ -352,7 +357,7 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
     () => {
       const box = Story.Host.define("env-route-order", {
         label: "Route Order Box",
-        httpBaseUrl: "http://192.168.1.50:4773",
+        httpBaseUrl: "https://direct-50.tail1234.ts.net",
         aliasOrigins: ["https://tunnel-routes.example.test"],
       });
 
@@ -364,14 +369,14 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
       })(
         Story.Relay.linkHost(box, { httpBaseUrl: "https://tunnel-routes.example.test" }),
         Story.Client.registerBearer(box, {
-          httpBaseUrl: "http://192.168.1.50:4773",
-          connectionId: "bearer:lan-routes",
+          httpBaseUrl: "https://direct-50.tail1234.ts.net",
+          connectionId: "bearer:direct-routes",
         }),
         Story.Client.registerRelay(box),
         Story.Client.awaitConnected(box, { minGeneration: 1 }),
 
         Connection.setEndpoint(box, {
-          origin: "http://192.168.1.50:4773",
+          origin: "https://direct-50.tail1234.ts.net",
           httpDelay: "600 millis",
         }),
         Story.Client.restart(),
@@ -507,8 +512,8 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
     () => {
       const dualDirect = Story.Host.define("env-dual-direct", {
         label: "Dual Direct",
-        httpBaseUrl: "http://192.168.1.51:4773",
-        aliasOrigins: ["http://192.168.1.52:4773"],
+        httpBaseUrl: "http://127.0.0.1:4051",
+        aliasOrigins: ["http://127.0.0.1:4052"],
       });
       const dualRoute1 = `bearer:${dualDirect.environmentId}:1`;
       const dualRoute2 = `bearer:${dualDirect.environmentId}:2`;
@@ -518,17 +523,17 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
           wsTicket: { status: 401, credentialFailureReason: "session_revoked" },
         }),
         Connection.setEndpoint(dualDirect, {
-          origin: "http://192.168.1.52:4773",
+          origin: "http://127.0.0.1:4052",
           httpSilent: true,
         }),
         Story.Client.registerBearer(dualDirect, {
           connectionId: dualRoute1,
-          httpBaseUrl: "http://192.168.1.51:4773",
+          httpBaseUrl: "http://127.0.0.1:4051",
           bearerToken: "revoked",
         }),
         Story.Client.registerBearer(dualDirect, {
           connectionId: dualRoute2,
-          httpBaseUrl: "http://192.168.1.52:4773",
+          httpBaseUrl: "http://127.0.0.1:4052",
           bearerToken: "revoked",
         }),
         Connection.stepUntil(dualDirect, { step: "1 second", maxSteps: 6, phase: "blocked" }),
@@ -730,7 +735,7 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
     () => {
       const mobileBox = Story.Host.define("env-mobile-deep", {
         label: "Mobile Deep",
-        httpBaseUrl: "http://192.168.1.60:4773",
+        httpBaseUrl: "http://127.0.0.1:4060",
       });
 
       return Story.make({ name: "supervisor-liveness-probe-and-stall", hosts: [mobileBox] })(
@@ -778,68 +783,70 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
   );
 
   it.effect(
-    "reconnects relay on credentials-changed, upgrades to learned LAN, switches back on dead LAN, and manages learned routes from discovery",
+    "reconnects relay on credentials-changed, upgrades to learned Tailscale route, switches back on dead Tailscale route, and manages learned routes from discovery",
     () => {
-      const relayLanBox = Story.Host.define("env-relay-lan-deep", {
-        label: "Relay LAN Deep",
-        httpBaseUrl: "https://relay-lan-deep.example.test",
-        aliasOrigins: ["http://192.168.1.61:4773"],
+      const relayTailnetBox = Story.Host.define("env-relay-tailnet-deep", {
+        label: "Relay Tailnet Deep",
+        httpBaseUrl: "https://relay-tailnet-deep.example.test",
+        aliasOrigins: ["https://tail-61.tail1234.ts.net"],
         dpopEnabled: true,
       });
 
       return Story.make({
-        name: "relay-lan-upgrade-fallback-and-learned-routes",
+        name: "relay-tailnet-upgrade-fallback-and-learned-routes",
         initialCloudAccount: { accountId: "account-1" },
-        hosts: [relayLanBox],
+        hosts: [relayTailnetBox],
       })(
-        Story.Relay.linkHost(relayLanBox, { httpBaseUrl: "https://relay-lan-deep.example.test" }),
-        Story.Client.registerRelay(relayLanBox),
-        Story.Client.awaitConnected(relayLanBox, { minGeneration: 1 }),
+        Story.Relay.linkHost(relayTailnetBox, {
+          httpBaseUrl: "https://relay-tailnet-deep.example.test",
+        }),
+        Story.Client.registerRelay(relayTailnetBox),
+        Story.Client.awaitConnected(relayTailnetBox, { minGeneration: 1 }),
 
         Story.Network.wakeup("credentials-changed"),
         Story.settle(1),
         Story.advance("2 seconds"),
-        Story.Client.awaitConnected(relayLanBox, { minGeneration: 2 }),
+        Story.Client.awaitConnected(relayTailnetBox, { minGeneration: 2 }),
 
-        Connection.pushDiscovery(relayLanBox, {
-          directEndpoints: [{ httpBaseUrl: "http://192.168.1.61:4773", kind: "lan" }],
+        Connection.pushDiscovery(relayTailnetBox, {
+          directEndpoints: [{ httpBaseUrl: "https://tail-61.tail1234.ts.net", kind: "tailnet" }],
         }),
-        Connection.stepUntil(relayLanBox, {
+        Connection.stepUntil(relayTailnetBox, {
           step: "100 millis",
           maxSteps: 10,
-          preparedUrlIncludes: "http://192.168.1.61:4773",
+          preparedUrlIncludes: "https://tail-61.tail1234.ts.net",
         }),
-        Connection.expectState(relayLanBox, {
-          prepared: { httpBaseUrlContains: "http://192.168.1.61:4773" },
+        Connection.expectState(relayTailnetBox, {
+          prepared: { httpBaseUrlContains: "https://tail-61.tail1234.ts.net" },
         }),
 
         // Omitted directEndpoints preserves learned route.
-        Connection.pushDiscovery(relayLanBox, { availableEditors: ["zed"] }),
+        Connection.pushDiscovery(relayTailnetBox, { availableEditors: ["zed"] }),
         Story.settle(2),
-        Connection.expectEntry(relayLanBox, { hasLearnedBearerRoute: true }),
+        Connection.expectEntry(relayTailnetBox, { hasLearnedBearerRoute: true }),
 
-        // Silent LAN switches back to Relay.
-        Connection.setEndpoint(relayLanBox, {
-          origin: "http://192.168.1.61:4773",
+        // Silent Tailscale route switches back to Relay.
+        Connection.setEndpoint(relayTailnetBox, {
+          origin: "https://tail-61.tail1234.ts.net",
           httpSilent: true,
           socketSilent: true,
         }),
         Story.Network.wakeup("network-changed"),
-        Connection.stepUntil(relayLanBox, {
+        Connection.stepUntil(relayTailnetBox, {
           step: "1 second",
-          maxSteps: 6,
-          preparedUrl: "https://relay-lan-deep.example.test",
+          maxSteps: 20,
+          preparedUrl: "https://relay-tailnet-deep.example.test",
           connected: true,
         }),
-        Connection.expectState(relayLanBox, {
+        Connection.expectState(relayTailnetBox, {
           phase: "connected",
-          prepared: { httpBaseUrl: "https://relay-lan-deep.example.test" },
+          prepared: { httpBaseUrl: "https://relay-tailnet-deep.example.test" },
         }),
 
         // Explicit empty directEndpoints clears learned route.
-        Connection.pushDiscovery(relayLanBox, { directEndpoints: [] }),
+        Connection.pushDiscovery(relayTailnetBox, { directEndpoints: [] }),
         Story.settle(2),
-        Connection.expectEntry(relayLanBox, { hasLearnedBearerRoute: false }),
+        Connection.expectEntry(relayTailnetBox, { hasLearnedBearerRoute: false }),
       );
     },
   );

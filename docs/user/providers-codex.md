@@ -13,10 +13,11 @@ your ChatGPT security settings. You can also pick **API key** as the sign-in met
 
 ## Connect with ChatGPT
 
-To have iglo.code run its own Codex runtime on your ChatGPT plan instead, choose
+To have iglo.code run Codex on your ChatGPT plan instead, choose
 **Connect a ChatGPT account instead** in **Settings → Providers → Add provider → Codex**. For a remote machine,
-select that environment first. iglo.code handles Codex installation; sign in on
-OpenAI and allow sharing of your ChatGPT plan.
+select that environment first. iglo.code uses the `codex` installed on that machine, and if
+there is none it runs OpenAI's installer there; sign in on OpenAI and allow sharing of your
+ChatGPT plan.
 
 Manage shared usage and credits in ChatGPT through **Manage usage** in iglo.code.
 If a request uses a feature that ChatGPT sharing does not support, use another

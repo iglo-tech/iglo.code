@@ -46,7 +46,7 @@ export function folderDropTarget(input: {
     : "remote";
 }
 
-// A direct saved connection to loopback shares the desktop's filesystem; SSH forwards do not.
+// A direct saved connection to loopback shares the desktop's filesystem.
 function isSavedLoopbackConnection({
   target,
   httpBaseUrl,

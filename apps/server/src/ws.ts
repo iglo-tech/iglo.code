@@ -128,6 +128,8 @@ import {
   compactProviderModelCapabilities,
   diffServerSettingsWire,
   encodeSparseServerSettings,
+  serverConfigSnapshotDigest,
+  serverConfigSnapshotUnchangedEvent,
   serverProviderCheckStamps,
   serverProviderDeltas,
   type UsageLimitSourceSnapshot,
@@ -801,9 +803,10 @@ const withCompactServerConfigStream = (options: {
   readonly keybindingsOverridesOnly: boolean;
   readonly modelCapabilityProfiles: boolean;
   readonly sparseSettings: boolean;
+  readonly initialSettings?: ContractServerSettings;
 }) =>
   Stream.mapAccum(
-    (): ContractServerSettings | undefined => undefined,
+    (): ContractServerSettings | undefined => options.initialSettings,
     (
       lastSentSettings,
       event: ServerConfigStreamEvent,
@@ -2800,10 +2803,14 @@ export const layerServerConfigWsRpc = (options: {
                 managedFolders.settledScratchRoot,
                 { discoveryDeltas: input.discoveryDeltas === true },
               );
+              const knownConfigMatched =
+                input.knownConfigDigest !== undefined &&
+                input.knownConfigDigest === serverConfigSnapshotDigest(initialConfig);
+              const initialEvent: ServerConfigStreamEvent = knownConfigMatched
+                ? serverConfigSnapshotUnchangedEvent(initialConfig)
+                : { version: 1 as const, type: "snapshot" as const, config: initialConfig };
               const events = Stream.concat(
-                rpcInitialItems([
-                  { version: 1 as const, type: "snapshot" as const, config: initialConfig },
-                ]),
+                rpcInitialItems([initialEvent]),
                 input.providerStatusDeltas === true || input.checkStampDeltas === true
                   ? updates.pipe(
                       withConfigDeltas(initialConfig.providers, {
@@ -2819,6 +2826,7 @@ export const layerServerConfigWsRpc = (options: {
                       keybindingsOverridesOnly,
                       modelCapabilityProfiles,
                       sparseSettings,
+                      ...(knownConfigMatched ? { initialSettings: initialConfig.settings } : {}),
                     }),
                   )
                 : events;
@@ -4263,8 +4271,13 @@ const layerWsRpc = (
             providerAuth.subscribe(input, currentSessionId),
           [WS_METHODS.providerInstallStart]: (input) => providerInstallation.start(input),
           [WS_METHODS.providerInstallCancel]: (input) => providerInstallation.cancel(input),
-          [WS_METHODS.providerInstallSubscribe]: (input) => providerInstallation.subscribe(input),
-          [WS_METHODS.providerInstallRemove]: (input) => providerInstallation.remove(input),
+          // Installer output can name paths and hosts, so only a session that may install sees it.
+          [WS_METHODS.providerInstallSubscribe]: (input) =>
+            currentSession.scopes.includes(AuthProvidersManageScope)
+              ? providerInstallation.subscribe(input)
+              : providerInstallation
+                  .subscribe(input)
+                  .pipe(Stream.map(({ output: _output, ...state }) => state)),
           [WS_METHODS.serverUpdateServer]: (input) => serverSelfUpdate.update(input),
           [WS_METHODS.serverGetRelease]: (input) => releaseLookup.get(input),
           [WS_METHODS.serverUpdateServerWithProgress]: (input) =>

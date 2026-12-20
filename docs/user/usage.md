@@ -14,6 +14,10 @@ cost, split by token type and by speed. These estimates are not your subscriptio
 split, such as a provider-reported cost for a model without public rates, shows as **Other**.
 Select a model under **Breakdown** to see its trend, cache hit rate, and cost per million tokens.
 
+Cache savings compare the price of cached input with the full input price. A provider can report
+the total charge even when those rates are missing. Usage then shows **Unavailable** for savings. A
+partial amount covers only the cached input with known rates.
+
 iglo.code reads an agent's local history for every agent you have turned on. To stop
 reading one agent, switch off **Settings → Providers → Usage access** for it; no
 prompt asks first. Grok Build, OpenCode Go, and Antigravity limits, Claude reset credits, and
@@ -76,6 +80,27 @@ saved totals first, then updates them when its API responds.
 
 If recent work is missing or a new model shows no cost, refresh to rescan session history and
 update model pricing.
+
+## Read usage from the CLI
+
+Run these commands on the machine hosting your iglo.code server. Each prints one JSON object for
+the running local environment. Use `--base-dir /path/to/iglo.code-home` or `IGLO_CODE_HOME` to
+select another local server.
+
+```sh
+iglo.code usage limits
+iglo.code usage tokens
+iglo.code usage cost --since 2026-09-01 --until 2026-09-26
+```
+
+`limits` reads cached quotas, counts duplicate accounts once, and reports remaining percentages,
+reset times, and when each account was checked. HTTP quotas appear under `quotaSources`. Check
+`notices` for failed readings. The command never refreshes providers or spends reset credits.
+
+`tokens` and `cost` report daily totals by model. Each date defaults to today in UTC. Both dates
+are inclusive. Token totals count reasoning tokens once. Costs estimate what the same usage would
+cost at API rates. In `cost`, check `cacheSavingsStatus` before using `cacheSavingsUsd`. Check
+`unpricedRecords` for records with no known price.
 
 ## Measure usage per thread
 

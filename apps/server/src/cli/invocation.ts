@@ -6,6 +6,8 @@ import * as Path from "effect/Path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 
+import { readPosixLauncherTarget } from "../cloud/pinnedRuntime.ts";
+
 /** Standalone executables report their own path; source runs report the entry script. */
 export const resolveEntryPath = Effect.gen(function* () {
   if (yield* HostProcess.IsExecutable) return yield* HostProcess.ExecutablePath;
@@ -56,6 +58,7 @@ export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand
   const command = yield* resolveCliCommand(subcommand);
   const onPath = yield* resolveCommandPath("iglo.code");
   if (onPath !== null) {
+    const path = yield* Path.Path;
     const shim = (yield* HostProcess.Environment).IGLO_CODE_CLI_PATH?.trim();
     const fs = yield* FileSystem.FileSystem;
     const real = (file: string) => fs.realPath(file).pipe(Effect.orElseSucceed(() => null));
@@ -69,8 +72,16 @@ export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand
             ),
           )
         : null;
-    if (own === null || own === (yield* real(onPath))) {
-      const path = yield* Path.Path;
+    const realOnPath = own === null ? null : yield* real(onPath);
+    const launcherTarget =
+      own === null || realOnPath === null || realOnPath === own || platform === "win32"
+        ? undefined
+        : yield* readPosixLauncherTarget(realOnPath);
+    const matchesLauncher =
+      launcherTarget !== undefined &&
+      path.isAbsolute(launcherTarget) &&
+      (yield* real(launcherTarget)) === own;
+    if (own === null || realOnPath === own || matchesLauncher) {
       const searchPath = (yield* HostProcess.Environment).PATH ?? "";
       // With an empty or relative PATH entry, plain `iglo.code` depends on the directory it runs from.
       const cwdDependent =

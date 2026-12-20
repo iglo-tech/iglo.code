@@ -39,18 +39,10 @@ import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderL
 import {
   createProviderVersionAdvisory,
   enrichProviderSnapshotWithVersionAdvisory,
-  makeManualOnlyProviderMaintenanceCapabilities,
   makeProviderMaintenanceCapabilities,
   type ProviderMaintenanceCapabilities,
 } from "@t3tools/provider-core/server/maintenanceResolver";
 const isServerProviderUpdateError = Schema.is(ServerProviderUpdateError);
-class ManagedInstallError extends Schema.TaggedError<ManagedInstallError>()("ManagedInstallError", {
-  detail: Schema.String,
-}) {
-  override get message() {
-    return this.detail;
-  }
-}
 
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
 const NATIVE_CLI_DRIVER = ProviderDriverKind.make("nativeCli");
@@ -237,6 +229,7 @@ function makeRegistry(
         );
       },
       refreshWorkspaceSnapshot: () => Ref.get(providersRef),
+      rescanWorkspace: () => Effect.void,
       preloadAdapter: () => Effect.void,
       runtimeModeLimits: () => Effect.succeed([]),
       invalidateModelCaches: () => Effect.void,
@@ -615,66 +608,6 @@ describe("providerMaintenanceRunner", () => {
   );
 
   it.effect.each([
-    { name: "succeeds", failure: undefined, status: "succeeded", message: "Provider updated." },
-    { name: "fails", failure: "Download failed.", status: "failed", message: "Download failed." },
-  ] as const)("runs a managed runtime update without a command: $name", (testCase) => {
-    const spawned: Array<string> = [];
-    let managedRuns = 0;
-    return Effect.gen(function* () {
-      const { registry, updateStatesRef } = yield* makeRegistry(
-        { ...baseProvider, version: "1.0.0" },
-        { installedVersionAfterUpdate: "1.1.0" },
-      );
-      const updater = yield* makeTestRunner({
-        ...registry,
-        getProviderMaintenanceCapabilitiesForInstance: (_instanceId, provider) =>
-          Effect.succeed({
-            ...makeManualOnlyProviderMaintenanceCapabilities({ provider, packageName: null }),
-            latestVersion: "1.1.0",
-            managedUpdate: {
-              lockKey: "codex-managed",
-              run: (onProgress) =>
-                onProgress("Downloading the runtime.").pipe(
-                  Effect.andThen(() => {
-                    managedRuns += 1;
-                    return testCase.failure === undefined
-                      ? Effect.void
-                      : Effect.fail(new ManagedInstallError({ detail: testCase.failure }));
-                  }),
-                ),
-            },
-          }),
-      });
-      // Open sessions keep the runtime they started on, so a managed update must not wait for them.
-      const gate = yield* ProviderInstallationGate.ProviderInstallationGate;
-      yield* gate.execute(CODEX_INSTANCE_ID, Effect.never).pipe(Effect.forkScoped);
-      yield* Effect.yieldNow;
-
-      const result = yield* updater.updateProvider(CODEX_DRIVER);
-      assert.strictEqual(managedRuns, 1);
-      assert.deepStrictEqual(spawned, []);
-      assert.strictEqual(result.providers[0]?.updateState?.status, testCase.status);
-      assert.strictEqual(result.providers[0]?.updateState?.message, testCase.message);
-      assert.include(
-        (yield* Ref.get(updateStatesRef)).map((state) => state.message),
-        "Downloading the runtime.",
-      );
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          ProviderInstallationGate.layer,
-          layerNonWindowsPlatform,
-          layerLatestVersionHttpClient("9.9.9"),
-          layerMockSpawner((command) => {
-            spawned.push(command);
-            return {};
-          }),
-        ),
-      ),
-    );
-  });
-
-  it.effect.each([
     { name: "current", probe: {}, skip: true },
     { name: "failed", probe: { status: "error" }, skip: false },
     { name: "behind", probe: { version: "2.1.309" }, skip: false },
@@ -850,7 +783,10 @@ describe("providerMaintenanceRunner", () => {
         const result = yield* updater.updateProvider(CODEX_DRIVER);
 
         assert.strictEqual(result.providers[0]?.updateState?.status, "unchanged");
-        assert.include(result.providers[0]?.updateState?.message ?? "", "still detects");
+        assert.include(
+          result.providers[0]?.updateState?.message ?? "",
+          "still reports 0.1.0 (latest 9.9.9)",
+        );
       }).pipe(
         Effect.provide(
           Layer.mergeAll(
@@ -1648,3 +1584,67 @@ it.effect(
     );
   },
 );
+
+it.effect("fails a manual update and drops an auto-update when provider work stays busy", () => {
+  const calls: string[] = [];
+  return Effect.gen(function* () {
+    const gate = yield* ProviderInstallationGate.ProviderInstallationGate;
+    const { registry } = yield* makeRegistry();
+    let waitingForDrain = Deferred.makeUnsafe<void>();
+    const updater = yield* makeTestRunner({
+      ...registry,
+      setProviderMaintenanceActionState: (input) =>
+        registry
+          .setProviderMaintenanceActionState(input)
+          .pipe(
+            Effect.tap(() =>
+              input.state?.message === "Waiting for running provider work to finish."
+                ? Deferred.succeed(waitingForDrain, undefined)
+                : Effect.void,
+            ),
+          ),
+    });
+    const workStarted = yield* Deferred.make<void>();
+    const releaseWork = yield* Deferred.make<void>();
+    const activeWork = yield* gate
+      .execute(
+        CODEX_INSTANCE_ID,
+        Deferred.succeed(workStarted, undefined).pipe(Effect.andThen(Deferred.await(releaseWork))),
+      )
+      .pipe(Effect.forkScoped);
+    yield* Deferred.await(workStarted);
+
+    const runBusy = (dropIfBusy: boolean) =>
+      Effect.gen(function* () {
+        waitingForDrain = Deferred.makeUnsafe<void>();
+        const fiber = yield* updater
+          .updateProvider({ provider: CODEX_DRIVER, dropIfBusy })
+          .pipe(Effect.forkScoped);
+        yield* Deferred.await(waitingForDrain);
+        yield* Effect.yieldNow;
+        yield* TestClock.adjust("5 seconds");
+        return yield* Fiber.join(fiber);
+      });
+
+    assert.isUndefined((yield* runBusy(true)).providers[0]?.updateState);
+    const manual = (yield* runBusy(false)).providers[0]?.updateState;
+    assert.strictEqual(manual?.status, "failed");
+    assert.match(manual?.message ?? "", /Active turns or a running server/);
+    assert.deepStrictEqual(calls, []);
+
+    yield* Deferred.succeed(releaseWork, undefined);
+    yield* Fiber.join(activeWork);
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        ProviderInstallationGate.layer,
+        layerNonWindowsPlatform,
+        layerLatestVersionHttpClient("1.0.0"),
+        layerMockSpawner((_command, args) => {
+          calls.push(args.join(" "));
+          return { stdout: "updated" };
+        }),
+      ),
+    ),
+  );
+});

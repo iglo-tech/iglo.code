@@ -97,7 +97,7 @@ const largeSetup = () =>
         {
           routes: [
             { id: "tailnet", kind: "tailnet" },
-            { id: "lan", kind: "lan" },
+            { id: "public", kind: "public" },
             { id: "relay", kind: "relay" },
           ],
         },
@@ -149,11 +149,11 @@ describe("buildFleetGraph", () => {
   it("draws each saved route as its own edge and reads its state from what the client knows", () => {
     const routes = [
       { id: "tailnet", kind: "tailnet" as const },
-      { id: "lan", kind: "lan" as const },
+      { id: "public", kind: "public" as const },
       { id: "relay", kind: "relay" as const },
     ];
     const graph = build([
-      environment("up", [], { routes, activeRouteId: "lan", refusedRouteIds: ["relay"] }),
+      environment("up", [], { routes, activeRouteId: "public", refusedRouteIds: ["relay"] }),
       environment("dialling", "unknown", { routes, phase: "connecting", activeRouteId: null }),
       environment("gone", "unknown", { routes, phase: "error", activeRouteId: null }),
       environment("off", "unknown", { routes, enabled: false, phase: "available" }),
@@ -161,17 +161,17 @@ describe("buildFleetGraph", () => {
     ]);
     expect(routeStates(graph, "up")).toEqual({
       tailnet: "standby",
-      lan: "in-use",
+      public: "in-use",
       relay: "refused",
     });
     expect(routeStates(graph, "dialling")).toEqual({
       tailnet: "trying",
-      lan: "trying",
+      public: "trying",
       relay: "trying",
     });
-    expect(routeStates(graph, "gone")).toEqual({ tailnet: "down", lan: "down", relay: "down" });
-    expect(routeStates(graph, "off")).toEqual({ tailnet: "idle", lan: "idle", relay: "idle" });
-    expect(routeStates(graph, "old")).toEqual({ tailnet: "idle", lan: "idle", relay: "idle" });
+    expect(routeStates(graph, "gone")).toEqual({ tailnet: "down", public: "down", relay: "down" });
+    expect(routeStates(graph, "off")).toEqual({ tailnet: "idle", public: "idle", relay: "idle" });
+    expect(routeStates(graph, "old")).toEqual({ tailnet: "idle", public: "idle", relay: "idle" });
   });
 
   it("keeps unknown, off, loading and failed link lists apart from an empty one", () => {

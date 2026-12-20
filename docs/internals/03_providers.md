@@ -68,7 +68,7 @@ and permission claims match what the protocol can enforce.
   that starts MCP servers, runs hooks, or launches a login flow. Reserve heavier probes for explicit
   refresh or setup.
 - **Antigravity quota reads use the session's sign-in.** ACP has no quota method (a `/usage`
-  prompt reaches the model), so limits come from `agy usage --json` run by the same managed
+  prompt reaches the model), so limits come from `agy usage --json` run by the same
   executable with the session's environment. Never copy credentials or fall back to another
   install's sign-in. `agy usage` ignores GEMINI_HOME: on Linux the session's sign-in is the
   profile's file, so the read points HOME at a folder whose `.gemini/antigravity-cli` links to the
@@ -78,7 +78,16 @@ and permission claims match what the protocol can enforce.
   by a hash of its e-mail, read in place and never copied.
 - **Updates run only through a provably owning installer.** Prove ownership from the resolved
   executable path (or use a self-updater that checks its own install); leave ambiguous, pinned, or
-  read-only installs (such as Nix) manual-only.
+  read-only installs (such as Nix) manual-only. A version-manager shim (mise) is followed to the
+  install it dispatches to, so a mise Node's npm global updates through that npm.
+- **iglo.code owns no provider install.** Install runs the vendor's official command on the device
+  ([vendorCliInstall.ts](../../packages/shared/src/vendorCliInstall.ts)) and links to where it put
+  the CLI; there is no download into the iglo.code home, pinned version, or remove action. A copy
+  in `tools/` from an earlier release is only run, read-only, when no device CLI exists, and is
+  never deleted. Service PATHs are short, so the server appends the usual install folders
+  (`listExistingPosixCliDirs`) after the login shell's PATH, then every vendor install folder
+  whether or not it exists yet: drivers copy this env when built, and a CLI installed later must
+  still resolve without a restart.
 - **Attachments stay outside the project workspace.** Never copy uploads into the project tree to
   bypass a provider's sandbox or approval rules.
 - **iglo.code MCP tools.** Inject the thread's authenticated MCP server so agents can reach iglo.code tools, and keep turns

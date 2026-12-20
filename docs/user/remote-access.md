@@ -2,8 +2,8 @@
 
 Use iglo.code from a phone or another computer while it runs on a different
 machine. That machine must stay running and reachable while you work. Other
-devices reach it over your local network, Tailscale, or an SSH port forward;
-the web app is served by the iglo.code server itself.
+devices reach it over Tailscale; the web app is served by the iglo.code server
+itself, which listens only on its own machine.
 
 ## Set up access
 
@@ -13,18 +13,21 @@ On the host, run:
 iglo.code up
 ```
 
-It asks whether other devices on your local network may connect. On Linux and
-macOS, it then runs iglo.code as a [background service](./background-service.md).
+It asks whether to publish the server on your tailnet with Tailscale Serve. On
+Linux and macOS, it then runs iglo.code as a [background service](./background-service.md).
 Run `iglo.code up` again to change your choice, and `iglo.code status` to see it.
 
-`iglo.code up --lan` and `iglo.code up --no-lan` ask nothing, and `--yes` keeps
-the current settings. Without a terminal, a needed restart runs without asking
-and stops running agent turns. `iglo.code status --json` prints the settings for
-scripts. For a server in a terminal, run `iglo.code serve --lan` instead.
+`iglo.code up --tailscale` and `iglo.code up --no-tailscale` ask nothing, and
+`--yes` keeps the current settings. Without a terminal, a needed restart runs
+without asking and stops running agent turns. `iglo.code status --json` prints
+the settings for scripts. For a server in a terminal, run
+`iglo.code serve --tailscale-serve` instead.
 
-With network access on, iglo.code accepts connections from your local network
-and tailnet, so a pairing code is all that keeps other devices on them out. It
-does not answer on public addresses.
+With Tailscale on, the server is reachable at an HTTPS address such as
+`https://machine.tailnet.ts.net/` from devices on your tailnet, and a pairing
+code is all that keeps other tailnet devices out. It does not answer on your
+local network or public addresses. A browser on the same machine uses
+`http://127.0.0.1:4773`.
 
 ### Name your environments
 
@@ -36,9 +39,8 @@ right away.
 ## Your Tailscale devices
 
 A phone or computer signed in to Tailscale as the same user as the host needs no
-pairing: open the host's address and you are in. That works on
-[Tailscale HTTPS](#tailscale-https) and on the host's tailnet address; a host
-that is not on Linux trusts only its tailnet address. Devices tagged in
+pairing on a Linux host: open its [Tailscale HTTPS](#tailscale-https) address and
+you are in. On other hosts, every device pairs. Devices tagged in
 Tailscale, devices shared from another account, and every device when the host
 itself is tagged still pair as below. Each device appears in
 **Settings → Sharing & access** like a paired one. To require pairing for
@@ -50,11 +52,11 @@ Once a device is in, it also joins every machine the host is
 ## Pair a device
 
 In **Settings → Sharing & access**, choose **Pair device** and scan the QR code
-on your phone. **Custom link** picks a label and narrower permissions. From a
-terminal on the host, `iglo.code pair` does the same.
+on your phone. From a terminal on the host, `iglo.code pair` does the same.
 
 Scan the QR code on your phone, or paste the pairing URL into a browser that can
-reach the host or into **Add environment** in another iglo.code web app.
+reach the host. To bring the host into another iglo.code web app, paste the
+link into **Connect** there.
 Connection settings are under **Settings → Environments**. A loopback address
 such as `127.0.0.1` reaches only the device opening the link.
 
@@ -67,35 +69,25 @@ created in Settings can only be copied from the client that created them while
 its Sharing & access page stays open. If you leave or reload that page, create
 another link to share.
 
-Browsers block plain HTTP addresses from HTTPS pages and only install the web
-app over HTTPS or on `localhost`, so prefer [Tailscale HTTPS](#tailscale-https)
-when you need either.
+Browsers only install the web app over HTTPS or on `localhost`; Tailscale HTTPS
+provides the HTTPS.
 
 ### Reach one machine several ways
 
-A machine can have more than one route: LAN, Tailscale, another VPN, a public
-URL, or an SSH forward. Tailscale shares its `100.64.0.0/10` address range with
-other VPNs such as Cloudflare WARP, so an address in that range shows as VPN
-unless the machine confirms it is on Tailscale. To add a route, choose **Add
-route** in the machine's route list. A pairing link for a saved machine is
-refused when it comes from an address that machine does not have yet; add that
-address with **Add route** instead. Pairing again over an address the machine
-already has still works. A new route is placed by speed, in that order, and you
-can reorder routes at any time.
+A machine can have more than one HTTPS route, such as its Tailscale name and a
+public URL. To add a route, choose **Add route** in the machine's route list. A
+pairing link for a saved machine is refused when it comes from an address that
+machine does not have yet; add that address with **Add route** instead. Pairing
+again over an address the machine already has still works. A new route is placed
+by speed, and you can reorder routes at any time.
 
 While connected through a paired address, iglo.code also learns the machine's
-current LAN and Tailscale addresses and adds them as routes. When the machine's
-LAN address changes, for example after it joins another Wi-Fi network, the
-learned route follows it. The machine must allow network access for its LAN
-address to be learned: the
-[local network](./background-service.md#local-network-access) choice in
-`iglo.code up`. You can reorder a learned route, but not remove it; it goes away
-with the route it was learned through, or when the machine stops reporting that
-address.
+Tailscale HTTPS address and adds it as a route. You can reorder a learned route,
+but not remove it; it goes away with the route it was learned through, or when
+the machine stops reporting that address. Saved plain-HTTP and SSH routes from
+older versions are dropped.
 
-iglo.code connects over the first route that answers. Away from home, a LAN
-address that does not answer is checked briefly and skipped. It is only tried
-again, after the other routes, if none of them connect. While connected over a
+iglo.code connects over the first route that answers. While connected over a
 later route, iglo.code checks the earlier ones when your network changes, when you
 return to the app, and every minute, and moves back as soon as one works. A
 route whose machine refused this device's sign-in is marked **Sign-in
@@ -161,15 +153,11 @@ To start a server with Tailscale HTTPS:
 iglo.code serve --tailscale-serve
 ```
 
-For an already-running server:
-
-```bash
-iglo.code pair --tailscale
-```
-
-The pairing link uses an address such as `https://machine.tailnet.ts.net/`.
-The mapping created by `pair --tailscale` persists across restarts. Remove its
-default-port mapping with:
+`iglo.code up --tailscale` does this for the background service. To pair, run
+`iglo.code pair` on the host: it prints a pairing link with an address such as
+`https://machine.tailnet.ts.net/`, setting up Tailscale Serve on HTTPS port 443 if
+needed. `iglo.code pair --no-tailscale` prints a loopback link for a browser on
+the same machine. Remove the default-port mapping with:
 
 ```bash
 tailscale serve --https=443 --set-path=/ off
@@ -177,20 +165,6 @@ tailscale serve --https=443 --set-path=/ off
 
 If that port is already in use, choose another with
 `--tailscale-serve-port`. See `iglo.code pair --help` for other pairing options.
-
-### SSH
-
-When you can reach the host only over SSH, forward its port to your device:
-
-```bash
-ssh -L 4773:localhost:4773 your-server
-```
-
-Use the port the server reports if it is not 4773. Run `iglo.code pair` on the
-host, then open its pairing link on your device with the address replaced by
-`localhost:4773`. The forward must stay open while you work. The server sees
-the connection as coming from its own machine, so it works without network
-access turned on.
 
 ## Browser on a remote environment
 
@@ -291,12 +265,11 @@ Update both machines first: older versions refuse links unless **Settings → La
 Linked environments** is on there, or `"linkedEnvironmentsEnabled": true` is in
 `settings.json` in its `userdata` directory.
 
-On the machine you will work from, open **Settings → Environments → Linked environments**,
-choose **Link**, and pick the other machine or enter its address. The list
-holds the machines this app knows. If this
-app is connected to that machine with a session that manages access there, it
-makes the pairing code itself; otherwise paste one from that machine's
-**Settings → Sharing & access**. From a terminal, use
+On the machine you will work from, open **Settings → Environments** and choose
+**Connect**. Tick the machines to connect, or, for a machine that is not listed,
+paste a link from **Pair device** in that machine's **Settings → Sharing & access**.
+The app works out the rest: it joins the pasted machine, makes each pairing code
+with its own session there, and links. From a terminal, use
 `iglo.code environment link <address> --pairing-code <code>`. Every link has full
 access: linked machines are both yours, so there is no access level to pick.
 
@@ -313,12 +286,11 @@ Every link goes both ways: the other machine also links back to this one, also
 at full access, using a pairing code this machine mints and delivers to it over
 the link's own sign-in. There is no one-way option.
 
-To link many machines at once, choose **Link several…** (it appears once this
-app has two other machines saved). Tick the machines and confirm once. A machine can be ticked when this app is
-connected to it with a session that manages access there and has an address
-another machine can reach; the list says why when it cannot. Each machine
-reports its own result, and the ones that failed stay ticked so you can try
-only those again. Machines already linked are left as they are.
+A machine can be ticked when this app is connected to it with a session that
+manages access there and has an address another machine can reach; the list
+says why when it cannot. Each machine reports its own result, and the ones that
+failed stay ticked so you can try only those again. Machines already linked are
+left as they are.
 
 For machines no app is connected to, put one `<address> <pairing-code>` per
 line in a file (make each code with `iglo.code pair` on that machine) and run
@@ -329,13 +301,11 @@ again with fresh codes for the failures.
 
 The link back needs an address on this machine the other one can reach and
 send credentials to: its Tailscale name, either its Tailscale HTTPS address
-(`iglo.code pair --tailscale` publishes one) or its `*.ts.net` name when the
-server listens on your network (`iglo.code up`). If it has none — say both
-machines sit on a plain LAN with no Tailscale — the link still works this
+(`iglo.code pair` publishes one). If it has none, the link still works this
 direction, and you are told the other machine could not link back.
 The other machine's version must also know how; update it and link again.
-A machine that could not link back keeps the link it has, and **Link back…**
-(see the map below) completes it.
+A machine that could not link back keeps the link it has, and **Connect** on
+that link (see the map below) completes it.
 
 You can also ask an agent to link a machine by name, such as "delegate this to
 my vps". It shows a card in the thread where you pick the machine the same way,
@@ -377,33 +347,27 @@ Paste one only for an address you trust: the code is sent there.
 On web and desktop, **Settings → Environments** opens as a map of your machines:
 this app, each environment with one line per route (the one in use is
 highlighted), and the machines an environment links to. Select a machine to
-manage it, or switch to **List** for the same controls as rows. To link from
-the map, drag the plus on an environment onto another machine, or press it and
-pick one. If this app is connected to both machines, knows an address the first
-can reach the other at, and its session on the other one manages access there,
-it needs no pairing code.
-
-A machine this app is not connected to, shown only because another environment
-links to it, can still be linked without a code when that link has full access:
-drop the plus on it and the environment holding the link gets the pairing code
-from it. Your session on that environment must manage access there and hold full
-access. The result is a separate link, listed and revocable on the linked
-machine like any other. Links still do not chain.
+manage it, or switch to **List** to see them as rows; there, **Connect** links
+machines with this app's own environment. To connect from
+another environment on the map, drag its plus onto a machine, or press it; this
+opens the same **Connect** dialog with that environment as the one connecting.
+A machine this app does not reach yet, shown only because another environment
+links to it, has **Connect** in its details: paste a **Pair device** link from
+it, and this app joins it and links it with this app's own environment.
 
 Two machines linked to each other are drawn as one line with an arrowhead at each
 end; they are still two links, and each is forgotten on its own. Only a link
 made by an older version, or one whose link back failed, goes one way; select it
-and use **Link back…** to complete it. That is offered when this app is
+and use **Connect** to complete it. That is offered when this app is
 connected to both machines and may manage access on each. The map names a
 link's access only when it is below full access.
 
 To link one environment to several machines at once, Shift-click the machines
 (or Shift-drag a box around them, or press Space on a focused machine), then
-drag the environment's plus onto any of them, or use **Link several…** above
-the map. Dropping the plus on a stack offers the stack's machines. The dialog
-ticks the machines it can link without a pairing code and says why for the
-rest. When this app is connected to none of them, each needs a pairing code,
-so the map says so and offers to link one at a time instead.
+drag the environment's plus onto any of them. Dropping the plus on a stack
+offers the stack's machines. The dialog ticks the machines it can link and says
+why for the rest; a machine this app does not reach yet is connected on its own,
+from its details.
 
 Large setups fold: machines known only through links that share the same
 linking environments and access levels become one stack, and once this app
@@ -514,7 +478,8 @@ and `orchestration:operate`.
 
 To change an existing client's permissions, create a fresh pairing link with the
 scopes it needs. In a browser opened directly on the environment, open that link
-to replace the browser's current grant. For a saved remote environment in the web client, use **Add Environment** with the fresh link or code; pairing
+to replace the browser's current grant. For a saved remote environment in the web
+client, pair the fresh link with **Add route** in that machine's route list; pairing
 the same environment replaces its saved grant. Reconnecting alone does not change
 permissions.
 

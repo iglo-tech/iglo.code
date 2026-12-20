@@ -291,6 +291,9 @@ and your next message starts the agent again with the new setup.
 Provider commands must start the message to run. iglo.code commands such as
 `/model` and skill mentions work on any line.
 
+Send `/fork` to open a new thread with the conversation through the last completed
+agent reply.
+
 Send `/compact` in an existing conversation to reduce context usage when the
 provider supports it.
 

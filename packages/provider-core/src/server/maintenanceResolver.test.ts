@@ -445,6 +445,47 @@ it.layer(
     });
   });
 
+  it.effect.skipIf(!symlinksSupported || windowsHost)(
+    "follows a mise shim to an npm global under mise's Node and updates it with npm",
+    () =>
+      Effect.gen(function* () {
+        const tempDir = yield* makeTempDir("t3-mise-node-npm");
+        const mise = miseFixture(tempDir);
+        const nodePrefix = NodePath.join(tempDir, "mise", "installs", "node", "26.13.1");
+        const which = linkIntoPackage(nodePrefix, "package-tool", [
+          "lib",
+          "node_modules",
+          "@example",
+          "package-tool",
+        ]);
+        const shim = linkShim(tempDir, mise.misePath, "package-tool");
+        const spawned: Array<ReadonlyArray<string>> = [];
+
+        const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(
+          packageToolUpdate,
+          { binaryPath: shim, env: { PATH: mise.miseBinDir } },
+        ).pipe(
+          Effect.provideService(
+            ChildProcessSpawner.ChildProcessSpawner,
+            miseSpawner({ which, installed: {} }, spawned),
+          ),
+        );
+
+        expect(spawned).toContainEqual([mise.misePath, "which", "package-tool"]);
+        expect(capabilities.update).toMatchObject({
+          executable: "npm",
+          args: [
+            "install",
+            "-g",
+            "--prefix",
+            nodePrefix,
+            "--allow-scripts=@example/package-tool",
+            "@example/package-tool@latest",
+          ],
+        });
+      }),
+  );
+
   it.effect.skipIf(!symlinksSupported)(
     "pins npm updates to the global prefix that owns the package and the provider's PATH",
     () =>
@@ -470,6 +511,7 @@ it.layer(
         expect(capabilities).toEqual({
           provider: driver("packageTool"),
           packageName: "@example/package-tool",
+          executablePath: NodePath.join(tempDir, "bin", "package-tool"),
           latestVersion: null,
           lookupLatestVersion: expect.anything(),
           latestVersionCacheKey: expect.any(String),
@@ -1050,6 +1092,7 @@ it.layer(
       expect(capabilities).toEqual({
         provider: driver("nativePackageTool"),
         packageName: "@example/native-package-tool",
+        executablePath: expect.stringMatching(/\/native-package-tool$/u),
         update: {
           command: `${nativePath} update`,
           executable: nativePath,
@@ -1114,6 +1157,7 @@ it.layer(
 
         expect(capabilities).toEqual({
           ...manualPackageTool,
+          executablePath: customPath,
           installPath: NodeFS.realpathSync(customPath),
           commandPath: normalizeCommandPath(customPath),
         });

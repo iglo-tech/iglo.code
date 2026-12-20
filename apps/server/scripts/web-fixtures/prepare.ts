@@ -138,9 +138,6 @@ export async function prepareWebDependencies(
     control,
     owner,
     bin,
-    browserRoot,
-    browserExecutable,
-    layout,
     deviceMode,
   };
 }
@@ -161,20 +158,4 @@ export async function releaseProvider(dependencies: WebDependencies) {
   );
   // The PID was recorded by the fixture child at its stream-start milestone.
   process.kill(record.pid, "SIGUSR1");
-}
-
-export async function installBrowser(dependencies: WebDependencies, executable: string) {
-  NodeAssert.ok(
-    NodePath.isAbsolute(executable),
-    "T3_WEB_REGRESSION_BROWSER must be an absolute Chrome executable NodePath.",
-  );
-  NodeAssert.ok(
-    executable.endsWith(dependencies.layout.executable),
-    "T3_WEB_REGRESSION_BROWSER must be the pinned Chrome executable inside its version directory.",
-  );
-  await NodeFSP.rm(dependencies.browserRoot, { recursive: true, force: true });
-  // The bundle spans directories on macOS, so copy the version tree, not the executable's parent.
-  const source = executable.slice(0, executable.length - dependencies.layout.executable.length);
-  await NodeFSP.cp(source, dependencies.browserRoot, { recursive: true });
-  NodeAssert.ok((await NodeFSP.stat(dependencies.browserExecutable)).isFile());
 }

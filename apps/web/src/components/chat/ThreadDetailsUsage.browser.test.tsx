@@ -10,7 +10,7 @@ import { describe, expect, it } from "vite-plus/test";
 import "~/index.css";
 
 import { render } from "../../../test/render";
-import { ThreadDetailsUsage } from "./ThreadDetailsUsage";
+import { ThreadDetailsUsageLimits } from "./ThreadDetailsUsage";
 
 function provider(usageLimits: ServerProvider["usageLimits"]): ServerProvider {
   return {
@@ -47,7 +47,7 @@ describe("ThreadDetailsUsage stale limits", () => {
     };
     const sources: UsageLimitSourceSnapshots = [];
     await using screen = await render(
-      <ThreadDetailsUsage
+      <ThreadDetailsUsageLimits
         environmentId={EnvironmentId.make("environment-local")}
         providerInstanceId={ProviderInstanceId.make("antigravity")}
         model={null}
@@ -66,7 +66,7 @@ describe("ThreadDetailsUsage stale limits", () => {
     const limits = { checkedAt: "2026-10-25T21:50:00.000Z", windows: [window] };
     const sources: UsageLimitSourceSnapshots = [];
     await using screen = await render(
-      <ThreadDetailsUsage
+      <ThreadDetailsUsageLimits
         environmentId={EnvironmentId.make("environment-local")}
         providerInstanceId={ProviderInstanceId.make("antigravity")}
         model={null}

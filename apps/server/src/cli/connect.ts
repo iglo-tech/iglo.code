@@ -233,7 +233,7 @@ function formatCloudStatus(
       : publishOnly
         ? [
             "",
-            "This link only publishes agent activity. Remote access through T3 Connect is off, so other devices need their own route to this machine, such as LAN or Tailscale.",
+            "This link only publishes agent activity. Remote access through T3 Connect is off, so other devices reach this machine through Tailscale.",
           ]
         : status.reachability === null
           ? [

@@ -153,8 +153,7 @@ export function connectionStatusTitle(
 
 /**
  * The T3 Connect address wins whenever it is known: it works for agents anywhere, while the
- * connected route is often a LAN or loopback address. SSH routes ride a local forward that
- * disappears with the client, so they have no stable address.
+ * connected route is often a loopback address.
  */
 export function environmentMcpUrl(input: {
   readonly entry: ConnectionCatalogEntry;
@@ -178,7 +177,7 @@ export function environmentMcpUrl(input: {
 
 /**
  * The MCP address for the environment this app runs. Agents only sign in over https or
- * loopback, so a plain-http LAN address is not offered.
+ * loopback.
  */
 export function localEnvironmentMcpUrl(input: {
   readonly entry: ConnectionCatalogEntry;
@@ -214,10 +213,6 @@ export function connectionCatalogDisplayUrl(entry: ConnectionCatalogEntry): stri
     case "BearerConnectionTarget":
       return Option.isSome(entry.profile) && entry.profile.value._tag === "BearerConnectionProfile"
         ? entry.profile.value.httpBaseUrl
-        : null;
-    case "SshConnectionTarget":
-      return Option.isSome(entry.profile) && entry.profile.value._tag === "SshConnectionProfile"
-        ? `${entry.profile.value.target.username}@${entry.profile.value.target.hostname}`
         : null;
   }
 }

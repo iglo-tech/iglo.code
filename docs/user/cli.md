@@ -6,13 +6,13 @@ See [Install iglo.code](./install.md#command-line) for installation.
 
 ## Running and connecting
 
-| Command                                | Description                                                                                                         |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `iglo.code [path]` / `iglo.code start` | Start a foreground server and open the web app (optionally in a project directory).                                 |
-| `iglo.code serve`                      | Start the server without opening a browser (`--lan`, `--tailscale-serve`, `--host`, `--port`, `--base-dir`).        |
-| `iglo.code up`                         | Interactive setup for remote access (LAN and Tailscale) plus the background service (`--lan`, `--no-lan`, `--yes`). |
-| `iglo.code status`                     | Show how other devices can reach this host (`--json`).                                                              |
-| `iglo.code pair`                       | Generate a one-time pairing URL and QR code (`--tailscale`, `--scope <scope>`).                                     |
+| Command                                | Description                                                                                                                 |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `iglo.code [path]` / `iglo.code start` | Start a foreground server and open the web app (optionally in a project directory).                                         |
+| `iglo.code serve`                      | Start the server without opening a browser (`--tailscale-serve`, `--host`, `--port`, `--base-dir`).                         |
+| `iglo.code up`                         | Interactive setup for Tailscale access plus the background service (`--tailscale`, `--no-tailscale`, `--yes`).              |
+| `iglo.code status`                     | Show how other devices can reach this host (`--json`).                                                                      |
+| `iglo.code pair`                       | Generate a one-time pairing URL and QR code (Tailscale HTTPS by default; `--no-tailscale` for loopback, `--scope <scope>`). |
 
 ## Background service and updates
 

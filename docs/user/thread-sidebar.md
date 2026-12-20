@@ -325,9 +325,10 @@ same link to return to the branch PR, if one exists.
 The linked pull request participates in automatic settlement.
 
 Merging or closing a pull request settles the thread only if you opened it there, checked it
-out there, or linked it yourself, and the same goes for other pull requests in its stack. An
-unrelated pull request the agent links shows its status without settling the thread. While any
-linked pull request is open, merging or closing another one does not settle the thread.
+out there, or linked it yourself, and the same goes for other pull requests in its stack. While any linked pull request is open, merging or closing another one does not
+settle the thread.
+
+An agent can also designate a PR for review when it launches a dedicated thread. That PR can settle the review thread even in a separate worktree. A fork keeps the PR link but loses the review designation. Asking for a review in an existing thread or having the agent link a PR for context doesn’t give it that designation.
 
 ## Find and reference work
 
@@ -449,6 +450,9 @@ A side chat works in the same folder as the thread and starts with the permissio
 model, and reasoning level shown in the thread's composer, including for its first
 reply. Change them for an individual side chat in its composer. Later changes to the
 parent do not change existing side chats.
+
+Side chats stay in their original project. To continue in another project, choose
+**Fork from this response** under a reply, then move the new thread.
 
 To use what you learned, choose **Add to chat** at the top of the side chat, or type
 `@` and a word from its title in the thread's composer. The thread's message gets a

@@ -44,7 +44,7 @@ export const PeerLinkName = Schema.Struct({
 export type PeerLinkName = typeof PeerLinkName.Type;
 
 export const PeerLinkCreateInput = Schema.Struct({
-  /** Where the peer answers: an https, Tailscale, LAN or loopback base URL. */
+  /** Where the peer answers: its Tailscale Serve https base URL, or loopback. */
   url: TrimmedNonEmptyString,
   /** More addresses for the same peer, tried after `url`. */
   alternateUrls: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),

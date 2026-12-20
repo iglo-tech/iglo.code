@@ -28,7 +28,7 @@ iglo.code is a control plane for coding agents. It gives the coding agents alrea
 1. **Install iglo.code** on the machine where your agents will run ([Install iglo.code](./install.md)).
 2. **Set up at least one agent** via the [Welcome page](./welcome-page.md) or **Settings → Providers** (for example, `claude auth login` or `codex login`).
 3. **Open or clone a project** and start a thread ([Working with threads](./thread-sidebar.md)).
-4. **Optional — connect your phone or another computer**: Run `iglo.code up` on the host to set up LAN, Tailscale, or SSH access ([Remote access](./remote-access.md)).
+4. **Optional — connect your phone or another computer**: Run `iglo.code up` on the host to set up Tailscale access ([Remote access](./remote-access.md)).
 
 ---
 
@@ -82,7 +82,7 @@ iglo.code is a control plane for coding agents. It gives the coding agents alrea
 - [Codex](./providers-codex.md) — ChatGPT sign-in, CLI/shadow-home multi-account, image generation, async questions.
 - [Claude](./providers-claude.md) — Multi-account `CLAUDE_CONFIG_DIR`, idle compaction, skills, MCP OAuth, Auto mode.
 - [Grok Build](./providers-grok.md) — SDK sign-in, existing threads, MCP/plugins, and permissions.
-- [Antigravity](./providers-antigravity.md) — Managed runtime, Google/Vertex sign-in methods, skills, and quotas.
+- [Antigravity](./providers-antigravity.md) — Installing `agy`, Google/Vertex sign-in methods, skills, and quotas.
 - [OpenCode](./providers-opencode.md) — OpenCode 1.x/2.x, local vs. external servers, compaction, and approvals.
 - [Kiro](./providers-kiro.md) — Kiro CLI V3, custom agents, and permissions.
 - [Pi](./providers-pi.md) — Pi setup, extensions, thinking/speed tiers, and folder trust.
@@ -92,7 +92,7 @@ iglo.code is a control plane for coding agents. It gives the coding agents alrea
 
 ### Remote access & integrations
 
-- [Remote access](./remote-access.md) — LAN, Tailscale (including Tailscale HTTPS), and SSH pairing, multi-route failover, load balancing, and linked environments.
+- [Remote access](./remote-access.md) — Tailscale HTTPS pairing, multi-route failover, load balancing, and linked environments.
 - [Outside agents](./outside-agents.md) — Connecting Claude Code, Codex, ChatGPT, or bots to iglo.code over MCP, plus `iglo.code thread` host scripting.
 - [Secrets](./secrets.md) — 1Password CLI references and private in-thread agent secret cards.
 - [1Password service account](./secrets-1password-service-account.md) — Headless 1Password setup with a service account token.

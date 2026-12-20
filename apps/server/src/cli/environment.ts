@@ -58,12 +58,7 @@ const runWithPeerLinks = Effect.fn("environment.runWithPeerLinks")(function* <A,
   const running = yield* readLiveServerRuntimeState(config.serverRuntimeStatePath);
   const serverConfig = Option.match(running, {
     onNone: () => config,
-    onSome: ({ host, port, privateNetworkOnly }) => ({
-      ...config,
-      host,
-      port,
-      privateNetworkOnly: privateNetworkOnly ?? config.privateNetworkOnly,
-    }),
+    onSome: ({ host, port }) => ({ ...config, host, port }),
   });
   // One instance for every layer below that reads settings, so they see the same file.
   const serverSettingsLayer = ServerSettings.layer.pipe(
@@ -265,7 +260,7 @@ const environmentLinkCommand = Command.make("link", {
   ...authLocationFlags,
   url: Argument.String("url").pipe(
     Argument.withDescription(
-      "Where the other environment answers: its T3 Connect, Tailscale, LAN or loopback address.",
+      "Where the other environment answers: its Tailscale Serve HTTPS address, or loopback for one on this machine.",
     ),
     Argument.optional,
   ),

@@ -285,6 +285,40 @@ it.effect("shares a window across parallel opens and restarts, closing only owne
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect("stops a navigation that never commits and frees the Ardia session by the deadline", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const directory = yield* fs.makeTempDirectoryScoped();
+    const executable = directory + "/ardia";
+    // Chromium answers Page.navigate only at commit, and a blackholed host never commits.
+    yield* fs.writeFileString(
+      executable,
+      `#!/usr/bin/env bun
+const fs = require("node:fs");
+const method = process.argv[process.argv.indexOf("cdp") + 1];
+fs.appendFileSync(${JSON.stringify(directory + "/calls")}, method + " " + process.pid + "\\n");
+if (method === "Page.navigate") setInterval(() => {}, 1000);
+else console.log(JSON.stringify({ success: true, data: { result: {} }, error: null }));
+`,
+      { mode: 0o700 },
+    );
+    const page = new ArdiaPage(
+      new ArdiaCli(executable, { PATH: (yield* HostProcess.Environment).PATH }, directory),
+      { session: "session", tabId: "tab", windowId: "window", targetId: "target" },
+    );
+    // oxlint-disable-next-line t3code/no-wall-clock-in-tests -- ArdiaPage deadlines use the performance clock.
+    const deadline = performance.now() + 1000;
+    const error = yield* Effect.promise(() =>
+      page.navigate("http://10.255.255.1/", "load", deadline).catch((cause) => cause),
+    );
+    expect(error).toMatchObject({ tag: "PreviewAutomationTimeoutError" });
+    const calls = (yield* fs.readFileString(directory + "/calls")).trim().split("\n");
+    expect(calls.map((line) => line.split(" ")[0])).toEqual(["Page.navigate", "Page.stopLoading"]);
+    const navigator = Number(calls[0]!.split(" ")[1]);
+    expect(() => process.kill(navigator, 0)).toThrow();
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it("never clicks or types into a noneditable target", async () => {
   const cli = new ArdiaCli("unused", {}, ".");
   const browse = vi.spyOn(cli, "browse").mockResolvedValue({ editable: false });

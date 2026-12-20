@@ -173,7 +173,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     const canInstall = ["", "claude"].includes(config.binaryPath.trim());
     const stampIdentity = (provider: Parameters<typeof stampInstanceIdentity>[0]) => ({
       ...stampInstanceIdentity(provider),
-      setup: { canAuthenticate: true, canInstall },
+      // Offered only while missing: an installed CLI updates through its own channel.
+      setup: { canAuthenticate: true, canInstall: canInstall && !provider.installed },
     });
 
     const scopedLimitNames = yield* makeClaudeScopedLimitNames;
@@ -524,6 +525,23 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       ),
     );
 
+    // The managed snapshot keeps a workspace a probe no longer reports, so once the user denies
+    // usage access, the organization read from Claude's sign-in file is hidden here instead.
+    const hideDeniedWorkspace = (provider: ServerProvider) =>
+      usageAccess.pipe(
+        Effect.map((allowed): ServerProvider => {
+          if (allowed || provider.auth.workspaceId === undefined) return provider;
+          const { workspaceId: _hidden, ...auth } = provider.auth;
+          return { ...provider, auth };
+        }),
+      );
+    const publishedSnapshot: typeof snapshot = {
+      ...snapshot,
+      getSnapshot: Effect.flatMap(snapshot.getSnapshot, hideDeniedWorkspace),
+      refresh: Effect.flatMap(snapshot.refresh, hideDeniedWorkspace),
+      streamChanges: Stream.mapEffect(snapshot.streamChanges, hideDeniedWorkspace),
+    };
+
     return {
       instanceId,
       driverKind: DRIVER_KIND,
@@ -536,7 +554,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       displayName,
       accentColor,
       enabled,
-      snapshot,
+      snapshot: publishedSnapshot,
       invalidateCaches: Cache.invalidateAll(capabilitiesProbeCache),
       workspaceRescans: Stream.fromQueue(workspaceRescans),
       // Unreadable settings report no limit; the thread's own notice covers a refused mode.
@@ -565,7 +583,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
           Effect.provideService(HostProcess.HomeDirectory, homeDirectory),
         ),
       snapshotForCwd: (cwd: string) =>
-        snapshot.getSnapshot.pipe(
+        publishedSnapshot.getSnapshot.pipe(
           Effect.flatMap((machineSnapshot) =>
             probeClaudeWorkspaceSnapshot(effectiveConfig, machineSnapshot, cwd, processEnv),
           ),

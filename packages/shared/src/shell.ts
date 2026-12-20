@@ -254,20 +254,46 @@ function isDirectory(dirPath: string): boolean {
   }
 }
 
-// Last resort when no PATH probe answers: a slow profile trips the login-shell
-// timeout, and `launchctl getenv PATH` is unset on recent macOS, which leaves a
-// Finder launch on the bare `/usr/bin:/bin:/usr/sbin:/sbin` PATH. Callers append
-// these after the inherited PATH so a caller-chosen nvm/mise/fnm binary still wins.
+function readNvmDefaultBin(nvmDir: string): string | undefined {
+  try {
+    const alias = NodeFS.readFileSync(NodePath.join(nvmDir, "alias", "default"), "utf8").trim();
+    const versions = NodePath.join(nvmDir, "versions", "node");
+    const wanted = alias.replace(/^v/u, "");
+    const match = NodeFS.readdirSync(versions)
+      .filter((entry) => entry.replace(/^v/u, "").startsWith(wanted))
+      .toSorted((left, right) => right.localeCompare(left, undefined, { numeric: true }))[0];
+    return match ? NodePath.join(versions, match, "bin") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Where people install coding-agent CLIs on macOS and Linux: Homebrew, `~/.local/bin`, mise shims,
+ * nvm's default Node, Bun, Volta and npm's user prefix. A service manager starts the server with a
+ * minimal PATH, so the server appends the ones that exist after the login shell's own PATH.
+ */
 export function listExistingPosixCliDirs(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
 ): ReadonlyArray<string> {
   const home = trimNonEmpty(env.HOME);
+  const homeDirs = home
+    ? [
+        `${home}/.local/bin`,
+        `${trimNonEmpty(env.MISE_DATA_DIR) ?? `${trimNonEmpty(env.XDG_DATA_HOME) ?? `${home}/.local/share`}/mise`}/shims`,
+        readNvmDefaultBin(trimNonEmpty(env.NVM_DIR) ?? `${home}/.nvm`),
+        `${trimNonEmpty(env.BUN_INSTALL) ?? `${home}/.bun`}/bin`,
+        `${trimNonEmpty(env.VOLTA_HOME) ?? `${home}/.volta`}/bin`,
+        `${home}/.npm-global/bin`,
+      ]
+    : [];
   return [
-    platform === "darwin" ? "/opt/homebrew/bin" : "/home/linuxbrew/.linuxbrew/bin",
-    "/usr/local/bin",
-    ...(home ? [`${home}/.local/bin`] : []),
-  ].filter(isDirectory);
+    ...(platform === "darwin"
+      ? ["/opt/homebrew/bin", "/usr/local/bin"]
+      : ["/home/linuxbrew/.linuxbrew/bin", "/usr/local/bin"]),
+    ...homeDirs,
+  ].filter((dir): dir is string => dir !== undefined && isDirectory(dir));
 }
 
 function envCaptureStart(name: string): string {

@@ -105,20 +105,12 @@ it.layer(layerTest)("service commands", (it) => {
   );
 
   it.effect.each([
-    { label: "a new service", installed: false, env: "", expected: "IGLO_CODE_LAN=false\n" },
-    // Services installed before IGLO_CODE_LAN existed keep listening on the local network.
-    { label: "an older service", installed: true, env: "", expected: "" },
-    {
-      label: "a set host",
-      installed: false,
-      env: "IGLO_CODE_HOST=::\n",
-      expected: "IGLO_CODE_HOST=::\n",
-    },
-  ])("install keeps $label off the local network only when it is new", (input) =>
+    { label: "a new service", installed: false },
+    { label: "an older service", installed: true },
+  ])("install points $label at remote access only when it is new", (input) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-cli-test-" });
-      yield* fs.writeFileString(`${baseDir}/service.env`, input.env);
       const { service } = makeTestService({
         ...status,
         installed: input.installed,
@@ -142,7 +134,6 @@ it.layer(layerTest)("service commands", (it) => {
           ),
         ),
       );
-      expect(yield* fs.readFileString(`${baseDir}/service.env`)).toBe(input.expected);
       expect(lines.map(String).filter((line) => line.includes("other devices"))).toEqual(
         input.installed ? [] : [`Run \`${up.command}\` to choose how your other devices reach it.`],
       );

@@ -7,11 +7,7 @@ import {
   connectionRoutes,
   routeHttpBaseUrl,
 } from "@t3tools/client-runtime/connection";
-import {
-  ANOTHER_ADDRESS,
-  linkableMachines,
-  offersLinkedEnvironments,
-} from "@t3tools/client-runtime/link-request";
+import { linkableMachines, offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { PeerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import { AuthAccessWriteScope, type EnvironmentId } from "@t3tools/contracts";
@@ -32,7 +28,6 @@ import {
   TriangleAlertIcon,
   UnfoldVerticalIcon,
   FoldVerticalIcon,
-  XIcon,
 } from "lucide-react";
 import {
   memo,
@@ -59,6 +54,7 @@ import { textDirection } from "~/textDirection";
 import {
   type EnvironmentPresentation,
   useEnvironments,
+  usePrimaryEnvironmentId,
   useRelayEnvironmentDiscovery,
   useRetainedRelayEnvironments,
 } from "~/state/environments";
@@ -73,7 +69,6 @@ import { connectionPhaseDotClassName } from "../ConnectionStatusDot";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import {
   buildFleetGraph,
@@ -132,11 +127,10 @@ import {
   healthLabel,
   healthTone,
 } from "./EnvironmentsMapDetails";
-import { LinkEnvironmentDialog, type LinkEnvironmentPrefill } from "./LinkedEnvironmentsSettings";
-import { LinkSeveralEnvironmentsDialog } from "./LinkSeveralEnvironments";
+import { ConnectMachinesDialog } from "./ConnectMachines";
 import { savedBackendStatus } from "./SavedEnvironmentRows";
 import { SettingsSearchTarget } from "./settingsLayout";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { isPressMove } from "~/lib/pressPointer";
 
 type GT = ReturnType<typeof useGT>;
 type Messages = ReturnType<typeof useMessages>;
@@ -209,14 +203,10 @@ function routeKindLabel(kind: ConnectionRouteKind, gt: GT): string {
       return "T3 Connect";
     case "loopback":
       return gt`This device`;
-    case "lan":
-      return "LAN";
     case "tailnet":
       return "Tailscale";
     case "vpn":
       return "VPN";
-    case "ssh":
-      return "SSH";
     case "public":
       return gt({ context: "kind of network route: a public internet address" })`Public`;
   }
@@ -372,34 +362,25 @@ function useFleetLayout(
   return next;
 }
 
-interface LinkRequest {
-  readonly serial: number;
-  readonly environmentId: EnvironmentId;
-  readonly prefill: LinkEnvironmentPrefill;
-  readonly open: boolean;
-}
-
 interface BatchRequest {
   readonly serial: number;
   readonly environmentId: EnvironmentId;
   readonly preset: ReadonlyArray<EnvironmentId>;
   /** The machines were dropped on or selected for this link, so the dialog lists only them. */
   readonly presetOnly: boolean;
+  /** The one machine this app does not reach that the request is for. */
+  readonly expectedEnvironmentId?: EnvironmentId;
   readonly open: boolean;
 }
-
-/** A drop the client cannot link in one go, explained where it happened. */
-type CodeOnlyDrop = Extract<FleetLinkAction, { kind: "code-only" }>;
 
 /**
  * Every machine this app knows about, how it reaches each one, and which of them are linked.
  * Selecting a machine shows the controls the list has for it.
  */
 export function EnvironmentsMap(
-  props: Pick<
-    FleetDetailsProps,
-    "renderSavedEnvironment" | "renderConnectMachine" | "onAddEnvironment"
-  > & { readonly footerId?: string },
+  props: Pick<FleetDetailsProps, "renderSavedEnvironment" | "renderConnectMachine"> & {
+    readonly footerId?: string;
+  },
 ) {
   const { graph, environments, connectProblem } = useFleetGraph();
   const [expanded, setExpanded] = useState(NO_STACKS);
@@ -410,9 +391,11 @@ export function EnvironmentsMap(
   const [ticked, setTicked] = useState(NO_SELECTION);
   // The machine a search landed on inside a stack, for the stack's list to scroll to.
   const [found, setFound] = useState<string | null>(null);
-  const [linkRequest, setLinkRequest] = useState<LinkRequest | null>(null);
   const [batchRequest, setBatchRequest] = useState<BatchRequest | null>(null);
-  const [dropped, setDropped] = useState<CodeOnlyDrop | null>(null);
+  // A machine seen only through a link is connected with this app's own environment.
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const primaryNodeId =
+    primaryEnvironmentId === null ? null : fleetEnvironmentNodeId(primaryEnvironmentId);
   const pairs = fleetTwoWayLinks(graph);
   const present =
     picked === null
@@ -448,70 +431,53 @@ export function EnvironmentsMap(
       }
       return next;
     });
-  const openLinkDialog = (
+  // Every gesture opens the one Connect dialog: on the machines it named, or on all of them.
+  const openConnect = (
     environmentId: EnvironmentId,
-    offer: Extract<FleetLinkOffer, { kind: "link" }> | null,
-  ) => {
-    setDropped(null);
-    setLinkRequest((current) => ({
+    preset: ReadonlyArray<EnvironmentId>,
+    presetOnly: boolean,
+    expectedEnvironmentId?: EnvironmentId,
+  ) =>
+    setBatchRequest((current) => ({
       serial: (current?.serial ?? 0) + 1,
       environmentId,
+      preset,
+      presetOnly,
+      ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }),
       open: true,
-      prefill:
-        offer === null
-          ? { choice: null }
-          : offer.target.kind === "machine"
-            ? { choice: offer.target.environmentId }
-            : {
-                choice: ANOTHER_ADDRESS,
-                address: offer.target.addresses[0] ?? "",
-                ...(offer.target.addresses.length > 1
-                  ? { alternateAddresses: offer.target.addresses.slice(1) }
-                  : {}),
-                ...(offer.target.saved ? { saved: true } : {}),
-                ...(offer.target.expected ? { expected: offer.target.expected } : {}),
-                ...(offer.target.through ? { through: offer.target.through } : {}),
-              },
     }));
-  };
+  const openLinkOffer = (
+    environmentId: EnvironmentId,
+    offer: Extract<FleetLinkOffer, { kind: "link" }> | null,
+  ) =>
+    offer === null
+      ? openConnect(environmentId, [], false)
+      : offer.target.kind === "machine"
+        ? openConnect(environmentId, [offer.target.environmentId], true)
+        : openConnect(
+            environmentId,
+            [],
+            true,
+            offer.target.expected?.environmentId ?? offer.target.through?.environmentId,
+          );
   /** One link from `sourceId` to `targetId`, whatever is selected. */
   const requestOneLink = (sourceId: string, targetId: string) => {
     const offer = fleetLinkOffer(graph, sourceId, targetId);
-    if (offer.kind === "link") openLinkDialog(offer.sourceEnvironmentId, offer);
+    if (offer.kind === "link") openLinkOffer(offer.sourceEnvironmentId, offer);
   };
-  // One way in for every gesture: the handle, a drop, the details and the toolbar.
+  // One way in for every gesture: the handle, a drop and the details.
   const requestLink = (sourceId: string, targetId: string | null) => {
     const action = fleetLinkAction(graph, stacks, selected, sourceId, targetId);
     if (action === null) return;
     if (action.kind === "code-only") {
-      setDropped(action);
+      openConnect(action.sourceEnvironmentId, [], true);
       return;
     }
     if (action.kind === "batch") {
-      setDropped(null);
-      setBatchRequest((current) => ({
-        serial: (current?.serial ?? 0) + 1,
-        environmentId: action.sourceEnvironmentId,
-        preset: action.environmentIds,
-        presetOnly: true,
-        open: true,
-      }));
+      openConnect(action.sourceEnvironmentId, action.environmentIds, true);
       return;
     }
-    openLinkDialog(action.sourceEnvironmentId, action.offer);
-  };
-  const requestBatch = (sourceId: string) => {
-    const source = graph.nodes.find((node) => node.id === sourceId);
-    if (source?.kind !== "environment" || source.linking !== "ready") return;
-    const action = fleetLinkAction(graph, stacks, selected, sourceId, null);
-    setDropped(null);
-    setBatchRequest((current) => ({
-      serial: (current?.serial ?? 0) + 1,
-      environmentId: source.environmentId,
-      preset: action?.kind === "batch" ? action.environmentIds : [],
-      presetOnly: false,
-      open: true,
-    }));
+    openLinkOffer(action.sourceEnvironmentId, action.offer);
   };
   const select = (focus: FleetFocus | null) => {
     setPicked(focus);
@@ -530,10 +496,6 @@ export function EnvironmentsMap(
         onTick={tick}
         onClearTicked={() => setTicked(NO_SELECTION)}
         onLink={requestLink}
-        onLinkSeveral={requestBatch}
-        dropped={dropped}
-        onLinkOne={requestOneLink}
-        onDismissDropped={() => setDropped(null)}
         onToggleStack={toggleStack}
         onFind={(stackId, memberId) => {
           setPicked({ kind: "stack", id: stackId });
@@ -552,27 +514,26 @@ export function EnvironmentsMap(
           onSelect={select}
           onLinkFrom={(sourceId) => requestLink(sourceId, null)}
           onLinkBack={(edge) => requestOneLink(edge.to, edge.from)}
+          connectTo={(targetId) => {
+            if (primaryNodeId === null) return null;
+            const offer = fleetLinkOffer(graph, primaryNodeId, targetId);
+            return offer.kind === "link"
+              ? () => openLinkOffer(offer.sourceEnvironmentId, offer)
+              : null;
+          }}
           onToggleStack={toggleStack}
         />
       </SettingsSearchTarget>
-      {linkRequest ? (
-        <LinkEnvironmentDialog
-          key={linkRequest.serial}
-          environmentId={linkRequest.environmentId}
-          open={linkRequest.open}
-          prefill={linkRequest.prefill}
-          onOpenChange={(open) =>
-            setLinkRequest((current) => (current === null ? null : { ...current, open }))
-          }
-        />
-      ) : null}
       {batchRequest ? (
-        <LinkSeveralEnvironmentsDialog
+        <ConnectMachinesDialog
           key={batchRequest.serial}
           environmentId={batchRequest.environmentId}
           open={batchRequest.open}
           preset={batchRequest.preset}
           presetOnly={batchRequest.presetOnly}
+          {...(batchRequest.expectedEnvironmentId === undefined
+            ? {}
+            : { expectedEnvironmentId: batchRequest.expectedEnvironmentId })}
           onOpenChange={(open) =>
             setBatchRequest((current) => (current === null ? null : { ...current, open }))
           }
@@ -600,24 +561,11 @@ interface FleetCanvasProps extends Omit<FleetSceneProps, "layout"> {
   /** The graph's shape. The canvas lays it out at its own width. */
   readonly shapeKey: string;
   readonly onClearTicked: () => void;
-  readonly onLinkSeveral: (sourceId: string) => void;
-  readonly dropped: CodeOnlyDrop | null;
-  readonly onLinkOne: (sourceId: string, targetId: string) => void;
-  readonly onDismissDropped: () => void;
   /** A search landed on a machine drawn only inside a stack. */
   readonly onFind: (stackId: string, memberId: string) => void;
 }
 
-function FleetCanvas({
-  shapeKey: graphKey,
-  onClearTicked,
-  onLinkSeveral,
-  dropped,
-  onLinkOne,
-  onDismissDropped,
-  onFind,
-  ...scene
-}: FleetCanvasProps) {
+function FleetCanvas({ shapeKey: graphKey, onClearTicked, onFind, ...scene }: FleetCanvasProps) {
   const gt = useGT();
   const { graph, stacks, selection, selected, onSelect, onTick } = scene;
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
@@ -633,6 +581,7 @@ function FleetCanvas({
   const [box, setBox] = useState<FleetRect | null>(null);
   const drag = useRef<{
     readonly pointerId: number;
+    readonly pointerType: string;
     readonly key: string;
     readonly mode: "pan" | "box";
     readonly x: number;
@@ -801,6 +750,7 @@ function FleetCanvas({
     const bounds = event.currentTarget.getBoundingClientRect();
     drag.current = {
       pointerId: event.pointerId,
+      pointerType: event.pointerType,
       key: layoutKey,
       mode: event.shiftKey ? "box" : "pan",
       x: event.clientX,
@@ -820,7 +770,7 @@ function FleetCanvas({
   });
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const current = drag.current;
-    if (current === null || current.pointerId !== event.pointerId) return;
+    if (current === null || !isPressMove(current, event)) return;
     // The map was laid out again mid-drag, so the origin belongs to a view that is gone.
     if (current.key !== layoutKey) {
       drag.current = null;
@@ -880,10 +830,6 @@ function FleetCanvas({
   const sources = graph.nodes.filter(
     (node): node is FleetEnvironmentNode => node.kind === "environment" && node.linking === "ready",
   );
-  // The environment in the details is the one the user means; a lone one needs no asking.
-  const source =
-    sources.find((node) => selection?.kind === "node" && node.id === selection.id) ??
-    (sources.length === 1 ? sources[0] : undefined);
   const selectSeveral = gt`Shift-click or Shift-drag to select several`;
 
   return (
@@ -954,40 +900,6 @@ function FleetCanvas({
               </Button>
             </span>
           ) : null}
-          {sources.length === 0 ? null : source !== undefined ? (
-            <SharedTooltipTrigger
-              render={
-                <Button size="xs" variant="outline" onClick={() => onLinkSeveral(source.id)}>
-                  {gt`Link several…`}
-                </Button>
-              }
-              label={selectSeveral}
-            />
-          ) : (
-            <Menu>
-              <SharedTooltipTrigger
-                render={
-                  <MenuTrigger
-                    render={
-                      <Button size="xs" variant="outline">
-                        {gt`Link several…`}
-                      </Button>
-                    }
-                  />
-                }
-                label={selectSeveral}
-              />
-              <MenuPopup align="end">
-                {sources.map((node) => (
-                  <MenuItem key={node.id} onClick={() => onLinkSeveral(node.id)}>
-                    {gt({
-                      context: "menu item: link several machines from this environment",
-                    })`From ${{ source: node.label }}`}
-                  </MenuItem>
-                ))}
-              </MenuPopup>
-            </Menu>
-          )}
           <Popover>
             <PopoverTrigger
               render={
@@ -1001,7 +913,7 @@ function FleetCanvas({
                 <li>{gt`Select a machine to manage it.`}</li>
                 {sources.length === 0 ? null : (
                   <>
-                    <li>{gt`Drag a plus onto a machine to link them.`}</li>
+                    <li>{gt`Drag a plus onto a machine to connect them.`}</li>
                     <li>{selectSeveral}</li>
                   </>
                 )}
@@ -1011,14 +923,6 @@ function FleetCanvas({
           </Popover>
         </div>
       </div>
-      {dropped === null ? null : (
-        <CodeOnlyNotice
-          graph={graph}
-          dropped={dropped}
-          onLinkOne={onLinkOne}
-          onDismiss={onDismissDropped}
-        />
-      )}
       <div
         ref={setCanvas}
         data-dragging={dragging || undefined}
@@ -1251,90 +1155,18 @@ function linkName(
       : gt`Two-way link between ${{ source }} and ${{ target }}, ${{ access: m(accessConfig[edge.link.access].label) }}. ${{ source }} to ${{ target }}: ${{ forward: healthLabel(edge.health, gt) }}. ${{ target }} to ${{ source }}: ${{ back: healthLabel(back.health, gt) }}`;
 }
 
-/**
- * Says in place why a drop cannot be linked in one go, and offers what works: one machine at
- * a time, with a pairing code from it.
- */
-function CodeOnlyNotice({
-  graph,
-  dropped,
-  onLinkOne,
-  onDismiss,
-}: {
-  readonly graph: FleetGraph;
-  readonly dropped: CodeOnlyDrop;
-  readonly onLinkOne: (sourceId: string, targetId: string) => void;
-  readonly onDismiss: () => void;
-}) {
-  const gt = useGT();
-  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
-  const source = byId.get(dropped.sourceId);
-  const machines = dropped.machineIds.flatMap((id) => byId.get(id) ?? []);
-  if (source === undefined || machines.length === 0) return null;
-  return (
-    <div
-      role="status"
-      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border/60 bg-background/50 px-3 py-2 text-xs"
-    >
-      <p className="min-w-0 flex-1 basis-64 text-muted-foreground">
-        {needsCodeText(machines.length, gt)}
-      </p>
-      {/* Linking through an environment that already reaches these machines would be offered here. */}
-      <Menu>
-        <MenuTrigger
-          render={
-            <Button size="xs" variant="outline">
-              {gt`Link one with a code…`}
-            </Button>
-          }
-        />
-        <MenuPopup align="end">
-          {machines.map((machine) => (
-            <MenuItem key={machine.id} onClick={() => onLinkOne(dropped.sourceId, machine.id)}>
-              <span dir={textDirection(machine.label)}>{machine.label}</span>
-            </MenuItem>
-          ))}
-        </MenuPopup>
-      </Menu>
-      <Button size="icon-xs" variant="ghost" aria-label={gt`Dismiss`} onClick={onDismiss}>
-        <XIcon />
-      </Button>
-    </div>
-  );
-}
-
-const needsCodeText = (count: number, gt: GT) =>
-  gt`${plural(
-    { count },
+function actionText(action: FleetLinkAction | null, target: string, gt: GT): string {
+  if (action === null || (action.kind === "single" && action.offer === null)) {
+    return gt`Cannot connect to this`;
+  }
+  if (action.kind === "single") return gt`Connect ${{ target }}`;
+  return gt`${plural(
+    { count: action.kind === "batch" ? action.environmentIds.length : action.machineIds.length },
     {
-      one: part`${n} machine needs a pairing code`,
-      other: part`${n} machines each need a pairing code`,
+      one: part`Connect ${n} machine`,
+      other: part`Connect ${n} machines`,
     },
   )}`;
-
-function actionText(action: FleetLinkAction | null, target: string, gt: GT): string {
-  if (action === null) return gt`Cannot link to this`;
-  if (action.kind === "code-only") return needsCodeText(action.machineIds.length, gt);
-  if (action.kind === "batch") {
-    return gt`${plural(
-      { count: action.environmentIds.length },
-      {
-        one: part`Link to ${n} machine`,
-        other: part`Link to ${n} machines`,
-      },
-    )}`;
-  }
-  const { offer } = action;
-  if (offer === null) return gt`Cannot link to this`;
-  if (offer.path === "code-less") {
-    return offer.renews ? gt`Renew link to ${{ target }}` : gt`Link to ${{ target }}`;
-  }
-  if (offer.path === "through-link") {
-    return offer.renews ? gt`Renew link to ${{ target }}` : gt`Link to ${{ target }}`;
-  }
-  return offer.renews
-    ? gt`Renew link to ${{ target }} with a pairing code`
-    : gt`Link to ${{ target }} with a pairing code`;
 }
 
 function foldGroupLabel(group: FleetFoldGroup, gt: GT): string {
@@ -1390,6 +1222,7 @@ const FleetScene = memo(function FleetScene({
   const [linkDrag, setLinkDrag] = useState<LinkDrag | null>(null);
   const handleDrag = useRef<{
     readonly pointerId: number;
+    readonly pointerType: string;
     readonly x: number;
     readonly y: number;
     moved: boolean;
@@ -1551,6 +1384,7 @@ const FleetScene = memo(function FleetScene({
       swallowClick.current = false;
       handleDrag.current = {
         pointerId: event.pointerId,
+        pointerType: event.pointerType,
         x: event.clientX,
         y: event.clientY,
         moved: false,
@@ -1559,7 +1393,7 @@ const FleetScene = memo(function FleetScene({
     },
     onPointerMove: (event: PointerEvent<HTMLButtonElement>) => {
       const current = handleDrag.current;
-      if (current === null || current.pointerId !== event.pointerId) return;
+      if (current === null || !isPressMove(current, event)) return;
       if (!current.moved && Math.hypot(event.clientX - current.x, event.clientY - current.y) < 4) {
         return;
       }
@@ -2264,7 +2098,7 @@ const FleetScene = memo(function FleetScene({
                 type="button"
                 data-fleet-item=""
                 tabIndex={node.id === tabStop ? 0 : -1}
-                aria-label={gt`Link ${{ label: node.label }} to another machine`}
+                aria-label={gt`Connect ${{ label: node.label }} with another machine`}
                 style={{ left: handle.x - 9, top: handle.y - 9 }}
                 onFocus={(event) => {
                   // Its own bounds: it straddles the card's edge, so the card can be in view

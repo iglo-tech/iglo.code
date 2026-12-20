@@ -270,7 +270,7 @@ describe("iglo.code pair", () => {
       ).pipe(Effect.provide(layerCliRuntime)),
   );
 
-  it.effect("mints a token and prints a QR pairing URL for a live server", () =>
+  it.effect("mints a token and prints a loopback QR pairing URL with --no-tailscale", () =>
     withDescriptorServer((origin) =>
       Effect.gen(function* () {
         const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-pair-test-"));
@@ -284,15 +284,20 @@ describe("iglo.code pair", () => {
           }),
         });
 
-        const output = yield* captureStdout(runCli(["pair", "--base-dir", baseDir]));
+        const output = yield* captureStdout(
+          runCli(["pair", "--base-dir", baseDir, "--no-tailscale"]),
+        );
 
         assert.include(output, `Pairing with pair-test (${origin})`);
         assert.include(output, `Pairing URL: ${origin}/pair#token=`);
         assert.isTrue(output.includes("█") || output.includes("▀") || output.includes("▄"));
-        const { command: upCommand } = yield* resolveHostCliCommand("up", ["--base-dir", baseDir]);
+        const { command: pairCommand } = yield* resolveHostCliCommand("pair", [
+          "--base-dir",
+          baseDir,
+        ]);
         assert.include(
           output,
-          `only reachable from this machine. To reach it from your other devices, run \`${upCommand}\``,
+          `works only on this machine. To pair another device over Tailscale, run \`${pairCommand}\``,
         );
 
         const token = /#token=([A-Z2-9]+)/.exec(output)?.[1];

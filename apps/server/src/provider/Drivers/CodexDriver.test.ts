@@ -211,6 +211,15 @@ it.layer(layerTest)("CodexDriver", (it) => {
             ChildProcessSpawner.make((command) => {
               if (!ChildProcess.isStandardCommand(command))
                 return Effect.die("Expected a Codex probe");
+              // The device-CLI version lookup finds no Codex here.
+              if (command.args.length > 0 && !command.args.includes("app-server"))
+                return Effect.fail(
+                  PlatformError.badArgument({
+                    module: "ChildProcessSpawner",
+                    method: "spawn",
+                    description: "No device Codex in this test",
+                  }),
+                );
               if (failProbe && command.options.cwd === cwd)
                 return Effect.fail(
                   PlatformError.badArgument({
@@ -389,9 +398,14 @@ it.layer(layerTest)("CodexDriver", (it) => {
           ),
           Effect.provideService(
             ChildProcessSpawner.ChildProcessSpawner,
-            ChildProcessSpawner.make(() =>
+            ChildProcessSpawner.make((command) =>
               Effect.gen(function* () {
-                if (replacementTiming === "during-probe") {
+                // Only the app-server probe; the device-CLI version lookup fails straight away.
+                if (
+                  replacementTiming === "during-probe" &&
+                  ChildProcess.isStandardCommand(command) &&
+                  command.args.includes("app-server")
+                ) {
                   yield* Deferred.succeed(probeEntered, undefined);
                   yield* Deferred.await(resumeProbe);
                 }
@@ -416,6 +430,10 @@ it.layer(layerTest)("CodexDriver", (it) => {
           Effect.forkScoped,
         );
         yield* Deferred.await(startupChecksInterrupted);
+        expect((yield* instance.snapshot.getSnapshot).auth).toMatchObject({
+          status: "unknown",
+          subscriptionSharing: true,
+        });
         const refresh = yield* instance.snapshot.refresh.pipe(Effect.forkChild);
         if (replacementTiming === "during-probe") {
           yield* Deferred.await(probeEntered);
@@ -522,78 +540,6 @@ it.layer(layerTest)("CodexDriver", (it) => {
   it.effect.each(["unchanged", "during-probe"] as const)(
     "managed catalog keeps its account label and token together: %s",
     checkManagedAccount,
-  );
-
-  // regression: the sidebar Update button and "Check for updates" read versionAdvisory.
-  it.effect("an outdated managed Codex reports the offered release as an update", () =>
-    Effect.gen(function* () {
-      const path = yield* Path.Path;
-      const installation = yield* CodexInstallation.CodexInstallation;
-      const serverConfig = yield* ServerConfig.ServerConfig;
-      const executable = {
-        executablePath: "/managed/tools/codex/0.166.0/bin/codex",
-        managedVersionDirectory: "/managed/tools/codex/0.166.0",
-        source: "managed" as const,
-        version: "0.166.0",
-      };
-      const installState = {
-        driver: CodexDriver.driverKind,
-        operationId: null,
-        phase: "succeeded" as const,
-        downloadedBytes: 0,
-        totalBytes: null,
-        version: "0.177.3",
-        installedVersion: "0.166.0",
-        executablePath: executable.executablePath,
-        source: "managed" as const,
-        canRemove: true,
-        message: null,
-      };
-      const instance = yield* CodexDriver.create({
-        instanceId: ProviderInstanceId.make("outdated-managed"),
-        displayName: "Codex (managed)",
-        enabled: true,
-        environment: [],
-        config: {
-          ...CodexDriver.defaultConfig(),
-          setupMode: "managed",
-          homePath: path.join(serverConfig.stateDir, "outdated-managed-home"),
-        },
-      }).pipe(
-        Effect.provideService(
-          CodexInstallation.CodexInstallation,
-          CodexInstallation.CodexInstallation.of({
-            ...installation,
-            managedDirectory: "/managed/tools/codex",
-            resolve: () => Effect.succeed(executable),
-            acquire: () => Effect.succeed(executable),
-            state: Effect.succeed(installState),
-            changes: Stream.make(installState),
-            checkForUpdate: Effect.void,
-          }),
-        ),
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn),
-      );
-
-      const snapshot = yield* instance.snapshot.refresh;
-      expect(snapshot.version).toBe("0.166.0");
-      expect(snapshot.versionAdvisory).toMatchObject({
-        status: "behind_latest",
-        currentVersion: "0.166.0",
-        latestVersion: "0.177.3",
-        canUpdate: true,
-        updateCommand: null,
-      });
-    }).pipe(
-      Effect.provide(
-        ServerSecretStore.layer.pipe(
-          Layer.provide(
-            ServerConfig.layerTest(process.cwd(), { prefix: "t3-codex-driver-outdated-secrets-" }),
-          ),
-        ),
-      ),
-      Effect.scoped,
-    ),
   );
 
   it.effect.skipIf(windowsHost)(

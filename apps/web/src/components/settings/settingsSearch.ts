@@ -1016,13 +1016,6 @@ const SETTINGS_SEARCH_ITEMS = [
     scope: "environment-defaults",
   },
   {
-    id: "provider-fleet-sync",
-    title: msg("Provider sync"),
-    to: "/settings/maintenance",
-    searchTerms: [msg("linked environments fleet install remove antigravity codex runtime sync")],
-    scope: "environment-defaults",
-  },
-  {
     id: "continue-threads-after-server-update",
     title: msg("Continue threads after restarts"),
     to: "/settings/maintenance",
@@ -1225,7 +1218,7 @@ const SETTINGS_SEARCH_ITEMS = [
   {
     id: "agent-feedback",
     title: msg("Agent feedback"),
-    to: "/settings/labs",
+    to: "/settings/maintenance",
     scope: "environment-defaults",
     agentFeedbackOnly: true,
     searchTerms: [
@@ -1648,10 +1641,10 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "network-access",
-    title: msg("Network access"),
+    title: msg("Remote access"),
     to: "/settings/access",
     targetId: "connections-environment",
-    searchTerms: [msg("expose backend remote pairing local machine interfaces host restart")],
+    searchTerms: [msg("tailscale serve https remote pairing other devices")],
     localBackendManagementOnly: true,
   },
   {
@@ -1771,7 +1764,9 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Environments"),
     to: "/settings/connections",
     searchTerms: [
-      msg("add pair backend host code ssh config agent tunnel saved iglo.code connect"),
+      msg(
+        "add pair backend host code ssh config agent tunnel saved iglo.code connect link machines",
+      ),
     ],
   },
   {

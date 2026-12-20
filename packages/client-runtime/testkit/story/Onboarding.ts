@@ -1,6 +1,5 @@
-import { EnvironmentId, type DesktopSshEnvironmentTarget } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 import { expect } from "@effect/vitest";
-import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
@@ -11,20 +10,12 @@ import {
   BearerConnectionCredential,
   BearerConnectionProfile,
   BearerConnectionRegistration,
-  SshConnectionProfile,
   type ConnectionCatalogEntry,
 } from "../../src/connection/catalog.ts";
 import { BearerConnectionTarget, type ConnectionBlockedError } from "../../src/connection/model.ts";
 import { prepareBearerConnectionUpdate } from "../../src/connection/onboarding.ts";
 import { doStep, expectStep } from "./Actors.ts";
 import { createStoryStore, type ClientStoryState, type HostRef, type StoryStep } from "./Runner.ts";
-
-const SSH_TARGET: DesktopSshEnvironmentTarget = {
-  alias: "devbox",
-  hostname: "devbox.internal",
-  username: "julius",
-  port: 22,
-};
 
 const onboardingStore = createStoryStore(() => ({
   rememberedRelayGenerations: new Map<
@@ -60,9 +51,6 @@ const requireEntry = Effect.fn("OnboardingStory.requireEntry")(function* (
   if (entry === undefined) throw new Error(`Environment '${ref.environmentId}' is not registered`);
   return entry;
 });
-
-const toEnvId = (id: EnvironmentId | string): EnvironmentId =>
-  typeof id === "string" ? EnvironmentId.make(id) : id;
 
 export const Onboarding = {
   expectPairBlocked(
@@ -253,103 +241,6 @@ export const Onboarding = {
     );
   },
 
-  configureSsh(
-    ref: HostRef,
-    options: {
-      readonly provision?: {
-        readonly environmentId?: EnvironmentId | string;
-        readonly label: string;
-        readonly bearerToken: string;
-        readonly wsBaseUrl?: string;
-        readonly pairingToken?: string | null;
-        readonly tunnelClaim?: string;
-      };
-      readonly prepare?: {
-        readonly firstAttemptDelay?: Duration.Input;
-        readonly firstAttemptBearerToken?: string;
-        readonly renameHostnameAtAttempt?: { readonly attempt: number; readonly hostname: string };
-      };
-    },
-  ): StoryStep {
-    return doStep(`configure SSH handlers for ${ref.environmentId}`, (state) => {
-      const host = state.host(ref);
-      if (options.provision !== undefined) {
-        const prov = options.provision;
-        const environmentId =
-          prov.environmentId === undefined ? ref.environmentId : toEnvId(prov.environmentId);
-        state.platform.ssh.setProvisionHandler((target) =>
-          Effect.succeed({
-            environmentId,
-            label: prov.label,
-            bearerToken: prov.bearerToken,
-            bootstrap: {
-              httpBaseUrl: host.httpBaseUrl,
-              wsBaseUrl: prov.wsBaseUrl ?? host.wsBaseUrl,
-              pairingToken: prov.pairingToken ?? null,
-              target,
-              ...(prov.tunnelClaim === undefined ? {} : { tunnelClaim: prov.tunnelClaim }),
-            },
-            finishTunnelClaim: (retain) =>
-              Effect.sync(() => void state.platform.ssh.tunnelClaims.push(retain)),
-          }),
-        );
-      }
-      if (options.prepare !== undefined) {
-        const prep = options.prepare;
-        let attempt = 0;
-        state.platform.ssh.setPrepareHandler((input) =>
-          Effect.gen(function* () {
-            attempt += 1;
-            if (attempt === 1 && prep.firstAttemptDelay !== undefined)
-              yield* Effect.sleep(prep.firstAttemptDelay);
-            const bearerToken =
-              attempt === 1 && prep.firstAttemptBearerToken !== undefined
-                ? prep.firstAttemptBearerToken
-                : (input.bearerToken ?? prep.firstAttemptBearerToken ?? "ssh-token-2");
-            const target =
-              prep.renameHostnameAtAttempt !== undefined &&
-              attempt >= prep.renameHostnameAtAttempt.attempt
-                ? { ...SSH_TARGET, hostname: prep.renameHostnameAtAttempt.hostname }
-                : SSH_TARGET;
-            return {
-              bearerToken,
-              bootstrap: {
-                httpBaseUrl: host.httpBaseUrl,
-                wsBaseUrl: host.wsBaseUrl,
-                pairingToken: null,
-                target,
-              },
-            };
-          }),
-        );
-      }
-    });
-  },
-
-  registerSsh(options?: {
-    readonly alias?: string;
-    readonly expectedEnvironmentId?: EnvironmentId;
-    readonly expectFailure?: boolean;
-  }): StoryStep {
-    return doStep(
-      options?.expectFailure ? "registerSsh fails" : "register SSH environment",
-      (state) =>
-        Effect.gen(function* () {
-          const target =
-            options?.alias === undefined ? SSH_TARGET : { ...SSH_TARGET, alias: options.alias };
-          const call = state.onboarding().registerSsh({
-            target,
-            ...(options?.expectedEnvironmentId === undefined
-              ? {}
-              : { expectedEnvironmentId: options.expectedEnvironmentId }),
-          });
-          if (options?.expectFailure === true)
-            expect(Exit.isFailure(yield* Effect.exit(call))).toBe(true);
-          else yield* call;
-        }),
-    );
-  },
-
   prepareRoute(ref: HostRef, options?: { readonly expectFailure?: boolean }): StoryStep {
     return doStep(`resolver.prepare ${ref.environmentId}`, (state) =>
       Effect.gen(function* () {
@@ -431,8 +322,7 @@ export const Onboarding = {
       };
       readonly someCredentialTag?: "DpopConnectionCredential" | "BearerConnectionCredential";
       readonly storedBearerToken?: string;
-      readonly sshProfileHostname?: string;
-      readonly removedCleanly?: { readonly expectedSshDisconnects?: number };
+      readonly removedCleanly?: true;
     },
   ): StoryStep {
     return expectStep(`verify onboarding storage for ${ref.environmentId}`, (state) => {
@@ -463,35 +353,10 @@ export const Onboarding = {
           expected.storedBearerToken,
         );
       }
-      if (expected.sshProfileHostname !== undefined) {
-        const profile = Array.from(state.storage.profiles.values()).find(
-          (p): p is SshConnectionProfile => p._tag === "SshConnectionProfile",
-        );
-        expect(profile?.target.hostname).toBe(expected.sshProfileHostname);
-      }
       if (expected.removedCleanly !== undefined) {
         expect(state.storage.profiles.size).toBe(0);
         expect(state.storage.credentials.size).toBe(0);
         expect(state.storage.dpopTokens.has(ref.environmentId)).toBe(false);
-        if (expected.removedCleanly.expectedSshDisconnects !== undefined) {
-          expect(state.platform.ssh.disconnectCalls).toHaveLength(
-            expected.removedCleanly.expectedSshDisconnects,
-          );
-        }
-      }
-    });
-  },
-
-  expectSsh(expected: {
-    readonly tunnelClaims?: ReadonlyArray<boolean>;
-    readonly prepareOffer?: readonly [attemptIndex: number, expectedBearerToken: string];
-  }): StoryStep {
-    return expectStep("verify SSH platform calls", (state) => {
-      if (expected.tunnelClaims !== undefined)
-        expect(state.platform.ssh.tunnelClaims).toEqual(expected.tunnelClaims);
-      if (expected.prepareOffer !== undefined) {
-        const [attemptIndex, expectedToken] = expected.prepareOffer;
-        expect(state.platform.ssh.prepareCalls[attemptIndex]?.bearerToken).toBe(expectedToken);
       }
     });
   },
