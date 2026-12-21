@@ -16,6 +16,8 @@ current when an authorized change replaces a decision.
   template's Surfaces section, its CodeRabbit rule and the matching AGENTS.md wording stay out.
 - **Mobile composer.** Disable prompt send shortcuts on touch-first devices and
   while the software keyboard is open. Keep desktop shortcuts at any window width.
+- **Citation comment editor.** Show only Cancel and Save, without upstream's Send
+  button and shortcut hints (#51933). Command/Ctrl+Enter still saves and sends.
 - **Project links in thread details.** Keep the GitHub repository and Codespaces
   links in place of the project editor picker across machines. File previews
   retain their editor picker.
