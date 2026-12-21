@@ -1048,7 +1048,7 @@ export const layer = Layer.effect(
         const reread = yield* Effect.result(findTask(task.id));
         if (Result.isSuccess(reread) && reread.success === null) return;
         const source = Result.isSuccess(reread) && reread.success !== null ? reread.success : task;
-        const runCommandIds = directRunCommandIds(task, DateTime.makeUnsafe(startedAtIso));
+        const runCommandIds = directRunCommandIds(source, DateTime.makeUnsafe(startedAtIso));
         yield* sql`
           UPDATE scheduled_tasks
           SET last_run_status = 'failed',
