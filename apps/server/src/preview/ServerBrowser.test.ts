@@ -80,6 +80,7 @@ it.effect(
         targetId: "chrome-" + next,
       }));
       vi.spyOn(ArdiaPage.prototype, "dialog").mockResolvedValue(null);
+      vi.spyOn(ArdiaPage.prototype, "disablePasskeys").mockResolvedValue(undefined);
       vi.spyOn(ArdiaPage.prototype, "diagnostics").mockResolvedValue({
         consoleEntries: [],
         networkEntries: [],
