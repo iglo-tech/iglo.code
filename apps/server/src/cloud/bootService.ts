@@ -158,6 +158,56 @@ function escapeXmlText(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
+export const BOOT_SERVICE_INSTALL_LAUNCHD_LABEL = `${BOOT_SERVICE_LAUNCHD_LABEL}.install`;
+
+/** Runs a service install once, outside the launch agent it replaces. */
+export function renderBootServiceInstallPlist(input: {
+  readonly program: ReadonlyArray<string>;
+  readonly baseDir: string;
+  readonly logPath: string;
+  readonly homeDir: string;
+  readonly environmentPath: string;
+  readonly installBinDir: string | undefined;
+}): string {
+  const environment = [
+    ["PATH", input.environmentPath],
+    ["IGLO_CODE_HOME", input.baseDir],
+    ...(input.installBinDir === undefined
+      ? []
+      : [["IGLO_CODE_INSTALL_BIN_DIR", input.installBinDir]]),
+  ];
+  return [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">`,
+    `<plist version="1.0">`,
+    `<dict>`,
+    `  <key>Label</key>`,
+    `  <string>${BOOT_SERVICE_INSTALL_LAUNCHD_LABEL}</string>`,
+    `  <key>ProgramArguments</key>`,
+    `  <array>`,
+    ...input.program.map((argument) => `    <string>${escapeXmlText(argument)}</string>`),
+    `  </array>`,
+    `  <key>EnvironmentVariables</key>`,
+    `  <dict>`,
+    ...environment.flatMap(([key, value]) => [
+      `    <key>${key}</key>`,
+      `    <string>${escapeXmlText(value ?? "")}</string>`,
+    ]),
+    `  </dict>`,
+    `  <key>WorkingDirectory</key>`,
+    `  <string>${escapeXmlText(input.homeDir)}</string>`,
+    `  <key>RunAtLoad</key>`,
+    `  <true/>`,
+    `  <key>StandardOutPath</key>`,
+    `  <string>${escapeXmlText(input.logPath)}</string>`,
+    `  <key>StandardErrorPath</key>`,
+    `  <string>${escapeXmlText(input.logPath)}</string>`,
+    `</dict>`,
+    `</plist>`,
+    ``,
+  ].join("\n");
+}
+
 /** Launch agents cannot rely on the user's shell or PATH. */
 export function renderBootServicePlist(
   plan: BootServicePlan,
@@ -462,6 +512,19 @@ function launchdManager(input: {
         args: ["bootstrap", domainTarget, unitPath],
       },
     ],
+    // bootout from inside the job ends the caller before bootstrap. kickstart -k makes launchd stop
+    // the job gracefully and start it again itself. It keeps the loaded plist, so an install from
+    // inside hands off to a one-shot job instead.
+    handoff: {
+      prepare: [],
+      restart: [
+        {
+          step: "restarting the service",
+          command: "launchctl",
+          args: ["kickstart", "-k", serviceTarget],
+        },
+      ],
+    },
     // Persisted launchctl disable overrides would block reinstall.
     deactivate: [
       {
@@ -928,9 +991,11 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   // Root under sudo must not reach or start a separate root service.
   const rootUnderSudo =
     uid === 0 && (yield* Config.String("SUDO_USER").pipe(Config.withDefault(""))) !== "";
-  const runningInsideService = [BOOT_SERVICE_UNIT_FILE, BOOT_SERVICE_TASK_FILE].includes(
-    yield* Config.String(SERVICE_UNIT_ENV).pipe(Config.withDefault("")),
-  );
+  const runningInsideService = [
+    BOOT_SERVICE_UNIT_FILE,
+    BOOT_SERVICE_PLIST_FILE,
+    BOOT_SERVICE_TASK_FILE,
+  ].includes(yield* Config.String(SERVICE_UNIT_ENV).pipe(Config.withDefault("")));
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const processRunner = yield* ProcessRunner.ProcessRunner;
@@ -1569,6 +1634,47 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         // systemd expands $VAR in arguments (not in the executable path).
         input.baseDir.replaceAll("$", () => "$$"),
         ...(options?.allowDowngrade === true ? ["--allow-downgrade"] : []),
+      ]);
+      const unit = yield* readUnit().pipe(
+        Effect.mapError((cause) => new BootServiceInstallError({ cause })),
+      );
+      return { ...planForUnit(unit), handedOff: true };
+    }
+    if (installed && start && runningInsideService && manager.kind === "launchd") {
+      // bootout of the launch agent also ends its process group, this install included, before
+      // bootstrap. A one-shot job runs the same install from outside it, like systemd-run.
+      const domain = `gui/${uid}`;
+      const handoffPlist = path.join(input.baseDir, "runtime", "service-install.plist");
+      yield* runner
+        .run({
+          command: "launchctl",
+          args: ["bootout", `${domain}/${BOOT_SERVICE_INSTALL_LAUNCHD_LABEL}`],
+        })
+        .pipe(Effect.ignore);
+      yield* fs
+        .writeFileString(
+          handoffPlist,
+          renderBootServiceInstallPlist({
+            program: [
+              runtimePaths.entryPath,
+              "service",
+              "install",
+              "--base-dir",
+              input.baseDir,
+              ...(options?.allowDowngrade === true ? ["--allow-downgrade"] : []),
+            ],
+            baseDir: input.baseDir,
+            logPath,
+            homeDir,
+            environmentPath,
+            installBinDir,
+          }),
+        )
+        .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
+      yield* runStep("handing the install to a one-shot launch agent", "launchctl", [
+        "bootstrap",
+        domain,
+        handoffPlist,
       ]);
       const unit = yield* readUnit().pipe(
         Effect.mapError((cause) => new BootServiceInstallError({ cause })),
