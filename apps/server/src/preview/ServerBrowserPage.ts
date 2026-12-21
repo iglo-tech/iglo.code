@@ -190,7 +190,12 @@ export class ArdiaPage {
     return this.cli.browse(this.target.session, args);
   }
   async disablePasskeys() {
-    await this.cli.browse(this.target.session, ["addinitscript", "--stdin"], DISABLE_PASSKEYS);
+    await this.cli.browse(
+      this.target.session,
+      ["addinitscript", "--stdin"],
+      DISABLE_PASSKEYS,
+      5000,
+    );
   }
   async send(method: string, params: Record<string, unknown> = {}, timeoutMs?: number) {
     const data = await this.cli.browse(
