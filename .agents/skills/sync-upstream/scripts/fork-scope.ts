@@ -137,6 +137,7 @@ export const REMOVED_PATHS = [
   "apps/web/src/components/settings/MobileAppSettingsRow.tsx",
   "apps/web/src/state/npmRelease.ts",
   "apps/server/src/cloud/npmRelease.ts",
+  "apps/server/src/cloud/npmRelease.test.ts",
   ".cursor/rules/cursor-cloud.mdc",
   // Old project filter combobox row replaced by Discord project switcher rail.
   "apps/web/src/components/ProjectComboboxRow.tsx",
