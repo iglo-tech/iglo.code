@@ -23,6 +23,7 @@ change to a fork decision.
 ## Import upstream changes
 
 For a removal-only request, skip importing and go straight to pruning.
+Otherwise read the [sync traps](../../../.agent/knowledge/upstream-sync.md) first.
 
 Read the working tree status and the fork's README and AGENTS.md before importing.
 Inspect the implementation of each fork difference touched by the incoming diff
