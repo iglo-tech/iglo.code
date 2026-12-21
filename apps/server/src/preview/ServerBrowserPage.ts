@@ -154,10 +154,24 @@ const argument = (value: string) => {
   return value;
 };
 
-// Passkey prompts are browser UI that the preview stream cannot show, and they block the tab.
-// Hiding WebAuthn makes sites fall back to their other sign-in methods.
-const DISABLE_PASSKEYS = `(() => {
-  delete window.PublicKeyCredential;
+// These APIs open browser or system UI that the preview stream cannot show, and it blocks the
+// tab. Hiding them makes sites fall back to page UI (passwords, <input type=file>, buttons).
+const HIDE_BROWSER_UI = `(() => {
+  const hide = (target, names) => {
+    for (const name of names) delete target[name];
+  };
+  hide(window, [
+    "PublicKeyCredential",
+    "IdentityCredential",
+    "DigitalCredential",
+    "PaymentRequest",
+    "showOpenFilePicker",
+    "showSaveFilePicker",
+    "showDirectoryPicker",
+    "EyeDropper",
+  ]);
+  hide(Navigator.prototype, ["bluetooth", "usb", "serial", "hid"]);
+  window.print = () => {};
   const proto = window.CredentialsContainer?.prototype;
   for (const name of ["create", "get"]) {
     const original = proto?.[name];
@@ -167,14 +181,17 @@ const DISABLE_PASSKEYS = `(() => {
       writable: true,
       value: {
         [name](options) {
-          if (options?.publicKey)
-            return Promise.reject(new DOMException("Passkeys are not supported.", "NotSupportedError"));
+          if (options?.publicKey || options?.identity || options?.digital)
+            return Promise.reject(new DOMException("Not supported in this browser.", "NotSupportedError"));
           return original.apply(this, arguments);
         },
       }[name],
     });
   }
 })();`;
+const siteLocation = Schema.decodeUnknownSync(
+  Schema.Struct({ location: Schema.Struct({ isDefault: Schema.Boolean }) }),
+);
 
 export class ArdiaPage {
   readonly cli: ArdiaCli;
@@ -189,13 +206,30 @@ export class ArdiaPage {
   browse(...args: string[]) {
     return this.cli.browse(this.target.session, args);
   }
-  async disablePasskeys() {
-    await this.cli.browse(
-      this.target.session,
-      ["addinitscript", "--stdin"],
-      DISABLE_PASSKEYS,
-      5000,
-    );
+  // Permission prompts are browser UI too: deny them, except location, which allowLocation grants.
+  async blockBrowserUi() {
+    await this.cli.browse(this.target.session, ["addinitscript", "--stdin"], HIDE_BROWSER_UI, 5000);
+    await this.call("tabs.setInterceptors", {
+      tab: this.target.tabId,
+      permissions: { mode: "deny" },
+      dialogs: { mode: "off" },
+      fileChooser: { mode: "off" },
+      downloads: { mode: "off" },
+    });
+  }
+  private readonly locatedOrigins = new Set<string>();
+  // Ardia can only grant location per origin in the profile's site settings, so it stays
+  // granted there. A site the user set explicitly keeps that setting.
+  async allowLocation(url: string) {
+    const origin = URL.parse(url)?.origin;
+    if (!origin || !/^https?:/.test(origin) || this.locatedOrigins.has(origin)) return;
+    this.locatedOrigins.add(origin);
+    const site = { profile: this.target.profile, origin };
+    if (siteLocation(await this.call("sites.get", site)).location.isDefault)
+      await this.call("sites.set", { ...site, type: "location", value: "allow" });
+  }
+  private call(method: string, params: Record<string, unknown>) {
+    return this.cli.command(["call", method, "--params", JSON.stringify(params)]);
   }
   async send(method: string, params: Record<string, unknown> = {}, timeoutMs?: number) {
     const data = await this.cli.browse(
@@ -293,6 +327,7 @@ export class ArdiaPage {
       deadlineMs === undefined
         ? NAVIGATION_COMMIT_MS
         : Math.max(1, Math.floor(deadlineMs - performance.now()));
+    void this.allowLocation(url).catch(() => undefined);
     let result: Record<string, unknown>;
     try {
       result = await this.send("Page.navigate", { url }, remaining());

@@ -252,7 +252,7 @@ export class ArdiaCli {
       const selected = attached(await this.browse(session, ["tab", mapping.targetId]));
       if (mapping.targetId !== selected.targetId)
         throw new Error("Ardia changed tabs while opening the window.");
-      return { session, tabId, windowId, targetId: selected.targetId };
+      return { session, tabId, windowId, targetId: selected.targetId, profile };
     } catch (error) {
       await this.close(session).catch(constVoid);
       throw error;
