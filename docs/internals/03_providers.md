@@ -71,10 +71,12 @@ and permission claims match what the protocol can enforce.
   `~/.gemini` with the `antigravity-cli` app folder, passed as launch flags; iglo.code writes no
   settings, skills, or MCP config there. The default instance keeps a private profile when its
   method needs iglo.code's own credentials (API key, Agent Platform, Gemini Enterprise).
-- **Never steer where agy stores the device's sign-in.** Plain `agy` tries the OS keyring, then a
-  file, and `agy login` and `agy acp --login` use different entries in both. On Linux
-  `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` or SSH session variables makes it skip the keyring, which
-  hides a desktop's sign-in. Without `SSH_CONNECTION`, though, ACP `authenticate` and
+- **A Linux user bus can exist without a keyring.** With a reachable bus but no Secret Service,
+  agy 1.6.1 reports a file fallback yet misses the unified sign-in from an SSH shell. Use file
+  storage for the default instance only when the bus lists neither an owner nor an activatable
+  service for `org.freedesktop.secrets`. This applies to new logins, sign-out, sessions and usage.
+  Keep native selection if the bus cannot be inspected. Forcing files or inheriting SSH variables
+  hides desktop keyring accounts. Without `SSH_CONNECTION`, ACP `authenticate` and
   `acp --login` open a browser, so the device profile skips `authenticate` and shadows `xdg-open`.
   Use `agy login --status` to identify a device account when available.
 - **Antigravity quota reads use the session's sign-in.** ACP has no quota method (a `/usage`

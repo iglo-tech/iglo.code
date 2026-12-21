@@ -58,7 +58,8 @@ current when an authorized change replaces a decision.
   Upstream's Node.js precheck in the driver's health check (`resolveNodeExecutable`, "requires
   Node.js") stays out: the browser helper runs on the server's own Bun interpreter.
   Upstream forces `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` for Google sign-in (#55951); the fork sets it
-  only for private profiles outside macOS. On macOS the login stays in the Keychain that the quota read and the
+  for private profiles outside macOS and for the default Linux profile when the user bus lacks
+  Secret Service. On macOS the login stays in the Keychain that the quota read and the
   account fingerprint use. Upstream's mise-shim directories (`miseDirectories`) apply to the usage read.
 - **The default Antigravity instance uses the device's own sign-in.** With a Google account it runs
   on `~/.gemini` with app folder `antigravity-cli` (`antigravityProfileDirectory`,
@@ -68,8 +69,8 @@ current when an authorized change replaces a decision.
   folder from `antigravityAppDirectory` or `antigravityProfileRoot`: replace any
   `"antigravity-acp"` path segment an upstream sync brings in. Resuming a thread from the old
   profile copies its conversation (`prepareAntigravityResume`), and `NativeChildWorkQuery` still
-  reads the old profile first. Do not restore eager `authenticate`, `SSH_CONNECTION`, or forced file
-  storage for the device profile on Linux. See 03_providers.md.
+  reads the old profile first. Do not restore eager `authenticate`, `SSH_CONNECTION`, or unconditional
+  file storage for the device profile on Linux. See 03_providers.md.
 - **Antigravity limits pool by account.** `agy usage` reports no account, so a successful quota read sets
   `credentialFingerprint` to a SHA-256 of the e-mail in the session's stored sign-in (Linux: the
   profile's `antigravity-oauth-token`; macOS: the `gemini`/`antigravity` Keychain item read with

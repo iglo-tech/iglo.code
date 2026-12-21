@@ -124,6 +124,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     readonly usageStdout?: string;
     /** Creates the default instance, which runs in this home's own `~/.gemini`. */
     readonly deviceHome?: string;
+    readonly noSecretService?: boolean;
   } = {},
 ) {
   const { usageStdout } = options;
@@ -182,6 +183,20 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     ...[".local/bin", ".opencode/bin", ".pi/agent/bin"].map((dir) => `${vendorHome}/${dir}`),
   ].join(":");
 
+  if (options.deviceHome) {
+    const bin = path.join(root, "instance-bin");
+    yield* fs.makeDirectory(bin, { recursive: true });
+    const busctl = path.join(bin, "busctl");
+    yield* fs.writeFileString(
+      busctl,
+      [
+        "#!/bin/sh",
+        "echo 'org.freedesktop.DBus 123 systemd'",
+        ...(options.noSecretService ? [] : ["echo 'org.freedesktop.secrets - - - (activatable)'"]),
+      ].join("\n"),
+    );
+    yield* fs.chmod(busctl, 0o755);
+  }
   const agentExecutables = new Set<string>();
   const makeExecutable = Effect.fn("AntigravityDriverTest.makeExecutable")(function* (
     name: string,
@@ -1526,6 +1541,29 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
     if (!next) return yield* Effect.die("Antigravity did not publish usage limits.");
     return next;
   });
+
+  it.effect.skipIf(windowsHost)(
+    "uses the unified SSH sign-in for ACP, status and usage on a user bus without Secret Service",
+    () =>
+      Effect.gen(function* () {
+        if ((yield* HostProcess.Platform) !== "linux") return;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const deviceHome = yield* fs.makeTempDirectoryScoped();
+        const cli = path.join(deviceHome, ".gemini", "antigravity-cli");
+        yield* fs.makeDirectory(cli, { recursive: true });
+        yield* fs.writeFileString(path.join(cli, "antigravity-oauth-token-unified"), "fixture");
+        const h = yield* makeHarness({ deviceHome, noSecretService: true, usageVersion: "1.6.1" });
+        yield* h.refresh();
+        const snapshot = yield* usageLimitsMatching(h);
+        expect(snapshot.usageLimits?.windows).toHaveLength(1);
+        for (const command of ["acp", "usage", "login"]) {
+          const launch = h.launches.find(({ args }) => args[0] === command);
+          expect(launch?.environment.HOME).toBe(deviceHome);
+          expect(launch?.environment.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
+        }
+      }),
+  );
 
   it.effect.skipIf(windowsHost)("does not run agy usage when usage access is denied", () =>
     Effect.gen(function* () {
