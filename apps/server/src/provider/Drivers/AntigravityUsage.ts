@@ -2,9 +2,11 @@ import {
   type AntigravitySettings,
   defaultInstanceIdForDriver,
   ProviderDriverKind,
+  type ProviderInstanceEnvironment,
   ProviderInstanceId,
   UsageReadError,
 } from "@t3tools/contracts";
+import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import type {
@@ -27,6 +29,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import { resolveAntigravityUserHome } from "./AntigravitySkills.ts";
 import { resolveAntigravityInstanceDirectories } from "../antigravityAuthSupport.ts";
 import {
   ANTIGRAVITY_CACHE_FILE_NAME,
@@ -50,6 +53,7 @@ export class AntigravityUsage extends Context.Service<
     readonly scan: (input: {
       readonly instances: ReadonlyArray<ProviderUsageInstance<AntigravitySettings>>;
       /** Configured instances that are off or not allowed; their iglo.code profiles stay unread. */
+      readonly defaultEnvironment: ProviderInstanceEnvironment | undefined;
       readonly unreadInstanceIds: ReadonlyArray<ProviderInstanceId>;
       readonly windowStartMs: number;
       readonly retentionCutoffMs: number;
@@ -146,7 +150,11 @@ const make = Effect.gen(function* () {
   const dataRoots = Effect.fn("AntigravityUsage.dataRoots")(function* (
     environment: NodeJS.ProcessEnv,
   ) {
-    const home = yield* HostProcess.HomeDirectory;
+    const home = resolveAntigravityUserHome(
+      yield* HostProcess.Platform,
+      environment,
+      yield* HostProcess.HomeDirectory,
+    );
     const configured = environment["ANTIGRAVITY_DATA_DIR"]
       ?.split(",")
       .map((value) => value.trim())
@@ -222,6 +230,7 @@ const make = Effect.gen(function* () {
   const scan: AntigravityUsage["Service"]["scan"] = Effect.fn("AntigravityUsage.scan")(function* ({
     instances,
     unreadInstanceIds,
+    defaultEnvironment,
     windowStartMs,
     retentionCutoffMs,
     fromMemory = false,
@@ -250,7 +259,18 @@ const make = Effect.gen(function* () {
     }
     // The default instance's conversations live in the device's CLI folder.
     const unreadDeviceRoot = unreadInstanceIds.includes(DEFAULT_INSTANCE_ID)
-      ? path.join(yield* HostProcess.HomeDirectory, ".gemini", "antigravity-cli")
+      ? path.join(
+          resolveAntigravityUserHome(
+            yield* HostProcess.Platform,
+            yield* mergeProviderInstanceEnvironment(
+              defaultEnvironment,
+              yield* HostProcess.Environment,
+            ),
+            yield* HostProcess.HomeDirectory,
+          ),
+          ".gemini",
+          "antigravity-cli",
+        )
       : undefined;
     const unreadRealRoot =
       unreadDeviceRoot === undefined
@@ -353,6 +373,7 @@ export const antigravityUsageReader: ProviderUsageReader<AntigravitySettings, An
         usage.scan({
           instances,
           unreadInstanceIds,
+          defaultEnvironment: settings.providerInstances[DEFAULT_INSTANCE_ID]?.environment,
           windowStartMs,
           retentionCutoffMs,
           ...(fromMemory === undefined ? {} : { fromMemory }),

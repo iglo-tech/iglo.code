@@ -202,11 +202,6 @@ export const prepareAntigravityResume = Effect.fn("prepareAntigravityResume")(
       if ((yield* fs.lstat(to)).type !== "Directory") return;
       yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 });
       if ((yield* fs.lstat(directory)).type !== "Directory" || (yield* fs.exists(target))) return;
-      if (kind === "directory") {
-        yield* fs.makeDirectory(target, { mode: 0o700 });
-        yield* fs.copy(source.path, target, { overwrite: false });
-        return;
-      }
       yield* Effect.scoped(
         Effect.gen(function* () {
           const staging = yield* fs.makeTempDirectoryScoped({
@@ -214,6 +209,11 @@ export const prepareAntigravityResume = Effect.fn("prepareAntigravityResume")(
             prefix: ".iglo-code-import-",
           });
           const copy = path.join(staging, name);
+          if (kind === "directory") {
+            yield* fs.copy(source.path, copy);
+            yield* fs.rename(copy, target);
+            return;
+          }
           yield* fs.copyFile(source.path, copy);
           // Linking the staged copy publishes it atomically and fails if another resume won.
           yield* fs.link(copy, target);
@@ -222,6 +222,7 @@ export const prepareAntigravityResume = Effect.fn("prepareAntigravityResume")(
     });
 
     const pending = [input.sessionId];
+    const missing: string[] = [];
     const seen = new Set<string>();
     for (const sessionId of pending) {
       if (seen.has(sessionId) || !isNativeSessionId(sessionId)) continue;
@@ -234,19 +235,29 @@ export const prepareAntigravityResume = Effect.fn("prepareAntigravityResume")(
         ))
       )
         continue;
+      missing.push(sessionId);
+      // The parent can still message its detached subagents, which have their own conversations.
+      const subagents = yield* Effect.promise(() =>
+        antigravityManagedPath(
+          from,
+          ["brain", sessionId, ".system_generated", "subagents"],
+          "directory",
+        ),
+      );
+      if (!subagents) continue;
+      const names = yield* fs.readDirectory(subagents.path);
+      for (const name of names) {
+        if (name.endsWith(".json")) pending.push(name.slice(0, -".json".length));
+      }
+    }
+    // An interrupted import must still be able to find children through their missing parent.
+    for (const sessionId of missing.reverse()) {
+      const database = `${sessionId}.db`;
       yield* copyMissing("brain", sessionId);
       yield* copyMissing("annotations", `${sessionId}.pbtxt`);
       yield* copyMissing("conversations", `${sessionId}.meta`);
       yield* copyMissing("conversations", `${database}-wal`);
       yield* copyMissing("conversations", database);
-      // The parent can still message its detached subagents, which have their own conversations.
-      const subagents = path.join(from, "brain", sessionId, ".system_generated", "subagents");
-      const names = yield* fs
-        .readDirectory(subagents)
-        .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
-      for (const name of names) {
-        if (name.endsWith(".json")) pending.push(name.slice(0, -".json".length));
-      }
     }
     return true;
   },

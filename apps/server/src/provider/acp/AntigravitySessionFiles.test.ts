@@ -111,9 +111,21 @@ it.layer(NodeServices.layer)("prepareAntigravityResume", (it) => {
         profileDirectory,
         sessionId: parent.sessionId,
       });
-      expect(yield* importSession).toBe(true);
-
       const database = path.join(app, "conversations", `${parent.sessionId}.db`);
+      // A failure copying a child's database must leave the parent eligible for retry.
+      const failed = yield* importSession.pipe(
+        Effect.provideService(FileSystem.FileSystem, {
+          ...fs,
+          copyFile: (source, target) =>
+            fs.copyFile(
+              source.endsWith(`${childId}.db`) ? path.join(parent.root, "missing") : source,
+              target,
+            ),
+        }),
+      );
+      expect(failed).toBe(false);
+      expect(yield* fs.exists(database)).toBe(false);
+      expect(yield* importSession).toBe(true);
       expect(yield* fs.readFile(database)).toEqual(yield* fs.readFile(`${parent.base}.db`));
       expect(yield* fs.readFileString(`${database}-wal`)).toBe("wal");
       expect(

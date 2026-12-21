@@ -16,6 +16,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import * as ServerSettings from "../serverSettings.ts";
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import {
@@ -264,7 +265,13 @@ const readChildren = (olderRun: RunId, rootThreadSession = ROOT) =>
     const layer = Layer.mergeAll(
       runtime,
       NativeChildWorkQuery.layer.pipe(
-        Layer.provide(Layer.mergeAll(runtime, Layer.succeed(ServerConfig.ServerConfig, config))),
+        Layer.provide(
+          Layer.mergeAll(
+            runtime,
+            ServerSettings.layerTest(),
+            Layer.succeed(ServerConfig.ServerConfig, config),
+          ),
+        ),
       ),
     );
     return yield* Effect.gen(function* () {

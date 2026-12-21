@@ -1,3 +1,4 @@
+import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { loadProviderModule } from "@t3tools/provider-core/server/lazyAdapter";
 import {
   isProviderNativeSubagentThread,
@@ -13,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { resolveAntigravityUserHome } from "../provider/Drivers/AntigravitySkills.ts";
 import { resolveAntigravityInstanceDirectories } from "../provider/antigravityAuthSupport.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
@@ -37,11 +39,7 @@ const make = Effect.gen(function* () {
   const { stateDir } = yield* ServerConfig.ServerConfig;
   const digest = yield* Digest.Digest;
   const path = yield* Path.Path;
-  const userHome = resolveAntigravityUserHome(
-    yield* HostProcess.Platform,
-    yield* HostProcess.Environment,
-    yield* HostProcess.HomeDirectory,
-  );
+  const settings = yield* ServerSettings.ServerSettingsService;
 
   const getNativeChildWork = Effect.fn("NativeChildWorkQuery.getNativeChildWork")(
     function* (input: OrchestrationV2GetNativeChildWorkInput) {
@@ -100,6 +98,15 @@ const make = Effect.gen(function* () {
       if (!rootSessionId || providerThread?.providerInstanceId !== subagent.providerInstanceId) {
         return NO_CHILDREN;
       }
+      const instance = (yield* settings.getSettings).providerInstances[subagent.providerInstanceId];
+      const userHome = resolveAntigravityUserHome(
+        yield* HostProcess.Platform,
+        yield* mergeProviderInstanceEnvironment(
+          instance?.environment,
+          yield* HostProcess.Environment,
+        ),
+        yield* HostProcess.HomeDirectory,
+      );
       const directories = yield* resolveAntigravityInstanceDirectories(
         stateDir,
         subagent.providerInstanceId,

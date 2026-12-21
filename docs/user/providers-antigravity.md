@@ -88,6 +88,10 @@ Antigravity creates empty `.gemini/skills` and `.agents/skills` folders in the
 workspace when a session starts. Git does not track empty folders, so they never
 appear in commits.
 
+The default Google account also uses your terminal's Antigravity hooks and saved permission
+rules. Check the rules in `~/.gemini/antigravity-cli/settings.json`. An allowed action can run
+without asking you again, even in Supervised mode.
+
 Use Antigravity's native `/plan` command for planning. Tool approvals follow [Permission modes](./permission-modes.md).
 Questions with fixed choices still need one of the offered answers, even in
 **Full access**.

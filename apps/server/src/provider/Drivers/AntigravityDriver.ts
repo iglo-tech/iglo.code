@@ -856,15 +856,18 @@ export const AntigravityDriver: ProviderDriver<
                 stdin: "ignore",
               }),
             );
-            const [, stderr, exitCode] = yield* Effect.all(
+            const [stdout, stderr, exitCode] = yield* Effect.all(
               [
-                Stream.runDrain(cli.stdout),
+                collectUint8StreamText({ stream: cli.stdout, maxBytes: 16 * 1024 }),
                 collectUint8StreamText({ stream: cli.stderr, maxBytes: 16 * 1024 }),
                 cli.exitCode,
               ],
               { concurrency: "unbounded" },
             );
-            return { stderr: stderr.text, exitCode: Number(exitCode) };
+            return {
+              signedIn: Number(exitCode) === 0 && /^Signed in\b/m.test(stdout.text),
+              stderr: stderr.text,
+            };
           },
           Effect.scoped,
           Effect.timeoutOption("30 seconds"),
@@ -872,7 +875,7 @@ export const AntigravityDriver: ProviderDriver<
         );
         const status = Option.getOrUndefined(yield* run(["login", "--status"]));
         // The user already signed in with plain `agy`; the session start then verifies access.
-        if (status?.exitCode === 0) return { submit: () => Effect.void, completed: Effect.void };
+        if (status?.signedIn) return { submit: () => Effect.void, completed: Effect.void };
         // `acp --login` refuses to replace an `agy login` sign-in, even a revoked one. Being offline
         // reports another error, so this never clears a working sign-in.
         if (status !== undefined && /expired or revoked/i.test(status.stderr)) {
