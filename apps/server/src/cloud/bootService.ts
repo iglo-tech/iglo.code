@@ -472,7 +472,7 @@ function launchdManager(input: {
   const unitPath = launchdPlistPath(input.path, input.homeDir);
   const domainTarget = `gui/${input.uid}`;
   const serviceTarget = `${domainTarget}/${BOOT_SERVICE_LAUNCHD_LABEL}`;
-  // Unloaded jobs may reject bootout/enable. Bootstrap starts RunAtLoad/KeepAlive jobs; kickstart would restart them.
+  // Unloaded jobs may reject bootout/enable. Bootstrap starts RunAtLoad/KeepAlive jobs; only the in-service handoff uses kickstart.
   return {
     kind: "launchd",
     unitPath,
@@ -1648,7 +1648,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       yield* runner
         .run({
           command: "launchctl",
-          args: ["bootout", `${domain}/${BOOT_SERVICE_INSTALL_LAUNCHD_LABEL}`],
+          args: ["bootout", "--wait", `${domain}/${BOOT_SERVICE_INSTALL_LAUNCHD_LABEL}`],
         })
         .pipe(Effect.ignore);
       yield* fs

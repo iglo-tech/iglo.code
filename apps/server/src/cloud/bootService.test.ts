@@ -1359,7 +1359,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect(yield* inside.install()).toMatchObject({ handedOff: true, logPath: plan.logPath });
       const handoffPlist = `${plan.baseDir}/runtime/service-install.plist`;
       expect(commands.filter((command) => command.startsWith("launchctl "))).toEqual([
-        "launchctl bootout gui/501/code.iglo.service.install",
+        "launchctl bootout --wait gui/501/code.iglo.service.install",
         `launchctl bootstrap gui/501 ${handoffPlist}`,
       ]);
       expect(yield* fs.readFileString(handoffPlist)).toContain(
