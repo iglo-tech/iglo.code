@@ -267,6 +267,18 @@ export class ArdiaCli {
     }
   }
 
+  /** A page's popup keeps its own window, which Ardia's app tab lists leave out, so it has no app tab id. */
+  async adopt(targetId: string, opener: { readonly windowId: string; readonly profile: string }) {
+    const session = "iglo-" + NodeCrypto.randomUUID();
+    try {
+      await this.browse(session, ["tab", targetId]);
+      return { ...opener, session, tabId: null, targetId };
+    } catch (error) {
+      await this.browse(session, ["close"]).catch(constVoid);
+      throw error;
+    }
+  }
+
   async close(session: string) {
     await this.browse(session, ["close"]).catch(constVoid);
     await this.windows.release(session);

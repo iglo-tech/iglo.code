@@ -17,6 +17,7 @@ import {
   PreviewAutomationSetColorSchemeResult,
   PreviewAutomationSnapshot,
   PreviewAutomationSnapshotMetadata,
+  PreviewAutomationPopupFields,
   PreviewAutomationStatus,
   PreviewAutomationTabTargetInput,
   PreviewAutomationWaitForInput,
@@ -41,6 +42,14 @@ const PreviewToolFailure = Schema.Union([PreviewAutomationError, OrchestratorMcp
 const presentationFields = { toolIcon: Schema.optional(ToolActivityIcon) };
 
 const PreviewActionResult = Schema.Struct(presentationFields);
+
+const actFields = {
+  ...presentationFields,
+  ...PreviewAutomationPopupFields,
+  tabClosed: Schema.optional(Schema.Boolean).annotate({
+    description: "The action closed this popup. Continue in the tab that opened it.",
+  }),
+};
 
 const browserTool = <T extends Tool.Any>(tool: T): T =>
   tool
@@ -179,8 +188,8 @@ const PreviewActTool = browserTool(
       "Act on the chosen tab. Target with `locator='aria-ref=<ref>'` from `preview_snapshot`; `x` and `y` go together. `timeoutMs` defaults to 15000. click: `button`, `clickCount` 1 to 3. type: literal `text`, `clear=true` replaces it. hover: shows menus or tooltips. select: `values` in one native <select>, by value or label; for a custom dropdown, click it open, then click the option. drag: `source` onto `target`. upload: give absolute `paths` and a `locator` for an <input type=file>. press: one `key`, such as 'Enter', with `modifiers`, to the focused element; click a field first to focus it. scroll: the tab, or one container with a locator; positive `deltaY` scrolls down, positive `deltaX` right.",
     parameters: PreviewAutomationActInput,
     success: Schema.Union([
-      Schema.Struct({ ...PreviewAutomationSelectResult.fields, ...presentationFields }),
-      PreviewActionResult,
+      Schema.Struct({ ...PreviewAutomationSelectResult.fields, ...actFields }),
+      Schema.Struct(actFields),
     ]),
     failure: PreviewToolFailure,
     dependencies,

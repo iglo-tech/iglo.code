@@ -148,6 +148,128 @@ it.effect(
     }).pipe(Effect.provide(layer)),
 );
 
+it.effect("a popup becomes the agent's tab with its opener, and a blocked one is reported", () =>
+  Effect.gen(function* () {
+    const cli = new ArdiaCli("unused", {}, ".");
+    vi.spyOn(ArdiaHost.prototype, "acquire").mockResolvedValue(cli);
+    vi.spyOn(cli, "profiles").mockResolvedValue([{ id: "main", name: "Main", default: true }]);
+    vi.spyOn(cli, "hasTab").mockResolvedValue(true);
+    vi.spyOn(cli, "open").mockResolvedValue({
+      session: "opener",
+      tabId: "tab",
+      windowId: "window",
+      targetId: "opener-target",
+      profile: "main",
+    });
+    const url = "https://accounts.example.com/signin";
+    let popupOpen = false;
+    let events: unknown[] = [];
+    // The browser announces the window a few reads after the page asked for it.
+    let created = 0;
+    vi.spyOn(cli, "browse").mockImplementation(async (session, args, input) => {
+      if (args[0] === "tab") {
+        expect(args).toEqual(["tab", "popup-target"]);
+        return {};
+      }
+      if (args[0] === "click") {
+        if (args[1] === "#done") {
+          popupOpen = false;
+          throw new Error("Ardia detached the tab before it answered");
+        }
+        events = [{ method: "Page.windowOpen", params: { url } }];
+        if (args[1] === "#blocked") return {};
+        popupOpen = true;
+        created = 3;
+        return {};
+      }
+      if (args[0] === "dialog") return { hasDialog: false };
+      if (args[0] !== "cdp") return {};
+      if (args[1] === "events") {
+        if (session !== "opener") return { sessionId: "devtools", events: [] };
+        if (created > 0 && --created === 0)
+          events.push({
+            method: "Target.targetCreated",
+            params: { targetInfo: { targetId: "popup-target", openerId: "opener-target" } },
+          });
+        const read = events;
+        events = [];
+        return { sessionId: "devtools", events: read };
+      }
+      if (args[1] === "Target.getTargets")
+        return {
+          result: {
+            targetInfos: [
+              { targetId: "opener-target", type: "page", url: "https://app.example.com/" },
+              ...(popupOpen
+                ? [{ targetId: "popup-target", type: "page", url, openerId: "opener-target" }]
+                : []),
+            ],
+          },
+        };
+      if (args[1] === "Page.getNavigationHistory")
+        return { result: { currentIndex: 0, entries: [{}] } };
+      if (args[1] === "Runtime.evaluate" && input?.includes("location.href"))
+        return {
+          result: {
+            result: {
+              value: {
+                url: session === "opener" ? "https://app.example.com/" : url,
+                title: "",
+                loading: false,
+                visibleText: "",
+              },
+            },
+          },
+        };
+      return { result: args[1] === "Runtime.evaluate" ? { result: {} } : {} };
+    });
+    vi.spyOn(cli, "command").mockResolvedValue({ location: { isDefault: false } });
+    vi.spyOn(cli, "tabIds").mockResolvedValue(new Set(["tab"]));
+    const broker = yield* Broker.PreviewAutomationBroker;
+    yield* Effect.yieldNow;
+    const { tabId } = yield* broker.invoke<PreviewAutomationStatus>({
+      scope,
+      operation: "open",
+      input: { open: false },
+    });
+    const click = (selector: string, target: string) =>
+      broker.invoke<{ popups?: ReadonlyArray<{ tabId: string; url: string }> }>({
+        scope,
+        operation: "click",
+        input: { selector },
+        tabId: target,
+      });
+    const [{ popups, ...rest }, during] = yield* Effect.all(
+      [
+        click("#sign-in", tabId!),
+        broker.invoke<PreviewAutomationStatus>({
+          scope,
+          operation: "status",
+          input: {},
+          tabId: tabId!,
+        }),
+      ],
+      { concurrency: 2 },
+    );
+    expect(rest).toEqual({});
+    expect(during).not.toHaveProperty("blockedPopups");
+    expect(popups).toEqual([{ tabId: expect.any(String), url }]);
+    const popup = popups![0]!.tabId;
+    const status = yield* broker.invoke<PreviewAutomationStatus>({
+      scope,
+      operation: "status",
+      input: {},
+      tabId: tabId!,
+    });
+    expect(status.tabs).toContainEqual(
+      expect.objectContaining({ tabId: popup, openerTabId: tabId, ownedByCaller: true }),
+    );
+    expect(yield* click("#done", popup)).toEqual({ tabClosed: true });
+    expect(yield* click("#blocked", tabId!)).toEqual({ blockedPopups: [url] });
+    expect(yield* click("#plain", tabId!)).not.toHaveProperty("popups");
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("reports disabled control in Settings and preview tools without a tab", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
