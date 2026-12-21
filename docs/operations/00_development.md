@@ -24,6 +24,8 @@ gh repo set-default origin
 gh repo set-default --view   # iglo-tech/iglo.code
 ```
 
+`gh stack` may ignore that default. On 2026-10-08, `gh stack submit --auto --remote origin` pushed the branches but could not create or find the PRs, because gh-stack picked the `upstream` remote. Prefixing the command with `GH_REPO=iglo-tech/iglo.code` fixed it.
+
 ## Running dev servers
 
 - `vp run dev` (server + web), `vp run dev:server`, `vp run dev:web`. Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/iglo-code-dev`, `--browser`).
