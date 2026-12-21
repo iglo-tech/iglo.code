@@ -242,8 +242,9 @@ Keep the home directory private. Ardia refuses control if other users can write 
 
 On an Apple Silicon Mac, run `iglo.code browser setup` with Homebrew available.
 Setup turns on Ardia's **Command Line** control, restarting Ardia once if it
-is running. Keep Ardia running under the server's account. If the Mac plugin ships an older command, setup installs a verified
-CLI under the server home without changing your shell command.
+is running. Keep Ardia running under the server's account. If the Mac plugin
+ships an older command, setup installs a verified CLI under the server home
+without changing your shell command.
 Allow the CLI if Ardia asks. The server uses your native Ardia profiles.
 Windows and Linux ARM hosts cannot run this integration yet.
 
