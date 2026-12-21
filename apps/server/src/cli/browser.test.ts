@@ -17,7 +17,7 @@ import { ChildProcessSpawner } from "effect/process";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.ts";
-import { browserCommand, linuxPackages, openBrowserUrl } from "./browser.ts";
+import { browserCommand, enableMacControl, linuxPackages, openBrowserUrl } from "./browser.ts";
 
 const USERNS_RESTRICTION = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
 const BROWSER_ROOT = "/home/me/.iglo.code/tools/chrome";
@@ -300,3 +300,41 @@ it("keeps Xvfb, its WebGL renderer and window management dependencies off deskto
     expect(desktop[0]).toBe(manager === "pacman" ? "-S" : "install");
   }
 });
+
+it.effect("browser setup turns on Ardia control in its session and keeps the rest", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const home = yield* fs.makeTempDirectoryScoped();
+    const root = home + "/Library/Application Support/com.ardia.browser";
+    yield* fs.makeDirectory(root, { recursive: true });
+    const session = { version: 11, tabs: [{ id: "t" }], settings: { cliControl: false, x: 1 } };
+    yield* fs.writeFileString(root + "/session.json", JSON.stringify(session));
+    yield* enableMacControl({ running: Effect.succeed(false), quit: Effect.die("quit") }).pipe(
+      Effect.provideService(HostProcess.Environment, { HOME: home }),
+    );
+    expect(JSON.parse(yield* fs.readFileString(root + "/session.json"))).toEqual({
+      ...session,
+      settings: { cliControl: true, x: 1 },
+    });
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, Layer.fresh(TestConsole.layer)))),
+);
+
+it.effect("browser setup quits a running Ardia before turning on its control", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const home = yield* fs.makeTempDirectoryScoped();
+    const root = home + "/Library/Application Support/com.ardia.browser";
+    let running = true;
+    yield* enableMacControl({
+      running: Effect.sync(() => running),
+      quit: Effect.sync(() => {
+        running = false;
+      }),
+    }).pipe(Effect.provideService(HostProcess.Environment, { HOME: home }));
+    expect(running).toBe(false);
+    expect(JSON.parse(yield* fs.readFileString(root + "/session.json"))).toEqual({
+      version: 2,
+      settings: { cliControl: true },
+    });
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, Layer.fresh(TestConsole.layer)))),
+);
