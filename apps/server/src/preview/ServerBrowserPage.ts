@@ -147,6 +147,9 @@ const isTimeout = (error: unknown) => error instanceof Error && error.name === "
 // Chromium answers Page.navigate only once the navigation commits, and while it is pending
 // Ardia holds later commands on the session and Chromium holds renderer commands. Bound it.
 const NAVIGATION_COMMIT_MS = 5000;
+const POPUP_SETTLE_MS = 1000;
+const ARMED_MS = 20_000;
+const remainingMs = (deadlineMs: number) => Math.max(1, Math.floor(deadlineMs - performance.now()));
 const locator = (source: string) => source.replace(/^aria-ref=(e\d+)$/, "@$1");
 const argument = (value: string) => {
   if (value.startsWith("-") || value.includes("\0"))
@@ -190,20 +193,150 @@ const HIDE_BROWSER_UI = `(() => {
     });
   }
 })();`;
+const targetList = Schema.decodeUnknownSync(
+  Schema.Struct({
+    targetInfos: Schema.Array(
+      Schema.Struct({
+        targetId: Schema.String,
+        type: Schema.String,
+        url: Schema.String,
+        openerId: Schema.optional(Schema.String),
+      }),
+    ),
+  }),
+);
+const windowEvents = Schema.decodeUnknownSync(
+  Schema.Struct({
+    sessionId: Schema.optional(Schema.NullOr(Schema.String)),
+    events: Schema.Array(
+      Schema.Struct({
+        method: Schema.String,
+        params: Schema.Struct({
+          url: Schema.optional(Schema.String),
+          targetInfo: Schema.optional(
+            Schema.Struct({ targetId: Schema.String, openerId: Schema.optional(Schema.String) }),
+          ),
+        }),
+      }),
+    ),
+  }),
+);
 const siteLocation = Schema.decodeUnknownSync(
   Schema.Struct({ location: Schema.Struct({ isDefault: Schema.Boolean }) }),
 );
 
 export class ArdiaPage {
   readonly cli: ArdiaCli;
-  readonly target: Awaited<ReturnType<ArdiaCli["open"]>>;
+  readonly target: Awaited<ReturnType<ArdiaCli["open"] | ArdiaCli["adopt"]>>;
   private readonly locatedOrigins = new Set<string>();
+  private armedSession: string | null | undefined;
+  private lastReadAt = 0;
+  private windowReads = Promise.resolve();
+  private size: { readonly width: number; readonly height: number } | undefined;
   constructor(cli: ArdiaCli, target: ArdiaPage["target"]) {
     this.cli = cli;
     this.target = target;
   }
-  close() {
-    return this.cli.close(this.target.session);
+  async close() {
+    if (this.target.tabId === null)
+      await this.send("Target.closeTarget", { targetId: this.target.targetId }, 5000).catch(
+        () => undefined,
+      );
+    await this.cli.close(this.target.session);
+  }
+  /** Every open page in the browser, including popup windows. */
+  async pages(timeoutMs?: number) {
+    const { targetInfos } = targetList(await this.send("Target.getTargets", {}, timeoutMs));
+    return targetInfos.filter((info) => info.type === "page");
+  }
+  async resize(
+    size: { readonly width: number; readonly height: number },
+    deadlineMs = performance.now() + 5000,
+  ) {
+    this.size = size;
+    await this.send(
+      "Emulation.setDeviceMetricsOverride",
+      { ...size, deviceScaleFactor: 1, mobile: false },
+      remainingMs(deadlineMs),
+    );
+  }
+  /** Ardia reattaches a session after 30 idle seconds, which turns all of this off again. */
+  async arm(deadlineMs = performance.now() + 5000) {
+    if (this.target.tabId === null) {
+      // Ardia delivers input to a background tab a page opened only while its focus is emulated.
+      await this.send(
+        "Emulation.setFocusEmulationEnabled",
+        { enabled: true },
+        remainingMs(deadlineMs),
+      );
+      if (this.size) await this.resize(this.size, deadlineMs);
+    }
+    await this.send("Page.enable", {}, remainingMs(deadlineMs));
+    await this.send(
+      "Target.setDiscoverTargets",
+      { discover: true, filter: [{ type: "page" }] },
+      remainingMs(deadlineMs),
+    );
+    this.armedSession = (await this.readWindowEvents(deadlineMs)).sessionId;
+  }
+  /** Costs nothing between actions that follow each other. */
+  async ensureArmed(deadlineMs: number) {
+    if (this.armedSession && performance.now() - this.lastReadAt < ARMED_MS) return undefined;
+    return this.openedWindows(deadlineMs);
+  }
+  private async readWindowEvents(deadlineMs: number) {
+    const read = windowEvents(
+      await this.cli.browse(
+        this.target.session,
+        ["cdp", "events", "--match", "Page.windowOpen,Target.targetCreated", "--clear"],
+        undefined,
+        remainingMs(deadlineMs),
+      ),
+    );
+    this.lastReadAt = performance.now();
+    return read;
+  }
+  /**
+   * Windows this page opened since the last call, and addresses it asked for that got no window.
+   * Reading clears Ardia's buffer, so one read at a time pairs both events of a window.
+   */
+  openedWindows(deadlineMs: number) {
+    const result = this.windowReads.then(() => this.readOpenedWindows(deadlineMs));
+    this.windowReads = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+  private async readOpenedWindows(deadlineMs: number) {
+    const opened: string[] = [];
+    let requested: string[] = [];
+    const read = async () => {
+      const { sessionId, events } = await this.readWindowEvents(deadlineMs);
+      for (const { method, params } of events) {
+        if (method === "Page.windowOpen") requested.push(params.url ?? "");
+        else if (params.targetInfo?.openerId === this.target.targetId)
+          opened.push(params.targetInfo.targetId);
+      }
+      if (!sessionId || sessionId !== this.armedSession) await this.arm(deadlineMs);
+    };
+    await read();
+    // The renderer reports the request before the browser process announces the window.
+    const settleBy = Math.min(deadlineMs, performance.now() + POPUP_SETTLE_MS);
+    while (requested.length > opened.length && performance.now() < settleBy) {
+      await delay(150);
+      await read();
+    }
+    if (requested.length <= opened.length) return { opened, blocked: [] };
+    // Some opened and some did not: a window still at its first address names its request.
+    if (opened.length > 0) {
+      const pages = await this.pages(remainingMs(deadlineMs)).catch(() => []);
+      for (const page of pages) {
+        const match = opened.includes(page.targetId) ? requested.indexOf(page.url) : -1;
+        if (match !== -1) requested = [page.url, ...requested.toSpliced(match, 1)];
+      }
+    }
+    return { opened, blocked: requested.slice(opened.length) };
   }
   browse(...args: string[]) {
     return this.cli.browse(this.target.session, args);
@@ -212,13 +345,16 @@ export class ArdiaPage {
   async blockBrowserUi() {
     const results = await Promise.allSettled([
       this.cli.browse(this.target.session, ["addinitscript", "--stdin"], HIDE_BROWSER_UI, 5000),
-      this.call("tabs.setInterceptors", {
-        tab: this.target.tabId,
-        permissions: { mode: "deny" },
-        dialogs: { mode: "off" },
-        fileChooser: { mode: "off" },
-        downloads: { mode: "off" },
-      }),
+      // A popup already runs its first page, and Ardia's interceptors only take app tabs.
+      this.target.tabId === null
+        ? this.evaluate(HIDE_BROWSER_UI, false, 5000)
+        : this.call("tabs.setInterceptors", {
+            tab: this.target.tabId,
+            permissions: { mode: "deny" },
+            dialogs: { mode: "off" },
+            fileChooser: { mode: "off" },
+            downloads: { mode: "off" },
+          }),
     ]);
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;

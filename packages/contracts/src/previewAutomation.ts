@@ -81,6 +81,17 @@ export const PreviewAutomationLoadError = Schema.Struct({
 });
 export type PreviewAutomationLoadError = typeof PreviewAutomationLoadError.Type;
 
+export const PreviewAutomationPopupFields = {
+  popups: Schema.optional(
+    Schema.Array(Schema.Struct({ tabId: PreviewTabId, url: Schema.NullOr(Schema.String) })),
+  ).annotate({
+    description: "Tabs this page opened, such as a sign-in window. Act on their tabId.",
+  }),
+  blockedPopups: Schema.optional(Schema.Array(Schema.String)).annotate({
+    description: "URLs of popups the page asked for that the browser blocked or could not open.",
+  }),
+};
+
 export const PreviewAutomationStatus = Schema.Struct({
   available: Schema.Boolean,
   visible: Schema.Boolean.annotate({ description: VISIBLE_DESCRIPTION }),
@@ -112,6 +123,7 @@ export const PreviewAutomationStatus = Schema.Struct({
   ),
   viewportSetting: Schema.optional(PreviewViewportSetting),
   viewport: Schema.optional(PreviewRenderedViewportSize),
+  blockedPopups: PreviewAutomationPopupFields.blockedPopups,
   fileChooser: Schema.optional(
     Schema.NullOr(Schema.Struct({ multiple: Schema.Boolean, accept: Schema.String })),
   ),

@@ -190,9 +190,12 @@ connections can watch. Close an agent tab to close its page and keep the login.
 On a desktop, closing the last automated tab may leave an empty Ardia window.
 This protects tabs you open there while an agent is working.
 
+A window a page opens, such as **Sign in with Google**, becomes its own browser
+tab and reports back to the page that opened it. If an agent opened it, take
+control of that tab to finish signing in yourself.
+
 The stream shows page content. Native browser menus, permission sheets, file
-pickers, downloads and new popup windows stay on the host. Audio is not streamed.
-On a headless host use a sign-in flow that stays in the page.
+pickers and downloads stay on the host. Audio is not streamed.
 
 On a phone, tap the floating preview's corner dot to show its controls, then
 **Pop into separate window** to keep watching in picture-in-picture over other
