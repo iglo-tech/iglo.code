@@ -105,10 +105,16 @@ export const scheduledTaskIdForCommand = (commandId: CommandId) =>
   ScheduledTaskId.make(`scheduled-task:${commandId}`);
 const directRunFireKey = (taskId: ScheduledTaskId, startedAt: DateTime.DateTime, trigger: string) =>
   `${taskId}:${DateTime.toEpochMillis(startedAt)}:${trigger}`;
-const directRunCommandIds = (taskId: ScheduledTaskId, startedAt: DateTime.DateTime) =>
-  ["scheduled", "manual"].map(
-    (trigger) => `scheduled-task:${directRunFireKey(taskId, startedAt, trigger)}`,
-  );
+// Scheduled fires key on the due slot, which a running task keeps.
+const directRunCommandIds = (
+  task: Pick<ScheduledTask, "id" | "nextRunAt">,
+  startedAt: DateTime.DateTime,
+) => [
+  ...["scheduled", "manual"].map(
+    (trigger) => `scheduled-task:${directRunFireKey(task.id, startedAt, trigger)}`,
+  ),
+  `scheduled-task:${task.id}:${task.nextRunAt}:scheduled`,
+];
 const isScheduledTaskError = Schema.is(ScheduledTaskError);
 const isOrchestratorDispatchError = Schema.is(OrchestratorDispatchError);
 const isThreadLaunchError = Schema.is(ThreadLaunchService.ThreadLaunchError);
@@ -1042,7 +1048,7 @@ export const layer = Layer.effect(
         const reread = yield* Effect.result(findTask(task.id));
         if (Result.isSuccess(reread) && reread.success === null) return;
         const source = Result.isSuccess(reread) && reread.success !== null ? reread.success : task;
-        const runCommandIds = directRunCommandIds(task.id, DateTime.makeUnsafe(startedAtIso));
+        const runCommandIds = directRunCommandIds(task, DateTime.makeUnsafe(startedAtIso));
         yield* sql`
           UPDATE scheduled_tasks
           SET last_run_status = 'failed',
@@ -2005,7 +2011,7 @@ export const layer = Layer.effect(
                       ? scheduledNext
                       : Option.none();
               const runCommandIds = Option.isSome(startedAt)
-                ? directRunCommandIds(task.id, startedAt.value)
+                ? directRunCommandIds(task, startedAt.value)
                 : [];
               // An edit during dispatch can move the interval slot into the future. Its receipt
               // still determines cadence even though that slot cannot be retried.
@@ -2014,11 +2020,7 @@ export const layer = Layer.effect(
                 Option.isSome(startedAt) &&
                 (yield* sql<{ readonly command_id: string }>`
                   SELECT command_id FROM orchestration_command_receipts
-                  WHERE status = 'accepted' AND command_id IN ${sql.in([
-                    ...runCommandIds,
-                    // Scheduled fires key on the due slot, which a running task keeps.
-                    `scheduled-task:${task.id}:${task.nextRunAt}:scheduled`,
-                  ])}
+                  WHERE status = 'accepted' AND command_id IN ${sql.in(runCommandIds)}
                 `.pipe(
                   NodeSqliteClient.readOnly,
                   Effect.map((rows) => rows.map((row) => row.command_id)),

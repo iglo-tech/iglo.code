@@ -232,7 +232,7 @@ function makeSubcommandEntries(
     {
       name: "provider",
       description:
-        "Inspect, install, update, remove, enable, and sign in providers on the running server or a linked environment, and see them across linked environments.",
+        "Inspect, install, update, enable, and sign in providers on the running server or a linked environment, and see them across linked environments.",
       load: () => import("./cli/provider.ts").then((m) => m.providerCommand),
     },
     {
