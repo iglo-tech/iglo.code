@@ -943,8 +943,12 @@ export function ReadAloudSettingsSection() {
                     <Input
                       aria-label={gt`Read-aloud voice`}
                       placeholder={gt`Default voice`}
-                      value={settings.voice}
-                      onChange={(event) => change({ voice: event.target.value })}
+                      key={settings.voice}
+                      defaultValue={settings.voice}
+                      onBlur={(event) => {
+                        if (event.target.value !== settings.voice)
+                          change({ voice: event.target.value });
+                      }}
                     />
                   )}
                 </div>

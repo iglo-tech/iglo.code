@@ -2064,15 +2064,18 @@ export function VoiceSettingsPanel() {
                         aria-label={gt`Custom cleanup instructions`}
                         dir="auto"
                         maxLength={10_000}
-                        value={settings.speechPostProcessingPrompt.customInstructions}
-                        onChange={(event) =>
-                          void updateClientSettings({
-                            speechPostProcessingPrompt: {
-                              mode: "custom",
-                              customInstructions: event.target.value,
-                            },
-                          })
-                        }
+                        key={settings.speechPostProcessingPrompt.customInstructions}
+                        defaultValue={settings.speechPostProcessingPrompt.customInstructions}
+                        onBlur={(event) => {
+                          const customInstructions = event.target.value;
+                          if (
+                            customInstructions !==
+                            settings.speechPostProcessingPrompt.customInstructions
+                          )
+                            void updateClientSettings({
+                              speechPostProcessingPrompt: { mode: "custom", customInstructions },
+                            });
+                        }}
                       />
                     </DeviceEditorLock>
                   </div>
