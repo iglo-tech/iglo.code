@@ -47,7 +47,10 @@ import {
 } from "../../provider/acp/AntigravityChildWork.ts";
 import { readAntigravityClientTextFile } from "../../provider/acp/AntigravityClientFiles.ts";
 import { antigravityAppDirectory } from "../../provider/acp/AntigravityProfilePaths.ts";
-import { antigravitySessionBelongsToOtherWorkspace } from "../../provider/acp/AntigravitySessionFiles.ts";
+import {
+  antigravitySessionBelongsToOtherWorkspace,
+  prepareAntigravityResume,
+} from "../../provider/acp/AntigravitySessionFiles.ts";
 import { watchAntigravityPromptOutcome } from "../../provider/acp/AntigravityTurnOutcome.ts";
 import {
   antigravityApprovalOptions,
@@ -150,8 +153,8 @@ export interface AntigravityAdapterOptions {
   readonly continuationRequests?: Parameters<typeof makeAcpAdapter>[0]["continuationRequests"];
   /** The agent's GEMINI_HOME. Its session logs show turns that ended on an upstream error. */
   readonly profileDirectory?: string;
-  /** Brings a conversation from an earlier profile into `profileDirectory` before it resumes. */
-  readonly importSession?: (sessionId: string) => Effect.Effect<void>;
+  /** The default instance switches profiles when its sign-in method changes. */
+  readonly alternateProfileDirectory?: string;
 }
 
 /**
@@ -361,8 +364,25 @@ export function makeAntigravityAcpAdapterFlavor(
         start: Effect.fn("AntigravityAdapter.start")(
           function* () {
             const { resumeSessionId } = input;
-            if (resumeSessionId !== undefined && options.importSession !== undefined) {
-              yield* options.importSession(resumeSessionId);
+            if (
+              resumeSessionId !== undefined &&
+              profileDirectory &&
+              options.alternateProfileDirectory
+            ) {
+              const current = yield* prepareAntigravityResume({
+                profileDirectory,
+                fromProfileDirectory: options.alternateProfileDirectory,
+                sessionId: resumeSessionId,
+              }).pipe(
+                Effect.provideService(FileSystem.FileSystem, options.fileSystem),
+                Effect.provideService(Path.Path, options.path),
+              );
+              if (!current)
+                return yield* new EffectAcpErrors.AcpRequestError({
+                  code: -32602,
+                  method: "session/resume",
+                  errorMessage: "The Antigravity conversation continued in another profile.",
+                });
             }
             if (
               resumeSessionId !== undefined &&

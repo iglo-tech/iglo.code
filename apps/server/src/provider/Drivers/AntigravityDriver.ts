@@ -81,7 +81,6 @@ import type { ServerProviderDraft } from "@t3tools/provider-core/server/snapshot
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
 import { isAntigravityDeviceProfile } from "../acp/AntigravityProfilePaths.ts";
 import {
-  importAntigravitySession,
   removeAntigravitySessionFiles,
   retireAntigravityRuntimeTempDirs,
 } from "../acp/AntigravitySessionFiles.ts";
@@ -1166,18 +1165,11 @@ export const AntigravityDriver: ProviderDriver<
           models: Effect.map(provider.snapshot.getSnapshot, (snapshot) => snapshot.models),
           supportsNativeGoals,
           profileDirectory,
-          ...(profileDirectory === privateProfile
+          ...(directories.deviceProfile === undefined
             ? {}
             : {
-                importSession: (sessionId: string) =>
-                  importAntigravitySession({
-                    fromProfileDirectory: privateProfile,
-                    profileDirectory,
-                    sessionId,
-                  }).pipe(
-                    Effect.provideService(FileSystem.FileSystem, fileSystem),
-                    Effect.provideService(Path.Path, path),
-                  ),
+                alternateProfileDirectory:
+                  profileDirectory === privateProfile ? directories.deviceProfile : privateProfile,
               }),
           onSessionStarted: (started, cwd, session) =>
             provider

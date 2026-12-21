@@ -45,16 +45,13 @@ export const antigravityAppDirectory = (profileDirectory: string) =>
   NodePath.join(profileDirectory, antigravityAppDirectoryName(profileDirectory));
 
 /** The canonical app data folder, below which `antigravityManagedPath` proves every component. */
-export const antigravityProfileRoot = (profileDirectory: string) =>
-  NodeFSP.realpath(profileDirectory)
-    .then(
-      async (root) =>
-        (
-          await antigravityManagedPath(
-            root,
-            [antigravityAppDirectoryName(profileDirectory)],
-            "directory",
-          )
-        )?.path,
-    )
-    .catch(() => undefined);
+export async function antigravityProfileRoot(profileDirectory: string) {
+  const root = await NodeFSP.realpath(profileDirectory).catch(() => undefined);
+  if (!root) return undefined;
+  const app = await antigravityManagedPath(
+    root,
+    [antigravityAppDirectoryName(profileDirectory)],
+    "directory",
+  );
+  return app?.path;
+}

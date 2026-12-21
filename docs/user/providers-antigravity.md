@@ -19,7 +19,8 @@ permission to operate the environment; update an older server if it does not off
 Antigravity setup.
 
 If you already ran `agy login` in a terminal on that environment, **Sign in** uses
-that account without asking Google again. `agy login --status` shows the account.
+that account without asking Google again. Run `agy login --status` with Antigravity 1.5.28
+or newer to check the sign-in. Update older versions for full keyring and account support.
 
 ### Sign in from a remote device
 
@@ -174,7 +175,7 @@ Open **Usage > Limits** to see the remaining Gemini and shared Claude/GPT allowa
 for Google sign-ins. Each group has separate five-hour and weekly limits and reset
 times. Limits refresh with provider status and include usage outside iglo.code.
 They need Antigravity 1.5.22 or newer, which iglo.code reads with `agy usage`.
-Machines signed in to the same Google account share one reading, so they show
+When Antigravity reports the account email, machines signed in to the same account show
 the same limits.
 
 A server restart keeps your Google sign-in. The provider shows the saved account

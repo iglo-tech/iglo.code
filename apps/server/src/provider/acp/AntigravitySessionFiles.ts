@@ -11,6 +11,7 @@ import {
   antigravityAppDirectory,
   antigravityManagedPath,
   antigravityProfileRoot,
+  isAntigravityDeviceProfile,
 } from "./AntigravityProfilePaths.ts";
 
 const isNativeSessionId = Schema.is(Schema.String.check(Schema.isUUID(4)));
@@ -170,7 +171,7 @@ export const antigravitySessionBelongsToOtherWorkspace = (input: {
  * its thread resumes in the device's profile. Nothing that exists there is replaced, and the
  * original stays. The database lands last, so its presence marks a finished copy.
  */
-export const importAntigravitySession = Effect.fn("importAntigravitySession")(
+export const prepareAntigravityResume = Effect.fn("prepareAntigravityResume")(
   function* (input: {
     readonly fromProfileDirectory: string;
     readonly profileDirectory: string;
@@ -179,7 +180,15 @@ export const importAntigravitySession = Effect.fn("importAntigravitySession")(
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const from = yield* Effect.promise(() => antigravityProfileRoot(input.fromProfileDirectory));
-    if (!from) return;
+    if (!from || !isNativeSessionId(input.sessionId)) return true;
+    // After switching away from Google, never resume a private copy frozen at migration time.
+    if (!isAntigravityDeviceProfile(input.profileDirectory)) {
+      return (
+        (yield* Effect.promise(() =>
+          antigravityManagedPath(from, ["conversations", `${input.sessionId}.db`], "file"),
+        )) === undefined
+      );
+    }
     const to = antigravityAppDirectory(input.profileDirectory);
     const copyMissing = Effect.fnUntraced(function* (folder: string, name: string) {
       const kind = folder === "brain" ? "directory" : "file";
@@ -239,12 +248,13 @@ export const importAntigravitySession = Effect.fn("importAntigravitySession")(
         if (name.endsWith(".json")) pending.push(name.slice(0, -".json".length));
       }
     }
+    return true;
   },
   // Without its conversation the resume fails, and the thread continues in a fresh session.
   Effect.catch((error) =>
     Effect.logWarning("Could not copy an Antigravity conversation into the device profile.", {
-      error,
-    }),
+      reason: error.reason._tag,
+    }).pipe(Effect.as(false)),
   ),
 );
 

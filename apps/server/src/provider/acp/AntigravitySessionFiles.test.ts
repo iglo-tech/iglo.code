@@ -9,7 +9,7 @@ import * as Path from "effect/Path";
 
 import {
   antigravitySessionBelongsToOtherWorkspace,
-  importAntigravitySession,
+  prepareAntigravityResume,
   removeAntigravitySessionFiles,
   retireAntigravityRuntimeTempDirs,
 } from "./AntigravitySessionFiles.ts";
@@ -92,7 +92,7 @@ const makeNativeSessionFixture = Effect.fn("makeNativeSessionFixture")(function*
   return { root, profileDirectory, base, brain, annotationFile, sessionId };
 });
 
-it.layer(NodeServices.layer)("importAntigravitySession", (it) => {
+it.layer(NodeServices.layer)("prepareAntigravityResume", (it) => {
   it.effect("copies a conversation and its detached subagents, and replaces nothing", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -106,12 +106,12 @@ it.layer(NodeServices.layer)("importAntigravitySession", (it) => {
 
       const profileDirectory = path.join(parent.root, "home", ".gemini");
       const app = path.join(profileDirectory, "antigravity-cli");
-      const importSession = importAntigravitySession({
+      const importSession = prepareAntigravityResume({
         fromProfileDirectory: parent.profileDirectory,
         profileDirectory,
         sessionId: parent.sessionId,
       });
-      yield* importSession;
+      expect(yield* importSession).toBe(true);
 
       const database = path.join(app, "conversations", `${parent.sessionId}.db`);
       expect(yield* fs.readFile(database)).toEqual(yield* fs.readFile(`${parent.base}.db`));
@@ -131,6 +131,13 @@ it.layer(NodeServices.layer)("importAntigravitySession", (it) => {
       yield* importSession;
       expect(yield* fs.readFileString(database)).toBe("continued");
       expect(yield* fs.exists(`${parent.base}.db`)).toBe(true);
+      expect(
+        yield* prepareAntigravityResume({
+          fromProfileDirectory: profileDirectory,
+          profileDirectory: parent.profileDirectory,
+          sessionId: parent.sessionId,
+        }),
+      ).toBe(false);
     }),
   );
 });

@@ -67,7 +67,7 @@ current when an authorized change replaces a decision.
   extra instances and the other sign-in methods. So the readers in `provider/acp` take their app
   folder from `antigravityAppDirectory` or `antigravityProfileRoot`: replace any
   `"antigravity-acp"` path segment an upstream sync brings in. Resuming a thread from the old
-  profile copies its conversation (`importAntigravitySession`), and `NativeChildWorkQuery` still
+  profile copies its conversation (`prepareAntigravityResume`), and `NativeChildWorkQuery` still
   reads the old profile first. Do not restore eager `authenticate`, `SSH_CONNECTION`, or forced file
   storage for the device profile on Linux. See 03_providers.md.
 - **Antigravity limits pool by account.** `agy usage` reports no account, so a successful quota read sets
