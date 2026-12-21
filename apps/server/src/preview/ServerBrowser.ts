@@ -893,7 +893,7 @@ const make = Effect.gen(function* () {
     let key: string | undefined;
     const done = (async () => {
       const find = async () =>
-        (await opener.page.pages()).find((page) => page.targetId === targetId);
+        (await opener.page.pages(POPUP_CHECK_MS)).find((page) => page.targetId === targetId);
       let target = await find();
       // Ardia attaches to a new window only once it has an address.
       for (let wait = 0; openerOpen() && target?.url === "" && wait < POPUP_READY_CHECKS; wait++) {
@@ -902,7 +902,7 @@ const make = Effect.gen(function* () {
       }
       if (!target) return;
       if (!openerOpen()) {
-        await opener.page.send("Target.closeTarget", { targetId });
+        await opener.page.send("Target.closeTarget", { targetId }, POPUP_CHECK_MS);
         return;
       }
       if (target.url === "") {
@@ -939,7 +939,7 @@ const make = Effect.gen(function* () {
       } catch (cause) {
         runFork(Effect.logWarning("Could not open a popup as a preview tab.", { cause }));
         noteBlockedPopups(opener, [target.url]);
-        await opener.page.send("Target.closeTarget", { targetId });
+        await opener.page.send("Target.closeTarget", { targetId }, POPUP_CHECK_MS);
       } finally {
         if (key !== undefined) popupTargets.delete(key);
       }
