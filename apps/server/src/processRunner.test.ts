@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -13,6 +14,7 @@ import { ChildProcessSpawner } from "effect/process";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 
+import * as NonBlockingSpawner from "./process/NonBlockingSpawner.ts";
 import * as ProcessRunner from "./processRunner.ts";
 
 type ChildProcessCommand = {
@@ -315,5 +317,28 @@ describe("runProcess", () => {
       expect((yield* run(poll)).timedOut).toBe(false);
       expect(spawns).toBe(3);
     }),
+  );
+});
+
+describe("ProcessRunner.layer", () => {
+  // The server's spawner stack, as server.ts builds it.
+  const layerServer = ProcessRunner.layer.pipe(
+    Layer.provide(NonBlockingSpawner.layer.pipe(Layer.provideMerge(NodeServices.layer))),
+  );
+
+  it.live.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "reports exit code and stderr when a child exits before reading stdin",
+    () =>
+      Effect.gen(function* () {
+        const runner = yield* ProcessRunner.ProcessRunner;
+        const result = yield* runner.run({
+          command: "sh",
+          args: ["-c", "echo boom >&2; exit 3"],
+          stdin: "x".repeat(256 * 1024),
+        });
+
+        expect(result.code).toBe(3);
+        expect(result.stderr).toBe("boom\n");
+      }).pipe(Effect.provide(layerServer)),
   );
 });
