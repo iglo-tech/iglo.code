@@ -333,7 +333,10 @@ export class ArdiaPage {
         ? NAVIGATION_COMMIT_MS
         : Math.max(1, Math.floor(deadlineMs - performance.now()));
     // Grant before the page loads, so it can ask for location on its first load.
-    await Promise.race([this.allowLocation(url).catch(() => undefined), delay(1000)]);
+    await Promise.race([
+      this.allowLocation(url).catch(() => undefined),
+      delay(Math.min(1000, remaining())),
+    ]);
     let result: Record<string, unknown>;
     try {
       result = await this.send("Page.navigate", { url }, remaining());
