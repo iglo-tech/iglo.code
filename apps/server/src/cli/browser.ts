@@ -142,16 +142,20 @@ export const enableMacControl = Effect.fn("browserSetup.enableMacControl")(funct
 const macArdia = {
   running: Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    return (
-      (yield* spawner.string(
-        ChildProcess.make("osascript", ["-e", 'application "Ardia" is running']),
-      )).trim() === "true"
-    );
-  }).pipe(
-    Effect.mapError(
-      (cause) => new BrowserSetupStepError({ step: "check Ardia", detail: String(cause) }),
-    ),
-  ),
+    const answer = (yield* spawner
+      .string(ChildProcess.make("osascript", ["-e", 'application "Ardia" is running']))
+      .pipe(
+        Effect.mapError(
+          (cause) => new BrowserSetupStepError({ step: "check Ardia", detail: String(cause) }),
+        ),
+      )).trim();
+    if (answer !== "true" && answer !== "false")
+      return yield* new BrowserSetupStepError({
+        step: "check Ardia",
+        detail: "osascript could not tell whether Ardia is running.",
+      });
+    return answer === "true";
+  }),
   quit: runStep("quit Ardia", "osascript", ["-e", 'tell application "Ardia" to quit']),
 };
 
