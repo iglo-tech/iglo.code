@@ -228,7 +228,7 @@ vi.mock(import("../../state/entities"), async (original) => ({
   ]) as never,
 }));
 // Most cases register no providers; a save still needs a model to send.
-vi.mock(import("./scheduledTasksSettings.logic"), async (original) => {
+vi.mock(import("@t3tools/client-runtime/scheduled-task-model"), async (original) => {
   const actual = await original();
   return {
     ...actual,

@@ -35,6 +35,7 @@
     "packages/client-runtime/src/platform/threadCacheEncoding.ts": ["exports"],
     "packages/client-runtime/src/pullRequestAgentTasks.ts": ["exports"],
     "packages/client-runtime/src/pullRequestList.ts": ["exports"],
+    "packages/client-runtime/src/relativeTime.ts": ["exports"],
     "packages/client-runtime/src/pullRequestMarkdown.ts": ["exports"],
     "packages/client-runtime/src/state/threadGroups.ts": ["exports"],
     "packages/client-runtime/src/state/threadExecution.ts": ["exports"],

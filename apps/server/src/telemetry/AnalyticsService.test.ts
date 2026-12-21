@@ -170,9 +170,12 @@ const sendFor = (
   });
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService test", (it) => {
-  it.effect("waits for desktop shell consent and honors a late telemetry opt-out", () =>
+  it.effect.each([true, false])("refreshes the cached desktop telemetry setting %s", (cached) =>
     Effect.gen(function* () {
-      const env: NodeJS.ProcessEnv = { IGLO_CODE_DESKTOP_SHELL_DISCOVERY_PENDING: "1" };
+      const env: NodeJS.ProcessEnv = {
+        IGLO_CODE_DESKTOP_SHELL_DISCOVERY_PENDING: "1",
+        IGLO_CODE_TELEMETRY_ENABLED: String(cached),
+      };
       const batches = yield* sendFor(
         0,
         respondWithStatus(204),
@@ -184,10 +187,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
           delete env.IGLO_CODE_DESKTOP_SHELL_DISCOVERY_PENDING;
           yield* analytics.record("test.opted-out");
           yield* analytics.flush;
-          env.IGLO_CODE_TELEMETRY_ENABLED = "true";
+          delete env.IGLO_CODE_TELEMETRY_ENABLED;
           yield* analytics.record("test.allowed");
           yield* analytics.flush;
         }),
+        undefined,
+        { IGLO_CODE_TELEMETRY_ENABLED: cached },
       ).pipe(Effect.provideService(HostProcess.Environment, env));
       assert.deepEqual(
         batches.flat().map((event) => event.event),
