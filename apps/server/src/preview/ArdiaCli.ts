@@ -189,10 +189,18 @@ export class ArdiaCli {
 
   async command(args: readonly string[]) {
     // Parallel sessions can briefly exhaust Ardia's control socket. Only retry
-    // queries and attachment to a fixed target, never create or close a tab twice.
+    // idempotent calls, never create or close a tab twice.
     if (
       args[0] === "call" &&
-      ["windows", "tabs.list", "profiles.list", "devtools.attach"].includes(args[1] ?? "")
+      [
+        "windows",
+        "tabs.list",
+        "profiles.list",
+        "devtools.attach",
+        "tabs.setInterceptors",
+        "sites.get",
+        "sites.set",
+      ].includes(args[1] ?? "")
     ) {
       for (const wait of [150, 400, 900]) {
         try {
@@ -252,7 +260,7 @@ export class ArdiaCli {
       const selected = attached(await this.browse(session, ["tab", mapping.targetId]));
       if (mapping.targetId !== selected.targetId)
         throw new Error("Ardia changed tabs while opening the window.");
-      return { session, tabId, windowId, targetId: selected.targetId };
+      return { session, tabId, windowId, targetId: selected.targetId, profile };
     } catch (error) {
       await this.close(session).catch(constVoid);
       throw error;

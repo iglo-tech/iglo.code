@@ -78,9 +78,10 @@ it.effect(
         tabId: "tab-" + next,
         windowId: "window-" + next,
         targetId: "chrome-" + next,
+        profile: "default",
       }));
       vi.spyOn(ArdiaPage.prototype, "dialog").mockResolvedValue(null);
-      vi.spyOn(ArdiaPage.prototype, "disablePasskeys").mockResolvedValue(undefined);
+      vi.spyOn(ArdiaPage.prototype, "blockBrowserUi").mockResolvedValue(undefined);
       vi.spyOn(ArdiaPage.prototype, "diagnostics").mockResolvedValue({
         consoleEntries: [],
         networkEntries: [],
@@ -297,7 +298,7 @@ it.effect("stops a navigation that never commits and frees the Ardia session by 
       `#!/usr/bin/env bun
 const fs = require("node:fs");
 const method = process.argv[process.argv.indexOf("cdp") + 1];
-fs.appendFileSync(${JSON.stringify(directory + "/calls")}, method + " " + process.pid + "\\n");
+if (process.argv.includes("cdp")) fs.appendFileSync(${JSON.stringify(directory + "/calls")}, method + " " + process.pid + "\\n");
 if (method === "Page.navigate") setInterval(() => {}, 1000);
 else console.log(JSON.stringify({ success: true, data: { result: {} }, error: null }));
 `,
@@ -305,7 +306,13 @@ else console.log(JSON.stringify({ success: true, data: { result: {} }, error: nu
     );
     const page = new ArdiaPage(
       new ArdiaCli(executable, { PATH: (yield* HostProcess.Environment).PATH }, directory),
-      { session: "session", tabId: "tab", windowId: "window", targetId: "target" },
+      {
+        session: "session",
+        tabId: "tab",
+        windowId: "window",
+        targetId: "target",
+        profile: "default",
+      },
     );
     // oxlint-disable-next-line t3code/no-wall-clock-in-tests -- ArdiaPage deadlines use the performance clock.
     const deadline = performance.now() + 1000;
@@ -328,6 +335,7 @@ it("never clicks or types into a noneditable target", async () => {
     tabId: "tab",
     windowId: "window",
     targetId: "target",
+    profile: "default",
   });
   await expect(
     page.operate(
@@ -346,6 +354,7 @@ it("checks that the focused input retained the requested edit and releases its h
     tabId: "tab",
     windowId: "window",
     targetId: "target",
+    profile: "default",
   });
   const field = {
     value: "old",

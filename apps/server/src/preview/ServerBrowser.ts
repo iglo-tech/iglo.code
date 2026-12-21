@@ -592,6 +592,7 @@ const make = Effect.gen(function* () {
     tab.title = truncatePreviewTitle(title);
     tab.loading = loading;
     if (!url || url === "about:blank" || url.startsWith("data:")) return;
+    void tab.page.allowLocation(url).catch(constVoid);
     const history = pageHistory(await tab.page.send("Page.getNavigationHistory", {}, timeoutMs));
     const input: Parameters<typeof manager.reportStatus>[0] = {
       threadId: tab.threadId,
@@ -690,8 +691,8 @@ const make = Effect.gen(function* () {
       dialog: null,
     };
     try {
-      await page.disablePasskeys().catch((cause: unknown) => {
-        runFork(Effect.logWarning("Could not disable passkeys in the Ardia tab.", { cause }));
+      await page.blockBrowserUi().catch((cause: unknown) => {
+        runFork(Effect.logWarning("Could not block browser prompts in the Ardia tab.", { cause }));
       });
       await applySetting(tab, tab.setting);
       await page.diagnostics();
