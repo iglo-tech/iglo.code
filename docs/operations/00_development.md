@@ -102,7 +102,7 @@ vp test run packages/contracts/src/orchestrationV2.test.ts \
 vp run --filter t3 build
 ```
 
-Also run focused tests for the changed behavior. `bun scripts/smoke-cli-archive.ts --source` checks source transport and persistence (or pass `--archive <path> --expect-version <version>` for an archive). `bun apps/server/scripts/web-client-regression.ts source` drives the real development client (or `archive <path> <version>` for the shipped one); both use disposable environments, and `T3_WEB_REGRESSION_BROWSER` points at the Chromium executable.
+Also run focused tests for the changed behavior. `bun scripts/smoke-cli-archive.ts --source` checks source transport and persistence (or pass `--archive <path> --expect-version <version>` for an archive). `bun apps/server/scripts/web-client-regression.ts source` drives the real development client (or `archive <path> <version>` for the shipped one); both use disposable environments, and `T3_WEB_REGRESSION_BROWSER` points at the pinned [Chrome for Testing executable](../../.agent/knowledge/local-testing.md#web-client-regression).
 
 ### Unused code
 

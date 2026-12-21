@@ -105,6 +105,7 @@ current when an authorized change replaces a decision.
   TypeScript run with Bun. The fork keeps no Python: imports drop upstream `.py`
   files and the identity check fails on any tracked one. Port a needed upstream
   script rather than restoring it.
+- **Maintainer notes.** Fork-only: `.agent/` holds searchable maintainer notes and their `iglo.memory` vectors. Keep it, its `.gitattributes` entry, and the pointers to it in AGENTS.md and the sync-upstream skill.
 - **No website.** Keep upstream's `apps/marketing` (the t3.codes site) and
   `apps/docs` (the Blume site publishing docs/user at t3.codes/docs) removed
   with its scripts, lockfile importer, and lint, knip, and gitignore entries.
