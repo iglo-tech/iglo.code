@@ -28,7 +28,7 @@ current when an authorized change replaces a decision.
   attribution exceptions only). The Kropka agent icon set
   (`assets/iglo`, `apps/web/public` favicons, 192/512 px app icons, and
   `manifest.webmanifest`) replaces upstream's T3 icons; keep the installable web
-  app's manifest entries. Standalone pages (`ui/standalone-page.tsx`: error,
+  app's manifest entries and content-based icon URLs so Chromium detects replacements. Standalone pages (`ui/standalone-page.tsx`: error,
   pairing, connect) show the `iglo.code` name and `IgloCodeIcon`. Use the same icon for thread creation and iglo.code tool activity. Upstream attribution
   and internal code names that never leave the process (`@t3tools/*` packages,
   the `t3` workspace package, TypeScript identifiers, source file names) remain
