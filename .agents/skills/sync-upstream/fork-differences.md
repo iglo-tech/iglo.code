@@ -377,7 +377,8 @@ current when an authorized change replaces a decision.
   stops the load; a human or restored one keeps loading, and status reports it as loading.
   Browser and system UI never reaches the stream and blocks the tab, so every pane tab
   registers an init script that hides passkeys, FedCM, digital credentials, PaymentRequest,
-  File System Access pickers, EyeDropper, Bluetooth/USB/serial/HID and `print()`, and sets
+  File System Access pickers, EyeDropper, Web Share, screen sharing, Bluetooth/USB/serial/HID
+  and `print()`, and sets
   Ardia's permission interceptor to deny (dialogs, file chooser and downloads stay off).
   Location is the exception: the pane grants it per origin in the profile's site settings,
   unless the user set that site explicitly. Ardia already cancels HTTP auth challenges.

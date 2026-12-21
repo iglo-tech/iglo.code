@@ -170,7 +170,8 @@ const HIDE_BROWSER_UI = `(() => {
     "showDirectoryPicker",
     "EyeDropper",
   ]);
-  hide(Navigator.prototype, ["bluetooth", "usb", "serial", "hid"]);
+  hide(Navigator.prototype, ["bluetooth", "usb", "serial", "hid", "share", "canShare"]);
+  hide(window.MediaDevices?.prototype ?? {}, ["getDisplayMedia"]);
   window.print = () => {};
   const proto = window.CredentialsContainer?.prototype;
   for (const name of ["create", "get"]) {
@@ -196,6 +197,7 @@ const siteLocation = Schema.decodeUnknownSync(
 export class ArdiaPage {
   readonly cli: ArdiaCli;
   readonly target: Awaited<ReturnType<ArdiaCli["open"]>>;
+  private readonly locatedOrigins = new Set<string>();
   constructor(cli: ArdiaCli, target: ArdiaPage["target"]) {
     this.cli = cli;
     this.target = target;
@@ -208,25 +210,28 @@ export class ArdiaPage {
   }
   // Permission prompts are browser UI too: deny them, except location, which allowLocation grants.
   async blockBrowserUi() {
-    await this.cli.browse(this.target.session, ["addinitscript", "--stdin"], HIDE_BROWSER_UI, 5000);
-    await this.call("tabs.setInterceptors", {
-      tab: this.target.tabId,
-      permissions: { mode: "deny" },
-      dialogs: { mode: "off" },
-      fileChooser: { mode: "off" },
-      downloads: { mode: "off" },
-    });
+    const results = await Promise.allSettled([
+      this.cli.browse(this.target.session, ["addinitscript", "--stdin"], HIDE_BROWSER_UI, 5000),
+      this.call("tabs.setInterceptors", {
+        tab: this.target.tabId,
+        permissions: { mode: "deny" },
+        dialogs: { mode: "off" },
+        fileChooser: { mode: "off" },
+        downloads: { mode: "off" },
+      }),
+    ]);
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed) throw failed.reason;
   }
-  private readonly locatedOrigins = new Set<string>();
   // Ardia can only grant location per origin in the profile's site settings, so it stays
   // granted there. A site the user set explicitly keeps that setting.
   async allowLocation(url: string) {
     const origin = URL.parse(url)?.origin;
     if (!origin || !/^https?:/.test(origin) || this.locatedOrigins.has(origin)) return;
-    this.locatedOrigins.add(origin);
     const site = { profile: this.target.profile, origin };
     if (siteLocation(await this.call("sites.get", site)).location.isDefault)
       await this.call("sites.set", { ...site, type: "location", value: "allow" });
+    this.locatedOrigins.add(origin);
   }
   private call(method: string, params: Record<string, unknown>) {
     return this.cli.command(["call", method, "--params", JSON.stringify(params)]);
@@ -327,7 +332,8 @@ export class ArdiaPage {
       deadlineMs === undefined
         ? NAVIGATION_COMMIT_MS
         : Math.max(1, Math.floor(deadlineMs - performance.now()));
-    void this.allowLocation(url).catch(() => undefined);
+    // Grant before the page loads, so it can ask for location on its first load.
+    await Promise.race([this.allowLocation(url).catch(() => undefined), delay(1000)]);
     let result: Record<string, unknown>;
     try {
       result = await this.send("Page.navigate", { url }, remaining());
