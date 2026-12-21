@@ -107,6 +107,10 @@ export const REMOVED_PATHS = [
   // node-pty adapter and tests; the fork's server spawns terminals through BunPtyAdapter.
   "apps/server/src/terminal/NodePtyAdapter.*",
   "apps/server/src/terminal/nodePty*.test.ts",
+  // Playwright browser contexts and their page scripts; the fork's pane drives Ardia (ArdiaCli.ts).
+  "apps/server/src/preview/ServerBrowserContexts.ts",
+  "apps/server/src/preview/PdfDocumentNavigation.ts",
+  "apps/server/src/preview/*.raw.*",
   // Node --watch replacement for the dev server; the fork runs `bun --watch src/bin.ts`.
   "apps/server/scripts/dev.*",
   // Upstream's e2e scenarios drive the mobile simulator as well as the web client.
