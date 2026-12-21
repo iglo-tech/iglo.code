@@ -99,6 +99,7 @@ export interface AntigravityProfile {
   readonly acpDirectory: string;
   readonly tokenPath: string;
   readonly browserCommand: string;
+  readonly deviceFileStorage?: boolean;
   readonly caBundlePath?: string;
 }
 
@@ -253,6 +254,45 @@ function antigravityBaseEnvironment(
   return environment;
 }
 
+// With a user bus but no Secret Service, agy 1.6.1's fallback misses the unified SSH login.
+// busctl lists both owned and activatable names without starting or unlocking a keyring.
+export const antigravityDeviceFileStorage = Effect.fn("antigravityDeviceFileStorage")(
+  function* (
+    platform: NodeJS.Platform,
+    geminiHome: string,
+    env: NodeJS.ProcessEnv,
+    spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
+  ) {
+    if (platform !== "linux" || !isAntigravityDeviceProfile(geminiHome)) return false;
+    // agy also discovers /run/user/<uid>/bus when the service inherited neither variable.
+    const uid = yield* HostProcess.UserId;
+    const child = yield* spawner.spawn(
+      ChildProcess.make("busctl", ["--user", "--no-pager", "--no-legend", "list"], {
+        env: {
+          PATH: env.PATH,
+          DBUS_SESSION_BUS_ADDRESS: env.DBUS_SESSION_BUS_ADDRESS || undefined,
+          XDG_RUNTIME_DIR:
+            env.XDG_RUNTIME_DIR || (uid === undefined ? undefined : `/run/user/${uid}`),
+        },
+        extendEnv: false,
+        stdin: "ignore",
+        stderr: "ignore",
+        shell: false,
+      }),
+    );
+    const output = yield* collectUint8StreamText({ stream: child.stdout, maxBytes: 1024 * 1024 });
+    return (
+      Number(yield* child.exitCode) === 0 &&
+      !output.truncated &&
+      /^org\.freedesktop\.DBus\s/m.test(output.text) &&
+      !/^org\.freedesktop\.secrets\s/m.test(output.text)
+    );
+  },
+  Effect.scoped,
+  Effect.timeout("2 seconds"),
+  Effect.orElseSucceed(() => false),
+);
+
 /** Where a session finds its sign-in; `agy usage` reads the same one. */
 function antigravitySignInEnvironment(
   platform: NodeJS.Platform,
@@ -260,11 +300,12 @@ function antigravitySignInEnvironment(
   baseEnv: NodeJS.ProcessEnv,
   authMethod: AntigravityAuthConfig["authMethod"],
   device: boolean,
+  deviceFileStorage = false,
 ) {
   if (device) {
     return {
-      // Plain agy tries the OS keyring, then its file; forcing either would hide the other. macOS
-      // agy uses the Keychain with SSH_CONNECTION too, which keeps sign-in from opening a browser.
+      ...(deviceFileStorage ? { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" } : {}),
+      // macOS keeps the login Keychain even with SSH_CONNECTION, which suppresses browser login.
       ...(platform === "linux"
         ? {}
         : { SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0" }),
@@ -316,6 +357,7 @@ function antigravityEnvironment(
       baseEnv,
       auth.authMethod,
       device,
+      profile.deviceFileStorage,
     ),
     BROWSER: profile.browserCommand,
     PYTHONUNBUFFERED: "1",
@@ -374,6 +416,7 @@ export function antigravityUsageEnvironment(input: {
   readonly baseEnv: NodeJS.ProcessEnv;
   readonly geminiHome: string;
   readonly home: string;
+  readonly deviceFileStorage: boolean;
   readonly authMethod: AntigravityAuthConfig["authMethod"];
   readonly caBundlePath: string | undefined;
 }) {
@@ -392,6 +435,7 @@ export function antigravityUsageEnvironment(input: {
       input.baseEnv,
       input.authMethod,
       device,
+      input.deviceFileStorage,
     ),
     ...miseDirectories(input.platform, input.baseEnv),
     HOME: input.home,
@@ -759,6 +803,12 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
     acpDirectory,
     tokenPath: path.join(acpDirectory, "acp_token.json"),
     browserCommand,
+    deviceFileStorage: yield* antigravityDeviceFileStorage(
+      platform,
+      geminiHome,
+      input.baseEnv ?? process.env,
+      spawner,
+    ),
     ...(caBundlePath === undefined ? {} : { caBundlePath }),
   };
   const environment = antigravityEnvironment(profile, input.baseEnv ?? process.env, auth);

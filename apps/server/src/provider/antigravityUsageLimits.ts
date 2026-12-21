@@ -26,6 +26,7 @@ import {
 } from "@t3tools/provider-core/server/usageLimits";
 
 import {
+  antigravityDeviceFileStorage,
   antigravityUsageEnvironment,
   resolveAntigravityCaBundle,
 } from "./antigravityAuthSupport.ts";
@@ -171,8 +172,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   const usageHome = path.join(geminiHome, "usage-home");
   const cliDirectory = path.join(usageHome, ".gemini", "antigravity-cli");
 
-  // macOS and Windows agy keep the session's sign-in in the OS credential store, found from the
-  // real home. On Linux it is the profile's file, which `agy usage` reads from its CLI folder.
+  // Only extra Linux instances need a separate HOME to redirect `agy usage` to their file.
   const usageHomeFor = Effect.fn("AntigravityUsage.home")(function* () {
     if (device) return path.dirname(geminiHome);
     if (platform !== "linux") return userHome;
@@ -252,6 +252,12 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     const env = antigravityUsageEnvironment({
       platform,
       baseEnv: input.environment,
+      deviceFileStorage: yield* antigravityDeviceFileStorage(
+        platform,
+        geminiHome,
+        input.environment,
+        spawner,
+      ),
       geminiHome,
       home,
       authMethod: input.authMethod,

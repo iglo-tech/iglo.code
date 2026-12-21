@@ -91,7 +91,11 @@ const probeWith = Effect.fn("probeWith")(
     const usage = yield* makeAntigravityUsageProbe({
       profileDirectory: profile,
       authMethod: "oauth-personal",
-      environment: { PATH: "/usr/bin:/bin", GEMINI_HOME: "/elsewhere" },
+      environment: {
+        PATH: "/usr/bin:/bin",
+        GEMINI_HOME: "/elsewhere",
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/nonexistent",
+      },
       executable: Effect.succeed({
         executablePath,
         version: input.version === undefined ? "1.5.22" : input.version,
