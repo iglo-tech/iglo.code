@@ -6,7 +6,7 @@ Lessons from past imports. The procedure is the
 
 ## Merging and resolving conflicts
 
-- Merge with `git -c rerere.enabled=false merge …`. Recorded resolutions from earlier syncs replay silently and have dropped fork code.
+- Merge with `git -c rerere.enabled=false merge …`. Recorded resolutions from earlier syncs replay with only a one-line notice and have dropped fork code.
 - Resolve hunk by hunk. `git checkout --ours <file>` on a conflicted file also discards the upstream hunks that merged cleanly. `git checkout -m <file>` brings the conflict markers back.
 - Never undo an experiment with `git checkout -- <path>` during a merge. It also reverts your unstaged fixes. Commit or copy them first.
 - When `origin/main` moves during a sync, merge it into the sync branch. A rebase flattens the upstream merge and loses the merge base. If you redo the merge instead, rerun the identity check: renames made in files that merged cleanly exist only in the old merge commit.
@@ -34,7 +34,7 @@ Lessons from past imports. The procedure is the
 - A bare `"t3-code"` in an array or constant, and `t3code-` in regexes, systemd scope or slice names.
 - `T3_*` variables outside a direct environment read, such as in template strings, shell text and `vi.stubEnv`.
 - A bare `"t3"` file name in path joins, and `[\\/]t3` in regexes.
-- Release URLs, archive names and install commands that point at upstream.
+- Release URLs, archive names and install commands that point at upstream, other than the `npx` and `bunx` forms.
 
 A test fixture with the upstream name can hide a real runtime bug, so check the code it exercises too.
 
