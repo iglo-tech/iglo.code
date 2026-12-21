@@ -178,23 +178,36 @@ export const importAntigravitySession = Effect.fn("importAntigravitySession")(
   }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const from = antigravityAppDirectory(input.fromProfileDirectory);
+    const from = yield* Effect.promise(() => antigravityProfileRoot(input.fromProfileDirectory));
+    if (!from) return;
     const to = antigravityAppDirectory(input.profileDirectory);
-    const copyMissing = Effect.fnUntraced(function* (...segments: ReadonlyArray<string>) {
-      const source = path.join(from, ...segments);
-      const target = path.join(to, ...segments);
-      if (!(yield* fs.exists(source)) || (yield* fs.exists(target))) return;
-      const directory = path.dirname(target);
+    const copyMissing = Effect.fnUntraced(function* (folder: string, name: string) {
+      const kind = folder === "brain" ? "directory" : "file";
+      const source = yield* Effect.promise(() =>
+        antigravityManagedPath(from, [folder, name], kind),
+      );
+      if (!source) return;
+      const directory = path.join(to, folder);
+      const target = path.join(directory, name);
+      yield* fs.makeDirectory(to, { recursive: true, mode: 0o700 });
+      if ((yield* fs.lstat(to)).type !== "Directory") return;
       yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 });
+      if ((yield* fs.lstat(directory)).type !== "Directory" || (yield* fs.exists(target))) return;
+      if (kind === "directory") {
+        yield* fs.makeDirectory(target, { mode: 0o700 });
+        yield* fs.copy(source.path, target, { overwrite: false });
+        return;
+      }
       yield* Effect.scoped(
         Effect.gen(function* () {
           const staging = yield* fs.makeTempDirectoryScoped({
             directory,
             prefix: ".iglo-code-import-",
           });
-          const copy = path.join(staging, path.basename(target));
-          yield* fs.copy(source, copy);
-          yield* fs.rename(copy, target);
+          const copy = path.join(staging, name);
+          yield* fs.copyFile(source.path, copy);
+          // Linking the staged copy publishes it atomically and fails if another resume won.
+          yield* fs.link(copy, target);
         }),
       );
     });
@@ -204,14 +217,19 @@ export const importAntigravitySession = Effect.fn("importAntigravitySession")(
     for (const sessionId of pending) {
       if (seen.has(sessionId) || !isNativeSessionId(sessionId)) continue;
       seen.add(sessionId);
-      const database = path.join("conversations", `${sessionId}.db`);
-      if (yield* fs.exists(path.join(to, database))) continue;
-      if (!(yield* fs.exists(path.join(from, database)))) continue;
+      const database = `${sessionId}.db`;
+      if (yield* fs.exists(path.join(to, "conversations", database))) continue;
+      if (
+        !(yield* Effect.promise(() =>
+          antigravityManagedPath(from, ["conversations", database], "file"),
+        ))
+      )
+        continue;
       yield* copyMissing("brain", sessionId);
       yield* copyMissing("annotations", `${sessionId}.pbtxt`);
       yield* copyMissing("conversations", `${sessionId}.meta`);
-      yield* copyMissing(`${database}-wal`);
-      yield* copyMissing(database);
+      yield* copyMissing("conversations", `${database}-wal`);
+      yield* copyMissing("conversations", database);
       // The parent can still message its detached subagents, which have their own conversations.
       const subagents = path.join(from, "brain", sessionId, ".system_generated", "subagents");
       const names = yield* fs

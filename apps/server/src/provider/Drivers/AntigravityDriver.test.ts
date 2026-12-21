@@ -1165,7 +1165,10 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         yield* fs.writeFileString(path.join(app, "settings.json"), "user settings");
         const h = yield* makeHarness({
           deviceHome,
-          environment: [{ name: "SSH_CONNECTION", value: "10.0.0.1 1 10.0.0.2 22" }],
+          environment: [
+            { name: "SSH_CONNECTION", value: "10.0.0.1 1 10.0.0.2 22" },
+            { name: "AGY_CLI_FORCE_FILE_TOKEN_STORAGE", value: "1" },
+          ],
         });
         const nativeSessionId = "3f0d6c0e-5b7a-4c55-9a0e-1c2d3e4f5a6b";
         const earlier = path.join(h.profileDirectory, "antigravity-acp", "conversations");

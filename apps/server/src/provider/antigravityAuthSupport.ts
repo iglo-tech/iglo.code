@@ -243,9 +243,7 @@ function antigravityBaseEnvironment(
   for (const [key, value] of Object.entries(baseEnv)) {
     // Windows treats environment keys as case-insensitive. Remove aliases too.
     const name = key.toUpperCase();
-    if (device && name === "AGY_CLI_FORCE_FILE_TOKEN_STORAGE") {
-      environment[key] = value;
-    } else if (
+    if (
       !removedEnvironmentKeys.has(name) &&
       !(device && platform === "linux" && sshEnvironmentKeys.includes(name))
     ) {

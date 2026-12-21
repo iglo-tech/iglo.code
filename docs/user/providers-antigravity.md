@@ -1,8 +1,8 @@
 # Antigravity
 
 iglo.code runs Google's official Antigravity CLI (`agy`) on your selected environment,
-through its ACP agent. With a Google account, it uses the same sign-in and settings as `agy` in
-your terminal on that machine. Google controls which models and account access are available through this agent.
+through its ACP agent. The default provider uses the same Google sign-in as `agy` in your
+terminal on that machine. Google controls model availability and account access.
 
 ## Set up Antigravity
 
@@ -140,14 +140,13 @@ activity.
 
 ## Accounts and removal
 
-The first Antigravity provider shares its Google sign-in with `agy` in your terminal, so
-signing out in either place signs out both. For another Google account, add an Antigravity
-provider instance in **Settings > Providers**. Each added instance has its own sign-in; they
-share the environment's `agy`.
+Signing out of the default Google account here also signs you out in the terminal and vice versa.
+On Linux, add another Antigravity instance in **Settings > Providers** to use a separate
+Google account. On macOS, `agy` shares a Keychain login across profiles.
 
-Threads from before this provider shared your terminal's sign-in keep working. iglo.code copies
-a thread's Antigravity conversation to `~/.gemini` when you continue it and keeps the original.
-Conversations from your threads also appear in `agy`'s own list.
+If you used an earlier iglo.code release and only signed in through the app, sign in once
+more on the device. When you continue an older thread, iglo.code copies its conversation to
+`~/.gemini` and keeps the original. Your threads can also appear in `agy`'s conversation list.
 
 | Action   | Effect                                                            |
 | -------- | ----------------------------------------------------------------- |

@@ -67,18 +67,16 @@ and permission claims match what the protocol can enforce.
 - **Health checks must stay passive.** Background status and model probes must never open a session
   that starts MCP servers, runs hooks, or launches a login flow. Reserve heavier probes for explicit
   refresh or setup.
-- **The default instance is the device's own CLI.** It runs on the profile and sign-in plain use of
-  the CLI has, so a shell and iglo.code never disagree about who is signed in. Only extra instances
-  get a private profile or auth overlay under `providers/`. For Antigravity that means
+- **Default Antigravity Google accounts share the device's CLI profile.** Use
   `~/.gemini` with the `antigravity-cli` app folder, passed as launch flags; iglo.code writes no
   settings, skills, or MCP config there. The default instance keeps a private profile when its
   method needs iglo.code's own credentials (API key, Agent Platform, Gemini Enterprise).
 - **Never steer where agy stores the device's sign-in.** Plain `agy` tries the OS keyring, then a
   file, and `agy login` and `agy acp --login` use different entries in both. On Linux
-  `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` or any `SSH_*` variable makes it skip the keyring, which
+  `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` or SSH session variables makes it skip the keyring, which
   hides a desktop's sign-in. Without `SSH_CONNECTION`, though, ACP `authenticate` and
   `acp --login` open a browser, so the device profile skips `authenticate` and shadows `xdg-open`.
-  Ask agy (`agy login --status`, 1.5.28+) instead of reading its token files.
+  Use `agy login --status` to identify a device account when available.
 - **Antigravity quota reads use the session's sign-in.** ACP has no quota method (a `/usage`
   prompt reaches the model), so limits come from `agy usage --json` run by the same
   executable with the session's environment. Never copy credentials or fall back to another
