@@ -95,18 +95,33 @@ const Configuration = Schema.Record(Schema.String, Schema.Unknown);
 const decodeConfiguration = Schema.decodeEffect(Schema.fromJsonString(Configuration));
 const decodeConfigurationObject = Schema.decodeUnknownEffect(Configuration);
 
+const PermissionRules = Schema.Struct({
+  allow: Schema.optional(Schema.Array(Schema.Unknown)),
+});
+const SharedPermissions = Schema.Struct({
+  globalPermissionGrants: Schema.optional(PermissionRules),
+  allowedCommands: Schema.optional(Schema.Array(Schema.Unknown)),
+  autoExecutionPolicy: Schema.optional(Schema.String),
+});
 const decodeHelperSettings = Schema.decodeOption(
   Schema.fromJsonString(
     Schema.Struct({
-      permissions: Schema.optional(
-        Schema.Struct({
-          allow: Schema.optional(Schema.Array(Schema.Unknown)),
-        }),
-      ),
+      ...SharedPermissions.fields,
+      userSettings: Schema.optional(SharedPermissions),
+      permissions: Schema.optional(PermissionRules),
       toolPermission: Schema.optional(Schema.String),
     }),
   ),
 );
+
+function mayRunCommands(settings: typeof SharedPermissions.Type) {
+  return Boolean(
+    settings.globalPermissionGrants?.allow?.length ||
+    settings.allowedCommands?.length ||
+    (settings.autoExecutionPolicy !== undefined &&
+      settings.autoExecutionPolicy !== "CASCADE_COMMANDS_AUTO_EXECUTION_OFF"),
+  );
+}
 
 /** Global hooks, plugins and saved approvals can run tools before a helper can deny a request. */
 export const isAntigravityTextGenerationAvailable = Effect.fn(
@@ -129,9 +144,11 @@ export const isAntigravityTextGenerationAvailable = Effect.fn(
       const settings = decodeHelperSettings(yield* fs.readFileString(file));
       if (
         settings._tag === "None" ||
+        mayRunCommands(settings.value) ||
+        (settings.value.userSettings && mayRunCommands(settings.value.userSettings)) ||
         settings.value.permissions?.allow?.length ||
         (settings.value.toolPermission !== undefined &&
-          settings.value.toolPermission !== "request-review")
+          !["request-review", "strict"].includes(settings.value.toolPermission))
       )
         return false;
     }

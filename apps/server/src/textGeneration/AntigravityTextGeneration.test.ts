@@ -496,6 +496,20 @@ it.layer(NodeServices.layer)("AntigravityTextGeneration", (it) => {
         }
         yield* fs.writeFileString(settings, '{"permissions":{"deny":["run_command"]}}');
         expect(yield* available).toBe(true);
+        const shared = path.join(config, "config.json");
+        for (const userSettings of [
+          { globalPermissionGrants: { allow: ["command(echo:*)"] } },
+          { allowedCommands: ["echo"] },
+          { autoExecutionPolicy: "CASCADE_COMMANDS_AUTO_EXECUTION_EAGER" },
+        ]) {
+          yield* fs.writeFileString(shared, JSON.stringify({ userSettings }));
+          expect(yield* available).toBe(false);
+        }
+        yield* fs.writeFileString(
+          shared,
+          '{"userSettings":{"globalPermissionGrants":{"deny":["command(echo:*)"]}}}',
+        );
+        expect(yield* available).toBe(true);
         yield* fs.makeDirectory(path.join(config, "plugins", "custom"), { recursive: true });
         expect(yield* available).toBe(false);
       }),
