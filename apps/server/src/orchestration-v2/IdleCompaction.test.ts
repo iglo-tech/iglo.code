@@ -88,7 +88,7 @@ function records(
   const instanceId = ProviderInstanceId.make(usage.driver ?? "claudeAgent");
   const modelSelection = {
     instanceId,
-    model: usage.driver === "codex" ? "gpt-5" : "claude-opus-5-5",
+    model: usage.driver === "codex" ? "gpt-5" : "claude-opus-5-6",
   };
   const messageId = MessageId.make("message-1");
   const nodeId = NodeId.make("root-node");
