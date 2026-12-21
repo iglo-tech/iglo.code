@@ -91,7 +91,7 @@ describe("takeDueProfileReports", () => {
     const reported: ReportedProfiles = new Map();
     const targets = new Map([[first, 1]]);
     const work = { id: "work", name: "Work", kind: "persistent" } as const;
-    const personal = { id: "personal", name: "Personal", kind: "incognito" } as const;
+    const personal = { id: "personal", name: "Personal", kind: "persistent" } as const;
     const report = (profiles: ProfileReport["profiles"]): ProfileReport => ({
       profiles,
       defaultProfileId: "default",
@@ -104,7 +104,7 @@ describe("takeDueProfileReports", () => {
     ).toEqual([]);
     expect(takeDueProfileReports(reported, targets, report([personal, work]))).toHaveLength(1);
     expect(
-      takeDueProfileReports(reported, targets, report([personal, { ...work, kind: "incognito" }])),
+      takeDueProfileReports(reported, targets, report([personal, { ...work, name: "Office" }])),
     ).toHaveLength(1);
   });
 });

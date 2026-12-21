@@ -1,16 +1,14 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Pi extensions run outside Effect; this runs the shipped hooks.
 import * as NodeFSP from "node:fs/promises";
-import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
-import * as NodeVM from "node:vm";
 import { assert, describe, it } from "@effect/vitest";
 
 import {
-  PI_T3_MCP_EXTENSION_SOURCE,
   T3_MCP_BEARER_ENV,
   T3_MCP_URL_ENV,
   T3_PI_BOT_INSTRUCTIONS_ENV,
 } from "./mcpExtensionSource.ts";
+import { mcpExtensionScript } from "./mcpBridge.testkit.ts";
 import { buildPiRpcLaunch } from "./mcpInjection.ts";
 
 type AgentStartEvent = {
@@ -29,13 +27,7 @@ const withMcp = { [T3_MCP_URL_ENV]: "http://fixture.invalid/mcp", [T3_MCP_BEARER
 /** Runs every before_agent_start hook the extension registers, the way Pi chains them. */
 async function startTurn(env: Record<string, string>, event: AgentStartEvent) {
   const hooks: Array<AgentStartHook> = [];
-  const source = NodeModule.stripTypeScriptTypes(
-    PI_T3_MCP_EXTENSION_SOURCE.replace(/^import .*;$/gm, "").replace(
-      "export default async function",
-      "async function",
-    ),
-  );
-  await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, {
+  await mcpExtensionScript.runInNewContext({
     process: { env, argv: [] },
     Buffer,
     NodeFSP,

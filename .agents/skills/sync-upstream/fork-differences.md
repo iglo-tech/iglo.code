@@ -215,7 +215,9 @@ current when an authorized change replaces a decision.
   in `speech/cleanup/CleanupTagger.ts`) resolves from `dirname(process.execPath)` or through
   `HostProcess.resolveHostModuleUrl`. The archive builder keeps only the target's ONNX
   binding (`pruneOnnxBindings` in `scripts/lib/cli-stage.ts`). Recheck upstream imports for new
-  `import.meta`-relative lookups; the archive smoke asserts the resource monitor runs.
+  `import.meta`-relative lookups; the archive smoke asserts the resource monitor runs. Server `*.raw.*`
+  assets (`rawAsset.ts`) reach the executable through the pack's `__T3CODE_SERVER_ASSETS__` define, never
+  from disk beside it; their fork edits (Bun spawns, `~/.iglo.code`, naming) live in the asset files.
 - **Bun compatibility boundaries.** Retain working Node-compatible APIs and
   Effect services. Keep Bun PTY selection, SQLite boolean normalization, and
   supported stall diagnostics rather than restoring Node-only assumptions.
@@ -368,6 +370,9 @@ current when an authorized change replaces a decision.
   Playwright launchers or Chrome downloads in the pane. Only HTML rendering
   uses the isolated Chrome installer and its separate render-setup command.
   Verify agent edits in the focused field before reporting success.
+  Upstream's Playwright `ServerBrowserContexts.ts`, `PdfDocumentNavigation.ts` and its page scripts
+  (`preview/*.raw.*`) are pruned in `fork-scope.ts`; the Ardia `ServerBrowser.ts` and `ServerBrowserPage.ts`
+  keep their own scripts, so take ours when upstream edits those two.
   Upstream's browser data import (cookie import, its `BrowserCookieImport` policy and Group Policy
   name) stays removed (#149); drop that name from upstream's shipped-names list in
   `policyTemplates.test.ts`. Fork-only manageable settings go in `policy/fixtures/current.json`.

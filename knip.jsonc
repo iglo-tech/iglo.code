@@ -9,6 +9,7 @@
   "ignoreIssues": {
     "apps/server/scripts/migrate-dev-db.ts": ["exports"],
     "apps/server/src/cli/connect.ts": ["exports"],
+    "apps/server/src/cloud/bootService.ts": ["exports"],
     "apps/server/src/cloud/CliState.ts": ["exports"],
     "apps/server/src/cloud/CloudLink.ts": ["exports"],
     "apps/server/src/cloud/ConnectReachability.ts": ["exports"],
@@ -26,6 +27,9 @@
     "evals/mcp-tool-use/secret-grading.ts": ["exports"],
     "packages/client-runtime/src/connection/routes.ts": ["exports"],
     "packages/client-runtime/src/connection/wakeups.ts": ["exports"],
+    "packages/client-runtime/src/wordDiffCoverage.ts": ["exports"],
+    "packages/shared/src/markdownStreamBlocks.ts": ["exports"],
+    "packages/shared/src/speech.ts": ["exports"],
     "packages/client-runtime/src/issueLinks.ts": ["exports"],
     "packages/client-runtime/src/issueList.ts": ["exports"],
     "packages/client-runtime/src/state/threadSearch.ts": ["exports"],

@@ -58,7 +58,10 @@ const makePiSpawner = Effect.fnUntraced(function* (
       assert.isTrue(ChildProcess.isStandardCommand(command));
       if (!ChildProcess.isStandardCommand(command)) return yield* Effect.die("Unexpected pipeline");
       launches.push(command);
-      const version = command.args.includes("--version");
+      // Maintenance probes such as `mise which pi` on hosts with mise exit with no output;
+      // TestClock never fires their timeout.
+      const version =
+        command.args.includes("--version") || /(?:^|[/\\])mise$/.test(command.command);
       const stdout = yield* Queue.unbounded<Uint8Array>();
       const cwd = command.options.cwd;
       return ChildProcessSpawner.makeHandle({
