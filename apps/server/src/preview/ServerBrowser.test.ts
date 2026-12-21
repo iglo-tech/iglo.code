@@ -164,6 +164,8 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     const url = "https://accounts.example.com/signin";
     let popupOpen = false;
     let events: unknown[] = [];
+    // The browser announces the window a few reads after the page asked for it.
+    let created = 0;
     vi.spyOn(cli, "browse").mockImplementation(async (session, args, input) => {
       if (args[0] === "tab") {
         expect(args).toEqual(["tab", "popup-target"]);
@@ -177,17 +179,20 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
         events = [{ method: "Page.windowOpen", params: { url } }];
         if (args[1] === "#blocked") return {};
         popupOpen = true;
-        events.push({
-          method: "Target.targetCreated",
-          params: { targetInfo: { targetId: "popup-target", openerId: "opener-target" } },
-        });
+        created = 3;
         return {};
       }
       if (args[0] === "dialog") return { hasDialog: false };
       if (args[0] !== "cdp") return {};
       if (args[1] === "events") {
-        const read = session === "opener" ? events : [];
-        if (session === "opener") events = [];
+        if (session !== "opener") return { sessionId: "devtools", events: [] };
+        if (created > 0 && --created === 0)
+          events.push({
+            method: "Target.targetCreated",
+            params: { targetInfo: { targetId: "popup-target", openerId: "opener-target" } },
+          });
+        const read = events;
+        events = [];
         return { sessionId: "devtools", events: read };
       }
       if (args[1] === "Target.getTargets")
@@ -234,7 +239,20 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
         input: { selector },
         tabId: target,
       });
-    const { popups } = yield* click("#sign-in", tabId!);
+    const [{ popups, ...rest }, during] = yield* Effect.all(
+      [
+        click("#sign-in", tabId!),
+        broker.invoke<PreviewAutomationStatus>({
+          scope,
+          operation: "status",
+          input: {},
+          tabId: tabId!,
+        }),
+      ],
+      { concurrency: 2 },
+    );
+    expect(rest).toEqual({});
+    expect(during).not.toHaveProperty("blockedPopups");
     expect(popups).toEqual([{ tabId: expect.any(String), url }]);
     const popup = popups![0]!.tabId;
     const status = yield* broker.invoke<PreviewAutomationStatus>({
