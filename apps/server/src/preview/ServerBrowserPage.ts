@@ -154,6 +154,28 @@ const argument = (value: string) => {
   return value;
 };
 
+// Passkey prompts are browser UI that the preview stream cannot show, and they block the tab.
+// Hiding WebAuthn makes sites fall back to their other sign-in methods.
+const DISABLE_PASSKEYS = `(() => {
+  delete window.PublicKeyCredential;
+  const proto = window.CredentialsContainer?.prototype;
+  for (const name of ["create", "get"]) {
+    const original = proto?.[name];
+    if (typeof original !== "function") continue;
+    Object.defineProperty(proto, name, {
+      configurable: true,
+      writable: true,
+      value: {
+        [name](options) {
+          if (options?.publicKey)
+            return Promise.reject(new DOMException("Passkeys are not supported.", "NotSupportedError"));
+          return original.apply(this, arguments);
+        },
+      }[name],
+    });
+  }
+})();`;
+
 export class ArdiaPage {
   readonly cli: ArdiaCli;
   readonly target: Awaited<ReturnType<ArdiaCli["open"]>>;
@@ -166,6 +188,9 @@ export class ArdiaPage {
   }
   browse(...args: string[]) {
     return this.cli.browse(this.target.session, args);
+  }
+  async disablePasskeys() {
+    await this.cli.browse(this.target.session, ["addinitscript", "--stdin"], DISABLE_PASSKEYS);
   }
   async send(method: string, params: Record<string, unknown> = {}, timeoutMs?: number) {
     const data = await this.cli.browse(

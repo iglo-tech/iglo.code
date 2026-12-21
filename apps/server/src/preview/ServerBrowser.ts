@@ -690,6 +690,9 @@ const make = Effect.gen(function* () {
       dialog: null,
     };
     try {
+      await page.disablePasskeys().catch((cause: unknown) => {
+        runFork(Effect.logWarning("Could not disable passkeys in the Ardia tab.", { cause }));
+      });
       await applySetting(tab, tab.setting);
       await page.diagnostics();
       await applyRendering(tab, snapshot);

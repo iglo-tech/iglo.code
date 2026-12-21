@@ -375,6 +375,8 @@ current when an authorized change replaces a decision.
   expires: Ardia holds a session's later commands behind one in flight, and Chromium
   answers `Page.navigate` only at commit. An agent navigate that misses its deadline
   stops the load; a human or restored one keeps loading, and status reports it as loading.
+  Every pane tab registers an init script that hides WebAuthn (passkeys are unsupported):
+  its browser-level prompt never reaches the stream and blocks the tab.
 - **Agents treat the browser as the user's signed-in browser.** The injected
   "Visuals and preview" rules tell agents to open and read a URL behind a login
   in `preview_*` before claiming no access, and to read a tab the user already
