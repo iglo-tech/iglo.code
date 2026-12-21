@@ -56,7 +56,7 @@ function useCitationSourceLinkProps(citation: AssistantCitation) {
   };
 }
 
-// Send is optional and both labels are translated. Measure Save before placing it under the click.
+// Save's translated label varies in width, so measure it before placing it under the click.
 function saveOffset(popup: HTMLElement | null) {
   const save = popup?.querySelector("[data-citation-save]");
   if (!popup || !save) return null;
