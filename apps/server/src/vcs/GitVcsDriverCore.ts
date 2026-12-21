@@ -4660,6 +4660,10 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
               "core.fsmonitor=false",
               "-c",
               "core.untrackedCache=keep",
+              // It overrides `keep`: Git adds or rebuilds the cache, and the size check below then
+              // discards the refresh on every read.
+              "-c",
+              "feature.manyFiles=false",
               // The real index keeps its shared index until the swap, which may not happen.
               "-c",
               "splitIndex.sharedIndexExpire=never",

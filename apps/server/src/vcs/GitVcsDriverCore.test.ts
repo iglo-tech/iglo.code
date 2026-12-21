@@ -6107,6 +6107,8 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();
         yield* initRepoWithCommit(cwd);
+        // It overrides `core.untrackedCache=keep`, and a refresh that adds the cache is discarded.
+        yield* git(cwd, ["config", "feature.manyFiles", "true"]);
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         yield* fileSystem.utimes(path.join(cwd, "README.md"), 1_000_000_000, 1_000_000_000);

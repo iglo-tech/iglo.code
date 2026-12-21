@@ -133,13 +133,16 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   const config = yield* ServerConfig.ServerConfig;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const nodePath = yield* HostProcess.ExecutablePath;
-  const baseEnv: NodeJS.ProcessEnv = {
-    ...(yield* HostProcess.Environment),
-    HOME: process.cwd(),
-    USERPROFILE: process.cwd(),
-  };
   const bundledCatalog = yield* ModelCatalog.ModelCatalog;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-antigravity-driver-" });
+  // Never the checkout: the mock agent's runtime caches under HOME (Bun: `Library/Caches`, `.bun`).
+  const home = path.join(root, "home");
+  yield* fs.makeDirectory(home);
+  const baseEnv: NodeJS.ProcessEnv = {
+    ...(yield* HostProcess.Environment),
+    HOME: home,
+    USERPROFILE: home,
+  };
   const instanceId = ProviderInstanceId.make(
     options.deviceHome === undefined ? path.basename(root) : "antigravity",
   );
@@ -150,7 +153,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   const directories = yield* resolveAntigravityInstanceDirectories(
     config.stateDir,
     instanceId,
-    process.cwd(),
+    home,
   );
   const profileDirectory = directories.privateProfile;
   if (options.savedRuntimeModes) {
@@ -378,8 +381,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     config: { ...AntigravityDriver.defaultConfig(), ...options.config },
     environment: [
       { name: "PATH", value: instancePath },
-      { name: "HOME", value: options.deviceHome ?? process.cwd() },
-      { name: "USERPROFILE", value: process.cwd() },
+      { name: "HOME", value: options.deviceHome ?? home },
+      { name: "USERPROFILE", value: home },
       { name: "T3_ACP_ANTIGRAVITY", value: "1" },
       { name: "T3_ACP_REQUEST_LOG_PATH", value: requestLog },
       { name: "GEMINI_API_KEY", value: "must-not-be-used" },
@@ -393,7 +396,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   }).pipe(
     Effect.provideService(AntigravityInstallation.AntigravityInstallation, installation),
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, observedSpawner),
-    Effect.provideService(HostProcess.HomeDirectory, process.cwd()),
+    Effect.provideService(HostProcess.HomeDirectory, home),
     Effect.provideService(HostProcess.Environment, baseEnv),
     Effect.provideService(
       ModelCatalog.ModelCatalog,
