@@ -1,4 +1,12 @@
-import { type AntigravitySettings, ProviderInstanceId, UsageReadError } from "@t3tools/contracts";
+import {
+  type AntigravitySettings,
+  defaultInstanceIdForDriver,
+  ProviderDriverKind,
+  type ProviderInstanceEnvironment,
+  ProviderInstanceId,
+  UsageReadError,
+} from "@t3tools/contracts";
+import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import type {
@@ -21,6 +29,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import { resolveAntigravityUserHome } from "./AntigravitySkills.ts";
 import { resolveAntigravityInstanceDirectories } from "../antigravityAuthSupport.ts";
 import {
   ANTIGRAVITY_CACHE_FILE_NAME,
@@ -32,6 +41,7 @@ import {
   readAntigravityUsageFromCache,
 } from "./antigravityUsageReader.ts";
 
+const DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(ProviderDriverKind.make("antigravity"));
 const PERSIST_DEBOUNCE_MS = 2_000;
 const decodeCacheFile = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown as unknown as Schema.Codec<unknown>),
@@ -42,6 +52,7 @@ export class AntigravityUsage extends Context.Service<
   {
     readonly scan: (input: {
       readonly instances: ReadonlyArray<ProviderUsageInstance<AntigravitySettings>>;
+      readonly defaultEnvironment: ProviderInstanceEnvironment | undefined;
       /** Configured instances that are off or not allowed; their iglo.code profiles stay unread. */
       readonly unreadInstanceIds: ReadonlyArray<ProviderInstanceId>;
       readonly windowStartMs: number;
@@ -139,7 +150,11 @@ const make = Effect.gen(function* () {
   const dataRoots = Effect.fn("AntigravityUsage.dataRoots")(function* (
     environment: NodeJS.ProcessEnv,
   ) {
-    const home = yield* HostProcess.HomeDirectory;
+    const home = resolveAntigravityUserHome(
+      yield* HostProcess.Platform,
+      environment,
+      yield* HostProcess.HomeDirectory,
+    );
     const configured = environment["ANTIGRAVITY_DATA_DIR"]
       ?.split(",")
       .map((value) => value.trim())
@@ -161,8 +176,11 @@ const make = Effect.gen(function* () {
   });
 
   const profileDirectory = (instanceId: ProviderInstanceId) =>
-    resolveAntigravityInstanceDirectories(host.paths.stateDir, instanceId).pipe(
-      Effect.map((directories) => directories.profile),
+    HostProcess.HomeDirectory.pipe(
+      Effect.flatMap((home) =>
+        resolveAntigravityInstanceDirectories(host.paths.stateDir, instanceId, home),
+      ),
+      Effect.map((directories) => directories.privateProfile),
       Effect.provideService(Digest.Digest, digest),
       Effect.provideService(Path.Path, path),
       Effect.mapError(
@@ -212,6 +230,7 @@ const make = Effect.gen(function* () {
   const scan: AntigravityUsage["Service"]["scan"] = Effect.fn("AntigravityUsage.scan")(function* ({
     instances,
     unreadInstanceIds,
+    defaultEnvironment,
     windowStartMs,
     retentionCutoffMs,
     fromMemory = false,
@@ -238,9 +257,31 @@ const make = Effect.gen(function* () {
       const profileDir = path.join(profilesDir, profile);
       if (!unreadProfiles.has(profileDir)) roots.push(path.join(profileDir, "antigravity-acp"));
     }
+    // The default instance's conversations live in the device's CLI folder.
+    const unreadDeviceRoot = unreadInstanceIds.includes(DEFAULT_INSTANCE_ID)
+      ? path.join(
+          resolveAntigravityUserHome(
+            yield* HostProcess.Platform,
+            yield* mergeProviderInstanceEnvironment(
+              defaultEnvironment,
+              yield* HostProcess.Environment,
+            ),
+            yield* HostProcess.HomeDirectory,
+          ),
+          ".gemini",
+          "antigravity-cli",
+        )
+      : undefined;
+    const unreadRealRoot =
+      unreadDeviceRoot === undefined
+        ? undefined
+        : yield* fileSystem
+            .realPath(unreadDeviceRoot)
+            .pipe(Effect.orElseSucceed(() => unreadDeviceRoot));
     const conversationDirs = new Set<string>();
     for (const root of roots) {
       const resolvedRoot = yield* fileSystem.realPath(root).pipe(Effect.orElseSucceed(() => root));
+      if (resolvedRoot === unreadRealRoot) continue;
       const nested = path.join(resolvedRoot, "conversations");
       const dir = (yield* fileSystem
         .exists(nested)
@@ -332,6 +373,7 @@ export const antigravityUsageReader: ProviderUsageReader<AntigravitySettings, An
         usage.scan({
           instances,
           unreadInstanceIds,
+          defaultEnvironment: settings.providerInstances[DEFAULT_INSTANCE_ID]?.environment,
           windowStartMs,
           retentionCutoffMs,
           ...(fromMemory === undefined ? {} : { fromMemory }),

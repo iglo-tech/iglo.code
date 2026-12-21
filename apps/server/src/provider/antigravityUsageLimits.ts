@@ -29,6 +29,10 @@ import {
   antigravityUsageEnvironment,
   resolveAntigravityCaBundle,
 } from "./antigravityAuthSupport.ts";
+import {
+  antigravityAppDirectory,
+  isAntigravityDeviceProfile,
+} from "./acp/AntigravityProfilePaths.ts";
 import type { AntigravityInstallationError } from "./AntigravityInstallation.ts";
 
 /** The first release with `agy usage`. */
@@ -163,14 +167,16 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   const userHome = yield* HostProcess.HomeDirectory;
   const caBundlePath = yield* resolveAntigravityCaBundle(platform, input.environment);
   const geminiHome = path.resolve(input.profileDirectory);
+  const device = isAntigravityDeviceProfile(geminiHome);
   const usageHome = path.join(geminiHome, "usage-home");
   const cliDirectory = path.join(usageHome, ".gemini", "antigravity-cli");
 
   // macOS and Windows agy keep the session's sign-in in the OS credential store, found from the
   // real home. On Linux it is the profile's file, which `agy usage` reads from its CLI folder.
   const usageHomeFor = Effect.fn("AntigravityUsage.home")(function* () {
+    if (device) return path.dirname(geminiHome);
     if (platform !== "linux") return userHome;
-    const acpDirectory = path.join(geminiHome, "antigravity-acp");
+    const acpDirectory = antigravityAppDirectory(geminiHome);
     const linked = yield* fs.readLink(cliDirectory).pipe(Effect.option);
     if (Option.isNone(linked) || linked.value !== acpDirectory) {
       yield* fs.remove(cliDirectory, { recursive: true, force: true });
@@ -197,7 +203,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   const storedSignIn = Effect.gen(function* () {
     if (platform === "linux") {
       return yield* fs.readFileString(
-        path.join(geminiHome, "antigravity-acp", "antigravity-oauth-token"),
+        path.join(antigravityAppDirectory(geminiHome), "antigravity-oauth-token"),
       );
     }
     if (platform !== "darwin") return undefined;
@@ -211,16 +217,16 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     );
     return result.exitCode === 0 ? result.stdout : undefined;
   });
-  const accountFingerprint = Effect.gen(function* () {
-    const stored = yield* storedSignIn;
-    const email = stored === undefined ? undefined : antigravitySignInEmail(stored);
-    if (!email) return undefined;
-    const digest = yield* crypto.digest(
-      Digest.sha256,
-      new TextEncoder().encode(`google-email\0${email}`),
-    );
-    return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  }).pipe(
+  const accountFingerprint = Effect.fn("AntigravityUsage.accountFingerprint")(
+    function* (deviceEmail: string | undefined) {
+      const email = device ? deviceEmail : antigravitySignInEmail((yield* storedSignIn) ?? "");
+      if (!email) return undefined;
+      const digest = yield* crypto.digest(
+        Digest.sha256,
+        new TextEncoder().encode(`google-email\0${email}`),
+      );
+      return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    },
     Effect.scoped,
     Effect.orElseSucceed(() => undefined),
   );
@@ -251,19 +257,36 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       authMethod: input.authMethod,
       caBundlePath,
     });
-    const resolved = yield* resolveSpawnCommand(executable.executablePath, ["usage", "--json"], {
-      env,
-    });
-    const { stdout, stderr, exitCode } = yield* collect(
-      ChildProcess.make(resolved.command, resolved.args, {
-        cwd: home,
-        env,
-        extendEnv: false,
-        shell: resolved.shell,
-        stdin: "ignore",
-      }),
-    );
-    if (exitCode === 0) return antigravityUsageOutputToLimits(stdout, checkedAt);
+    const run = Effect.fn("AntigravityUsage.run")(function* (args: ReadonlyArray<string>) {
+      const resolved = yield* resolveSpawnCommand(executable.executablePath, args, { env });
+      return yield* collect(
+        ChildProcess.make(resolved.command, resolved.args, {
+          cwd: home,
+          env,
+          extendEnv: false,
+          shell: resolved.shell,
+          stdin: "ignore",
+        }),
+      );
+    }, Effect.scoped);
+    const { stdout, stderr, exitCode } = yield* run(["usage", "--json"]);
+    if (exitCode === 0) {
+      const limits = antigravityUsageOutputToLimits(stdout, checkedAt);
+      if (!limits.windows.length) return limits;
+      // agy can keep the device's sign-in in a keyring or one of two files.
+      const status = device
+        ? yield* run(["login", "--status"]).pipe(
+            Effect.timeout("10 seconds"),
+            Effect.orElseSucceed(() => undefined),
+          )
+        : undefined;
+      const email =
+        status?.exitCode === 0
+          ? /^Signed in as (\S+@\S+)/m.exec(status.stdout)?.[1]?.toLowerCase()
+          : undefined;
+      const fingerprint = yield* accountFingerprint(email);
+      return fingerprint ? { ...limits, credentialFingerprint: fingerprint } : limits;
+    }
     if (/please sign in/i.test(stderr)) {
       return makeUnavailableUsageLimits({
         checkedAt,
@@ -289,14 +312,6 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   return {
     probe: read.pipe(
       Effect.scoped,
-      // After the runtime lease ends: the sign-in is read without agy.
-      Effect.filterOrElse(
-        (limits) => limits.windows.length === 0,
-        (limits) =>
-          Effect.map(accountFingerprint, (fingerprint) =>
-            fingerprint ? { ...limits, credentialFingerprint: fingerprint } : limits,
-          ),
-      ),
       Effect.timeout("30 seconds"),
       Effect.catch(() =>
         Effect.map(DateTime.now, (now) =>

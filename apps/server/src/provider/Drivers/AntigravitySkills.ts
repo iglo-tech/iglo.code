@@ -7,6 +7,10 @@ import type * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import {
+  antigravityAppDirectory,
+  isAntigravityDeviceProfile,
+} from "../acp/AntigravityProfilePaths.ts";
 import { quoteColonPlainScalars } from "./skillFrontmatter.ts";
 
 /** Match Python os.path.expanduser: USERPROFILE, then HOMEDRIVE+HOMEPATH on Windows; HOME elsewhere. */
@@ -313,6 +317,7 @@ export const discoverAntigravitySkills = Effect.fn("discoverAntigravitySkills")(
     profile: string,
     global: string,
   ) {
+    if (profile === global) return [userRoot(global)];
     const info = yield* readIfPresent(fileSystem.lstat(profile), profile);
     if (info?.type === "SymbolicLink") {
       const target = yield* readIfPresent(fileSystem.readLink(profile), profile);
@@ -504,12 +509,16 @@ export const discoverAntigravitySkills = Effect.fn("discoverAntigravitySkills")(
       scope: "project",
     },
     // agy loads this one (GEMINI_HOME); at launch it references ~/.gemini's skill roots and skills.json.
-    {
-      configPath: path.join(input.profileDirectory, "config", "skills.json"),
-      baseDir: path.join(input.profileDirectory, "config"),
-      home: input.expandsHome ? input.userHome : undefined,
-      scope: "user",
-    },
+    ...(isAntigravityDeviceProfile(input.profileDirectory)
+      ? []
+      : [
+          {
+            configPath: path.join(input.profileDirectory, "config", "skills.json"),
+            baseDir: path.join(input.profileDirectory, "config"),
+            home: input.expandsHome ? input.userHome : undefined,
+            scope: "user" as const,
+          },
+        ]),
     {
       configPath: path.join(input.userHome, ".gemini", "config", "skills.json"),
       baseDir: path.join(input.userHome, ".gemini", "config"),
@@ -609,7 +618,7 @@ export const discoverAntigravitySkills = Effect.fn("discoverAntigravitySkills")(
   // agy unpacks its bundled skills into GEMINI_HOME. Scanned last so a user's skill of the same name
   // wins, and optional: one it cannot read, or a budget already spent, keeps the skills found so far.
   yield* scanDirectory(
-    path.join(input.profileDirectory, "antigravity-acp", "builtin", "skills"),
+    path.join(antigravityAppDirectory(input.profileDirectory), "builtin", "skills"),
     ANTIGRAVITY_BUILTIN_SKILL_SCOPE,
     "directory",
   ).pipe(Effect.catchTags({ AntigravitySkillsProbeError: () => Effect.void }));

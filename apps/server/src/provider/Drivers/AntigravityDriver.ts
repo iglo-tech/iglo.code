@@ -71,12 +71,15 @@ import {
   buildAntigravityAcpSpawnInput,
   isAntigravitySignInRequiredError,
   prepareAntigravityProfile,
+  antigravityProfileDirectory,
   resolveAntigravityInstanceDirectories,
   type AntigravityAuthConfig,
 } from "../antigravityAuthSupport.ts";
 import type { AntigravityAcpRuntimeInput } from "../acp/AntigravityAcpSupport.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import type { ServerProviderDraft } from "@t3tools/provider-core/server/snapshotProbe";
+import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
+import { isAntigravityDeviceProfile } from "../acp/AntigravityProfilePaths.ts";
 import {
   removeAntigravitySessionFiles,
   retireAntigravityRuntimeTempDirs,
@@ -394,6 +397,7 @@ export const AntigravityDriver: ProviderDriver<
     const directories = yield* resolveAntigravityInstanceDirectories(
       host.paths.stateDir,
       instanceId,
+      userHome,
     ).pipe(
       Effect.provideService(Digest.Digest, digest),
       Effect.provideService(Path.Path, path),
@@ -407,14 +411,15 @@ export const AntigravityDriver: ProviderDriver<
           }),
       ),
     );
-    const profileDirectory = directories.profile;
+    const profileDirectory = antigravityProfileDirectory(directories, auth.authMethod);
+    const { privateProfile } = directories;
     // Earlier releases copied the sign-in token in here; the usage read now links to it.
     yield* fileSystem
-      .remove(path.join(profileDirectory, "usage-home"), { recursive: true, force: true })
+      .remove(path.join(privateProfile, "usage-home"), { recursive: true, force: true })
       .pipe(Effect.ignore);
     // Only a session reports whether agy offers Auto, so keep the last answer across restarts.
-    const runtimeModesPath = path.join(profileDirectory, "iglo-code-runtime-modes.json");
-    const legacyRuntimeModesPath = path.join(profileDirectory, "t3-runtime-modes.json");
+    const runtimeModesPath = path.join(privateProfile, "iglo-code-runtime-modes.json");
+    const legacyRuntimeModesPath = path.join(privateProfile, "t3-runtime-modes.json");
     let rememberedRuntimeModes: (typeof RememberedRuntimeModes.Type)["modes"] | undefined;
     for (const runtimeModesFile of [runtimeModesPath, legacyRuntimeModesPath]) {
       const contents = yield* fileSystem.readFileString(runtimeModesFile).pipe(Effect.option);
@@ -445,7 +450,7 @@ export const AntigravityDriver: ProviderDriver<
         : undefined;
     for (const directory of [
       directories.runtimeTemp,
-      path.join(profileDirectory, "antigravity-acp", "tmp"),
+      path.join(privateProfile, "antigravity-acp", "tmp"),
     ]) {
       const removeRetired = yield* retireAntigravityRuntimeTempDirs(directory).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
@@ -819,6 +824,64 @@ export const AntigravityDriver: ProviderDriver<
         new ProviderSetupError({ instanceId, operation: "start", detail, cause });
       // Without a display it prints the link only, instead of opening a browser on this machine.
       const { DISPLAY: _display, WAYLAND_DISPLAY: _wayland, ...env } = spawn.env ?? {};
+      // Linux agy still runs xdg-open then, unless SSH_CONNECTION is set, which would also store the
+      // device's sign-in where a keyring hides it. Shadow xdg-open for this process instead.
+      if (hostPlatform === "linux" && isAntigravityDeviceProfile(profileDirectory)) {
+        const shadow = path.join(cwd, "xdg-open");
+        yield* fileSystem.writeFileString(shadow, "#!/bin/sh\nexit 0\n", { mode: 0o755 }).pipe(
+          Effect.mapError(
+            (cause) =>
+              new ProviderSetupError({
+                instanceId,
+                operation: "start",
+                detail: "Could not create an Antigravity setup workspace.",
+                cause,
+              }),
+          ),
+        );
+        env.PATH = `${cwd}:${env.PATH ?? ""}`;
+      }
+      if (isAntigravityDeviceProfile(profileDirectory)) {
+        const run = Effect.fn("AntigravityDriver.runDeviceCli")(
+          function* (args: ReadonlyArray<string>) {
+            const resolved = yield* resolveSpawnCommand(spawn.command, args, { env }).pipe(
+              Effect.provideService(HostProcess.Platform, hostPlatform),
+            );
+            const cli = yield* spawner.spawn(
+              ChildProcess.make(resolved.command, resolved.args, {
+                cwd,
+                env,
+                extendEnv: false,
+                shell: resolved.shell,
+                stdin: "ignore",
+              }),
+            );
+            const [stdout, stderr, exitCode] = yield* Effect.all(
+              [
+                collectUint8StreamText({ stream: cli.stdout, maxBytes: 16 * 1024 }),
+                collectUint8StreamText({ stream: cli.stderr, maxBytes: 16 * 1024 }),
+                cli.exitCode,
+              ],
+              { concurrency: "unbounded" },
+            );
+            return {
+              signedIn: Number(exitCode) === 0 && /^Signed in\b/m.test(stdout.text),
+              stderr: stderr.text,
+            };
+          },
+          Effect.scoped,
+          Effect.timeoutOption("30 seconds"),
+          Effect.orElseSucceed(Option.none),
+        );
+        const status = Option.getOrUndefined(yield* run(["login", "--status"]));
+        // The user already signed in with plain `agy`; the session start then verifies access.
+        if (status?.signedIn) return { submit: () => Effect.void, completed: Effect.void };
+        // `acp --login` refuses to replace an `agy login` sign-in, even a revoked one. Being offline
+        // reports another error, so this never clears a working sign-in.
+        if (status !== undefined && /expired or revoked/i.test(status.stderr)) {
+          yield* run(["logout"]);
+        }
+      }
       const resolvedLogin = yield* resolveSpawnCommand(spawn.command, [...spawn.args, "--login"], {
         env,
       }).pipe(Effect.provideService(HostProcess.Platform, hostPlatform));
@@ -1105,6 +1168,12 @@ export const AntigravityDriver: ProviderDriver<
           models: Effect.map(provider.snapshot.getSnapshot, (snapshot) => snapshot.models),
           supportsNativeGoals,
           profileDirectory,
+          ...(directories.deviceProfile === undefined
+            ? {}
+            : {
+                alternateProfileDirectory:
+                  profileDirectory === privateProfile ? directories.deviceProfile : privateProfile,
+              }),
           onSessionStarted: (started, cwd, session) =>
             provider
               .onSessionStarted(started, cwd, session)

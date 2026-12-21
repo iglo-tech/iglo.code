@@ -1,8 +1,8 @@
 # Antigravity
 
 iglo.code runs Google's official Antigravity CLI (`agy`) on your selected environment,
-through its ACP agent. iglo.code keeps its own sign-in, separate from your terminal or IDE. Google controls
-which models and account access are available through this agent.
+through its ACP agent. The default provider uses the same Google sign-in as `agy` in your
+terminal on that machine. Google controls model availability and account access.
 
 ## Set up Antigravity
 
@@ -17,6 +17,10 @@ account access and load models before starting a thread.
 Installation continues if you leave settings or reconnect. Setup requires
 permission to operate the environment; update an older server if it does not offer
 Antigravity setup.
+
+If you already ran `agy login` in a terminal on that environment, **Sign in** uses
+that account without asking Google again. Run `agy login --status` with Antigravity 1.5.28
+or newer to check the sign-in. Update older versions for full keyring and account support.
 
 ### Sign in from a remote device
 
@@ -84,6 +88,10 @@ Antigravity creates empty `.gemini/skills` and `.agents/skills` folders in the
 workspace when a session starts. Git does not track empty folders, so they never
 appear in commits.
 
+The default Google account also uses your terminal's Antigravity hooks and saved permission
+rules. Check the rules in `~/.gemini/antigravity-cli/settings.json`. An allowed action can run
+without asking you again, even in Supervised mode.
+
 Use Antigravity's native `/plan` command for planning. Tool approvals follow [Permission modes](./permission-modes.md).
 Questions with fixed choices still need one of the offered answers, even in
 **Full access**.
@@ -115,8 +123,8 @@ apply to every Antigravity thread.
 
 Servers listed in `~/.gemini/config/mcp_config.json` are available in Antigravity
 threads. A new session gives its profile MCP servers up to 10 seconds to finish
-starting before its first turn. While that file lists servers, Antigravity does
-not write titles or commit messages, so iglo.code uses another ready provider for them.
+starting before its first turn. If you have global hooks, plugins, MCP servers or automatic
+tool approvals, iglo.code uses another ready provider for titles and commit messages.
 
 Antigravity receives images directly, and reads PDFs and text files as documents.
 Audio goes directly when your Antigravity version accepts audio input and the file
@@ -137,8 +145,13 @@ activity.
 
 ## Accounts and removal
 
-Add an Antigravity provider instance for each Google account in
-**Settings > Providers**. Each has its own sign-in; they share the environment's `agy`.
+Signing out of the default Google account here also signs you out in the terminal and vice versa.
+On Linux, add another Antigravity instance in **Settings > Providers** to use a separate
+Google account. On macOS, `agy` shares a Keychain login across profiles.
+
+If you used an earlier iglo.code release and only signed in through the app, sign in once
+more on the device. When you continue an older thread, iglo.code copies its conversation to
+`~/.gemini` and keeps the original. Your threads can also appear in `agy`'s conversation list.
 
 | Action   | Effect                                                            |
 | -------- | ----------------------------------------------------------------- |
@@ -166,7 +179,7 @@ Open **Usage > Limits** to see the remaining Gemini and shared Claude/GPT allowa
 for Google sign-ins. Each group has separate five-hour and weekly limits and reset
 times. Limits refresh with provider status and include usage outside iglo.code.
 They need Antigravity 1.5.22 or newer, which iglo.code reads with `agy usage`.
-Machines signed in to the same Google account share one reading, so they show
+When Antigravity reports the account email, machines signed in to the same account show
 the same limits.
 
 A server restart keeps your Google sign-in. The provider shows the saved account

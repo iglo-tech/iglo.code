@@ -116,7 +116,7 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
           return yield* new TextGenerationError({
             operation,
             detail:
-              "Antigravity text generation is unavailable for profiles with global hooks or MCP configuration. Select another system model.",
+              "Antigravity text generation is unavailable for profiles with hooks, plugins, MCP servers or automatic tool approvals. Select another system model.",
           });
         }
 

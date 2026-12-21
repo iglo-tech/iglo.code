@@ -7,6 +7,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import { antigravityAppDirectory, isAntigravityDeviceProfile } from "./AntigravityProfilePaths.ts";
+
 export function parseAntigravityVersion(version: string | null | undefined) {
   const match = /^(?:v|agy_acp_server_)?(\d+)\.(\d+)\.(\d+)/.exec(version?.trim() ?? "");
   return match === null ? undefined : [Number(match[1]), Number(match[2]), Number(match[3])];
@@ -93,12 +95,64 @@ const Configuration = Schema.Record(Schema.String, Schema.Unknown);
 const decodeConfiguration = Schema.decodeEffect(Schema.fromJsonString(Configuration));
 const decodeConfigurationObject = Schema.decodeUnknownEffect(Configuration);
 
-/** Global hooks and MCP servers can run before a helper can deny a tool request. */
+const PermissionRules = Schema.Struct({
+  allow: Schema.optional(Schema.Array(Schema.Unknown)),
+});
+const SharedPermissions = Schema.Struct({
+  globalPermissionGrants: Schema.optional(PermissionRules),
+  allowedCommands: Schema.optional(Schema.Array(Schema.Unknown)),
+  autoExecutionPolicy: Schema.optional(Schema.String),
+});
+const decodeHelperSettings = Schema.decodeOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      ...SharedPermissions.fields,
+      userSettings: Schema.optional(SharedPermissions),
+      permissions: Schema.optional(PermissionRules),
+      toolPermission: Schema.optional(Schema.String),
+    }),
+  ),
+);
+
+function mayRunCommands(settings: typeof SharedPermissions.Type) {
+  return Boolean(
+    settings.globalPermissionGrants?.allow?.length ||
+    settings.allowedCommands?.length ||
+    (settings.autoExecutionPolicy !== undefined &&
+      settings.autoExecutionPolicy !== "CASCADE_COMMANDS_AUTO_EXECUTION_OFF"),
+  );
+}
+
+/** Global hooks, plugins and saved approvals can run tools before a helper can deny a request. */
 export const isAntigravityTextGenerationAvailable = Effect.fn(
   "isAntigravityTextGenerationAvailable",
 )(function* (profileDirectory: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  if (isAntigravityDeviceProfile(profileDirectory)) {
+    const config = path.join(profileDirectory, "config");
+    const plugins = path.join(config, "plugins");
+    if ((yield* fs.exists(plugins)) && (yield* fs.readDirectory(plugins)).length > 0) return false;
+    if (yield* fs.exists(path.join(config, "plugins.json"))) return false;
+    for (const file of [
+      path.join(config, "config.json"),
+      path.join(antigravityAppDirectory(profileDirectory), "settings.json"),
+    ]) {
+      if (!(yield* fs.exists(file))) continue;
+      const info = yield* fs.stat(file);
+      if (info.type !== "File" || info.size > 64_000n) return false;
+      const settings = decodeHelperSettings(yield* fs.readFileString(file));
+      if (
+        settings._tag === "None" ||
+        mayRunCommands(settings.value) ||
+        (settings.value.userSettings && mayRunCommands(settings.value.userSettings)) ||
+        settings.value.permissions?.allow?.length ||
+        (settings.value.toolPermission !== undefined &&
+          !["request-review", "strict"].includes(settings.value.toolPermission))
+      )
+        return false;
+    }
+  }
   for (const name of ["hooks.json", "mcp_config.json"]) {
     const configurationPath = path.join(profileDirectory, "config", name);
     if (!(yield* fs.exists(configurationPath))) {

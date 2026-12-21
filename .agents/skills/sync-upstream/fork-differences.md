@@ -52,18 +52,28 @@ current when an authorized change replaces a decision.
   `~/.local/bin`, Homebrew) after the shell PATH, and the maintenance resolver follows a mise
   shim to a mise Node's npm global. ACP Registry agents keep upstream's registry downloads.
   Quota reads run `agy usage --json` with the session's sign-in environment instead of
-  upstream's token copy in `usage-home`: on Linux `usage-home/.gemini/antigravity-cli` links to the
+  upstream's token copy in `usage-home`. For extra instances on Linux, `usage-home/.gemini/antigravity-cli` links to the
   profile's `antigravity-acp`; on macOS the read keeps the real home for the login Keychain. The
   driver deletes upstream-era `usage-home` copies at startup. See 03_providers.md.
   Upstream's Node.js precheck in the driver's health check (`resolveNodeExecutable`, "requires
   Node.js") stays out: the browser helper runs on the server's own Bun interpreter.
   Upstream forces `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` for Google sign-in (#55951); the fork sets it
-  everywhere except macOS, whose sign-in stays in the login Keychain that the quota read and the
+  only for private profiles outside macOS. On macOS the login stays in the Keychain that the quota read and the
   account fingerprint use. Upstream's mise-shim directories (`miseDirectories`) apply to the usage read.
-- **Antigravity limits pool by account.** `agy` reports no account, so a successful quota read sets
+- **The default Antigravity instance uses the device's own sign-in.** With a Google account it runs
+  on `~/.gemini` with app folder `antigravity-cli` (`antigravityProfileDirectory`,
+  `AntigravityProfilePaths.ts`), like the default Claude and Codex instances. Upstream always uses a
+  private `providers/antigravity/<hash>` profile with `antigravity-acp`; the fork keeps that for
+  extra instances and the other sign-in methods. So the readers in `provider/acp` take their app
+  folder from `antigravityAppDirectory` or `antigravityProfileRoot`: replace any
+  `"antigravity-acp"` path segment an upstream sync brings in. Resuming a thread from the old
+  profile copies its conversation (`prepareAntigravityResume`), and `NativeChildWorkQuery` still
+  reads the old profile first. Do not restore eager `authenticate`, `SSH_CONNECTION`, or forced file
+  storage for the device profile on Linux. See 03_providers.md.
+- **Antigravity limits pool by account.** `agy usage` reports no account, so a successful quota read sets
   `credentialFingerprint` to a SHA-256 of the e-mail in the session's stored sign-in (Linux: the
   profile's `antigravity-oauth-token`; macOS: the `gemini`/`antigravity` Keychain item read with
-  `security`). Only that field is read, nothing is copied or sent. Upstream pools by an
+  `security`). The device profile takes the e-mail from `agy login --status` instead. Only that field is read, nothing is copied or sent. Upstream pools by an
   `auth.email` read from its `usage-home` token copy (`readAccountEmail`, `clearUsage`,
   `pendingAccountClears` in `AntigravityProvider.ts`, #53053); that stays out, so keep the fork's
   `AntigravityProvider.ts`, `antigravityUsageLimits.ts`, and their tests on conflict.

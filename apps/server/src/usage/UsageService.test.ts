@@ -1628,7 +1628,7 @@ describe("UsageService", () => {
   );
 
   it.effect(
-    "does not count a denied Antigravity instance's T3-managed profile beside an allowed one",
+    "skips a denied Antigravity account's device and legacy profiles beside an allowed one",
     () =>
       Effect.gen(function* () {
         const { settings, home } = yield* setup;
@@ -1645,6 +1645,8 @@ describe("UsageService", () => {
           "conversations",
         );
         yield* Effect.promise(() => writeAntigravityStep(conversations));
+        const device = NodePath.join(home, ".gemini", "antigravity-cli");
+        yield* Effect.promise(() => writeAntigravityStep(NodePath.join(device, "conversations")));
         const denied = {
           ...settings,
           providerInstances: {
@@ -1666,7 +1668,16 @@ describe("UsageService", () => {
             summary.sources.map((source) => source.fingerprint.resolvedHomePath),
             conversations,
           );
-        }).pipe(Effect.provide(layerService({ prefix, home, settings: denied })));
+        }).pipe(
+          Effect.provide(
+            layerService({
+              prefix,
+              home,
+              settings: denied,
+              environment: { ANTIGRAVITY_DATA_DIR: device },
+            }),
+          ),
+        );
       }),
   );
 

@@ -9,6 +9,7 @@ import * as Path from "effect/Path";
 
 import {
   antigravitySessionBelongsToOtherWorkspace,
+  prepareAntigravityResume,
   removeAntigravitySessionFiles,
   retireAntigravityRuntimeTempDirs,
 } from "./AntigravitySessionFiles.ts";
@@ -89,6 +90,68 @@ const makeNativeSessionFixture = Effect.fn("makeNativeSessionFixture")(function*
   yield* fs.writeFileString(annotationFile, "annotation");
 
   return { root, profileDirectory, base, brain, annotationFile, sessionId };
+});
+
+it.layer(NodeServices.layer)("prepareAntigravityResume", (it) => {
+  it.effect("copies a conversation and its detached subagents, and replaces nothing", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const childId = "9b2f6a51-0c1d-4f7e-8a90-5d6c7b8a9f01";
+      const parent = yield* makeNativeSessionFixture({ workspacePaths: ["/project"] });
+      const subagents = path.join(parent.brain, ".system_generated", "subagents");
+      yield* fs.makeDirectory(subagents, { recursive: true });
+      yield* fs.writeFileString(path.join(subagents, `${childId}.json`), "{}");
+      yield* fs.writeFileString(path.join(path.dirname(parent.base), `${childId}.db`), "child");
+
+      const profileDirectory = path.join(parent.root, "home", ".gemini");
+      const app = path.join(profileDirectory, "antigravity-cli");
+      const importSession = prepareAntigravityResume({
+        fromProfileDirectory: parent.profileDirectory,
+        profileDirectory,
+        sessionId: parent.sessionId,
+      });
+      const database = path.join(app, "conversations", `${parent.sessionId}.db`);
+      // A failure copying a child's database must leave the parent eligible for retry.
+      const failed = yield* importSession.pipe(
+        Effect.provideService(FileSystem.FileSystem, {
+          ...fs,
+          copyFile: (source, target) =>
+            fs.copyFile(
+              source.endsWith(`${childId}.db`) ? path.join(parent.root, "missing") : source,
+              target,
+            ),
+        }),
+      );
+      expect(failed).toBe(false);
+      expect(yield* fs.exists(database)).toBe(false);
+      expect(yield* importSession).toBe(true);
+      expect(yield* fs.readFile(database)).toEqual(yield* fs.readFile(`${parent.base}.db`));
+      expect(yield* fs.readFileString(`${database}-wal`)).toBe("wal");
+      expect(
+        yield* fs.readFileString(path.join(app, "brain", parent.sessionId, "output.txt")),
+      ).toBe("artifact");
+      expect(yield* fs.readFileString(path.join(app, "conversations", `${childId}.db`))).toBe(
+        "child",
+      );
+      expect((yield* fs.readDirectory(path.join(app, "conversations"))).toSorted()).toEqual(
+        [`${parent.sessionId}.db`, `${parent.sessionId}.db-wal`, `${childId}.db`].toSorted(),
+      );
+
+      // The thread continued in the device's profile; a later resume must not roll it back.
+      yield* fs.writeFileString(database, "continued");
+      yield* importSession;
+      expect(yield* fs.readFileString(database)).toBe("continued");
+      expect(yield* fs.exists(`${parent.base}.db`)).toBe(true);
+      expect(
+        yield* prepareAntigravityResume({
+          fromProfileDirectory: profileDirectory,
+          profileDirectory: parent.profileDirectory,
+          sessionId: parent.sessionId,
+        }),
+      ).toBe(false);
+    }),
+  );
 });
 
 it.layer(NodeServices.layer)("removeAntigravitySessionFiles", (it) => {
