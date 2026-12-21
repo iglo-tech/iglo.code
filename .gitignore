@@ -43,5 +43,5 @@ node_modules/
 
 /packages/ssh/.ssh-launcher-test-*/
 
-# Bun transpiler cache written when server tests run with HOME-relative cache paths
-apps/server/Library/
+# Bun's macOS transpiler cache, written here when a process runs with HOME empty or set to the checkout
+**/Library/Caches/

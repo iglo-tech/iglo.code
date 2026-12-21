@@ -24,7 +24,7 @@ Lessons from past imports. The procedure is the
 
 - Three fork-only migrations sit in upstream's sequence, so an upstream migration numbered above 102 gets its number plus 3 here. `FORK_ONLY_MIGRATIONS` is the source of truth for the offset.
 - Git carries upstream edits into renumbered files but not the numbers inside them. Shift `toMigrationInclusive` in new tests and any migration id in constants or comments, and move a new upstream migration test to the fork's number.
-- Extend the expected lists in `055_OrchestrationV2.test.ts` and `reconcileV2PreviewMigration.test.ts`, and run both files. The pre-push checks do not include them, so stale lists have gone unnoticed.
+- Run `055_OrchestrationV2.test.ts` and `reconcileV2PreviewMigration.test.ts`. They derive the expected lists from `migrationManifest`, so a new migration needs no edit. If `RELEASED_MIGRATIONS` fails, the import renumbered or renamed a released migration: fix the migration, not the list. Append newly released migrations to that list to pin them too.
 
 ## Names the identity check misses
 
