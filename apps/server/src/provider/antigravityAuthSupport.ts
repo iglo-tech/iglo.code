@@ -264,12 +264,15 @@ export const antigravityDeviceFileStorage = Effect.fn("antigravityDeviceFileStor
     spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
   ) {
     if (platform !== "linux" || !isAntigravityDeviceProfile(geminiHome)) return false;
+    // agy also discovers /run/user/<uid>/bus when the service inherited neither variable.
+    const uid = yield* HostProcess.UserId;
     const child = yield* spawner.spawn(
       ChildProcess.make("busctl", ["--user", "--no-pager", "--no-legend", "list"], {
         env: {
           PATH: env.PATH,
-          DBUS_SESSION_BUS_ADDRESS: env.DBUS_SESSION_BUS_ADDRESS,
-          XDG_RUNTIME_DIR: env.XDG_RUNTIME_DIR,
+          DBUS_SESSION_BUS_ADDRESS: env.DBUS_SESSION_BUS_ADDRESS || undefined,
+          XDG_RUNTIME_DIR:
+            env.XDG_RUNTIME_DIR || (uid === undefined ? undefined : `/run/user/${uid}`),
         },
         extendEnv: false,
         stdin: "ignore",

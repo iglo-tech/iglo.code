@@ -191,6 +191,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       busctl,
       [
         "#!/bin/sh",
+        '[ -n "$DBUS_SESSION_BUS_ADDRESS$XDG_RUNTIME_DIR" ] || exit 1',
         "echo 'org.freedesktop.DBus 123 systemd'",
         ...(options.noSecretService ? [] : ["echo 'org.freedesktop.secrets - - - (activatable)'"]),
       ].join("\n"),
@@ -1553,7 +1554,15 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         const cli = path.join(deviceHome, ".gemini", "antigravity-cli");
         yield* fs.makeDirectory(cli, { recursive: true });
         yield* fs.writeFileString(path.join(cli, "antigravity-oauth-token-unified"), "fixture");
-        const h = yield* makeHarness({ deviceHome, noSecretService: true, usageVersion: "1.6.1" });
+        const h = yield* makeHarness({
+          deviceHome,
+          noSecretService: true,
+          usageVersion: "1.6.1",
+          environment: [
+            { name: "DBUS_SESSION_BUS_ADDRESS", value: "" },
+            { name: "XDG_RUNTIME_DIR", value: "" },
+          ],
+        });
         yield* h.refresh();
         const snapshot = yield* usageLimitsMatching(h);
         expect(snapshot.usageLimits?.windows).toHaveLength(1);
