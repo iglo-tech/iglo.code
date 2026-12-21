@@ -474,6 +474,33 @@ it.layer(NodeServices.layer)("AntigravityTextGeneration", (it) => {
     }),
   );
 
+  it.effect(
+    "keeps background helpers out of device profiles with preapproved tools or plugins",
+    () =>
+      Effect.gen(function* () {
+        const { fs, path, projectDirectory } = yield* makeFixture();
+        const profile = path.join(projectDirectory, ".gemini");
+        const app = path.join(profile, "antigravity-cli");
+        const config = path.join(profile, "config");
+        yield* fs.makeDirectory(app, { recursive: true });
+        yield* fs.makeDirectory(config);
+        const available = isAntigravityTextGenerationAvailable(profile);
+        const settings = path.join(app, "settings.json");
+        for (const value of [
+          '{"permissions":{"allow":["run_command"]}}',
+          '{"toolPermission":"always-proceed"}',
+          "{",
+        ]) {
+          yield* fs.writeFileString(settings, value);
+          expect(yield* available).toBe(false);
+        }
+        yield* fs.writeFileString(settings, '{"permissions":{"deny":["run_command"]}}');
+        expect(yield* available).toBe(true);
+        yield* fs.makeDirectory(path.join(config, "plugins", "custom"), { recursive: true });
+        expect(yield* available).toBe(false);
+      }),
+  );
+
   it.effect("closes all helper resources when stopped by caller", () =>
     Effect.gen(function* () {
       const fixture = yield* makeFixture({ prompt: () => Effect.never });

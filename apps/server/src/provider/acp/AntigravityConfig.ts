@@ -7,6 +7,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import { antigravityAppDirectory, isAntigravityDeviceProfile } from "./AntigravityProfilePaths.ts";
+
 export function parseAntigravityVersion(version: string | null | undefined) {
   const match = /^(?:v|agy_acp_server_)?(\d+)\.(\d+)\.(\d+)/.exec(version?.trim() ?? "");
   return match === null ? undefined : [Number(match[1]), Number(match[2]), Number(match[3])];
@@ -93,12 +95,47 @@ const Configuration = Schema.Record(Schema.String, Schema.Unknown);
 const decodeConfiguration = Schema.decodeEffect(Schema.fromJsonString(Configuration));
 const decodeConfigurationObject = Schema.decodeUnknownEffect(Configuration);
 
-/** Global hooks and MCP servers can run before a helper can deny a tool request. */
+const decodeHelperSettings = Schema.decodeOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      permissions: Schema.optional(
+        Schema.Struct({
+          allow: Schema.optional(Schema.Array(Schema.Unknown)),
+        }),
+      ),
+      toolPermission: Schema.optional(Schema.String),
+    }),
+  ),
+);
+
+/** Global hooks, plugins and saved approvals can run tools before a helper can deny a request. */
 export const isAntigravityTextGenerationAvailable = Effect.fn(
   "isAntigravityTextGenerationAvailable",
 )(function* (profileDirectory: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  if (isAntigravityDeviceProfile(profileDirectory)) {
+    const config = path.join(profileDirectory, "config");
+    const plugins = path.join(config, "plugins");
+    if ((yield* fs.exists(plugins)) && (yield* fs.readDirectory(plugins)).length > 0) return false;
+    if (yield* fs.exists(path.join(config, "plugins.json"))) return false;
+    for (const file of [
+      path.join(config, "config.json"),
+      path.join(antigravityAppDirectory(profileDirectory), "settings.json"),
+    ]) {
+      if (!(yield* fs.exists(file))) continue;
+      const info = yield* fs.stat(file);
+      if (info.type !== "File" || info.size > 64_000n) return false;
+      const settings = decodeHelperSettings(yield* fs.readFileString(file));
+      if (
+        settings._tag === "None" ||
+        settings.value.permissions?.allow?.length ||
+        (settings.value.toolPermission !== undefined &&
+          settings.value.toolPermission !== "request-review")
+      )
+        return false;
+    }
+  }
   for (const name of ["hooks.json", "mcp_config.json"]) {
     const configurationPath = path.join(profileDirectory, "config", name);
     if (!(yield* fs.exists(configurationPath))) {

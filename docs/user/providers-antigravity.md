@@ -123,8 +123,8 @@ apply to every Antigravity thread.
 
 Servers listed in `~/.gemini/config/mcp_config.json` are available in Antigravity
 threads. A new session gives its profile MCP servers up to 10 seconds to finish
-starting before its first turn. While that file lists servers, Antigravity does
-not write titles or commit messages, so iglo.code uses another ready provider for them.
+starting before its first turn. If you have global hooks, plugins, MCP servers or automatic
+tool approvals, iglo.code uses another ready provider for titles and commit messages.
 
 Antigravity receives images directly, and reads PDFs and text files as documents.
 Audio goes directly when your Antigravity version accepts audio input and the file
