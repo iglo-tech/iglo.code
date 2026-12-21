@@ -242,6 +242,10 @@
       "types": "./src/connectDeviceNotices.ts",
       "default": "./src/connectDeviceNotices.ts"
     },
+    "./host-storage": {
+      "types": "./src/hostStorage.ts",
+      "default": "./src/hostStorage.ts"
+    },
     "./environment": {
       "types": "./src/environment/index.ts",
       "default": "./src/environment/index.ts"

@@ -23213,6 +23213,8 @@
   "9af1e69c0a0ad49c": "Działa na tym komputerze. iglo.code nadal przechowuje logowanie.",
   "4fb23f60717d69d3": "Zwykłe HTTP",
   "34b748db67a77132": "Nieszyfrowane HTTP do innego komputera; iglo.code nie wyśle tam logowania. iglo.code nadal przechowuje logowanie.",
+  "500ee9f256ddaf2f": "Niezaufany certyfikat",
+  "c41001b1aab4e2dc": "Podczas sprawdzania opcji logowania iglo.code nie mógł zweryfikować certyfikatu TLS serwera MCP. Jeśli korzystasz z prywatnego urzędu certyfikacji, ustaw NODE_EXTRA_CA_CERTS na ścieżkę do jego pliku PEM i uruchom ponownie serwer iglo.code.",
   "eb18941d08cbd941": "Nieosiągalny",
   "56f2dbd498ad43c7": "Nie udało się z nim połączyć, aby sprawdzić logowanie.",
   "6e26e63dc5feafca": "Używa nagłówków",

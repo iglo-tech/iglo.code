@@ -21581,6 +21581,8 @@
   "9af1e69c0a0ad49c": "Körs på den här datorn. iglo.code har kvar inloggningen.",
   "4fb23f60717d69d3": "Okrypterad HTTP",
   "34b748db67a77132": "Okrypterad HTTP till en annan dator; iglo.code skickar ingen inloggning dit. iglo.code har kvar inloggningen.",
+  "500ee9f256ddaf2f": "Certifikatet är inte betrott",
+  "c41001b1aab4e2dc": "iglo.code kunde inte verifiera MCP-serverns TLS-certifikat när inloggningsalternativen kontrollerades. Om du använder en privat certifikatutfärdare anger du sökvägen till dess PEM-fil i NODE_EXTRA_CA_CERTS och startar om iglo.code-servern.",
   "eb18941d08cbd941": "Nåddes inte",
   "56f2dbd498ad43c7": "Kunde inte nå den för att kontrollera inloggning.",
   "6e26e63dc5feafca": "Använder HTTP-huvuden",

@@ -21453,6 +21453,8 @@
   "9af1e69c0a0ad49c": "Runs on this machine. iglo.code still holds its sign-in.",
   "4fb23f60717d69d3": "Plain HTTP",
   "34b748db67a77132": "Plain HTTP to another machine; iglo.code won't send it a sign-in. iglo.code still holds its sign-in.",
+  "500ee9f256ddaf2f": "Untrusted certificate",
+  "c41001b1aab4e2dc": "iglo.code couldn't verify the MCP server's TLS certificate when checking for sign-in. If you use a private CA, set NODE_EXTRA_CA_CERTS to its PEM file and restart the iglo.code server.",
   "eb18941d08cbd941": "Unreachable",
   "56f2dbd498ad43c7": "Couldn't reach it to check for a sign-in.",
   "6e26e63dc5feafca": "Uses headers",

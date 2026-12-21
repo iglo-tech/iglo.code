@@ -21787,6 +21787,8 @@
   "9af1e69c0a0ad49c": "S'exécute sur cette machine. iglo.code conserve sa connexion.",
   "4fb23f60717d69d3": "HTTP simple",
   "34b748db67a77132": "HTTP non chiffré vers une autre machine ; iglo.code n'y enverra pas de connexion. iglo.code conserve sa connexion.",
+  "500ee9f256ddaf2f": "Certificat non approuvé",
+  "c41001b1aab4e2dc": "iglo.code n'a pas pu vérifier le certificat TLS du serveur MCP lors de la vérification des options de connexion. Si vous utilisez une autorité de certification privée, définissez NODE_EXTRA_CA_CERTS sur le chemin de son fichier PEM et redémarrez le serveur iglo.code.",
   "eb18941d08cbd941": "Injoignable",
   "56f2dbd498ad43c7": "Impossible de le joindre pour vérifier s’il demande une connexion.",
   "6e26e63dc5feafca": "Utilise des en-têtes",

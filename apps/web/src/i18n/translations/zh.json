@@ -20284,6 +20284,8 @@
   "9af1e69c0a0ad49c": "在本机运行。iglo.code 仍保留其登录信息。",
   "4fb23f60717d69d3": "明文 HTTP",
   "34b748db67a77132": "通往其他机器的未加密 HTTP，iglo.code 不会向其发送登录信息。iglo.code 仍保留其登录信息。",
+  "500ee9f256ddaf2f": "不受信任的证书",
+  "c41001b1aab4e2dc": "iglo.code 在检查登录方式时无法验证 MCP 服务器的 TLS 证书。如果你使用私有证书颁发机构，请将 NODE_EXTRA_CA_CERTS 设为该机构的 PEM 文件路径，然后重启 iglo.code 服务器。",
   "eb18941d08cbd941": "无法连接",
   "56f2dbd498ad43c7": "无法连接到它以检查是否需要登录。",
   "6e26e63dc5feafca": "使用标头",

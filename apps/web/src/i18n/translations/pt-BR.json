@@ -21689,6 +21689,8 @@
   "9af1e69c0a0ad49c": "Roda nesta máquina. O iglo.code ainda mantém o login.",
   "4fb23f60717d69d3": "HTTP simples",
   "34b748db67a77132": "HTTP sem criptografia para outra máquina; o iglo.code não envia login para ele. O iglo.code ainda mantém o login.",
+  "500ee9f256ddaf2f": "Certificado não confiável",
+  "c41001b1aab4e2dc": "O iglo.code não conseguiu verificar o certificado TLS do servidor MCP ao consultar as opções de login. Se você usa uma autoridade certificadora privada, defina NODE_EXTRA_CA_CERTS com o caminho do arquivo PEM dessa autoridade e reinicie o servidor do iglo.code.",
   "eb18941d08cbd941": "Inacessível",
   "56f2dbd498ad43c7": "Não foi possível acessá-lo para verificar se pede login.",
   "6e26e63dc5feafca": "Usa cabeçalhos",
