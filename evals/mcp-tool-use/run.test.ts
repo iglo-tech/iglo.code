@@ -249,7 +249,7 @@ const template = {
     {
       role: "system",
       content:
-        "You are powered by the model named Opus 5.5. The exact model ID is claude-opus-5-5.\n\nThe following deferred tools are now available via ToolSearch. Load them first:\nMonitor\nmcp__iglo-code__retired_tool\n\nAfter the list.",
+        "You are powered by the model named Opus 5.6. The exact model ID is claude-opus-5-6.\n\nThe following deferred tools are now available via ToolSearch. Load them first:\nMonitor\nmcp__iglo-code__retired_tool\n\nAfter the list.",
     },
     { role: "assistant", content: [{ type: "text", text: "A later turn." }] },
   ],

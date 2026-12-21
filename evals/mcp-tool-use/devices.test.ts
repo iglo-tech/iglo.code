@@ -57,7 +57,7 @@ const capture = JSON.parse(
     NodeFS.readFileSync(new URL("./templates/claude.json.gz", import.meta.url)),
   ).toString(),
 ).request.provider_native;
-const model = "claude-opus-5-5";
+const model = "claude-opus-5-6";
 const base = buildBase(capture, { model, keepUserInstructions: false });
 const json = (text: string) => JSON.parse(text);
 
