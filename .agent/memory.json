@@ -1,0 +1,6 @@
+{
+  "project": "iglo.code",
+  "embedding": {
+    "model": "qwen/qwen3-embedding-8b"
+  }
+}
