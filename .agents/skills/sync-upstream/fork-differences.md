@@ -364,7 +364,7 @@ current when an authorized change replaces a decision.
   `--ignore-gpu-blocklist` so WebGL works on Mesa llvmpipe (setup installs Mesa);
   without it DataDome sites such as allegro.pl block the browser. Never fake the
   fingerprint instead. Preserve apt, pacman and dnf setup and the
-  verified server-home CLI fallback for Linux desktops and macOS. Surface disabled Ardia control on the affected host in Browser settings and preview tools. Pin the resolved desktop CLI across restarts. Only explicit browser setup may replace a missing or outdated pin. Preserve the reported default across restarts. No private partitions,
+  verified server-home CLI fallback for Linux desktops and macOS. Surface disabled Ardia control on the affected host in Browser settings and preview tools. On macOS, `browser setup` turns control on once by quitting Ardia and setting `cliControl` in its session file (Ardia refuses that from its CLI and config); nothing re-enables it later. Pin the resolved desktop CLI across restarts. Only explicit browser setup may replace a missing or outdated pin. Preserve the reported default across restarts. No private partitions,
   Playwright launchers or Chrome downloads in the pane. Only HTML rendering
   uses the isolated Chrome installer and its separate render-setup command.
   Verify agent edits in the focused field before reporting success.

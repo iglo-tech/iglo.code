@@ -33,7 +33,7 @@ import * as ExternalLauncher from "../process/externalLauncher.ts";
 import { AGENT_THREAD_ENV } from "../preview/PortScanner.ts";
 import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.ts";
 import { resolveBaseDir } from "../os-jank.ts";
-import { readLiveServerRuntimeState } from "../serverRuntimeState.ts";
+import { isProcessAlive, readLiveServerRuntimeState } from "../serverRuntimeState.ts";
 import {
   authLocationFlags,
   baseDirFlag,
@@ -67,6 +67,52 @@ const runStep = Effect.fn("browserSetup.runStep")(function* (
   if (exitCode !== 0) {
     return yield* new BrowserSetupStepError({ step, detail: `${command} exited with ${exitCode}` });
   }
+});
+
+const ardiaSession = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
+const controlOn = Schema.is(Schema.Struct({ cliControl: Schema.Literal(true) }));
+// Ardia refuses to let a program turn on its own control, and it rewrites its session file
+// while running. Setup is run by the user, so it quits Ardia once and turns control on there.
+export const enableMacControl = Effect.fn("browserSetup.enableMacControl")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = path.join(
+    (yield* HostProcess.Environment).HOME ?? "",
+    "Library/Application Support/com.ardia.browser",
+  );
+  const file = path.join(root, "session.json");
+  const read = fs
+    .readFileString(file)
+    .pipe(Effect.flatMap(Schema.decodeEffect(ardiaSession)), Effect.option);
+  const before = yield* read;
+  if (Option.isNone(before) || controlOn(before.value.settings)) return;
+  const pid = Number(
+    (yield* fs
+      .readFileString(path.join(root, "ardia.lock"))
+      .pipe(Effect.orElseSucceed(() => ""))).trim(),
+  );
+  if (isProcessAlive(pid)) {
+    yield* Console.log("Ardia restarts once to turn on Command Line control.");
+    yield* runStep("quit Ardia", "osascript", ["-e", 'tell application "Ardia" to quit']);
+    for (let waited = 0; isProcessAlive(pid); waited += 250) {
+      if (waited >= 60_000)
+        return yield* new BrowserSetupStepError({
+          step: "quit Ardia",
+          detail: "Ardia is still running. Quit it and run setup again.",
+        });
+      yield* Effect.sleep("250 millis");
+    }
+  }
+  const session = yield* read;
+  if (Option.isNone(session)) return;
+  const settings = session.value.settings;
+  const next = {
+    ...session.value,
+    settings: { ...(typeof settings === "object" ? settings : {}), cliControl: true },
+  };
+  const temp = file + ".iglo-setup";
+  yield* fs.writeFileString(temp, yield* Schema.encodeEffect(ardiaSession)(next), { mode: 0o600 });
+  yield* fs.rename(temp, file);
 });
 
 /** Under sudo, an unspecified home uses the invoking user's ~/.iglo.code. */
@@ -367,6 +413,7 @@ const browserSetupCommand = Command.make("setup", { baseDir: baseDirFlag }).pipe
         if (!(yield* fs.exists("/Applications/Ardia.app")))
           yield* runStep("install Ardia", "brew", ["install", "ardia-browser/tap/ardia"]);
         yield* runStep("install recording support", "brew", ["install", "ffmpeg"]);
+        yield* enableMacControl();
         yield* runStep("start Ardia", "open", ["-g", "-a", "Ardia"]);
         return yield* desktopCli(baseDir, platform);
       }
