@@ -324,7 +324,11 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
                 ...(insideService
                   ? {
                       IGLO_CODE_BOOT_SERVICE_UNIT:
-                        platform === "win32" ? "iglo.code-task.xml" : "iglo.code.service",
+                        platform === "win32"
+                          ? "iglo.code-task.xml"
+                          : platform === "darwin"
+                            ? "code.iglo.service.plist"
+                            : "iglo.code.service",
                     }
                   : {}),
                 ...(underSudo ? { SUDO_USER: "julius" } : {}),
@@ -1342,6 +1346,29 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect(yield* fs.exists(relayMarker)).toBe(false);
       expect(markersAtPreparation.at(-1)).toBe(false);
       expect(markersAtStop).toEqual([true, true]);
+    }),
+  );
+
+  it.effect("hands an in-service install and restart to launchd on macOS", () =>
+    Effect.gen(function* () {
+      const { service, fs, commands, makeService } = yield* makeHarness("darwin");
+      const plan = yield* service.install();
+      const inside = yield* makeService(undefined, "1.2.4", undefined, true);
+      commands.length = 0;
+
+      expect(yield* inside.install()).toMatchObject({ handedOff: true, logPath: plan.logPath });
+      const handoffPlist = `${plan.baseDir}/runtime/service-install.plist`;
+      expect(commands.filter((command) => command.startsWith("launchctl "))).toEqual([
+        "launchctl bootout --wait gui/501/code.iglo.service.install",
+        `launchctl bootstrap gui/501 ${handoffPlist}`,
+      ]);
+      expect(yield* fs.readFileString(handoffPlist)).toContain(
+        `    <string>service</string>\n    <string>install</string>\n    <string>--base-dir</string>\n    <string>${plan.baseDir}</string>\n  </array>`,
+      );
+
+      commands.length = 0;
+      expect(yield* inside.restart).toBe("queued");
+      expect(commands).toEqual(["launchctl kickstart -k gui/501/code.iglo.service"]);
     }),
   );
 
