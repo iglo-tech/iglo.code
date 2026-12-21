@@ -46,6 +46,7 @@ import {
   readAntigravitySubagentTranscript,
 } from "../../provider/acp/AntigravityChildWork.ts";
 import { readAntigravityClientTextFile } from "../../provider/acp/AntigravityClientFiles.ts";
+import { antigravityAppDirectory } from "../../provider/acp/AntigravityProfilePaths.ts";
 import { antigravitySessionBelongsToOtherWorkspace } from "../../provider/acp/AntigravitySessionFiles.ts";
 import { watchAntigravityPromptOutcome } from "../../provider/acp/AntigravityTurnOutcome.ts";
 import {
@@ -149,6 +150,8 @@ export interface AntigravityAdapterOptions {
   readonly continuationRequests?: Parameters<typeof makeAcpAdapter>[0]["continuationRequests"];
   /** The agent's GEMINI_HOME. Its session logs show turns that ended on an upstream error. */
   readonly profileDirectory?: string;
+  /** Brings a conversation from an earlier profile into `profileDirectory` before it resumes. */
+  readonly importSession?: (sessionId: string) => Effect.Effect<void>;
 }
 
 /**
@@ -204,8 +207,7 @@ export function makeAntigravityAcpAdapterFlavor(
         profileDirectory === undefined
           ? undefined
           : options.path.join(
-              profileDirectory,
-              "antigravity-acp",
+              antigravityAppDirectory(profileDirectory),
               "log",
               `acp-server-t3-${yield* options.random.uuidV4()}.log`,
             );
@@ -359,6 +361,9 @@ export function makeAntigravityAcpAdapterFlavor(
         start: Effect.fn("AntigravityAdapter.start")(
           function* () {
             const { resumeSessionId } = input;
+            if (resumeSessionId !== undefined && options.importSession !== undefined) {
+              yield* options.importSession(resumeSessionId);
+            }
             if (
               resumeSessionId !== undefined &&
               profileDirectory !== undefined &&

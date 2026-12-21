@@ -7,7 +7,11 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { protoFields } from "./AntigravityConfig.ts";
-import { antigravityManagedPath, antigravityProfileRoot } from "./AntigravityProfilePaths.ts";
+import {
+  antigravityAppDirectory,
+  antigravityManagedPath,
+  antigravityProfileRoot,
+} from "./AntigravityProfilePaths.ts";
 
 const isNativeSessionId = Schema.is(Schema.String.check(Schema.isUUID(4)));
 const decodeSessionMetadata = Schema.decodeEffect(
@@ -60,11 +64,7 @@ async function readDatabaseWorkspacePaths(
   const profileRoot = await antigravityProfileRoot(profileDirectory);
   if (profileRoot === undefined) return undefined;
   const databasePath = (
-    await antigravityManagedPath(
-      profileRoot,
-      ["antigravity-acp", "conversations", `${sessionId}.db`],
-      "file",
-    )
+    await antigravityManagedPath(profileRoot, ["conversations", `${sessionId}.db`], "file")
   )?.path;
   if (databasePath === undefined) return undefined;
 
@@ -126,8 +126,7 @@ const sessionWorkspaceMatches = Effect.fnUntraced(function* (input: {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const base = path.join(
-    input.profileDirectory,
-    "antigravity-acp",
+    antigravityAppDirectory(input.profileDirectory),
     "conversations",
     input.sessionId,
   );
@@ -166,6 +165,71 @@ export const antigravitySessionBelongsToOtherWorkspace = (input: {
       )
     : Effect.succeed(false);
 
+/**
+ * Copies a conversation from the private profile earlier releases ran the default instance in, so
+ * its thread resumes in the device's profile. Nothing that exists there is replaced, and the
+ * original stays. The database lands last, so its presence marks a finished copy.
+ */
+export const importAntigravitySession = Effect.fn("importAntigravitySession")(
+  function* (input: {
+    readonly fromProfileDirectory: string;
+    readonly profileDirectory: string;
+    readonly sessionId: string;
+  }) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const from = antigravityAppDirectory(input.fromProfileDirectory);
+    const to = antigravityAppDirectory(input.profileDirectory);
+    const copyMissing = Effect.fnUntraced(function* (...segments: ReadonlyArray<string>) {
+      const source = path.join(from, ...segments);
+      const target = path.join(to, ...segments);
+      if (!(yield* fs.exists(source)) || (yield* fs.exists(target))) return;
+      const directory = path.dirname(target);
+      yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 });
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const staging = yield* fs.makeTempDirectoryScoped({
+            directory,
+            prefix: ".iglo-code-import-",
+          });
+          const copy = path.join(staging, path.basename(target));
+          yield* fs.copy(source, copy);
+          yield* fs.rename(copy, target);
+        }),
+      );
+    });
+
+    const pending = [input.sessionId];
+    const seen = new Set<string>();
+    for (const sessionId of pending) {
+      if (seen.has(sessionId) || !isNativeSessionId(sessionId)) continue;
+      seen.add(sessionId);
+      const database = path.join("conversations", `${sessionId}.db`);
+      if (yield* fs.exists(path.join(to, database))) continue;
+      if (!(yield* fs.exists(path.join(from, database)))) continue;
+      yield* copyMissing("brain", sessionId);
+      yield* copyMissing("annotations", `${sessionId}.pbtxt`);
+      yield* copyMissing("conversations", `${sessionId}.meta`);
+      yield* copyMissing(`${database}-wal`);
+      yield* copyMissing(database);
+      // The parent can still message its detached subagents, which have their own conversations.
+      const subagents = path.join(from, "brain", sessionId, ".system_generated", "subagents");
+      const names = yield* fs
+        .readDirectory(subagents)
+        .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+      for (const name of names) {
+        if (name.endsWith(".json")) pending.push(name.slice(0, -".json".length));
+      }
+    }
+  },
+  // Without its conversation the resume fails, and the thread continues in a fresh session.
+  Effect.catch((error) =>
+    Effect.logWarning("Could not copy an Antigravity conversation into the device profile.", {
+      error,
+    }),
+  ),
+);
+
 /** Call after the process closes. The unique temporary cwd proves which session we own. */
 export const removeAntigravitySessionFiles = Effect.fn("removeAntigravitySessionFiles")(
   function* (input: {
@@ -182,7 +246,7 @@ export const removeAntigravitySessionFiles = Effect.fn("removeAntigravitySession
     }
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const acpDirectory = path.join(input.profileDirectory, "antigravity-acp");
+    const acpDirectory = antigravityAppDirectory(input.profileDirectory);
     const base = path.join(acpDirectory, "conversations", sessionId);
 
     for (const suffix of [".db", ".db-wal", ".db-shm", ".db-journal", ".meta"]) {

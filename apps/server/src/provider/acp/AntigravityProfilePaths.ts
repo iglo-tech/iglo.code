@@ -4,7 +4,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
 /**
- * Proves a native runtime entry is at its literal path below the canonical profile: every
+ * Proves a native runtime entry is at its literal path below the canonical app data folder: every
  * component exists with the expected type and none is a link. A link could point at another
  * child's transcript or another session's database under the same profile.
  */
@@ -33,5 +33,17 @@ export async function antigravityManagedPath(
     : undefined;
 }
 
+/** Whether a GEMINI_HOME is the device's own `~/.gemini`; private profiles are named by a hash. */
+export const isAntigravityDeviceProfile = (profileDirectory: string) =>
+  NodePath.basename(profileDirectory) === ".gemini";
+
+/** The app data folder's name. Plain `agy` keeps its sign-in and conversations in `antigravity-cli`. */
+export const antigravityAppDirectoryName = (profileDirectory: string) =>
+  isAntigravityDeviceProfile(profileDirectory) ? "antigravity-cli" : "antigravity-acp";
+
+export const antigravityAppDirectory = (profileDirectory: string) =>
+  NodePath.join(profileDirectory, antigravityAppDirectoryName(profileDirectory));
+
+/** The canonical app data folder, below which `antigravityManagedPath` proves every component. */
 export const antigravityProfileRoot = (profileDirectory: string) =>
-  NodeFSP.realpath(profileDirectory).catch(() => undefined);
+  NodeFSP.realpath(antigravityAppDirectory(profileDirectory)).catch(() => undefined);

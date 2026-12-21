@@ -1,7 +1,12 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect's symlink has no type argument, and Windows needs a junction to link without elevation.
 import * as NodeFSP from "node:fs/promises";
 
-import type { AntigravityAuthMethod, ProviderInstanceId } from "@t3tools/contracts";
+import {
+  defaultInstanceIdForDriver,
+  ProviderDriverKind,
+  type AntigravityAuthMethod,
+  type ProviderInstanceId,
+} from "@t3tools/contracts";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveBunExecutable, bunRuntimeUnavailableMessage } from "@t3tools/shared/bunRuntime";
@@ -24,6 +29,11 @@ import {
   antigravityUserSkillDirectories,
   resolveAntigravityUserHome,
 } from "./Drivers/AntigravitySkills.ts";
+import {
+  antigravityAppDirectory,
+  antigravityAppDirectoryName,
+  isAntigravityDeviceProfile,
+} from "./acp/AntigravityProfilePaths.ts";
 
 export const ANTIGRAVITY_AUTH_STDOUT_PREFIX =
   "Open the following link to authenticate the ACP server: ";
@@ -177,8 +187,16 @@ export function isAntigravitySignInRequiredError(error: unknown): boolean {
   );
 }
 
+const DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(ProviderDriverKind.make("antigravity"));
+
 export interface AntigravityInstanceDirectories {
-  readonly profile: string;
+  /** The device's own `~/.gemini`, for the default instance only. */
+  readonly deviceProfile: string | undefined;
+  /**
+   * iglo.code's own folder: an extra instance's whole profile. For the default instance it keeps
+   * iglo.code's state, and the conversations from releases that ran it here.
+   */
+  readonly privateProfile: string;
   /** Per-process temp folders from earlier releases; the driver only sweeps leftovers here. */
   readonly runtimeTemp: string;
 }
@@ -186,18 +204,55 @@ export interface AntigravityInstanceDirectories {
 /** Hashes the instance ID so case-only differences stay separate on case-insensitive filesystems. */
 export const resolveAntigravityInstanceDirectories = Effect.fn(
   "resolveAntigravityInstanceDirectories",
-)(function* (stateDir: string, instanceId: ProviderInstanceId) {
+)(function* (stateDir: string, instanceId: ProviderInstanceId, userHome: string) {
   const digest = yield* Digest.Digest;
   const path = yield* Path.Path;
   const key = Hex.encode(yield* digest.digest(Digest.sha256, new TextEncoder().encode(instanceId)));
   return {
-    profile: path.join(stateDir, "providers", "antigravity", key),
+    deviceProfile: instanceId === DEFAULT_INSTANCE_ID ? path.join(userHome, ".gemini") : undefined,
+    privateProfile: path.join(stateDir, "providers", "antigravity", key),
     runtimeTemp: path.join(stateDir, "antigravity-tmp", key.slice(0, 12)),
   } satisfies AntigravityInstanceDirectories;
 });
 
+/**
+ * The GEMINI_HOME an instance runs with. The other sign-in methods need iglo.code's credentials
+ * and settings.json, which must not reach plain `agy`, so only a Google account uses the device's.
+ */
+export const antigravityProfileDirectory = (
+  directories: AntigravityInstanceDirectories,
+  authMethod: AntigravityAuthMethod,
+) =>
+  (authMethod === "oauth-personal" ? directories.deviceProfile : undefined) ??
+  directories.privateProfile;
+
 function quoteBrowserArgument(value: string): string {
   return `'${value.replaceAll("'", `'"'"'`)}'`;
+}
+
+// On Linux agy skips the keyring for its file when any of these is set.
+const sshEnvironmentKeys = ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"];
+
+/** The server's environment without the variables that would change which sign-in agy uses. */
+function antigravityBaseEnvironment(
+  platform: NodeJS.Platform,
+  baseEnv: NodeJS.ProcessEnv,
+  device: boolean,
+) {
+  const environment: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(baseEnv)) {
+    // Windows treats environment keys as case-insensitive. Remove aliases too.
+    const name = key.toUpperCase();
+    if (device && name === "AGY_CLI_FORCE_FILE_TOKEN_STORAGE") {
+      environment[key] = value;
+    } else if (
+      !removedEnvironmentKeys.has(name) &&
+      !(device && platform === "linux" && sshEnvironmentKeys.includes(name))
+    ) {
+      environment[key] = value;
+    }
+  }
+  return environment;
 }
 
 /** Where a session finds its sign-in; `agy usage` reads the same one. */
@@ -206,7 +261,18 @@ function antigravitySignInEnvironment(
   geminiHome: string,
   baseEnv: NodeJS.ProcessEnv,
   authMethod: AntigravityAuthConfig["authMethod"],
+  device: boolean,
 ) {
+  if (device) {
+    return {
+      // Plain agy tries the OS keyring, then its file; forcing either would hide the other. macOS
+      // agy uses the Keychain with SSH_CONNECTION too, which keeps sign-in from opening a browser.
+      ...(platform === "linux"
+        ? {}
+        : { SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0" }),
+      AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+    };
+  }
   return {
     // The 1.5 CLI ignores AGY_ACP_FORCE_FILE_STORAGE and keeps Google sign-ins in one OS keyring
     // entry for every profile; 1.5.30+ also refuses `--login` while a terminal session is active.
@@ -229,11 +295,8 @@ function antigravityEnvironment(
   baseEnv: NodeJS.ProcessEnv,
   auth: AntigravityAuthConfig,
 ) {
-  const environment: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(baseEnv)) {
-    // Windows treats environment keys as case-insensitive. Remove aliases too.
-    if (!removedEnvironmentKeys.has(key.toUpperCase())) environment[key] = value;
-  }
+  const device = isAntigravityDeviceProfile(profile.geminiHome);
+  const environment = antigravityBaseEnvironment(profile.platform, baseEnv, device);
   // Put the GCP pair in settings.json because GOOGLE_API_KEY takes precedence in the environment.
   const credential =
     auth.authMethod === "gemini-api-key" && auth.apiKey
@@ -249,7 +312,13 @@ function antigravityEnvironment(
     baseEnv.SSL_CERT_DIR === undefined
       ? { SSL_CERT_FILE: profile.caBundlePath }
       : {}),
-    ...antigravitySignInEnvironment(profile.platform, profile.geminiHome, baseEnv, auth.authMethod),
+    ...antigravitySignInEnvironment(
+      profile.platform,
+      profile.geminiHome,
+      baseEnv,
+      auth.authMethod,
+      device,
+    ),
     BROWSER: profile.browserCommand,
     PYTHONUNBUFFERED: "1",
     ELECTRON_RUN_AS_NODE: "1",
@@ -310,10 +379,8 @@ export function antigravityUsageEnvironment(input: {
   readonly authMethod: AntigravityAuthConfig["authMethod"];
   readonly caBundlePath: string | undefined;
 }) {
-  const environment: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(input.baseEnv)) {
-    if (!removedEnvironmentKeys.has(key.toUpperCase())) environment[key] = value;
-  }
+  const device = isAntigravityDeviceProfile(input.geminiHome);
+  const environment = antigravityBaseEnvironment(input.platform, input.baseEnv, device);
   return {
     ...environment,
     ...(input.caBundlePath !== undefined &&
@@ -326,6 +393,7 @@ export function antigravityUsageEnvironment(input: {
       input.geminiHome,
       input.baseEnv,
       input.authMethod,
+      device,
     ),
     ...miseDirectories(input.platform, input.baseEnv),
     HOME: input.home,
@@ -685,7 +753,7 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
   }
 
   const geminiHome = path.resolve(input.profileDirectory);
-  const acpDirectory = path.join(geminiHome, "antigravity-acp");
+  const acpDirectory = antigravityAppDirectory(geminiHome);
   const caBundlePath = yield* resolveAntigravityCaBundle(platform, input.baseEnv ?? process.env);
   const profile: AntigravityProfile = {
     platform,
@@ -734,6 +802,9 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
         : authSupportError("Antigravity browser suppression could not be verified."),
     ),
   );
+
+  // Nothing is written to the device's own profile, so plain `agy` keeps its setup.
+  if (isAntigravityDeviceProfile(geminiHome)) return profile;
 
   for (const directory of [geminiHome, acpDirectory]) {
     yield* fs
@@ -796,7 +867,7 @@ export function buildAntigravityAcpSpawnInput(input: {
       input.profile.geminiHome,
       "--app-data-dir",
       // The CLI joins this beneath gemini-dir, including when the value is absolute.
-      "antigravity-acp",
+      antigravityAppDirectoryName(input.profile.geminiHome),
       ...(input.logFile === undefined ? [] : ["--log-file", input.logFile]),
     ],
     cwd: input.cwd,

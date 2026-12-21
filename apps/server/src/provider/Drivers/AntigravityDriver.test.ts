@@ -122,6 +122,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     readonly usageVersion?: string;
     /** stdout for `agy usage --json`; omitted, the stub rejects the subcommand. */
     readonly usageStdout?: string;
+    /** Creates the default instance, which runs in this home's own `~/.gemini`. */
+    readonly deviceHome?: string;
   } = {},
 ) {
   const { usageStdout } = options;
@@ -137,13 +139,19 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   };
   const bundledCatalog = yield* ModelCatalog.ModelCatalog;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-antigravity-driver-" });
-  const instanceId = ProviderInstanceId.make(path.basename(root));
+  const instanceId = ProviderInstanceId.make(
+    options.deviceHome === undefined ? path.basename(root) : "antigravity",
+  );
   const mockAgentPath = yield* path.fromFileUrl(
     new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
   );
   const requestLog = path.join(root, "requests.jsonl");
-  const directories = yield* resolveAntigravityInstanceDirectories(config.stateDir, instanceId);
-  const profileDirectory = directories.profile;
+  const directories = yield* resolveAntigravityInstanceDirectories(
+    config.stateDir,
+    instanceId,
+    process.cwd(),
+  );
+  const profileDirectory = directories.privateProfile;
   if (options.savedRuntimeModes) {
     yield* fs.makeDirectory(profileDirectory, { recursive: true });
     for (const [file, contents] of [
@@ -210,6 +218,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       executablePath,
       [
         "#!/bin/sh",
+        `if [ "$1 $2" = "login --status" ]; then echo "Signed in as Me@example.com (Google OAuth)."; exit 0; fi`,
         `if [ "$1 $2" = "usage --json" ]; then printf '%s' ${shellQuote(usageOutput)}; exit 0; fi`,
         ...(options.loginRequired
           ? [`printf '%s\\n' ${shellQuote(ANTIGRAVITY_AUTH_STDOUT_PREFIX + authorizationUrl)}`]
@@ -353,7 +362,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     config: { ...AntigravityDriver.defaultConfig(), ...options.config },
     environment: [
       { name: "PATH", value: instancePath },
-      { name: "HOME", value: process.cwd() },
+      { name: "HOME", value: options.deviceHome ?? process.cwd() },
       { name: "USERPROFILE", value: process.cwd() },
       { name: "T3_ACP_ANTIGRAVITY", value: "1" },
       { name: "T3_ACP_REQUEST_LOG_PATH", value: requestLog },
@@ -1144,6 +1153,69 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
   );
 
   it.effect.skipIf(windowsHost)(
+    "runs the default instance in the device's own profile and resumes an earlier thread there",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const deviceHome = yield* fs.makeTempDirectoryScoped({ prefix: "t3-ag-device-home-" });
+        const geminiHome = path.join(deviceHome, ".gemini");
+        const app = path.join(geminiHome, "antigravity-cli");
+        yield* fs.makeDirectory(app, { recursive: true });
+        yield* fs.writeFileString(path.join(app, "settings.json"), "user settings");
+        const h = yield* makeHarness({
+          deviceHome,
+          environment: [{ name: "SSH_CONNECTION", value: "10.0.0.1 1 10.0.0.2 22" }],
+        });
+        const nativeSessionId = "3f0d6c0e-5b7a-4c55-9a0e-1c2d3e4f5a6b";
+        const earlier = path.join(h.profileDirectory, "antigravity-acp", "conversations");
+        yield* fs.makeDirectory(earlier, { recursive: true });
+        yield* fs.writeFileString(path.join(earlier, `${nativeSessionId}.db`), "earlier turns");
+
+        const threadId = ThreadId.make("thread-antigravity-device");
+        const modelSelection = { instanceId: h.instance.instanceId, model: "gemini-test-low" };
+        const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+          runtimeMode: "approval-required",
+          interactionMode: "default",
+          cwd: yield* fs.makeTempDirectoryScoped({ prefix: "t3-ag-device-cwd-" }),
+        });
+        const session = yield* h.instance.orchestrationAdapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make("provider-session-device"),
+          modelSelection,
+          runtimePolicy,
+          initialNativeThreadId: nativeSessionId,
+        });
+        yield* session.ensureThread({ threadId, modelSelection, runtimePolicy });
+
+        const [launch] = h.launches.filter((candidate) => candidate.agent);
+        expect(launch?.args.slice(0, 5)).toEqual([
+          "acp",
+          "--gemini-dir",
+          geminiHome,
+          "--app-data-dir",
+          "antigravity-cli",
+        ]);
+        // Any of these would hide a sign-in plain `agy` keeps in the OS keyring.
+        expect(launch?.environment.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBeUndefined();
+        if ((yield* HostProcess.Platform) === "linux") {
+          expect(launch?.environment.SSH_CONNECTION).toBeUndefined();
+        }
+        expect(
+          (yield* h.readRequests)
+            .filter((request) => request.method === "session/resume")
+            .map((request) => request.params?.sessionId),
+        ).toEqual([nativeSessionId]);
+        expect(
+          yield* fs.readFileString(path.join(app, "conversations", `${nativeSessionId}.db`)),
+        ).toBe("earlier turns");
+        // Plain `agy` keeps its own setup.
+        expect(yield* fs.readFileString(path.join(app, "settings.json"))).toBe("user settings");
+        expect(yield* fs.readDirectory(geminiHome)).toEqual(["antigravity-cli"]);
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
     "removes runtime temp directories left by a previous server on create",
     () =>
       Effect.gen(function* () {
@@ -1154,8 +1226,9 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         const directories = yield* resolveAntigravityInstanceDirectories(
           config.stateDir,
           instanceId,
+          process.cwd(),
         );
-        const legacyRoot = path.join(directories.profile, "antigravity-acp", "tmp");
+        const legacyRoot = path.join(directories.privateProfile, "antigravity-acp", "tmp");
         for (const root of [directories.runtimeTemp, legacyRoot]) {
           const orphan = path.join(root, "run-orphan", "_MEI123", "google3");
           yield* fs.makeDirectory(orphan, { recursive: true });

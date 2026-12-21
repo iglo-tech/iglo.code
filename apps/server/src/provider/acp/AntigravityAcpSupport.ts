@@ -63,6 +63,7 @@ export interface AntigravityAcpRuntimeInput extends Omit<
   AcpSessionRuntime.AcpSessionRuntimeOptions,
   | "authMethodId"
   | "authenticateEagerly"
+  | "authenticateOnAuthRequired"
   | "cancelBehavior"
   | "clientCapabilities"
   | "clientInfo"
@@ -162,12 +163,19 @@ export const makeAntigravityAcpRuntime = Effect.fn("makeAntigravityAcpRuntime")(
         : { httpMcpServers: filter(options.httpMcpServers) }),
     };
   };
+  // Signed out on a desktop, agy answers `authenticate` by opening a browser unless SSH_CONNECTION is
+  // set. session/new uses the stored sign-in without it, and reports a missing one as an error.
+  const authenticateOpensBrowser =
+    (input.authMethod ?? "oauth-personal") === "oauth-personal" &&
+    input.spawn.env !== undefined &&
+    input.spawn.env.SSH_CONNECTION === undefined;
   const context = yield* Layer.build(
     AcpSessionRuntime.layer({
       ...withoutProfileMcp(input),
       authMethodId: (initializeResult) =>
         antigravityAuthMethodId(input.authMethod ?? "oauth-personal", initializeResult),
-      authenticateEagerly: true,
+      authenticateEagerly: !authenticateOpensBrowser,
+      authenticateOnAuthRequired: !authenticateOpensBrowser,
       resumeMethod: "resume",
       cancelBehavior: "wait-for-prompt",
       // agy 1.5.22 advertises no mcpCapabilities but accepts the user's HTTP MCP servers.

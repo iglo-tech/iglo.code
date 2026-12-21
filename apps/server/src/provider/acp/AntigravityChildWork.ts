@@ -989,14 +989,7 @@ async function readChildTranscriptRaw(
   const expected = (
     await antigravityManagedPath(
       profileRoot,
-      [
-        "antigravity-acp",
-        "brain",
-        child.conversationId,
-        ".system_generated",
-        "logs",
-        "transcript.jsonl",
-      ],
+      ["brain", child.conversationId, ".system_generated", "logs", "transcript.jsonl"],
       "file",
     )
   )?.path;
@@ -1085,7 +1078,7 @@ async function resolveAntigravityInvokeRecord(
   const databasePath = (
     await antigravityManagedPath(
       profileRoot,
-      ["antigravity-acp", "conversations", `${input.rootSessionId}.db`],
+      ["conversations", `${input.rootSessionId}.db`],
       "file",
     )
   )?.path;
@@ -1312,7 +1305,7 @@ async function forEachInboxMessage(
   conversationId: string,
   onMessage: (message: ChildMessage) => void,
 ): Promise<void> {
-  const directory = ["antigravity-acp", "brain", conversationId, ".system_generated", "messages"];
+  const directory = ["brain", conversationId, ".system_generated", "messages"];
   const inbox = await antigravityManagedPath(profileRoot, directory, "directory");
   if (inbox === undefined) return;
   // `read.json` is the runtime's read receipts, not a message.
@@ -1352,7 +1345,7 @@ async function listDetachedChildIds(
 ): Promise<ReadonlyArray<string> | undefined> {
   const children = await antigravityManagedPath(
     profileRoot,
-    ["antigravity-acp", "brain", rootSessionId, ".system_generated", "subagents"],
+    ["brain", rootSessionId, ".system_generated", "subagents"],
     "directory",
   );
   if (children === undefined) return undefined;
@@ -1587,7 +1580,7 @@ async function readDiskSwarmMembersByConversationId(
 ): Promise<ReadonlyMap<string, DiskSwarmMember>> {
   const file = await antigravityManagedPath(
     profileRoot,
-    ["antigravity-acp", "brain", rootSessionId, ".system_generated", "swarm", "members.json"],
+    ["brain", rootSessionId, ".system_generated", "swarm", "members.json"],
     "file",
   );
   if (file === undefined || file.info.size > MAX_STEP_BYTES) return new Map();
@@ -1619,14 +1612,7 @@ async function readDiskSwarmMembersByConversationId(
 async function readDetachedSubagent(profileRoot: string, rootSessionId: string, childId: string) {
   const file = await antigravityManagedPath(
     profileRoot,
-    [
-      "antigravity-acp",
-      "brain",
-      rootSessionId,
-      ".system_generated",
-      "subagents",
-      `${childId}.json`,
-    ],
+    ["brain", rootSessionId, ".system_generated", "subagents", `${childId}.json`],
     "file",
   );
   if (file === undefined || file.info.size > MAX_STEP_BYTES) return undefined;
@@ -1729,7 +1715,7 @@ async function readUnreadWakingInboxMessage(
   profileRoot: string,
   sessionId: string,
 ): Promise<boolean | undefined> {
-  const directory = ["antigravity-acp", "brain", sessionId, ".system_generated", "messages"];
+  const directory = ["brain", sessionId, ".system_generated", "messages"];
   const inbox = await antigravityManagedPath(profileRoot, directory, "directory");
   if (inbox === undefined) return false;
   const entries = await NodeFSP.readdir(inbox.path).catch(() => undefined);
@@ -1775,7 +1761,7 @@ async function readLastTranscriptLine(
 ): Promise<typeof TranscriptLine.Type | undefined> {
   const transcript = await antigravityManagedPath(
     profileRoot,
-    ["antigravity-acp", "brain", sessionId, ".system_generated", "logs", "transcript.jsonl"],
+    ["brain", sessionId, ".system_generated", "logs", "transcript.jsonl"],
     "file",
   );
   if (transcript === undefined) return undefined;
@@ -1877,14 +1863,7 @@ export const readAntigravityExecutedModel = Effect.fn("readAntigravityExecutedMo
       if (profileRoot === undefined) return undefined;
       const transcript = await antigravityManagedPath(
         profileRoot,
-        [
-          "antigravity-acp",
-          "brain",
-          input.sessionId,
-          ".system_generated",
-          "logs",
-          "transcript.jsonl",
-        ],
+        ["brain", input.sessionId, ".system_generated", "logs", "transcript.jsonl"],
         "file",
       );
       if (transcript === undefined) return undefined;
@@ -2260,7 +2239,7 @@ async function readWorkerTranscriptProgress(
   };
   const transcript = await antigravityManagedPath(
     profileRoot,
-    ["antigravity-acp", "brain", conversationId, ".system_generated", "logs", "transcript.jsonl"],
+    ["brain", conversationId, ".system_generated", "logs", "transcript.jsonl"],
     "file",
   );
   // A missing or unverifiable transcript gives a constant token, which never extends the deadline.

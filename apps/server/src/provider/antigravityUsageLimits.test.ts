@@ -65,12 +65,14 @@ const probeWith = Effect.fn("probeWith")(
     readonly legacyCopy?: boolean;
     /** The session's stored sign-in; defaults to a record with no e-mail. */
     readonly token?: string;
+    /** Reads the device's own `~/.gemini` instead of a private profile. */
+    readonly device?: boolean;
   }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const home = yield* HostProcess.HomeDirectory;
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "iglo-code-agy-usage-" });
-    const profile = path.join(root, "profile");
+    const profile = path.join(root, input.device ? ".gemini" : "profile");
     yield* fs.makeDirectory(path.join(profile, "antigravity-acp"), { recursive: true });
     yield* fs.writeFileString(
       path.join(profile, "antigravity-acp", "antigravity-oauth-token"),
@@ -141,6 +143,31 @@ describe("Antigravity usage limits", () => {
         expect(
           (yield* probeWith({ platform: "linux", script })).credentialFingerprint,
         ).toBeUndefined();
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("reads the device's own sign-in and account, wherever plain agy keeps them", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const payload = shellQuote(JSON.stringify(USAGE_OUTPUT));
+        const device = yield* probeWith({
+          platform: "linux",
+          device: true,
+          script: ({ profile }) =>
+            [
+              `[ "$HOME/.gemini" = ${shellQuote(profile)} ] || exit 9`,
+              `[ -z "$SSH_CONNECTION$AGY_CLI_FORCE_FILE_TOKEN_STORAGE$GEMINI_HOME" ] || exit 8`,
+              `if [ "$1 $2" = "login --status" ]; then echo "Signed in as Me@example.com (Google OAuth)."; exit 0; fi`,
+              `printf '%s' ${payload}`,
+            ].join("\n"),
+        });
+        expect(device.unavailable).toBeUndefined();
+        const instance = yield* probeWith({
+          platform: "linux",
+          script: `printf '%s' ${payload}`,
+          token: JSON.stringify({ id_token_email: "me@example.com" }),
+        });
+        expect(device.credentialFingerprint).toBe(instance.credentialFingerprint);
       }).pipe(Effect.scoped),
     );
 
