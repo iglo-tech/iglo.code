@@ -651,8 +651,10 @@ current when an authorized change replaces a decision.
   while the fork runs on Bun.
 - **Status index refresh under `feature.manyFiles`.** `saveIndexRefresh` in
   `GitVcsDriverCore.ts` also passes `feature.manyFiles=false`, which upstream lacks. That
-  setting overrides `core.untrackedCache=keep`, so without it every status read on such a
-  host throws its refresh away and hashes stale files again. Drop it once upstream has a fix.
+  setting overrides `core.untrackedCache=keep`, so while an index has no untracked cache, or
+  one recorded for another path (a moved repository), each status read throws its refresh away
+  and hashes stale files again. An ordinary repository that already has the cache does not
+  show it. Drop it once upstream has a fix.
 - **History swipe setting.** The fork carries upstream PR 28370's
   `historySwipeNavigation` setting (off by default). Drop the fork copy once
   upstream merges its own.
