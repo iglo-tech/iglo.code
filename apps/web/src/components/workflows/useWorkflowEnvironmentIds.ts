@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { useMessages } from "gt-react";
 
 import { environmentCatalog } from "../../connection/catalog";
 import {
@@ -16,7 +17,10 @@ import {
   environmentUnreachableAtom,
 } from "../../state/presentation";
 import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
+import { formatEnvironmentQueryError } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
 import { expectsPrimaryEnvironment } from "../../state/shell";
+import type { WorkflowServer } from "./workflowInbox.logic";
 import { environmentStarting } from "./workflowsStartup.logic";
 
 const workflowEnvironmentIdsAtom = Atom.make((get) => {
@@ -50,6 +54,53 @@ const workflowsStartingAtom = Atom.family((asked: EnvironmentId | null) =>
     );
   }),
 );
+
+/**
+ * The servers whose runs are listed together. One that is away stays among them, unless it is known
+ * to have workflows off, so its runs do not vanish without a word.
+ */
+const workflowServersAtom = Atom.make((get) => {
+  const configs = get(environmentPresentations.serverConfigsAtom);
+  const enabled = enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom));
+  const connected = get(environmentSummaries.connectedEnvironmentIdsAtom);
+  const ids = Array.from(enabled).filter(
+    (id) => configs.get(id) === undefined || configs.get(id)?.settings.workflowsEnabled === true,
+  );
+  return get(serverEnvironment.workflowsLiveAcross(JSON.stringify(ids))).map(
+    ({ environmentId, result }) => ({
+      environmentId,
+      result,
+      connected: connected.includes(environmentId),
+      starting: get(environmentStartingAtom(environmentId)),
+    }),
+  );
+});
+
+export function useWorkflowServers(): ReadonlyArray<WorkflowServer> {
+  const servers = useAtomValue(workflowServersAtom);
+  const { environments } = useEnvironments();
+  const m = useMessages();
+  const labels = new Map(environments.map(({ environmentId, label }) => [environmentId, label]));
+  return servers.map(({ environmentId, result, connected, starting }) => {
+    const snapshot = AsyncResult.getOrElse(result, () => null);
+    const failed = connected && result._tag === "Failure";
+    return {
+      environmentId,
+      label: labels.get(environmentId) ?? environmentId,
+      snapshot,
+      status: starting
+        ? "loading"
+        : !connected
+          ? "away"
+          : failed
+            ? "failed"
+            : snapshot === null
+              ? "loading"
+              : "ready",
+      error: failed ? formatEnvironmentQueryError(result.cause, m) : null,
+    };
+  });
+}
 
 /** The connected environments whose server has workflows turned on in Labs. */
 export function useWorkflowEnvironmentIds(): ReadonlyArray<EnvironmentId> {

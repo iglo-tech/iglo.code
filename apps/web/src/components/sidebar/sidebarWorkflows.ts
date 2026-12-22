@@ -55,14 +55,17 @@ function runProjectKeys(
   );
 }
 
-/** The project a run's own page names, the same one its sidebar row wears. */
-export const workflowRunProjectKey = (
-  environmentId: EnvironmentId,
-  run: WorkflowRun,
+/** The project each run is shown with outside the sidebar, the same one its row there wears. */
+export function workflowRunProjectKeys(
+  runs: readonly { environmentId: EnvironmentId; run: WorkflowRun }[],
   threads: readonly AgentThread[],
   knownProjects: { has(key: string): boolean },
-): string | null =>
-  runProjectKeys(environmentId, run, indexAgentThreads(threads), knownProjects)[0] ?? null;
+): readonly (string | null)[] {
+  const index = indexAgentThreads(threads);
+  return runs.map(
+    ({ environmentId, run }) => runProjectKeys(environmentId, run, index, knownProjects)[0] ?? null,
+  );
+}
 
 export function sidebarWorkflowEntries(
   sources: readonly { environmentId: EnvironmentId; runs: readonly WorkflowRun[] }[],

@@ -6,30 +6,20 @@ import {
   withWorkflowRun,
 } from "@t3tools/client-runtime/workflows";
 import {
-  resolveProjectDisplayTitle,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
-import { scratchProjectDefaultLabel } from "@t3tools/client-runtime/state/scratch-project-title";
-import {
   type EnvironmentId,
   WorkflowRequestError,
   type WorkflowRunsSnapshot,
 } from "@t3tools/contracts";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT } from "gt-react";
 import { ListIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 
 import { isElectron } from "~/env";
-import { useClientSettings } from "../../hooks/useSettings";
-import { useProjects, useQuietThreadShellsSelector } from "../../state/entities";
-import { useProjectIconFallbacks } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { textDirection } from "../../textDirection";
-import { ProjectFavicon } from "../ProjectFavicon";
-import { workflowRunProjectKey } from "../sidebar/sidebarWorkflows";
 import { Button } from "../ui/button";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import {
@@ -41,6 +31,7 @@ import {
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { useWorkflowsEnvironment } from "./useWorkflowEnvironmentIds";
 import { activeWorkflowPaneTab, type WorkflowPaneTab } from "./workflowPane.logic";
+import { useWorkflowRunProjects, WorkflowRunProjectIcon } from "./WorkflowRunProject";
 import { WorkflowRunFeed, WorkflowStateWord, WorkflowStopButton } from "./WorkflowRunFeed";
 import {
   isEditable,
@@ -157,7 +148,7 @@ export function WorkflowRunPage({
     ...(node?.run.subject === undefined ? [] : [node.run.subject]),
     ...(detail.data?.references ?? []),
   ];
-  const allRuns = <Link to="/workflows" search={{ ...(away === null ? env : {}), view: "all" }} />;
+  const allRuns = <Link to="/workflows" search={{ view: "all" }} />;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background" onKeyDown={onKeyDown}>
@@ -284,32 +275,16 @@ function RunProject({
   readonly environmentId: EnvironmentId;
   readonly node: WorkflowRunNode;
 }) {
-  const m = useMessages();
-  const projects = useProjects();
-  const settings = useClientSettings(selectProjectGroupingSettings);
-  const known = new Set(projects.map((project) => `${project.environmentId}:${project.id}`));
-  const key = useQuietThreadShellsSelector((threads) =>
-    workflowRunProjectKey(environmentId, node.run, threads, known),
-  );
-  const project =
-    projects.find((candidate) => `${candidate.environmentId}:${candidate.id}` === key) ?? null;
-  const fallbackProjects = useProjectIconFallbacks(project, settings);
-  if (project === null) return null;
+  const [found] = useWorkflowRunProjects([{ environmentId, run: node.run }]).values();
+  if (found === undefined) return null;
   return (
     <>
       <WorkspaceBreadcrumbItem className="shrink max-sm:hidden">
         <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-          <ProjectFavicon
-            project={project}
-            fallbackProjects={fallbackProjects}
-            className="size-3.5"
-          />
+          <WorkflowRunProjectIcon project={found.project} className="size-3.5" />
           <MiddleTruncate
             data-slot="workspace-breadcrumb-text"
-            value={
-              scratchProjectDefaultLabel(project, m) ??
-              resolveProjectDisplayTitle(project, projects, settings)
-            }
+            value={found.name}
             variant="cap-aligned"
           />
         </span>

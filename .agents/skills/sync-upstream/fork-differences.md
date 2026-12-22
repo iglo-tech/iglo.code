@@ -16,7 +16,9 @@ current when an authorized change replaces a decision.
   A run opens alone, like a thread: `/workflows?env=…&run=…` without `view` is
   `WorkflowRunPage`, with its row marked in the sidebar. The page of all runs always names its
   `view` when it names a run. Upstream opens every run in that list and collapses the app
-  sidebar on the page; keep both out.
+  sidebar on the page; keep both out. That page lists the runs of every connected server together,
+  as threads are, where upstream picks one server: a run is identified by server and run id, and
+  every action goes to its own server.
 - **Browser verification.** Keep autonomous browser testing in AGENTS.md and
   test-t3-app, with isolated profiles, fixtures and dev state.
 - **No multi-client parity rules.** The fork ships only web, so upstream's
