@@ -17,11 +17,8 @@ import {
   type WorkflowRunNode,
   withWorkflowRun,
 } from "@t3tools/client-runtime/workflows";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  EnvironmentId,
-  ThreadId,
-  type WorkflowRunReference,
+  type EnvironmentId,
   type WorkflowRunSubject,
   WorkflowRequestError,
   type WorkflowStep,
@@ -32,16 +29,15 @@ import {
   CheckIcon,
   CircleDotIcon,
   ExternalLinkIcon,
-  Maximize2Icon,
   PanelsTopLeftIcon,
   WorkflowIcon,
 } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
-import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { observeResize } from "../../lib/observeResize";
 import { cn, isMacPlatform } from "../../lib/utils";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useEnvironmentQuery } from "../../state/query";
@@ -58,18 +54,20 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Spinner } from "../ui/spinner";
 import { Textarea } from "../ui/textarea";
 import type { WorkflowPaneTab } from "./workflowPane.logic";
-import {
-  useOpenReferencePage,
-  WorkflowReferenceChip,
-  WorkflowReferencePanel,
-} from "./WorkflowReferences";
-import WorkflowThreadPane from "./WorkflowThreadPane";
+import { WorkflowReferenceChip } from "./WorkflowReferences";
 import {
   RelativeLabel,
   WorkflowChip,
   WorkflowRunFeed,
   type WorkflowThreadTarget,
 } from "./WorkflowRunFeed";
+import {
+  isEditable,
+  LETTER_WIDGETS,
+  LinkedViewer,
+  RunLayer,
+  showsReference,
+} from "./WorkflowRunLayers";
 import { useWorkflowRunPhase, WORKFLOW_TONE_TEXT, WorkflowRunTrack } from "./WorkflowRunProgress";
 import { WorkflowsEmpty } from "./WorkflowsEmpty";
 import {
@@ -98,10 +96,6 @@ const EVERY_KIND = "*";
 const EVERY_WORKFLOW = "";
 const SKELETON_ROWS = Array.from({ length: 14 }, (_, index) => index);
 const WORKFLOWS_GUIDE_URL = "https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md";
-
-const isEditable = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
 /**
  * The keys a page scrolls by, applied to what scrolls inside `region`. The views shown there
@@ -167,13 +161,12 @@ type FocusArea =
   | "page"
   | "outside";
 
-// Widgets whose own keys include letters, by type-ahead or typing.
-const LETTER_WIDGETS =
-  "[role=combobox],[role=listbox],[role=menu],[role=menubar],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=grid],[role=tree],[role=treegrid],[role=slider],[role=spinbutton],[role=textbox],[role=searchbox],[role=application]";
-
 // Where the numbers arm a choice. Not in a field or letter-taking widget, nor on a control of the
 // run or linked item: those are another view's, whose own Enter must stay theirs.
 const KEY_AREAS: ReadonlySet<FocusArea> = new Set<FocusArea>(["list", "viewer", "control", "page"]);
+
+// The list and the detail side by side; narrower, they take turns.
+const WIDE_PX = 720;
 
 const rowId = (key: string) => `workflow-inbox-${encodeURIComponent(key)}`;
 
@@ -184,16 +177,6 @@ interface Answered {
 }
 
 export type WorkflowsScope = "needs-you" | "all";
-
-/** Whether `tab` in the pane beside the queue shows `reference`. */
-const showsReference = (tab: WorkflowPaneTab | null, reference: WorkflowRunSubject) => {
-  if (tab === null) return false;
-  if ("thread" in tab) {
-    const address = reference.address as { readonly threadId?: unknown } | null;
-    return reference.kind === "thread" && address?.threadId === tab.thread;
-  }
-  return tab.kind === reference.kind && tab.key === reference.key;
-};
 
 /**
  * Workflows as one workspace: a dense list to scan and filter, and the picked row beside it. A
@@ -239,7 +222,8 @@ export function WorkflowInbox({
   readonly onOpenDefinitions: () => void;
 }) {
   const gt = useGT();
-  const wide = useMediaQuery("md");
+  // Null until measured: a list that turns out to be hidden must not take focus first.
+  const [wide, setWide] = useState<boolean | null>(null);
   const live = useEnvironmentQuery(serverEnvironment.workflowsLive({ environmentId, input: {} }));
   const canAnswer = useAtomValue(
     serverEnvironment.answerWorkflowQuestion.permissionAtom(environmentId),
@@ -272,6 +256,13 @@ export function WorkflowInbox({
     null,
   );
   const root = useRef<HTMLDivElement | null>(null);
+  // Measured, not a media query: the app sidebar takes its share of the window.
+  const attachRoot = (element: HTMLDivElement | null) => {
+    root.current = element;
+    if (element === null) return;
+    setWide(element.clientWidth >= WIDE_PX);
+    return observeResize(element, () => setWide(element.clientWidth >= WIDE_PX));
+  };
   const filterInput = useRef<HTMLInputElement | null>(null);
   const reasonInput = useRef<HTMLTextAreaElement | null>(null);
   // The linked item's whole box, and its scrolling body that takes focus to be read.
@@ -465,6 +456,9 @@ export function WorkflowInbox({
   );
   const kindLabel = (kind: string) =>
     kindLabels.get(kind) ?? gt({ context: "workflow questions that have no kind" })`Other`;
+  /** On a run, a question without a kind says what it wants; `Other` only sorts it among kinds. */
+  const askLabel = (kind: string) =>
+    kindLabels.get(kind) ?? gt({ context: "the workflow run waits on a person" })`Needs you`;
   const kindCounts = new Map<string, number>();
   for (const row of open) {
     const kind = row.ask?.kind ?? "";
@@ -952,6 +946,8 @@ export function WorkflowInbox({
     const active = document.activeElement;
     const idle =
       active === document.body ||
+      // The sidebar link that was clicked to get here; one reached by keyboard keeps its place.
+      active?.matches("[data-sidebar-row]:not(:focus-visible)") === true ||
       (active instanceof Element &&
         element.closest("main")?.contains(active) === true &&
         !takesLetters(active));
@@ -1091,7 +1087,7 @@ export function WorkflowInbox({
   const linkActions = (
     <LinkActions hasInApp={(links?.inApp.length ?? 0) > 0} external={links?.external ?? []} />
   );
-  // With `decides`, the question is decided below the run, so the feed's way to it closes the run.
+  // With `decides`, the question is decided below the run.
   const runFeed = (node: WorkflowRunNode, context: ReactNode, decides = false) => (
     <WorkflowRunFeed
       key={node.run.runId}
@@ -1099,13 +1095,10 @@ export function WorkflowInbox({
       node={node}
       parent={nodeById.get(node.run.parentRunId ?? "")?.run ?? null}
       shownTab={shownTab}
-      embedded
-      onSelect={(runId) => {
-        if (runId !== null) onOpenRun(runId);
-      }}
+      onSelect={onOpenRun}
       onOpenThread={(thread) => onOpenThread(node.run.runId, thread)}
       onOpenReference={(reference, opener) => openLink(reference, opener)}
-      {...(decides ? { onDecide: closeRun } : {})}
+      questionsElsewhere={decides}
       context={context}
       referencesAfter={linkActions}
     />
@@ -1116,15 +1109,21 @@ export function WorkflowInbox({
     </p>
   );
 
+  if (wide === null) {
+    return <div ref={attachRoot} className="flex min-h-0 min-w-0 flex-1 flex-col" />;
+  }
   return (
-    <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div ref={attachRoot} className="flex min-h-0 min-w-0 flex-1 flex-col">
       {problemAlert}
       <div className="flex min-h-0 min-w-0 flex-1">
         <section
           aria-label={allRuns ? gt`Workflow runs` : gt`Questions waiting on you`}
           // An attribute, not a class: focus returns to the list once it is no longer hidden.
           hidden={listHidden}
-          className="flex min-h-0 w-full flex-col border-r md:w-[42%] md:max-w-[620px] md:min-w-[340px]"
+          className={cn(
+            "flex min-h-0 w-full flex-col border-r",
+            wide && "w-[42%] max-w-[620px] min-w-[340px]",
+          )}
         >
           <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-2 py-1.5">
             <div className="relative min-w-36 flex-1">
@@ -1286,7 +1285,7 @@ export function WorkflowInbox({
                       count={queue.length}
                       nowMs={nowMs}
                       node={nodeById.get(row.runId) ?? null}
-                      kindLabel={kindLabel(row.ask?.kind ?? "")}
+                      kindLabel={askLabel(row.ask?.kind ?? "")}
                       asks={askOpen(row.ask)}
                       current={row.key === current?.key}
                       answered={
@@ -1366,7 +1365,7 @@ export function WorkflowInbox({
               key={ask.key}
               row={selected}
               ask={ask}
-              kindLabel={kindLabel(ask.kind)}
+              kindLabel={askLabel(ask.kind)}
               answered={answered.get(ask.key)?.choice ?? null}
               closedElsewhere={!openKeys.has(ask.key) && !answered.has(ask.key)}
               pending={pending.get(ask.key) ?? null}
@@ -1399,7 +1398,7 @@ export function WorkflowInbox({
                           runNode,
                           <RunContext
                             ask={ask}
-                            kindLabel={kindLabel(ask.kind)}
+                            kindLabel={askLabel(ask.kind)}
                             runTitle={runNode.run.title}
                             onBack={closeRun}
                           />,
@@ -1943,138 +1942,6 @@ function LinkActions({
         </a>
       ))}
     </>
-  );
-}
-
-/** The picked row's run, as its detail or in place of its question: the one run detail. */
-function RunLayer({
-  boxRef,
-  scrollRef,
-  covered,
-  children,
-}: {
-  readonly boxRef: React.RefObject<HTMLDivElement | null>;
-  readonly scrollRef: (element: HTMLDivElement | null) => void;
-  /** A linked item is open over it, so its controls are out of reach. */
-  readonly covered: boolean;
-  readonly children: ReactNode;
-}) {
-  const gt = useGT();
-  return (
-    // Its own stacking context: the timeline's marks must not show through a layer over it.
-    <div
-      ref={boxRef}
-      inert={covered}
-      className="absolute inset-0 isolate z-10 flex flex-col bg-background"
-    >
-      <div
-        ref={scrollRef}
-        role="region"
-        tabIndex={-1}
-        aria-label={gt`The run`}
-        className="@container/feed min-h-0 flex-1 overflow-y-auto outline-none"
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/**
- * A linked item in the Issues, Pull requests or chat view's own panel, over the question it
- * belongs to, with the way back above it.
- */
-function LinkedViewer({
-  environmentId,
-  tab,
-  reference,
-  problem,
-  runProblem,
-  boxRef,
-  scrollRef,
-  backTo,
-  onBack,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly tab: WorkflowPaneTab;
-  /** What lies under the item, which Back returns to. */
-  readonly backTo: "run" | "question";
-  /** Null until the run's references load, or when the run has no such item. */
-  readonly reference: WorkflowRunSubject | null;
-  /** Why the item cannot show, once known: no run named, the run not loading, or no such item. */
-  readonly problem: string | null;
-  /** The link names no run, or one that is not here: nothing it opens belongs to anything. */
-  readonly runProblem: string | null;
-  readonly boxRef: React.RefObject<HTMLDivElement | null>;
-  /** The scrolling body, which takes focus so the item can be read and tabbed through. */
-  readonly scrollRef: (element: HTMLDivElement | null) => void;
-  readonly onBack: () => void;
-}) {
-  const gt = useGT();
-  const openReferencePage = useOpenReferencePage(environmentId);
-  // A subject read from the run list says nothing of its state; the panel only shows one it has.
-  const full: WorkflowRunReference | null =
-    reference === null ? null : { state: null, steps: [], origin: "step", ...reference };
-  const openPage = full === null ? null : openReferencePage(full);
-  return (
-    <div ref={boxRef} className="absolute inset-0 isolate z-20 flex flex-col bg-background">
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2">
-        <Button size="compact" variant="ghost" onClick={onBack}>
-          <ArrowLeftIcon aria-hidden />
-          {backTo === "run" ? <T>Back to run</T> : <T>Back to question</T>}
-          <Kbd>Esc</Kbd>
-        </Button>
-        <span className="flex-1" />
-        {openPage === null ? null : (
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label={gt`Open on its own page`}
-            onClick={openPage}
-          >
-            <Maximize2Icon />
-          </Button>
-        )}
-        {reference?.url == null ? null : (
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label={gt`Open on the web`}
-            render={<a href={reference.url} target="_blank" rel="noreferrer" />}
-          >
-            <ExternalLinkIcon />
-          </Button>
-        )}
-      </div>
-      <div
-        ref={scrollRef}
-        role="region"
-        tabIndex={-1}
-        aria-label={gt`Linked item`}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto outline-none"
-      >
-        {"thread" in tab && runProblem === null ? (
-          <WorkflowThreadPane
-            key={tab.thread}
-            viaEnvironmentId={environmentId}
-            threadRef={scopeThreadRef(
-              tab.env === undefined ? environmentId : EnvironmentId.make(tab.env),
-              ThreadId.make(tab.thread),
-            )}
-          />
-        ) : full === null ? (
-          <p className="p-4 text-xs text-muted-foreground" role="status">
-            {problem ?? <T>Loading…</T>}
-          </p>
-        ) : (
-          <WorkflowReferencePanel
-            key={`${full.kind}:${full.key}`}
-            environmentId={environmentId}
-            reference={full}
-          />
-        )}
-      </div>
-    </div>
   );
 }
 

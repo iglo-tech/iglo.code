@@ -13,6 +13,10 @@ current when an authorized change replaces a decision.
   parent's subject or origin). A run with
   none shows in every project scope. The shelf remembers whether it is open. Keep one compact row per run with a muted pause icon. Use the tooltip to distinguish
   agent snoozes from workflow wake times. Keep step threads out of the thread shelves.
+  A run opens alone, like a thread: `/workflows?env=…&run=…` without `view` is
+  `WorkflowRunPage`, with its row marked in the sidebar. The page of all runs always names its
+  `view` when it names a run. Upstream opens every run in that list and collapses the app
+  sidebar on the page; keep both out.
 - **Browser verification.** Keep autonomous browser testing in AGENTS.md and
   test-t3-app, with isolated profiles, fixtures and dev state.
 - **No multi-client parity rules.** The fork ships only web, so upstream's

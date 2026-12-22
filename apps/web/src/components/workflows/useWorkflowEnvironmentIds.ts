@@ -1,9 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";
+import {
+  useConnectedEnvironmentIds,
+  useEnvironments,
+  usePrimaryEnvironmentId,
+} from "../../state/environments";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   environmentPresentations,
@@ -57,6 +62,52 @@ export function useWorkflowEnvironmentIds(): ReadonlyArray<EnvironmentId> {
  */
 export function useWorkflowsStarting(asked: EnvironmentId | null): boolean {
   return useAtomValue(workflowsStartingAtom(asked));
+}
+
+/** The server `env` in the address names, or the default one, and why it cannot be read if so. */
+export function useWorkflowsEnvironment(env: string | undefined) {
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const connectedIds = useConnectedEnvironmentIds();
+  const { environments } = useEnvironments();
+  const workflowIds = useWorkflowEnvironmentIds();
+  // Only servers with workflows on in Labs can be picked; a connected one with them off says so.
+  const connected = environments.filter((environment) =>
+    workflowIds.includes(environment.environmentId),
+  );
+  const asked = env === undefined ? null : EnvironmentId.make(env);
+  const starting = useWorkflowsStarting(asked);
+  const turnedOff =
+    !starting &&
+    (asked === null
+      ? workflowIds.length === 0 && connectedIds.length > 0
+      : connectedIds.includes(asked) && !workflowIds.includes(asked));
+  // An environment the address names is kept while it is away: its run and file mean nothing on
+  // another server.
+  const environmentId =
+    asked !== null
+      ? (connected.find((environment) => environment.environmentId === asked)?.environmentId ??
+        null)
+      : (connected.find((environment) => environment.environmentId === primaryEnvironmentId)
+          ?.environmentId ??
+        connected[0]?.environmentId ??
+        null);
+  const label =
+    environments.find((environment) => environment.environmentId === (environmentId ?? asked))
+      ?.label ??
+    environmentId ??
+    asked;
+  /** The name of the asked server while it is not connected. */
+  const away = asked !== null && environmentId === null && !turnedOff && !starting ? label : null;
+  return {
+    connected,
+    asked,
+    environmentId,
+    starting,
+    turnedOff,
+    away,
+    label,
+    severalServers: environments.length > 1,
+  };
 }
 
 export function readWorkflowEnvironmentIds(): ReadonlyArray<EnvironmentId> {

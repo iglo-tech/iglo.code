@@ -6,11 +6,23 @@ import {
   type WorkflowQuestion,
   type WorkflowRun,
 } from "@t3tools/contracts";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page as browserPage, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
+import { Route as WorkflowsRoute } from "../../routes/_chat.workflows";
+import { SidebarWorkflowShelf } from "../sidebar/SidebarWorkflowShelf";
+import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import { WorkflowInbox } from "./WorkflowInbox";
 
 const environmentId = EnvironmentId.make("laptop");
@@ -84,8 +96,9 @@ vi.mock(import("../../state/query"), async (original) => ({
     if (request === null) return answered(null);
     if (request === state.live) return answered(state.snapshot);
     const runId = (request as { runId?: string }).runId ?? "";
-    if (state.snapshot.runs.some((listed) => (listed as { runId?: string }).runId === runId)) {
-      return answered({ run: null, steps: [], references: state.references[runId] ?? [] });
+    const listed = state.snapshot.runs.find((entry) => (entry as WorkflowRun).runId === runId);
+    if (listed !== undefined) {
+      return answered({ run: listed, steps: [], references: state.references[runId] ?? [] });
     }
     // A run the list leaves out is read on its own; the server has no run a stale link names.
     const unlisted = state.unlisted[runId];
@@ -150,18 +163,37 @@ vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
   useEnvironmentLabel: ((id: EnvironmentId | null) =>
     id === environmentId ? "Laptop" : null) as never,
+  useEnvironments: (() => ({ environments: [{ environmentId, label: "Laptop" }] })) as never,
+  useConnectedEnvironmentIds: () => [environmentId],
+  usePrimaryEnvironmentId: () => environmentId,
 }));
+vi.mock(import("../../state/presentation"), async (original) => {
+  const actual = await original();
+  const id = "laptop" as EnvironmentId;
+  const serverConfig = { settings: { workflowsEnabled: true } };
+  const presentation = Atom.make({ connection: { phase: "connected" }, serverConfig });
+  return {
+    ...actual,
+    environmentSummaries: {
+      ...actual.environmentSummaries,
+      connectedEnvironmentIdsAtom: Atom.make([id]),
+    } as never,
+    environmentPresentations: {
+      ...actual.environmentPresentations,
+      serverConfigsAtom: Atom.make(new Map([[id, serverConfig]])),
+      presentationAtom: () => presentation,
+    } as never,
+  };
+});
 // The run detail is the Runs view's own; here only where it shows and how it comes back matters.
 vi.mock(import("./WorkflowRunFeed"), async (original) => ({
   ...(await original()),
   WorkflowRunFeed: (({
     node,
-    onDecide,
     context,
     referencesAfter,
   }: {
     readonly node: { readonly run: { readonly title: string } };
-    readonly onDecide?: () => void;
     readonly context?: React.ReactNode;
     readonly referencesAfter?: React.ReactNode;
   }) => (
@@ -169,9 +201,6 @@ vi.mock(import("./WorkflowRunFeed"), async (original) => ({
       {context}
       <p>{`Run detail ${node.run.title}`}</p>
       {referencesAfter}
-      <button type="button" onClick={() => onDecide?.()}>
-        Go to decision
-      </button>
     </div>
   )) as never,
 }));
@@ -253,5 +282,75 @@ describe("WorkflowInbox", () => {
       { runId: "a", name: "triage", choice: "Bug" },
       { runId: "b", name: "triage", choice: "Intended" },
     ]);
+  });
+});
+
+describe("a workflow run in the sidebar", () => {
+  it("opens that run alone, marks its row and leaves the sidebar open", async () => {
+    setup();
+    await using _ = await desktop();
+    const runs = [run("a", "#1 Crash"), run("b", "#2 Slow")];
+    state.snapshot = { workflows: [], runs, questions: [question("a", 1)] };
+    const root = createRootRoute({
+      component: () => (
+        <SidebarProvider defaultOpen>
+          <Sidebar>
+            <ul>
+              <SidebarWorkflowShelf
+                entries={runs.map((entry) => ({
+                  key: JSON.stringify([environmentId, entry.runId]),
+                  environmentId,
+                  run: entry,
+                  agentWakes: [],
+                  projectKey: undefined,
+                }))}
+                projectByKey={new Map()}
+                timestampFormat={DEFAULT_CLIENT_SETTINGS.timestampFormat}
+                expanded
+                onToggle={vi.fn()}
+                onOpen={vi.fn()}
+                className=""
+              />
+            </ul>
+          </Sidebar>
+          <Outlet />
+        </SidebarProvider>
+      ),
+    });
+    const chat = createRoute({ getParentRoute: () => root, id: "_chat" });
+    const { component, validateSearch } = WorkflowsRoute.options;
+    const workflows = createRoute({
+      getParentRoute: () => chat,
+      path: "workflows",
+      component: component!,
+      validateSearch,
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([chat.addChildren([workflows])]),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+      disableGlobalCatchBoundary: true,
+    });
+    // router: false because the test brings the real Workflows route.
+    await using screen = await render(<RouterProvider router={router as never} />, {
+      router: false,
+    });
+    const openRows = () =>
+      [...document.querySelectorAll('[data-sidebar-row][aria-current="page"]')].map(
+        (row) => row.textContent,
+      );
+
+    await screen.getByRole("link", { name: /#1 Crash/ }).click();
+    await expect.element(screen.getByText("Run detail #1 Crash")).toBeVisible();
+    expect(document.querySelector("[role=listbox]")).toBeNull();
+    expect(openRows()).toEqual([expect.stringContaining("#1 Crash")]);
+    const sidebarState = () =>
+      document.querySelector('[data-slot="sidebar-wrapper"]')?.getAttribute("data-sidebar-state");
+    expect(sidebarState()).toBe("expanded");
+
+    // The page of all runs is its own stop, with its list and no run's row marked.
+    await screen.getByRole("main").getByRole("link", { name: "All workflow runs" }).click();
+    await expect.element(screen.getByRole("listbox", { name: "Runs" })).toBeVisible();
+    expect(openRows()).toEqual(["All workflow runs"]);
+    expect(sidebarState()).toBe("expanded");
   });
 });

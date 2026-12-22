@@ -187,6 +187,7 @@ Read the matching doc before changing code in that area; code review enforces th
 - Inferred types over annotations. `any` is the enemy.
 - Default to no comment. Write one only for a constraint, external quirk, or invariant the code can't show (1–4 lines max; `t3code/no-low-value-comments` enforces this).
 - React effects are only for synchronizing with external systems. Derive in render and act in handlers; any remaining effect states its reason via `// oxlint-disable-next-line t3code/no-unreasoned-state-sync -- <why>`.
+- The app sidebar is open or closed as the user left it: no page changes that. Size a page's layout by its own container, not a viewport breakpoint, since the sidebar takes a share of the window.
 - No continuously repainting animations; they peg the GPU on high-refresh displays.
 - Security matters, but do not over-index on dev-mode or maintainer-only features. Read [SECURITY.md](SECURITY.md) before auditing or triaging reports.
 - Never `stat`, `statfs` or `df` every mount. A network or FUSE mount whose server is gone blocks uninterruptibly (even a timeout cannot kill it, and Linux cannot suspend). Pick mounts from [localMounts.ts](apps/server/src/resourceTelemetry/localMounts.ts).
