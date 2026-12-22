@@ -129,26 +129,27 @@ export function parseLinuxMountTable(mountInfo: string): ReadonlyArray<LinuxMoun
   );
 }
 
-/** `/sbin/mount`, which prints the kernel's cached table. */
+/** `/sbin/mount`, which prints the kernel's cached table. Keeps the last (visible) mount at each path. */
 export function parseDarwinMountTable(output: string): ReadonlyArray<DarwinMount> {
-  const mounts: Array<Omit<DarwinMount, "behindRemote">> = [];
+  const visible = new Map<string, Omit<DarwinMount, "behindRemote">>();
   for (const line of output.split("\n")) {
     const match = /^(.+?) on (\/.*) \(([^()]+)\)$/.exec(line.trim());
     if (!match) continue;
     const device = match[1]!;
     const parts = match[3]!.split(",").map((part) => part.trim());
     const flags = new Set(parts.slice(1));
-    mounts.push({
+    const mount = normalizePosixPath(match[2]!);
+    visible.set(mount, {
       device,
-      mount: normalizePosixPath(match[2]!),
+      mount,
       fsType: parts[0] ?? "",
       flags,
-      // A FUSE network mount can claim `local`, but has no device node. ZFS datasets have none either.
-      isLocal: flags.has("local") && (device.startsWith("/dev/") || parts[0] === "zfs"),
+      // A FUSE network mount can claim `local`, but has no disk. ZFS datasets have none either.
+      isLocal: flags.has("local") && (device.startsWith("/dev/disk") || parts[0] === "zfs"),
     });
   }
   return markBehindRemote(
-    mounts,
+    [...visible.values()],
     (entry) => !entry.isLocal && entry.fsType !== "autofs" && entry.fsType !== "devfs",
   );
 }

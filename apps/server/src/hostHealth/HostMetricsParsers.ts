@@ -343,8 +343,6 @@ export interface DiskRow {
   readonly totalBlocks: number;
   readonly usedBlocks: number;
   readonly availBlocks: number;
-  /** `major:minor`, when known: the same file system however its source is spelled. */
-  readonly device?: string;
 }
 
 function isIgnoredMount(
@@ -372,14 +370,29 @@ const DARWIN_DATA_VOLUME = "/System/Volumes/Data";
 // `zfs` and optical discs are local too, though worktree pressure checks leave them out.
 const HOST_LINUX_FS_TYPES = new Set([...LINUX_STORAGE_FS_TYPES, "zfs", "udf", "iso9660"]);
 
-/** Mounts whose usage is safe to read and worth listing. */
+const mountDepth = (mountPoint: string) => (mountPoint === "/" ? 0 : mountPoint.split("/").length);
+const compareByDepth = (a: string, b: string) =>
+  mountDepth(a) - mountDepth(b) || a.localeCompare(b);
+
+/**
+ * Mounts whose usage is safe to read and worth listing. Each device appears once, at its
+ * shallowest mount, so a failing disk is probed once however often it is mounted.
+ */
 export function listLinuxDiskMounts(mountInfo: string) {
-  return parseLinuxMountTable(mountInfo).filter(
-    (entry) =>
-      !entry.behindRemote &&
-      (HOST_LINUX_FS_TYPES.has(entry.fsType) || entry.isWslDrive) &&
-      !isIgnoredMount(entry.source, entry.mount, "linux"),
-  );
+  const mounts = parseLinuxMountTable(mountInfo)
+    .filter(
+      (entry) =>
+        !entry.behindRemote &&
+        (HOST_LINUX_FS_TYPES.has(entry.fsType) || entry.isWslDrive) &&
+        !isIgnoredMount(entry.source, entry.mount, "linux"),
+    )
+    .sort((a, b) => compareByDepth(a.mount, b.mount));
+  const seenDevices = new Set<string>();
+  return mounts.filter((entry) => {
+    if (seenDevices.has(entry.majorMinor)) return false;
+    seenDevices.add(entry.majorMinor);
+    return true;
+  });
 }
 
 export function listDarwinDiskMountPoints(output: string) {
@@ -423,10 +436,7 @@ export function toDiskMounts(
 ): readonly HostDiskMount[] {
   const byMount = new Map<string, HostDiskMount>();
 
-  const devices = new Map<string, string>();
-
-  for (const row of rows) {
-    const { filesystem, mountPoint, totalBlocks, usedBlocks, availBlocks } = row;
+  for (const { filesystem, mountPoint, totalBlocks, usedBlocks, availBlocks } of rows) {
     if (
       !filesystem ||
       !mountPoint ||
@@ -445,7 +455,6 @@ export function toDiskMounts(
     const usedBytes = Math.min(totalBytes, Math.max(0, usedBlocks * 1024));
     const availableBytes = Math.min(totalBytes, Math.max(0, availBlocks * 1024));
     const usedPercent = round1((usedBytes / totalBytes) * 100);
-    if (row.device !== undefined) devices.set(shownAt, row.device);
     byMount.set(shownAt, {
       mountPoint: shownAt,
       filesystem,
@@ -458,16 +467,11 @@ export function toDiskMounts(
 
   // btrfs subvolumes and bind mounts show one device at many paths; list it once, at its
   // shallowest mount, so totals do not count the same space twice.
-  const depth = (mountPoint: string) => (mountPoint === "/" ? 0 : mountPoint.split("/").length);
-  const byDepth = [...byMount.values()].sort(
-    (a, b) => depth(a.mountPoint) - depth(b.mountPoint) || a.mountPoint.localeCompare(b.mountPoint),
-  );
+  const byDepth = [...byMount.values()].sort((a, b) => compareByDepth(a.mountPoint, b.mountPoint));
   const seenDevices = new Set<string>();
   const unique = byDepth.filter((disk) => {
-    const device =
-      devices.get(disk.mountPoint) ??
-      (disk.filesystem.startsWith("/") ? `${disk.filesystem}:${disk.totalBytes}` : null);
-    if (device === null) return true;
+    if (!disk.filesystem.startsWith("/")) return true;
+    const device = `${disk.filesystem}:${disk.totalBytes}`;
     if (seenDevices.has(device)) return false;
     seenDevices.add(device);
     return true;

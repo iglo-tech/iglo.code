@@ -16,12 +16,10 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { HostSystemProbes } from "../resourceTelemetry/HostResources.ts";
-import type { LinuxMount } from "../resourceTelemetry/localMounts.ts";
 import * as ResourceMonitorBinary from "../resourceTelemetry/ResourceMonitorBinary.ts";
 import {
   type CpuCounters,
@@ -121,7 +119,6 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const httpClient = yield* HttpClient.HttpClient;
   const probes = yield* HostSystemProbes;
-  const scope = yield* Scope.Scope;
 
   const stateRef = yield* Ref.make<CollectorState>({
     sampledAt: null,
@@ -150,7 +147,8 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
       stuckProbes.add(key);
       return probe.pipe(
         Effect.ensuring(Effect.sync(() => stuckProbes.delete(key))),
-        Effect.forkIn(scope),
+        // Detached, so that shutdown does not wait for it either.
+        Effect.forkDetach,
         Effect.flatMap((fiber) => Fiber.join(fiber).pipe(Effect.timeoutOption("3 seconds"))),
       );
     });
@@ -288,8 +286,7 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
     return { value: { devices }, expiresAt };
   });
 
-  const statfsRow = Effect.fnUntraced(function* (entry: LinuxMount) {
-    const { source, mount: mountPoint } = entry;
+  const statfsRow = Effect.fnUntraced(function* (source: string, mountPoint: string) {
     const stats = Option.getOrNull(
       yield* probeOnce(
         `statfs:${mountPoint}`,
@@ -302,7 +299,6 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
       {
         filesystem: source,
         mountPoint,
-        device: entry.majorMinor,
         totalBlocks: kib(stats.blocks),
         usedBlocks: kib(stats.blocks - stats.bfree),
         availBlocks: kib(stats.bavail),
@@ -315,7 +311,7 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
   const readDiskMounts = Effect.gen(function* () {
     if (platform === "linux") {
       const mounts = listLinuxDiskMounts(yield* readFile("/proc/self/mountinfo"));
-      const rows = yield* Effect.forEach(mounts, statfsRow);
+      const rows = yield* Effect.forEach(mounts, (entry) => statfsRow(entry.source, entry.mount));
       return toDiskMounts(rows.flat(), platform);
     }
     if (platform === "darwin") {

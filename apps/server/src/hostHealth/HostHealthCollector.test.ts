@@ -31,7 +31,12 @@ const SENSORS_OUTPUT = JSON.stringify({
 // A collector on a fake host that records every disk query it makes.
 const makeDiskHost = (
   platform: "linux" | "darwin",
-  tables: { readonly mountinfo?: string; readonly mount?: string; readonly stuck?: string },
+  tables: {
+    readonly mountinfo?: string;
+    readonly mount?: string;
+    readonly stuck?: string;
+    readonly stuckDf?: boolean;
+  },
 ) => {
   const statfsCalls: string[] = [];
   const dfCalls: string[][] = [];
@@ -41,7 +46,6 @@ const makeDiskHost = (
     module: "FileSystem",
     method: "read",
   });
-  // Built in the test's scope, which also owns the collector's probe fibers.
   const collector = Layer.build(
     HostHealthCollector.layer.pipe(
       Layer.provide(ResourceMonitorBinary.layer),
@@ -74,11 +78,19 @@ const makeDiskHost = (
     }),
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, {
       ...ChildProcessSpawner.make(() => Effect.die("unexpected spawn")),
-      string: (command) => {
-        if (command._tag !== "StandardCommand") return Effect.succeed("");
-        if (command.command === "df") dfCalls.push(command.args.map(String));
-        return Effect.succeed(command.command === "/sbin/mount" ? (tables.mount ?? "") : "");
-      },
+      string: (command) =>
+        Effect.suspend(() => {
+          if (command._tag !== "StandardCommand") return Effect.succeed("");
+          if (command.command === "df") {
+            dfCalls.push(command.args.map(String));
+            // A process in uninterruptible sleep cannot be killed.
+            if (tables.stuckDf) {
+              stuckProbe.resolve();
+              return Effect.uninterruptible(Effect.never);
+            }
+          }
+          return Effect.succeed(command.command === "/sbin/mount" ? (tables.mount ?? "") : "");
+        }),
     }),
     Effect.provideService(
       HttpClient.HttpClient,
@@ -136,15 +148,11 @@ describe("HostHealthCollector", () => {
 
       assert.deepStrictEqual(host.statfsCalls, [
         "/",
-        "/mnt/windows",
         "/tank",
-        "/mnt/failing",
-        "/srv/tank-bind",
         "/mnt/alias",
+        "/mnt/failing",
         "/",
-        "/mnt/windows",
         "/tank",
-        "/srv/tank-bind",
         "/mnt/alias",
       ]);
       assert.deepStrictEqual(host.dfCalls, []);
@@ -166,6 +174,9 @@ describe("HostHealthCollector", () => {
           "/dev/disk4s1 on /Volumes/share/image (hfs, local, nodev, nosuid)",
           "/dev/disk5s1 on /Volumes/USB (exfat, local, nodev, nosuid)",
           "vault on /Volumes/vault (zfs, local, journaled)",
+          "/dev/disk6s1 on /Volumes/Work (exfat, local, nodev, nosuid)",
+          "//u@nas/work on /Volumes/Work (smbfs, nodev, nosuid, mounted by u)",
+          "/dev/macfuse0 on /Volumes/sshfs (macfuse, local, nodev, nosuid)",
         ].join("\n"),
       });
       yield* (yield* host.collector).collect;
@@ -174,6 +185,24 @@ describe("HostHealthCollector", () => {
         ["-Pk", "/", "/System/Volumes/Data", "/Volumes/USB", "/Volumes/vault"],
       ]);
       assert.deepStrictEqual(host.statfsCalls, []);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.skipIf(windowsHost)("does not start another df while one is stuck", () =>
+    Effect.gen(function* () {
+      const host = makeDiskHost("darwin", {
+        mount: "/dev/disk3s1s1 on / (apfs, local, journaled)",
+        stuckDf: true,
+      });
+      const collector = yield* host.collector;
+      const sample = yield* Effect.forkChild(collector.collect);
+      yield* Effect.promise(() => host.stuckProbeStarted);
+      yield* TestClock.adjust("3 seconds");
+      assert.deepStrictEqual((yield* Fiber.join(sample)).disks, []);
+      yield* TestClock.adjust("2 minutes");
+      yield* collector.collect;
+
+      assert.strictEqual(host.dfCalls.length, 1);
     }).pipe(Effect.scoped),
   );
 
