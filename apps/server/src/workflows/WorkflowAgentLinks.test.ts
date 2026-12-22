@@ -496,6 +496,7 @@ it.effect(
       const there = peer({
         thread_wait: [
           { ...waited, status: "failed", timedOut: false },
+          { ...waited, runId: "unsent", status: "cancelled", timedOut: false },
           {
             ...waited,
             runId: "continued",
@@ -506,21 +507,37 @@ it.effect(
         ],
         thread_read: [
           run("failed"),
-          readPage({ recentRuns: [threadRun("continued", "completed", 2)] }),
+          readPage({ recentRuns: [threadRun("unsent", "cancelled", 2)] }),
+          readPage({ recentRuns: [threadRun("continued", "completed", 3)] }),
           readPage({
             items: [assistant(1, "continued", "done"), assistant(2, "other", "unrelated")],
           }),
         ],
-        workflow_turn_recover: [{ status: "pending" }, { status: "continued", runId: "continued" }],
+        workflow_turn_recover: [
+          // Each successful check resets the peer's five consecutive retries.
+          ...Array.from({ length: 6 }, () => [
+            new OrchestratorMcpFailure({ code: "orchestration_error", message: "route dropped" }),
+            { status: "pending" },
+          ]).flat(),
+          { status: "continued", runId: "unsent" },
+          { status: "continued", runId: "continued" },
+        ],
       });
+      let checks = 0;
       const result = yield* Effect.provide(
         Effect.flatMap(WorkflowAgentLinks.make, (links) =>
           links.result({ threadId: "thread-1", turnId: "turn-1" }, "env-b", {
-            canResume: Effect.succeed(true),
+            canResume: Effect.sync(() => {
+              checks++;
+              return true;
+            }),
           }),
         ),
         there.layer,
-      );
+      ).pipe(Effect.raceFirst(Effect.forever(TestClock.adjust("1 second"))));
+      const polls = there.calls.filter((c) => c.tool === "workflow_turn_recover");
+      assert.equal(checks, polls.length);
+      assert.isTrue(polls.every((c) => c.arguments.runId === "turn-1"));
       assert.deepEqual(result, {
         ending: "completed",
         detail: "",
@@ -529,7 +546,7 @@ it.effect(
       });
       assert.deepEqual(
         there.calls.filter((c) => c.tool === "thread_wait").map((c) => c.arguments.runId),
-        ["turn-1", "continued"],
+        ["turn-1", "unsent", "continued"],
       );
     }),
 );

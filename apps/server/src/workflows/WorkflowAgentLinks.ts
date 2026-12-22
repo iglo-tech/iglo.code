@@ -27,7 +27,6 @@ import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import {
   type AgentResult,
   type AgentTurn,
-  followLimit,
   isProjectPath,
   launchOnContinue,
   WorkflowAgentError,
@@ -292,6 +291,7 @@ export const make = Effect.gen(function* () {
       }
     });
     let target = turn.turnId;
+    let limitedSource: string | undefined;
     while (true) {
       const waited = yield* call(environment, "thread_wait", OrchestratorMcpThreadWaitResult, {
         threadId: turn.threadId,
@@ -329,23 +329,33 @@ export const make = Effect.gen(function* () {
         status === "rolled_back"
       ) {
         let limited = false;
-        if (status === "failed") {
-          const recovery = yield* followLimit(options?.canResume, (resume) =>
-            callPeer(environment, "workflow_turn_recover", WorkflowRecovery, {
-              threadId: turn.threadId,
-              runId: turnId,
-              resume,
-            }).pipe(
-              Effect.mapError(
-                (error) =>
-                  new WorkflowAgentError({
-                    reason: refused(environment, "workflow_turn_recover", error),
-                    final: isFinal(error),
-                  }),
-              ),
-            ),
+        const failedId =
+          status === "failed"
+            ? turnId
+            : status === "cancelled" && turnId === target
+              ? limitedSource
+              : undefined;
+        if (failedId !== undefined) {
+          // Retry one request, including its ownership check. A successful pending
+          // response resets the retry budget for the next request.
+          const recovery = yield* Effect.flatMap(
+            options?.canResume ?? Effect.succeed(false),
+            (resume) =>
+              callPeer(environment, "workflow_turn_recover", WorkflowRecovery, {
+                threadId: turn.threadId,
+                runId: failedId,
+                resume,
+              }),
           ).pipe(
-            Effect.retry({ ...retried, while: (error) => !error.final }),
+            Effect.retry(retried),
+            Effect.repeat({ while: (response) => response.status === "pending" }),
+            Effect.mapError(
+              (error) =>
+                new WorkflowAgentError({
+                  reason: refused(environment, "workflow_turn_recover", error),
+                  final: isFinal(error),
+                }),
+            ),
             // Older peers expose only free text, which cannot rule out a quota failure.
             Effect.catchIf(
               (error) =>
@@ -355,11 +365,12 @@ export const make = Effect.gen(function* () {
           );
           if ("detail" in recovery)
             return { ending: "limited", detail: recovery.detail, reply: "" };
-          if (recovery.status === "continued") {
+          if (recovery.status === "continued" && recovery.runId !== turnId) {
+            limitedSource = failedId;
             target = recovery.runId;
             continue;
           }
-          limited = recovery.status === "limited";
+          limited = status === "failed" && recovery.status === "limited";
         }
         const error = read.items.findLast(
           (item) => item.type === "error" && item.runId === turnId,

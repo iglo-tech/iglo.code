@@ -20180,7 +20180,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
           let run = source;
           for (const candidate of projection.runs) {
-            if (continuationSource(candidate) !== run.id) continue;
+            if (continuationSource(candidate) !== run.id || cancelledBeforeStart(candidate))
+              continue;
             if (candidate.manualContinuationOfRunId !== undefined) {
               // Resume after an interruption or missing workspace is the person's own turn.
               const { turnItems } = yield* projectionStore

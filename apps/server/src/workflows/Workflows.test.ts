@@ -2,7 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import { ProjectId, RunId } from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -39,12 +39,7 @@ import {
   workflow,
   type WorkflowDefinition,
 } from "./workflow.ts";
-import {
-  type AgentResult,
-  followLimit,
-  WorkflowAgentError,
-  WorkflowAgents,
-} from "./WorkflowAgents.ts";
+import { type AgentResult, WorkflowAgentError, WorkflowAgents } from "./WorkflowAgents.ts";
 import WorkflowsMigration from "../persistence/Migrations/113_Workflows.ts";
 import WorkflowSkippedRunsMigration from "../persistence/Migrations/116_WorkflowSkippedRuns.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -2377,14 +2372,8 @@ it.effect("resuming a lost watch recovers the limited turn without another attem
         Effect.gen(function* () {
           reads.push(turn.turnId);
           if (reads.length === 1) return yield* new WorkflowAgentError({ reason: "peer offline" });
-          const recovery = yield* followLimit(options?.canResume, (resume) =>
-            Effect.succeed(
-              resume
-                ? ({ status: "continued", runId: RunId.make("continued") } as const)
-                : ({ status: "limited" } as const),
-            ),
-          );
-          return recovery.status === "continued"
+          const resume = yield* options!.canResume!;
+          return resume
             ? {
                 ending: "completed" as const,
                 reply: "",
@@ -3888,9 +3877,7 @@ it.effect("a lost recovery response stops the original turn before fallback or c
       ...fake.service,
       result: (turn, options) =>
         turn.turnId.endsWith("/first/0") || turn.turnId.endsWith("/write/0")
-          ? followLimit(options?.canResume, () =>
-              Effect.fail(new WorkflowAgentError({ reason: "delivery response lost" })),
-            ).pipe(Effect.andThen(Effect.die("unexpected recovery response")))
+          ? Effect.fail(new WorkflowAgentError({ reason: "delivery response lost" }))
           : fake.service.result(turn, options),
     }));
     yield* boot(

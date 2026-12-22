@@ -36,6 +36,7 @@ import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
@@ -352,6 +353,33 @@ it.effect("only the step resumes a workflow limit, including an arm persisted be
       yield* sweep;
       assert.lengthOf(yield* runs(chosen), count === 4 ? count : count + 1);
     }
+
+    // Startup cancels an unsent copy and rotates the original recovery request.
+    yield* Effect.flatMap(
+      ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService,
+      (service) => service.recover,
+    ).pipe(Effect.provide(ProviderRuntimeRecoveryService.layer));
+    assert.equal((yield* runs(live))[1]?.status, "cancelled");
+    yield* sweep;
+    assert.lengthOf(yield* runs(live), 2);
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(live), { status: "pending" });
+    const replacement = (yield* runs(live))[2]!;
+    assert.equal(replacement.usageLimitContinuationOfRunId, live.runId);
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(live), {
+      status: "continued",
+      runId: replacement.id,
+    });
+    yield* sweep;
+    assert.lengthOf(yield* runs(live), 3);
+    const stop = yield* threads.interruptThread({
+      ...live,
+      projectId: ProjectId.make("project:live"),
+      commandId: CommandId.make("stop-replacement"),
+      followRestart: true,
+    });
+    assert(stop.type === "interrupt_requested");
+    assert.equal(stop.run.id, replacement.id);
+    assert.equal((yield* runs(live))[2]?.status, "interrupted");
   }).pipe(
     Effect.provide(
       McpToolkitSupport.makeMcpTestBaseLayer({

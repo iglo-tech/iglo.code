@@ -1,6 +1,5 @@
 import type {
   ModelSelection,
-  WorkflowRecovery,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   ProviderInteractionMode,
   RuntimeMode,
@@ -8,7 +7,7 @@ import type {
 import { isWindowsDrivePath } from "@t3tools/shared/path";
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
-import * as Effect from "effect/Effect";
+import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { IssueAddress } from "./WorkflowForge.ts";
@@ -65,18 +64,6 @@ export const AgentResult = Schema.Struct({
   output: Schema.optional(Schema.Json),
 });
 export type AgentResult = typeof AgentResult.Type;
-
-// A peer can lose the response to a delivery. Recheck ownership on every call, even
-// after a transport retry. Only a confirmed crash earns a fresh attempt.
-export const followLimit = Effect.fn("WorkflowAgents.followLimit")(function* (
-  canResume: Effect.Effect<boolean> | undefined,
-  check: (resume: boolean) => Effect.Effect<WorkflowRecovery, WorkflowAgentError>,
-) {
-  const recover = Effect.flatMap(canResume ?? Effect.succeed(false), check);
-  let result = yield* recover;
-  while (result.status === "pending") result = yield* recover;
-  return result;
-});
 
 /** What a continued thread says to options that only shape a new one. */
 export const launchOnContinue = new WorkflowAgentError({

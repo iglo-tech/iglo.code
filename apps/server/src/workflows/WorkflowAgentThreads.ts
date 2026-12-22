@@ -34,7 +34,6 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as WorkflowAgentLinks from "./WorkflowAgentLinks.ts";
 import {
-  followLimit,
   isProjectPath,
   launchOnContinue,
   WorkflowAgentError,
@@ -278,6 +277,7 @@ const make = Effect.gen(function* () {
       // The newest turn already seen to end without the result, so quiet is not restarted by it.
       let quietSince = -1;
       let runId = turn.turnId as RunId;
+      let limitedSource: RunId | undefined;
       while (true) {
         const waited = yield* threads
           .waitForThread({
@@ -322,18 +322,27 @@ const make = Effect.gen(function* () {
           quietSince = latest.timedOut ? quietSince : latest.run.ordinal;
         }
         let limited = false;
-        if (run.status === "failed") {
-          const failedId = run.id;
-          const recovery = yield* followLimit(options?.canResume, (resume) =>
-            threads
-              .recoverWorkflowTurn({ threadId, runId: failedId, resume })
-              .pipe(Effect.mapError(failed("Could not check the turn's recovery"))),
+        // A restart may cancel a continuation before it starts and rearm its source.
+        const failedId =
+          run.status === "failed"
+            ? run.id
+            : run.status === "cancelled" && run.id === runId
+              ? limitedSource
+              : undefined;
+        if (failedId !== undefined) {
+          const recovery = yield* Effect.flatMap(
+            options?.canResume ?? Effect.succeed(false),
+            (resume) => threads.recoverWorkflowTurn({ threadId, runId: failedId, resume }),
+          ).pipe(
+            Effect.repeat({ while: (response) => response.status === "pending" }),
+            Effect.mapError(failed("Could not check the turn's recovery")),
           );
-          if (recovery.status === "continued") {
+          if (recovery.status === "continued" && recovery.runId !== run.id) {
+            limitedSource = failedId;
             runId = recovery.runId;
             continue;
           }
-          limited = recovery.status === "limited";
+          limited = run.status === "failed" && recovery.status === "limited";
         }
         yield* noteLinked(threadId, turn.startedAt);
         if (run.status !== "completed") {

@@ -1293,7 +1293,8 @@ const make = Effect.gen(function* () {
     }
     const next = runs.find(
       (item) =>
-        item.usageLimitContinuationOfRunId === runId || item.manualContinuationOfRunId === runId,
+        !cancelledBeforeStart(item) &&
+        (item.usageLimitContinuationOfRunId === runId || item.manualContinuationOfRunId === runId),
     );
     if (next) return { status: "continued", runId: next.id } as const;
     if (!resume) return { status: "limited" } as const;
@@ -1321,11 +1322,21 @@ const make = Effect.gen(function* () {
       snoozeLimitedThreads,
     );
     if (command?.type === "thread.metadata.update" && command.limitRecovery) {
-      yield* orchestrator.autoArmLimitRecovery({
-        threadId,
-        commandId: command.commandId,
-        limitRecovery: command.limitRecovery,
-      });
+      yield* orchestrator
+        .autoArmLimitRecovery({
+          threadId,
+          commandId: command.commandId,
+          limitRecovery: command.limitRecovery,
+        })
+        .pipe(
+          // A manual continuation can also win the lock after candidate selection.
+          Effect.catchTags({
+            OrchestratorDispatchError: (error) =>
+              Effect.flatMap(orchestrator.getThreadEventSequence(threadId), (sequence) =>
+                sequence !== afterSequence ? Effect.void : Effect.fail(error),
+              ),
+          }),
+        );
     } else if (command?.type === "message.dispatch") {
       yield* dispatch(command);
     } else {
