@@ -189,4 +189,5 @@ Read the matching doc before changing code in that area; code review enforces th
 - React effects are only for synchronizing with external systems. Derive in render and act in handlers; any remaining effect states its reason via `// oxlint-disable-next-line t3code/no-unreasoned-state-sync -- <why>`.
 - No continuously repainting animations; they peg the GPU on high-refresh displays.
 - Security matters, but do not over-index on dev-mode or maintainer-only features. Read [SECURITY.md](SECURITY.md) before auditing or triaging reports.
+- Never `stat`, `statfs` or `df` every mount. A network or FUSE mount whose server is gone blocks uninterruptibly (even a timeout cannot kill it, and Linux cannot suspend). Pick mounts from [localMounts.ts](apps/server/src/resourceTelemetry/localMounts.ts).
 - If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.

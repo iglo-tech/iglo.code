@@ -368,6 +368,10 @@ current when an authorized change replaces a decision.
   (that stays in the Settings map): each card branches off one backbone from a
   Fleet node, and links are summarised as counts, with only troubled links
   named. See [FleetMap.tsx](../../../apps/web/src/components/fleet/FleetMap.tsx).
+- **Disk usage never queries network or FUSE mounts.** A `statfs` on an unreachable
+  one blocks uninterruptibly and stops a laptop from suspending. Keep the shared
+  mount tables in [localMounts.ts](../../../apps/server/src/resourceTelemetry/localMounts.ts)
+  and never restore a bare `df` over all mounts on sync.
 - **No host-pressure warnings in the sidebar.** Upstream's footer pill ("X is
   overloaded", with its dismissals in `client-runtime/hostPressureDismissals`) and
   the per-thread pressure icon are removed; load stays on the Fleet page and in
