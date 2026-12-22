@@ -311,7 +311,7 @@ export function WorkflowRunFeed({
   readonly questionsElsewhere?: boolean;
   /** False where the page's header already names the run, with its state and Stop. */
   readonly titled?: boolean;
-  /** The run's project, where the host does not name it. */
+  /** The run's project. Untitled, it shows only on phones, where the page's header has no room. */
   readonly project?: WorkflowRunProject | null;
   /** The server the run is on, where there is more than one. */
   readonly server?: { readonly environmentId: EnvironmentId; readonly label: string } | null;
@@ -580,10 +580,10 @@ export function WorkflowRunFeed({
           ) : null}
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
             {project === null ? null : (
-              <>
+              <span className={cn("flex min-w-0 items-center gap-x-1.5", !titled && "sm:hidden")}>
                 <WorkflowRunProjectName project={project} />
                 <span aria-hidden>·</span>
-              </>
+              </span>
             )}
             <WorkflowChip name={run.workflow} />
             <span>{run.workflow}</span>
@@ -671,7 +671,7 @@ export function WorkflowRunFeed({
               environmentId={environmentId}
               question={question}
               askedBy={askedBy.runId === run.runId ? null : askedBy}
-              offline={away !== null}
+              away={away}
               onOpenThread={onOpenThread}
             />
           </div>
@@ -2008,14 +2008,15 @@ function WorkflowQuestionCard({
   environmentId,
   question,
   askedBy,
-  offline,
+  away,
   onOpenThread,
 }: {
   readonly environmentId: EnvironmentId;
   readonly question: WorkflowQuestion;
   /** The run that asks, where it is one the shown run invoked. */
   readonly askedBy: WorkflowRun | null;
-  readonly offline: boolean;
+  /** The server's name while it is not connected. */
+  readonly away: string | null;
   readonly onOpenThread: (thread: WorkflowThreadTarget) => void;
 }) {
   const gt = useGT();
@@ -2030,7 +2031,7 @@ function WorkflowQuestionCard({
   const allowed = useAtomValue(
     serverEnvironment.answerWorkflowQuestion.permissionAtom(environmentId),
   );
-  const canAnswer = allowed && !offline;
+  const canAnswer = allowed && away === null;
   const answer = useAtomCommand(serverEnvironment.answerWorkflowQuestion, {
     label: "workflow answer",
   });
@@ -2123,7 +2124,12 @@ function WorkflowQuestionCard({
           </div>
         ))}
       </div>
-      {reason === null || (question.thread !== null && reachable) ? (
+      {away === null ? null : (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {gt`${{ name: away }} is not connected. You can answer when it reconnects.`}
+        </p>
+      )}
+      {away === null && (reason === null || (question.thread !== null && reachable)) ? (
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {reason === null ? (
             <button

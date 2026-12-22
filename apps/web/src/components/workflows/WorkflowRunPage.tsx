@@ -2,14 +2,9 @@ import { workflowReferenceThreadId } from "@t3tools/client-runtime/workflows";
 import {
   allWorkflowRunNodes,
   groupWorkflowRuns,
-  type WorkflowRunNode,
   withWorkflowRun,
 } from "@t3tools/client-runtime/workflows";
-import {
-  type EnvironmentId,
-  WorkflowRequestError,
-  type WorkflowRunsSnapshot,
-} from "@t3tools/contracts";
+import { WorkflowRequestError, type WorkflowRunsSnapshot } from "@t3tools/contracts";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { ListIcon } from "lucide-react";
@@ -31,7 +26,11 @@ import {
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { useWorkflowsEnvironment } from "./useWorkflowEnvironmentIds";
 import { activeWorkflowPaneTab, type WorkflowPaneTab } from "./workflowPane.logic";
-import { useWorkflowRunProjects, WorkflowRunProjectIcon } from "./WorkflowRunProject";
+import {
+  useWorkflowRunProjects,
+  type WorkflowRunProject,
+  WorkflowRunProjectIcon,
+} from "./WorkflowRunProject";
 import { WorkflowRunFeed, WorkflowStateWord, WorkflowStopButton } from "./WorkflowRunFeed";
 import {
   isEditable,
@@ -84,6 +83,9 @@ export function WorkflowRunPage({
   );
   const node = nodes.find((candidate) => candidate.run.runId === runId) ?? null;
   const env = environmentId === null ? {} : { env: environmentId };
+  const [project = null] = useWorkflowRunProjects(
+    node === null || environmentId === null ? [] : [{ environmentId, run: node.run }],
+  ).values();
 
   const shownTab = activeWorkflowPaneTab(search);
   const viewerBox = useRef<HTMLDivElement | null>(null);
@@ -160,9 +162,7 @@ export function WorkflowRunPage({
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background" onKeyDown={onKeyDown}>
       <WorkspacePageHeader electron={isElectron}>
         <WorkspaceBreadcrumb ariaLabel={gt`Workflow run breadcrumb`} className="flex-1">
-          {node === null || environmentId === null ? null : (
-            <RunProject environmentId={environmentId} node={node} />
-          )}
+          {project === null ? null : <RunProject project={project} />}
           <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
             <h1 className="min-w-0">
               <WorkspaceBreadcrumbText title={node?.run.title}>
@@ -201,6 +201,7 @@ export function WorkflowRunPage({
                   parent={nodes.find(({ run }) => run.runId === node.run.parentRunId)?.run ?? null}
                   shownTab={shownTab}
                   titled={false}
+                  project={project}
                   server={severalServers && label !== null ? { environmentId, label } : null}
                   away={away}
                   onSelect={(next) =>
@@ -274,23 +275,15 @@ export function WorkflowRunPage({
 }
 
 /** The project the run is for, named as a thread's header names its own. */
-function RunProject({
-  environmentId,
-  node,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly node: WorkflowRunNode;
-}) {
-  const [found] = useWorkflowRunProjects([{ environmentId, run: node.run }]).values();
-  if (found === undefined) return null;
+function RunProject({ project }: { readonly project: WorkflowRunProject }) {
   return (
     <>
       <WorkspaceBreadcrumbItem className="shrink max-sm:hidden">
         <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-          <WorkflowRunProjectIcon project={found.project} className="size-3.5" />
+          <WorkflowRunProjectIcon project={project.project} className="size-3.5" />
           <MiddleTruncate
             data-slot="workspace-breadcrumb-text"
-            value={found.name}
+            value={project.name}
             variant="cap-aligned"
           />
         </span>
