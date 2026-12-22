@@ -333,6 +333,7 @@ it.effect("shares a window across parallel opens and restarts, closing only owne
     const fs = yield* FileSystem.FileSystem;
     const directory = yield* fs.makeTempDirectoryScoped();
     let failClose = false;
+    let failDiscovery = false;
     let created = 0;
     let serial = 0;
     const tabs = new Map<string, string>();
@@ -380,6 +381,7 @@ it.effect("shares a window across parallel opens and restarts, closing only owne
           popups.delete(JSON.parse(input ?? "").targetId);
         }
         if (args[1] !== "Target.getTargets") return { targetId: args[1] };
+        if (failDiscovery) throw new Error("Control socket closed");
         const pages = [...tabs.keys()].map((id) => ({ targetId: "pinned-tab=" + id }));
         const windows = [...popups].map(([targetId, openerId]) => ({ targetId, openerId }));
         const targetInfos = [...pages, ...windows].map((info) => ({ type: "page", ...info }));
@@ -415,8 +417,13 @@ it.effect("shares a window across parallel opens and restarts, closing only owne
     yield* Effect.promise(() => first.windows.retire());
     tabs.set("human", "https://example.org/");
     const interrupted = connect();
+    // Closing the opener now would lose the only link to the popup nobody adopted.
+    failDiscovery = true;
+    yield* Effect.promise(() => interrupted.windows.retry());
+    expect(tabs.has(stale.tabId)).toBe(true);
+    failDiscovery = false;
     failClose = true;
-    yield* Effect.promise(() => interrupted.windows.retry().catch(() => undefined));
+    yield* Effect.promise(() => interrupted.windows.retry());
     yield* Effect.promise(() => interrupted.windows.retire());
     failClose = false;
     expect(popups.size).toBe(3);
