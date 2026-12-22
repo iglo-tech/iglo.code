@@ -6002,12 +6002,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: "The thread is settled. Un-settle it to resume at the reset.",
         });
       }
+      const revoking =
+        command.limitRecovery.autoResume === false && command.limitRecovery.snooze === false;
       if (
         !Number.isFinite(resetMs) ||
         thread.archivedAt !== null ||
         run?.id !== command.limitRecovery.runId ||
         resetAt !== command.limitRecovery.resetAt ||
-        projection.runtimeRequests.some((request) => request.status === "pending")
+        (!revoking && projection.runtimeRequests.some((request) => request.status === "pending"))
       ) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,

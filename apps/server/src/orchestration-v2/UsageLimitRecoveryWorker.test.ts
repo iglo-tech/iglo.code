@@ -2,11 +2,14 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
   EnvironmentId,
+  EventId,
   MessageId,
+  NodeId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   TurnItemId,
   type OrchestrationV2DomainEvent,
@@ -288,12 +291,36 @@ it.effect("only the step resumes a workflow limit, including an arm persisted be
     assert.isNull((yield* threads.getThreadShell(live.threadId))?.limitRecovery);
     assert.deepEqual(yield* threads.recoverWorkflowTurn(live), { status: "pending" });
     assert.isTrue((yield* threads.getThreadShell(live.threadId))?.limitRecovery?.autoResume);
+    // A message-mode question can outlive the failed turn.
+    yield* sink.write({
+      events: [
+        {
+          id: EventId.make("event:cancelled:question"),
+          type: "runtime-request.updated",
+          threadId: cancelled.threadId,
+          runId: cancelled.runId,
+          occurredAt: now,
+          payload: {
+            id: RuntimeRequestId.make("request:cancelled:question"),
+            nodeId: NodeId.make("node:cancelled"),
+            providerTurnId: null,
+            nativeRequestRef: null,
+            kind: "user_input",
+            status: "pending",
+            responseCapability: { type: "message" },
+            createdAt: now,
+            resolvedAt: null,
+          },
+        },
+      ],
+    });
     yield* threads.interruptThread({
       ...cancelled,
       projectId: ProjectId.make("project:cancelled"),
       commandId: CommandId.make("stop"),
       followRestart: true,
     });
+    assert.isFalse((yield* threads.getThreadShell(cancelled.threadId))?.limitRecovery?.autoResume);
     yield* TestClock.adjust("1 minute");
     yield* sweep;
     assert.lengthOf(yield* runs(stale), 1);
