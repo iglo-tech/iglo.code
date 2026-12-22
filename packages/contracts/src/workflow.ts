@@ -75,6 +75,8 @@ export const WorkflowRun = Schema.Struct({
   subject: Schema.optional(WorkflowRunSubject),
   /** In lists only: where the run is. Absent for a run with no steps yet. */
   progress: Schema.optional(WorkflowRunProgress),
+  /** The project it was started from: its thread's, or its parent run's. Absent when unknown. */
+  originProjectId: Schema.optional(Schema.String),
   startedAt: Schema.String,
   updatedAt: Schema.String,
   endedAt: Schema.NullOr(Schema.String),

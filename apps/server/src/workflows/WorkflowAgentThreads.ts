@@ -376,6 +376,12 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(failed("Could not stop the thread")));
       return stopped.type === "interrupt_requested" ? ("stopped" as const) : ("ended" as const);
     }),
+    projectOf: Effect.fn("WorkflowAgents.projectOf")(function* (threadId) {
+      const shell = yield* threads
+        .getThreadShell(ThreadId.make(threadId))
+        .pipe(Effect.orElseSucceed(() => null));
+      return shell?.projectId;
+    }),
   });
   // Thread launches and sends are user work, not engine bookkeeping, so they are never sampled.
   return WorkflowAgents.of({
@@ -388,6 +394,7 @@ const make = Effect.gen(function* () {
     interrupt: Effect.fnUntraced(function* (target, options) {
       return yield* withoutRoutineSpans(agents.interrupt(target, options));
     }),
+    projectOf: agents.projectOf,
   });
 });
 

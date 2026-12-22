@@ -19,6 +19,7 @@ import type { WorkflowError, WorkflowInputError } from "./Workflows.ts";
 import {
   prefixUpperBound,
   type ReferenceInput,
+  type RunOrigin,
   type RunParent,
   type SignalAddress,
   type WorkflowRunStatus,
@@ -140,7 +141,11 @@ export class EngineLink extends Context.Service<
       | {
           readonly signal: SendSignal;
           readonly signalAll: SendSignalToAll;
-          readonly start: StartRun;
+          readonly start: (
+            workflow: string,
+            input: unknown,
+            options: Parameters<StartRun>[2] & { readonly origin: RunOrigin },
+          ) => ReturnType<StartRun>;
           readonly cancel: CancelRun;
           readonly withdraw: WithdrawQuestion;
           readonly list: ListRuns;
@@ -263,7 +268,7 @@ export const forStep = (
       Runs.of({
         start: Effect.fn("Runs.start")(function* (workflow, input, options) {
           const engine = yield* engineOf(link);
-          return yield* engine.start(workflow, input, options);
+          return yield* engine.start(workflow, input, { ...options, origin: { runId } });
         }),
         cancel: Effect.fn("Runs.cancel")(function* (target, reason) {
           // Cancelling interrupts the run, and this step is the run: it would cut itself off

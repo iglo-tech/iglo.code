@@ -85,6 +85,8 @@ export class Workflows extends Context.Service<
         readonly idempotencyKey: string;
         /** The run that waits for this one. A run started with a key has one parent or none. */
         readonly parent?: WorkflowStore.RunParent;
+        /** Where it was started from. A start that finds its run already there leaves it be. */
+        readonly origin?: WorkflowStore.RunOrigin;
         /** The version to run, when the caller holds a definition. Without it, the newest. */
         readonly version?: number;
         /** What a new run is about. A start that finds its run already there leaves it be. */

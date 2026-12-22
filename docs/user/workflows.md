@@ -69,6 +69,8 @@ iglo.code workflow store list
 iglo.code workflow store set <key> '<json>'
 ```
 
+Runs that have not finished are listed under **Workflows** in the sidebar. When you filter by project, a run shows under the project of its subject, else of its agents' threads, else of the thread or run that started it. A run with no known project shows under every project.
+
 Every start needs a `--key`: starting twice with the same key returns the same run even after a version bump, so retries do not duplicate work. Use `signal` with `--run` and `--wait` to answer a question or wake a run, or with `--workflow` and `--channel` to wake whichever run waits on that channel. A signal for a question that is no longer open is kept for a later wait rather than refused, so check `iglo.code workflow questions` first. Use `withdraw` when a question no longer needs an answer: its `ask` returns `None`, as on a timeout, and the run goes on; the step records who withdrew it and why. A workflow does the same from a step with `withdraw({ run, name, reason })`. Use `store` to read or change state kept between runs.
 
 ## Kinds of question and tags

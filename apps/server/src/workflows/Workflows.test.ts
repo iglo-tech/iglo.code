@@ -50,6 +50,7 @@ import WorkflowRunSubjectMigration from "../persistence/Migrations/122_WorkflowR
 import WorkflowOpenedRunReceiptsMigration from "../persistence/Migrations/125_WorkflowOpenedRunReceipts.ts";
 import WorkflowRunTagIndexMigration from "../persistence/Migrations/126_WorkflowRunTagIndex.ts";
 import WorkflowRunResultPreviewsMigration from "../persistence/Migrations/134_WorkflowRunResultPreviews.ts";
+import WorkflowRunOriginProjectMigration from "../persistence/Migrations/177_WorkflowRunOriginProject.ts";
 import * as WorkflowEngine from "./WorkflowEngine.ts";
 import {
   Issue,
@@ -710,6 +711,12 @@ const fakeAgents = () => {
               : false;
           return ended ? ("ended" as const) : ("stopped" as const);
         }),
+      // A test names a thread after its project; any other is one this server does not know.
+      projectOf: (threadId) =>
+        Effect.gen(function* () {
+          if (yield* SqlClient.SafeIntegers) return "SafeIntegers leaked into a lookup";
+          return threadId.startsWith("in:") ? threadId.slice(3) : undefined;
+        }),
     }),
     interrupted,
     /** The next read of a turn with this key fails. */
@@ -1114,6 +1121,7 @@ const harness = Effect.fnUntraced(function* (
       Effect.andThen(WorkflowOpenedRunReceiptsMigration),
       Effect.andThen(WorkflowRunTagIndexMigration),
       Effect.andThen(WorkflowRunResultPreviewsMigration),
+      Effect.andThen(WorkflowRunOriginProjectMigration),
     ),
     database,
   );
@@ -2132,7 +2140,7 @@ it.effect("an invoked run reports how it ended, and cancelling the parent cancel
         const finished = yield* workflows.start(
           "parent",
           { mode: "finish" },
-          { idempotencyKey: "f" },
+          { idempotencyKey: "f", origin: { threadId: "in:started-in" } },
         );
         const stopped = yield* workflows.start("parent", { mode: "stop" }, { idempotencyKey: "s" });
         assert.equal(
@@ -2141,14 +2149,60 @@ it.effect("an invoked run reports how it ended, and cancelling the parent cancel
         );
         assert.deepStrictEqual(
           (yield* workflows.get(finished.runId)).children?.map(
-            ({ workflow, status, parentStep }) => ({ workflow, status, parentStep }),
+            ({ workflow, status, parentStep, originProjectId }) => ({
+              workflow,
+              status,
+              parentStep,
+              originProjectId,
+            }),
           ),
-          [{ workflow: "kid", status: "completed", parentStep: "kid" }],
+          [
+            {
+              workflow: "kid",
+              status: "completed",
+              parentStep: "kid",
+              originProjectId: "started-in",
+            },
+          ],
         );
         assert.equal(
           (yield* workflows.waitFor(stopped.runId, status("completed"))).result,
           "stopped: nothing to do",
         );
+        // What a parent is about outranks where it was started from, unless its project is unknown.
+        const issue = {
+          kind: "issue",
+          key: "7",
+          address: { projectId: "about", tracker: "github", scope: "acme/app", key: "7" },
+          title: "",
+        };
+        const thread = (id: string) => ({
+          kind: "thread",
+          key: id,
+          address: { threadId: id },
+          title: "",
+        });
+        for (const [subject, startedFrom, project] of [
+          [issue, "in:started-in", "about"],
+          [thread("in:about"), "in:started-in", "about"],
+          [thread("elsewhere"), "in:started-in", "started-in"],
+          [undefined, "elsewhere", undefined],
+        ] as const) {
+          const { runId } = yield* workflows.start(
+            "parent",
+            { mode: "finish" },
+            {
+              idempotencyKey: `${subject?.key} from ${startedFrom}`,
+              origin: { threadId: startedFrom },
+              ...(subject === undefined ? {} : { subject }),
+            },
+          );
+          yield* workflows.waitFor(runId, status("completed"));
+          assert.deepStrictEqual(
+            (yield* workflows.get(runId)).children?.map((run) => run.originProjectId),
+            [project],
+          );
+        }
 
         const held = yield* workflows.start("parent", { mode: "hold" }, { idempotencyKey: "h" });
         yield* workflows.waitFor(held.runId, (run) => run.detail === "kid");
@@ -2166,12 +2220,18 @@ it.effect("an invoked run reports how it ended, and cancelling the parent cancel
           "cancelled: changed my mind",
         );
 
-        const spawner = yield* workflows.start("spawner", {}, { idempotencyKey: "sp" });
+        const spawner = yield* workflows.start(
+          "spawner",
+          {},
+          { idempotencyKey: "sp", origin: { threadId: "in:started-in" } },
+        );
         const spawned = (yield* workflows.waitFor(spawner.runId, status("completed")))
           .result as ReadonlyArray<string>;
         assert.equal(spawned.length, 2);
         for (const runId of spawned) {
-          assert.equal((yield* workflows.waitFor(runId, status("completed"))).result, "grown");
+          const run = yield* workflows.waitFor(runId, status("completed"));
+          assert.equal(run.result, "grown");
+          assert.equal(run.originProjectId, "started-in");
         }
 
         // A name taken twice pauses the run before the kid it names is started.
@@ -2206,6 +2266,7 @@ it.effect("honors the step deadline while a restarted agent turn is still runnin
         Effect.andThen(Deferred.succeed(waiting, undefined), Deferred.await(continuation)),
       // A stop by the original turn's ID sees that the original already ended.
       interrupt: () => Effect.succeed("ended"),
+      projectOf: () => Effect.undefined,
     });
     const settling = yield* settleTurn({
       agent: {

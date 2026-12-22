@@ -7,7 +7,11 @@ Change a fork decision only when the maintainer requests it. Keep this list
 current when an authorized change replaces a decision.
 
 - **Workflow visibility.** Preserve the collapsed, project-scoped Workflows shelf and its
-  live subscription beyond the history window. Keep one compact row per run with a muted pause icon. Use the tooltip to distinguish
+  live subscription beyond the history window. A run belongs to its subject's project,
+  else its step threads', else the one it was started from (`originProjectId`, which
+  `iglo.code workflow start` takes from the calling thread and child runs take from their
+  parent's subject or origin). A run with
+  none shows in every project scope. The shelf remembers whether it is open. Keep one compact row per run with a muted pause icon. Use the tooltip to distinguish
   agent snoozes from workflow wake times. Keep step threads out of the thread shelves.
 - **Browser verification.** Keep autonomous browser testing in AGENTS.md and
   test-t3-app, with isolated profiles, fixtures and dev state.
@@ -137,7 +141,7 @@ current when an authorized change replaces a decision.
   `FORK_ONLY_MIGRATIONS` in
   `persistence/reconcileUpstreamMigrationLedger.ts` lists every fork-only
   migration (`59_ScheduledTaskDelivery`, `60_ScheduleDispatchTargets`,
-  `105_PeerLinkSessionBinding`) so the upstream id mapping is derived from
+  `105_PeerLinkSessionBinding`, `177_WorkflowRunOriginProject`) so the upstream id mapping is derived from
   `migrationManifest` by name. New upstream migrations need no change there,
   but any new or renumbered fork-only migration must be registered in
   `FORK_ONLY_MIGRATIONS` (prefer avoiding new interleaved fork-only

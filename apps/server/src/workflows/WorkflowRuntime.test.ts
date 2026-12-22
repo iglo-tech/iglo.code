@@ -25,6 +25,7 @@ import WorkflowRunSubjectMigration from "../persistence/Migrations/122_WorkflowR
 import WorkflowOpenedRunReceiptsMigration from "../persistence/Migrations/125_WorkflowOpenedRunReceipts.ts";
 import WorkflowRunTagIndexMigration from "../persistence/Migrations/126_WorkflowRunTagIndex.ts";
 import WorkflowRunResultPreviewsMigration from "../persistence/Migrations/134_WorkflowRunResultPreviews.ts";
+import WorkflowRunOriginProjectMigration from "../persistence/Migrations/177_WorkflowRunOriginProject.ts";
 import { type AgentResult, WorkflowAgents } from "./WorkflowAgents.ts";
 import * as WorkflowEngine from "./WorkflowEngine.ts";
 import * as WorkflowRuntime from "./WorkflowRuntime.ts";
@@ -73,6 +74,7 @@ const makeInMemoryAgents = () => {
           reply: "",
         }).pipe(Effect.map((stopped) => (stopped ? ("stopped" as const) : ("ended" as const))));
       }),
+    projectOf: () => Effect.undefined,
   });
 };
 
@@ -119,6 +121,7 @@ const setup = Effect.fn("setup")(function* (
       Effect.andThen(WorkflowOpenedRunReceiptsMigration),
       Effect.andThen(WorkflowRunTagIndexMigration),
       Effect.andThen(WorkflowRunResultPreviewsMigration),
+      Effect.andThen(WorkflowRunOriginProjectMigration),
     ),
     database,
   );
@@ -613,6 +616,7 @@ it.effect(
             }),
           result: () => Deferred.await(ended),
           interrupt: () => Effect.succeed("stopped" as const),
+          projectOf: () => Effect.undefined,
         },
       });
       yield* fileSystem.writeFileString(
@@ -689,6 +693,7 @@ it.effect("cancellation stops linked launches and corrections acknowledged late"
       );
       const { fileSystem, at, runtime } = yield* setup({
         agents: {
+          projectOf: () => Effect.undefined,
           start: (input) =>
             (input.key.endsWith(`/${late}`)
               ? Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(reply)))

@@ -430,6 +430,7 @@ const REVEAL_ROW_CLASS_NAME =
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
+const WORKFLOWS_SHELF_EXPANDED_KEY = "iglo-code:sidebar:workflows-expanded";
 const SCHEDULED_SHELF_EXPANDED_KEY = "t3code:sidebar:scheduled-expanded";
 const ATTENTION_SCOPE_KEY = "iglo-code:sidebar:attention-scope";
 const BOTS_SCOPE_KEY = "iglo-code:sidebar:bots-scope";
@@ -1379,6 +1380,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     true,
     Schema.Boolean,
   );
+  const [workflowsShelfExpanded, setWorkflowsShelfExpanded] = useLocalStorage(
+    WORKFLOWS_SHELF_EXPANDED_KEY,
+    false,
+    Schema.Boolean,
+  );
   const workflowIds = useWorkflowEnvironmentIds();
   const workflowLists = useAtomValue(
     serverEnvironment.workflowSidebarAcross(JSON.stringify(workflowIds)),
@@ -1603,6 +1609,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       runs: AsyncResult.getOrElse(result, () => null)?.runs ?? [],
     })),
     threads,
+    projectByKey,
     scopedProjectKeys,
     snoozeNow,
   );
@@ -2685,6 +2692,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
   const shelfLayoutKey = [
     workingShelfExpanded,
+    workflowsShelfExpanded,
     scheduledShelfExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,
@@ -4595,6 +4603,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 <SidebarWorkflowShelf
                                   key="workflows-shelf"
                                   entries={workflowEntries}
+                                  expanded={workflowsShelfExpanded}
+                                  onToggle={() => setWorkflowsShelfExpanded((value) => !value)}
                                   projectByKey={projectByKey}
                                   className={cn(workingThreads.length === 0 && "mt-auto")}
                                   timestampFormat={timestampFormat}

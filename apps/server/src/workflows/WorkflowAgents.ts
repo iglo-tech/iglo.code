@@ -118,5 +118,7 @@ export class WorkflowAgents extends Context.Service<
       },
       options?: { readonly once?: boolean },
     ) => Effect.Effect<"stopped" | "ended", WorkflowAgentError>;
+    /** The project a thread of this environment is in, or nothing for a thread it does not know. */
+    readonly projectOf: (threadId: string) => Effect.Effect<string | undefined>;
   }
 >()("t3/workflows/WorkflowAgents") {}
