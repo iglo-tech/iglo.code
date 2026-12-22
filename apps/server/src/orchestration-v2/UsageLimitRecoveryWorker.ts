@@ -31,11 +31,7 @@ const makeSweep = Effect.gen(function* () {
   const workflowOwns = Effect.fn("UsageLimitRecoveryWorker.workflowOwns")(function* (
     candidate: ProjectionStore.ProjectionLimitRecoveryCandidate,
   ) {
-    if (
-      candidate.limitRecovery?.manual &&
-      (candidate.limitRecovery.runId === candidate.latestRunId ||
-        candidate.limitRecovery.runId === candidate.refusedContinuationOfRunId)
-    )
+    if (candidate.limitRecovery?.manual && candidate.limitRecovery.runId === candidate.latestRunId)
       return false;
     let id = candidate.latestRunId;
     const seen = new Set<typeof id>();
@@ -45,7 +41,7 @@ const makeSweep = Effect.gen(function* () {
       if (!run) return true;
       if (workflowMessage(run, candidate.workflowRun !== undefined)) return true;
       // A person continuing a turn owns the new work, even on a former workflow thread.
-      if (run.manualContinuationOfRunId !== undefined) return false;
+      if (run.manualLimitResume || run.manualContinuationOfRunId !== undefined) return false;
       id = continuationSource(run) ?? null;
     }
     return false;

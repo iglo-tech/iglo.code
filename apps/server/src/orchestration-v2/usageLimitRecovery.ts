@@ -68,9 +68,6 @@ export function limitRecoveryCommand(
       limitRecovery: {
         runId: thread.latestRunId,
         resetAt: thread.usageLimitResetAt,
-        ...(recovery?.manual && recovery.runId === thread.refusedContinuationOfRunId
-          ? { manual: true as const }
-          : {}),
         autoResume: resumes,
         snooze: snooze && resetMs > nowMs,
       },

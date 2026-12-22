@@ -314,6 +314,44 @@ it.effect("only the step resumes a workflow limit, including an arm persisted be
     });
     yield* sweep;
     assert.lengthOf(yield* runs(live), 2);
+
+    // A person's continuation can exhaust another quota window after doing more work.
+    for (const count of [2, 3, 4]) {
+      const current = (yield* runs(chosen)).at(-1)!;
+      const at = yield* DateTime.now;
+      const reset = DateTime.formatIso(DateTime.add(at, { minutes: 2 }));
+      yield* settings.updateSettings({ autoResumeLimitedThreads: count !== 4 });
+      yield* sink.write({
+        events: [
+          runEvent(
+            "chosen-failed:" + count,
+            "run.updated",
+            { ...current, status: "failed", completedAt: at },
+            at,
+          ),
+          turnItemUpdatedEvent("chosen-error:" + count, {
+            ...makeDynamicToolItem(chosen.threadId, TurnItemId.make("item:chosen:" + count), at, {
+              runId: current.id,
+              status: "failed",
+            }),
+            nodeId: current.rootNodeId,
+            type: "error",
+            failure: {
+              class: "usage_limit",
+              message: "Limited again",
+              code: null,
+              retryable: null,
+              resetAt: reset,
+            },
+          }),
+        ],
+      });
+      yield* sweep;
+      yield* TestClock.adjust("3 minutes");
+      yield* sweep;
+      yield* sweep;
+      assert.lengthOf(yield* runs(chosen), count === 4 ? count : count + 1);
+    }
   }).pipe(
     Effect.provide(
       McpToolkitSupport.makeMcpTestBaseLayer({

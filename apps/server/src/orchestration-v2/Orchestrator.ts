@@ -9200,6 +9200,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const freshContext = command.freshContext === true;
     // A result is asked of one whole turn, so a send that declares one never joins a running turn.
     // A run that continues one cut short still owes that run's result.
+    const limitContinuation =
+      command.usageLimitContinuationOfRunId === undefined
+        ? {}
+        : {
+            usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId,
+            ...(projection.thread.limitRecovery?.manual
+              ? { manualLimitResume: true as const }
+              : {}),
+          };
     const continuedRunId =
       command.restartContinuationOfRunId ??
       command.usageLimitContinuationOfRunId ??
@@ -9887,9 +9896,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.manualContinuationOfRunId === undefined
           ? {}
           : { manualContinuationOfRunId: command.manualContinuationOfRunId }),
-        ...(command.usageLimitContinuationOfRunId === undefined
-          ? {}
-          : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
+        ...limitContinuation,
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
         ...(freshContext ? { freshContext: true } : {}),
         ...output,
@@ -10351,9 +10358,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.manualContinuationOfRunId === undefined
           ? {}
           : { manualContinuationOfRunId: command.manualContinuationOfRunId }),
-        ...(command.usageLimitContinuationOfRunId === undefined
-          ? {}
-          : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
+        ...limitContinuation,
         ...(dispatchMode.type === "defer_start" && dispatchMode.workspaceStrategy !== undefined
           ? { workspacePreparation: dispatchMode.workspaceStrategy }
           : {}),
@@ -11239,9 +11244,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(command.manualContinuationOfRunId === undefined
         ? {}
         : { manualContinuationOfRunId: command.manualContinuationOfRunId }),
-      ...(command.usageLimitContinuationOfRunId === undefined
-        ? {}
-        : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
+      ...limitContinuation,
       ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
       ...wakeWorkStartedAt(projection, command),
       ...output,
