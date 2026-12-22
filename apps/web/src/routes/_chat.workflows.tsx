@@ -3,7 +3,8 @@ import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { readWorkflowPane } from "../components/workflows/workflowPane.logic";
-import { WorkflowsPage, type WorkflowsSearch } from "../components/workflows/WorkflowsPage";
+import { WorkflowsPage } from "../components/workflows/WorkflowsPage";
+import type { WorkflowsSearch } from "../components/workflows/workflowsSearch";
 
 const PARAM_MAX = 200;
 
@@ -27,8 +28,9 @@ export const Route = createFileRoute("/_chat/workflows")({
     env: sliceParam(raw.env),
     run: sliceParam(raw.run),
     ...readWorkflowPane(raw.pane, raw.tab),
-    ...(raw.view === "queue" ? { view: "queue" as const } : {}),
-    ...(raw.view === "queue" && raw.detail === "run" ? { detail: "run" as const } : {}),
+    // Both always set for the same reason: a view decides whether a run opens on its own.
+    view: raw.view === "queue" || raw.view === "all" ? raw.view : undefined,
+    detail: raw.detail === "run" ? "run" : undefined,
     ...(raw.definitions === "all"
       ? { definitions: "all" as const }
       : raw.definitions === true || raw.definitions === "true"

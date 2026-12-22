@@ -27,7 +27,6 @@ import {
   plural,
 } from "gt-react";
 import {
-  ArrowLeftIcon,
   ArrowUpRightIcon,
   ExternalLinkIcon,
   ChevronRightIcon,
@@ -240,6 +239,45 @@ const AnswerDrafts = createContext<{
   readonly set: (key: string, reason: string | null) => void;
 } | null>(null);
 
+export function WorkflowStopButton({
+  environmentId,
+  run,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly run: WorkflowRun;
+}) {
+  const gt = useGT();
+  const canCancel = useAtomValue(serverEnvironment.cancelWorkflowRun.permissionAtom(environmentId));
+  const cancel = useAtomCommand(serverEnvironment.cancelWorkflowRun, { label: "workflow cancel" });
+  const [busy, setBusy] = useState(false);
+  if (run.endedAt !== null) return null;
+  const cancelRun = async () => {
+    if (busy) return;
+    // Busy while the dialog is up, so a second click does not open a second one.
+    setBusy(true);
+    const confirmed = await (requestConfirmDialog(
+      gt`Cancel ${{ title: run.title }}? Its agents stop and the run cannot be resumed.`,
+      { variant: "destructive" },
+    ) ?? Promise.resolve(false));
+    if (!confirmed) return setBusy(false);
+    const result = await cancel({ environmentId, input: { runId: run.runId } });
+    setBusy(false);
+    reportFailure(gt`Could not cancel the run`, result);
+  };
+  return (
+    <Button
+      size="xs"
+      variant="ghost-destructive"
+      disabled={busy || !canCancel}
+      title={gt`Cancel run`}
+      onClick={() => void cancelRun()}
+    >
+      <SquareIcon className="size-2.5 fill-current" />
+      <span className="max-sm:sr-only">{gt`Stop`}</span>
+    </Button>
+  );
+}
+
 export function WorkflowRunFeed({
   environmentId,
   node,
@@ -248,8 +286,10 @@ export function WorkflowRunFeed({
   onSelect,
   onOpenThread,
   onOpenReference,
-  onDecide,
-  embedded = false,
+  questionsElsewhere = false,
+  titled = true,
+  serverLabel = null,
+  offline = false,
   context,
   referencesAfter,
 }: {
@@ -258,16 +298,17 @@ export function WorkflowRunFeed({
   readonly parent: WorkflowRun | null;
   /** What shows beside the run, so the card or chip that opened it can say so. */
   readonly shownTab: WorkflowPaneTab | null;
-  readonly onSelect: (runId: string | null) => void;
+  readonly onSelect: (runId: string) => void;
   readonly onOpenThread: (thread: WorkflowThreadTarget) => void;
   readonly onOpenReference: (reference: WorkflowRunReference, opener: HTMLButtonElement) => void;
-  /** Where its questions are decided instead of here: each shows as a way there. */
-  readonly onDecide?: (question: WorkflowQuestion) => void;
-  /**
-   * Shown inside a view that has its own way back, so the feed shows none; with `onDecide`, that
-   * view also holds the decision, so the feed leaves its questions out.
-   */
-  readonly embedded?: boolean;
+  /** The host holds the decision, so the feed leaves the questions out. */
+  readonly questionsElsewhere?: boolean;
+  /** False where the page's header already names the run, with its state and Stop. */
+  readonly titled?: boolean;
+  /** The server the run is on, where there is more than one. */
+  readonly serverLabel?: string | null;
+  /** The server is away: the run can be read, not acted on. */
+  readonly offline?: boolean;
   /** The host's own line above the title: its way back and actions, and what it adds. */
   readonly context?: ReactNode;
   /** Beside the run's linked items, the host's actions for them. */
@@ -294,11 +335,8 @@ export function WorkflowRunFeed({
   );
   const parent = listedParent ?? parentDetail.data?.run ?? null;
   const canResume = useAtomValue(serverEnvironment.resumeWorkflowRun.permissionAtom(environmentId));
-  const canCancel = useAtomValue(serverEnvironment.cancelWorkflowRun.permissionAtom(environmentId));
   const resume = useAtomCommand(serverEnvironment.resumeWorkflowRun, { label: "workflow resume" });
-  const cancel = useAtomCommand(serverEnvironment.cancelWorkflowRun, { label: "workflow cancel" });
   const [busy, setBusy] = useState(false);
-  const target = { environmentId, input: { runId: run.runId } };
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(() => new Map());
   const answerDrafts = {
     get: (key: string) => drafts.get(key) ?? null,
@@ -313,22 +351,9 @@ export function WorkflowRunFeed({
   const resumeRun = async () => {
     if (busy) return;
     setBusy(true);
-    const result = await resume(target);
+    const result = await resume({ environmentId, input: { runId: run.runId } });
     setBusy(false);
     reportFailure(gt`Could not resume the run`, result);
-  };
-  const cancelRun = async () => {
-    if (busy) return;
-    // Busy while the dialog is up, so a second click does not open a second one.
-    setBusy(true);
-    const confirmed = await (requestConfirmDialog(
-      gt`Cancel ${{ title: run.title }}? Its agents stop and the run cannot be resumed.`,
-      { variant: "destructive" },
-    ) ?? Promise.resolve(false));
-    if (!confirmed) return setBusy(false);
-    const result = await cancel(target);
-    setBusy(false);
-    reportFailure(gt`Could not cancel the run`, result);
   };
   const ended = run.endedAt !== null;
   const ranMs = ended
@@ -382,7 +407,7 @@ export function WorkflowRunFeed({
       attempts={attempts}
       reason={reason}
       nowMs={nowMs}
-      disabled={busy || !canResume || run.retired}
+      disabled={busy || offline || !canResume || run.retired}
       onResume={() => void resumeRun()}
       kept={(steps ?? []).some((step) => step.status === "completed")}
     />
@@ -523,16 +548,6 @@ export function WorkflowRunFeed({
       <article aria-label={run.title} className="flex w-full min-w-0 flex-col px-5 pt-5 pb-10">
         <header className="space-y-1">
           {context}
-          <Button
-            size="sm"
-            variant="ghost"
-            className={cn("-ms-2.5 md:hidden", embedded && "hidden")}
-            onClick={() => onSelect(null)}
-            aria-label={gt`Back to the list of runs`}
-          >
-            <ArrowLeftIcon />
-            <T context="noun, the list of workflow runs">Runs</T>
-          </Button>
           {parent === null ? null : (
             <button
               type="button"
@@ -544,28 +559,25 @@ export function WorkflowRunFeed({
               </T>
             </button>
           )}
-          <div className="flex items-center gap-2">
-            <h2 className="min-w-0 flex-1 text-base font-semibold break-words">
-              <bdi dir={textDirection(run.title)}>{run.title}</bdi>
-            </h2>
-            <WorkflowStateWord node={node} />
-            {ended ? null : (
-              <Button
-                size="xs"
-                variant="ghost-destructive"
-                disabled={busy || !canCancel}
-                title={gt`Cancel run`}
-                onClick={() => void cancelRun()}
-              >
-                <SquareIcon className="size-2.5 fill-current" />
-                {gt`Stop`}
-              </Button>
-            )}
-          </div>
+          {titled ? (
+            <div className="flex items-center gap-2">
+              <h2 className="min-w-0 flex-1 text-base font-semibold break-words">
+                <bdi dir={textDirection(run.title)}>{run.title}</bdi>
+              </h2>
+              <WorkflowStateWord node={node} />
+              <WorkflowStopButton environmentId={environmentId} run={run} />
+            </div>
+          ) : null}
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
             <WorkflowChip name={run.workflow} />
             <span>{run.workflow}</span>
             <span aria-hidden>·</span>
+            {serverLabel === null ? null : (
+              <>
+                <span dir="auto">{serverLabel}</span>
+                <span aria-hidden>·</span>
+              </>
+            )}
             <span>
               <T>
                 started{" "}
@@ -632,17 +644,15 @@ export function WorkflowRunFeed({
         {/* Above the steps, so a waiting question is read at full width without scrolling to it.
             One element whether or not the steps are there: a card made again when they arrive
             loses focus and forgets an answer it is still sending. */}
-        {(embedded && onDecide !== undefined ? [] : node.questions).map((question) => (
-          <div key={question.name} className="mt-4 max-w-3xl">
-            {onDecide === undefined ? (
-              <WorkflowQuestionCard
-                environmentId={environmentId}
-                question={question}
-                onOpenThread={onOpenThread}
-              />
-            ) : (
-              <DecisionLink question={question} onDecide={onDecide} />
-            )}
+        {(questionsElsewhere ? [] : openQuestions(node)).map(({ question, askedBy }) => (
+          <div key={`${question.runId}:${question.name}`} className="mt-4 max-w-3xl">
+            <WorkflowQuestionCard
+              environmentId={environmentId}
+              question={question}
+              askedBy={askedBy.runId === run.runId ? null : askedBy}
+              offline={offline}
+              onOpenThread={onOpenThread}
+            />
           </div>
         ))}
         {withoutSteps ? null : (
@@ -1594,7 +1604,7 @@ function WorkflowBeatCard({
   readonly child: WorkflowRunNode | null;
   readonly nowMs: number;
   readonly open: boolean;
-  readonly onSelect: (runId: string | null) => void;
+  readonly onSelect: (runId: string) => void;
   readonly onOpenThread: (thread: WorkflowThreadTarget) => void;
 }) {
   const gt = useGT();
@@ -1725,6 +1735,7 @@ function WorkflowBeatCard({
       );
     case "run": {
       const title = beat.childRun?.title ?? beat.name;
+      const childRunId = beat.childRun?.runId;
       return (
         <FeedCard label={title}>
           <CardHead
@@ -1738,13 +1749,11 @@ function WorkflowBeatCard({
             action={
               <>
                 {child === null ? null : <WorkflowStateWord node={child} />}
-                <Button
-                  size="compact"
-                  variant="outline"
-                  onClick={() => onSelect(beat.childRun?.runId ?? null)}
-                >
-                  <T>Open run</T>
-                </Button>
+                {childRunId === undefined ? null : (
+                  <Button size="compact" variant="outline" onClick={() => onSelect(childRunId)}>
+                    <T>Open run</T>
+                  </Button>
+                )}
               </>
             }
           />
@@ -1966,40 +1975,26 @@ function WorkflowPauseCard({
   );
 }
 
-/** A question decided elsewhere: what it asks, and the way to where it is answered. */
-function DecisionLink({
-  question,
-  onDecide,
-}: {
-  readonly question: WorkflowQuestion;
-  readonly onDecide: (question: WorkflowQuestion) => void;
-}) {
-  const view = readWorkflowQuestion(question);
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2">
-      <span className={cn("text-xs font-medium", WORKFLOW_TONE_CLASS.input)}>
-        <T context="the workflow run waits on a person">Needs you</T>
-      </span>
-      <span dir="auto" className="min-w-0 flex-1 truncate text-sm">
-        {view.title}
-      </span>
-      <span className="text-xs text-muted-foreground">
-        <RelativeLabel value={question.askedAt} />
-      </span>
-      <Button size="xs" onClick={() => onDecide(question)}>
-        <T>Go to decision</T>
-      </Button>
-    </div>
-  );
-}
+/** What the run waits on a person for, its own questions first, then those of runs it invoked. */
+const openQuestions = (
+  node: WorkflowRunNode,
+): ReadonlyArray<{ readonly question: WorkflowQuestion; readonly askedBy: WorkflowRun }> => [
+  ...node.questions.map((question) => ({ question, askedBy: node.run })),
+  ...node.children.flatMap(openQuestions),
+];
 
 function WorkflowQuestionCard({
   environmentId,
   question,
+  askedBy,
+  offline,
   onOpenThread,
 }: {
   readonly environmentId: EnvironmentId;
   readonly question: WorkflowQuestion;
+  /** The run that asks, where it is one the shown run invoked. */
+  readonly askedBy: WorkflowRun | null;
+  readonly offline: boolean;
   readonly onOpenThread: (thread: WorkflowThreadTarget) => void;
 }) {
   const gt = useGT();
@@ -2011,9 +2006,10 @@ function WorkflowQuestionCard({
   const setReason = (next: string | null) =>
     drafts === null ? setOwnReason(next) : drafts.set(draftKey, next);
   const [busy, setBusy] = useState(false);
-  const canAnswer = useAtomValue(
+  const allowed = useAtomValue(
     serverEnvironment.answerWorkflowQuestion.permissionAtom(environmentId),
   );
+  const canAnswer = allowed && !offline;
   const answer = useAtomCommand(serverEnvironment.answerWorkflowQuestion, {
     label: "workflow answer",
   });
@@ -2052,6 +2048,14 @@ function WorkflowQuestionCard({
         <span className={cn("font-medium", WORKFLOW_TONE_CLASS.input)}>
           <T context="the workflow run waits on a person">Needs you</T>
         </span>
+        {askedBy === null ? null : (
+          <>
+            <span dir="auto" className="min-w-0 truncate">
+              {askedBy.title}
+            </span>
+            <span aria-hidden>·</span>
+          </>
+        )}
         <span>
           <T>
             asked{" "}

@@ -278,6 +278,13 @@ export function useQuietThreadShells(live = false): ReadonlyArray<EnvironmentThr
   );
 }
 
+/** What `select` draws from every thread shell; re-renders only when that changes. */
+export function useQuietThreadShellsSelector<A>(
+  select: (shells: ReadonlyArray<EnvironmentThreadShell>) => A,
+): A {
+  return useAtomValue(environmentThreadShells.quietThreadShellsAtom, select);
+}
+
 export function useChildThreadInputs(ref: ScopedThreadRef | null) {
   return useAtomValue(
     ref === null ? EMPTY_THREAD_SHELLS_ATOM : environmentThreadShells.childThreadInputsAtom(ref),
