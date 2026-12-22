@@ -1557,8 +1557,8 @@ export const make = Effect.gen(function* () {
         },
       }));
     }),
-    // A lost read failed the step. Reopening its watch, including after a restart,
-    // restores cancellation and recovery of that same turn without counting another try.
+    // Older servers failed the step on a lost read. Restore the same turn on
+    // reopening its watch without counting another try.
     restoreAgentWait: Effect.fn("WorkflowStore.restoreAgentWait")(function* (wait, step, turn) {
       const restored = yield* sql`
         UPDATE workflow_steps SET status = 'running', ended_at = NULL, detail = NULL

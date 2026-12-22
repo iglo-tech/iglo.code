@@ -18,7 +18,6 @@ export class WorkflowAgentError extends Schema.TaggedError<WorkflowAgentError>()
   {
     reason: Schema.String,
     final: Schema.optional(Schema.Boolean),
-    recoveryUnknown: Schema.optional(Schema.Boolean),
   },
 ) {
   override get message(): string {
@@ -56,9 +55,10 @@ export type AgentTurn = typeof AgentTurn.Type;
 export const AgentResult = Schema.Struct({
   /**
    * How the turn ended. `stopped` is someone ending it on purpose, which is not a reason to try
-   * again; `failed` is the turn dying underneath the agent. A `limited` turn has no recovery left.
+   * again. A `failed` turn died, a `limited` turn has no recovery left, and an `unknown`
+   * result may still have a running turn on the other side of a lost response.
    */
-  ending: Schema.Literals(["completed", "failed", "stopped", "limited"]),
+  ending: Schema.Literals(["completed", "failed", "stopped", "limited", "unknown"]),
   detail: Schema.String,
   reply: Schema.String,
   /** What the agent submitted against the output schema, when it did. */
@@ -72,9 +72,7 @@ export const followLimit = Effect.fn("WorkflowAgents.followLimit")(function* (
   canResume: Effect.Effect<boolean> | undefined,
   check: (resume: boolean) => Effect.Effect<WorkflowRecovery, WorkflowAgentError>,
 ) {
-  const recover = Effect.flatMap(canResume ?? Effect.succeed(false), check).pipe(
-    Effect.mapError((error) => new WorkflowAgentError({ ...error, recoveryUnknown: true })),
-  );
+  const recover = Effect.flatMap(canResume ?? Effect.succeed(false), check);
   let result = yield* recover;
   while (result.status === "pending") result = yield* recover;
   return result;

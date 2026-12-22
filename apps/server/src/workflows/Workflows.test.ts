@@ -2370,7 +2370,8 @@ it.effect("two agents run side by side, and one past its time limit is stopped",
 it.effect("resuming a lost watch recovers the limited turn without another attempt", () =>
   Effect.gen(function* () {
     const reads: string[] = [];
-    const { boot } = yield* harness(undefined, (fake) => ({
+    const exposed = exposedStore();
+    const { boot } = yield* harness(exposed.layer, (fake) => ({
       ...fake.service,
       result: (turn, options) =>
         Effect.gen(function* () {
@@ -2402,6 +2403,8 @@ it.effect("resuming a lost watch recovers the limited turn without another attem
           { idempotencyKey: "lost" },
         );
         yield* workflows.waitFor(runId, status("paused"));
+        // Earlier servers marked the step failed when they lost sight of the turn.
+        yield* (yield* exposed.store).stepEnded(runId, "write", "failed", "peer offline");
         yield* workflows.resume(runId);
         const next = yield* workflows.waitFor(
           runId,
@@ -3873,6 +3876,50 @@ it.effect("an item finds its runs past the newest 500 runs of every subject", ()
         assert.deepStrictEqual(
           byItem.runs.map((run) => run.runId),
           [quiet.runId],
+        );
+      }),
+    );
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+);
+
+it.effect("a lost recovery response stops the original turn before fallback or cancellation", () =>
+  Effect.gen(function* () {
+    const { boot, agents } = yield* harness(undefined, (fake) => ({
+      ...fake.service,
+      result: (turn, options) =>
+        turn.turnId.endsWith("/first/0") || turn.turnId.endsWith("/write/0")
+          ? followLimit(options?.canResume, () =>
+              Effect.fail(new WorkflowAgentError({ reason: "delivery response lost" })),
+            ).pipe(Effect.andThen(Effect.die("unexpected recovery response")))
+          : fake.service.result(turn, options),
+    }));
+    yield* boot(
+      Effect.gen(function* () {
+        const workflows = yield* Workflows.Workflows;
+        const fallback = yield* workflows.start(
+          "fallback",
+          { project: "p1" },
+          { idempotencyKey: "lost-delivery" },
+        );
+        yield* agents.end(fallback.runId, "first/1", { output: { head: "unexpected retry" } });
+        yield* agents.end(fallback.runId, "second/0", { output: { head: "fallback" } });
+        const done = yield* workflows.waitFor(fallback.runId, status("completed", "paused"));
+        assert.deepEqual(
+          agents.interrupted.map((t) => t.turnId),
+          [`${fallback.runId}/first/0`],
+        );
+        assert.include(done.result as string, "fallback after:");
+        assert.include(done.result as string, "delivery response lost");
+        const paused = yield* workflows.start(
+          "fix",
+          { project: "p1", environment: "env-b" },
+          { idempotencyKey: "cancel-lost" },
+        );
+        yield* workflows.waitFor(paused.runId, status("paused"));
+        yield* workflows.cancel(paused.runId, "done");
+        assert.deepEqual(
+          agents.interrupted.map((t) => t.turnId),
+          [`${fallback.runId}/first/0`, `${paused.runId}/write/0`],
         );
       }),
     );
