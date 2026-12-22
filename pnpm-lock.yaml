@@ -337,7 +337,7 @@ patchedDependencies:
   '@legendapp/list@3.9.0': 3dc242f478d91f79c29691d2ef19f55dc74b0744fa2a56080a9af166ef0f886c
   '@muse-code/sdk@1.4.6': e77dbb28105a39fad317279d9f89343903dcdd4e7048dfc6733338cdb9c234f9
   '@opencode-ai/sdk@1.15.13': 8baa895f1aa22188d41ec6b96e3cbce8d43af74e7e8f57ea497341df40bc1fe4
-  '@pierre/diffs@1.7.0-beta.4': 5eae399aa4f300d5c757e3bb1a3d17bb2425f338aafcd71f21cfe34cb5e63389
+  '@pierre/diffs@1.7.0-beta.4': 1231fecb931f41cfbd0c0884f39e9c0105c013a4ce03f635a573078b31ac2630
   '@pierre/trees@1.0.0': fccf9082148350770770aeeff5bea37630c15a2509a71fa1067b1255c53a2eb8
   '@vitest/browser@5.1.2': 92f36cbf5b1f90691fa696db358eaaf7be96c34fb051b218348437998005cf36
   '@zip.js/zip.js@2.25.0': 62b608aaa02ac3c9e1307c4980f1544b74574da22b26fbca9c29ef8724a6911d
@@ -670,7 +670,7 @@ importers:
         version: 1.8.0
       '@pierre/diffs':
         specifier: 1.7.0-beta.4
-        version: 1.7.0-beta.4(patch_hash=5eae399aa4f300d5c757e3bb1a3d17bb2425f338aafcd71f21cfe34cb5e63389)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 1.7.0-beta.4(patch_hash=1231fecb931f41cfbd0c0884f39e9c0105c013a4ce03f635a573078b31ac2630)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@pierre/trees':
         specifier: 1.0.0
         version: 1.0.0(patch_hash=fccf9082148350770770aeeff5bea37630c15a2509a71fa1067b1255c53a2eb8)(@pierre/theme@2.0.0)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(shiki@4.6.0)
@@ -931,7 +931,7 @@ importers:
     dependencies:
       '@pierre/diffs':
         specifier: 1.7.0-beta.4
-        version: 1.7.0-beta.4(patch_hash=5eae399aa4f300d5c757e3bb1a3d17bb2425f338aafcd71f21cfe34cb5e63389)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 1.7.0-beta.4(patch_hash=1231fecb931f41cfbd0c0884f39e9c0105c013a4ce03f635a573078b31ac2630)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@t3tools/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -9398,7 +9398,7 @@ snapshots:
 
   '@oxlint/plugins@1.96.0': {}
 
-  '@pierre/diffs@1.7.0-beta.4(patch_hash=5eae399aa4f300d5c757e3bb1a3d17bb2425f338aafcd71f21cfe34cb5e63389)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@pierre/diffs@1.7.0-beta.4(patch_hash=1231fecb931f41cfbd0c0884f39e9c0105c013a4ce03f635a573078b31ac2630)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@pierre/highlights': 0.5.1
       '@pierre/patches': 0.0.1

@@ -30,6 +30,10 @@
     "packages/client-runtime/src/wordDiffCoverage.ts": ["exports"],
     "packages/shared/src/markdownStreamBlocks.ts": ["exports"],
     "packages/shared/src/speech.ts": ["exports"],
+    "packages/client-runtime/src/mcpServerForm.ts": ["exports"],
+    "packages/client-runtime/src/reviewDiffReuse.ts": ["exports"],
+    "packages/client-runtime/src/typedText.ts": ["exports"],
+    "packages/contracts/src/environmentConnectHttp.ts": ["exports"],
     "packages/client-runtime/src/issueLinks.ts": ["exports"],
     "packages/client-runtime/src/issueList.ts": ["exports"],
     "packages/client-runtime/src/state/threadSearch.ts": ["exports"],
@@ -191,7 +195,6 @@
         "src/**/*.raw.{js,mjs,cjs}!",
         "scripts/cli.ts",
         "scripts/fetch-expo-schema.ts",
-        "scripts/probe-claude-fork-local-rollback-replay.ts",
         "scripts/update-test-shard-weights.ts",
         "scripts/verify-background-live.ts",
         // Manual runtime smoke and web regression tools.

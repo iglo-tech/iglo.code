@@ -146,6 +146,7 @@ without a sign-in:
 ```sh
 id=$(iglo.code thread start . "Find why the tests are slow")
 iglo.code thread send "$id" "Now fix it" --wait
+iglo.code thread send "$id" "Start over: review the diff" --fresh
 iglo.code thread show "$id"
 iglo.code thread list
 ```
@@ -169,7 +170,12 @@ reported by `orchestrator_capabilities`. `true` and `false` set on/off options.
 result that always includes the thread id.
 
 `thread list` shows a thread that asked a question as `needs input`, and
-`thread send` answers that question instead of queuing a new turn.
+`thread send` answers that question instead of queuing a new turn. With
+`--fresh` it exits with an error until the question is answered.
+
+To start a fresh provider session in the same thread, pass `--fresh` to
+`thread send`. The composer's `/clear` does not work here: `thread send`
+passes it to the provider as ordinary message text.
 
 `iglo.code thread configure <id>` prints a thread's provider and model. With
 `--provider` and `--model` (and `--option`), it saves them right away, as the

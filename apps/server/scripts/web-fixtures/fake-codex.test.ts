@@ -8,10 +8,10 @@ import * as NodeReadline from "node:readline";
 import * as NodeURL from "node:url";
 import { expect, test } from "@effect/vitest";
 import * as Schema from "effect/Schema";
-import { ServerNotification, v1 } from "effect-codex-app-server/schema";
+import { InitializeResponse, ServerNotification } from "effect-codex-app-server/schema";
 
 const decodeNotification = Schema.decodeUnknownSync(ServerNotification);
-const decodeInitialize = Schema.decodeUnknownSync(v1.InitializeResponse);
+const decodeInitialize = Schema.decodeUnknownSync(InitializeResponse);
 
 test("a background Codex probe initializes without fixture control or CODEX_HOME", async () => {
   const cwd = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-fake-codex-probe-"));
