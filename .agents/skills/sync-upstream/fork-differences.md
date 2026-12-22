@@ -93,6 +93,13 @@ current when an authorized change replaces a decision.
   `auth.email` read from its `usage-home` token copy (`readAccountEmail`, `clearUsage`,
   `pendingAccountClears` in `AntigravityProvider.ts`, #53053); that stays out, so keep the fork's
   `AntigravityProvider.ts`, `antigravityUsageLimits.ts`, and their tests on conflict.
+- **Telemetry goes only to an endpoint the user sets.** Upstream's levels (Off, Minimal, Full; #56412)
+  post to its own ingest and default to Minimal. Here `AnalyticsService.ts` resolves a locked
+  `off` (`lockDetail` names `IGLO_CODE_POSTHOG_HOST`) whenever no endpoint is set, so Settings shows
+  why and nothing is collected, and it posts PostHog `/batch/` payloads (`IGLO_CODE_POSTHOG_KEY`
+  optional, level in `telemetryTier`) instead of upstream's `/v2/events`. Never bring back a default
+  host. The web `cloud/publicConfig.ts` keeps the client's level but no relay tracing consent, and
+  the Settings row links to the fork's own telemetry guide.
 - **Per-thread usage.** Fork-only `thread_usage` MCP tool
   (`mcp/toolkits/usage`, `usage/ThreadUsageService.ts`,
   `contracts/threadUsage.ts`) reads token and context usage per thread and

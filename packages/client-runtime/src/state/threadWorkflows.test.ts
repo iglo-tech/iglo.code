@@ -104,7 +104,7 @@ describe("thread workflows", () => {
   });
 
   it("keeps provider switching after the next-turn selection moved to another provider", () => {
-    // t3_thread_configure saves the new provider before any turn runs on it.
+    // thread_configure saves the new provider before any turn runs on it.
     const projection = {
       thread: {
         id: "thread",

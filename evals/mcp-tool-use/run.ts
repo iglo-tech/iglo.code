@@ -76,7 +76,7 @@ import {
   FeedbackNotRequestedError,
   resolveFeedbackSubject,
 } from "../../apps/server/src/feedback/FeedbackReport.ts";
-import { scrubFeedback } from "../../apps/server/src/feedback/scrubFeedback.ts";
+import { scrubFeedback } from "@t3tools/shared/telemetryScrub";
 import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environment/tools.ts";
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
 import { IssuesToolkit } from "../../apps/server/src/mcp/toolkits/issues/tools.ts";
@@ -1134,7 +1134,7 @@ type Sample = {
   readonly mockCalls: Map<string, number>;
   /** `world.pendingQuestions` request ids the agent answered. */
   readonly answered: Set<string>;
-  /** The layout this sample's last t3_theme_set stored; t3_theme_read then returns it, as T3 does. */
+  /** The layout this sample's last theme_set stored; theme_read then returns it, as T3 does. */
   sidebarRowLayout?: StoredSidebarRowLayout;
 };
 
@@ -2665,7 +2665,7 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     });
   }
   // The real tool refuses an incomplete layout, so a mock must not accept one.
-  const layout = name === "t3_theme_set" ? input.sidebarRowLayout : undefined;
+  const layout = name === "theme_set" ? input.sidebarRowLayout : undefined;
   const layoutProblem =
     layout === undefined
       ? null

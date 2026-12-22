@@ -46,6 +46,11 @@ if (!TELEMETRY_CHANNELS.includes(telemetryChannel)) {
 
 // Emit one module graph before Bun compiles it; bundling Effect keeps one shared HTTP/auth context.
 const packExecutable = process.env.IGLO_CODE_PACK_EXE === "1";
+const bundledOfficeEngines = new Set<string>();
+// Inside the compiled CLI import.meta.url is Bun's virtual root; the client sits beside the executable.
+const bundleUrl = packExecutable
+  ? 'process.getBuiltinModule("node:url").pathToFileURL(process.execPath)'
+  : "import.meta.url";
 
 // The root config's `projects` route repo-root runs to package configs,
 // including this one. Inheriting them would make this config a container.
@@ -76,6 +81,28 @@ export default mergeConfig(
               code: JSON.stringify({ ...packageJson, version: buildVersion }),
               moduleType: "json",
             };
+          },
+        },
+        {
+          // The web client beside the bundle already ships these engines.
+          name: "t3code:office-engines",
+          transform: {
+            filter: { id: /@betteroffice/, code: /_bg\.wasm/ },
+            handler: (source) => ({
+              map: null,
+              code: source.replaceAll(
+                /new URL\("\.\/generated\/(?:edit\/)?((?:docx_edit|pptx_wasm|xlsx_wasm)_bg)\.wasm",import\.meta\.url\)/g,
+                (_, engine: string) => {
+                  bundledOfficeEngines.add(engine);
+                  const assets = `new URL("./client/assets/",${bundleUrl})`;
+                  return `new URL(process.getBuiltinModule("node:fs").readdirSync(${assets}).find((name)=>name.startsWith("${engine}-")),${assets})`;
+                },
+              ),
+            }),
+          },
+          buildEnd() {
+            if (bundledOfficeEngines.size !== 3)
+              this.error("BetterOffice changed how it locates its engines.");
           },
         },
       ],

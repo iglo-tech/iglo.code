@@ -47,6 +47,7 @@ import {
   OrchestrationV2FileOperation,
   OrchestrationV2RunStatus,
   OrchestrationV2TurnItemStatus,
+  type OrchestrationV2ThreadHandoff,
   isProviderNativeSubagentThread,
 } from "./orchestrationV2.ts";
 import {
@@ -245,12 +246,12 @@ export const orchestratorMcpReadOnlySubagentSend = (input: {
     : input.parentThreadId === null
       ? ""
       : ` To change its work, message its parent thread ${input.parentThreadId}.`;
-  return `Nothing was sent: thread ${input.threadId} is a subagent its provider runs, so it is read-only. Do not send to it again. t3_thread_read shows its work.${next}`;
+  return `Nothing was sent: thread ${input.threadId} is a subagent its provider runs, so it is read-only. Do not send to it again. thread_read shows its work.${next}`;
 };
 
 const OrchestratorMcpThreadReadOnly = Schema.optional(Schema.Literal(true)).annotate({
   description:
-    "A subagent its provider runs. Read it, but t3_thread_send refuses it; to change its work, message its parent thread. Absent when the thread takes messages.",
+    "A subagent its provider runs. Read it, but thread_send refuses it; to change its work, message its parent thread. Absent when the thread takes messages.",
 });
 
 /** `readOnly` for a list or read result: set only on provider-run subagents. */
@@ -258,6 +259,29 @@ export const orchestratorMcpThreadReadOnly = (
   thread: Parameters<typeof isProviderNativeSubagentThread>[0],
 ): { readonly readOnly?: true } =>
   isProviderNativeSubagentThread(thread) ? { readOnly: true } : {};
+
+const OrchestratorMcpThreadMovedTo = Schema.optional(
+  Schema.Struct({ environmentId: EnvironmentId, label: Schema.String, threadId: ThreadId }),
+).annotate({
+  description:
+    "This thread moved to a linked environment and continues there as `threadId`. This is the old copy: its status and settled state are out of date.",
+});
+
+/** `movedTo` for a list or read result: set only on the copy a finished move left behind. */
+export const orchestratorMcpThreadMovedTo = ({
+  handoff,
+}: {
+  readonly handoff?: OrchestrationV2ThreadHandoff | null | undefined;
+}): { readonly movedTo?: typeof OrchestratorMcpThreadMovedTo.Type } =>
+  handoff?.state === "departed"
+    ? {
+        movedTo: {
+          environmentId: handoff.environmentId,
+          label: handoff.label,
+          threadId: handoff.threadId,
+        },
+      }
+    : {};
 
 // Set only on results for still-running tasks whose completion will wake the parent.
 export const ORCHESTRATOR_MCP_RUNNING_TASK_NEXT =
@@ -490,6 +514,7 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   parentThreadId: Schema.NullOr(ThreadId),
   relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
   readOnly: OrchestratorMcpThreadReadOnly,
+  movedTo: OrchestratorMcpThreadMovedTo,
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   /** Set on archived threads only. */
@@ -554,12 +579,13 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   parentThreadId: Schema.NullOr(ThreadId),
   relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
   readOnly: OrchestratorMcpThreadReadOnly,
+  movedTo: OrchestratorMcpThreadMovedTo,
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   runCount: NonNegativeInt,
   itemCount: NonNegativeInt,
   pendingRequestCount: NonNegativeInt,
-  /** Live questions the active turn waits on; answer them with `t3_pending_request`. Absent when none. */
+  /** Live questions the active turn waits on; answer them with `pending_request`. Absent when none. */
   pendingQuestionRequestIds: Schema.optional(Schema.Array(RuntimeRequestId)),
   archived: Schema.Boolean,
   settled: Schema.Boolean,

@@ -10848,7 +10848,6 @@
   "aa48b4d278b7fae5": "Editando en el cuadro de mensaje",
   "49414ffb9aed57ab": "Quitar de la cola",
   "a3c4474123283df4": "Enviado por iglo.code",
-  "ded43a280aed9f20": "Abrir hilo",
   "7635dd64bbbe10ec": "Abrir automatización",
   "a5f0bcfda41e0b8c": "Reanudar lectura",
   "945aec5c9eb93728": "Pausar la lectura",
@@ -11324,8 +11323,6 @@
   "a0670e2dc3d3c7af": ["Abrir en ", ["label"]],
   "658f0fb266dfb29d": "No se pudo abrir el hilo principal",
   "7e2cba596d81ca14": "El hilo principal se eliminó",
-  "d31763024acacb68": ["Delegado desde ", ["label"], ". Conéctate para abrir el hilo principal."],
-  "31c8f30f37ec949b": "Delegado desde un entorno vinculado. Conéctate a él para abrir el hilo principal.",
   "a11ac76703e592b9": ["Abrir el agente principal en ", ["label"]],
   "2f1833ad03b2c8e2": "Agentes anteriores",
   "a5e8accd9ab1ecdd": "No se pudo fusionar de vuelta",
@@ -13579,7 +13576,6 @@
   "72676bb6ee0259c2": "Estado",
   "b41dac24853bef0c": "Participación",
   "b80b9f86f2172c46": "Todos los proyectos",
-  "5bcb1854d06fdb27": [["hidden"], " ocultos"],
   "e339f34bb2e4ad66": "Cualquiera",
   "2b234896c0ffea22": [
     [
@@ -24356,5 +24352,67 @@
       }
     ]
   ],
-  "e296d3b314d1ec4c": "Limitado a esta máquina."
+  "e296d3b314d1ec4c": "Limitado a esta máquina.",
+  "dcc0fd24f848fc86": "Desactivada",
+  "990b6a78dc878559": "Mínima",
+  "d4c47b2921ebb786": "Completa",
+  "928306326d4ebe04": "No envía datos de uso, informes de errores ni diagnósticos.",
+  "e2975947d89f00fb": "Envía datos de uso básicos, como los proveedores y modelos que usas.",
+  "22f223ff60f70712": "También envía informes de errores, datos de rendimiento y nombres de modelos personalizados.",
+  "e1de2f6054c7dc2b": "iglo.code envía telemetría solo al endpoint configurado en cada servidor. Si la desactivas, deja de hacerlo.",
+  "da7eaac788ee189c": ["Bifurcado de ", ["title"]],
+  "9387a8ef7971f6fa": ["Iniciado por ", ["title"]],
+  "b0cfab8608b4fb40": ["Abrir la ejecución del flujo de trabajo: ", ["title"]],
+  "06833c1a3d034eac": "Hilo de origen",
+  "ef739f0494c3851b": ["Abrir el hilo ", ["title"]],
+  "d888e308d64709c6": "Abrir el agente principal en un entorno vinculado",
+  "dd551f89d570c20b": "Abrir el hilo original",
+  "c200964be0b383bb": "Se detuvo antes de que el agente confirmara la lectura. Es posible que el mensaje no se haya entregado.",
+  "70e007bc58648755": "Cancelado",
+  "0aee0f02b1b40ceb": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "respondido por"
+    },
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "eeb78eea8e8a26a5": [
+    [
+      "hidden",
+      "plural",
+      {
+        "other": [["hidden"], " ocultos"]
+      }
+    ]
+  ],
+  "da747dbbf25cb77b": ["Sin cambios: ", ["names"], "."],
+  "95b576909ec269d0": [
+    "Programada por",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "63d8ab81051a8bf2": "Privacidad y telemetría",
+  "38b45c3faaa2f21d": ["Bloqueada por ", ["source"]],
+  "7f88501bdc37dd74": "Versión anterior",
+  "91918dfbe73ab070": "En pausa hasta que responda su shell de inicio de sesión",
+  "97f824a265ee1e18": "La telemetría está desactivada en este equipo.",
+  "6cbc054cf15f1091": "¿Desactivar la telemetría?",
+  "c80d8d0fee52ffa6": ["¿Usar la telemetría ", ["level"], "?"],
+  "f9a8bf7a0e75f97a": ["Se aplica a: ", ["names"], "."],
+  "688280f8a1e75025": "Desactivar",
+  "0ee7299e06421f87": ["Usar ", ["level"]],
+  "2521a9e6a981eb30": "Nivel de telemetría",
+  "5fbc215fa4304404": "Enviar más también desde",
+  "22b99825e8a1eb24": "Más información",
+  "16d979b18d797ea4": "Aplicar en todas partes",
+  "6cb68f069d92ec24": "Telemetría",
+  "5d54f2709400fd46": "privacidad analítica datos de uso seguimiento exclusión diagnósticos informes de fallos desactivada mínima completa"
 }

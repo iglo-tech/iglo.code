@@ -10809,7 +10809,6 @@
   "aa48b4d278b7fae5": "Redigeras i inmatningsfältet",
   "49414ffb9aed57ab": "Ta bort från kön",
   "a3c4474123283df4": "Skickat av iglo.code",
-  "ded43a280aed9f20": "Öppna tråd",
   "7635dd64bbbe10ec": "Öppna automatisering",
   "a5f0bcfda41e0b8c": "Fortsätt läsa upp",
   "945aec5c9eb93728": "Pausa uppläsningen",
@@ -11285,12 +11284,6 @@
   "a0670e2dc3d3c7af": ["Öppna på ", ["label"]],
   "658f0fb266dfb29d": "Kunde inte öppna den överordnade tråden",
   "7e2cba596d81ca14": "Den överordnade tråden togs bort",
-  "d31763024acacb68": [
-    "Delegerad från ",
-    ["label"],
-    ". Anslut till den för att öppna den överordnade tråden."
-  ],
-  "31c8f30f37ec949b": "Delegerad från en länkad miljö. Anslut till den för att öppna den överordnade tråden.",
   "a11ac76703e592b9": ["Öppna den överordnade agenten på ", ["label"]],
   "2f1833ad03b2c8e2": "Tidigare agenter",
   "a5e8accd9ab1ecdd": "Kunde inte merga tillbaka",
@@ -13529,7 +13522,6 @@
   "72676bb6ee0259c2": "Status",
   "b41dac24853bef0c": "Inblandning",
   "b80b9f86f2172c46": "Alla projekt",
-  "5bcb1854d06fdb27": [["hidden"], " dolda"],
   "e339f34bb2e4ad66": "Alla",
   "2b234896c0ffea22": [
     [
@@ -24214,5 +24206,67 @@
       }
     ]
   ],
-  "e296d3b314d1ec4c": "Begränsad till den här datorn."
+  "e296d3b314d1ec4c": "Begränsad till den här datorn.",
+  "dcc0fd24f848fc86": "Av",
+  "990b6a78dc878559": "Minimal",
+  "d4c47b2921ebb786": "Fullständig",
+  "928306326d4ebe04": "Skickar inga användningsdata, felrapporter eller diagnostikdata.",
+  "e2975947d89f00fb": "Skickar grundläggande användningsdata, till exempel vilka leverantörer och modeller du använder.",
+  "22f223ff60f70712": "Skickar även felrapporter, prestandadata och namn på egna modeller.",
+  "e1de2f6054c7dc2b": "iglo.code skickar telemetri endast till den slutpunkt som är inställd på varje server. Om du stänger av den upphör det.",
+  "da7eaac788ee189c": ["Forkad från ", ["title"]],
+  "9387a8ef7971f6fa": ["Startad av ", ["title"]],
+  "b0cfab8608b4fb40": ["Öppna arbetsflödeskörning: ", ["title"]],
+  "06833c1a3d034eac": "Källtråd",
+  "ef739f0494c3851b": ["Öppna tråden ", ["title"]],
+  "d888e308d64709c6": "Öppna den överordnade agenten i en länkad miljö",
+  "dd551f89d570c20b": "Öppna den ursprungliga tråden",
+  "c200964be0b383bb": "Stoppades innan agenten bekräftade att den läst detta. Meddelandet kanske inte levererades.",
+  "70e007bc58648755": "Avbrutet",
+  "0aee0f02b1b40ceb": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "besvarad av"
+    },
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "eeb78eea8e8a26a5": [
+    [
+      "hidden",
+      "plural",
+      {
+        "other": [["hidden"], " dolda"]
+      }
+    ]
+  ],
+  "da747dbbf25cb77b": ["Inte ändrat: ", ["names"], "."],
+  "95b576909ec269d0": [
+    "Schemalagd av",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "63d8ab81051a8bf2": "Integritet och telemetri",
+  "38b45c3faaa2f21d": ["Låst av ", ["source"]],
+  "7f88501bdc37dd74": "Äldre version",
+  "91918dfbe73ab070": "Pausad tills inloggningsskalet svarar",
+  "97f824a265ee1e18": "Telemetri är avstängt på den här datorn.",
+  "6cbc054cf15f1091": "Stänga av telemetri?",
+  "c80d8d0fee52ffa6": ["Använda telemetrinivån ", ["level"], "?"],
+  "f9a8bf7a0e75f97a": ["Gäller: ", ["names"], "."],
+  "688280f8a1e75025": "Stäng av",
+  "0ee7299e06421f87": ["Använd ", ["level"]],
+  "2521a9e6a981eb30": "Telemetrinivå",
+  "5fbc215fa4304404": "Skicka mer även från",
+  "22b99825e8a1eb24": "Läs mer",
+  "16d979b18d797ea4": "Tillämpa överallt",
+  "6cb68f069d92ec24": "Telemetri",
+  "5d54f2709400fd46": "integritet analys användningsdata spårning välja bort diagnostik kraschrapporter av minimal fullständig"
 }

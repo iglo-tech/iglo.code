@@ -10926,7 +10926,6 @@
   "aa48b4d278b7fae5": "Modification dans la zone de saisie",
   "49414ffb9aed57ab": "Retirer de la file d’attente",
   "a3c4474123283df4": "Envoyé par iglo.code",
-  "ded43a280aed9f20": "Ouvrir le fil",
   "7635dd64bbbe10ec": "Ouvrir l’automatisation",
   "a5f0bcfda41e0b8c": "Reprendre la lecture",
   "945aec5c9eb93728": "Mettre la lecture en pause",
@@ -11402,12 +11401,6 @@
   "a0670e2dc3d3c7af": ["Ouvrir sur ", ["label"]],
   "658f0fb266dfb29d": "Impossible d’ouvrir le fil parent",
   "7e2cba596d81ca14": "Le fil parent a été supprimé",
-  "d31763024acacb68": [
-    "Délégué depuis ",
-    ["label"],
-    ". Connectez-vous-y pour ouvrir le fil parent."
-  ],
-  "31c8f30f37ec949b": "Délégué depuis un environnement associé. Connectez-vous-y pour ouvrir le fil parent.",
   "a11ac76703e592b9": ["Ouvrir l’agent parent sur ", ["label"]],
   "2f1833ad03b2c8e2": "Agents précédents",
   "a5e8accd9ab1ecdd": "Impossible de fusionner en retour",
@@ -13660,7 +13653,6 @@
   "72676bb6ee0259c2": "État",
   "b41dac24853bef0c": "Participation",
   "b80b9f86f2172c46": "Tous les projets",
-  "5bcb1854d06fdb27": [["hidden"], " masqués"],
   "e339f34bb2e4ad66": "Tous",
   "2b234896c0ffea22": [
     [
@@ -24466,5 +24458,67 @@
       }
     ]
   ],
-  "e296d3b314d1ec4c": "Limité à cette machine."
+  "e296d3b314d1ec4c": "Limité à cette machine.",
+  "dcc0fd24f848fc86": "Désactivée",
+  "990b6a78dc878559": "Minimale",
+  "d4c47b2921ebb786": "Complète",
+  "928306326d4ebe04": "N’envoie aucune donnée d’utilisation, aucun rapport d’erreur ni diagnostic.",
+  "e2975947d89f00fb": "Envoie des données d’utilisation de base, comme les fournisseurs et les modèles que vous utilisez.",
+  "22f223ff60f70712": "Envoie aussi des rapports d’erreur, des données de performance et les noms des modèles personnalisés.",
+  "e1de2f6054c7dc2b": "iglo.code envoie la télémétrie uniquement au point de terminaison configuré sur chaque serveur. La désactiver arrête cet envoi.",
+  "da7eaac788ee189c": ["Fork de ", ["title"]],
+  "9387a8ef7971f6fa": ["Démarré par ", ["title"]],
+  "b0cfab8608b4fb40": ["Ouvrir l’exécution du workflow : ", ["title"]],
+  "06833c1a3d034eac": "Fil source",
+  "ef739f0494c3851b": ["Ouvrir le fil ", ["title"]],
+  "d888e308d64709c6": "Ouvrir l’agent parent dans un environnement associé",
+  "dd551f89d570c20b": "Ouvrir le fil d’origine",
+  "c200964be0b383bb": "Arrêté avant que l’agent ne confirme la lecture. Le message n’a peut-être pas été remis.",
+  "70e007bc58648755": "Annulé",
+  "0aee0f02b1b40ceb": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "réponse de"
+    },
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "eeb78eea8e8a26a5": [
+    [
+      "hidden",
+      "plural",
+      {
+        "other": [["hidden"], " masqués"]
+      }
+    ]
+  ],
+  "da747dbbf25cb77b": ["Non modifié : ", ["names"], "."],
+  "95b576909ec269d0": [
+    "Planifiée par",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "63d8ab81051a8bf2": "Confidentialité et télémétrie",
+  "38b45c3faaa2f21d": ["Verrouillée par ", ["source"]],
+  "7f88501bdc37dd74": "Ancienne version",
+  "91918dfbe73ab070": "En pause jusqu’à la réponse de son shell de connexion",
+  "97f824a265ee1e18": "La télémétrie est désactivée sur cet ordinateur.",
+  "6cbc054cf15f1091": "Désactiver la télémétrie ?",
+  "c80d8d0fee52ffa6": ["Utiliser la télémétrie ", ["level"], " ?"],
+  "f9a8bf7a0e75f97a": ["S’applique à : ", ["names"], "."],
+  "688280f8a1e75025": "Désactiver",
+  "0ee7299e06421f87": ["Utiliser ", ["level"]],
+  "2521a9e6a981eb30": "Niveau de télémétrie",
+  "5fbc215fa4304404": "Envoyer aussi davantage depuis",
+  "22b99825e8a1eb24": "En savoir plus",
+  "16d979b18d797ea4": "Appliquer partout",
+  "6cb68f069d92ec24": "Télémétrie",
+  "5d54f2709400fd46": "confidentialité analytique données d’utilisation suivi désactivation diagnostics rapports de plantage désactivée minimale complète"
 }

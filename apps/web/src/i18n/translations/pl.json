@@ -11871,7 +11871,6 @@
   "aa48b4d278b7fae5": "Edytowanie w kompozytorze",
   "49414ffb9aed57ab": "Usuń z kolejki",
   "a3c4474123283df4": "Wysłane przez iglo.code",
-  "ded43a280aed9f20": "Otwórz wątek",
   "7635dd64bbbe10ec": "Otwórz automatyzację",
   "a5f0bcfda41e0b8c": "Wznów czytanie",
   "945aec5c9eb93728": "Wstrzymaj czytanie",
@@ -12357,12 +12356,6 @@
   "a0670e2dc3d3c7af": ["Otwórz na ", ["label"]],
   "658f0fb266dfb29d": "Nie udało się otworzyć wątku nadrzędnego",
   "7e2cba596d81ca14": "Wątek nadrzędny został usunięty",
-  "d31763024acacb68": [
-    "Oddelegowano z ",
-    ["label"],
-    ". Połącz się z nim, aby otworzyć wątek nadrzędny."
-  ],
-  "31c8f30f37ec949b": "Oddelegowano z powiązanego środowiska. Połącz się z nim, aby otworzyć wątek nadrzędny.",
   "a11ac76703e592b9": ["Otwórz agenta nadrzędnego na ", ["label"]],
   "2f1833ad03b2c8e2": "Poprzedni agenci",
   "a5e8accd9ab1ecdd": "Nie udało się scalić z powrotem",
@@ -14723,7 +14716,6 @@
   "72676bb6ee0259c2": "Stan",
   "b41dac24853bef0c": "Udział",
   "b80b9f86f2172c46": "Wszystkie projekty",
-  "5bcb1854d06fdb27": [["hidden"], " ukrytych"],
   "e339f34bb2e4ad66": "Dowolny",
   "2b234896c0ffea22": [
     [
@@ -20404,6 +20396,7 @@
       {
         "few": [["count"], " ukryte"],
         "many": [["count"], " ukrytych"],
+        "one": [["count"], " ukryty"],
         "other": [["count"], " ukrytych"]
       }
     ]
@@ -23484,9 +23477,9 @@
       "sessions",
       "plural",
       {
-        "few": [["sessions"], " sesje"],
+        "few": [["sessions"], " sesji"],
         "many": [["sessions"], " sesji"],
-        "one": [["sessions"], " sesja"],
+        "one": [["sessions"], " sesji"],
         "other": [["sessions"], " sesji"]
       }
     ],
@@ -26028,5 +26021,70 @@
       }
     ]
   ],
-  "e296d3b314d1ec4c": "Ograniczone do tego komputera."
+  "e296d3b314d1ec4c": "Ograniczone do tego komputera.",
+  "dcc0fd24f848fc86": "Wyłączona",
+  "990b6a78dc878559": "Minimalna",
+  "d4c47b2921ebb786": "Pełna",
+  "928306326d4ebe04": "Nie wysyła danych o użyciu, raportów o błędach ani diagnostyki.",
+  "e2975947d89f00fb": "Wysyła podstawowe dane o użyciu, na przykład o używanych dostawcach i modelach.",
+  "22f223ff60f70712": "Wysyła też raporty o błędach, dane o wydajności i nazwy modeli niestandardowych.",
+  "e1de2f6054c7dc2b": "iglo.code wysyła telemetrię tylko do punktu końcowego ustawionego na każdym serwerze. Wyłączenie zatrzymuje wysyłanie.",
+  "da7eaac788ee189c": ["Sforkowane z: ", ["title"]],
+  "9387a8ef7971f6fa": ["Uruchomione przez: ", ["title"]],
+  "b0cfab8608b4fb40": ["Otwórz uruchomienie przepływu pracy: ", ["title"]],
+  "06833c1a3d034eac": "Wątek źródłowy",
+  "ef739f0494c3851b": ["Otwórz wątek ", ["title"]],
+  "d888e308d64709c6": "Otwórz agenta nadrzędnego w powiązanym środowisku",
+  "dd551f89d570c20b": "Otwórz pierwotny wątek",
+  "c200964be0b383bb": "Zatrzymano, zanim agent potwierdził odczytanie. Wiadomość mogła nie zostać dostarczona.",
+  "70e007bc58648755": "Anulowano",
+  "0aee0f02b1b40ceb": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "odpowiedź z:"
+    },
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "eeb78eea8e8a26a5": [
+    [
+      "hidden",
+      "plural",
+      {
+        "few": [["hidden"], " ukryte"],
+        "many": [["hidden"], " ukrytych"],
+        "one": [["hidden"], " ukryty"],
+        "other": [["hidden"], " ukrytych"]
+      }
+    ]
+  ],
+  "da747dbbf25cb77b": ["Bez zmian: ", ["names"], "."],
+  "95b576909ec269d0": [
+    "Zaplanowane przez:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "63d8ab81051a8bf2": "Prywatność i telemetria",
+  "38b45c3faaa2f21d": ["Zablokowana przez ", ["source"]],
+  "7f88501bdc37dd74": "Starsza wersja",
+  "91918dfbe73ab070": "Wstrzymana do odpowiedzi powłoki logowania",
+  "97f824a265ee1e18": "Telemetria jest wyłączona na tym komputerze.",
+  "6cbc054cf15f1091": "Wyłączyć telemetrię?",
+  "c80d8d0fee52ffa6": ["Użyć telemetrii na poziomie „", ["level"], "”?"],
+  "f9a8bf7a0e75f97a": ["Dotyczy: ", ["names"], "."],
+  "688280f8a1e75025": "Wyłącz",
+  "0ee7299e06421f87": ["Użyj: ", ["level"]],
+  "2521a9e6a981eb30": "Poziom telemetrii",
+  "5fbc215fa4304404": "Wysyłaj więcej także z",
+  "22b99825e8a1eb24": "Dowiedz się więcej",
+  "16d979b18d797ea4": "Zastosuj wszędzie",
+  "6cb68f069d92ec24": "Telemetria",
+  "5d54f2709400fd46": "prywatność analityka dane o użyciu śledzenie rezygnacja diagnostyka raporty o awariach wyłączona minimalna pełna"
 }

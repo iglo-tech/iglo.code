@@ -10,7 +10,7 @@ for the installation. To count how many installations one person uses, the
 server also sends a random identifier for each device that connects. Events
 include the provider, model, reasoning effort, permission mode, turn and request
 results, duration, release channel, and token counts when available.
-Child-agent token counts are reported separately from the main agent's. Models
+Child-agent token counts are reported separately from the main agent's. At **Minimal**, models
 from a provider's catalog are reported by name, even when a custom endpoint
 serves them. Any other model, such as a local or fine-tuned one, is reported
 only as a custom model of that provider.
@@ -18,6 +18,24 @@ only as a custom model of that provider.
 Product events do not include prompts, responses, file contents, authentication tokens, conversation IDs,
 raw provider events, child-agent output, or identifiers from your provider accounts. The one exception is [agent feedback](#agent-feedback),
 which sends nothing unless you approve a report or turn on Automatic mode.
+
+## Choose a level
+
+**Settings → General → Privacy & telemetry** sets how much a server sends to your endpoint. Without
+an endpoint it shows **Off** and cannot be changed.
+
+- **Minimal** (the default) sends the events described above.
+- **Full** adds custom model names, tool call counts, performance and crash signals, names of
+  settings you changed, and error reports with an error type and iglo.code source lines. It never
+  adds prompts, file contents, error messages, or the names of your own MCP tools. A custom model
+  name can reveal a private deployment.
+- **Off** stops new events and drops queued ones.
+
+Your choice is saved in this browser and on each connected server you can change. Lowering the
+level applies to all of them. Turning on a server that is off asks first.
+
+`IGLO_CODE_TELEMETRY_TIER=off|minimal|full` on a server sets its level and locks the setting.
+`IGLO_CODE_TELEMETRY_ENABLED=false`, `DO_NOT_TRACK=1` and a managed policy win over it.
 
 ## Agent feedback
 

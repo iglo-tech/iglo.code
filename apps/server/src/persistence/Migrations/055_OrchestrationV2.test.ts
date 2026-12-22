@@ -151,6 +151,8 @@ const RELEASED_MIGRATIONS = [
   [178, "DeletedThreadIndex"],
   [179, "RunProviderInstanceIndex"],
   [180, "WorkflowStepThreadIndexes"],
+  [181, "ProviderAutoUpdateReleases"],
+  [182, "ScheduledTaskCreatedFrom"],
 ] as const;
 
 const layer = it.layer(Layer.mergeAll(NodeSqliteClient.layer({ filename: ":memory:" })));

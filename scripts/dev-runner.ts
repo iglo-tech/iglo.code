@@ -345,8 +345,10 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
   delete output.IGLO_CODE_BOOT_SERVICE_UNIT;
 
   // Each worktree has its own state, so a dev server would count as a new
-  // install of the developer's real accounts. Set it explicitly to opt in.
-  output.IGLO_CODE_TELEMETRY_ENABLED = baseEnv.IGLO_CODE_TELEMETRY_ENABLED ?? "false";
+  // install of the developer's real accounts. Set it or IGLO_CODE_TELEMETRY_TIER to opt in.
+  if (!baseEnv.IGLO_CODE_TELEMETRY_TIER?.trim()) {
+    output.IGLO_CODE_TELEMETRY_ENABLED = baseEnv.IGLO_CODE_TELEMETRY_ENABLED ?? "false";
+  }
 
   output.IGLO_CODE_PORT = String(serverPort);
   delete output.HOST;

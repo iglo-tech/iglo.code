@@ -10881,7 +10881,6 @@
   "aa48b4d278b7fae5": "Editando no editor de mensagens",
   "49414ffb9aed57ab": "Remover da fila",
   "a3c4474123283df4": "Enviado pelo iglo.code",
-  "ded43a280aed9f20": "Abrir thread",
   "7635dd64bbbe10ec": "Abrir automação",
   "a5f0bcfda41e0b8c": "Retomar leitura",
   "945aec5c9eb93728": "Pausar a leitura",
@@ -11357,12 +11356,6 @@
   "a0670e2dc3d3c7af": ["Abrir em ", ["label"]],
   "658f0fb266dfb29d": "Não foi possível abrir a thread principal",
   "7e2cba596d81ca14": "A thread principal foi excluída",
-  "d31763024acacb68": [
-    "Delegada de ",
-    ["label"],
-    ". Conecte-se a ele para abrir a thread principal."
-  ],
-  "31c8f30f37ec949b": "Delegada de um ambiente vinculado. Conecte-se a ele para abrir a thread principal.",
   "a11ac76703e592b9": ["Abrir o agente principal em ", ["label"]],
   "2f1833ad03b2c8e2": "Agentes anteriores",
   "a5e8accd9ab1ecdd": "Não foi possível mesclar de volta",
@@ -13614,7 +13607,6 @@
   "72676bb6ee0259c2": "Estado",
   "b41dac24853bef0c": "Envolvimento",
   "b80b9f86f2172c46": "Todos os projetos",
-  "5bcb1854d06fdb27": [["hidden"], " ocultos"],
   "e339f34bb2e4ad66": "Qualquer",
   "2b234896c0ffea22": [
     [
@@ -24367,5 +24359,67 @@
       }
     ]
   ],
-  "e296d3b314d1ec4c": "Limitado a esta máquina."
+  "e296d3b314d1ec4c": "Limitado a esta máquina.",
+  "dcc0fd24f848fc86": "Desativada",
+  "990b6a78dc878559": "Mínima",
+  "d4c47b2921ebb786": "Completa",
+  "928306326d4ebe04": "Não envia dados de uso, relatórios de erros nem diagnósticos.",
+  "e2975947d89f00fb": "Envia dados básicos de uso, como os provedores e modelos que você usa.",
+  "22f223ff60f70712": "Também envia relatórios de erros, dados de desempenho e nomes de modelos personalizados.",
+  "e1de2f6054c7dc2b": "O iglo.code envia telemetria apenas para o endpoint configurado em cada servidor. Desativá-la interrompe o envio.",
+  "da7eaac788ee189c": ["Fork de ", ["title"]],
+  "9387a8ef7971f6fa": ["Iniciada por ", ["title"]],
+  "b0cfab8608b4fb40": ["Abrir a execução do workflow: ", ["title"]],
+  "06833c1a3d034eac": "Thread de origem",
+  "ef739f0494c3851b": ["Abrir a thread ", ["title"]],
+  "d888e308d64709c6": "Abrir o agente principal em um ambiente vinculado",
+  "dd551f89d570c20b": "Abrir a thread original",
+  "c200964be0b383bb": "Interrompido antes de o agente confirmar a leitura. A mensagem pode não ter sido entregue.",
+  "70e007bc58648755": "Cancelado",
+  "0aee0f02b1b40ceb": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "respondida por"
+    },
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "eeb78eea8e8a26a5": [
+    [
+      "hidden",
+      "plural",
+      {
+        "other": [["hidden"], " ocultos"]
+      }
+    ]
+  ],
+  "da747dbbf25cb77b": ["Não alterado: ", ["names"], "."],
+  "95b576909ec269d0": [
+    "Agendada por",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "63d8ab81051a8bf2": "Privacidade e telemetria",
+  "38b45c3faaa2f21d": ["Bloqueada por ", ["source"]],
+  "7f88501bdc37dd74": "Versão antiga",
+  "91918dfbe73ab070": "Pausada até o shell de login responder",
+  "97f824a265ee1e18": "A telemetria está desativada neste computador.",
+  "6cbc054cf15f1091": "Desativar a telemetria?",
+  "c80d8d0fee52ffa6": ["Usar a telemetria ", ["level"], "?"],
+  "f9a8bf7a0e75f97a": ["Aplica-se a: ", ["names"], "."],
+  "688280f8a1e75025": "Desativar",
+  "0ee7299e06421f87": ["Usar ", ["level"]],
+  "2521a9e6a981eb30": "Nível de telemetria",
+  "5fbc215fa4304404": "Enviar mais também de",
+  "22b99825e8a1eb24": "Saiba mais",
+  "16d979b18d797ea4": "Aplicar em todos",
+  "6cb68f069d92ec24": "Telemetria",
+  "5d54f2709400fd46": "privacidade análise dados de uso rastreamento desativar diagnósticos relatórios de falhas desativada mínima completa"
 }

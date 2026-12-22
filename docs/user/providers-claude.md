@@ -126,9 +126,8 @@ In **Auto**, Claude asks about the actions its review leaves open. Where Claude'
 
 ## Steering
 
-If Claude has not read your message and a shell command or subagent has been
-running for three seconds, iglo.code asks Claude to move that work to the
-background, so Claude can read your message while the work continues. Other tool
+When you steer, iglo.code immediately asks Claude to move shell commands and
+subagents to the background, so Claude can read your message while the work continues. Other tool
 calls may need to finish first. The message shows as unread until Claude reads it. If Claude drops it before
 reading it, the message is sent as the next turn, after any messages queued before it.
 If Claude exits or the server restarts first, the message waits in the queue in that
