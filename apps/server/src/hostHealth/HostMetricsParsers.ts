@@ -1,6 +1,12 @@
 import type { HostDiskMount, HostHealthAlert, HostSensorReading } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
+import {
+  LINUX_STORAGE_FS_TYPES,
+  parseDarwinMountTable,
+  parseLinuxMountTable,
+} from "../resourceTelemetry/localMounts.ts";
+
 export interface CpuCounters {
   readonly idle: number;
   readonly total: number;
@@ -331,6 +337,14 @@ const IGNORED_FILESYSTEMS = new Set([
   "none",
 ]);
 
+export interface DiskRow {
+  readonly filesystem: string;
+  readonly mountPoint: string;
+  readonly totalBlocks: number;
+  readonly usedBlocks: number;
+  readonly availBlocks: number;
+}
+
 function isIgnoredMount(
   filesystem: string,
   mountPoint: string,
@@ -353,9 +367,34 @@ function isIgnoredMount(
 
 const DARWIN_DATA_VOLUME = "/System/Volumes/Data";
 
+// `zfs` and optical discs are local too, though worktree pressure checks leave them out.
+const HOST_LINUX_FS_TYPES = new Set([...LINUX_STORAGE_FS_TYPES, "zfs", "udf", "iso9660"]);
+
+/** Mounts whose usage is safe to read and worth listing. */
+export function listLinuxDiskMounts(mountInfo: string) {
+  return parseLinuxMountTable(mountInfo).filter(
+    (entry) =>
+      !entry.behindRemote &&
+      (HOST_LINUX_FS_TYPES.has(entry.fsType) || entry.isWslDrive) &&
+      !isIgnoredMount(entry.source, entry.mount, "linux"),
+  );
+}
+
+export function listDarwinDiskMountPoints(output: string) {
+  return parseDarwinMountTable(output)
+    .filter(
+      (entry) =>
+        entry.isLocal &&
+        !entry.behindRemote &&
+        (entry.mount === DARWIN_DATA_VOLUME ||
+          !isIgnoredMount(entry.device, entry.mount, "darwin")),
+    )
+    .map((entry) => entry.mount);
+}
+
 export function parseDfOutput(output: string, platform: NodeJS.Platform): readonly HostDiskMount[] {
   const lines = output.split("\n").slice(1);
-  const byMount = new Map<string, HostDiskMount>();
+  const rows: DiskRow[] = [];
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
@@ -364,10 +403,25 @@ export function parseDfOutput(output: string, platform: NodeJS.Platform): readon
     const match = /^(.+?)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)%\s+(.+)$/.exec(line);
     if (!match) continue;
     const filesystem = match[1]?.trim() ?? "";
-    const totalBlocks = Number(match[2]);
-    const usedBlocks = Number(match[3]);
-    const availBlocks = Number(match[4]);
-    const mountPoint = match[6]?.trim() ?? "";
+    rows.push({
+      filesystem,
+      mountPoint: match[6]?.trim() ?? "",
+      totalBlocks: Number(match[2]),
+      usedBlocks: Number(match[3]),
+      availBlocks: Number(match[4]),
+    });
+  }
+  return toDiskMounts(rows, platform);
+}
+
+/** `rows` are in 1024-byte blocks, as `df -k` reports them. */
+export function toDiskMounts(
+  rows: ReadonlyArray<DiskRow>,
+  platform: NodeJS.Platform,
+): readonly HostDiskMount[] {
+  const byMount = new Map<string, HostDiskMount>();
+
+  for (const { filesystem, mountPoint, totalBlocks, usedBlocks, availBlocks } of rows) {
     if (
       !filesystem ||
       !mountPoint ||

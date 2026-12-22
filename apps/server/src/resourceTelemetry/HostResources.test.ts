@@ -82,11 +82,11 @@ function makeHostProbes(options: HostProbeOptions = {}) {
         ? { ...exact }
         : { ...(path.endsWith("/worktrees") && worktreesDisk ? worktreesDisk : disk) };
       if (deferredStatfs.has(path)) {
-        return new Promise<DiskFixture>((resolve) => {
-          deferredStatfs.set(path, () => resolve(resolved));
+        return new Promise<DiskFixture & { bfree: number }>((resolve) => {
+          deferredStatfs.set(path, () => resolve({ bfree: resolved.bavail, ...resolved }));
         });
       }
-      return Promise.resolve(resolved);
+      return Promise.resolve({ bfree: resolved.bavail, ...resolved });
     },
     totalmem: () => 4 * 1024 ** 3,
     freemem: () => 2 * 1024 ** 3,

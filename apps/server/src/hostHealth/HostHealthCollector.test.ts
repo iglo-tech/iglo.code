@@ -1,14 +1,20 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Fiber from "effect/Fiber";
+import * as PlatformError from "effect/PlatformError";
+import * as TestClock from "effect/testing/TestClock";
+import { ChildProcessSpawner } from "effect/process";
 
 import * as ServerConfig from "../config.ts";
+import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import * as ResourceMonitorBinary from "../resourceTelemetry/ResourceMonitorBinary.ts";
 import * as HostHealthCollector from "./HostHealthCollector.ts";
 
@@ -22,7 +28,142 @@ const SENSORS_OUTPUT = JSON.stringify({
   fans: [],
 });
 
+// A collector on a fake host that records every disk query it makes.
+const makeDiskHost = (
+  platform: "linux" | "darwin",
+  tables: { readonly mountinfo?: string; readonly mount?: string; readonly stuck?: string },
+) => {
+  const statfsCalls: string[] = [];
+  const dfCalls: string[][] = [];
+  const stuckProbe = Promise.withResolvers<void>();
+  const notFound = PlatformError.systemError({
+    _tag: "NotFound",
+    module: "FileSystem",
+    method: "read",
+  });
+  // Built in the test's scope, which also owns the collector's probe fibers.
+  const collector = Layer.build(
+    HostHealthCollector.layer.pipe(
+      Layer.provide(ResourceMonitorBinary.layer),
+      Layer.provide(ServerConfig.layerTest("/nowhere", "/nowhere")),
+      Layer.provideMerge(
+        FileSystem.layerNoop({
+          readFileString: (path) =>
+            path === "/proc/self/mountinfo"
+              ? Effect.succeed(tables.mountinfo ?? "")
+              : Effect.fail(notFound),
+          readDirectory: () => Effect.fail(notFound),
+          exists: () => Effect.succeed(false),
+          makeDirectory: () => Effect.void,
+        }),
+      ),
+      Layer.provide(Path.layer),
+    ),
+  ).pipe(
+    Effect.map(Context.get(HostHealthCollector.HostHealthCollector)),
+    Effect.provideService(HostResources.HostSystemProbes, {
+      ...HostResources.HostSystemProbes.defaultValue(),
+      statfs: (path) => {
+        statfsCalls.push(path);
+        if (path !== tables.stuck) {
+          return Promise.resolve({ blocks: 1000, bsize: 4096, bfree: 600, bavail: 500 });
+        }
+        stuckProbe.resolve();
+        return new Promise(() => {});
+      },
+    }),
+    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, {
+      ...ChildProcessSpawner.make(() => Effect.die("unexpected spawn")),
+      string: (command) => {
+        if (command._tag !== "StandardCommand") return Effect.succeed("");
+        if (command.command === "df") dfCalls.push(command.args.map(String));
+        return Effect.succeed(command.command === "/sbin/mount" ? (tables.mount ?? "") : "");
+      },
+    }),
+    Effect.provideService(
+      HttpClient.HttpClient,
+      HttpClient.make((request) =>
+        Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 503 }))),
+      ),
+    ),
+    Effect.provideService(HostProcess.Platform, platform),
+    Effect.provideService(HostProcess.Architecture, "x64"),
+    Effect.provideService(HostProcess.Environment, {}),
+  );
+  return { collector, statfsCalls, dfCalls, stuckProbeStarted: stuckProbe.promise };
+};
+
 describe("HostHealthCollector", () => {
+  // regression: `statfs` on an rclone mount with no network kept the laptop from suspending.
+  it.effect.skipIf(windowsHost)("never queries network or FUSE mounts on linux", () =>
+    Effect.gen(function* () {
+      const host = makeDiskHost("linux", {
+        mountinfo: [
+          "1 0 259:2 / / rw shared:1 - ext4 /dev/nvme0n1p2 rw",
+          "2 1 0:50 / /home/u/gdrive rw - fuse.rclone gdrive: rw",
+          "3 1 0:51 / /home/u/bucket rw - fuse.s3fs s3fs rw",
+          "4 1 0:52 / /mnt/nas rw - nfs4 nas:/export rw",
+          "5 4 8:1 / /mnt/nas/usb rw - ext4 /dev/sda1 rw",
+          "6 1 8:17 / /mnt/windows rw - fuseblk /dev/sdb1 rw",
+          "7 1 0:53 / /tank rw - zfs tank rw",
+          "8 1 8:33 / /mnt/failing rw - ext4 /dev/sdc1 rw",
+          "9 1 0:54 / /run/user/1000 rw - tmpfs tmpfs rw",
+        ].join("\n"),
+        stuck: "/mnt/failing",
+      });
+      const collector = yield* host.collector;
+
+      const sample = yield* Effect.forkChild(collector.collect);
+      yield* Effect.promise(() => host.stuckProbeStarted);
+      yield* TestClock.adjust("3 seconds");
+      const first = yield* Fiber.join(sample);
+      assert.deepStrictEqual(
+        first.disks.map((disk) => [disk.mountPoint, disk.usedPercent]),
+        [
+          ["/", 40],
+          ["/mnt/windows", 40],
+          ["/tank", 40],
+        ],
+      );
+      yield* TestClock.adjust("2 minutes");
+      yield* collector.collect;
+
+      assert.deepStrictEqual(host.statfsCalls, [
+        "/",
+        "/mnt/windows",
+        "/tank",
+        "/mnt/failing",
+        "/",
+        "/mnt/windows",
+        "/tank",
+      ]);
+      assert.deepStrictEqual(host.dfCalls, []);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.skipIf(windowsHost)("gives macOS df only local mount points", () =>
+    Effect.gen(function* () {
+      const host = makeDiskHost("darwin", {
+        mount: [
+          "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)",
+          "devfs on /dev (devfs, local, nobrowse)",
+          "/dev/disk3s6 on /System/Volumes/VM (apfs, local, noexec, journaled, nobrowse)",
+          "/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse)",
+          "map auto_home on /System/Volumes/Data/home (autofs, automounted, nobrowse)",
+          "//u@nas/share on /Volumes/share (smbfs, nodev, nosuid, mounted by u)",
+          "nas:/export on /Volumes/export (nfs, nodev, nosuid, mounted by u)",
+          "gdrive: on /Users/u/gdrive (macfuse, local, nodev, nosuid, synchronous)",
+          "/dev/disk4s1 on /Volumes/share/image (hfs, local, nodev, nosuid)",
+          "/dev/disk5s1 on /Volumes/USB (exfat, local, nodev, nosuid)",
+        ].join("\n"),
+      });
+      yield* (yield* host.collector).collect;
+
+      assert.deepStrictEqual(host.dfCalls, [["-Pk", "/", "/System/Volumes/Data", "/Volumes/USB"]]);
+      assert.deepStrictEqual(host.statfsCalls, []);
+    }).pipe(Effect.scoped),
+  );
+
   // regression: the compiled CLI never found the bundled monitor, so macOS showed no temperatures.
   // Live clock: the collector's command timeouts must be able to fire around real subprocesses.
   it.live.skipIf(windowsHost)("reports darwin temperatures from the bundled monitor", () =>
