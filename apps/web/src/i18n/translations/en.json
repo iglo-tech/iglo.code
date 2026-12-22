@@ -17995,7 +17995,7 @@
   "b02798098387a77e": "Skipped runs kept",
   "bb45f1f3e73b1a88": "Mixed",
   "bfe8496c33b2169d": "Background compaction",
-  "c1075e9db4bd5bc4": "Agents reach HTTP MCP servers through iglo.code, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.",
+  "ce5143bb01f2a68e": "iglo.code handles HTTP MCP sign-in. Sign in again here if you signed in elsewhere. Once iglo.code knows the tools, Claude starts command servers on first use. To start a server every session, use Settings → Tools. Changes apply when the agent restarts.",
   "889c35cc22f62748": "MCP gateway",
   "a9a30551ce8c448f": "Simlock device hosts",
   "852caba091be79ab": "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
@@ -21460,7 +21460,6 @@
   "599789f783e8fee1": "No sign-in",
   "9eac33b5dfe37339": "Needs no sign-in. Every agent gets it.",
   "c81395b5770debd2": "Needs no sign-in. Every agent in this project gets it.",
-  "df44fd2648fe2216": "Runs on this machine; agents start it themselves.",
   "1aa6be0273b5278e": "Plain HTTP to another machine; iglo.code won't send it a sign-in.",
   "87f474254f5564fe": "Turned off in settings.",
   "d7bf7c4fdd617190": "Checking your MCP servers…",
@@ -24032,5 +24031,42 @@
   "c92bbabf1eecd3d7": "T3 Connect join requests",
   "af82430ae1f4707a": "Show a notification when a machine asks to join. Dismissing or rejecting a request silences new notifications for 24 hours.",
   "01a419e11bbdf6df": "Add machine",
-  "db97f5806fa2df30": "Reported name"
+  "db97f5806fa2df30": "Reported name",
+  "2aabcddd7a2b2a6b": [
+    "'",
+    ["name"],
+    "' exceeds the ",
+    ["limit"],
+    " MB attachment limit over T3 Connect. Connect over LAN or Tailscale to attach files up to ",
+    ["directLimit"],
+    " GB."
+  ],
+  "30b83a4cf3516ecd": [
+    "'",
+    ["name"],
+    "' exceeds the ",
+    ["limit"],
+    " MB attachment limit on this connection. Connect over Tailscale to attach files up to ",
+    ["directLimit"],
+    " GB."
+  ],
+  "24d9cbd49d4a3685": "The connection dropped before this finished.",
+  "4c0c891c91aca1dd": "Could not mark thread unread",
+  "9e0d01a5e08c6f0a": "This line is too long for screen readers. Disable line wrapping to read it.",
+  "09f1f528b665c4e2": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["[blob: ", ["count"], " byte]"],
+        "other": ["[blob: ", ["count"], " bytes]"]
+      }
+    ]
+  ],
+  "f05f9e7ce750bfdf": [
+    ["path"],
+    " changed on disk while you were editing. Open it again to choose which version to keep."
+  ],
+  "e3dc3aec2178d44a": "Start with every Claude session",
+  "ad480c858a398334": "Runs on this machine."
 }

@@ -110,7 +110,8 @@ export const REMOVED_PATHS = [
   // Playwright browser contexts and their page scripts; the fork's pane drives Ardia (ArdiaCli.ts).
   "apps/server/src/preview/ServerBrowserContexts.ts",
   "apps/server/src/preview/PdfDocumentNavigation.ts",
-  "apps/server/src/preview/*.raw.*",
+  "apps/server/src/preview/*.raw.html",
+  "apps/server/src/preview/*.raw.js",
   // Node --watch replacement for the dev server; the fork runs `bun --watch src/bin.ts`.
   "apps/server/scripts/dev.*",
   // Upstream's e2e scenarios drive the mobile simulator as well as the web client.
@@ -155,6 +156,9 @@ export const REMOVED_PATHS = [
   // Terminal input and thread title helpers shared only by the native mobile apps.
   "packages/client-runtime/src/mobileTerminalInput.*",
   "packages/client-runtime/src/mobileThreadTitle.*",
+  // ZIP tree and image cache key helpers shared only by the native mobile apps.
+  "packages/client-runtime/src/zip/zipTree.*",
+  "packages/client-runtime/src/state/assetImageCacheKey.*",
   // The composer machine picker replaced the branch toolbar's "Run on" selector.
   "apps/web/src/components/BranchToolbarEnvironmentSelector.*",
   // Upstream GitHub star nag popup removed in iglo.code.

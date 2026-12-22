@@ -5,6 +5,10 @@ export function graphemeSegmenter(): Intl.Segmenter {
   return (segmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" }));
 }
 
+/**
+ * Up to `limit` UTF-16 units of `text` without splitting a flag, joined emoji or accented letter.
+ * A first cluster longer than `limit` is cut between code points so some text is always kept.
+ */
 export function graphemePrefix(text: string, limit: number): string {
   if (limit <= 0) return "";
   if (text.length <= limit) return text;
@@ -26,5 +30,16 @@ export function graphemePrefix(text: string, limit: number): string {
   while (end > 0 && /^\p{M}/u.test(text.slice(end, end + 2))) {
     end = segments.containing(end - 1)!.index;
   }
-  return text.slice(0, end);
+  return end > 0 ? text.slice(0, end) : text.slice(0, limit).replace(/[\uD800-\uDBFF]$/u, "");
+}
+
+/** `graphemePrefix` for limits that count code points instead of UTF-16 units. */
+export function graphemePrefixByCodePoints(text: string, limit: number): string {
+  let units = 0;
+  let count = 0;
+  for (const character of text) {
+    if (count++ === limit) return graphemePrefix(text, units);
+    units += character.length;
+  }
+  return text;
 }

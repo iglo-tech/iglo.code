@@ -404,7 +404,12 @@ export class ArdiaPage {
         timeout + 2000,
       ),
     );
-    if (exceptionDetails) throw new Error(String(result.description ?? exceptionDetails.text));
+    if (exceptionDetails) {
+      // A thrown string, boolean or null has a value but no description.
+      const thrown =
+        "value" in result ? `${exceptionDetails.text} ${result.value}` : exceptionDetails.text;
+      throw new Error(String(result.description ?? thrown));
+    }
     const value = "value" in result ? result.value : (result.description ?? null);
     if (Buffer.byteLength(JSON.stringify(value ?? null)) > 64000)
       throw new ServerBrowserOperationError({
