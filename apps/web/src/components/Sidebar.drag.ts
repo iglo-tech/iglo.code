@@ -175,7 +175,13 @@ export function createSidebarCollisionDetection(
     nearest ??= closestCenter(args)[0]?.id;
     if (nearest === undefined) return [];
     if (nearest === active.id) return [{ id: nearest }];
-    return [{ id: valid(String(nearest)) ? nearest : active.id }];
+    if (valid(String(nearest))) return [{ id: nearest }];
+    // A card is taller than a collapsed shelf and stops at the end of the list, so its middle can
+    // stay nearer the shelf above Settled. Covering the Settled header picks it.
+    const settledId = sidebarMarkerId("settled-header");
+    const settled = rects.get(settledId);
+    const covers = settled !== undefined && collisionRect.bottom >= settled.bottom;
+    return [{ id: covers && valid(settledId) ? settledId : active.id }];
   };
 }
 
