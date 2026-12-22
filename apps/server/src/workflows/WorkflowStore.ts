@@ -509,7 +509,7 @@ export class WorkflowStore extends Context.Service<
     readonly runPruned: (workflow: string, key: string) => Effect.Effect<boolean>;
     readonly sidebarRuns: (
       ids?: readonly string[],
-    ) => Effect.Effect<ReadonlyArray<RunSummaryRow & { wakes_at: string | null }>>;
+    ) => Effect.Effect<ReadonlyArray<RunSummaryRow & { wakes_at: string | null; asks: number }>>;
     readonly runs: (
       status: WorkflowRunStatus | undefined,
       result?: "preview",
@@ -1878,11 +1878,12 @@ export const make = Effect.gen(function* () {
       `.pipe(Effect.orDie);
     }),
     sidebarRuns: Effect.fn("WorkflowStore.sidebarRuns")(function* (ids) {
-      return yield* sql<RunSummaryRow & { wakes_at: string | null }>`
+      return yield* sql<RunSummaryRow & { wakes_at: string | null; asks: number }>`
         SELECT ${runColumns}, NULL AS result_json,
           (SELECT MIN(s.detail) FROM workflow_steps s
            WHERE r.status = 'waiting' AND s.run_id = r.run_id
-             AND s.kind = 'sleep' AND s.status = 'running') AS wakes_at
+             AND s.kind = 'sleep' AND s.status = 'running') AS wakes_at,
+          run_id IN (${openQuestionRuns}) AS asks
         FROM workflow_runs r
         WHERE status IN ('running', 'waiting', 'paused', 'stopped')
           ${ids === undefined ? sql`` : sql`AND run_id IN (SELECT value FROM json_each(${jsonText(ids)}))`}

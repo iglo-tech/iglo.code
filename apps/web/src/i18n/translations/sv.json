@@ -22276,16 +22276,7 @@
   "ed6d7d499e49f776": ", arbetar",
   "5d951bbad16901a1": "Fäst",
   "f3535fb4be43bc4d": "Stäng sidofältet",
-  "2b0b8e86bf850e8e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Behöver dig: ", ["count"], " tråd"],
-        "other": ["Behöver dig: ", ["count"], " trådar"]
-      }
-    ]
-  ],
+  "de66cb5e279ce082": ["Behöver dig: ", ["count"]],
   "03027d58fe8e299a": "Botar",
   "eb61a3b5f74c6a29": [
     [

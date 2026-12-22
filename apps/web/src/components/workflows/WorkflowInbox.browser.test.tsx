@@ -390,6 +390,7 @@ describe("a workflow run in the sidebar", () => {
                 entries={runs.map((entry) => ({
                   key: JSON.stringify([environmentId, entry.runId]),
                   environmentId,
+                  node: { run: entry, questions: [], children: [] },
                   run: entry,
                   agentWakes: [],
                   projectKey: undefined,
@@ -397,6 +398,7 @@ describe("a workflow run in the sidebar", () => {
                 projectByKey={new Map()}
                 timestampFormat={DEFAULT_CLIENT_SETTINGS.timestampFormat}
                 expanded
+                listsAll={false}
                 onToggle={vi.fn()}
                 onOpen={vi.fn()}
                 className=""

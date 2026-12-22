@@ -160,7 +160,7 @@ import { resolveProjectLastActivity } from "./sidebar/projectSettling";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { SidebarWorkflowShelf } from "./sidebar/SidebarWorkflowShelf";
-import { sidebarWorkflowEntries } from "./sidebar/sidebarWorkflows";
+import { sidebarWorkflowAskProjectKeys, sidebarWorkflowEntries } from "./sidebar/sidebarWorkflows";
 import { useKnownWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
 import { serverEnvironment } from "../state/server";
 import { SidebarScheduledShelf, type SidebarScheduledEntry } from "./sidebar/SidebarScheduledShelf";
@@ -1606,16 +1606,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
 
-  const workflowEntries = sidebarWorkflowEntries(
-    workflowLists.map(({ environmentId, result }) => ({
-      environmentId,
-      runs: AsyncResult.getOrElse(result, () => null)?.runs ?? [],
-    })),
+  const workflowSources = workflowLists.map(({ environmentId, result }) => ({
+    environmentId,
+    runs: AsyncResult.getOrElse(result, () => null)?.runs ?? [],
+  }));
+  const workflowAskProjectKeys = sidebarWorkflowAskProjectKeys(
+    workflowSources,
+    threads,
+    projectByKey,
+  );
+  const scopedWorkflowEntries = sidebarWorkflowEntries(
+    workflowSources,
     threads,
     projectByKey,
     scopedProjectKeys,
     snoozeNow,
   );
+  const workflowEntries = attentionScope
+    ? scopedWorkflowEntries.filter(({ run }) => run.asks === true)
+    : scopedWorkflowEntries;
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
@@ -2561,6 +2570,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     showThreadList &&
     draftIds.length === 0 &&
     !hasProjectFolders &&
+    !(attentionScope && workflowEntries.length > 0) &&
     pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
       0 &&
     (settledCount === 0 || scopedProjectGroups.length > 0);
@@ -3873,7 +3883,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             projectGroups={scopeGroups}
             selectedProjectKeys={projectScopeKeys}
             attentionSelected={attentionScope}
-            attentionCount={attentionThreadKeys.size}
+            attentionCount={attentionThreadKeys.size + workflowAskProjectKeys.length}
+            workflowAskProjectKeys={workflowAskProjectKeys}
             onSelectAttention={selectAttentionScope}
             botsSelected={botsScope}
             onSelectBots={selectBotsScope}
@@ -4610,6 +4621,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   key="workflows-shelf"
                                   entries={workflowEntries}
                                   expanded={workflowsShelfExpanded}
+                                  listsAll={attentionScope}
                                   onToggle={() => setWorkflowsShelfExpanded((value) => !value)}
                                   projectByKey={projectByKey}
                                   className={cn(workingThreads.length === 0 && "mt-auto")}

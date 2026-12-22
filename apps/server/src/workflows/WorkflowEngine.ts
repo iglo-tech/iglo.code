@@ -1231,15 +1231,15 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
       const changes = yield* PubSub.subscribe(store.changes);
       const dirty = new Set<string>();
       const read = (ids?: readonly string[]) =>
-        store
-          .sidebarRuns(ids)
-          .pipe(
-            Effect.map((rows) =>
-              rows.map((row) =>
-                row.wakes_at === null ? toRun(row) : { ...toRun(row), wakesAt: row.wakes_at },
-              ),
-            ),
-          );
+        store.sidebarRuns(ids).pipe(
+          Effect.map((rows) =>
+            rows.map((row) => ({
+              ...toRun(row),
+              ...(row.wakes_at === null ? {} : { wakesAt: row.wakes_at }),
+              ...(row.asks ? { asks: true } : {}),
+            })),
+          ),
+        );
       const runs = yield* read();
       return Stream.concat(
         Stream.make({ workflows: [], runs, questions: [] }),
