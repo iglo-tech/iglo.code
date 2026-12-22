@@ -14413,7 +14413,6 @@
       }
     ]
   ],
-  "ddadb39f4b251309": [["count"], "+ files"],
   "f192df1431dc553d": ["viewed in ", ["app"]],
   "b220feac2662ad6e": "viewed",
   "5ed25b84783d8069": "These ticks are kept here, not on the host",
@@ -17025,7 +17024,6 @@
   "8eb707d9834e4ba3": ["Reachable at ", ["url"]],
   "ceb45e2895196b36": ["Exposed on all interfaces. Pairing links use ", ["host"], "."],
   "366db3049be070cc": "Exposed on all interfaces.",
-  "e296d3b314d1ec4c": "Limited to this machine.",
   "ead5dc0743e15c8f": ["Other devices connect through Tailscale Serve at ", ["url"], "."],
   "575cb62d47be157f": "Other devices connect through Tailscale Serve.",
   "cb37ac68c3748db2": "Only this machine can connect. To reach it from your other devices, run `iglo.code up --tailscale` on it.",
@@ -24068,5 +24066,16 @@
     " changed on disk while you were editing. Open it again to choose which version to keep."
   ],
   "e3dc3aec2178d44a": "Start with every Claude session",
-  "ad480c858a398334": "Runs on this machine."
+  "ad480c858a398334": "Runs on this machine.",
+  "4b385e7de73cb88a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], "+ files"],
+        "other": [["count"], "+ files"]
+      }
+    ]
+  ],
+  "e296d3b314d1ec4c": "Limited to this machine."
 }

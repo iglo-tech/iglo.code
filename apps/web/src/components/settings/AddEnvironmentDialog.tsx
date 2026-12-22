@@ -158,6 +158,7 @@ export function AddEnvironmentDialog({
             <T>Host</T>
           </span>
           <Input
+            dir="ltr"
             value={savedBackendHost}
             onChange={(event) => handleSavedBackendHostChange(event.target.value)}
             placeholder="desk.tailnet-name.ts.net"

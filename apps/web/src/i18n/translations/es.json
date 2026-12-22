@@ -14599,7 +14599,6 @@
       }
     ]
   ],
-  "ddadb39f4b251309": [["count"], "+ archivos"],
   "f192df1431dc553d": ["visto en ", ["app"]],
   "b220feac2662ad6e": "vistos",
   "5ed25b84783d8069": "Estas marcas se guardan aquí, no en el host",
@@ -17214,7 +17213,6 @@
     "."
   ],
   "366db3049be070cc": "Expuesto en todas las interfaces.",
-  "e296d3b314d1ec4c": "Limitado a esta máquina.",
   "ead5dc0743e15c8f": [
     "Otros dispositivos se conectan a través de Tailscale Serve en ",
     ["url"],
@@ -24349,5 +24347,16 @@
     " cambió en disco mientras lo editabas. Ábrelo de nuevo para elegir qué versión conservar."
   ],
   "e3dc3aec2178d44a": "Iniciar con cada sesión de Claude",
-  "ad480c858a398334": "Se ejecuta en esta máquina."
+  "ad480c858a398334": "Se ejecuta en esta máquina.",
+  "4b385e7de73cb88a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], "+ archivos"],
+        "other": [["count"], "+ archivos"]
+      }
+    ]
+  ],
+  "e296d3b314d1ec4c": "Limitado a esta máquina."
 }

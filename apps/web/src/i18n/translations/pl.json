@@ -15816,7 +15816,6 @@
       }
     ]
   ],
-  "ddadb39f4b251309": [["count"], "+ plików"],
   "f192df1431dc553d": ["przeglągnięto w ", ["app"]],
   "b220feac2662ad6e": "przeglągnięto",
   "5ed25b84783d8069": "Te znaczniki są przechowywane tutaj, a nie na hoście",
@@ -18635,7 +18634,6 @@
     "."
   ],
   "366db3049be070cc": "Udostępnione na wszystkich interfejsach.",
-  "e296d3b314d1ec4c": "Ograniczone do tego komputera.",
   "ead5dc0743e15c8f": [
     "Inne urządzenia łączą się przez Tailscale Serve pod adresem ",
     ["url"],
@@ -26021,5 +26019,18 @@
     " zmienił się na dysku podczas edycji. Otwórz go ponownie, aby wybrać wersję do zachowania."
   ],
   "e3dc3aec2178d44a": "Uruchamiaj z każdą sesją Claude",
-  "ad480c858a398334": "Działa na tym komputerze."
+  "ad480c858a398334": "Działa na tym komputerze.",
+  "4b385e7de73cb88a": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], "+ pliki"],
+        "many": [["count"], "+ plików"],
+        "one": [["count"], "+ plik"],
+        "other": [["count"], "+ plików"]
+      }
+    ]
+  ],
+  "e296d3b314d1ec4c": "Ograniczone do tego komputera."
 }

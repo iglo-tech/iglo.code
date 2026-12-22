@@ -14626,7 +14626,6 @@
       }
     ]
   ],
-  "ddadb39f4b251309": [["count"], "+ arquivos"],
   "f192df1431dc553d": ["vistos no ", ["app"]],
   "b220feac2662ad6e": "vistos",
   "5ed25b84783d8069": "Estas marcações ficam aqui, não no host",
@@ -17243,7 +17242,6 @@
     "."
   ],
   "366db3049be070cc": "Exposto em todas as interfaces.",
-  "e296d3b314d1ec4c": "Limitado a esta máquina.",
   "ead5dc0743e15c8f": ["Outros dispositivos se conectam pelo Tailscale Serve em ", ["url"], "."],
   "575cb62d47be157f": "Outros dispositivos se conectam pelo Tailscale Serve.",
   "cb37ac68c3748db2": "Só esta máquina pode se conectar. Para acessá-la dos seus outros dispositivos, execute `iglo.code up --tailscale` nela.",
@@ -24357,5 +24355,16 @@
     " mudou no disco enquanto você editava. Abra-o novamente para escolher qual versão manter."
   ],
   "e3dc3aec2178d44a": "Iniciar a cada sessão do Claude",
-  "ad480c858a398334": "É executado nesta máquina."
+  "ad480c858a398334": "É executado nesta máquina.",
+  "4b385e7de73cb88a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], "+ arquivos"],
+        "other": [["count"], "+ arquivos"]
+      }
+    ]
+  ],
+  "e296d3b314d1ec4c": "Limitado a esta máquina."
 }

@@ -505,6 +505,9 @@ export const migrationEntries = [
   ],
   [176, "RemoteResultIndex", () => import("./Migrations/176_RemoteResultIndex.ts")],
   [177, "WorkflowRunOriginProject", () => import("./Migrations/177_WorkflowRunOriginProject.ts")],
+  [178, "DeletedThreadIndex", () => import("./Migrations/178_DeletedThreadIndex.ts")],
+  [179, "RunProviderInstanceIndex", () => import("./Migrations/179_RunProviderInstanceIndex.ts")],
+  [180, "WorkflowStepThreadIndexes", () => import("./Migrations/180_WorkflowStepThreadIndexes.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

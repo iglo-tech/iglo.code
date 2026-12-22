@@ -104,6 +104,8 @@ export const REMOVED_PATHS = [
   "apps/server/src/AsarSafeFileSystem.*",
   // Windows-only loopback claim against WSL forwarding; the fork ships no Windows server.
   "apps/server/src/loopbackClaim.*",
+  // Upstream's LAN listener for T3 Connect devices; the fork binds loopback only.
+  "apps/server/src/environment/PrivateNetworkListener.*",
   // node-pty adapter and tests; the fork's server spawns terminals through BunPtyAdapter.
   "apps/server/src/terminal/NodePtyAdapter.*",
   "apps/server/src/terminal/nodePty*.test.ts",

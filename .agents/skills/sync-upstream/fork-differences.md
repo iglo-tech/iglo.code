@@ -1015,7 +1015,9 @@ current when an authorized change replaces a decision.
   ([startupAccess.ts](../../../apps/server/src/startupAccess.ts),
   [DirectEndpoints.ts](../../../apps/server/src/environment/DirectEndpoints.ts)), LAN route kind
   and SSH routes in `packages/client-runtime/src/connection`, and the web SSH connection UI and
-  network-access toggle are removed; strip them again after each sync. The wire schema still
+  network-access toggle are removed; strip them again after each sync. Upstream's
+  `PrivateNetworkListener`, which serves T3 Connect devices on private addresses while the bind
+  stays loopback (`loopbackByDefault`), is pruned in `fork-scope.ts` with its wiring. The wire schema still
   accepts `lan` endpoints and clients ignore them. `iglo.code up` offers Tailscale
   (`IGLO_CODE_TAILSCALE_SERVE`) instead of Local network, and `iglo.code pair` defaults to the
   Tailscale Serve URL (`--no-tailscale` for loopback). SSH device hosts stay.

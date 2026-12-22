@@ -14724,7 +14724,6 @@
       }
     ]
   ],
-  "ddadb39f4b251309": [["count"], "+ Dateien"],
   "f192df1431dc553d": ["in ", ["app"], " angesehen"],
   "b220feac2662ad6e": "angesehen",
   "5ed25b84783d8069": "Diese Häkchen werden hier gespeichert, nicht auf dem Host",
@@ -17285,7 +17284,6 @@
     "."
   ],
   "366db3049be070cc": "Auf allen Schnittstellen freigegeben.",
-  "e296d3b314d1ec4c": "Auf diesen Rechner beschränkt.",
   "ead5dc0743e15c8f": ["Andere Geräte verbinden sich über Tailscale Serve unter ", ["url"], "."],
   "575cb62d47be157f": "Andere Geräte verbinden sich über Tailscale Serve.",
   "cb37ac68c3748db2": "Nur dieser Rechner kann sich verbinden. Um ihn von deinen anderen Geräten zu erreichen, führe dort `iglo.code up --tailscale` aus.",
@@ -24424,5 +24422,16 @@
     "“ wurde auf der Festplatte geändert, während du die Datei bearbeitet hast. Öffne sie erneut, um zu wählen, welche Version bleibt."
   ],
   "e3dc3aec2178d44a": "Mit jeder Claude-Sitzung starten",
-  "ad480c858a398334": "Läuft auf diesem Computer."
+  "ad480c858a398334": "Läuft auf diesem Computer.",
+  "4b385e7de73cb88a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], "+ Dateien"],
+        "other": [["count"], "+ Dateien"]
+      }
+    ]
+  ],
+  "e296d3b314d1ec4c": "Auf diesen Rechner beschränkt."
 }
