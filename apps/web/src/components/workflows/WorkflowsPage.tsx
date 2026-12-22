@@ -69,8 +69,8 @@ function WorkflowsOverview({ search }: { readonly search: WorkflowsSearch }) {
   const navigate = useNavigate();
   const gt = useGT();
   const m = useMessages();
-  const servers = useWorkflowServers();
   const editing = Boolean(search.definitions) || search.file !== undefined;
+  const servers = useWorkflowServers(!editing);
   const allServers = search.definitions === "all" && search.file === undefined;
   const { connected, asked, environmentId, starting, turnedOff, away, label } =
     useWorkflowsEnvironment(allServers ? undefined : search.env);
@@ -316,7 +316,7 @@ function WorkflowsOverview({ search }: { readonly search: WorkflowsSearch }) {
           {search.file === undefined ? null : (
             <div ref={setFileActions} className="flex shrink-0 items-center gap-2" />
           )}
-          {servers.length === 0 || editing ? null : (
+          {servers.length === 0 ? null : (
             <ToggleGroup
               aria-label={gt`How to show workflows`}
               size="sm"
@@ -409,6 +409,7 @@ function WorkflowsOverview({ search }: { readonly search: WorkflowsSearch }) {
             onOpenRunDetail={openRunDetail}
             onCloseRunDetail={closeRunDetail}
             onOpenRun={(ref) => go({ view: "all", ...runAddress(ref) })}
+            onLeaveRun={() => select(scopeView)}
             shownTab={shownTab}
             onOpenReference={openReference}
             onCloseLinked={() => select({ ...stay, ...run })}

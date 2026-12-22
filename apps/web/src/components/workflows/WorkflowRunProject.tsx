@@ -10,9 +10,11 @@ import { useMessages } from "gt-react";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useProjects, useQuietThreadShellsSelector } from "../../state/entities";
 import { useProjectIconFallbacks } from "../../state/projects";
+import { useEnvironmentMachine } from "../../state/environments";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { workflowRunProjectKeys } from "../sidebar/sidebarWorkflows";
-import { workflowRunKey } from "./workflowInbox.logic";
+import { workflowRunKey, type WorkflowServer } from "./workflowInbox.logic";
 
 export interface WorkflowRunProject {
   readonly project: EnvironmentProject;
@@ -54,6 +56,51 @@ export function useWorkflowRunProjects(
         ? []
         : [[workflowRunKey({ environmentId, runId: run.runId }), project] as const];
     }),
+  );
+}
+
+/** The projects of every run read from `servers`, and of `unlisted`, one read on its own. */
+export function useWorkflowFleetProjects(
+  servers: ReadonlyArray<WorkflowServer>,
+  unlistedOn: EnvironmentId | null,
+  unlisted: WorkflowRun | null,
+) {
+  return useWorkflowRunProjects([
+    ...servers.flatMap(({ environmentId, snapshot }) =>
+      (snapshot?.runs ?? []).map((run) => ({ environmentId, run })),
+    ),
+    ...(unlistedOn === null || unlisted === null
+      ? []
+      : [{ environmentId: unlistedOn, run: unlisted }]),
+  ]);
+}
+
+/** The project a run is for, as thread rows name theirs. */
+export function WorkflowRunProjectName({ project }: { readonly project: WorkflowRunProject }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <WorkflowRunProjectIcon project={project.project} className="size-3 shrink-0" />
+      <span dir="auto" className="truncate">
+        {project.name}
+      </span>
+    </span>
+  );
+}
+
+/** The server a run is on, said quietly, as thread rows say it. */
+export function WorkflowRunServer({
+  server,
+}: {
+  readonly server: { readonly environmentId: EnvironmentId; readonly label: string };
+}) {
+  const machine = useEnvironmentMachine(server.environmentId);
+  return (
+    <span className="flex min-w-0 items-center gap-1 text-muted-foreground">
+      <EnvironmentMachineIcon aria-hidden kind={machine} className="size-3 shrink-0" />
+      <span dir="auto" className="truncate">
+        {server.label}
+      </span>
+    </span>
   );
 }
 

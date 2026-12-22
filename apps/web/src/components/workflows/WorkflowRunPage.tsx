@@ -43,6 +43,13 @@ import {
 import { WorkflowsEmpty, WorkflowsUnavailable } from "./WorkflowsEmpty";
 import type { WorkflowsSearch } from "./workflowsSearch";
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** A linked item opened over its run, which is the entry before; kept through a reload. */
+    readonly overWorkflowRun?: boolean;
+  }
+}
+
 const isWorkflowRequestError = Schema.is(WorkflowRequestError);
 const NO_RUNS: WorkflowRunsSnapshot = { workflows: [], runs: [], questions: [] };
 
@@ -57,7 +64,7 @@ export function WorkflowRunPage({
   const gt = useGT();
   const navigate = useNavigate();
   const router = useRouter();
-  const { asked, away, label, severalServers, starting, turnedOff, ...environment } =
+  const { asked, away, label, severalServers, starting, turnedOff, unknown, ...environment } =
     useWorkflowsEnvironment(search.env);
   // A run already read stays on screen while its server is away.
   const environmentId = environment.environmentId ?? (turnedOff ? null : asked);
@@ -84,20 +91,19 @@ export function WorkflowRunPage({
   const runBox = useRef<HTMLDivElement | null>(null);
   const runScroll = useRef<HTMLDivElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
-  // The history entry the item was opened from: Back returns there only from the entry it pushed.
-  const openedFrom = useRef<number | null>(null);
   const openTab = (tab: WorkflowPaneTab) => {
     const active = document.activeElement;
     opener.current = active instanceof HTMLElement ? active : null;
-    openedFrom.current = router.state.location.state.__TSR_index;
-    void navigate({ to: "/workflows", search: { ...env, run: runId, pane: [tab] } });
+    void navigate({
+      to: "/workflows",
+      search: { ...env, run: runId, pane: [tab] },
+      state: { overWorkflowRun: true },
+    });
   };
   const closeTab = () => {
-    const from = openedFrom.current;
-    openedFrom.current = null;
-    if (from !== null && router.state.location.state.__TSR_index === from + 1) {
-      router.history.back();
-    } else void navigate({ to: "/workflows", search: { ...env, run: runId }, replace: true });
+    // An item opened from its address has no run under it in the history to go back to.
+    if (router.state.location.state.overWorkflowRun === true) router.history.back();
+    else void navigate({ to: "/workflows", search: { ...env, run: runId }, replace: true });
   };
   const covered = shownTab !== null;
   const wasCovered = useRef(covered);
@@ -186,11 +192,6 @@ export function WorkflowRunPage({
       </WorkspacePageHeader>
       {node !== null && environmentId !== null ? (
         <>
-          {away === null ? null : (
-            <p role="status" className="border-b px-5 py-2 text-xs text-muted-foreground">
-              {gt`${{ name: away }} is not connected. This is the run as it was last read.`}
-            </p>
-          )}
           <div className="relative flex min-h-0 flex-1 flex-col">
             <RunLayer boxRef={runBox} scrollRef={attachRun} covered={covered} focusDefault>
               <div className="mx-auto w-full max-w-6xl">
@@ -200,8 +201,8 @@ export function WorkflowRunPage({
                   parent={nodes.find(({ run }) => run.runId === node.run.parentRunId)?.run ?? null}
                   shownTab={shownTab}
                   titled={false}
-                  serverLabel={severalServers ? label : null}
-                  offline={away !== null}
+                  server={severalServers && label !== null ? { environmentId, label } : null}
+                  away={away}
                   onSelect={(next) =>
                     void navigate({ to: "/workflows", search: { ...env, run: next } })
                   }
@@ -246,6 +247,11 @@ export function WorkflowRunPage({
             )}
           </div>
         </>
+      ) : unknown ? (
+        <WorkflowsEmpty
+          title={gt`This run is not here`}
+          description={gt`This app is not connected to the server in this link.`}
+        />
       ) : away !== null ? (
         <WorkflowsEmpty
           title={gt`${{ name: away }} is not connected`}
@@ -256,7 +262,7 @@ export function WorkflowRunPage({
       ) : detail.error !== null ? (
         <WorkflowsEmpty
           title={notFound ? gt`This run is not here` : gt`Could not load the run`}
-          description={notFound ? <T>This environment has no run with that link.</T> : detail.error}
+          description={notFound ? gt`This server has no run with that link.` : detail.error}
         />
       ) : (
         <p className="p-5 text-xs text-muted-foreground" role="status">

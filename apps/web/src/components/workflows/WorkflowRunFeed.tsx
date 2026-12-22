@@ -60,6 +60,11 @@ import { providersIgnoringCheckedAtAtom, serverEnvironment } from "../../state/s
 import { useEnvironmentSessionId } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { textDirection } from "../../textDirection";
+import {
+  type WorkflowRunProject,
+  WorkflowRunProjectName,
+  WorkflowRunServer,
+} from "./WorkflowRunProject";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import ChatMarkdown from "../ChatMarkdown";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
@@ -288,8 +293,9 @@ export function WorkflowRunFeed({
   onOpenReference,
   questionsElsewhere = false,
   titled = true,
-  serverLabel = null,
-  offline = false,
+  project = null,
+  server = null,
+  away = null,
   context,
   referencesAfter,
 }: {
@@ -305,10 +311,12 @@ export function WorkflowRunFeed({
   readonly questionsElsewhere?: boolean;
   /** False where the page's header already names the run, with its state and Stop. */
   readonly titled?: boolean;
+  /** The run's project, where the host does not name it. */
+  readonly project?: WorkflowRunProject | null;
   /** The server the run is on, where there is more than one. */
-  readonly serverLabel?: string | null;
-  /** The server is away: the run can be read, not acted on. */
-  readonly offline?: boolean;
+  readonly server?: { readonly environmentId: EnvironmentId; readonly label: string } | null;
+  /** The server's name while it is not connected: the run can be read, not acted on. */
+  readonly away?: string | null;
   /** The host's own line above the title: its way back and actions, and what it adds. */
   readonly context?: ReactNode;
   /** Beside the run's linked items, the host's actions for them. */
@@ -407,7 +415,7 @@ export function WorkflowRunFeed({
       attempts={attempts}
       reason={reason}
       nowMs={nowMs}
-      disabled={busy || offline || !canResume || run.retired}
+      disabled={busy || away !== null || !canResume || run.retired}
       onResume={() => void resumeRun()}
       kept={(steps ?? []).some((step) => step.status === "completed")}
     />
@@ -565,16 +573,24 @@ export function WorkflowRunFeed({
                 <bdi dir={textDirection(run.title)}>{run.title}</bdi>
               </h2>
               <WorkflowStateWord node={node} />
-              <WorkflowStopButton environmentId={environmentId} run={run} />
+              {away === null ? (
+                <WorkflowStopButton environmentId={environmentId} run={run} />
+              ) : null}
             </div>
           ) : null}
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+            {project === null ? null : (
+              <>
+                <WorkflowRunProjectName project={project} />
+                <span aria-hidden>·</span>
+              </>
+            )}
             <WorkflowChip name={run.workflow} />
             <span>{run.workflow}</span>
             <span aria-hidden>·</span>
-            {serverLabel === null ? null : (
+            {server === null ? null : (
               <>
-                <span dir="auto">{serverLabel}</span>
+                <WorkflowRunServer server={server} />
                 <span aria-hidden>·</span>
               </>
             )}
@@ -605,6 +621,11 @@ export function WorkflowRunFeed({
               </>
             ) : null}
           </p>
+          {away === null ? null : (
+            <p role="status" className="pt-1 text-xs text-muted-foreground">
+              {gt`${{ name: away }} is not connected. This is the run as it was last read.`}
+            </p>
+          )}
           {references.length === 0 && referencesAfter === undefined ? null : (
             <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
               {references.length === 0 ? null : (
@@ -626,7 +647,7 @@ export function WorkflowRunFeed({
 
         {withoutSteps ? (
           <>
-            {detail.error ? (
+            {away !== null ? null : detail.error ? (
               <p className="mt-4 text-xs text-destructive">{detail.error}</p>
             ) : feed === null ? (
               <p className="mt-4 text-xs text-muted-foreground" role="status">
@@ -650,7 +671,7 @@ export function WorkflowRunFeed({
               environmentId={environmentId}
               question={question}
               askedBy={askedBy.runId === run.runId ? null : askedBy}
-              offline={offline}
+              offline={away !== null}
               onOpenThread={onOpenThread}
             />
           </div>

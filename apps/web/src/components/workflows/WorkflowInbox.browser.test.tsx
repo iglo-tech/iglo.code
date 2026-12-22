@@ -255,6 +255,7 @@ const inbox = (props: Partial<React.ComponentProps<typeof WorkflowInbox>>) => (
     onOpenRunDetail={vi.fn()}
     onCloseRunDetail={vi.fn()}
     onOpenRun={vi.fn()}
+    onLeaveRun={vi.fn()}
     shownTab={null}
     onOpenReference={vi.fn()}
     onCloseLinked={vi.fn()}
@@ -345,7 +346,7 @@ describe("the runs of several servers", () => {
     expect(options.elements()).toHaveLength(2);
     expect(selectedRow()).toContain("On the tower");
     expect(selectedRow()).toContain("Tower");
-    await expect.element(screen.getByText("Still loading runs: Cloud")).toBeVisible();
+    await expect.element(screen.getByText(/Still loading runs: .*Cloud/)).toBeVisible();
 
     await screen.getByRole("button", { name: /Intended/ }).click();
     await expect.poll(selectedRow).toContain("On the laptop");
@@ -360,10 +361,17 @@ describe("the runs of several servers", () => {
       }),
     );
     await expect
-      .element(screen.getByText("Not connected, runs as last read: Laptop"))
+      .element(screen.getByText(/Not connected, runs as last read: .*Laptop/))
       .toBeVisible();
     expect(selectedRow()).toContain("On the laptop");
     await expect.element(screen.getByRole("button", { name: /Intended/ })).toBeDisabled();
+    // Its number key says no more than the button: nothing is armed that could not be sent.
+    document.querySelector<HTMLElement>("[role=listbox]")!.focus();
+    await userEvent.keyboard("1{Enter}");
+    await expect
+      .element(screen.getByText(/Laptop.* is not connected. You can answer when it reconnects./))
+      .toBeVisible();
+    expect(state.commands).toHaveLength(1);
   });
 });
 

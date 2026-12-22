@@ -207,6 +207,12 @@ it("lists the runs of every server read so far by time, telling equal run ids ap
     updatedAt: at(hour),
     endedAt: at(hour),
   });
+  const running = (runId: string, title: string, hour: number) => ({
+    ...run(runId, title, page),
+    status: "running" as const,
+    startedAt: at(hour),
+    updatedAt: at(hour),
+  });
   const server = (
     id: string,
     status: WorkflowServer["status"],
@@ -221,12 +227,21 @@ it("lists the runs of every server read so far by time, telling equal run ids ap
   const fleet = workflowFleet([
     server("laptop", "ready", {
       workflows: [],
-      runs: [ended("1", "Laptop late", 14), run("2", "Laptop asks", page), ended("3", "Early", 11)],
+      runs: [
+        ended("1", "Laptop late", 14),
+        run("2", "Laptop asks", page),
+        ended("3", "Early", 11),
+        running("4", "Laptop runs", 13),
+      ],
       questions: [question("2", at(12), "bug")],
     }),
     server("tower", "away", {
       workflows: [],
-      runs: [ended("1", "Tower noon", 12), run("2", "Tower asks", page)],
+      runs: [
+        ended("1", "Tower noon", 12),
+        run("2", "Tower asks", page),
+        running("4", "Tower runs", 15),
+      ],
       questions: [question("2", at(11), "bug")],
     }),
     server("cloud", "loading", null),
@@ -234,11 +249,13 @@ it("lists the runs of every server read so far by time, telling equal run ids ap
   expect(fleet.runs.map(({ node }) => node.run.title)).toEqual([
     "Laptop asks",
     "Tower asks",
+    "Tower runs",
+    "Laptop runs",
     "Laptop late",
     "Tower noon",
     "Early",
   ]);
-  expect(fleet.nodeByKey.size).toBe(5);
+  expect(fleet.nodeByKey.size).toBe(7);
   expect(fleet.workflowNames).toEqual(["issue-triage"]);
   const queue = workflowInboxQueue(
     fleet.questions,

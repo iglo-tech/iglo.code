@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
+import { leftOutEnvironmentIds } from "@t3tools/client-runtime/state/workspace";
 import { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useMessages } from "gt-react";
@@ -7,6 +8,7 @@ import { useMessages } from "gt-react";
 import { environmentCatalog } from "../../connection/catalog";
 import {
   useConnectedEnvironmentIds,
+  useEnvironmentIdentities,
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "../../state/environments";
@@ -66,19 +68,27 @@ const workflowServersAtom = Atom.make((get) => {
   const ids = Array.from(enabled).filter(
     (id) => configs.get(id) === undefined || configs.get(id)?.settings.workflowsEnabled === true,
   );
+  // A laptop that is often off is away at once: nothing waits for it to come up.
+  const leftOut = leftOutEnvironmentIds(
+    get(environmentSummaries.environmentsAtom).filter(({ environmentId }) =>
+      ids.includes(environmentId),
+    ),
+  );
   return get(serverEnvironment.workflowsLiveAcross(JSON.stringify(ids))).map(
     ({ environmentId, result }) => ({
       environmentId,
       result,
       connected: connected.includes(environmentId),
-      starting: get(environmentStartingAtom(environmentId)),
+      starting: !leftOut.has(environmentId) && get(environmentStartingAtom(environmentId)),
     }),
   );
 });
+const noWorkflowServersAtom = Atom.make<Atom.Type<typeof workflowServersAtom>>([]);
 
-export function useWorkflowServers(): ReadonlyArray<WorkflowServer> {
-  const servers = useAtomValue(workflowServersAtom);
-  const { environments } = useEnvironments();
+/** None are read, and no run reaches the caller, unless `shown`. */
+export function useWorkflowServers(shown: boolean): ReadonlyArray<WorkflowServer> {
+  const servers = useAtomValue(shown ? workflowServersAtom : noWorkflowServersAtom);
+  const environments = useEnvironmentIdentities();
   const m = useMessages();
   const labels = new Map(environments.map(({ environmentId, label }) => [environmentId, label]));
   return servers.map(({ environmentId, result, connected, starting }) => {
@@ -152,6 +162,11 @@ export function useWorkflowsEnvironment(env: string | undefined) {
   return {
     connected,
     asked,
+    /** The address names a server this app does not list, such as one since removed. */
+    unknown:
+      asked !== null &&
+      !starting &&
+      !environments.some((environment) => environment.environmentId === asked),
     environmentId,
     starting,
     turnedOff,

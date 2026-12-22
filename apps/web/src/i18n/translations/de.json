@@ -23548,15 +23548,6 @@
     "Die letzte funktionierende Version läuft weiter."
   ],
   "ed8ce6ebc73dc12d": "Datei öffnen",
-  "145e1f7503ba3b2c": [
-    "Diese Umgebung hat keinen Lauf mit diesem Link.",
-    " ",
-    {
-      "t": "button",
-      "i": 1,
-      "c": "Zurück zu den Läufen"
-    }
-  ],
   "7934a79b6cf5cf3e": "Zurück zur Liste",
   "783e616cb0476c17": [
     "Ein Workflow verbindet Agenten, Code, Zeitpläne und Fragen an dich zu einer Ausführung, die Neustarts übersteht. Schreib einen unter",
@@ -23642,6 +23633,8 @@
   ],
   "dab6d9c81df58a67": "Der Lauf erscheint wieder, sobald sie sich neu verbindet.",
   "1560ba9b106abab6": "Der Lauf konnte nicht geladen werden",
+  "5e3ce675590f895c": "Diese App ist nicht mit dem Server aus diesem Link verbunden.",
+  "b7c7ad9011264d04": "Auf diesem Server gibt es keinen Lauf mit diesem Link.",
   "49dc2354596bded4": "Workflow-Ausführung",
   "b46c8cabe10d10dc": "Was der Lauf getan hat",
   "6bc7d41e095831d3": "Alle anzeigen",
@@ -23879,7 +23872,6 @@
   "16f7df687349b399": "Definitionen",
   "bf25ea7a59cfa33d": "Braucht dich",
   "ff20ebd6cbe36638": "Alle Läufe",
-  "ec12b64c0458dd63": "Diese Umgebung hat keinen Lauf mit diesem Link.",
   "f0a212aadfe1257b": "Editor wird geladen…",
   "2400254d362de84d": "Workflow-Ausführungen werden geladen…",
   "20f194e003885e95": [

@@ -25109,15 +25109,6 @@
     "Ostatnia wersja, która działała, nadal działa."
   ],
   "ed8ce6ebc73dc12d": "Otwórz plik",
-  "145e1f7503ba3b2c": [
-    "To środowisko nie ma uruchomienia z tym linkiem.",
-    " ",
-    {
-      "t": "button",
-      "i": 1,
-      "c": "Powrót do uruchomień"
-    }
-  ],
   "7934a79b6cf5cf3e": "Wróć do listy",
   "783e616cb0476c17": [
     "Workflow wiąże agentów, kod, harmonogramy i pytania do Ciebie w jedno uruchomienie, które przeżywa restarty. Napisz go w",
@@ -25203,6 +25194,8 @@
   ],
   "dab6d9c81df58a67": "Uruchomienie pokaże się znowu po ponownym połączeniu.",
   "1560ba9b106abab6": "Nie udało się wczytać uruchomienia",
+  "5e3ce675590f895c": "Ta aplikacja nie jest połączona z serwerem z tego linku.",
+  "b7c7ad9011264d04": "Ten serwer nie ma uruchomienia z tym linkiem.",
   "49dc2354596bded4": "Uruchomienie workflowu",
   "b46c8cabe10d10dc": "Co zrobiło uruchomienie",
   "6bc7d41e095831d3": "Pokaż wszystkie",
@@ -25441,7 +25434,6 @@
   "16f7df687349b399": "Definicje",
   "bf25ea7a59cfa33d": "Potrzebuje Ciebie",
   "ff20ebd6cbe36638": "Wszystkie uruchomienia",
-  "ec12b64c0458dd63": "To środowisko nie ma uruchomienia z tym linkiem.",
   "f0a212aadfe1257b": "Wczytywanie edytora…",
   "2400254d362de84d": "Wczytywanie uruchomień workflowów…",
   "20f194e003885e95": [

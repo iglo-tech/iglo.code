@@ -23190,15 +23190,6 @@
     "The last version that did keeps running."
   ],
   "ed8ce6ebc73dc12d": "Open the file",
-  "145e1f7503ba3b2c": [
-    "This environment has no run with that link.",
-    " ",
-    {
-      "t": "button",
-      "i": 1,
-      "c": "Back to the runs"
-    }
-  ],
   "7934a79b6cf5cf3e": "Back to the list",
   "783e616cb0476c17": [
     "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one under",
@@ -23281,6 +23272,8 @@
   "3a2c41eb31e6ba1e": [["name"], " is not connected. This is the run as it was last read."],
   "dab6d9c81df58a67": "The run shows again when it reconnects.",
   "1560ba9b106abab6": "Could not load the run",
+  "5e3ce675590f895c": "This app is not connected to the server in this link.",
+  "b7c7ad9011264d04": "This server has no run with that link.",
   "49dc2354596bded4": "Workflow run",
   "b46c8cabe10d10dc": "What the run did",
   "6bc7d41e095831d3": "Show all",
@@ -23515,7 +23508,6 @@
   "16f7df687349b399": "Definitions",
   "bf25ea7a59cfa33d": "Needs you",
   "ff20ebd6cbe36638": "All runs",
-  "ec12b64c0458dd63": "This environment has no run with that link.",
   "f0a212aadfe1257b": "Loading the editor…",
   "2400254d362de84d": "Loading workflow runs…",
   "20f194e003885e95": [

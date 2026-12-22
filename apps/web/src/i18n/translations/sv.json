@@ -23327,15 +23327,6 @@
     "Den senaste versionen som gick att läsa in körs vidare."
   ],
   "ed8ce6ebc73dc12d": "Öppna filen",
-  "145e1f7503ba3b2c": [
-    "Den här miljön har ingen körning med den länken.",
-    " ",
-    {
-      "t": "button",
-      "i": 1,
-      "c": "Tillbaka till körningarna"
-    }
-  ],
   "7934a79b6cf5cf3e": "Tillbaka till listan",
   "783e616cb0476c17": [
     "Ett arbetsflöde knyter ihop agenter, kod, scheman och frågor till dig i en enda körning som överlever omstarter. Skriv ett under",
@@ -23421,6 +23412,8 @@
   ],
   "dab6d9c81df58a67": "Körningen visas igen när den ansluter igen.",
   "1560ba9b106abab6": "Kunde inte läsa in körningen",
+  "5e3ce675590f895c": "Appen är inte ansluten till servern i den här länken.",
+  "b7c7ad9011264d04": "Den här servern har ingen körning med den länken.",
   "49dc2354596bded4": "Arbetsflödeskörning",
   "b46c8cabe10d10dc": "Vad körningen gjorde",
   "6bc7d41e095831d3": "Visa alla",
@@ -23659,7 +23652,6 @@
   "16f7df687349b399": "Definitioner",
   "bf25ea7a59cfa33d": "Behöver dig",
   "ff20ebd6cbe36638": "Alla körningar",
-  "ec12b64c0458dd63": "Den här miljön har ingen körning med den länken.",
   "f0a212aadfe1257b": "Läser in redigeraren…",
   "2400254d362de84d": "Läser in arbetsflödeskörningar…",
   "20f194e003885e95": [
