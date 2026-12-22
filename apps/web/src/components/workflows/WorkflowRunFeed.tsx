@@ -547,7 +547,8 @@ export function WorkflowRunFeed({
   );
 
   const withoutSteps =
-    Boolean(detail.error) ||
+    // Away, the read that just failed says nothing new: the steps read before still show.
+    (away === null && Boolean(detail.error)) ||
     feed === null ||
     (feed.length === 0 && run.status === "paused" && loose.length === 0);
 

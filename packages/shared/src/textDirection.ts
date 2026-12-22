@@ -67,6 +67,10 @@ export function textDirectionIsolate(text: string): string {
   return direction === "rtl" ? "\u2067" : direction === "ltr" ? "\u2066" : "\u2068";
 }
 
+/** `text` as it reads on its own, wherever it is put into a line of plain text. */
+export const isolateDirection = (text: string) =>
+  `${textDirectionIsolate(text)}${text}${POP_DIRECTIONAL_ISOLATE}`;
+
 export const DIRECTION_MARK = { ltr: "\u200e", rtl: "\u200f" } as const;
 
 /**

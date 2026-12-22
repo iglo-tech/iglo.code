@@ -22,6 +22,7 @@ import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { formatEnvironmentQueryError } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { expectsPrimaryEnvironment } from "../../state/shell";
+import { isolateDirection } from "../../textDirection";
 import type { WorkflowServer } from "./workflowInbox.logic";
 import { environmentStarting } from "./workflowsStartup.logic";
 
@@ -158,7 +159,10 @@ export function useWorkflowsEnvironment(env: string | undefined) {
     environmentId ??
     asked;
   /** The name of the asked server while it is not connected. */
-  const away = asked !== null && environmentId === null && !turnedOff && !starting ? label : null;
+  const away =
+    asked !== null && environmentId === null && !turnedOff && !starting && label !== null
+      ? isolateDirection(label)
+      : null;
   return {
     connected,
     asked,

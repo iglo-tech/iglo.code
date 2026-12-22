@@ -39,7 +39,7 @@ import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { POP_DIRECTIONAL_ISOLATE, textDirection, textDirectionIsolate } from "../../textDirection";
+import { isolateDirection, textDirection } from "../../textDirection";
 import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -104,9 +104,6 @@ const WORKFLOWS_GUIDE_URL = "https://github.com/pingdotgg/t3code/blob/main/docs/
  * The keys a page scrolls by, applied to what scrolls inside `region`. The views shown there
  * scroll an element of their own, so the focused region passes the keys on. False for other keys.
  */
-/** A server's name as it reads on its own, whatever the direction of the line it is put in. */
-const isolated = (name: string) => `${textDirectionIsolate(name)}${name}${POP_DIRECTIONAL_ISOLATE}`;
-
 function scrollReading(region: HTMLElement, event: KeyboardEvent): boolean {
   const scroller = [region, ...region.querySelectorAll<HTMLElement>("*")]
     .filter(
@@ -354,7 +351,7 @@ export function WorkflowInbox({
   };
   const projects = useWorkflowFleetProjects(
     servers,
-    wanted?.environmentId ?? null,
+    unlisted.data === null || wanted === null ? null : wanted.environmentId,
     unlisted.data?.run ?? null,
   );
   const projectOf = (ref: WorkflowRunRef) =>
@@ -460,7 +457,7 @@ export function WorkflowInbox({
   const runNode = selected === null ? undefined : nodeOf(selected);
   const server = serverOf(selected);
   /** The name of the picked row's server while it is not connected: read, but not acted on. */
-  const away = server?.status === "away" ? server.label : null;
+  const away = server?.status === "away" ? isolateDirection(server.label) : null;
   const permitted = useAtomValue(
     serverEnvironment.answerWorkflowQuestion.permissionAtom(selected?.environmentId ?? null),
   );
@@ -1019,7 +1016,9 @@ export function WorkflowInbox({
       <WorkflowsEmpty
         title={gt`Could not load workflow runs`}
         description={failed
-          .map(({ label, error }) => (severalServers ? `${isolated(label)}: ${error}` : error))
+          .map(({ label, error }) =>
+            severalServers ? `${isolateDirection(label)}: ${error}` : error,
+          )
           .join(" ")}
       />
     ) : (
@@ -1055,7 +1054,7 @@ export function WorkflowInbox({
   const labelsOf = (missing: (server: WorkflowServer) => boolean) =>
     servers
       .filter(missing)
-      .map(({ label }) => isolated(label))
+      .map(({ label }) => isolateDirection(label))
       .join(", ");
   const unread = labelsOf(({ status, snapshot }) => status === "away" && snapshot === null);
   const outdated = labelsOf(({ status, snapshot }) => status === "away" && snapshot !== null);
@@ -1078,7 +1077,7 @@ export function WorkflowInbox({
     );
   const namedAway =
     namedServer?.status === "away"
-      ? gt`${{ name: isolated(namedServer.label) }} is not connected`
+      ? gt`${{ name: isolateDirection(namedServer.label) }} is not connected`
       : null;
   // Only the server's answer says there is no such run; a dropped connection says why.
   const namedFailure =
