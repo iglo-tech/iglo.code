@@ -4,6 +4,8 @@ import {
   CommandId,
   ProviderDriverKind,
   type RunId,
+  type WorkflowRecoveryInput,
+  type WorkflowRecovery,
   idleCompactionOf,
   isProviderAvailable,
   MessageId,
@@ -269,6 +271,10 @@ export interface OrchestratorMcpServiceShape {
     scope: McpInvocationScope,
     input: OrchestratorMcpThreadSendInput,
   ) => Effect.Effect<OrchestratorMcpThreadSendResult, OrchestratorMcpFailure>;
+  readonly recoverWorkflowTurn: (
+    scope: McpInvocationScope,
+    input: WorkflowRecoveryInput,
+  ) => Effect.Effect<WorkflowRecovery, OrchestratorMcpFailure>;
   readonly waitForThread: (
     scope: McpInvocationScope,
     input: OrchestratorMcpThreadWaitInput,
@@ -4455,6 +4461,27 @@ const make = Effect.gen(function* () {
         ...(result.read === undefined ? {} : { read: result.read }),
       } satisfies OrchestratorMcpThreadSendResult;
     }),
+    recoverWorkflowTurn: Effect.fn("OrchestratorMcpService.recoverWorkflowTurn")(
+      function* (scope, input) {
+        if (!scope.client?.linked)
+          return yield* failure(
+            "capability_denied",
+            "Only linked environments can recover workflow turns.",
+          );
+        const { limits, target } = yield* loadScopedThread(scope, input.threadId, []);
+        yield* assertTargetWithinLimits(limits, target.thread, scope.client);
+        yield* assertSendableThread(target.thread, undefined);
+        return yield* threadManagement
+          .recoverWorkflowTurn(input)
+          .pipe(
+            Effect.mapError((error) =>
+              isThreadManagementError(error)
+                ? threadManagementFailure(error)
+                : failure("orchestration_error", errorMessage(error)),
+            ),
+          );
+      },
+    ),
     waitForThread: Effect.fn("OrchestratorMcpService.waitForThread")(function* (scope, input) {
       const { parent, target } = yield* loadScopedThread(scope, input.threadId, []);
       // Older linked peers send 50 s wait slices and treat invalid_request as terminal.
@@ -4607,6 +4634,9 @@ const make = Effect.gen(function* () {
           }),
           threadId: input.threadId,
           ...(input.runId === undefined ? {} : { runId: input.runId }),
+          ...(scope.client?.linked && input.clientRequestId?.startsWith("workflow:interrupt:")
+            ? { followRestart: true }
+            : {}),
           reason: agentStopReason(input.reason),
           ...(stoppedBy === undefined ? {} : { stoppedBy }),
         })

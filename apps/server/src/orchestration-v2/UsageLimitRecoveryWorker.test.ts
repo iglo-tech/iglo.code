@@ -2,11 +2,14 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
   EnvironmentId,
+  EventId,
   MessageId,
+  NodeId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   TurnItemId,
   type OrchestrationV2DomainEvent,
@@ -30,14 +33,18 @@ import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import {
+  makeDynamicToolItem,
   makeRun,
   makeThread,
   runEvent,
@@ -169,6 +176,254 @@ it.effect("idle sweeps skip SQL until the next wake time or a relevant event", (
       assert.equal(yield* Queue.take(queries), 95_000);
     }).pipe(Effect.provide(workerDeps));
   }),
+);
+
+it.effect("only the step resumes a workflow limit, including an arm persisted before restart", () =>
+  Effect.gen(function* () {
+    const sink = yield* EventSink.EventSinkV2;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const now = yield* DateTime.now;
+    const resetAt = DateTime.formatIso(DateTime.add(now, { minutes: 1 }));
+    const seed = (key: string, userMessageId: string, armed: boolean) =>
+      Effect.gen(function* () {
+        const threadId = ThreadId.make(key);
+        const runId = RunId.make("run:" + key);
+        const thread = makeThread(threadId, now, {
+          ...(key === "normal"
+            ? {
+                workflowRun: {
+                  environmentId: EnvironmentId.make("here"),
+                  runId: "previous",
+                  workflow: "fix",
+                  step: "write",
+                },
+              }
+            : {}),
+          limitRecovery: armed ? { runId, resetAt, autoResume: true } : null,
+        });
+        const run = makeRun(threadId, runId, now, {
+          ordinal: 2,
+          status: "failed",
+          completedAt: now,
+          userMessageId: MessageId.make(userMessageId),
+        });
+        yield* sink.write({
+          events: [
+            threadCreatedEvent("create:" + key, thread),
+            runEvent("run:" + key, "run.created", run, now),
+            turnItemUpdatedEvent("error:" + key, {
+              ...makeDynamicToolItem(threadId, TurnItemId.make("item:" + key), now, {
+                runId,
+                status: "failed",
+              }),
+              type: "error",
+              failure: {
+                class: "usage_limit",
+                message: "Quota exhausted",
+                code: null,
+                retryable: null,
+                resetAt,
+              },
+            }),
+          ],
+        });
+        return { threadId, runId, resume: true };
+      });
+    const key = "a".repeat(64);
+    const live = yield* seed("live", "workflow:" + key, false);
+    const stale = yield* seed("stale", "message:mcp:peer:thread-send:workflow%3A" + key, true);
+    const cancelled = yield* seed("cancelled", "workflow:" + "b".repeat(64), true);
+    const normal = yield* seed("normal", "ordinary", true);
+    const chosen = yield* seed("chosen", "workflow:" + "c".repeat(64), false);
+    const manual = yield* seed("manual", "workflow:" + "d".repeat(64), false);
+    const manualRun = makeRun(manual.threadId, RunId.make("manual-again"), now, {
+      ordinal: 3,
+      status: "failed",
+      completedAt: now,
+      manualContinuationOfRunId: manual.runId,
+    });
+    yield* sink.write({
+      events: [
+        runEvent("manual-again", "run.created", manualRun, now),
+        turnItemUpdatedEvent("manual-error", {
+          ...makeDynamicToolItem(manual.threadId, TurnItemId.make("manual-error"), now, {
+            runId: manualRun.id,
+            status: "failed",
+          }),
+          type: "error",
+          failure: {
+            class: "usage_limit",
+            message: "Limited again",
+            code: null,
+            retryable: null,
+            resetAt,
+          },
+        }),
+      ],
+    });
+    yield* threads.dispatch({
+      type: "thread.metadata.update",
+      threadId: chosen.threadId,
+      commandId: CommandId.make("resume-by-hand"),
+      limitRecovery: { runId: chosen.runId, resetAt, autoResume: true },
+    });
+    const settings = yield* ServerSettings.ServerSettingsService;
+    yield* settings.updateSettings({ autoResumeLimitedThreads: false });
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(live), { status: "limited" });
+    yield* settings.updateSettings({ autoResumeLimitedThreads: true });
+    let sweep: Effect.Effect<void> = Effect.die("worker did not register");
+    yield* Layer.build(
+      UsageLimitRecoveryWorker.layer.pipe(
+        Layer.provide(
+          Layer.succeed(Scheduler.Scheduler, {
+            register: <E, R>(_name: string, work: Effect.Effect<void, E, R>) =>
+              Effect.gen(function* () {
+                const context = yield* Effect.context<R>();
+                sweep = work.pipe(Effect.provideContext(context), Effect.orDie);
+              }),
+          }),
+        ),
+      ),
+    );
+    const runs = (target: typeof live) =>
+      threads.getThreadRecords(target.threadId, ["runs"]).pipe(Effect.map((p) => p.runs));
+    yield* sweep;
+    assert.isNull((yield* threads.getThreadShell(live.threadId))?.limitRecovery);
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(live), { status: "pending" });
+    assert.isTrue((yield* threads.getThreadShell(live.threadId))?.limitRecovery?.autoResume);
+    // A message-mode question can outlive the failed turn.
+    yield* sink.write({
+      events: [
+        {
+          id: EventId.make("event:cancelled:question"),
+          type: "runtime-request.updated",
+          threadId: cancelled.threadId,
+          runId: cancelled.runId,
+          occurredAt: now,
+          payload: {
+            id: RuntimeRequestId.make("request:cancelled:question"),
+            nodeId: NodeId.make("node:cancelled"),
+            providerTurnId: null,
+            nativeRequestRef: null,
+            kind: "user_input",
+            status: "pending",
+            responseCapability: { type: "message" },
+            createdAt: now,
+            resolvedAt: null,
+          },
+        },
+      ],
+    });
+    yield* threads.interruptThread({
+      ...cancelled,
+      projectId: ProjectId.make("project:cancelled"),
+      commandId: CommandId.make("stop"),
+      followRestart: true,
+    });
+    assert.isFalse((yield* threads.getThreadShell(cancelled.threadId))?.limitRecovery?.autoResume);
+    yield* TestClock.adjust("1 minute");
+    yield* sweep;
+    assert.lengthOf(yield* runs(stale), 1);
+    assert.lengthOf(yield* runs(live), 1);
+
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(cancelled), { status: "limited" });
+    assert.deepEqual(yield* threads.recoverWorkflowTurn({ ...live, resume: false }), {
+      status: "limited",
+    });
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(live), { status: "pending" });
+    assert.lengthOf(yield* runs(normal), 2);
+    assert.lengthOf(yield* runs(chosen), 2);
+    assert.lengthOf(yield* runs(manual), 3);
+    const continued = (yield* runs(live))[1]!;
+    assert.equal(continued.usageLimitContinuationOfRunId, live.runId);
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(live), {
+      status: "continued",
+      runId: continued.id,
+    });
+    yield* sweep;
+    assert.lengthOf(yield* runs(live), 2);
+
+    // A person's continuation can exhaust another quota window after doing more work.
+    for (const count of [2, 3, 4]) {
+      const current = (yield* runs(chosen)).at(-1)!;
+      const at = yield* DateTime.now;
+      const reset = DateTime.formatIso(DateTime.add(at, { minutes: 2 }));
+      yield* settings.updateSettings({ autoResumeLimitedThreads: count !== 4 });
+      yield* sink.write({
+        events: [
+          runEvent(
+            "chosen-failed:" + count,
+            "run.updated",
+            { ...current, status: "failed", completedAt: at },
+            at,
+          ),
+          turnItemUpdatedEvent("chosen-error:" + count, {
+            ...makeDynamicToolItem(chosen.threadId, TurnItemId.make("item:chosen:" + count), at, {
+              runId: current.id,
+              status: "failed",
+            }),
+            nodeId: current.rootNodeId,
+            type: "error",
+            failure: {
+              class: "usage_limit",
+              message: "Limited again",
+              code: null,
+              retryable: null,
+              resetAt: reset,
+            },
+          }),
+        ],
+      });
+      yield* sweep;
+      yield* TestClock.adjust("3 minutes");
+      yield* sweep;
+      yield* sweep;
+      assert.lengthOf(yield* runs(chosen), count === 4 ? count : count + 1);
+    }
+
+    // Startup cancels an unsent copy and rotates the original recovery request.
+    yield* Effect.flatMap(
+      ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService,
+      (service) => service.recover,
+    ).pipe(Effect.provide(ProviderRuntimeRecoveryService.layer));
+    assert.equal((yield* runs(live))[1]?.status, "cancelled");
+    yield* sweep;
+    assert.lengthOf(yield* runs(live), 2);
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(live), { status: "pending" });
+    const replacement = (yield* runs(live))[2]!;
+    assert.equal(replacement.usageLimitContinuationOfRunId, live.runId);
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(live), {
+      status: "continued",
+      runId: replacement.id,
+    });
+    yield* sweep;
+    assert.lengthOf(yield* runs(live), 3);
+    const stop = yield* threads.interruptThread({
+      ...live,
+      projectId: ProjectId.make("project:live"),
+      commandId: CommandId.make("stop-replacement"),
+      followRestart: true,
+    });
+    assert(stop.type === "interrupt_requested");
+    assert.equal(stop.run.id, replacement.id);
+    assert.equal((yield* runs(live))[2]?.status, "interrupted");
+  }).pipe(
+    Effect.provide(
+      McpToolkitSupport.makeMcpTestBaseLayer({
+        settings: { autoResumeLimitedThreads: true },
+        adapterRegistry: ProviderAdapterRegistry.layerSingle(
+          McpToolkitSupport.makeScriptedProviderAdapter({
+            instanceId: ProviderInstanceId.make("codex"),
+            driver: ProviderDriverKind.make("codex"),
+            model: "gpt-5.4",
+            capabilities: CodexProviderCapabilities,
+            cwd: process.cwd(),
+            turns: [],
+          }),
+        ),
+      }),
+    ),
+  ),
 );
 
 const HOUR_MS = 60 * 60 * 1000;

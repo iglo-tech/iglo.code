@@ -6,6 +6,11 @@ improvements at the affected boundary instead of freezing an old implementation.
 Change a fork decision only when the maintainer requests it. Keep this list
 current when an authorized change replaces a decision.
 
+- **Workflow usage limits.** Only a step's open wait may resume its limited turn, including
+  on a peer or a borrowed thread. Preserve the persisted workflow message keys and the
+  continuation links. The general recovery worker must also skip old arms whose step
+  has since ended or moved on. A person's explicit resume or later independent turn
+  keeps normal thread recovery.
 - **Workflow visibility.** Preserve the collapsed, project-scoped Workflows shelf and its
   live subscription beyond the history window. A run belongs to its subject's project,
   else its step threads', else the one it was started from (`originProjectId`, which

@@ -14,7 +14,10 @@ import type { IssueAddress } from "./WorkflowForge.ts";
 
 export class WorkflowAgentError extends Schema.TaggedError<WorkflowAgentError>()(
   "WorkflowAgentError",
-  { reason: Schema.String, final: Schema.optional(Schema.Boolean) },
+  {
+    reason: Schema.String,
+    final: Schema.optional(Schema.Boolean),
+  },
 ) {
   override get message(): string {
     return this.reason;
@@ -51,9 +54,10 @@ export type AgentTurn = typeof AgentTurn.Type;
 export const AgentResult = Schema.Struct({
   /**
    * How the turn ended. `stopped` is someone ending it on purpose, which is not a reason to try
-   * again; `failed` is the turn dying underneath the agent.
+   * again. A `failed` turn died, a `limited` turn has no recovery left, and an `unknown`
+   * result may still have a running turn on the other side of a lost response.
    */
-  ending: Schema.Literals(["completed", "failed", "stopped"]),
+  ending: Schema.Literals(["completed", "failed", "stopped", "limited", "unknown"]),
   detail: Schema.String,
   reply: Schema.String,
   /** What the agent submitted against the output schema, when it did. */
@@ -103,7 +107,10 @@ export class WorkflowAgents extends Context.Service<
      */
     readonly result: (
       turn: AgentTurn,
-      options?: { readonly quiet?: Duration.Duration | undefined },
+      options?: {
+        readonly quiet?: Duration.Duration | undefined;
+        readonly canResume?: Effect.Effect<boolean> | undefined;
+      },
     ) => Effect.Effect<AgentResult, WorkflowAgentError>;
     /**
      * Stop whatever the thread is doing, when its run is cancelled. `ended` when there was nothing

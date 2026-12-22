@@ -254,6 +254,7 @@ export type ProjectionRecoveryKind =
 
 export type ProjectionLimitRecoveryCandidate = Pick<
   OrchestrationV2ThreadShell,
+  | "workflowRun"
   | "id"
   | "providerInstanceId"
   | "status"
@@ -7435,6 +7436,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             !options.activeLimitsOnly && row.refusals > 0 ? row.continuation_of_run_id : null;
           candidates.push({
             id: thread.id,
+            ...(thread.workflowRun === undefined ? {} : { workflowRun: thread.workflowRun }),
             providerInstanceId: thread.providerInstanceId,
             status: "failed",
             lastErrorClass: summary.lastErrorClass,

@@ -1,5 +1,7 @@
 import type {
   OrchestrationV2SearchThreadInput,
+  WorkflowRecovery,
+  WorkflowRecoveryInput,
   OrchestrationV2SearchThreadResult,
 } from "@t3tools/contracts";
 import type {
@@ -51,7 +53,11 @@ import {
 } from "@t3tools/contracts";
 import { delegatedTaskProgress } from "@t3tools/provider-core/server/subagentProjection";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { latestUnheldRun, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
+import {
+  latestRootProviderFailure,
+  latestUnheldRun,
+  runRanAfter,
+} from "@t3tools/shared/orchestrationV2ThreadError";
 import { threadTranscriptHeader } from "@t3tools/shared/threadTranscript";
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as Clock from "effect/Clock";
@@ -92,6 +98,7 @@ import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import { checkOutput, outputRequestProblem } from "./runOutput.ts";
+import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 
 export type ThreadManagementSendMode = "auto" | "queue" | "steer" | "restart";
@@ -238,7 +245,7 @@ export interface ThreadManagementInterruptInput {
   readonly commandId: CommandId;
   readonly threadId: ThreadId;
   readonly runId?: RunId;
-  /** Target the current restart continuation of the named run. */
+  /** Follow only the workflow turn’s restart and limit continuations when stopping it. */
   readonly followRestart?: boolean;
   readonly reason?: string;
   /** The thread whose agent asked for the stop. */
@@ -578,6 +585,9 @@ export interface ThreadManagementServiceShape {
   readonly hasReceipt: (commandId: CommandId) => Effect.Effect<boolean>;
   /** Only accepted commands made a message and a run; dispatch replays a rejected one. */
   readonly hasAcceptedReceipt: (commandId: CommandId) => Effect.Effect<boolean>;
+  readonly recoverWorkflowTurn: (
+    input: WorkflowRecoveryInput,
+  ) => Effect.Effect<WorkflowRecovery, ThreadManagementFailure>;
   readonly waitForThread: (
     input: ThreadManagementWaitInput,
   ) => Effect.Effect<ThreadManagementWaitResult, ThreadManagementError>;
@@ -1264,6 +1274,90 @@ const make = Effect.gen(function* () {
       value: checked.success,
     });
     return { runId: run.id };
+  });
+
+  const recoverWorkflowTurn: ThreadManagementServiceShape["recoverWorkflowTurn"] = Effect.fn(
+    "ThreadManagementService.recoverWorkflowTurn",
+  )(function* ({ threadId, runId, resume }) {
+    const afterSequence = yield* orchestrator.getThreadEventSequence(threadId);
+    const { runs, turnItems } = yield* orchestrator.getThreadRecords(
+      threadId,
+      ["runs", "turnItems"],
+      {
+        turnItemRunId: runId,
+        turnItemTypes: ["error"],
+      },
+    );
+    const run = runs.find((item) => item.id === runId);
+    if (latestRootProviderFailure(run ?? null, turnItems)?.class !== "usage_limit") {
+      return { status: "failed" } as const;
+    }
+    const next = runs.find(
+      (item) =>
+        !cancelledBeforeStart(item) &&
+        (item.usageLimitContinuationOfRunId === runId || item.manualContinuationOfRunId === runId),
+    );
+    if (next) return { status: "continued", runId: next.id } as const;
+    if (!resume) return { status: "limited" } as const;
+
+    const now = yield* DateTime.now;
+    const { autoResumeLimitedThreads, snoozeLimitedThreads } =
+      yield* serverSettings.getSettings.pipe(Effect.orDie);
+    const candidate = yield* orchestrator.pendingLimitRecovery(
+      threadId,
+      now,
+      autoResumeLimitedThreads,
+      snoozeLimitedThreads,
+    );
+    if (!candidate || candidate.latestRunId !== runId) {
+      // A manual continuation may have committed between the two reads.
+      if ((yield* orchestrator.getThreadEventSequence(threadId)) !== afterSequence)
+        return { status: "pending" } as const;
+      return { status: "limited" } as const;
+    }
+    const nowMs = DateTime.toEpochMillis(now);
+    const command = limitRecoveryCommand(
+      candidate,
+      autoResumeLimitedThreads,
+      nowMs,
+      snoozeLimitedThreads,
+    );
+    if (command?.type === "thread.metadata.update" && command.limitRecovery) {
+      yield* orchestrator
+        .autoArmLimitRecovery({
+          threadId,
+          commandId: command.commandId,
+          limitRecovery: command.limitRecovery,
+        })
+        .pipe(
+          // A manual continuation can also win the lock after candidate selection.
+          Effect.catchTags({
+            OrchestratorDispatchError: (error) =>
+              Effect.flatMap(orchestrator.getThreadEventSequence(threadId), (sequence) =>
+                sequence !== afterSequence ? Effect.void : Effect.fail(error),
+              ),
+          }),
+        );
+    } else if (command?.type === "message.dispatch") {
+      yield* dispatch(command);
+    } else {
+      const arm = candidate.limitRecovery;
+      if (!arm?.autoResume || arm.runId !== runId) return { status: "limited" } as const;
+      const due = Math.max(
+        Date.parse(arm.resetAt),
+        candidate.snoozedUntil ? DateTime.toEpochMillis(candidate.snoozedUntil) : 0,
+      );
+      // A bounded read also serves linked peers. Never deliver after waiting here:
+      // the owner must still have its wait open when the reset arrives.
+      yield* orchestrator.streamStoredEventsFrom({ threadId, afterSequence }).pipe(
+        Stream.filter(
+          ({ event }) => event.type.startsWith("thread.") || event.type === "run.created",
+        ),
+        Stream.runHead,
+        Effect.timeoutOption(Duration.millis(Math.min(45_000, Math.max(1, due - nowMs)))),
+      );
+    }
+    return { status: "pending" } as const;
   });
 
   const waitForThread: ThreadManagementServiceShape["waitForThread"] = Effect.fn(
@@ -2546,6 +2640,7 @@ const make = Effect.gen(function* () {
     hasReceipt,
     hasAcceptedReceipt,
     waitForThread,
+    recoverWorkflowTurn,
     settleAfterRun,
     settleThread,
     interruptThread,
