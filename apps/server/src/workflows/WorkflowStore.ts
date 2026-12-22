@@ -48,6 +48,9 @@ export interface RunParent {
   readonly wait: string;
 }
 
+/** The thread or the run that started a run, which says what project it belongs to. */
+export type RunOrigin = { readonly threadId: string } | { readonly runId: string };
+
 /** A run as lists show it: everything but what it was started with, which can be a whole payload. */
 export interface RunSummaryRow {
   readonly run_id: string;
@@ -60,6 +63,7 @@ export interface RunSummaryRow {
   readonly tags_json: string;
   /** What the run is about, as a `WorkflowRunSubject` in JSON; null when it declared nothing. */
   readonly subject_json: string | null;
+  readonly origin_project_id: string | null;
   readonly status: WorkflowRunStatus;
   readonly detail: string | null;
   readonly result_json: string | null;
@@ -264,6 +268,7 @@ export class WorkflowStore extends Context.Service<
       readonly idempotencyKey: string;
       readonly input: Schema.Json;
       readonly parent?: RunParent | undefined;
+      readonly originProjectId?: string | undefined;
     }) => Effect.Effect<void>;
     readonly runStatus: (
       runId: string,
@@ -616,7 +621,7 @@ export const make = Effect.gen(function* () {
           SELECT run_id FROM workflow_run_references
           WHERE ${sql.in("kind", touchedKinds)} AND kind = ${subject.kind} AND key = ${subject.key}
         ))`;
-  const runColumns = sql`run_id, workflow, idempotency_key, version, engine_tag, title, status, detail, parent_run_id, parent_wait, pauses, held, tags_json, subject_json, started_at, updated_at, ended_at`;
+  const runColumns = sql`run_id, workflow, idempotency_key, version, engine_tag, title, status, detail, parent_run_id, parent_wait, pauses, held, tags_json, subject_json, origin_project_id, started_at, updated_at, ended_at`;
   const summaryColumns = sql`${runColumns}, result_json`;
   const previewColumns = sql`${runColumns}, COALESCE(
     (SELECT preview_json FROM workflow_run_result_previews WHERE run_id = workflow_runs.run_id),
@@ -924,12 +929,12 @@ export const make = Effect.gen(function* () {
       const inserted = yield* sql`
           INSERT INTO workflow_runs (
             run_id, workflow, version, engine_tag, idempotency_key, title, status, input_json,
-            parent_run_id, parent_wait, started_at, updated_at
+            parent_run_id, parent_wait, origin_project_id, started_at, updated_at
           ) VALUES (
             ${run.runId}, ${run.workflow}, ${run.version}, ${run.engineTag},
             ${run.idempotencyKey}, ${`${run.workflow} ${run.idempotencyKey}`}, 'running',
             ${jsonText(run.input)}, ${run.parent?.runId ?? null}, ${run.parent?.wait ?? null},
-            ${at}, ${at}
+            ${run.originProjectId ?? null}, ${at}, ${at}
           )
           ON CONFLICT DO NOTHING
           RETURNING run_id

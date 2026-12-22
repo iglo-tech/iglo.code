@@ -14,6 +14,7 @@ type AgentThread = Pick<
 export function sidebarWorkflowEntries(
   sources: readonly { environmentId: EnvironmentId; runs: readonly WorkflowRun[] }[],
   threads: readonly AgentThread[],
+  knownProjects: { has(key: string): boolean },
   scope: ReadonlySet<string> | null,
   now: string,
 ) {
@@ -44,22 +45,21 @@ export function sidebarWorkflowEntries(
         const ref =
           subject && (workflowReferenceIssue(subject) ?? workflowReferencePullRequest(subject));
         const threadId = subject && workflowReferenceThreadId(subject);
-        const project = ref
+        const subjectProject = ref
           ? `${environmentId}:${ref.projectId}`
           : threadId
             ? projects.get(`${environmentId}:${threadId}`)
             : undefined;
-        if (
-          scope &&
-          (project
-            ? !scope.has(project)
-            : !attempts.some((t) => scope.has(`${t.environmentId}:${t.projectId}`)))
-        )
-          return [];
-        const agent = attempts.find(
-          (t) => !scope || scope.has(`${t.environmentId}:${t.projectId}`),
-        );
-        const projectKey = project ?? (agent && `${agent.environmentId}:${agent.projectId}`);
+        const originProject = run.originProjectId && `${environmentId}:${run.originProjectId}`;
+        const runProjects =
+          [
+            subjectProject ? [subjectProject] : [],
+            attempts.map((t) => `${t.environmentId}:${t.projectId}`),
+            originProject ? [originProject] : [],
+          ].find((keys) => keys.some((key) => knownProjects.has(key))) ?? [];
+        const projectKey = scope ? runProjects.find((key) => scope.has(key)) : runProjects[0];
+        // A run with no known project is listed in every scope: hiding it would lose it.
+        if (scope && runProjects.length > 0 && !projectKey) return [];
         const agentWakes = [
           ...new Set(
             attempts.flatMap((t) =>

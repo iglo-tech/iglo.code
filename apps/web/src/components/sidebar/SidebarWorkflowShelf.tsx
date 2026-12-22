@@ -7,7 +7,6 @@ import { workflowReferenceLabel, workflowRunState } from "@t3tools/client-runtim
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-import { useState } from "react";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { WORKFLOW_TONE_TEXT } from "../workflows/WorkflowRunProgress";
@@ -18,10 +17,11 @@ export function SidebarWorkflowShelf(props: {
   entries: ReturnType<typeof sidebarWorkflowEntries>;
   projectByKey: ReadonlyMap<string, EnvironmentProject>;
   timestampFormat: TimestampFormat;
+  expanded: boolean;
+  onToggle: () => void;
   className: string;
   onOpen: () => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const gt = useGT();
   const m = useMessages();
   const format = (at: string) => formatDateTimeTimestamp(at, props.timestampFormat);
@@ -30,15 +30,15 @@ export function SidebarWorkflowShelf(props: {
       <div className="relative mx-0.5 h-8">
         <CollapsibleSectionHeader
           data-sidebar-row="shelf:workflows"
-          expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
+          expanded={props.expanded}
+          onClick={props.onToggle}
           tone="muted"
           accessory={<span className="font-normal tabular-nums">{props.entries.length}</span>}
         >
           <T>Workflows</T>
         </CollapsibleSectionHeader>
       </div>
-      {expanded && (
+      {props.expanded && (
         <ul>
           {props.entries.map(({ key, environmentId, run, agentWakes, projectKey }) => {
             const { word, tone } = workflowRunState({ run, questions: [], children: [] }, m);

@@ -35,6 +35,7 @@ import {
   type WorkflowRunProgress,
   type WorkflowRunsUpdate,
   workflowQuestionKey,
+  WorkflowReferenceKind,
 } from "@t3tools/contracts";
 
 import { checkOutput, rejectionText } from "../orchestration-v2/runOutput.ts";
@@ -86,6 +87,10 @@ import {
 } from "./Workflows.ts";
 import * as WorkflowStore from "./WorkflowStore.ts";
 import { routineSpan, withoutRoutineSpans } from "@t3tools/shared/observability";
+
+const decodeProjectAddress = Schema.decodeUnknownOption(
+  Schema.Struct({ projectId: Schema.String }),
+);
 
 const SWEEP_EVERY = Duration.seconds(15);
 const STOP_RETRY_EVERY = Duration.seconds(30);
@@ -143,6 +148,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
   const scope = yield* Scope.Scope;
   const agents = yield* WorkflowAgents;
   const stopTurn = plain(agents.interrupt);
+  const projectOf = plain(agents.projectOf);
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
   const context = yield* Effect.context<WorkflowEngine.WorkflowEngine>();
@@ -202,6 +208,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
       ? {}
       : { tags: WorkflowStore.jsonValue(row.tags_json) as ReadonlyArray<string> }),
     ...(row.subject_json === null ? {} : { subject: WorkflowStore.subjectOf(row.subject_json) }),
+    ...(row.origin_project_id === null ? {} : { originProjectId: row.origin_project_id }),
     startedAt: row.started_at,
     updatedAt: row.updated_at,
     endedAt: row.ended_at,
@@ -330,6 +337,23 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     });
   });
 
+  /** A run passes on the project of its subject before the one it was itself started from. */
+  const originProject = Effect.fnUntraced(function* (origin: WorkflowStore.RunOrigin) {
+    if ("threadId" in origin) return yield* projectOf(origin.threadId);
+    const row = yield* store.run(origin.runId);
+    const subject =
+      row === undefined || row.subject_json === null
+        ? undefined
+        : WorkflowStore.subjectOf(row.subject_json);
+    const about =
+      subject === undefined
+        ? undefined
+        : subject.kind === WorkflowReferenceKind.thread
+          ? yield* projectOf(subject.key)
+          : Option.getOrUndefined(decodeProjectAddress(subject.address))?.projectId;
+    return about ?? row?.origin_project_id ?? undefined;
+  });
+
   const start: Workflows["Service"]["start"] = Effect.fn("Workflows.start")(
     function* (name, input, options) {
       // A parent written against one version of a child must not get another one's payload.
@@ -398,6 +422,8 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
         idempotencyKey: options.idempotencyKey,
         input: payload.input,
         parent: options.parent,
+        originProjectId:
+          options.origin === undefined ? undefined : yield* originProject(options.origin),
       });
       // The key is unique, so the row holding it is the run, even one another version started.
       const holder = yield* store.runByKey(name, options.idempotencyKey);

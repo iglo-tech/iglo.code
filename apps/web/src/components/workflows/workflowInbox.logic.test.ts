@@ -105,12 +105,15 @@ it("lists a paused workflow once for its project despite snoozed retries on anot
     { environmentId, runs: [paused] },
     { environmentId: remote, runs: [paused] },
   ];
+  const known = new Set(["origin:p", "worker:p"]);
   const entries = (scope: ReadonlySet<string> | null) =>
-    sidebarWorkflowEntries(sources, attempts, scope, paused.startedAt);
+    sidebarWorkflowEntries(sources, attempts, known, scope, paused.startedAt);
   expect(entries(new Set(["worker:p"]))).toMatchObject([
     { environmentId, run: paused, agentWakes: [wake] },
+    // The same run id on the other host has no threads, so its project is unknown.
+    { environmentId: remote, agentWakes: [] },
   ]);
-  expect(entries(new Set(["origin:p"]))).toEqual([]);
+  expect(entries(new Set(["origin:p"]))).toMatchObject([{ environmentId: remote }]);
   expect(entries(null)).toHaveLength(2);
 
   const issue = {
@@ -128,8 +131,62 @@ it("lists a paused workflow once for its project despite snoozed retries on anot
       { environmentId: remote, runs: [issue] },
     ],
     [],
+    known,
     new Set(["origin:p"]),
     paused.startedAt,
   );
   expect(beforeFirstStep).toMatchObject([{ environmentId, run: issue }]);
+});
+
+it("lists a run started from a thread under that thread's project until it says more", () => {
+  const environmentId = EnvironmentId.make("origin");
+  const { subject: _subject, ...bare } = run("r", "Nightly", "https://example.com/o/r/issues/1");
+  const started = { ...bare, originProjectId: "a" };
+  const listed = (
+    entry: Parameters<typeof sidebarWorkflowEntries>[0][number]["runs"][number],
+    scope: string,
+  ) =>
+    sidebarWorkflowEntries(
+      [{ environmentId, runs: [entry] }],
+      [],
+      new Set(["origin:a", "origin:b"]),
+      new Set([scope]),
+      bare.startedAt,
+    ).map(({ projectKey }) => projectKey);
+  expect(listed(started, "origin:a")).toEqual(["origin:a"]);
+  expect(listed(started, "origin:b")).toEqual([]);
+
+  const address = { projectId: "b", tracker: "github", scope: "o/r", key: "1" };
+  const about = {
+    ...started,
+    subject: { kind: "issue", key: "1", address, title: "", url: null },
+  };
+  expect(listed(about, "origin:a")).toEqual([]);
+  expect(listed(about, "origin:b")).toEqual(["origin:b"]);
+});
+
+it("lists an unsettled run in every project scope while its project is unknown", () => {
+  const environmentId = EnvironmentId.make("origin");
+  const { subject, ...bare } = run("r", "Nightly", "https://example.com/o/r/issues/172");
+  const inDeletedProject = {
+    ...bare,
+    runId: "deleted",
+    subject: {
+      ...subject,
+      kind: "issue",
+      address: { projectId: "gone", tracker: "github", scope: "o/r", key: "172" },
+    },
+  };
+  const settled = { ...bare, runId: "done", status: "completed" as const };
+  const entries = sidebarWorkflowEntries(
+    [{ environmentId, runs: [bare, inDeletedProject, settled] }],
+    [],
+    new Set(["origin:p"]),
+    new Set(["origin:p"]),
+    bare.startedAt,
+  );
+  expect(entries.map((entry) => [entry.run.runId, entry.projectKey])).toEqual([
+    ["r", undefined],
+    ["deleted", undefined],
+  ]);
 });
