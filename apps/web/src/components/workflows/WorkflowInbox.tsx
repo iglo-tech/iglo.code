@@ -222,7 +222,8 @@ export function WorkflowInbox({
   readonly onOpenDefinitions: () => void;
 }) {
   const gt = useGT();
-  const [wide, setWide] = useState(true);
+  // Null until measured: a list that turns out to be hidden must not take focus first.
+  const [wide, setWide] = useState<boolean | null>(null);
   const live = useEnvironmentQuery(serverEnvironment.workflowsLive({ environmentId, input: {} }));
   const canAnswer = useAtomValue(
     serverEnvironment.answerWorkflowQuestion.permissionAtom(environmentId),
@@ -1108,6 +1109,9 @@ export function WorkflowInbox({
     </p>
   );
 
+  if (wide === null) {
+    return <div ref={attachRoot} className="flex min-h-0 min-w-0 flex-1 flex-col" />;
+  }
   return (
     <div ref={attachRoot} className="flex min-h-0 min-w-0 flex-1 flex-col">
       {problemAlert}

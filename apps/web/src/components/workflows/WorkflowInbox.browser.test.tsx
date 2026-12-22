@@ -190,12 +190,10 @@ vi.mock(import("./WorkflowRunFeed"), async (original) => ({
   ...(await original()),
   WorkflowRunFeed: (({
     node,
-    onDecide,
     context,
     referencesAfter,
   }: {
     readonly node: { readonly run: { readonly title: string } };
-    readonly onDecide?: () => void;
     readonly context?: React.ReactNode;
     readonly referencesAfter?: React.ReactNode;
   }) => (
@@ -203,9 +201,6 @@ vi.mock(import("./WorkflowRunFeed"), async (original) => ({
       {context}
       <p>{`Run detail ${node.run.title}`}</p>
       {referencesAfter}
-      <button type="button" onClick={() => onDecide?.()}>
-        Go to decision
-      </button>
     </div>
   )) as never,
 }));
@@ -348,13 +343,14 @@ describe("a workflow run in the sidebar", () => {
     await expect.element(screen.getByText("Run detail #1 Crash")).toBeVisible();
     expect(document.querySelector("[role=listbox]")).toBeNull();
     expect(openRows()).toEqual([expect.stringContaining("#1 Crash")]);
-    expect(
-      document.querySelector('[data-slot="sidebar-wrapper"]')?.getAttribute("data-sidebar-state"),
-    ).toBe("expanded");
+    const sidebarState = () =>
+      document.querySelector('[data-slot="sidebar-wrapper"]')?.getAttribute("data-sidebar-state");
+    expect(sidebarState()).toBe("expanded");
 
     // The page of all runs is its own stop, with its list and no run's row marked.
     await screen.getByRole("main").getByRole("link", { name: "All workflow runs" }).click();
     await expect.element(screen.getByRole("listbox", { name: "Runs" })).toBeVisible();
     expect(openRows()).toEqual(["All workflow runs"]);
+    expect(sidebarState()).toBe("expanded");
   });
 });

@@ -1,7 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { workflowReferenceThreadId } from "@t3tools/client-runtime/workflows";
 import type { WorkflowRunSubject } from "@t3tools/contracts";
-import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import { Navigate, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { FileCode2Icon } from "lucide-react";
 import { lazy, Suspense, useRef, useState, type MouseEvent } from "react";
@@ -45,6 +45,11 @@ const WorkflowDefinitionEditor = lazy(() => import("./WorkflowDefinitionEditor")
 export function WorkflowsPage() {
   const search = useSearch({ from: "/_chat/workflows" });
   const runId = openedWorkflowRunId(search);
+  const { environmentId } = useWorkflowsEnvironment(search.env);
+  if (runId !== null && search.env === undefined && environmentId !== null) {
+    // A link without a server means the default one; named, it is the run its sidebar row opens.
+    return <Navigate to="/workflows" search={{ ...search, env: environmentId }} replace />;
+  }
   return (
     <SidebarInset
       {...workspaceAreaProps("workflows", 1)}

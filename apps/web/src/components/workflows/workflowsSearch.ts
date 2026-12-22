@@ -4,7 +4,7 @@ export interface WorkflowsSearch extends WorkflowPaneState {
   readonly env?: string | undefined;
   readonly run?: string | undefined;
   /** The list to return to from a file, which always opens on its own server. */
-  readonly definitions?: boolean | "all";
+  readonly definitions?: boolean | "all" | undefined;
   readonly file?: string | undefined;
   /** The page of all runs, or of only those that need you. Without it, `run` opens on its own. */
   readonly view?: "all" | "queue" | undefined;

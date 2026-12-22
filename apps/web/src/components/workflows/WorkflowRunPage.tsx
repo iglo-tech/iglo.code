@@ -117,12 +117,13 @@ export function WorkflowRunPage({
     if (covered) return;
     const target = opener.current;
     opener.current = null;
-    (target?.isConnected ? target : runScroll.current)?.focus({ preventScroll: true });
+    if (target?.isConnected) target.focus({ preventScroll: true });
+    else runScroll.current?.focus({ preventScroll: true, focusVisible: false });
   }, [covered]);
   const attachViewer = (element: HTMLDivElement | null) => {
     if (element === null || viewerScroll.current === element) return;
     viewerScroll.current = element;
-    if (opener.current !== null) element.focus({ preventScroll: true });
+    element.focus({ preventScroll: true });
   };
   // As opening a thread moves focus to it, so the run scrolls by the keyboard at once.
   const attachRun = (element: HTMLDivElement | null) => {
@@ -132,7 +133,8 @@ export function WorkflowRunPage({
     // Someone moving through the sidebar by keyboard, or typing, keeps their place.
     if (covered || isEditable(active) || active?.matches("[data-sidebar-row]:focus-visible"))
       return;
-    element.focus({ preventScroll: true });
+    // Nobody moved here by keyboard, so a reload draws no focus ring around the page.
+    element.focus({ preventScroll: true, focusVisible: false });
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape" || event.defaultPrevented || !covered) return;

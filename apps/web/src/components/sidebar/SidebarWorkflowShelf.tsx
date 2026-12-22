@@ -7,12 +7,20 @@ import { workflowReferenceLabel, workflowRunState } from "@t3tools/client-runtim
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { Link, useSearch } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
+import type { KeyboardEvent } from "react";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { WORKFLOW_TONE_TEXT } from "../workflows/WorkflowRunProgress";
 import { openedWorkflowRunId } from "../workflows/workflowsSearch";
 import { SortableSidebarMarker } from "./SidebarListMarkers";
 import type { sidebarWorkflowEntries } from "./sidebarWorkflows";
+
+/** A link opens on Enter alone; the other sidebar rows open on Space too. */
+const openOnSpace = (event: KeyboardEvent<HTMLAnchorElement>) => {
+  if (event.key !== " ") return;
+  event.preventDefault();
+  event.currentTarget.click();
+};
 
 export function SidebarWorkflowShelf(props: {
   entries: ReturnType<typeof sidebarWorkflowEntries>;
@@ -111,6 +119,7 @@ export function SidebarWorkflowShelf(props: {
                       activeOptions={{ exact: true }}
                       aria-current={key === openedKey ? "page" : undefined}
                       onClick={props.onOpen}
+                      onKeyDown={openOnSpace}
                       data-sidebar-row={`workflow:${environmentId}:${run.runId}`}
                       data-sidebar-parent="shelf:workflows"
                       className={rowClassName(key === openedKey)}
@@ -148,6 +157,7 @@ export function SidebarWorkflowShelf(props: {
                 activeOptions={{ exact: true }}
                 aria-current={openedKey === null ? "page" : undefined}
                 onClick={props.onOpen}
+                onKeyDown={openOnSpace}
                 data-sidebar-row="workflows:all"
                 data-sidebar-parent="shelf:workflows"
                 className={cn(
