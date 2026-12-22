@@ -676,7 +676,10 @@ const make = Effect.gen(function* () {
     });
     yield* Effect.addFinalizer(() => Effect.sync(remove));
   }
-  const popupTargets = new Map<string, { readonly targetId: string; readonly opener: ServerTab }>();
+  const popupTargets = new Map<
+    string,
+    { readonly targetId: string; readonly url: string; readonly opener: ServerTab }
+  >();
   const createTab = async (snapshot: PreviewSessionSnapshot) => {
     const key = tabKey(snapshot.threadId, snapshot.tabId);
     const popup = popupTargets.get(key);
@@ -720,6 +723,8 @@ const make = Effect.gen(function* () {
       blockedPopups: [],
     };
     try {
+      // The popup's page is already running and may ask at once.
+      if (popup) void page.allowLocation(popup.url).catch(constVoid);
       await page.blockBrowserUi().catch((cause: unknown) => {
         runFork(Effect.logWarning("Could not block browser prompts in the Ardia tab.", { cause }));
       });
@@ -913,6 +918,7 @@ const make = Effect.gen(function* () {
       try {
         assertPopupCapacity(opener);
         const agentId = opener.control.agentId;
+        const { url } = target;
         const tab = await runPromise(
           openTab(
             {
@@ -923,7 +929,7 @@ const make = Effect.gen(function* () {
               ...(agentId === null ? {} : { automationOwner: agentId, reveal: false }),
               beforePublish: (snapshot) => {
                 key = tabKey(snapshot.threadId, snapshot.tabId);
-                popupTargets.set(key, { targetId, opener });
+                popupTargets.set(key, { targetId, url, opener });
               },
             },
             { reclaimIdleSlot: true },

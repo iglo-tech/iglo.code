@@ -60,6 +60,7 @@ const streamInfo = Schema.decodeUnknownSync(
 export class ArdiaGone extends Schema.TaggedError<ArdiaGone>()("ArdiaGone", {
   message: Schema.String,
 }) {}
+export const isArdiaGone = Schema.is(ArdiaGone);
 class MissingProfile extends Schema.TaggedError<MissingProfile>()("MissingProfile", {
   message: Schema.String,
 }) {}
@@ -223,7 +224,12 @@ export class ArdiaCli {
       ),
     );
     if (!result.success && disabled(result.error ?? "")) throw controlOff();
-    if (!result.success && (result.code === "tab_gone" || result.error === "That tab was closed"))
+    if (
+      !result.success &&
+      (result.code === "tab_gone" ||
+        result.error === "That tab was closed" ||
+        /^Tab \w+ not found/.test(result.error ?? ""))
+    )
       throw new ArdiaGone({ message: "The Ardia tab was closed." });
     if (!result.success) throw new Error(result.error ?? "Ardia could not complete the command.");
     return result.data;
@@ -260,7 +266,6 @@ export class ArdiaCli {
       const selected = attached(await this.browse(session, ["tab", mapping.targetId]));
       if (mapping.targetId !== selected.targetId)
         throw new Error("Ardia changed tabs while opening the window.");
-      await this.windows.recordTarget(session, selected.targetId);
       return { session, tabId, windowId, targetId: selected.targetId, profile };
     } catch (error) {
       await this.close(session).catch(constVoid);
@@ -387,7 +392,11 @@ export class ArdiaHost {
     return null;
   }
   async retryCleanup() {
-    const cli = await this.starting;
+    // A desktop's Ardia outlives this server, so look for leftovers before anyone opens a tab.
+    // A managed Ardia starts only when it is needed.
+    const leftovers = async () =>
+      !(await this.isManaged()) && (await ArdiaWindows.recorded(this.directory));
+    const cli = await (this.starting ?? ((await leftovers()) ? this.acquire() : undefined));
     await cli?.windows.retry();
   }
   private async start() {

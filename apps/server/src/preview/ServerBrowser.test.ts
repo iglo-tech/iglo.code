@@ -375,7 +375,10 @@ it.effect("shares a window across parallel opens and restarts, closing only owne
         }
       });
       vi.spyOn(cli, "browse").mockImplementation(async (_, args, input) => {
-        if (args[1] === "Target.closeTarget") popups.delete(JSON.parse(input ?? "").targetId);
+        if (args[1] === "Target.closeTarget") {
+          if (failClose) throw new Error("Control socket closed");
+          popups.delete(JSON.parse(input ?? "").targetId);
+        }
         if (args[1] !== "Target.getTargets") return { targetId: args[1] };
         const pages = [...tabs.keys()].map((id) => ({ targetId: "pinned-tab=" + id }));
         const windows = [...popups].map(([targetId, openerId]) => ({ targetId, openerId }));
@@ -411,6 +414,12 @@ it.effect("shares a window across parallel opens and restarts, closing only owne
     popups.set("human popup", "human target");
     yield* Effect.promise(() => first.windows.retire());
     tabs.set("human", "https://example.org/");
+    const interrupted = connect();
+    failClose = true;
+    yield* Effect.promise(() => interrupted.windows.retry().catch(() => undefined));
+    yield* Effect.promise(() => interrupted.windows.retire());
+    failClose = false;
+    expect(popups.size).toBe(3);
     const restarted = connect();
     const fresh = yield* Effect.promise(() => restarted.open("main"));
     expect(tabs.has(stale.tabId)).toBe(false);
