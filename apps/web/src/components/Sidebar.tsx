@@ -161,7 +161,10 @@ import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { SidebarWorkflowShelf } from "./sidebar/SidebarWorkflowShelf";
 import { sidebarWorkflowEntries } from "./sidebar/sidebarWorkflows";
-import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
+import {
+  useWorkflowEnvironmentIds,
+  useWorkflowsTurnedOn,
+} from "./workflows/useWorkflowEnvironmentIds";
 import { serverEnvironment } from "../state/server";
 import { SidebarScheduledShelf, type SidebarScheduledEntry } from "./sidebar/SidebarScheduledShelf";
 import { scheduledTasksListAtom } from "../state/scheduledTasks";
@@ -1388,7 +1391,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const workflowIds = useWorkflowEnvironmentIds();
   // Stays with nothing running, like Settled: it is the way to the page of all runs.
-  const showWorkflowsShelf = workflowIds.length > 0;
+  const showWorkflowsShelf = useWorkflowsTurnedOn();
   const workflowLists = useAtomValue(
     serverEnvironment.workflowSidebarAcross(JSON.stringify(workflowIds)),
   );
@@ -2511,7 +2514,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     dragCarriedRef.current = carried;
     const firstShelf = list?.querySelector(
-      '[data-testid="sidebar-working-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]',
+      '[data-testid="sidebar-working-header"], [data-testid="sidebar-workflows-header"], [data-testid="sidebar-scheduled-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]',
     );
     const scale = labelHeight / SIDEBAR_DRAG_LABEL_HEIGHT;
     // Match the sorting strategy's measured card height and fallback when the list has only slim rows.

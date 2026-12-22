@@ -60,7 +60,8 @@ import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
 import { SidebarProvider } from "./ui/sidebar";
-import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
+import { useUiStateStore } from "../uiStateStore";
+import { useWorkflowsTurnedOn } from "./workflows/useWorkflowEnvironmentIds";
 
 vi.mock(import("../state/olderSettledShelf"), async (original) => {
   const actual = await original();
@@ -1487,13 +1488,14 @@ describe("sidebar thread hover card", () => {
 describe("sidebar workflows with no active run", () => {
   it("keeps the way to all runs without a thread or run, also under a project filter", async () => {
     await using stack = new AsyncDisposableStack();
-    stack.defer(() => void vi.mocked(useWorkflowEnvironmentIds).mockReset());
+    stack.defer(() => void vi.mocked(useWorkflowsTurnedOn).mockReset());
+    stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
     stack.defer(() => localStorage.removeItem("iglo-code:sidebar:workflows-expanded"));
     const alpha = { ...project("alpha"), pinnedAt: "2026-01-01T00:00:00.000Z" };
     vi.mocked(useProjects).mockReturnValue([alpha, project("beta")]);
     vi.mocked(useQuietThreadShells).mockReturnValue([]);
     vi.mocked(useThreadRouteTarget).mockReturnValue(null);
-    vi.mocked(useWorkflowEnvironmentIds).mockReturnValue([]);
+    vi.mocked(useWorkflowsTurnedOn).mockReturnValue(false);
     const ui = () => (
       <SidebarProvider>
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
@@ -1504,7 +1506,7 @@ describe("sidebar workflows with no active run", () => {
     await expect.element(screen.getByText("No threads yet")).toBeInTheDocument();
     await expect.element(shelf).not.toBeInTheDocument();
 
-    vi.mocked(useWorkflowEnvironmentIds).mockReturnValue([alpha.environmentId]);
+    vi.mocked(useWorkflowsTurnedOn).mockReturnValue(true);
     await screen.rerender(ui());
     await expect.element(shelf).toHaveTextContent("Workflows0");
     await act(() => (shelf.element() as HTMLElement).click());

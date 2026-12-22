@@ -480,6 +480,28 @@ describe("sidebar drag projection", () => {
     );
     expect(strategy({ ...args, rects, index: 5 })?.y).toBe(0);
   });
+
+  it("keeps every shelf in view and in order while a thread moves", () => {
+    const shelves = [
+      marker("working-header"),
+      marker("workflows-header"),
+      marker("scheduled-header"),
+      marker("snoozed-header"),
+      settledHeader,
+    ];
+    const items = [
+      pinnedHeader,
+      divider,
+      thread("a", "active"),
+      thread("b", "active"),
+      ...shelves,
+      thread("s", "settled"),
+    ];
+    const moved = preview({ items, settledOrder: ["s"], settledExpanded: true }, "b", "a");
+    expect(shelves.map((shelf) => moved.get(sidebarListItemId(shelf)))).toEqual(
+      shelves.map(() => stationary),
+    );
+  });
 });
 
 describe("lifted card clearance", () => {

@@ -32,6 +32,13 @@ const workflowEnvironmentIdsAtom = Atom.make((get) => {
   return connectedIds.filter((id) => configs.get(id)?.settings.workflowsEnabled === true);
 });
 
+const workflowsTurnedOnAtom = Atom.make((get) => {
+  const configs = get(environmentPresentations.serverConfigsAtom);
+  return Array.from(enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))).some(
+    (id) => configs.get(id)?.settings.workflowsEnabled === true,
+  );
+});
+
 const environmentStartingAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
     const presentation = get(environmentPresentations.presentationAtom(environmentId));
@@ -116,6 +123,11 @@ export function useWorkflowServers(shown: boolean): ReadonlyArray<WorkflowServer
 /** The connected environments whose server has workflows turned on in Labs. */
 export function useWorkflowEnvironmentIds(): ReadonlyArray<EnvironmentId> {
   return useAtomValue(workflowEnvironmentIdsAtom);
+}
+
+/** Whether any server is known to have workflows on, also while its connection is down. */
+export function useWorkflowsTurnedOn(): boolean {
+  return useAtomValue(workflowsTurnedOnAtom);
 }
 
 /**

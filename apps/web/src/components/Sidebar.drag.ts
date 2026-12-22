@@ -27,6 +27,7 @@ type Layout = Parameters<SortingStrategy>[0];
 const isShelfHeader = (item: SidebarListItem | undefined) =>
   item?.kind === "marker" &&
   (item.marker === "working-header" ||
+    item.marker === "workflows-header" ||
     item.marker === "scheduled-header" ||
     item.marker === "snoozed-header" ||
     item.marker === "settled-header");
@@ -221,8 +222,12 @@ export function createSidebarSortingStrategy(input: {
     let headerScale: number | undefined;
     for (const [index, item] of items.entries()) {
       if (item.kind === "marker") {
-        // The Scheduled block holds its rows, so only plain headers give the 32px scale.
-        if (isShelfHeader(item) && item.marker !== "scheduled-header") {
+        // The Workflows and Scheduled blocks hold their rows, so only plain headers give the 32px scale.
+        if (
+          isShelfHeader(item) &&
+          item.marker !== "workflows-header" &&
+          item.marker !== "scheduled-header"
+        ) {
           const height = rects[index]?.height;
           if (height) headerScale ??= height / 32;
         }
@@ -302,8 +307,8 @@ export function createSidebarSortingStrategy(input: {
       marker("working-header");
       projected.push(...groups.working);
     }
-    if (items.some((item) => item.kind === "marker" && item.marker === "scheduled-header")) {
-      marker("scheduled-header");
+    for (const name of ["workflows-header", "scheduled-header"] as const) {
+      if (items.some((item) => item.kind === "marker" && item.marker === name)) marker(name);
     }
     if (
       groups.snoozed.length > 0 ||
