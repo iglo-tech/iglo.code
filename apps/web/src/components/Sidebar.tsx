@@ -161,10 +161,7 @@ import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { SidebarWorkflowShelf } from "./sidebar/SidebarWorkflowShelf";
 import { sidebarWorkflowEntries } from "./sidebar/sidebarWorkflows";
-import {
-  useWorkflowEnvironmentIds,
-  useWorkflowsTurnedOn,
-} from "./workflows/useWorkflowEnvironmentIds";
+import { useKnownWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
 import { serverEnvironment } from "../state/server";
 import { SidebarScheduledShelf, type SidebarScheduledEntry } from "./sidebar/SidebarScheduledShelf";
 import { scheduledTasksListAtom } from "../state/scheduledTasks";
@@ -1389,9 +1386,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     false,
     Schema.Boolean,
   );
-  const workflowIds = useWorkflowEnvironmentIds();
+  const workflowIds = useKnownWorkflowEnvironmentIds();
   // Stays with nothing running, like Settled: it is the way to the page of all runs.
-  const showWorkflowsShelf = useWorkflowsTurnedOn();
+  const showWorkflowsShelf = workflowIds.length > 0;
   const workflowLists = useAtomValue(
     serverEnvironment.workflowSidebarAcross(JSON.stringify(workflowIds)),
   );

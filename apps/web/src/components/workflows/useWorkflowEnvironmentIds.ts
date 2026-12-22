@@ -32,9 +32,9 @@ const workflowEnvironmentIdsAtom = Atom.make((get) => {
   return connectedIds.filter((id) => configs.get(id)?.settings.workflowsEnabled === true);
 });
 
-const workflowsTurnedOnAtom = Atom.make((get) => {
+const knownWorkflowEnvironmentIdsAtom = Atom.make((get) => {
   const configs = get(environmentPresentations.serverConfigsAtom);
-  return Array.from(enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))).some(
+  return Array.from(enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))).filter(
     (id) => configs.get(id)?.settings.workflowsEnabled === true,
   );
 });
@@ -125,9 +125,9 @@ export function useWorkflowEnvironmentIds(): ReadonlyArray<EnvironmentId> {
   return useAtomValue(workflowEnvironmentIdsAtom);
 }
 
-/** Whether any server is known to have workflows on, also while its connection is down. */
-export function useWorkflowsTurnedOn(): boolean {
-  return useAtomValue(workflowsTurnedOnAtom);
+/** The servers known to have workflows on, also while their connection is down. */
+export function useKnownWorkflowEnvironmentIds(): ReadonlyArray<EnvironmentId> {
+  return useAtomValue(knownWorkflowEnvironmentIdsAtom);
 }
 
 /**
