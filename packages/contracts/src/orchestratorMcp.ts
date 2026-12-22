@@ -728,6 +728,18 @@ export const OrchestratorMcpThreadWaitResult = Schema.Struct({
 });
 export type OrchestratorMcpThreadWaitResult = typeof OrchestratorMcpThreadWaitResult.Type;
 
+export const WorkflowRecoveryInput = Schema.Struct({
+  threadId: ThreadId,
+  runId: RunId,
+  resume: Schema.Boolean,
+});
+export type WorkflowRecoveryInput = typeof WorkflowRecoveryInput.Type;
+export const WorkflowRecovery = Schema.Union([
+  Schema.Struct({ status: Schema.Literals(["failed", "limited", "pending"]) }),
+  Schema.Struct({ status: Schema.Literal("continued"), runId: RunId }),
+]);
+export type WorkflowRecovery = typeof WorkflowRecovery.Type;
+
 export const OrchestratorMcpThreadInterruptInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   threadId: ThreadId,

@@ -522,6 +522,8 @@ export const OrchestrationV2ProviderCapabilities = Schema.Struct({
 export type OrchestrationV2ProviderCapabilities = typeof OrchestrationV2ProviderCapabilities.Type;
 
 export const OrchestrationV2LimitRecovery = Schema.Struct({
+  /** Explicitly requested by a person. Older arms have no reliable origin. */
+  manual: Schema.optional(Schema.Literal(true)),
   requestId: Schema.optional(CommandId),
   runId: RunId,
   resetAt: IsoDateTime,
@@ -1036,6 +1038,8 @@ export const OrchestrationV2Run = Schema.Struct({
   restartContinuationOfRunId: Schema.optional(RunId),
   manualContinuationOfRunId: Schema.optional(RunId),
   usageLimitContinuationOfRunId: Schema.optional(RunId),
+  /** The person explicitly scheduled this continuation, even if a workflow started its source. */
+  manualLimitResume: Schema.optional(Schema.Literal(true)),
   delegatedTaskId: Schema.optional(NodeId),
   workStartedAt: Schema.optional(Schema.DateTimeUtc),
   restartCancelledBackgroundWork: Schema.optional(

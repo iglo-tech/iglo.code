@@ -1,6 +1,7 @@
 // Agent steps in a linked environment: the same three operations, as that environment's T3 tools.
 import {
   type EnvironmentId,
+  WorkflowRecovery,
   OrchestratorMcpFailure,
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadReadResult,
@@ -12,6 +13,7 @@ import {
   isWindowsDrivePath,
   normalizeProjectPathForComparison,
 } from "@t3tools/shared/path";
+import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -252,7 +254,7 @@ export const make = Effect.gen(function* () {
   const result = Effect.fn("WorkflowAgentLinks.result")(function* (
     turn: AgentTurn,
     environment: string,
-    options?: { readonly quiet?: Duration.Duration | undefined },
+    options?: Parameters<Service["result"]>[1],
   ): Effect.fn.Return<AgentResult, WorkflowAgentError> {
     const ended = new Set(["completed", "failed", "interrupted", "cancelled", "rolled_back"]);
     /** The result a later turn submits, or nothing once the thread has been quiet. */
@@ -288,15 +290,17 @@ export const make = Effect.gen(function* () {
         left = Duration.toMillis(quiet);
       }
     });
+    let target = turn.turnId;
+    let limitedSource: string | undefined;
     while (true) {
       const waited = yield* call(environment, "thread_wait", OrchestratorMcpThreadWaitResult, {
         threadId: turn.threadId,
-        runId: turn.turnId,
+        runId: target,
         timeoutMs: Duration.toMillis(WAIT_PIECE),
       });
       if (waited.timedOut) continue;
       // The wait follows restart continuations, so the run it names may be a later one.
-      const turnId = waited.runId ?? turn.turnId;
+      const turnId = waited.runId ?? target;
       // The newest activity carries a turn's error, so a failed turn needs no second read.
       const read = yield* call(environment, "thread_read", OrchestratorMcpThreadReadResult, {
         threadId: turn.threadId,
@@ -324,11 +328,55 @@ export const make = Effect.gen(function* () {
         status === "cancelled" ||
         status === "rolled_back"
       ) {
+        let limited = false;
+        const failedId =
+          status === "failed"
+            ? turnId
+            : status === "cancelled" && turnId === target
+              ? limitedSource
+              : undefined;
+        if (failedId !== undefined) {
+          // Retry one request, including its ownership check. A successful pending
+          // response resets the retry budget for the next request.
+          const recovery = yield* Effect.flatMap(
+            options?.canResume ?? Effect.succeed(false),
+            (resume) =>
+              callPeer(environment, "workflow_turn_recover", WorkflowRecovery, {
+                threadId: turn.threadId,
+                runId: failedId,
+                resume,
+              }),
+          ).pipe(
+            Effect.retry(retried),
+            Effect.repeat({ while: (response) => response.status === "pending" }),
+            Effect.mapError(
+              (error) =>
+                new WorkflowAgentError({
+                  reason: refused(environment, "workflow_turn_recover", error),
+                  final: isFinal(error),
+                }),
+            ),
+            // Older peers expose only free text, which cannot rule out a quota failure.
+            Effect.catchIf(
+              (error) =>
+                error.final === true && error.reason.includes("has no workflow_turn_recover tool"),
+              (error) => Effect.succeed({ status: "limited", detail: error.reason } as const),
+            ),
+          );
+          if ("detail" in recovery)
+            return { ending: "limited", detail: recovery.detail, reply: "" };
+          if (recovery.status === "continued" && recovery.runId !== turnId) {
+            limitedSource = failedId;
+            target = recovery.runId;
+            continue;
+          }
+          limited = status === "failed" && recovery.status === "limited";
+        }
         const error = read.items.findLast(
           (item) => item.type === "error" && item.runId === turnId,
         )?.text;
         return {
-          ending: status === "failed" ? "failed" : "stopped",
+          ending: limited ? "limited" : status === "failed" ? "failed" : "stopped",
           detail: error ? `${status}: ${error}` : status,
           reply: "",
         };
@@ -345,11 +393,14 @@ export const make = Effect.gen(function* () {
     options?: Parameters<Service["interrupt"]>[1],
   ) => {
     const tool = "thread_interrupt";
-    const request = callPeer(environment, tool, OrchestratorMcpThreadInterruptResult, {
-      threadId,
-      ...(runId === undefined ? {} : { runId }),
-      reason: "Its workflow run was cancelled",
-    });
+    const request = Effect.flatMap(Clock.currentTimeMillis, (now) =>
+      callPeer(environment, tool, OrchestratorMcpThreadInterruptResult, {
+        clientRequestId: `workflow:interrupt:${threadId.slice(-64)}:${runId?.slice(-64)}:${now}`,
+        threadId,
+        ...(runId === undefined ? {} : { runId }),
+        reason: "Its workflow run was cancelled",
+      }),
+    );
     return (options?.once ? request : request.pipe(Effect.retry(retried))).pipe(
       Effect.map((stopped): "stopped" | "ended" =>
         stopped.status === "interrupt_requested" ? "stopped" : "ended",

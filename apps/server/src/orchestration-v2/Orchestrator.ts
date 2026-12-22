@@ -241,6 +241,7 @@ import {
   ProjectionStoreV2,
   type ProjectionRecordField,
   type ProjectionTimelinePage,
+  type ProjectionLimitRecoveryCandidate,
   type ProjectionTimelinePageOptions,
   type ProjectionRecordFilter,
   type ProjectionRecords,
@@ -281,7 +282,7 @@ import { canShareGroup, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
-import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
+import { continuationSource, limitRecoveryCommand } from "./usageLimitRecovery.ts";
 
 const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
@@ -548,6 +549,12 @@ export interface OrchestratorV2Shape {
   readonly dispatch: (
     command: DispatchCommand,
   ) => Effect.Effect<OrchestratorV2DispatchResult, OrchestratorV2Error>;
+  readonly pendingLimitRecovery: (
+    threadId: ThreadId,
+    now: DateTime.Utc,
+    autoResume: boolean,
+    snooze: boolean,
+  ) => Effect.Effect<ProjectionLimitRecoveryCandidate | undefined, OrchestratorProjectionError>;
   readonly autoArmLimitRecovery: (input: {
     readonly commandId: CommandId;
     readonly threadId: ThreadId;
@@ -5995,12 +6002,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: "The thread is settled. Un-settle it to resume at the reset.",
         });
       }
+      const revoking =
+        command.limitRecovery.autoResume === false && command.limitRecovery.snooze === false;
       if (
         !Number.isFinite(resetMs) ||
         thread.archivedAt !== null ||
         run?.id !== command.limitRecovery.runId ||
         resetAt !== command.limitRecovery.resetAt ||
-        projection.runtimeRequests.some((request) => request.status === "pending")
+        (!revoking && projection.runtimeRequests.some((request) => request.status === "pending"))
       ) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
@@ -6319,6 +6328,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               : command.limitRecovery === null
                 ? null
                 : {
+                    ...(command.limitRecovery.autoResume === undefined && previousRecovery?.manual
+                      ? { manual: true as const }
+                      : {}),
                     ...command.limitRecovery,
                     autoResume:
                       command.limitRecovery.autoResume ?? previousRecovery?.autoResume ?? false,
@@ -9190,6 +9202,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const freshContext = command.freshContext === true;
     // A result is asked of one whole turn, so a send that declares one never joins a running turn.
     // A run that continues one cut short still owes that run's result.
+    const limitContinuation =
+      command.usageLimitContinuationOfRunId === undefined
+        ? {}
+        : {
+            usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId,
+            ...(projection.thread.limitRecovery?.manual
+              ? { manualLimitResume: true as const }
+              : {}),
+          };
     const continuedRunId =
       command.restartContinuationOfRunId ??
       command.usageLimitContinuationOfRunId ??
@@ -9877,9 +9898,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.manualContinuationOfRunId === undefined
           ? {}
           : { manualContinuationOfRunId: command.manualContinuationOfRunId }),
-        ...(command.usageLimitContinuationOfRunId === undefined
-          ? {}
-          : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
+        ...limitContinuation,
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
         ...(freshContext ? { freshContext: true } : {}),
         ...output,
@@ -10341,9 +10360,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.manualContinuationOfRunId === undefined
           ? {}
           : { manualContinuationOfRunId: command.manualContinuationOfRunId }),
-        ...(command.usageLimitContinuationOfRunId === undefined
-          ? {}
-          : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
+        ...limitContinuation,
         ...(dispatchMode.type === "defer_start" && dispatchMode.workspaceStrategy !== undefined
           ? { workspacePreparation: dispatchMode.workspaceStrategy }
           : {}),
@@ -11229,9 +11246,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(command.manualContinuationOfRunId === undefined
         ? {}
         : { manualContinuationOfRunId: command.manualContinuationOfRunId }),
-      ...(command.usageLimitContinuationOfRunId === undefined
-        ? {}
-        : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
+      ...limitContinuation,
       ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
       ...wakeWorkStartedAt(projection, command),
       ...output,
@@ -19641,6 +19656,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandId: rotateCommandId,
           threadId: command.threadId,
           limitRecovery: {
+            ...(recovery.manual ? { manual: true as const } : {}),
             runId: recovery.runId,
             resetAt: recovery.resetAt,
             autoResume: true,
@@ -20074,9 +20090,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       yield* ensureLaunchWorktree(command);
     }
+    // Automatic arms enter under their own lock via autoArmLimitRecovery, including
+    // retries with fresh command ids. Only a direct request gives the worker ownership.
+    const requested =
+      command.type === "thread.metadata.update" && command.limitRecovery?.autoResume
+        ? { ...command, limitRecovery: { ...command.limitRecovery, manual: true as const } }
+        : command;
     const dispatch = threadDispatch.withLock(
       commandThreadId(command),
-      dispatchWithReceiptEffect(command),
+      dispatchWithReceiptEffect(requested),
     );
     if (command.type === "thread.create" && command.importedNativeThread !== undefined) {
       // Separate app thread locks cannot serialize the check and write of a shared provider ID.
@@ -20158,7 +20180,48 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               cause: `Run ${command.runId} no longer exists.`,
             });
           }
-          const run = latestRestartContinuation(projection.runs, source);
+          let run = source;
+          for (const candidate of projection.runs) {
+            if (continuationSource(candidate) !== run.id || cancelledBeforeStart(candidate))
+              continue;
+            if (candidate.manualContinuationOfRunId !== undefined) {
+              // Resume after an interruption or missing workspace is the person's own turn.
+              const { turnItems } = yield* projectionStore
+                .getThreadRecords(command.threadId, ["turnItems"], {
+                  turnItemTypes: ["error"],
+                  turnItemRunId: run.id,
+                })
+                .pipe(mapDispatchError(command));
+              if (latestRootProviderFailure(run, turnItems)?.class !== "usage_limit") break;
+            }
+            run = candidate;
+          }
+          // Revoke the arm under the dispatch lock. A concurrent delivery either sees
+          // this decision or already has a continuation for the stop above to follow.
+          if (run.status === "failed" && latestExecutedRun(projection.runs)?.id === run.id) {
+            const { turnItems } = yield* projectionStore
+              .getThreadRecords(command.threadId, ["turnItems"], {
+                turnItemTypes: ["error"],
+                turnItemRunIds: usageLimitContinuationChain(run, projection.runs).map(
+                  (item) => item.id,
+                ),
+              })
+              .pipe(mapDispatchError(command));
+            const resetAt = usageLimitRecoveryResetAt(run, projection.runs, turnItems);
+            if (
+              resetAt &&
+              projection.thread.archivedAt === null &&
+              projection.thread.settledOverride !== "settled"
+            ) {
+              const dispatch = yield* dispatchWithReceiptEffect({
+                type: "thread.metadata.update",
+                commandId: command.commandId,
+                threadId: command.threadId,
+                limitRecovery: { runId: run.id, resetAt, autoResume: false, snooze: false },
+              });
+              return { run, dispatch };
+            }
+          }
           const target = { ...command, runId: run.id };
           if (run.status === "queued") {
             const dispatch = yield* dispatchWithReceiptEffect({
@@ -20942,6 +21005,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(Effect.ignore);
     }),
     dispatch: dispatchWithReceipt,
+    pendingLimitRecovery: Effect.fn("OrchestratorV2.pendingLimitRecovery")(
+      function (threadId, now, autoResume, snooze) {
+        return projectionStore
+          .getLimitRecoveryCandidates({
+            threadId,
+            now,
+            autoResume,
+            snooze,
+            includePendingResumes: true,
+          })
+          .pipe(
+            Effect.map((rows) => rows[0]),
+            Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+          );
+      },
+    ),
     autoArmLimitRecovery: Effect.fn("OrchestratorV2.autoArmLimitRecovery")(function (input) {
       return threadDispatch.withLock(
         input.threadId,
