@@ -11,7 +11,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { routineSpan } from "@t3tools/shared/observability";
-import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
+import { limitRecoveryCommand, continuationSource, workflowMessage } from "./usageLimitRecovery.ts";
 
 // Events that can make a thread a candidate or change its command; streaming items cannot.
 const affectsLimitRecovery = (event: OrchestrationV2DomainEvent) =>
@@ -27,6 +27,21 @@ const makeSweep = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const settings = yield* ServerSettings.ServerSettingsService;
+  // Only the open step wait can deliver these, including arms left by older servers.
+  const workflowOwns = Effect.fn("UsageLimitRecoveryWorker.workflowOwns")(function* (
+    candidate: ProjectionStore.ProjectionLimitRecoveryCandidate,
+  ) {
+    let id = candidate.latestRunId;
+    const seen = new Set<typeof id>();
+    while (id && !seen.has(id)) {
+      seen.add(id);
+      const run = yield* projections.getRun(candidate.id, id);
+      if (!run) return true;
+      if (workflowMessage(run, candidate.workflowRun !== undefined)) return true;
+      id = continuationSource(run) ?? null;
+    }
+    return false;
+  });
   const due = DueHint.make();
   yield* forkParked(
     Stream.runForEach(orchestrator.streamReactorEvents("withTurnItems"), (event) =>
@@ -53,7 +68,7 @@ const makeSweep = Effect.gen(function* () {
         nowMs,
         preferences.snoozeLimitedThreads,
       );
-      if (command === null) continue;
+      if (command === null || (yield* workflowOwns(thread))) continue;
       acted = true;
       yield* Effect.gen(function* () {
         if (command.type === "thread.metadata.update" && command.limitRecovery != null) {

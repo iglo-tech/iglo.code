@@ -1,7 +1,28 @@
-import { CommandId, MessageId, type OrchestrationV2Command } from "@t3tools/contracts";
+import {
+  CommandId,
+  MessageId,
+  type OrchestrationV2Command,
+  type OrchestrationV2Run,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import type * as ProjectionStore from "./ProjectionStore.ts";
 import { USAGE_LIMIT_MAX_OVERDUE_ARM_MS } from "@t3tools/shared/orchestrationV2ThreadError";
+
+// A workflow can borrow an ordinary thread and a person can later use a workflow thread.
+// These are the persisted message keys of WorkflowAgentThreads and linked thread_send.
+// A linked launch hashes its key, but marks the thread with the first turn's origin.
+export function workflowMessage(run: OrchestrationV2Run, launchedByWorkflow: boolean) {
+  return (
+    (launchedByWorkflow && run.ordinal === 1) ||
+    /^workflow:[a-f0-9]{64}$/.test(run.userMessageId) ||
+    /^message:mcp:[^:]+:thread-send:workflow%3A[a-f0-9]{64}$/.test(run.userMessageId)
+  );
+}
+
+export const continuationSource = (run: OrchestrationV2Run) =>
+  run.restartContinuationOfRunId ??
+  run.usageLimitContinuationOfRunId ??
+  run.manualContinuationOfRunId;
 
 export const MAX_OVERDUE_ARM_MS = USAGE_LIMIT_MAX_OVERDUE_ARM_MS;
 

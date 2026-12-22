@@ -42,6 +42,8 @@ import {
   ThreadMetadataMcpUpdateInput,
   ThreadMetadataMcpUpdateResult,
   TrimmedNonEmptyString,
+  WorkflowRecovery,
+  WorkflowRecoveryInput,
 } from "@t3tools/contracts";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 import * as Schema from "effect/Schema";
@@ -315,6 +317,17 @@ const ThreadSendTool = Tool.make("thread_send", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
 
+const WorkflowTurnRecoverTool = Tool.make("workflow_turn_recover", {
+  description: "Check or continue a linked workflow turn after a usage limit.",
+  parameters: WorkflowRecoveryInput,
+  success: WorkflowRecovery,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Destructive, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
+
 const ThreadWaitTool = Tool.make("thread_wait", {
   description:
     "Wait for a thread's run. No `runId`: latest. Idle: at once. On timeout, with `next` end your turn; without, call again.",
@@ -427,6 +440,7 @@ export const OrchestratorToolkit = Toolkit.make(
   ThreadReadTool,
   ThreadUpdateTool,
   ThreadSendTool,
+  WorkflowTurnRecoverTool,
   ThreadWaitTool,
   ThreadInterruptTool,
   ThreadForceStopTool,

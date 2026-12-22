@@ -30,14 +30,17 @@ import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import {
+  makeDynamicToolItem,
   makeRun,
   makeThread,
   runEvent,
@@ -169,6 +172,130 @@ it.effect("idle sweeps skip SQL until the next wake time or a relevant event", (
       assert.equal(yield* Queue.take(queries), 95_000);
     }).pipe(Effect.provide(workerDeps));
   }),
+);
+
+it.effect("only the step resumes a workflow limit, including an arm persisted before restart", () =>
+  Effect.gen(function* () {
+    const sink = yield* EventSink.EventSinkV2;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const now = yield* DateTime.now;
+    const resetAt = DateTime.formatIso(DateTime.add(now, { minutes: 1 }));
+    const seed = (key: string, userMessageId: string, armed: boolean) =>
+      Effect.gen(function* () {
+        const threadId = ThreadId.make(key);
+        const runId = RunId.make("run:" + key);
+        const thread = makeThread(threadId, now, {
+          ...(key === "normal"
+            ? {
+                workflowRun: {
+                  environmentId: EnvironmentId.make("here"),
+                  runId: "previous",
+                  workflow: "fix",
+                  step: "write",
+                },
+              }
+            : {}),
+          limitRecovery: armed ? { runId, resetAt, autoResume: true } : null,
+        });
+        const run = makeRun(threadId, runId, now, {
+          ordinal: 2,
+          status: "failed",
+          completedAt: now,
+          userMessageId: MessageId.make(userMessageId),
+        });
+        yield* sink.write({
+          events: [
+            threadCreatedEvent("create:" + key, thread),
+            runEvent("run:" + key, "run.created", run, now),
+            turnItemUpdatedEvent("error:" + key, {
+              ...makeDynamicToolItem(threadId, TurnItemId.make("item:" + key), now, {
+                runId,
+                status: "failed",
+              }),
+              type: "error",
+              failure: {
+                class: "usage_limit",
+                message: "Quota exhausted",
+                code: null,
+                retryable: null,
+                resetAt,
+              },
+            }),
+          ],
+        });
+        return { threadId, runId, resume: true };
+      });
+    const key = "a".repeat(64);
+    const live = yield* seed("live", "workflow:" + key, false);
+    const stale = yield* seed("stale", "message:mcp:peer:thread-send:workflow%3A" + key, true);
+    const cancelled = yield* seed("cancelled", "workflow:" + "b".repeat(64), true);
+    const normal = yield* seed("normal", "ordinary", true);
+    const settings = yield* ServerSettings.ServerSettingsService;
+    yield* settings.updateSettings({ autoResumeLimitedThreads: false });
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(live), { status: "limited" });
+    yield* settings.updateSettings({ autoResumeLimitedThreads: true });
+    let sweep: Effect.Effect<void> = Effect.die("worker did not register");
+    yield* Layer.build(
+      UsageLimitRecoveryWorker.layer.pipe(
+        Layer.provide(
+          Layer.succeed(Scheduler.Scheduler, {
+            register: <E, R>(_name: string, work: Effect.Effect<void, E, R>) =>
+              Effect.gen(function* () {
+                const context = yield* Effect.context<R>();
+                sweep = work.pipe(Effect.provideContext(context), Effect.orDie);
+              }),
+          }),
+        ),
+      ),
+    );
+    const runs = (target: typeof live) =>
+      threads.getThreadRecords(target.threadId, ["runs"]).pipe(Effect.map((p) => p.runs));
+    yield* sweep;
+    assert.isNull((yield* threads.getThreadShell(live.threadId))?.limitRecovery);
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(live), { status: "pending" });
+    assert.isTrue((yield* threads.getThreadShell(live.threadId))?.limitRecovery?.autoResume);
+    yield* threads.interruptThread({
+      ...cancelled,
+      projectId: ProjectId.make("project:cancelled"),
+      commandId: CommandId.make("stop"),
+      followRestart: true,
+    });
+    yield* TestClock.adjust("1 minute");
+    yield* sweep;
+    assert.lengthOf(yield* runs(stale), 1);
+    assert.lengthOf(yield* runs(live), 1);
+
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(cancelled), { status: "limited" });
+    assert.deepEqual(yield* threads.recoverWorkflowTurn({ ...live, resume: false }), {
+      status: "limited",
+    });
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(live), { status: "pending" });
+    assert.lengthOf(yield* runs(normal), 2);
+    const continued = (yield* runs(live))[1]!;
+    assert.equal(continued.usageLimitContinuationOfRunId, live.runId);
+    assert.deepEqual(yield* threads.recoverWorkflowTurn(live), {
+      status: "continued",
+      runId: continued.id,
+    });
+    yield* sweep;
+    assert.lengthOf(yield* runs(live), 2);
+  }).pipe(
+    Effect.provide(
+      McpToolkitSupport.makeMcpTestBaseLayer({
+        settings: { autoResumeLimitedThreads: true },
+        adapterRegistry: ProviderAdapterRegistry.layerSingle(
+          McpToolkitSupport.makeScriptedProviderAdapter({
+            instanceId: ProviderInstanceId.make("codex"),
+            driver: ProviderDriverKind.make("codex"),
+            model: "gpt-5.4",
+            capabilities: CodexProviderCapabilities,
+            cwd: process.cwd(),
+            turns: [],
+          }),
+        ),
+      }),
+    ),
+  ),
 );
 
 const HOUR_MS = 60 * 60 * 1000;

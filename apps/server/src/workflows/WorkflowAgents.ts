@@ -1,5 +1,6 @@
 import type {
   ModelSelection,
+  WorkflowRecovery,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   ProviderInteractionMode,
   RuntimeMode,
@@ -7,14 +8,18 @@ import type {
 import { isWindowsDrivePath } from "@t3tools/shared/path";
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { IssueAddress } from "./WorkflowForge.ts";
 
 export class WorkflowAgentError extends Schema.TaggedError<WorkflowAgentError>()(
   "WorkflowAgentError",
-  { reason: Schema.String, final: Schema.optional(Schema.Boolean) },
+  {
+    reason: Schema.String,
+    final: Schema.optional(Schema.Boolean),
+    recoveryUnknown: Schema.optional(Schema.Boolean),
+  },
 ) {
   override get message(): string {
     return this.reason;
@@ -51,15 +56,29 @@ export type AgentTurn = typeof AgentTurn.Type;
 export const AgentResult = Schema.Struct({
   /**
    * How the turn ended. `stopped` is someone ending it on purpose, which is not a reason to try
-   * again; `failed` is the turn dying underneath the agent.
+   * again; `failed` is the turn dying underneath the agent. A `limited` turn has no recovery left.
    */
-  ending: Schema.Literals(["completed", "failed", "stopped"]),
+  ending: Schema.Literals(["completed", "failed", "stopped", "limited"]),
   detail: Schema.String,
   reply: Schema.String,
   /** What the agent submitted against the output schema, when it did. */
   output: Schema.optional(Schema.Json),
 });
 export type AgentResult = typeof AgentResult.Type;
+
+// A peer can lose the response to a delivery. Recheck ownership on every call, even
+// after a transport retry. Only a confirmed crash earns a fresh attempt.
+export const followLimit = Effect.fn("WorkflowAgents.followLimit")(function* (
+  canResume: Effect.Effect<boolean> | undefined,
+  check: (resume: boolean) => Effect.Effect<WorkflowRecovery, WorkflowAgentError>,
+) {
+  const recover = Effect.flatMap(canResume ?? Effect.succeed(false), check).pipe(
+    Effect.mapError((error) => new WorkflowAgentError({ ...error, recoveryUnknown: true })),
+  );
+  let result = yield* recover;
+  while (result.status === "pending") result = yield* recover;
+  return result;
+});
 
 /** What a continued thread says to options that only shape a new one. */
 export const launchOnContinue = new WorkflowAgentError({
@@ -103,7 +122,10 @@ export class WorkflowAgents extends Context.Service<
      */
     readonly result: (
       turn: AgentTurn,
-      options?: { readonly quiet?: Duration.Duration | undefined },
+      options?: {
+        readonly quiet?: Duration.Duration | undefined;
+        readonly canResume?: Effect.Effect<boolean> | undefined;
+      },
     ) => Effect.Effect<AgentResult, WorkflowAgentError>;
     /**
      * Stop whatever the thread is doing, when its run is cancelled. `ended` when there was nothing

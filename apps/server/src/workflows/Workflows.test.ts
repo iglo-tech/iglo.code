@@ -2454,7 +2454,16 @@ it.effect("stops a cancelled workflow's agent when its linked environment return
 
 it.effect("cancelling a run stops its agent, and a turn a person stopped is not tried again", () =>
   Effect.gen(function* () {
-    const { boot, agents } = yield* harness();
+    const watching = yield* Deferred.make<Effect.Effect<boolean>>();
+    const exposed = exposedStore();
+    const { boot, agents } = yield* harness(exposed.layer, (fake) => ({
+      ...fake.service,
+      result: (turn, options) =>
+        Effect.andThen(
+          Deferred.succeed(watching, options!.canResume!),
+          fake.service.result(turn, options),
+        ),
+    }));
     yield* boot(
       Effect.gen(function* () {
         const workflows = yield* Workflows.Workflows;
@@ -2466,10 +2475,36 @@ it.effect("cancelling a run stops its agent, and a turn a person stopped is not 
         yield* agents.started(cancelled.runId, "write/0");
         yield* workflows.waitFor(cancelled.runId, (run) => run.detail === "agent write");
         const { steps } = yield* workflows.get(cancelled.runId);
+        const owns = yield* Deferred.await(watching);
+        assert.isTrue(yield* owns);
+        const store = yield* exposed.store;
+        const threadId = steps[0]!.threadId!;
+        yield* store.stepThread(cancelled.runId, "write", threadId, null, "other");
+        assert.isFalse(yield* owns);
+        yield* store.stepThread(
+          cancelled.runId,
+          "write",
+          threadId,
+          null,
+          `${cancelled.runId}/write/0`,
+        );
         yield* workflows.cancel(cancelled.runId, "not needed");
+        assert.isFalse(yield* owns);
         assert.deepStrictEqual(agents.interrupted, [
           { threadId: steps[0]?.threadId ?? "no thread", turnId: `${cancelled.runId}/write/0` },
         ]);
+
+        const limited = yield* workflows.start(
+          "fix",
+          { project: "p1" },
+          { idempotencyKey: "quota" },
+        );
+        yield* agents.started(limited.runId, "write/0");
+        yield* agents.end(limited.runId, "write/0", { ending: "limited", detail: "no reset" });
+        const held = yield* workflows.waitFor(limited.runId, status("paused"));
+        assert.include(held.detail ?? "", "no reset");
+        assert.isNull(held.resumesAt);
+        assert.lengthOf(agents.interrupted, 1);
 
         const stopped = yield* workflows.start("fix", { project: "p1" }, { idempotencyKey: "x2" });
         yield* agents.started(stopped.runId, "write/0");

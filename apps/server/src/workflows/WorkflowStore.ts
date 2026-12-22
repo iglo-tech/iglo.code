@@ -434,6 +434,15 @@ export class WorkflowStore extends Context.Service<
     ) => Effect.Effect<void>;
     /** The threads of agent steps still running in this run, with each step's own turn. */
     readonly runningThreads: (runId: string) => Effect.Effect<ReadonlyArray<RunningThread>>;
+    readonly ownsAgentWait: (
+      wait: WaitRow,
+      step: string,
+      turn: {
+        readonly threadId: string;
+        readonly environment?: string | undefined;
+        readonly turnId: string;
+      },
+    ) => Effect.Effect<boolean>;
     readonly waitAt: (address: SignalAddress) => Effect.Effect<WaitRow | undefined>;
     /** Every open wait on `key`, in one workflow or in all of them. */
     readonly waitsOn: (
@@ -1545,6 +1554,18 @@ export const make = Effect.gen(function* () {
           ...(row.turn_id === null ? {} : { turnId: row.turn_id }),
         },
       }));
+    }),
+    ownsAgentWait: Effect.fn("WorkflowStore.ownsAgentWait")(function* (wait, step, turn) {
+      const rows = yield* sql`
+        SELECT 1 FROM workflow_waits w
+        JOIN workflow_runs r ON r.run_id = w.run_id
+        JOIN workflow_steps s ON s.run_id = w.run_id
+        WHERE w.run_id = ${wait.run_id} AND w.name = ${wait.name} AND w.token = ${wait.token}
+          AND w.signalled_at IS NULL AND r.ended_at IS NULL AND r.status IN ('running', 'waiting')
+          AND s.name = ${step} AND s.status = 'running' AND s.turn_id = ${turn.turnId}
+          AND s.thread_id = ${turn.threadId} AND s.environment_id IS ${turn.environment ?? null}
+      `.pipe(Effect.orDie);
+      return rows.length > 0;
     }),
     waitAt: Effect.fn("WorkflowStore.waitAt")(function* (address) {
       const rows = yield* (

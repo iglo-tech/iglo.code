@@ -34,6 +34,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as WorkflowAgentLinks from "./WorkflowAgentLinks.ts";
 import {
+  followLimit,
   isProjectPath,
   launchOnContinue,
   WorkflowAgentError,
@@ -276,12 +277,13 @@ const make = Effect.gen(function* () {
       }
       // The newest turn already seen to end without the result, so quiet is not restarted by it.
       let quietSince = -1;
+      let runId = turn.turnId as RunId;
       while (true) {
         const waited = yield* threads
           .waitForThread({
             projectId: shell.projectId,
             threadId,
-            runId: turn.turnId as RunId,
+            runId,
             timeoutMs: Duration.toMillis(WAIT_SLICE),
           })
           .pipe(Effect.mapError(failed("Could not wait for the turn")));
@@ -319,10 +321,28 @@ const make = Effect.gen(function* () {
           if (!latest.timedOut && latest.run.ordinal <= quietSince) break;
           quietSince = latest.timedOut ? quietSince : latest.run.ordinal;
         }
+        let limited = false;
+        if (run.status === "failed") {
+          const failedId = run.id;
+          const recovery = yield* followLimit(options?.canResume, (resume) =>
+            threads
+              .recoverWorkflowTurn({ threadId, runId: failedId, resume })
+              .pipe(Effect.mapError(failed("Could not check the turn's recovery"))),
+          );
+          if (recovery.status === "continued") {
+            runId = recovery.runId;
+            continue;
+          }
+          limited = recovery.status === "limited";
+        }
         yield* noteLinked(threadId, turn.startedAt);
         if (run.status !== "completed") {
           // Interrupted or cancelled is someone stopping it; the rest is the turn dying.
-          const ending = run.status === "failed" ? ("failed" as const) : ("stopped" as const);
+          const ending = limited
+            ? ("limited" as const)
+            : run.status === "failed"
+              ? ("failed" as const)
+              : ("stopped" as const);
           const records = yield* threads
             .getThreadRecords(threadId, ["turnItems"], {
               turnItemRunId: run.id,

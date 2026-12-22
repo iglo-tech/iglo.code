@@ -266,7 +266,9 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
       watchingTurns.delete(id);
       return;
     }
-    yield* settleTurn(watch.value).pipe(
+    const { step, turn } = watch.value.agent;
+    const canResume = store.ownsAgentWait(wait, step, turn);
+    yield* settleTurn(watch.value, canResume).pipe(
       Effect.flatMap(encodeTurnEnd),
       Effect.catch((error) => encodeTurnEnd({ lost: text(error) })),
       Effect.flatMap(

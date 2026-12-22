@@ -241,6 +241,7 @@ import {
   ProjectionStoreV2,
   type ProjectionRecordField,
   type ProjectionTimelinePage,
+  type ProjectionLimitRecoveryCandidate,
   type ProjectionTimelinePageOptions,
   type ProjectionRecordFilter,
   type ProjectionRecords,
@@ -281,7 +282,7 @@ import { canShareGroup, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
-import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
+import { continuationSource, limitRecoveryCommand } from "./usageLimitRecovery.ts";
 
 const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
@@ -548,6 +549,12 @@ export interface OrchestratorV2Shape {
   readonly dispatch: (
     command: DispatchCommand,
   ) => Effect.Effect<OrchestratorV2DispatchResult, OrchestratorV2Error>;
+  readonly pendingLimitRecovery: (
+    threadId: ThreadId,
+    now: DateTime.Utc,
+    autoResume: boolean,
+    snooze: boolean,
+  ) => Effect.Effect<ProjectionLimitRecoveryCandidate | undefined, OrchestratorProjectionError>;
   readonly autoArmLimitRecovery: (input: {
     readonly commandId: CommandId;
     readonly threadId: ThreadId;
@@ -20158,7 +20165,36 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               cause: `Run ${command.runId} no longer exists.`,
             });
           }
-          const run = latestRestartContinuation(projection.runs, source);
+          let run = source;
+          for (const candidate of projection.runs) {
+            if (continuationSource(candidate) === run.id) run = candidate;
+          }
+          // Revoke the arm under the dispatch lock. A concurrent delivery either sees
+          // this decision or already has a continuation for the stop above to follow.
+          if (run.status === "failed" && latestExecutedRun(projection.runs)?.id === run.id) {
+            const { turnItems } = yield* projectionStore
+              .getThreadRecords(command.threadId, ["turnItems"], {
+                turnItemTypes: ["error"],
+                turnItemRunIds: usageLimitContinuationChain(run, projection.runs).map(
+                  (item) => item.id,
+                ),
+              })
+              .pipe(mapDispatchError(command));
+            const resetAt = usageLimitRecoveryResetAt(run, projection.runs, turnItems);
+            if (
+              resetAt &&
+              projection.thread.archivedAt === null &&
+              projection.thread.settledOverride !== "settled"
+            ) {
+              const dispatch = yield* dispatchWithReceiptEffect({
+                type: "thread.metadata.update",
+                commandId: command.commandId,
+                threadId: command.threadId,
+                limitRecovery: { runId: run.id, resetAt, autoResume: false, snooze: false },
+              });
+              return { run, dispatch };
+            }
+          }
           const target = { ...command, runId: run.id };
           if (run.status === "queued") {
             const dispatch = yield* dispatchWithReceiptEffect({
@@ -20942,6 +20978,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(Effect.ignore);
     }),
     dispatch: dispatchWithReceipt,
+    pendingLimitRecovery: Effect.fn("OrchestratorV2.pendingLimitRecovery")(
+      function (threadId, now, autoResume, snooze) {
+        return projectionStore
+          .getLimitRecoveryCandidates({
+            threadId,
+            now,
+            autoResume,
+            snooze,
+            includePendingResumes: true,
+          })
+          .pipe(
+            Effect.map((rows) => rows[0]),
+            Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+          );
+      },
+    ),
     autoArmLimitRecovery: Effect.fn("OrchestratorV2.autoArmLimitRecovery")(function (input) {
       return threadDispatch.withLock(
         input.threadId,

@@ -117,20 +117,28 @@ export const TurnEnd = Schema.Union([
 export type TurnEnd = typeof TurnEnd.Type;
 
 /** The turn's result, or its thread stopped when the step's time is up. */
-export const settleTurn = Effect.fn("workflow.agent.settle")(function* ({
-  agent: watch,
-}: TurnWatch): Effect.fn.Return<TurnEnd, never, WorkflowAgents> {
+export const settleTurn = Effect.fn("workflow.agent.settle")(function* (
+  { agent: watch }: TurnWatch,
+  canResume?: Effect.Effect<boolean>,
+): Effect.fn.Return<TurnEnd, never, WorkflowAgents> {
   const agents = yield* WorkflowAgents;
   const { turn, startedAt } = watch;
   const threadOf = { threadId: turn.threadId, environment: turn.environment };
-  const resultOf = (quiet: number | undefined) =>
+  const resultOf = (quiet: number | undefined, resume = canResume) =>
     agents
-      .result(turn, { quiet: quiet === undefined ? undefined : Duration.millis(quiet) })
+      .result(turn, {
+        canResume: resume,
+        quiet: quiet === undefined ? undefined : Duration.millis(quiet),
+      })
       .pipe(
         watch.onFailure === "pause"
           ? identity
           : Effect.catch((error) =>
-              Effect.succeed<AgentResult>({ ending: "failed", detail: text(error), reply: "" }),
+              Effect.succeed<AgentResult>({
+                ending: error.recoveryUnknown ? "limited" : "failed",
+                detail: text(error),
+                reply: "",
+              }),
             ),
       );
   const settled = Effect.gen(function* () {
@@ -158,7 +166,9 @@ export const settleTurn = Effect.fn("workflow.agent.settle")(function* ({
       // The turn ended before it could be stopped, maybe long ago, as a run that resumes late
       // finds it. What it left is the answer when it is one, read in bounded time: the read can
       // follow a restart continuation that is still running.
-      const read = yield* resultOf(undefined).pipe(Effect.timeoutOption("5 seconds"));
+      const read = yield* resultOf(undefined, Effect.succeed(false)).pipe(
+        Effect.timeoutOption("5 seconds"),
+      );
       if (Option.isSome(read)) {
         const ended = read.value;
         if (ended.ending !== "completed" || !watch.owesOutput || ended.output !== undefined) {

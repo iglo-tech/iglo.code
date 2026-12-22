@@ -260,6 +260,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
   thread_send: tool(["Send", "Sending", "Sent", "to a iglo.code thread"], "thread-send"),
   thread_wait: tool(["Wait", "Waiting", "Waited", "for a iglo.code thread"], "thread-wait"),
   workflow_stop: tool(["Stop", "Stopping", "Requested a stop for", "a workflow"], "workflow-stop"),
+  workflow_turn_recover: tool(["Check", "Checking", "Checked", "workflow recovery"], "thread-wait"),
   background_wait: tool(["Update", "Updating", "Updated", "background waits"], "background-wait"),
   thread_interrupt: tool(
     ["Interrupt", "Interrupting", "Requested an interrupt of", "a iglo.code thread"],

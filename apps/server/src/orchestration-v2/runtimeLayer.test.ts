@@ -17,6 +17,11 @@ import * as SourceControlBuiltInDrivers from "../sourceControl/builtInDrivers.ts
 import * as ServerSourceControlHost from "../sourceControl/ServerSourceControlHost.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import {
+  makeDynamicToolItem,
+  runEvent,
+  turnItemUpdatedEvent,
+} from "../../testkit/PersistenceFixtures.ts";
 import * as WorkflowAgentThreads from "../workflows/WorkflowAgentThreads.ts";
 import { WorkflowAgents } from "../workflows/WorkflowAgents.ts";
 import { WorkflowForge, unavailable as unavailableForge } from "../workflows/WorkflowForge.ts";
@@ -4683,13 +4688,15 @@ it.layer(layerSharedApplicationDataPlaneTest)("workflow agent replies", (it) => 
       const providerThreadId = ProviderThreadId.make(`${threadId}:provider-thread`);
       const earlier = RunId.make(`${threadId}:run:1`);
       const step = RunId.make(`${threadId}:run:2`);
+      const limited = RunId.make(`${threadId}:limited`);
       const attemptId = RunAttemptId.make(`${step}:attempt`);
       const nodeId = NodeId.make(`${step}:node`);
       const messageId = MessageId.make(`${step}:reply`);
       const run: OrchestrationV2Run = {
         id: step,
         threadId,
-        ordinal: 2,
+        ordinal: 3,
+        usageLimitContinuationOfRunId: limited,
         providerInstanceId: modelSelection.instanceId,
         modelSelection,
         providerThreadId,
@@ -4705,6 +4712,29 @@ it.layer(layerSharedApplicationDataPlaneTest)("workflow agent replies", (it) => 
       };
       yield* eventSink.write({
         events: [
+          runEvent(
+            "workflow:limited",
+            "run.updated",
+            {
+              ...run,
+              id: limited,
+              ordinal: 2,
+              userMessageId: MessageId.make("workflow:" + "a".repeat(64)),
+              status: "failed",
+              rootNodeId: null,
+              activeAttemptId: null,
+              usageLimitContinuationOfRunId: undefined,
+            },
+            now,
+          ),
+          turnItemUpdatedEvent("workflow:limit-error", {
+            ...makeDynamicToolItem(threadId, TurnItemId.make("workflow:error"), now, {
+              runId: limited,
+              status: "failed",
+            }),
+            type: "error",
+            failure: { class: "usage_limit", message: "Limited", code: null, retryable: null },
+          }),
           {
             id: EventId.make(`${step}:run`),
             type: "run.updated",
@@ -4799,7 +4829,7 @@ it.layer(layerSharedApplicationDataPlaneTest)("workflow agent replies", (it) => 
 
       const result = yield* Effect.gen(function* () {
         const agents = yield* WorkflowAgents;
-        return yield* agents.result({ threadId, turnId: step });
+        return yield* agents.result({ threadId, turnId: limited });
       }).pipe(Effect.provide(layerWorkflowAgentThreads));
       assert.deepEqual(result, {
         ending: "completed",

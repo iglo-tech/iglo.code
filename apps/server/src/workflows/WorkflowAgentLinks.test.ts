@@ -449,6 +449,7 @@ it.effect("a turn that failed there reports the turn's error, not only its statu
     const there = peer({
       thread_wait: [{ ...waited, timedOut: false }],
       thread_read: [page, page, page],
+      workflow_turn_recover: [{ status: "failed" }],
     });
     const result = yield* Effect.provide(
       Effect.flatMap(WorkflowAgentLinks.make, (links) =>
@@ -462,6 +463,51 @@ it.effect("a turn that failed there reports the turn's error, not only its statu
     // The error comes with the status read: ending the step costs no extra call.
     assert.equal(there.calls.filter((call) => call.tool === "thread_read").length, 1);
   }),
+);
+
+it.effect(
+  "a linked workflow follows the limited turn to its continuation, ignoring other replies",
+  () =>
+    Effect.gen(function* () {
+      const there = peer({
+        thread_wait: [
+          { ...waited, status: "failed", timedOut: false },
+          {
+            ...waited,
+            runId: "continued",
+            status: "completed",
+            timedOut: false,
+            output: { head: "abc" },
+          },
+        ],
+        thread_read: [
+          run("failed"),
+          readPage({ recentRuns: [threadRun("continued", "completed", 2)] }),
+          readPage({
+            items: [assistant(1, "continued", "done"), assistant(2, "other", "unrelated")],
+          }),
+        ],
+        workflow_turn_recover: [{ status: "pending" }, { status: "continued", runId: "continued" }],
+      });
+      const result = yield* Effect.provide(
+        Effect.flatMap(WorkflowAgentLinks.make, (links) =>
+          links.result({ threadId: "thread-1", turnId: "turn-1" }, "env-b", {
+            canResume: Effect.succeed(true),
+          }),
+        ),
+        there.layer,
+      );
+      assert.deepEqual(result, {
+        ending: "completed",
+        detail: "",
+        reply: "done",
+        output: { head: "abc" },
+      });
+      assert.deepEqual(
+        there.calls.filter((c) => c.tool === "thread_wait").map((c) => c.arguments.runId),
+        ["turn-1", "continued"],
+      );
+    }),
 );
 
 it.effect("a turn that ended without its result is waited past until a later turn gives it", () =>
