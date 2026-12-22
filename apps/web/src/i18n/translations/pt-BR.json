@@ -22387,16 +22387,7 @@
   "ed6d7d499e49f776": ", trabalhando",
   "5d951bbad16901a1": "Fixadas",
   "f3535fb4be43bc4d": "Fechar barra lateral",
-  "2b0b8e86bf850e8e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Precisa de você: ", ["count"], " thread"],
-        "other": ["Precisam de você: ", ["count"], " threads"]
-      }
-    ]
-  ],
+  "de66cb5e279ce082": ["Precisam de você: ", ["count"]],
   "03027d58fe8e299a": "Bots",
   "eb61a3b5f74c6a29": [
     [

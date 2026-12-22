@@ -12,7 +12,9 @@ current when an authorized change replaces a decision.
   `iglo.code workflow start` takes from the calling thread and child runs take from their
   parent's subject or origin). A run with
   none shows in every project scope. The shelf remembers whether it is open, and shows with no active run too wherever a
-  server is known to have workflows on, connected or not: it holds the way to all runs. Keep one compact row per run with a muted pause icon. Use the tooltip to distinguish
+  server is known to have workflows on, connected or not: it holds the way to all runs. Keep one compact row per run with a muted pause icon.
+  A row reads its state as the run's page does: the sidebar feed carries `asks` in place of
+  questions, and the rail's badges and Needs you filter count those runs with the threads. Use the tooltip to distinguish
   agent snoozes from workflow wake times. Keep step threads out of the thread shelves.
   A run opens alone, like a thread: `/workflows?env=…&run=…` without `view` is
   `WorkflowRunPage`, with its row marked in the sidebar. The page of all runs always names its

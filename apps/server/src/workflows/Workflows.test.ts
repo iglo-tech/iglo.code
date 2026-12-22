@@ -4243,6 +4243,27 @@ it.effect("a watcher refreshes progress only for runs that change", () =>
           "dependency unavailable",
         );
         assert.equal(changed.runs.find((run) => run.runId === "second")?.wakesAt, wake);
+
+        const opened = (name: string, requestJson: string | null) =>
+          store.waitOpened({
+            runId: "second",
+            name,
+            workflow: "review",
+            key: undefined,
+            token: name,
+            schemaJson: "{}",
+            requestJson,
+            watchJson: null,
+            deadline: null,
+          });
+        const asks = Effect.map(sidebar, ([list]) => list.runs.map(({ asks }) => asks));
+        // Only a question waits on a person; a wait for a check does not.
+        yield* opened("ci", null);
+        assert.deepEqual(yield* asks, [undefined, undefined]);
+        yield* opened("ship", '{"title":"Ship?"}');
+        assert.sameMembers([...(yield* asks)], [undefined, true]);
+        yield* store.waitSignalled("second", "ship", { expired: false, value: true });
+        assert.deepEqual(yield* asks, [undefined, undefined]);
         yield* store.runEnded("second", "completed", null, null);
         const [ended] = yield* sidebar;
         assert.deepEqual(

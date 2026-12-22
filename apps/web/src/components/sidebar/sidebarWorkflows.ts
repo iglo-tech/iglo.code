@@ -1,5 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
+  allWorkflowRunNodes,
+  groupWorkflowRuns,
   workflowReferenceIssue,
   workflowReferencePullRequest,
   workflowReferenceThreadId,
@@ -67,6 +69,18 @@ export function workflowRunProjectKeys(
   );
 }
 
+/** The project of each run with a question open, which the project rail counts like a thread's. */
+export function sidebarWorkflowAskProjectKeys(
+  sources: readonly { environmentId: EnvironmentId; runs: readonly WorkflowRun[] }[],
+  threads: readonly AgentThread[],
+  knownProjects: { has(key: string): boolean },
+): readonly (string | null)[] {
+  const asking = sources.flatMap(({ environmentId, runs }) =>
+    runs.flatMap((run) => (run.asks === true ? [{ environmentId, run }] : [])),
+  );
+  return asking.length === 0 ? [] : workflowRunProjectKeys(asking, threads, knownProjects);
+}
+
 export function sidebarWorkflowEntries(
   sources: readonly { environmentId: EnvironmentId; runs: readonly WorkflowRun[] }[],
   threads: readonly AgentThread[],
@@ -78,7 +92,8 @@ export function sidebarWorkflowEntries(
   const index = indexAgentThreads(threads);
   return sources
     .flatMap(({ environmentId, runs }) =>
-      runs.flatMap((run) => {
+      allWorkflowRunNodes(groupWorkflowRuns([], runs, [])).flatMap((node) => {
+        const { run } = node;
         // Older servers ignore the sidebar option and send the regular history window.
         if (run.status === "completed" || run.status === "skipped" || run.status === "cancelled")
           return [];
@@ -97,7 +112,7 @@ export function sidebarWorkflowEntries(
             ),
           ),
         ].sort();
-        return [{ key, environmentId, run, agentWakes, projectKey }];
+        return [{ key, environmentId, node, run, agentWakes, projectKey }];
       }),
     )
     .sort((a, b) => b.run.updatedAt.localeCompare(a.run.updatedAt));

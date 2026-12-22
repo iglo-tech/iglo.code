@@ -27,6 +27,8 @@ export function SidebarWorkflowShelf(props: {
   projectByKey: ReadonlyMap<string, EnvironmentProject>;
   timestampFormat: TimestampFormat;
   expanded: boolean;
+  /** Lists its runs even while collapsed, as under Needs you, which holds only what asks. */
+  listsAll: boolean;
   onToggle: () => void;
   className: string;
   onOpen: () => void;
@@ -50,9 +52,10 @@ export function SidebarWorkflowShelf(props: {
         : "hover:bg-sidebar-row-hover",
     );
   // Collapsed, the shelf still shows the run that is open, as the thread shelves do.
-  const entries = props.expanded
-    ? props.entries
-    : props.entries.filter((entry) => entry.key === openedKey);
+  const entries =
+    props.expanded || props.listsAll
+      ? props.entries
+      : props.entries.filter((entry) => entry.key === openedKey);
   const format = (at: string) => formatDateTimeTimestamp(at, props.timestampFormat);
   return (
     <SortableSidebarMarker
@@ -73,8 +76,8 @@ export function SidebarWorkflowShelf(props: {
       </div>
       {(props.expanded || entries.length > 0) && (
         <ul>
-          {entries.map(({ key, environmentId, run, agentWakes, projectKey }) => {
-            const { word, tone } = workflowRunState({ run, questions: [], children: [] }, m);
+          {entries.map(({ key, environmentId, node, run, agentWakes, projectKey }) => {
+            const { word, tone } = workflowRunState(node, m);
             const project = projectKey ? props.projectByKey.get(projectKey) : undefined;
             const subject = run.subject;
             const number = subject?.url?.match(
@@ -139,7 +142,7 @@ export function SidebarWorkflowShelf(props: {
                     />
                   )}
                   <span className="min-w-0 flex-1 truncate font-medium">{topic}</span>
-                  {run.status === "paused" ? (
+                  {run.status === "paused" && tone !== "input" ? (
                     <>
                       <CirclePauseIcon
                         aria-hidden

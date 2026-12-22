@@ -23931,18 +23931,7 @@
   "ed6d7d499e49f776": ", pracuje",
   "5d951bbad16901a1": "Przypięty",
   "f3535fb4be43bc4d": "Zamknij pasek boczny",
-  "2b0b8e86bf850e8e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Wymaga Twojej uwagi: ", ["count"], " wątek"],
-        "few": ["Wymaga Twojej uwagi: ", ["count"], " wątki"],
-        "many": ["Wymaga Twojej uwagi: ", ["count"], " wątków"],
-        "other": ["Wymaga Twojej uwagi: ", ["count"], " wątku"]
-      }
-    ]
-  ],
+  "de66cb5e279ce082": ["Wymaga Twojej uwagi: ", ["count"]],
   "03027d58fe8e299a": "Boty",
   "eb61a3b5f74c6a29": [
     [

@@ -36,6 +36,8 @@ export interface SidebarProjectSwitcherProps {
   readonly selectedProjectKeys: ReadonlyArray<string>;
   readonly attentionSelected: boolean;
   readonly attentionCount: number;
+  /** The project of each workflow run that asks something, or null while it is unknown. */
+  readonly workflowAskProjectKeys: ReadonlyArray<string | null>;
   readonly onSelectAttention: () => void;
   /** iglo.code: lists only bot threads, from every project. */
   readonly botsSelected: boolean;
@@ -69,6 +71,7 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
   selectedProjectKeys,
   attentionSelected,
   attentionCount,
+  workflowAskProjectKeys,
   onSelectAttention,
   botsSelected,
   onSelectBots,
@@ -95,9 +98,8 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
     new Date(snoozeWakeClock).toISOString(),
   );
   const activityByProjectKey = new Map(
-    projectGroups.map((project) => [
-      project.projectKey,
-      resolveSidebarProjectActivity(
+    projectGroups.map((project) => {
+      const activity = resolveSidebarProjectActivity(
         (threadsByProjectKey.get(project.projectKey) ?? []).map((thread) => ({
           ...thread,
           lastVisitedAt: resolveThreadLastVisitedAt(
@@ -108,8 +110,15 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
           ),
         })),
         isThreadWorking,
-      ),
-    ]),
+      );
+      const asks = workflowAskProjectKeys.filter((key) =>
+        project.memberProjects.some(({ environmentId, id }) => key === `${environmentId}:${id}`),
+      ).length;
+      return [
+        project.projectKey,
+        { ...activity, needsYouCount: activity.needsYouCount + asks },
+      ] as const;
+    }),
   );
   const lastActivityByProjectKey = resolveProjectLastActivity(projectGroups, threads);
   const settledProjectKeys = resolveSettledProjectKeys({
@@ -195,9 +204,7 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
               <button
                 type="button"
                 aria-label={
-                  attentionCount > 0
-                    ? gt`${plural({ count: attentionCount }, { one: part`Needs you: ${{ count: attentionCount }} thread`, other: part`Needs you: ${{ count: attentionCount }} threads` })}`
-                    : gt`Needs you`
+                  attentionCount > 0 ? gt`Needs you: ${{ count: attentionCount }}` : gt`Needs you`
                 }
                 aria-pressed={attentionSelected}
                 onClick={onSelectAttention}

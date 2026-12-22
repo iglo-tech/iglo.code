@@ -1,7 +1,8 @@
+import { workflowRunState } from "@t3tools/client-runtime/workflows";
 import { EnvironmentId, ProjectId, ThreadId, type WorkflowRunsSnapshot } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { sidebarWorkflowEntries } from "../sidebar/sidebarWorkflows";
+import { sidebarWorkflowAskProjectKeys, sidebarWorkflowEntries } from "../sidebar/sidebarWorkflows";
 import {
   workflowFleet,
   workflowInboxNext,
@@ -170,6 +171,33 @@ it("lists a run started from a thread under that thread's project until it says 
   };
   expect(listed(about, "origin:a")).toEqual([]);
   expect(listed(about, "origin:b")).toEqual(["origin:b"]);
+});
+
+it("says a run needs you in the sidebar only while it or a run it invoked asks", () => {
+  const environmentId = EnvironmentId.make("origin");
+  const page = "https://example.com/o/r/issues/1";
+  const runs = [
+    { ...run("asks", "Asks", page), asks: true, originProjectId: "p" },
+    { ...run("parent", "Invoked one that asks", page), detail: "smoke" },
+    { ...run("child", "Asks below", page), asks: true, parentRunId: "parent" },
+    { ...run("check", "Waits for a check", page), detail: "wait ci" },
+    { ...run("sleep", "Sleeps", page), detail: "sleep night" },
+  ];
+  const sources = [{ environmentId, runs }];
+  const known = new Set(["origin:p"]);
+  const words = sidebarWorkflowEntries(sources, [], known, null, page).map(({ run, node }) => [
+    run.runId,
+    workflowRunState(node).word,
+  ]);
+  expect(Object.fromEntries(words)).toEqual({
+    asks: "Needs you",
+    parent: "Needs you",
+    child: "Needs you",
+    check: "Waiting",
+    sleep: "Sleeping",
+  });
+  // One question is counted once, for the run that asks it.
+  expect(sidebarWorkflowAskProjectKeys(sources, [], known)).toEqual(["origin:p", null]);
 });
 
 it("lists an unsettled run in every project scope while its project is unknown", () => {

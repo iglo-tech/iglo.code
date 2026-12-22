@@ -160,8 +160,11 @@ export interface WorkflowRunGroups {
   readonly workflows: ReadonlyArray<WorkflowSection>;
 }
 
+const asksPerson = ({ questions, run }: WorkflowRunNode) =>
+  questions.length > 0 || run.asks === true;
+
 const needsPerson = (node: WorkflowRunNode): boolean =>
-  node.questions.length > 0 || node.run.status === "paused" || node.children.some(needsPerson);
+  asksPerson(node) || node.run.status === "paused" || node.children.some(needsPerson);
 
 /**
  * The list a person reads: what waits on them first, then each workflow with its runs. A run
@@ -466,7 +469,7 @@ export function workflowRunState(
     word: resolve(msg({ context: "workflow run status" })`Working`),
     tone: "working",
   } as const;
-  if (node.questions.length > 0) return input;
+  if (asksPerson(node)) return input;
   switch (run.status) {
     case "paused":
       return {

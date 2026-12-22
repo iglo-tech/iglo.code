@@ -22459,16 +22459,7 @@
   "ed6d7d499e49f776": ", arbeitet",
   "5d951bbad16901a1": "Angeheftet",
   "f3535fb4be43bc4d": "Seitenleiste schließen",
-  "2b0b8e86bf850e8e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Braucht dich: ", ["count"], " Thread"],
-        "other": ["Braucht dich: ", ["count"], " Threads"]
-      }
-    ]
-  ],
+  "de66cb5e279ce082": ["Braucht dich: ", ["count"]],
   "03027d58fe8e299a": "Bots",
   "eb61a3b5f74c6a29": [
     [
