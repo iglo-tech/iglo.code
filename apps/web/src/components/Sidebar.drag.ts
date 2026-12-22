@@ -27,6 +27,7 @@ type Layout = Parameters<SortingStrategy>[0];
 const isShelfHeader = (item: SidebarListItem | undefined) =>
   item?.kind === "marker" &&
   (item.marker === "working-header" ||
+    item.marker === "workflows-header" ||
     item.marker === "scheduled-header" ||
     item.marker === "snoozed-header" ||
     item.marker === "settled-header");
@@ -174,7 +175,13 @@ export function createSidebarCollisionDetection(
     nearest ??= closestCenter(args)[0]?.id;
     if (nearest === undefined) return [];
     if (nearest === active.id) return [{ id: nearest }];
-    return [{ id: valid(String(nearest)) ? nearest : active.id }];
+    if (valid(String(nearest))) return [{ id: nearest }];
+    // A card is taller than a collapsed shelf and stops at the end of the list, so its middle can
+    // stay nearer the shelf above Settled. Covering the Settled header picks it.
+    const settledId = sidebarMarkerId("settled-header");
+    const settled = rects.get(settledId);
+    const covers = settled !== undefined && collisionRect.bottom >= settled.bottom;
+    return [{ id: covers && valid(settledId) ? settledId : active.id }];
   };
 }
 
@@ -221,8 +228,12 @@ export function createSidebarSortingStrategy(input: {
     let headerScale: number | undefined;
     for (const [index, item] of items.entries()) {
       if (item.kind === "marker") {
-        // The Scheduled block holds its rows, so only plain headers give the 32px scale.
-        if (isShelfHeader(item) && item.marker !== "scheduled-header") {
+        // The Workflows and Scheduled blocks hold their rows, so only plain headers give the 32px scale.
+        if (
+          isShelfHeader(item) &&
+          item.marker !== "workflows-header" &&
+          item.marker !== "scheduled-header"
+        ) {
           const height = rects[index]?.height;
           if (height) headerScale ??= height / 32;
         }
@@ -302,8 +313,8 @@ export function createSidebarSortingStrategy(input: {
       marker("working-header");
       projected.push(...groups.working);
     }
-    if (items.some((item) => item.kind === "marker" && item.marker === "scheduled-header")) {
-      marker("scheduled-header");
+    for (const name of ["workflows-header", "scheduled-header"] as const) {
+      if (items.some((item) => item.kind === "marker" && item.marker === name)) marker(name);
     }
     if (
       groups.snoozed.length > 0 ||

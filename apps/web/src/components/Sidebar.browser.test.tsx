@@ -60,6 +60,8 @@ import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
 import { SidebarProvider } from "./ui/sidebar";
+import { useUiStateStore } from "../uiStateStore";
+import { useKnownWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
 
 vi.mock(import("../state/olderSettledShelf"), async (original) => {
   const actual = await original();
@@ -75,6 +77,7 @@ vi.mock("./sidebar/SidebarThreadRow", { spy: true });
 vi.mock("../state/session", { spy: true });
 vi.mock("../state/use-orchestration-command", { spy: true });
 vi.mock("../localApi", { spy: true });
+vi.mock("./workflows/useWorkflowEnvironmentIds", { spy: true });
 vi.mock("../state/terminalSessions", { spy: true });
 vi.mock(import("../state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
@@ -1479,6 +1482,42 @@ describe("sidebar thread hover card", () => {
         (element) => element.textContent === machineName,
       );
     await expect.poll(() => cardLine()?.getAttribute("dir")).toBe("rtl");
+  });
+});
+
+describe("sidebar workflows with no active run", () => {
+  it("keeps the way to all runs without a thread or run, also under a project filter", async () => {
+    await using stack = new AsyncDisposableStack();
+    stack.defer(() => void vi.mocked(useKnownWorkflowEnvironmentIds).mockReset());
+    stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
+    stack.defer(() => localStorage.removeItem("iglo-code:sidebar:workflows-expanded"));
+    const alpha = { ...project("alpha"), pinnedAt: "2026-01-01T00:00:00.000Z" };
+    vi.mocked(useProjects).mockReturnValue([alpha, project("beta")]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useKnownWorkflowEnvironmentIds).mockReturnValue([]);
+    const ui = () => (
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>
+    );
+    await using screen = await render(ui());
+    const shelf = screen.getByRole("button", { name: /^Workflows/ });
+    await expect.element(screen.getByText("No threads yet")).toBeInTheDocument();
+    await expect.element(shelf).not.toBeInTheDocument();
+
+    vi.mocked(useKnownWorkflowEnvironmentIds).mockReturnValue([alpha.environmentId]);
+    await screen.rerender(ui());
+    await expect.element(shelf).toHaveTextContent("Workflows0");
+    await act(() => (shelf.element() as HTMLElement).click());
+    const allRuns = screen.getByRole("link", { name: "All workflow runs" });
+    await expect.element(allRuns).toHaveAttribute("href", "/workflows");
+
+    await act(() =>
+      (screen.getByRole("button", { name: "alpha", exact: true }).element() as HTMLElement).click(),
+    );
+    await expect.element(screen.getByText("No threads in alpha yet")).toBeInTheDocument();
+    await expect.element(allRuns).toBeInTheDocument();
   });
 });
 

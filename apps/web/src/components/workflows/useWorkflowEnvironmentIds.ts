@@ -1,11 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
+import { leftOutEnvironmentIds } from "@t3tools/client-runtime/state/workspace";
 import { EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { useMessages } from "gt-react";
 
 import { environmentCatalog } from "../../connection/catalog";
 import {
   useConnectedEnvironmentIds,
+  useEnvironmentIdentities,
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "../../state/environments";
@@ -16,13 +19,24 @@ import {
   environmentUnreachableAtom,
 } from "../../state/presentation";
 import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
+import { formatEnvironmentQueryError } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
 import { expectsPrimaryEnvironment } from "../../state/shell";
+import { isolateDirection } from "../../textDirection";
+import type { WorkflowServer } from "./workflowInbox.logic";
 import { environmentStarting } from "./workflowsStartup.logic";
 
 const workflowEnvironmentIdsAtom = Atom.make((get) => {
   const connectedIds = get(environmentSummaries.connectedEnvironmentIdsAtom);
   const configs = get(environmentPresentations.serverConfigsAtom);
   return connectedIds.filter((id) => configs.get(id)?.settings.workflowsEnabled === true);
+});
+
+const knownWorkflowEnvironmentIdsAtom = Atom.make((get) => {
+  const configs = get(environmentPresentations.serverConfigsAtom);
+  return Array.from(enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))).filter(
+    (id) => configs.get(id)?.settings.workflowsEnabled === true,
+  );
 });
 
 const environmentStartingAtom = Atom.family((environmentId: EnvironmentId) =>
@@ -51,9 +65,69 @@ const workflowsStartingAtom = Atom.family((asked: EnvironmentId | null) =>
   }),
 );
 
+/**
+ * The servers whose runs are listed together. One that is away stays among them, unless it is known
+ * to have workflows off, so its runs do not vanish without a word.
+ */
+const workflowServersAtom = Atom.make((get) => {
+  const configs = get(environmentPresentations.serverConfigsAtom);
+  const enabled = enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom));
+  const connected = get(environmentSummaries.connectedEnvironmentIdsAtom);
+  const ids = Array.from(enabled).filter(
+    (id) => configs.get(id) === undefined || configs.get(id)?.settings.workflowsEnabled === true,
+  );
+  // A laptop that is often off is away at once: nothing waits for it to come up.
+  const leftOut = leftOutEnvironmentIds(
+    get(environmentSummaries.environmentsAtom).filter(({ environmentId }) =>
+      ids.includes(environmentId),
+    ),
+  );
+  return get(serverEnvironment.workflowsLiveAcross(JSON.stringify(ids))).map(
+    ({ environmentId, result }) => ({
+      environmentId,
+      result,
+      connected: connected.includes(environmentId),
+      starting: !leftOut.has(environmentId) && get(environmentStartingAtom(environmentId)),
+    }),
+  );
+});
+const noWorkflowServersAtom = Atom.make<Atom.Type<typeof workflowServersAtom>>([]);
+
+/** None are read, and no run reaches the caller, unless `shown`. */
+export function useWorkflowServers(shown: boolean): ReadonlyArray<WorkflowServer> {
+  const servers = useAtomValue(shown ? workflowServersAtom : noWorkflowServersAtom);
+  const environments = useEnvironmentIdentities();
+  const m = useMessages();
+  const labels = new Map(environments.map(({ environmentId, label }) => [environmentId, label]));
+  return servers.map(({ environmentId, result, connected, starting }) => {
+    const snapshot = AsyncResult.getOrElse(result, () => null);
+    const failed = connected && result._tag === "Failure";
+    return {
+      environmentId,
+      label: labels.get(environmentId) ?? environmentId,
+      snapshot,
+      status: starting
+        ? "loading"
+        : !connected
+          ? "away"
+          : failed
+            ? "failed"
+            : snapshot === null
+              ? "loading"
+              : "ready",
+      error: failed ? formatEnvironmentQueryError(result.cause, m) : null,
+    };
+  });
+}
+
 /** The connected environments whose server has workflows turned on in Labs. */
 export function useWorkflowEnvironmentIds(): ReadonlyArray<EnvironmentId> {
   return useAtomValue(workflowEnvironmentIdsAtom);
+}
+
+/** The servers known to have workflows on, also while their connection is down. */
+export function useKnownWorkflowEnvironmentIds(): ReadonlyArray<EnvironmentId> {
+  return useAtomValue(knownWorkflowEnvironmentIdsAtom);
 }
 
 /**
@@ -97,10 +171,18 @@ export function useWorkflowsEnvironment(env: string | undefined) {
     environmentId ??
     asked;
   /** The name of the asked server while it is not connected. */
-  const away = asked !== null && environmentId === null && !turnedOff && !starting ? label : null;
+  const away =
+    asked !== null && environmentId === null && !turnedOff && !starting && label !== null
+      ? isolateDirection(label)
+      : null;
   return {
     connected,
     asked,
+    /** The address names a server this app does not list, such as one since removed. */
+    unknown:
+      asked !== null &&
+      !starting &&
+      !environments.some((environment) => environment.environmentId === asked),
     environmentId,
     starting,
     turnedOff,

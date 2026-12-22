@@ -5,6 +5,7 @@ import {
   WorkflowRequestError,
   type WorkflowQuestion,
   type WorkflowRun,
+  type WorkflowRunsSnapshot,
 } from "@t3tools/contracts";
 import {
   createMemoryHistory,
@@ -23,6 +24,7 @@ import { render } from "../../../test/render";
 import { Route as WorkflowsRoute } from "../../routes/_chat.workflows";
 import { SidebarWorkflowShelf } from "../sidebar/SidebarWorkflowShelf";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
+import type { WorkflowServer } from "./workflowInbox.logic";
 import { WorkflowInbox } from "./WorkflowInbox";
 
 const environmentId = EnvironmentId.make("laptop");
@@ -75,11 +77,19 @@ const canOperate = Atom.make(true);
 
 vi.mock(import("../../state/server"), async (original) => {
   const actual = await original();
+  const { Atom, AsyncResult } = await import("effect/reactivity");
   return {
     ...actual,
     serverEnvironment: {
       ...actual.serverEnvironment,
       workflowsLive: (() => state.live) as never,
+      workflowsLiveAcross: ((ids: string) =>
+        Atom.make(() =>
+          (JSON.parse(ids) as Array<EnvironmentId>).map((id) => ({
+            environmentId: id,
+            result: AsyncResult.success(state.snapshot),
+          })),
+        )) as never,
       workflowRun: ((target: { readonly input: { readonly runId: string } }) =>
         target.input) as never,
       answerWorkflowQuestion: {
@@ -119,7 +129,7 @@ vi.mock(import("../../state/query"), async (original) => ({
 vi.mock(import("../../state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: (() => (value: { readonly input: unknown }) => {
-    state.commands.push(value.input);
+    state.commands.push(value);
     if (state.fail === null) state.onAnswer?.();
     const result =
       state.fail === null
@@ -167,6 +177,21 @@ vi.mock(import("../../state/environments"), async (original) => ({
   useConnectedEnvironmentIds: () => [environmentId],
   usePrimaryEnvironmentId: () => environmentId,
 }));
+vi.mock(import("../../connection/catalog"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    environmentCatalog: {
+      ...actual.environmentCatalog,
+      catalogValueAtom: Atom.make({
+        isReady: true,
+        entries: new Map([
+          ["laptop" as EnvironmentId, { enabled: true, target: { _tag: "Remote" } }],
+        ]),
+      }),
+    } as never,
+  };
+});
 vi.mock(import("../../state/presentation"), async (original) => {
   const actual = await original();
   const id = "laptop" as EnvironmentId;
@@ -215,6 +240,32 @@ async function desktop() {
   return { [Symbol.asyncDispose]: () => browserPage.viewport(width, height) };
 }
 
+const server = (
+  id: EnvironmentId,
+  label: string,
+  snapshot: WorkflowServer["snapshot"],
+  status: WorkflowServer["status"] = "ready",
+): WorkflowServer => ({ environmentId: id, label, snapshot, status, error: null });
+const inbox = (props: Partial<React.ComponentProps<typeof WorkflowInbox>>) => (
+  <WorkflowInbox
+    servers={[server(environmentId, "Laptop", state.snapshot as WorkflowRunsSnapshot)]}
+    scope="needs-you"
+    selectedRun={null}
+    runOpen={false}
+    onOpenRunDetail={vi.fn()}
+    onCloseRunDetail={vi.fn()}
+    onOpenRun={vi.fn()}
+    onLeaveRun={vi.fn()}
+    shownTab={null}
+    onOpenReference={vi.fn()}
+    onCloseLinked={vi.fn()}
+    onOpenThread={vi.fn()}
+    onOpenDefinitions={vi.fn()}
+    onOpenDefinitionsOf={vi.fn()}
+    {...props}
+  />
+);
+
 const selectedRow = () => document.querySelector("[role=option][aria-selected=true]")?.textContent;
 
 /** Fresh mock state for each test, before it sets its own. */
@@ -239,22 +290,7 @@ describe("WorkflowInbox", () => {
     };
     state.commands = [];
     state.fail = "This question is no longer open";
-    await using screen = await render(
-      <WorkflowInbox
-        environmentId={environmentId}
-        scope="needs-you"
-        selectedRunId={null}
-        runOpen={false}
-        onOpenRunDetail={vi.fn()}
-        onCloseRunDetail={vi.fn()}
-        onOpenRun={vi.fn()}
-        shownTab={null}
-        onOpenReference={vi.fn()}
-        onCloseLinked={vi.fn()}
-        onOpenThread={vi.fn()}
-        onOpenDefinitions={vi.fn()}
-      />,
-    );
+    await using screen = await render(inbox({}));
     await expect.element(screen.getByText("a: bug or intended?")).toBeVisible();
 
     // A number arms the choice; nothing is sent until Enter.
@@ -277,11 +313,65 @@ describe("WorkflowInbox", () => {
 
     await screen.getByRole("button", { name: /Intended/ }).click();
     await expect.element(screen.getByText("Queue clear.")).toBeVisible();
-    expect(state.commands).toEqual([
+    expect(state.commands.map((command) => (command as { input: unknown }).input)).toEqual([
       { runId: "a", name: "triage", choice: "Bug" },
       { runId: "a", name: "triage", choice: "Bug" },
       { runId: "b", name: "triage", choice: "Intended" },
     ]);
+  });
+});
+
+describe("the runs of several servers", () => {
+  it("answers on the server that asks, and keeps an offline server's runs readable", async () => {
+    setup();
+    await using _ = await desktop();
+    const tower = EnvironmentId.make("tower");
+    const cloud = EnvironmentId.make("cloud");
+    // The same run id on both servers.
+    const runs = (title: string) => ({
+      workflows: [],
+      runs: [run("a", title)],
+      questions: [question("a", 1)],
+    });
+    const servers = [
+      server(environmentId, "Laptop", runs("On the laptop")),
+      server(tower, "Tower", runs("On the tower")),
+      server(cloud, "Cloud", null, "loading"),
+    ];
+    await using screen = await render(
+      inbox({ servers, selectedRun: { environmentId: tower, runId: "a" } }),
+    );
+    const options = screen.getByRole("option");
+    await expect.element(options.first()).toBeVisible();
+    expect(options.elements()).toHaveLength(2);
+    expect(selectedRow()).toContain("On the tower");
+    expect(selectedRow()).toContain("Tower");
+    await expect.element(screen.getByText(/Still loading runs: .*Cloud/)).toBeVisible();
+
+    await screen.getByRole("button", { name: /Intended/ }).click();
+    await expect.poll(selectedRow).toContain("On the laptop");
+    expect(state.commands).toEqual([
+      { environmentId: tower, input: { runId: "a", name: "triage", choice: "Intended" } },
+    ]);
+
+    await screen.rerender(
+      inbox({
+        servers: [server(environmentId, "Laptop", runs("On the laptop"), "away"), servers[1]!],
+        selectedRun: { environmentId: tower, runId: "a" },
+      }),
+    );
+    await expect
+      .element(screen.getByText(/Not connected, runs as last read: .*Laptop/))
+      .toBeVisible();
+    expect(selectedRow()).toContain("On the laptop");
+    await expect.element(screen.getByRole("button", { name: /Intended/ })).toBeDisabled();
+    // Its number key says no more than the button: nothing is armed that could not be sent.
+    document.querySelector<HTMLElement>("[role=listbox]")!.focus();
+    await userEvent.keyboard("1{Enter}");
+    await expect
+      .element(screen.getByText(/Laptop.* is not connected. You can answer when it reconnects./))
+      .toBeVisible();
+    expect(state.commands).toHaveLength(1);
   });
 });
 

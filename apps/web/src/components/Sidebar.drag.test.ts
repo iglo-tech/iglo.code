@@ -164,6 +164,52 @@ describe("sidebar collision detection", () => {
     expect(checked).not.toContain("g1");
   });
 
+  it.each(["workflows-header", "scheduled-header", "snoozed-header"] as const)(
+    "settles a card dragged to the end of the list below a collapsed %s",
+    (shelf) => {
+      const items = [
+        pinnedHeader,
+        divider,
+        thread("source", "active"),
+        marker(shelf),
+        settledHeader,
+        marker("settled-placeholder"),
+      ];
+      const { rects } = layout(items, "source", "source");
+      const detect = createSidebarCollisionDetection(
+        (id) => resolveSidebarDropTarget(items, "source", id) !== null,
+        { items },
+      );
+      const [home, shelfRect, settledRect] = rects.slice(2);
+      const over = (bottom: number) => {
+        const collisionRect = { ...home!, top: bottom - home!.height, bottom };
+        return detect({
+          ...collisionArgs(),
+          active: {
+            id: "source",
+            data: { current: {} },
+            rect: { current: { initial: home!, translated: collisionRect } },
+          },
+          collisionRect,
+          droppableRects: new Map(
+            items.map((item, index) => [sidebarListItemId(item), rects[index]!]),
+          ),
+          droppableContainers: items.map((item, index) => ({
+            id: sidebarListItemId(item),
+            key: sidebarListItemId(item),
+            disabled: false,
+            data: { current: {} },
+            node: { current: null },
+            rect: { current: rects[index]! },
+          })),
+        })[0]?.id;
+      };
+      // Resting on the shelf above, it goes nowhere.
+      expect(over(shelfRect!.top + shelfRect!.height / 2 + home!.height / 2)).toBe("source");
+      expect(over(settledRect!.bottom)).toBe(sidebarMarkerId("settled-header"));
+    },
+  );
+
   it.each([
     { sourceSection: "active", pins: 0 },
     { sourceSection: "active", pins: 1 },
@@ -479,6 +525,28 @@ describe("sidebar drag projection", () => {
       index < 5 ? rect : { ...rect, top: rect.top + 300, bottom: rect.bottom + 300 },
     );
     expect(strategy({ ...args, rects, index: 5 })?.y).toBe(0);
+  });
+
+  it("keeps every shelf in view and in order while a thread moves", () => {
+    const shelves = [
+      marker("working-header"),
+      marker("workflows-header"),
+      marker("scheduled-header"),
+      marker("snoozed-header"),
+      settledHeader,
+    ];
+    const items = [
+      pinnedHeader,
+      divider,
+      thread("a", "active"),
+      thread("b", "active"),
+      ...shelves,
+      thread("s", "settled"),
+    ];
+    const moved = preview({ items, settledOrder: ["s"], settledExpanded: true }, "b", "a");
+    expect(shelves.map((shelf) => moved.get(sidebarListItemId(shelf)))).toEqual(
+      shelves.map(() => stationary),
+    );
   });
 });
 

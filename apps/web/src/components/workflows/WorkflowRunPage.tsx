@@ -2,34 +2,19 @@ import { workflowReferenceThreadId } from "@t3tools/client-runtime/workflows";
 import {
   allWorkflowRunNodes,
   groupWorkflowRuns,
-  type WorkflowRunNode,
   withWorkflowRun,
 } from "@t3tools/client-runtime/workflows";
-import {
-  resolveProjectDisplayTitle,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
-import { scratchProjectDefaultLabel } from "@t3tools/client-runtime/state/scratch-project-title";
-import {
-  type EnvironmentId,
-  WorkflowRequestError,
-  type WorkflowRunsSnapshot,
-} from "@t3tools/contracts";
+import { WorkflowRequestError, type WorkflowRunsSnapshot } from "@t3tools/contracts";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT } from "gt-react";
 import { ListIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 
 import { isElectron } from "~/env";
-import { useClientSettings } from "../../hooks/useSettings";
-import { useProjects, useQuietThreadShellsSelector } from "../../state/entities";
-import { useProjectIconFallbacks } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { textDirection } from "../../textDirection";
-import { ProjectFavicon } from "../ProjectFavicon";
-import { workflowRunProjectKey } from "../sidebar/sidebarWorkflows";
 import { Button } from "../ui/button";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import {
@@ -41,6 +26,11 @@ import {
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { useWorkflowsEnvironment } from "./useWorkflowEnvironmentIds";
 import { activeWorkflowPaneTab, type WorkflowPaneTab } from "./workflowPane.logic";
+import {
+  useWorkflowRunProjects,
+  type WorkflowRunProject,
+  WorkflowRunProjectIcon,
+} from "./WorkflowRunProject";
 import { WorkflowRunFeed, WorkflowStateWord, WorkflowStopButton } from "./WorkflowRunFeed";
 import {
   isEditable,
@@ -51,6 +41,13 @@ import {
 } from "./WorkflowRunLayers";
 import { WorkflowsEmpty, WorkflowsUnavailable } from "./WorkflowsEmpty";
 import type { WorkflowsSearch } from "./workflowsSearch";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** A linked item opened over its run, which is the entry before; kept through a reload. */
+    readonly overWorkflowRun?: boolean;
+  }
+}
 
 const isWorkflowRequestError = Schema.is(WorkflowRequestError);
 const NO_RUNS: WorkflowRunsSnapshot = { workflows: [], runs: [], questions: [] };
@@ -66,7 +63,7 @@ export function WorkflowRunPage({
   const gt = useGT();
   const navigate = useNavigate();
   const router = useRouter();
-  const { asked, away, label, severalServers, starting, turnedOff, ...environment } =
+  const { asked, away, label, severalServers, starting, turnedOff, unknown, ...environment } =
     useWorkflowsEnvironment(search.env);
   // A run already read stays on screen while its server is away.
   const environmentId = environment.environmentId ?? (turnedOff ? null : asked);
@@ -86,6 +83,9 @@ export function WorkflowRunPage({
   );
   const node = nodes.find((candidate) => candidate.run.runId === runId) ?? null;
   const env = environmentId === null ? {} : { env: environmentId };
+  const [project = null] = useWorkflowRunProjects(
+    node === null || environmentId === null ? [] : [{ environmentId, run: node.run }],
+  ).values();
 
   const shownTab = activeWorkflowPaneTab(search);
   const viewerBox = useRef<HTMLDivElement | null>(null);
@@ -93,20 +93,19 @@ export function WorkflowRunPage({
   const runBox = useRef<HTMLDivElement | null>(null);
   const runScroll = useRef<HTMLDivElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
-  // The history entry the item was opened from: Back returns there only from the entry it pushed.
-  const openedFrom = useRef<number | null>(null);
   const openTab = (tab: WorkflowPaneTab) => {
     const active = document.activeElement;
     opener.current = active instanceof HTMLElement ? active : null;
-    openedFrom.current = router.state.location.state.__TSR_index;
-    void navigate({ to: "/workflows", search: { ...env, run: runId, pane: [tab] } });
+    void navigate({
+      to: "/workflows",
+      search: { ...env, run: runId, pane: [tab] },
+      state: { overWorkflowRun: true },
+    });
   };
   const closeTab = () => {
-    const from = openedFrom.current;
-    openedFrom.current = null;
-    if (from !== null && router.state.location.state.__TSR_index === from + 1) {
-      router.history.back();
-    } else void navigate({ to: "/workflows", search: { ...env, run: runId }, replace: true });
+    // An item opened from its address has no run under it in the history to go back to.
+    if (router.state.location.state.overWorkflowRun === true) router.history.back();
+    else void navigate({ to: "/workflows", search: { ...env, run: runId }, replace: true });
   };
   const covered = shownTab !== null;
   const wasCovered = useRef(covered);
@@ -157,15 +156,13 @@ export function WorkflowRunPage({
     ...(node?.run.subject === undefined ? [] : [node.run.subject]),
     ...(detail.data?.references ?? []),
   ];
-  const allRuns = <Link to="/workflows" search={{ ...(away === null ? env : {}), view: "all" }} />;
+  const allRuns = <Link to="/workflows" search={{ view: "all" }} />;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background" onKeyDown={onKeyDown}>
       <WorkspacePageHeader electron={isElectron}>
         <WorkspaceBreadcrumb ariaLabel={gt`Workflow run breadcrumb`} className="flex-1">
-          {node === null || environmentId === null ? null : (
-            <RunProject environmentId={environmentId} node={node} />
-          )}
+          {project === null ? null : <RunProject project={project} />}
           <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
             <h1 className="min-w-0">
               <WorkspaceBreadcrumbText title={node?.run.title}>
@@ -195,11 +192,6 @@ export function WorkflowRunPage({
       </WorkspacePageHeader>
       {node !== null && environmentId !== null ? (
         <>
-          {away === null ? null : (
-            <p role="status" className="border-b px-5 py-2 text-xs text-muted-foreground">
-              {gt`${{ name: away }} is not connected. This is the run as it was last read.`}
-            </p>
-          )}
           <div className="relative flex min-h-0 flex-1 flex-col">
             <RunLayer boxRef={runBox} scrollRef={attachRun} covered={covered} focusDefault>
               <div className="mx-auto w-full max-w-6xl">
@@ -209,8 +201,9 @@ export function WorkflowRunPage({
                   parent={nodes.find(({ run }) => run.runId === node.run.parentRunId)?.run ?? null}
                   shownTab={shownTab}
                   titled={false}
-                  serverLabel={severalServers ? label : null}
-                  offline={away !== null}
+                  project={project}
+                  server={severalServers && label !== null ? { environmentId, label } : null}
+                  away={away}
                   onSelect={(next) =>
                     void navigate({ to: "/workflows", search: { ...env, run: next } })
                   }
@@ -255,6 +248,11 @@ export function WorkflowRunPage({
             )}
           </div>
         </>
+      ) : unknown ? (
+        <WorkflowsEmpty
+          title={gt`This run is not here`}
+          description={gt`This app is not connected to the server in this link.`}
+        />
       ) : away !== null ? (
         <WorkflowsEmpty
           title={gt`${{ name: away }} is not connected`}
@@ -265,7 +263,7 @@ export function WorkflowRunPage({
       ) : detail.error !== null ? (
         <WorkflowsEmpty
           title={notFound ? gt`This run is not here` : gt`Could not load the run`}
-          description={notFound ? <T>This environment has no run with that link.</T> : detail.error}
+          description={notFound ? gt`This server has no run with that link.` : detail.error}
         />
       ) : (
         <p className="p-5 text-xs text-muted-foreground" role="status">
@@ -277,39 +275,15 @@ export function WorkflowRunPage({
 }
 
 /** The project the run is for, named as a thread's header names its own. */
-function RunProject({
-  environmentId,
-  node,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly node: WorkflowRunNode;
-}) {
-  const m = useMessages();
-  const projects = useProjects();
-  const settings = useClientSettings(selectProjectGroupingSettings);
-  const known = new Set(projects.map((project) => `${project.environmentId}:${project.id}`));
-  const key = useQuietThreadShellsSelector((threads) =>
-    workflowRunProjectKey(environmentId, node.run, threads, known),
-  );
-  const project =
-    projects.find((candidate) => `${candidate.environmentId}:${candidate.id}` === key) ?? null;
-  const fallbackProjects = useProjectIconFallbacks(project, settings);
-  if (project === null) return null;
+function RunProject({ project }: { readonly project: WorkflowRunProject }) {
   return (
     <>
       <WorkspaceBreadcrumbItem className="shrink max-sm:hidden">
         <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-          <ProjectFavicon
-            project={project}
-            fallbackProjects={fallbackProjects}
-            className="size-3.5"
-          />
+          <WorkflowRunProjectIcon project={project.project} className="size-3.5" />
           <MiddleTruncate
             data-slot="workspace-breadcrumb-text"
-            value={
-              scratchProjectDefaultLabel(project, m) ??
-              resolveProjectDisplayTitle(project, projects, settings)
-            }
+            value={project.name}
             variant="cap-aligned"
           />
         </span>

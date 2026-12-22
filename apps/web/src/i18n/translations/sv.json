@@ -23272,7 +23272,6 @@
   "543a3951db444a35": "Alla typer",
   "a38e1ea592180dcf": "Ordning",
   "ac0aa5d12ede894b": "Läser in arbetsflödeskörningar",
-  "cbffef669b8d6c8f": "Har inte körts än.",
   "3c5913885f50099a": "Ingen körning matchar filtret.",
   "faddd2cd3785f761": "Inget väntar på dig.",
   "42db5ac20ca78625": "Ingen fråga matchar filtret.",
@@ -23299,6 +23298,7 @@
   "e9a2106deb26d981": "Tillbaka till listan",
   "60fbd9ca94b40a70": ["Skäl för ", ["title"]],
   "f12c220132c148da": "Motivering (r). Följer med svaret du väljer.",
+  "01041a54de489b03": [["name"], " är inte ansluten. Du kan svara när den ansluter igen."],
   "df319c2f329d9589": "Körningen",
   "e9fa2a9e07bc739a": "Öppna på en egen sida",
   "43940245d18474c4": "Öppna på webben",
@@ -23327,15 +23327,6 @@
     "Den senaste versionen som gick att läsa in körs vidare."
   ],
   "ed8ce6ebc73dc12d": "Öppna filen",
-  "145e1f7503ba3b2c": [
-    "Den här miljön har ingen körning med den länken.",
-    " ",
-    {
-      "t": "button",
-      "i": 1,
-      "c": "Tillbaka till körningarna"
-    }
-  ],
   "7934a79b6cf5cf3e": "Tillbaka till listan",
   "783e616cb0476c17": [
     "Ett arbetsflöde knyter ihop agenter, kod, scheman och frågor till dig i en enda körning som överlever omstarter. Skriv ett under",
@@ -23421,6 +23412,8 @@
   ],
   "dab6d9c81df58a67": "Körningen visas igen när den ansluter igen.",
   "1560ba9b106abab6": "Kunde inte läsa in körningen",
+  "5e3ce675590f895c": "Appen är inte ansluten till servern i den här länken.",
+  "b7c7ad9011264d04": "Den här servern har ingen körning med den länken.",
   "49dc2354596bded4": "Arbetsflödeskörning",
   "b46c8cabe10d10dc": "Vad körningen gjorde",
   "6bc7d41e095831d3": "Visa alla",
@@ -23648,13 +23641,17 @@
   "57edafd3ceb6fd85": "Körningar som behöver dig",
   "97c2f81dfd3f97c7": "Arbetsflöden är avstängda",
   "6b3d4937bd201f1a": "Ingen miljö ansluten",
+  "b75118f4b7cba37d": "Arbetsflödeskörningar visas igen när någon miljö ansluter igen.",
+  "05d96841785b362e": ["Inte ansluten, körningar visas inte: ", ["names"]],
+  "4dba07dfd0a73ae9": ["Inte ansluten, körningar som de senast lästes: ", ["names"]],
+  "a716ebf0241241ba": ["Kunde inte läsa in körningar: ", ["names"]],
+  "4c37980c1a3a14d1": ["Läser fortfarande in körningar: ", ["names"]],
   "1f4cbbe2dbf718ea": "Anslut en miljö för att se dess arbetsflödeskörningar.",
   "2d6107cb78382d08": "Arbetsflöden",
   "7e9881c29edb775d": "Alla arbetsflödeskörningar",
   "16f7df687349b399": "Definitioner",
   "bf25ea7a59cfa33d": "Behöver dig",
   "ff20ebd6cbe36638": "Alla körningar",
-  "ec12b64c0458dd63": "Den här miljön har ingen körning med den länken.",
   "f0a212aadfe1257b": "Läser in redigeraren…",
   "2400254d362de84d": "Läser in arbetsflödeskörningar…",
   "20f194e003885e95": [

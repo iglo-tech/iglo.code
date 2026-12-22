@@ -161,7 +161,7 @@ import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { SidebarWorkflowShelf } from "./sidebar/SidebarWorkflowShelf";
 import { sidebarWorkflowEntries } from "./sidebar/sidebarWorkflows";
-import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
+import { useKnownWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
 import { serverEnvironment } from "../state/server";
 import { SidebarScheduledShelf, type SidebarScheduledEntry } from "./sidebar/SidebarScheduledShelf";
 import { scheduledTasksListAtom } from "../state/scheduledTasks";
@@ -1386,7 +1386,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     false,
     Schema.Boolean,
   );
-  const workflowIds = useWorkflowEnvironmentIds();
+  const workflowIds = useKnownWorkflowEnvironmentIds();
+  // Stays with nothing running, like Settled: it is the way to the page of all runs.
+  const showWorkflowsShelf = workflowIds.length > 0;
   const workflowLists = useAtomValue(
     serverEnvironment.workflowSidebarAcross(JSON.stringify(workflowIds)),
   );
@@ -2509,7 +2511,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     dragCarriedRef.current = carried;
     const firstShelf = list?.querySelector(
-      '[data-testid="sidebar-working-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]',
+      '[data-testid="sidebar-working-header"], [data-testid="sidebar-workflows-header"], [data-testid="sidebar-scheduled-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]',
     );
     const scale = labelHeight / SIDEBAR_DRAG_LABEL_HEIGHT;
     // Match the sorting strategy's measured card height and fallback when the list has only slim rows.
@@ -2609,10 +2611,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
       !hasProjectFolders &&
+      !showWorkflowsShelf &&
       pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
-        workflowEntries.length +
         scheduledEntries.length +
         snoozedThreads.length +
         settledCount ===
@@ -2631,7 +2633,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       items.push({ kind: "marker", marker: "working-header" });
       items.push(...rowsOf(visibleWorkingThreads, "working"));
     }
-    if (workflowEntries.length > 0) {
+    if (showWorkflowsShelf) {
       items.push({ kind: "marker", marker: "workflows-header" });
     }
     if (scheduledEntries.length > 0) {
@@ -4623,8 +4625,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 <SidebarScheduledShelf
                                   key="scheduled-shelf"
                                   className={cn(
-                                    workingThreads.length + workflowEntries.length === 0 &&
-                                      "mt-auto",
+                                    workingThreads.length === 0 && !showWorkflowsShelf && "mt-auto",
                                   )}
                                   entries={scheduledEntries}
                                   expanded={scheduledShelfExpanded}
@@ -4641,10 +4642,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   key="snoozed-shelf-header"
                                   marker="snoozed-header"
                                   className={cn(
-                                    workingThreads.length +
-                                      workflowEntries.length +
-                                      scheduledEntries.length ===
-                                      0 && "mt-auto",
+                                    workingThreads.length + scheduledEntries.length === 0 &&
+                                      !showWorkflowsShelf &&
+                                      "mt-auto",
                                   )}
                                   label={gt({ context: "sidebar section" })`Snoozed`}
                                   count={snoozedThreads.length}
@@ -4662,10 +4662,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   marker="settled-header"
                                   className={cn(
                                     workingThreads.length +
-                                      workflowEntries.length +
                                       scheduledEntries.length +
                                       snoozedThreads.length ===
-                                      0 && "mt-auto",
+                                      0 &&
+                                      !showWorkflowsShelf &&
+                                      "mt-auto",
                                   )}
                                   label={gt({ context: "sidebar section" })`Settled`}
                                   count={settledCount}

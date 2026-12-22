@@ -2,7 +2,13 @@ import { EnvironmentId, ProjectId, ThreadId, type WorkflowRunsSnapshot } from "@
 import { describe, expect, it } from "vite-plus/test";
 
 import { sidebarWorkflowEntries } from "../sidebar/sidebarWorkflows";
-import { workflowInboxNext, workflowInboxRows } from "./workflowInbox.logic";
+import {
+  workflowFleet,
+  workflowInboxNext,
+  workflowInboxQueue,
+  workflowInboxRows,
+  type WorkflowServer,
+} from "./workflowInbox.logic";
 
 const run = (runId: string, title: string, url: string) => ({
   runId,
@@ -43,7 +49,8 @@ const snapshot: WorkflowRunsSnapshot = {
     question("c", "2026-12-01T12:00:00.000Z", "bug"),
   ],
 };
-const rows = workflowInboxRows(snapshot);
+const laptop = EnvironmentId.make("laptop");
+const rows = workflowInboxRows(laptop, snapshot);
 const keys = (list: ReadonlyArray<{ readonly key: string }>) => list.map((row) => row.key);
 
 describe("workflow inbox queue", () => {
@@ -53,7 +60,7 @@ describe("workflow inbox queue", () => {
     const parse = URL.parse;
     Reflect.deleteProperty(URL, "parse");
     try {
-      const typed = workflowInboxRows({
+      const typed = workflowInboxRows(laptop, {
         workflows: [],
         runs: [
           {
@@ -189,4 +196,73 @@ it("lists an unsettled run in every project scope while its project is unknown",
     ["r", undefined],
     ["deleted", undefined],
   ]);
+});
+
+it("lists the runs of every server read so far by time, telling equal run ids apart", () => {
+  const at = (hour: number) => `2026-12-01T${hour}:00:00.000Z`;
+  const page = "https://example.com/o/r/issues/1";
+  const ended = (runId: string, title: string, hour: number) => ({
+    ...run(runId, title, page),
+    status: "completed" as const,
+    updatedAt: at(hour),
+    endedAt: at(hour),
+  });
+  const running = (runId: string, title: string, hour: number) => ({
+    ...run(runId, title, page),
+    status: "running" as const,
+    startedAt: at(hour),
+    updatedAt: at(hour),
+  });
+  const server = (
+    id: string,
+    status: WorkflowServer["status"],
+    snapshot: WorkflowRunsSnapshot | null,
+  ): WorkflowServer => ({
+    environmentId: EnvironmentId.make(id),
+    label: id,
+    status,
+    snapshot,
+    error: null,
+  });
+  const fleet = workflowFleet([
+    server("laptop", "ready", {
+      workflows: [],
+      runs: [
+        ended("1", "Laptop late", 14),
+        run("2", "Laptop asks", page),
+        ended("3", "Early", 11),
+        running("4", "Laptop runs", 13),
+      ],
+      questions: [question("2", at(12), "bug")],
+    }),
+    server("tower", "away", {
+      workflows: [],
+      runs: [
+        ended("1", "Tower noon", 12),
+        run("2", "Tower asks", page),
+        running("4", "Tower runs", 15),
+      ],
+      questions: [question("2", at(11), "bug")],
+    }),
+    server("cloud", "loading", null),
+  ]);
+  expect(fleet.runs.map(({ node }) => node.run.title)).toEqual([
+    "Laptop asks",
+    "Tower asks",
+    "Tower runs",
+    "Laptop runs",
+    "Laptop late",
+    "Tower noon",
+    "Early",
+  ]);
+  expect(fleet.nodeByKey.size).toBe(7);
+  expect(fleet.workflowNames).toEqual(["issue-triage"]);
+  const queue = workflowInboxQueue(
+    fleet.questions,
+    [],
+    { text: "", kind: null, sort: "oldest" },
+    () => undefined,
+  );
+  expect(queue.map(({ environmentId }) => environmentId)).toEqual(["tower", "laptop"]);
+  expect(new Set(keys(queue)).size).toBe(2);
 });

@@ -55,7 +55,11 @@ export function SidebarWorkflowShelf(props: {
     : props.entries.filter((entry) => entry.key === openedKey);
   const format = (at: string) => formatDateTimeTimestamp(at, props.timestampFormat);
   return (
-    <SortableSidebarMarker marker="workflows-header" className={props.className}>
+    <SortableSidebarMarker
+      marker="workflows-header"
+      data-testid="sidebar-workflows-header"
+      className={props.className}
+    >
       <div className="relative mx-0.5 h-8">
         <CollapsibleSectionHeader
           data-sidebar-row="shelf:workflows"

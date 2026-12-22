@@ -11,12 +11,15 @@ current when an authorized change replaces a decision.
   else its step threads', else the one it was started from (`originProjectId`, which
   `iglo.code workflow start` takes from the calling thread and child runs take from their
   parent's subject or origin). A run with
-  none shows in every project scope. The shelf remembers whether it is open. Keep one compact row per run with a muted pause icon. Use the tooltip to distinguish
+  none shows in every project scope. The shelf remembers whether it is open, and shows with no active run too wherever a
+  server is known to have workflows on, connected or not: it holds the way to all runs. Keep one compact row per run with a muted pause icon. Use the tooltip to distinguish
   agent snoozes from workflow wake times. Keep step threads out of the thread shelves.
   A run opens alone, like a thread: `/workflows?env=…&run=…` without `view` is
   `WorkflowRunPage`, with its row marked in the sidebar. The page of all runs always names its
   `view` when it names a run. Upstream opens every run in that list and collapses the app
-  sidebar on the page; keep both out.
+  sidebar on the page; keep both out. That page lists the runs of every connected server together,
+  as threads are, where upstream picks one server: a run is identified by server and run id, and
+  every action goes to its own server.
 - **Browser verification.** Keep autonomous browser testing in AGENTS.md and
   test-t3-app, with isolated profiles, fixtures and dev state.
 - **No multi-client parity rules.** The fork ships only web, so upstream's

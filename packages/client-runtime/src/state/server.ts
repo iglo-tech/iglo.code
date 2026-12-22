@@ -1409,15 +1409,21 @@ export function createServerEnvironmentAtoms<R, E>(
     return (get: Atom.AtomContext) => Option.getOrUndefined(AsyncResult.value(get(live)));
   };
   // Keyed by a JSON array of environment ids, like the compaction notice, to read them as one.
-  const workflowSidebarAcross = Atom.family((environmentIdsKey: string) => {
-    const sources = (JSON.parse(environmentIdsKey) as EnvironmentId[]).map((environmentId) => ({
-      environmentId,
-      atom: workflowsLive({ environmentId, input: { sidebar: true } }),
-    }));
-    return Atom.make((get) =>
-      sources.map(({ environmentId, atom }) => ({ environmentId, result: get(atom) })),
-    ).pipe(Atom.withLabel(`environment-data:server:workflows:sidebar-across:${environmentIdsKey}`));
-  });
+  const workflowsAcross = (
+    name: string,
+    input: EnvironmentRpcInput<typeof WS_METHODS.workflowsSubscribe>,
+  ) =>
+    Atom.family((environmentIdsKey: string) => {
+      const sources = (JSON.parse(environmentIdsKey) as EnvironmentId[]).map((environmentId) => ({
+        environmentId,
+        atom: workflowsLive({ environmentId, input }),
+      }));
+      return Atom.make((get) =>
+        sources.map(({ environmentId, atom }) => ({ environmentId, result: get(atom) })),
+      ).pipe(Atom.withLabel(`environment-data:server:workflows:${name}:${environmentIdsKey}`));
+    });
+  const workflowSidebarAcross = workflowsAcross("sidebar-across", { sidebar: true });
+  const workflowsLiveAcross = workflowsAcross("live-across", {});
   // One change of a run or file at a time per target, so a double click does not act twice.
   const workflowRunConcurrency = {
     mode: "singleFlight" as const,
@@ -1702,6 +1708,7 @@ export function createServerEnvironmentAtoms<R, E>(
     }),
     workflowsLive,
     workflowSidebarAcross,
+    workflowsLiveAcross,
     workflowRun: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:workflows:run",
       tag: WS_METHODS.workflowsGet,
