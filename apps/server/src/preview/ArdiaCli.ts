@@ -260,6 +260,7 @@ export class ArdiaCli {
       const selected = attached(await this.browse(session, ["tab", mapping.targetId]));
       if (mapping.targetId !== selected.targetId)
         throw new Error("Ardia changed tabs while opening the window.");
+      await this.windows.recordTarget(session, selected.targetId);
       return { session, tabId, windowId, targetId: selected.targetId, profile };
     } catch (error) {
       await this.close(session).catch(constVoid);
@@ -271,10 +272,11 @@ export class ArdiaCli {
   async adopt(targetId: string, opener: { readonly windowId: string; readonly profile: string }) {
     const session = "iglo-" + NodeCrypto.randomUUID();
     try {
+      await this.windows.recordPopup(opener.profile, { session, targetId });
       await this.browse(session, ["tab", targetId]);
       return { ...opener, session, tabId: null, targetId };
     } catch (error) {
-      await this.browse(session, ["close"]).catch(constVoid);
+      await this.close(session).catch(constVoid);
       throw error;
     }
   }

@@ -101,9 +101,31 @@ const owned = Schema.Struct({
   id: Schema.String,
   profile: Schema.String,
   blank: Schema.NullOr(Schema.String),
-  tabs: Schema.Array(Schema.Struct({ id: Schema.String, session: Schema.String })),
+  tabs: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      session: Schema.String,
+      targetId: Schema.optional(Schema.String),
+    }),
+  ),
+  popups: Schema.optional(
+    Schema.Array(Schema.Struct({ session: Schema.String, targetId: Schema.String })),
+  ),
 });
 type Owned = typeof owned.Type;
+const targets = Schema.decodeUnknownSync(
+  Schema.Struct({
+    result: Schema.Struct({
+      targetInfos: Schema.Array(
+        Schema.Struct({
+          targetId: Schema.String,
+          type: Schema.String,
+          openerId: Schema.optional(Schema.String),
+        }),
+      ),
+    }),
+  }),
+);
 const decode = Schema.decodeUnknownSync(Schema.Array(owned));
 const windows = Schema.decodeUnknownSync(
   Schema.Array(
@@ -186,6 +208,46 @@ export class ArdiaWindows {
       (w) => w.id === state.id && w.profile === state.profile,
     );
   }
+  /**
+   * Closes popups an earlier server left open, including ones it never got to adopt. Ardia's app
+   * lists leave popups out, so this follows DevTools targets, which are never reused. It runs
+   * before the tabs close, because closing an opener erases its popups' openerId.
+   */
+  private async reapPopups(state: Owned) {
+    const popups = (state.popups ?? []).map((popup) => popup.targetId);
+    const roots = [...state.tabs.flatMap((tab) => tab.targetId ?? []), ...popups];
+    const session = "iglo-" + NodeCrypto.randomUUID();
+    const send = (method: string, params = {}) =>
+      this.cli.browse(session, ["cdp", method, "--params", "-"], JSON.stringify(params), 5000);
+    for (const root of roots) {
+      try {
+        await this.cli.browse(session, ["tab", root], undefined, 5000);
+      } catch {
+        continue;
+      }
+      try {
+        const { targetInfos } = targets(await send("Target.getTargets")).result;
+        const pages = targetInfos.filter((target) => target.type === "page");
+        const ours = new Set(roots);
+        // A Set also visits what is added while it is iterated, so popups of popups are found.
+        for (const id of ours)
+          for (const page of pages) if (page.openerId === id) ours.add(page.targetId);
+        const tabs = new Set(state.tabs.map((tab) => tab.targetId));
+        const leftovers = pages
+          .map((page) => page.targetId)
+          .filter((id) => ours.has(id) && !tabs.has(id));
+        // Closing the attached page ends this session, so it goes last.
+        for (const targetId of [
+          ...leftovers.filter((id) => id !== root),
+          ...leftovers.filter((id) => id === root),
+        ])
+          await send("Target.closeTarget", { targetId });
+      } finally {
+        await this.cli.browse(session, ["close"]).catch(constVoid);
+      }
+      return;
+    }
+  }
   private async restore() {
     if (this.ready) return;
     const raw = await NodeFSP.readFile(this.file, "utf8").catch((error: NodeJS.ErrnoException) => {
@@ -197,6 +259,8 @@ export class ArdiaWindows {
     // No browser sessions survive a server restart. Reap only recorded tab IDs
     // still inside the original window and profile, never a restored human tab.
     for (const state of saved) {
+      await this.reapPopups(state).catch(constVoid);
+      await this.save({ ...state, popups: [] });
       for (const tab of state.tabs) {
         await this.cli.browse(tab.session, ["close"]).catch(constVoid);
         await this.remove(this.byProfile.get(state.profile) ?? state, tab.id);
@@ -255,10 +319,31 @@ export class ArdiaWindows {
       return { windowId: state.id, tabId };
     });
   }
+  recordTarget(session: string, targetId: string) {
+    return this.serialize(async () => {
+      for (const state of this.byProfile.values())
+        if (state.tabs.some((tab) => tab.session === session))
+          await this.save({
+            ...state,
+            tabs: state.tabs.map((tab) => (tab.session === session ? { ...tab, targetId } : tab)),
+          });
+    });
+  }
+  recordPopup(profile: string, popup: { readonly session: string; readonly targetId: string }) {
+    return this.serialize(async () => {
+      const state = this.byProfile.get(profile);
+      if (state) await this.save({ ...state, popups: [...(state.popups ?? []), popup] });
+    });
+  }
   private async finish(session: string) {
     for (const state of this.byProfile.values()) {
       const tab = state.tabs.find((tab) => tab.session === session);
       if (tab) await this.remove(state, tab.id);
+      else if (state.popups?.some((popup) => popup.session === session))
+        await this.save({
+          ...state,
+          popups: state.popups.filter((popup) => popup.session !== session),
+        });
     }
     this.pending.delete(session);
   }
@@ -266,7 +351,11 @@ export class ArdiaWindows {
     for (const session of this.pending) await this.finish(session).catch(constVoid);
   }
   retry() {
-    return this.serialize(() => this.flush());
+    // The idle sweep calls this, so leftovers close even when nobody opens a new tab.
+    return this.serialize(async () => {
+      await this.restore();
+      await this.flush();
+    });
   }
   release(session: string) {
     return this.serialize(async () => {
