@@ -34,13 +34,14 @@ const makeDiskHost = (
   tables: {
     readonly mountinfo?: string;
     readonly mount?: string;
-    readonly stuck?: string;
+    readonly stuck?: ReadonlyArray<string>;
     readonly stuckDf?: boolean;
   },
 ) => {
   const statfsCalls: string[] = [];
   const dfCalls: string[][] = [];
-  const stuckProbe = Promise.withResolvers<void>();
+  const stuckProbes = [Promise.withResolvers<void>(), Promise.withResolvers<void>()] as const;
+  let stuckCount = 0;
   const notFound = PlatformError.systemError({
     _tag: "NotFound",
     module: "FileSystem",
@@ -69,10 +70,10 @@ const makeDiskHost = (
       ...HostResources.HostSystemProbes.defaultValue(),
       statfs: (path) => {
         statfsCalls.push(path);
-        if (path !== tables.stuck) {
+        if (!tables.stuck?.includes(path)) {
           return Promise.resolve({ blocks: 1000, bsize: 4096, bfree: 600, bavail: 500 });
         }
-        stuckProbe.resolve();
+        stuckProbes[stuckCount++]?.resolve();
         return new Promise(() => {});
       },
     }),
@@ -85,7 +86,7 @@ const makeDiskHost = (
             dfCalls.push(command.args.map(String));
             // A process in uninterruptible sleep cannot be killed.
             if (tables.stuckDf) {
-              stuckProbe.resolve();
+              stuckProbes[0].resolve();
               return Effect.uninterruptible(Effect.never);
             }
           }
@@ -102,7 +103,8 @@ const makeDiskHost = (
     Effect.provideService(HostProcess.Architecture, "x64"),
     Effect.provideService(HostProcess.Environment, {}),
   );
-  return { collector, statfsCalls, dfCalls, stuckProbeStarted: stuckProbe.promise };
+  const stuckStarted = stuckProbes.map((probe) => probe.promise);
+  return { collector, statfsCalls, dfCalls, stuckStarted };
 };
 
 describe("HostHealthCollector", () => {
@@ -127,12 +129,12 @@ describe("HostHealthCollector", () => {
           "14 1 0:56 / /mnt/vm rw - vboxsf shared rw",
           "15 14 8:65 / /mnt/vm/disk rw - ext4 /dev/sde1 rw",
         ].join("\n"),
-        stuck: "/mnt/failing",
+        stuck: ["/mnt/failing"],
       });
       const collector = yield* host.collector;
 
       const sample = yield* Effect.forkChild(collector.collect);
-      yield* Effect.promise(() => host.stuckProbeStarted);
+      yield* Effect.promise(() => host.stuckStarted[0]!);
       yield* TestClock.adjust("3 seconds");
       const first = yield* Fiber.join(sample);
       assert.deepStrictEqual(
@@ -156,6 +158,30 @@ describe("HostHealthCollector", () => {
         "/mnt/alias",
       ]);
       assert.deepStrictEqual(host.dfCalls, []);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.skipIf(windowsHost)("stops probing once two mounts are stuck", () =>
+    Effect.gen(function* () {
+      const host = makeDiskHost("linux", {
+        mountinfo: [
+          "1 0 0:40 / /tank rw - zfs tank rw",
+          "2 1 0:41 / /tank/a rw - zfs tank/a rw",
+          "3 1 0:42 / /tank/b rw - zfs tank/b rw",
+        ].join("\n"),
+        stuck: ["/tank", "/tank/a", "/tank/b"],
+      });
+      const collector = yield* host.collector;
+      const sample = yield* Effect.forkChild(collector.collect);
+      for (const started of host.stuckStarted) {
+        yield* Effect.promise(() => started);
+        yield* TestClock.adjust("3 seconds");
+      }
+      yield* Fiber.join(sample);
+      yield* TestClock.adjust("2 minutes");
+      yield* collector.collect;
+
+      assert.deepStrictEqual(host.statfsCalls, ["/tank", "/tank/a"]);
     }).pipe(Effect.scoped),
   );
 
@@ -196,7 +222,7 @@ describe("HostHealthCollector", () => {
       });
       const collector = yield* host.collector;
       const sample = yield* Effect.forkChild(collector.collect);
-      yield* Effect.promise(() => host.stuckProbeStarted);
+      yield* Effect.promise(() => host.stuckStarted[0]!);
       yield* TestClock.adjust("3 seconds");
       assert.deepStrictEqual((yield* Fiber.join(sample)).disks, []);
       yield* TestClock.adjust("2 minutes");

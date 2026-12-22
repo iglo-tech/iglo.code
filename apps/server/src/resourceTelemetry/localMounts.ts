@@ -88,7 +88,8 @@ function markBehindRemote<A extends { readonly mount: string }>(
   mounts: ReadonlyArray<A>,
   isRemote: (entry: A) => boolean,
 ) {
-  const remote = mounts.filter(isRemote);
+  // Every path walks through `/`, so a remote or FUSE root (some containers) hides nothing.
+  const remote = mounts.filter((entry) => entry.mount !== "/" && isRemote(entry));
   return mounts.map((entry) => ({
     ...entry,
     behindRemote: remote.some(

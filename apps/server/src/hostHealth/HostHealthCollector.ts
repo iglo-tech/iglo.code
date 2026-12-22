@@ -50,6 +50,7 @@ const OS_VERSION_CACHE_TTL_MS = 10 * 60_000;
 // Usage per mount moves slowly, and on macOS every sample already spawns several tools.
 const DISK_USAGE_CACHE_TTL_MS = 60_000;
 const MAX_COOLERCONTROL_DEVICES = 32;
+const MAX_STUCK_STATFS = 2;
 
 const CoolerControlHandshake = Schema.Struct({ shake: Schema.Boolean });
 const CoolerControlDevices = Schema.Struct({
@@ -286,7 +287,9 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
     return { value: { devices }, expiresAt };
   });
 
+  // Each stuck `statfs` holds a libuv worker, and a dead pool has many datasets.
   const statfsRow = Effect.fnUntraced(function* (source: string, mountPoint: string) {
+    if (stuckProbes.size >= MAX_STUCK_STATFS) return [];
     const stats = Option.getOrNull(
       yield* probeOnce(
         `statfs:${mountPoint}`,
