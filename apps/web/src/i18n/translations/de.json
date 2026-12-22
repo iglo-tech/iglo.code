@@ -14170,23 +14170,23 @@
   "e91952ce5869d80c": "jetzt",
   "3ea437f214bc0c1d": "Zurück",
   "216ab7514aea1d61": "Ohne Agenten starten",
-  "30b06a1d39e00f9c": [
-    "iglo.code erfasst pseudonyme Produktnutzungsdaten, um die App zu verbessern. Wie du widersprichst, steht in der",
+  "315da406c698d65f": [
+    "iglo.code erfasst pseudonyme Produktnutzungsdaten, um die App zu verbessern. Um die Stufe zu ändern oder die Erfassung auszuschalten, öffne die Einstellungen. Einzelheiten findest du in der",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "Datenschutzerklärung"
+      "c": "Telemetrie-Anleitung"
     },
     "."
   ],
-  "b33f35083757b42c": [
-    "Siehe",
+  "a684fcbb36c614e7": [
+    "Siehe die",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "Datenschutzerklärung"
+      "c": "Telemetrie-Anleitung"
     },
     "."
   ],

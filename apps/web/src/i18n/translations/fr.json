@@ -14110,23 +14110,23 @@
   "e91952ce5869d80c": "maintenant",
   "3ea437f214bc0c1d": "Retour",
   "216ab7514aea1d61": "Commencer sans agent",
-  "30b06a1d39e00f9c": [
-    "iglo.code collecte des données d’utilisation du produit pseudonymisées pour améliorer l’app. Pour vous désinscrire, consultez la",
+  "315da406c698d65f": [
+    "iglo.code collecte des données d’utilisation pseudonymes pour améliorer l’application. Pour changer le niveau ou désactiver la collecte, ouvrez les Paramètres. Pour en savoir plus, consultez le",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "politique de confidentialité"
+      "c": "guide de télémétrie"
     },
     "."
   ],
-  "b33f35083757b42c": [
-    "Consultez la",
+  "a684fcbb36c614e7": [
+    "Consultez le",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "politique de confidentialité"
+      "c": "guide de télémétrie"
     },
     "."
   ],

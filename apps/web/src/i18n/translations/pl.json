@@ -15211,23 +15211,23 @@
   "e91952ce5869d80c": "teraz",
   "3ea437f214bc0c1d": "Wstecz",
   "216ab7514aea1d61": "Rozpocznij bez agenta",
-  "30b06a1d39e00f9c": [
-    "iglo.code zbiera pseudonimowe dane o użytkowaniu produktu, aby ulepszać aplikację. Jak z tego zrezygnować, opisuje",
+  "315da406c698d65f": [
+    "iglo.code zbiera pseudonimowe dane o użytkowaniu produktu, aby ulepszać aplikację. Aby zmienić poziom lub to wyłączyć, otwórz Ustawienia. Szczegóły zawiera",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "polityka prywatności"
+      "c": "przewodnik po telemetrii"
     },
     "."
   ],
-  "b33f35083757b42c": [
+  "a684fcbb36c614e7": [
     "Zobacz",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "politykę prywatności"
+      "c": "przewodnik po telemetrii"
     },
     "."
   ],

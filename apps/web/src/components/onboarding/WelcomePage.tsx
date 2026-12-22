@@ -53,7 +53,7 @@ import {
 } from "../../hooks/useSettings";
 import { useCloudLinkState } from "../../cloud/cloudLinkState";
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
-import { PRIVACY_POLICY_URL } from "../../legalLinks";
+import { TELEMETRY_DOCS_URL } from "../../legalLinks";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { retryClerkLoad, useClerkLoadFailed } from "../clerk/clerkLoadFailure";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
@@ -453,14 +453,15 @@ function TelemetryNotice({ environmentId }: { readonly environmentId: Environmen
     <p className="mt-auto pt-12 text-2xs leading-relaxed text-muted-foreground/70">
       {telemetryOff === undefined ? (
         <T>
-          iglo.code collects pseudonymous product usage data to improve the app. To opt out, see the{" "}
+          iglo.code collects pseudonymous product usage data to improve the app. To change the level
+          or turn it off, open Settings. For details, see the{" "}
           <a
             className="underline decoration-current/40 underline-offset-2 hover:text-muted-foreground"
-            href={PRIVACY_POLICY_URL}
+            href={TELEMETRY_DOCS_URL}
             target="_blank"
             rel="noreferrer noopener"
           >
-            privacy policy
+            telemetry guide
           </a>
           .
         </T>
@@ -471,11 +472,11 @@ function TelemetryNotice({ environmentId }: { readonly environmentId: Environmen
             See the{" "}
             <a
               className="underline decoration-current/40 underline-offset-2 hover:text-muted-foreground"
-              href={PRIVACY_POLICY_URL}
+              href={TELEMETRY_DOCS_URL}
               target="_blank"
               rel="noreferrer noopener"
             >
-              privacy policy
+              telemetry guide
             </a>
             .
           </T>

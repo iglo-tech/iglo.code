@@ -14064,23 +14064,23 @@
   "e91952ce5869d80c": "agora",
   "3ea437f214bc0c1d": "Voltar",
   "216ab7514aea1d61": "Começar sem agente",
-  "30b06a1d39e00f9c": [
-    "O iglo.code coleta dados de uso do produto pseudonimizados para melhorar o app. Para recusar, consulte a",
+  "315da406c698d65f": [
+    "O iglo.code coleta dados pseudônimos de uso do produto para melhorar o app. Para mudar o nível ou desativar a coleta, abra as Configurações. Para mais detalhes, consulte o",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "política de privacidade"
+      "c": "guia de telemetria"
     },
     "."
   ],
-  "b33f35083757b42c": [
-    "Consulte a",
+  "a684fcbb36c614e7": [
+    "Consulte o",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "política de privacidade"
+      "c": "guia de telemetria"
     },
     "."
   ],

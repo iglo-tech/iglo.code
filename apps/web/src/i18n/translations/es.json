@@ -14041,23 +14041,23 @@
   "e91952ce5869d80c": "ahora",
   "3ea437f214bc0c1d": "Volver",
   "216ab7514aea1d61": "Empezar sin agente",
-  "30b06a1d39e00f9c": [
-    "iglo.code recopila datos de uso del producto seudonimizados para mejorar la app. Para desactivarlo, consulta la",
+  "315da406c698d65f": [
+    "iglo.code recopila datos seudónimos de uso del producto para mejorar la aplicación. Para cambiar el nivel o desactivarlo, abre Ajustes. Para más detalles, consulta la",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "política de privacidad"
+      "c": "guía de telemetría"
     },
     "."
   ],
-  "b33f35083757b42c": [
+  "a684fcbb36c614e7": [
     "Consulta la",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "política de privacidad"
+      "c": "guía de telemetría"
     },
     "."
   ],

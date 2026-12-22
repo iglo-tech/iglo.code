@@ -13968,23 +13968,23 @@
   "e91952ce5869d80c": "nu",
   "3ea437f214bc0c1d": "Tillbaka",
   "216ab7514aea1d61": "Starta utan agent",
-  "30b06a1d39e00f9c": [
-    "iglo.code samlar in pseudonyma produktanvändningsdata för att förbättra appen. Se",
+  "315da406c698d65f": [
+    "iglo.code samlar in pseudonyma användningsdata för att förbättra appen. Öppna Inställningar om du vill ändra nivån eller stänga av insamlingen. Mer information finns i",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "integritetspolicyn"
+      "c": "telemetriguiden"
     },
-    " för att välja bort det."
+    "."
   ],
-  "b33f35083757b42c": [
+  "a684fcbb36c614e7": [
     "Se",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "integritetspolicyn"
+      "c": "telemetriguiden"
     },
     "."
   ],

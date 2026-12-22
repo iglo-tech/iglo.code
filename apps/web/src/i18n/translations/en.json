@@ -13836,23 +13836,23 @@
   "e91952ce5869d80c": "now",
   "3ea437f214bc0c1d": "Back",
   "216ab7514aea1d61": "Start without an agent",
-  "30b06a1d39e00f9c": [
-    "iglo.code collects pseudonymous product usage data to improve the app. To opt out, see the",
+  "315da406c698d65f": [
+    "iglo.code collects pseudonymous product usage data to improve the app. To change the level or turn it off, open Settings. For details, see the",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "privacy policy"
+      "c": "telemetry guide"
     },
     "."
   ],
-  "b33f35083757b42c": [
+  "a684fcbb36c614e7": [
     "See the",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "privacy policy"
+      "c": "telemetry guide"
     },
     "."
   ],

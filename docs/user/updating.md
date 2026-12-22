@@ -20,6 +20,11 @@ restart without asking, or decline and run `iglo.code service restart` when you
 are ready. For a server you started by hand, stop it and start it again with
 your usual options such as `--host` or `--tailscale-serve`.
 
+On a machine that is always on (up about 22 hours a day for two of the last
+three days), the background service downloads updates in advance. On other
+machines, such as laptops and new installs, an update downloads when you choose
+to update. The server keeps running until you install it.
+
 If the fork has no matching archive for the machine, the update fails without
 downloading upstream releases.
 
