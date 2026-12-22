@@ -1556,17 +1556,24 @@ export const make = Effect.gen(function* () {
       }));
     }),
     ownsAgentWait: Effect.fn("WorkflowStore.ownsAgentWait")(function* (wait, step, turn) {
-      const rows = yield* sql`
-        SELECT 1 FROM workflow_waits w
+      const updates = yield* PubSub.subscribe(changes);
+      const state = sql<{ status: string }>`
+        SELECT r.status FROM workflow_waits w
         JOIN workflow_runs r ON r.run_id = w.run_id
         JOIN workflow_steps s ON s.run_id = w.run_id
         WHERE w.run_id = ${wait.run_id} AND w.name = ${wait.name} AND w.token = ${wait.token}
-          AND w.signalled_at IS NULL AND r.ended_at IS NULL AND r.status IN ('running', 'waiting')
+          AND w.signalled_at IS NULL AND r.ended_at IS NULL AND r.status IN ('running', 'waiting', 'paused')
           AND s.name = ${step} AND s.status = 'running' AND s.turn_id = ${turn.turnId}
           AND s.thread_id = ${turn.threadId} AND s.environment_id IS ${turn.environment ?? null}
       `.pipe(Effect.orDie);
+      // A sibling can pause the run without closing this turn's wait.
+      let rows = yield* state;
+      while (rows[0]?.status === "paused") {
+        yield* Effect.repeat(PubSub.take(updates), { until: (id) => id === wait.run_id });
+        rows = yield* state;
+      }
       return rows.length > 0;
-    }),
+    }, Effect.scoped),
     waitAt: Effect.fn("WorkflowStore.waitAt")(function* (address) {
       const rows = yield* (
         "runId" in address

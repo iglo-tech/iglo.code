@@ -522,6 +522,8 @@ export const OrchestrationV2ProviderCapabilities = Schema.Struct({
 export type OrchestrationV2ProviderCapabilities = typeof OrchestrationV2ProviderCapabilities.Type;
 
 export const OrchestrationV2LimitRecovery = Schema.Struct({
+  /** Explicitly requested by a person. Older arms have no reliable origin. */
+  manual: Schema.optional(Schema.Literal(true)),
   requestId: Schema.optional(CommandId),
   runId: RunId,
   resetAt: IsoDateTime,

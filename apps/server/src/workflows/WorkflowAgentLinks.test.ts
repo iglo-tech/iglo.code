@@ -465,6 +465,30 @@ it.effect("a turn that failed there reports the turn's error, not only its statu
   }),
 );
 
+it.effect("an older peer without structured recovery cannot certify a crash", () =>
+  Effect.gen(function* () {
+    const there = peer({
+      thread_wait: [{ ...waited, timedOut: false }],
+      thread_read: [run("failed")],
+      workflow_turn_recover: [
+        new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "The linked environment's iglo.code has no workflow_turn_recover tool. Update iglo.code there.",
+        }),
+      ],
+    });
+    const result = yield* Effect.provide(
+      Effect.flatMap(WorkflowAgentLinks.make, (links) =>
+        links.result({ threadId: "thread-1", turnId: "turn-1" }, "env-b"),
+      ),
+      there.layer,
+    );
+    assert.equal(result.ending, "limited");
+    assert.include(result.detail, "Update iglo.code there.");
+  }),
+);
+
 it.effect(
   "a linked workflow follows the limited turn to its continuation, ignoring other replies",
   () =>

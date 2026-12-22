@@ -344,7 +344,17 @@ export const make = Effect.gen(function* () {
                   }),
               ),
             ),
-          ).pipe(Effect.retry({ ...retried, while: (error) => !error.final }));
+          ).pipe(
+            Effect.retry({ ...retried, while: (error) => !error.final }),
+            // Older peers expose only free text, which cannot rule out a quota failure.
+            Effect.catchIf(
+              (error) =>
+                error.final === true && error.reason.includes("has no workflow_turn_recover tool"),
+              (error) => Effect.succeed({ status: "limited", detail: error.reason } as const),
+            ),
+          );
+          if ("detail" in recovery)
+            return { ending: "limited", detail: recovery.detail, reply: "" };
           if (recovery.status === "continued") {
             target = recovery.runId;
             continue;

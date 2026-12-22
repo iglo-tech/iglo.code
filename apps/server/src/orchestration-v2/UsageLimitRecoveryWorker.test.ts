@@ -230,6 +230,39 @@ it.effect("only the step resumes a workflow limit, including an arm persisted be
     const stale = yield* seed("stale", "message:mcp:peer:thread-send:workflow%3A" + key, true);
     const cancelled = yield* seed("cancelled", "workflow:" + "b".repeat(64), true);
     const normal = yield* seed("normal", "ordinary", true);
+    const chosen = yield* seed("chosen", "workflow:" + "c".repeat(64), false);
+    const manual = yield* seed("manual", "workflow:" + "d".repeat(64), false);
+    const manualRun = makeRun(manual.threadId, RunId.make("manual-again"), now, {
+      ordinal: 3,
+      status: "failed",
+      completedAt: now,
+      manualContinuationOfRunId: manual.runId,
+    });
+    yield* sink.write({
+      events: [
+        runEvent("manual-again", "run.created", manualRun, now),
+        turnItemUpdatedEvent("manual-error", {
+          ...makeDynamicToolItem(manual.threadId, TurnItemId.make("manual-error"), now, {
+            runId: manualRun.id,
+            status: "failed",
+          }),
+          type: "error",
+          failure: {
+            class: "usage_limit",
+            message: "Limited again",
+            code: null,
+            retryable: null,
+            resetAt,
+          },
+        }),
+      ],
+    });
+    yield* threads.dispatch({
+      type: "thread.metadata.update",
+      threadId: chosen.threadId,
+      commandId: CommandId.make("resume-by-hand"),
+      limitRecovery: { runId: chosen.runId, resetAt, autoResume: true },
+    });
     const settings = yield* ServerSettings.ServerSettingsService;
     yield* settings.updateSettings({ autoResumeLimitedThreads: false });
     assert.deepEqual(yield* threads.recoverWorkflowTurn(live), { status: "limited" });
@@ -271,6 +304,8 @@ it.effect("only the step resumes a workflow limit, including an arm persisted be
     });
     assert.deepEqual(yield* threads.recoverWorkflowTurn(live), { status: "pending" });
     assert.lengthOf(yield* runs(normal), 2);
+    assert.lengthOf(yield* runs(chosen), 2);
+    assert.lengthOf(yield* runs(manual), 3);
     const continued = (yield* runs(live))[1]!;
     assert.equal(continued.usageLimitContinuationOfRunId, live.runId);
     assert.deepEqual(yield* threads.recoverWorkflowTurn(live), {

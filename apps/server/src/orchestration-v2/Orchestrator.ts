@@ -6326,6 +6326,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               : command.limitRecovery === null
                 ? null
                 : {
+                    ...(command.limitRecovery.autoResume === undefined && previousRecovery?.manual
+                      ? { manual: true as const }
+                      : {}),
                     ...command.limitRecovery,
                     autoResume:
                       command.limitRecovery.autoResume ?? previousRecovery?.autoResume ?? false,
@@ -19648,6 +19651,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandId: rotateCommandId,
           threadId: command.threadId,
           limitRecovery: {
+            ...(recovery.manual ? { manual: true as const } : {}),
             runId: recovery.runId,
             resetAt: recovery.resetAt,
             autoResume: true,
@@ -20081,9 +20085,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       yield* ensureLaunchWorktree(command);
     }
+    // Automatic arms enter under their own lock via autoArmLimitRecovery, including
+    // retries with fresh command ids. Only a direct request gives the worker ownership.
+    const requested =
+      command.type === "thread.metadata.update" && command.limitRecovery?.autoResume
+        ? { ...command, limitRecovery: { ...command.limitRecovery, manual: true as const } }
+        : command;
     const dispatch = threadDispatch.withLock(
       commandThreadId(command),
-      dispatchWithReceiptEffect(command),
+      dispatchWithReceiptEffect(requested),
     );
     if (command.type === "thread.create" && command.importedNativeThread !== undefined) {
       // Separate app thread locks cannot serialize the check and write of a shared provider ID.
@@ -20167,7 +20177,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
           let run = source;
           for (const candidate of projection.runs) {
-            if (continuationSource(candidate) === run.id) run = candidate;
+            if (continuationSource(candidate) !== run.id) continue;
+            if (candidate.manualContinuationOfRunId !== undefined) {
+              // Resume after an interruption or missing workspace is the person's own turn.
+              const { turnItems } = yield* projectionStore
+                .getThreadRecords(command.threadId, ["turnItems"], {
+                  turnItemTypes: ["error"],
+                  turnItemRunId: run.id,
+                })
+                .pipe(mapDispatchError(command));
+              if (latestRootProviderFailure(run, turnItems)?.class !== "usage_limit") break;
+            }
+            run = candidate;
           }
           // Revoke the arm under the dispatch lock. A concurrent delivery either sees
           // this decision or already has a continuation for the stop above to follow.

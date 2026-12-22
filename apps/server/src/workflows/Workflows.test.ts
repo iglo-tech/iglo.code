@@ -2478,6 +2478,12 @@ it.effect("cancelling a run stops its agent, and a turn a person stopped is not 
         const owns = yield* Deferred.await(watching);
         assert.isTrue(yield* owns);
         const store = yield* exposed.store;
+        yield* store.runPaused(cancelled.runId, "another step failed");
+        const heldWait = yield* owns.pipe(Effect.forkChild);
+        yield* TestClock.adjust(0);
+        assert.isUndefined(heldWait.pollUnsafe());
+        yield* store.runUnpaused(cancelled.runId);
+        assert.isTrue(yield* Fiber.join(heldWait));
         const threadId = steps[0]!.threadId!;
         yield* store.stepThread(cancelled.runId, "write", threadId, null, "other");
         assert.isFalse(yield* owns);
