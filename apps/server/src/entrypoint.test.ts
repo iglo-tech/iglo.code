@@ -9,6 +9,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { describe, expect, it } from "vite-plus/test";
 
 import { isEntrypoint } from "./entrypoint.ts";
+import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 
 const binPath = NodeURL.fileURLToPath(new URL("./bin.ts", import.meta.url));
@@ -79,7 +80,7 @@ describe("isEntrypoint", () => {
 
         const cliArgs = ["serve", "--host", "127.0.0.1", "--port", "4773", "--help"];
         const result = NodeChildProcess.spawnSync(
-          process.execPath,
+          bunExecutable,
           ["--preload", probePath, binPath, ...cliArgs],
           {
             encoding: "utf8",
@@ -113,7 +114,7 @@ describe("t3 CLI", () => {
       NodeFS.writeFileSync(baseDir, "");
 
       const result = NodeChildProcess.spawnSync(
-        process.execPath,
+        bunExecutable,
         [binPath, "thread", "list", "--json", "--base-dir", baseDir],
         { encoding: "utf8" },
       );

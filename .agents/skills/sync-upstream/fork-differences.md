@@ -797,7 +797,9 @@ current when an authorized change replaces a decision.
   snoozed thread or a pending runtime request re-arms it with a new request id
   (as upstream does), but a changed provider instance, archive or settle turns
   `autoResume` off once the reset has passed, so a held delegated task reports its
-  outcome. Upstream instead re-arms on a provider change. The overdue-arm limit
+  outcome. Upstream instead re-arms on a provider change, and its `getLimitRecoveryCandidates`
+  leaves a thread whose provider changed out of the sweep. The fork keeps a due, armed resume in,
+  or the refusal that calls it off never runs. The overdue-arm limit
   comes from `USAGE_LIMIT_MAX_OVERDUE_ARM_MS` in shared `orchestrationV2ThreadError`.
 - **Versioned fork server defaults.** `FORK_SERVER_DEFAULTS_STEPS` in
   [contracts forkSettingsDefaults.ts](../../../packages/contracts/src/forkSettingsDefaults.ts)

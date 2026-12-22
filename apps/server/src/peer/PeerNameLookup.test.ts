@@ -3,6 +3,7 @@ import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 
 import { expect, it } from "@effect/vitest";
+import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
 
 import * as PeerNameLookup from "./PeerNameLookup.ts";
 
@@ -139,7 +140,7 @@ it("caps the Windows lookup worker pool to avoid committing 2 GiB of thread stac
 
 it("resolves names in a worker process, which is started again after it ends", async () => {
   const resolver = PeerNameLookup.makeWorkerResolver({
-    executable: process.execPath,
+    executable: bunExecutable,
     isExecutable: false,
     environment: process.env,
     platform: "win32",
@@ -163,7 +164,7 @@ it("resolves names in a worker process, which is started again after it ends", a
 it("stops the worker process when idle and starts a new one on the next lookup", async () => {
   const exited = Promise.withResolvers<number | undefined>();
   const resolver = PeerNameLookup.makeWorkerResolver({
-    executable: process.execPath,
+    executable: bunExecutable,
     isExecutable: false,
     environment: process.env,
     platform: "win32",
