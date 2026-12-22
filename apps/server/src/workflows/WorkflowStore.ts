@@ -21,6 +21,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
+import type { AgentTurn } from "./WorkflowAgents.ts";
 import * as MilestoneHub from "../milestones/MilestoneHub.ts";
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
@@ -434,14 +435,15 @@ export class WorkflowStore extends Context.Service<
     ) => Effect.Effect<void>;
     /** The threads of agent steps still running in this run, with each step's own turn. */
     readonly runningThreads: (runId: string) => Effect.Effect<ReadonlyArray<RunningThread>>;
+    readonly restoreAgentWait: (
+      wait: WaitRow,
+      step: string,
+      turn: AgentTurn,
+    ) => Effect.Effect<void>;
     readonly ownsAgentWait: (
       wait: WaitRow,
       step: string,
-      turn: {
-        readonly threadId: string;
-        readonly environment?: string | undefined;
-        readonly turnId: string;
-      },
+      turn: AgentTurn,
     ) => Effect.Effect<boolean>;
     readonly waitAt: (address: SignalAddress) => Effect.Effect<WaitRow | undefined>;
     /** Every open wait on `key`, in one workflow or in all of them. */
@@ -1555,6 +1557,22 @@ export const make = Effect.gen(function* () {
         },
       }));
     }),
+    // A lost read failed the step. Reopening its watch, including after a restart,
+    // restores cancellation and recovery of that same turn without counting another try.
+    restoreAgentWait: Effect.fn("WorkflowStore.restoreAgentWait")(function* (wait, step, turn) {
+      const restored = yield* sql`
+        UPDATE workflow_steps SET status = 'running', ended_at = NULL, detail = NULL
+        WHERE run_id = ${wait.run_id} AND name = ${step} AND status = 'failed'
+          AND turn_id = ${turn.turnId} AND thread_id = ${turn.threadId}
+          AND environment_id IS ${turn.environment ?? null}
+          AND EXISTS (
+            SELECT 1 FROM workflow_waits WHERE run_id = ${wait.run_id} AND name = ${wait.name}
+              AND token = ${wait.token} AND signalled_at IS NULL
+          )
+        RETURNING name
+      `.pipe(Effect.orDie);
+      if (restored.length > 0) yield* PubSub.publish(changes, wait.run_id);
+    }, Effect.uninterruptible),
     ownsAgentWait: Effect.fn("WorkflowStore.ownsAgentWait")(function* (wait, step, turn) {
       const updates = yield* PubSub.subscribe(changes);
       const state = sql<{ status: string }>`

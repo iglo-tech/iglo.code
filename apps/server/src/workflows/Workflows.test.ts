@@ -2,7 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import { ProjectId } from "@t3tools/contracts";
+import { ProjectId, RunId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -39,7 +39,12 @@ import {
   workflow,
   type WorkflowDefinition,
 } from "./workflow.ts";
-import { type AgentResult, WorkflowAgentError, WorkflowAgents } from "./WorkflowAgents.ts";
+import {
+  type AgentResult,
+  followLimit,
+  WorkflowAgentError,
+  WorkflowAgents,
+} from "./WorkflowAgents.ts";
 import WorkflowsMigration from "../persistence/Migrations/113_Workflows.ts";
 import WorkflowSkippedRunsMigration from "../persistence/Migrations/116_WorkflowSkippedRuns.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -2357,6 +2362,56 @@ it.effect("two agents run side by side, and one past its time limit is stopped",
           ["left", "completed"],
           ["right", "failed"],
         ]);
+      }),
+    );
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+);
+
+it.effect("resuming a lost watch recovers the limited turn without another attempt", () =>
+  Effect.gen(function* () {
+    const reads: string[] = [];
+    const { boot } = yield* harness(undefined, (fake) => ({
+      ...fake.service,
+      result: (turn, options) =>
+        Effect.gen(function* () {
+          reads.push(turn.turnId);
+          if (reads.length === 1) return yield* new WorkflowAgentError({ reason: "peer offline" });
+          const recovery = yield* followLimit(options?.canResume, (resume) =>
+            Effect.succeed(
+              resume
+                ? ({ status: "continued", runId: RunId.make("continued") } as const)
+                : ({ status: "limited" } as const),
+            ),
+          );
+          return recovery.status === "continued"
+            ? {
+                ending: "completed" as const,
+                reply: "",
+                detail: "",
+                output: { branch: "fix/continued" },
+              }
+            : { ending: "limited" as const, reply: "", detail: "no owner" };
+        }),
+    }));
+    yield* boot(
+      Effect.gen(function* () {
+        const workflows = yield* Workflows.Workflows;
+        const { runId } = yield* workflows.start(
+          "fix",
+          { project: "p1", environment: "env-b" },
+          { idempotencyKey: "lost" },
+        );
+        yield* workflows.waitFor(runId, status("paused"));
+        yield* workflows.resume(runId);
+        const next = yield* workflows.waitFor(
+          runId,
+          (run) => run.detail === "merge" || run.status === "paused",
+        );
+        assert.equal(next.detail, "merge");
+        assert.deepEqual(reads, [`${runId}/write/0`, `${runId}/write/0`]);
+        const step = (yield* workflows.get(runId)).steps.find((s) => s.name === "write");
+        assert.equal(step?.attempts, 1);
+        assert.deepEqual(step?.result, { branch: "fix/continued" });
       }),
     );
   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
