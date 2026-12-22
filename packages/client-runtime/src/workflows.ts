@@ -163,6 +163,9 @@ export interface WorkflowRunGroups {
 const asksPerson = ({ questions, run }: WorkflowRunNode) =>
   questions.length > 0 || run.asks === true;
 
+const asksBelow = ({ children }: WorkflowRunNode): boolean =>
+  children.some((child) => asksPerson(child) || asksBelow(child));
+
 const needsPerson = (node: WorkflowRunNode): boolean =>
   asksPerson(node) || node.run.status === "paused" || node.children.some(needsPerson);
 
@@ -469,17 +472,19 @@ export function workflowRunState(
     word: resolve(msg({ context: "workflow run status" })`Working`),
     tone: "working",
   } as const;
+  const paused = {
+    word: resolve(msg({ context: "workflow run status" })`Paused`),
+    tone: "failed",
+  } as const;
   if (asksPerson(node)) return input;
   switch (run.status) {
     case "paused":
-      return {
-        word: resolve(msg({ context: "workflow run status" })`Paused`),
-        tone: "failed",
-      };
+      return paused;
     case "running":
     case "waiting": {
       // Something below it holds it up; say that over what it does meanwhile.
-      if (node.children.some(needsPerson)) return input;
+      if (asksBelow(node)) return input;
+      if (node.children.some(needsPerson)) return paused;
       if (run.status === "running") return working;
       const detail = run.detail ?? "";
       if (detail.startsWith("agent ")) return working;

@@ -181,6 +181,21 @@ describe("the list of runs", () => {
     expect(told({ status: "running" })).toBe("Needs you: child: Asks: Ship?");
   });
 
+  it("says a run is paused, not that it needs you, while a run it invoked failed", () => {
+    const groups = groupWorkflowRuns(
+      [],
+      [
+        run("parent", { status: "waiting", detail: "check" }),
+        run("child", { status: "paused", detail: "exit 1", parentRunId: "parent" }),
+      ],
+      [],
+    );
+    const parent = groups.needsYou[0]!;
+    expect(`${workflowRunState(parent).word}: ${workflowRunNow(parent)}`).toBe(
+      "Paused: child: exit 1",
+    );
+  });
+
   it("sorts runs into what waits on a person, what is under way, and everything", () => {
     const groups = groupWorkflowRuns(
       [],

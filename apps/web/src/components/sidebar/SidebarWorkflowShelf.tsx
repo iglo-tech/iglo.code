@@ -142,7 +142,7 @@ export function SidebarWorkflowShelf(props: {
                     />
                   )}
                   <span className="min-w-0 flex-1 truncate font-medium">{topic}</span>
-                  {run.status === "paused" && tone !== "input" ? (
+                  {tone === "failed" ? (
                     <>
                       <CirclePauseIcon
                         aria-hidden
