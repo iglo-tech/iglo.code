@@ -188,7 +188,7 @@ export class ArdiaCli {
     });
   }
 
-  async command(args: readonly string[]) {
+  async command(args: readonly string[], timeoutMs?: number) {
     // Parallel sessions can briefly exhaust Ardia's control socket. Only retry
     // idempotent calls, never create or close a tab twice.
     if (
@@ -205,14 +205,14 @@ export class ArdiaCli {
     ) {
       for (const wait of [150, 400, 900]) {
         try {
-          return JSON.parse(await this.invoke(args)) as unknown;
+          return JSON.parse(await this.invoke(args, undefined, timeoutMs)) as unknown;
         } catch (error) {
           if (error !== connectionReset) throw error;
           await delay(wait);
         }
       }
     }
-    return JSON.parse(await this.invoke(args)) as unknown;
+    return JSON.parse(await this.invoke(args, undefined, timeoutMs)) as unknown;
   }
 
   async browse(session: string, args: readonly string[], input?: string, timeoutMs?: number) {

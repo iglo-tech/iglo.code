@@ -421,12 +421,18 @@ it.effect("shares a window across parallel opens and restarts, closing only owne
     failDiscovery = true;
     yield* Effect.promise(() => interrupted.windows.retry());
     expect(tabs.has(stale.tabId)).toBe(true);
+    const current = yield* Effect.promise(() => interrupted.open("main"));
+    popups.set("current", current.targetId);
+    const popup = yield* Effect.promise(() => interrupted.adopt("current", current));
     failDiscovery = false;
-    failClose = true;
     yield* Effect.promise(() => interrupted.windows.retry());
+    expect([...popups.keys()]).toEqual(["human popup", "current"]);
+    failClose = true;
+    yield* Effect.promise(() =>
+      expect(interrupted.close(popup.session)).rejects.toThrow("Control socket closed"),
+    );
     yield* Effect.promise(() => interrupted.windows.retire());
     failClose = false;
-    expect(popups.size).toBe(3);
     const restarted = connect();
     const fresh = yield* Effect.promise(() => restarted.open("main"));
     expect(tabs.has(stale.tabId)).toBe(false);

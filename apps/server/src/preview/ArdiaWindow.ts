@@ -157,7 +157,7 @@ export class ArdiaWindows {
   private ready = false;
   private retired = false;
   private readonly pending = new Set<string>();
-  /** Sessions of an earlier server's tabs, by profile, until collect has read their popups. */
+  /** Sessions of an earlier server's tabs and popups, by profile, until collect queues them. */
   private readonly leftovers = new Map<string, Set<string>>();
   retire() {
     this.retired = true;
@@ -238,15 +238,16 @@ export class ArdiaWindows {
     const state = this.byProfile.get(profile);
     if (!state) return;
     const live = await this.live(state);
-    const popups = [...(state.popups ?? [])];
+    const popups = (state.popups ?? []).filter((popup) => sessions.has(popup.session));
     const known = new Set(popups.map((popup) => popup.targetId));
+    const found: typeof popups = [];
     const ready: string[] = [];
     let waiting = false;
     for (const { id, session } of state.tabs) {
       if (!sessions.has(session)) continue;
       if (live?.tabs.some((tab) => tab.id === id && tab.profile === profile)) {
         const reply = await this.cli
-          .command(["call", "devtools.attach", "-p", "tab=" + id])
+          .command(["call", "devtools.attach", "-p", "tab=" + id], 5000)
           .catch(() => undefined);
         if (reply === undefined) {
           waiting = true;
@@ -265,12 +266,15 @@ export class ArdiaWindows {
         for (const { targetId, openerId } of pages)
           if (openerId === opener && !known.has(targetId)) {
             known.add(targetId);
-            popups.push({ session: "iglo-" + NodeCrypto.randomUUID(), targetId });
+            found.push({ session: "iglo-" + NodeCrypto.randomUUID(), targetId });
           }
       break;
     }
-    await this.save({ ...state, popups });
-    for (const { session } of popups) this.pending.add(session);
+    await this.save({ ...state, popups: [...(state.popups ?? []), ...found] });
+    for (const { session } of [...popups, ...found]) {
+      this.pending.add(session);
+      sessions.delete(session);
+    }
     for (const session of ready) {
       await this.cli.browse(session, ["close"]).catch(constVoid);
       this.pending.add(session);
@@ -288,7 +292,10 @@ export class ArdiaWindows {
     // still inside the original window and profile, never a restored human tab.
     for (const state of decode(JSON.parse(raw))) {
       this.byProfile.set(state.profile, state);
-      this.leftovers.set(state.profile, new Set(state.tabs.map((tab) => tab.session)));
+      this.leftovers.set(
+        state.profile,
+        new Set([...state.tabs, ...(state.popups ?? [])].map((page) => page.session)),
+      );
     }
     this.ready = true;
   }
