@@ -21,6 +21,7 @@ import * as Semaphore from "effect/Semaphore";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { HostSystemProbes } from "../resourceTelemetry/HostResources.ts";
+import type { LinuxMount } from "../resourceTelemetry/localMounts.ts";
 import * as ResourceMonitorBinary from "../resourceTelemetry/ResourceMonitorBinary.ts";
 import {
   type CpuCounters,
@@ -287,7 +288,8 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
     return { value: { devices }, expiresAt };
   });
 
-  const statfsRow = Effect.fnUntraced(function* (source: string, mountPoint: string) {
+  const statfsRow = Effect.fnUntraced(function* (entry: LinuxMount) {
+    const { source, mount: mountPoint } = entry;
     const stats = Option.getOrNull(
       yield* probeOnce(
         `statfs:${mountPoint}`,
@@ -300,6 +302,7 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
       {
         filesystem: source,
         mountPoint,
+        device: entry.majorMinor,
         totalBlocks: kib(stats.blocks),
         usedBlocks: kib(stats.blocks - stats.bfree),
         availBlocks: kib(stats.bavail),
@@ -312,7 +315,7 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
   const readDiskMounts = Effect.gen(function* () {
     if (platform === "linux") {
       const mounts = listLinuxDiskMounts(yield* readFile("/proc/self/mountinfo"));
-      const rows = yield* Effect.forEach(mounts, (entry) => statfsRow(entry.source, entry.mount));
+      const rows = yield* Effect.forEach(mounts, statfsRow);
       return toDiskMounts(rows.flat(), platform);
     }
     if (platform === "darwin") {

@@ -42,9 +42,13 @@ const LINUX_REMOTE_FS_TYPES = new Set([
   "nfs4",
   "ocfs2",
   "orangefs",
+  "prl_fs",
+  "pvfs2",
   "smb3",
   "smbfs",
+  "vboxsf",
   "virtiofs",
+  "vmhgfs",
 ]);
 
 export interface LinuxMount {
@@ -139,8 +143,8 @@ export function parseDarwinMountTable(output: string): ReadonlyArray<DarwinMount
       mount: normalizePosixPath(match[2]!),
       fsType: parts[0] ?? "",
       flags,
-      // A FUSE network mount can claim `local`, but has no device node.
-      isLocal: device.startsWith("/dev/") && flags.has("local"),
+      // A FUSE network mount can claim `local`, but has no device node. ZFS datasets have none either.
+      isLocal: flags.has("local") && (device.startsWith("/dev/") || parts[0] === "zfs"),
     });
   }
   return markBehindRemote(

@@ -108,6 +108,12 @@ describe("HostHealthCollector", () => {
           "7 1 0:53 / /tank rw - zfs tank rw",
           "8 1 8:33 / /mnt/failing rw - ext4 /dev/sdc1 rw",
           "9 1 0:54 / /run/user/1000 rw - tmpfs tmpfs rw",
+          "10 7 0:53 / /srv/tank-bind rw - zfs tank rw",
+          "11 1 8:17 / /mnt/alias rw - fuseblk /dev/disk/by-uuid/abc rw",
+          "12 1 8:49 / /mnt/covered rw - ext4 /dev/sdd1 rw",
+          "13 12 0:55 / /mnt/covered rw - cifs //nas/share rw",
+          "14 1 0:56 / /mnt/vm rw - vboxsf shared rw",
+          "15 14 8:65 / /mnt/vm/disk rw - ext4 /dev/sde1 rw",
         ].join("\n"),
         stuck: "/mnt/failing",
       });
@@ -121,7 +127,7 @@ describe("HostHealthCollector", () => {
         first.disks.map((disk) => [disk.mountPoint, disk.usedPercent]),
         [
           ["/", 40],
-          ["/mnt/windows", 40],
+          ["/mnt/alias", 40],
           ["/tank", 40],
         ],
       );
@@ -133,9 +139,13 @@ describe("HostHealthCollector", () => {
         "/mnt/windows",
         "/tank",
         "/mnt/failing",
+        "/srv/tank-bind",
+        "/mnt/alias",
         "/",
         "/mnt/windows",
         "/tank",
+        "/srv/tank-bind",
+        "/mnt/alias",
       ]);
       assert.deepStrictEqual(host.dfCalls, []);
     }).pipe(Effect.scoped),
@@ -155,11 +165,14 @@ describe("HostHealthCollector", () => {
           "gdrive: on /Users/u/gdrive (macfuse, local, nodev, nosuid, synchronous)",
           "/dev/disk4s1 on /Volumes/share/image (hfs, local, nodev, nosuid)",
           "/dev/disk5s1 on /Volumes/USB (exfat, local, nodev, nosuid)",
+          "vault on /Volumes/vault (zfs, local, journaled)",
         ].join("\n"),
       });
       yield* (yield* host.collector).collect;
 
-      assert.deepStrictEqual(host.dfCalls, [["-Pk", "/", "/System/Volumes/Data", "/Volumes/USB"]]);
+      assert.deepStrictEqual(host.dfCalls, [
+        ["-Pk", "/", "/System/Volumes/Data", "/Volumes/USB", "/Volumes/vault"],
+      ]);
       assert.deepStrictEqual(host.statfsCalls, []);
     }).pipe(Effect.scoped),
   );

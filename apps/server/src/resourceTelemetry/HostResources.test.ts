@@ -573,6 +573,8 @@ describe("host mount parsers", () => {
       "430 48 0:60 / /tank/projects rw,noatime - zfs tank/projects rw",
       "440 48 0:70 / /mnt/c rw,noatime - 9p drvfs rw,aname=drvfs;path=C:\\;symlinkroot=/mnt/",
       "441 48 0:70 /Users /mnt/win-users rw,noatime - 9p drvfs rw,aname=drvfs;path=C:\\;symlinkroot=/mnt/",
+      "450 48 0:80 / /mnt/nas rw,relatime - nfs4 nas:/export rw",
+      "451 450 8:40 / /mnt/nas/usb rw,relatime - ext4 /dev/sdd1 rw",
     ].join("\n");
 
     expect(
@@ -598,6 +600,7 @@ describe("host mount parsers", () => {
       "/dev/disk5s1 on /Volumes/Samsung T7 (apfs, local, nodev, nosuid, journaled)",
       "/dev/disk7s1 on /Volumes/Firefox (apfs, local, nodev, nosuid, read-only, noowners)",
       "//user@nas/share on /Volumes/NAS (smbfs, nodev, nosuid, mounted by user)",
+      "/dev/disk9s1 on /Volumes/NAS/image (hfs, local, nodev, nosuid)",
     ].join("\n");
 
     expect(

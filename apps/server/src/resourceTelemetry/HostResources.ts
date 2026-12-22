@@ -513,7 +513,7 @@ export function parseDarwinMounts(
 
   const kept = new Map<string, DarwinMount>();
   for (const entry of parsed) {
-    if (!entry.isLocal || entry.behindRemote) continue;
+    if (!entry.isLocal || entry.behindRemote || !entry.device.startsWith("/dev/")) continue;
     if (entry.flags.has("nobrowse")) continue;
     if (entry.flags.has("read-only") && entry.mount !== "/") continue;
     const key = keyOf(entry);

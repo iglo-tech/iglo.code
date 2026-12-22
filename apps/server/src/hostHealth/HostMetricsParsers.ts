@@ -343,6 +343,8 @@ export interface DiskRow {
   readonly totalBlocks: number;
   readonly usedBlocks: number;
   readonly availBlocks: number;
+  /** `major:minor`, when known: the same file system however its source is spelled. */
+  readonly device?: string;
 }
 
 function isIgnoredMount(
@@ -421,7 +423,10 @@ export function toDiskMounts(
 ): readonly HostDiskMount[] {
   const byMount = new Map<string, HostDiskMount>();
 
-  for (const { filesystem, mountPoint, totalBlocks, usedBlocks, availBlocks } of rows) {
+  const devices = new Map<string, string>();
+
+  for (const row of rows) {
+    const { filesystem, mountPoint, totalBlocks, usedBlocks, availBlocks } = row;
     if (
       !filesystem ||
       !mountPoint ||
@@ -440,6 +445,7 @@ export function toDiskMounts(
     const usedBytes = Math.min(totalBytes, Math.max(0, usedBlocks * 1024));
     const availableBytes = Math.min(totalBytes, Math.max(0, availBlocks * 1024));
     const usedPercent = round1((usedBytes / totalBytes) * 100);
+    if (row.device !== undefined) devices.set(shownAt, row.device);
     byMount.set(shownAt, {
       mountPoint: shownAt,
       filesystem,
@@ -458,8 +464,10 @@ export function toDiskMounts(
   );
   const seenDevices = new Set<string>();
   const unique = byDepth.filter((disk) => {
-    if (!disk.filesystem.startsWith("/")) return true;
-    const device = `${disk.filesystem}:${disk.totalBytes}`;
+    const device =
+      devices.get(disk.mountPoint) ??
+      (disk.filesystem.startsWith("/") ? `${disk.filesystem}:${disk.totalBytes}` : null);
+    if (device === null) return true;
     if (seenDevices.has(device)) return false;
     seenDevices.add(device);
     return true;
