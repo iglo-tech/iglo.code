@@ -7645,15 +7645,18 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         if (!sample) return;
         const owner = yield* decodeRunPayload(sample.owner);
         const turn = yield* decodeProviderTurnPayload(sample.turn);
+        const usage = turn.tokenUsage;
+        const cacheModel = usage?.promptCacheModel;
         if (
           owner.providerInstanceId !== source.providerInstanceId ||
           (turn.nativeThreadRef?.nativeId ?? sample.attempt_native_id) !== nativeId ||
           (turn.nativeThreadRef?.driver ?? provider.driver) !== provider.driver ||
           !modelSelectionsEqual(owner.modelSelection, source.modelSelection) ||
-          (turn.model !== undefined && turn.model !== source.modelSelection.model)
+          cacheModel === null ||
+          (turn.model !== undefined && turn.model !== (cacheModel ?? source.modelSelection.model))
         )
           return;
-        return parsePromptCacheExpiry(turn.tokenUsage?.promptCacheExpiresAt);
+        return parsePromptCacheExpiry(usage?.promptCacheExpiresAt);
       },
       (effect, threadId) =>
         sql.withTransaction(effect).pipe(Effect.mapError(controlReadError(threadId))),

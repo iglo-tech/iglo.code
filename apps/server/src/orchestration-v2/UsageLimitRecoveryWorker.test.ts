@@ -722,6 +722,9 @@ it.effect.each([
   "warm-cache",
   "warm-workflow-cache",
   "warm-previous-turn",
+  "warm-claude-alias",
+  "warm-claude-1m",
+  "cache-claude-alias-fallback",
   "cache-equal-to-reset",
   "cache-wrong-model",
   "cache-wrong-session",
@@ -744,22 +747,30 @@ it.effect.each([
     Effect.gen(function* () {
       const threadId = ThreadId.make(`thread:checkpoint:${scenario}`);
       const projectId = ProjectId.make(`project:checkpoint:${scenario}`);
-      const instanceId = ProviderInstanceId.make("codex");
-      const modelSelection = { instanceId, model: "gpt-5.4" };
+      const claudeModel =
+        scenario === "warm-claude-1m"
+          ? "claude-opus-5-5[1m]"
+          : scenario === "warm-claude-alias" ||
+              scenario === "cache-claude-alias-fallback" ||
+              scenario === "cache-warms-after-ready"
+            ? "opus"
+            : undefined;
+      const instanceId = ProviderInstanceId.make(claudeModel ? "claudeAgent" : "codex");
+      const modelSelection = { instanceId, model: claudeModel ?? "gpt-5.4" };
       const auxiliary = {
         instanceId: ProviderInstanceId.make("checkpoint-model"),
         model: "test-writer",
       };
       const cwd = yield* checkpointWorkspace("thread-checkpoint");
       const turns: McpToolkitSupport.ScriptedStartedTurn[] = [];
-      const driver = ProviderDriverKind.make("codex");
+      const driver = ProviderDriverKind.make(claudeModel ? "claudeAgent" : "codex");
       const adapter = McpToolkitSupport.makeScriptedProviderAdapter({
         instanceId,
         driver,
         model: modelSelection.model,
         cwd,
         turns,
-        capabilities: CodexProviderCapabilities,
+        capabilities: claudeModel ? ClaudeProviderCapabilities : CodexProviderCapabilities,
       });
       let sweep: Effect.Effect<void> = Effect.void;
       const scheduler = Layer.succeed(Scheduler.Scheduler, {
@@ -791,10 +802,12 @@ it.effect.each([
       let lateTasks: ReadonlyArray<OrchestrationV2Subagent> = [];
       const manyInstructions = scenario === "many-instructions";
       const coldRetry = scenario === "cold-retry" || manyInstructions;
+      const warmPrevious = scenario === "warm-previous-turn" || scenario === "warm-claude-alias";
       const warmCache =
+        warmPrevious ||
         scenario === "warm-cache" ||
         scenario === "warm-workflow-cache" ||
-        scenario === "warm-previous-turn";
+        scenario === "warm-claude-1m";
       const resetMovesEarlier =
         scenario === "cache-warms-after-ready" || scenario === "cache-warms-in-flight";
       const warmAtRetry = warmCache || resetMovesEarlier;
@@ -803,6 +816,7 @@ it.effect.each([
       const rotatesForCacheTest =
         scenario === "cache-equal-to-reset" ||
         scenario === "cache-wrong-model" ||
+        scenario === "cache-claude-alias-fallback" ||
         scenario === "cache-wrong-session" ||
         scenario === "cache-invalid-expiry" ||
         scenario === "cache-latest-expiry-unknown";
@@ -1059,13 +1073,23 @@ it.effect.each([
               ),
           );
         const expires = (seconds: number) => DateTime.formatIso(DateTime.add(now, { seconds }));
+        const fallback = scenario === "cache-claude-alias-fallback";
+        const reportedModel = !claudeModel
+          ? undefined
+          : claudeModel.endsWith("[1m]") || fallback
+            ? "claude-opus-5-5"
+            : "claude-opus-5-6";
+        const reported = reportedModel === undefined ? {} : { model: reportedModel };
         const usage = (expiry: string | undefined, updatedAt = now) => ({
           usedTokens: 140_000,
           maxTokens: 200_000,
           updatedAt: DateTime.formatIso(updatedAt),
           ...(expiry === undefined ? {} : { promptCacheExpiresAt: expiry }),
+          ...(reportedModel === undefined
+            ? {}
+            : { promptCacheModel: fallback ? null : reportedModel }),
         });
-        if (scenario === "warm-previous-turn" || scenario === "cache-latest-expiry-unknown") {
+        if (warmPrevious || scenario === "cache-latest-expiry-unknown") {
           const earlier = yield* start("checkpoint-earlier");
           yield* worker.drain();
           const prior = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
@@ -1078,7 +1102,7 @@ it.effect.each([
             type: "provider_turn.updated",
             driver,
             threadId,
-            providerTurn: { ...turn.value.payload, tokenUsage: usage(expires(120)) },
+            providerTurn: { ...turn.value.payload, ...reported, tokenUsage: usage(expires(120)) },
           });
           yield* Queue.offer(queue, {
             type: "turn.terminal",
@@ -1119,7 +1143,7 @@ it.effect.each([
         const providerTurn = running.value.payload;
         const resetAt = expires(60);
         if (
-          (warmCache && scenario !== "warm-previous-turn") ||
+          (warmCache && !warmPrevious) ||
           resetMovesEarlier ||
           rotatesForCacheTest ||
           scenario === "cold-retry"
@@ -1140,6 +1164,7 @@ it.effect.each([
             threadId,
             providerTurn: {
               ...providerTurn,
+              ...reported,
               tokenUsage: usage(expiry, yield* DateTime.now),
               ...(scenario === "cache-wrong-session"
                 ? {
@@ -1600,7 +1625,7 @@ it.effect.each([
             events: [runEvent("checkpoint-queued", "run.created", queued, now)],
           });
         }
-        if (coldRetry || scenario === "warm-previous-turn") {
+        if (coldRetry || warmPrevious) {
           const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
           const providerSessionId = old.providerThread.providerSessionId;
           assert(providerSessionId !== null);
@@ -1673,7 +1698,7 @@ it.effect.each([
         const retry = turns[1]!.turn;
         if (scenario === "second-limit") assert.deepEqual(retry.message.attachments, [image]);
         if (coldRetry) assert.deepEqual(initiallyLoaded, [undefined, undefined]);
-        if (scenario === "warm-previous-turn")
+        if (warmPrevious)
           assert.deepEqual(initiallyLoaded, [
             undefined,
             old.providerThread.nativeThreadRef?.nativeId,

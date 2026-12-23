@@ -779,8 +779,9 @@ current when an authorized change replaces a decision.
   The quota worker schedules preparation alongside its regular sweep. The existing continuation
   owns retries, including workflow-owned continuations. Use the latest persisted root usage for
   the active native session and model to skip generation and rotation when its reported cache
-  expiry is later than the effective retry time. Recheck at turn start, even with a saved
-  checkpoint. Partial checkpoints retain validated
+  expiry is later than the effective retry time. Claude verifies aliases and context-window suffixes
+  with the scoped catalog and stores the result with the usage sample. Recheck at turn start, even
+  with a saved checkpoint. Partial checkpoints retain validated
   chunks for the same source but only complete checkpoints cross into a native session. Keep
   immutable history validation separate from live PR, delegation, and queue status so turn start
   can refresh those details without paying for another summary. A fresh session requires source

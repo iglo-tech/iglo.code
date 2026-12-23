@@ -328,6 +328,17 @@ export function resolveClaudeReportedModelSlug(
   );
 }
 
+export function verifiedClaudePromptCacheModel(
+  catalog: ClaudeModelCatalog,
+  selected: string,
+  reported: string | undefined,
+): string | null {
+  if (!reported || reported === "<synthetic>") return null;
+  const expected = resolveClaudeCatalogModel(catalog, selected.replace(/\[1m\]$/iu, ""));
+  const actual = resolveClaudeReportedModelSlug(catalog, reported);
+  return expected?.model.slug === actual ? actual : null;
+}
+
 export function getClaudeCatalogModelCapabilities(
   catalog: ClaudeModelCatalog,
   slugOrAlias: string | null | undefined,
