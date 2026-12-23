@@ -19,6 +19,7 @@ export const ThreadWatchEvent = Schema.Union([
 type ThreadWatchEvent = typeof ThreadWatchEvent.Type;
 
 export const THREAD_WATCH_BATCH_MS = 15_000;
+export const THREAD_WATCH_MESSAGE_PREFIX = "message:thread-watch:";
 const COORDINATOR_CONTEXT_TOKENS = 150_000;
 const LEAD_CONTEXT_TOKENS = 250_000;
 
@@ -53,7 +54,7 @@ export const watchPairAllowed = (
   lead: OrchestrationV2ThreadShell,
 ) => isLocalTopLevel(watcher) && isLocalTopLevel(lead) && watcher.projectId === lead.projectId;
 
-interface WatchRow {
+export interface WatchRow {
   readonly id: number;
   readonly watcher_id: ThreadId;
   readonly lead_id: ThreadId;
@@ -105,6 +106,8 @@ export const makeStore = Effect.gen(function* () {
       sql`UPDATE thread_watches SET pending_at = NULL WHERE watcher_id = ${watcher} AND pending_at IS NOT NULL`,
     acknowledge: (watcher: ThreadId, rows: ReadonlyArray<number>) =>
       sql`UPDATE thread_watches SET pending_at = NULL WHERE watcher_id = ${watcher} AND id IN ${sql.in(rows)}`,
+    clearStatus: (id: number) =>
+      sql`UPDATE thread_watches SET event = NULL, summary = NULL, updated_at = NULL, pending_at = NULL WHERE id = ${id}`,
     record: (input: {
       readonly row: WatchRow;
       readonly event: ThreadWatchEvent;

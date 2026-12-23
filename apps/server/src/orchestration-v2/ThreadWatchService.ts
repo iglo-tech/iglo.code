@@ -1,6 +1,5 @@
 import {
   CommandId,
-  isCompactionCommandMessage,
   isRuntimeModeAbove,
   MessageId,
   OrchestratorMcpFailure,
@@ -22,12 +21,16 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
+import * as EffectOutbox from "./EffectOutbox.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import {
   isLocalTopLevel,
   makeStore,
+  THREAD_WATCH_MESSAGE_PREFIX,
   type ThreadSignalEvent,
+  type WatchRow,
   ThreadWatchWake,
   watchPairAllowed,
   watchThreadClosed,
@@ -36,6 +39,11 @@ import {
 const canWake = (watcher: OrchestrationV2ThreadShell, lead: OrchestrationV2ThreadShell) =>
   !isRuntimeModeAbove(watcher.runtimeMode, lead.runtimeMode) &&
   !(lead.interactionMode === "plan" && watcher.interactionMode === "default");
+
+const supersededFailure = (row: WatchRow, lead: OrchestrationV2ThreadShell) =>
+  (row.event === "failed" || row.event === "interrupted") &&
+  lead.latestRunId !== row.observed_run_id &&
+  (lead.activeRunId !== null || lead.latestRunStartedAt != null);
 
 const refuse = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });
@@ -154,6 +162,13 @@ export const make = Effect.gen(function* () {
     };
   });
 
+  const recordClosedLead = (row: WatchRow, lead: OrchestrationV2ThreadShell, now: number) => {
+    const event = lead.archivedAt !== null ? "archived" : "settled";
+    return row.event === event
+      ? Effect.void
+      : store.record({ row, event, summary: `Lead thread was ${event}.`, now, wake: false });
+  };
+
   const observeLead = Effect.fn("ThreadWatch.observeLead")(function* (
     leadId: ThreadId,
     historicalRun: RunId | null,
@@ -170,12 +185,13 @@ export const make = Effect.gen(function* () {
     if (row.event === "done") return;
     const now = yield* Clock.currentTimeMillis;
     if (watchThreadClosed(lead)) {
-      const event = lead.archivedAt !== null ? "archived" : "settled";
-      if (row.event !== event) {
-        yield* store.record({ row, event, summary: `Lead thread was ${event}.`, now, wake: false });
-        if (row.pending_at !== null) yield* arm(row.watcher_id);
-      }
+      yield* recordClosedLead(row, lead, now);
+      if (row.pending_at !== null) yield* arm(row.watcher_id);
       return;
+    }
+    if (supersededFailure(row, lead)) {
+      yield* store.clearStatus(row.id);
+      if (row.pending_at !== null) yield* arm(row.watcher_id);
     }
     const runId = lead.latestRunId;
     if (
@@ -195,9 +211,9 @@ export const make = Effect.gen(function* () {
     if (
       run === undefined ||
       message === undefined ||
-      isCompactionCommandMessage(message) ||
+      isNativeMaintenanceCommand(message) ||
       (run.status === "cancelled" && run.startedAt === null) ||
-      message.notification !== undefined
+      message.id.startsWith(THREAD_WATCH_MESSAGE_PREFIX)
     )
       return;
     if (yield* orchestrator.restartContinuationPending(run)) return;
@@ -243,7 +259,11 @@ export const make = Effect.gen(function* () {
       const lead = yield* read(row.lead_id);
       if (lead === null || !watchPairAllowed(watcher, lead)) {
         yield* store.remove(watcherId, row.lead_id);
-      } else if ((watchThreadClosed(lead) && row.event !== "done") || !canWake(watcher, lead)) {
+      } else if (supersededFailure(row, lead)) {
+        yield* store.clearStatus(row.id);
+      } else if (watchThreadClosed(lead) && row.event !== "done") {
+        yield* recordClosedLead(row, lead, now);
+      } else if (!canWake(watcher, lead)) {
         yield* store.acknowledge(watcherId, [row.id]);
       } else {
         valid.push(row);
@@ -262,11 +282,11 @@ export const make = Effect.gen(function* () {
       ),
       ...(valid.length > 12 ? [`See watched_threads for all ${valid.length} updates.`] : []),
     ].join("\n");
-    yield* orchestrator
+    return yield* orchestrator
       .dispatch({
         type: "message.dispatch",
         commandId: CommandId.make(`server:thread-watch:${id}`),
-        messageId: MessageId.make(`message:thread-watch:${id}`),
+        messageId: MessageId.make(`${THREAD_WATCH_MESSAGE_PREFIX}${id}`),
         threadId: watcherId,
         text,
         attachments: [],
@@ -317,6 +337,7 @@ export const make = Effect.gen(function* () {
   }, writes.withPermit);
 
   const start = Effect.fn("ThreadWatch.start")(function* () {
+    const outbox = yield* EffectOutbox.EffectOutboxV2;
     const timers = yield* FiberMap.make<ThreadId>();
     const log = (cause: unknown) => Effect.logWarning("Thread watch update failed", { cause });
     yield* forkParked(
@@ -344,7 +365,11 @@ export const make = Effect.gen(function* () {
             if (pending.length === 0) return;
             const delay = Math.min(...pending) - (yield* Clock.currentTimeMillis);
             if (delay > 0) yield* Effect.sleep(delay);
-            yield* flush(watcherId);
+            const dispatched = yield* flush(watcherId);
+            if (dispatched?.watchWakeCheckpointPending === true) {
+              yield* outbox.awaitCheckpointCaptures(watcherId);
+              yield* arm(watcherId);
+            }
           }).pipe(Effect.catch(log)),
         ),
       ),

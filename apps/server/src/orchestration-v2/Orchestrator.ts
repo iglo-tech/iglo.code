@@ -529,6 +529,7 @@ export interface OrchestratorV2DispatchResult {
   readonly storedEvents: ReadonlyArray<OrchestrationV2StoredEvent>;
   /** The command id was already accepted; analytics skip it. */
   readonly replayed?: true;
+  readonly watchWakeCheckpointPending?: true;
 }
 
 export interface OrchestratorV2Shape {
@@ -20103,13 +20104,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
     const threadWatchWake = yield* ThreadWatchWake;
     if (command.type === "message.dispatch" && threadWatchWake?.watcherId === command.threadId) {
-      const { thread, runs, runtimeRequests, contextTransfers } = yield* readCommandProjection(
-        command.threadId,
+      const { thread, runs, runtimeRequests, contextTransfers } = yield* loadProjectionForCommand(
+        command,
+        ["runs", "runtimeRequests", "contextTransfers"],
+        {
+          runStatuses: ["queued", "preparing", "starting", "running", "waiting"],
+          runtimeRequestStatuses: ["pending"],
+          contextTransferStatuses: ["pending"],
+        },
       );
       const shell = yield* projectionStore
         .getThreadShell(command.threadId)
         .pipe(mapDispatchError(command));
       const now = yield* DateTime.now;
+      const checkpointPending = yield* hasUnsettledCheckpointCapture(command.threadId);
       if (
         shell === null ||
         !isLocalTopLevel(thread) ||
@@ -20124,7 +20132,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         runtimeRequests.some((request) => request.status === "pending") ||
         contextTransfers.some((transfer) => transfer.status === "pending") ||
         runs.some((run) => isActiveRun(run) || run.status === "queued") ||
-        (yield* hasUnsettledCheckpointCapture(command.threadId))
+        checkpointPending
       ) {
         // Leave the durable batch pending until the next eligible idle checkpoint.
         return {
@@ -20132,6 +20140,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             .latestSequence({ threadId: command.threadId })
             .pipe(mapDispatchError(command)),
           storedEvents: [],
+          ...(checkpointPending ? { watchWakeCheckpointPending: true as const } : {}),
         };
       }
     }

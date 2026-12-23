@@ -299,6 +299,7 @@ export interface EffectOutboxV2Shape {
   readonly hasUnsettledCheckpointCapture: (
     threadId: ThreadId,
   ) => Effect.Effect<boolean, EffectOutboxError>;
+  readonly awaitCheckpointCaptures: (threadId: ThreadId) => Effect.Effect<void, EffectOutboxError>;
   /** With a message id, only the steers that deliver that message. */
   readonly listUnsettledSteerEffectIds: (
     threadId: ThreadId,
@@ -417,6 +418,19 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
       housekeeping: yield* Queue.dropping<void>(64),
     } satisfies Record<EffectLane, Queue.Queue<void>>;
     const cancellationSignals = new Map<string, Deferred.Deferred<void>>();
+    const unsettledCheckpointCaptures = (threadId: ThreadId) =>
+      sql<{ readonly effect_id: string }>`
+        SELECT effect_id
+        FROM orchestration_v2_effect_outbox
+        WHERE thread_id = ${threadId}
+          AND status IN ('pending', 'running')
+          AND effect_type = 'checkpoint.capture'
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError(
+          (cause) => new EffectOutboxError({ operation: "unsettled-checkpoint-captures", cause }),
+        ),
+      );
     const settledSignals = new Map<string, Deferred.Deferred<void>>();
     const signalSettled = (effectIds: ReadonlyArray<string>) =>
       Effect.forEach(
@@ -606,25 +620,15 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
           }),
           Effect.mapError((cause) => new EffectOutboxError({ operation: "get", effectId, cause })),
         ),
-      hasUnsettledCheckpointCapture: Effect.fn("EffectOutbox.hasUnsettledCheckpointCapture")(
-        (threadId) =>
-          sql`
-            SELECT 1
-            FROM orchestration_v2_effect_outbox
-            WHERE thread_id = ${threadId}
-              AND status IN ('pending', 'running')
-              AND effect_type = 'checkpoint.capture'
-            LIMIT 1
-          `,
-        (effect) =>
-          effect.pipe(
-            NodeSqliteClient.readOnly,
-            Effect.map((rows) => rows.length > 0),
-            Effect.mapError(
-              (cause) =>
-                new EffectOutboxError({ operation: "has-unsettled-checkpoint-capture", cause }),
-            ),
-          ),
+      hasUnsettledCheckpointCapture: (threadId) =>
+        unsettledCheckpointCaptures(threadId).pipe(Effect.map((rows) => rows.length > 0)),
+      awaitCheckpointCaptures: Effect.fn("EffectOutbox.awaitCheckpointCaptures")(
+        function* (threadId) {
+          const rows = yield* unsettledCheckpointCaptures(threadId);
+          yield* Effect.forEach(rows, ({ effect_id }) => service.awaitSettled(effect_id), {
+            discard: true,
+          });
+        },
       ),
       listUnsettledSteerEffectIds: Effect.fn("EffectOutbox.listUnsettledSteerEffectIds")(
         (threadId, messageId) =>

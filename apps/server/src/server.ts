@@ -768,7 +768,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   layerThreadSettlementWorker,
   layerIdleCompactionWorker,
   layerForkContextRotationWorker,
-  ThreadWatchService.layerWorker,
+  ThreadWatchService.layerWorker.pipe(Layer.provide(EffectOutbox.layer)),
   StorageCleanup.layer.pipe(
     Layer.provide(Layer.merge(ProjectionStoreV2.layer, ThreadCommandExecutor.layer)),
   ),

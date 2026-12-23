@@ -1,8 +1,11 @@
 import { expect, it } from "@effect/vitest";
 import {
+  CheckpointScopeId,
   CommandId,
   EventId,
   MessageId,
+  NodeId,
+  type OrchestrationV2Notification,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -20,12 +23,13 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Replay from "../../testkit/ProviderReplayHarness.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
+import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadWatch from "./ThreadWatchService.ts";
-import { THREAD_WATCH_BATCH_MS } from "./ThreadWatchStore.ts";
+import { THREAD_WATCH_BATCH_MS, THREAD_WATCH_MESSAGE_PREFIX } from "./ThreadWatchStore.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
 const adapter = {
@@ -71,18 +75,24 @@ const create = Effect.fnUntraced(function* (threadId: ThreadId, projectId = proj
   });
 });
 
-const send = Effect.fnUntraced(function* (threadId: ThreadId, title: string) {
+const send = Effect.fnUntraced(function* (
+  threadId: ThreadId,
+  title: string,
+  notification?: OrchestrationV2Notification,
+  messageId = MessageId.make(`message:${threadId}:${title}`),
+) {
   const orchestration = yield* Orchestrator.OrchestratorV2;
   yield* orchestration.dispatch({
     type: "message.dispatch",
     commandId: CommandId.make(`send:${threadId}:${title}`),
-    messageId: MessageId.make(`message:${threadId}:${title}`),
+    messageId,
     threadId,
     text: title,
     attachments: [],
-    dispatchMode: { type: "start_immediately" },
+    dispatchMode: { type: notification === undefined ? "start_immediately" : "queue_after_active" },
     createdBy: "agent",
-    creationSource: "mcp",
+    creationSource: notification === undefined ? "mcp" : "server",
+    ...(notification === undefined ? {} : { notification }),
   });
 });
 
@@ -112,7 +122,7 @@ const finish = Effect.fnUntraced(function* (
 const wakes = Effect.gen(function* () {
   const orchestration = yield* Orchestrator.OrchestratorV2;
   const { messages } = yield* orchestration.getThreadProjection(coordinator);
-  return messages.filter((message) => message.id.startsWith("message:thread-watch:"));
+  return messages.filter((message) => message.id.startsWith(THREAD_WATCH_MESSAGE_PREFIX));
 });
 
 const awaitWake = Effect.gen(function* () {
@@ -120,7 +130,8 @@ const awaitWake = Effect.gen(function* () {
   yield* orchestration.streamStoredEventsFrom({ threadId: coordinator, afterSequence: 0 }).pipe(
     Stream.filter(
       ({ event }) =>
-        event.type === "message.updated" && event.payload.id.startsWith("message:thread-watch:"),
+        event.type === "message.updated" &&
+        event.payload.id.startsWith(THREAD_WATCH_MESSAGE_PREFIX),
     ),
     Stream.runHead,
   );
@@ -389,4 +400,145 @@ it.effect(
       expect((yield* wakes)[0]?.text).toContain("Lead run failed");
       expect((yield* wakes)[0]?.text).not.toContain("Quota exhausted");
     }).pipe(Effect.provide(testLayer)),
+);
+
+const reviewWake = {
+  source: { kind: "monitor" },
+  outcome: "updated",
+  summary: "New PR feedback",
+} as const satisfies OrchestrationV2Notification;
+
+const delegateWake = {
+  source: { kind: "delegated_task", taskIds: [NodeId.make("completed-delegate")] },
+  outcome: "completed",
+  summary: "Delegate finished",
+} as const satisfies OrchestrationV2Notification;
+
+it.effect.each([reviewWake, delegateWake])(
+  "reports terminal failure after $summary once",
+  (notification) =>
+    Effect.gen(function* () {
+      yield* create(coordinator);
+      yield* create(first);
+      yield* send(coordinator, "coordinate");
+      yield* finish(coordinator, "completed");
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const service = yield* ThreadWatch.make;
+          yield* service.start();
+          yield* watch(service, first);
+          yield* send(first, "assigned work");
+          yield* finish(first, "completed");
+          yield* send(first, "ordinary follow-up", notification);
+          yield* finish(first, "completed");
+          yield* TestClock.adjust(THREAD_WATCH_BATCH_MS);
+          expect(yield* wakes).toHaveLength(0);
+          expect((yield* service.list(coordinator)).threads[0]?.status).toBeNull();
+
+          yield* send(first, "follow-up that fails", notification);
+          yield* finish(first, "failed");
+          yield* TestClock.adjust(THREAD_WATCH_BATCH_MS * 2);
+          yield* awaitWake;
+          expect((yield* service.list(coordinator)).threads[0]?.status?.event).toBe("failed");
+          expect((yield* wakes)[0]?.text).toContain("Lead run failed");
+        }),
+      );
+
+      const restarted = yield* ThreadWatch.make;
+      yield* restarted.start();
+      yield* finish(coordinator, "completed");
+      yield* TestClock.adjust(THREAD_WATCH_BATCH_MS * 2);
+      expect(yield* wakes).toHaveLength(1);
+    }).pipe(Effect.provide(testLayer)),
+);
+
+it.effect(
+  "discards superseded failures and stays quiet for maintenance, watch wakes and done leads",
+  () =>
+    Effect.gen(function* () {
+      yield* create(coordinator);
+      yield* create(first);
+      const service = yield* ThreadWatch.make;
+      yield* service.start();
+      yield* send(coordinator, "coordinate");
+      yield* finish(coordinator, "completed");
+      yield* watch(service, first);
+
+      yield* send(first, "old review", reviewWake);
+      yield* finish(first, "failed");
+      yield* TestClock.adjust(1);
+      expect((yield* service.list(coordinator)).threads[0]?.status?.event).toBe("failed");
+      yield* send(first, "retry the review");
+      yield* finish(first, "completed");
+      yield* TestClock.adjust(THREAD_WATCH_BATCH_MS);
+      expect(yield* wakes).toHaveLength(0);
+      expect((yield* service.list(coordinator)).threads[0]?.status).toBeNull();
+
+      yield* send(first, "/compact");
+      yield* finish(first, "failed");
+      yield* send(
+        first,
+        "old roster wake",
+        {
+          source: { kind: "system" },
+          outcome: "completed",
+          summary: "Watched thread updates",
+        },
+        MessageId.make(`${THREAD_WATCH_MESSAGE_PREFIX}former-coordinator`),
+      );
+      yield* finish(first, "failed");
+      yield* TestClock.adjust(THREAD_WATCH_BATCH_MS * 2);
+      expect((yield* service.list(coordinator)).threads[0]?.status).toBeNull();
+      expect(yield* wakes).toHaveLength(0);
+
+      yield* service.signal(first, "done", "Assignment finished");
+      yield* send(first, "post-completion review", reviewWake);
+      yield* finish(first, "failed");
+      yield* TestClock.adjust(THREAD_WATCH_BATCH_MS * 2);
+      expect(yield* wakes).toHaveLength(0);
+      expect((yield* service.list(coordinator)).threads[0]?.status?.event).toBe("done");
+    }).pipe(Effect.provide(testLayer)),
+);
+
+it.effect("retries a held batch when the coordinator checkpoint fails without an event", () =>
+  Effect.gen(function* () {
+    yield* create(coordinator);
+    yield* create(first);
+    const service = yield* ThreadWatch.make;
+    const outbox = yield* EffectOutbox.EffectOutboxV2;
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    yield* service.start();
+    yield* send(coordinator, "coordinate");
+    yield* watch(service, first);
+    const workerId = "fixture-worker";
+    const turn = yield* outbox.claimNext({ lane: "turns", workerId });
+    if (turn._tag === "Some") yield* outbox.succeed({ effectId: turn.value.id, workerId });
+    const run = (yield* orchestrator.getThreadProjection(coordinator)).runs[0]!;
+    const effectId = `effect:checkpoint.capture:${run.id}`;
+    yield* outbox.enqueue([
+      {
+        id: effectId,
+        commandId: CommandId.make("capture"),
+        threadId: coordinator,
+        request: {
+          type: "checkpoint.capture",
+          scopeId: CheckpointScopeId.make("scope"),
+          runId: run.id,
+        },
+      },
+    ]);
+    expect(yield* outbox.claimNext({ lane: "housekeeping", workerId })).toMatchObject({
+      value: { id: effectId },
+    });
+    yield* finish(coordinator, "completed");
+    yield* service.signal(first, "blocked", "Needs an answer");
+    yield* TestClock.adjust(THREAD_WATCH_BATCH_MS * 2);
+    expect(yield* wakes).toHaveLength(0);
+
+    expect(yield* outbox.fail({ effectId, workerId, error: "Capture failed" })).toBe(true);
+    yield* awaitWake;
+    expect((yield* wakes)[0]?.text).toContain("Needs an answer");
+    yield* TestClock.adjust(THREAD_WATCH_BATCH_MS);
+    expect(yield* wakes).toHaveLength(1);
+  }).pipe(Effect.provide(testLayer)),
 );

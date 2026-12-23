@@ -845,7 +845,9 @@ current when an authorized change replaces a decision.
   `watched_threads`, and `thread_signal` use the local same-project roster in
   [ThreadWatchService.ts](../../../apps/server/src/orchestration-v2/ThreadWatchService.ts).
   Pending statuses survive restarts. Delivery clears the batch in the same transaction that
-  commits the coordinator wake. Opt-in context management uses the existing idle compaction
+  commits the coordinator wake. A failed checkpoint capture re-arms delivery through the outbox
+  because it may emit no thread event. Failed lead turns started by PR or delegation notifications
+  still count as terminal failures. Opt-in context management uses the existing idle compaction
   and rotation path with role thresholds rather than model-driven decisions.
 - **Provider-agnostic idle compaction that survives restarts.**
   [IdleCompaction.ts](../../../apps/server/src/orchestration-v2/IdleCompaction.ts)
