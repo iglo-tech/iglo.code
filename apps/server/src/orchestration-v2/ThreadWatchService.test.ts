@@ -418,11 +418,28 @@ it.effect.each(["user", "agent"] as const)(
         summary: `Stopped by ${actor}. What retention?`,
       });
       expect(yield* service.signal(first, "blocked", "late signal")).toEqual({ recorded: false });
+      yield* send(first, "Another update", reviewWake);
+      yield* orchestrator.dispatch({
+        type: "thread.stop",
+        threadId: first,
+        commandId: CommandId.make("stop-again"),
+        ...(actor === "user" ? { stoppedBy: { threadId: coordinator } } : {}),
+      });
+      expect((yield* service.list(coordinator)).threads[0]?.status).toMatchObject({
+        event: "stopped",
+        summary: "Stopped by user. What retention?",
+      });
     }).pipe(Effect.provide(testLayer)),
 );
 
-it.effect.each(["resume", "queue.resume", "queued-run.start"] as const)(
-  "restores both watch roles after Stop via %s",
+it.effect.each([
+  "resume",
+  "queue.resume",
+  "queued-run.start",
+  "thread_send",
+  "held thread_send",
+] as const)(
+  "matches delivery for both watch roles to the queue state after Stop via %s",
   (action) =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -443,7 +460,7 @@ it.effect.each(["resume", "queue.resume", "queued-run.start"] as const)(
           messageId: MessageId.make(`work:${threadId}`),
           attachments: [],
         };
-        if (action !== "resume") {
+        if (action !== "resume" && action !== "thread_send") {
           yield* orchestrator.dispatch({
             ...dispatch,
             text: "Next item",
@@ -462,7 +479,25 @@ it.effect.each(["resume", "queue.resume", "queued-run.start"] as const)(
         });
         const { runs } = yield* orchestrator.getThreadProjection(threadId);
         const commandId = CommandId.make(`resume:${threadId}`);
-        if (action === "resume") {
+        if (action === "thread_send" || action === "held thread_send") {
+          const management = yield* ThreadManagement.ThreadManagementService;
+          const { run } = yield* management.sendToThread({
+            projectId: project,
+            threadId,
+            commandId,
+            messageId: MessageId.make(`queued:${threadId}`),
+            mode: "queue",
+            text: "Next assignment",
+            attachments: [],
+            createdBy: "agent",
+            creationSource: "mcp",
+          });
+          if (action === "held thread_send") {
+            expect(run).toMatchObject({ status: "queued", queueHeld: true });
+            continue;
+          }
+          expect(run.status).toBe("starting");
+        } else if (action === "resume") {
           yield* orchestrator.dispatch({
             ...dispatch,
             text: "",
@@ -484,6 +519,11 @@ it.effect.each(["resume", "queue.resume", "queued-run.start"] as const)(
         yield* finish(threadId, "completed");
       }
       const store = yield* makeStore;
+      if (action === "held thread_send") {
+        expect((yield* store.byLead(first))[0]).toMatchObject({ paused: 1, event: "stopped" });
+        expect(yield* service.signal(first, "blocked", "Still held")).toEqual({ recorded: false });
+        return;
+      }
       expect((yield* store.byLead(first))[0]).toMatchObject({ paused: 0, event: null });
       expect(yield* service.signal(first, "blocked", "Resumed")).toEqual({ recorded: true });
       yield* TestClock.adjust(THREAD_WATCH_BATCH_MS * 2);
@@ -491,7 +531,14 @@ it.effect.each(["resume", "queue.resume", "queued-run.start"] as const)(
       expect((yield* wakes).map((message) => message.text)).toEqual([
         expect.stringContaining("Resumed"),
       ]);
-    }).pipe(Effect.provide(testLayer)),
+    }).pipe(
+      Effect.provide(
+        ThreadManagement.layer.pipe(
+          Layer.provideMerge(CommandReceiptStore.layer),
+          Layer.provideMerge(testLayer),
+        ),
+      ),
+    ),
 );
 
 it.effect("a terminal failure keeps the outstanding decision in the batch and the roster", () =>

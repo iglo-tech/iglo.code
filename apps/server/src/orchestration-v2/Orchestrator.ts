@@ -20320,7 +20320,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandId: command.commandId,
         threadId: commandThreadId(command),
         commandType: command.type,
-        watchControl: watchControl(command),
+        watchControl: watchControl(command, plan.events),
         acceptedAt,
         events:
           cancelledTask === undefined

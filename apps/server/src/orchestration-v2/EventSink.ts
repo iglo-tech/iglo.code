@@ -1308,14 +1308,19 @@ const layerBase: Layer.Layer<
           );
           yield* effectOutbox.enqueue(input.effects);
           if (input.commandType === "thread.stop") {
-            const reason =
-              input.watchControl === "agent-stop" ? "Stopped by agent." : "Stopped by user.";
+            const agentStop = "Stopped by agent.";
+            const userStop = input.watchControl !== "agent-stop";
+            const reason = userStop ? "Stopped by user." : agentStop;
             yield* sql`UPDATE thread_watches SET paused = 1, pending_at = NULL
               WHERE watcher_id = ${input.threadId}`;
             yield* sql`UPDATE thread_watches SET event = 'stopped', failure = NULL, pending_at = NULL,
               updated_at = ${DateTime.formatIso(input.acceptedAt)},
-              summary = ${reason} || CASE WHEN event IN ('blocked','decision') THEN ' ' || summary ELSE '' END
-              WHERE lead_id = ${input.threadId} AND event IS NOT 'done' AND event IS NOT 'stopped'`;
+              summary = ${reason} || CASE
+                WHEN event IN ('blocked','decision') THEN ' ' || summary
+                WHEN event = 'stopped' THEN substr(summary, ${agentStop.length + 1})
+                ELSE '' END
+              WHERE lead_id = ${input.threadId} AND event IS NOT 'done'
+                AND (event IS NOT 'stopped' OR (${Number(userStop)} AND summary LIKE ${agentStop + "%"}))`;
           } else if (input.watchControl === "resume") {
             yield* sql`UPDATE thread_watches SET paused = 0 WHERE watcher_id = ${input.threadId} AND paused = 1`;
             yield* sql`UPDATE thread_watches SET failure = NULL,

@@ -1,5 +1,6 @@
 import {
   type OrchestrationV2AppThread,
+  type OrchestrationV2DomainEvent,
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadShell,
   type ThreadId,
@@ -13,7 +14,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 
 // Resume is stored as a notification. Decide from the command before that distinction is lost.
-export function watchControl(command: OrchestrationV2ServerCommand) {
+export function watchControl(
+  command: OrchestrationV2ServerCommand,
+  events: ReadonlyArray<OrchestrationV2DomainEvent>,
+) {
   switch (command.type) {
     case "thread.stop":
       return command.stoppedBy === undefined ? "stop" : "agent-stop";
@@ -28,8 +32,13 @@ export function watchControl(command: OrchestrationV2ServerCommand) {
         command.scheduledTaskId === undefined &&
         command.restartContinuationOfRunId === undefined &&
         command.usageLimitContinuationOfRunId === undefined &&
-        !command.explicitQueue &&
-        !isNativeMaintenanceCommand(command)
+        !isNativeMaintenanceCommand(command) &&
+        !events.some(
+          (event) =>
+            event.type === "run.created" &&
+            event.payload.userMessageId === command.messageId &&
+            event.payload.queueHeld === true,
+        )
       )
         return "resume";
   }
