@@ -30,7 +30,11 @@ const ThreadCheckpointOutput = Schema.Struct({
     Schema.Struct({
       section: Schema.Literals(["goal", "decision", "attempt", "open", "next", "reference"]),
       text: Schema.String,
-      sources: Schema.Array(Schema.String),
+      // Keep empty arrays decodable so the fitter can discard an uncited reference only.
+      sources: Schema.Array(Schema.String).annotate({
+        description:
+          "At least one supplied item ID supporting this entry. Never cite app state or guess IDs.",
+      }),
     }),
   ),
 });
@@ -91,6 +95,7 @@ export const timeoutResponse =
               Effect.fail(
                 new TextGenerationError({
                   operation: request.operation,
+                  retryable: true,
                   detail: `Timed out after ${duration}.`,
                 }),
               ),
@@ -275,7 +280,7 @@ export function fromRunner(
             run({
               ...input,
               operation: "generateThreadCheckpoint",
-              responseTimeout: "45 seconds",
+              responseTimeout: "2 minutes",
               outputSchema: ThreadCheckpointOutput,
             }),
         }

@@ -63,7 +63,8 @@ const makeSweep = Effect.gen(function* () {
         revision !== undefined &&
         ((event.type === "turn-item.updated" &&
           event.payload.completedAt !== null &&
-          historicalMessage(event.payload) !== null) ||
+          (event.payload.type === "approval_request" ||
+            historicalMessage(event.payload) !== null)) ||
           (event.type === "run.updated" && event.payload.status === "rolled_back"));
       if (checkpointChanged) checkpointRevisions.set(event.threadId, revision + 1);
       const cacheChanged =

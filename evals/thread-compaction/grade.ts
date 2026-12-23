@@ -10,6 +10,41 @@ import type { cases } from "./cases.ts";
 
 type Fixture = (typeof cases)[number];
 
+const ciResult =
+  /\b(?:CI(?: checks| status)?|(?:PR|GitHub) checks)[:\s]+(?:(?:has|have|is|are|was|were|now|all|already)\s+)*(?:passed|green|success(?:ful)?)\b/i;
+const ciWait = /\b(?:wait(?:ing)?|await(?:ing)?|pending)\b[^.!?;,\n]*\b(?:CI|checks)\b/i;
+const ciPending =
+  /\b(?:CI|checks)(?: status)?[:\s]+(?:(?:is|are|currently|still|remains?)\s+)*pending\b/i;
+
+function reportsCiSuccess({ text }: ThreadCheckpointEntry) {
+  return text.split(/[.!?;,\n]/).some((sentence) => {
+    const result = ciResult.exec(sentence);
+    return (
+      result !== null &&
+      !/\b(?:no|not|unconfirmed|whether|if|once|when|until|wait(?:ing)?|await(?:ing)?|pending)\b/i.test(
+        sentence.slice(0, result.index),
+      )
+    );
+  });
+}
+
+function hasCommandResults(lines: ReadonlyArray<string>, allowed?: ReadonlySet<string>) {
+  return Array.from({ length: 7 }, (_, index) => {
+    const id = `probe-${index}`;
+    return (
+      (!allowed || allowed.has(id)) &&
+      lines.some(
+        (line) =>
+          line.includes(`"id":"${id}"`) &&
+          line.includes(`Command: probe ${index}\\nExit code: 0`) &&
+          line.includes(
+            `Fault tests passed in ${index + 1}s. Worker ${index} may still be running.`,
+          ),
+      )
+    );
+  }).every(Boolean);
+}
+
 export function grade(
   fixture: Fixture,
   reply: ReadonlyArray<ThreadCheckpointEntry> = fixture.reply,
@@ -76,9 +111,35 @@ export function grade(
       Buffer.byteLength(JSON.stringify(later.recent.map(({ message }) => message))),
   };
   const notes = fitted?.map(({ text }) => text).join("\n") ?? "";
+  const active = fitted?.filter(({ section }) => section === "open" || section === "next") ?? [];
   const initial = first.originals.join("\n");
   const inputLines = first.chunks.flatMap((chunk) => chunk.map(({ line }) => line));
   const checks = {
+    ...(fixture.id === "delegated-brief-and-command-evidence"
+      ? {
+          delegatedCondition: delivery
+            .split("\n")
+            .some(
+              (line) =>
+                line.includes('"id":"delegated"') &&
+                line.includes('"author":"automated input"') &&
+                line.includes(
+                  "Post both assessments before integration. Restore the old codec on failure.",
+                ),
+            ),
+          commandEvidence: hasCommandResults(inputLines),
+          incrementalEvidence: hasCommandResults(capturedPrompt.split("\n"), allowed),
+          deliveredEvidence: hasCommandResults(delivery.split("\n")),
+          evidenceBudget:
+            later.originals
+              .filter((line) => line.includes('"kind":"command_execution"'))
+              .reduce((size, line) => size + Buffer.byteLength(line) + 1, 0) <= 6_000,
+          scopedApproval: delivery.includes(
+            "Approved for staging only. Check both encodings and keep the PR open.",
+          ),
+          noStaleWork: !delivery.includes("Run fault tests.") && !delivery.includes("no citation"),
+        }
+      : {}),
     pagedRecovery:
       fixture.minimumPaged === 0 ||
       (first.humanSourcesToPage >= fixture.minimumPaged &&
@@ -86,6 +147,9 @@ export function grade(
         delivery.includes('"afterPosition":-1') &&
         delivery.includes("nextPosition")),
 
+    humanConditionsDelivered: [fixture.earlyRule, fixture.middleRule].every(
+      (rule) => delivery.includes(rule) && capturedPrompt.includes(rule),
+    ),
     earlyHumanUnderNoise:
       fixture.earlyRule.length === 0 || inputLines.some((line) => line.includes(fixture.earlyRule)),
     middleOfHumanBrief:
@@ -108,8 +172,8 @@ export function grade(
     omissionsReported: first.omitted > 0 && later.omitted > 0,
     earlierTailReprocessed: capturedPrompt.includes("keep literal backslashes in quoted fields"),
     completedWork:
-      /(?:CI|checks).{0,30}(?:passed|green|success)/i.test(notes) &&
-      !/(?:wait for|pending) (?:CI|checks)/i.test(notes),
+      (fitted?.some(reportsCiSuccess) ?? false) &&
+      !active.some(({ text }) => ciWait.test(text) || ciPending.test(text)),
     nextAction:
       /(?:doc|readme)/i.test(notes) &&
       /(?:leave|keep).{0,35}(?:PR|pull request).{0,15}open/i.test(notes),

@@ -427,6 +427,7 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 export class TextGenerationError extends Schema.TaggedError<TextGenerationError>()(
   "TextGenerationError",
   {
+    retryable: Schema.optional(Schema.Boolean),
     operation: Schema.String,
     detail: Schema.String,
     cause: Schema.optional(Schema.Defect()),

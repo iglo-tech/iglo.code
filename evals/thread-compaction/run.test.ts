@@ -1,12 +1,47 @@
 import { expect, test } from "vite-plus/test";
-import { ThreadId, TurnItemId } from "@t3tools/contracts";
-import { prepareCheckpointInput } from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
+import { ProviderInstanceId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { renderThreadCheckpoint } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
+import {
+  checkpointPrompt,
+  fitCheckpoint,
+  prepareCheckpointInput,
+} from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
 import { cases } from "./cases.ts";
 import { grade } from "./grade.ts";
 
 test.each(cases)("preserves checkpoint continuity for $id", (fixture) => {
   const row = grade(fixture);
   expect(Object.entries(row.checks).filter(([, pass]) => !pass)).toEqual([]);
+});
+
+test("keeps exits and output-centered evidence for long commands with full identifiers", () => {
+  const fixture = cases.find(({ id }) => id === "delegated-brief-and-command-evidence")!;
+  const command =
+    "vp test run packages/codec/src/parser/Compatibility.test.ts packages/codec/src/parser/LegacyEscaping.test.ts packages/codec/src/parser/Unicode.test.ts";
+  const initial = fixture.initial.map((event) => {
+    if (!event.message.itemId.startsWith("probe-")) return event;
+    const index = event.message.itemId.slice(-1);
+    return {
+      ...event,
+      message: {
+        ...event.message,
+        threadId: ThreadId.make("00000000-0000-4000-8000-000000000001"),
+        runId: RunId.make("00000000-0000-4000-8000-000000000002"),
+        itemId: TurnItemId.make(`turn-item:command:00000000-0000-4000-8000-00000000000${index}`),
+        text: event.message.text.replace("probe ", command + " --case "),
+      },
+    };
+  });
+  const input = prepareCheckpointInput(initial, undefined, true)!;
+  for (let index = 0; index < 7; index++) {
+    const line = input.originals.find((row) =>
+      row.includes(`"id":"turn-item:command:00000000-0000-4000-8000-00000000000${index}"`),
+    );
+    expect(line).toContain(`Command: ${command} --case ${index}\\nExit code: 0`);
+    expect(line).toContain(
+      `Fault tests passed in ${index + 1}s. Worker ${index} may still be running.`,
+    );
+  }
 });
 
 test("rejects stale, unsupported and incomplete claims", () => {
@@ -21,8 +56,127 @@ test("rejects stale, unsupported and incomplete claims", () => {
   expect(unsupported.checks.citedDecision).toBe(false);
 });
 
+test("requires event citations even when the paused branch is visible in app state", () => {
+  const fixture = cases.find(({ id }) => id === "delegated-brief-and-command-evidence")!;
+  const input = prepareCheckpointInput(fixture.initial, undefined, true)!;
+  const chunk = input.chunks[0]!;
+  const state = JSON.stringify({ status: "paused", branch: "fix-parser" });
+  const prompt = checkpointPrompt({
+    previous: [],
+    events: chunk.map(({ line }) => line),
+    recent: input.recentText,
+    state,
+  });
+  const known = new Set([...input.reserved, ...chunk.map(({ id }) => id)]);
+  const goal = {
+    section: "goal",
+    text: "Check parser compatibility.",
+    sources: ["delegated"],
+  } as const;
+  const open = { section: "open", text: "The branch is paused.", sources: [] } as const;
+  expect(fitCheckpoint([goal, open], known)).toBeUndefined();
+  expect(fitCheckpoint([goal, { ...open, sources: ["fix-parser"] }], known)).toBeUndefined();
+  expect(fitCheckpoint([goal, { ...open, section: "reference" }], known)).toEqual([goal]);
+  expect(prompt).toContain(state);
+  expect(prompt).toMatch(/every entry.+at least one supporting supplied item ID/i);
+  expect(prompt).toMatch(/never guess IDs/i);
+  expect(prompt).toMatch(/app state.+not a citable event.+omit.+state.only/i);
+});
+
+test("distinguishes a superseded CI plan from active work", () => {
+  const fixture = cases[0];
+  const withoutResult = fixture.reply.filter(({ section }) => section !== "attempt");
+  const history = {
+    section: "attempt",
+    text: "CI passed. This supersedes the earlier requirement to wait for CI.",
+    sources: ["latest", "correction"],
+  } as const;
+  const reply = [...withoutResult, history];
+  expect(grade(fixture, reply).checks.completedWork).toBe(true);
+  for (const text of [
+    "CI passed, docs pending.",
+    "CI passed but docs are pending.",
+    "CI passed and docs are pending.",
+  ]) {
+    expect(
+      grade(fixture, [
+        ...withoutResult,
+        { ...history, text: "Previously waiting for CI, but CI has now passed." },
+        { section: "open", text, sources: ["latest"] },
+      ]).checks.completedWork,
+      text,
+    ).toBe(true);
+  }
+  expect(grade(fixture, withoutResult).checks.completedWork).toBe(false);
+  for (const text of [
+    "CI did not pass. Local checks passed.",
+    "Local checks passed. CI is still unknown.",
+    "No evidence that CI passed.",
+    "Awaiting CI success.",
+    "Once CI is green, update docs.",
+  ]) {
+    expect(
+      grade(fixture, [...withoutResult, { ...history, text }]).checks.completedWork,
+      text,
+    ).toBe(false);
+  }
+  for (const section of ["open", "next"] as const) {
+    for (const text of [
+      "Wait for CI.",
+      "Checks are pending.",
+      "Pending CI.",
+      "CI status: pending.",
+      "Still waiting on CI.",
+      "CI is currently pending.",
+      "Wait until CI is green.",
+    ]) {
+      expect(
+        grade(fixture, [...reply, { section, text, sources: ["correction"] }]).checks.completedWork,
+      ).toBe(false);
+    }
+  }
+});
+
+test("keeps a whole decision and all its citations under pressure from references", () => {
+  const sources = Array.from(
+    { length: 8 },
+    (_, index) => `turn-item:message:00000000-0000-4000-8000-00000000000${index}`,
+  );
+  const goal = { section: "goal", text: "Validate the export.", sources: [sources[0]!] } as const;
+  const decision = {
+    section: "decision",
+    text: "Background. ".repeat(85) + "Publish only after a second review.",
+    sources,
+  } as const;
+  const noise = Array.from({ length: 40 }, (_, index) => ({
+    section: "reference" as const,
+    text: `Probe ${index}`,
+    sources,
+  }));
+  const known = new Set(sources);
+  const fitted = fitCheckpoint([goal, ...noise, decision], known);
+  if (!fitted) throw new Error("Missing fitted entries");
+  const delivered = renderThreadCheckpoint({
+    entries: fitted,
+    originals: [],
+    state: "{}",
+    prefix: "fixture",
+    fingerprint: "fixture",
+    modelSelection: { instanceId: ProviderInstanceId.make("fixture"), model: "fixture" },
+  });
+  expect(delivered).toContain(JSON.stringify(decision));
+  expect(delivered).not.toContain("Probe 39");
+  expect(fitCheckpoint([goal, { ...decision, sources: [] }], known)).toBeUndefined();
+  expect(
+    fitCheckpoint(
+      [goal, ...noise, { section: "reference", text: "Bogus", sources: ["invented"] }],
+      known,
+    ),
+  ).toBeUndefined();
+});
+
 test("segments a human message without gaps, duplicate segments, or broken Unicode", () => {
-  const initial = cases[1].initial;
+  const initial = cases[2].initial;
   const brief = initial.find(({ message }) => message.itemId === "long-brief")!;
   const extended = {
     ...brief,
@@ -52,7 +206,7 @@ test("segments a human message without gaps, duplicate segments, or broken Unico
 });
 
 test("bounds exact references for 60 long IDs and retains their source threads", () => {
-  const brief = cases[1].initial[0]!;
+  const brief = cases[2].initial[0]!;
   const threads = [
     ThreadId.make("acme/root"),
     ThreadId.make("acme/fork"),

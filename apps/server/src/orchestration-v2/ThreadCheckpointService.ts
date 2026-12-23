@@ -192,10 +192,11 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
   runId: RunId,
   includeRun: boolean,
 ) {
-  const { thread, runs, attempts, providerThreads, subagents, contextHandoffs } =
+  const { thread, runs, attempts, providerThreads, subagents, contextHandoffs, runtimeRequests } =
     yield* projections.getThreadRecords(threadId, [
       "runs",
       "attempts",
+      "runtimeRequests",
       "providerThreads",
       "subagents",
       "contextHandoffs",
@@ -242,10 +243,38 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     ...inherited.flatMap((item) => ("unread" in item ? [] : [item])),
     ...visibleConversationItems({ runs, attempts }, items),
   ];
+  const decisions = new Map(
+    runtimeRequests.flatMap((request) =>
+      request.status === "resolved" && request.decision
+        ? [[request.id, request.decision] as const]
+        : [],
+    ),
+  );
   const events: CheckpointEvent[] = eligible.flatMap((item) => {
     if (item.type === "user_message" && isCompactionCommandMessage({ ...item, role: "user" }))
       return [];
-    const historical = historicalMessage(limitCommandOutput(item));
+    const decision = item.type === "approval_request" ? decisions.get(item.requestId) : undefined;
+    const historical =
+      item.type === "approval_request" && decision !== undefined
+        ? {
+            itemId: item.id,
+            threadId: item.threadId,
+            runId: item.runId,
+            providerThreadId: item.providerThreadId,
+            role: "assistant" as const,
+            status: item.status,
+            kind: item.type,
+            text: serialize({
+              historicalDecision: decision,
+              kind: item.requestKind,
+              option: item.options?.find((option) => option.decision === decision),
+              appName: item.appName,
+              branch: item.pushHooks?.branch,
+              prompt: item.prompt,
+              reason: item.reason,
+            }),
+          }
+        : historicalMessage(limitCommandOutput(item));
     if (historical === null) return [];
     const run = item.runId === null ? undefined : runById.get(item.runId);
     const automatedRetryPrompt =
@@ -259,11 +288,9 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
         updatedAt: item.updatedAt,
         message: {
           ...historical,
-          ...(item.type === "dynamic_tool" &&
-          typeof item.input === "string" &&
-          typeof item.output === "string"
+          ...(item.type === "dynamic_tool" && typeof item.output === "string"
             ? {
-                text: `${item.toolName ?? "Unknown tool"}\nInput: ${item.input}\nResult: ${item.output}`,
+                text: `${item.toolName ?? "Unknown tool"}\nInput: ${item.input ?? "unavailable"}\nResult: ${item.output}`,
               }
             : {}),
           ...(run === undefined ? {} : { runStatus: run.status }),
@@ -286,7 +313,7 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     checkpointDigest(
       events
         .filter((event) => event.ordinal <= through)
-        .map(({ message, updatedAt }) => [message, DateTime.formatIso(updatedAt)]),
+        .map(({ human, message, updatedAt }) => [human, message, DateTime.formatIso(updatedAt)]),
     );
   const to = retained.at(-1)?.ordinal;
   if (to === undefined) return;
@@ -305,6 +332,7 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     prefix,
     range,
     fingerprint: checkpointDigest([
+      "checkpoint-v2",
       providerThread.id,
       providerThread.nativeThreadRef.nativeId,
       thread.modelSelection,
@@ -386,15 +414,19 @@ export const layer = Layer.effect(
 
     const generate = Effect.fn("ThreadCheckpoints.generate")(function* (
       snapshot: NonNullable<Effect.Success<ReturnType<typeof read>>>,
-      progress?: Checkpoint,
-      save?: (history: Checkpoint) => Effect.Effect<boolean>,
+      paused?: {
+        readonly progress: Checkpoint | undefined;
+        readonly save: (history: Checkpoint) => Effect.Effect<boolean>;
+        readonly mayPrepare: Effect.Effect<boolean>;
+      },
     ) {
       const { contextHandoffs, events, range, stateText, thread, model } = snapshot;
       const previous = contextHandoffs.findLast((handoff) => {
         const checkpoint = handoff.history?.checkpoint;
         return (
           handoff.status === "ready" &&
-          checkpoint?.humanSources !== undefined &&
+          checkpoint?.selectionKey === snapshot.key &&
+          checkpoint.nextChunk === undefined &&
           handoff.coveredRunOrdinals.from === range.from &&
           handoff.coveredRunOrdinals.to <= range.to &&
           checkpoint.prefix === snapshot.prefix(handoff.coveredRunOrdinals.to)
@@ -426,11 +458,15 @@ export const layer = Layer.effect(
         );
         return;
       }
+      const progress = paused?.progress;
       const previousCheckpoint = previous?.history?.checkpoint;
       let entries = progress?.checkpoint.entries ?? previousCheckpoint?.entries ?? [];
+      const eventIds = new Set<string>(events.map(({ message }) => message.itemId));
+      if (eventIds.size !== events.length || (entries.length && !fitCheckpoint(entries, eventIds)))
+        return;
       const makeHistory = (nextChunk?: number): Checkpoint => ({
         messages: input.recent.map(({ message }) => message),
-        coverage: `Thread ${thread.id}, runs ${range.from}–${range.to}. Read referenced items with thread_read using their item IDs. Omitted items count messages without a full verbatim copy in this handoff.`,
+        coverage: `Thread ${thread.id}, runs ${range.from}–${range.to}. If available, read referenced items with thread_read using their item IDs. Omitted items count messages without a full verbatim copy in this handoff.`,
         omittedItems: input.omitted + snapshot.unreadInherited,
         checkpoint: {
           fingerprint: snapshot.fingerprint,
@@ -457,7 +493,12 @@ export const layer = Layer.effect(
           state: stateText,
         },
       });
-      for (let index = progress?.checkpoint.nextChunk ?? 0; index < input.chunks.length; index++) {
+      // Bound the extra calls across the entire checkpoint. A retry stays on the failed
+      // chunk, and the same fiber owns its backoff even if there is no further quota sweep.
+      const delays = [2_000, 8_000];
+      let index = progress?.checkpoint.nextChunk ?? 0;
+      if (index >= input.chunks.length) return;
+      while (index < input.chunks.length) {
         const activeModel = yield* selection(thread);
         if (activeModel?.key !== snapshot.key) return;
         const chunk = input.chunks[index]!;
@@ -479,20 +520,36 @@ export const layer = Layer.effect(
               state: stateText,
             }),
           })
-          .pipe(Effect.option, Effect.timeoutOption("65 seconds"));
-        if (reply._tag === "None" || reply.value._tag === "None") {
-          yield* log(
-            reply._tag === "None" ? "generator-timeout" : "generator-unavailable-or-failed",
-          );
-          return;
+          .pipe(Effect.timeout("130 seconds"), Effect.result);
+        if (reply._tag === "Failure") {
+          const timedOut = reply.failure._tag === "TimeoutError";
+          const delay = delays.shift();
+          if (delay === undefined || (!timedOut && !reply.failure.retryable)) {
+            yield* log(timedOut ? "generator-timeout" : "generator-unavailable-or-failed");
+            return;
+          }
+          yield* Effect.sleep(delay);
+          if (paused && !(yield* paused.mayPrepare)) return;
+          const current = yield* read(thread.id, snapshot.source.id, paused !== undefined);
+          if (
+            !current ||
+            current.fingerprint !== snapshot.fingerprint ||
+            current.source.status !== snapshot.source.status ||
+            current.interveningRuns.length > 0 ||
+            current.key !== snapshot.key ||
+            current.stateText === undefined
+          )
+            return;
+          continue;
         }
-        const fitted = fitCheckpoint(reply.value.value.entries, allowed);
+        const fitted = fitCheckpoint(reply.success.entries, allowed);
         if (!fitted) {
           yield* log("invalid-response");
           return;
         }
         entries = fitted;
-        if (save && index + 1 < input.chunks.length && !(yield* save(makeHistory(index + 1)))) {
+        index++;
+        if (paused && index < input.chunks.length && !(yield* paused.save(makeHistory(index)))) {
           yield* log("history-changed");
           return;
         }
@@ -509,7 +566,6 @@ export const layer = Layer.effect(
       // The generation slot and individual calls can finish after a reset update.
       const mayPrepare = Effect.gen(function* () {
         const expiry = yield* projections.getUsageLimitPromptCacheExpiry(id, latestRunId);
-        if (expiry === undefined) return true;
         const now = yield* DateTime.now;
         const [candidate] = yield* projections.getLimitRecoveryCandidates({
           threadId: id,
@@ -518,10 +574,16 @@ export const layer = Layer.effect(
           snooze: false,
           includePendingResumes: true,
         });
-        if (candidate?.latestRunId !== latestRunId) return false;
+        if (
+          candidate?.latestRunId !== latestRunId ||
+          (!candidate.limitRecovery?.autoResume && candidate.workflowRun === undefined)
+        )
+          return false;
         const resumeAtMs = quotaRetryTime(candidate);
-        return !(expiry > Math.max(resumeAtMs, DateTime.toEpochMillis(now)));
-      }).pipe(Effect.orElseSucceed(() => true));
+        return (
+          resumeAtMs > DateTime.toEpochMillis(now) && (expiry === undefined || expiry <= resumeAtMs)
+        );
+      }).pipe(Effect.orElseSucceed(() => false));
       if (!(yield* mayPrepare)) return;
       const snapshot = yield* read(id, latestRunId, true);
       if (
@@ -598,7 +660,7 @@ export const layer = Layer.effect(
             ),
           ),
       );
-      const history = yield* generate(snapshot, progress, save);
+      const history = yield* generate(snapshot, { progress, save, mayPrepare });
       if (history && (yield* save(history))) {
         yield* Effect.logDebug("Thread checkpoint ready", { threadId: id, runId: source.id });
       }
@@ -640,7 +702,8 @@ export const layer = Layer.effect(
       },
       (effect) =>
         effect.pipe(
-          Effect.timeoutOption("90 seconds"),
+          // Up to six chunks plus two retries, each with a two-minute response budget.
+          Effect.timeoutOption("18 minutes"),
           Effect.map((result) => (result._tag === "Some" ? result.value : undefined)),
           Effect.orElseSucceed(() => undefined),
         ),

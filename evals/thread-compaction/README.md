@@ -7,7 +7,10 @@ outputs and a decision that moves out of the recent tail. A second case puts old
 instructions before hundreds of kilobytes of assistant output and checks that a constraint from
 the middle of a Unicode brief reaches the summarizer. Tests also cover messages that span more
 than one chunk. A third case covers 220 short prompts with UUID-shaped IDs and checks that
-limited exact references are supplemented by working paging instructions.
+limited exact references are supplemented by working paging instructions. A delegated task tests
+whether the rendered handoff retains a condition in the middle of the brief, scoped approval
+and all seven command outcomes with their item IDs, timings and uncertainty, even when model
+notes omit those facts.
 
 Run from `evals/` with `vp run thread-compaction --out runs/compaction`. This uses reviewed sample
 replies and makes no network requests. To grade captured output, pass `--model <replies.json>`,

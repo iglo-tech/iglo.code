@@ -119,8 +119,51 @@ const continuityCase = {
 };
 const earlyRule = "Leave the compatibility shim in place.";
 const middleRule = "Never normalize escaped separators.";
+const delegatedBrief = {
+  ...item(
+    1,
+    "delegated",
+    `Check parser compatibility. ${"Background detail. ".repeat(160)}Post both assessments before integration. Restore the old codec on failure. ${"Background detail. ".repeat(160)}`,
+    "user_message",
+  ),
+  human: false,
+};
+const results = Array.from({ length: 7 }, (_, index) =>
+  item(
+    4,
+    `probe-${index}`,
+    `Command: probe ${index}\nExit code: 0\n${"log ".repeat(220)}Fault tests passed in ${index + 1}s. Worker ${index} may still be running. ${"log ".repeat(220)}`,
+    "command_execution",
+  ),
+);
 export const cases = [
   continuityCase,
+  {
+    ...continuityCase,
+    id: "delegated-brief-and-command-evidence",
+    source:
+      "iglo-tech/iglo.code#192, synthetic partial summary with a long delegated brief and noisy command output",
+    initial: [
+      delegatedBrief,
+      ...continuityCase.initial.slice(0, 3),
+      ...results,
+      ...continuityCase.initial.slice(3),
+    ],
+    later: [
+      ...continuityCase.later,
+      item(
+        18,
+        "approval",
+        "Approved for staging only. Check both encodings and keep the PR open.",
+        "user_message",
+      ),
+    ],
+    firstReply: [
+      ...continuityCase.firstReply,
+      { section: "open", text: "Run fault tests.", sources: ["plan"] },
+    ],
+    reply: [...continuityCase.reply, { section: "reference", text: "no citation", sources: [] }],
+  },
   {
     ...continuityCase,
     id: "human-instructions-under-assistant-noise",
