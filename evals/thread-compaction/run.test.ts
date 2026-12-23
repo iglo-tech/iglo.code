@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test";
 import { ProviderInstanceId, ThreadId, TurnItemId } from "@t3tools/contracts";
 import { renderThreadCheckpoint } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import {
+  checkpointPrompt,
   fitCheckpoint,
   prepareCheckpointInput,
 } from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
@@ -23,6 +24,87 @@ test("rejects stale, unsupported and incomplete claims", () => {
     { section: "next", text: "Merge now.", sources: ["invented"] },
   ]);
   expect(unsupported.checks.citedDecision).toBe(false);
+});
+
+test("requires event citations even when the paused branch is visible in app state", () => {
+  const fixture = cases.find(({ id }) => id === "delegated-brief-and-command-evidence")!;
+  const input = prepareCheckpointInput(fixture.initial, undefined, true)!;
+  const chunk = input.chunks[0]!;
+  const state = JSON.stringify({ status: "paused", branch: "fix-parser" });
+  const prompt = checkpointPrompt({
+    previous: [],
+    events: chunk.map(({ line }) => line),
+    recent: input.recentText,
+    state,
+  });
+  const known = new Set([...input.reserved, ...chunk.map(({ id }) => id)]);
+  const goal = {
+    section: "goal",
+    text: "Check parser compatibility.",
+    sources: ["delegated"],
+  } as const;
+  const open = { section: "open", text: "The branch is paused.", sources: [] } as const;
+  expect(fitCheckpoint([goal, open], known)).toBeUndefined();
+  expect(fitCheckpoint([goal, { ...open, sources: ["fix-parser"] }], known)).toBeUndefined();
+  expect(fitCheckpoint([goal, { ...open, section: "reference" }], known)).toEqual([goal]);
+  expect(prompt).toContain(state);
+  expect(prompt).toMatch(/every entry.+at least one supporting supplied item ID/i);
+  expect(prompt).toMatch(/never guess IDs/i);
+  expect(prompt).toMatch(/app state.+not a citable event.+omit.+state.only/i);
+});
+
+test("distinguishes a superseded CI plan from active work", () => {
+  const fixture = cases[0];
+  const withoutResult = fixture.reply.filter(({ section }) => section !== "attempt");
+  const history = {
+    section: "attempt",
+    text: "CI passed. This supersedes the earlier requirement to wait for CI.",
+    sources: ["latest", "correction"],
+  } as const;
+  const reply = [...withoutResult, history];
+  expect(grade(fixture, reply).checks.completedWork).toBe(true);
+  for (const text of [
+    "CI passed, docs pending.",
+    "CI passed but docs are pending.",
+    "CI passed and docs are pending.",
+  ]) {
+    expect(
+      grade(fixture, [
+        ...withoutResult,
+        { ...history, text: "Previously waiting for CI, but CI has now passed." },
+        { section: "open", text, sources: ["latest"] },
+      ]).checks.completedWork,
+      text,
+    ).toBe(true);
+  }
+  expect(grade(fixture, withoutResult).checks.completedWork).toBe(false);
+  for (const text of [
+    "CI did not pass. Local checks passed.",
+    "Local checks passed. CI is still unknown.",
+    "No evidence that CI passed.",
+    "Awaiting CI success.",
+    "Once CI is green, update docs.",
+  ]) {
+    expect(
+      grade(fixture, [...withoutResult, { ...history, text }]).checks.completedWork,
+      text,
+    ).toBe(false);
+  }
+  for (const section of ["open", "next"] as const) {
+    for (const text of [
+      "Wait for CI.",
+      "Checks are pending.",
+      "Pending CI.",
+      "CI status: pending.",
+      "Still waiting on CI.",
+      "CI is currently pending.",
+      "Wait until CI is green.",
+    ]) {
+      expect(
+        grade(fixture, [...reply, { section, text, sources: ["correction"] }]).checks.completedWork,
+      ).toBe(false);
+    }
+  }
 });
 
 test("keeps a whole decision and all its citations under pressure from references", () => {

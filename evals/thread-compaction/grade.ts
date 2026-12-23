@@ -10,6 +10,24 @@ import type { cases } from "./cases.ts";
 
 type Fixture = (typeof cases)[number];
 
+const ciResult =
+  /\b(?:CI(?: checks| status)?|(?:PR|GitHub) checks)[:\s]+(?:(?:has|have|is|are|was|were|now|all|already)\s+)*(?:passed|green|success(?:ful)?)\b/i;
+const ciWait = /\b(?:wait(?:ing)?|await(?:ing)?|pending)\b[^.!?;,\n]*\b(?:CI|checks)\b/i;
+const ciPending =
+  /\b(?:CI|checks)(?: status)?[:\s]+(?:(?:is|are|currently|still|remains?)\s+)*pending\b/i;
+
+function reportsCiSuccess({ text }: ThreadCheckpointEntry) {
+  return text.split(/[.!?;,\n]/).some((sentence) => {
+    const result = ciResult.exec(sentence);
+    return (
+      result !== null &&
+      !/\b(?:no|not|unconfirmed|whether|if|once|when|until|wait(?:ing)?|await(?:ing)?|pending)\b/i.test(
+        sentence.slice(0, result.index),
+      )
+    );
+  });
+}
+
 export function grade(
   fixture: Fixture,
   reply: ReadonlyArray<ThreadCheckpointEntry> = fixture.reply,
@@ -76,6 +94,7 @@ export function grade(
       Buffer.byteLength(JSON.stringify(later.recent.map(({ message }) => message))),
   };
   const notes = fitted?.map(({ text }) => text).join("\n") ?? "";
+  const active = fitted?.filter(({ section }) => section === "open" || section === "next") ?? [];
   const initial = first.originals.join("\n");
   const inputLines = first.chunks.flatMap((chunk) => chunk.map(({ line }) => line));
   const checks = {
@@ -153,8 +172,8 @@ export function grade(
     omissionsReported: first.omitted > 0 && later.omitted > 0,
     earlierTailReprocessed: capturedPrompt.includes("keep literal backslashes in quoted fields"),
     completedWork:
-      /(?:CI|checks).{0,30}(?:passed|green|success)/i.test(notes) &&
-      !/(?:wait for|pending) (?:CI|checks)/i.test(notes),
+      (fitted?.some(reportsCiSuccess) ?? false) &&
+      !active.some(({ text }) => ciWait.test(text) || ciPending.test(text)),
     nextAction:
       /(?:doc|readme)/i.test(notes) &&
       /(?:leave|keep).{0,35}(?:PR|pull request).{0,15}open/i.test(notes),

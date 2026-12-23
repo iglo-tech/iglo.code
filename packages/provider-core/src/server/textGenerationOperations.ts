@@ -30,7 +30,11 @@ const ThreadCheckpointOutput = Schema.Struct({
     Schema.Struct({
       section: Schema.Literals(["goal", "decision", "attempt", "open", "next", "reference"]),
       text: Schema.String,
-      sources: Schema.Array(Schema.String),
+      // Keep empty arrays decodable so the fitter can discard an uncited reference only.
+      sources: Schema.Array(Schema.String).annotate({
+        description:
+          "At least one supplied item ID supporting this entry. Never cite app state or guess IDs.",
+      }),
     }),
   ),
 });
