@@ -755,6 +755,8 @@ it.effect.each([
   "cold-retry",
   "same-instance",
   "restart-partial",
+  "retry-partial",
+  "exhausted-retries",
   "disabled",
   "invalid",
   "unavailable",
@@ -778,7 +780,11 @@ it.effect.each([
       const unreadableAttachment = scenario === "manual-unreadable-attachment";
       const driver = ProviderDriverKind.make(claudeModel ? "claudeAgent" : "codex");
       const instanceId = ProviderInstanceId.make(driver);
-      const modelSelection = { instanceId, model: claudeModel ?? "gpt-5.4" };
+      const modelSelection = {
+        instanceId,
+        model: claudeModel ?? "gpt-5.4",
+        ...(scenario === "retry-partial" ? { options: [{ id: "effort", value: "high" }] } : {}),
+      };
       const auxiliary = {
         instanceId: ProviderInstanceId.make("checkpoint-model"),
         model: "test-writer",
@@ -866,6 +872,24 @@ it.effect.each([
       const olderRule = "Leave compatibility mode enabled.";
       let lateTasks: ReadonlyArray<OrchestrationV2Subagent> = [];
       const manyInstructions = scenario === "many-instructions";
+      const multiChunk = scenario === "restart-partial" || scenario === "retry-partial";
+      const delegatedCondition =
+        "Post both reviewers' conclusions before integration. Roll back the parser on failure.";
+      const testResult = "Fault tests passed in 37s. Worker 19 might still be running.";
+      const assertEvidence = (text: string) => {
+        for (const [id, fact] of [
+          ["delegated-brief", delegatedCondition],
+          ["fault-test", testResult],
+          ["check-result", "Format checks passed in 28s."],
+          ["scoped-decision", "acceptAlways"],
+          ["scoped-decision", "Allow for this project only"],
+          ["scoped-decision", "Fixture inspector"],
+        ] as const) {
+          const line = text.split("\n").find((line) => line.includes(`"id":"${id}"`));
+          assert.include(line ?? "", fact);
+          if (id === "delegated-brief") assert.include(line ?? "", '"author":"automated input"');
+        }
+      };
       const coldRetry = scenario === "cold-retry" || manyInstructions;
       const snoozedRetry = scenario === "snoozed-retry";
       const finishSnoozedCheckpoint = yield* Deferred.make<void>();
@@ -891,6 +915,7 @@ it.effect.each([
       const invoked = yield* Deferred.make<void>();
       const pausedInterrupted = yield* Deferred.make<void>();
       const manualInvoked = yield* Deferred.make<void>();
+      const finishManual = yield* Deferred.make<void>();
       const secondChunkInvoked = yield* Deferred.make<void>();
       const manualInterrupted = yield* Deferred.make<void>();
       let updateChecksDuringStart: Effect.Effect<void> = Effect.void;
@@ -1140,7 +1165,15 @@ it.effect.each([
                   return { entries };
                 }
 
-                if (scenario === "restart-partial" && calls > 1) {
+                if (scenario === "exhausted-retries") {
+                  yield* Deferred.succeed(invoked, undefined);
+                  return yield* new TextGenerationError({
+                    operation: "generateThreadCheckpoint",
+                    detail: "Timed out",
+                    retryable: true,
+                  });
+                }
+                if (multiChunk && calls > 1) {
                   assert.include(
                     prompt,
                     "Preserve the format and review the diff before opening the PR.",
@@ -1148,6 +1181,12 @@ it.effect.each([
                   assert.notInclude(prompt, "old output from parser.test.ts");
                   if (calls === 2) {
                     yield* Deferred.succeed(secondChunkInvoked, undefined);
+                    if (scenario === "retry-partial")
+                      return yield* new TextGenerationError({
+                        operation: "generateThreadCheckpoint",
+                        detail: "Temporarily offline",
+                        retryable: true,
+                      });
                     return yield* Effect.never;
                   }
                   return {
@@ -1161,6 +1200,10 @@ it.effect.each([
                   };
                 }
                 if (calls === 2) {
+                  if (scenario === "ready") {
+                    yield* Deferred.succeed(manualInvoked, undefined);
+                    yield* Deferred.await(finishManual);
+                  }
                   if (scenario === "manual-cancel") {
                     yield* Deferred.succeed(manualInvoked, undefined);
                     return yield* Effect.never.pipe(
@@ -1188,6 +1231,7 @@ it.effect.each([
                   prompt,
                   "The parser tests now pass. Review the diff before opening the PR.",
                 );
+                if (scenario === "ready") prompts.push(prompt);
                 yield* Deferred.succeed(invoked, undefined);
                 if (snoozedRetry)
                   yield* Deferred.await(finishSnoozedCheckpoint).pipe(
@@ -1660,7 +1704,101 @@ it.effect.each([
           }
           yield* updateTask(false);
         }
-        if (scenario === "restart-partial") {
+        if (scenario === "ready") {
+          const requestId = RuntimeRequestId.make("approval-1");
+          yield* events.write({
+            events: [
+              turnItemUpdatedEvent(
+                "delegated-brief",
+                {
+                  ...base,
+                  type: "user_message",
+                  inputIntent: "steer",
+                  id: TurnItemId.make("delegated-brief"),
+                  messageId: MessageId.make("brief"),
+                  status: "completed",
+                  ordinal: 8,
+                  createdBy: "agent",
+                  creationSource: "mcp",
+                  attachments: [],
+                  text:
+                    "Delegated task. " +
+                    "context ".repeat(200) +
+                    delegatedCondition +
+                    "context ".repeat(200),
+                },
+                now,
+              ),
+              turnItemUpdatedEvent(
+                "fault-test",
+                makeDynamicToolItem(threadId, TurnItemId.make("fault-test"), now, {
+                  ...base,
+                  status: "completed",
+                  ordinal: 9,
+                  input: { suite: "fault" },
+                  output: { log: "noise ".repeat(148) + testResult + "noise ".repeat(148) },
+                }),
+                now,
+              ),
+              turnItemUpdatedEvent(
+                "check-result",
+                {
+                  ...base,
+                  type: "command_execution",
+                  id: TurnItemId.make("check-result"),
+                  status: "completed",
+                  ordinal: 10,
+                  input: "check format",
+                  exitCode: 0,
+                  output: "log ".repeat(5000) + "Format checks passed in 28s." + "log ".repeat(230),
+                },
+                now,
+              ),
+              turnItemUpdatedEvent(
+                "approval",
+                {
+                  ...base,
+                  type: "approval_request",
+                  id: TurnItemId.make("scoped-decision"),
+                  status: "completed",
+                  ordinal: 11,
+                  requestId,
+                  requestKind: "command",
+                  prompt: "Inspect only the staged fixtures?",
+                  appName: "Fixture inspector",
+                  options: [
+                    {
+                      decision: "acceptAlways",
+                      label: "Allow for this project only",
+                      scope: "project",
+                    },
+                  ],
+                },
+                now,
+              ),
+              {
+                id: EventId.make("resolved-decision"),
+                type: "runtime-request.updated",
+                threadId,
+                runId: source.id,
+                occurredAt: now,
+                payload: {
+                  id: requestId,
+                  nodeId: source.rootNodeId!,
+                  providerTurnId: null,
+                  nativeRequestRef: null,
+                  kind: "command",
+                  status: "resolved",
+                  responseCapability: { type: "message" },
+                  createdAt: now,
+                  resolvedAt: now,
+                  decision: "acceptAlways",
+                },
+              },
+            ],
+          });
+        }
+        if (multiChunk) {
           yield* events.write({
             events: Array.from({ length: 11 }, (_, index) =>
               turnItemUpdatedEvent(
@@ -1709,7 +1847,7 @@ it.effect.each([
         const beforeReads = handoffReads;
         yield* sweep;
         assert.isTrue((yield* store.getThread(threadId)).limitRecovery?.autoResume);
-        if (scenario === "restart-partial") {
+        if (multiChunk) {
           yield* Deferred.await(secondChunkInvoked);
           const checkpoints = yield* ThreadCheckpointService.ThreadCheckpoints;
           const saved = (yield* store.getThreadRecords(threadId, [
@@ -1720,34 +1858,32 @@ it.effect.each([
           assert.equal(saved?.history?.checkpoint?.nextChunk, 1);
           yield* sweep;
           assert.equal(calls, 2);
-          yield* checkpoints.preparePaused([]);
-          const rebuilt = yield* Layer.build(
-            ThreadCheckpointService.layer.pipe(
-              Layer.provide(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layer))),
-            ),
-          );
-          const restarted = yield* ThreadCheckpointService.ThreadCheckpoints.pipe(
-            Effect.provide(rebuilt),
-          );
-          const afterRestart = yield* events.latestSequence();
-          yield* restarted.preparePaused([
-            { id: threadId, latestRunId: source.id, revision: 0, resumeAtMs: Date.parse(resetAt) },
-          ]);
-          yield* Stream.runHead(
-            orchestrator
-              .streamDomainEventsFrom(afterRestart)
-              .pipe(
-                Stream.filter(
-                  (event) =>
-                    event.type === "context-handoff.updated" &&
-                    event.payload.history?.checkpoint !== undefined &&
-                    event.payload.history.checkpoint.nextChunk === undefined,
-                ),
+          if (scenario === "retry-partial") {
+            yield* TestClock.adjust("1 second");
+            assert.equal(calls, 2);
+            yield* TestClock.adjust("1 second");
+          } else {
+            yield* checkpoints.preparePaused([]);
+            const rebuilt = yield* Layer.build(
+              ThreadCheckpointService.layer.pipe(
+                Layer.provide(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layer))),
               ),
-          );
-          assert.equal(calls, 3);
+            );
+            const restarted = yield* ThreadCheckpointService.ThreadCheckpoints.pipe(
+              Effect.provide(rebuilt),
+            );
+            yield* restarted.preparePaused([
+              {
+                id: threadId,
+                latestRunId: source.id,
+                revision: 0,
+                resumeAtMs: Date.parse(resetAt),
+              },
+            ]);
+          }
         }
         if (
+          multiChunk ||
           readyScenario ||
           rotatesForCacheTest ||
           scenario === "cache-warms-after-ready" ||
@@ -1986,18 +2122,15 @@ it.effect.each([
           after.runs.filter((run) => run.usageLimitContinuationOfRunId === source.id).length,
           1,
         );
-        if (
-          readyScenario ||
-          snoozedRetry ||
-          rotatesForCacheTest ||
-          scenario === "restart-partial"
-        ) {
+        if (readyScenario || snoozedRetry || rotatesForCacheTest || multiChunk) {
           assert.notEqual(
             retry.providerThread.nativeThreadRef?.nativeId,
             old.providerThread.nativeThreadRef?.nativeId,
           );
           assert.include(retry.message.text, "The parser tests now pass");
           if (scenario === "ready") {
+            assertEvidence(retry.message.text);
+            assertEvidence(prompts[0]!);
             assert.include(retry.message.text, '"taskId":"held-child"');
             assert.include(retry.message.text, '"status":"idle","held":true');
             assert.include(retry.message.text, '"taskId":"parked-worker"');
@@ -2099,7 +2232,7 @@ it.effect.each([
             calls,
             scenario === "disabled" || scenario === "same-instance"
               ? 0
-              : scenario === "restart-partial"
+              : multiChunk || scenario === "exhausted-retries"
                 ? 3
                 : 1,
           );
@@ -2304,6 +2437,13 @@ it.effect.each([
           yield* finishTurn(turns[2]!, discarded.sequence);
         }
         yield* send("manual-checkpoint", "/compact");
+        if (scenario === "ready") {
+          const draining = yield* worker.drain().pipe(Effect.forkScoped);
+          yield* Deferred.await(manualInvoked);
+          yield* TestClock.adjust("100 seconds");
+          yield* Deferred.succeed(finishManual, undefined);
+          yield* Fiber.join(draining);
+        }
         if (scenario === "manual-cancel") {
           const draining = yield* worker.drain().pipe(Effect.forkScoped);
           yield* Deferred.await(manualInvoked);
@@ -2716,6 +2856,7 @@ it.effect.each([
           retry.providerThread.nativeThreadRef?.nativeId,
         );
         assert.include(continued.message.text, "Hold the PR until the documentation is ready.");
+        if (scenario === "ready") assertEvidence(continued.message.text);
         assert.include(continued.message.text, "without changing the public format");
         assert.equal(
           (continued.message.text.match(/Continuity checkpoint for the same conversation/g) ?? [])

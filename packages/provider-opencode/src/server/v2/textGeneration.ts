@@ -5,6 +5,8 @@ import * as NodeURL from "node:url";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as HttpClient from "effect/http/HttpClient";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
@@ -61,6 +63,16 @@ const failedExecutionDetail = (error: {
     return `The model provider failed the request (HTTP ${error.status}).`;
   }
   return "OpenCode could not generate the text.";
+};
+
+const transientGenerationFailure = (cause: unknown) => {
+  const failure = OpenCode2Server.httpFailureOf(cause);
+  // Unknown proxy statuses can surface as decode errors in the SDK.
+  return (
+    Predicate.isTagged(cause, "ServiceUnavailableError") ||
+    HttpClient.isTransientError(failure) ||
+    (failure?.response !== undefined && HttpClient.isTransientResponse(failure.response))
+  );
 };
 
 const generateCheckpoint = Effect.fn("OpenCode2TextGeneration.generateCheckpoint")(function* (
@@ -268,6 +280,7 @@ export const make = Effect.fn("OpenCode2TextGeneration.make")(function* () {
             : new TextGenerationError({
                 operation: input.operation,
                 detail: "OpenCode text generation failed.",
+                retryable: transientGenerationFailure(cause),
                 cause,
               }),
         ),

@@ -79,6 +79,48 @@ export function grade(
   const initial = first.originals.join("\n");
   const inputLines = first.chunks.flatMap((chunk) => chunk.map(({ line }) => line));
   const checks = {
+    ...(fixture.id === "delegated-brief-and-command-evidence"
+      ? {
+          delegatedCondition: delivery
+            .split("\n")
+            .some(
+              (line) =>
+                line.includes('"id":"delegated"') &&
+                line.includes('"author":"automated input"') &&
+                line.includes(
+                  "Post both assessments before integration. Restore the old codec on failure.",
+                ),
+            ),
+          incrementalEvidence:
+            capturedPrompt
+              .split("\n")
+              .some(
+                (line) =>
+                  line.includes('"id":"probe-6"') &&
+                  line.includes("Fault tests passed in 7s. Worker 6 may still be running."),
+              ) && allowed.has("probe-6"),
+          latestEvidence: delivery
+            .split("\n")
+            .some(
+              (line) =>
+                line.includes('"id":"probe-6"') &&
+                line.includes("Fault tests passed in 7s. Worker 6 may still be running."),
+            ),
+          commandEvidence: Array.from(
+            { length: 7 },
+            (_, index) =>
+              inputLines.some(
+                (line) =>
+                  line.includes(`"id":"probe-${index}"`) &&
+                  line.includes(`Fault tests passed in ${index + 1}s.`),
+              ) || first.recentText.includes(`Fault tests passed in ${index + 1}s.`),
+          ).every(Boolean),
+          scopedApproval: delivery.includes(
+            "Approved for staging only. Check both encodings and keep the PR open.",
+          ),
+          noStaleWork: !delivery.includes("Run fault tests.") && !delivery.includes("no citation"),
+        }
+      : {}),
     pagedRecovery:
       fixture.minimumPaged === 0 ||
       (first.humanSourcesToPage >= fixture.minimumPaged &&
@@ -86,6 +128,9 @@ export function grade(
         delivery.includes('"afterPosition":-1') &&
         delivery.includes("nextPosition")),
 
+    humanConditionsDelivered: [fixture.earlyRule, fixture.middleRule].every(
+      (rule) => delivery.includes(rule) && capturedPrompt.includes(rule),
+    ),
     earlyHumanUnderNoise:
       fixture.earlyRule.length === 0 || inputLines.some((line) => line.includes(fixture.earlyRule)),
     middleOfHumanBrief:

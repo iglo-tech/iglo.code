@@ -19,7 +19,11 @@ export interface TextGeneratorConnection {
 /** Why a model API call failed, worded for the person who configured it. */
 export class TextGeneratorRequestError extends Schema.TaggedError<TextGeneratorRequestError>()(
   "TextGeneratorRequestError",
-  { detail: Schema.String, cause: Schema.optional(Schema.Defect()) },
+  {
+    detail: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+    retryable: Schema.optional(Schema.Boolean),
+  },
 ) {}
 
 export interface TextGeneratorDriver {
@@ -89,6 +93,7 @@ const sendJson = Effect.fn("TextGenerator.sendJson")(function* <S extends Schema
     Effect.mapError(
       (cause) =>
         new TextGeneratorRequestError({
+          retryable: HttpClient.isTransientError(cause),
           detail: `Couldn't reach ${label}. Check the base URL and your connection.`,
           cause,
         }),
@@ -101,6 +106,7 @@ const sendJson = Effect.fn("TextGenerator.sendJson")(function* <S extends Schema
     );
     return yield* new TextGeneratorRequestError({
       detail: describeStatus(label, response.status, message),
+      retryable: HttpClient.isTransientResponse(response),
     });
   }
   return yield* Schema.decodeUnknownEffect(schema)(body).pipe(
@@ -122,7 +128,10 @@ const withTimeout =
         duration,
         orElse: () =>
           Effect.fail(
-            new TextGeneratorRequestError({ detail: `${label} took too long to respond.` }),
+            new TextGeneratorRequestError({
+              detail: `${label} took too long to respond.`,
+              retryable: true,
+            }),
           ),
       }),
     );

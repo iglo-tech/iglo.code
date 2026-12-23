@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Sse from "effect/encoding/Sse";
@@ -231,6 +232,24 @@ const fillCompactionRecents = HttpClient.transformResponse(
   }),
 );
 
+// OpenCode 2.6 can list a model before stateless generation finds it. Retry on the
+// borrowed server before the SDK decodes this 404 as a location or schema error.
+const retryColdGeneration = HttpClient.transform(
+  (
+    pending: Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError>,
+    request,
+  ) =>
+    request.method === "POST" && request.url.endsWith("/api/experimental/generate")
+      ? pending.pipe(
+          Effect.repeat({
+            while: ({ status }) => status === 404,
+            times: 3,
+            schedule: Schedule.exponential("1 second"),
+          }),
+        )
+      : pending,
+);
+
 /** @public */
 export const make: Effect.Effect<OpenCode2Client["Service"], never, HttpClient.HttpClient> =
   Effect.gen(function* () {
@@ -243,7 +262,10 @@ export const make: Effect.Effect<OpenCode2Client["Service"], never, HttpClient.H
           HttpClientRequest.setHeader("Authorization", basicAuthorization(password)),
         );
         return OpenCode.make({ baseUrl }).pipe(
-          Effect.provideService(HttpClient.HttpClient, fillCompactionRecents(authenticated)),
+          Effect.provideService(
+            HttpClient.HttpClient,
+            fillCompactionRecents(retryColdGeneration(authenticated)),
+          ),
           Effect.map((client) => ({
             client,
             usageLimits: (directory) =>

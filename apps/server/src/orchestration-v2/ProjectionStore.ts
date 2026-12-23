@@ -8509,7 +8509,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           if (!threads.length) return yield* new ProjectionStoreThreadNotFoundError({ threadId });
         }
         if (runIds?.length === 0) return;
-        const eligible = sql`type IN ${sql.literal(HANDOFF_HISTORY_ITEM_TYPES_LIST)}`;
+        const eligible =
+          mode === "checkpoint"
+            ? sql`(type IN ${sql.literal(HANDOFF_HISTORY_ITEM_TYPES_LIST)} OR type = 'approval_request')`
+            : sql`type IN ${sql.literal(HANDOFF_HISTORY_ITEM_TYPES_LIST)}`;
         const keys = yield* sql<{
           readonly rowid: number;
           readonly turn_item_id: string;
@@ -8529,8 +8532,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         `;
         if (!("leaveOut" in options)) {
           // Trim before materializing tool payloads in JS. Keep input and verdict in the same row.
-          const toolInput = sql`CAST(json_extract(payload_json, '$.input') AS TEXT)`;
-          const toolOutput = sql`CAST(json_extract(payload_json, '$.output') AS TEXT)`;
+          // Concatenation clears the SQLite JSON subtype, so short objects also reach JS as text.
+          const toolInput = sql`(json_extract(payload_json, '$.input') || '')`;
+          const toolOutput = sql`(json_extract(payload_json, '$.output') || '')`;
           const payload =
             mode !== "checkpoint"
               ? undefined
@@ -8538,10 +8542,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             CASE WHEN type = 'dynamic_tool' THEN json_set(
               payload_json,
               '$.input', CASE WHEN length(${toolInput}) > 640
-                THEN substr(${toolInput}, 1, 320) || ' […] ' || substr(${toolInput}, -320)
+                THEN substr(${toolInput}, 1, 320) || ' [truncated] ' || substr(${toolInput}, -320)
                 ELSE ${toolInput} END,
-              '$.output', CASE WHEN length(${toolOutput}) > 640
-                THEN substr(${toolOutput}, 1, 320) || ' […] ' || substr(${toolOutput}, -320)
+              '$.output', CASE WHEN length(${toolOutput}) > 3000
+                THEN substr(${toolOutput}, 1, 1000) || ' [truncated] ' || substr(${toolOutput}, -2000)
                 ELSE ${toolOutput} END
             )
             WHEN type = 'command_execution' AND length(${toolOutput}) > 2001

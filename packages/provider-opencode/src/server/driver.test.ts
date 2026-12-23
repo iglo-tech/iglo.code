@@ -273,29 +273,41 @@ it.layer(layer)("OpenCodeDriver runtime selection", (it) => {
       }),
   );
 
-  it.effect.each(["available", "rejected"] as const)(
+  it.effect.each(["available", "cold", "missing", "rejected", "proxy", "malformed"] as const)(
     "uses only the stateless endpoint for %s checkpoint generation",
     (scenario) =>
       Effect.gen(function* () {
         const requests: string[] = [];
+        const slow = yield* Deferred.make<void>();
         const replay = replayOpenCodeServer(OPENCODE_2_RESPONSES, "secret");
         const server = HttpClient.make((request) => {
           const route = new URL(request.url).pathname;
           if (request.method !== "POST") return replay.execute(request);
           requests.push(route);
           assert.equal(route, "/api/experimental/generate");
+          if (scenario === "missing" || (scenario === "cold" && requests.length <= 2)) {
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                Response.json(
+                  { name: "ModelNotFoundError", data: { message: "No model yet" } },
+                  { status: 404 },
+                ),
+              ),
+            );
+          }
           const entries = [{ section: "goal", text: "Keep parser escaping.", sources: ["brief"] }];
           return Effect.succeed(
             HttpClientResponse.fromWeb(
               request,
               Response.json(
-                scenario === "available"
+                scenario === "available" || scenario === "cold"
                   ? { data: { text: JSON.stringify({ entries }) } }
                   : { message: "Unavailable" },
-                { status: scenario === "available" ? 200 : 403 },
+                { status: scenario === "rejected" ? 403 : scenario === "proxy" ? 502 : 200 },
               ),
             ),
-          );
+          ).pipe(Effect.tap(() => (scenario === "cold" ? Deferred.await(slow) : Effect.void)));
         });
         const instance = yield* create(
           { serverUrl: "http://127.0.0.1:4096", serverPassword: "secret" },
@@ -307,9 +319,17 @@ it.layer(layer)("OpenCodeDriver runtime selection", (it) => {
           projectId: ProjectId.make("acme-app"),
           modelSelection: { instanceId: instance.instanceId, model: "openai/gpt-5.4" },
           prompt: "Historical data for the checkpoint",
-        }).pipe(Effect.exit);
-        assert.equal(result._tag, scenario === "available" ? "Success" : "Failure");
-        assert.deepEqual(requests, ["/api/experimental/generate"]);
+        }).pipe(Effect.result, Effect.forkScoped);
+        yield* TestClock.adjust("60 seconds");
+        yield* Deferred.succeed(slow, undefined);
+        const reply = yield* Fiber.join(result);
+        assert.equal(
+          reply._tag,
+          scenario === "available" || scenario === "cold" ? "Success" : "Failure",
+        );
+        if (reply._tag === "Failure")
+          assert.equal(reply.failure.retryable === true, scenario === "proxy");
+        assert.lengthOf(requests, scenario === "cold" ? 3 : scenario === "missing" ? 4 : 1);
       }),
   );
 

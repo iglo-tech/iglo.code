@@ -1,6 +1,10 @@
 import { expect, test } from "vite-plus/test";
-import { ThreadId, TurnItemId } from "@t3tools/contracts";
-import { prepareCheckpointInput } from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
+import { ProviderInstanceId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { renderThreadCheckpoint } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
+import {
+  fitCheckpoint,
+  prepareCheckpointInput,
+} from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
 import { cases } from "./cases.ts";
 import { grade } from "./grade.ts";
 
@@ -21,8 +25,46 @@ test("rejects stale, unsupported and incomplete claims", () => {
   expect(unsupported.checks.citedDecision).toBe(false);
 });
 
+test("keeps a whole decision and all its citations under pressure from references", () => {
+  const sources = Array.from(
+    { length: 8 },
+    (_, index) => `turn-item:message:00000000-0000-4000-8000-00000000000${index}`,
+  );
+  const goal = { section: "goal", text: "Validate the export.", sources: [sources[0]!] } as const;
+  const decision = {
+    section: "decision",
+    text: "Background. ".repeat(85) + "Publish only after a second review.",
+    sources,
+  } as const;
+  const noise = Array.from({ length: 40 }, (_, index) => ({
+    section: "reference" as const,
+    text: `Probe ${index}`,
+    sources,
+  }));
+  const known = new Set(sources);
+  const fitted = fitCheckpoint([goal, ...noise, decision], known);
+  if (!fitted) throw new Error("Missing fitted entries");
+  const delivered = renderThreadCheckpoint({
+    entries: fitted,
+    originals: [],
+    state: "{}",
+    prefix: "fixture",
+    fingerprint: "fixture",
+    modelSelection: { instanceId: ProviderInstanceId.make("fixture"), model: "fixture" },
+  });
+  expect(delivered).toContain(JSON.stringify(decision));
+  expect(delivered).not.toContain("Probe 39");
+  expect(fitCheckpoint([goal, { ...decision, sources: [] }], known)).toBeUndefined();
+  expect(
+    fitCheckpoint(
+      [goal, ...noise, { section: "reference", text: "Bogus", sources: ["invented"] }],
+      known,
+    ),
+  ).toBeUndefined();
+});
+
 test("segments a human message without gaps, duplicate segments, or broken Unicode", () => {
-  const initial = cases[1].initial;
+  const initial = cases[2].initial;
   const brief = initial.find(({ message }) => message.itemId === "long-brief")!;
   const extended = {
     ...brief,
@@ -52,7 +94,7 @@ test("segments a human message without gaps, duplicate segments, or broken Unico
 });
 
 test("bounds exact references for 60 long IDs and retains their source threads", () => {
-  const brief = cases[1].initial[0]!;
+  const brief = cases[2].initial[0]!;
   const threads = [
     ThreadId.make("acme/root"),
     ThreadId.make("acme/fork"),

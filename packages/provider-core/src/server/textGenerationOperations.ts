@@ -91,6 +91,7 @@ export const timeoutResponse =
               Effect.fail(
                 new TextGenerationError({
                   operation: request.operation,
+                  retryable: true,
                   detail: `Timed out after ${duration}.`,
                 }),
               ),
@@ -275,7 +276,7 @@ export function fromRunner(
             run({
               ...input,
               operation: "generateThreadCheckpoint",
-              responseTimeout: "45 seconds",
+              responseTimeout: "2 minutes",
               outputSchema: ThreadCheckpointOutput,
             }),
         }
