@@ -355,9 +355,12 @@ effectIt.layer(
           expect(committed.activeVersion).toBe("1.1.0");
           expect(committed.status).toBe("committed");
           expect(committed.dbValue).toBe("migrated history");
-          expect(committed.backup).toBe(false);
           expect(() => process.kill(previous.pid, 0)).toThrow();
           await stop(launcher);
+          // The launcher answers the trial before it deletes the backup.
+          expect(
+            await NodeFSP.readdir(NodePath.join(home, "runtime", "db-backup")).catch(() => []),
+          ).toEqual([]);
           const state = await readServiceState(statePath);
           expect(state.activeVersion).toBe("1.1.0");
           expect(state.update?.status).toBe("committed");
