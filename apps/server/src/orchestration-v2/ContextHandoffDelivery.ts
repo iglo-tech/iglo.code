@@ -52,6 +52,11 @@ export function renderThreadCheckpoint(checkpoint: OrchestrationV2ThreadCheckpoi
           `User messages without a full verbatim copy. Use thread_read with the listed threadId and itemId to recover them: ${JSON.stringify(checkpoint.humanSources)}`,
         ]
       : []),
+    ...(checkpoint.humanSourcesPage
+      ? [
+          `${checkpoint.humanSourcesPage.count} more user messages are available through the conversation history. Page the conversation with thread_read(${JSON.stringify({ threadId: checkpoint.humanSourcesPage.threadId, view: "messages", afterPosition: -1 })}). Pass each returned nextPosition as afterPosition to continue. Inherited items carry their original sourceThreadId.`,
+        ]
+      : []),
     "Model checkpoint (source item IDs in sources):",
     JSON.stringify(checkpoint.entries),
     ...(checkpoint.sourceThreads && Object.keys(checkpoint.sourceThreads).length > 0

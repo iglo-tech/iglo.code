@@ -1,5 +1,5 @@
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
-import type { OrchestrationV2HistoricalMessage } from "@t3tools/contracts";
+import type { OrchestrationV2HistoricalMessage, ThreadId, TurnItemId } from "@t3tools/contracts";
 import type * as DateTime from "effect/DateTime";
 import type { ThreadCheckpointEntry } from "@t3tools/provider-core/server/textGeneration";
 
@@ -171,12 +171,30 @@ export function prepareCheckpointInput(
   const omittedHuman = events.filter(
     ({ human, message }) => human && !literalIds.has(message.itemId),
   );
-  const humanSources = Array.from(
-    Map.groupBy(omittedHuman, ({ message }) => message.threadId),
-    ([threadId, items]) => ({ threadId, itemIds: items.map(({ message }) => message.itemId) }),
-  );
-  if (bytes(JSON.stringify(humanSources)) > 2_000)
-    return { reason: "human-references-exceed-budget" } as const;
+  const exactSources = new Map<ThreadId, Set<TurnItemId>>();
+  const byThread = Map.groupBy(omittedHuman, ({ message }) => message.threadId);
+  const anchors = [...byThread.values()].flatMap((items) => [items[0]!, items.at(-1)!]);
+  const rankedSources = omittedHuman
+    .toReversed()
+    .sort((a, b) => b.message.text.length - a.message.text.length);
+  let sourcesBudget = 1_150;
+  let retainedSources = 0;
+  for (const {
+    message: { threadId, itemId },
+  } of [...anchors, ...rankedSources]) {
+    const group = exactSources.get(threadId);
+    if (group?.has(itemId)) continue;
+    const cost = bytes(JSON.stringify(group ? itemId : { threadId, itemIds: [itemId] })) + 1;
+    if (cost > sourcesBudget) continue;
+    if (group) group.add(itemId);
+    else exactSources.set(threadId, new Set([itemId]));
+    retainedSources++;
+    sourcesBudget -= cost;
+  }
+  const humanSources = [...exactSources].map(([threadId, itemIds]) => ({
+    threadId,
+    itemIds: [...itemIds],
+  }));
 
   const lineLimit = 5_000;
   let allowance = (chunkBudget - lineLimit - 1) * maxChunks;
@@ -220,6 +238,7 @@ export function prepareCheckpointInput(
   return {
     chunks,
     humanSources,
+    humanSourcesToPage: omittedHuman.length - retainedSources,
     recent,
     recentText,
     originals,

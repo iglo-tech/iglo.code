@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { TurnItemId } from "@t3tools/contracts";
+import { ThreadId, TurnItemId } from "@t3tools/contracts";
 import { prepareCheckpointInput } from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
 import { cases } from "./cases.ts";
 import { grade } from "./grade.ts";
@@ -33,8 +33,7 @@ test("segments a human message without gaps, duplicate segments, or broken Unico
     undefined,
     true,
   );
-  expect(input && !("reason" in input)).toBe(true);
-  if (!input || "reason" in input) throw new Error("Missing checkpoint");
+  if (!input) throw new Error("Missing checkpoint");
   const segments = input.chunks.flatMap((chunk) =>
     chunk
       .filter(({ id }) => id === brief.message.itemId)
@@ -52,15 +51,31 @@ test("segments a human message without gaps, duplicate segments, or broken Unico
   expect(segments.map(({ text }) => text).join("")).toBe(extended.message.text);
 });
 
-test("declines the checkpoint when omitted human references cannot fit", () => {
+test("bounds exact references for 60 long IDs and retains their source threads", () => {
   const brief = cases[1].initial[0]!;
-  const input = prepareCheckpointInput(
-    Array.from({ length: 60 }, (_, index) => ({
-      ...brief,
-      message: { ...brief.message, itemId: TurnItemId.make(`rule-${index}-${"x".repeat(110)}`) },
-    })),
-    undefined,
-    true,
+  const threads = [
+    ThreadId.make("acme/root"),
+    ThreadId.make("acme/fork"),
+    ThreadId.make("acme/child"),
+  ];
+  const events = Array.from({ length: 60 }, (_, index) => ({
+    ...brief,
+    message: {
+      ...brief.message,
+      threadId: threads[Math.floor(index / 20)]!,
+      itemId: TurnItemId.make(`rule-${index}-${"x".repeat(110)}`),
+    },
+  }));
+  const input = prepareCheckpointInput(events, undefined, true);
+  if (!input) throw new Error("Missing checkpoint");
+  expect(input.humanSources.map(({ threadId }) => threadId)).toEqual(threads);
+  const exact = input.humanSources.flatMap(({ threadId, itemIds }) =>
+    itemIds.map((id) =>
+      events.some(({ message }) => message.threadId === threadId && message.itemId === id),
+    ),
   );
-  expect(input).toEqual({ reason: "human-references-exceed-budget" });
+  expect(exact.every(Boolean)).toBe(true);
+  expect(exact.length + input.humanSourcesToPage).toBe(input.omitted);
+  expect(input.humanSourcesToPage).toBeGreaterThan(40);
+  expect(Buffer.byteLength(JSON.stringify(input.humanSources))).toBeLessThan(1_200);
 });

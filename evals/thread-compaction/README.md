@@ -6,7 +6,8 @@ remaining work, and the input and delivery budgets. The fixture includes large t
 outputs and a decision that moves out of the recent tail. A second case puts older user
 instructions before hundreds of kilobytes of assistant output and checks that a constraint from
 the middle of a Unicode brief reaches the summarizer. Tests also cover messages that span more
-than one chunk and a reference list too large to hand off safely.
+than one chunk. A third case covers 220 short prompts with UUID-shaped IDs and checks that
+limited exact references are supplemented by working paging instructions.
 
 Run from `evals/` with `vp run thread-compaction --out runs/compaction`. This uses reviewed sample
 replies and makes no network requests. To grade captured output, pass `--model <replies.json>`,

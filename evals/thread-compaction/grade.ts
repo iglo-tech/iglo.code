@@ -15,7 +15,7 @@ export function grade(
   reply: ReadonlyArray<ThreadCheckpointEntry> = fixture.reply,
 ) {
   const first = prepareCheckpointInput(fixture.initial, undefined, true);
-  if (!first || "reason" in first) throw new Error("Initial checkpoint input is missing.");
+  if (!first) throw new Error("Initial checkpoint input is missing.");
   const later = prepareCheckpointInput(
     [...fixture.initial, ...fixture.later],
     {
@@ -24,7 +24,7 @@ export function grade(
     },
     true,
   );
-  if (!later || "reason" in later) throw new Error("Incremental checkpoint input is missing.");
+  if (!later) throw new Error("Incremental checkpoint input is missing.");
   const incremental = later.chunks.flatMap((chunk) => chunk.map(({ line }) => line));
   const capturedPrompt = checkpointPrompt({
     events: incremental,
@@ -43,6 +43,14 @@ export function grade(
     entries: fitted ?? [],
     originals: later.originals,
     humanSources: later.humanSources,
+    ...(later.humanSourcesToPage > 0
+      ? {
+          humanSourcesPage: {
+            threadId: fixture.initial[0]!.message.threadId,
+            count: later.humanSourcesToPage,
+          },
+        }
+      : {}),
     state: JSON.stringify({ pullRequests: [{ checks: "success" }] }),
     fingerprint: "fixture",
     prefix: "fixture",
@@ -71,6 +79,13 @@ export function grade(
   const initial = first.originals.join("\n");
   const inputLines = first.chunks.flatMap((chunk) => chunk.map(({ line }) => line));
   const checks = {
+    pagedRecovery:
+      fixture.minimumPaged === 0 ||
+      (first.humanSourcesToPage >= fixture.minimumPaged &&
+        later.humanSourcesToPage >= fixture.minimumPaged &&
+        delivery.includes('"afterPosition":-1') &&
+        delivery.includes("nextPosition")),
+
     earlyHumanUnderNoise:
       fixture.earlyRule.length === 0 || inputLines.some((line) => line.includes(fixture.earlyRule)),
     middleOfHumanBrief:
@@ -86,7 +101,8 @@ export function grade(
     literalInstructions:
       initial.includes("Never delete fixtures.") &&
       initial.includes("Do not publish a release.") &&
-      initial.includes("wait for CI before posting a PR.") &&
+      (initial.includes("wait for CI before posting a PR.") ||
+        inputLines.some((line) => line.includes("wait for CI before posting a PR."))) &&
       delivery.includes("Never delete fixtures.") &&
       delivery.includes("Do not publish a release."),
     omissionsReported: first.omitted > 0 && later.omitted > 0,

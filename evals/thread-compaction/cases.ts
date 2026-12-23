@@ -31,6 +31,7 @@ const continuityCase = {
   id: "parser-after-second-limit",
   source: "iglo-tech/iglo.code#192 review, using synthetic parser work",
   earlyRule: "",
+  minimumPaged: 0,
   middleRule: "",
   initial: [
     item(
@@ -139,6 +140,25 @@ export const cases = [
         item(1, `assistant-${index}`, "Assistant validation notes. ".repeat(125)),
       ),
       ...continuityCase.initial.slice(1),
+    ],
+  },
+  {
+    ...continuityCase,
+    id: "many-short-user-messages",
+    source: "iglo-tech/iglo.code#192, using realistic message ID shapes",
+    minimumPaged: 100,
+    initial: [
+      ...continuityCase.initial.slice(0, 2),
+      ...Array.from({ length: 220 }, (_, index) => [
+        item(
+          3,
+          `turn-item:message:00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+          `Task ${index}. ${"Keep the existing parser output. ".repeat(4)}`,
+          "user_message",
+        ),
+        item(3, `status-${index}`, "The fixture passes and needs documentation. ".repeat(14)),
+      ]).flat(),
+      ...continuityCase.initial.slice(3, 6),
     ],
   },
 ] as const;

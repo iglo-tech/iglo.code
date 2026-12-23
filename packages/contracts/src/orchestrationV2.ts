@@ -1558,6 +1558,7 @@ export const OrchestrationV2ThreadCheckpoint = Schema.Struct({
   humanSources: Schema.optional(
     Schema.Array(Schema.Struct({ threadId: ThreadId, itemIds: Schema.Array(TurnItemId) })),
   ),
+  humanSourcesPage: Schema.optional(Schema.Struct({ threadId: ThreadId, count: NonNegativeInt })),
   originalItemIds: Schema.optional(Schema.Array(Schema.String)),
   files: Schema.optional(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
   nextChunk: Schema.optional(NonNegativeInt),

@@ -1,6 +1,8 @@
 import {
   ContextHandoffId,
   isCompactionCommandMessage,
+  orchestrationV2SubagentDisplayStatus,
+  type OrchestrationV2Subagent,
   resolveTextGenerationSelectionEnabled,
   type OrchestrationV2ContextHandoff,
   type OrchestrationV2Run,
@@ -9,7 +11,8 @@ import {
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
-import { ContextHandoffBudgetError } from "@t3tools/provider-core/server/failure";
+import { ContextHandoffTaskStatusError } from "@t3tools/provider-core/server/failure";
+import { subagentHoldsCompletion } from "@t3tools/provider-core/server/subagentProjection";
 import { historicalMessage, limitCommandOutput } from "@t3tools/provider-core/server/handoffBudget";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -56,7 +59,7 @@ export const ThreadCheckpoints = Context.Reference<{
   readonly refreshDelivery: (
     threadId: ThreadId,
     handoffs: ReadonlyArray<OrchestrationV2ContextHandoff>,
-  ) => Effect.Effect<ReadonlyArray<OrchestrationV2ContextHandoff>, ContextHandoffBudgetError>;
+  ) => Effect.Effect<ReadonlyArray<OrchestrationV2ContextHandoff>, ContextHandoffTaskStatusError>;
   readonly preparePaused: (candidates: ReadonlyArray<Candidate>) => Effect.Effect<void>;
   readonly forStart: (
     request: CheckpointRequest,
@@ -80,7 +83,11 @@ const applicable = (run: OrchestrationV2Run) =>
   run.status !== "rolled_back" &&
   (run.status !== "cancelled" || run.startedAt !== null);
 
-const terminalTaskStatuses = new Set(["completed", "failed", "cancelled", "interrupted"]);
+const heldTask = (task: OrchestrationV2Subagent) =>
+  task.status === "idle" && task.origin === "app_owned" && task.completedAt === null;
+
+const liveTask = (task: OrchestrationV2Subagent) =>
+  subagentHoldsCompletion(task) || task.parked === true || heldTask(task);
 
 function liveState(
   {
@@ -96,14 +103,13 @@ function liveState(
     taskId: task.id,
     childThreadId: task.childThreadId ?? task.remoteChild?.threadId,
     childEnvironmentId: task.remoteChild?.environmentId,
-    status: task.status,
+    status: orchestrationV2SubagentDisplayStatus(task),
+    ...(heldTask(task) ? { held: true } : {}),
   });
-  const active = subagents.filter(({ status }) => !terminalTaskStatuses.has(status));
+  const active = subagents.filter(liveTask);
   const settled = subagents
     .filter(
-      (task) =>
-        terminalTaskStatuses.has(task.status) &&
-        (task.runId === null ? from <= 1 : coveredIds.has(task.runId)),
+      (task) => !liveTask(task) && (task.runId === null ? from <= 1 : coveredIds.has(task.runId)),
     )
     .toSorted((a, b) => DateTime.Order(b.updatedAt, a.updatedAt));
   const essentials = {
@@ -406,13 +412,9 @@ export const layer = Layer.effect(
           reason,
         });
       if (!input) return;
-      if ("reason" in input || stateText === undefined || !generation.generateThreadCheckpoint) {
+      if (stateText === undefined || !generation.generateThreadCheckpoint) {
         yield* log(
-          "reason" in input
-            ? input.reason
-            : stateText === undefined
-              ? "active-tasks-exceed-budget"
-              : "unsupported-generator",
+          stateText === undefined ? "active-tasks-exceed-budget" : "unsupported-generator",
         );
         return;
       }
@@ -428,6 +430,9 @@ export const layer = Layer.effect(
           modelSelection: model,
           selectionKey: snapshot.key,
           humanSources: input.humanSources,
+          ...(input.humanSourcesToPage > 0
+            ? { humanSourcesPage: { threadId: thread.id, count: input.humanSourcesToPage } }
+            : {}),
           entries,
           sourceThreads: Object.fromEntries(
             events.flatMap(({ message }) =>
@@ -700,7 +705,8 @@ export const layer = Layer.effect(
         const records = yield* projections
           .getThreadRecords(threadId, ["runs", "subagents"])
           .pipe(Effect.option);
-        if (records._tag === "None") return yield* new ContextHandoffBudgetError();
+        if (records._tag === "None")
+          return yield* new ContextHandoffTaskStatusError({ reason: "unavailable" });
         const refreshed: OrchestrationV2ContextHandoff[] = [];
         for (const handoff of handoffs) {
           const { history } = handoff;
@@ -713,7 +719,8 @@ export const layer = Layer.effect(
             handoff.coveredRunOrdinals,
             history.checkpoint.files ?? [],
           );
-          if (state === undefined) return yield* new ContextHandoffBudgetError();
+          if (state === undefined)
+            return yield* new ContextHandoffTaskStatusError({ reason: "overflow" });
           refreshed.push({
             ...handoff,
             history: { ...history, checkpoint: { ...history.checkpoint, state } },
@@ -723,10 +730,10 @@ export const layer = Layer.effect(
       },
       (effect, threadId) =>
         effect.pipe(
-          Effect.tapError(() =>
+          Effect.tapError(({ reason }) =>
             Effect.logInfo("Thread checkpoint delivery blocked", {
               threadId,
-              reason: "active-task-status-unavailable-or-over-budget",
+              reason,
             }),
           ),
         ),
