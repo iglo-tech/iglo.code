@@ -123,6 +123,9 @@ export async function prepareWebDependencies(
   );
   return {
     env: {
+      // An Ardia installed on this host only starts without a display. With one, the
+      // server looks for the desktop CLI in the empty test home and reports it missing.
+      DISPLAY: ":4773",
       PATH: `${bin}${inheritedPath ? `${NodePath.delimiter}${inheritedPath}` : ""}`,
       SHELL: "/bin/sh",
       IGLO_CODE_BUN_EXECUTABLE: paths.interpreter,
