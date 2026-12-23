@@ -776,9 +776,13 @@ current when an authorized change replaces a decision.
   [ThreadCheckpointService.ts](../../../apps/server/src/orchestration-v2/ThreadCheckpointService.ts)
   reads eligible activity and prepares a cited checkpoint using only the selected tool-free model.
   The quota worker schedules preparation alongside its regular sweep. The existing continuation
-  owns retries, including workflow-owned continuations. Turn start validates a ready checkpoint
-  and only then rotates the original provider's native context. Preserve the checkpoint when
-  delivery reselects history, including when a handoff body is stored separately from its marker.
+  owns retries, including workflow-owned continuations. Partial checkpoints retain validated
+  chunks for the same source but only complete checkpoints cross into a native session. Keep
+  immutable history validation separate from live PR, delegation, and queue status so turn start
+  can refresh those details without paying for another summary. Manual generation runs outside
+  the checkout lease. Preserve the checkpoint when delivery reselects history, including when a
+  handoff body is stored separately from its marker. Providers must expose an enforced tool-free
+  generation path, such as OpenCode 2's stateless endpoint, to appear in the picker.
 - **Context-ratio compaction and rotation.** `contextRotationRatio` (server
   setting, 0.5–0.95, default 0.78, null off; schema in
   [forkContextRotation.ts](../../../packages/contracts/src/forkContextRotation.ts),

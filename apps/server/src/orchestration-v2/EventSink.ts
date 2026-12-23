@@ -157,7 +157,7 @@ export interface EventSinkV2Shape {
     readonly commandId?: CommandId;
     readonly threadId: ThreadId;
     readonly runId: RunId;
-    readonly activeAttemptId: RunAttemptId;
+    readonly activeAttemptId: RunAttemptId | null;
     readonly expectedStatus: OrchestrationV2Run["status"];
     readonly expectedThreadSequence?: number;
     /** Also refuse while this run interrupt request is stored without its result. */

@@ -236,8 +236,9 @@ export function TextGeneratorsSettings({
             </AlertDialogTitle>
             <AlertDialogDescription>
               <T>
-                This deletes the API key stored on <Var>{environmentLabel}</Var>. Anything set to
-                use this generator falls back to the text generation model.
+                This deletes the API key stored on <Var>{environmentLabel}</Var>. Text tasks that
+                used it return to their defaults. For thread compaction, this means native
+                compaction and retry.
               </T>
             </AlertDialogDescription>
           </AlertDialogHeader>

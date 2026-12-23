@@ -990,17 +990,20 @@ const checkOpenCode2 = Effect.fn("checkOpenCode2")(function* (
       version,
     });
   }
-  return buildServerProvider({
-    presentation: OPENCODE_2_PRESENTATION,
-    enabled: true,
-    checkedAt,
-    models: openCode2ProviderModels(settings, result.value),
-    slashCommands: [COMPACT_SLASH_COMMAND],
-    probe:
-      result.value.length > 0
-        ? probe("ready", openCode2ReadyMessage(version, result.value.length))
-        : probe("warning", "OpenCode 2 is running, but it did not list any models yet."),
-  });
+  return {
+    ...buildServerProvider({
+      presentation: OPENCODE_2_PRESENTATION,
+      enabled: true,
+      checkedAt,
+      models: openCode2ProviderModels(settings, result.value),
+      slashCommands: [COMPACT_SLASH_COMMAND],
+      probe:
+        result.value.length > 0
+          ? probe("ready", openCode2ReadyMessage(version, result.value.length))
+          : probe("warning", "OpenCode 2 is running, but it did not list any models yet."),
+    }),
+    supportsThreadCheckpoint: true,
+  };
 });
 
 export const checkOpenCodeProviderStatus = Effect.fn("checkOpenCodeProviderStatus")(function* (

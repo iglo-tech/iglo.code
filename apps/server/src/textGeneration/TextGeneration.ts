@@ -124,7 +124,7 @@ export const make = Effect.gen(function* () {
       const current = yield* serverSettings.getSettings.pipe(Effect.orElseSucceed(() => null));
       if (
         current === null ||
-        selected === undefined ||
+        selected?.supportsThreadCheckpoint !== true ||
         unusable ||
         limited ||
         !resolveProjectProviderInstanceEnabled(current, projectId ?? null, selection.instanceId)

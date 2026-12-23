@@ -496,8 +496,12 @@ describe("serverSettings helpers", () => {
       apiKey: "",
       enabled: true,
     };
+    const project = ProjectId.make("parser");
+    const selection = createModelSelection(id, "fixture");
     const saved = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
       textGenerators: { [id]: generator },
+      threadCompactionModelSelection: selection,
+      projectSettingsOverrides: { [project]: { threadCompactionModelSelection: selection } },
     });
     const edited = applyServerSettingsPatch(saved, {
       textGenerators: { [id]: { update: { ...generator, enabled: false } } },
@@ -506,6 +510,8 @@ describe("serverSettings helpers", () => {
 
     // Removed elsewhere while an editor was open: its save must not bring it back.
     const removed = applyServerSettingsPatch(edited, { textGenerators: { [id]: null } });
+    expect(removed.threadCompactionModelSelection).toBeNull();
+    expect(removed.projectSettingsOverrides[project]?.threadCompactionModelSelection).toBeNull();
     const lateEdit = applyServerSettingsPatch(removed, {
       textGenerators: { [id]: { update: generator } },
     });

@@ -36,7 +36,8 @@ export function ThreadCompactionModelSettings({
     environmentId,
     settings,
     providers: serverProviders.filter(
-      (provider) => provider.driver === "claudeAgent" && provider.supportsTextGeneration !== false,
+      (provider) =>
+        provider.supportsThreadCheckpoint === true && provider.supportsTextGeneration !== false,
     ),
     projectId: target?.projectId ?? null,
     selections: [compactionSelection],
@@ -49,6 +50,8 @@ export function ThreadCompactionModelSettings({
   const compactionEntry = compactionTargets.entries.find(
     (entry) => entry.instanceId === compactionSelection?.instanceId,
   );
+  const unavailableSelection =
+    compactionSelection === null ? null : `${compactionSelection.model} (${gt`Unavailable`})`;
   const compactionSeed = compactionEntry ?? compactionTargets.entries[0];
   const compactionModel = compactionSelection?.model ?? compactionSeed?.models[0]?.slug ?? "";
   const compactionOptions = getTextGenerationModelOptionsByInstance(
@@ -62,7 +65,7 @@ export function ThreadCompactionModelSettings({
       serverScoped
       settingKeys={["threadCompactionModelSelection"]}
       {...setting("thread-compaction-model")}
-      description={gt`Summarizes long threads for compaction and while a provider is rate-limited. Selecting a model allows iglo.code to send conversation text and activity to it. Native compaction and retry are used by default.`}
+      description={gt`Summarizes long threads for compaction and while a provider is rate-limited. Selecting a model allows iglo.code to send conversation text and activity to it. Automatic retry uses native resume when the selected model is on the paused provider instance.`}
       resetAction={
         compactionSelection !== null || mixedCompactionModel ? (
           <SettingResetButton
@@ -87,8 +90,8 @@ export function ThreadCompactionModelSettings({
                 ? { triggerLabel: gt`Mixed` }
                 : compactionSelection === null
                   ? { triggerLabel: gt`Not set` }
-                  : !compactionEntry
-                    ? { triggerLabel: compactionSelection.model }
+                  : !compactionEntry && unavailableSelection !== null
+                    ? { triggerLabel: unavailableSelection }
                     : {})}
               getModelDisabledReason={compactionDisabledReason}
               onInstanceModelChange={(instanceId, model) => {
@@ -125,7 +128,7 @@ export function ThreadCompactionModelSettings({
           </div>
         ) : (
           <span className="text-sm text-muted-foreground">
-            {compactionSelection?.model ?? gt`No text generation providers available.`}
+            {unavailableSelection ?? gt`No tool-free compaction models available.`}
           </span>
         )
       }

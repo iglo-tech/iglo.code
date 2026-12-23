@@ -130,6 +130,8 @@ const withLivePresentation = (
     const next: { -readonly [K in keyof S]: S[K] } = {
       ...snapshot,
       investigatesCheckout: instance.investigatesCheckout === true,
+      supportsThreadCheckpoint:
+        instance.supportsThreadCheckpoint ?? snapshot.supportsThreadCheckpoint === true,
     };
     // Every vendor-installed driver reports setup, so clients can tell it from an older server.
     if (isVendorCliInstallDriver(created.driver)) {

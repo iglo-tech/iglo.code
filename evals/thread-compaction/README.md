@@ -1,0 +1,17 @@
+# Thread compaction continuity
+
+This offline replay checks the handoff after two successive compactions of a synthetic coding
+thread. It grades the original constraints, corrections, decision citations, finished work,
+remaining work, and the input and delivery budgets. The fixture includes large tool and assistant
+outputs and a decision that moves out of the recent tail.
+
+Run from `evals/` with `vp run thread-compaction --out runs/compaction`. This uses reviewed sample
+replies and makes no network requests. To grade captured output, pass `--model <replies.json>`,
+a JSON object keyed by case ID with arrays of checkpoint entries. Use `--baseline
+runs/compaction/results.json` to record previous scores alongside the current run. Run
+`vp test run evals/thread-compaction/run.test.ts` from the repository root to verify the grader.
+
+Add a synthetic example in `cases.ts` with its source and reference replies. The grader checks
+concrete facts and citations while allowing variations in wording. This replay measures the
+host's continuity and budget behavior and scores supplied answers. It costs nothing and makes
+no claim about a model's success rate.

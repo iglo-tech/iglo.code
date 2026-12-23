@@ -76,7 +76,7 @@ import {
 } from "./BackgroundCompaction.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
-import { preparedThreadCheckpointId, ThreadCheckpoints } from "./ThreadCheckpointService.ts";
+import { ThreadCheckpoints } from "./ThreadCheckpointService.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { canForkBusySourceNatively, isActiveRun } from "./CommandPolicy.ts";
 import { contextRotationRequested } from "./ForkContextRotation.ts";
@@ -973,6 +973,7 @@ export const layer: Layer.Layer<
       captureStartingRun: (run: OrchestrationV2Run) => void,
       admissionValid: Effect.Effect<boolean> | undefined,
       sharedPaths: ReadonlySet<string> | undefined,
+      manualCheckpoint: Effect.Success<ReturnType<typeof threadCheckpoints.prepareManual>>,
       skipCheckpoint = false,
     ) {
       const { runId, threadId } = input;
@@ -1614,6 +1615,30 @@ export const layer: Layer.Layer<
         brokenNativeThread &&
         providerThread.nativeThreadRef !== null &&
         !(yield* providerSessions.isLive(providerSessionId));
+      const checkpointMode = isCompactionCommandMessage(providerMessage)
+        ? "manual"
+        : run.usageLimitContinuationOfRunId !== undefined
+          ? "retry"
+          : undefined;
+      const findCheckpoint =
+        checkpointMode === undefined
+          ? Effect.undefined
+          : threadCheckpoints.forStart({
+              run,
+              mode: checkpointMode,
+              ...(manualCheckpoint === undefined ? {} : { prepared: manualCheckpoint }),
+            });
+      const checkpointBeforeOpen =
+        !skipCheckpoint &&
+        handoffs.length === 0 &&
+        nativeForkTransfer === undefined &&
+        !manualResume &&
+        !run.freshContext &&
+        providerThread.nativeThreadRef?.nativeId != null
+          ? yield* findCheckpoint
+          : undefined;
+      if (!(yield* isCurrentAttemptInStatus("starting"))) return;
+
       const sessionResult = yield* Effect.result(
         providerSessions.open({
           threadId: projection.thread.id,
@@ -1627,13 +1652,16 @@ export const layer: Layer.Layer<
           modelSelection: run.modelSelection,
           runtimePolicy: resolvedRuntimePolicy,
           expectedDriver: providerThread.nativeThreadRef?.driver ?? providerThread.driver,
-          ...(existingSessionProjection === undefined
+          ...(checkpointBeforeOpen !== undefined || existingSessionProjection === undefined
             ? {}
             : { resumeFromSession: existingSessionProjection }),
-          ...(providerThread.nativeThreadRef?.nativeId == null || brokenNativeThread
+          ...(providerThread.nativeThreadRef?.nativeId == null ||
+          brokenNativeThread ||
+          checkpointBeforeOpen !== undefined
             ? {}
             : { initialNativeThreadId: providerThread.nativeThreadRef.nativeId }),
-          ...(providerThread.nativeMetadata?.itemIdentityVersion === undefined
+          ...(providerThread.nativeMetadata?.itemIdentityVersion === undefined ||
+          checkpointBeforeOpen !== undefined
             ? {}
             : {
                 initialProviderItemIdentityVersion:
@@ -1642,6 +1670,7 @@ export const layer: Layer.Layer<
         }),
       );
       if (sessionResult._tag === "Failure") {
+        if (checkpointBeforeOpen !== undefined) return RETRY_WITHOUT_CHECKPOINT;
         const failure = sessionResult.failure;
         const requiresSignIn =
           "cause" in failure &&
@@ -1661,36 +1690,28 @@ export const layer: Layer.Layer<
       }
       const session = sessionResult.success;
       if (!(yield* isCurrentAttemptInStatus("starting"))) return;
-      const checkpointMode = isCompactionCommandMessage(providerMessage)
-        ? "manual"
-        : run.usageLimitContinuationOfRunId !== undefined
-          ? "retry"
-          : undefined;
-      const auxiliaryCheckpoint =
-        !skipCheckpoint &&
-        checkpointMode !== undefined &&
-        (checkpointMode === "manual" ||
-          projection.contextHandoffs.some(
-            (handoff) =>
-              run.usageLimitContinuationOfRunId !== undefined &&
-              handoff.id === preparedThreadCheckpointId(threadId) &&
-              handoff.targetRunId === run.usageLimitContinuationOfRunId,
-          )) &&
-        handoffs.length === 0 &&
-        nativeForkTransfer === undefined &&
-        !manualResume &&
-        !run.freshContext &&
-        providerThread.nativeThreadRef?.nativeId != null
-          ? yield* threadCheckpoints.forStart({ run, mode: checkpointMode })
-          : undefined;
+      let auxiliaryCheckpoint =
+        checkpointBeforeOpen === undefined ? undefined : yield* findCheckpoint;
+      if (checkpointBeforeOpen !== undefined && auxiliaryCheckpoint === undefined)
+        return RETRY_WITHOUT_CHECKPOINT;
       if (!(yield* isCurrentAttemptInStatus("starting"))) return;
 
+      const checkpointSources = new Set<RunId>();
+      let checkpointSource =
+        auxiliaryCheckpoint === undefined ? undefined : run.usageLimitContinuationOfRunId;
+      while (checkpointSource !== undefined && !checkpointSources.has(checkpointSource)) {
+        checkpointSources.add(checkpointSource);
+        const previous =
+          projection.runs.find(({ id }) => id === checkpointSource) ??
+          (yield* projectionStore.getRun(threadId, checkpointSource));
+        checkpointSource = previous?.usageLimitContinuationOfRunId;
+      }
       const checkpointAttachments =
-        auxiliaryCheckpoint !== undefined && run.usageLimitContinuationOfRunId !== undefined
-          ? (yield* projectionStore.getTurnStartHistory(threadId, [
-              run.usageLimitContinuationOfRunId,
-            ])).flatMap((item) => (item.type === "user_message" ? item.attachments : []))
-          : [];
+        checkpointSources.size === 0
+          ? []
+          : (yield* projectionStore.getTurnStartHistory(threadId, [...checkpointSources])).flatMap(
+              (item) => (item.type === "user_message" ? item.attachments : []),
+            );
       // A compaction carries no inline history, so with a full summary still pending the native
       // session holds none of the conversation: compacting it would summarize nothing.
       if (
@@ -2760,8 +2781,16 @@ export const layer: Layer.Layer<
             1_024 <=
             (yield* handoffContextForThread({ ...providerThread, nativeThreadRef: null }, true)
               .budget);
-        if (auxiliaryFits) appliedCheckpoint = auxiliaryCheckpoint.history;
-        if (auxiliaryFits && checkpointMode === "manual") {
+        if (auxiliaryCheckpoint !== undefined && !auxiliaryFits) {
+          yield* Effect.logDebug("Thread checkpoint fallback", {
+            threadId,
+            runId,
+            reason: "pending-native-work-or-handoff-budget",
+          });
+          return RETRY_WITHOUT_CHECKPOINT;
+        }
+        if (auxiliaryFits && auxiliaryCheckpoint) appliedCheckpoint = auxiliaryCheckpoint.history;
+        if (auxiliaryFits && auxiliaryCheckpoint && checkpointMode === "manual") {
           const { events: recoveryEventList } = yield* recoveryRecords();
           const now = yield* DateTime.now;
           const written = yield* writeBeforeStart({
@@ -3082,6 +3111,25 @@ export const layer: Layer.Layer<
           });
           return undefined;
         }
+        if (auxiliaryFits && checkpointMode === "retry") {
+          const latest = yield* threadCheckpoints.forStart({ run, mode: "retry" });
+          if (
+            !latest ||
+            latest.history.checkpoint.fingerprint !==
+              auxiliaryCheckpoint?.history.checkpoint.fingerprint ||
+            historyCost(
+              latest.history.messages,
+              latest.history.coverage + renderThreadCheckpoint(latest.history.checkpoint),
+            ) +
+              1_024 >
+              (yield* handoffContextForThread({ ...providerThread, nativeThreadRef: null }, true)
+                .budget)
+          ) {
+            return RETRY_WITHOUT_CHECKPOINT;
+          }
+          auxiliaryCheckpoint = latest;
+          appliedCheckpoint = latest.history;
+        }
         const {
           handoff,
           turnItem: handoffTurnItem,
@@ -3092,7 +3140,9 @@ export const layer: Layer.Layer<
           runId: run.id,
           activeAttemptId: attempt.id,
           expectedStatus: "starting",
-          ...(auxiliaryFits ? { expectedThreadSequence: auxiliaryCheckpoint.sequence } : {}),
+          ...(auxiliaryFits && auxiliaryCheckpoint
+            ? { expectedThreadSequence: auxiliaryCheckpoint.sequence }
+            : {}),
           events: auxiliaryFits
             ? [
                 ...recoveryEventList,
@@ -3476,7 +3526,10 @@ export const layer: Layer.Layer<
           // Delivery is what first stores a retry handoff; every other one is already stored.
           const unstoredHandoffIds = new Set(retryHandoffIds);
           const delivery = yield* deliverContextHandoffs({
-            handoffs: [...effectiveHandoffs, ...retryHandoff.handoffs],
+            handoffs: yield* threadCheckpoints.refreshDelivery(threadId, [
+              ...effectiveHandoffs,
+              ...retryHandoff.handoffs,
+            ]),
             deferInline: compact || slashCommand,
             providerThread: targetThread,
             runId: run.id,
@@ -3899,6 +3952,23 @@ export const layer: Layer.Layer<
             }
           }
           const admissionValid = admission?.valid;
+          const manualCheckpoint = yield* serverSettings.getSettings.pipe(
+            Effect.flatMap((settings) =>
+              settings.projectSettingsOverrides[thread.projectId]?.threadCompactionModelSelection ==
+                null && settings.threadCompactionModelSelection === null
+                ? Effect.undefined
+                : projectionStore.getRunMessage(input.threadId, input.runId),
+            ),
+            Effect.flatMap((message) =>
+              message !== undefined && isCompactionCommandMessage(message)
+                ? projectionStore.getRun(input.threadId, input.runId)
+                : Effect.undefined,
+            ),
+            Effect.orElseSucceed(() => undefined),
+            Effect.flatMap((run) =>
+              run === undefined ? Effect.undefined : threadCheckpoints.prepareManual(run),
+            ),
+          );
           let policyPaths: ReadonlyArray<string> = [];
           const withLease = Effect.gen(function* () {
             const project =
@@ -3916,10 +3986,12 @@ export const layer: Layer.Layer<
               captureStartingRun,
               admissionValid,
               shared?.paths,
+              manualCheckpoint,
             ).pipe(
               Effect.filterOrElse(
                 (started) => started !== RETRY_WITHOUT_CHECKPOINT,
-                () => start(input, captureStartingRun, admissionValid, shared?.paths, true),
+                () =>
+                  start(input, captureStartingRun, admissionValid, shared?.paths, undefined, true),
               ),
               Effect.map((started) => (started === RETRY_WITHOUT_CHECKPOINT ? undefined : started)),
             );

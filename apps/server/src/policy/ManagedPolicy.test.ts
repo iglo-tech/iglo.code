@@ -463,7 +463,7 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
     }),
   );
 
-  it.effect("clears disallowed speech cleanup model selections under allowedDrivers", () =>
+  it.effect("clears disallowed auxiliary model selections under allowedDrivers", () =>
     Effect.gen(function* () {
       const policy = yield* loadFrom(
         JSON.stringify({
@@ -473,22 +473,28 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         }),
       );
       const allowed = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4-mini" };
-      assert.isNull(
-        policy.providers.applyLimits({
-          ...DEFAULT_SERVER_SETTINGS,
-          speechPostProcessingModelSelection: {
-            instanceId: ProviderInstanceId.make("claudeAgent"),
-            model: "claude-haiku-4-5",
-          },
-        }).speechPostProcessingModelSelection,
-      );
-      assert.deepEqual(
-        policy.providers.applyLimits({
-          ...DEFAULT_SERVER_SETTINGS,
-          speechPostProcessingModelSelection: allowed,
-        }).speechPostProcessingModelSelection,
-        allowed,
-      );
+      const disallowed = {
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        model: "claude-haiku-4-5",
+      };
+      for (const setting of [
+        "speechPostProcessingModelSelection",
+        "threadCompactionModelSelection",
+      ] as const) {
+        assert.isNull(
+          policy.providers.applyLimits({
+            ...DEFAULT_SERVER_SETTINGS,
+            [setting]: disallowed,
+          })[setting],
+        );
+        assert.deepEqual(
+          policy.providers.applyLimits({
+            ...DEFAULT_SERVER_SETTINGS,
+            [setting]: allowed,
+          })[setting],
+          allowed,
+        );
+      }
     }),
   );
 

@@ -55,8 +55,7 @@ const makeSweep = Effect.gen(function* () {
       const revision = checkpointRevisions.get(event.threadId);
       const checkpointChanged =
         revision !== undefined &&
-        (event.type === "subagent.updated" ||
-          event.type === "thread.metadata-updated" ||
+        (event.type === "thread.metadata-updated" ||
           (event.type === "turn-item.updated" && event.payload.completedAt !== null));
       if (checkpointChanged) checkpointRevisions.set(event.threadId, revision + 1);
       return checkpointChanged || affectsLimitRecovery(event) ? due.invalidate : Effect.void;

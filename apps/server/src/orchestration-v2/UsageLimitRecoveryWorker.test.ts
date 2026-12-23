@@ -1,5 +1,7 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import {
+  ChatAttachmentId,
   CommandId,
   EnvironmentId,
   EventId,
@@ -15,6 +17,7 @@ import {
   TurnItemId,
   type OrchestrationV2DomainEvent,
 } from "@t3tools/contracts";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as Clock from "effect/Clock";
@@ -41,8 +44,10 @@ import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
+import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
+import * as ThreadCheckpointService from "./ThreadCheckpointService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import {
   makeDynamicToolItem,
@@ -707,6 +712,11 @@ describe("limitRecoveryCommand arming", () => {
 
 it.effect.each([
   "ready",
+  "manual-cancel",
+  "second-limit",
+  "cold-retry",
+  "same-instance",
+  "restart-partial",
   "disabled",
   "invalid",
   "unavailable",
@@ -752,17 +762,48 @@ it.effect.each([
         "old output from parser.test.ts\n".repeat(2_000),
       ].join("\n");
       const invoked = yield* Deferred.make<void>();
+      const manualInvoked = yield* Deferred.make<void>();
+      const secondChunkInvoked = yield* Deferred.make<void>();
+      const manualInterrupted = yield* Deferred.make<void>();
+      let updateChecksDuringStart: Effect.Effect<void> = Effect.void;
+      const initiallyLoaded: Array<string | undefined> = [];
+      const readyScenario =
+        scenario === "ready" ||
+        scenario === "manual-cancel" ||
+        scenario === "second-limit" ||
+        scenario === "cold-retry";
+      const image = {
+        type: "image",
+        id: ChatAttachmentId.make("fixture-diagram"),
+        name: "fixture-diagram.png",
+        mimeType: "image/png",
+        sizeBytes: 32,
+      } as const;
       let calls = 0;
       const checkpointSettings = {
         autoResumeLimitedThreads: true,
-        threadCompactionModelSelection: scenario === "disabled" ? null : auxiliary,
+        threadCompactionModelSelection:
+          scenario === "disabled"
+            ? null
+            : scenario === "same-instance"
+              ? modelSelection
+              : auxiliary,
+        textGenerators: {
+          [auxiliary.instanceId]: {
+            kind: "openaiCompatible" as const,
+            baseUrl: "https://example.test/v1",
+            apiKey: "",
+            enabled: true,
+          },
+        },
       };
       const runtime = ProviderReplayHarness.layerWithRegistry(
         { name: "thread-checkpoint" },
         ProviderAdapterRegistry.layerSingle({
           ...adapter,
-          openSession: (input) =>
-            adapter.openSession(input).pipe(
+          openSession: (input) => {
+            initiallyLoaded.push(input.initialNativeThreadId);
+            return adapter.openSession(input).pipe(
               Effect.map((session) => ({
                 ...session,
                 ensureThread: (request) => {
@@ -776,6 +817,7 @@ it.effect.each([
                       }),
                     );
                   return session.ensureThread(request).pipe(
+                    Effect.tap(() => updateChecksDuringStart),
                     Effect.map((thread) => ({
                       ...thread,
                       nativeThreadRef: {
@@ -787,7 +829,8 @@ it.effect.each([
                   );
                 },
               })),
-            ),
+            );
+          },
         }),
         {
           runEffectWorker: false,
@@ -797,7 +840,33 @@ it.effect.each([
               Effect.gen(function* () {
                 calls++;
                 assert.deepEqual(selected, auxiliary);
+                if (scenario === "restart-partial" && calls > 1) {
+                  assert.include(
+                    prompt,
+                    "Preserve the format and review the diff before opening the PR.",
+                  );
+                  assert.notInclude(prompt, "old output from parser.test.ts");
+                  if (calls === 2) {
+                    yield* Deferred.succeed(secondChunkInvoked, undefined);
+                    return yield* Effect.never;
+                  }
+                  return {
+                    entries: [
+                      {
+                        section: "goal" as const,
+                        text: "The parser tests now pass.",
+                        sources: [firstItemId],
+                      },
+                    ],
+                  };
+                }
                 if (calls === 2) {
+                  if (scenario === "manual-cancel") {
+                    yield* Deferred.succeed(manualInvoked, undefined);
+                    return yield* Effect.never.pipe(
+                      Effect.onInterrupt(() => Deferred.succeed(manualInterrupted, undefined)),
+                    );
+                  }
                   assert.include(
                     prompt,
                     "The parser tests now pass. Preserve the format and review the diff before opening the PR.",
@@ -865,7 +934,7 @@ it.effect.each([
           threadId,
           messageId: MessageId.make("checkpoint-user"),
           text: "Fix the parser without changing the public format. Keep the existing branch and open a PR only.",
-          attachments: [],
+          attachments: scenario === "second-limit" ? [image] : [],
           dispatchMode: { type: "start_immediately" },
           createdBy: "user",
           creationSource: "web",
@@ -959,6 +1028,90 @@ it.effect.each([
         yield* events.write({
           events: [turnItemUpdatedEvent("checkpoint-correction", correction, now)],
         });
+        const pr = { host: "github.com", repository: "acme/parser", number: 12 };
+        const syncChecks = (checksState: "pending" | "passing") =>
+          orchestrator.dispatch({
+            type: "thread.pull-request-link.sync",
+            commandId: CommandId.make(`checkpoint-checks-${checksState}`),
+            threadId,
+            ...pr,
+            stack: null,
+            snapshot: {
+              state: "open",
+              title: "Fix parser",
+              headBranch: "parser",
+              baseBranch: "main",
+              checksState,
+              isDraft: false,
+              updatedAt: null,
+              syncedAt: DateTime.formatIso(now),
+            },
+          });
+        const task = {
+          id: NodeId.make("checkpoint-task"),
+          threadId,
+          runId: source.id,
+          parentNodeId: source.rootNodeId ?? NodeId.make("checkpoint-task-parent"),
+          origin: "app_owned",
+          createdBy: "agent",
+          driver,
+          providerInstanceId: instanceId,
+          providerThreadId: old.providerThread.id,
+          childThreadId: null,
+          nativeTaskRef: null,
+          prompt: "Check docs",
+          title: "Documentation review",
+          model: null,
+          status: "running",
+          result: null,
+          startedAt: now,
+          completedAt: null,
+          updatedAt: now,
+        } as const;
+        const updateTask = (completed: boolean) =>
+          events.write({
+            events: [
+              {
+                id: EventId.make(completed ? "checkpoint-task-complete" : "checkpoint-task-start"),
+                type: "subagent.updated",
+                threadId,
+                runId: source.id,
+                occurredAt: now,
+                payload: completed
+                  ? { ...task, status: "completed", completedAt: now, result: "Docs reviewed" }
+                  : task,
+              },
+            ],
+          });
+        if (readyScenario) {
+          yield* orchestrator.dispatch({
+            type: "thread.pull-request.link",
+            commandId: CommandId.make("checkpoint-link-pr"),
+            threadId,
+            ...pr,
+            url: "https://github.com/acme/parser/pull/12",
+            source: "manual",
+          });
+          yield* syncChecks("pending");
+          yield* updateTask(false);
+        }
+        if (scenario === "restart-partial") {
+          yield* events.write({
+            events: Array.from({ length: 11 }, (_, index) =>
+              turnItemUpdatedEvent(
+                `checkpoint-chunk-${index}`,
+                {
+                  ...history,
+                  id: TurnItemId.make(`checkpoint-chunk-item-${index}`),
+                  messageId: MessageId.make(`checkpoint-chunk-message-${index}`),
+                  ordinal: 8 + index,
+                  text: `Parser validation ${index}. ${"Synthetic text. ".repeat(600)}`,
+                },
+                now,
+              ),
+            ),
+          });
+        }
         const before = yield* events.latestSequence();
         const store = yield* ProjectionStore.ProjectionStoreV2;
         const candidates = yield* store.getLimitRecoveryCandidates({
@@ -978,7 +1131,43 @@ it.effect.each([
         );
         yield* sweep;
         assert.isTrue((yield* store.getThread(threadId)).limitRecovery?.autoResume);
-        if (scenario === "ready" || scenario === "stale" || scenario === "replacement-refused") {
+        if (scenario === "restart-partial") {
+          yield* Deferred.await(secondChunkInvoked);
+          const checkpoints = yield* ThreadCheckpointService.ThreadCheckpoints;
+          const saved = (yield* store.getThreadRecords(threadId, [
+            "contextHandoffs",
+          ])).contextHandoffs.find(
+            ({ id }) => id === ThreadCheckpointService.preparedThreadCheckpointId(threadId),
+          );
+          assert.equal(saved?.history?.checkpoint?.nextChunk, 1);
+          yield* sweep;
+          assert.equal(calls, 2);
+          yield* checkpoints.preparePaused([]);
+          const rebuilt = yield* Layer.build(
+            ThreadCheckpointService.layer.pipe(
+              Layer.provide(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layer))),
+            ),
+          );
+          const restarted = yield* ThreadCheckpointService.ThreadCheckpoints.pipe(
+            Effect.provide(rebuilt),
+          );
+          const afterRestart = yield* events.latestSequence();
+          yield* restarted.preparePaused([{ id: threadId, latestRunId: source.id, revision: 0 }]);
+          yield* Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(afterRestart)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "context-handoff.updated" &&
+                    event.payload.history?.checkpoint !== undefined &&
+                    event.payload.history.checkpoint.nextChunk === undefined,
+                ),
+              ),
+          );
+          assert.equal(calls, 3);
+        }
+        if (readyScenario || scenario === "stale" || scenario === "replacement-refused") {
           yield* Stream.runHead(
             orchestrator
               .streamDomainEventsFrom(before)
@@ -991,7 +1180,7 @@ it.effect.each([
                 ),
               ),
           );
-        } else if (scenario !== "disabled") {
+        } else if (scenario !== "disabled" && scenario !== "same-instance") {
           yield* Deferred.await(invoked);
         }
         if (scenario === "stale") {
@@ -1005,6 +1194,27 @@ it.effect.each([
             ],
           });
         }
+        if (readyScenario) {
+          yield* updateTask(true);
+          updateChecksDuringStart = syncChecks("passing").pipe(Effect.asVoid, Effect.orDie);
+          const queued = makeRun(threadId, RunId.make("checkpoint-queued"), now, {
+            ordinal: source.ordinal + 1,
+            userMessageId: MessageId.make("checkpoint-queued-message"),
+            status: "queued",
+          });
+          yield* events.write({
+            events: [runEvent("checkpoint-queued", "run.created", queued, now)],
+          });
+        }
+        if (scenario === "cold-retry") {
+          const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+          const providerSessionId = old.providerThread.providerSessionId;
+          assert(providerSessionId !== null);
+          yield* sessions.release({
+            providerSessionId,
+            reason: "idle_timeout",
+          });
+        }
         assert.lengthOf(turns, 1);
         yield* TestClock.adjust("1 minute");
         yield* sweep;
@@ -1013,6 +1223,8 @@ it.effect.each([
         yield* worker.drain();
         assert.lengthOf(turns, 2);
         const retry = turns[1]!.turn;
+        if (scenario === "second-limit") assert.deepEqual(retry.message.attachments, [image]);
+        if (scenario === "cold-retry") assert.deepEqual(initiallyLoaded, [undefined, undefined]);
         assert.deepEqual(retry.modelSelection, modelSelection);
         assert.equal(retry.threadId, threadId);
         assert.equal(retry.runtimePolicy.cwd, cwd);
@@ -1022,12 +1234,18 @@ it.effect.each([
           after.runs.filter((run) => run.usageLimitContinuationOfRunId === source.id).length,
           1,
         );
-        if (scenario === "ready") {
+        if (readyScenario || scenario === "restart-partial") {
           assert.notEqual(
             retry.providerThread.nativeThreadRef?.nativeId,
             old.providerThread.nativeThreadRef?.nativeId,
           );
           assert.include(retry.message.text, "The parser tests now pass");
+          if (readyScenario) {
+            assert.include(retry.message.text, '"checks":"passing"');
+            assert.notInclude(retry.message.text, '"checks":"pending"');
+            assert.include(retry.message.text, '"status":"completed"');
+            assert.include(retry.message.text, "checkpoint-queued-message");
+          }
           assert.include(retry.message.text, "Continuity checkpoint for the same conversation");
           assert.isBelow(Buffer.byteLength(retry.message.text), Buffer.byteLength(transcript) / 4);
           const accepted = after.contextHandoffs.find(
@@ -1049,8 +1267,27 @@ it.effect.each([
           );
           assert.notInclude(retry.message.text, "Continuity checkpoint for the same conversation");
         }
-        assert.equal(calls, scenario === "disabled" ? 0 : 1);
-        if (scenario !== "ready") return;
+        assert.equal(
+          calls,
+          scenario === "disabled" || scenario === "same-instance"
+            ? 0
+            : scenario === "restart-partial"
+              ? 3
+              : 1,
+        );
+        if (!readyScenario || scenario === "cold-retry") return;
+        updateChecksDuringStart = Effect.void;
+        const queued = after.runs.find(({ id }) => id === RunId.make("checkpoint-queued"))!;
+        yield* events.write({
+          events: [
+            runEvent(
+              "checkpoint-queued-cancel",
+              "run.updated",
+              { ...queued, status: "cancelled" },
+              now,
+            ),
+          ],
+        });
         const retryRun = after.runs.find((run) => run.id === retry.runId)!;
         const waitingForEnd = Stream.runHead(
           orchestrator
@@ -1111,6 +1348,69 @@ it.effect.each([
             ),
           ],
         });
+        if (scenario === "second-limit") {
+          const secondReset = DateTime.formatIso(DateTime.add(later, { minutes: 1 }));
+          const secondFailure = Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(before)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "run.updated" &&
+                    event.payload.id === retry.runId &&
+                    event.payload.status === "failed",
+                ),
+              ),
+          );
+          yield* Queue.offer(turns[1]!.events, {
+            type: "turn.terminal",
+            driver,
+            providerThreadId: retry.providerThread.id,
+            providerTurnId: retriedTurn.value.payload.id,
+            runOrdinal: retryRun.ordinal,
+            failureItemOrdinal: 1,
+            status: "failed",
+            failure: {
+              class: "usage_limit",
+              message: "Window exhausted again",
+              code: null,
+              retryable: null,
+              resetAt: secondReset,
+            },
+            threadDisposition: "reusable",
+          });
+          yield* secondFailure;
+          const preSecondCheckpoint = yield* events.latestSequence();
+          yield* sweep;
+          yield* Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(preSecondCheckpoint)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "context-handoff.updated" &&
+                    event.payload.targetRunId === retry.runId &&
+                    event.payload.history?.checkpoint !== undefined &&
+                    event.payload.history.checkpoint.nextChunk === undefined,
+                ),
+              ),
+          );
+          yield* TestClock.adjust("1 minute");
+          yield* sweep;
+          yield* worker.drain();
+          yield* sweep;
+          yield* worker.drain();
+          assert.lengthOf(turns, 3);
+          assert.equal(calls, 2);
+          const resumed = turns[2]!.turn;
+          assert.deepEqual(resumed.message.attachments, [image]);
+          assert.notEqual(
+            resumed.providerThread.nativeThreadRef?.nativeId,
+            retry.providerThread.nativeThreadRef?.nativeId,
+          );
+          assert.include(resumed.message.text, "Hold the PR until the documentation is ready.");
+          return;
+        }
         yield* Queue.offer(turns[1]!.events, {
           type: "turn.terminal",
           driver,
@@ -1136,6 +1436,47 @@ it.effect.each([
             creationSource: "web",
           });
         yield* send("manual-checkpoint", "/compact");
+        if (scenario === "manual-cancel") {
+          const draining = yield* worker.drain().pipe(Effect.forkScoped);
+          yield* Deferred.await(manualInvoked);
+          const otherThread = ThreadId.make("checkpoint-shared-checkout");
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            commandId: CommandId.make("checkpoint-other-create"),
+            threadId: otherThread,
+            projectId,
+            title: "Shared checkout",
+            createdBy: "user",
+            creationSource: "web",
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: "parser",
+            worktreePath: cwd,
+          });
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make("checkpoint-other-message"),
+            threadId: otherThread,
+            messageId: MessageId.make("checkpoint-other-message"),
+            text: "Check the docs",
+            createdBy: "user",
+            creationSource: "web",
+            attachments: [],
+            dispatchMode: { type: "start_immediately" },
+          });
+          yield* worker.drain();
+          assert.equal(turns[2]?.turn.threadId, otherThread);
+          yield* orchestrator.dispatch({
+            type: "thread.stop",
+            commandId: CommandId.make("checkpoint-stop-manual"),
+            threadId,
+          });
+          yield* Deferred.await(manualInterrupted);
+          yield* Fiber.join(draining);
+          assert.lengthOf(turns, 3);
+          return;
+        }
         yield* worker.drain();
         assert.equal(calls, 2);
         assert.lengthOf(turns, 2);

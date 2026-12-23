@@ -52,7 +52,7 @@ export function renderThreadCheckpoint(checkpoint: OrchestrationV2ThreadCheckpoi
     ...(checkpoint.sourceThreads && Object.keys(checkpoint.sourceThreads).length > 0
       ? [`Thread IDs for inherited source items: ${JSON.stringify(checkpoint.sourceThreads)}`]
       : []),
-    "Recorded app state at compaction (verify before acting):",
+    "App state recorded by iglo.code (takes precedence over model notes on status):",
     checkpoint.state,
   ].join("\n");
 }

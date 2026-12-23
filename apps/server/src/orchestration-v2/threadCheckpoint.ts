@@ -1,102 +1,170 @@
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
-import type { OrchestrationV2HistoricalMessage, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2HistoricalMessage } from "@t3tools/contracts";
+import type * as DateTime from "effect/DateTime";
 import type { ThreadCheckpointEntry } from "@t3tools/provider-core/server/textGeneration";
 
 const bytes = (text: string) => Buffer.byteLength(text);
 const minimumHistoryBytes = 48_000;
 const maxInputBytes = 64_000;
-const maxSummaryBytes = 4_800;
-const recentBytes = 4_800;
-const instructionsBytes = 3_200;
+const maxSummaryBytes = 4_550;
+const recentBytes = 4_350;
+const maxChunks = 6;
 
 export interface CheckpointEvent {
   readonly ordinal: number;
   readonly message: OrchestrationV2HistoricalMessage;
   readonly human: boolean;
-  readonly source: OrchestrationV2TurnItem;
+  readonly updatedAt: DateTime.Utc;
 }
 
 export const checkpointDigest = (values: unknown) => fileContentRevision(JSON.stringify(values));
 
-const eventText = ({ message, human }: CheckpointEvent) =>
-  JSON.stringify({
+function eventText({ message, human }: CheckpointEvent, text = message.text, excerpted = false) {
+  return JSON.stringify({
     id: message.itemId,
     thread: message.threadId,
     author: human ? "user" : message.role === "user" ? "automated input" : "assistant or tool",
     kind: message.kind,
     status: message.status,
-    text: message.text,
+    text,
+    ...(excerpted ? { excerpted } : {}),
   });
+}
 
-function boundedSuffix<A>(items: ReadonlyArray<A>, budget: number, render: (item: A) => string) {
-  let index = items.length;
-  for (; index > 0; index--) {
-    const cost = bytes(render(items[index - 1]!)) + 1;
-    if (cost > budget) break;
-    budget -= cost;
+function excerpt(event: CheckpointEvent, budget: number): string | undefined {
+  const text = event.message.text;
+  if (text.length <= budget) {
+    const full = eventText(event);
+    if (bytes(full) <= budget) return full;
   }
-  return items.slice(index);
+  let length = Math.min(text.length, budget);
+  let lower = 0;
+  let upper = length;
+  let best: string | undefined;
+  while (lower <= upper) {
+    length = Math.floor((lower + upper) / 2);
+    const head = Math.ceil(length / 2);
+    const tail = Math.floor(length / 2);
+    const shortened =
+      text.slice(0, head).toWellFormed() +
+      "\n[… see source item …]\n" +
+      (tail ? text.slice(-tail).toWellFormed() : "");
+    const line = eventText(event, shortened, true);
+    if (bytes(line) <= budget) {
+      best = line;
+      lower = length + 1;
+    } else {
+      upper = length - 1;
+    }
+  }
+  return best;
+}
+
+const toolEvent = ({ message }: CheckpointEvent) =>
+  ["command_execution", "dynamic_tool", "web_search"].includes(message.kind);
+
+interface PreviousCheckpoint {
+  readonly through: number;
+  readonly tail: ReadonlySet<string>;
 }
 
 export function prepareCheckpointInput(
   events: ReadonlyArray<CheckpointEvent>,
-  after: number,
+  previous: PreviousCheckpoint | undefined,
   largeNativeContext: boolean,
 ) {
-  const recent = boundedSuffix(events, recentBytes, eventText);
-  const recentIds = new Set(recent.map(({ message }) => message.itemId));
-  const pending = events.filter(
-    (event) => event.ordinal > after && !recentIds.has(event.message.itemId),
+  const requests = events.filter(
+    ({ human, message }) => human || (message.role === "user" && !message.usageLimitResume),
   );
-  const pendingBytes = pending.reduce((total, event) => total + bytes(eventText(event)), 0);
+  const first = requests.find((event) => event.human) ?? requests[0];
+  const latest = requests.at(-1);
+  const reserved = new Set<string>(
+    [first, latest].flatMap((event) => (event === undefined ? [] : [event.message.itemId])),
+  );
+  const literalIds = new Set<string>();
+  const original = (event: CheckpointEvent, budget: number) => {
+    const line = excerpt(event, budget);
+    if (event.message.text.length <= budget && line === eventText(event))
+      literalIds.add(event.message.itemId);
+    return line;
+  };
+  const originals = [
+    ...(latest === undefined ? [] : [original(latest, 2_150)]),
+    ...(first === undefined || first === latest ? [] : [original(first, 1_550)]),
+  ].filter((line): line is string => line !== undefined);
+  let correctionBudget = 950;
+  for (const event of requests.toReversed()) {
+    if (!event.human || reserved.has(event.message.itemId)) continue;
+    const line = original(event, Math.min(475, correctionBudget));
+    if (line === undefined) continue;
+    originals.push(line);
+    reserved.add(event.message.itemId);
+    correctionBudget -= bytes(line) + 1;
+  }
+  const recent: CheckpointEvent[] = [];
+  let remaining = recentBytes;
+  for (const event of events.toReversed()) {
+    if (reserved.has(event.message.itemId) || event.message.text.length >= remaining) continue;
+    const cost = bytes(eventText(event)) + 1;
+    if (cost > remaining || (toolEvent(event) && cost > 800)) continue;
+    recent.unshift(event);
+    remaining -= cost;
+  }
+  const recentIds = new Set<string>(recent.map(({ message }) => message.itemId));
+  const pending = events.filter(
+    (event) =>
+      !recentIds.has(event.message.itemId) &&
+      (previous === undefined ||
+        event.ordinal > previous.through ||
+        previous.tail.has(event.message.itemId)),
+  );
+  const pendingBytes = pending.reduce((total, event) => total + bytes(event.message.text), 0);
   if (pending.length === 0 || (!largeNativeContext && pendingBytes < minimumHistoryBytes)) return;
-  const chunks: Array<Array<{ readonly id: string; readonly line: string }>> = [];
-  const recentText = recent.map(eventText).join("\n");
+  const recentText = [...originals, ...recent.map((event) => eventText(event))].join("\n");
   const chunkBudget = maxInputBytes - bytes(recentText) - 12_000;
+  const lines = pending.flatMap((event) => {
+    const line = excerpt(event, toolEvent(event) ? 550 : 5_000);
+    return line === undefined ? [] : [{ event, line, id: event.message.itemId }];
+  });
+  // Bound paid work even for imported multi-megabyte threads. Retain the newest
+  // outcomes and prioritize instructions and concrete decisions over old tool chatter.
+  const prioritized = lines
+    .toReversed()
+    .sort((a, b) => Number(toolEvent(a.event)) - Number(toolEvent(b.event)));
+  const included = new Set<string>();
+  let allowance = (chunkBudget - 5_001) * maxChunks;
+  for (const item of prioritized) {
+    const length = bytes(item.line) + 1;
+    if (length > allowance) continue;
+    included.add(item.id);
+    allowance -= length;
+  }
+  const chunks: Array<Array<{ readonly id: string; readonly line: string }>> = [];
   let chunk: (typeof chunks)[number] = [];
   let size = 0;
-  for (const event of pending) {
-    const line = eventText(event);
-    const serialized =
-      bytes(line) + 1 <= chunkBudget
-        ? line
-        : JSON.stringify({
-            id: event.message.itemId,
-            kind: event.message.kind,
-            status: event.message.status,
-            excerpt: event.message.text.slice(0, 6_000).toWellFormed(),
-            omitted: true,
-          });
-    const length = bytes(serialized) + 1;
+  for (const { id, line } of lines) {
+    if (!included.has(id)) continue;
+    const length = bytes(line) + 1;
     if (size + length > chunkBudget && chunk.length > 0) {
       chunks.push(chunk);
       chunk = [];
       size = 0;
     }
-    chunk.push({ id: event.message.itemId, line: serialized });
+    chunk.push({ id, line });
     size += length;
   }
   if (chunk.length > 0) chunks.push(chunk);
-  const human = events.filter((event) => event.human && !recentIds.has(event.message.itemId));
-  // Preserve the opening brief and the latest corrections independently of model output.
-  const opening = human[0];
-  const openingText = opening === undefined ? "" : eventText(opening);
-  const first =
-    bytes(openingText) <= instructionsBytes / 2
-      ? openingText
-      : JSON.stringify({
-          id: opening?.message.itemId,
-          thread: opening?.message.threadId,
-          excerpt: opening?.message.text.slice(0, 320).toWellFormed(),
-          truncated: true,
-        });
-  const corrections = boundedSuffix(
-    human.slice(first === "" ? 0 : 1),
-    instructionsBytes - bytes(first),
-    eventText,
-  );
-  const originals = [first, ...corrections.map(eventText)].filter(Boolean);
-  return { chunks, recent, recentText, originals };
+  for (const event of recent) {
+    if (!toolEvent(event)) literalIds.add(event.message.itemId);
+  }
+  return {
+    chunks,
+    recent,
+    recentText,
+    originals,
+    reserved,
+    omitted: events.length - literalIds.size,
+  };
 }
 
 export function checkpointPrompt(input: {
@@ -111,28 +179,45 @@ export function checkpointPrompt(input: {
     "Return only a JSON object with an entries array. Every entry has section, text, and sources (an array of supplied item IDs).",
     "Sections are goal, decision, attempt, open, next, reference. Preserve exact identifiers and paths. Keep decisions and why, failures and what they ruled out, unresolved work and concrete next steps.",
     "Integrate the prior checkpoint with the new events. Use recent events and app state to correct earlier claims, especially work completed, superseded instructions, and tasks still pending. Do not invent progress or permissions. Do not restate the recent events unless needed for continuity.",
-    "Keep the complete JSON within 4,800 UTF-8 bytes. Prefer useful specificity over exhaustive chronology.",
+    "Aim for about 650 words or fewer, with brief entries. Prefer useful specificity over exhaustive chronology.",
     "Previous checkpoint:",
     JSON.stringify(input.previous),
     "Chronological events:",
     ...input.events,
-    "Recent events:",
+    "Recent events and original requests:",
     input.recent,
     "App state:",
     input.state,
   ].join("\n");
 }
 
-export function validateCheckpoint(
+export function fitCheckpoint(
   entries: ReadonlyArray<ThreadCheckpointEntry>,
   sourceIds: ReadonlySet<string>,
-): boolean {
-  return (
-    entries.some((entry) => entry.section === "goal") &&
-    bytes(JSON.stringify(entries)) <= maxSummaryBytes &&
-    entries.every(
+): ReadonlyArray<ThreadCheckpointEntry> | undefined {
+  if (
+    !entries.some((entry) => entry.section === "goal") ||
+    entries.some(
       ({ text, sources }) =>
-        text.trim().length > 0 && sources.length > 0 && sources.every((id) => sourceIds.has(id)),
+        text.trim().length === 0 ||
+        sources.length === 0 ||
+        sources.some((id) => !sourceIds.has(id)),
     )
+  )
+    return;
+  if (bytes(JSON.stringify(entries)) <= maxSummaryBytes) return entries;
+  const priority = ["goal", "decision", "open", "next", "attempt", "reference"];
+  const valid = entries.toSorted(
+    (a, b) => priority.indexOf(a.section) - priority.indexOf(b.section),
   );
+  const selected: ThreadCheckpointEntry[] = [];
+  for (const entry of valid) {
+    const capped = {
+      ...entry,
+      text: entry.text.slice(0, 900).toWellFormed(),
+      sources: [...new Set(entry.sources)].slice(0, 6),
+    };
+    if (bytes(JSON.stringify([...selected, capped])) <= maxSummaryBytes) selected.push(capped);
+  }
+  return selected.some((entry) => entry.section === "goal") ? selected : undefined;
 }

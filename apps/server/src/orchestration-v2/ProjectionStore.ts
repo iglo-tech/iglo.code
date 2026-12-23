@@ -8247,6 +8247,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     >(
       keys: ReadonlyArray<K>,
       visit: (key: K, payload: string | undefined) => Effect.Effect<void, E>,
+      payloadExpression = sql`payload_json`,
     ) {
       for (let start = 0; start < keys.length;) {
         const ids: number[] = [];
@@ -8265,7 +8266,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ids.length === 0
             ? []
             : yield* sql<PayloadRow & { readonly rowid: number }>`
-                  SELECT rowid, payload_json FROM orchestration_v2_projection_turn_items
+                  SELECT rowid, ${payloadExpression} AS payload_json FROM orchestration_v2_projection_turn_items
                   WHERE rowid IN (SELECT value FROM json_each(${encodeRowIdList(ids)}))
                 `;
         const payloads = new Map(rows.map((row) => [row.rowid, row.payload_json]));
@@ -8282,7 +8283,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         threadId: ThreadId,
         runIds: ReadonlyArray<RunId | null> | undefined,
         options:
-          | { readonly mode: "turn-start" | "all" }
+          | { readonly mode: "turn-start" | "all" | "checkpoint" }
           | {
               readonly mode: "switch" | "bounded";
               readonly leaveOut: (
@@ -8312,13 +8313,35 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           FROM orchestration_v2_projection_turn_items
             ${mode === "turn-start" && runIds !== undefined ? sql`INDEXED BY orchestration_v2_projection_turn_items_thread_run_idx` : sql``}
           WHERE thread_id = ${threadId}
-            ${mode === "turn-start" ? sql`AND ${eligible}` : sql``}
+            ${mode === "turn-start" || mode === "checkpoint" ? sql`AND ${eligible}` : sql``}
             ${runIds === undefined ? sql`` : turnItemRunIdsMatch(threadId, runIds)}
           ORDER BY ${runIds === undefined ? sql`ordinal` : sql`+ordinal`} ASC, turn_item_id ASC
         `;
         if (!("leaveOut" in options)) {
-          return yield* visitPayloadPages(keys, (_key, payload) =>
-            decodeTurnItemPayload(payload).pipe(Effect.map(visit)),
+          // Trim before materializing tool payloads in JS. Keep input and verdict in the same row.
+          const toolInput = sql`CAST(json_extract(payload_json, '$.input') AS TEXT)`;
+          const toolOutput = sql`CAST(json_extract(payload_json, '$.output') AS TEXT)`;
+          const payload =
+            mode !== "checkpoint"
+              ? undefined
+              : sql`
+            CASE WHEN type = 'dynamic_tool' THEN json_set(
+              payload_json,
+              '$.input', CASE WHEN length(${toolInput}) > 640
+                THEN substr(${toolInput}, 1, 320) || ' […] ' || substr(${toolInput}, -320)
+                ELSE ${toolInput} END,
+              '$.output', CASE WHEN length(${toolOutput}) > 640
+                THEN substr(${toolOutput}, 1, 320) || ' […] ' || substr(${toolOutput}, -320)
+                ELSE ${toolOutput} END
+            )
+            WHEN type = 'command_execution' AND length(${toolOutput}) > 2001
+              THEN json_set(payload_json, '$.output', substr(${toolOutput}, -2001))
+            ELSE payload_json END
+          `;
+          return yield* visitPayloadPages(
+            keys,
+            (_key, body) => decodeTurnItemPayload(body).pipe(Effect.map(visit)),
+            payload,
           );
         }
         const past = toolRowsPastHandoff(keys);
@@ -8360,17 +8383,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       "ProjectionStore.getHandoffItems",
     )(function* (threadId, runIds, options) {
       const items: OrchestrationV2TurnItem[] = [];
-      yield* visitHistory(threadId, runIds, { mode: "all" }, (item) => {
-        if (options?.includeToolText && item.type === "dynamic_tool") {
-          const excerpt = (value: unknown) => {
-            const text = typeof value === "string" ? value : (JSON.stringify(value) ?? "");
-            return text.length <= 640 ? text : `${copyText(text.slice(0, 640).toWellFormed())} […]`;
-          };
-          items.push({ ...item, input: excerpt(item.input), output: excerpt(item.output) });
-        } else {
-          items.push(compactHandoffItem(item));
-        }
-      });
+      yield* visitHistory(
+        threadId,
+        runIds,
+        { mode: options?.includeToolText ? "checkpoint" : "all" },
+        (item) =>
+          items.push(
+            options?.includeToolText && item.type === "dynamic_tool"
+              ? item
+              : compactHandoffItem(item),
+          ),
+      );
       return items;
     });
 

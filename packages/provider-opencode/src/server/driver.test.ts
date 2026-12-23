@@ -8,6 +8,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
+  ProjectId,
   ProviderInstanceId,
   ProviderSessionId,
   ThreadId,
@@ -269,6 +270,46 @@ it.layer(layer)("OpenCodeDriver runtime selection", (it) => {
           capabilities.turns.supportsNativeGoals === true,
           version.endsWith("2.2.5") || version.endsWith("2.2.6"),
         );
+      }),
+  );
+
+  it.effect.each(["available", "rejected"] as const)(
+    "uses only the stateless endpoint for %s checkpoint generation",
+    (scenario) =>
+      Effect.gen(function* () {
+        const requests: string[] = [];
+        const replay = replayOpenCodeServer(OPENCODE_2_RESPONSES, "secret");
+        const server = HttpClient.make((request) => {
+          const route = new URL(request.url).pathname;
+          if (request.method !== "POST") return replay.execute(request);
+          requests.push(route);
+          assert.equal(route, "/api/experimental/generate");
+          const entries = [{ section: "goal", text: "Keep parser escaping.", sources: ["brief"] }];
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              Response.json(
+                scenario === "available"
+                  ? { data: { text: JSON.stringify({ entries }) } }
+                  : { message: "Unavailable" },
+                { status: scenario === "available" ? 200 : 403 },
+              ),
+            ),
+          );
+        });
+        const instance = yield* create(
+          { serverUrl: "http://127.0.0.1:4096", serverPassword: "secret" },
+          server,
+        );
+        assert.isDefined(instance.textGeneration.generateThreadCheckpoint);
+        const result = yield* instance.textGeneration.generateThreadCheckpoint!({
+          cwd: "/acme/app",
+          projectId: ProjectId.make("acme-app"),
+          modelSelection: { instanceId: instance.instanceId, model: "openai/gpt-5.4" },
+          prompt: "Historical data for the checkpoint",
+        }).pipe(Effect.exit);
+        assert.equal(result._tag, scenario === "available" ? "Success" : "Failure");
+        assert.deepEqual(requests, ["/api/experimental/generate"]);
       }),
   );
 

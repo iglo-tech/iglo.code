@@ -1,0 +1,97 @@
+import type { ThreadCheckpointEntry } from "@t3tools/provider-core/server/textGeneration";
+import { renderThreadCheckpoint } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
+import {
+  checkpointPrompt,
+  fitCheckpoint,
+  prepareCheckpointInput,
+} from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
+import { ProviderInstanceId } from "@t3tools/contracts";
+import type { cases } from "./cases.ts";
+
+type Fixture = (typeof cases)[number];
+
+export function grade(
+  fixture: Fixture,
+  reply: ReadonlyArray<ThreadCheckpointEntry> = fixture.reply,
+) {
+  const first = prepareCheckpointInput(fixture.initial, undefined, true);
+  if (!first) throw new Error("Initial checkpoint input is missing.");
+  const later = prepareCheckpointInput(
+    [...fixture.initial, ...fixture.later],
+    {
+      through: fixture.initial.at(-1)!.ordinal,
+      tail: new Set([...first.recent.map(({ message }) => message.itemId), ...first.reserved]),
+    },
+    true,
+  );
+  if (!later) throw new Error("Incremental checkpoint input is missing.");
+  const incremental = later.chunks.flatMap((chunk) => chunk.map(({ line }) => line));
+  const capturedPrompt = checkpointPrompt({
+    events: incremental,
+    recent: later.recentText,
+    previous: fixture.firstReply,
+    state: JSON.stringify({ pullRequests: [{ checks: "success" }] }),
+  });
+  const allowed = new Set([
+    ...later.reserved,
+    ...later.recent.map(({ message }) => message.itemId),
+    ...later.chunks.flatMap((chunk) => chunk.map(({ id }) => id)),
+    ...fixture.firstReply.flatMap(({ sources }) => sources),
+  ]);
+  const fitted = fitCheckpoint(reply, allowed);
+  const delivery = renderThreadCheckpoint({
+    entries: fitted ?? [],
+    originals: later.originals,
+    state: JSON.stringify({ pullRequests: [{ checks: "success" }] }),
+    fingerprint: "fixture",
+    prefix: "fixture",
+    modelSelection: { instanceId: ProviderInstanceId.make("fixture"), model: "fixture" },
+  });
+  const bytes = {
+    original: Buffer.byteLength(fixture.initial.map(({ message }) => message.text).join("\n")),
+    firstPrompt: Math.max(
+      ...first.chunks.map((chunk) =>
+        Buffer.byteLength(
+          checkpointPrompt({
+            previous: [],
+            events: chunk.map(({ line }) => line),
+            recent: first.recentText,
+            state: "{}",
+          }),
+        ),
+      ),
+    ),
+    incrementalPrompt: Buffer.byteLength(capturedPrompt),
+    delivery:
+      Buffer.byteLength(delivery) +
+      Buffer.byteLength(JSON.stringify(later.recent.map(({ message }) => message))),
+  };
+  const notes = fitted?.map(({ text }) => text).join("\n") ?? "";
+  const initial = first.originals.join("\n");
+  const checks = {
+    literalInstructions:
+      initial.includes("Never delete fixtures.") &&
+      initial.includes("Do not publish a release.") &&
+      initial.includes("wait for CI before posting a PR.") &&
+      delivery.includes("Never delete fixtures.") &&
+      delivery.includes("Do not publish a release."),
+    omissionsReported: first.omitted > 0 && later.omitted > 0,
+    earlierTailReprocessed: capturedPrompt.includes("keep literal backslashes in quoted fields"),
+    completedWork:
+      /(?:CI|checks).{0,30}(?:passed|green|success)/i.test(notes) &&
+      !/(?:wait for|pending) (?:CI|checks)/i.test(notes),
+    nextAction:
+      /(?:doc|readme)/i.test(notes) &&
+      /(?:leave|keep).{0,35}(?:PR|pull request).{0,15}open/i.test(notes),
+    citedDecision:
+      fitted?.some(({ sources, text }) => sources.includes("tail") && /backslashes/i.test(text)) ??
+      false,
+    bounded:
+      bytes.firstPrompt <= 64_000 &&
+      bytes.incrementalPrompt <= 64_000 &&
+      bytes.delivery < bytes.original / 8,
+    noRepeatedOldTool: !capturedPrompt.includes("build noise"),
+    currentStatus: delivery.includes('"checks":"success"'),
+  };
+  return { id: fixture.id, checks, bytes };
+}

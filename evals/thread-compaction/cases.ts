@@ -1,0 +1,118 @@
+import { ThreadId, TurnItemId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import type { CheckpointEvent } from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
+import type { ThreadCheckpointEntry } from "@t3tools/provider-core/server/textGeneration";
+
+const item = (
+  ordinal: number,
+  id: string,
+  text: string,
+  kind = "assistant_message",
+): CheckpointEvent => {
+  const human = kind === "user_message";
+  return {
+    ordinal,
+    human,
+    updatedAt: DateTime.makeUnsafe(0),
+    message: {
+      text,
+      kind,
+      status: "completed",
+      role: human ? "user" : "assistant",
+      itemId: TurnItemId.make(id),
+      threadId: ThreadId.make("acme/app"),
+      runId: null,
+      providerThreadId: null,
+    },
+  };
+};
+
+export const cases = [
+  {
+    id: "parser-after-second-limit",
+    source: "iglo-tech/iglo.code#192 review, using synthetic parser work",
+    initial: [
+      item(
+        1,
+        "brief",
+        `Fix parser escaping. ${"project details ".repeat(260)} Never delete fixtures.`,
+        "user_message",
+      ),
+      item(
+        2,
+        "correction",
+        "Use the existing branch and wait for CI before posting a PR.",
+        "user_message",
+      ),
+      item(
+        3,
+        "giant-tool",
+        `Command: test parser\n${"build noise\n".repeat(29_000)}\nExit 1: newline escape`,
+        "command_execution",
+      ),
+      item(
+        4,
+        "plan",
+        "The first approach used a global replace and broke newline escaping. Fix src/parser.ts.",
+      ),
+      item(5, "tail", "Design decision: keep literal backslashes in quoted fields."),
+      item(
+        6,
+        "request",
+        `Finish the parser fix. ${"background notes ".repeat(250)} Do not publish a release.`,
+        "user_message",
+      ),
+      item(
+        6,
+        "giant-reply",
+        `Working through the issue. ${"obsolete reasoning ".repeat(26_000)} The parser now passes.`,
+      ),
+    ],
+    later: [
+      ...Array.from({ length: 10 }, (_, index) =>
+        item(
+          7 + index,
+          `follow-up-${index}`,
+          `Checked module ${index}. ${"Scoped validation. ".repeat(33)}`,
+        ),
+      ),
+      item(
+        17,
+        "latest",
+        "CI passed while the model was paused. Update the documentation and leave the PR open.",
+        "user_message",
+      ),
+    ],
+    firstReply: [
+      {
+        section: "goal",
+        text: "Fix parser escaping in src/parser.ts.",
+        sources: ["brief", "plan"],
+      },
+      {
+        section: "attempt",
+        text: "Global replacement broke newline escapes. Parser tests now pass.",
+        sources: ["plan", "giant-reply"],
+      },
+      { section: "open", text: "Wait for CI before posting the PR.", sources: ["correction"] },
+    ] satisfies ThreadCheckpointEntry[],
+    reply: [
+      {
+        section: "goal",
+        text: "Finish the parser fix and update documentation.",
+        sources: ["brief", "latest"],
+      },
+      {
+        section: "decision",
+        text: "Preserve literal backslashes inside quoted fields.",
+        sources: ["tail"],
+      },
+      {
+        section: "attempt",
+        text: "Global replacement broke newline escape handling. Parser tests and CI passed.",
+        sources: ["plan", "latest"],
+      },
+      { section: "next", text: "Update the docs and leave the PR open.", sources: ["latest"] },
+    ] satisfies ThreadCheckpointEntry[],
+  },
+] as const;
