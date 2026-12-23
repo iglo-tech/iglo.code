@@ -9,7 +9,8 @@ the middle of a Unicode brief reaches the summarizer. Tests also cover messages 
 than one chunk. A third case covers 220 short prompts with UUID-shaped IDs and checks that
 limited exact references are supplemented by working paging instructions. A delegated task tests
 whether the rendered handoff retains a condition in the middle of the brief, scoped approval
-and the latest test result with its uncertainty, even when model notes omit those facts.
+and all seven command outcomes with their item IDs, timings and uncertainty, even when model
+notes omit those facts.
 
 Run from `evals/` with `vp run thread-compaction --out runs/compaction`. This uses reviewed sample
 replies and makes no network requests. To grade captured output, pass `--model <replies.json>`,

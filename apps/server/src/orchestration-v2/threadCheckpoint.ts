@@ -10,6 +10,7 @@ const maxSummaryBytes = 10_000;
 const recentBytes = 4_350;
 const maxChunks = 6;
 const lineLimit = 5_000;
+const commandShare = 800;
 
 export interface CheckpointEvent {
   readonly ordinal: number;
@@ -46,16 +47,25 @@ function excerpt(event: CheckpointEvent, budget: number): string | undefined {
     const full = eventText(event);
     if (bytes(full) <= budget) return full;
   }
+  const command = event.message.kind === "command_execution";
+  // historicalMessage prefixes command output with the invocation and exit status.
+  const header = command
+    ? (/^Command: [^\n]*\nExit code: [^\n]*\n/.exec(text)?.[0].length ?? 0)
+    : 0;
   let length = Math.min(text.length, budget);
   let lower = 0;
   let upper = length;
   let best: string | undefined;
   while (lower <= upper) {
     length = Math.floor((lower + upper) / 2);
-    const middle = event.message.role === "user" ? Math.floor(length / 3) : 0;
-    const start = Math.floor((text.length - middle) / 2);
-    const head = Math.floor((length - middle) / 2);
+    const middle = event.message.role === "user" || command ? Math.floor(length / 3) : 0;
+    const head = Math.max(
+      Math.floor((length - middle) / 2),
+      Math.min(header, Math.floor(length / 2)),
+    );
     const tail = length - middle - head;
+    const center = Math.floor((text.length + header - middle) / 2);
+    const start = Math.min(text.length - tail - middle, Math.max(head, center));
     const shortened = [
       text.slice(0, head),
       ...(middle ? [text.slice(start, start + middle)] : []),
@@ -168,16 +178,32 @@ export function prepareCheckpointInput(
     if (evidenceBytes < 1) break;
     if (!["command_execution", "dynamic_tool", "approval_request"].includes(event.message.kind))
       continue;
-    const line = excerpt(event, Math.min(lineLimit, evidenceBytes - 1));
+    // Reserve room for adjacent commands before expanding the newest results.
+    const budget = Math.min(lineLimit, evidenceBytes - 1);
+    const command = event.message.kind === "command_execution";
+    if (command && budget < commandShare && event.message.text.length > budget) break;
+    const line =
+      command && budget > commandShare
+        ? (excerpt(event, commandShare) ?? excerpt(event, budget))
+        : excerpt(event, budget);
     if (!line) break;
     evidence.set(event, line);
+    evidenceBytes -= bytes(line) + 1;
+  }
+  for (const [event, line] of evidence) {
+    const budget = Math.min(lineLimit, bytes(line) + evidenceBytes);
+    const expanded =
+      evidenceBytes > 0 && event.message.kind === "command_execution"
+        ? (excerpt(event, budget) ?? line)
+        : line;
+    evidenceBytes -= bytes(expanded) - bytes(line);
+    evidence.set(event, expanded);
     // Keep recent results visible to every summarization pass. Older oversized logs
     // have already been processed and remain available as excerpts at delivery.
     if (!previous || event.ordinal > previous.through || event.message.text.length <= lineLimit) {
-      pinned.set(event, line);
+      pinned.set(event, expanded);
       reserved.add(event.message.itemId);
     }
-    evidenceBytes -= bytes(line) + 1;
   }
   const recent: CheckpointEvent[] = [];
   let remaining = recentBytes;

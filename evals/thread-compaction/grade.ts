@@ -28,6 +28,23 @@ function reportsCiSuccess({ text }: ThreadCheckpointEntry) {
   });
 }
 
+function hasCommandResults(lines: ReadonlyArray<string>, allowed?: ReadonlySet<string>) {
+  return Array.from({ length: 7 }, (_, index) => {
+    const id = `probe-${index}`;
+    return (
+      (!allowed || allowed.has(id)) &&
+      lines.some(
+        (line) =>
+          line.includes(`"id":"${id}"`) &&
+          line.includes(`Command: probe ${index}\\nExit code: 0`) &&
+          line.includes(
+            `Fault tests passed in ${index + 1}s. Worker ${index} may still be running.`,
+          ),
+      )
+    );
+  }).every(Boolean);
+}
+
 export function grade(
   fixture: Fixture,
   reply: ReadonlyArray<ThreadCheckpointEntry> = fixture.reply,
@@ -110,30 +127,13 @@ export function grade(
                   "Post both assessments before integration. Restore the old codec on failure.",
                 ),
             ),
-          incrementalEvidence:
-            capturedPrompt
-              .split("\n")
-              .some(
-                (line) =>
-                  line.includes('"id":"probe-6"') &&
-                  line.includes("Fault tests passed in 7s. Worker 6 may still be running."),
-              ) && allowed.has("probe-6"),
-          latestEvidence: delivery
-            .split("\n")
-            .some(
-              (line) =>
-                line.includes('"id":"probe-6"') &&
-                line.includes("Fault tests passed in 7s. Worker 6 may still be running."),
-            ),
-          commandEvidence: Array.from(
-            { length: 7 },
-            (_, index) =>
-              inputLines.some(
-                (line) =>
-                  line.includes(`"id":"probe-${index}"`) &&
-                  line.includes(`Fault tests passed in ${index + 1}s.`),
-              ) || first.recentText.includes(`Fault tests passed in ${index + 1}s.`),
-          ).every(Boolean),
+          commandEvidence: hasCommandResults(inputLines),
+          incrementalEvidence: hasCommandResults(capturedPrompt.split("\n"), allowed),
+          deliveredEvidence: hasCommandResults(delivery.split("\n")),
+          evidenceBudget:
+            later.originals
+              .filter((line) => line.includes('"kind":"command_execution"'))
+              .reduce((size, line) => size + Buffer.byteLength(line) + 1, 0) <= 6_000,
           scopedApproval: delivery.includes(
             "Approved for staging only. Check both encodings and keep the PR open.",
           ),

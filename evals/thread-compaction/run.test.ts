@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { ProviderInstanceId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { ProviderInstanceId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
 import { renderThreadCheckpoint } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import {
   checkpointPrompt,
@@ -12,6 +12,36 @@ import { grade } from "./grade.ts";
 test.each(cases)("preserves checkpoint continuity for $id", (fixture) => {
   const row = grade(fixture);
   expect(Object.entries(row.checks).filter(([, pass]) => !pass)).toEqual([]);
+});
+
+test("keeps exits and output-centered evidence for long commands with full identifiers", () => {
+  const fixture = cases.find(({ id }) => id === "delegated-brief-and-command-evidence")!;
+  const command =
+    "vp test run packages/codec/src/parser/Compatibility.test.ts packages/codec/src/parser/LegacyEscaping.test.ts packages/codec/src/parser/Unicode.test.ts";
+  const initial = fixture.initial.map((event) => {
+    if (!event.message.itemId.startsWith("probe-")) return event;
+    const index = event.message.itemId.slice(-1);
+    return {
+      ...event,
+      message: {
+        ...event.message,
+        threadId: ThreadId.make("00000000-0000-4000-8000-000000000001"),
+        runId: RunId.make("00000000-0000-4000-8000-000000000002"),
+        itemId: TurnItemId.make(`turn-item:command:00000000-0000-4000-8000-00000000000${index}`),
+        text: event.message.text.replace("probe ", command + " --case "),
+      },
+    };
+  });
+  const input = prepareCheckpointInput(initial, undefined, true)!;
+  for (let index = 0; index < 7; index++) {
+    const line = input.originals.find((row) =>
+      row.includes(`"id":"turn-item:command:00000000-0000-4000-8000-00000000000${index}"`),
+    );
+    expect(line).toContain(`Command: ${command} --case ${index}\\nExit code: 0`);
+    expect(line).toContain(
+      `Fault tests passed in ${index + 1}s. Worker ${index} may still be running.`,
+    );
+  }
 });
 
 test("rejects stale, unsupported and incomplete claims", () => {
