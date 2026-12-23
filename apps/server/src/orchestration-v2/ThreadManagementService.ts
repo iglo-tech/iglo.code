@@ -1978,7 +1978,11 @@ const make = Effect.gen(function* () {
         Stream.mergeAll(
           // Background work can end without another run, and nothing else archives the thread later.
           (input.action === "archive"
-            ? (["run.updated", "provider-thread.updated"] as const)
+            ? ([
+                "run.updated",
+                "provider-thread.updated",
+                "thread.background-waits-updated",
+              ] as const)
             : (["run.updated"] as const)
           ).map((eventType) =>
             orchestrator.streamStoredEventsFrom({

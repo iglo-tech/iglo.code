@@ -25,11 +25,16 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as NodeOS from "node:os";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import { readInheritedHandoffItems, visibleConversationItems } from "./ContextHandoffService.ts";
+import {
+  pastedTextSources,
+  readInheritedHandoffItems,
+  visibleConversationItems,
+} from "./ContextHandoffService.ts";
 import { contextBoundaryOrdinal, isScheduledFreshRun } from "./contextBoundary.ts";
 import {
   checkpointDigest,
@@ -191,6 +196,7 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
   threadId: ThreadId,
   runId: RunId,
   includeRun: boolean,
+  attachmentsDir: string,
 ) {
   const { thread, runs, attempts, providerThreads, subagents, contextHandoffs, runtimeRequests } =
     yield* projections.getThreadRecords(threadId, [
@@ -274,7 +280,13 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
               reason: item.reason,
             }),
           }
-        : historicalMessage(limitCommandOutput(item));
+        : historicalMessage(
+            limitCommandOutput(
+              item.type === "user_message"
+                ? { ...item, text: item.text + pastedTextSources(item, attachmentsDir) }
+                : item,
+            ),
+          );
     if (historical === null) return [];
     const run = item.runId === null ? undefined : runById.get(item.runId);
     const automatedRetryPrompt =
@@ -350,6 +362,7 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
 export const layer = Layer.effect(
   ThreadCheckpoints,
   Effect.gen(function* () {
+    const { attachmentsDir } = yield* ServerConfig.ServerConfig;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const settings = yield* ServerSettings.ServerSettingsService;
     const generation = yield* TextGeneration.TextGeneration;
@@ -402,7 +415,7 @@ export const layer = Layer.effect(
       for (let attempt = 0; attempt < 2; attempt++) {
         const sequence =
           attempt === 0 ? sequenceAtRead : yield* sink.latestSequence({ threadId: id });
-        const source = yield* sourceRead(projections, id, runId, include);
+        const source = yield* sourceRead(projections, id, runId, include, attachmentsDir);
         if (
           sequence === (yield* sink.latestSequence({ threadId: id })) &&
           source?.thread.projectId === thread.projectId &&

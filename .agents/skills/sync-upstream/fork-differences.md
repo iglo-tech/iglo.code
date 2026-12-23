@@ -807,6 +807,8 @@ current when an authorized change replaces a decision.
   prompt. Preserve the checkpoint when delivery reselects history, including when a
   handoff body is stored separately from its marker. Providers must expose an enforced tool-free
   generation path, such as OpenCode 2's stateless endpoint, to appear in the picker.
+  Checkpoints build their own history text, so apply what upstream adds to handoff messages
+  (such as `pastedTextSources`) there too.
 - **Context-ratio compaction and rotation.** `contextRotationRatio` (server
   setting, 0.5–0.95, default 0.78, null off; schema in
   [forkContextRotation.ts](../../../packages/contracts/src/forkContextRotation.ts),

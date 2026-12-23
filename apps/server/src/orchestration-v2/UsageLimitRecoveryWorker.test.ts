@@ -1,3 +1,4 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import {
@@ -31,6 +32,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ServerConfig from "../config.ts";
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as OrchestratorMcpService from "../mcp/OrchestratorMcpService.ts";
 import type { McpInvocationScope } from "../mcp/McpInvocationContext.ts";
@@ -879,6 +881,7 @@ it.effect.each([
       const assertEvidence = (text: string) => {
         for (const [id, fact] of [
           ["delegated-brief", delegatedCondition],
+          ["delegated-brief", "[Pasted text:"],
           ["fault-test", testResult],
           ["check-result", "Format checks passed in 28s."],
           ["scoped-decision", "acceptAlways"],
@@ -1720,7 +1723,16 @@ it.effect.each([
                   ordinal: 8,
                   createdBy: "agent",
                   creationSource: "mcp",
-                  attachments: [],
+                  attachments: [
+                    {
+                      type: "file",
+                      id: "checkpoint-pasted-log",
+                      name: "pasted-text.txt",
+                      mimeType: "text/plain",
+                      sizeBytes: 12,
+                      source: { _tag: "pasted-text" },
+                    },
+                  ],
                   text:
                     "Delegated task. " +
                     "context ".repeat(200) +
@@ -1867,6 +1879,11 @@ it.effect.each([
             const rebuilt = yield* Layer.build(
               ThreadCheckpointService.layer.pipe(
                 Layer.provide(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layer))),
+                Layer.provide(
+                  ServerConfig.layerTest(cwd, { prefix: "t3-checkpoint-restart-" }).pipe(
+                    Layer.provide(NodeServices.layer),
+                  ),
+                ),
               ),
             );
             const restarted = yield* ThreadCheckpointService.ThreadCheckpoints.pipe(
