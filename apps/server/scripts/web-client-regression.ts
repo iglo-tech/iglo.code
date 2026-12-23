@@ -586,6 +586,9 @@ export async function runWebClientRegression(
       // The composer and cached history stay visible while disconnected.
       await unavailable.waitFor({ state: "hidden" });
       await visible(page.getByTestId("composer-editor"));
+      // The composer returns before the reloaded history has rendered and synced.
+      await visible(page.getByText("Finished from environment-a.", { exact: true }).first());
+      await page.getByText(/^Syncing messages/).waitFor({ state: "hidden" });
       NodeAssert.equal(
         await page.getByText("Finished from environment-a.", { exact: true }).count(),
         1,

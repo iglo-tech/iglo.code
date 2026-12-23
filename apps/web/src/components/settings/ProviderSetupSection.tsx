@@ -1,3 +1,4 @@
+import { isProviderCheckPending } from "@t3tools/client-runtime/state/provider-instance-display";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import {
@@ -163,6 +164,7 @@ function ProviderSetupActions({
     );
   const installed =
     provider.installed || (!usesCustomBinary && installation?.installedVersion != null);
+  const checking = !installed && isProviderCheckPending(provider);
   const queryError = authQuery.error ?? installQuery.error;
   const actionsDisabled = pendingLabel !== null || queryError !== null;
   const linkedPath = provider.versionAdvisory?.executablePath ?? installation?.executablePath;
@@ -174,15 +176,17 @@ function ProviderSetupActions({
         ? gt`Running the ${{ name }} installer.`
         : installation?.phase === "verifying"
           ? gt`Checking ${{ name }}.`
-          : installed
-            ? linkedVersion
-              ? gt`Installed, version ${{ version: linkedVersion }}.`
-              : gt`Installed.`
-            : usesCustomBinary
-              ? enabled
-                ? gt`The configured ${{ name }} binary is unavailable.`
-                : gt`The configured ${{ name }} binary has not been checked.`
-              : gt`Not installed.`;
+          : checking
+            ? gt`Checking ${{ name }}.`
+            : installed
+              ? linkedVersion
+                ? gt`Installed, version ${{ version: linkedVersion }}.`
+                : gt`Installed.`
+              : usesCustomBinary
+                ? enabled
+                  ? gt`The configured ${{ name }} binary is unavailable.`
+                  : gt`The configured ${{ name }} binary has not been checked.`
+                : gt`Not installed.`;
   const installOutput =
     installation?.output && (installActive || installation.phase === "failed")
       ? installation.output
@@ -300,6 +304,7 @@ function ProviderSetupActions({
                     <T>Cancel installation</T>
                   </Button>
                 ) : !installActive &&
+                  !checking &&
                   // The server offers it while the CLI is missing or only an earlier release's copy runs.
                   provider.setup?.canInstall &&
                   !usesCustomBinary ? (

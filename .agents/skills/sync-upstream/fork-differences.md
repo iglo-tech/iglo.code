@@ -253,7 +253,8 @@ current when an authorized change replaces a decision.
   packages such as `ffi-rs`, and `onnxruntime-node` for the dictation cleanup worker
   in `speech/cleanup/CleanupTagger.ts`) resolves from `dirname(process.execPath)` or through
   `HostProcess.resolveHostModuleUrl`. The archive builder keeps only the target's ONNX
-  binding (`pruneOnnxBindings` in `scripts/lib/cli-stage.ts`). Recheck upstream imports for new
+  binding (`pruneOnnxBindings` in `scripts/lib/cli-stage.ts`). `pruneCursorSdkBuilds` there keeps the Cursor SDK's
+  `dist/bundled`, which Bun resolves; upstream's version keeps `dist/cjs` and deletes `bundled`. Recheck upstream imports for new
   `import.meta`-relative lookups; the archive smoke asserts the resource monitor runs. Server `*.raw.*`
   assets (`rawAsset.ts`) reach the executable through the pack's `__T3CODE_SERVER_ASSETS__` define, never
   from disk beside it; their fork edits (Bun spawns, `~/.iglo.code`, naming) live in the asset files.

@@ -83,6 +83,11 @@ export const REMOVED_PATHS = [
   "scripts/lib/compile-cache.*",
   "scripts/test-cached.*",
   "scripts/lib/cached-tests.*",
+  // Package configs that only cache `vp run test`; the fork keeps the plain package.json scripts.
+  "evals/vite.config.ts",
+  "packages/shared/vite.config.ts",
+  // Tests of the Playwright page helpers; the fork's ServerBrowserPage.ts drives Ardia.
+  "apps/server/src/preview/ServerBrowserPage.test.ts",
   // Node SEA CLI packaging (compile cache, embedded chunk assets, linux-arm64 injection); the fork builds with Bun.
   "apps/server/src/cliCompileCache.*",
   "scripts/lib/linux-arm64-sea.*",

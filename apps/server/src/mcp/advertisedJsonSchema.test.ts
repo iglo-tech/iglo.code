@@ -136,3 +136,14 @@ it("advertises null for queue beforeRunId, which moves a queued message to the e
     anyOf: [{ type: "string" }, { type: "null" }],
   });
 });
+
+it("advertises null for the nested model selection ids thread_import accepts as null", () => {
+  expect(advertisedOptions(ProjectToolkit.tools.thread_import, ["modelSelection"])).toMatchObject({
+    properties: {
+      provider: { anyOf: [{ type: "string" }, { type: "null" }] },
+      instanceId: { anyOf: [{ type: "string" }, { type: "null" }] },
+      model: { type: "string" },
+    },
+    required: ["model"],
+  });
+});
