@@ -7117,6 +7117,12 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
   it.effect.each([
     { selected: "opus", reported: "claude-opus-5-6", cacheModel: "claude-opus-5-6" },
     {
+      selected: "claude-next-9",
+      reported: "claude-next-9",
+      cacheModel: "claude-next-9",
+      customModels: ["claude-next-9"],
+    },
+    {
       selected: "claude-opus-5-5[1m]",
       reported: "claude-opus-5-5",
       cacheModel: "claude-opus-5-5",

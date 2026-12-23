@@ -334,9 +334,10 @@ export function verifiedClaudePromptCacheModel(
   reported: string | undefined,
 ): string | null {
   if (!reported || reported === "<synthetic>") return null;
-  const expected = resolveClaudeCatalogModel(catalog, selected.replace(/\[1m\]$/iu, ""));
+  const requested = selected.replace(/\[1m\]$/iu, "");
   const actual = resolveClaudeReportedModelSlug(catalog, reported);
-  return expected?.model.slug === actual ? actual : null;
+  if (requested === reported) return actual;
+  return resolveClaudeCatalogModel(catalog, requested)?.model.slug === actual ? actual : null;
 }
 
 export function getClaudeCatalogModelCapabilities(
