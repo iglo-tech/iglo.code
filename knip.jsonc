@@ -25,6 +25,7 @@
     "apps/web/src/connection/desktopLocal.ts": ["exports"],
     "evals/mcp-tool-use/devices.ts": ["exports"],
     "evals/mcp-tool-use/secret-grading.ts": ["exports"],
+    "packages/client-runtime/src/checkoutBranch.ts": ["exports"],
     "packages/client-runtime/src/connection/routes.ts": ["exports"],
     "packages/client-runtime/src/connection/wakeups.ts": ["exports"],
     "packages/client-runtime/src/wordDiffCoverage.ts": ["exports"],

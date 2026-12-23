@@ -126,6 +126,8 @@ function headline(
       return resolve(msg`${{ host }} is not linked to your T3 Connect account`);
     case "relay_error":
       return resolve(msg("T3 Connect returned an error"));
+    case "server_error":
+      return resolve(msg`iglo.code on ${{ host }} returned an error`);
     case "tunnel_pending":
       return resolve(msg`${{ host }}'s tunnel is still being set up`);
     case "tunnel_not_enabled":
@@ -271,6 +273,13 @@ function steps(
       return [
         resolve(msg("Wait a few minutes. iglo.code retries on its own.")),
         resolve(msg("If it keeps failing, copy the diagnostics and report it.")),
+      ];
+    case "server_error":
+      return [
+        resolve(msg`Retry. If it keeps failing, restart iglo.code on ${{ host }}.`),
+        resolve(
+          msg`If that doesn't help, copy the diagnostics and check iglo.code's log on ${{ host }} for the trace ID.`,
+        ),
       ];
     case "tunnel_not_enabled":
       return [

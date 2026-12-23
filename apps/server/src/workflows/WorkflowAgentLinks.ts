@@ -364,7 +364,7 @@ export const make = Effect.gen(function* () {
             ),
           );
           if ("detail" in recovery)
-            return { ending: "limited", detail: recovery.detail, reply: "" };
+            return { ending: "limited", detail: recovery.detail, reply: "", usageLimited: true };
           if (recovery.status === "continued" && recovery.runId !== turnId) {
             limitedSource = failedId;
             target = recovery.runId;
@@ -379,6 +379,7 @@ export const make = Effect.gen(function* () {
           ending: limited ? "limited" : status === "failed" ? "failed" : "stopped",
           detail: error ? `${status}: ${error}` : status,
           reply: "",
+          ...(limited ? { usageLimited: true } : {}),
         };
       }
       // The wait answered for a turn that has not ended. Asking again at once would spin.

@@ -11,6 +11,9 @@ current when an authorized change replaces a decision.
   continuation links. The general recovery worker must also skip old arms whose step
   has since ended or moved on. A person's explicit resume or later independent turn
   keeps normal thread recovery.
+  A turn a usage limit ended keeps the fork's `limited` ending and carries upstream's
+  `usageLimited` flag beside it. Only the flag skips the unused retry round after a pause,
+  so runs journaled before it existed replay the same way.
 - **Workflow visibility.** Preserve the collapsed, project-scoped Workflows shelf and its
   live subscription beyond the history window. A run belongs to its subject's project,
   else its step threads', else the one it was started from (`originProjectId`, which
@@ -632,6 +635,8 @@ current when an authorized change replaces a decision.
     `sidebarExcludedEnvironmentIds`, `filterSidebarProjectScopeKeysByEnvironment`, and the
     `excludedEnvironmentIds` plumbing through the sidebar, drafts, project groups, and
     `chat.new`): the rail has no place for it.
+    Upstream's active project filter button under the search field ("Show all projects")
+    stays out too: the rail already shows the selection and clears it with All projects.
   - **New thread.** The header is the search field with a ghost pencil icon beside
     it, with no Add project or filter buttons (adding lives in the command palette). A
     one-project rail scope starts the thread there, preferring the open thread's

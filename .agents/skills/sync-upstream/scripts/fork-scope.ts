@@ -201,7 +201,7 @@ export const REMOVED_PATHS = [
   "apps/server/src/desktopUpdate/DesktopAppUpdate.test.ts",
   "apps/server/src/guest/*.test.ts",
   "apps/server/src/orchestration-v2/GuestShare.test.ts",
-  "apps/server/src/preview/DesktopBrowserChannel.test.ts",
+  "apps/server/src/preview/DesktopBrowserChannel.*",
   "apps/server/src/resourceTelemetry/DesktopTelemetryReceiver.test.ts",
   "apps/server/src/relay/AgentAwarenessRelay.test.ts",
   "apps/web/src/browser/ElectronBrowserHost.*test.tsx",

@@ -559,6 +559,11 @@ function SidebarUpdateControl() {
           ? [gt`Update iglo.code to ${{ version: manualVersion }} manually on this machine.`]
           : []
       }
+      releaseNotes={
+        localUpdateVersion !== null && state && state.releaseNotes.length > 0 ? (
+          <SidebarUpdateReleaseNotes embedded shell={window.desktopBridge} state={state} />
+        ) : null
+      }
       restarts={everything.restarts}
       checking={providerCheck === "dialog"}
       onConfirm={() => void runEverything()}

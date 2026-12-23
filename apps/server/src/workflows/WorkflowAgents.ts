@@ -56,12 +56,15 @@ export const AgentResult = Schema.Struct({
    * How the turn ended. `stopped` is someone ending it on purpose, which is not a reason to try
    * again. A `failed` turn died, a `limited` turn has no recovery left, and an `unknown`
    * result may still have a running turn on the other side of a lost response.
+   * An `unreadable` turn failed, but its cause could not be read.
    */
-  ending: Schema.Literals(["completed", "failed", "stopped", "limited", "unknown"]),
+  ending: Schema.Literals(["completed", "failed", "stopped", "limited", "unknown", "unreadable"]),
   detail: Schema.String,
   reply: Schema.String,
   /** What the agent submitted against the output schema, when it did. */
   output: Schema.optional(Schema.Json),
+  /** The turn failed on a provider usage limit, which a try at once only meets again. */
+  usageLimited: Schema.optional(Schema.Boolean),
 });
 export type AgentResult = typeof AgentResult.Type;
 
