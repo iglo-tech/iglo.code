@@ -581,6 +581,8 @@ current when an authorized change replaces a decision.
   `.github/scripts/ci-changes.cjs` stays because `vp run check:changed` uses it. Upstream's
   shared Vite task cache (`infra/task-cache`, `.task-cache.json`, and its root
   `vite.config.ts` hooks) targets upstream's own Cloudflare worker; keep it removed.
+  Package `vite.config.ts` files that only cache `vp run test` are pruned too; keep the plain `test`
+  script in each `package.json`, which upstream deletes.
   Upstream's e2e scenarios (`scripts/scenarios`, `scripts/e2e.config.ts`,
   `prove-scenario`, and the `e2e`/`@e2e-dev/*` dependencies) drive the iOS
   simulator alongside the web client; they stay removed with their docs.
@@ -933,6 +935,9 @@ current when an authorized change replaces a decision.
   `t3_context`), Codex context keys, metric names, `t3_relay`, `t3_fetch`, `t3_write_pty`.
   Linked environments must run the same names: a peer on an older build answers
   forwarded calls with "tool not found".
+- **Fields kept in settlement sweeps.** Upstream decodes sweep rows through the trimmed `SweepThread`
+  in `ProjectionStore.ts` and drops every other field in SQL. The fork also reads `limitRecovery` and
+  `backgroundWaits` there; keep them in that schema.
 - **Recurring scheduled occurrences.** `ScheduledTaskService.runTask` skips a recurring
   fire while the bound thread still has this task's run queued or running, through one
   filtered `getProjectThreadRecords` read (`runScheduledTaskId` + `runStatuses`), instead
