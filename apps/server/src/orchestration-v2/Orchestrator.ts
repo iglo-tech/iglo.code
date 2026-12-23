@@ -20118,7 +20118,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         .pipe(mapDispatchError(command));
       const now = yield* DateTime.now;
       const checkpointPending = yield* hasUnsettledCheckpointCapture(command.threadId);
+      const pendingRows = yield* sql`SELECT id FROM thread_watches
+        WHERE watcher_id = ${command.threadId} AND paused = 0 AND pending_at IS NOT NULL
+        AND id IN ${sql.in(threadWatchWake.rows)}`.pipe(mapDispatchError(command));
       if (
+        pendingRows.length !== threadWatchWake.rows.length ||
         shell === null ||
         !isLocalTopLevel(thread) ||
         watchThreadClosed(thread) ||

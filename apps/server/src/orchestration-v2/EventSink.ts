@@ -36,6 +36,7 @@ import * as SqlError from "effect/sql/SqlError";
 
 import { replayAndBufferProjectedLiveEvents } from "./LiveStreamBudget.ts";
 import { ThreadWatchWake } from "./ThreadWatchStore.ts";
+import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import type { UnsequencedProjectEvent } from "../persistence/OrchestrationEventStore.ts";
 import { projectStoredEventForWire } from "./WireProjection.ts";
 import { makeRunOutcomeRecorder, type RunOutcome } from "./RunMetrics.ts";
@@ -1307,7 +1308,27 @@ const layerBase: Layer.Layer<
           );
           yield* effectOutbox.enqueue(input.effects);
           if (input.commandType === "thread.stop") {
-            yield* sql`DELETE FROM thread_watches WHERE watcher_id = ${input.threadId}`;
+            yield* sql`UPDATE thread_watches SET paused = 1, pending_at = NULL
+              WHERE watcher_id = ${input.threadId}`;
+            yield* sql`UPDATE thread_watches SET event = 'stopped', failure = NULL, pending_at = NULL,
+              updated_at = ${DateTime.formatIso(input.acceptedAt)},
+              summary = 'Stopped by user.' || CASE WHEN event IN ('blocked','decision') THEN ' ' || summary ELSE '' END
+              WHERE lead_id = ${input.threadId} AND event IS NOT 'done' AND event IS NOT 'stopped'`;
+          } else if (
+            input.commandType === "message.dispatch" &&
+            normalized.some(
+              (event) =>
+                event.type === "message.updated" &&
+                event.payload.role === "user" &&
+                event.payload.notification === undefined &&
+                event.payload.delegatedCompletion === undefined &&
+                !isNativeMaintenanceCommand(event.payload),
+            )
+          ) {
+            // A notification or background compaction must not undo an explicit Stop.
+            yield* sql`UPDATE thread_watches SET paused = 0 WHERE watcher_id = ${input.threadId} AND paused = 1`;
+            yield* sql`UPDATE thread_watches SET event = NULL, summary = NULL, updated_at = NULL
+              WHERE lead_id = ${input.threadId} AND event = 'stopped'`;
           }
           const threadWatchWake = yield* ThreadWatchWake;
           if (

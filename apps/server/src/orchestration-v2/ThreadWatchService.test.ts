@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import {
   CheckpointScopeId,
   CommandId,
+  EnvironmentId,
   EventId,
   MessageId,
   NodeId,
@@ -21,15 +22,25 @@ import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as Replay from "../../testkit/ProviderReplayHarness.ts";
+import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import * as McpToolAccess from "../mcp/McpToolAccess.ts";
+import * as WatchHandlers from "../mcp/toolkits/threadWatch/handlers.ts";
+import { ThreadWatchToolkit } from "../mcp/toolkits/threadWatch/tools.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
+import * as CommandReceiptStore from "./CommandReceiptStore.ts";
+import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadWatch from "./ThreadWatchService.ts";
-import { THREAD_WATCH_BATCH_MS, THREAD_WATCH_MESSAGE_PREFIX } from "./ThreadWatchStore.ts";
+import {
+  makeStore,
+  THREAD_WATCH_BATCH_MS,
+  THREAD_WATCH_MESSAGE_PREFIX,
+} from "./ThreadWatchStore.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
 const adapter = {
@@ -57,7 +68,11 @@ const quiet = ThreadId.make("quiet-lead");
 const outsider = ThreadId.make("another-project");
 const project = ProjectId.make("watch-project");
 
-const create = Effect.fnUntraced(function* (threadId: ThreadId, projectId = project) {
+const create = Effect.fnUntraced(function* (
+  threadId: ThreadId,
+  projectId = project,
+  interactionMode: "default" | "plan" = "default",
+) {
   const orchestration = yield* Orchestrator.OrchestratorV2;
   yield* orchestration.dispatch({
     type: "thread.create",
@@ -67,7 +82,7 @@ const create = Effect.fnUntraced(function* (threadId: ThreadId, projectId = proj
     title: threadId,
     modelSelection: { instanceId, model: "test-model" },
     runtimeMode: "full-access",
-    interactionMode: "default",
+    interactionMode,
     branch: null,
     worktreePath: null,
     createdBy: "agent",
@@ -125,9 +140,9 @@ const wakes = Effect.gen(function* () {
   return messages.filter((message) => message.id.startsWith(THREAD_WATCH_MESSAGE_PREFIX));
 });
 
-const awaitWake = Effect.gen(function* () {
+const awaitWakeAfter = Effect.fnUntraced(function* (afterSequence: number) {
   const orchestration = yield* Orchestrator.OrchestratorV2;
-  yield* orchestration.streamStoredEventsFrom({ threadId: coordinator, afterSequence: 0 }).pipe(
+  yield* orchestration.streamStoredEventsFrom({ threadId: coordinator, afterSequence }).pipe(
     Stream.filter(
       ({ event }) =>
         event.type === "message.updated" &&
@@ -136,6 +151,55 @@ const awaitWake = Effect.gen(function* () {
     Stream.runHead,
   );
 });
+const awaitWake = awaitWakeAfter(0);
+
+it.effect("delivers an MCP lead signal through the watch worker and acknowledges it", () =>
+  Effect.gen(function* () {
+    yield* create(coordinator);
+    yield* create(first);
+    yield* send(coordinator, "coordinate");
+    const toolkit = yield* ThreadWatchToolkit;
+    const caller = (threadId: ThreadId) =>
+      Effect.provideService(McpInvocationContext.McpInvocationContext, {
+        environmentId: EnvironmentId.make("local"),
+        requestNamespace: threadId,
+        thread: { threadId, providerSessionId: threadId, providerInstanceId: instanceId },
+        client: undefined,
+        capabilities: new Set(["orchestration" as const]),
+        issuedAt: 0,
+      });
+    expect(
+      (yield* toolkit
+        .handle("watch_thread", { threadId: first, wakeOnDone: false, manageContext: true })
+        .pipe(Stream.unwrap, Stream.runCollect, caller(coordinator))).at(-1)?.result,
+    ).toMatchObject({ watching: true });
+    yield* finish(coordinator, "completed");
+    yield* send(first, "assigned");
+    expect(
+      (yield* toolkit
+        .handle("thread_signal", { event: "blocked", summary: "Need approval" })
+        .pipe(Stream.unwrap, Stream.runCollect, caller(first))).at(-1)?.result,
+    ).toMatchObject({ recorded: true });
+    const store = yield* makeStore;
+    expect((yield* store.byLead(first))[0]?.event).toBe("blocked");
+    yield* TestClock.adjust(THREAD_WATCH_BATCH_MS);
+    yield* awaitWake;
+    expect((yield* wakes)[0]?.text).toContain("Need approval");
+    expect((yield* store.byLead(first))[0]?.pending_at).toBeNull();
+  }).pipe(
+    Effect.provide(
+      Layer.merge(
+        McpToolAccess.HandlersLayer.layer(WatchHandlers.layer),
+        ThreadWatch.layerWorker,
+      ).pipe(
+        Layer.provideMerge(ThreadWatch.layer),
+        Layer.provideMerge(ThreadManagement.layer),
+        Layer.provideMerge(CommandReceiptStore.layer),
+        Layer.provideMerge(testLayer),
+      ),
+    ),
+  ),
+);
 
 const watch = (
   service: Effect.Success<typeof ThreadWatch.make>,
@@ -176,6 +240,12 @@ it.effect("batches pending statuses across a worker restart and commits delivery
         expect(messages[0]?.text).toContain("Needs a dependency");
         expect(messages[0]?.text).toContain("Dependency is ready");
         expect(messages[0]?.text).not.toContain("Routine completion");
+        const store = yield* makeStore;
+        expect((yield* store.byWatcher(coordinator)).map((row) => row.pending_at)).toEqual([
+          null,
+          null,
+          null,
+        ]);
         expect(
           (yield* restarted.list(coordinator)).threads.find((row) => row.threadId === quiet)?.status
             ?.event,
@@ -198,8 +268,13 @@ it.effect(
     Effect.gen(function* () {
       for (const id of [coordinator, first, second, quiet]) yield* create(id);
       yield* create(outsider, ProjectId.make("isolated-project"));
+      const planner = ThreadId.make("plan-only");
+      yield* create(planner, project, "plan");
       const service = yield* ThreadWatch.make;
       yield* service.start();
+      expect(yield* Effect.flip(watch(service, planner))).toMatchObject({
+        code: "invalid_request",
+      });
       yield* send(coordinator, "coordinate");
       yield* watch(service, first);
       yield* watch(service, second);
@@ -267,39 +342,98 @@ it.effect(
     }).pipe(Effect.provide(testLayer)),
 );
 
-it.effect(
-  "rearms for the next update when an earlier blocker resolves, and Stop removes later wakes",
-  () =>
-    Effect.gen(function* () {
-      for (const id of [coordinator, first, second]) yield* create(id);
-      const service = yield* ThreadWatch.make;
-      yield* service.start();
-      yield* send(coordinator, "coordinate");
-      yield* finish(coordinator, "completed");
-      yield* watch(service, first);
-      yield* watch(service, second);
-      yield* service.signal(first, "blocked", "First blocker");
-      yield* TestClock.adjust(THREAD_WATCH_BATCH_MS / 2);
-      yield* service.signal(second, "decision", "Second update");
-      yield* service.signal(first, "resolved", "Resolved without intervention");
-      yield* TestClock.adjust(THREAD_WATCH_BATCH_MS / 2);
-      expect(yield* wakes).toHaveLength(0);
-      yield* TestClock.adjust(THREAD_WATCH_BATCH_MS / 2);
-      yield* awaitWake;
-      expect((yield* wakes)[0]?.text).toContain("Second update");
+it.effect("rearms after resolution and preserves quiet subscriptions across coordinator Stop", () =>
+  Effect.gen(function* () {
+    for (const id of [coordinator, first, second]) yield* create(id);
+    const service = yield* ThreadWatch.make;
+    yield* service.start();
+    yield* send(coordinator, "coordinate");
+    yield* finish(coordinator, "completed");
+    yield* watch(service, first);
+    yield* watch(service, second);
+    yield* service.signal(first, "blocked", "First blocker");
+    yield* TestClock.adjust(THREAD_WATCH_BATCH_MS / 2);
+    yield* service.signal(second, "decision", "Second update");
+    yield* service.signal(first, "resolved", "Resolved without intervention");
+    yield* TestClock.adjust(THREAD_WATCH_BATCH_MS / 2);
+    expect(yield* wakes).toHaveLength(0);
+    yield* TestClock.adjust(THREAD_WATCH_BATCH_MS / 2);
+    yield* awaitWake;
+    expect((yield* wakes)[0]?.text).toContain("Second update");
 
-      yield* finish(coordinator, "completed");
-      yield* service.signal(first, "decision", "A later update");
-      const orchestrator = yield* Orchestrator.OrchestratorV2;
-      yield* orchestrator.dispatch({
-        type: "thread.stop",
-        threadId: coordinator,
-        commandId: CommandId.make("stop-coordinator"),
-      });
-      yield* TestClock.adjust(THREAD_WATCH_BATCH_MS);
-      expect(yield* wakes).toHaveLength(1);
-      expect((yield* service.list(coordinator)).threads).toHaveLength(0);
-    }).pipe(Effect.provide(testLayer)),
+    yield* finish(coordinator, "completed");
+    yield* service.signal(first, "decision", "A later update");
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    yield* orchestrator.dispatch({
+      type: "thread.stop",
+      threadId: coordinator,
+      commandId: CommandId.make("stop-coordinator"),
+    });
+    yield* TestClock.adjust(THREAD_WATCH_BATCH_MS);
+    expect(yield* wakes).toHaveLength(1);
+    expect((yield* service.list(coordinator)).threads).toHaveLength(2);
+    expect(yield* service.signal(first, "blocked", "After Stop")).toEqual({ recorded: true });
+    yield* TestClock.adjust(THREAD_WATCH_BATCH_MS);
+    expect(yield* wakes).toHaveLength(1);
+    expect((yield* service.list(coordinator)).threads[0]?.status?.summary).toBe("After Stop");
+    const before = yield* orchestrator.getThreadEventSequence(coordinator);
+    yield* send(coordinator, "resume");
+    yield* finish(coordinator, "completed");
+    expect((yield* (yield* makeStore).byWatcher(coordinator))[0]?.paused).toBe(0);
+    yield* TestClock.adjust(THREAD_WATCH_BATCH_MS);
+    yield* awaitWakeAfter(before);
+    expect(yield* wakes).toHaveLength(2);
+    expect((yield* wakes)[1]?.text).toContain("After Stop");
+  }).pipe(Effect.provide(testLayer)),
+);
+
+it.effect("user Stop on a lead is a visible hold, not a failure wake", () =>
+  Effect.gen(function* () {
+    yield* create(coordinator);
+    yield* create(first);
+    const service = yield* ThreadWatch.make;
+    yield* service.start();
+    yield* send(coordinator, "coordinate");
+    yield* finish(coordinator, "completed");
+    yield* watch(service, first);
+    yield* send(first, "assigned");
+    yield* service.signal(first, "decision", "What retention?");
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    yield* orchestrator.dispatch({
+      type: "thread.stop",
+      threadId: first,
+      commandId: CommandId.make("stop-lead"),
+    });
+    yield* TestClock.adjust(THREAD_WATCH_BATCH_MS * 2);
+    expect(yield* wakes).toHaveLength(0);
+    expect((yield* service.list(coordinator)).threads[0]?.status).toMatchObject({
+      event: "stopped",
+      summary: "Stopped by user. What retention?",
+    });
+    expect(yield* service.signal(first, "blocked", "late signal")).toEqual({ recorded: false });
+  }).pipe(Effect.provide(testLayer)),
+);
+
+it.effect("a terminal failure keeps the outstanding decision in the batch and the roster", () =>
+  Effect.gen(function* () {
+    yield* create(coordinator);
+    yield* create(first);
+    const service = yield* ThreadWatch.make;
+    yield* service.start();
+    yield* send(coordinator, "coordinate");
+    yield* finish(coordinator, "completed");
+    yield* watch(service, first);
+    yield* send(first, "assigned");
+    yield* service.signal(first, "decision", "7 or 30 days?");
+    yield* finish(first, "failed");
+    yield* TestClock.adjust(THREAD_WATCH_BATCH_MS * 2);
+    expect(yield* wakes).toHaveLength(1);
+    expect((yield* wakes)[0]?.text).toContain("7 or 30 days? Lead run failed.");
+    expect((yield* service.list(coordinator)).threads[0]?.status).toMatchObject({
+      event: "decision",
+      summary: "7 or 30 days? Lead run failed.",
+    });
+  }).pipe(Effect.provide(testLayer)),
 );
 
 it.effect(

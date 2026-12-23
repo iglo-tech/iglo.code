@@ -26,7 +26,8 @@ A coordinator can follow independent top-level threads in its project on the sam
 iglo.code server. Launch a lead without a prompt, call
 `watch_thread({threadId, wakeOnDone, manageContext: true})` from the coordinator,
 then send the assignment. You can also watch a lead already working. Each lead
-can have one coordinator.
+can have one coordinator. Their permission and interaction modes must allow
+messages in both directions.
 
 The lead calls `thread_signal({event, summary})` with a summary of up to 500
 characters. Use `blocked` when it needs intervention, `decision` when the
@@ -38,9 +39,14 @@ iglo.code groups actionable updates over 15 seconds and delivers them when the
 coordinator next becomes idle. Routine turns and PR updates stay quiet, as do
 quota failures with a scheduled retry. A terminal failed or interrupted lead run
 can wake the coordinator. `watched_threads({})` returns the latest status of each
-lead, including silent completion. Use `unwatch_thread({threadId})` when the
-assignment is over. Stopping the coordinator removes its watches. A settled or
-archived coordinator receives no wakes.
+lead, including silent completion. A failed run preserves any open question.
+Call `unwatch_thread({threadId})` on completion before reusing a lead.
+
+Stop on the coordinator cancels the queued batch and keeps the roster. New
+signals stay recorded until work resumes. Stop on a lead marks it as
+`stopped` without waking the coordinator. Resume only with user permission.
+If a signal returns `recorded: false`, save it and replay it once the watch is
+restored. A settled or archived coordinator receives no wakes.
 
 With `manageContext: true`, iglo.code checks completed idle turns at 150,000
 tokens for the coordinator and 250,000 for a lead still working. A smaller

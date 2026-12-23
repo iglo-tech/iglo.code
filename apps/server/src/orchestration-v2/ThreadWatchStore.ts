@@ -14,7 +14,7 @@ export const ThreadSignalEvent = Schema.Literals(["blocked", "decision", "done",
 export type ThreadSignalEvent = typeof ThreadSignalEvent.Type;
 export const ThreadWatchEvent = Schema.Union([
   ThreadSignalEvent,
-  Schema.Literals(["failed", "interrupted", "settled", "archived"]),
+  Schema.Literals(["failed", "interrupted", "settled", "archived", "stopped"]),
 ]);
 type ThreadWatchEvent = typeof ThreadWatchEvent.Type;
 
@@ -60,6 +60,8 @@ export interface WatchRow {
   readonly lead_id: ThreadId;
   readonly wake_on_done: 0 | 1;
   readonly manage_context: 0 | 1;
+  readonly paused: 0 | 1;
+  readonly failure: "failed" | "interrupted" | null;
   readonly event: ThreadWatchEvent | null;
   readonly summary: string | null;
   readonly updated_at: string | null;
@@ -107,7 +109,8 @@ export const makeStore = Effect.gen(function* () {
     acknowledge: (watcher: ThreadId, rows: ReadonlyArray<number>) =>
       sql`UPDATE thread_watches SET pending_at = NULL WHERE watcher_id = ${watcher} AND id IN ${sql.in(rows)}`,
     clearStatus: (id: number) =>
-      sql`UPDATE thread_watches SET event = NULL, summary = NULL, updated_at = NULL, pending_at = NULL WHERE id = ${id}`,
+      sql`UPDATE thread_watches SET event = NULL, summary = NULL, updated_at = NULL, pending_at = NULL
+          WHERE id = ${id} AND event IN ('failed', 'interrupted', 'archived', 'settled')`,
     record: (input: {
       readonly row: WatchRow;
       readonly event: ThreadWatchEvent;
@@ -115,13 +118,14 @@ export const makeStore = Effect.gen(function* () {
       readonly now: number;
       readonly wake: boolean;
       readonly runId?: string;
+      readonly failure?: "failed" | "interrupted";
     }) =>
       sql`UPDATE thread_watches SET
-        event = ${input.event}, summary = ${input.summary},
+        event = ${input.event}, summary = ${input.summary}, failure = ${input.failure ?? null},
         updated_at = ${DateTime.formatIso(DateTime.makeUnsafe(input.now))},
         pending_at = ${input.wake ? (input.row.pending_at ?? input.now + THREAD_WATCH_BATCH_MS) : null},
         observed_run_id = coalesce(${input.runId ?? null}, observed_run_id)
-        WHERE id = ${input.row.id}`,
+        WHERE id = ${input.row.id} AND event IS NOT 'stopped' RETURNING id`,
   };
 });
 
@@ -132,9 +136,10 @@ export const managedWatchContext = Effect.fn("ThreadWatch.managedContext")(funct
   if (Option.isNone(client)) return undefined;
   const sql = client.value;
   const [row] = yield* sql<{ readonly tokens: number | null }>`
-    SELECT CASE WHEN watcher_id = ${threadId} THEN ${COORDINATOR_CONTEXT_TOKENS}
-                WHEN event IS NULL OR event = 'resolved' THEN ${LEAD_CONTEXT_TOKENS}
-                ELSE NULL END AS tokens
+    SELECT CASE WHEN paused = 1 AND watcher_id = ${threadId} THEN NULL
+                WHEN watcher_id = ${threadId} THEN ${COORDINATOR_CONTEXT_TOKENS}
+                WHEN event IN ('done', 'stopped') THEN NULL
+                ELSE ${LEAD_CONTEXT_TOKENS} END AS tokens
     FROM thread_watches
     WHERE manage_context = 1 AND (watcher_id = ${threadId} OR lead_id = ${threadId})
     ORDER BY tokens DESC LIMIT 1

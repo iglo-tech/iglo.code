@@ -39,6 +39,7 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import { makeStore as makeThreadWatchStore } from "./ThreadWatchStore.ts";
 import * as ForkContextRotationService from "./ForkContextRotationService.ts";
+import { contextRotationDecision } from "./ForkContextRotation.ts";
 import { idleCompactionWindow, type IdleCompactionRecords } from "./IdleCompaction.ts";
 import * as IdleCompactionService from "./IdleCompactionService.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -945,6 +946,8 @@ describe("IdleCompactionService", () => {
     { role: "lead", usedTokens: 200_000, expected: 0 },
     { role: "lead", usedTokens: 260_000, expected: 1 },
     { role: "finished lead", usedTokens: 260_000, expected: 0 },
+    { role: "resumed lead", usedTokens: 850_000, expected: 1 },
+    { role: "blocked lead", usedTokens: 260_000, expected: 1 },
     { role: "unmanaged", usedTokens: 260_000, expected: 0 },
   ] as const)(
     "applies the watch role to actual compaction scheduling ($role, $usedTokens tokens)",
@@ -961,11 +964,19 @@ describe("IdleCompactionService", () => {
         const lead = role === "coordinator" ? peer : threadId;
         yield* watches.add(coordinator, lead, false, role !== "unmanaged", null);
         const [row] = yield* watches.byLead(lead);
-        if (role === "finished lead" && row !== undefined) {
+        if (
+          (role === "finished lead" || role === "resumed lead" || role === "blocked lead") &&
+          row !== undefined
+        ) {
           yield* watches.record({
             row,
-            event: "done",
-            summary: "Complete",
+            event:
+              role === "finished lead"
+                ? "done"
+                : role === "blocked lead"
+                  ? "blocked"
+                  : "interrupted",
+            summary: role,
             now: NOW_MS,
             wake: false,
           });
@@ -980,6 +991,29 @@ describe("IdleCompactionService", () => {
         ).toHaveLength(expected);
       }).pipe(Effect.provide(compactionDispatchLayer("codex"))),
   );
+
+  it("uses smaller provider and configured limits without compacting during quota recovery or after expiry", () => {
+    const data = records({ usedTokens: 120_000, maxTokens: 200_000 });
+    const options = { managedTokens: 250_000, threshold: 0.6, nowMs: NOW_MS };
+    expect(contextRotationDecision(data, options).type).toBe("over_limit");
+    const higher = { ...options, threshold: 0.9 };
+    expect(contextRotationDecision(data, higher).type).toBe("none");
+    const turn = data.providerTurns[0]!;
+    const capped = {
+      ...data,
+      providerTurns: [
+        { ...turn, tokenUsage: { ...turn.tokenUsage!, autoCompactThreshold: 110_000 } },
+      ],
+    };
+    expect(contextRotationDecision(capped, higher).type).toBe("over_limit");
+    const expired = records({ usedTokens: 120_000, maxTokens: 200_000, cacheExpiresInMs: -1 });
+    expect(contextRotationDecision(expired, options).type).toBe("none");
+    data.thread = {
+      ...data.thread,
+      limitRecovery: { runId, resetAt: DateTime.formatIso(at(MINUTE_MS)), autoResume: true },
+    };
+    expect(contextRotationDecision(data, options).type).toBe("none");
+  });
 
   it.effect(
     "rejects expired cache and stale run triggers but still compacts the current Claude run at its limit",

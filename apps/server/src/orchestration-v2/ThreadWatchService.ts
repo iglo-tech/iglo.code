@@ -45,6 +45,9 @@ const supersededFailure = (row: WatchRow, lead: OrchestrationV2ThreadShell) =>
   lead.latestRunId !== row.observed_run_id &&
   (lead.activeRunId !== null || lead.latestRunStartedAt != null);
 
+const statusSummary = (row: WatchRow) =>
+  row.failure === null ? (row.summary ?? "") : `${row.summary} Lead run ${row.failure}.`;
+
 const refuse = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });
 
@@ -83,6 +86,9 @@ export const make = Effect.gen(function* () {
     if (watchThreadClosed(watcher))
       return yield* refuse("The calling thread is settled or archived.");
     yield* canWatch(lead);
+    if (!canWake(watcher, lead)) {
+      return yield* refuse("The lead's mode does not permit waking this coordinator.");
+    }
     const [[incoming], [existing], [outgoing]] = yield* Effect.all([
       store.byLead(watcherId),
       store.byLead(leadId),
@@ -124,16 +130,24 @@ export const make = Effect.gen(function* () {
   ) {
     const lead = yield* local(leadId);
     const [row] = yield* store.byLead(leadId);
-    if (row === undefined || watchThreadClosed(lead)) return { recorded: false };
+    if (row === undefined || row.event === "stopped" || watchThreadClosed(lead))
+      return { recorded: false };
     const watcher = yield* read(row.watcher_id);
-    if (watcher === null || !watchPairAllowed(watcher, lead)) return { recorded: false };
+    if (watcher === null || !watchPairAllowed(watcher, lead) || !canWake(watcher, lead))
+      return { recorded: false };
     const text = summary.replace(/\s+/gu, " ").trim();
     if (row.event === event && row.summary === text) return { recorded: true };
     const wake =
       !watchThreadClosed(watcher) &&
-      canWake(watcher, lead) &&
       (event === "blocked" || event === "decision" || (event === "done" && row.wake_on_done === 1));
-    yield* store.record({ row, event, summary: text, now: yield* Clock.currentTimeMillis, wake });
+    const recorded = yield* store.record({
+      row,
+      event,
+      summary: text,
+      now: yield* Clock.currentTimeMillis,
+      wake,
+    });
+    if (recorded.length === 0) return { recorded: false };
     if (wake || row.pending_at !== null) yield* arm(row.watcher_id);
     return { recorded: true };
   }, writes.withPermit);
@@ -155,7 +169,7 @@ export const make = Effect.gen(function* () {
             ? null
             : {
                 event: row.event,
-                summary: row.summary,
+                summary: statusSummary(row),
                 updatedAt: row.updated_at,
               },
       })),
@@ -182,14 +196,14 @@ export const make = Effect.gen(function* () {
       if (row.pending_at !== null) yield* arm(row.watcher_id);
       return;
     }
-    if (row.event === "done") return;
+    if (row.event === "done" || row.event === "stopped") return;
     const now = yield* Clock.currentTimeMillis;
     if (watchThreadClosed(lead)) {
       yield* recordClosedLead(row, lead, now);
       if (row.pending_at !== null) yield* arm(row.watcher_id);
       return;
     }
-    if (supersededFailure(row, lead)) {
+    if (supersededFailure(row, lead) || row.event === "settled" || row.event === "archived") {
       yield* store.clearStatus(row.id);
       if (row.pending_at !== null) yield* arm(row.watcher_id);
     }
@@ -230,10 +244,15 @@ export const make = Effect.gen(function* () {
       return;
     const event = run.status === "failed" ? "failed" : "interrupted";
     const wake = runId !== historicalRun && !watchThreadClosed(watcher) && canWake(watcher, lead);
+    const outstanding = row.event === "decision" || row.event === "blocked";
     yield* store.record({
       row,
-      event,
-      summary: `Lead run ${event} before reporting done.`,
+      event: outstanding ? row.event : event,
+      summary:
+        outstanding && row.summary !== null
+          ? row.summary
+          : `Lead run ${event} before reporting done.`,
+      ...(outstanding ? { failure: event } : {}),
       now,
       wake,
       runId,
@@ -242,7 +261,9 @@ export const make = Effect.gen(function* () {
   });
 
   const flush = Effect.fn("ThreadWatch.flush")(function* (watcherId: ThreadId) {
-    const pending = (yield* store.byWatcher(watcherId)).filter((row) => row.pending_at !== null);
+    const pending = (yield* store.byWatcher(watcherId)).filter(
+      (row) => row.pending_at !== null && row.paused === 0,
+    );
     const now = yield* Clock.currentTimeMillis;
     if (!pending.some((row) => row.pending_at !== null && row.pending_at <= now)) return;
     const watcher = yield* read(watcherId);
@@ -277,7 +298,7 @@ export const make = Effect.gen(function* () {
         JSON.stringify({
           threadId: row.lead_id,
           event: row.event,
-          summary: row.summary,
+          summary: statusSummary(row),
         }),
       ),
       ...(valid.length > 12 ? [`See watched_threads for all ${valid.length} updates.`] : []),
