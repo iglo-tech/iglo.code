@@ -99,6 +99,12 @@ type EffectCancellation = Omit<
   "threadId"
 >;
 
+interface GuardedEvents {
+  /** Evaluate in the write transaction, after any run-status guard. */
+  readonly onlyIf: Effect.Effect<boolean>;
+  readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
+}
+
 export interface EventSinkV2Shape {
   /** Items that are not provider snapshots, such as a consumer's own control items, never batch. */
   readonly consumeProviderEvents: <A extends { readonly type: string }, E, R, E2, R2>(
@@ -150,6 +156,7 @@ export interface EventSinkV2Shape {
     readonly guardPendingRequestCancellations?: boolean;
     readonly commandId?: CommandId;
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
+    readonly guardedEvents?: GuardedEvents;
     readonly effects: ReadonlyArray<EffectOutbox.PendingOrchestrationEffectV2>;
   }) => Effect.Effect<ReadonlyArray<OrchestrationV2StoredEvent>, EventSinkV2Error>;
   readonly writeIfRunCurrent: (input: {
@@ -157,14 +164,16 @@ export interface EventSinkV2Shape {
     readonly commandId?: CommandId;
     readonly threadId: ThreadId;
     readonly runId: RunId;
-    readonly activeAttemptId: RunAttemptId;
+    readonly activeAttemptId: RunAttemptId | null;
     readonly expectedStatus: OrchestrationV2Run["status"];
+    readonly expectedThreadSequence?: number;
     /** Also refuse while this run interrupt request is stored without its result. */
     readonly unlessInterruptRequested?: {
       readonly requestId: OrchestrationV2TurnItem["id"];
       readonly resultId: OrchestrationV2TurnItem["id"];
     };
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
+    readonly guardedEvents?: GuardedEvents;
     readonly effects?: ReadonlyArray<EffectOutbox.PendingOrchestrationEffectV2>;
     readonly cancelUnsettledEffects?: EffectCancellation;
     /** Like writeWithEffects' keepStoredContextUsage. */
@@ -751,6 +760,12 @@ const layerBase: Layer.Layer<
       return result === undefined ? [] : [result];
     }, Effect.uninterruptible);
 
+    const includeGuardedEvents = (
+      events: ReadonlyArray<OrchestrationV2DomainEvent>,
+      guarded: GuardedEvents,
+    ) =>
+      Effect.map(guarded.onlyIf, (include) => (include ? [...events, ...guarded.events] : events));
+
     const writeEffect = Effect.fn("orchestrationV2.EventSink.write")(function* (
       input: Parameters<EventSinkV2Shape["writeWithEffects"]>[0] &
         Pick<
@@ -765,7 +780,8 @@ const layerBase: Layer.Layer<
       });
 
       const batch = yield* CurrentProviderBatch;
-      if (batch !== undefined) batch.eventCount += input.events.length;
+      if (batch !== undefined)
+        batch.eventCount += input.events.length + (input.guardedEvents?.events.length ?? 0);
       const event = input.events[0];
       const prepareInsert = eventStore.prepareProgressInsert;
       if (
@@ -773,6 +789,7 @@ const layerBase: Layer.Layer<
         event !== undefined &&
         input.events.length === 1 &&
         input.effects.length === 0 &&
+        input.guardedEvents === undefined &&
         input.onlyIf === undefined &&
         input.commandId === undefined &&
         input.unlessNativeThreadOwned === undefined &&
@@ -823,7 +840,11 @@ const layerBase: Layer.Layer<
         }
       }
       const { committed } = yield* commitThenPublish(
-        projectedThreadIds(input.events),
+        projectedThreadIds(
+          input.guardedEvents === undefined
+            ? input.events
+            : [...input.events, ...input.guardedEvents.events],
+        ),
         Effect.gen(function* () {
           if (
             input.skipUnchangedNode &&
@@ -855,9 +876,13 @@ const layerBase: Layer.Layer<
           }
           // Checkpoint capture can finish after a cohort writer reads its parent run.
           // Merge in this transaction so the event log and projection keep that completion.
+          const candidates =
+            input.guardedEvents === undefined
+              ? input.events
+              : yield* includeGuardedEvents(input.events, input.guardedEvents);
           const events = input.updateDelegatedCompletionOnly
-            ? yield* updateDelegatedCompletionOnly(input.events, () => true)
-            : input.events;
+            ? yield* updateDelegatedCompletionOnly(candidates, () => true)
+            : candidates;
           const normalized = yield* normalizeEvents(
             input.guardPendingRequestCancellations === true
               ? yield* guardRequestCancellations(events)
@@ -902,7 +927,14 @@ const layerBase: Layer.Layer<
         });
 
         return yield* commitThenPublish(
-          [input.threadId, ...projectedThreadIds(input.events)],
+          [
+            input.threadId,
+            ...projectedThreadIds(
+              input.guardedEvents === undefined
+                ? input.events
+                : [...input.events, ...input.guardedEvents.events],
+            ),
+          ],
           Effect.gen(function* () {
             const rows = yield* sql<{
               readonly status: string;
@@ -920,7 +952,10 @@ const layerBase: Layer.Layer<
             if (
               current === undefined ||
               current.status !== input.expectedStatus ||
-              current.active_attempt_id !== input.activeAttemptId
+              current.active_attempt_id !== input.activeAttemptId ||
+              (input.expectedThreadSequence !== undefined &&
+                input.expectedThreadSequence !==
+                  (yield* eventStore.latestSequence({ threadId: input.threadId })))
             ) {
               return {
                 committed: false as const,
@@ -946,10 +981,14 @@ const layerBase: Layer.Layer<
               }
             }
 
+            const events =
+              input.guardedEvents === undefined
+                ? input.events
+                : yield* includeGuardedEvents(input.events, input.guardedEvents);
             const normalized = yield* normalizeEvents(
               input.guardPendingRequestCancellations === true
-                ? yield* guardRequestCancellations(input.events)
-                : input.events,
+                ? yield* guardRequestCancellations(events)
+                : events,
               undefined,
               input.keepStoredContextUsage,
             );

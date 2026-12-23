@@ -7293,6 +7293,60 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect.each([
+    { selected: "opus", reported: "claude-opus-5-6", cacheModel: "claude-opus-5-6" },
+    {
+      selected: "claude-next-9",
+      reported: "claude-next-9",
+      cacheModel: "claude-next-9",
+      customModels: ["claude-next-9"],
+    },
+    {
+      selected: "claude-opus-5-5[1m]",
+      reported: "claude-opus-5-5",
+      cacheModel: "claude-opus-5-5",
+      customModels: ["claude-opus-5-5[1m]"],
+    },
+    { selected: "opus", reported: "claude-opus-5-5", cacheModel: null },
+    { selected: "opus", reported: "claude-opus-5-6", cacheModel: null, customModels: ["opus"] },
+  ])(
+    "records scoped Claude prompt-cache model evidence for %o",
+    ({ selected, reported, cacheModel, customModels }) =>
+      Effect.gen(function* () {
+        const h = yield* makeClaudeHarness({
+          modelSelection: { ...CLAUDE_TEST_MODEL_SELECTION, model: selected },
+          settings: { ...DEFAULT_CLAUDE_SETTINGS, customModels: customModels ?? [] },
+        });
+        const now = yield* DateTime.now;
+        yield* h.startTurn("Continue the investigation");
+        const messageId = "msg-cache-identity";
+        const usage = {
+          input_tokens: 120,
+          cache_creation_input_tokens: 1_000,
+          cache_creation: { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 1_000 },
+        };
+        yield* h.claude.emitAll([
+          F.streamDelta({
+            type: "message_start",
+            message: { id: messageId, model: reported, usage },
+          }),
+          F.assistantText("Finished.", { messageId, model: reported, usage }),
+          F.result({ result: "Finished." }),
+        ]);
+        yield* h.awaitTerminal(1);
+        const turns = h.harness
+          .eventsOf("provider_turn.updated")
+          .map((event) => event.providerTurn);
+        const measured = turns.find((turn) => turn.tokenUsage?.promptCacheExpiresAt !== undefined);
+        assert.equal(
+          measured?.tokenUsage?.promptCacheExpiresAt,
+          DateTime.formatIso(DateTime.add(now, { minutes: 5 })),
+        );
+        assert.strictEqual(measured?.tokenUsage?.promptCacheModel, cacheModel);
+        assert.equal(turns.at(-1)?.model, reported);
+      }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect(
     "runs native compaction and keeps its context watermark separate from billed usage",
     () =>

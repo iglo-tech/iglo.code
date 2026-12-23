@@ -1,5 +1,7 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import {
+  ChatAttachmentId,
   CommandId,
   EnvironmentId,
   EventId,
@@ -11,10 +13,13 @@ import {
   RunId,
   RuntimeRequestId,
   ThreadId,
+  TextGenerationError,
   TurnItemId,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2Subagent,
 } from "@t3tools/contracts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -40,8 +45,10 @@ import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
+import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
+import * as ThreadCheckpointService from "./ThreadCheckpointService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import {
   makeDynamicToolItem,
@@ -703,3 +710,2030 @@ describe("limitRecoveryCommand arming", () => {
       }),
   );
 });
+
+it.effect.each([
+  "ready",
+  "manual-rewind",
+  "manual-rewind-stopped-at-baseline",
+  "manual-rewind-stopped-before-adapter",
+  "manual-rewind-after-oversized-prompt",
+  "manual-rewind-after-live-task-overflow",
+  "manual-rewind-after-refused-prompt",
+  "manual-unreadable-attachment",
+  "manual-dropped-interrupted",
+  "manual-dropped-failed",
+  "manual-dropped-after-stop",
+  "manual-dropped-then-retry",
+  "manual-dropped-ingestion-after-stop",
+  "manual-dropped-stale-terminal",
+  "manual-dropped-during-ingestion-failure",
+
+  "manual-then-work-command",
+  "manual-unknown-acceptance",
+  "manual-then-compact",
+
+  "snoozed-retry",
+  "manual-cancel",
+  "second-limit",
+  "human-history",
+  "many-instructions",
+  "late-task-overflow",
+  "task-overflow",
+  "warm-cache",
+  "warm-workflow-cache",
+  "warm-previous-turn",
+  "warm-claude-alias",
+  "warm-claude-1m",
+  "cache-claude-alias-fallback",
+  "cache-equal-to-reset",
+  "cache-wrong-model",
+  "cache-wrong-session",
+  "cache-invalid-expiry",
+  "cache-latest-expiry-unknown",
+  "cache-warms-after-ready",
+  "cache-warms-in-flight",
+  "cold-retry",
+  "same-instance",
+  "restart-partial",
+  "disabled",
+  "invalid",
+  "unavailable",
+  "stale",
+  "still-preparing",
+  "replacement-refused",
+] as const)(
+  "a %s checkpoint preserves scheduled retry and uses only the original agent for the turn",
+  (scenario) =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make(`thread:checkpoint:${scenario}`);
+      const projectId = ProjectId.make(`project:checkpoint:${scenario}`);
+      const claudeModel =
+        scenario === "warm-claude-1m"
+          ? "claude-opus-5-5[1m]"
+          : scenario === "warm-claude-alias" ||
+              scenario === "cache-claude-alias-fallback" ||
+              scenario === "cache-warms-after-ready"
+            ? "opus"
+            : undefined;
+      const unreadableAttachment = scenario === "manual-unreadable-attachment";
+      const driver = ProviderDriverKind.make(claudeModel ? "claudeAgent" : "codex");
+      const instanceId = ProviderInstanceId.make(driver);
+      const modelSelection = { instanceId, model: claudeModel ?? "gpt-5.4" };
+      const auxiliary = {
+        instanceId: ProviderInstanceId.make("checkpoint-model"),
+        model: "test-writer",
+      };
+      const cwd = yield* checkpointWorkspace("thread-checkpoint");
+      const oversizedFollowUp = scenario === "manual-rewind-after-oversized-prompt";
+      const unknownAcceptance = scenario === "manual-unknown-acceptance";
+      let refusedStarts = 0;
+      const refusedFollowUp =
+        scenario === "manual-rewind-after-refused-prompt" || unreadableAttachment;
+      const newerOwnsSession = scenario === "manual-dropped-stale-terminal";
+      const retryDroppedCheckpoint = scenario === "manual-dropped-then-retry";
+      const ingestionAfterStop = scenario === "manual-dropped-ingestion-after-stop";
+      const stopSettled =
+        scenario === "manual-dropped-after-stop" || newerOwnsSession || ingestionAfterStop;
+      const ingestionFailure =
+        scenario === "manual-dropped-during-ingestion-failure" || ingestionAfterStop;
+      const droppedStatus =
+        scenario === "manual-dropped-interrupted" ||
+        stopSettled ||
+        ingestionFailure ||
+        retryDroppedCheckpoint
+          ? "interrupted"
+          : scenario === "manual-dropped-failed"
+            ? "failed"
+            : undefined;
+      const taskOverflowFollowUp = scenario === "manual-rewind-after-live-task-overflow";
+      const stopAtBaseline = scenario === "manual-rewind-stopped-at-baseline";
+      const stopBeforeAdapter = scenario === "manual-rewind-stopped-before-adapter";
+      const stopBeforePrompt = stopAtBaseline || stopBeforeAdapter;
+      let holdBeforePrompt = false;
+      const preSendEntered = yield* Deferred.make<void>();
+      const releasePreSend = yield* Deferred.make<void>();
+      const rewindAfterCompaction =
+        scenario === "manual-rewind" ||
+        stopBeforePrompt ||
+        oversizedFollowUp ||
+        taskOverflowFollowUp ||
+        refusedFollowUp ||
+        droppedStatus !== undefined;
+      const turns: McpToolkitSupport.ScriptedStartedTurn[] = [];
+      const capabilities = claudeModel ? ClaudeProviderCapabilities : CodexProviderCapabilities;
+      const adapter = McpToolkitSupport.makeScriptedProviderAdapter({
+        instanceId,
+        driver,
+        model: modelSelection.model,
+        cwd,
+        turns,
+        capabilities: rewindAfterCompaction
+          ? {
+              ...capabilities,
+              checkpointing: {
+                ...capabilities.checkpointing,
+                providerCanRollbackConversation: false,
+              },
+            }
+          : capabilities,
+      });
+      let sweep: Effect.Effect<void> = Effect.void;
+      const scheduler = Layer.succeed(Scheduler.Scheduler, {
+        register: <E, R>(_name: string, work: Effect.Effect<void, E, R>) =>
+          Effect.gen(function* () {
+            const context = yield* Effect.context<R>();
+            sweep = work.pipe(Effect.provideContext(context), Effect.orDie);
+          }),
+      });
+      const firstItemId = TurnItemId.make("item:original-goal");
+      const correctionId = TurnItemId.make("item:user-correction");
+      const laterCorrection = TurnItemId.make("item:later-correction");
+      const transcript = [
+        "Fix the parser without changing the public format. Keep the existing branch and open a PR only.",
+        "old output from parser.test.ts\n".repeat(2_000),
+      ].join("\n");
+      const earlyRule = "Leave the compatibility shim in place.";
+      const middleRule = "Never normalize escaped separators.";
+      const largeBriefRule = "Retain the original parser fixtures.";
+      const instructionIds = ["early-rule", "middle-brief", "large-brief"].map((id) =>
+        TurnItemId.make(`item:checkpoint-${id}`),
+      );
+      const prompts: string[] = [];
+      const ordinaryMessageId = (index: number) =>
+        MessageId.make(`00000000-0000-4000-8000-${String(index).padStart(12, "0")}`);
+      const ordinaryItemId = (index: number) =>
+        TurnItemId.make(`turn-item:message:${ordinaryMessageId(index)}`);
+      const olderRule = "Leave compatibility mode enabled.";
+      let lateTasks: ReadonlyArray<OrchestrationV2Subagent> = [];
+      const manyInstructions = scenario === "many-instructions";
+      const coldRetry = scenario === "cold-retry" || manyInstructions;
+      const snoozedRetry = scenario === "snoozed-retry";
+      const finishSnoozedCheckpoint = yield* Deferred.make<void>();
+      const warmPrevious = scenario === "warm-previous-turn" || scenario === "warm-claude-alias";
+      const warmCache =
+        warmPrevious ||
+        scenario === "warm-cache" ||
+        scenario === "warm-workflow-cache" ||
+        scenario === "warm-claude-1m";
+      const resetMovesEarlier =
+        scenario === "cache-warms-after-ready" || scenario === "cache-warms-in-flight";
+      const warmAtRetry = warmCache || resetMovesEarlier;
+      const preparesDuringWait =
+        scenario === "cache-warms-in-flight" || scenario === "still-preparing";
+      const rotatesForCacheTest =
+        scenario === "cache-equal-to-reset" ||
+        scenario === "cache-wrong-model" ||
+        scenario === "cache-claude-alias-fallback" ||
+        scenario === "cache-wrong-session" ||
+        scenario === "cache-invalid-expiry" ||
+        scenario === "cache-latest-expiry-unknown";
+      let handoffReads = 0;
+      const invoked = yield* Deferred.make<void>();
+      const pausedInterrupted = yield* Deferred.make<void>();
+      const manualInvoked = yield* Deferred.make<void>();
+      const secondChunkInvoked = yield* Deferred.make<void>();
+      const manualInterrupted = yield* Deferred.make<void>();
+      let updateChecksDuringStart: Effect.Effect<void> = Effect.void;
+      const initiallyLoaded: Array<string | undefined> = [];
+      const readyScenario =
+        scenario === "ready" ||
+        rewindAfterCompaction ||
+        scenario === "manual-then-work-command" ||
+        unknownAcceptance ||
+        scenario === "manual-then-compact" ||
+        scenario === "manual-cancel" ||
+        scenario === "second-limit" ||
+        scenario === "human-history" ||
+        coldRetry;
+      const image = {
+        type: "image",
+        id: ChatAttachmentId.make("fixture-diagram"),
+        name: "fixture-diagram.png",
+        mimeType: "image/png",
+        sizeBytes: 32,
+      } as const;
+      let calls = 0;
+      const checkpointSettings = {
+        autoResumeLimitedThreads: true,
+        threadCompactionModelSelection:
+          scenario === "disabled"
+            ? null
+            : scenario === "same-instance"
+              ? modelSelection
+              : auxiliary,
+        textGenerators: {
+          [auxiliary.instanceId]: {
+            kind: "openaiCompatible" as const,
+            baseUrl: "https://example.test/v1",
+            apiKey: "",
+            enabled: true,
+          },
+        },
+      };
+      const runtime = ProviderReplayHarness.layerWithRegistry(
+        { name: "thread-checkpoint" },
+        ProviderAdapterRegistry.layerSingle({
+          ...adapter,
+          openSession: (input) => {
+            initiallyLoaded.push(input.initialNativeThreadId);
+            return adapter.openSession(input).pipe(
+              Effect.map((session) => ({
+                ...session,
+                events: !ingestionFailure
+                  ? session.events
+                  : session.events.pipe(
+                      Stream.mapEffect((event) =>
+                        event.type === "turn.terminal" && event.promptDropped
+                          ? Effect.fail(
+                              new ProviderAdapter.ProviderAdapterEventStreamError({
+                                driver,
+                                providerSessionId: input.providerSessionId,
+                                cause: new Error(
+                                  "Scripted failure after dropped provider-turn evidence",
+                                ),
+                              }),
+                            )
+                          : Effect.succeed(event),
+                      ),
+                    ),
+                startTurn: (turn) =>
+                  (refusedFollowUp || unknownAcceptance) &&
+                  turn.message.messageId === "checkpoint-refused-follow-up"
+                    ? Effect.sync(() => {
+                        refusedStarts++;
+                      }).pipe(
+                        Effect.andThen(
+                          Effect.fail(
+                            unreadableAttachment
+                              ? new ProviderAdapter.ProviderAdapterProtocolError({
+                                  driver: ProviderDriverKind.make("cursor"),
+                                  detail: "Failed to read attachment 'fixture-diagram'.",
+                                  reason: "attachment_unreadable",
+                                  payload: new Error("file missing"),
+                                })
+                              : new ProviderAdapter.ProviderAdapterTurnStartError({
+                                  driver,
+                                  threadId,
+                                  runId: turn.runId,
+                                  providerThreadId: turn.providerThread.id,
+                                  ...(unknownAcceptance
+                                    ? { cause: { _tag: "CodexAppServerUnresponsiveError" } }
+                                    : { refusedBeforePrompt: true }),
+                                }),
+                          ),
+                        ),
+                      )
+                    : session.startTurn(turn),
+                rollbackThread: (input) => {
+                  const ref = input.providerThread.nativeThreadRef;
+                  if (ref === null)
+                    return Effect.fail(
+                      new ProviderAdapter.ProviderAdapterProtocolError({
+                        driver,
+                        detail: "missing native session id",
+                      }),
+                    );
+                  if (
+                    input.target.type === "provider_turn" &&
+                    !turns.some(
+                      ({ turn }) =>
+                        turn.runOrdinal === input.target.appRunOrdinal &&
+                        turn.providerThread.nativeThreadRef?.nativeId === ref.nativeId,
+                    )
+                  )
+                    return Effect.fail(
+                      new ProviderAdapter.ProviderAdapterProtocolError({
+                        driver,
+                        detail: "kept turn is missing from this native session",
+                      }),
+                    );
+                  return Effect.succeed({
+                    messages: [],
+                    runtimeRequests: [],
+                    providerThread: {
+                      ...input.providerThread,
+                      nativeThreadRef: { ...ref, nativeId: `rewound:${ref.nativeId}` },
+                    },
+                  });
+                },
+                ensureThread: (request) => {
+                  if (!request.forceNewNativeThread) return session.ensureThread(request);
+                  if (scenario === "replacement-refused")
+                    return Effect.fail(
+                      new ProviderAdapter.ProviderAdapterEnsureThreadError({
+                        driver,
+                        threadId,
+                        cause: "fake replacement refused",
+                      }),
+                    );
+                  return session.ensureThread(request).pipe(
+                    Effect.tap(() => updateChecksDuringStart),
+                    Effect.map((thread) => ({
+                      ...thread,
+                      nativeThreadRef: {
+                        driver,
+                        nativeId: `fresh:${threadId}:${turns.length}`,
+                        strength: "strong" as const,
+                      },
+                    })),
+                  );
+                },
+              })),
+            );
+          },
+        }),
+        {
+          runEffectWorker: false,
+          settings: checkpointSettings,
+          ...(stopAtBaseline
+            ? {
+                wrapCheckpointStore: (store) => ({
+                  ...store,
+                  hasCheckpointRef: (input) =>
+                    Effect.suspend(() => {
+                      if (!holdBeforePrompt) return store.hasCheckpointRef(input);
+                      holdBeforePrompt = false;
+                      return Deferred.succeed(preSendEntered, undefined).pipe(
+                        Effect.andThen(Deferred.await(releasePreSend)),
+                        Effect.andThen(store.hasCheckpointRef(input)),
+                      );
+                    }),
+                }),
+              }
+            : {}),
+          wrapProjectionStore: (store) => ({
+            ...store,
+            getHandoffItems: (...args) => {
+              handoffReads++;
+              return store.getHandoffItems(...args);
+            },
+            ...(stopBeforeAdapter
+              ? {
+                  getRun: Effect.fnUntraced(function* (id: ThreadId, runId: RunId) {
+                    const run = yield* store.getRun(id, runId);
+                    if (!holdBeforePrompt || id !== threadId || run?.status !== "running")
+                      return run;
+                    const { contextHandoffs } = yield* store.getThreadRecords(id, [
+                      "contextHandoffs",
+                    ]);
+                    const staged = contextHandoffs.some(
+                      ({ delivery }) => delivery?.runId === run.id && delivery.status === "pending",
+                    );
+                    if (!staged) return run;
+                    holdBeforePrompt = false;
+                    yield* Deferred.succeed(preSendEntered, undefined);
+                    yield* Deferred.await(releasePreSend);
+                    return yield* store.getRun(id, runId);
+                  }),
+                }
+              : {}),
+            getThreadRecords: (id, fields, options) =>
+              store
+                .getThreadRecords(id, fields, options)
+                .pipe(
+                  Effect.map((records) =>
+                    id === threadId &&
+                    lateTasks.length > 0 &&
+                    fields.length === 2 &&
+                    fields.some((field) => field === "subagents") &&
+                    fields.some((field) => field === "runs")
+                      ? { ...records, subagents: lateTasks }
+                      : records,
+                  ),
+                ),
+          }),
+
+          textGeneration: {
+            generateThreadCheckpoint: ({ modelSelection: selected, prompt }) =>
+              Effect.gen(function* () {
+                calls++;
+                assert.deepEqual(selected, auxiliary);
+                if (manyInstructions) {
+                  prompts.push(prompt);
+                  return {
+                    entries: [
+                      {
+                        section: "goal" as const,
+                        text: "The parser tests now pass.",
+                        sources: [correctionId],
+                      },
+                    ],
+                  };
+                }
+                if (scenario === "human-history") {
+                  prompts.push(prompt);
+                  const entries = [
+                    {
+                      section: "goal" as const,
+                      text: "The parser tests now pass.",
+                      sources: [correctionId],
+                    },
+                  ];
+                  for (const [index, rule] of [earlyRule, middleRule, largeBriefRule].entries()) {
+                    if (prompt.includes(rule))
+                      entries.push({
+                        section: "goal",
+                        text: rule,
+                        sources: [instructionIds[index]!],
+                      });
+                  }
+                  return { entries };
+                }
+
+                if (scenario === "restart-partial" && calls > 1) {
+                  assert.include(
+                    prompt,
+                    "Preserve the format and review the diff before opening the PR.",
+                  );
+                  assert.notInclude(prompt, "old output from parser.test.ts");
+                  if (calls === 2) {
+                    yield* Deferred.succeed(secondChunkInvoked, undefined);
+                    return yield* Effect.never;
+                  }
+                  return {
+                    entries: [
+                      {
+                        section: "goal" as const,
+                        text: "The parser tests now pass.",
+                        sources: [firstItemId],
+                      },
+                    ],
+                  };
+                }
+                if (calls === 2) {
+                  if (scenario === "manual-cancel") {
+                    yield* Deferred.succeed(manualInvoked, undefined);
+                    return yield* Effect.never.pipe(
+                      Effect.onInterrupt(() => Deferred.succeed(manualInterrupted, undefined)),
+                    );
+                  }
+                  assert.include(
+                    prompt,
+                    "The parser tests now pass. Preserve the format and review the diff before opening the PR.",
+                  );
+                  assert.include(prompt, "Hold the PR until the documentation is ready.");
+                  assert.notInclude(prompt, "old output from parser.test.ts");
+                  return {
+                    entries: [
+                      {
+                        section: "goal" as const,
+                        text: "Tests passed. Hold the PR until the documentation is ready.",
+                        sources: [firstItemId, laterCorrection],
+                      },
+                    ],
+                  };
+                }
+                assert.include(prompt, "Keep the existing branch and open a PR only.");
+                assert.include(
+                  prompt,
+                  "The parser tests now pass. Review the diff before opening the PR.",
+                );
+                yield* Deferred.succeed(invoked, undefined);
+                if (snoozedRetry)
+                  yield* Deferred.await(finishSnoozedCheckpoint).pipe(
+                    Effect.onInterrupt(() => Deferred.succeed(pausedInterrupted, undefined)),
+                  );
+                if (preparesDuringWait)
+                  return yield* Effect.never.pipe(
+                    Effect.onInterrupt(() => Deferred.succeed(pausedInterrupted, undefined)),
+                  );
+                if (scenario === "unavailable")
+                  return yield* new TextGenerationError({
+                    operation: "generateThreadCheckpoint",
+                    detail: "The fake model is unavailable",
+                  });
+                return {
+                  entries: [
+                    {
+                      section: "goal" as const,
+                      text: "The parser tests now pass. Preserve the format and review the diff before opening the PR.",
+                      sources: scenario === "invalid" ? ["invented"] : [firstItemId, correctionId],
+                    },
+                  ],
+                };
+              }),
+          },
+        },
+      );
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const events = yield* EventSink.EventSinkV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* Layer.build(UsageLimitRecoveryWorker.layer.pipe(Layer.provide(scheduler)));
+        const now = yield* DateTime.now;
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("checkpoint-create"),
+          threadId,
+          projectId,
+          title: "Continuity fixture",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: "parser",
+          worktreePath: cwd,
+          createdBy: "user",
+          creationSource: "web",
+        });
+        const start = (id: string, messageId = MessageId.make(id)) =>
+          orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make(id),
+            threadId,
+            messageId,
+            text: "Fix the parser without changing the public format. Keep the existing branch and open a PR only.",
+            attachments:
+              id === "checkpoint-start" &&
+              (scenario === "second-limit" || scenario === "late-task-overflow")
+                ? [image]
+                : [],
+            dispatchMode: { type: "start_immediately" },
+            createdBy: "user",
+            creationSource: "web",
+          });
+        const observeTurn = (afterSequence: number, runId: RunId) =>
+          Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(afterSequence)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "provider-turn.updated" &&
+                    event.runId === runId &&
+                    event.payload.status === "running",
+                ),
+              ),
+          );
+        const finishTurn = Effect.fnUntraced(function* (
+          started: McpToolkitSupport.ScriptedStartedTurn,
+          afterSequence: number,
+        ) {
+          const { turn, events } = started;
+          const observed = yield* observeTurn(afterSequence, turn.runId);
+          assert(observed._tag === "Some" && observed.value.type === "provider-turn.updated");
+          yield* Queue.offer(events, {
+            type: "turn.terminal",
+            driver,
+            providerThreadId: observed.value.payload.providerThreadId,
+            providerTurnId: observed.value.payload.id,
+            runOrdinal: turn.runOrdinal,
+            status: "completed",
+            failure: null,
+            threadDisposition: "reusable",
+          });
+          yield* Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(afterSequence)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "run.updated" &&
+                    event.runId === turn.runId &&
+                    event.payload.status === "completed",
+                ),
+              ),
+          );
+          yield* worker.drain();
+        });
+        const expires = (seconds: number) => DateTime.formatIso(DateTime.add(now, { seconds }));
+        const fallback = scenario === "cache-claude-alias-fallback";
+        const reportedModel = !claudeModel
+          ? undefined
+          : claudeModel.endsWith("[1m]") || fallback
+            ? "claude-opus-5-5"
+            : "claude-opus-5-6";
+        const reported = reportedModel === undefined ? {} : { model: reportedModel };
+        const usage = (expiry: string | undefined, updatedAt = now) => ({
+          usedTokens: 140_000,
+          maxTokens: 200_000,
+          updatedAt: DateTime.formatIso(updatedAt),
+          ...(expiry === undefined ? {} : { promptCacheExpiresAt: expiry }),
+          ...(reportedModel === undefined
+            ? {}
+            : { promptCacheModel: fallback ? null : reportedModel }),
+        });
+        if (warmPrevious || scenario === "cache-latest-expiry-unknown") {
+          const earlier = yield* start("checkpoint-earlier");
+          yield* worker.drain();
+          const prior = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+          const turn = yield* observeTurn(earlier.sequence, prior.id);
+          assert(turn._tag === "Some" && turn.value.type === "provider-turn.updated");
+          const earlierTurn = turns.shift();
+          assert(earlierTurn);
+          const queue = earlierTurn.events;
+          yield* Queue.offer(queue, {
+            type: "provider_turn.updated",
+            driver,
+            threadId,
+            providerTurn: { ...turn.value.payload, ...reported, tokenUsage: usage(expires(120)) },
+          });
+          yield* Queue.offer(queue, {
+            type: "turn.terminal",
+            driver,
+            providerThreadId: turn.value.payload.providerThreadId,
+            providerTurnId: turn.value.payload.id,
+            runOrdinal: prior.ordinal,
+            status: "completed",
+            failure: null,
+            threadDisposition: "reusable",
+          });
+          yield* Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(earlier.sequence)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "run.updated" &&
+                    event.runId === prior.id &&
+                    event.payload.status === "completed",
+                ),
+              ),
+          );
+          yield* worker.drain();
+        }
+        const workflow = scenario === "warm-workflow-cache";
+        const result = yield* start(
+          "checkpoint-start",
+          MessageId.make(workflow ? "workflow:" + "e".repeat(64) : "checkpoint-user"),
+        );
+        yield* worker.drain();
+        assert.lengthOf(turns, 1);
+        const old = turns[0]!.turn;
+        const projection = yield* orchestrator.getThreadProjection(threadId);
+        const source = projection.runs.at(-1)!;
+        const running = yield* observeTurn(result.sequence, source.id);
+        assert(running._tag === "Some" && running.value.type === "provider-turn.updated");
+        const providerTurn = running.value.payload;
+        const resetAt = expires(snoozedRetry ? 20 : 60);
+        if (
+          (warmCache && !warmPrevious) ||
+          resetMovesEarlier ||
+          rotatesForCacheTest ||
+          snoozedRetry ||
+          scenario === "cold-retry"
+        ) {
+          const expiry =
+            scenario === "cache-equal-to-reset"
+              ? resetAt
+              : snoozedRetry
+                ? expires(70)
+                : resetMovesEarlier || scenario === "cold-retry"
+                  ? expires(30)
+                  : scenario === "cache-invalid-expiry"
+                    ? "2030-02-31T12:00:00Z"
+                    : scenario === "cache-latest-expiry-unknown"
+                      ? undefined
+                      : expires(120);
+          yield* Queue.offer(turns[0]!.events, {
+            type: "provider_turn.updated",
+            driver,
+            threadId,
+            providerTurn: {
+              ...providerTurn,
+              ...reported,
+              tokenUsage: usage(expiry, yield* DateTime.now),
+              ...(scenario === "cache-wrong-session"
+                ? {
+                    nativeThreadRef: {
+                      driver,
+                      nativeId: "another-session",
+                      strength: "strong" as const,
+                    },
+                  }
+                : {}),
+              ...(scenario === "cache-wrong-model" ? { model: "another-model" } : {}),
+            },
+          });
+        }
+        const base = {
+          threadId,
+          runId: source.id,
+          nodeId: source.rootNodeId,
+          providerThreadId: old.providerThread.id,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          startedAt: now,
+          updatedAt: now,
+          completedAt: now,
+          title: null,
+        };
+        const history = {
+          ...base,
+          id: firstItemId,
+          type: "assistant_message",
+          status: "completed",
+          ordinal: 4,
+          messageId: MessageId.make("fixture-plan"),
+          text: transcript,
+          streaming: false,
+        } as const;
+        const correction = {
+          ...base,
+          id: correctionId,
+          type: "assistant_message",
+          status: "completed",
+          ordinal: 5,
+          messageId: MessageId.make("fixture-correction"),
+          text: "The parser tests now pass. Review the diff before opening the PR.",
+          streaming: false,
+        } as const;
+        yield* events.write({
+          events: [turnItemUpdatedEvent("checkpoint-history", history, now)],
+        });
+        const failure = Stream.runHead(
+          orchestrator
+            .streamDomainEventsFrom(result.sequence)
+            .pipe(
+              Stream.filter(
+                (event) =>
+                  event.type === "run.updated" &&
+                  event.payload.id === source.id &&
+                  event.payload.status === "failed",
+              ),
+            ),
+        );
+        yield* Queue.offer(turns[0]!.events, {
+          type: "turn.terminal",
+          driver,
+          providerThreadId: old.providerThread.id,
+          providerTurnId: providerTurn.id,
+          runOrdinal: source.ordinal,
+          failureItemOrdinal: 1,
+          status: "failed",
+          threadDisposition: "reusable",
+          failure: {
+            class: "usage_limit",
+            message: "Window exhausted",
+            code: null,
+            retryable: null,
+            resetAt,
+          },
+        });
+        yield* failure;
+        yield* events.write({
+          events: [turnItemUpdatedEvent("checkpoint-correction", correction, now)],
+        });
+        const pr = { host: "github.com", repository: "acme/parser", number: 12 };
+        const syncChecks = (checksState: "pending" | "passing") =>
+          orchestrator.dispatch({
+            type: "thread.pull-request-link.sync",
+            commandId: CommandId.make(`checkpoint-checks-${checksState}`),
+            threadId,
+            ...pr,
+            stack: null,
+            snapshot: {
+              state: "open",
+              title: "Fix parser",
+              headBranch: "parser",
+              baseBranch: "main",
+              checksState,
+              isDraft: false,
+              updatedAt: null,
+              syncedAt: DateTime.formatIso(now),
+            },
+          });
+        const task = {
+          id: NodeId.make(`checkpoint-task-${"r".repeat(112)}`),
+          threadId,
+          runId: source.id,
+          parentNodeId: source.rootNodeId ?? NodeId.make("checkpoint-task-parent"),
+          origin: "app_owned",
+          createdBy: "agent",
+          driver,
+          providerInstanceId: instanceId,
+          providerThreadId: old.providerThread.id,
+          childThreadId: ThreadId.make(`checkpoint-child-${"r".repeat(111)}`),
+          nativeTaskRef: null,
+          prompt: "Check docs",
+          title: "Documentation review and parser compatibility checks".repeat(4),
+          model: null,
+          status: "running",
+          result: null,
+          startedAt: now,
+          completedAt: null,
+          updatedAt: now,
+        } as const;
+        const updateTask = (completed: boolean) =>
+          events.write({
+            events: [
+              {
+                id: EventId.make(completed ? "checkpoint-task-complete" : "checkpoint-task-start"),
+                type: "subagent.updated",
+                threadId,
+                runId: source.id,
+                occurredAt: now,
+                payload: completed
+                  ? { ...task, status: "completed", completedAt: now, result: "Docs reviewed" }
+                  : task,
+              },
+            ],
+          });
+        const extraTasks = (count: number) =>
+          Array.from({ length: count }, (_, index) => ({
+            ...task,
+            id: NodeId.make(`running-task-${index}-${"x".repeat(110)}`),
+            childThreadId: ThreadId.make(`running-child-${index}-${"y".repeat(110)}`),
+          }));
+        const writeTasks = (tasks: ReadonlyArray<OrchestrationV2Subagent>) =>
+          events.write({
+            events: tasks.map((payload) => ({
+              id: EventId.make(`checkpoint-extra-${payload.id}`),
+              type: "subagent.updated",
+              threadId,
+              runId: source.id,
+              occurredAt: now,
+              payload,
+            })),
+          });
+        if (manyInstructions) {
+          yield* events.write({
+            events: Array.from({ length: 160 }, (_, index) => [
+              turnItemUpdatedEvent(
+                `checkpoint-ordinary-user-${index}`,
+                {
+                  ...base,
+                  type: "user_message",
+                  inputIntent: "turn_start",
+                  id: ordinaryItemId(index),
+                  messageId: ordinaryMessageId(index),
+                  status: "completed",
+                  ordinal: 20 + index * 2,
+                  createdBy: "user",
+                  creationSource: "web",
+                  attachments: [],
+                  text: `Fixture memo ${index}. ${"Review the generated output. ".repeat(4)} ${index === 80 ? olderRule : ""}`,
+                },
+                now,
+              ),
+              turnItemUpdatedEvent(
+                `checkpoint-ordinary-assistant-${index}`,
+                {
+                  ...history,
+                  id: TurnItemId.make(`item:memo-response-${index}`),
+                  messageId: MessageId.make(`memo-response-${index}`),
+                  ordinal: 21 + index * 2,
+                  text: "Parser verification finished, documentation remains. ".repeat(11),
+                },
+                now,
+              ),
+            ]).flat(),
+          });
+        }
+        if (scenario === "human-history") {
+          const userItems = [
+            `${"Earlier notes ".repeat(110)}${earlyRule}`,
+            `${'🙂"'.repeat(1_000)}${middleRule}${'💡"'.repeat(1_000)}`,
+            `${"Long brief. ".repeat(3_000)}${largeBriefRule}${"More detail. ".repeat(2_000)}`,
+            "Keep the existing branch.",
+            "Wait for the documentation before posting.",
+            "Continue with the parser.",
+          ];
+          yield* events.write({
+            events: [
+              ...userItems.map((text, index) =>
+                turnItemUpdatedEvent(
+                  `checkpoint-user-rule-${index}`,
+                  {
+                    ...base,
+                    type: "user_message",
+                    inputIntent: "turn_start",
+                    id: instructionIds[index] ?? TurnItemId.make(`item:checkpoint-user-${index}`),
+                    messageId: MessageId.make(`checkpoint-user-rule-${index}`),
+                    status: "completed",
+                    ordinal: 6 + index,
+                    createdBy: "user",
+                    creationSource: "web",
+                    attachments: [],
+                    text,
+                  },
+                  now,
+                ),
+              ),
+              ...Array.from({ length: 120 }, (_, index) =>
+                turnItemUpdatedEvent(
+                  `checkpoint-noise-${index}`,
+                  {
+                    ...history,
+                    id: TurnItemId.make(`item:checkpoint-noise-${index}`),
+                    messageId: MessageId.make(`checkpoint-noise-${index}`),
+                    ordinal: 20 + index,
+                    text: "Filler from simulated assistant work. ".repeat(95),
+                  },
+                  now,
+                ),
+              ),
+            ],
+          });
+        }
+        if (readyScenario) {
+          yield* orchestrator.dispatch({
+            type: "thread.pull-request.link",
+            commandId: CommandId.make("checkpoint-link-pr"),
+            threadId,
+            ...pr,
+            url: "https://github.com/acme/parser/pull/12",
+            source: "manual",
+          });
+          yield* syncChecks("pending");
+          if (scenario === "ready") {
+            yield* writeTasks([
+              ...extraTasks(2),
+              ...Array.from({ length: 23 }, (_, index) => ({
+                ...task,
+                id: NodeId.make(`finished-idle-${index}-${"x".repeat(110)}`),
+                childThreadId: null,
+                origin: "provider_native" as const,
+                status: "idle" as const,
+                completedAt: now,
+                updatedAt: DateTime.subtract(now, { seconds: 1 }),
+              })),
+              { ...task, id: NodeId.make("held-child"), status: "idle" },
+              {
+                ...task,
+                id: NodeId.make("parked-worker"),
+                origin: "provider_native",
+                status: "idle",
+                parked: true,
+              },
+            ]);
+          }
+          yield* updateTask(false);
+        }
+        if (scenario === "restart-partial") {
+          yield* events.write({
+            events: Array.from({ length: 11 }, (_, index) =>
+              turnItemUpdatedEvent(
+                `checkpoint-chunk-${index}`,
+                {
+                  ...history,
+                  id: TurnItemId.make(`checkpoint-chunk-item-${index}`),
+                  messageId: MessageId.make(`checkpoint-chunk-message-${index}`),
+                  ordinal: 8 + index,
+                  text: `Parser validation ${index}. ${"Synthetic text. ".repeat(600)}`,
+                },
+                now,
+              ),
+            ),
+          });
+        }
+        const threads = yield* ThreadManagement.ThreadManagementService;
+        const workflowTurn = { threadId, runId: source.id, resume: true };
+        if (workflow)
+          assert.deepEqual(yield* threads.recoverWorkflowTurn(workflowTurn), { status: "pending" });
+        if (snoozedRetry) {
+          yield* orchestrator.dispatch({
+            type: "thread.snooze",
+            commandId: CommandId.make("checkpoint-delay-retry"),
+            threadId,
+            snoozedUntil: expires(120),
+          });
+        }
+        const before = yield* events.latestSequence();
+        const store = yield* ProjectionStore.ProjectionStoreV2;
+        const candidates = yield* store.getLimitRecoveryCandidates({
+          now,
+          autoResume: true,
+          snooze: false,
+          includePendingResumes: true,
+        });
+        assert.lengthOf(
+          candidates,
+          1,
+          JSON.stringify(
+            (yield* orchestrator.getThreadProjection(threadId)).turnItems.filter(
+              (item) => item.type === "error",
+            ),
+          ),
+        );
+        const beforeReads = handoffReads;
+        yield* sweep;
+        assert.isTrue((yield* store.getThread(threadId)).limitRecovery?.autoResume);
+        if (scenario === "restart-partial") {
+          yield* Deferred.await(secondChunkInvoked);
+          const checkpoints = yield* ThreadCheckpointService.ThreadCheckpoints;
+          const saved = (yield* store.getThreadRecords(threadId, [
+            "contextHandoffs",
+          ])).contextHandoffs.find(
+            ({ id }) => id === ThreadCheckpointService.preparedThreadCheckpointId(threadId),
+          );
+          assert.equal(saved?.history?.checkpoint?.nextChunk, 1);
+          yield* sweep;
+          assert.equal(calls, 2);
+          yield* checkpoints.preparePaused([]);
+          const rebuilt = yield* Layer.build(
+            ThreadCheckpointService.layer.pipe(
+              Layer.provide(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layer))),
+            ),
+          );
+          const restarted = yield* ThreadCheckpointService.ThreadCheckpoints.pipe(
+            Effect.provide(rebuilt),
+          );
+          const afterRestart = yield* events.latestSequence();
+          yield* restarted.preparePaused([
+            { id: threadId, latestRunId: source.id, revision: 0, resumeAtMs: Date.parse(resetAt) },
+          ]);
+          yield* Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(afterRestart)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "context-handoff.updated" &&
+                    event.payload.history?.checkpoint !== undefined &&
+                    event.payload.history.checkpoint.nextChunk === undefined,
+                ),
+              ),
+          );
+          assert.equal(calls, 3);
+        }
+        if (
+          readyScenario ||
+          rotatesForCacheTest ||
+          scenario === "cache-warms-after-ready" ||
+          scenario === "stale" ||
+          scenario === "replacement-refused" ||
+          scenario === "task-overflow" ||
+          scenario === "late-task-overflow"
+        ) {
+          yield* Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(before)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "context-handoff.updated" &&
+                    event.payload.status === "pending" &&
+                    event.payload.history?.checkpoint !== undefined &&
+                    event.payload.history.checkpoint.nextChunk === undefined,
+                ),
+              ),
+          );
+        } else if (!warmCache && scenario !== "disabled" && scenario !== "same-instance") {
+          yield* Deferred.await(invoked);
+        }
+        if (snoozedRetry) {
+          yield* TestClock.adjust("40 seconds");
+          yield* sweep;
+          assert.lengthOf(turns, 1);
+          assert.isFalse(
+            yield* Deferred.isDone(pausedInterrupted),
+            "preparation survives the provider reset while snoozed",
+          );
+          yield* Deferred.succeed(finishSnoozedCheckpoint, undefined);
+          yield* Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(before)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "context-handoff.updated" &&
+                    event.payload.targetRunId === source.id &&
+                    event.payload.history?.checkpoint !== undefined &&
+                    event.payload.history.checkpoint.nextChunk === undefined,
+                ),
+              ),
+          );
+        }
+        if (warmCache) {
+          yield* sweep;
+          assert.equal(calls, 0);
+          assert.equal(handoffReads, beforeReads);
+          assert.equal(
+            yield* store.getUsageLimitPromptCacheExpiry(threadId, source.id),
+            Date.parse(expires(120)),
+          );
+        }
+        if (resetMovesEarlier) {
+          const earlierReset = expires(20);
+          const failureItem = (yield* orchestrator.getThreadProjection(threadId)).turnItems.find(
+            (item) => item.type === "error" && item.runId === source.id,
+          );
+          assert(failureItem?.type === "error");
+          yield* events.write({
+            events: [
+              turnItemUpdatedEvent(
+                "checkpoint-updated-reset",
+                {
+                  ...failureItem,
+                  failure: { ...failureItem.failure!, resetAt: earlierReset },
+                },
+                now,
+              ),
+            ],
+          });
+          if (scenario === "cache-warms-in-flight") {
+            yield* sweep;
+            assert.equal((yield* store.getThread(threadId)).limitRecovery?.resetAt, earlierReset);
+            yield* Deferred.await(pausedInterrupted);
+            assert.equal(calls, 1);
+          }
+        }
+        if (scenario === "task-overflow") yield* writeTasks(extraTasks(10));
+        if (scenario === "late-task-overflow") lateTasks = extraTasks(10);
+        if (scenario === "still-preparing") {
+          const settings = yield* ServerSettings.ServerSettingsService;
+          const preferences = yield* settings.getSettings;
+          yield* settings.updateSettings({
+            promptSuggestionsEnabled: !preferences.promptSuggestionsEnabled,
+          });
+          yield* orchestrator.dispatch({
+            type: "thread.metadata.update",
+            commandId: CommandId.make("checkpoint-rename"),
+            threadId,
+            title: "Renamed during preparation",
+          });
+          yield* sweep;
+          assert.equal(calls, 1);
+          assert.isFalse(yield* Deferred.isDone(pausedInterrupted));
+          yield* settings.updateSettings({
+            textGenerators: {
+              [auxiliary.instanceId]: {
+                update: {
+                  ...checkpointSettings.textGenerators[auxiliary.instanceId]!,
+                  enabled: false,
+                },
+              },
+            },
+          });
+          yield* sweep;
+          yield* Deferred.await(pausedInterrupted);
+        }
+        if (scenario === "stale") {
+          yield* events.write({
+            events: [
+              turnItemUpdatedEvent(
+                "checkpoint-edited",
+                { ...correction, text: "Do not open a PR yet." },
+                now,
+              ),
+            ],
+          });
+        }
+        if (readyScenario) {
+          yield* updateTask(true);
+          updateChecksDuringStart = syncChecks("passing").pipe(Effect.asVoid, Effect.orDie);
+          const queued = makeRun(threadId, RunId.make("checkpoint-queued"), now, {
+            ordinal: source.ordinal + 1,
+            userMessageId: MessageId.make("checkpoint-queued-message"),
+            status: "queued",
+          });
+          yield* events.write({
+            events: [runEvent("checkpoint-queued", "run.created", queued, now)],
+          });
+        }
+        if (coldRetry || warmPrevious) {
+          const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+          const providerSessionId = old.providerThread.providerSessionId;
+          assert(providerSessionId !== null);
+          yield* sessions.release({
+            providerSessionId,
+            reason: "idle_timeout",
+          });
+        }
+        assert.lengthOf(turns, 1);
+        yield* TestClock.adjust(
+          snoozedRetry ? "80 seconds" : resetMovesEarlier ? "20 seconds" : "1 minute",
+        );
+        yield* sweep;
+        if (workflow) {
+          yield* worker.drain();
+          assert.lengthOf(turns, 1);
+          assert.deepEqual(yield* threads.recoverWorkflowTurn(workflowTurn), { status: "pending" });
+        }
+        yield* worker.drain();
+        yield* sweep;
+        yield* worker.drain();
+        if (scenario === "late-task-overflow") {
+          assert.lengthOf(turns, 1);
+          const blocked = yield* orchestrator.getThreadProjection(threadId);
+          const failed = blocked.runs.find(
+            (run) => run.usageLimitContinuationOfRunId === source.id,
+          );
+          assert.equal(failed?.status, "failed");
+          assert.isTrue(
+            blocked.turnItems.some(
+              (item) =>
+                item.type === "error" &&
+                item.failure.message.includes("could not include all active delegated tasks") &&
+                item.failure.message.includes(
+                  "send a message to continue with the saved checkpoint",
+                ),
+            ),
+          );
+          const saved = blocked.contextHandoffs.find(
+            (handoff) =>
+              handoff.targetRunId === failed?.id && handoff.history?.checkpoint !== undefined,
+          );
+          assert(saved);
+          assert.isUndefined(saved.delivery);
+          yield* TestClock.adjust("30 minutes");
+          yield* sweep;
+          yield* worker.drain();
+          assert.lengthOf(turns, 1);
+          lateTasks = [];
+          const delayed = yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make("checkpoint-resume-after-late-overflow"),
+            threadId,
+            messageId: MessageId.make("checkpoint-resume-after-late-overflow"),
+            text: "Continue the parser work",
+            attachments: [],
+            dispatchMode: { type: "start_immediately" },
+            createdBy: "user",
+            creationSource: "web",
+          });
+          yield* worker.drain();
+          assert.lengthOf(turns, 2);
+          assert.deepEqual(turns[1]!.turn.message.attachments, [image]);
+          assert.include(turns[1]!.turn.message.text, "The parser tests now pass");
+          assert.lengthOf(
+            turns[1]!.turn.message.text.match(/Continuity checkpoint for the same conversation/g) ??
+              [],
+            1,
+          );
+          yield* finishTurn(turns[1]!, delayed.sequence);
+          const delivered = yield* orchestrator.getThreadProjection(threadId);
+          assert.equal(
+            delivered.contextHandoffs.find(({ id }) => id === saved.id)?.delivery?.status,
+            "inline",
+          );
+          yield* start("checkpoint-ordinary-after-late-overflow");
+          yield* worker.drain();
+          assert.lengthOf(turns, 3);
+          assert.isEmpty(turns[2]!.turn.message.attachments);
+          assert.notInclude(
+            turns[2]!.turn.message.text,
+            "Continuity checkpoint for the same conversation",
+          );
+          return;
+        }
+        assert.lengthOf(turns, 2);
+        const retry = turns[1]!.turn;
+        if (scenario === "second-limit") assert.deepEqual(retry.message.attachments, [image]);
+        if (coldRetry) assert.deepEqual(initiallyLoaded, [undefined, undefined]);
+        if (warmPrevious)
+          assert.deepEqual(initiallyLoaded, [
+            undefined,
+            old.providerThread.nativeThreadRef?.nativeId,
+          ]);
+        assert.deepEqual(retry.modelSelection, modelSelection);
+        assert.equal(retry.threadId, threadId);
+        assert.equal(retry.runtimePolicy.cwd, cwd);
+        const after = yield* orchestrator.getThreadProjection(threadId);
+        assert.equal(after.thread.branch, "parser");
+        assert.equal(
+          after.runs.filter((run) => run.usageLimitContinuationOfRunId === source.id).length,
+          1,
+        );
+        if (
+          readyScenario ||
+          snoozedRetry ||
+          rotatesForCacheTest ||
+          scenario === "restart-partial"
+        ) {
+          assert.notEqual(
+            retry.providerThread.nativeThreadRef?.nativeId,
+            old.providerThread.nativeThreadRef?.nativeId,
+          );
+          assert.include(retry.message.text, "The parser tests now pass");
+          if (scenario === "ready") {
+            assert.include(retry.message.text, '"taskId":"held-child"');
+            assert.include(retry.message.text, '"status":"idle","held":true');
+            assert.include(retry.message.text, '"taskId":"parked-worker"');
+            assert.include(retry.message.text, '"status":"waiting"');
+            for (const index of [0, 1]) {
+              assert.include(retry.message.text, `running-task-${index}-${"x".repeat(110)}`);
+              assert.include(retry.message.text, `running-child-${index}-${"y".repeat(110)}`);
+            }
+          }
+          if (scenario === "human-history") {
+            for (const rule of [earlyRule, middleRule, largeBriefRule]) {
+              assert.isTrue(
+                prompts.some((prompt) => prompt.includes(rule)),
+                rule,
+              );
+              assert.include(retry.message.text, rule);
+            }
+          }
+          if (readyScenario) {
+            assert.include(retry.message.text, '"checks":"passing"');
+            assert.notInclude(retry.message.text, '"checks":"pending"');
+            assert.include(
+              retry.message.text,
+              `"taskId":"${task.id}","childThreadId":"${task.childThreadId}","status":"completed"`,
+            );
+            assert.include(retry.message.text, "checkpoint-queued-message");
+          }
+          assert.include(retry.message.text, "Continuity checkpoint for the same conversation");
+          assert.isBelow(Buffer.byteLength(retry.message.text), Buffer.byteLength(transcript) / 4);
+          const accepted = after.contextHandoffs.find(
+            (handoff) => handoff.delivery?.status === "inline",
+          );
+          assert.equal(
+            accepted?.delivery?.nativeThreadId,
+            retry.providerThread.nativeThreadRef?.nativeId,
+          );
+          assert.equal(
+            (retry.message.text.match(/Continuity checkpoint for the same conversation/g) ?? [])
+              .length,
+            1,
+          );
+        } else {
+          assert.equal(
+            retry.providerThread.nativeThreadRef?.nativeId,
+            old.providerThread.nativeThreadRef?.nativeId,
+          );
+          assert.notInclude(retry.message.text, "Continuity checkpoint for the same conversation");
+        }
+        if (warmAtRetry) {
+          assert.equal(calls, warmCache ? 0 : 1);
+          if (warmCache) assert.equal(handoffReads, beforeReads);
+          assert.isFalse(
+            after.contextHandoffs.some(({ delivery }) => delivery?.status === "inline"),
+          );
+          if (scenario === "cache-warms-after-ready")
+            assert.isTrue(
+              after.contextHandoffs.some(({ history }) => history?.checkpoint !== undefined),
+            );
+          if (workflow)
+            assert.deepEqual(yield* threads.recoverWorkflowTurn(workflowTurn), {
+              status: "continued",
+              runId: retry.runId,
+            });
+          return;
+        }
+        if (manyInstructions) {
+          assert.isTrue(prompts.some((prompt) => prompt.includes(olderRule)));
+          assert.include(
+            retry.message.text,
+            `thread_read(${JSON.stringify({ threadId, view: "messages", afterPosition: -1 })})`,
+          );
+          assert.include(retry.message.text, "Pass each returned nextPosition");
+          assert.include(retry.message.text, ordinaryItemId(80));
+          assert.notInclude(retry.message.text, ordinaryItemId(79));
+          let cursor = -1;
+          let recovered = false;
+          while (!recovered) {
+            const page = yield* orchestrator.getTimelinePage(threadId, {
+              afterPosition: cursor,
+              view: "messages",
+              limit: 25,
+            });
+            recovered = page.items.some(
+              ({ item, sourceThreadId }) =>
+                sourceThreadId === threadId &&
+                item.id === ordinaryItemId(79) &&
+                item.type === "user_message" &&
+                item.text.includes("Fixture memo 79."),
+            );
+            const last = page.items.at(-1);
+            if (!last || !page.hasMore) break;
+            cursor = last.position;
+          }
+          assert.isTrue(recovered);
+        }
+        const firstPreparationCalls = calls;
+        if (scenario !== "human-history" && !manyInstructions)
+          assert.equal(
+            calls,
+            scenario === "disabled" || scenario === "same-instance"
+              ? 0
+              : scenario === "restart-partial"
+                ? 3
+                : 1,
+          );
+        if (!readyScenario || scenario === "cold-retry") return;
+        updateChecksDuringStart = Effect.void;
+        const queued = after.runs.find(({ id }) => id === RunId.make("checkpoint-queued"))!;
+        yield* events.write({
+          events: [
+            runEvent(
+              "checkpoint-queued-cancel",
+              "run.updated",
+              { ...queued, status: "cancelled" },
+              now,
+            ),
+          ],
+        });
+        const retryRun = after.runs.find((run) => run.id === retry.runId)!;
+        const waitingForEnd = Stream.runHead(
+          orchestrator
+            .streamDomainEventsFrom(before)
+            .pipe(
+              Stream.filter(
+                (event) =>
+                  event.type === "run.updated" &&
+                  event.runId === retry.runId &&
+                  event.payload.status === "completed",
+              ),
+            ),
+        );
+        const retriedTurn = yield* Stream.runHead(
+          orchestrator
+            .streamDomainEventsFrom(before)
+            .pipe(
+              Stream.filter(
+                (event) => event.type === "provider-turn.updated" && event.runId === retry.runId,
+              ),
+            ),
+        );
+        assert(retriedTurn._tag === "Some" && retriedTurn.value.type === "provider-turn.updated");
+        const later = yield* DateTime.now;
+        yield* events.write({
+          events: [
+            turnItemUpdatedEvent(
+              "checkpoint-later-work",
+              {
+                ...history,
+                id: TurnItemId.make("item:later-work"),
+                runId: retry.runId,
+                nodeId: retryRun.rootNodeId,
+                text: "new output from docs validation\n".repeat(1_800),
+                updatedAt: later,
+              },
+              later,
+            ),
+            turnItemUpdatedEvent(
+              "checkpoint-later-correction",
+              {
+                ...base,
+                id: laterCorrection,
+                runId: retry.runId,
+                nodeId: retryRun.rootNodeId,
+                type: "user_message",
+                inputIntent: "turn_start",
+                status: "completed",
+                ordinal: 7,
+                createdBy: "user",
+                creationSource: "web",
+                updatedAt: later,
+                messageId: MessageId.make("fixture-later-correction"),
+                attachments: [],
+                text: "Hold the PR until the documentation is ready.",
+              },
+              later,
+            ),
+          ],
+        });
+        if (scenario === "second-limit" || scenario === "human-history" || manyInstructions) {
+          const secondReset = DateTime.formatIso(DateTime.add(later, { minutes: 1 }));
+          const secondFailure = Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(before)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "run.updated" &&
+                    event.payload.id === retry.runId &&
+                    event.payload.status === "failed",
+                ),
+              ),
+          );
+          yield* Queue.offer(turns[1]!.events, {
+            type: "turn.terminal",
+            driver,
+            providerThreadId: retry.providerThread.id,
+            providerTurnId: retriedTurn.value.payload.id,
+            runOrdinal: retryRun.ordinal,
+            failureItemOrdinal: 1,
+            status: "failed",
+            failure: {
+              class: "usage_limit",
+              message: "Window exhausted again",
+              code: null,
+              retryable: null,
+              resetAt: secondReset,
+            },
+            threadDisposition: "reusable",
+          });
+          yield* secondFailure;
+          const preSecondCheckpoint = yield* events.latestSequence();
+          yield* sweep;
+          yield* Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(preSecondCheckpoint)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "context-handoff.updated" &&
+                    event.payload.targetRunId === retry.runId &&
+                    event.payload.history?.checkpoint !== undefined &&
+                    event.payload.history.checkpoint.nextChunk === undefined,
+                ),
+              ),
+          );
+          yield* TestClock.adjust("1 minute");
+          yield* sweep;
+          yield* worker.drain();
+          yield* sweep;
+          yield* worker.drain();
+          assert.lengthOf(turns, 3);
+          const resumed = turns[2]!.turn;
+          if (manyInstructions) {
+            assert.isAbove(calls, firstPreparationCalls);
+            assert.isBelow(calls - firstPreparationCalls, firstPreparationCalls);
+            assert.isFalse(
+              prompts
+                .slice(firstPreparationCalls)
+                .some((prompt) => prompt.includes("Fixture memo 80.")),
+            );
+            assert.include(resumed.message.text, '"afterPosition":-1');
+            assert.notEqual(
+              resumed.providerThread.nativeThreadRef?.nativeId,
+              retry.providerThread.nativeThreadRef?.nativeId,
+            );
+            return;
+          }
+
+          if (scenario === "human-history") {
+            for (const id of instructionIds) assert.include(resumed.message.text, id);
+            assert.include(resumed.message.text, "User messages without a full verbatim copy");
+            return;
+          }
+          assert.equal(calls, 2);
+          assert.deepEqual(resumed.message.attachments, [image]);
+          assert.notEqual(
+            resumed.providerThread.nativeThreadRef?.nativeId,
+            retry.providerThread.nativeThreadRef?.nativeId,
+          );
+          assert.include(resumed.message.text, "Hold the PR until the documentation is ready.");
+          return;
+        }
+        if (scenario === "ready") {
+          yield* Queue.offer(turns[1]!.events, {
+            type: "provider_turn.updated",
+            driver,
+            threadId,
+            providerTurn: {
+              ...retriedTurn.value.payload,
+              tokenUsage: usage(DateTime.formatIso(DateTime.add(later, { minutes: 5 })), later),
+            },
+          });
+        }
+        yield* Queue.offer(turns[1]!.events, {
+          type: "turn.terminal",
+          driver,
+          providerThreadId: retry.providerThread.id,
+          providerTurnId: retriedTurn.value.payload.id,
+          runOrdinal: retryRun.ordinal,
+          status: "completed",
+          failure: null,
+          threadDisposition: "reusable",
+        });
+        yield* waitingForEnd;
+        yield* worker.drain();
+        const send = (id: string, text: string) =>
+          orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make(id),
+            threadId,
+            messageId: MessageId.make(id),
+            text,
+            attachments:
+              unreadableAttachment && id === "checkpoint-refused-follow-up" ? [image] : [],
+            dispatchMode: { type: "start_immediately" },
+            createdBy: "user",
+            creationSource: "web",
+          });
+        const discardedText = "Discard the temporary parser workaround.";
+        if (rewindAfterCompaction) {
+          const discarded = yield* send("discard-by-rewind", discardedText);
+          yield* worker.drain();
+          assert.lengthOf(turns, 3);
+          yield* finishTurn(turns[2]!, discarded.sequence);
+        }
+        yield* send("manual-checkpoint", "/compact");
+        if (scenario === "manual-cancel") {
+          const draining = yield* worker.drain().pipe(Effect.forkScoped);
+          yield* Deferred.await(manualInvoked);
+          const otherThread = ThreadId.make("checkpoint-shared-checkout");
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            commandId: CommandId.make("checkpoint-other-create"),
+            threadId: otherThread,
+            projectId,
+            title: "Shared checkout",
+            createdBy: "user",
+            creationSource: "web",
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: "parser",
+            worktreePath: cwd,
+          });
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make("checkpoint-other-message"),
+            threadId: otherThread,
+            messageId: MessageId.make("checkpoint-other-message"),
+            text: "Check the docs",
+            createdBy: "user",
+            creationSource: "web",
+            attachments: [],
+            dispatchMode: { type: "start_immediately" },
+          });
+          yield* worker.drain();
+          assert.equal(turns[2]?.turn.threadId, otherThread);
+          yield* orchestrator.dispatch({
+            type: "thread.stop",
+            commandId: CommandId.make("checkpoint-stop-manual"),
+            threadId,
+          });
+          yield* Deferred.await(manualInterrupted);
+          yield* Fiber.join(draining);
+          assert.lengthOf(turns, 3);
+          return;
+        }
+        yield* worker.drain();
+        assert.equal(calls, 2);
+        assert.lengthOf(turns, rewindAfterCompaction ? 3 : 2);
+        const compacted = yield* orchestrator.getThreadProjection(threadId);
+        assert.equal(compacted.runs.at(-1)?.status, "completed");
+        if (rewindAfterCompaction) {
+          if (stopBeforePrompt) {
+            holdBeforePrompt = true;
+            const sent = yield* send(
+              "checkpoint-stopped-prompt",
+              "This prompt is stopped before calling the adapter.",
+            );
+            const starting = yield* worker.drain().pipe(Effect.forkScoped);
+            yield* Deferred.await(preSendEntered);
+            const beforeStop = yield* orchestrator.getThreadProjection(threadId);
+            const saved = beforeStop.contextHandoffs.find(
+              (handoff) =>
+                handoff.targetRunId === compacted.runs.at(-1)?.id &&
+                handoff.history?.checkpoint !== undefined,
+            );
+            assert(saved);
+            assert.equal(saved.delivery?.status, stopBeforeAdapter ? "pending" : undefined);
+            const running = yield* Stream.runHead(
+              orchestrator
+                .streamDomainEventsFrom(sent.sequence)
+                .pipe(
+                  Stream.filter(
+                    (event) => event.type === "run.updated" && event.payload.status === "running",
+                  ),
+                ),
+            );
+            assert(running._tag === "Some" && running.value.type === "run.updated");
+            const stoppedRunId = running.value.payload.id;
+            assert.lengthOf(turns, 3);
+            yield* orchestrator.dispatch({
+              type: "thread.stop",
+              commandId: CommandId.make("stop-before-checkpoint-prompt"),
+              threadId,
+              stopDelegatedTasks: false,
+            });
+            yield* Deferred.succeed(releasePreSend, undefined);
+            yield* Fiber.join(starting);
+            const stopped = yield* orchestrator.getThreadProjection(threadId);
+            assert.equal(stopped.runs.find(({ id }) => id === stoppedRunId)?.status, "interrupted");
+            assert.isUndefined(stopped.contextHandoffs.find(({ id }) => id === saved.id)?.delivery);
+            assert.lengthOf(turns, 3);
+          }
+          if (oversizedFollowUp || taskOverflowFollowUp || refusedFollowUp) {
+            if (taskOverflowFollowUp) lateTasks = extraTasks(10);
+            yield* send(
+              "checkpoint-refused-follow-up",
+              oversizedFollowUp ? "x".repeat(110_000) : "Continue with the documentation.",
+            );
+            yield* worker.drain();
+            assert.lengthOf(turns, 3);
+            const refused = yield* orchestrator.getThreadProjection(threadId);
+            const failed = refused.runs.at(-1);
+            assert.equal(failed?.status, "failed");
+            if (refusedFollowUp) {
+              assert.equal(refusedStarts, 1);
+            } else {
+              assert.isTrue(
+                refused.turnItems.some(
+                  (item) =>
+                    item.runId === failed?.id &&
+                    item.type === "error" &&
+                    item.failure.message.includes(
+                      oversizedFollowUp ? "too little context" : "active delegated tasks",
+                    ),
+                ),
+              );
+            }
+            lateTasks = [];
+          }
+          if (droppedStatus !== undefined) {
+            const sent = yield* send("checkpoint-dropped-follow-up", "This prompt is dropped.");
+            yield* worker.drain();
+            assert.lengthOf(turns, 4);
+            const { turn, events: queue } = turns[3]!;
+            if (!retryDroppedCheckpoint) turns.pop();
+            const started = yield* observeTurn(sent.sequence, turn.runId);
+            assert(started._tag === "Some" && started.value.type === "provider-turn.updated");
+            assert.notEqual(
+              turn.providerThread.nativeThreadRef?.nativeId,
+              retry.providerThread.nativeThreadRef?.nativeId,
+            );
+            const beforeDrop = yield* orchestrator.getThreadProjection(threadId);
+            const saved = beforeDrop.contextHandoffs.find(
+              (handoff) =>
+                handoff.targetRunId === compacted.runs.at(-1)?.id &&
+                handoff.history?.checkpoint !== undefined,
+            );
+            assert(saved);
+            assert.equal(saved.delivery?.status, "inline");
+
+            const timestamp = yield* DateTime.now;
+            const droppedRun = beforeDrop.runs.find(({ id }) => id === turn.runId)!;
+            const newerNativeId = "newer-replacement";
+            if (stopSettled) {
+              const ids = yield* IdAllocator.IdAllocatorV2.pipe(
+                Effect.provide(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layer))),
+              );
+              const requestId = ids.derive.runSignalTurnItem({
+                runId: turn.runId,
+                signal: "interrupt-request",
+              });
+              yield* events.write({
+                events: [
+                  turnItemUpdatedEvent(
+                    "checkpoint-interrupt-request",
+                    {
+                      ...base,
+                      id: requestId,
+                      runId: turn.runId,
+                      nodeId: started.value.payload.nodeId,
+                      type: "run_interrupt_request",
+                      status: "completed",
+                      ordinal: 100,
+                      message: "Stopped by the user.",
+                    },
+                    timestamp,
+                  ),
+                  runEvent(
+                    "checkpoint-stop-already-settled",
+                    "run.updated",
+                    {
+                      ...droppedRun,
+                      status: "interrupted",
+                      completedAt: timestamp,
+                    },
+                    timestamp,
+                  ),
+                  ...(newerOwnsSession
+                    ? [
+                        runEvent(
+                          "checkpoint-newer-owner",
+                          "run.created",
+                          makeRun(threadId, RunId.make("checkpoint-newer-owner"), timestamp, {
+                            ordinal: turn.runOrdinal + 1,
+                            providerInstanceId: instanceId,
+                            providerThreadId: turn.providerThread.id,
+                            modelSelection,
+                            status: "completed",
+                            startedAt: timestamp,
+                            completedAt: timestamp,
+                          }),
+                          timestamp,
+                        ),
+                        {
+                          id: yield* ids.allocate.event({ threadId }),
+                          type: "provider-thread.updated" as const,
+                          threadId,
+                          occurredAt: timestamp,
+                          payload: {
+                            ...turn.providerThread,
+                            nativeThreadRef: {
+                              driver,
+                              nativeId: newerNativeId,
+                              strength: "strong" as const,
+                            },
+                            lastRunOrdinal: turn.runOrdinal + 1,
+                          },
+                        },
+                        {
+                          id: yield* ids.allocate.event({ threadId }),
+                          type: "context-handoff.updated" as const,
+                          threadId,
+                          occurredAt: timestamp,
+                          payload: {
+                            ...saved,
+                            delivery: {
+                              nativeThreadId: newerNativeId,
+                              status: "inline" as const,
+                              itemIds: [],
+                            },
+                          },
+                        },
+                      ]
+                    : []),
+                ],
+              });
+            }
+            if (ingestionFailure)
+              yield* Queue.offer(queue, {
+                type: "provider_turn.updated",
+                driver,
+                threadId,
+                providerTurn: {
+                  ...started.value.payload,
+                  status: "interrupted",
+                  completedAt: timestamp,
+                  promptDropped: true,
+                },
+              });
+            const beforeTerminal = yield* events.latestSequence();
+            const terminal = {
+              type: "turn.terminal" as const,
+              driver,
+              providerThreadId: started.value.payload.providerThreadId,
+              providerTurnId: started.value.payload.id,
+              runOrdinal: turn.runOrdinal,
+              threadDisposition: "reusable" as const,
+              promptDropped: true as const,
+            };
+            yield* Queue.offer(
+              queue,
+              droppedStatus === "failed"
+                ? {
+                    ...terminal,
+                    status: "failed",
+                    failureItemOrdinal: 1,
+                    failure: {
+                      class: "provider_error",
+                      message: "The scripted runtime dropped the prompt.",
+                      code: null,
+                      retryable: null,
+                    },
+                  }
+                : { ...terminal, status: "interrupted", failure: null },
+            );
+            yield* Stream.runHead(
+              orchestrator
+                .streamDomainEventsFrom(beforeTerminal)
+                .pipe(
+                  Stream.filter(
+                    (event) =>
+                      event.runId === turn.runId &&
+                      (ingestionAfterStop
+                        ? event.type === "provider-thread.updated" &&
+                          event.payload.nativeThreadRef?.nativeId ===
+                            retry.providerThread.nativeThreadRef?.nativeId
+                        : stopSettled
+                          ? event.type === "turn-item.updated" &&
+                            event.payload.type === "run_interrupt_result"
+                          : event.type === "run.updated" &&
+                            event.payload.status === (ingestionFailure ? "failed" : droppedStatus)),
+                  ),
+                ),
+            );
+            yield* worker.drain();
+            const settled = yield* orchestrator.getThreadProjection(threadId);
+            const active = settled.providerThreads.find(
+              ({ id }) => id === settled.thread.activeProviderThreadId,
+            );
+            const delivery = settled.contextHandoffs.find(({ id }) => id === saved.id)?.delivery;
+            if (newerOwnsSession) {
+              assert.equal(active?.nativeThreadRef?.nativeId, newerNativeId);
+              assert.equal(delivery?.nativeThreadId, newerNativeId);
+              return;
+            }
+            assert.isUndefined(delivery);
+            assert.equal(
+              active?.nativeThreadRef?.nativeId,
+              retry.providerThread.nativeThreadRef?.nativeId,
+            );
+            if (retryDroppedCheckpoint) {
+              const next = yield* send(
+                "checkpoint-after-confirmed-drop",
+                "Continue after the confirmed drop.",
+              );
+              yield* worker.drain();
+              assert.lengthOf(turns, 5);
+              const startedAgain = turns[4]!;
+              assert.notEqual(
+                startedAgain.turn.providerThread.nativeThreadRef?.nativeId,
+                turn.providerThread.nativeThreadRef?.nativeId,
+              );
+              assert.lengthOf(
+                startedAgain.turn.message.text.match(
+                  /Continuity checkpoint for the same conversation/g,
+                ) ?? [],
+                1,
+              );
+              yield* finishTurn(startedAgain, next.sequence);
+              yield* send("checkpoint-after-delivery", "Continue with the final review.");
+              yield* worker.drain();
+              assert.lengthOf(turns, 6);
+              assert.notInclude(
+                turns[5]!.turn.message.text,
+                "Continuity checkpoint for the same conversation",
+              );
+              return;
+            }
+          }
+          const checkpoint = compacted.checkpoints.find(
+            ({ runId, status }) => runId === retryRun.id && status === "ready",
+          );
+          assert(checkpoint);
+          yield* orchestrator.dispatch({
+            type: "checkpoint.rollback",
+            commandId: CommandId.make("rewind-after-compaction"),
+            threadId,
+            checkpointId: checkpoint.id,
+            scopeId: checkpoint.scopeId,
+            restoreFiles: false,
+          });
+          yield* worker.drain();
+          const rewound = yield* orchestrator.getThreadProjection(threadId);
+          assert.equal(
+            rewound.runs.find(({ id }) => id === turns[2]?.turn.runId)?.status,
+            "rolled_back",
+          );
+          assert.equal(rewound.runs.at(-1)?.status, "rolled_back");
+          const afterRewind = yield* send("after-rewind", "Continue with only the kept work.");
+          yield* worker.drain();
+          assert.lengthOf(turns, 4);
+          const resumed = turns[3]!.turn;
+          assert.include(resumed.providerThread.nativeThreadRef?.nativeId, "rewound:");
+          assert.include(resumed.message.text, "Hold the PR until the documentation is ready.");
+          assert.notInclude(resumed.message.text, discardedText);
+          assert.notInclude(
+            resumed.message.text,
+            "Continuity checkpoint for the same conversation",
+          );
+          if (stopBeforePrompt) yield* finishTurn(turns[3]!, afterRewind.sequence);
+          return;
+        }
+        if (unknownAcceptance) {
+          yield* send("checkpoint-refused-follow-up", "Continue with the documentation.");
+          yield* worker.drain();
+          assert.equal(refusedStarts, 1);
+          const uncertain = yield* orchestrator.getThreadProjection(threadId);
+          assert.equal(uncertain.runs.at(-1)?.status, "failed");
+          assert.notEqual(
+            uncertain.providerThreads.find(
+              ({ id }) => id === uncertain.thread.activeProviderThreadId,
+            )?.nativeThreadRef?.nativeId,
+            retry.providerThread.nativeThreadRef?.nativeId,
+          );
+          assert.isTrue(
+            uncertain.contextHandoffs.some(({ delivery }) => delivery?.status === "pending"),
+          );
+          return;
+        }
+        if (scenario === "manual-then-work-command") {
+          const slash = yield* send("perform-slash-work", "/implement rename the tokenizer");
+          yield* worker.drain();
+          assert.lengthOf(turns, 3);
+          assert.equal(turns[2]!.turn.message.text, "/implement rename the tokenizer");
+          yield* finishTurn(turns[2]!, slash.sequence);
+          yield* send("follow-performed-slash-work", "Continue from the slash command.");
+          yield* worker.drain();
+          assert.lengthOf(turns, 4);
+          assert.equal(
+            turns[3]!.turn.providerThread.nativeThreadRef?.nativeId,
+            turns[2]!.turn.providerThread.nativeThreadRef?.nativeId,
+          );
+          assert.notInclude(
+            turns[3]!.turn.message.text,
+            "Continuity checkpoint for the same conversation",
+          );
+          return;
+        }
+        if (scenario === "manual-then-compact") {
+          yield* send("repeat-manual-checkpoint", "/compact");
+          yield* worker.drain();
+          assert.lengthOf(turns, 2);
+          assert.equal(calls, 2);
+        }
+        const continuedResult = yield* send(
+          "after-manual-checkpoint",
+          "Continue with the documentation.",
+        );
+        yield* worker.drain();
+        assert.lengthOf(turns, 3);
+        const continued = turns[2]!.turn;
+        assert.notEqual(
+          continued.providerThread.nativeThreadRef?.nativeId,
+          retry.providerThread.nativeThreadRef?.nativeId,
+        );
+        assert.include(continued.message.text, "Hold the PR until the documentation is ready.");
+        assert.include(continued.message.text, "without changing the public format");
+        assert.equal(
+          (continued.message.text.match(/Continuity checkpoint for the same conversation/g) ?? [])
+            .length,
+          1,
+        );
+        yield* finishTurn(turns[2]!, continuedResult.sequence);
+        yield* send("after-checkpoint-accepted", "Check the final documentation.");
+        yield* worker.drain();
+        assert.lengthOf(turns, 4);
+        assert.equal(
+          turns[3]!.turn.providerThread.nativeThreadRef?.nativeId,
+          continued.providerThread.nativeThreadRef?.nativeId,
+        );
+        assert.notInclude(
+          turns[3]!.turn.message.text,
+          "Continuity checkpoint for the same conversation",
+        );
+      }).pipe(Effect.provide(runtime));
+    }),
+);

@@ -236,6 +236,18 @@ export const makeLazyProviderTextGeneration = Effect.fn("ProviderTextGeneration.
         Effect.flatMap(resolve("classifyBackgroundTask"), (service) =>
           service.classifyBackgroundTask(input),
         ),
+      generateThreadCheckpoint: (input) =>
+        Effect.flatMap(
+          resolve("generateThreadCheckpoint"),
+          (service) =>
+            service.generateThreadCheckpoint?.(input) ??
+            Effect.fail(
+              new TextGenerationError({
+                operation: "generateThreadCheckpoint",
+                detail: `${options.driver} does not support tool-free compaction.`,
+              }),
+            ),
+        ),
     } satisfies ProviderTextGeneration;
   },
 );

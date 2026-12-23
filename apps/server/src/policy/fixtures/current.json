@@ -113,6 +113,7 @@
     "speechAcceleration": { "value": "auto", "locked": true },
     "speechModelId": { "value": "handy-computer/parakeet-unified-en-0.6b-gguf", "locked": true },
     "speechModelUnloadTimeout": { "value": "min_15", "locked": true },
+    "threadCompactionModelSelection": { "value": null, "locked": true },
     "speechPostProcessingModelSelection": { "value": null, "locked": true },
     "speechProjectCustomWords": { "value": [], "locked": true },
     "storageCleanup": {

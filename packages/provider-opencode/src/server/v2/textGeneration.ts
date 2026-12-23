@@ -63,6 +63,31 @@ const failedExecutionDetail = (error: {
   return "OpenCode could not generate the text.";
 };
 
+const generateCheckpoint = Effect.fn("OpenCode2TextGeneration.generateCheckpoint")(function* (
+  { client }: OpenCode2Server.OpenCode2Connection,
+  input: TextGenerationOperations.Request<Schema.Top>,
+) {
+  const parsed = OpenCodeRuntime.parseOpenCodeModelSlug(input.modelSelection.model);
+  if (parsed === null) {
+    return yield* new TextGenerationError({
+      operation: input.operation,
+      detail: "OpenCode model selection must use the 'provider/model' format.",
+    });
+  }
+  const variant = OpenCodeRuntime.openCodeVariant(input.modelSelection);
+  // The stateless API sends a model request without a session, agent, or tool registry.
+  // Some OpenCode plans decline it. Never fall back to the session prompt route here.
+  const response = yield* client.generate.text({
+    prompt: input.prompt,
+    model: Model.Ref.make({
+      providerID: Provider.ID.make(parsed.providerID),
+      id: Model.ID.make(parsed.modelID),
+      ...(variant === undefined ? {} : { variant: Model.VariantID.make(variant) }),
+    }),
+  });
+  return response.text;
+});
+
 const runOnServer = Effect.fn("Opencode2TextGeneration.runOnServer")(function* (
   connection: OpenCode2Server.OpenCode2Connection,
   input: TextGenerationOperations.Request<Schema.Top>,
@@ -227,7 +252,13 @@ export const make = Effect.fn("OpenCode2TextGeneration.make")(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const run: TextGenerationOperations.Runner = (input) =>
     server
-      .withConnection((connection) => runOnServer(connection, input))
+      .withConnection((connection) =>
+        Effect.gen(function* () {
+          return input.operation === "generateThreadCheckpoint"
+            ? yield* generateCheckpoint(connection, input)
+            : yield* runOnServer(connection, input);
+        }),
+      )
       .pipe(
         Effect.provideService(ProviderHost.ProviderHost, host),
         Effect.provideService(FileSystem.FileSystem, fileSystem),
@@ -245,5 +276,6 @@ export const make = Effect.fn("OpenCode2TextGeneration.make")(function* () {
   return TextGenerationOperations.fromRunner(
     "OpenCode2TextGeneration",
     TextGenerationOperations.withoutInvestigation("OpenCode", run),
+    { toolFreeCheckpoint: true },
   );
 });

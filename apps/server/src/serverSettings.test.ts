@@ -175,6 +175,27 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
+  it.effect("round-trips the compaction model with its provider instance and options", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const readSaved = fs
+        .readFileString(config.settingsPath)
+        .pipe(Effect.flatMap(decodeServerSettingsJson));
+      const selection = {
+        instanceId: ProviderInstanceId.make("claude_work"),
+        model: "claude-haiku-5-5",
+        options: [{ id: "effort", value: "low" }],
+      };
+      assert.isNull((yield* service.getSettings).threadCompactionModelSelection);
+      yield* service.updateSettings({ threadCompactionModelSelection: selection });
+      assert.deepEqual((yield* readSaved).threadCompactionModelSelection, selection);
+      yield* service.updateSettings({ threadCompactionModelSelection: null });
+      assert.isNull((yield* readSaved).threadCompactionModelSelection);
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("persists and broadcasts model preferences to other connected clients", () =>
     Effect.scoped(
       Effect.gen(function* () {

@@ -136,7 +136,20 @@ export interface BackgroundTaskClassificationResult {
   wait: boolean;
 }
 
+export interface ThreadCheckpointEntry {
+  readonly section: "goal" | "decision" | "attempt" | "open" | "next" | "reference";
+  readonly text: string;
+  readonly sources: ReadonlyArray<string>;
+}
+
 export interface ProviderTextGeneration {
+  readonly generateThreadCheckpoint?: (
+    input: TranscriptionPostProcessingInput & { readonly projectId: ProjectId },
+  ) => Effect.Effect<
+    { readonly entries: ReadonlyArray<ThreadCheckpointEntry> },
+    TextGenerationError
+  >;
+
   readonly classifyBackgroundTask: (
     input: BackgroundTaskClassificationInput,
   ) => Effect.Effect<BackgroundTaskClassificationResult, TextGenerationError>;

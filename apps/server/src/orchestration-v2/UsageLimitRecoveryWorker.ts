@@ -1,3 +1,4 @@
+import { historicalMessage } from "@t3tools/provider-core/server/handoffBudget";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -9,9 +10,15 @@ import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
+import { ThreadCheckpoints } from "./ThreadCheckpointService.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { routineSpan } from "@t3tools/shared/observability";
-import { limitRecoveryCommand, continuationSource, workflowMessage } from "./usageLimitRecovery.ts";
+import {
+  limitRecoveryCommand,
+  continuationSource,
+  quotaRetryTime,
+  workflowMessage,
+} from "./usageLimitRecovery.ts";
 
 // Events that can make a thread a candidate or change its command; streaming items cannot.
 const affectsLimitRecovery = (event: OrchestrationV2DomainEvent) =>
@@ -27,6 +34,7 @@ const makeSweep = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const checkpoints = yield* ThreadCheckpoints;
   // Only the open step wait can deliver these, including arms left by older servers.
   const workflowOwns = Effect.fn("UsageLimitRecoveryWorker.workflowOwns")(function* (
     candidate: ProjectionStore.ProjectionLimitRecoveryCandidate,
@@ -47,10 +55,25 @@ const makeSweep = Effect.gen(function* () {
     return false;
   });
   const due = DueHint.make();
+  let checkpointRevisions = new Map<string, number>();
   yield* forkParked(
-    Stream.runForEach(orchestrator.streamReactorEvents("withTurnItems"), (event) =>
-      affectsLimitRecovery(event) ? due.invalidate : Effect.void,
-    ),
+    Stream.runForEach(orchestrator.streamReactorEvents("withTurnItems"), (event) => {
+      const revision = checkpointRevisions.get(event.threadId);
+      const checkpointChanged =
+        revision !== undefined &&
+        ((event.type === "turn-item.updated" &&
+          event.payload.completedAt !== null &&
+          historicalMessage(event.payload) !== null) ||
+          (event.type === "run.updated" && event.payload.status === "rolled_back"));
+      if (checkpointChanged) checkpointRevisions.set(event.threadId, revision + 1);
+      const cacheChanged =
+        revision !== undefined &&
+        (event.type === "provider-thread.updated" ||
+          (event.type === "provider-turn.updated" && event.payload.tokenUsage !== undefined));
+      return checkpointChanged || cacheChanged || affectsLimitRecovery(event)
+        ? due.invalidate
+        : Effect.void;
+    }),
   );
   yield* forkParked(Stream.runForEach(settings.streamChanges, () => due.invalidate));
   return Effect.fn("UsageLimitRecoveryWorker.sweep", { attributes: routineSpan })(function* () {
@@ -93,6 +116,38 @@ const makeSweep = Effect.gen(function* () {
         ),
       );
     }
+    const compactConfigured =
+      preferences.threadCompactionModelSelection !== null ||
+      Object.values(preferences.projectSettingsOverrides).some(
+        (project) => project.threadCompactionModelSelection != null,
+      );
+    const paused = compactConfigured
+      ? yield* projections.getLimitRecoveryCandidates({
+          now,
+          autoResume: preferences.autoResumeLimitedThreads,
+          snooze: false,
+          includePendingResumes: true,
+        })
+      : [];
+    const preparing = paused.flatMap((candidate) => {
+      const resumeAtMs = quotaRetryTime(candidate);
+      if (
+        candidate.latestRunId === null ||
+        !(candidate.limitRecovery?.autoResume || candidate.workflowRun !== undefined) ||
+        !(resumeAtMs > nowMs)
+      )
+        return [];
+      return [
+        {
+          id: candidate.id,
+          latestRunId: candidate.latestRunId,
+          revision: checkpointRevisions.get(candidate.id) ?? 0,
+          resumeAtMs,
+        },
+      ];
+    });
+    checkpointRevisions = new Map(preparing.map(({ id, revision }) => [id, revision]));
+    yield* checkpoints.preparePaused(preparing);
     // A sweep that acted, or failed to, re-checks on the next tick.
     if (acted) return;
     const wakeAt = yield* projections.getLimitRecoveryWakeAt(now);

@@ -339,6 +339,8 @@ export const OrchestrationV2ProviderTurnTokenUsage = Schema.Struct({
   promptCacheTtlMs: Schema.optional(PositiveInt),
   autoCompactThreshold: Schema.optional(PositiveInt),
   promptCacheExpiresAt: Schema.optional(Schema.String),
+  /** Canonical model verified against the selection for this sample, or null if unverified. */
+  promptCacheModel: Schema.optional(Schema.NullOr(Schema.String)),
   updatedAt: Schema.String,
 });
 export type OrchestrationV2ProviderTurnTokenUsage =
@@ -1542,6 +1544,31 @@ export const OrchestrationV2HistoricalMessage = Schema.Struct({
 });
 export type OrchestrationV2HistoricalMessage = typeof OrchestrationV2HistoricalMessage.Type;
 
+export const OrchestrationV2ThreadCheckpoint = Schema.Struct({
+  fingerprint: Schema.String,
+  prefix: Schema.String,
+  modelSelection: ModelSelection,
+  entries: Schema.Array(
+    Schema.Struct({
+      section: Schema.Literals(["goal", "decision", "attempt", "open", "next", "reference"]),
+      text: Schema.String,
+      sources: Schema.Array(Schema.String),
+    }),
+  ),
+  originals: Schema.Array(Schema.String),
+  selectionKey: Schema.optional(Schema.String),
+  humanSources: Schema.optional(
+    Schema.Array(Schema.Struct({ threadId: ThreadId, itemIds: Schema.Array(TurnItemId) })),
+  ),
+  humanSourcesPage: Schema.optional(Schema.Struct({ threadId: ThreadId, count: NonNegativeInt })),
+  originalItemIds: Schema.optional(Schema.Array(Schema.String)),
+  files: Schema.optional(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
+  nextChunk: Schema.optional(NonNegativeInt),
+  sourceThreads: Schema.optional(Schema.Record(Schema.String, ThreadId)),
+  state: Schema.String,
+});
+export type OrchestrationV2ThreadCheckpoint = typeof OrchestrationV2ThreadCheckpoint.Type;
+
 export const OrchestrationV2ContextHandoff = Schema.Struct({
   id: ContextHandoffId,
   transferId: Schema.optional(Schema.NullOr(ContextTransferId)),
@@ -1567,6 +1594,7 @@ export const OrchestrationV2ContextHandoff = Schema.Struct({
     Schema.Struct({
       messages: Schema.Array(OrchestrationV2HistoricalMessage),
       coverage: Schema.String,
+      checkpoint: Schema.optional(OrchestrationV2ThreadCheckpoint),
       omittedItems: NonNegativeInt,
       omittedItemIds: Schema.optional(Schema.Array(TurnItemId)),
       /**
