@@ -317,6 +317,7 @@ const NULLABLE_MODEL_SELECTION_KEYS = [
   "fallbackModelSelection",
   "sourceControlWriterModelSelection",
   "reviewGuideModelSelection",
+  "threadCompactionModelSelection",
   "speechPostProcessingModelSelection",
 ] as const satisfies ReadonlyArray<keyof ServerSettings>;
 
@@ -325,6 +326,7 @@ const PROJECT_MODEL_SELECTION_KEYS = [
   "textGenerationModelSelection",
   "sourceControlWriterModelSelection",
   "reviewGuideModelSelection",
+  "threadCompactionModelSelection",
 ] as const satisfies ReadonlyArray<keyof ProjectSettingsOverrides>;
 
 const secretProviderConfigGuards = new Map(

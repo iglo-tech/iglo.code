@@ -773,6 +773,30 @@ current when an authorized change replaces a decision.
   (`moveDraftToProject` with `followDefaultMachine`). The **Default machine** row lives in
   [ProjectSettingsPanel.tsx](../../../apps/web/src/components/settings/ProjectSettingsPanel.tsx).
   Upstream has no equivalent; keep it when importing new-thread changes.
+- **Auxiliary thread compaction.** `threadCompactionModelSelection` is opt-in and project-scoped.
+  [ThreadCheckpointService.ts](../../../apps/server/src/orchestration-v2/ThreadCheckpointService.ts)
+  reads eligible activity and prepares a cited checkpoint using only the selected tool-free model.
+  The quota worker schedules preparation alongside its regular sweep. The existing continuation
+  owns retries, including workflow-owned continuations. Use the latest persisted root usage for
+  the active native session and model to skip generation and rotation when its reported cache
+  expiry is later than the effective retry time. Claude verifies aliases and context-window suffixes
+  with the scoped catalog and stores the result with the usage sample. Recheck at turn start, even
+  with a saved checkpoint. Partial checkpoints retain validated
+  chunks for the same source but only complete checkpoints cross into a native session. Keep
+  immutable history validation separate from live PR, delegation, and queue status so turn start
+  can refresh those details without paying for another summary. A fresh session requires source
+  bounded item references and a timeline paging path for omitted user instructions, plus identifiers
+  for all active delegated tasks. Manual generation runs outside the checkout lease. Keep the
+  original native session available for rewinds until an ordinary prompt takes the checkpoint.
+  Keep the original rewind target through baseline capture and prompt staging. Commit the
+  replacement and pending delivery together immediately before invoking the adapter. Restore both
+  if cancellation prevents invocation or the adapter confirms it dropped the prompt, while the
+  attempt still owns the replacement.
+  Accepted work, including non-compaction slash commands, can make a pending checkpoint stale.
+  After a blocked quota retry, the pending handoff and the original attachments wait for the same
+  prompt. Preserve the checkpoint when delivery reselects history, including when a
+  handoff body is stored separately from its marker. Providers must expose an enforced tool-free
+  generation path, such as OpenCode 2's stateless endpoint, to appear in the picker.
 - **Context-ratio compaction and rotation.** `contextRotationRatio` (server
   setting, 0.5–0.95, default 0.78, null off; schema in
   [forkContextRotation.ts](../../../packages/contracts/src/forkContextRotation.ts),

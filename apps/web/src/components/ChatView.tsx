@@ -2053,6 +2053,7 @@ export default function ChatView(props: ChatViewProps) {
     openInCwd: gitCwd,
   });
   const manualCompactionProviderAvailable = hasAvailableCompactionProvider({
+    auxiliaryCompaction: activeProjectSettings.settings.threadCompactionModelSelection !== null,
     providers: providerInstanceEntries,
     driverKind: selectedProvider,
     instanceId: activeProviderInstanceId,

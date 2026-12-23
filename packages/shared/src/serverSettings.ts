@@ -742,11 +742,37 @@ export function applyServerSettingsPatch(
     ...(patch.sourceControlWriterModelSelection !== undefined
       ? { sourceControlWriterModelSelection: patch.sourceControlWriterModelSelection }
       : {}),
+    ...(patch.threadCompactionModelSelection !== undefined
+      ? { threadCompactionModelSelection: patch.threadCompactionModelSelection }
+      : {}),
     ...(patch.reviewGuideModelSelection !== undefined
       ? { reviewGuideModelSelection: patch.reviewGuideModelSelection }
       : {}),
     ...(automaticGitFetchInterval !== undefined ? { automaticGitFetchInterval } : {}),
     ...(providerHealthRefreshInterval !== undefined ? { providerHealthRefreshInterval } : {}),
+  };
+  const generatorWasRemoved = (selection: ModelSelection | null | undefined) =>
+    selection != null && textGeneratorsPatch?.[selection.instanceId] === null;
+  const clearedProjectCompaction = Object.entries(
+    nextWithReplacementsBase.projectSettingsOverrides,
+  ).filter(([, entry]) => generatorWasRemoved(entry.threadCompactionModelSelection));
+  const clearedCompaction = {
+    ...(generatorWasRemoved(nextWithReplacementsBase.threadCompactionModelSelection)
+      ? { threadCompactionModelSelection: null }
+      : {}),
+    ...(clearedProjectCompaction.length === 0
+      ? {}
+      : {
+          projectSettingsOverrides: {
+            ...nextWithReplacementsBase.projectSettingsOverrides,
+            ...Object.fromEntries(
+              clearedProjectCompaction.map(([id, entry]) => [
+                id,
+                { ...entry, threadCompactionModelSelection: null },
+              ]),
+            ),
+          },
+        }),
   };
   const normalizedBackgroundActivity = normalizeBackgroundActivitySettings(
     nextWithReplacementsBase.backgroundActivity,
@@ -758,6 +784,7 @@ export function applyServerSettingsPatch(
     ...withIdleCompaction(nextWithReplacementsBase, patchedIdleCompaction(current, patch)),
     codexMcpToolApprovals,
     ...deriveLegacyProjectOverrides(nextWithReplacementsBase),
+    ...clearedCompaction,
     backgroundActivity: normalizedBackgroundActivity,
     automaticGitFetchInterval: resolvedBackgroundActivity.automaticGitFetchInterval,
     providerHealthRefreshInterval: resolvedBackgroundActivity.providerHealthRefreshInterval,

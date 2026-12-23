@@ -236,8 +236,9 @@ export function TextGeneratorsSettings({
             </AlertDialogTitle>
             <AlertDialogDescription>
               <T>
-                This deletes the API key stored on <Var>{environmentLabel}</Var>. Anything set to
-                use this generator falls back to the text generation model.
+                This deletes the API key stored on <Var>{environmentLabel}</Var>. Text tasks that
+                used it return to their defaults. For thread compaction, this means native
+                compaction and retry.
               </T>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -270,6 +271,7 @@ const TASKS = [
     key: "sourceControlWriterModelSelection",
     label: msg("Commit messages, pull requests, and branch names"),
   },
+  { key: "threadCompactionModelSelection", label: msg("Thread compaction model") },
   { key: "speechPostProcessingModelSelection", label: msg("Voice transcript cleanup") },
 ] as const;
 

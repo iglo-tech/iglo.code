@@ -40,6 +40,17 @@ export class ContextHandoffBackgroundWorkError extends Schema.TaggedError<Contex
   }
 }
 
+export class ContextHandoffTaskStatusError extends Schema.TaggedError<ContextHandoffTaskStatusError>()(
+  "ContextHandoffTaskStatusError",
+  { reason: Schema.Literals(["overflow", "unavailable"]) },
+) {
+  override get message() {
+    return this.reason === "overflow"
+      ? "The checkpoint could not include all active delegated tasks. Wait for some tasks to finish or stop them, then send a message to continue with the saved checkpoint."
+      : "The checkpoint could not verify the current delegated tasks. Send a message to continue once task status is available. The checkpoint was saved.";
+  }
+}
+
 export const MAX_PROVIDER_FAILURE_MESSAGE_LENGTH = 4_096;
 const MAX_PROVIDER_FAILURE_CODE_LENGTH = 128;
 
@@ -147,6 +158,16 @@ function curatedCauseMessages(cause: unknown): {
       switch (tag) {
         case "ContextHandoffBudgetError":
           return { known: new ContextHandoffBudgetError().message, category: categoryMessage() };
+        case "ContextHandoffTaskStatusError":
+          return {
+            known: new ContextHandoffTaskStatusError({
+              reason:
+                (cause as Record<string, unknown>).reason === "overflow"
+                  ? "overflow"
+                  : "unavailable",
+            }).message,
+            category: categoryMessage(),
+          };
         case "ContextHandoffBackgroundWorkError":
           return {
             known: new ContextHandoffBackgroundWorkError().message,

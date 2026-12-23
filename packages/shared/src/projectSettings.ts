@@ -161,12 +161,15 @@ function resolveProjectOverrides(
     if (
       (key === "textGenerationModelSelection" ||
         key === "sourceControlWriterModelSelection" ||
+        key === "threadCompactionModelSelection" ||
         key === "reviewGuideModelSelection" ||
         key === "defaultModelSelection") &&
       value !== undefined &&
       value !== null &&
       !(
-        key === "textGenerationModelSelection" || key === "sourceControlWriterModelSelection"
+        key === "textGenerationModelSelection" ||
+          key === "sourceControlWriterModelSelection" ||
+          key === "threadCompactionModelSelection"
           ? resolveTextGenerationSelectionEnabled
           : resolveProjectProviderInstanceEnabled
       )(settings, projectId, (value as ModelSelection).instanceId)

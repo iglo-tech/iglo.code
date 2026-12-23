@@ -253,6 +253,7 @@ import {
   resolveClaudeModelSlug,
   resolveClaudeReportedModelSlug,
   scopeClaudeModelCatalog,
+  verifiedClaudePromptCacheModel,
 } from "../../provider/ClaudeModelCatalog.ts";
 import {
   boundProviderEventForLogging,
@@ -419,7 +420,10 @@ function claudeProviderTurnTokenUsage(
   maxTokens: number | null,
   updatedAt: string,
   autoCompactWindow = "",
-  requestedAt?: DateTime.Utc,
+  cacheRequest?: {
+    readonly requestedAt?: DateTime.Utc;
+    readonly promptCacheModel?: string | null;
+  },
 ) {
   // After an advisor call, the response totals can count the same context twice.
   const sample = usage.iterations?.findLast((iteration) => iteration.type === "message") ?? usage;
@@ -427,6 +431,7 @@ function claudeProviderTurnTokenUsage(
   const outputTokens = optionalClaudeUsageTokenCount(sample.output_tokens) ?? 0;
   const cachedInputTokens = optionalClaudeUsageTokenCount(sample.cache_read_input_tokens) ?? 0;
   const promptCacheTtlMs = claudePromptCacheTtlMs(usage.cache_creation);
+  const requestedAt = cacheRequest?.requestedAt;
   // The cache lifetime starts with the request, not when its response ends.
   const promptCacheExpiresAt =
     promptCacheTtlMs === undefined || requestedAt === undefined
@@ -441,7 +446,9 @@ function claudeProviderTurnTokenUsage(
     reasoningOutputTokens: 0,
     ...(promptCacheTtlMs === undefined ? {} : { promptCacheTtlMs }),
     ...claudeAutoCompactThreshold(autoCompactWindow, maxTokens),
-    ...(promptCacheExpiresAt === undefined ? {} : { promptCacheExpiresAt }),
+    ...(promptCacheExpiresAt === undefined
+      ? {}
+      : { promptCacheExpiresAt, promptCacheModel: cacheRequest?.promptCacheModel ?? null }),
     updatedAt,
   };
 }
@@ -6135,6 +6142,7 @@ interface ActiveClaudeTurnContext {
   streamUsage: {
     readonly messageId: string;
     requestedAt?: DateTime.Utc;
+    promptCacheModel?: string | null;
     usage: ClaudeMessageUsage | null;
   } | null;
   compactionTokens: number | undefined;
@@ -7966,7 +7974,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   maxTokens,
                   DateTime.formatIso(now),
                   context.autoCompactWindow,
-                  context.streamUsage?.requestedAt,
+                  context.streamUsage ?? undefined,
                 );
           if ("inputTokens" in tokenUsage) {
             if (tokenUsage.inputTokens <= 0) return;
@@ -13385,7 +13393,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 for (const c of abandoned) context.toolCalls.delete(c.nativeItemId);
               }
               const usage: ClaudeMessageUsage = event.message.usage ?? {};
-              context.streamUsage = { messageId: event.message.id, usage };
+              context.streamUsage = {
+                messageId: event.message.id,
+                usage,
+                promptCacheModel: verifiedClaudePromptCacheModel(
+                  context.modelCatalog,
+                  context.input.modelSelection.model,
+                  event.message.model,
+                ),
+              };
               yield* emitContextUsage(context, usage, true);
             } else if (event.type === "message_stop") {
               if (reasoning.messageId !== null) {

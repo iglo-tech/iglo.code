@@ -403,7 +403,10 @@ export function makeManagedProviders(
         providerInstances[instanceId] = overlayInstance(instance, rule, variableKey);
       }
     }
-    // A cleared selection falls back to the text generation model, which is resolved afterwards.
+    const clearedProjectCompaction = Object.entries(settings.projectSettingsOverrides).filter(
+      ([, project]) => !allowedSelection(settings, project.threadCompactionModelSelection),
+    );
+    // Text tasks that inherit a generation model resolve it after policy is applied.
     const result: ServerSettings = {
       ...settings,
       providerInstances: providerInstances as ServerSettings["providerInstances"],
@@ -414,6 +417,25 @@ export function makeManagedProviders(
         settings.sourceControlWriterModelSelection,
       )
         ? settings.sourceControlWriterModelSelection
+        : null,
+      ...(clearedProjectCompaction.length === 0
+        ? {}
+        : {
+            projectSettingsOverrides: {
+              ...settings.projectSettingsOverrides,
+              ...Object.fromEntries(
+                clearedProjectCompaction.map(([id, entry]) => [
+                  id,
+                  { ...entry, threadCompactionModelSelection: null },
+                ]),
+              ),
+            },
+          }),
+      threadCompactionModelSelection: allowedSelection(
+        settings,
+        settings.threadCompactionModelSelection,
+      )
+        ? settings.threadCompactionModelSelection
         : null,
       reviewGuideModelSelection: allowedSelection(settings, settings.reviewGuideModelSelection)
         ? settings.reviewGuideModelSelection

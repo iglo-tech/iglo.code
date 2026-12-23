@@ -594,6 +594,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       orchestrationAdapter,
       textGeneration,
       investigatesCheckout: true,
+      supportsThreadCheckpoint: true,
       consumeResetCredit,
       auth,
     } satisfies ProviderInstance;
