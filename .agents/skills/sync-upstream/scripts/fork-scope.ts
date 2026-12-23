@@ -85,7 +85,14 @@ export const REMOVED_PATHS = [
   "scripts/lib/cached-tests.*",
   // Package configs that only cache `vp run test`; the fork keeps the plain package.json scripts.
   "evals/vite.config.ts",
+  "oxlint-plugin-t3code/vite.config.ts",
+  "packages/contracts/vite.config.ts",
+  "packages/provider-core/vite.config.ts",
+  "packages/provider-cursor/vite.config.ts",
+  "packages/provider-opencode/vite.config.ts",
   "packages/shared/vite.config.ts",
+  "packages/source-control-github/vite.config.ts",
+  "packages/source-control-gitlab/vite.config.ts",
   // Tests of the Playwright page helpers; the fork's ServerBrowserPage.ts drives Ardia.
   "apps/server/src/preview/ServerBrowserPage.test.ts",
   // Node SEA CLI packaging (compile cache, embedded chunk assets, linux-arm64 injection); the fork builds with Bun.

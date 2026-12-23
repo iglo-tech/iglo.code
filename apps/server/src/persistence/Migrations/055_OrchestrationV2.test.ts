@@ -153,6 +153,7 @@ const RELEASED_MIGRATIONS = [
   [180, "WorkflowStepThreadIndexes"],
   [181, "ProviderAutoUpdateReleases"],
   [182, "ScheduledTaskCreatedFrom"],
+  [183, "ContextHandoffWindowIndex"],
 ] as const;
 
 const layer = it.layer(Layer.mergeAll(NodeSqliteClient.layer({ filename: ":memory:" })));

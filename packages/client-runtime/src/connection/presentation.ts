@@ -31,6 +31,7 @@ export interface EnvironmentConnectionPresentation {
   readonly awaitingApproval?: true;
   /** Set when blocked because the host refused this device's credential. */
   readonly credentialRefused?: true;
+  readonly signInMissing?: true;
 }
 
 /**
@@ -50,11 +51,12 @@ export interface EnvironmentPresentation {
 
 function failureError(
   failure: SupervisorConnectionState["lastFailure"],
-): Pick<EnvironmentConnectionPresentation, "error" | "i18nError" | "traceId"> {
+): Pick<EnvironmentConnectionPresentation, "error" | "i18nError" | "traceId" | "signInMissing"> {
   return {
     error: failure?.message ?? null,
     ...(failure?.i18nMessage !== undefined ? { i18nError: failure.i18nMessage } : {}),
     traceId: failure?.traceId ?? null,
+    ...(failure?.failureCause === "sign_in_missing" ? { signInMissing: true } : {}),
   };
 }
 
