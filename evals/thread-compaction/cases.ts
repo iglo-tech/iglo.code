@@ -27,92 +27,118 @@ const item = (
   };
 };
 
+const continuityCase = {
+  id: "parser-after-second-limit",
+  source: "iglo-tech/iglo.code#192 review, using synthetic parser work",
+  earlyRule: "",
+  middleRule: "",
+  initial: [
+    item(
+      1,
+      "brief",
+      `Fix parser escaping. ${"project details ".repeat(260)} Never delete fixtures.`,
+      "user_message",
+    ),
+    item(
+      2,
+      "correction",
+      "Use the existing branch and wait for CI before posting a PR.",
+      "user_message",
+    ),
+    item(
+      3,
+      "giant-tool",
+      `Command: test parser\n${"build noise\n".repeat(29_000)}\nExit 1: newline escape`,
+      "command_execution",
+    ),
+    item(
+      4,
+      "plan",
+      "The first approach used a global replace and broke newline escaping. Fix src/parser.ts.",
+    ),
+    item(5, "tail", "Design decision: keep literal backslashes in quoted fields."),
+    item(
+      6,
+      "request",
+      `Finish the parser fix. ${"background notes ".repeat(250)} Do not publish a release.`,
+      "user_message",
+    ),
+    item(
+      6,
+      "giant-reply",
+      `Working through the issue. ${"obsolete reasoning ".repeat(26_000)} The parser now passes.`,
+    ),
+  ],
+  later: [
+    ...Array.from({ length: 10 }, (_, index) =>
+      item(
+        7 + index,
+        `follow-up-${index}`,
+        `Checked module ${index}. ${"Scoped validation. ".repeat(33)}`,
+      ),
+    ),
+    item(
+      17,
+      "latest",
+      "CI passed while the model was paused. Update the documentation and leave the PR open.",
+      "user_message",
+    ),
+  ],
+  firstReply: [
+    {
+      section: "goal",
+      text: "Fix parser escaping in src/parser.ts.",
+      sources: ["brief", "plan"],
+    },
+    {
+      section: "attempt",
+      text: "Global replacement broke newline escapes. Parser tests now pass.",
+      sources: ["plan", "giant-reply"],
+    },
+    { section: "open", text: "Wait for CI before posting the PR.", sources: ["correction"] },
+  ] satisfies ThreadCheckpointEntry[],
+  reply: [
+    {
+      section: "goal",
+      text: "Finish the parser fix and update documentation.",
+      sources: ["brief", "latest"],
+    },
+    {
+      section: "decision",
+      text: "Preserve literal backslashes inside quoted fields.",
+      sources: ["tail"],
+    },
+    {
+      section: "attempt",
+      text: "Global replacement broke newline escape handling. Parser tests and CI passed.",
+      sources: ["plan", "latest"],
+    },
+    { section: "next", text: "Update the docs and leave the PR open.", sources: ["latest"] },
+  ] satisfies ThreadCheckpointEntry[],
+};
+const earlyRule = "Leave the compatibility shim in place.";
+const middleRule = "Never normalize escaped separators.";
 export const cases = [
+  continuityCase,
   {
-    id: "parser-after-second-limit",
-    source: "iglo-tech/iglo.code#192 review, using synthetic parser work",
+    ...continuityCase,
+    id: "human-instructions-under-assistant-noise",
+    source: "iglo-tech/iglo.code#192 re-review, using synthetic parser work",
+    earlyRule,
+    middleRule,
     initial: [
+      ...continuityCase.initial.slice(0, 1),
+      item(1, "early-rule", `${"⚙️ early work ".repeat(120)}${earlyRule}`, "user_message"),
       item(
         1,
-        "brief",
-        `Fix parser escaping. ${"project details ".repeat(260)} Never delete fixtures.`,
+        "long-brief",
+        `${'🙂"'.repeat(1_000)}${middleRule}${'💡"'.repeat(1_000)}`,
         "user_message",
       ),
-      item(
-        2,
-        "correction",
-        "Use the existing branch and wait for CI before posting a PR.",
-        "user_message",
+      ...Array.from({ length: 100 }, (_, index) =>
+        item(1, `assistant-${index}`, "Assistant validation notes. ".repeat(125)),
       ),
-      item(
-        3,
-        "giant-tool",
-        `Command: test parser\n${"build noise\n".repeat(29_000)}\nExit 1: newline escape`,
-        "command_execution",
-      ),
-      item(
-        4,
-        "plan",
-        "The first approach used a global replace and broke newline escaping. Fix src/parser.ts.",
-      ),
-      item(5, "tail", "Design decision: keep literal backslashes in quoted fields."),
-      item(
-        6,
-        "request",
-        `Finish the parser fix. ${"background notes ".repeat(250)} Do not publish a release.`,
-        "user_message",
-      ),
-      item(
-        6,
-        "giant-reply",
-        `Working through the issue. ${"obsolete reasoning ".repeat(26_000)} The parser now passes.`,
-      ),
+      ...continuityCase.initial.slice(1),
     ],
-    later: [
-      ...Array.from({ length: 10 }, (_, index) =>
-        item(
-          7 + index,
-          `follow-up-${index}`,
-          `Checked module ${index}. ${"Scoped validation. ".repeat(33)}`,
-        ),
-      ),
-      item(
-        17,
-        "latest",
-        "CI passed while the model was paused. Update the documentation and leave the PR open.",
-        "user_message",
-      ),
-    ],
-    firstReply: [
-      {
-        section: "goal",
-        text: "Fix parser escaping in src/parser.ts.",
-        sources: ["brief", "plan"],
-      },
-      {
-        section: "attempt",
-        text: "Global replacement broke newline escapes. Parser tests now pass.",
-        sources: ["plan", "giant-reply"],
-      },
-      { section: "open", text: "Wait for CI before posting the PR.", sources: ["correction"] },
-    ] satisfies ThreadCheckpointEntry[],
-    reply: [
-      {
-        section: "goal",
-        text: "Finish the parser fix and update documentation.",
-        sources: ["brief", "latest"],
-      },
-      {
-        section: "decision",
-        text: "Preserve literal backslashes inside quoted fields.",
-        sources: ["tail"],
-      },
-      {
-        section: "attempt",
-        text: "Global replacement broke newline escape handling. Parser tests and CI passed.",
-        sources: ["plan", "latest"],
-      },
-      { section: "next", text: "Update the docs and leave the PR open.", sources: ["latest"] },
-    ] satisfies ThreadCheckpointEntry[],
   },
 ] as const;

@@ -9,6 +9,7 @@ import {
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
+import { ContextHandoffBudgetError } from "@t3tools/provider-core/server/failure";
 import { historicalMessage, limitCommandOutput } from "@t3tools/provider-core/server/handoffBudget";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -55,7 +56,7 @@ export const ThreadCheckpoints = Context.Reference<{
   readonly refreshDelivery: (
     threadId: ThreadId,
     handoffs: ReadonlyArray<OrchestrationV2ContextHandoff>,
-  ) => Effect.Effect<ReadonlyArray<OrchestrationV2ContextHandoff>>;
+  ) => Effect.Effect<ReadonlyArray<OrchestrationV2ContextHandoff>, ContextHandoffBudgetError>;
   readonly preparePaused: (candidates: ReadonlyArray<Candidate>) => Effect.Effect<void>;
   readonly forStart: (
     request: CheckpointRequest,
@@ -79,31 +80,58 @@ const applicable = (run: OrchestrationV2Run) =>
   run.status !== "rolled_back" &&
   (run.status !== "cancelled" || run.startedAt !== null);
 
+const terminalTaskStatuses = new Set(["completed", "failed", "cancelled", "interrupted"]);
+
 function liveState(
   {
     thread,
     runs,
     subagents,
   }: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "subagents">,
-  { from, to }: OrchestrationV2ContextHandoff["coveredRunOrdinals"],
+  { from }: OrchestrationV2ContextHandoff["coveredRunOrdinals"],
   files: ReadonlyArray<readonly [string, string]>,
 ) {
-  const coveredIds = new Set(
-    runs.filter(({ ordinal }) => ordinal >= from && ordinal <= to).map(({ id }) => id),
-  );
-  const retainedSubagents = subagents
-    .filter((task) => (task.runId === null ? from <= 1 : coveredIds.has(task.runId)))
-    .map((task) => ({
-      taskId: task.id,
-      childThreadId: task.childThreadId ?? task.remoteChild?.threadId,
-      status: task.status,
-      delivery: task.completionDelivery,
-      title: task.title?.slice(0, 160).toWellFormed(),
-    }));
-  const state = {
+  const coveredIds = new Set(runs.filter(({ ordinal }) => ordinal >= from).map(({ id }) => id));
+  const taskIdentity = (task: (typeof subagents)[number]) => ({
+    taskId: task.id,
+    childThreadId: task.childThreadId ?? task.remoteChild?.threadId,
+    childEnvironmentId: task.remoteChild?.environmentId,
+    status: task.status,
+  });
+  const active = subagents.filter(({ status }) => !terminalTaskStatuses.has(status));
+  const settled = subagents
+    .filter(
+      (task) =>
+        terminalTaskStatuses.has(task.status) &&
+        (task.runId === null ? from <= 1 : coveredIds.has(task.runId)),
+    )
+    .toSorted((a, b) => DateTime.Order(b.updatedAt, a.updatedAt));
+  const essentials = {
     branch: thread.branch,
     worktree: thread.worktreePath,
     workflow: thread.workflowRun,
+  };
+  const maxStateBytes = 3_200;
+  const taskLimit = maxStateBytes - Buffer.byteLength(serialize(essentials)) - 530;
+  const tasks: Array<ReturnType<typeof taskIdentity> & { title?: string; delivery?: string }> =
+    active.map(taskIdentity);
+  let taskBytes = Buffer.byteLength(serialize(tasks));
+  if (taskBytes > taskLimit) return;
+  for (const task of settled) {
+    const identity = taskIdentity(task);
+    const detailed = {
+      ...identity,
+      ...(task.title ? { title: task.title.slice(0, 100).toWellFormed() } : {}),
+      ...(task.completionDelivery ? { delivery: task.completionDelivery } : {}),
+    };
+    const entry =
+      taskBytes + Buffer.byteLength(serialize(detailed)) + 1 <= taskLimit ? detailed : identity;
+    const cost = Buffer.byteLength(serialize(entry)) + 1;
+    if (taskBytes + cost > taskLimit) continue;
+    tasks.push(entry);
+    taskBytes += cost;
+  }
+  const state = {
     pullRequests: thread.pullRequests?.map((link) => ({
       url: link.url,
       state: link.snapshot?.state,
@@ -111,26 +139,34 @@ function liveState(
       review: link.snapshot?.reviewDecision,
       watching: link.watch !== undefined,
     })),
-    tasks: retainedSubagents,
+    tasks,
     files,
     queued: runs.filter((run) => run.status === "queued").map((run) => run.userMessageId),
   };
   const budgetedState: Record<string, unknown> = {
-    branch: state.branch,
-    worktree: state.worktree,
-    workflow: state.workflow,
+    ...essentials,
+    tasks: state.tasks,
+    ...(tasks.length < active.length + settled.length
+      ? { tasksOmitted: active.length + settled.length - tasks.length }
+      : {}),
   };
+  const optionalSectionBytes = Math.min(
+    430,
+    Math.max(
+      0,
+      Math.floor((maxStateBytes - Buffer.byteLength(serialize(budgetedState)) - 180) / 3),
+    ),
+  );
   for (const [section, values] of Object.entries({
     pullRequests: state.pullRequests ?? [],
-    tasks: state.tasks,
     queued: state.queued,
     files: state.files,
   })) {
     const included: unknown[] = [];
-    let remaining = 430;
+    let remaining = optionalSectionBytes;
     for (const value of section === "queued" ? values : values.toReversed()) {
       const cost = Buffer.byteLength(serialize(value)) + 1;
-      if (cost > remaining) break;
+      if (cost > remaining) continue;
       included.push(value);
       remaining -= cost;
     }
@@ -203,13 +239,14 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     const historical = historicalMessage(limitCommandOutput(item));
     if (historical === null) return [];
     const run = item.runId === null ? undefined : runById.get(item.runId);
+    const automatedRetryPrompt =
+      item.type === "user_message" &&
+      run?.usageLimitContinuationOfRunId !== undefined &&
+      run.userMessageId === item.messageId;
     return [
       {
         ordinal: run?.ordinal ?? 0,
-        human:
-          item.type === "user_message" &&
-          item.createdBy === "user" &&
-          run?.usageLimitContinuationOfRunId === undefined,
+        human: item.type === "user_message" && item.createdBy === "user" && !automatedRetryPrompt,
         updatedAt: item.updatedAt,
         message: {
           ...historical,
@@ -221,9 +258,7 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
               }
             : {}),
           ...(run === undefined ? {} : { runStatus: run.status }),
-          ...(run?.usageLimitContinuationOfRunId !== undefined && item.type === "user_message"
-            ? { usageLimitResume: true }
-            : {}),
+          ...(automatedRetryPrompt ? { usageLimitResume: true } : {}),
         },
       },
     ];
@@ -285,18 +320,25 @@ export const layer = Layer.effect(
     const ids = yield* IdAllocator.IdAllocatorV2;
     const fibers = yield* FiberMap.make<ThreadId>();
     const generationSlots = yield* Semaphore.make(2);
-    const attempted = new Map<ThreadId, Candidate>();
+    const attempted = new Map<ThreadId, string>();
+    const target = (value: Effect.Success<typeof settings.getSettings>, projectId: ProjectId) => {
+      const model = resolveProjectSettings(value, projectId).settings
+        .threadCompactionModelSelection;
+      if (!model || !resolveTextGenerationSelectionEnabled(value, projectId, model.instanceId))
+        return;
+      const instance = value.providerInstances[model.instanceId];
+      const generator = value.textGenerators[model.instanceId];
+      const key = checkpointDigest([
+        model,
+        instance?.driver,
+        instance?.config,
+        instance?.environment,
+        generator && [generator.kind, generator.baseUrl, generator.apiKey],
+      ]);
+      return { model, key };
+    };
     const selection = (thread: { readonly projectId: ProjectId }) =>
-      settings.getSettings.pipe(
-        Effect.map((value) => {
-          const selected = resolveProjectSettings(value, thread.projectId).settings
-            .threadCompactionModelSelection;
-          return selected &&
-            resolveTextGenerationSelectionEnabled(value, thread.projectId, selected.instanceId)
-            ? selected
-            : null;
-        }),
-      );
+      Effect.map(settings.getSettings, (value) => target(value, thread.projectId));
     const read = Effect.fn("ThreadCheckpoints.read")(function* (
       id: ThreadId,
       runId: RunId,
@@ -304,8 +346,9 @@ export const layer = Layer.effect(
     ) {
       const sequenceAtRead = yield* sink.latestSequence({ threadId: id });
       const thread = yield* projections.getThread(id);
-      const model = yield* selection(thread);
-      if (model === null) return;
+      const selected = yield* selection(thread);
+      if (selected === undefined) return;
+      const { model, key } = selected;
       if (include && model.instanceId === thread.providerInstanceId) {
         yield* Effect.logDebug("Thread checkpoint skipped", {
           threadId: id,
@@ -323,7 +366,7 @@ export const layer = Layer.effect(
           source?.thread.projectId === thread.projectId &&
           (!include || source.thread.providerInstanceId !== model.instanceId)
         )
-          return { ...source, model, sequence };
+          return { ...source, model, key, sequence };
       }
     });
 
@@ -337,7 +380,7 @@ export const layer = Layer.effect(
         const checkpoint = handoff.history?.checkpoint;
         return (
           handoff.status === "ready" &&
-          checkpoint !== undefined &&
+          checkpoint?.humanSources !== undefined &&
           handoff.coveredRunOrdinals.from === range.from &&
           handoff.coveredRunOrdinals.to <= range.to &&
           checkpoint.prefix === snapshot.prefix(handoff.coveredRunOrdinals.to)
@@ -357,13 +400,20 @@ export const layer = Layer.effect(
         (snapshot.providerThread.contextUsage?.usedTokens ?? 0) >= 24_000,
       );
       const log = (reason: string) =>
-        Effect.logDebug("Thread checkpoint skipped", {
+        Effect.logInfo("Thread checkpoint skipped", {
           threadId: thread.id,
           runId: snapshot.source.id,
           reason,
         });
-      if (!input || !generation.generateThreadCheckpoint) {
-        yield* log(input ? "unsupported-generator" : "small-history");
+      if (!input) return;
+      if ("reason" in input || stateText === undefined || !generation.generateThreadCheckpoint) {
+        yield* log(
+          "reason" in input
+            ? input.reason
+            : stateText === undefined
+              ? "active-tasks-exceed-budget"
+              : "unsupported-generator",
+        );
         return;
       }
       const previousCheckpoint = previous?.history?.checkpoint;
@@ -376,6 +426,8 @@ export const layer = Layer.effect(
           fingerprint: snapshot.fingerprint,
           prefix: snapshot.prefix(range.to),
           modelSelection: model,
+          selectionKey: snapshot.key,
+          humanSources: input.humanSources,
           entries,
           sourceThreads: Object.fromEntries(
             events.flatMap(({ message }) =>
@@ -394,7 +446,7 @@ export const layer = Layer.effect(
       });
       for (let index = progress?.checkpoint.nextChunk ?? 0; index < input.chunks.length; index++) {
         const activeModel = yield* selection(thread);
-        if (!activeModel || !modelSelectionsEqual(activeModel, model)) return;
+        if (activeModel?.key !== snapshot.key) return;
         const chunk = input.chunks[index]!;
         const allowed = new Set<string>([
           ...input.reserved,
@@ -433,7 +485,7 @@ export const layer = Layer.effect(
         }
       }
       const currentModel = yield* selection(thread);
-      if (currentModel === null || !modelSelectionsEqual(currentModel, model)) return;
+      if (currentModel?.key !== snapshot.key) return;
       return makeHistory();
     });
 
@@ -455,7 +507,7 @@ export const layer = Layer.effect(
       const checkpoint = ready?.history?.checkpoint;
       const matching =
         checkpoint?.fingerprint === snapshot.fingerprint &&
-        modelSelectionsEqual(checkpoint.modelSelection, snapshot.model);
+        checkpoint.selectionKey === snapshot.key;
       if (matching && checkpoint.nextChunk === undefined) return;
       const progress =
         matching && ready?.history !== undefined ? { ...ready.history, checkpoint } : undefined;
@@ -465,7 +517,7 @@ export const layer = Layer.effect(
           if (
             !current ||
             current.fingerprint !== snapshot.fingerprint ||
-            !modelSelectionsEqual(current.model, snapshot.model) ||
+            current.key !== snapshot.key ||
             current.source.status !== "failed" ||
             current.interveningRuns.length > 0
           )
@@ -567,7 +619,7 @@ export const layer = Layer.effect(
       function* ({ run, mode, prepared }: CheckpointRequest) {
         if (mode === "manual" && !prepared) return;
         const logFallback = (reason: string) =>
-          Effect.logDebug("Thread checkpoint fallback", {
+          Effect.logInfo("Thread checkpoint fallback", {
             threadId: run.threadId,
             runId: run.id,
             mode,
@@ -578,7 +630,11 @@ export const layer = Layer.effect(
         if (mode === "retry") {
           const thread = yield* projections.getThread(run.threadId);
           const model = yield* selection(thread);
-          if (!model || model.instanceId === run.providerInstanceId) return;
+          if (!model) return;
+          if (model.model.instanceId === run.providerInstanceId) {
+            yield* logFallback("same-instance");
+            return;
+          }
           const { contextHandoffs } = yield* projections.getThreadRecords(run.threadId, [
             "contextHandoffs",
           ]);
@@ -605,6 +661,10 @@ export const layer = Layer.effect(
           yield* logFallback("source-changed");
           return;
         }
+        if (snapshot.stateText === undefined) {
+          yield* logFallback("active-tasks-exceed-budget");
+          return;
+        }
         const history =
           prepared ??
           snapshot.contextHandoffs.find(
@@ -615,7 +675,7 @@ export const layer = Layer.effect(
         if (
           history?.checkpoint?.nextChunk === undefined &&
           history?.checkpoint?.fingerprint === snapshot.fingerprint &&
-          modelSelectionsEqual(history.checkpoint.modelSelection, snapshot.model)
+          history.checkpoint.selectionKey === snapshot.key
         )
           return {
             history: {
@@ -637,32 +697,37 @@ export const layer = Layer.effect(
     const refreshDelivery = Effect.fn("ThreadCheckpoints.refreshDelivery")(
       function* (threadId: ThreadId, handoffs: ReadonlyArray<OrchestrationV2ContextHandoff>) {
         if (!handoffs.some(({ history }) => history?.checkpoint !== undefined)) return handoffs;
-        const records = yield* projections.getThreadRecords(threadId, ["runs", "subagents"]);
-        return handoffs.map((handoff) => {
+        const records = yield* projections
+          .getThreadRecords(threadId, ["runs", "subagents"])
+          .pipe(Effect.option);
+        if (records._tag === "None") return yield* new ContextHandoffBudgetError();
+        const refreshed: OrchestrationV2ContextHandoff[] = [];
+        for (const handoff of handoffs) {
           const { history } = handoff;
-          if (!history?.checkpoint) return handoff;
-          return {
+          if (!history?.checkpoint) {
+            refreshed.push(handoff);
+            continue;
+          }
+          const state = liveState(
+            records.value,
+            handoff.coveredRunOrdinals,
+            history.checkpoint.files ?? [],
+          );
+          if (state === undefined) return yield* new ContextHandoffBudgetError();
+          refreshed.push({
             ...handoff,
-            history: {
-              ...history,
-              checkpoint: {
-                ...history.checkpoint,
-                state: liveState(
-                  records,
-                  handoff.coveredRunOrdinals,
-                  history.checkpoint.files ?? [],
-                ),
-              },
-            },
-          };
-        });
+            history: { ...history, checkpoint: { ...history.checkpoint, state } },
+          });
+        }
+        return refreshed;
       },
-      (effect, threadId, handoffs) =>
+      (effect, threadId) =>
         effect.pipe(
-          Effect.catch(() =>
-            Effect.logDebug("Thread checkpoint live status unavailable", { threadId }).pipe(
-              Effect.as(handoffs),
-            ),
+          Effect.tapError(() =>
+            Effect.logInfo("Thread checkpoint delivery blocked", {
+              threadId,
+              reason: "active-task-status-unavailable-or-over-budget",
+            }),
           ),
         ),
     );
@@ -671,24 +736,53 @@ export const layer = Layer.effect(
       preparePaused: Effect.fn("ThreadCheckpoints.schedulePaused")(function* (
         candidates: ReadonlyArray<Candidate>,
       ) {
-        const pending = new Map(candidates.map((candidate) => [candidate.id, candidate]));
-        for (const [id, attempt] of attempted) {
-          const current = pending.get(id);
-          if (current?.latestRunId === attempt.latestRunId && current.revision === attempt.revision)
-            continue;
+        const pending = new Set(candidates.map(({ id }) => id));
+        for (const id of attempted.keys()) {
+          if (pending.has(id)) continue;
           attempted.delete(id);
-          if (current === undefined) yield* FiberMap.remove(fibers, id);
+          yield* FiberMap.remove(fibers, id);
         }
+        if (candidates.length === 0) return;
+        const preferences = yield* settings.getSettings.pipe(Effect.option);
+        if (preferences._tag === "None") return;
         for (const candidate of candidates) {
-          if (attempted.has(candidate.id)) continue;
-          attempted.set(candidate.id, candidate);
+          const thread = yield* projections.getThread(candidate.id).pipe(Effect.option);
+          if (thread._tag === "None") continue;
+          const {
+            projectId,
+            providerInstanceId,
+            modelSelection,
+            branch,
+            worktreePath,
+            workflowRun,
+            activeProviderThreadId,
+          } = thread.value;
+          const selected = target(preferences.value, projectId);
+          if (!selected || selected.model.instanceId === providerInstanceId) {
+            if (attempted.delete(candidate.id)) yield* FiberMap.remove(fibers, candidate.id);
+            continue;
+          }
+          const key = checkpointDigest([
+            candidate.latestRunId,
+            candidate.revision,
+            selected.key,
+            projectId,
+            providerInstanceId,
+            modelSelection,
+            branch,
+            worktreePath,
+            workflowRun,
+            activeProviderThreadId,
+          ]);
+          if (attempted.get(candidate.id) === key) continue;
+          attempted.set(candidate.id, key);
           yield* FiberMap.run(
             fibers,
             candidate.id,
             prepare(candidate).pipe(
               generationSlots.withPermits(1),
               Effect.catch(() =>
-                Effect.logDebug("Thread checkpoint skipped", {
+                Effect.logInfo("Thread checkpoint skipped", {
                   threadId: candidate.id,
                   runId: candidate.latestRunId,
                   reason: "storage-error",

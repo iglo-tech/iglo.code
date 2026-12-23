@@ -714,6 +714,8 @@ it.effect.each([
   "ready",
   "manual-cancel",
   "second-limit",
+  "human-history",
+  "task-overflow",
   "cold-retry",
   "same-instance",
   "restart-partial",
@@ -761,7 +763,15 @@ it.effect.each([
         "Fix the parser without changing the public format. Keep the existing branch and open a PR only.",
         "old output from parser.test.ts\n".repeat(2_000),
       ].join("\n");
+      const earlyRule = "Leave the compatibility shim in place.";
+      const middleRule = "Never normalize escaped separators.";
+      const largeBriefRule = "Retain the original parser fixtures.";
+      const instructionIds = ["early-rule", "middle-brief", "large-brief"].map((id) =>
+        TurnItemId.make(`item:checkpoint-${id}`),
+      );
+      const prompts: string[] = [];
       const invoked = yield* Deferred.make<void>();
+      const pausedInterrupted = yield* Deferred.make<void>();
       const manualInvoked = yield* Deferred.make<void>();
       const secondChunkInvoked = yield* Deferred.make<void>();
       const manualInterrupted = yield* Deferred.make<void>();
@@ -771,6 +781,7 @@ it.effect.each([
         scenario === "ready" ||
         scenario === "manual-cancel" ||
         scenario === "second-limit" ||
+        scenario === "human-history" ||
         scenario === "cold-retry";
       const image = {
         type: "image",
@@ -840,6 +851,26 @@ it.effect.each([
               Effect.gen(function* () {
                 calls++;
                 assert.deepEqual(selected, auxiliary);
+                if (scenario === "human-history") {
+                  prompts.push(prompt);
+                  const entries = [
+                    {
+                      section: "goal" as const,
+                      text: "The parser tests now pass.",
+                      sources: [correctionId],
+                    },
+                  ];
+                  for (const [index, rule] of [earlyRule, middleRule, largeBriefRule].entries()) {
+                    if (prompt.includes(rule))
+                      entries.push({
+                        section: "goal",
+                        text: rule,
+                        sources: [instructionIds[index]!],
+                      });
+                  }
+                  return { entries };
+                }
+
                 if (scenario === "restart-partial" && calls > 1) {
                   assert.include(
                     prompt,
@@ -889,7 +920,10 @@ it.effect.each([
                   "The parser tests now pass. Review the diff before opening the PR.",
                 );
                 yield* Deferred.succeed(invoked, undefined);
-                if (scenario === "still-preparing") return yield* Effect.never;
+                if (scenario === "still-preparing")
+                  return yield* Effect.never.pipe(
+                    Effect.onInterrupt(() => Deferred.succeed(pausedInterrupted, undefined)),
+                  );
                 if (scenario === "unavailable")
                   return yield* new TextGenerationError({
                     operation: "generateThreadCheckpoint",
@@ -1048,7 +1082,7 @@ it.effect.each([
             },
           });
         const task = {
-          id: NodeId.make("checkpoint-task"),
+          id: NodeId.make(`checkpoint-task-${"r".repeat(112)}`),
           threadId,
           runId: source.id,
           parentNodeId: source.rootNodeId ?? NodeId.make("checkpoint-task-parent"),
@@ -1057,10 +1091,10 @@ it.effect.each([
           driver,
           providerInstanceId: instanceId,
           providerThreadId: old.providerThread.id,
-          childThreadId: null,
+          childThreadId: ThreadId.make(`checkpoint-child-${"r".repeat(111)}`),
           nativeTaskRef: null,
           prompt: "Check docs",
-          title: "Documentation review",
+          title: "Documentation review and parser compatibility checks".repeat(4),
           model: null,
           status: "running",
           result: null,
@@ -1083,6 +1117,67 @@ it.effect.each([
               },
             ],
           });
+        const additionalTasks = (count: number) =>
+          events.write({
+            events: Array.from({ length: count }, (_, index) => ({
+              id: EventId.make(`checkpoint-active-task-${index}`),
+              type: "subagent.updated" as const,
+              threadId,
+              runId: source.id,
+              occurredAt: now,
+              payload: {
+                ...task,
+                id: NodeId.make(`running-task-${index}-${"x".repeat(110)}`),
+                childThreadId: ThreadId.make(`running-child-${index}-${"y".repeat(110)}`),
+              },
+            })),
+          });
+        if (scenario === "human-history") {
+          const userItems = [
+            `${"Earlier notes ".repeat(110)}${earlyRule}`,
+            `${'🙂"'.repeat(1_000)}${middleRule}${'💡"'.repeat(1_000)}`,
+            `${"Long brief. ".repeat(3_000)}${largeBriefRule}${"More detail. ".repeat(2_000)}`,
+            "Keep the existing branch.",
+            "Wait for the documentation before posting.",
+            "Continue with the parser.",
+          ];
+          yield* events.write({
+            events: [
+              ...userItems.map((text, index) =>
+                turnItemUpdatedEvent(
+                  `checkpoint-user-rule-${index}`,
+                  {
+                    ...base,
+                    type: "user_message",
+                    inputIntent: "turn_start",
+                    id: instructionIds[index] ?? TurnItemId.make(`item:checkpoint-user-${index}`),
+                    messageId: MessageId.make(`checkpoint-user-rule-${index}`),
+                    status: "completed",
+                    ordinal: 6 + index,
+                    createdBy: "user",
+                    creationSource: "web",
+                    attachments: [],
+                    text,
+                  },
+                  now,
+                ),
+              ),
+              ...Array.from({ length: 120 }, (_, index) =>
+                turnItemUpdatedEvent(
+                  `checkpoint-noise-${index}`,
+                  {
+                    ...history,
+                    id: TurnItemId.make(`item:checkpoint-noise-${index}`),
+                    messageId: MessageId.make(`checkpoint-noise-${index}`),
+                    ordinal: 20 + index,
+                    text: "Filler from simulated assistant work. ".repeat(95),
+                  },
+                  now,
+                ),
+              ),
+            ],
+          });
+        }
         if (readyScenario) {
           yield* orchestrator.dispatch({
             type: "thread.pull-request.link",
@@ -1093,6 +1188,7 @@ it.effect.each([
             source: "manual",
           });
           yield* syncChecks("pending");
+          if (scenario === "ready") yield* additionalTasks(2);
           yield* updateTask(false);
         }
         if (scenario === "restart-partial") {
@@ -1167,7 +1263,12 @@ it.effect.each([
           );
           assert.equal(calls, 3);
         }
-        if (readyScenario || scenario === "stale" || scenario === "replacement-refused") {
+        if (
+          readyScenario ||
+          scenario === "stale" ||
+          scenario === "replacement-refused" ||
+          scenario === "task-overflow"
+        ) {
           yield* Stream.runHead(
             orchestrator
               .streamDomainEventsFrom(before)
@@ -1176,12 +1277,42 @@ it.effect.each([
                   (event) =>
                     event.type === "context-handoff.updated" &&
                     event.payload.status === "pending" &&
-                    event.payload.history?.checkpoint !== undefined,
+                    event.payload.history?.checkpoint !== undefined &&
+                    event.payload.history.checkpoint.nextChunk === undefined,
                 ),
               ),
           );
         } else if (scenario !== "disabled" && scenario !== "same-instance") {
           yield* Deferred.await(invoked);
+        }
+        if (scenario === "task-overflow") yield* additionalTasks(10);
+        if (scenario === "still-preparing") {
+          const settings = yield* ServerSettings.ServerSettingsService;
+          const preferences = yield* settings.getSettings;
+          yield* settings.updateSettings({
+            promptSuggestionsEnabled: !preferences.promptSuggestionsEnabled,
+          });
+          yield* orchestrator.dispatch({
+            type: "thread.metadata.update",
+            commandId: CommandId.make("checkpoint-rename"),
+            threadId,
+            title: "Renamed during preparation",
+          });
+          yield* sweep;
+          assert.equal(calls, 1);
+          assert.isFalse(yield* Deferred.isDone(pausedInterrupted));
+          yield* settings.updateSettings({
+            textGenerators: {
+              [auxiliary.instanceId]: {
+                update: {
+                  ...checkpointSettings.textGenerators[auxiliary.instanceId]!,
+                  enabled: false,
+                },
+              },
+            },
+          });
+          yield* sweep;
+          yield* Deferred.await(pausedInterrupted);
         }
         if (scenario === "stale") {
           yield* events.write({
@@ -1240,10 +1371,28 @@ it.effect.each([
             old.providerThread.nativeThreadRef?.nativeId,
           );
           assert.include(retry.message.text, "The parser tests now pass");
+          if (scenario === "ready") {
+            for (const index of [0, 1]) {
+              assert.include(retry.message.text, `running-task-${index}-${"x".repeat(110)}`);
+              assert.include(retry.message.text, `running-child-${index}-${"y".repeat(110)}`);
+            }
+          }
+          if (scenario === "human-history") {
+            for (const rule of [earlyRule, middleRule, largeBriefRule]) {
+              assert.isTrue(
+                prompts.some((prompt) => prompt.includes(rule)),
+                rule,
+              );
+              assert.include(retry.message.text, rule);
+            }
+          }
           if (readyScenario) {
             assert.include(retry.message.text, '"checks":"passing"');
             assert.notInclude(retry.message.text, '"checks":"pending"');
-            assert.include(retry.message.text, '"status":"completed"');
+            assert.include(
+              retry.message.text,
+              `"taskId":"${task.id}","childThreadId":"${task.childThreadId}","status":"completed"`,
+            );
             assert.include(retry.message.text, "checkpoint-queued-message");
           }
           assert.include(retry.message.text, "Continuity checkpoint for the same conversation");
@@ -1267,14 +1416,15 @@ it.effect.each([
           );
           assert.notInclude(retry.message.text, "Continuity checkpoint for the same conversation");
         }
-        assert.equal(
-          calls,
-          scenario === "disabled" || scenario === "same-instance"
-            ? 0
-            : scenario === "restart-partial"
-              ? 3
-              : 1,
-        );
+        if (scenario !== "human-history")
+          assert.equal(
+            calls,
+            scenario === "disabled" || scenario === "same-instance"
+              ? 0
+              : scenario === "restart-partial"
+                ? 3
+                : 1,
+          );
         if (!readyScenario || scenario === "cold-retry") return;
         updateChecksDuringStart = Effect.void;
         const queued = after.runs.find(({ id }) => id === RunId.make("checkpoint-queued"))!;
@@ -1348,7 +1498,7 @@ it.effect.each([
             ),
           ],
         });
-        if (scenario === "second-limit") {
+        if (scenario === "second-limit" || scenario === "human-history") {
           const secondReset = DateTime.formatIso(DateTime.add(later, { minutes: 1 }));
           const secondFailure = Stream.runHead(
             orchestrator
@@ -1401,8 +1551,13 @@ it.effect.each([
           yield* sweep;
           yield* worker.drain();
           assert.lengthOf(turns, 3);
-          assert.equal(calls, 2);
           const resumed = turns[2]!.turn;
+          if (scenario === "human-history") {
+            for (const id of instructionIds) assert.include(resumed.message.text, id);
+            assert.include(resumed.message.text, "User messages without a full verbatim copy");
+            return;
+          }
+          assert.equal(calls, 2);
           assert.deepEqual(resumed.message.attachments, [image]);
           assert.notEqual(
             resumed.providerThread.nativeThreadRef?.nativeId,
@@ -1497,6 +1652,6 @@ it.effect.each([
             .length,
           1,
         );
-      }).pipe(Effect.provide(Layer.merge(runtime, ServerSettings.layerTest(checkpointSettings))));
+      }).pipe(Effect.provide(runtime));
     }),
 );

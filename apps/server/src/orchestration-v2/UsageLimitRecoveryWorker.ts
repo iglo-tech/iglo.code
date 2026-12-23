@@ -1,3 +1,4 @@
+import { historicalMessage } from "@t3tools/provider-core/server/handoffBudget";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -55,20 +56,15 @@ const makeSweep = Effect.gen(function* () {
       const revision = checkpointRevisions.get(event.threadId);
       const checkpointChanged =
         revision !== undefined &&
-        (event.type === "thread.metadata-updated" ||
-          (event.type === "turn-item.updated" && event.payload.completedAt !== null));
+        ((event.type === "turn-item.updated" &&
+          event.payload.completedAt !== null &&
+          historicalMessage(event.payload) !== null) ||
+          (event.type === "run.updated" && event.payload.status === "rolled_back"));
       if (checkpointChanged) checkpointRevisions.set(event.threadId, revision + 1);
       return checkpointChanged || affectsLimitRecovery(event) ? due.invalidate : Effect.void;
     }),
   );
-  yield* forkParked(
-    Stream.runForEach(settings.streamChanges, () => {
-      checkpointRevisions = new Map(
-        [...checkpointRevisions].map(([id, version]) => [id, version + 1]),
-      );
-      return due.invalidate;
-    }),
-  );
+  yield* forkParked(Stream.runForEach(settings.streamChanges, () => due.invalidate));
   return Effect.fn("UsageLimitRecoveryWorker.sweep", { attributes: routineSpan })(function* () {
     const now = yield* DateTime.now;
     const nowMs = DateTime.toEpochMillis(now);

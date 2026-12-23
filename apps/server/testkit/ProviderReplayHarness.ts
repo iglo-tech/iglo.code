@@ -468,6 +468,7 @@ export function layerWithRegistry<Error>(
         layerServerConfig,
       ),
     ),
+    Layer.provideMerge(layerServerSettings),
     Layer.provide(options.databaseLayer ?? SqlitePersistence.layerMemory),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );

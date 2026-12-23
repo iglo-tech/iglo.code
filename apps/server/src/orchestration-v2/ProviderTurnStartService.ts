@@ -2782,7 +2782,7 @@ export const layer: Layer.Layer<
             (yield* handoffContextForThread({ ...providerThread, nativeThreadRef: null }, true)
               .budget);
         if (auxiliaryCheckpoint !== undefined && !auxiliaryFits) {
-          yield* Effect.logDebug("Thread checkpoint fallback", {
+          yield* Effect.logInfo("Thread checkpoint fallback", {
             threadId,
             runId,
             reason: "pending-native-work-or-handoff-budget",

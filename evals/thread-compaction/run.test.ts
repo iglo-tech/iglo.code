@@ -1,9 +1,11 @@
 import { expect, test } from "vite-plus/test";
+import { TurnItemId } from "@t3tools/contracts";
+import { prepareCheckpointInput } from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
 import { cases } from "./cases.ts";
 import { grade } from "./grade.ts";
 
-test("keeps literal constraints, referenceable decisions and fresh state over repeated compaction", () => {
-  const row = grade(cases[0]);
+test.each(cases)("preserves checkpoint continuity for $id", (fixture) => {
+  const row = grade(fixture);
   expect(Object.entries(row.checks).filter(([, pass]) => !pass)).toEqual([]);
 });
 
@@ -17,4 +19,48 @@ test("rejects stale, unsupported and incomplete claims", () => {
     { section: "next", text: "Merge now.", sources: ["invented"] },
   ]);
   expect(unsupported.checks.citedDecision).toBe(false);
+});
+
+test("segments a human message without gaps, duplicate segments, or broken Unicode", () => {
+  const initial = cases[1].initial;
+  const brief = initial.find(({ message }) => message.itemId === "long-brief")!;
+  const extended = {
+    ...brief,
+    message: { ...brief.message, text: brief.message.text.repeat(8) },
+  };
+  const input = prepareCheckpointInput(
+    initial.map((event) => (event === brief ? extended : event)),
+    undefined,
+    true,
+  );
+  expect(input && !("reason" in input)).toBe(true);
+  if (!input || "reason" in input) throw new Error("Missing checkpoint");
+  const segments = input.chunks.flatMap((chunk) =>
+    chunk
+      .filter(({ id }) => id === brief.message.itemId)
+      .map(({ line }) => JSON.parse(line) as { offset: number; text: string }),
+  );
+  expect(
+    input.chunks.filter((chunk) => chunk.some(({ id }) => id === brief.message.itemId)).length,
+  ).toBeGreaterThan(1);
+  let offset = 0;
+  for (const segment of segments) {
+    expect(segment.offset).toBe(offset);
+    expect(segment.text.isWellFormed()).toBe(true);
+    offset += segment.text.length;
+  }
+  expect(segments.map(({ text }) => text).join("")).toBe(extended.message.text);
+});
+
+test("declines the checkpoint when omitted human references cannot fit", () => {
+  const brief = cases[1].initial[0]!;
+  const input = prepareCheckpointInput(
+    Array.from({ length: 60 }, (_, index) => ({
+      ...brief,
+      message: { ...brief.message, itemId: TurnItemId.make(`rule-${index}-${"x".repeat(110)}`) },
+    })),
+    undefined,
+    true,
+  );
+  expect(input).toEqual({ reason: "human-references-exceed-budget" });
 });

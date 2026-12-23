@@ -20,14 +20,14 @@ constraint, you can still repeat it in your next message.
 
 In **Settings → Threads → Text generation**, choose a **Thread compaction model** to summarize long
 conversations during compaction and while a usage-limited turn is waiting to retry. You can choose
-Claude or a configured text generator. Choosing a model allows iglo.code to send conversation text,
+Claude, a configured text generator, or a model available through OpenCode 2's stateless endpoint. Choosing a model allows iglo.code to send conversation text,
 activity, and workspace and task references to it. Clear the model to use native compaction and
 retry behavior.
 
 When a checkpoint is ready at the scheduled retry, iglo.code can resume with the original provider
 and model in a fresh provider session. The app thread, worktree, and saved history stay available.
-The checkpoint carries recent messages, excerpts from earlier user instructions, and references to
-the underlying activity. If preparation is unfinished, the checkpoint is stale, or the provider
+The checkpoint carries recent messages, excerpts and references to earlier user instructions, and
+identifiers for active delegated tasks. If that context cannot fit before rotation, the retry uses the original session. iglo.code checks the task state again before handing over context. If preparation is unfinished, the checkpoint is stale, or the provider
 still has background work, the retry uses the usual path at the scheduled time.
 
 ## Context limits

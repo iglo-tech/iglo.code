@@ -1554,6 +1554,10 @@ export const OrchestrationV2ThreadCheckpoint = Schema.Struct({
     }),
   ),
   originals: Schema.Array(Schema.String),
+  selectionKey: Schema.optional(Schema.String),
+  humanSources: Schema.optional(
+    Schema.Array(Schema.Struct({ threadId: ThreadId, itemIds: Schema.Array(TurnItemId) })),
+  ),
   originalItemIds: Schema.optional(Schema.Array(Schema.String)),
   files: Schema.optional(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
   nextChunk: Schema.optional(NonNegativeInt),

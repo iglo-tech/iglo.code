@@ -779,8 +779,9 @@ current when an authorized change replaces a decision.
   owns retries, including workflow-owned continuations. Partial checkpoints retain validated
   chunks for the same source but only complete checkpoints cross into a native session. Keep
   immutable history validation separate from live PR, delegation, and queue status so turn start
-  can refresh those details without paying for another summary. Manual generation runs outside
-  the checkout lease. Preserve the checkpoint when delivery reselects history, including when a
+  can refresh those details without paying for another summary. A fresh session requires source
+  references for omitted user instructions and identifiers for all active delegated tasks. Manual
+  generation runs outside the checkout lease. Preserve the checkpoint when delivery reselects history, including when a
   handoff body is stored separately from its marker. Providers must expose an enforced tool-free
   generation path, such as OpenCode 2's stateless endpoint, to appear in the picker.
 - **Context-ratio compaction and rotation.** `contextRotationRatio` (server
