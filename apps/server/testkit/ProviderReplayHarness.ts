@@ -214,6 +214,9 @@ export interface ProviderReplayLayerOptions {
   readonly wrapProjectionStore?: (
     store: ProjectionStore.ProjectionStoreV2Shape,
   ) => ProjectionStore.ProjectionStoreV2Shape;
+  readonly wrapCheckpointStore?: (
+    store: CheckpointStore.CheckpointStore["Service"],
+  ) => CheckpointStore.CheckpointStore["Service"];
   readonly managedPolicy?: ManagedPolicyDocument;
   readonly worktreeSetup?: {
     readonly pending: ThreadWorktreeRestore["Service"]["pendingSetup"];
@@ -418,6 +421,14 @@ export function layerWithRegistry<Error>(
           ),
         ).pipe(Layer.provide(layerThreadWorktreeRestore)),
   );
+  const wrapCheckpointStore = options.wrapCheckpointStore;
+  const layerCheckpointStore =
+    wrapCheckpointStore === undefined
+      ? CheckpointStore.layer
+      : Layer.effect(
+          CheckpointStore.CheckpointStore,
+          Effect.map(CheckpointStore.CheckpointStore, wrapCheckpointStore),
+        ).pipe(Layer.provide(CheckpointStore.layer));
   const layerReplayRuntime = Layer.mergeAll(
     RuntimeLayer.layerCore,
     RuntimeLayer.layerEventSink,
@@ -434,7 +445,7 @@ export function layerWithRegistry<Error>(
     ),
     Layer.provideMerge(layerLeaves),
     Layer.provide(
-      CheckpointStore.layer.pipe(
+      layerCheckpointStore.pipe(
         Layer.provide(VcsDriverRegistry.layer),
         Layer.provide(VcsProcess.layer),
       ),

@@ -714,6 +714,8 @@ describe("limitRecoveryCommand arming", () => {
 it.effect.each([
   "ready",
   "manual-rewind",
+  "manual-rewind-stopped-at-baseline",
+  "manual-rewind-stopped-before-adapter",
   "manual-rewind-after-oversized-prompt",
   "manual-rewind-after-live-task-overflow",
   "manual-rewind-after-refused-prompt",
@@ -804,8 +806,15 @@ it.effect.each([
             ? "failed"
             : undefined;
       const taskOverflowFollowUp = scenario === "manual-rewind-after-live-task-overflow";
+      const stopAtBaseline = scenario === "manual-rewind-stopped-at-baseline";
+      const stopBeforeAdapter = scenario === "manual-rewind-stopped-before-adapter";
+      const stopBeforePrompt = stopAtBaseline || stopBeforeAdapter;
+      let holdBeforePrompt = false;
+      const preSendEntered = yield* Deferred.make<void>();
+      const releasePreSend = yield* Deferred.make<void>();
       const rewindAfterCompaction =
         scenario === "manual-rewind" ||
+        stopBeforePrompt ||
         oversizedFollowUp ||
         taskOverflowFollowUp ||
         refusedFollowUp ||
@@ -1036,12 +1045,48 @@ it.effect.each([
         {
           runEffectWorker: false,
           settings: checkpointSettings,
+          ...(stopAtBaseline
+            ? {
+                wrapCheckpointStore: (store) => ({
+                  ...store,
+                  hasCheckpointRef: (input) =>
+                    Effect.suspend(() => {
+                      if (!holdBeforePrompt) return store.hasCheckpointRef(input);
+                      holdBeforePrompt = false;
+                      return Deferred.succeed(preSendEntered, undefined).pipe(
+                        Effect.andThen(Deferred.await(releasePreSend)),
+                        Effect.andThen(store.hasCheckpointRef(input)),
+                      );
+                    }),
+                }),
+              }
+            : {}),
           wrapProjectionStore: (store) => ({
             ...store,
             getHandoffItems: (...args) => {
               handoffReads++;
               return store.getHandoffItems(...args);
             },
+            ...(stopBeforeAdapter
+              ? {
+                  getRun: Effect.fnUntraced(function* (id: ThreadId, runId: RunId) {
+                    const run = yield* store.getRun(id, runId);
+                    if (!holdBeforePrompt || id !== threadId || run?.status !== "running")
+                      return run;
+                    const { contextHandoffs } = yield* store.getThreadRecords(id, [
+                      "contextHandoffs",
+                    ]);
+                    const staged = contextHandoffs.some(
+                      ({ delivery }) => delivery?.runId === run.id && delivery.status === "pending",
+                    );
+                    if (!staged) return run;
+                    holdBeforePrompt = false;
+                    yield* Deferred.succeed(preSendEntered, undefined);
+                    yield* Deferred.await(releasePreSend);
+                    return yield* store.getRun(id, runId);
+                  }),
+                }
+              : {}),
             getThreadRecords: (id, fields, options) =>
               store
                 .getThreadRecords(id, fields, options)
@@ -2306,6 +2351,47 @@ it.effect.each([
         const compacted = yield* orchestrator.getThreadProjection(threadId);
         assert.equal(compacted.runs.at(-1)?.status, "completed");
         if (rewindAfterCompaction) {
+          if (stopBeforePrompt) {
+            holdBeforePrompt = true;
+            const sent = yield* send(
+              "checkpoint-stopped-prompt",
+              "This prompt is stopped before calling the adapter.",
+            );
+            const starting = yield* worker.drain().pipe(Effect.forkScoped);
+            yield* Deferred.await(preSendEntered);
+            const beforeStop = yield* orchestrator.getThreadProjection(threadId);
+            const saved = beforeStop.contextHandoffs.find(
+              (handoff) =>
+                handoff.targetRunId === compacted.runs.at(-1)?.id &&
+                handoff.history?.checkpoint !== undefined,
+            );
+            assert(saved);
+            assert.equal(saved.delivery?.status, stopBeforeAdapter ? "pending" : undefined);
+            const running = yield* Stream.runHead(
+              orchestrator
+                .streamDomainEventsFrom(sent.sequence)
+                .pipe(
+                  Stream.filter(
+                    (event) => event.type === "run.updated" && event.payload.status === "running",
+                  ),
+                ),
+            );
+            assert(running._tag === "Some" && running.value.type === "run.updated");
+            const stoppedRunId = running.value.payload.id;
+            assert.lengthOf(turns, 3);
+            yield* orchestrator.dispatch({
+              type: "thread.stop",
+              commandId: CommandId.make("stop-before-checkpoint-prompt"),
+              threadId,
+              stopDelegatedTasks: false,
+            });
+            yield* Deferred.succeed(releasePreSend, undefined);
+            yield* Fiber.join(starting);
+            const stopped = yield* orchestrator.getThreadProjection(threadId);
+            assert.equal(stopped.runs.find(({ id }) => id === stoppedRunId)?.status, "interrupted");
+            assert.isUndefined(stopped.contextHandoffs.find(({ id }) => id === saved.id)?.delivery);
+            assert.lengthOf(turns, 3);
+          }
           if (oversizedFollowUp || taskOverflowFollowUp || refusedFollowUp) {
             if (taskOverflowFollowUp) lateTasks = extraTasks(10);
             yield* send(
@@ -2562,7 +2648,7 @@ it.effect.each([
             "rolled_back",
           );
           assert.equal(rewound.runs.at(-1)?.status, "rolled_back");
-          yield* send("after-rewind", "Continue with only the kept work.");
+          const afterRewind = yield* send("after-rewind", "Continue with only the kept work.");
           yield* worker.drain();
           assert.lengthOf(turns, 4);
           const resumed = turns[3]!.turn;
@@ -2573,6 +2659,7 @@ it.effect.each([
             resumed.message.text,
             "Continuity checkpoint for the same conversation",
           );
+          if (stopBeforePrompt) yield* finishTurn(turns[3]!, afterRewind.sequence);
           return;
         }
         if (unknownAcceptance) {

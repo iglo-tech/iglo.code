@@ -764,6 +764,7 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly priorProviderThread?: {
     readonly thread: OrchestrationV2ProviderThread;
     readonly stillOwnsReplacement: Effect.Effect<boolean>;
+    readonly promptStarted: () => boolean;
     readonly refusedBeforePrompt: (error: unknown) => boolean;
   };
   readonly message: ProviderAdapter.ProviderAdapterTurnMessage;
@@ -879,7 +880,6 @@ export const layer: Layer.Layer<
         readonly handoffTool?: WorktreeHandoffTool;
         readonly restoredHandoffs?: ReadonlyArray<OrchestrationV2ContextHandoff>;
         readonly priorProviderThread?: RunExecutionServiceV2StartRootRunInput["priorProviderThread"];
-        readonly restorePriorBeforePrompt?: boolean;
         readonly terminal: ProviderTerminalEvent;
         readonly completedAt?: DateTime.Utc;
         readonly failureItemPersisted: boolean;
@@ -914,10 +914,8 @@ export const layer: Layer.Layer<
               )
             : Effect.succeed([]);
         const restoredHandoffEvents = yield* buildRestoredHandoffEvents();
-        const prior =
-          input.restorePriorBeforePrompt || input.terminal.promptDropped === true
-            ? input.priorProviderThread
-            : undefined;
+        const prior = input.terminal.promptDropped === true ? input.priorProviderThread : undefined;
+        const preserveProviderThread = input.priorProviderThread?.promptStarted() === false;
         const abandonedTurnEvents =
           input.abandonedProviderTurn === undefined
             ? []
@@ -1230,7 +1228,7 @@ export const layer: Layer.Layer<
               occurredAt: completedAt,
               payload: finalizedRootNode,
             },
-            ...(prior === undefined
+            ...(prior === undefined && !preserveProviderThread
               ? [
                   {
                     id: providerThreadEventId,
@@ -1412,7 +1410,6 @@ export const layer: Layer.Layer<
                 checkpointScope: input.checkpointScope,
                 providerThread: input.providerThread,
                 priorProviderThread: input.priorProviderThread,
-                restorePriorBeforePrompt: true,
                 attempt: input.attempt,
                 terminal: makeFailedTerminalEvent(
                   makeProviderFailure({
@@ -2101,6 +2098,9 @@ export const layer: Layer.Layer<
           const isRootProviderThreadUpdate =
             event.type === "provider_thread.updated" &&
             event.providerThread.id === input.providerThread.id;
+          if (isRootProviderThreadUpdate && input.priorProviderThread?.promptStarted() === false) {
+            return 0;
+          }
           const nativeChildTurn =
             event.type === "provider_turn.updated" &&
             event.providerTurn.providerThreadId !== input.providerThread.id;
@@ -2848,6 +2848,11 @@ export const layer: Layer.Layer<
                     ),
                   );
         yield* Effect.andThen(shouldStart, startTurn).pipe(
+          Effect.onInterrupt(() =>
+            input.priorProviderThread?.promptStarted() === false
+              ? Fiber.interrupt(providerEventFiber)
+              : Effect.void,
+          ),
           Effect.tap(() => launches.accepted(input.attempt.id)),
           // Wait for acceptance so abandoned startup cannot leave a refresher
           // on the already-detached ingestion fiber.
