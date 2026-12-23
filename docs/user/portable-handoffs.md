@@ -24,6 +24,9 @@ Claude, a configured text generator, or a model available through OpenCode 2's s
 Choosing a model allows iglo.code to send conversation text, activity, and workspace and task
 references to it. Clear the model to use native compaction and retry behavior.
 
+When the provider reports that the same session and model will still have a valid prompt
+cache at the scheduled retry, iglo.code skips the summary and resumes the original session.
+
 A ready checkpoint lets the scheduled retry use the original provider and model in a fresh
 session. The app thread, worktree, and saved history stay available. The checkpoint carries
 recent messages, excerpts and references to earlier user instructions, and identifiers for

@@ -39,6 +39,8 @@ import {
   type CheckpointEvent,
 } from "./threadCheckpoint.ts";
 
+import { quotaRetryTime } from "./usageLimitRecovery.ts";
+
 type History = NonNullable<OrchestrationV2ContextHandoff["history"]>;
 type Checkpoint = History & { readonly checkpoint: NonNullable<History["checkpoint"]> };
 
@@ -46,6 +48,7 @@ interface Candidate {
   readonly id: ThreadId;
   readonly latestRunId: RunId;
   readonly revision: number;
+  readonly resumeAtMs: number;
 }
 
 interface CheckpointRequest {
@@ -345,6 +348,11 @@ export const layer = Layer.effect(
     };
     const selection = (thread: { readonly projectId: ProjectId }) =>
       Effect.map(settings.getSettings, (value) => target(value, thread.projectId));
+    const cacheWarmAt = (threadId: ThreadId, sourceRunId: RunId, resumeAtMs: number) =>
+      projections.getUsageLimitPromptCacheExpiry(threadId, sourceRunId).pipe(
+        Effect.map((expiry) => expiry !== undefined && expiry > resumeAtMs),
+        Effect.orElseSucceed(() => false),
+      );
     const read = Effect.fn("ThreadCheckpoints.read")(function* (
       id: ThreadId,
       runId: RunId,
@@ -498,6 +506,23 @@ export const layer = Layer.effect(
       id,
       latestRunId,
     }: Candidate) {
+      // The generation slot and individual calls can finish after a reset update.
+      const mayPrepare = Effect.gen(function* () {
+        const expiry = yield* projections.getUsageLimitPromptCacheExpiry(id, latestRunId);
+        if (expiry === undefined) return true;
+        const now = yield* DateTime.now;
+        const [candidate] = yield* projections.getLimitRecoveryCandidates({
+          threadId: id,
+          now,
+          autoResume: true,
+          snooze: false,
+          includePendingResumes: true,
+        });
+        if (candidate?.latestRunId !== latestRunId) return false;
+        const { resumeAtMs } = quotaRetryTime(candidate);
+        return !(expiry > Math.max(resumeAtMs, DateTime.toEpochMillis(now)));
+      }).pipe(Effect.orElseSucceed(() => true));
+      if (!(yield* mayPrepare)) return;
       const snapshot = yield* read(id, latestRunId, true);
       if (
         !snapshot ||
@@ -518,6 +543,7 @@ export const layer = Layer.effect(
         matching && ready?.history !== undefined ? { ...ready.history, checkpoint } : undefined;
       const save = Effect.fn("ThreadCheckpoints.savePaused")(
         function* (history: Checkpoint) {
+          if (!(yield* mayPrepare)) return false;
           const current = yield* read(id, latestRunId, true);
           if (
             !current ||
@@ -638,6 +664,18 @@ export const layer = Layer.effect(
           if (!model) return;
           if (model.model.instanceId === run.providerInstanceId) {
             yield* logFallback("same-instance");
+            return;
+          }
+          const now = yield* DateTime.now;
+          const resetMs =
+            thread.limitRecovery?.runId === sourceId ? Date.parse(thread.limitRecovery.resetAt) : 0;
+          const resumeAtMs = Math.max(
+            DateTime.toEpochMillis(now),
+            DateTime.toEpochMillis(run.requestedAt),
+            Number.isFinite(resetMs) ? resetMs : 0,
+          );
+          if (yield* cacheWarmAt(run.threadId, sourceId, resumeAtMs)) {
+            yield* logFallback("native-prompt-cache-warm");
             return;
           }
           const { contextHandoffs } = yield* projections.getThreadRecords(run.threadId, [
@@ -765,7 +803,11 @@ export const layer = Layer.effect(
             activeProviderThreadId,
           } = thread.value;
           const selected = target(preferences.value, projectId);
-          if (!selected || selected.model.instanceId === providerInstanceId) {
+          if (
+            !selected ||
+            selected.model.instanceId === providerInstanceId ||
+            (yield* cacheWarmAt(candidate.id, candidate.latestRunId, candidate.resumeAtMs))
+          ) {
             if (attempted.delete(candidate.id)) yield* FiberMap.remove(fibers, candidate.id);
             continue;
           }

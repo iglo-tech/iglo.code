@@ -1,3 +1,4 @@
+import { modelSelectionsEqual } from "@t3tools/shared/model";
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import {
   isIntermediateCheckpointBaseline,
@@ -1069,6 +1070,10 @@ export interface ProjectionStoreV2Shape {
     readonly autoResume: boolean;
     readonly snooze: boolean;
   }) => Effect.Effect<ReadonlyArray<LimitRecoveryRow>, ProjectionStoreV2Error>;
+  readonly getUsageLimitPromptCacheExpiry: (
+    threadId: ThreadId,
+    sourceRunId: RunId,
+  ) => Effect.Effect<number | undefined, ProjectionStoreV2Error>;
   /** Epoch ms of the next armed reset or snooze end after `now`, when a waiting thread becomes a candidate. */
   readonly getLimitRecoveryWakeAt: (
     now: DateTime.Utc,
@@ -1969,6 +1974,17 @@ const PROVIDER_TURN_USAGE_UPDATED_AT = `(CASE
   WHEN lower(json_extract(payload_json, '$.tokenUsage.updatedAt')) = 'now' THEN NULL
   ELSE julianday(json_extract(payload_json, '$.tokenUsage.updatedAt'))
 END)`;
+
+function parsePromptCacheExpiry(value: string | undefined) {
+  const localTime = value?.match(
+    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u,
+  )?.[1];
+  if (!localTime || value === undefined) return;
+  const wallTime = DateTime.make(`${localTime}Z`);
+  if (wallTime._tag === "None" || !DateTime.formatIso(wallTime.value).startsWith(localTime)) return;
+  const expiry = Date.parse(value);
+  return Number.isFinite(expiry) ? expiry : undefined;
+}
 
 // Empty filters still scan SQLite rows; short-circuit them, including turnItemTypes: [].
 const matchesNothing = (...filters: ReadonlyArray<ReadonlyArray<unknown> | undefined>) =>
@@ -7561,6 +7577,86 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         return candidates;
       },
       Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
+    );
+
+    const getUsageLimitPromptCacheExpiry = Effect.fn(
+      "ProjectionStore.getUsageLimitPromptCacheExpiry",
+    )(
+      function* (threadId: ThreadId, sourceRunId: RunId) {
+        const [destination] = yield* sql<{
+          source: string;
+          provider: string;
+          selection: string | null;
+          source_native_id: string | null;
+        }>`
+          SELECT source.payload_json AS source, provider.payload_json AS provider,
+            json_extract(thread.payload_json, '$.modelSelection') AS selection,
+            json_extract(attempt.payload_json, '$.nativeThreadId') AS source_native_id
+          FROM orchestration_v2_projection_runs source
+          JOIN orchestration_v2_projection_threads thread ON thread.thread_id = source.thread_id
+          JOIN orchestration_v2_projection_provider_threads provider
+            ON provider.provider_thread_id = thread.active_provider_thread_id
+            AND provider.provider_thread_id = source.provider_thread_id
+          LEFT JOIN orchestration_v2_projection_run_attempts attempt
+            ON attempt.attempt_id = json_extract(source.payload_json, '$.activeAttemptId')
+          WHERE source.run_id = ${sourceRunId} AND source.thread_id = ${threadId}
+            AND source.status = 'failed' AND provider.provider_instance_id = thread.provider_instance_id
+        `;
+        if (!destination) return;
+        const source = yield* decodeRunPayload(destination.source);
+        const provider = yield* decodeProviderThreadPayload(destination.provider);
+        const nativeId = provider.nativeThreadRef?.nativeId;
+        const selection = decodeStoredModelSelection(destination.selection);
+        if (
+          !nativeId ||
+          provider.nativeThreadRef?.driver !== provider.driver ||
+          provider.status === "closed" ||
+          provider.status === "archived" ||
+          provider.status === "error" ||
+          source.providerInstanceId !== provider.providerInstanceId ||
+          (destination.source_native_id !== null && destination.source_native_id !== nativeId) ||
+          selection._tag === "None" ||
+          !modelSelectionsEqual(source.modelSelection, selection.value)
+        )
+          return;
+        // A failed request may have no sample. Read the last sampled root turn before checking
+        // its native identity, model and expiry so older evidence can't replace that measurement.
+        const [sample] = yield* sql<{
+          turn: string;
+          owner: string;
+          attempt_native_id: string | null;
+        }>`
+          SELECT turn.payload_json AS turn, owner.payload_json AS owner,
+            json_extract(attempt.payload_json, '$.nativeThreadId') AS attempt_native_id
+          FROM orchestration_v2_projection_provider_turns turn
+            INDEXED BY orchestration_v2_projection_provider_turns_usage_idx
+          CROSS JOIN orchestration_v2_projection_run_attempts attempt
+            ON attempt.attempt_id = turn.run_attempt_id AND attempt.root_node_id = turn.node_id
+            AND attempt.provider_thread_id = turn.provider_thread_id
+          CROSS JOIN orchestration_v2_projection_runs owner ON owner.run_id = attempt.run_id
+          WHERE turn.provider_thread_id = ${provider.id} AND turn.thread_id = ${threadId}
+            AND attempt.provider_instance_id = ${provider.providerInstanceId}
+            AND owner.status <> 'rolled_back' AND owner.ordinal <= ${source.ordinal}
+            AND json_extract(turn.payload_json, '$.tokenUsage') IS NOT NULL
+          ORDER BY ${sql.literal(PROVIDER_TURN_USAGE_UPDATED_AT.replaceAll("payload_json", "turn.payload_json"))} DESC,
+            turn.ordinal DESC
+          LIMIT 1
+        `;
+        if (!sample) return;
+        const owner = yield* decodeRunPayload(sample.owner);
+        const turn = yield* decodeProviderTurnPayload(sample.turn);
+        if (
+          owner.providerInstanceId !== source.providerInstanceId ||
+          (turn.nativeThreadRef?.nativeId ?? sample.attempt_native_id) !== nativeId ||
+          (turn.nativeThreadRef?.driver ?? provider.driver) !== provider.driver ||
+          !modelSelectionsEqual(owner.modelSelection, source.modelSelection) ||
+          (turn.model !== undefined && turn.model !== source.modelSelection.model)
+        )
+          return;
+        return parsePromptCacheExpiry(turn.tokenUsage?.promptCacheExpiresAt);
+      },
+      (effect, threadId) =>
+        sql.withTransaction(effect).pipe(Effect.mapError(controlReadError(threadId))),
     );
 
     const getLimitRecoveryWakeAt = Effect.fn("ProjectionStore.getLimitRecoveryWakeAt")(
@@ -14905,6 +15001,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getProviderControlContext: readOnReader(getProviderControlContext),
       getLimitRecoveryCandidates: readOnReader(getLimitRecoveryCandidates),
       getLimitRecoveryWakeAt: readOnReader(getLimitRecoveryWakeAt),
+      getUsageLimitPromptCacheExpiry: readOnReader(getUsageLimitPromptCacheExpiry),
       getRecoveryThreadIds: readOnReader(getRecoveryThreadIds),
       getUnreadableThreadIds: readOnReader(getUnreadableThreadIds),
       getThreadSnapshot: readOnReader(getThreadSnapshot),

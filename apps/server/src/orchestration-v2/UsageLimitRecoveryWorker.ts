@@ -13,7 +13,12 @@ import * as Orchestrator from "./Orchestrator.ts";
 import { ThreadCheckpoints } from "./ThreadCheckpointService.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { routineSpan } from "@t3tools/shared/observability";
-import { limitRecoveryCommand, continuationSource, workflowMessage } from "./usageLimitRecovery.ts";
+import {
+  limitRecoveryCommand,
+  continuationSource,
+  quotaRetryTime,
+  workflowMessage,
+} from "./usageLimitRecovery.ts";
 
 // Events that can make a thread a candidate or change its command; streaming items cannot.
 const affectsLimitRecovery = (event: OrchestrationV2DomainEvent) =>
@@ -61,7 +66,13 @@ const makeSweep = Effect.gen(function* () {
           historicalMessage(event.payload) !== null) ||
           (event.type === "run.updated" && event.payload.status === "rolled_back"));
       if (checkpointChanged) checkpointRevisions.set(event.threadId, revision + 1);
-      return checkpointChanged || affectsLimitRecovery(event) ? due.invalidate : Effect.void;
+      const cacheChanged =
+        revision !== undefined &&
+        (event.type === "provider-thread.updated" ||
+          (event.type === "provider-turn.updated" && event.payload.tokenUsage !== undefined));
+      return checkpointChanged || cacheChanged || affectsLimitRecovery(event)
+        ? due.invalidate
+        : Effect.void;
     }),
   );
   yield* forkParked(Stream.runForEach(settings.streamChanges, () => due.invalidate));
@@ -118,19 +129,23 @@ const makeSweep = Effect.gen(function* () {
           includePendingResumes: true,
         })
       : [];
-    const preparing = paused.flatMap((candidate) =>
-      candidate.latestRunId !== null &&
-      (candidate.limitRecovery?.autoResume || candidate.workflowRun !== undefined) &&
-      Date.parse(candidate.limitRecovery?.resetAt ?? candidate.usageLimitResetAt ?? "") > nowMs
-        ? [
-            {
-              id: candidate.id,
-              latestRunId: candidate.latestRunId,
-              revision: checkpointRevisions.get(candidate.id) ?? 0,
-            },
-          ]
-        : [],
-    );
+    const preparing = paused.flatMap((candidate) => {
+      const { resetMs, resumeAtMs } = quotaRetryTime(candidate);
+      if (
+        candidate.latestRunId === null ||
+        !(candidate.limitRecovery?.autoResume || candidate.workflowRun !== undefined) ||
+        !(resetMs > nowMs)
+      )
+        return [];
+      return [
+        {
+          id: candidate.id,
+          latestRunId: candidate.latestRunId,
+          revision: checkpointRevisions.get(candidate.id) ?? 0,
+          resumeAtMs,
+        },
+      ];
+    });
     checkpointRevisions = new Map(preparing.map(({ id, revision }) => [id, revision]));
     yield* checkpoints.preparePaused(preparing);
     // A sweep that acted, or failed to, re-checks on the next tick.

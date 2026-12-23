@@ -26,6 +26,17 @@ export const continuationSource = (run: OrchestrationV2Run) =>
 
 export const MAX_OVERDUE_ARM_MS = USAGE_LIMIT_MAX_OVERDUE_ARM_MS;
 
+export function quotaRetryTime(
+  candidate: Pick<
+    ProjectionStore.ProjectionLimitRecoveryCandidate,
+    "usageLimitResetAt" | "limitRecovery" | "snoozedUntil"
+  >,
+) {
+  const resetMs = Date.parse(candidate.usageLimitResetAt ?? candidate.limitRecovery?.resetAt ?? "");
+  const snoozeMs = candidate.snoozedUntil ? DateTime.toEpochMillis(candidate.snoozedUntil) : 0;
+  return { resetMs, resumeAtMs: Math.max(resetMs, snoozeMs) };
+}
+
 export function limitRecoveryCommand(
   thread: ProjectionStore.ProjectionLimitRecoveryCandidate,
   autoResume: boolean,
