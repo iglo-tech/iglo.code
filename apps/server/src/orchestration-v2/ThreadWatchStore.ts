@@ -1,5 +1,6 @@
 import {
   type OrchestrationV2AppThread,
+  type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadShell,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -9,6 +10,31 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
+
+// Resume is stored as a notification. Decide from the command before that distinction is lost.
+export function watchControl(command: OrchestrationV2ServerCommand) {
+  switch (command.type) {
+    case "thread.stop":
+      return command.stoppedBy === undefined ? "stop" : "agent-stop";
+    case "queue.resume":
+    case "queued-run.start":
+      return "resume";
+    case "message.dispatch":
+      if (command.manualContinuationOfRunId !== undefined) return "resume";
+      if (
+        command.notification === undefined &&
+        command.delegatedCompletion === undefined &&
+        command.scheduledTaskId === undefined &&
+        command.restartContinuationOfRunId === undefined &&
+        command.usageLimitContinuationOfRunId === undefined &&
+        !command.explicitQueue &&
+        !isNativeMaintenanceCommand(command)
+      )
+        return "resume";
+  }
+  return undefined;
+}
 
 export const ThreadSignalEvent = Schema.Literals(["blocked", "decision", "done", "resolved"]);
 export type ThreadSignalEvent = typeof ThreadSignalEvent.Type;

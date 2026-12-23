@@ -35,8 +35,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 
 import { replayAndBufferProjectedLiveEvents } from "./LiveStreamBudget.ts";
-import { ThreadWatchWake } from "./ThreadWatchStore.ts";
-import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
+import { ThreadWatchWake, type watchControl } from "./ThreadWatchStore.ts";
 import type { UnsequencedProjectEvent } from "../persistence/OrchestrationEventStore.ts";
 import { projectStoredEventForWire } from "./WireProjection.ts";
 import { makeRunOutcomeRecorder, type RunOutcome } from "./RunMetrics.ts";
@@ -239,6 +238,7 @@ export interface EventSinkV2Shape {
     EventSinkV2Error
   >;
   readonly commitCommand: (input: {
+    readonly watchControl?: ReturnType<typeof watchControl>;
     readonly commandId: CommandId;
     readonly threadId: ThreadId;
     readonly commandType: string;
@@ -1308,27 +1308,21 @@ const layerBase: Layer.Layer<
           );
           yield* effectOutbox.enqueue(input.effects);
           if (input.commandType === "thread.stop") {
+            const reason =
+              input.watchControl === "agent-stop" ? "Stopped by agent." : "Stopped by user.";
             yield* sql`UPDATE thread_watches SET paused = 1, pending_at = NULL
               WHERE watcher_id = ${input.threadId}`;
             yield* sql`UPDATE thread_watches SET event = 'stopped', failure = NULL, pending_at = NULL,
               updated_at = ${DateTime.formatIso(input.acceptedAt)},
-              summary = 'Stopped by user.' || CASE WHEN event IN ('blocked','decision') THEN ' ' || summary ELSE '' END
+              summary = ${reason} || CASE WHEN event IN ('blocked','decision') THEN ' ' || summary ELSE '' END
               WHERE lead_id = ${input.threadId} AND event IS NOT 'done' AND event IS NOT 'stopped'`;
-          } else if (
-            input.commandType === "message.dispatch" &&
-            normalized.some(
-              (event) =>
-                event.type === "message.updated" &&
-                event.payload.role === "user" &&
-                event.payload.notification === undefined &&
-                event.payload.delegatedCompletion === undefined &&
-                !isNativeMaintenanceCommand(event.payload),
-            )
-          ) {
-            // A notification or background compaction must not undo an explicit Stop.
+          } else if (input.watchControl === "resume") {
             yield* sql`UPDATE thread_watches SET paused = 0 WHERE watcher_id = ${input.threadId} AND paused = 1`;
-            yield* sql`UPDATE thread_watches SET event = NULL, summary = NULL, updated_at = NULL
-              WHERE lead_id = ${input.threadId} AND event = 'stopped'`;
+            yield* sql`UPDATE thread_watches SET failure = NULL,
+              event = CASE WHEN event = 'stopped' THEN NULL ELSE event END,
+              summary = CASE WHEN event = 'stopped' THEN NULL ELSE summary END,
+              updated_at = CASE WHEN event = 'stopped' THEN NULL ELSE updated_at END
+              WHERE lead_id = ${input.threadId} AND (event = 'stopped' OR failure IS NOT NULL)`;
           }
           const threadWatchWake = yield* ThreadWatchWake;
           if (

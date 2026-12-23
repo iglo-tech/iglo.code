@@ -191,7 +191,12 @@ import {
   isContextLimitCompaction,
   managedRotationTokens,
 } from "./ForkContextRotation.ts";
-import { isLocalTopLevel, ThreadWatchWake, watchThreadClosed } from "./ThreadWatchStore.ts";
+import {
+  isLocalTopLevel,
+  ThreadWatchWake,
+  watchControl,
+  watchThreadClosed,
+} from "./ThreadWatchStore.ts";
 import { idleCompactionWindow } from "./IdleCompaction.ts";
 import {
   ContextHandoffServiceV2,
@@ -20315,6 +20320,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandId: command.commandId,
         threadId: commandThreadId(command),
         commandType: command.type,
+        watchControl: watchControl(command),
         acceptedAt,
         events:
           cancelledTask === undefined

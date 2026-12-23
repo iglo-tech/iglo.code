@@ -43,8 +43,10 @@ lead, including silent completion. A failed run preserves any open question.
 Call `unwatch_thread({threadId})` on completion before reusing a lead.
 
 Stop on the coordinator cancels the queued batch and keeps the roster. New
-signals stay recorded until work resumes. Stop on a lead marks it as
-`stopped` without waking the coordinator. Resume only with user permission.
+signals stay recorded until work resumes. Stop on a lead records who stopped
+it without waking the coordinator. A user Stop requires user permission to
+resume. A new task, Resume, resuming the queue or sending a held message
+restores delivery. Background notifications and compaction keep the hold.
 If a signal returns `recorded: false`, save it and replay it once the watch is
 restored. A settled or archived coordinator receives no wakes.
 

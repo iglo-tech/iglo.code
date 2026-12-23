@@ -387,31 +387,111 @@ it.effect("rearms after resolution and preserves quiet subscriptions across coor
   }).pipe(Effect.provide(testLayer)),
 );
 
-it.effect("user Stop on a lead is a visible hold, not a failure wake", () =>
-  Effect.gen(function* () {
-    yield* create(coordinator);
-    yield* create(first);
-    const service = yield* ThreadWatch.make;
-    yield* service.start();
-    yield* send(coordinator, "coordinate");
-    yield* finish(coordinator, "completed");
-    yield* watch(service, first);
-    yield* send(first, "assigned");
-    yield* service.signal(first, "decision", "What retention?");
-    const orchestrator = yield* Orchestrator.OrchestratorV2;
-    yield* orchestrator.dispatch({
-      type: "thread.stop",
-      threadId: first,
-      commandId: CommandId.make("stop-lead"),
-    });
-    yield* TestClock.adjust(THREAD_WATCH_BATCH_MS * 2);
-    expect(yield* wakes).toHaveLength(0);
-    expect((yield* service.list(coordinator)).threads[0]?.status).toMatchObject({
-      event: "stopped",
-      summary: "Stopped by user. What retention?",
-    });
-    expect(yield* service.signal(first, "blocked", "late signal")).toEqual({ recorded: false });
-  }).pipe(Effect.provide(testLayer)),
+it.effect.each(["user", "agent"] as const)(
+  "Stop by %s on a lead stays visible and quiet through background work",
+  (actor) =>
+    Effect.gen(function* () {
+      yield* create(coordinator);
+      yield* create(first);
+      const service = yield* ThreadWatch.make;
+      yield* service.start();
+      yield* send(coordinator, "coordinate");
+      yield* finish(coordinator, "completed");
+      yield* watch(service, first);
+      yield* send(first, "assigned");
+      yield* service.signal(first, "decision", "What retention?");
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      yield* orchestrator.dispatch({
+        type: "thread.stop",
+        threadId: first,
+        commandId: CommandId.make("stop-lead"),
+        ...(actor === "agent" ? { stoppedBy: { threadId: coordinator } } : {}),
+      });
+      yield* send(first, "/compact");
+      yield* finish(first, "completed");
+      yield* send(first, "PR update", reviewWake);
+      yield* finish(first, "completed");
+      yield* TestClock.adjust(THREAD_WATCH_BATCH_MS * 2);
+      expect(yield* wakes).toHaveLength(0);
+      expect((yield* service.list(coordinator)).threads[0]?.status).toMatchObject({
+        event: "stopped",
+        summary: `Stopped by ${actor}. What retention?`,
+      });
+      expect(yield* service.signal(first, "blocked", "late signal")).toEqual({ recorded: false });
+    }).pipe(Effect.provide(testLayer)),
+);
+
+it.effect.each(["resume", "queue.resume", "queued-run.start"] as const)(
+  "restores both watch roles after Stop via %s",
+  (action) =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const service = yield* ThreadWatch.make;
+      yield* service.start();
+      yield* create(coordinator);
+      yield* create(first);
+      yield* watch(service, first);
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
+      for (const threadId of [coordinator, first]) {
+        yield* send(threadId, "initial");
+        const dispatch = {
+          type: "message.dispatch" as const,
+          threadId,
+          createdBy: "user" as const,
+          creationSource: "web" as const,
+          commandId: CommandId.make(`work:${threadId}`),
+          messageId: MessageId.make(`work:${threadId}`),
+          attachments: [],
+        };
+        if (action !== "resume") {
+          yield* orchestrator.dispatch({
+            ...dispatch,
+            text: "Next item",
+            dispatchMode: { type: "queue_after_active" },
+          });
+        }
+        yield* orchestrator.dispatch({
+          type: "thread.stop",
+          threadId,
+          commandId: CommandId.make(`stop:${threadId}`),
+        });
+        yield* outbox.cancelUnsettled({
+          threadId,
+          effectTypes: ["checkpoint.capture"],
+          reason: "No checkpoint worker in the replay harness",
+        });
+        const { runs } = yield* orchestrator.getThreadProjection(threadId);
+        const commandId = CommandId.make(`resume:${threadId}`);
+        if (action === "resume") {
+          yield* orchestrator.dispatch({
+            ...dispatch,
+            text: "",
+            dispatchMode: { type: "start_immediately" },
+            manualContinuationOfRunId: runs[0]!.id,
+          });
+        } else {
+          const held = runs.find((run) => run.status === "queued");
+          expect(held?.queueHeld).toBe(true);
+          yield* orchestrator.dispatch(
+            action === "queue.resume"
+              ? { type: action, commandId, threadId }
+              : { type: action, commandId, threadId, runId: held!.id },
+          );
+        }
+        expect((yield* orchestrator.getThreadProjection(threadId)).runs.at(-1)?.status).not.toBe(
+          "queued",
+        );
+        yield* finish(threadId, "completed");
+      }
+      const store = yield* makeStore;
+      expect((yield* store.byLead(first))[0]).toMatchObject({ paused: 0, event: null });
+      expect(yield* service.signal(first, "blocked", "Resumed")).toEqual({ recorded: true });
+      yield* TestClock.adjust(THREAD_WATCH_BATCH_MS * 2);
+      yield* awaitWake;
+      expect((yield* wakes).map((message) => message.text)).toEqual([
+        expect.stringContaining("Resumed"),
+      ]);
+    }).pipe(Effect.provide(testLayer)),
 );
 
 it.effect("a terminal failure keeps the outstanding decision in the batch and the roster", () =>
@@ -432,6 +512,11 @@ it.effect("a terminal failure keeps the outstanding decision in the batch and th
     expect((yield* service.list(coordinator)).threads[0]?.status).toMatchObject({
       event: "decision",
       summary: "7 or 30 days? Lead run failed.",
+    });
+    yield* send(first, "retry");
+    expect((yield* service.list(coordinator)).threads[0]?.status).toMatchObject({
+      event: "decision",
+      summary: "7 or 30 days?",
     });
   }).pipe(Effect.provide(testLayer)),
 );
