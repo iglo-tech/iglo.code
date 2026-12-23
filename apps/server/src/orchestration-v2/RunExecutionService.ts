@@ -763,6 +763,7 @@ export interface RunExecutionServiceV2StartRootRunInput {
   /** Keep the rewind target when startup ends before the provider receives a prompt. */
   readonly priorProviderThread?: {
     readonly thread: OrchestrationV2ProviderThread;
+    readonly stillOwnsReplacement: Effect.Effect<boolean>;
     readonly refusedBeforePrompt: (error: unknown) => boolean;
   };
   readonly message: ProviderAdapter.ProviderAdapterTurnMessage;
@@ -877,6 +878,8 @@ export const layer: Layer.Layer<
         readonly lostToolCalls?: ReadonlyArray<OrchestrationV2TurnItem>;
         readonly handoffTool?: WorktreeHandoffTool;
         readonly restoredHandoffs?: ReadonlyArray<OrchestrationV2ContextHandoff>;
+        readonly priorProviderThread?: RunExecutionServiceV2StartRootRunInput["priorProviderThread"];
+        readonly restorePriorBeforePrompt?: boolean;
         readonly terminal: ProviderTerminalEvent;
         readonly completedAt?: DateTime.Utc;
         readonly failureItemPersisted: boolean;
@@ -910,10 +913,52 @@ export const layer: Layer.Layer<
                 })),
               )
             : Effect.succeed([]);
+        const restoredHandoffEvents = yield* buildRestoredHandoffEvents();
+        const prior =
+          input.restorePriorBeforePrompt || input.terminal.promptDropped === true
+            ? input.priorProviderThread
+            : undefined;
+        const abandonedTurnEvents =
+          input.abandonedProviderTurn === undefined
+            ? []
+            : [
+                {
+                  id: yield* allocateEventId(),
+                  type: "provider-turn.updated" as const,
+                  threadId: input.run.threadId,
+                  runId: input.run.id,
+                  nodeId: input.rootNode.id,
+                  providerInstanceId: input.run.providerInstanceId,
+                  occurredAt: completedAt,
+                  payload: input.abandonedProviderTurn,
+                },
+              ];
+        const restoreDroppedTurn =
+          prior !== undefined && input.abandonedProviderTurn?.promptDropped === true;
+        const guardedRestore =
+          prior === undefined
+            ? {}
+            : {
+                guardedEvents: {
+                  onlyIf: prior.stillOwnsReplacement,
+                  events: [
+                    {
+                      id: yield* allocateEventId(),
+                      type: "provider-thread.updated" as const,
+                      threadId: input.run.threadId,
+                      runId: input.run.id,
+                      providerInstanceId: input.run.providerInstanceId,
+                      occurredAt: completedAt,
+                      payload: { ...prior.thread, updatedAt: completedAt },
+                    },
+                    ...restoredHandoffEvents,
+                    ...(restoreDroppedTurn ? abandonedTurnEvents : []),
+                  ],
+                },
+              };
         const shouldFinalizeRun =
           input.shouldFinalizeRun === undefined ? true : yield* input.shouldFinalizeRun();
         if (!shouldFinalizeRun) {
-          const restoredHandoffEvents = yield* buildRestoredHandoffEvents();
           const unpairedInterruptEvents =
             input.terminal.status === "interrupted" &&
             (input.hasUnpairedRunInterruptRequest === undefined
@@ -942,11 +987,15 @@ export const layer: Layer.Layer<
                   },
                 ]
               : [];
-          const earlyEvents = [...unpairedInterruptEvents, ...restoredHandoffEvents];
-          if (earlyEvents.length > 0) {
+          const earlyEvents = [
+            ...unpairedInterruptEvents,
+            ...(prior === undefined ? restoredHandoffEvents : []),
+          ];
+          if (earlyEvents.length > 0 || prior !== undefined) {
             yield* eventSink.writeWithEffects({
               effects: [],
               events: earlyEvents,
+              ...guardedRestore,
             });
             yield* input.refreshAfterTurn;
           }
@@ -1006,7 +1055,6 @@ export const layer: Layer.Layer<
           status: finalProviderThreadStatus(input.terminal.threadDisposition),
           updatedAt: completedAt,
         };
-        const restoredHandoffEvents = yield* buildRestoredHandoffEvents();
         // Detaching can interrupt the tool before it can report success. Commit its outcome
         // with the handoff run so a racing Stop rejects both updates together.
         const handoffEvents: Array<OrchestrationV2DomainEvent> = [];
@@ -1067,20 +1115,7 @@ export const layer: Layer.Layer<
               completedAt,
               allocateEventId,
             })),
-            ...(input.abandonedProviderTurn === undefined
-              ? []
-              : [
-                  {
-                    id: yield* allocateEventId(),
-                    type: "provider-turn.updated" as const,
-                    threadId: input.run.threadId,
-                    runId: input.run.id,
-                    nodeId: input.rootNode.id,
-                    providerInstanceId: input.run.providerInstanceId,
-                    occurredAt: completedAt,
-                    payload: input.abandonedProviderTurn,
-                  },
-                ]),
+            ...(restoreDroppedTurn ? [] : abandonedTurnEvents),
             {
               id: yield* allocateEventId(),
               type: "run-attempt.updated" as const,
@@ -1195,16 +1230,21 @@ export const layer: Layer.Layer<
               occurredAt: completedAt,
               payload: finalizedRootNode,
             },
-            {
-              id: providerThreadEventId,
-              type: "provider-thread.updated",
-              threadId: input.run.threadId,
-              providerInstanceId: input.run.providerInstanceId,
-              occurredAt: completedAt,
-              payload: finalizedProviderThread,
-            },
-            ...restoredHandoffEvents,
+            ...(prior === undefined
+              ? [
+                  {
+                    id: providerThreadEventId,
+                    type: "provider-thread.updated" as const,
+                    threadId: input.run.threadId,
+                    providerInstanceId: input.run.providerInstanceId,
+                    occurredAt: completedAt,
+                    payload: finalizedProviderThread,
+                  },
+                  ...restoredHandoffEvents,
+                ]
+              : []),
           ],
+          ...guardedRestore,
         } satisfies Parameters<typeof eventSink.writeWithEffects>[0];
         if (input.writeIfRunCurrent !== undefined) {
           const result = yield* eventSink.writeIfRunCurrent({
@@ -1237,13 +1277,15 @@ export const layer: Layer.Layer<
                   },
                 }
               : {}),
-            keepStoredContextUsage: true,
+            keepStoredContextUsage: prior === undefined,
+            ...guardedRestore,
           });
           if (!result.committed) {
-            if (restoredHandoffEvents.length > 0) {
+            if (restoredHandoffEvents.length > 0 || prior !== undefined) {
               yield* eventSink.writeWithEffects({
                 effects: [],
-                events: restoredHandoffEvents,
+                events: prior === undefined ? restoredHandoffEvents : [],
+                ...guardedRestore,
               });
               yield* input.refreshAfterTurn;
             }
@@ -1368,7 +1410,9 @@ export const layer: Layer.Layer<
                 run: input.run,
                 rootNode: input.rootNode,
                 checkpointScope: input.checkpointScope,
-                providerThread: input.priorProviderThread?.thread ?? input.providerThread,
+                providerThread: input.providerThread,
+                priorProviderThread: input.priorProviderThread,
+                restorePriorBeforePrompt: true,
                 attempt: input.attempt,
                 terminal: makeFailedTerminalEvent(
                   makeProviderFailure({
@@ -1554,6 +1598,7 @@ export const layer: Layer.Layer<
                 ...(handoffTool === undefined ? {} : { handoffTool }),
                 ...(abandonedProviderTurn === undefined ? {} : { abandonedProviderTurn }),
                 ...(restoredHandoffs === undefined ? {} : { restoredHandoffs }),
+                priorProviderThread: input.priorProviderThread,
                 terminal: settledTerminal,
                 failureItemPersisted: settledTerminal.status === "failed",
                 refreshAfterTurn,
@@ -2531,7 +2576,10 @@ export const layer: Layer.Layer<
                   }
                   const providerThread = yield* Ref.get(latestProviderThread);
                   const terminal = yield* Ref.get(terminalEvent);
-                  const pendingTurn = flushingUsage ?? usage.finish()?.providerTurn;
+                  const pendingTurn =
+                    flushingUsage ??
+                    usage.finish()?.providerTurn ??
+                    (terminal?.promptDropped === true ? rootProviderTurn : null);
                   // Stop background work too; the failed consumer cannot persist terminal events.
                   const abandonedProviderTurn =
                     routing.rootProviderTurnId !== null && !routing.rootTurnEnded
@@ -2575,7 +2623,9 @@ export const layer: Layer.Layer<
                             completedAt,
                             ...(terminal.promptDropped ? { promptDropped: true as const } : {}),
                           }
-                        : null;
+                        : rootProviderTurn?.promptDropped === true
+                          ? rootProviderTurn
+                          : null;
                   const latestItemOrdinal = yield* Ref.get(latestTurnItemOrdinal);
                   const openSubagents = yield* Ref.get(openRunOwnedSubagents);
                   const droppedPrompt =
@@ -2615,6 +2665,7 @@ export const layer: Layer.Layer<
                         : { restoredHandoffs: recoveredHandoffs }),
                       lostToolCalls,
                       completedAt,
+                      priorProviderThread: input.priorProviderThread,
                       terminal: {
                         ...makeFailedTerminalEvent(
                           makeProviderFailure({
@@ -2815,18 +2866,18 @@ export const layer: Layer.Layer<
               Effect.andThen(Fiber.interrupt(providerEventFiber)),
               Effect.andThen(
                 Effect.gen(function* () {
-                  const current = yield* Ref.get(latestProviderThread);
-                  if (
+                  const providerThread = yield* Ref.get(latestProviderThread);
+                  const refused =
                     input.priorProviderThread?.refusedBeforePrompt(Cause.squash(cause)) &&
-                    current.nativeThreadRef?.nativeId ===
-                      input.providerThread.nativeThreadRef?.nativeId &&
-                    (yield* Ref.get(latestRootProviderTurn)) === null
-                  )
-                    return input.priorProviderThread.thread;
-                  return current;
+                    (yield* Ref.get(latestRootProviderTurn)) === null;
+                  const restoredHandoffs =
+                    refused && input.loadDroppedInlineHandoffs !== undefined
+                      ? yield* input.loadDroppedInlineHandoffs()
+                      : undefined;
+                  return { providerThread, refused, restoredHandoffs };
                 }),
               ),
-              Effect.flatMap((providerThread) =>
+              Effect.flatMap(({ providerThread, refused, restoredHandoffs }) =>
                 Ref.get(latestTurnItemOrdinal).pipe(
                   Effect.flatMap((latestItemOrdinal) =>
                     Ref.get(openRunOwnedSubagents).pipe(
@@ -2842,13 +2893,18 @@ export const layer: Layer.Layer<
                             expectedStatus: "running",
                           },
                           openRunOwnedSubagents: openSubagents,
-                          terminal: makeFailedTerminalEvent(
-                            makeProviderFailure({
-                              cause: Cause.squash(cause),
-                              class: Exit.isFailure(shouldStart) ? "unknown" : "provider_error",
-                            }),
-                            latestItemOrdinal + 1,
-                          ),
+                          priorProviderThread: input.priorProviderThread,
+                          ...(restoredHandoffs === undefined ? {} : { restoredHandoffs }),
+                          terminal: {
+                            ...makeFailedTerminalEvent(
+                              makeProviderFailure({
+                                cause: Cause.squash(cause),
+                                class: Exit.isFailure(shouldStart) ? "unknown" : "provider_error",
+                              }),
+                              latestItemOrdinal + 1,
+                            ),
+                            ...(refused ? { promptDropped: true as const } : {}),
+                          },
                           failureItemPersisted: false,
                           refreshAfterTurn,
                         }),

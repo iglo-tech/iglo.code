@@ -788,8 +788,9 @@ current when an authorized change replaces a decision.
   bounded item references and a timeline paging path for omitted user instructions, plus identifiers
   for all active delegated tasks. Manual generation runs outside the checkout lease. Keep the
   original native session available for rewinds until an ordinary prompt takes the checkpoint.
-  Validate the refreshed handoff against that prompt before switching. Accepted work, including
-  non-compaction slash commands, can make a pending checkpoint stale.
+  Validate the refreshed handoff against that prompt before switching. Restore a dropped prompt's
+  pending handoff and rewind target together while its attempt still owns the replacement.
+  Accepted work, including non-compaction slash commands, can make a pending checkpoint stale.
   After a blocked quota retry, the pending handoff and the original attachments wait for the same
   prompt. Preserve the checkpoint when delivery reselects history, including when a
   handoff body is stored separately from its marker. Providers must expose an enforced tool-free

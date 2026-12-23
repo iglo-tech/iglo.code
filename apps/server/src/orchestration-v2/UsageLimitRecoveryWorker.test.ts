@@ -717,6 +717,15 @@ it.effect.each([
   "manual-rewind-after-oversized-prompt",
   "manual-rewind-after-live-task-overflow",
   "manual-rewind-after-refused-prompt",
+  "manual-unreadable-attachment",
+  "manual-dropped-interrupted",
+  "manual-dropped-failed",
+  "manual-dropped-after-stop",
+  "manual-dropped-then-retry",
+  "manual-dropped-ingestion-after-stop",
+  "manual-dropped-stale-terminal",
+  "manual-dropped-during-ingestion-failure",
+
   "manual-then-work-command",
   "manual-unknown-acceptance",
   "manual-then-compact",
@@ -764,7 +773,9 @@ it.effect.each([
               scenario === "cache-warms-after-ready"
             ? "opus"
             : undefined;
-      const instanceId = ProviderInstanceId.make(claudeModel ? "claudeAgent" : "codex");
+      const unreadableAttachment = scenario === "manual-unreadable-attachment";
+      const driver = ProviderDriverKind.make(claudeModel ? "claudeAgent" : "codex");
+      const instanceId = ProviderInstanceId.make(driver);
       const modelSelection = { instanceId, model: claudeModel ?? "gpt-5.4" };
       const auxiliary = {
         instanceId: ProviderInstanceId.make("checkpoint-model"),
@@ -774,15 +785,32 @@ it.effect.each([
       const oversizedFollowUp = scenario === "manual-rewind-after-oversized-prompt";
       const unknownAcceptance = scenario === "manual-unknown-acceptance";
       let refusedStarts = 0;
-      const refusedFollowUp = scenario === "manual-rewind-after-refused-prompt";
+      const refusedFollowUp =
+        scenario === "manual-rewind-after-refused-prompt" || unreadableAttachment;
+      const newerOwnsSession = scenario === "manual-dropped-stale-terminal";
+      const retryDroppedCheckpoint = scenario === "manual-dropped-then-retry";
+      const ingestionAfterStop = scenario === "manual-dropped-ingestion-after-stop";
+      const stopSettled =
+        scenario === "manual-dropped-after-stop" || newerOwnsSession || ingestionAfterStop;
+      const ingestionFailure =
+        scenario === "manual-dropped-during-ingestion-failure" || ingestionAfterStop;
+      const droppedStatus =
+        scenario === "manual-dropped-interrupted" ||
+        stopSettled ||
+        ingestionFailure ||
+        retryDroppedCheckpoint
+          ? "interrupted"
+          : scenario === "manual-dropped-failed"
+            ? "failed"
+            : undefined;
       const taskOverflowFollowUp = scenario === "manual-rewind-after-live-task-overflow";
       const rewindAfterCompaction =
         scenario === "manual-rewind" ||
         oversizedFollowUp ||
         taskOverflowFollowUp ||
-        refusedFollowUp;
+        refusedFollowUp ||
+        droppedStatus !== undefined;
       const turns: McpToolkitSupport.ScriptedStartedTurn[] = [];
-      const driver = ProviderDriverKind.make(claudeModel ? "claudeAgent" : "codex");
       const capabilities = claudeModel ? ClaudeProviderCapabilities : CodexProviderCapabilities;
       const adapter = McpToolkitSupport.makeScriptedProviderAdapter({
         instanceId,
@@ -902,6 +930,23 @@ it.effect.each([
             return adapter.openSession(input).pipe(
               Effect.map((session) => ({
                 ...session,
+                events: !ingestionFailure
+                  ? session.events
+                  : session.events.pipe(
+                      Stream.mapEffect((event) =>
+                        event.type === "turn.terminal" && event.promptDropped
+                          ? Effect.fail(
+                              new ProviderAdapter.ProviderAdapterEventStreamError({
+                                driver,
+                                providerSessionId: input.providerSessionId,
+                                cause: new Error(
+                                  "Scripted failure after dropped provider-turn evidence",
+                                ),
+                              }),
+                            )
+                          : Effect.succeed(event),
+                      ),
+                    ),
                 startTurn: (turn) =>
                   (refusedFollowUp || unknownAcceptance) &&
                   turn.message.messageId === "checkpoint-refused-follow-up"
@@ -910,15 +955,22 @@ it.effect.each([
                       }).pipe(
                         Effect.andThen(
                           Effect.fail(
-                            new ProviderAdapter.ProviderAdapterTurnStartError({
-                              driver,
-                              threadId,
-                              runId: turn.runId,
-                              providerThreadId: turn.providerThread.id,
-                              ...(unknownAcceptance
-                                ? { cause: { _tag: "CodexAppServerUnresponsiveError" } }
-                                : { refusedBeforePrompt: true }),
-                            }),
+                            unreadableAttachment
+                              ? new ProviderAdapter.ProviderAdapterProtocolError({
+                                  driver: ProviderDriverKind.make("cursor"),
+                                  detail: "Failed to read attachment 'fixture-diagram'.",
+                                  reason: "attachment_unreadable",
+                                  payload: new Error("file missing"),
+                                })
+                              : new ProviderAdapter.ProviderAdapterTurnStartError({
+                                  driver,
+                                  threadId,
+                                  runId: turn.runId,
+                                  providerThreadId: turn.providerThread.id,
+                                  ...(unknownAcceptance
+                                    ? { cause: { _tag: "CodexAppServerUnresponsiveError" } }
+                                    : { refusedBeforePrompt: true }),
+                                }),
                           ),
                         ),
                       )
@@ -2193,7 +2245,8 @@ it.effect.each([
             threadId,
             messageId: MessageId.make(id),
             text,
-            attachments: [],
+            attachments:
+              unreadableAttachment && id === "checkpoint-refused-follow-up" ? [image] : [],
             dispatchMode: { type: "start_immediately" },
             createdBy: "user",
             creationSource: "web",
@@ -2279,6 +2332,216 @@ it.effect.each([
               );
             }
             lateTasks = [];
+          }
+          if (droppedStatus !== undefined) {
+            const sent = yield* send("checkpoint-dropped-follow-up", "This prompt is dropped.");
+            yield* worker.drain();
+            assert.lengthOf(turns, 4);
+            const { turn, events: queue } = turns[3]!;
+            if (!retryDroppedCheckpoint) turns.pop();
+            const started = yield* observeTurn(sent.sequence, turn.runId);
+            assert(started._tag === "Some" && started.value.type === "provider-turn.updated");
+            assert.notEqual(
+              turn.providerThread.nativeThreadRef?.nativeId,
+              retry.providerThread.nativeThreadRef?.nativeId,
+            );
+            const beforeDrop = yield* orchestrator.getThreadProjection(threadId);
+            const saved = beforeDrop.contextHandoffs.find(
+              (handoff) =>
+                handoff.targetRunId === compacted.runs.at(-1)?.id &&
+                handoff.history?.checkpoint !== undefined,
+            );
+            assert(saved);
+            assert.equal(saved.delivery?.status, "inline");
+
+            const timestamp = yield* DateTime.now;
+            const droppedRun = beforeDrop.runs.find(({ id }) => id === turn.runId)!;
+            const newerNativeId = "newer-replacement";
+            if (stopSettled) {
+              const ids = yield* IdAllocator.IdAllocatorV2.pipe(
+                Effect.provide(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layer))),
+              );
+              const requestId = ids.derive.runSignalTurnItem({
+                runId: turn.runId,
+                signal: "interrupt-request",
+              });
+              yield* events.write({
+                events: [
+                  turnItemUpdatedEvent(
+                    "checkpoint-interrupt-request",
+                    {
+                      ...base,
+                      id: requestId,
+                      runId: turn.runId,
+                      nodeId: started.value.payload.nodeId,
+                      type: "run_interrupt_request",
+                      status: "completed",
+                      ordinal: 100,
+                      message: "Stopped by the user.",
+                    },
+                    timestamp,
+                  ),
+                  runEvent(
+                    "checkpoint-stop-already-settled",
+                    "run.updated",
+                    {
+                      ...droppedRun,
+                      status: "interrupted",
+                      completedAt: timestamp,
+                    },
+                    timestamp,
+                  ),
+                  ...(newerOwnsSession
+                    ? [
+                        runEvent(
+                          "checkpoint-newer-owner",
+                          "run.created",
+                          makeRun(threadId, RunId.make("checkpoint-newer-owner"), timestamp, {
+                            ordinal: turn.runOrdinal + 1,
+                            providerInstanceId: instanceId,
+                            providerThreadId: turn.providerThread.id,
+                            modelSelection,
+                            status: "completed",
+                            startedAt: timestamp,
+                            completedAt: timestamp,
+                          }),
+                          timestamp,
+                        ),
+                        {
+                          id: yield* ids.allocate.event({ threadId }),
+                          type: "provider-thread.updated" as const,
+                          threadId,
+                          occurredAt: timestamp,
+                          payload: {
+                            ...turn.providerThread,
+                            nativeThreadRef: {
+                              driver,
+                              nativeId: newerNativeId,
+                              strength: "strong" as const,
+                            },
+                            lastRunOrdinal: turn.runOrdinal + 1,
+                          },
+                        },
+                        {
+                          id: yield* ids.allocate.event({ threadId }),
+                          type: "context-handoff.updated" as const,
+                          threadId,
+                          occurredAt: timestamp,
+                          payload: {
+                            ...saved,
+                            delivery: {
+                              nativeThreadId: newerNativeId,
+                              status: "inline" as const,
+                              itemIds: [],
+                            },
+                          },
+                        },
+                      ]
+                    : []),
+                ],
+              });
+            }
+            if (ingestionFailure)
+              yield* Queue.offer(queue, {
+                type: "provider_turn.updated",
+                driver,
+                threadId,
+                providerTurn: {
+                  ...started.value.payload,
+                  status: "interrupted",
+                  completedAt: timestamp,
+                  promptDropped: true,
+                },
+              });
+            const beforeTerminal = yield* events.latestSequence();
+            const terminal = {
+              type: "turn.terminal" as const,
+              driver,
+              providerThreadId: started.value.payload.providerThreadId,
+              providerTurnId: started.value.payload.id,
+              runOrdinal: turn.runOrdinal,
+              threadDisposition: "reusable" as const,
+              promptDropped: true as const,
+            };
+            yield* Queue.offer(
+              queue,
+              droppedStatus === "failed"
+                ? {
+                    ...terminal,
+                    status: "failed",
+                    failureItemOrdinal: 1,
+                    failure: {
+                      class: "provider_error",
+                      message: "The scripted runtime dropped the prompt.",
+                      code: null,
+                      retryable: null,
+                    },
+                  }
+                : { ...terminal, status: "interrupted", failure: null },
+            );
+            yield* Stream.runHead(
+              orchestrator
+                .streamDomainEventsFrom(beforeTerminal)
+                .pipe(
+                  Stream.filter(
+                    (event) =>
+                      event.runId === turn.runId &&
+                      (ingestionAfterStop
+                        ? event.type === "provider-thread.updated" &&
+                          event.payload.nativeThreadRef?.nativeId ===
+                            retry.providerThread.nativeThreadRef?.nativeId
+                        : stopSettled
+                          ? event.type === "turn-item.updated" &&
+                            event.payload.type === "run_interrupt_result"
+                          : event.type === "run.updated" &&
+                            event.payload.status === (ingestionFailure ? "failed" : droppedStatus)),
+                  ),
+                ),
+            );
+            yield* worker.drain();
+            const settled = yield* orchestrator.getThreadProjection(threadId);
+            const active = settled.providerThreads.find(
+              ({ id }) => id === settled.thread.activeProviderThreadId,
+            );
+            const delivery = settled.contextHandoffs.find(({ id }) => id === saved.id)?.delivery;
+            if (newerOwnsSession) {
+              assert.equal(active?.nativeThreadRef?.nativeId, newerNativeId);
+              assert.equal(delivery?.nativeThreadId, newerNativeId);
+              return;
+            }
+            assert.isUndefined(delivery);
+            assert.equal(
+              active?.nativeThreadRef?.nativeId,
+              retry.providerThread.nativeThreadRef?.nativeId,
+            );
+            if (retryDroppedCheckpoint) {
+              const next = yield* send(
+                "checkpoint-after-confirmed-drop",
+                "Continue after the confirmed drop.",
+              );
+              yield* worker.drain();
+              assert.lengthOf(turns, 5);
+              const startedAgain = turns[4]!;
+              assert.notEqual(
+                startedAgain.turn.providerThread.nativeThreadRef?.nativeId,
+                turn.providerThread.nativeThreadRef?.nativeId,
+              );
+              assert.lengthOf(
+                startedAgain.turn.message.text.match(
+                  /Continuity checkpoint for the same conversation/g,
+                ) ?? [],
+                1,
+              );
+              yield* finishTurn(startedAgain, next.sequence);
+              yield* send("checkpoint-after-delivery", "Continue with the final review.");
+              yield* worker.drain();
+              assert.lengthOf(turns, 6);
+              assert.notInclude(
+                turns[5]!.turn.message.text,
+                "Continuity checkpoint for the same conversation",
+              );
+              return;
+            }
           }
           const checkpoint = compacted.checkpoints.find(
             ({ runId, status }) => runId === retryRun.id && status === "ready",

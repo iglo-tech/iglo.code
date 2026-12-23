@@ -332,8 +332,9 @@ const refusedBeforePrompt = (error: unknown): boolean =>
   PROMPT_REFUSAL_TAGS.some((tag) => Predicate.isTagged(error, tag)) ||
   (isProviderAdapterTurnStartError(error) && error.refusedBeforePrompt === true) ||
   (isProviderAdapterProtocolError(error) &&
-    error.driver === CLAUDE_PROVIDER &&
-    error.detail === CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL) ||
+    (error.reason === "attachment_unreadable" ||
+      (error.driver === CLAUDE_PROVIDER &&
+        error.detail === CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL))) ||
   (Predicate.hasProperty(error, "cause") && refusedBeforePrompt(error.cause));
 
 // The provider may have acted on a request it never answered, so a retry could duplicate it.
@@ -3778,6 +3779,7 @@ export const layer: Layer.Layer<
           yield* operation.pipe(
             // Clear pending handoff markers for refused prompts so the next turn retains the native session.
             Effect.tapError((error) =>
+              manualDelivery === undefined &&
               !outcomeUnknown(error) &&
               (refusedBeforePrompt(error) || nativeSessionLoadFailed(error))
                 ? Effect.all(
@@ -3968,6 +3970,34 @@ export const layer: Layer.Layer<
       const deliverySession = carriesPendingContext
         ? makeDeliverySession(session, startWithHandoffs)
         : session;
+      const stillOwnsReplacement = Effect.gen(function* () {
+        const {
+          thread,
+          runs,
+          providerThreads: [current],
+        } = yield* projectionStore.getThreadRecords(threadId, ["runs", "providerThreads"], {
+          providerThreadIds: [runningProviderThread.id],
+          runStatuses: ["preparing", "starting", "running", "waiting"],
+          includeLatestExecutedRun: true,
+        });
+        const [owner] = runs;
+        return (
+          runs.length === 1 &&
+          owner?.id === run.id &&
+          owner.activeAttemptId === attempt.id &&
+          owner.status !== "rolled_back" &&
+          owner.status !== "completed" &&
+          thread.deletedAt === null &&
+          thread.archivedAt === null &&
+          thread.activeProviderThreadId === current?.id &&
+          thread.providerInstanceId === current?.providerInstanceId &&
+          current.providerInstanceId === runningProviderThread.providerInstanceId &&
+          thread.worktreePath === projection.thread.worktreePath &&
+          current?.lastRunOrdinal === run.ordinal &&
+          current.nativeThreadRef?.driver === runningProviderThread.nativeThreadRef?.driver &&
+          current.nativeThreadRef?.nativeId === runningProviderThread.nativeThreadRef?.nativeId
+        );
+      }).pipe(Effect.orDie);
       return runExecution.startRootRun({
         commandId: CommandId.make(`command:effect:provider-turn.start:${run.id}`),
         appThread: projection.thread,
@@ -3993,6 +4023,7 @@ export const layer: Layer.Layer<
           : {
               priorProviderThread: {
                 thread: providerThread,
+                stillOwnsReplacement,
                 refusedBeforePrompt: (error: unknown) =>
                   !outcomeUnknown(error) && refusedBeforePrompt(error),
               },
