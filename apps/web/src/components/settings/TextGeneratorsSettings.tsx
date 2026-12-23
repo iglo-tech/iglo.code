@@ -270,6 +270,7 @@ const TASKS = [
     key: "sourceControlWriterModelSelection",
     label: msg("Commit messages, pull requests, and branch names"),
   },
+  { key: "threadCompactionModelSelection", label: msg("Thread compaction model") },
   { key: "speechPostProcessingModelSelection", label: msg("Voice transcript cleanup") },
 ] as const;
 

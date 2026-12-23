@@ -1542,6 +1542,23 @@ export const OrchestrationV2HistoricalMessage = Schema.Struct({
 });
 export type OrchestrationV2HistoricalMessage = typeof OrchestrationV2HistoricalMessage.Type;
 
+export const OrchestrationV2ThreadCheckpoint = Schema.Struct({
+  fingerprint: Schema.String,
+  prefix: Schema.String,
+  modelSelection: ModelSelection,
+  entries: Schema.Array(
+    Schema.Struct({
+      section: Schema.Literals(["goal", "decision", "attempt", "open", "next", "reference"]),
+      text: Schema.String,
+      sources: Schema.Array(Schema.String),
+    }),
+  ),
+  originals: Schema.Array(Schema.String),
+  sourceThreads: Schema.optional(Schema.Record(Schema.String, ThreadId)),
+  state: Schema.String,
+});
+export type OrchestrationV2ThreadCheckpoint = typeof OrchestrationV2ThreadCheckpoint.Type;
+
 export const OrchestrationV2ContextHandoff = Schema.Struct({
   id: ContextHandoffId,
   transferId: Schema.optional(Schema.NullOr(ContextTransferId)),
@@ -1567,6 +1584,7 @@ export const OrchestrationV2ContextHandoff = Schema.Struct({
     Schema.Struct({
       messages: Schema.Array(OrchestrationV2HistoricalMessage),
       coverage: Schema.String,
+      checkpoint: Schema.optional(OrchestrationV2ThreadCheckpoint),
       omittedItems: NonNegativeInt,
       omittedItemIds: Schema.optional(Schema.Array(TurnItemId)),
       /**

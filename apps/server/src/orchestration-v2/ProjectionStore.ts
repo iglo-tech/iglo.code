@@ -1139,6 +1139,7 @@ export interface ProjectionStoreV2Shape {
   readonly getHandoffItems: (
     threadId: ThreadId,
     runIds?: ReadonlyArray<RunId | null>,
+    options?: { readonly includeToolText?: boolean },
   ) => Effect.Effect<ReadonlyArray<OrchestrationV2TurnItem>, ProjectionStoreV2Error>;
   /** `getHandoffItems` with tool rows too old to fit in a handoff left unread. */
   readonly getBoundedHandoffItems: (
@@ -8357,11 +8358,19 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
 
     const getHandoffItems: ProjectionStoreV2Shape["getHandoffItems"] = Effect.fn(
       "ProjectionStore.getHandoffItems",
-    )(function* (threadId, runIds) {
+    )(function* (threadId, runIds, options) {
       const items: OrchestrationV2TurnItem[] = [];
-      yield* visitHistory(threadId, runIds, { mode: "all" }, (item) =>
-        items.push(compactHandoffItem(item)),
-      );
+      yield* visitHistory(threadId, runIds, { mode: "all" }, (item) => {
+        if (options?.includeToolText && item.type === "dynamic_tool") {
+          const excerpt = (value: unknown) => {
+            const text = typeof value === "string" ? value : (JSON.stringify(value) ?? "");
+            return text.length <= 640 ? text : `${copyText(text.slice(0, 640).toWellFormed())} […]`;
+          };
+          items.push({ ...item, input: excerpt(item.input), output: excerpt(item.output) });
+        } else {
+          items.push(compactHandoffItem(item));
+        }
+      });
       return items;
     });
 

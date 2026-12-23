@@ -772,6 +772,13 @@ current when an authorized change replaces a decision.
   (`moveDraftToProject` with `followDefaultMachine`). The **Default machine** row lives in
   [ProjectSettingsPanel.tsx](../../../apps/web/src/components/settings/ProjectSettingsPanel.tsx).
   Upstream has no equivalent; keep it when importing new-thread changes.
+- **Auxiliary thread compaction.** `threadCompactionModelSelection` is opt-in and project-scoped.
+  [ThreadCheckpointService.ts](../../../apps/server/src/orchestration-v2/ThreadCheckpointService.ts)
+  reads eligible activity and prepares a cited checkpoint using only the selected tool-free model.
+  The quota worker schedules preparation alongside its regular sweep. The existing continuation
+  owns retries, including workflow-owned continuations. Turn start validates a ready checkpoint
+  and only then rotates the original provider's native context. Preserve the checkpoint when
+  delivery reselects history, including when a handoff body is stored separately from its marker.
 - **Context-ratio compaction and rotation.** `contextRotationRatio` (server
   setting, 0.5–0.95, default 0.78, null off; schema in
   [forkContextRotation.ts](../../../packages/contracts/src/forkContextRotation.ts),

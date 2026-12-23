@@ -84,6 +84,7 @@ const shared = [
   "sourceControlWriterModelSelection",
   "reviewGuidesEnabled",
   "reviewGuideModelSelection",
+  "threadCompactionModelSelection",
   "reviewGuideInstructions",
   "pullRequestMergeMethod",
   "offeredSourceControlProviders",

@@ -14,8 +14,21 @@ copy the outgoing provider's reasoning, tool-call state, or attachments.
 
 The handoff includes references to omitted history. The agent can use iglo.code's thread-reading tool
 to retrieve saved messages and activity, including the remainder of a long item. For an important
-constraint, you can still repeat it in your next message. A handoff is a budgeted selection, not an
-agent-written summary.
+constraint, you can still repeat it in your next message.
+
+## Thread compaction model
+
+In **Settings → Threads → Text generation**, choose a **Thread compaction model** to summarize long
+conversations during compaction and while a usage-limited turn is waiting to retry. You can choose
+Claude or a configured text generator. Choosing a model allows iglo.code to send conversation text,
+activity, and workspace and task references to it. Clear the model to use native compaction and
+retry behavior.
+
+When a checkpoint is ready at the scheduled retry, iglo.code can resume with the original provider
+and model in a fresh provider session. The app thread, worktree, and saved history stay available.
+The checkpoint carries recent messages, excerpts from earlier user instructions, and references to
+the underlying activity. If preparation is unfinished, the checkpoint is stale, or the provider
+still has background work, the retry uses the usual path at the scheduled time.
 
 ## Context limits
 

@@ -95,6 +95,7 @@ export interface ContextHandoffServiceV2Shape {
       "delta_since_target_last_seen" | "full_thread_summary"
     >;
     readonly items: ReadonlyArray<ProviderSwitchHistoryItem>;
+    readonly checkpointHistory?: OrchestrationV2ContextHandoff["history"];
     readonly createdAt: DateTime.Utc;
   }) => Effect.Effect<OrchestrationV2ContextHandoff, ContextHandoffServiceV2Error>;
   /** Parent activity after the fork point, prepended to a side chat's first provider turn. */
@@ -642,6 +643,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         "delta_since_target_last_seen" | "full_thread_summary"
       >;
       readonly items: ReadonlyArray<ProviderSwitchHistoryItem>;
+      readonly checkpointHistory?: OrchestrationV2ContextHandoff["history"];
       readonly createdAt: DateTime.Utc;
     }) {
       const handoffId = yield* idAllocator.allocate
@@ -672,29 +674,32 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         ...input,
         threadId: input.sourceThreadId ?? input.threadId,
       });
-      const selected = selectHistory({
-        messages: input.items.flatMap((item) => {
-          if ("skipped" in item || "unread" in item) return [];
-          const message = historicalMessage(limitCommandOutput(withContextSources(item)));
-          if (message === null) return [];
-          const run = item.runId === null ? undefined : runsById.get(item.runId);
-          if (!run) return [message];
-          const usageLimitResume =
-            run.usageLimitContinuationOfRunId !== undefined &&
-            item.type === "user_message" &&
-            item.messageId === run.userMessageId;
-          return [
-            {
-              ...message,
-              runStatus: run.status,
-              ...(usageLimitResume ? { usageLimitResume: true } : {}),
-            },
-          ];
-        }),
-        coverage,
-        omittedItems: unread.length,
-        budget: historyBudget,
-      });
+      const selected =
+        input.checkpointHistory === undefined
+          ? selectHistory({
+              messages: input.items.flatMap((item) => {
+                if ("skipped" in item || "unread" in item) return [];
+                const message = historicalMessage(limitCommandOutput(withContextSources(item)));
+                if (message === null) return [];
+                const run = item.runId === null ? undefined : runsById.get(item.runId);
+                if (!run) return [message];
+                const usageLimitResume =
+                  run.usageLimitContinuationOfRunId !== undefined &&
+                  item.type === "user_message" &&
+                  item.messageId === run.userMessageId;
+                return [
+                  {
+                    ...message,
+                    runStatus: run.status,
+                    ...(usageLimitResume ? { usageLimitResume: true } : {}),
+                  },
+                ];
+              }),
+              coverage,
+              omittedItems: unread.length,
+              budget: historyBudget,
+            })
+          : { ...input.checkpointHistory, context: input.checkpointHistory.coverage };
       observe?.("handoff", input.items, selected.messages);
       return {
         id: handoffId,
@@ -708,7 +713,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         status: "ready",
         summaryMessageId: null,
         summaryText: renderHistory(selected.messages, selected.context),
-        history: {
+        history: input.checkpointHistory ?? {
           messages: selected.messages,
           coverage,
           omittedItems: selected.omittedItems,

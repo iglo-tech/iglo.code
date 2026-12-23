@@ -920,6 +920,7 @@ describe("model selection patches at project scope", () => {
           defaultModelSelection: saved,
           sourceControlWriterModelSelection: saved,
           reviewGuideModelSelection: saved,
+          threadCompactionModelSelection: saved,
           textGenerationModelSelection: saved,
         },
       },
@@ -932,12 +933,14 @@ describe("model selection patches at project scope", () => {
       defaultModelSelection: { instanceId: claude, model: "claude-opus-4-8" },
       sourceControlWriterModelSelection: { instanceId: codex, model: "gpt-5.6-mini" },
       reviewGuideModelSelection: { instanceId: codex, model: "gpt-5.6-mini" },
+      threadCompactionModelSelection: null,
       textGenerationModelSelection: { instanceId: claude, model: "claude-sonnet-4-6" },
     });
     expect(plan.serverWrites[0]?.patch.projectSettingsOverrides?.[projectId]).toEqual({
       defaultModelSelection: { instanceId: claude, model: "claude-opus-4-8" },
       sourceControlWriterModelSelection: { instanceId: codex, model: "gpt-5.6-mini" },
       reviewGuideModelSelection: { instanceId: codex, model: "gpt-5.6-mini" },
+      threadCompactionModelSelection: null,
       textGenerationModelSelection: { instanceId: claude, model: "claude-sonnet-4-6" },
     });
   });

@@ -11,10 +11,11 @@ import {
   RunId,
   RuntimeRequestId,
   ThreadId,
+  TextGenerationError,
   TurnItemId,
   type OrchestrationV2DomainEvent,
 } from "@t3tools/contracts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -703,3 +704,458 @@ describe("limitRecoveryCommand arming", () => {
       }),
   );
 });
+
+it.effect.each([
+  "ready",
+  "disabled",
+  "invalid",
+  "unavailable",
+  "stale",
+  "still-preparing",
+  "replacement-refused",
+] as const)(
+  "a %s checkpoint preserves scheduled retry and uses only the original agent for the turn",
+  (scenario) =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make(`thread:checkpoint:${scenario}`);
+      const projectId = ProjectId.make(`project:checkpoint:${scenario}`);
+      const instanceId = ProviderInstanceId.make("codex");
+      const modelSelection = { instanceId, model: "gpt-5.4" };
+      const auxiliary = {
+        instanceId: ProviderInstanceId.make("checkpoint-model"),
+        model: "test-writer",
+      };
+      const cwd = yield* checkpointWorkspace("thread-checkpoint");
+      const turns: McpToolkitSupport.ScriptedStartedTurn[] = [];
+      const driver = ProviderDriverKind.make("codex");
+      const adapter = McpToolkitSupport.makeScriptedProviderAdapter({
+        instanceId,
+        driver,
+        model: modelSelection.model,
+        cwd,
+        turns,
+        capabilities: CodexProviderCapabilities,
+      });
+      let sweep: Effect.Effect<void> = Effect.void;
+      const scheduler = Layer.succeed(Scheduler.Scheduler, {
+        register: <E, R>(_name: string, work: Effect.Effect<void, E, R>) =>
+          Effect.gen(function* () {
+            const context = yield* Effect.context<R>();
+            sweep = work.pipe(Effect.provideContext(context), Effect.orDie);
+          }),
+      });
+      const firstItemId = TurnItemId.make("item:original-goal");
+      const correctionId = TurnItemId.make("item:user-correction");
+      const laterCorrection = TurnItemId.make("item:later-correction");
+      const transcript = [
+        "Fix the parser without changing the public format. Keep the existing branch and open a PR only.",
+        "old output from parser.test.ts\n".repeat(2_000),
+      ].join("\n");
+      const invoked = yield* Deferred.make<void>();
+      let calls = 0;
+      const checkpointSettings = {
+        autoResumeLimitedThreads: true,
+        threadCompactionModelSelection: scenario === "disabled" ? null : auxiliary,
+      };
+      const runtime = ProviderReplayHarness.layerWithRegistry(
+        { name: "thread-checkpoint" },
+        ProviderAdapterRegistry.layerSingle({
+          ...adapter,
+          openSession: (input) =>
+            adapter.openSession(input).pipe(
+              Effect.map((session) => ({
+                ...session,
+                ensureThread: (request) => {
+                  if (!request.forceNewNativeThread) return session.ensureThread(request);
+                  if (scenario === "replacement-refused")
+                    return Effect.fail(
+                      new ProviderAdapter.ProviderAdapterEnsureThreadError({
+                        driver,
+                        threadId,
+                        cause: "fake replacement refused",
+                      }),
+                    );
+                  return session.ensureThread(request).pipe(
+                    Effect.map((thread) => ({
+                      ...thread,
+                      nativeThreadRef: {
+                        driver,
+                        nativeId: `fresh:${threadId}:${turns.length}`,
+                        strength: "strong" as const,
+                      },
+                    })),
+                  );
+                },
+              })),
+            ),
+        }),
+        {
+          runEffectWorker: false,
+          settings: checkpointSettings,
+          textGeneration: {
+            generateThreadCheckpoint: ({ modelSelection: selected, prompt }) =>
+              Effect.gen(function* () {
+                calls++;
+                assert.deepEqual(selected, auxiliary);
+                if (calls === 2) {
+                  assert.include(
+                    prompt,
+                    "The parser tests now pass. Preserve the format and review the diff before opening the PR.",
+                  );
+                  assert.include(prompt, "Hold the PR until the documentation is ready.");
+                  assert.notInclude(prompt, "old output from parser.test.ts");
+                  return {
+                    entries: [
+                      {
+                        section: "goal" as const,
+                        text: "Tests passed. Hold the PR until the documentation is ready.",
+                        sources: [firstItemId, laterCorrection],
+                      },
+                    ],
+                  };
+                }
+                assert.include(prompt, "Keep the existing branch and open a PR only.");
+                assert.include(
+                  prompt,
+                  "The parser tests now pass. Review the diff before opening the PR.",
+                );
+                yield* Deferred.succeed(invoked, undefined);
+                if (scenario === "still-preparing") return yield* Effect.never;
+                if (scenario === "unavailable")
+                  return yield* new TextGenerationError({
+                    operation: "generateThreadCheckpoint",
+                    detail: "The fake model is unavailable",
+                  });
+                return {
+                  entries: [
+                    {
+                      section: "goal" as const,
+                      text: "The parser tests now pass. Preserve the format and review the diff before opening the PR.",
+                      sources: scenario === "invalid" ? ["invented"] : [firstItemId, correctionId],
+                    },
+                  ],
+                };
+              }),
+          },
+        },
+      );
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const events = yield* EventSink.EventSinkV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* Layer.build(UsageLimitRecoveryWorker.layer.pipe(Layer.provide(scheduler)));
+        const now = yield* DateTime.now;
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("checkpoint-create"),
+          threadId,
+          projectId,
+          title: "Continuity fixture",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: "parser",
+          worktreePath: cwd,
+          createdBy: "user",
+          creationSource: "web",
+        });
+        const result = yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make("checkpoint-start"),
+          threadId,
+          messageId: MessageId.make("checkpoint-user"),
+          text: "Fix the parser without changing the public format. Keep the existing branch and open a PR only.",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+        yield* worker.drain();
+        assert.lengthOf(turns, 1);
+        const old = turns[0]!.turn;
+        const projection = yield* orchestrator.getThreadProjection(threadId);
+        const source = projection.runs[0]!;
+        const running = yield* Stream.runHead(
+          orchestrator
+            .streamDomainEventsFrom(result.sequence)
+            .pipe(
+              Stream.filter(
+                (event) =>
+                  event.type === "provider-turn.updated" &&
+                  event.runId === source.id &&
+                  event.payload.status === "running",
+              ),
+            ),
+        );
+        assert(running._tag === "Some" && running.value.type === "provider-turn.updated");
+        const providerTurn = running.value.payload;
+        const resetAt = DateTime.formatIso(DateTime.add(now, { minutes: 1 }));
+        const base = {
+          threadId,
+          runId: source.id,
+          nodeId: source.rootNodeId,
+          providerThreadId: old.providerThread.id,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          startedAt: now,
+          updatedAt: now,
+          completedAt: now,
+          title: null,
+        };
+        const history = {
+          ...base,
+          id: firstItemId,
+          type: "assistant_message",
+          status: "completed",
+          ordinal: 4,
+          messageId: MessageId.make("fixture-plan"),
+          text: transcript,
+          streaming: false,
+        } as const;
+        const correction = {
+          ...base,
+          id: correctionId,
+          type: "assistant_message",
+          status: "completed",
+          ordinal: 5,
+          messageId: MessageId.make("fixture-correction"),
+          text: "The parser tests now pass. Review the diff before opening the PR.",
+          streaming: false,
+        } as const;
+        yield* events.write({
+          events: [turnItemUpdatedEvent("checkpoint-history", history, now)],
+        });
+        const failure = Stream.runHead(
+          orchestrator
+            .streamDomainEventsFrom(result.sequence)
+            .pipe(
+              Stream.filter(
+                (event) =>
+                  event.type === "run.updated" &&
+                  event.payload.id === source.id &&
+                  event.payload.status === "failed",
+              ),
+            ),
+        );
+        yield* Queue.offer(turns[0]!.events, {
+          type: "turn.terminal",
+          driver,
+          providerThreadId: old.providerThread.id,
+          providerTurnId: providerTurn.id,
+          runOrdinal: source.ordinal,
+          failureItemOrdinal: 1,
+          status: "failed",
+          threadDisposition: "reusable",
+          failure: {
+            class: "usage_limit",
+            message: "Window exhausted",
+            code: null,
+            retryable: null,
+            resetAt,
+          },
+        });
+        yield* failure;
+        yield* events.write({
+          events: [turnItemUpdatedEvent("checkpoint-correction", correction, now)],
+        });
+        const before = yield* events.latestSequence();
+        const store = yield* ProjectionStore.ProjectionStoreV2;
+        const candidates = yield* store.getLimitRecoveryCandidates({
+          now,
+          autoResume: true,
+          snooze: false,
+          includePendingResumes: true,
+        });
+        assert.lengthOf(
+          candidates,
+          1,
+          JSON.stringify(
+            (yield* orchestrator.getThreadProjection(threadId)).turnItems.filter(
+              (item) => item.type === "error",
+            ),
+          ),
+        );
+        yield* sweep;
+        assert.isTrue((yield* store.getThread(threadId)).limitRecovery?.autoResume);
+        if (scenario === "ready" || scenario === "stale" || scenario === "replacement-refused") {
+          yield* Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(before)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "context-handoff.updated" &&
+                    event.payload.status === "pending" &&
+                    event.payload.history?.checkpoint !== undefined,
+                ),
+              ),
+          );
+        } else if (scenario !== "disabled") {
+          yield* Deferred.await(invoked);
+        }
+        if (scenario === "stale") {
+          yield* events.write({
+            events: [
+              turnItemUpdatedEvent(
+                "checkpoint-edited",
+                { ...correction, text: "Do not open a PR yet." },
+                now,
+              ),
+            ],
+          });
+        }
+        assert.lengthOf(turns, 1);
+        yield* TestClock.adjust("1 minute");
+        yield* sweep;
+        yield* worker.drain();
+        yield* sweep;
+        yield* worker.drain();
+        assert.lengthOf(turns, 2);
+        const retry = turns[1]!.turn;
+        assert.deepEqual(retry.modelSelection, modelSelection);
+        assert.equal(retry.threadId, threadId);
+        assert.equal(retry.runtimePolicy.cwd, cwd);
+        const after = yield* orchestrator.getThreadProjection(threadId);
+        assert.equal(after.thread.branch, "parser");
+        assert.equal(
+          after.runs.filter((run) => run.usageLimitContinuationOfRunId === source.id).length,
+          1,
+        );
+        if (scenario === "ready") {
+          assert.notEqual(
+            retry.providerThread.nativeThreadRef?.nativeId,
+            old.providerThread.nativeThreadRef?.nativeId,
+          );
+          assert.include(retry.message.text, "The parser tests now pass");
+          assert.include(retry.message.text, "Continuity checkpoint for the same conversation");
+          assert.isBelow(Buffer.byteLength(retry.message.text), Buffer.byteLength(transcript) / 4);
+          const accepted = after.contextHandoffs.find(
+            (handoff) => handoff.delivery?.status === "inline",
+          );
+          assert.equal(
+            accepted?.delivery?.nativeThreadId,
+            retry.providerThread.nativeThreadRef?.nativeId,
+          );
+          assert.equal(
+            (retry.message.text.match(/Continuity checkpoint for the same conversation/g) ?? [])
+              .length,
+            1,
+          );
+        } else {
+          assert.equal(
+            retry.providerThread.nativeThreadRef?.nativeId,
+            old.providerThread.nativeThreadRef?.nativeId,
+          );
+          assert.notInclude(retry.message.text, "Continuity checkpoint for the same conversation");
+        }
+        assert.equal(calls, scenario === "disabled" ? 0 : 1);
+        if (scenario !== "ready") return;
+        const retryRun = after.runs.find((run) => run.id === retry.runId)!;
+        const waitingForEnd = Stream.runHead(
+          orchestrator
+            .streamDomainEventsFrom(before)
+            .pipe(
+              Stream.filter(
+                (event) =>
+                  event.type === "run.updated" &&
+                  event.runId === retry.runId &&
+                  event.payload.status === "completed",
+              ),
+            ),
+        );
+        const retriedTurn = yield* Stream.runHead(
+          orchestrator
+            .streamDomainEventsFrom(before)
+            .pipe(
+              Stream.filter(
+                (event) => event.type === "provider-turn.updated" && event.runId === retry.runId,
+              ),
+            ),
+        );
+        assert(retriedTurn._tag === "Some" && retriedTurn.value.type === "provider-turn.updated");
+        const later = yield* DateTime.now;
+        yield* events.write({
+          events: [
+            turnItemUpdatedEvent(
+              "checkpoint-later-work",
+              {
+                ...history,
+                id: TurnItemId.make("item:later-work"),
+                runId: retry.runId,
+                nodeId: retryRun.rootNodeId,
+                text: "new output from docs validation\n".repeat(1_800),
+                updatedAt: later,
+              },
+              later,
+            ),
+            turnItemUpdatedEvent(
+              "checkpoint-later-correction",
+              {
+                ...base,
+                id: laterCorrection,
+                runId: retry.runId,
+                nodeId: retryRun.rootNodeId,
+                type: "user_message",
+                inputIntent: "turn_start",
+                status: "completed",
+                ordinal: 7,
+                createdBy: "user",
+                creationSource: "web",
+                updatedAt: later,
+                messageId: MessageId.make("fixture-later-correction"),
+                attachments: [],
+                text: "Hold the PR until the documentation is ready.",
+              },
+              later,
+            ),
+          ],
+        });
+        yield* Queue.offer(turns[1]!.events, {
+          type: "turn.terminal",
+          driver,
+          providerThreadId: retry.providerThread.id,
+          providerTurnId: retriedTurn.value.payload.id,
+          runOrdinal: retryRun.ordinal,
+          status: "completed",
+          failure: null,
+          threadDisposition: "reusable",
+        });
+        yield* waitingForEnd;
+        yield* worker.drain();
+        const send = (id: string, text: string) =>
+          orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make(id),
+            threadId,
+            messageId: MessageId.make(id),
+            text,
+            attachments: [],
+            dispatchMode: { type: "start_immediately" },
+            createdBy: "user",
+            creationSource: "web",
+          });
+        yield* send("manual-checkpoint", "/compact");
+        yield* worker.drain();
+        assert.equal(calls, 2);
+        assert.lengthOf(turns, 2);
+        const compacted = yield* orchestrator.getThreadProjection(threadId);
+        assert.equal(compacted.runs.at(-1)?.status, "completed");
+        yield* send("after-manual-checkpoint", "Continue with the documentation.");
+        yield* worker.drain();
+        assert.lengthOf(turns, 3);
+        const continued = turns[2]!.turn;
+        assert.notEqual(
+          continued.providerThread.nativeThreadRef?.nativeId,
+          retry.providerThread.nativeThreadRef?.nativeId,
+        );
+        assert.include(continued.message.text, "Hold the PR until the documentation is ready.");
+        assert.include(continued.message.text, "without changing the public format");
+        assert.equal(
+          (continued.message.text.match(/Continuity checkpoint for the same conversation/g) ?? [])
+            .length,
+          1,
+        );
+      }).pipe(Effect.provide(Layer.merge(runtime, ServerSettings.layerTest(checkpointSettings))));
+    }),
+);

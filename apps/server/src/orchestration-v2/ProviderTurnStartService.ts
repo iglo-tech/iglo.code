@@ -76,6 +76,7 @@ import {
 } from "./BackgroundCompaction.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
+import { preparedThreadCheckpointId, ThreadCheckpoints } from "./ThreadCheckpointService.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { canForkBusySourceNatively, isActiveRun } from "./CommandPolicy.ts";
 import { contextRotationRequested } from "./ForkContextRotation.ts";
@@ -84,6 +85,7 @@ import {
   DEFAULT_HANDOFF_TOKEN_CAP,
   handoffTokenCapConfig,
   handoffBudget,
+  historyCost,
   attachmentTokenAllowance,
   estimateTextTokens,
   contextUsageForHandoff,
@@ -92,6 +94,7 @@ import {
 } from "@t3tools/provider-core/server/handoffBudget";
 import {
   deliverContextHandoffs,
+  renderThreadCheckpoint,
   isSlashCommandMessage,
   scheduledResponseContext,
   withInlineContext,
@@ -255,6 +258,7 @@ export const findBaselineSourceOrdinal = Effect.fn("findBaselineSourceOrdinal")(
 });
 
 const CUT_TURN_SETTLED = "cut-turn-settled";
+const RETRY_WITHOUT_CHECKPOINT = "retry-without-checkpoint";
 const RETRY_ADMISSION = "retry-admission";
 
 /**
@@ -486,6 +490,7 @@ export const layer: Layer.Layer<
     const eventSink = yield* EventSink.EventSinkV2;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
     const contextHandoffService = yield* ContextHandoffService.ContextHandoffServiceV2;
+    const threadCheckpoints = yield* ThreadCheckpoints;
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
     const fileSystem = yield* FileSystem.FileSystem;
     const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
@@ -685,6 +690,7 @@ export const layer: Layer.Layer<
         readonly providerThreadUpdate?: OrchestrationV2ProviderThread;
         /** Checked right before the write; false leaves the run as it is. */
         readonly beforeWrite?: Effect.Effect<boolean>;
+        readonly expectedThreadSequence?: number;
         readonly additionalEvents?: ReadonlyArray<OrchestrationV2DomainEvent>;
       }) {
         const { run, rootNode, attempt, turnItems, now, status } = input;
@@ -754,6 +760,9 @@ export const layer: Layer.Layer<
           runId,
           activeAttemptId: attempt.id,
           expectedStatus: "starting",
+          ...(input.expectedThreadSequence === undefined
+            ? {}
+            : { expectedThreadSequence: input.expectedThreadSequence }),
           events: [...events, ...(input.additionalEvents ?? [])],
         });
         // A steering restart that cannot start still ends a run whose earlier turns counted.
@@ -964,6 +973,7 @@ export const layer: Layer.Layer<
       captureStartingRun: (run: OrchestrationV2Run) => void,
       admissionValid: Effect.Effect<boolean> | undefined,
       sharedPaths: ReadonlySet<string> | undefined,
+      skipCheckpoint = false,
     ) {
       const { runId, threadId } = input;
       const projection = yield* projectionStore.getTurnStartContext(input.threadId, runId);
@@ -1651,9 +1661,40 @@ export const layer: Layer.Layer<
       }
       const session = sessionResult.success;
       if (!(yield* isCurrentAttemptInStatus("starting"))) return;
+      const checkpointMode = isCompactionCommandMessage(providerMessage)
+        ? "manual"
+        : run.usageLimitContinuationOfRunId !== undefined
+          ? "retry"
+          : undefined;
+      const auxiliaryCheckpoint =
+        !skipCheckpoint &&
+        checkpointMode !== undefined &&
+        (checkpointMode === "manual" ||
+          projection.contextHandoffs.some(
+            (handoff) =>
+              run.usageLimitContinuationOfRunId !== undefined &&
+              handoff.id === preparedThreadCheckpointId(threadId) &&
+              handoff.targetRunId === run.usageLimitContinuationOfRunId,
+          )) &&
+        handoffs.length === 0 &&
+        nativeForkTransfer === undefined &&
+        !manualResume &&
+        !run.freshContext &&
+        providerThread.nativeThreadRef?.nativeId != null
+          ? yield* threadCheckpoints.forStart({ run, mode: checkpointMode })
+          : undefined;
+      if (!(yield* isCurrentAttemptInStatus("starting"))) return;
+
+      const checkpointAttachments =
+        auxiliaryCheckpoint !== undefined && run.usageLimitContinuationOfRunId !== undefined
+          ? (yield* projectionStore.getTurnStartHistory(threadId, [
+              run.usageLimitContinuationOfRunId,
+            ])).flatMap((item) => (item.type === "user_message" ? item.attachments : []))
+          : [];
       // A compaction carries no inline history, so with a full summary still pending the native
       // session holds none of the conversation: compacting it would summarize nothing.
       if (
+        auxiliaryCheckpoint === undefined &&
         session.injectHistory === undefined &&
         providerMessage.attachments.length === 0 &&
         providerMessage.text.trim().toLowerCase() === "/compact" &&
@@ -1791,6 +1832,7 @@ export const layer: Layer.Layer<
           : Effect.succeed(projection),
       );
       const preparedCompaction =
+        auxiliaryCheckpoint !== undefined ||
         session.applyPreparedCompaction === undefined ||
         cutTurn !== undefined ||
         abandonedTurn !== undefined ||
@@ -2028,7 +2070,10 @@ export const layer: Layer.Layer<
       const tokenCap = yield* handoffTokenCapConfig.pipe(
         Effect.orElseSucceed(() => DEFAULT_HANDOFF_TOKEN_CAP),
       );
-      const handoffContextForThread = (loadedProviderThread: OrchestrationV2ProviderThread) => {
+      const handoffContextForThread = (
+        loadedProviderThread: OrchestrationV2ProviderThread,
+        carriesCheckpoint = false,
+      ) => {
         const measuredContext = latestNativeContextUsage(projection, providerThread);
         const previousSelection =
           measuredContext?.modelSelection ??
@@ -2189,7 +2234,9 @@ export const layer: Layer.Layer<
               tokenCap,
               modelContextWindow,
               userText: turnContext === "" ? userText : `${turnContext}\n\n${userText}`,
-              attachments: promptAttachments,
+              attachments: carriesCheckpoint
+                ? [...promptAttachments, ...checkpointAttachments]
+                : promptAttachments,
               providerThread: budgetProviderThread,
               nativeContextEstimate:
                 budgetProviderThread.contextUsage?.usedTokens === undefined
@@ -2268,6 +2315,7 @@ export const layer: Layer.Layer<
               .pipe(Effect.map((records) => records.runs))
           : Effect.succeed(projection.runs),
       );
+      let appliedCheckpoint: NonNullable<typeof auxiliaryCheckpoint>["history"] | undefined;
       const prepareRecoveryHandoff = Effect.fn("ProviderTurnStartService.prepareRecoveryHandoff")(
         function* () {
           const runs = yield* handoffRuns;
@@ -2292,23 +2340,26 @@ export const layer: Layer.Layer<
             includedRunIds.add(source.id);
             to = Math.max(to, source.ordinal);
           }
-          const items = [
-            ...(boundary === 0
-              ? yield* ContextHandoffService.readInheritedHandoffItems(
-                  projectionStore,
-                  projection.thread,
-                )
-              : []),
-            ...historyWithPromptReference(
-              (yield* projectionStore.getProviderSwitchHistory(input.threadId, [
-                ...includedRunIds,
-                ...(boundary === 0 ? [null] : []),
-              ])).flatMap((item) => ("skipped" in item ? [] : [item])),
-            ),
-          ];
+          const items =
+            appliedCheckpoint === undefined
+              ? [
+                  ...(boundary === 0
+                    ? yield* ContextHandoffService.readInheritedHandoffItems(
+                        projectionStore,
+                        projection.thread,
+                      )
+                    : []),
+                  ...historyWithPromptReference(
+                    (yield* projectionStore.getProviderSwitchHistory(input.threadId, [
+                      ...includedRunIds,
+                      ...(boundary === 0 ? [null] : []),
+                    ])).flatMap((item) => ("skipped" in item ? [] : [item])),
+                  ),
+                ]
+              : [];
           // Rolling back every earlier run (editing the only message) leaves nothing to carry
           // over: the fresh session needs no summary, and an empty one shows as a handoff.
-          if (items.length === 0) return undefined;
+          if (items.length === 0 && appliedCheckpoint === undefined) return undefined;
           const transferId = yield* idAllocator.allocate.contextTransfer({
             sourceThreadId: projection.thread.id,
             targetThreadId: projection.thread.id,
@@ -2327,6 +2378,7 @@ export const layer: Layer.Layer<
             strategy: "full_thread_summary",
             runs,
             items,
+            ...(appliedCheckpoint === undefined ? {} : { checkpointHistory: appliedCheckpoint }),
             createdAt,
           });
           return { handoff, transferId, createdAt };
@@ -2334,7 +2386,7 @@ export const layer: Layer.Layer<
       );
       const recoveryHandoff = yield* Effect.cached(prepareRecoveryHandoff());
       const withRecoveryHandoff = (handoff: OrchestrationV2ContextHandoff | undefined) => {
-        if (handoff === undefined || handoff === rewoundHandoff) return effectiveHandoffs;
+        if (handoff === undefined || effectiveHandoffs.includes(handoff)) return effectiveHandoffs;
         // Delivery ranks later handoffs as newer history. Pending handoffs from
         // earlier runs predate this summary; handoffs for this run (provider-switch
         // delta, merge-back) are newer and must stay last.
@@ -2350,8 +2402,13 @@ export const layer: Layer.Layer<
       let recoveryTurnItem: OrchestrationV2TurnItem | undefined;
       // The summary handoff, its transfer and the item showing it, for a turn moved to a fresh session.
       const recoveryRecords = Effect.fn("ProviderTurnStartService.recoveryRecords")(function* () {
-        if (rewoundHandoff !== undefined)
-          return { handoff: rewoundHandoff, turnItem: undefined, events: [] };
+        const existing =
+          rewoundHandoff ??
+          handoffs.find(
+            (handoff) =>
+              handoff.history?.checkpoint !== undefined && handoff.targetRunId === run.id,
+          );
+        if (existing !== undefined) return { handoff: existing, turnItem: undefined, events: [] };
         const recovery = yield* recoveryHandoff;
         if (recovery === undefined) return { handoff: undefined, turnItem: undefined, events: [] };
         const { handoff, transferId, createdAt } = recovery;
@@ -2384,20 +2441,28 @@ export const layer: Layer.Layer<
             placement: "run_start",
           }),
           status: "completed",
-          title: "Recovered context",
           startedAt: createdAt,
           completedAt: createdAt,
           updatedAt: createdAt,
-          type: "handoff",
-          contextHandoffId: handoff.id,
-          fromProviderThreadIds: handoff.fromProviderThreadIds,
-          toProviderThreadId: handoff.toProviderThreadId,
-          fromProviderInstanceIds: [providerThread.providerInstanceId],
-          toProviderInstanceId: run.providerInstanceId,
-          fromModelSelections: previousRun === undefined ? [] : [previousRun.modelSelection],
-          toModel: run.modelSelection.model,
-          strategy: handoff.strategy,
-          summary: handoff.summaryText,
+          ...(appliedCheckpoint === undefined
+            ? {
+                title: "Recovered context",
+                type: "handoff" as const,
+                contextHandoffId: handoff.id,
+                fromProviderThreadIds: handoff.fromProviderThreadIds,
+                toProviderThreadId: handoff.toProviderThreadId,
+                fromProviderInstanceIds: [providerThread.providerInstanceId],
+                toProviderInstanceId: run.providerInstanceId,
+                fromModelSelections: previousRun === undefined ? [] : [previousRun.modelSelection],
+                toModel: run.modelSelection.model,
+                strategy: handoff.strategy,
+                summary: handoff.summaryText,
+              }
+            : {
+                type: "compaction" as const,
+                title: "Context compacted",
+                driver: providerThread.driver,
+              }),
         };
         const events: Array<OrchestrationV2DomainEvent> = [
           {
@@ -2660,6 +2725,9 @@ export const layer: Layer.Layer<
               runtimePolicy: resolvedRuntimePolicy,
               providerSessionId,
               existingProviderThread: providerThread,
+              ...(handoffs.some((handoff) => handoff.history?.checkpoint !== undefined)
+                ? { forceNewNativeThread: true }
+                : {}),
             }),
           );
         }
@@ -2680,6 +2748,47 @@ export const layer: Layer.Layer<
             providerThreadId: providerThread.id,
             runId,
           });
+        }
+        const auxiliaryFits =
+          auxiliaryCheckpoint !== undefined &&
+          !(yield* hasPendingWork(providerThread)) &&
+          historyCost(
+            auxiliaryCheckpoint.history.messages,
+            auxiliaryCheckpoint.history.coverage +
+              renderThreadCheckpoint(auxiliaryCheckpoint.history.checkpoint),
+          ) +
+            1_024 <=
+            (yield* handoffContextForThread({ ...providerThread, nativeThreadRef: null }, true)
+              .budget);
+        if (auxiliaryFits) appliedCheckpoint = auxiliaryCheckpoint.history;
+        if (auxiliaryFits && checkpointMode === "manual") {
+          const { events: recoveryEventList } = yield* recoveryRecords();
+          const now = yield* DateTime.now;
+          const written = yield* writeBeforeStart({
+            run,
+            rootNode,
+            attempt,
+            turnItems: projection.turnItems,
+            signal: "thread-checkpoint",
+            status: "completed",
+            now,
+            startedAt: now,
+            providerInstanceId: run.providerInstanceId,
+            itemProviderThreadId: providerThread.id,
+            item: { type: "compaction", driver: session.driver, title: "Context compacted" },
+            expectedThreadSequence: auxiliaryCheckpoint.sequence,
+            providerThreadUpdate: {
+              ...providerThread,
+              nativeThreadRef: null,
+              nativeConversationHeadRef: null,
+              nativeMetadata: {},
+              status: "not_loaded",
+              contextUsage: null,
+              updatedAt: now,
+            },
+            additionalEvents: recoveryEventList,
+          });
+          return written === "settled" ? undefined : RETRY_WITHOUT_CHECKPOINT;
         }
         const uncertainDelivery = projection.contextHandoffs.some(
           (handoff) =>
@@ -2790,7 +2899,8 @@ export const layer: Layer.Layer<
           uncertainDelivery ||
             (nativeSessionLacksKeptTurns && !nativeSessionUnprompted) ||
             rejectedHistory ||
-            contextRotation
+            contextRotation ||
+            auxiliaryFits
             ? Effect.fail(
                 new ProviderAdapter.ProviderAdapterTurnStartError({
                   driver: session.driver,
@@ -2897,7 +3007,7 @@ export const layer: Layer.Layer<
         });
         // Until a replacement starts, a retry must not resume or prompt the abandoned native
         // session, even when opening the replacement fails (an initialize timeout).
-        if (providerThread.status !== "error") {
+        if (providerThread.status !== "error" && !auxiliaryFits) {
           const abandonedAt = yield* DateTime.now;
           const abandoned = yield* eventSink.writeIfRunCurrent({
             threadId: projection.thread.id,
@@ -2918,29 +3028,34 @@ export const layer: Layer.Layer<
           });
           if (!abandoned.committed) return undefined;
         }
-        yield* providerSessions.forgetLoadedProviderThread({
-          providerSessionId: session.providerSessionId,
-          threadId: projection.thread.id,
-          providerThread,
-          modelSelection: run.modelSelection,
-          runtimePolicy: resolvedRuntimePolicy,
-        });
-        const replacement = yield* loadFromProvider(
-          session.ensureThread({
+        if (!auxiliaryFits) {
+          yield* providerSessions.forgetLoadedProviderThread({
+            providerSessionId: session.providerSessionId,
             threadId: projection.thread.id,
-            title: projection.thread.title,
+            providerThread,
             modelSelection: run.modelSelection,
             runtimePolicy: resolvedRuntimePolicy,
-            providerSessionId,
-            // Clear the native ref to force a fresh session while preserving row identity.
-            existingProviderThread: { ...providerThread, nativeThreadRef: null },
-            // A fresh session that never loaded the broken history needs no replacement.
-            ...(opensFreshSession && resumed._tag === "Failure"
-              ? {}
-              : { forceNewNativeThread: true }),
-          }),
-        );
-        if (replacement === undefined) return undefined;
+          });
+        }
+        const ensureReplacement = session.ensureThread({
+          threadId: projection.thread.id,
+          title: projection.thread.title,
+          modelSelection: run.modelSelection,
+          runtimePolicy: resolvedRuntimePolicy,
+          providerSessionId,
+          // Clear the native ref to force a fresh session while preserving row identity.
+          existingProviderThread: { ...providerThread, nativeThreadRef: null },
+          // A fresh session that never loaded the broken history needs no replacement.
+          ...(opensFreshSession && resumed._tag === "Failure"
+            ? {}
+            : { forceNewNativeThread: true }),
+        });
+        const replacement = yield* auxiliaryFits
+          ? ensureReplacement.pipe(Effect.orElseSucceed(() => undefined))
+          : loadFromProvider(ensureReplacement);
+        if (replacement === undefined) return auxiliaryFits ? RETRY_WITHOUT_CHECKPOINT : undefined;
+        if (auxiliaryFits && replacement.nativeThreadRef?.nativeId == null)
+          return RETRY_WITHOUT_CHECKPOINT;
         if (
           replacement.nativeThreadRef?.nativeId != null &&
           replacement.nativeThreadRef.driver === providerThread.nativeThreadRef?.driver &&
@@ -2955,6 +3070,7 @@ export const layer: Layer.Layer<
             modelSelection: run.modelSelection,
             runtimePolicy: resolvedRuntimePolicy,
           });
+          if (auxiliaryFits) return RETRY_WITHOUT_CHECKPOINT;
           yield* settleStartFailure({
             signal: "provider-thread-load-failure",
             title: "Provider turn failed to start",
@@ -2976,21 +3092,46 @@ export const layer: Layer.Layer<
           runId: run.id,
           activeAttemptId: attempt.id,
           expectedStatus: "starting",
-          events: recoveryEventList,
+          ...(auxiliaryFits ? { expectedThreadSequence: auxiliaryCheckpoint.sequence } : {}),
+          events: auxiliaryFits
+            ? [
+                ...recoveryEventList,
+                {
+                  id: yield* idAllocator.allocate.event({ threadId }),
+                  type: "provider-thread.updated",
+                  threadId,
+                  runId,
+                  providerInstanceId: run.providerInstanceId,
+                  occurredAt: yield* DateTime.now,
+                  payload: {
+                    ...replacement,
+                    id: providerThread.id,
+                    firstRunOrdinal: providerThread.firstRunOrdinal,
+                    lastRunOrdinal: providerThread.lastRunOrdinal,
+                    handoffIds: providerThread.handoffIds,
+                    contextUsage: null,
+                  },
+                },
+              ]
+            : recoveryEventList,
         });
-        if (!replacementWrite.committed) return undefined;
+        if (!replacementWrite.committed)
+          return auxiliaryFits ? RETRY_WITHOUT_CHECKPOINT : undefined;
         effectiveHandoffs = withRecoveryHandoff(handoff);
         resumeFellBack = true;
         recoveryTurnItem = handoffTurnItem;
         return replacement;
       });
       const loadedProviderThread = yield* loadProviderThread;
+      if (loadedProviderThread === RETRY_WITHOUT_CHECKPOINT) return RETRY_WITHOUT_CHECKPOINT;
       if (loadedProviderThread === undefined) return;
       if (!(yield* isCurrentAttemptInStatus("starting"))) {
         return;
       }
       const now = yield* DateTime.now;
-      const handoffContext = resumedHandoffContext ?? handoffContextForThread(loadedProviderThread);
+      const handoffContext =
+        resumedHandoffContext ??
+        handoffContextForThread(loadedProviderThread, appliedCheckpoint !== undefined);
       const { sameNativeThread, handoffUsage, deliveredItemIds, acceptedAttempts, budget } =
         handoffContext;
       const retryHandoff = resumedRetryHandoff ?? (yield* prepareRetryHandoff(handoffContext));
@@ -3048,7 +3189,11 @@ export const layer: Layer.Layer<
               )
               .flatMap((item) => (item.type === "user_message" ? item.attachments : []));
       const pendingAttachments = (retry: typeof retryHandoff) =>
-        [...retry.attachments, ...handedOffAttachments].filter(
+        [
+          ...retry.attachments,
+          ...handedOffAttachments,
+          ...(appliedCheckpoint ? checkpointAttachments : []),
+        ].filter(
           (attachment, index, all) =>
             all.findIndex((other) => other.id === attachment.id) === index,
         );
@@ -3766,7 +3911,18 @@ export const layer: Layer.Layer<
             const shared = project ? yield* sharedCheckoutRoots(project, policyPaths) : undefined;
             // Settling a turn a restart cut off, or moving to a compacted session, changes what a
             // start reads, so it starts again; each can happen once.
-            const startAttempt = start(input, captureStartingRun, admissionValid, shared?.paths);
+            const startAttempt = start(
+              input,
+              captureStartingRun,
+              admissionValid,
+              shared?.paths,
+            ).pipe(
+              Effect.filterOrElse(
+                (started) => started !== RETRY_WITHOUT_CHECKPOINT,
+                () => start(input, captureStartingRun, admissionValid, shared?.paths, true),
+              ),
+              Effect.map((started) => (started === RETRY_WITHOUT_CHECKPOINT ? undefined : started)),
+            );
             const startSettled = startAttempt.pipe(
               Effect.filterOrElse(
                 (started) => started !== CUT_TURN_SETTLED,

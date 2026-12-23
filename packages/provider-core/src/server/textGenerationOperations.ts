@@ -25,6 +25,16 @@ export const TranscriptionPostProcessingOutput = Schema.Struct({ transcription: 
 
 // Only for runners that decode JSON from plain text: with an enforced schema, also asking for
 // a JSON object makes some models put a JSON string inside the "transcription" field.
+const ThreadCheckpointOutput = Schema.Struct({
+  entries: Schema.Array(
+    Schema.Struct({
+      section: Schema.Literals(["goal", "decision", "attempt", "open", "next", "reference"]),
+      text: Schema.String,
+      sources: Schema.Array(Schema.String),
+    }),
+  ),
+});
+
 const TRANSCRIPTION_JSON_REPLY_INSTRUCTION =
   'Return only a JSON object with a single "transcription" string containing the cleaned transcript. This response format overrides any output-format instructions above. Do not include Markdown fences or commentary.';
 
@@ -126,6 +136,7 @@ export function fromRunner(
     readonly timesResponse?: boolean;
     /** The runner makes the model reply in `outputSchema`, so prompts need not ask for JSON. */
     readonly enforcesOutputSchema?: boolean;
+    readonly toolFreeCheckpoint?: boolean;
   },
 ): ProviderTextGeneration {
   const run: Runner = options?.timesResponse
@@ -258,6 +269,17 @@ export function fromRunner(
   });
 
   return {
+    ...(options?.toolFreeCheckpoint
+      ? {
+          generateThreadCheckpoint: (input) =>
+            run({
+              ...input,
+              operation: "generateThreadCheckpoint",
+              responseTimeout: "45 seconds",
+              outputSchema: ThreadCheckpointOutput,
+            }),
+        }
+      : {}),
     generateCommitMessage,
     generatePrContent,
     generateBranchName,

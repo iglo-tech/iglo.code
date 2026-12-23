@@ -159,6 +159,7 @@ export interface EventSinkV2Shape {
     readonly runId: RunId;
     readonly activeAttemptId: RunAttemptId;
     readonly expectedStatus: OrchestrationV2Run["status"];
+    readonly expectedThreadSequence?: number;
     /** Also refuse while this run interrupt request is stored without its result. */
     readonly unlessInterruptRequested?: {
       readonly requestId: OrchestrationV2TurnItem["id"];
@@ -920,7 +921,10 @@ const layerBase: Layer.Layer<
             if (
               current === undefined ||
               current.status !== input.expectedStatus ||
-              current.active_attempt_id !== input.activeAttemptId
+              current.active_attempt_id !== input.activeAttemptId ||
+              (input.expectedThreadSequence !== undefined &&
+                input.expectedThreadSequence !==
+                  (yield* eventStore.latestSequence({ threadId: input.threadId })))
             ) {
               return {
                 committed: false as const,

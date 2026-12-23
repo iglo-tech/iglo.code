@@ -36,6 +36,8 @@ import * as ProviderInstallationGate from "../src/provider/ProviderInstallationG
 import * as ProviderInstanceRegistry from "../src/provider/ProviderInstanceRegistry.ts";
 import * as ServerSettings from "../src/serverSettings.ts";
 import * as SourceControlProviderRegistry from "../src/sourceControl/SourceControlProviderRegistry.ts";
+import * as ThreadCheckpointService from "../src/orchestration-v2/ThreadCheckpointService.ts";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as TextGeneration from "../src/textGeneration/TextGeneration.ts";
 import * as VcsDriverRegistry from "../src/vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../src/vcs/VcsProcess.ts";
@@ -425,6 +427,11 @@ export function layerWithRegistry<Error>(
     ThreadCommandExecutor.layer,
     WorktreeSetupTracker.layer,
   ).pipe(
+    Layer.provideMerge(
+      ThreadCheckpointService.layer.pipe(
+        Layer.provide(Layer.merge(RuntimeLayer.layerEventSink, IdAllocator.layer)),
+      ),
+    ),
     Layer.provideMerge(layerLeaves),
     Layer.provide(
       CheckpointStore.layer.pipe(

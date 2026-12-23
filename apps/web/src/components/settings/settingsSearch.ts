@@ -1170,6 +1170,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("generated thread titles source control content default provider")],
   },
   {
+    id: "thread-compaction-model",
+    title: msg("Thread compaction model"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+  },
+  {
     id: "prompt-suggestions",
     title: msg("Suggest next prompt"),
     to: "/settings/threads",

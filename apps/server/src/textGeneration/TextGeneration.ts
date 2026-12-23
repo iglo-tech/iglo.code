@@ -48,7 +48,8 @@ type TextGenerationOp =
   | "generateThreadTitle"
   | "generateReviewGuide"
   | "generateTranscriptionPostProcessing"
-  | "classifyBackgroundTask";
+  | "classifyBackgroundTask"
+  | "generateThreadCheckpoint";
 
 const resolveInstance = (
   registry: ProviderInstanceRegistry.ProviderInstanceRegistry["Service"],
@@ -88,7 +89,9 @@ export const make = Effect.gen(function* () {
     const rejectedId = selection.instanceId;
     if (textGenerator !== undefined && operation !== "generateReviewGuide") {
       return yield* invoke(
-        TextGenerationOperations.fromRunner("TextGenerator", textGenerator),
+        TextGenerationOperations.fromRunner("TextGenerator", textGenerator, {
+          toolFreeCheckpoint: true,
+        }),
         selection,
       );
     }
@@ -116,7 +119,23 @@ export const make = Effect.gen(function* () {
             ?.supportsTextGeneration === false ||
           (selected.status === "error" &&
             (!selected.installed || selected.auth.status === "unauthenticated"))));
-    if (unusable || exhaustedUsageWindow(selected, now, selection.model)) {
+    const limited = exhaustedUsageWindow(selected, now, selection.model);
+    if (operation === "generateThreadCheckpoint") {
+      const current = yield* serverSettings.getSettings.pipe(Effect.orElseSucceed(() => null));
+      if (
+        current === null ||
+        selected === undefined ||
+        unusable ||
+        limited ||
+        !resolveProjectProviderInstanceEnabled(current, projectId ?? null, selection.instanceId)
+      ) {
+        return yield* new TextGenerationError({
+          operation,
+          detail: "The selected compaction model is unavailable.",
+        });
+      }
+    }
+    if (unusable || limited) {
       const settings = yield* serverSettings.getSettings.pipe(
         Effect.mapError(
           (cause) =>
@@ -175,6 +194,23 @@ export const make = Effect.gen(function* () {
     );
   });
   return TextGeneration.of({
+    generateThreadCheckpoint: Effect.fn("TextGeneration.generateThreadCheckpoint")(
+      function (input) {
+        return generate(
+          "generateThreadCheckpoint",
+          input.modelSelection,
+          input.projectId,
+          (service, modelSelection) =>
+            service.generateThreadCheckpoint?.({ ...input, modelSelection }) ??
+            Effect.fail(
+              new TextGenerationError({
+                operation: "generateThreadCheckpoint",
+                detail: "The selected provider does not offer tool-free compaction.",
+              }),
+            ),
+        );
+      },
+    ),
     generateCommitMessage: Effect.fn("TextGeneration.generateCommitMessage")(function (input) {
       return generate(
         "generateCommitMessage",
