@@ -33,6 +33,7 @@ import {
   NodeId,
   ThreadId,
 } from "@t3tools/contracts";
+import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -1137,6 +1138,17 @@ export const layer: Layer.Layer<
         )
           ? firstHandoff
           : undefined;
+      const manualCheckpointStillCurrent = (source: OrchestrationV2Run) =>
+        run.freshContext !== true &&
+        source.ordinal >= contextBoundary &&
+        !projection.runs.some(
+          (later) =>
+            later.providerThreadId === source.providerThreadId &&
+            later.status !== "rolled_back" &&
+            !slashCommandMessageIds.has(later.userMessageId) &&
+            (later.status === "completed" || deliveredRunIds().has(later.id)) &&
+            runRanAfter(later, source),
+        );
       const isPendingForRun = (handoff: OrchestrationV2ContextHandoff, anyProviderThread = false) =>
         handoff.status === "ready" &&
         (handoff.targetRunId === run.id ||
@@ -1164,7 +1176,9 @@ export const layer: Layer.Layer<
                   (source.status === "completed" &&
                     handoff.delivery === undefined &&
                     // Slash command turns defer history to the next turn.
-                    slashCommandMessageIds.has(source.userMessageId))),
+                    slashCommandMessageIds.has(source.userMessageId) &&
+                    (handoff.history?.checkpoint === undefined ||
+                      manualCheckpointStillCurrent(source)))),
             )));
       const isSideChatHandoff = (handoff: OrchestrationV2ContextHandoff) =>
         projection.thread.lineage.sideChat === true &&
@@ -1174,6 +1188,18 @@ export const layer: Layer.Layer<
           !isSideChatHandoff(handoff) &&
           (handoff.transferId == null || !subagentResultTransfers.has(handoff.transferId)) &&
           isPendingForRun(handoff),
+      );
+      const deferredManualCheckpoint = handoffs.find(
+        (handoff) =>
+          handoff.history?.checkpoint !== undefined &&
+          handoff.delivery === undefined &&
+          handoff.toProviderThreadId === run.providerThreadId &&
+          projection.runs.some(
+            (source) =>
+              source.id === handoff.targetRunId &&
+              source.status === "completed" &&
+              slashCommandMessageIds.has(source.userMessageId),
+          ),
       );
       // Carried forward until a provider turn accepts them, and re-sent when a fresh native
       // session rebuilds full history (provider switch, resume recovery, or rewind). A fresh
@@ -1680,6 +1706,8 @@ export const layer: Layer.Layer<
           : undefined;
       if (!(yield* isCurrentAttemptInStatus("starting"))) return;
 
+      const openingForRetryCheckpoint =
+        checkpointMode === "retry" && checkpointBeforeOpen !== undefined;
       const sessionResult = yield* Effect.result(
         providerSessions.open({
           threadId: projection.thread.id,
@@ -1693,16 +1721,16 @@ export const layer: Layer.Layer<
           modelSelection: run.modelSelection,
           runtimePolicy: resolvedRuntimePolicy,
           expectedDriver: providerThread.nativeThreadRef?.driver ?? providerThread.driver,
-          ...(checkpointBeforeOpen !== undefined || existingSessionProjection === undefined
+          ...(openingForRetryCheckpoint || existingSessionProjection === undefined
             ? {}
             : { resumeFromSession: existingSessionProjection }),
           ...(providerThread.nativeThreadRef?.nativeId == null ||
           brokenNativeThread ||
-          checkpointBeforeOpen !== undefined
+          openingForRetryCheckpoint
             ? {}
             : { initialNativeThreadId: providerThread.nativeThreadRef.nativeId }),
           ...(providerThread.nativeMetadata?.itemIdentityVersion === undefined ||
-          checkpointBeforeOpen !== undefined
+          openingForRetryCheckpoint
             ? {}
             : {
                 initialProviderItemIdentityVersion:
@@ -1737,22 +1765,6 @@ export const layer: Layer.Layer<
         return RETRY_WITHOUT_CHECKPOINT;
       if (!(yield* isCurrentAttemptInStatus("starting"))) return;
 
-      const checkpointSources = new Set<RunId>();
-      let checkpointSource =
-        auxiliaryCheckpoint === undefined ? undefined : run.usageLimitContinuationOfRunId;
-      while (checkpointSource !== undefined && !checkpointSources.has(checkpointSource)) {
-        checkpointSources.add(checkpointSource);
-        const previous =
-          projection.runs.find(({ id }) => id === checkpointSource) ??
-          (yield* projectionStore.getRun(threadId, checkpointSource));
-        checkpointSource = previous?.usageLimitContinuationOfRunId;
-      }
-      const checkpointAttachments =
-        checkpointSources.size === 0
-          ? []
-          : (yield* projectionStore.getTurnStartHistory(threadId, [...checkpointSources])).flatMap(
-              (item) => (item.type === "user_message" ? item.attachments : []),
-            );
       // A compaction carries no inline history, so with a full summary still pending the native
       // session holds none of the conversation: compacting it would summarize nothing.
       if (
@@ -1956,9 +1968,12 @@ export const layer: Layer.Layer<
         });
         return undefined;
       });
-      let effectiveHandoffs = handoffs;
-      let resumeFellBack = false;
       const slashCommand = isSlashCommandMessage(providerMessage);
+      let effectiveHandoffs =
+        slashCommand && deferredManualCheckpoint !== undefined
+          ? handoffs.filter((handoff) => handoff !== deferredManualCheckpoint)
+          : handoffs;
+      let resumeFellBack = false;
       const goalDriver =
         session.driver === "codex" ||
         session.driver === "claudeAgent" ||
@@ -2132,10 +2147,40 @@ export const layer: Layer.Layer<
       const tokenCap = yield* handoffTokenCapConfig.pipe(
         Effect.orElseSucceed(() => DEFAULT_HANDOFF_TOKEN_CAP),
       );
-      const handoffContextForThread = (
-        loadedProviderThread: OrchestrationV2ProviderThread,
-        carriesCheckpoint = false,
-      ) => {
+      // A saved quota handoff still owns the original requests after a blocked start.
+      const checkpointOwners = [
+        ...(auxiliaryCheckpoint === undefined ? [] : [run]),
+        ...effectiveHandoffs.flatMap((handoff) => {
+          if (
+            handoff.history?.checkpoint === undefined ||
+            (handoff.delivery !== undefined && handoff.delivery.status !== "pending")
+          )
+            return [];
+          const owner = projection.runs.find((source) => source.id === handoff.targetRunId);
+          return owner && owner.status !== "rolled_back" ? [owner] : [];
+        }),
+      ];
+      const checkpointSources = new Set<RunId>();
+      if (!slashCommand && !run.freshContext) {
+        for (const owner of checkpointOwners) {
+          let sourceId = owner.usageLimitContinuationOfRunId;
+          while (sourceId !== undefined && !checkpointSources.has(sourceId)) {
+            const source =
+              projection.runs.find((candidate) => candidate.id === sourceId) ??
+              (yield* projectionStore.getRun(threadId, sourceId));
+            if (!source || source.status === "rolled_back") break;
+            checkpointSources.add(sourceId);
+            sourceId = source.usageLimitContinuationOfRunId;
+          }
+        }
+      }
+      const checkpointAttachments =
+        checkpointSources.size === 0
+          ? []
+          : (yield* projectionStore.getTurnStartHistory(threadId, [...checkpointSources])).flatMap(
+              (item) => (item.type === "user_message" ? item.attachments : []),
+            );
+      const handoffContextForThread = (loadedProviderThread: OrchestrationV2ProviderThread) => {
         const measuredContext = latestNativeContextUsage(projection, providerThread);
         const previousSelection =
           measuredContext?.modelSelection ??
@@ -2296,9 +2341,7 @@ export const layer: Layer.Layer<
               tokenCap,
               modelContextWindow,
               userText: turnContext === "" ? userText : `${turnContext}\n\n${userText}`,
-              attachments: carriesCheckpoint
-                ? [...promptAttachments, ...checkpointAttachments]
-                : promptAttachments,
+              attachments: [...promptAttachments, ...checkpointAttachments],
               providerThread: budgetProviderThread,
               nativeContextEstimate:
                 budgetProviderThread.contextUsage?.usedTokens === undefined
@@ -2820,8 +2863,7 @@ export const layer: Layer.Layer<
               renderThreadCheckpoint(auxiliaryCheckpoint.history.checkpoint),
           ) +
             1_024 <=
-            (yield* handoffContextForThread({ ...providerThread, nativeThreadRef: null }, true)
-              .budget);
+            (yield* handoffContextForThread({ ...providerThread, nativeThreadRef: null }).budget);
         if (auxiliaryCheckpoint !== undefined && !auxiliaryFits) {
           yield* Effect.logInfo("Thread checkpoint fallback", {
             threadId,
@@ -2832,6 +2874,7 @@ export const layer: Layer.Layer<
         }
         if (auxiliaryFits && auxiliaryCheckpoint) appliedCheckpoint = auxiliaryCheckpoint.history;
         if (auxiliaryFits && auxiliaryCheckpoint && checkpointMode === "manual") {
+          // Keep the native session available for rewinds until a prompt can take the checkpoint.
           const { events: recoveryEventList } = yield* recoveryRecords();
           const now = yield* DateTime.now;
           const written = yield* writeBeforeStart({
@@ -2847,15 +2890,6 @@ export const layer: Layer.Layer<
             itemProviderThreadId: providerThread.id,
             item: { type: "compaction", driver: session.driver, title: "Context compacted" },
             expectedThreadSequence: auxiliaryCheckpoint.sequence,
-            providerThreadUpdate: {
-              ...providerThread,
-              nativeThreadRef: null,
-              nativeConversationHeadRef: null,
-              nativeMetadata: {},
-              status: "not_loaded",
-              contextUsage: null,
-              updatedAt: now,
-            },
             additionalEvents: recoveryEventList,
           });
           return written === "settled" ? undefined : RETRY_WITHOUT_CHECKPOINT;
@@ -2924,7 +2958,12 @@ export const layer: Layer.Layer<
             }),
           ),
         );
-        if (rejectedHistory && (yield* hasPendingWork(providerThread))) {
+        const rotateForManualCheckpoint = !slashCommand && deferredManualCheckpoint !== undefined;
+        const rotateForCheckpoint = rotateForManualCheckpoint || auxiliaryFits;
+        if (
+          (rejectedHistory || rotateForManualCheckpoint) &&
+          (yield* hasPendingWork(providerThread))
+        ) {
           return yield* failForPendingWork;
         }
         // A provider that cannot truncate rolls back into a fresh native session holding none of the kept turns.
@@ -2970,7 +3009,7 @@ export const layer: Layer.Layer<
             (nativeSessionLacksKeptTurns && !nativeSessionUnprompted) ||
             rejectedHistory ||
             contextRotation ||
-            auxiliaryFits
+            rotateForCheckpoint
             ? Effect.fail(
                 new ProviderAdapter.ProviderAdapterTurnStartError({
                   driver: session.driver,
@@ -3020,7 +3059,7 @@ export const layer: Layer.Layer<
           resumedHandoffContext = context;
           resumedRetryHandoff = yield* prepareRetryHandoff(context);
           const fits = yield* deliverContextHandoffs({
-            handoffs: [...handoffs, ...resumedRetryHandoff.handoffs],
+            handoffs: [...effectiveHandoffs, ...resumedRetryHandoff.handoffs],
             providerThread: { ...resumed.success, id: providerThread.id },
             budget: context.budget,
             deferInline: slashCommand,
@@ -3064,20 +3103,22 @@ export const layer: Layer.Layer<
           driver: session.driver,
           providerThreadId: providerThread.id,
           runId,
-          reason: uncertainDelivery
-            ? "uncertain_history_delivery"
-            : nativeSessionLacksKeptTurns
-              ? "native_session_lacks_kept_turns"
-              : rejectedHistory
-                ? "rejected_native_history"
-                : resumed._tag === "Success"
-                  ? "handoff_budget_exhausted"
-                  : "resume_failed",
+          reason: rotateForCheckpoint
+            ? "prepared_checkpoint"
+            : uncertainDelivery
+              ? "uncertain_history_delivery"
+              : nativeSessionLacksKeptTurns
+                ? "native_session_lacks_kept_turns"
+                : rejectedHistory
+                  ? "rejected_native_history"
+                  : resumed._tag === "Success"
+                    ? "handoff_budget_exhausted"
+                    : "resume_failed",
           errorTag: resumed._tag === "Failure" ? resumed.failure._tag : "ContextHandoffBudgetError",
         });
         // Until a replacement starts, a retry must not resume or prompt the abandoned native
         // session, even when opening the replacement fails (an initialize timeout).
-        if (providerThread.status !== "error" && !auxiliaryFits) {
+        if (providerThread.status !== "error" && !rotateForCheckpoint) {
           const abandonedAt = yield* DateTime.now;
           const abandoned = yield* eventSink.writeIfRunCurrent({
             threadId: projection.thread.id,
@@ -3098,7 +3139,7 @@ export const layer: Layer.Layer<
           });
           if (!abandoned.committed) return undefined;
         }
-        if (!auxiliaryFits) {
+        if (!rotateForCheckpoint) {
           yield* providerSessions.forgetLoadedProviderThread({
             providerSessionId: session.providerSessionId,
             threadId: projection.thread.id,
@@ -3124,8 +3165,17 @@ export const layer: Layer.Layer<
           ? ensureReplacement.pipe(Effect.orElseSucceed(() => undefined))
           : loadFromProvider(ensureReplacement);
         if (replacement === undefined) return auxiliaryFits ? RETRY_WITHOUT_CHECKPOINT : undefined;
-        if (auxiliaryFits && replacement.nativeThreadRef?.nativeId == null)
-          return RETRY_WITHOUT_CHECKPOINT;
+        if (rotateForCheckpoint && replacement.nativeThreadRef === null) {
+          if (auxiliaryFits) return RETRY_WITHOUT_CHECKPOINT;
+          return yield* loadFromProvider(
+            Effect.fail(
+              new ProviderAdapter.ProviderAdapterProtocolError({
+                driver: session.driver,
+                detail: "the provider did not return a native session for the saved checkpoint",
+              }),
+            ),
+          );
+        }
         if (
           replacement.nativeThreadRef?.nativeId != null &&
           replacement.nativeThreadRef.driver === providerThread.nativeThreadRef?.driver &&
@@ -3163,8 +3213,7 @@ export const layer: Layer.Layer<
               latest.history.coverage + renderThreadCheckpoint(latest.history.checkpoint),
             ) +
               1_024 >
-              (yield* handoffContextForThread({ ...providerThread, nativeThreadRef: null }, true)
-                .budget)
+              (yield* handoffContextForThread({ ...providerThread, nativeThreadRef: null }).budget)
           ) {
             return RETRY_WITHOUT_CHECKPOINT;
           }
@@ -3175,7 +3224,9 @@ export const layer: Layer.Layer<
           handoff,
           turnItem: handoffTurnItem,
           events: recoveryEventList,
-        } = yield* recoveryRecords();
+        } = rotateForManualCheckpoint
+          ? { handoff: deferredManualCheckpoint, turnItem: undefined, events: [] }
+          : yield* recoveryRecords();
         const replacementWrite = yield* eventSink.writeIfRunCurrent({
           threadId: projection.thread.id,
           runId: run.id,
@@ -3220,9 +3271,7 @@ export const layer: Layer.Layer<
         return;
       }
       const now = yield* DateTime.now;
-      const handoffContext =
-        resumedHandoffContext ??
-        handoffContextForThread(loadedProviderThread, appliedCheckpoint !== undefined);
+      const handoffContext = resumedHandoffContext ?? handoffContextForThread(loadedProviderThread);
       const { sameNativeThread, handoffUsage, deliveredItemIds, acceptedAttempts, budget } =
         handoffContext;
       const retryHandoff = resumedRetryHandoff ?? (yield* prepareRetryHandoff(handoffContext));
@@ -3280,11 +3329,7 @@ export const layer: Layer.Layer<
               )
               .flatMap((item) => (item.type === "user_message" ? item.attachments : []));
       const pendingAttachments = (retry: typeof retryHandoff) =>
-        [
-          ...retry.attachments,
-          ...handedOffAttachments,
-          ...(appliedCheckpoint ? checkpointAttachments : []),
-        ].filter(
+        [...retry.attachments, ...handedOffAttachments, ...checkpointAttachments].filter(
           (attachment, index, all) =>
             all.findIndex((other) => other.id === attachment.id) === index,
         );
@@ -3576,7 +3621,8 @@ export const layer: Layer.Layer<
             runId: run.id,
             budget: deliveryTarget.budget,
             alreadyDeliveredItemIds: deliveryTarget.deliveredItemIds,
-            ...(session.injectHistory === undefined
+            // The handoff and its images wait for acceptance of the same prompt.
+            ...(session.injectHistory === undefined || checkpointAttachments.length > 0
               ? {}
               : {
                   inject: (history: ProviderAdapter.ProviderAdapterHistoricalContext) =>

@@ -786,8 +786,10 @@ current when an authorized change replaces a decision.
   immutable history validation separate from live PR, delegation, and queue status so turn start
   can refresh those details without paying for another summary. A fresh session requires source
   bounded item references and a timeline paging path for omitted user instructions, plus identifiers
-  for all active delegated tasks. Manual
-  generation runs outside the checkout lease. Preserve the checkpoint when delivery reselects history, including when a
+  for all active delegated tasks. Manual generation runs outside the checkout lease. Keep the
+  original native session available for rewinds until an ordinary prompt takes the checkpoint.
+  After a blocked quota retry, the pending handoff and the original attachments wait for the same
+  prompt. Preserve the checkpoint when delivery reselects history, including when a
   handoff body is stored separately from its marker. Providers must expose an enforced tool-free
   generation path, such as OpenCode 2's stateless endpoint, to appear in the picker.
 - **Context-ratio compaction and rotation.** `contextRotationRatio` (server

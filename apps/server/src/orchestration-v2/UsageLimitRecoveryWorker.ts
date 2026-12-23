@@ -130,11 +130,11 @@ const makeSweep = Effect.gen(function* () {
         })
       : [];
     const preparing = paused.flatMap((candidate) => {
-      const { resetMs, resumeAtMs } = quotaRetryTime(candidate);
+      const resumeAtMs = quotaRetryTime(candidate);
       if (
         candidate.latestRunId === null ||
         !(candidate.limitRecovery?.autoResume || candidate.workflowRun !== undefined) ||
-        !(resetMs > nowMs)
+        !(resumeAtMs > nowMs)
       )
         return [];
       return [

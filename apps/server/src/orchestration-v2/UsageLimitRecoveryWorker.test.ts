@@ -713,6 +713,8 @@ describe("limitRecoveryCommand arming", () => {
 
 it.effect.each([
   "ready",
+  "manual-rewind",
+  "snoozed-retry",
   "manual-cancel",
   "second-limit",
   "human-history",
@@ -764,13 +766,23 @@ it.effect.each([
       const cwd = yield* checkpointWorkspace("thread-checkpoint");
       const turns: McpToolkitSupport.ScriptedStartedTurn[] = [];
       const driver = ProviderDriverKind.make(claudeModel ? "claudeAgent" : "codex");
+      const capabilities = claudeModel ? ClaudeProviderCapabilities : CodexProviderCapabilities;
       const adapter = McpToolkitSupport.makeScriptedProviderAdapter({
         instanceId,
         driver,
         model: modelSelection.model,
         cwd,
         turns,
-        capabilities: claudeModel ? ClaudeProviderCapabilities : CodexProviderCapabilities,
+        capabilities:
+          scenario === "manual-rewind"
+            ? {
+                ...capabilities,
+                checkpointing: {
+                  ...capabilities.checkpointing,
+                  providerCanRollbackConversation: false,
+                },
+              }
+            : capabilities,
       });
       let sweep: Effect.Effect<void> = Effect.void;
       const scheduler = Layer.succeed(Scheduler.Scheduler, {
@@ -802,6 +814,8 @@ it.effect.each([
       let lateTasks: ReadonlyArray<OrchestrationV2Subagent> = [];
       const manyInstructions = scenario === "many-instructions";
       const coldRetry = scenario === "cold-retry" || manyInstructions;
+      const snoozedRetry = scenario === "snoozed-retry";
+      const finishSnoozedCheckpoint = yield* Deferred.make<void>();
       const warmPrevious = scenario === "warm-previous-turn" || scenario === "warm-claude-alias";
       const warmCache =
         warmPrevious ||
@@ -830,6 +844,7 @@ it.effect.each([
       const initiallyLoaded: Array<string | undefined> = [];
       const readyScenario =
         scenario === "ready" ||
+        scenario === "manual-rewind" ||
         scenario === "manual-cancel" ||
         scenario === "second-limit" ||
         scenario === "human-history" ||
@@ -868,6 +883,24 @@ it.effect.each([
             return adapter.openSession(input).pipe(
               Effect.map((session) => ({
                 ...session,
+                rollbackThread: (input) => {
+                  const ref = input.providerThread.nativeThreadRef;
+                  if (ref === null)
+                    return Effect.fail(
+                      new ProviderAdapter.ProviderAdapterProtocolError({
+                        driver,
+                        detail: "missing native session id",
+                      }),
+                    );
+                  return Effect.succeed({
+                    messages: [],
+                    runtimeRequests: [],
+                    providerThread: {
+                      ...input.providerThread,
+                      nativeThreadRef: { ...ref, nativeId: `rewound:${ref.nativeId}` },
+                    },
+                  });
+                },
                 ensureThread: (request) => {
                   if (!request.forceNewNativeThread) return session.ensureThread(request);
                   if (scenario === "replacement-refused")
@@ -1005,6 +1038,10 @@ it.effect.each([
                   "The parser tests now pass. Review the diff before opening the PR.",
                 );
                 yield* Deferred.succeed(invoked, undefined);
+                if (snoozedRetry)
+                  yield* Deferred.await(finishSnoozedCheckpoint).pipe(
+                    Effect.onInterrupt(() => Deferred.succeed(pausedInterrupted, undefined)),
+                  );
                 if (preparesDuringWait)
                   return yield* Effect.never.pipe(
                     Effect.onInterrupt(() => Deferred.succeed(pausedInterrupted, undefined)),
@@ -1054,7 +1091,11 @@ it.effect.each([
             threadId,
             messageId,
             text: "Fix the parser without changing the public format. Keep the existing branch and open a PR only.",
-            attachments: scenario === "second-limit" ? [image] : [],
+            attachments:
+              id === "checkpoint-start" &&
+              (scenario === "second-limit" || scenario === "late-task-overflow")
+                ? [image]
+                : [],
             dispatchMode: { type: "start_immediately" },
             createdBy: "user",
             creationSource: "web",
@@ -1072,6 +1113,37 @@ it.effect.each([
                 ),
               ),
           );
+        const finishTurn = Effect.fnUntraced(function* (
+          started: McpToolkitSupport.ScriptedStartedTurn,
+          afterSequence: number,
+        ) {
+          const { turn, events } = started;
+          const observed = yield* observeTurn(afterSequence, turn.runId);
+          assert(observed._tag === "Some" && observed.value.type === "provider-turn.updated");
+          yield* Queue.offer(events, {
+            type: "turn.terminal",
+            driver,
+            providerThreadId: observed.value.payload.providerThreadId,
+            providerTurnId: observed.value.payload.id,
+            runOrdinal: turn.runOrdinal,
+            status: "completed",
+            failure: null,
+            threadDisposition: "reusable",
+          });
+          yield* Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(afterSequence)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "run.updated" &&
+                    event.runId === turn.runId &&
+                    event.payload.status === "completed",
+                ),
+              ),
+          );
+          yield* worker.drain();
+        });
         const expires = (seconds: number) => DateTime.formatIso(DateTime.add(now, { seconds }));
         const fallback = scenario === "cache-claude-alias-fallback";
         const reportedModel = !claudeModel
@@ -1141,23 +1213,26 @@ it.effect.each([
         const running = yield* observeTurn(result.sequence, source.id);
         assert(running._tag === "Some" && running.value.type === "provider-turn.updated");
         const providerTurn = running.value.payload;
-        const resetAt = expires(60);
+        const resetAt = expires(snoozedRetry ? 20 : 60);
         if (
           (warmCache && !warmPrevious) ||
           resetMovesEarlier ||
           rotatesForCacheTest ||
+          snoozedRetry ||
           scenario === "cold-retry"
         ) {
           const expiry =
             scenario === "cache-equal-to-reset"
               ? resetAt
-              : resetMovesEarlier || scenario === "cold-retry"
-                ? expires(30)
-                : scenario === "cache-invalid-expiry"
-                  ? "2030-02-31T12:00:00Z"
-                  : scenario === "cache-latest-expiry-unknown"
-                    ? undefined
-                    : expires(120);
+              : snoozedRetry
+                ? expires(70)
+                : resetMovesEarlier || scenario === "cold-retry"
+                  ? expires(30)
+                  : scenario === "cache-invalid-expiry"
+                    ? "2030-02-31T12:00:00Z"
+                    : scenario === "cache-latest-expiry-unknown"
+                      ? undefined
+                      : expires(120);
           yield* Queue.offer(turns[0]!.events, {
             type: "provider_turn.updated",
             driver,
@@ -1455,6 +1530,14 @@ it.effect.each([
         const workflowTurn = { threadId, runId: source.id, resume: true };
         if (workflow)
           assert.deepEqual(yield* threads.recoverWorkflowTurn(workflowTurn), { status: "pending" });
+        if (snoozedRetry) {
+          yield* orchestrator.dispatch({
+            type: "thread.snooze",
+            commandId: CommandId.make("checkpoint-delay-retry"),
+            threadId,
+            snoozedUntil: expires(120),
+          });
+        }
         const before = yield* events.latestSequence();
         const store = yield* ProjectionStore.ProjectionStoreV2;
         const candidates = yield* store.getLimitRecoveryCandidates({
@@ -1537,6 +1620,29 @@ it.effect.each([
           );
         } else if (!warmCache && scenario !== "disabled" && scenario !== "same-instance") {
           yield* Deferred.await(invoked);
+        }
+        if (snoozedRetry) {
+          yield* TestClock.adjust("40 seconds");
+          yield* sweep;
+          assert.lengthOf(turns, 1);
+          assert.isFalse(
+            yield* Deferred.isDone(pausedInterrupted),
+            "preparation survives the provider reset while snoozed",
+          );
+          yield* Deferred.succeed(finishSnoozedCheckpoint, undefined);
+          yield* Stream.runHead(
+            orchestrator
+              .streamDomainEventsFrom(before)
+              .pipe(
+                Stream.filter(
+                  (event) =>
+                    event.type === "context-handoff.updated" &&
+                    event.payload.targetRunId === source.id &&
+                    event.payload.history?.checkpoint !== undefined &&
+                    event.payload.history.checkpoint.nextChunk === undefined,
+                ),
+              ),
+          );
         }
         if (warmCache) {
           yield* sweep;
@@ -1635,7 +1741,9 @@ it.effect.each([
           });
         }
         assert.lengthOf(turns, 1);
-        yield* TestClock.adjust(resetMovesEarlier ? "20 seconds" : "1 minute");
+        yield* TestClock.adjust(
+          snoozedRetry ? "80 seconds" : resetMovesEarlier ? "20 seconds" : "1 minute",
+        );
         yield* sweep;
         if (workflow) {
           yield* worker.drain();
@@ -1673,7 +1781,7 @@ it.effect.each([
           yield* worker.drain();
           assert.lengthOf(turns, 1);
           lateTasks = [];
-          yield* orchestrator.dispatch({
+          const delayed = yield* orchestrator.dispatch({
             type: "message.dispatch",
             commandId: CommandId.make("checkpoint-resume-after-late-overflow"),
             threadId,
@@ -1686,11 +1794,26 @@ it.effect.each([
           });
           yield* worker.drain();
           assert.lengthOf(turns, 2);
+          assert.deepEqual(turns[1]!.turn.message.attachments, [image]);
           assert.include(turns[1]!.turn.message.text, "The parser tests now pass");
           assert.lengthOf(
             turns[1]!.turn.message.text.match(/Continuity checkpoint for the same conversation/g) ??
               [],
             1,
+          );
+          yield* finishTurn(turns[1]!, delayed.sequence);
+          const delivered = yield* orchestrator.getThreadProjection(threadId);
+          assert.equal(
+            delivered.contextHandoffs.find(({ id }) => id === saved.id)?.delivery?.status,
+            "inline",
+          );
+          yield* start("checkpoint-ordinary-after-late-overflow");
+          yield* worker.drain();
+          assert.lengthOf(turns, 3);
+          assert.isEmpty(turns[2]!.turn.message.attachments);
+          assert.notInclude(
+            turns[2]!.turn.message.text,
+            "Continuity checkpoint for the same conversation",
           );
           return;
         }
@@ -1712,7 +1835,12 @@ it.effect.each([
           after.runs.filter((run) => run.usageLimitContinuationOfRunId === source.id).length,
           1,
         );
-        if (readyScenario || rotatesForCacheTest || scenario === "restart-partial") {
+        if (
+          readyScenario ||
+          snoozedRetry ||
+          rotatesForCacheTest ||
+          scenario === "restart-partial"
+        ) {
           assert.notEqual(
             retry.providerThread.nativeThreadRef?.nativeId,
             old.providerThread.nativeThreadRef?.nativeId,
@@ -2016,6 +2144,13 @@ it.effect.each([
             createdBy: "user",
             creationSource: "web",
           });
+        const discardedText = "Discard the temporary parser workaround.";
+        if (scenario === "manual-rewind") {
+          const discarded = yield* send("discard-by-rewind", discardedText);
+          yield* worker.drain();
+          assert.lengthOf(turns, 3);
+          yield* finishTurn(turns[2]!, discarded.sequence);
+        }
         yield* send("manual-checkpoint", "/compact");
         if (scenario === "manual-cancel") {
           const draining = yield* worker.drain().pipe(Effect.forkScoped);
@@ -2060,10 +2195,46 @@ it.effect.each([
         }
         yield* worker.drain();
         assert.equal(calls, 2);
-        assert.lengthOf(turns, 2);
+        assert.lengthOf(turns, scenario === "manual-rewind" ? 3 : 2);
         const compacted = yield* orchestrator.getThreadProjection(threadId);
         assert.equal(compacted.runs.at(-1)?.status, "completed");
-        yield* send("after-manual-checkpoint", "Continue with the documentation.");
+        if (scenario === "manual-rewind") {
+          const checkpoint = compacted.checkpoints.find(
+            ({ runId, status }) => runId === retryRun.id && status === "ready",
+          );
+          assert(checkpoint);
+          yield* orchestrator.dispatch({
+            type: "checkpoint.rollback",
+            commandId: CommandId.make("rewind-after-compaction"),
+            threadId,
+            checkpointId: checkpoint.id,
+            scopeId: checkpoint.scopeId,
+            restoreFiles: false,
+          });
+          yield* worker.drain();
+          const rewound = yield* orchestrator.getThreadProjection(threadId);
+          assert.equal(
+            rewound.runs.find(({ id }) => id === turns[2]?.turn.runId)?.status,
+            "rolled_back",
+          );
+          assert.equal(rewound.runs.at(-1)?.status, "rolled_back");
+          yield* send("after-rewind", "Continue with only the kept work.");
+          yield* worker.drain();
+          assert.lengthOf(turns, 4);
+          const resumed = turns[3]!.turn;
+          assert.include(resumed.providerThread.nativeThreadRef?.nativeId, "rewound:");
+          assert.include(resumed.message.text, "Hold the PR until the documentation is ready.");
+          assert.notInclude(resumed.message.text, discardedText);
+          assert.notInclude(
+            resumed.message.text,
+            "Continuity checkpoint for the same conversation",
+          );
+          return;
+        }
+        const continuedResult = yield* send(
+          "after-manual-checkpoint",
+          "Continue with the documentation.",
+        );
         yield* worker.drain();
         assert.lengthOf(turns, 3);
         const continued = turns[2]!.turn;
@@ -2077,6 +2248,18 @@ it.effect.each([
           (continued.message.text.match(/Continuity checkpoint for the same conversation/g) ?? [])
             .length,
           1,
+        );
+        yield* finishTurn(turns[2]!, continuedResult.sequence);
+        yield* send("after-checkpoint-accepted", "Check the final documentation.");
+        yield* worker.drain();
+        assert.lengthOf(turns, 4);
+        assert.equal(
+          turns[3]!.turn.providerThread.nativeThreadRef?.nativeId,
+          continued.providerThread.nativeThreadRef?.nativeId,
+        );
+        assert.notInclude(
+          turns[3]!.turn.message.text,
+          "Continuity checkpoint for the same conversation",
         );
       }).pipe(Effect.provide(runtime));
     }),

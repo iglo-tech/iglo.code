@@ -34,7 +34,7 @@ export function quotaRetryTime(
 ) {
   const resetMs = Date.parse(candidate.usageLimitResetAt ?? candidate.limitRecovery?.resetAt ?? "");
   const snoozeMs = candidate.snoozedUntil ? DateTime.toEpochMillis(candidate.snoozedUntil) : 0;
-  return { resetMs, resumeAtMs: Math.max(resetMs, snoozeMs) };
+  return Math.max(resetMs, snoozeMs);
 }
 
 export function limitRecoveryCommand(

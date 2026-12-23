@@ -519,7 +519,7 @@ export const layer = Layer.effect(
           includePendingResumes: true,
         });
         if (candidate?.latestRunId !== latestRunId) return false;
-        const { resumeAtMs } = quotaRetryTime(candidate);
+        const resumeAtMs = quotaRetryTime(candidate);
         return !(expiry > Math.max(resumeAtMs, DateTime.toEpochMillis(now)));
       }).pipe(Effect.orElseSucceed(() => true));
       if (!(yield* mayPrepare)) return;
