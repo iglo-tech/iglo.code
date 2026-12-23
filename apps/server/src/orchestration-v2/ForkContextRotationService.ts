@@ -30,6 +30,7 @@ import {
   contextRotationDecision,
   type ContextUsageAtLimit,
   latestStartedRun,
+  managedRotationTokens,
 } from "./ForkContextRotation.ts";
 import { rearmSettledThreads } from "./ForkThreadRearm.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -120,6 +121,7 @@ export const make = Effect.gen(function* () {
     threadId: ThreadId,
     runId: RunId,
     activeProviderThreadIds: ReadonlyArray<ProviderThreadId>,
+    managed: boolean,
   ) =>
     projections.getThreadRecords(
       threadId,
@@ -136,7 +138,9 @@ export const make = Effect.gen(function* () {
         messageRunIds: [runId],
         turnItemStatuses: ["pending", "running", "waiting"],
         // The latest run, and active runs that hold background work.
-        runStatuses: ["preparing", "starting", "running", "rolled_back"],
+        runStatuses: managed
+          ? ["queued", "preparing", "starting", "running", "waiting", "rolled_back"]
+          : ["preparing", "starting", "running", "rolled_back"],
         includeLatestRun: true,
         providerThreadIds: activeProviderThreadIds,
         providerTurnThreadIds: activeProviderThreadIds,
@@ -164,7 +168,8 @@ export const make = Effect.gen(function* () {
       if (thread.activeProviderThreadId !== null) {
         yield* backgroundCompactions.settled(thread.activeProviderThreadId);
       }
-      let records = yield* readRecords(threadId, runId, activeProviderThreadIds);
+      const managed = (yield* managedRotationTokens(thread, current)) !== undefined;
+      let records = yield* readRecords(threadId, runId, activeProviderThreadIds, managed);
       const latest = latestStartedRun(records.runs);
       // A late update for an earlier run replaced the latest run's check, so take it over.
       if (
@@ -173,11 +178,17 @@ export const make = Effect.gen(function* () {
         (latest.status === "completed" || latest.status === "failed")
       ) {
         runId = latest.id;
-        records = yield* readRecords(threadId, runId, activeProviderThreadIds);
+        records = yield* readRecords(threadId, runId, activeProviderThreadIds, managed);
       }
-      const decide = (snapshot: typeof records, now: DateTime.Utc) =>
-        contextRotationDecision(snapshot, { threshold, nowMs: DateTime.toEpochMillis(now) });
-      let decision = decide(records, yield* DateTime.now);
+      const decide = Effect.fnUntraced(function* (snapshot: typeof records) {
+        const managedTokens = yield* managedRotationTokens(snapshot.thread, current);
+        return contextRotationDecision(snapshot, {
+          threshold,
+          nowMs: DateTime.toEpochMillis(yield* DateTime.now),
+          ...(managedTokens === undefined ? {} : { managedTokens }),
+        });
+      });
+      let decision = yield* decide(records);
       // A failed capture emits no run.updated. Wait for the effect itself, then check
       // for messages queued during capture before announcing or dispatching /compact.
       if (
@@ -186,8 +197,8 @@ export const make = Effect.gen(function* () {
         decision.run.checkpointId === null
       ) {
         yield* outbox.awaitSettled(`effect:checkpoint.capture:${runId}`);
-        records = yield* readRecords(threadId, runId, activeProviderThreadIds);
-        decision = decide(records, yield* DateTime.now);
+        records = yield* readRecords(threadId, runId, activeProviderThreadIds, managed);
+        decision = yield* decide(records);
       }
       switch (decision.type) {
         case "none":

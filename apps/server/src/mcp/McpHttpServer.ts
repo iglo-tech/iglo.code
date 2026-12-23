@@ -103,6 +103,8 @@ import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
 import { AttachmentToolkit } from "./toolkits/attachment/tools.ts";
 import * as AttachmentHandlers from "./toolkits/attachment/handlers.ts";
+import * as ThreadWatchHandlers from "./toolkits/threadWatch/handlers.ts";
+import { ThreadWatchToolkit } from "./toolkits/threadWatch/tools.ts";
 import { ThreadToolkit } from "./toolkits/thread/tools.ts";
 import { WorkflowToolkit } from "./toolkits/workflow/tools.ts";
 import * as WorkflowHandlers from "./toolkits/workflow/handlers.ts";
@@ -1815,6 +1817,7 @@ export const layerTools = Layer.mergeAll(
   layerPreviewToolkit,
   layerOrchestratorToolkit,
   layerThreadToolkit,
+  servedToolkitRegistration(ThreadWatchToolkit, ThreadWatchHandlers.layer),
   layerWorkflowToolkit,
   layerAttachmentToolkit,
   layerProjectRegistration,

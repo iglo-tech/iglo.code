@@ -35,6 +35,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 
 import { replayAndBufferProjectedLiveEvents } from "./LiveStreamBudget.ts";
+import { ThreadWatchWake } from "./ThreadWatchStore.ts";
 import type { UnsequencedProjectEvent } from "../persistence/OrchestrationEventStore.ts";
 import { projectStoredEventForWire } from "./WireProjection.ts";
 import { makeRunOutcomeRecorder, type RunOutcome } from "./RunMetrics.ts";
@@ -1291,7 +1292,7 @@ const layerBase: Layer.Layer<
           // A Stop that changes nothing can still queue the stop of its delegated tasks.
           const sequence =
             storedEvents.at(-1)?.sequence ??
-            (input.effects.length === 0
+            (input.effects.length === 0 && input.commandType !== "thread.stop"
               ? undefined
               : yield* eventStore.latestSequence({ threadId: input.threadId }));
           if (sequence === undefined) {
@@ -1305,6 +1306,17 @@ const layerBase: Layer.Layer<
             input.cancelUnsettledEffects,
           );
           yield* effectOutbox.enqueue(input.effects);
+          if (input.commandType === "thread.stop") {
+            yield* sql`DELETE FROM thread_watches WHERE watcher_id = ${input.threadId}`;
+          }
+          const threadWatchWake = yield* ThreadWatchWake;
+          if (
+            input.commandType === "message.dispatch" &&
+            threadWatchWake?.watcherId === input.threadId
+          ) {
+            yield* sql`UPDATE thread_watches SET pending_at = NULL
+              WHERE watcher_id = ${input.threadId} AND id IN ${sql.in(threadWatchWake.rows)}`;
+          }
           const receipt: CommandReceiptStore.CommandReceiptV2 = {
             commandId: input.commandId,
             threadId: input.threadId,

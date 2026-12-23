@@ -37,6 +37,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
+import { makeStore as makeThreadWatchStore } from "./ThreadWatchStore.ts";
 import * as ForkContextRotationService from "./ForkContextRotationService.ts";
 import { idleCompactionWindow, type IdleCompactionRecords } from "./IdleCompaction.ts";
 import * as IdleCompactionService from "./IdleCompactionService.ts";
@@ -267,6 +268,7 @@ function compactionDispatchLayer(driver: "codex" | "claudeAgent") {
     ),
     ServerSettings.layerTest(settings),
     IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layer)),
+    SqlitePersistence.layerMemory,
   );
 }
 
@@ -936,6 +938,47 @@ describe("IdleCompactionService", () => {
           ).toHaveLength(expected);
         }).pipe(Effect.provide(runtimeLayer));
       }),
+  );
+
+  it.effect.each([
+    { role: "coordinator", usedTokens: 200_000, expected: 1 },
+    { role: "lead", usedTokens: 200_000, expected: 0 },
+    { role: "lead", usedTokens: 260_000, expected: 1 },
+    { role: "finished lead", usedTokens: 260_000, expected: 0 },
+    { role: "unmanaged", usedTokens: 260_000, expected: 0 },
+  ] as const)(
+    "applies the watch role to actual compaction scheduling ($role, $usedTokens tokens)",
+    ({ role, usedTokens, expected }) =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW_MS);
+        const sink = yield* EventSink.EventSinkV2;
+        const outbox = yield* EffectOutbox.EffectOutboxV2;
+        const data = records({ driver: "codex", usedTokens, maxTokens: 900_000 });
+        yield* sink.write({ events: seedEventsFromRecords(data, "watch-limit") });
+        const watches = yield* makeThreadWatchStore;
+        const peer = ThreadId.make("other-participant");
+        const coordinator = role === "coordinator" ? threadId : peer;
+        const lead = role === "coordinator" ? peer : threadId;
+        yield* watches.add(coordinator, lead, false, role !== "unmanaged", null);
+        const [row] = yield* watches.byLead(lead);
+        if (role === "finished lead" && row !== undefined) {
+          yield* watches.record({
+            row,
+            event: "done",
+            summary: "Complete",
+            now: NOW_MS,
+            wake: false,
+          });
+        }
+        const service = yield* ForkContextRotationService.make;
+        yield* service.check(threadId, runId);
+        yield* service.check(threadId, runId);
+        const send = CommandId.make(`server:context-compact:v2:${threadId}:${runId}`);
+        const effects = yield* outbox.listByCommandId(send);
+        expect(
+          effects.filter((effect) => effect.request.type === "provider-turn.start"),
+        ).toHaveLength(expected);
+      }).pipe(Effect.provide(compactionDispatchLayer("codex"))),
   );
 
   it.effect(

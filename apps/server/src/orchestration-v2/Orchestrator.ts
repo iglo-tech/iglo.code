@@ -184,11 +184,14 @@ import {
   unattendedSteerAllowed,
 } from "./CommandPolicy.ts";
 import { CommandReceiptStoreV2, type CommandReceiptV2 } from "./CommandReceiptStore.ts";
+import * as SqlClient from "effect/sql/SqlClient";
 import {
   contextLimitCompactionMessageId,
   contextRotationDecision,
   isContextLimitCompaction,
+  managedRotationTokens,
 } from "./ForkContextRotation.ts";
+import { isLocalTopLevel, ThreadWatchWake, watchThreadClosed } from "./ThreadWatchStore.ts";
 import { idleCompactionWindow } from "./IdleCompaction.ts";
 import {
   ContextHandoffServiceV2,
@@ -2055,6 +2058,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const backgroundCompactions = yield* BackgroundCompactions;
   const providerSwitchService = yield* ProviderSwitchServiceV2;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const sql = yield* SqlClient.SqlClient;
+  const watchRotationTokens = (
+    thread: OrchestrationV2AppThread,
+    settings: Parameters<typeof managedRotationTokens>[1],
+  ) =>
+    managedRotationTokens(thread, settings).pipe(Effect.provideService(SqlClient.SqlClient, sql));
   const runtimePolicy = yield* RuntimePolicyV2;
   // Dispatch records the checkpoint root. ProviderTurnStartService discovers the live folders after commit.
   const resolveCheckpointCwd = (thread: OrchestrationV2AppThread, modelSelection: ModelSelection) =>
@@ -8793,7 +8802,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
     // Both triggers share the wire marker for older peers. Only the cache timer needs a TTL.
     if (!isContextLimitCompaction({ ...command, id: command.messageId, role: "user" })) {
-      return idleCompactionWindow(projection, nowMs) !== null;
+      const { thread } = projection;
+      const managed = yield* watchRotationTokens(
+        thread,
+        yield* serverSettings.getSettings.pipe(Effect.orDie),
+      ).pipe(mapDispatchError(command));
+      return managed !== null && idleCompactionWindow(projection, nowMs) !== null;
     }
     const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
     const threshold = settings.contextRotationRatio;
@@ -8803,7 +8817,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       !resolveProjectProviderInstanceEnabled(settings, thread.projectId, thread.providerInstanceId)
     )
       return false;
-    const decision = contextRotationDecision(projection, { threshold, nowMs });
+    const managedTokens = yield* watchRotationTokens(thread, settings).pipe(
+      mapDispatchError(command),
+    );
+    const decision = contextRotationDecision(projection, {
+      threshold,
+      nowMs,
+      ...(managedTokens === undefined ? {} : { managedTokens }),
+    });
     return (
       decision.type === "over_limit" &&
       decision.run.completedAt !== null &&
@@ -19262,6 +19283,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* dispatchThreadVisit(command, events);
         break;
       case "thread.auto-settle": {
+        const openWatches = yield* sql`
+          SELECT 1 FROM thread_watches
+          WHERE watcher_id = ${command.threadId} AND (
+            pending_at IS NOT NULL OR event IS NULL OR event IN ('blocked', 'decision', 'resolved')
+          ) LIMIT 1
+        `.pipe(mapDispatchError(command));
+        if (openWatches.length > 0) break;
         // Recheck live state; changes and explicit overrides take precedence over the sweep snapshot.
         const thread = yield* projectionStore
           .getThread(command.threadId)
@@ -20073,6 +20101,41 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
     }
 
+    const threadWatchWake = yield* ThreadWatchWake;
+    if (command.type === "message.dispatch" && threadWatchWake?.watcherId === command.threadId) {
+      const { thread, runs, runtimeRequests, contextTransfers } = yield* readCommandProjection(
+        command.threadId,
+      );
+      const shell = yield* projectionStore
+        .getThreadShell(command.threadId)
+        .pipe(mapDispatchError(command));
+      const now = yield* DateTime.now;
+      if (
+        shell === null ||
+        !isLocalTopLevel(thread) ||
+        watchThreadClosed(thread) ||
+        (thread.snoozedUntil != null && DateTime.isGreaterThan(thread.snoozedUntil, now)) ||
+        shell.status !== "completed" ||
+        shell.blockedOnThreadWait === true ||
+        backgroundWorkHoldsCompletion(
+          (shell.pendingBackgroundTasks ?? []).filter((task) => !isPullRequestWatchTask(task)),
+        ) ||
+        shell.latestRunStopRequested === true ||
+        runtimeRequests.some((request) => request.status === "pending") ||
+        contextTransfers.some((transfer) => transfer.status === "pending") ||
+        runs.some((run) => isActiveRun(run) || run.status === "queued") ||
+        (yield* hasUnsettledCheckpointCapture(command.threadId))
+      ) {
+        // Leave the durable batch pending until the next eligible idle checkpoint.
+        return {
+          sequence: yield* eventSink
+            .latestSequence({ threadId: command.threadId })
+            .pipe(mapDispatchError(command)),
+          storedEvents: [],
+        };
+      }
+    }
+
     const plan = yield* dispatchOnce(command, cascadeIds, pendingRestartStop).pipe(
       Effect.tap((planned) => refuseAboveRuntimeModeCeiling(command, planned.events)),
       Effect.filterOrFail(
@@ -20092,6 +20155,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           command.type === "thread.pull-request.watch" ||
           command.type === "thread.interrupt.unresponsive" ||
           command.type === "thread.stop" ||
+          command.type === "thread.auto-settle" ||
           (command.type === "run.interrupt" && command.allowAlreadySettled === true) ||
           command.type === "subagent.stop" ||
           // The idle sweep decided on a snapshot; work that ended or became awaited is not an error.
@@ -20184,7 +20248,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     );
 
-    if (plan.events.length === 0 && plan.effects.length === 0 && cancelledTask === undefined) {
+    if (
+      plan.events.length === 0 &&
+      plan.effects.length === 0 &&
+      cancelledTask === undefined &&
+      command.type !== "thread.stop"
+    ) {
       // A settle that ended nothing still records its receipt: a replayed Stop
       // effect then finds it instead of settling work that appeared since.
       const { resultSequence, inserted } = yield* Effect.gen(function* () {
@@ -20490,6 +20559,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     if (
       command.type === "message.dispatch" &&
+      (yield* ThreadWatchWake) === undefined &&
       (command.dispatchMode.type === "start_immediately" ||
         command.dispatchMode.type === "queue_after_active")
     ) {
@@ -21851,6 +21921,7 @@ export const layer: Layer.Layer<
   | ProjectionStoreV2
   | RuntimePolicyV2
   | ServerSettings.ServerSettingsService
+  | SqlClient.SqlClient
   | TaskFolderStore.TaskFolderStore
   | ThreadForkServiceV2
 > = Layer.effect(OrchestratorV2, makeOrchestrator()).pipe(

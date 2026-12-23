@@ -841,6 +841,12 @@ current when an authorized change replaces a decision.
   fresh-native-session recovery path with its summary handoff. Upstream keeps
   compaction the provider's job and only decides when to send it (open PRs
   #45887, #47747); keep this as a separate trigger.
+- **Independent lead watches.** The thread-only MCP tools `watch_thread`, `unwatch_thread`,
+  `watched_threads`, and `thread_signal` use the local same-project roster in
+  [ThreadWatchService.ts](../../../apps/server/src/orchestration-v2/ThreadWatchService.ts).
+  Pending statuses survive restarts. Delivery clears the batch in the same transaction that
+  commits the coordinator wake. Opt-in context management uses the existing idle compaction
+  and rotation path with role thresholds rather than model-driven decisions.
 - **Provider-agnostic idle compaction that survives restarts.**
   [IdleCompaction.ts](../../../apps/server/src/orchestration-v2/IdleCompaction.ts)
   and [IdleCompactionService.ts](../../../apps/server/src/orchestration-v2/IdleCompactionService.ts)

@@ -167,6 +167,13 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "list-prs",
     "pull-request",
   ),
+  watch_thread: tool(["Watch", "Watching", "Watching", "a lead thread"], "thread-update"),
+  unwatch_thread: tool(
+    ["Stop watching", "Unwatching", "Stopped watching", "a lead thread"],
+    "thread-update",
+  ),
+  watched_threads: tool(["Read", "Reading", "Read", "watched thread statuses"], "thread-read"),
+  thread_signal: tool(["Signal", "Signaling", "Signaled", "lead status"], "thread-update"),
   watch_pull_request: tool(
     ["Watch", "Watching", "Watching", "a pull request"],
     "watch-pr",

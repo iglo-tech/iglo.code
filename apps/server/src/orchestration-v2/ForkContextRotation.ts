@@ -1,6 +1,8 @@
 import {
   isCompactionCommandMessage,
   isListedThreadLineage,
+  resolveIdleCompaction,
+  type ServerSettings,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
@@ -15,6 +17,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import type { IdleCompactionRecords } from "./IdleCompaction.ts";
+import { isLocalTopLevel, managedWatchContext } from "./ThreadWatchStore.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
 /** Signal of the notice that asks the next turn to start in a fresh session with a handoff. */
@@ -126,9 +129,21 @@ const NONE: ContextRotationDecision = { type: "none" };
  */
 export function contextRotationDecision(
   records: IdleCompactionRecords,
-  input: { readonly threshold: number; readonly nowMs: number },
+  input: {
+    readonly threshold: number;
+    readonly nowMs: number;
+    readonly managedTokens?: number | null;
+  },
 ): ContextRotationDecision {
   const { thread, messages, providerThreads, providerTurns } = records;
+  if (
+    input.managedTokens === null ||
+    (input.managedTokens !== undefined &&
+      (!isLocalTopLevel(thread) ||
+        runsAreBusy(records) ||
+        thread.limitRecovery?.autoResume === true))
+  )
+    return NONE;
   const latestRun = latestStartedRun(records.runs);
   if (latestRun === null) return NONE;
   const message = messages.find((candidate) => candidate.id === latestRun.userMessageId);
@@ -170,9 +185,46 @@ export function contextRotationDecision(
   if (usage.maxTokens === null || usage.maxTokens <= 0) {
     return { type: "unknown_window", providerThread };
   }
-  if (usage.usedTokens / usage.maxTokens < input.threshold) return NONE;
+  const ratioLimit = usage.maxTokens * input.threshold;
+  if (input.managedTokens !== undefined) {
+    const limit = Math.min(
+      input.managedTokens,
+      ratioLimit,
+      turn?.usage.autoCompactThreshold ?? Infinity,
+    );
+    if (usage.usedTokens < limit) return NONE;
+    const cacheExpiry = turn?.usage.promptCacheExpiresAt;
+    if (cacheExpiry !== undefined && Date.parse(cacheExpiry) <= input.nowMs) return NONE;
+  } else if (usage.usedTokens < ratioLimit) return NONE;
   return { type: "over_limit", run: latestRun, providerThread, usage };
 }
+
+function runsAreBusy(records: IdleCompactionRecords): boolean {
+  return records.runs.some(
+    (run) =>
+      run.status === "queued" ||
+      run.status === "preparing" ||
+      run.status === "starting" ||
+      run.status === "running" ||
+      run.status === "waiting" ||
+      (run.delegatedCompletion?.disposition === "open" &&
+        run.delegatedCompletion.delivery !== null &&
+        !records.messages.some(
+          (message) => message.id === run.delegatedCompletion?.delivery?.messageId,
+        )),
+  );
+}
+
+export const managedRotationTokens = Effect.fn("ForkContextRotation.managedTokens")(function* (
+  thread: IdleCompactionRecords["thread"],
+  settings: ServerSettings,
+) {
+  const tokens = yield* managedWatchContext(thread.id);
+  return tokens !== undefined &&
+    resolveIdleCompaction(settings, thread.providerInstanceId) === "off"
+    ? null
+    : tokens;
+});
 
 export function contextLimitNotice(
   usage: ContextUsageAtLimit | null,
