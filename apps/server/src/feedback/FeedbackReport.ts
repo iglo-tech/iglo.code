@@ -234,6 +234,7 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "iglo.code policy check",
   "iglo.code policy templates",
   "iglo.code policy settings",
+  "iglo.code policy sign",
   "iglo.code triage",
   "iglo.code connect",
   "iglo.code connect link",

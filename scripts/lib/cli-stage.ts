@@ -80,3 +80,15 @@ export const pruneOnnxBindings = Effect.fn("pruneOnnxBindings")(function* (
     }
   }
 });
+
+// Bun resolves the Cursor SDK's "bun" export to dist/bundled, where upstream's Node build loads
+// dist/cjs. The npm package repeats the same code for both other module formats.
+export const pruneCursorSdkBuilds = Effect.fn("pruneCursorSdkBuilds")(function* (stageDir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const dist = path.join(stageDir, "node_modules/@cursor/sdk/dist");
+  if (!(yield* fs.exists(path.join(dist, "bundled/index.js")))) return;
+  for (const build of ["cjs", "esm"]) {
+    yield* fs.remove(path.join(dist, build), { recursive: true, force: true });
+  }
+});

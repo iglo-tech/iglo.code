@@ -8,6 +8,8 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, it } from "@effect/vitest";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { build } from "vite-plus/pack";
 
@@ -17,6 +19,7 @@ import {
   selectCliRuntimeExternalDependencies,
   shouldBundleCliDependency,
 } from "./cli-external-packages.ts";
+import { pruneCursorSdkBuilds } from "./cli-stage.ts";
 import { findEsmImportsOfExternalPackages } from "./cli-executable-imports.ts";
 
 const decodeManifest = Schema.decodeUnknownSync(
@@ -66,79 +69,94 @@ async function stagePackage(name: string, from: string, destination: string): Pr
   }
 }
 
-it("loads packaged Cursor catalog chunks without credentials or checkout dependencies", async () => {
-  const scratch = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-cursor-package-"));
-  try {
-    for (let parent = NodePath.dirname(scratch); ; parent = NodePath.dirname(parent)) {
-      assert.isFalse(NodeFS.existsSync(NodePath.join(parent, "node_modules")));
-      if (parent === NodePath.dirname(parent)) break;
-    }
-    const entry = NodePath.join(scratch, "probe.mjs");
-    const output = NodePath.join(scratch, "package");
-    await NodeFSP.writeFile(
-      entry,
-      `
-      import assert from 'node:assert/strict';
-      import { loadCursorSdk } from ${JSON.stringify(NodePath.join(repoRoot, "packages/provider-cursor/src/server/sdk.ts"))};
-      const { Cursor } = loadCursorSdk();
-      for (const [operation, request] of [
-        ['Cursor.models.list', () => Cursor.models.list({ apiKey: '' })],
-        ['Cursor.me', () => Cursor.me({ apiKey: '' })],
-      ]) {
-        await assert.rejects(request, error => {
-          assert.equal(error.name, 'ConfigurationError');
-          assert.equal(error.operation, operation);
-          assert.match(error.message, /empty apiKey explicitly/);
-          return true;
-        });
-      }
-      console.log('Cursor catalog chunks loaded; empty keys rejected locally');
-    `,
-    );
-    await build({
-      config: false,
-      entry: [entry],
-      outDir: output,
-      platform: "node",
-      format: "esm",
-      dts: false,
-      logLevel: "error",
-      deps: {
-        alwaysBundle: shouldBundleCliDependency,
-        neverBundle: isExternalCliDependency,
-        onlyBundle: false,
-      },
-    });
-    const roots = selectCliRuntimeExternalDependencies({
-      "@cursor/sdk": serverPackage.dependencies["@cursor/sdk"],
-    });
-    for (const name of Object.keys(roots)) {
-      await stagePackage(name, NodePath.join(repoRoot, "apps/server/package.json"), output);
-    }
-    const probe = NodePath.join(output, "probe.mjs");
-    assert.deepEqual(findEsmImportsOfExternalPackages(await NodeFSP.readFile(probe, "utf8")), []);
-    const executable = NodePath.join(output, "cursor-probe");
-    const bun = process.env.IGLO_CODE_BUN_EXECUTABLE ?? "bun";
-    NodeChildProcess.execFileSync(
-      bun,
-      ["build", "--compile", "--compile-autoload-package-json", probe, "--outfile", executable],
-      {
-        cwd: output,
-        stdio: "pipe",
-        timeout: 30_000,
-      },
-    );
-    if (HostProcess.Platform.defaultValue() === "darwin") {
-      NodeChildProcess.execFileSync("codesign", ["--force", "--sign", "-", executable]);
-    }
-    const stdout = NodeChildProcess.execFileSync(executable, [], {
-      cwd: scratch,
-      env: { HOME: scratch, USERPROFILE: scratch, PATH: "" },
-      encoding: "utf8",
-      timeout: 30_000,
-    });
-    assert.include(stdout, "Cursor catalog chunks loaded; empty keys rejected locally");
-  } finally {
-    await NodeFSP.rm(scratch, { recursive: true, force: true });
+async function stageProbe(scratch: string): Promise<string> {
+  for (let parent = NodePath.dirname(scratch); ; parent = NodePath.dirname(parent)) {
+    assert.isFalse(NodeFS.existsSync(NodePath.join(parent, "node_modules")));
+    if (parent === NodePath.dirname(parent)) break;
   }
-});
+  const entry = NodePath.join(scratch, "probe.mjs");
+  const output = NodePath.join(scratch, "package");
+  await NodeFSP.writeFile(
+    entry,
+    `
+    import assert from 'node:assert/strict';
+    import { loadCursorSdk } from ${JSON.stringify(NodePath.join(repoRoot, "packages/provider-cursor/src/server/sdk.ts"))};
+    const { Cursor } = loadCursorSdk();
+    for (const [operation, request] of [
+      ['Cursor.models.list', () => Cursor.models.list({ apiKey: '' })],
+      ['Cursor.me', () => Cursor.me({ apiKey: '' })],
+    ]) {
+      await assert.rejects(request, error => {
+        assert.equal(error.name, 'ConfigurationError');
+        assert.equal(error.operation, operation);
+        assert.match(error.message, /empty apiKey explicitly/);
+        return true;
+      });
+    }
+    console.log('Cursor catalog chunks loaded; empty keys rejected locally');
+  `,
+  );
+  await build({
+    config: false,
+    entry: [entry],
+    outDir: output,
+    platform: "node",
+    format: "esm",
+    dts: false,
+    logLevel: "error",
+    deps: {
+      alwaysBundle: shouldBundleCliDependency,
+      neverBundle: isExternalCliDependency,
+      onlyBundle: false,
+    },
+  });
+  const roots = selectCliRuntimeExternalDependencies({
+    "@cursor/sdk": serverPackage.dependencies["@cursor/sdk"],
+  });
+  for (const name of Object.keys(roots)) {
+    await stagePackage(name, NodePath.join(repoRoot, "apps/server/package.json"), output);
+  }
+  return output;
+}
+
+async function runProbe(scratch: string, output: string): Promise<void> {
+  assert.deepEqual(await NodeFSP.readdir(NodePath.join(output, "node_modules/@cursor/sdk/dist")), [
+    "bundled",
+  ]);
+  const probe = NodePath.join(output, "probe.mjs");
+  assert.deepEqual(findEsmImportsOfExternalPackages(await NodeFSP.readFile(probe, "utf8")), []);
+  const executable = NodePath.join(output, "cursor-probe");
+  const bun = process.env.IGLO_CODE_BUN_EXECUTABLE ?? "bun";
+  NodeChildProcess.execFileSync(
+    bun,
+    ["build", "--compile", "--compile-autoload-package-json", probe, "--outfile", executable],
+    {
+      cwd: output,
+      stdio: "pipe",
+      timeout: 30_000,
+    },
+  );
+  if (HostProcess.Platform.defaultValue() === "darwin") {
+    NodeChildProcess.execFileSync("codesign", ["--force", "--sign", "-", executable]);
+  }
+  const stdout = NodeChildProcess.execFileSync(executable, [], {
+    cwd: scratch,
+    env: { HOME: scratch, USERPROFILE: scratch, PATH: "" },
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  assert.include(stdout, "Cursor catalog chunks loaded; empty keys rejected locally");
+}
+
+it.effect("loads packaged Cursor catalog chunks without credentials or checkout dependencies", () =>
+  Effect.acquireUseRelease(
+    Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-cursor-package-"))),
+    (scratch) =>
+      Effect.gen(function* () {
+        const output = yield* Effect.promise(() => stageProbe(scratch));
+        yield* pruneCursorSdkBuilds(output);
+        yield* Effect.promise(() => runProbe(scratch, output));
+      }),
+    (scratch) => Effect.promise(() => NodeFSP.rm(scratch, { recursive: true, force: true })),
+  ).pipe(Effect.provide(NodeServices.layer)),
+);
