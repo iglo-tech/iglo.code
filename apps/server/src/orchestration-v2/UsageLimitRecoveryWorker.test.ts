@@ -714,6 +714,13 @@ describe("limitRecoveryCommand arming", () => {
 it.effect.each([
   "ready",
   "manual-rewind",
+  "manual-rewind-after-oversized-prompt",
+  "manual-rewind-after-live-task-overflow",
+  "manual-rewind-after-refused-prompt",
+  "manual-then-work-command",
+  "manual-unknown-acceptance",
+  "manual-then-compact",
+
   "snoozed-retry",
   "manual-cancel",
   "second-limit",
@@ -764,6 +771,16 @@ it.effect.each([
         model: "test-writer",
       };
       const cwd = yield* checkpointWorkspace("thread-checkpoint");
+      const oversizedFollowUp = scenario === "manual-rewind-after-oversized-prompt";
+      const unknownAcceptance = scenario === "manual-unknown-acceptance";
+      let refusedStarts = 0;
+      const refusedFollowUp = scenario === "manual-rewind-after-refused-prompt";
+      const taskOverflowFollowUp = scenario === "manual-rewind-after-live-task-overflow";
+      const rewindAfterCompaction =
+        scenario === "manual-rewind" ||
+        oversizedFollowUp ||
+        taskOverflowFollowUp ||
+        refusedFollowUp;
       const turns: McpToolkitSupport.ScriptedStartedTurn[] = [];
       const driver = ProviderDriverKind.make(claudeModel ? "claudeAgent" : "codex");
       const capabilities = claudeModel ? ClaudeProviderCapabilities : CodexProviderCapabilities;
@@ -773,16 +790,15 @@ it.effect.each([
         model: modelSelection.model,
         cwd,
         turns,
-        capabilities:
-          scenario === "manual-rewind"
-            ? {
-                ...capabilities,
-                checkpointing: {
-                  ...capabilities.checkpointing,
-                  providerCanRollbackConversation: false,
-                },
-              }
-            : capabilities,
+        capabilities: rewindAfterCompaction
+          ? {
+              ...capabilities,
+              checkpointing: {
+                ...capabilities.checkpointing,
+                providerCanRollbackConversation: false,
+              },
+            }
+          : capabilities,
       });
       let sweep: Effect.Effect<void> = Effect.void;
       const scheduler = Layer.succeed(Scheduler.Scheduler, {
@@ -844,7 +860,10 @@ it.effect.each([
       const initiallyLoaded: Array<string | undefined> = [];
       const readyScenario =
         scenario === "ready" ||
-        scenario === "manual-rewind" ||
+        rewindAfterCompaction ||
+        scenario === "manual-then-work-command" ||
+        unknownAcceptance ||
+        scenario === "manual-then-compact" ||
         scenario === "manual-cancel" ||
         scenario === "second-limit" ||
         scenario === "human-history" ||
@@ -883,6 +902,27 @@ it.effect.each([
             return adapter.openSession(input).pipe(
               Effect.map((session) => ({
                 ...session,
+                startTurn: (turn) =>
+                  (refusedFollowUp || unknownAcceptance) &&
+                  turn.message.messageId === "checkpoint-refused-follow-up"
+                    ? Effect.sync(() => {
+                        refusedStarts++;
+                      }).pipe(
+                        Effect.andThen(
+                          Effect.fail(
+                            new ProviderAdapter.ProviderAdapterTurnStartError({
+                              driver,
+                              threadId,
+                              runId: turn.runId,
+                              providerThreadId: turn.providerThread.id,
+                              ...(unknownAcceptance
+                                ? { cause: { _tag: "CodexAppServerUnresponsiveError" } }
+                                : { refusedBeforePrompt: true }),
+                            }),
+                          ),
+                        ),
+                      )
+                    : session.startTurn(turn),
                 rollbackThread: (input) => {
                   const ref = input.providerThread.nativeThreadRef;
                   if (ref === null)
@@ -890,6 +930,20 @@ it.effect.each([
                       new ProviderAdapter.ProviderAdapterProtocolError({
                         driver,
                         detail: "missing native session id",
+                      }),
+                    );
+                  if (
+                    input.target.type === "provider_turn" &&
+                    !turns.some(
+                      ({ turn }) =>
+                        turn.runOrdinal === input.target.appRunOrdinal &&
+                        turn.providerThread.nativeThreadRef?.nativeId === ref.nativeId,
+                    )
+                  )
+                    return Effect.fail(
+                      new ProviderAdapter.ProviderAdapterProtocolError({
+                        driver,
+                        detail: "kept turn is missing from this native session",
                       }),
                     );
                   return Effect.succeed({
@@ -2145,7 +2199,7 @@ it.effect.each([
             creationSource: "web",
           });
         const discardedText = "Discard the temporary parser workaround.";
-        if (scenario === "manual-rewind") {
+        if (rewindAfterCompaction) {
           const discarded = yield* send("discard-by-rewind", discardedText);
           yield* worker.drain();
           assert.lengthOf(turns, 3);
@@ -2195,10 +2249,37 @@ it.effect.each([
         }
         yield* worker.drain();
         assert.equal(calls, 2);
-        assert.lengthOf(turns, scenario === "manual-rewind" ? 3 : 2);
+        assert.lengthOf(turns, rewindAfterCompaction ? 3 : 2);
         const compacted = yield* orchestrator.getThreadProjection(threadId);
         assert.equal(compacted.runs.at(-1)?.status, "completed");
-        if (scenario === "manual-rewind") {
+        if (rewindAfterCompaction) {
+          if (oversizedFollowUp || taskOverflowFollowUp || refusedFollowUp) {
+            if (taskOverflowFollowUp) lateTasks = extraTasks(10);
+            yield* send(
+              "checkpoint-refused-follow-up",
+              oversizedFollowUp ? "x".repeat(110_000) : "Continue with the documentation.",
+            );
+            yield* worker.drain();
+            assert.lengthOf(turns, 3);
+            const refused = yield* orchestrator.getThreadProjection(threadId);
+            const failed = refused.runs.at(-1);
+            assert.equal(failed?.status, "failed");
+            if (refusedFollowUp) {
+              assert.equal(refusedStarts, 1);
+            } else {
+              assert.isTrue(
+                refused.turnItems.some(
+                  (item) =>
+                    item.runId === failed?.id &&
+                    item.type === "error" &&
+                    item.failure.message.includes(
+                      oversizedFollowUp ? "too little context" : "active delegated tasks",
+                    ),
+                ),
+              );
+            }
+            lateTasks = [];
+          }
           const checkpoint = compacted.checkpoints.find(
             ({ runId, status }) => runId === retryRun.id && status === "ready",
           );
@@ -2230,6 +2311,48 @@ it.effect.each([
             "Continuity checkpoint for the same conversation",
           );
           return;
+        }
+        if (unknownAcceptance) {
+          yield* send("checkpoint-refused-follow-up", "Continue with the documentation.");
+          yield* worker.drain();
+          assert.equal(refusedStarts, 1);
+          const uncertain = yield* orchestrator.getThreadProjection(threadId);
+          assert.equal(uncertain.runs.at(-1)?.status, "failed");
+          assert.notEqual(
+            uncertain.providerThreads.find(
+              ({ id }) => id === uncertain.thread.activeProviderThreadId,
+            )?.nativeThreadRef?.nativeId,
+            retry.providerThread.nativeThreadRef?.nativeId,
+          );
+          assert.isTrue(
+            uncertain.contextHandoffs.some(({ delivery }) => delivery?.status === "pending"),
+          );
+          return;
+        }
+        if (scenario === "manual-then-work-command") {
+          const slash = yield* send("perform-slash-work", "/implement rename the tokenizer");
+          yield* worker.drain();
+          assert.lengthOf(turns, 3);
+          assert.equal(turns[2]!.turn.message.text, "/implement rename the tokenizer");
+          yield* finishTurn(turns[2]!, slash.sequence);
+          yield* send("follow-performed-slash-work", "Continue from the slash command.");
+          yield* worker.drain();
+          assert.lengthOf(turns, 4);
+          assert.equal(
+            turns[3]!.turn.providerThread.nativeThreadRef?.nativeId,
+            turns[2]!.turn.providerThread.nativeThreadRef?.nativeId,
+          );
+          assert.notInclude(
+            turns[3]!.turn.message.text,
+            "Continuity checkpoint for the same conversation",
+          );
+          return;
+        }
+        if (scenario === "manual-then-compact") {
+          yield* send("repeat-manual-checkpoint", "/compact");
+          yield* worker.drain();
+          assert.lengthOf(turns, 2);
+          assert.equal(calls, 2);
         }
         const continuedResult = yield* send(
           "after-manual-checkpoint",

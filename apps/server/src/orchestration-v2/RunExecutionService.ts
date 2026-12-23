@@ -760,6 +760,11 @@ export interface RunExecutionServiceV2StartRootRunInput {
     OrchestrationV2ProviderThread | undefined,
     ProviderAdapter.ProviderAdapterError
   >;
+  /** Keep the rewind target when startup ends before the provider receives a prompt. */
+  readonly priorProviderThread?: {
+    readonly thread: OrchestrationV2ProviderThread;
+    readonly refusedBeforePrompt: (error: unknown) => boolean;
+  };
   readonly message: ProviderAdapter.ProviderAdapterTurnMessage;
   readonly modelSelection: ModelSelection;
   readonly runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy;
@@ -1363,7 +1368,7 @@ export const layer: Layer.Layer<
                 run: input.run,
                 rootNode: input.rootNode,
                 checkpointScope: input.checkpointScope,
-                providerThread: input.providerThread,
+                providerThread: input.priorProviderThread?.thread ?? input.providerThread,
                 attempt: input.attempt,
                 terminal: makeFailedTerminalEvent(
                   makeProviderFailure({
@@ -2808,7 +2813,19 @@ export const layer: Layer.Layer<
             }).pipe(
               Effect.andThen(launches.finish(input.attempt.id, false)),
               Effect.andThen(Fiber.interrupt(providerEventFiber)),
-              Effect.andThen(Ref.get(latestProviderThread)),
+              Effect.andThen(
+                Effect.gen(function* () {
+                  const current = yield* Ref.get(latestProviderThread);
+                  if (
+                    input.priorProviderThread?.refusedBeforePrompt(Cause.squash(cause)) &&
+                    current.nativeThreadRef?.nativeId ===
+                      input.providerThread.nativeThreadRef?.nativeId &&
+                    (yield* Ref.get(latestRootProviderTurn)) === null
+                  )
+                    return input.priorProviderThread.thread;
+                  return current;
+                }),
+              ),
               Effect.flatMap((providerThread) =>
                 Ref.get(latestTurnItemOrdinal).pipe(
                   Effect.flatMap((latestItemOrdinal) =>

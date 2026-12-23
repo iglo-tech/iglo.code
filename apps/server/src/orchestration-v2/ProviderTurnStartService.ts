@@ -12,6 +12,7 @@ import {
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   findProviderHandoffAtRewindBoundary,
   latestProviderTurnForAttempt,
+  type ChatAttachment,
   type CheckpointId,
   type MessageId,
   type OrchestrationV2DomainEvent,
@@ -1085,6 +1086,9 @@ export const layer: Layer.Layer<
       const slashCommandMessageIds = new Set(
         projection.messages.filter(isSlashCommandMessage).map((candidate) => candidate.id),
       );
+      const compactionCommandMessageIds = new Set(
+        projection.messages.filter(isCompactionCommandMessage).map((candidate) => candidate.id),
+      );
       let deliveredRuns: ReadonlySet<RunId> | undefined;
       const deliveredRunIds = () =>
         (deliveredRuns ??= new Set(
@@ -1145,7 +1149,7 @@ export const layer: Layer.Layer<
           (later) =>
             later.providerThreadId === source.providerThreadId &&
             later.status !== "rolled_back" &&
-            !slashCommandMessageIds.has(later.userMessageId) &&
+            !compactionCommandMessageIds.has(later.userMessageId) &&
             (later.status === "completed" || deliveredRunIds().has(later.id)) &&
             runRanAfter(later, source),
         );
@@ -2328,6 +2332,22 @@ export const layer: Layer.Layer<
             !deliveredAttemptIds.has(source.activeAttemptId),
         );
         const missedRunIds = new Set(missedRuns.map((source) => source.id));
+        const budgetFor = Effect.fn("ProviderTurnStartService.handoffBudget")(function* (
+          text: string,
+          attachments: ReadonlyArray<ChatAttachment>,
+        ) {
+          return handoffBudget({
+            tokenCap,
+            modelContextWindow,
+            userText: text,
+            attachments,
+            providerThread: budgetProviderThread,
+            nativeContextEstimate:
+              budgetProviderThread.contextUsage?.usedTokens === undefined
+                ? yield* nativeContextEstimate
+                : 0,
+          });
+        });
         return {
           sameNativeThread,
           handoffUsage,
@@ -2336,19 +2356,11 @@ export const layer: Layer.Layer<
           acceptedAttempts,
           missedRuns,
           missedRunIds,
-          budget: Effect.gen(function* () {
-            return handoffBudget({
-              tokenCap,
-              modelContextWindow,
-              userText: turnContext === "" ? userText : `${turnContext}\n\n${userText}`,
-              attachments: [...promptAttachments, ...checkpointAttachments],
-              providerThread: budgetProviderThread,
-              nativeContextEstimate:
-                budgetProviderThread.contextUsage?.usedTokens === undefined
-                  ? yield* nativeContextEstimate
-                  : 0,
-            });
-          }),
+          budgetFor,
+          budget: budgetFor(turnContext === "" ? userText : `${turnContext}\n\n${userText}`, [
+            ...promptAttachments,
+            ...checkpointAttachments,
+          ]),
         };
       };
       const prepareRetryHandoff = Effect.fn("ProviderTurnStartService.prepareRetryHandoff")(
@@ -3559,6 +3571,62 @@ export const layer: Layer.Layer<
           }
         }
       }
+      const refreshHandoffs = (retry: typeof retryHandoff) =>
+        threadCheckpoints.refreshDelivery(threadId, [...effectiveHandoffs, ...retry.handoffs]);
+      const deliversManualCheckpoint =
+        deferredManualCheckpoint !== undefined && !slashCommand && !sameNativeThread;
+      let manualDelivery:
+        | {
+            readonly budget: number;
+            readonly handoffs: ReadonlyArray<OrchestrationV2ContextHandoff>;
+          }
+        | undefined;
+      if (deliversManualCheckpoint) {
+        const validation = yield* Effect.result(
+          Effect.gen(function* () {
+            const handoffs = yield* refreshHandoffs(retryHandoff);
+            const attachments = [
+              ...promptAttachments,
+              ...pendingAttachments(retryHandoff).filter(
+                (missed) => !promptAttachments.some((current) => current.id === missed.id),
+              ),
+            ];
+            const text = [
+              sideChatHandoffForThread(runningProviderThread)?.summaryText,
+              turnContext,
+              userText || (manualResume ? RESUME_PROMPT : ""),
+            ]
+              .filter(Boolean)
+              .join("\n\n");
+            const budget = yield* handoffContext.budgetFor(text, attachments);
+            yield* deliverContextHandoffs({
+              handoffs,
+              providerThread: runningProviderThread,
+              budget,
+              alreadyDeliveredItemIds: deliveredItemIds,
+              persist: () => Effect.void,
+            });
+            return { budget, handoffs };
+          }),
+        );
+        if (validation._tag === "Failure") {
+          yield* providerSessions.forgetLoadedProviderThread({
+            providerSessionId,
+            threadId,
+            providerThread: loadedProviderThread,
+            modelSelection: run.modelSelection,
+            runtimePolicy: resolvedRuntimePolicy,
+          });
+          yield* settleStartFailure({
+            signal: "manual-checkpoint-delivery-failure",
+            title: "Couldn't deliver the saved checkpoint",
+            error: validation.failure,
+          });
+          return;
+        }
+        // Keep the validated snapshot through prompt staging so live-state growth cannot fail after rotation.
+        manualDelivery = validation.success;
+      }
       const runningWrite = yield* eventSink.writeIfRunCurrent({
         threadId: projection.thread.id,
         runId: run.id,
@@ -3612,17 +3680,16 @@ export const layer: Layer.Layer<
           // Delivery is what first stores a retry handoff; every other one is already stored.
           const unstoredHandoffIds = new Set(retryHandoffIds);
           const delivery = yield* deliverContextHandoffs({
-            handoffs: yield* threadCheckpoints.refreshDelivery(threadId, [
-              ...effectiveHandoffs,
-              ...retryHandoff.handoffs,
-            ]),
+            handoffs: manualDelivery?.handoffs ?? (yield* refreshHandoffs(retryHandoff)),
             deferInline: compact || slashCommand,
             providerThread: targetThread,
             runId: run.id,
-            budget: deliveryTarget.budget,
+            budget: manualDelivery?.budget ?? deliveryTarget.budget,
             alreadyDeliveredItemIds: deliveryTarget.deliveredItemIds,
-            // The handoff and its images wait for acceptance of the same prompt.
-            ...(session.injectHistory === undefined || checkpointAttachments.length > 0
+            // Keep a deferred manual checkpoint and its prompt together until the provider accepts them.
+            ...(manualDelivery !== undefined ||
+            session.injectHistory === undefined ||
+            checkpointAttachments.length > 0
               ? {}
               : {
                   inject: (history: ProviderAdapter.ProviderAdapterHistoricalContext) =>
@@ -3711,7 +3778,8 @@ export const layer: Layer.Layer<
           yield* operation.pipe(
             // Clear pending handoff markers for refused prompts so the next turn retains the native session.
             Effect.tapError((error) =>
-              refusedBeforePrompt(error) || nativeSessionLoadFailed(error)
+              !outcomeUnknown(error) &&
+              (refusedBeforePrompt(error) || nativeSessionLoadFailed(error))
                 ? Effect.all(
                     [
                       delivery.unsent,
@@ -3920,6 +3988,15 @@ export const layer: Layer.Layer<
           baseline,
         ),
         recoverLostNativeSession,
+        ...(manualDelivery === undefined
+          ? {}
+          : {
+              priorProviderThread: {
+                thread: providerThread,
+                refusedBeforePrompt: (error: unknown) =>
+                  !outcomeUnknown(error) && refusedBeforePrompt(error),
+              },
+            }),
         loadInheritedBackgroundTurnItems: runControls.loadInheritedBackgroundTurnItems,
         relatedThreadIds: routableSubagents.flatMap((subagent) =>
           subagent.childThreadId === null ? [] : [subagent.childThreadId],
