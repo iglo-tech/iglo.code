@@ -479,7 +479,15 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
             new TextGenerationError({
               operation,
               detail: "Claude CLI returned unexpected output format.",
-              cause,
+              ...(checkpoint
+                ? {
+                    reason: !rawStdout.trim()
+                      ? "empty-output"
+                      : decodeJsonOption(rawStdout)._tag === "None"
+                        ? "malformed-json"
+                        : "schema-envelope",
+                  }
+                : { cause }),
             }),
           ),
       }),
@@ -496,7 +504,9 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
             new TextGenerationError({
               operation,
               detail: "Claude returned invalid structured output.",
-              cause,
+              ...(checkpoint
+                ? { reason: TextGenerationOperations.checkpointSchemaReason(cause.issue) }
+                : { cause }),
             }),
           ),
       }),

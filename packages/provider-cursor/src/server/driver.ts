@@ -1,3 +1,4 @@
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
 import type { ServerProviderModel } from "@t3tools/contracts/server";
@@ -254,6 +255,7 @@ export const CursorDriver: ProviderDriver<
       ),
     });
 
+    const home = yield* HostProcess.HomeDirectory;
     const checkProvider = auth.readApiKey.pipe(
       Effect.orElseSucceed(() => undefined),
       Effect.flatMap((apiKey) =>
@@ -282,7 +284,11 @@ export const CursorDriver: ProviderDriver<
       ),
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
-      Effect.map(stampSnapshot),
+      Effect.zipWith(
+        fileSystem.exists(`${home}/.cursor/sandbox.json`).pipe(Effect.orElseSucceed(() => true)),
+        (draft, customPolicy) =>
+          stampSnapshot({ ...draft, supportsThreadCheckpoint: !customPolicy }),
+      ),
       Effect.tap((provider) =>
         Effect.sync(() => {
           // A failed check lists only custom models, so keep the last loaded catalog.

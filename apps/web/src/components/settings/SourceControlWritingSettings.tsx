@@ -114,11 +114,9 @@ export function SourceControlWritingSettingsSection() {
     style.mode !== defaults.mode ||
     style.customInstructions !== defaults.customInstructions;
 
-  const textGenerationProviders = serverProviders.filter(
-    (provider) => provider.supportsTextGeneration !== false,
-  );
-  const reviewGuideProviders = textGenerationProviders.filter(
-    isProviderCheckoutInvestigationCapable,
+  const reviewGuideProviders = serverProviders.filter(
+    (provider) =>
+      provider.supportsTextGeneration !== false && isProviderCheckoutInvestigationCapable(provider),
   );
   const instanceEntries = providerInstanceEntriesFor(
     reviewGuideProviders,
@@ -129,7 +127,7 @@ export function SourceControlWritingSettingsSection() {
   const writerTargets = useTextGenerationTargets({
     environmentId,
     settings,
-    providers: textGenerationProviders,
+    providers: serverProviders,
     projectId: target?.projectId ?? null,
     selections: [settings.sourceControlWriterModelSelection, settings.textGenerationModelSelection],
   });

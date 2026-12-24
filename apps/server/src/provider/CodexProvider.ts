@@ -1,4 +1,5 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
+import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import * as Function from "effect/Function";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -703,6 +704,7 @@ export const withCodexAppServerClient = Effect.fn("withCodexAppServerClient")(fu
   readonly launchArgs?: string | undefined;
   readonly cwd: string;
   readonly environment?: NodeJS.ProcessEnv | undefined;
+  readonly appServerArgs?: ReadonlyArray<string>;
 }) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const CodexClient = yield* Effect.tryPromise({
@@ -712,7 +714,7 @@ export const withCodexAppServerClient = Effect.fn("withCodexAppServerClient")(fu
   const environment = yield* codexProcessEnvironment(input);
   const spawnCommand = yield* resolveSpawnCommand(
     input.binaryPath,
-    yield* resolveCodexAppServerArgs(input),
+    input.appServerArgs ?? (yield* resolveCodexAppServerArgs(input)),
     { env: environment, extendEnv: true },
   );
   const child = yield* spawner
@@ -1404,7 +1406,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
             checkedAt,
           });
 
-  return buildServerProvider({
+  const provider = buildServerProvider({
     presentation: snapshot.supportedRuntimeModes
       ? { ...CODEX_PRESENTATION, supportedRuntimeModes: snapshot.supportedRuntimeModes }
       : CODEX_PRESENTATION,
@@ -1435,6 +1437,14 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
       ...(managedAuth ? {} : { usageLimits }),
     },
   });
+  const version = snapshot.version;
+  return {
+    ...provider,
+    supportsThreadCheckpoint:
+      version !== undefined &&
+      parseSemver(version) !== null &&
+      compareSemverVersions(version, "0.180.0") >= 0,
+  };
 });
 
 // Each check starts a codex app-server whose startup work outlives the probe. Healthy and

@@ -20,7 +20,7 @@ constraint, you can still repeat it in your next message.
 
 In **Settings → Threads → Text generation**, choose a **Thread compaction model** to summarize long
 conversations during compaction and while a usage-limited turn is waiting to retry. You can choose
-Claude, a configured text generator, or a model available through OpenCode 2's stateless endpoint.
+any [compatible tool-free model](text-generation.md).
 Choosing a model allows iglo.code to send conversation text, activity, and workspace and task
 references to it. Clear the model to use native compaction and retry behavior.
 

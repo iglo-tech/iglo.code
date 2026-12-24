@@ -36,6 +36,7 @@
   "ce3cd163937e0408": ["A política de ", ["organization"], " não permite tarefas de webhook."],
   "dd955cc248d3f3c2": ["A política de ", ["organization"], " não permite abrir os servidores locais desta máquina em outros dispositivos."],
   "dd51c3de69b95eeb": ["A política de ", ["organization"], " não permite comandos de layout de worktree de projetos."],
+  "07d5aeaffb38caae": "Reduza as pausas preparando o contexto enquanto o agente trabalha.",
   "5d32a2f2dc3fa825": "Usar padrão",
   "9166fb07e13f1ba7": "Quando você voltar",
   "6df173423afc9e8e": "Antes de o cache expirar (beta)",
@@ -12212,13 +12213,6 @@
   "db97f5806fa2df30": "Nome informado",
   "b3f3b20d6bf72235": [["organization"], " gerencia as atualizações do iglo.code."],
   "98d1dcdd06a4d83e": [["organization"], " gerencia as atualizações do iglo.code. Só é possível instalar versões estáveis."],
-  "7997bb9b792294ee": [
-    "Prepara o contexto enquanto o agente trabalha com ",
-    ["providers"],
-    ". No ",
-    ["openCode"],
-    ", as alterações entram em vigor na próxima vez que o iglo.code iniciar o servidor. Nos testes com o Codex, as pausas caíram de 7–8 segundos para cerca de 20 ms. O Codex requer compactação remota v2 e aplica as alterações no próximo turno."
-  ],
   "735210bb442db735": [["target"], " não está online no iglo.code."],
   "3a30640d67114e83": "Inicie o iglo.code lá e reconecte para vincular sem um código de pareamento.",
   "1df5d9c0f644073f": [["count", "plural", { "one": ["Provedores verificados em todos os ambientes ", ["count"], " vez"], "other": ["Provedores verificados em todos os ambientes ", ["count"], " vezes"] }]],

@@ -36,6 +36,7 @@
   "ce3cd163937e0408": ["Die Richtlinie von ", ["organization"], " erlaubt keine Webhook-Aufgaben."],
   "dd955cc248d3f3c2": ["Die Richtlinie von ", ["organization"], " erlaubt nicht, die lokalen Server dieses Rechners auf anderen Geräten zu öffnen."],
   "dd51c3de69b95eeb": ["Die Richtlinie von ", ["organization"], " erlaubt keine Worktree-Layout-Befehle von Projekten."],
+  "07d5aeaffb38caae": "Verkürze Pausen, indem der Kontext während der Arbeit des Agenten vorbereitet wird.",
   "5d32a2f2dc3fa825": "Standard verwenden",
   "9166fb07e13f1ba7": "Wenn du zurückkommst",
   "6df173423afc9e8e": "Bevor der Cache abläuft (Beta)",
@@ -12497,13 +12498,6 @@
   "db97f5806fa2df30": "Gemeldeter Name",
   "b3f3b20d6bf72235": [["organization"], " verwaltet die Updates von iglo.code."],
   "98d1dcdd06a4d83e": [["organization"], " verwaltet die Updates von iglo.code. Nur stabile Versionen können installiert werden."],
-  "7997bb9b792294ee": [
-    "Kontext vorbereiten, während der Agent mit ",
-    ["providers"],
-    " arbeitet. Für ",
-    ["openCode"],
-    " werden Änderungen beim nächsten Start des Servers durch iglo.code wirksam. In Codex-Tests sanken Pausen von 7–8 Sekunden auf etwa 20 ms. Codex benötigt Remote-Kompaktierung v2 und übernimmt Änderungen im nächsten Zug."
-  ],
   "735210bb442db735": [["target"], " ist in iglo.code nicht online."],
   "3a30640d67114e83": "Starte iglo.code dort und verbinde dich neu, um ohne Kopplungscode zu verknüpfen.",
   "1df5d9c0f644073f": [["count", "plural", { "one": ["Anbieter in allen Umgebungen ", ["count"], "-mal geprüft"], "other": ["Anbieter in allen Umgebungen ", ["count"], "-mal geprüft"] }]],

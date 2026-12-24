@@ -879,7 +879,7 @@ it.effect.each([
       const delegatedCondition =
         "Post both reviewers' conclusions before integration. Roll back the parser on failure.";
       const testResult = "Fault tests passed in 37s. Worker 19 might still be running.";
-      const assertEvidence = (text: string) => {
+      const assertEvidence = (text: string, aliased = false) => {
         for (const [id, fact] of [
           ["delegated-brief", delegatedCondition],
           ["delegated-brief", "[Pasted text:"],
@@ -889,7 +889,13 @@ it.effect.each([
           ["scoped-decision", "Allow for this project only"],
           ["scoped-decision", "Fixture inspector"],
         ] as const) {
-          const line = text.split("\n").find((line) => line.includes(`"id":"${id}"`));
+          const line = text
+            .split("\n")
+            .find((line) =>
+              aliased
+                ? line.includes(fact) && /"id":"c1s\d+"/.test(line)
+                : line.includes(`"id":"${id}"`),
+            );
           assert.include(line ?? "", fact);
           if (id === "delegated-brief") assert.include(line ?? "", '"author":"automated input"');
         }
@@ -1136,6 +1142,16 @@ it.effect.each([
             generateThreadCheckpoint: ({ modelSelection: selected, prompt }) =>
               Effect.gen(function* () {
                 calls++;
+                const cite = (text: string) => {
+                  const line = prompt
+                    .split("\n")
+                    .find((line) => line.startsWith('{"id":') && line.includes(text));
+                  const source =
+                    line?.match(/"id":"(c\d+s\d+)"/)?.[1] ??
+                    prompt.match(/"sources":\["(c\d+s\d+)"/)?.[1];
+                  assert.isDefined(source);
+                  return source!;
+                };
                 assert.deepEqual(selected, auxiliary);
                 if (manyInstructions) {
                   prompts.push(prompt);
@@ -1144,7 +1160,7 @@ it.effect.each([
                       {
                         section: "goal" as const,
                         text: "The parser tests now pass.",
-                        sources: [correctionId],
+                        sources: [cite("The parser tests now pass. Review")],
                       },
                     ],
                   };
@@ -1155,15 +1171,15 @@ it.effect.each([
                     {
                       section: "goal" as const,
                       text: "The parser tests now pass.",
-                      sources: [correctionId],
+                      sources: [cite("The parser tests now pass. Review")],
                     },
                   ];
-                  for (const [index, rule] of [earlyRule, middleRule, largeBriefRule].entries()) {
+                  for (const rule of [earlyRule, middleRule, largeBriefRule]) {
                     if (prompt.includes(rule))
                       entries.push({
                         section: "goal",
                         text: rule,
-                        sources: [instructionIds[index]!],
+                        sources: [cite(rule)],
                       });
                   }
                   return { entries };
@@ -1198,7 +1214,7 @@ it.effect.each([
                       {
                         section: "goal" as const,
                         text: "The parser tests now pass.",
-                        sources: [firstItemId],
+                        sources: [cite("Fix the parser without")],
                       },
                     ],
                   };
@@ -1225,7 +1241,7 @@ it.effect.each([
                       {
                         section: "goal" as const,
                         text: "Tests passed. Hold the PR until the documentation is ready.",
-                        sources: [firstItemId, laterCorrection],
+                        sources: [cite("Fix the parser without"), cite("Hold the PR until")],
                       },
                     ],
                   };
@@ -1255,7 +1271,13 @@ it.effect.each([
                     {
                       section: "goal" as const,
                       text: "The parser tests now pass. Preserve the format and review the diff before opening the PR.",
-                      sources: scenario === "invalid" ? ["invented"] : [firstItemId, correctionId],
+                      sources:
+                        scenario === "invalid"
+                          ? ["invented"]
+                          : [
+                              cite("Fix the parser without"),
+                              cite("The parser tests now pass. Review"),
+                            ],
                     },
                   ],
                 };
@@ -2148,7 +2170,7 @@ it.effect.each([
           assert.include(retry.message.text, "The parser tests now pass");
           if (scenario === "ready") {
             assertEvidence(retry.message.text);
-            assertEvidence(prompts[0]!);
+            assertEvidence(prompts[0]!, true);
             assert.include(retry.message.text, '"taskId":"held-child"');
             assert.include(retry.message.text, '"status":"idle","held":true');
             assert.include(retry.message.text, '"taskId":"parked-worker"');

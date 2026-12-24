@@ -591,7 +591,7 @@ function TextGenerationTaskPicker({
   const targets = useTextGenerationTargets({
     environmentId,
     settings,
-    providers: providers.filter((provider) => provider.supportsTextGeneration !== false),
+    providers,
     projectId: null,
     selections: [selection],
   });

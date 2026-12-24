@@ -82,7 +82,10 @@ export const make = Effect.gen(function* () {
   const connect = Effect.fn("TextGenerators.connect")(function* (config: TextGeneratorConfig) {
     const label = generatorLabel(config);
     const apiKey = yield* requireSettingsSecret(secrets, config.apiKey).pipe(
-      Effect.mapError((cause) => new TextGeneratorRequestError({ detail: cause.message, cause })),
+      Effect.mapError(
+        (cause) =>
+          new TextGeneratorRequestError({ reason: "generator-auth", detail: cause.message, cause }),
+      ),
     );
     return { baseUrl: config.baseUrl, apiKey, label } satisfies TextGeneratorConnection;
   });
@@ -103,6 +106,7 @@ export const make = Effect.gen(function* () {
               operation: request.operation,
               detail: error.detail,
               retryable: error.retryable,
+              reason: error.reason ?? TextGenerationOperations.generatorFailureReason(error.status),
               cause: error,
             }),
         ),
@@ -119,6 +123,7 @@ export const make = Effect.gen(function* () {
         Effect.fail(
           new TextGenerationError({
             operation: request.operation,
+            reason: "generator-unavailable",
             detail: `${label} is off. Turn it on in Settings → Providers.`,
           }),
         )) satisfies TextGenerationOperations.Runner;

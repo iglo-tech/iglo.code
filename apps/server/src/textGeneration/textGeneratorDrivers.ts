@@ -21,6 +21,16 @@ export class TextGeneratorRequestError extends Schema.TaggedError<TextGeneratorR
     detail: Schema.String,
     cause: Schema.optional(Schema.Defect()),
     retryable: Schema.optional(Schema.Boolean),
+    reason: Schema.optional(
+      Schema.Literals([
+        "generator-protocol",
+        "generator-timeout",
+        "generator-auth",
+        "output-limit",
+        "empty-output",
+      ]),
+    ),
+    status: Schema.optional(Schema.Number),
   },
 ) {}
 
@@ -103,6 +113,7 @@ const sendJson = Effect.fn("TextGenerator.sendJson")(function* <S extends Schema
       option._tag === "Some" ? option.value.error.message : undefined,
     );
     return yield* new TextGeneratorRequestError({
+      status: response.status,
       detail: describeStatus(label, response.status, message),
       retryable: HttpClient.isTransientResponse(response),
     });
@@ -111,6 +122,7 @@ const sendJson = Effect.fn("TextGenerator.sendJson")(function* <S extends Schema
     Effect.mapError(
       (cause) =>
         new TextGeneratorRequestError({
+          reason: "generator-protocol",
           detail: `${label} returned a reply iglo.code couldn't read.`,
           cause,
         }),
@@ -127,6 +139,7 @@ const withTimeout =
         orElse: () =>
           Effect.fail(
             new TextGeneratorRequestError({
+              reason: "generator-timeout",
               detail: `${label} took too long to respond.`,
               retryable: true,
             }),
@@ -170,12 +183,20 @@ const openAICompatible: TextGeneratorDriver = {
         const text = choice?.message.content?.trim();
         if (choice?.finish_reason === "length") {
           return Effect.fail(
-            new TextGeneratorRequestError({ detail: `${label} reached its output limit.` }),
+            new TextGeneratorRequestError({
+              reason: "output-limit",
+              detail: `${label} reached its output limit.`,
+            }),
           );
         }
         return text
           ? Effect.succeed(text)
-          : Effect.fail(new TextGeneratorRequestError({ detail: `${label} returned no text.` }));
+          : Effect.fail(
+              new TextGeneratorRequestError({
+                reason: "empty-output",
+                detail: `${label} returned no text.`,
+              }),
+            );
       }),
       withTimeout(label, GENERATE_TIMEOUT),
     );
@@ -233,7 +254,10 @@ const anthropic: TextGeneratorDriver = {
       Effect.flatMap((message) => {
         if (message.stop_reason === "max_tokens") {
           return Effect.fail(
-            new TextGeneratorRequestError({ detail: `${label} reached its output limit.` }),
+            new TextGeneratorRequestError({
+              reason: "output-limit",
+              detail: `${label} reached its output limit.`,
+            }),
           );
         }
         const text = message.content
@@ -242,7 +266,12 @@ const anthropic: TextGeneratorDriver = {
           .trim();
         return text
           ? Effect.succeed(text)
-          : Effect.fail(new TextGeneratorRequestError({ detail: `${label} returned no text.` }));
+          : Effect.fail(
+              new TextGeneratorRequestError({
+                reason: "empty-output",
+                detail: `${label} returned no text.`,
+              }),
+            );
       }),
       withTimeout(label, GENERATE_TIMEOUT),
     );

@@ -2299,7 +2299,7 @@ export function ThreadsSettingsPanel() {
   const textGenerationTargets = useTextGenerationTargets({
     environmentId,
     settings,
-    providers: serverProviders.filter((provider) => provider.supportsTextGeneration !== false),
+    providers: serverProviders,
     projectId: target?.projectId ?? null,
     selections: [settings.textGenerationModelSelection],
   });

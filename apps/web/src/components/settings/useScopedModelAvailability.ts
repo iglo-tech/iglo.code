@@ -2,6 +2,7 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   isProviderCheckoutInvestigationCapable,
+  isProviderThreadCheckpointCapable,
   type ServerProvider,
 } from "@t3tools/contracts/server";
 import {
@@ -65,7 +66,7 @@ function lacksModel(
     key === "reviewGuideModelSelection"
       ? providers.filter(isProviderCheckoutInvestigationCapable)
       : key === "threadCompactionModelSelection"
-        ? providers.filter((provider) => provider.supportsThreadCheckpoint === true)
+        ? providers.filter(isProviderThreadCheckpointCapable)
         : providers;
   const entry = applyProviderInstanceSettings(
     deriveProviderInstanceEntries(eligibleProviders),

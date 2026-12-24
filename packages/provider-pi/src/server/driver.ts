@@ -234,6 +234,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
             ),
       orchestrationAdapter,
       textGeneration,
+      supportsThreadCheckpoint: true,
     } satisfies ProviderInstance;
   }),
 };

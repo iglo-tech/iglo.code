@@ -36,6 +36,7 @@
   "ce3cd163937e0408": ["La política de ", ["organization"], " no permite tareas de webhook."],
   "dd955cc248d3f3c2": ["La política de ", ["organization"], " no permite abrir los servidores locales de esta máquina en otros dispositivos."],
   "dd51c3de69b95eeb": ["La política de ", ["organization"], " no permite comandos de diseño de worktrees de proyectos."],
+  "07d5aeaffb38caae": "Reduce las pausas preparando el contexto mientras el agente trabaja.",
   "5d32a2f2dc3fa825": "Usar valor predeterminado",
   "9166fb07e13f1ba7": "Cuando vuelvas",
   "6df173423afc9e8e": "Antes de que caduque la caché (beta)",
@@ -12252,13 +12253,6 @@
   "db97f5806fa2df30": "Nombre declarado",
   "b3f3b20d6bf72235": [["organization"], " gestiona las actualizaciones de iglo.code."],
   "98d1dcdd06a4d83e": [["organization"], " gestiona las actualizaciones de iglo.code. Solo se pueden instalar versiones estables."],
-  "7997bb9b792294ee": [
-    "Prepara el contexto mientras el agente trabaja con ",
-    ["providers"],
-    ". En ",
-    ["openCode"],
-    ", los cambios se aplican la próxima vez que iglo.code inicia el servidor. En pruebas con Codex, las pausas pasaron de 7–8 segundos a unos 20 ms. Codex necesita compactación remota v2 y aplica los cambios en el siguiente turno."
-  ],
   "735210bb442db735": [["target"], " no está en línea en iglo.code."],
   "3a30640d67114e83": "Inicia iglo.code allí y vuelve a conectar para vincular sin un código de emparejamiento.",
   "1df5d9c0f644073f": [["count", "plural", { "one": ["Proveedores comprobados en todos los entornos ", ["count"], " vez"], "other": ["Proveedores comprobados en todos los entornos ", ["count"], " veces"] }]],

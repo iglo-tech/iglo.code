@@ -62,7 +62,7 @@ test("requires event citations even when the paused branch is visible in app sta
   const input = prepareCheckpointInput(fixture.initial, undefined, true)!;
   const chunk = input.chunks[0]!;
   const state = JSON.stringify({ status: "paused", branch: "fix-parser" });
-  const prompt = checkpointPrompt({
+  const { prompt } = checkpointPrompt({
     previous: [],
     events: chunk.map(({ line }) => line),
     recent: input.recentText,
@@ -75,8 +75,8 @@ test("requires event citations even when the paused branch is visible in app sta
     sources: ["delegated"],
   } as const;
   const open = { section: "open", text: "The branch is paused.", sources: [] } as const;
-  expect(fitCheckpoint([goal, open], known)).toBeUndefined();
-  expect(fitCheckpoint([goal, { ...open, sources: ["fix-parser"] }], known)).toBeUndefined();
+  expect(fitCheckpoint([goal, open], known)).toBe("missing-sources");
+  expect(fitCheckpoint([goal, { ...open, sources: ["fix-parser"] }], known)).toBe("unknown-source");
   expect(fitCheckpoint([goal, { ...open, section: "reference" }], known)).toEqual([goal]);
   expect(prompt).toContain(state);
   expect(prompt).toMatch(/every entry.+at least one supporting supplied item ID/i);
@@ -156,7 +156,7 @@ test("keeps a whole decision and all its citations under pressure from reference
   }));
   const known = new Set(sources);
   const fitted = fitCheckpoint([goal, ...noise, decision], known);
-  if (!fitted) throw new Error("Missing fitted entries");
+  if (typeof fitted === "string") throw new Error("Missing fitted entries");
   const delivered = renderThreadCheckpoint({
     entries: fitted,
     originals: [],
@@ -167,13 +167,13 @@ test("keeps a whole decision and all its citations under pressure from reference
   });
   expect(delivered).toContain(JSON.stringify(decision));
   expect(delivered).not.toContain("Probe 39");
-  expect(fitCheckpoint([goal, { ...decision, sources: [] }], known)).toBeUndefined();
+  expect(fitCheckpoint([goal, { ...decision, sources: [] }], known)).toBe("missing-sources");
   expect(
     fitCheckpoint(
       [goal, ...noise, { section: "reference", text: "Bogus", sources: ["invented"] }],
       known,
     ),
-  ).toBeUndefined();
+  ).toBe("unknown-source");
 });
 
 test("segments a human message without gaps, duplicate segments, or broken Unicode", () => {
@@ -233,4 +233,30 @@ test("bounds exact references for 60 long IDs and retains their source threads",
   expect(exact.length + input.humanSourcesToPage).toBe(input.omitted);
   expect(input.humanSourcesToPage).toBeGreaterThan(40);
   expect(Buffer.byteLength(JSON.stringify(input.humanSources))).toBeLessThan(1_200);
+});
+
+test("scopes short citations to the supplied chunk and restores provenance before budgeting", () => {
+  const id = "a".repeat(743);
+  const goal = { section: "goal", text: "Retain the original", sources: [id] } as const;
+  const { prompt, sources } = checkpointPrompt({
+    previous: [goal],
+    chunk: 1,
+    events: [JSON.stringify({ id: "next", text: "quoted c2s1" })],
+    recent: [JSON.stringify({ id: "next" }), JSON.stringify({ id: "recent" })].join("\n"),
+    state: '{"id":"private"}',
+  });
+  expect(prompt).not.toContain(id);
+  expect(prompt).toContain('"sources":["c2s1"]');
+  expect(prompt).toContain("quoted c2s1");
+  expect([...sources.values()]).toEqual([id, "next", "recent"]);
+  expect(fitCheckpoint([{ ...goal, sources: ["c2s1", "c2s2", "c2s3"] }], sources)).toEqual([
+    { ...goal, sources: [id, "next", "recent"] },
+  ]);
+  for (const bad of ["c1s1", "private", id, "next"])
+    expect(fitCheckpoint([{ ...goal, sources: [bad] }], sources)).toBe("unknown-source");
+  expect(fitCheckpoint([{ ...goal, text: "x".repeat(9400), sources: ["c2s1"] }], sources)).toBe(
+    "goal-over-budget",
+  );
+  expect(fitCheckpoint([{ ...goal, text: " " }], sources)).toBe("empty-text");
+  expect(fitCheckpoint([], sources)).toBe("missing-goal");
 });
