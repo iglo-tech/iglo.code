@@ -334,6 +334,8 @@ export function prepareCheckpointInput(
         : line;
     evidenceBytes -= bytes(expanded) - bytes(line);
     evidence.set(event, expanded);
+    if (event.message.text.length <= budget && expanded === eventText(event))
+      literalIds.add(event.message.itemId);
     // Keep recent results visible to every summarization pass. Older oversized logs
     // have already been processed and remain available as excerpts at delivery.
     if (!previous || event.ordinal > previous.through || event.message.text.length <= lineLimit) {
