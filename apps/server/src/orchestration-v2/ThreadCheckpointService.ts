@@ -460,8 +460,9 @@ export const layer = Layer.effect(
             },
         (snapshot.providerThread.contextUsage?.usedTokens ?? 0) >= 24_000,
       );
-      const log = (reason: string) =>
-        Effect.logInfo("Thread checkpoint skipped", {
+      const log = (reason: string, chunk?: number, retrying?: boolean) =>
+        Effect.logInfo(retrying ? "Thread checkpoint retrying" : "Thread checkpoint skipped", {
+          ...(chunk === undefined ? {} : { chunk: chunk + 1, chunks: input?.chunks.length }),
           threadId: thread.id,
           runId: snapshot.source.id,
           reason,
@@ -477,8 +478,17 @@ export const layer = Layer.effect(
       const previousCheckpoint = previous?.history?.checkpoint;
       let entries = progress?.checkpoint.entries ?? previousCheckpoint?.entries ?? [];
       const eventIds = new Set<string>(events.map(({ message }) => message.itemId));
-      if (eventIds.size !== events.length || (entries.length && !fitCheckpoint(entries, eventIds)))
+      if (eventIds.size !== events.length) {
+        yield* log("duplicate-event-id");
         return;
+      }
+      if (entries.length) {
+        const prior = fitCheckpoint(entries, eventIds);
+        if (typeof prior === "string") {
+          yield* log(`prior-${prior}`);
+          return;
+        }
+      }
       const makeHistory = (nextChunk?: number): Checkpoint => ({
         messages: input.recent.map(({ message }) => message),
         coverage: `Thread ${thread.id}, runs ${range.from}–${range.to}. If available, read referenced items with thread_read using their item IDs. Omitted items count messages without a full verbatim copy in this handoff.`,
@@ -517,32 +527,34 @@ export const layer = Layer.effect(
         const activeModel = yield* selection(thread);
         if (activeModel?.key !== snapshot.key) return;
         const chunk = input.chunks[index]!;
-        const allowed = new Set<string>([
-          ...input.reserved,
-          ...input.recent.map(({ message }) => message.itemId),
-          ...entries.flatMap((entry) => entry.sources),
-          ...chunk.map((event) => event.id),
-        ]);
+        const { prompt, sources } = checkpointPrompt({
+          chunk: index,
+          previous: entries,
+          events: chunk.map((event) => event.line),
+          recent: input.recentText,
+          state: stateText,
+        });
         const reply = yield* generation
           .generateThreadCheckpoint({
             cwd: NodeOS.tmpdir(),
             projectId: thread.projectId,
             modelSelection: model,
-            prompt: checkpointPrompt({
-              previous: entries,
-              events: chunk.map((event) => event.line),
-              recent: input.recentText,
-              state: stateText,
-            }),
+            prompt,
           })
           .pipe(Effect.timeout("130 seconds"), Effect.result);
         if (reply._tag === "Failure") {
           const timedOut = reply.failure._tag === "TimeoutError";
           const delay = delays.shift();
-          if (delay === undefined || (!timedOut && !reply.failure.retryable)) {
-            yield* log(timedOut ? "generator-timeout" : "generator-unavailable-or-failed");
-            return;
-          }
+          const retrying = delay !== undefined && (timedOut || reply.failure.retryable === true);
+          yield* log(
+            timedOut
+              ? "generator-timeout"
+              : (reply.failure.reason ??
+                  (reply.failure.retryable ? "generator-transient" : "generator-failed")),
+            index,
+            retrying,
+          );
+          if (!retrying) return;
           yield* Effect.sleep(delay);
           if (paused && !(yield* paused.mayPrepare)) return;
           const current = yield* read(thread.id, snapshot.source.id, paused !== undefined);
@@ -557,9 +569,9 @@ export const layer = Layer.effect(
             return;
           continue;
         }
-        const fitted = fitCheckpoint(reply.success.entries, allowed);
-        if (!fitted) {
-          yield* log("invalid-response");
+        const fitted = fitCheckpoint(reply.success.entries, sources);
+        if (typeof fitted === "string") {
+          yield* log(fitted, index);
           return;
         }
         entries = fitted;

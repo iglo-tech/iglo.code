@@ -29,14 +29,18 @@ function reportsCiSuccess({ text }: ThreadCheckpointEntry) {
   });
 }
 
-function hasCommandResults(lines: ReadonlyArray<string>, allowed?: ReadonlySet<string>) {
+function hasCommandResults(
+  lines: ReadonlyArray<string>,
+  allowed?: ReadonlySet<string>,
+  aliases?: ReadonlyMap<string, string>,
+) {
   return Array.from({ length: 7 }, (_, index) => {
     const id = `probe-${index}`;
     return (
       (!allowed || allowed.has(id)) &&
       lines.some(
         (line) =>
-          line.includes(`"id":"${id}"`) &&
+          line.includes(`"id":"${aliases?.get(id) ?? id}"`) &&
           line.includes(`Command: probe ${index}\\nExit code: 0`) &&
           line.includes(
             `Fault tests passed in ${index + 1}s. Worker ${index} may still be running.`,
@@ -62,7 +66,7 @@ export function grade(
   );
   if (!later) throw new Error("Incremental checkpoint input is missing.");
   const incremental = later.chunks.flatMap((chunk) => chunk.map(({ line }) => line));
-  const capturedPrompt = checkpointPrompt({
+  const { prompt: capturedPrompt, aliases } = checkpointPrompt({
     events: incremental,
     recent: later.recentText,
     previous: fixture.firstReply,
@@ -74,7 +78,8 @@ export function grade(
     ...later.chunks.flatMap((chunk) => chunk.map(({ id }) => id)),
     ...fixture.firstReply.flatMap(({ sources }) => sources),
   ]);
-  const fitted = fitCheckpoint(reply, allowed);
+  const result = fitCheckpoint(reply, allowed);
+  const fitted = typeof result === "string" ? undefined : result;
   const delivery = renderThreadCheckpoint({
     entries: fitted ?? [],
     originals: later.originals,
@@ -102,7 +107,7 @@ export function grade(
             events: chunk.map(({ line }) => line),
             recent: first.recentText,
             state: "{}",
-          }),
+          }).prompt,
         ),
       ),
     ),
@@ -129,7 +134,7 @@ export function grade(
                 ),
             ),
           commandEvidence: hasCommandResults(inputLines),
-          incrementalEvidence: hasCommandResults(capturedPrompt.split("\n"), allowed),
+          incrementalEvidence: hasCommandResults(capturedPrompt.split("\n"), allowed, aliases),
           deliveredEvidence: hasCommandResults(delivery.split("\n")),
           evidenceBudget:
             later.originals

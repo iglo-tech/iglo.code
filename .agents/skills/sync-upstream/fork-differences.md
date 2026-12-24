@@ -814,6 +814,10 @@ current when an authorized change replaces a decision.
   prompt. Preserve the checkpoint when delivery reselects history, including when a
   handoff body is stored separately from its marker. Providers must expose an enforced tool-free
   generation path, such as OpenCode 2's stateless endpoint, to appear in the picker.
+  Require Codex to acknowledge isolated dynamic tools before sending history. Keep Pi tools,
+  MCP and extensions off and Grok Build's SDK tool list empty. Scope citation aliases to the
+  current prompt, restore real item IDs before fitting and saving, and log only fixed rejection
+  codes and operational metadata. Keep the Labs benefit short and provider caveats in user docs.
   Checkpoints build their own history text, so apply what upstream adds to handoff messages
   (such as `pastedTextSources`) there too.
 - **Context-ratio compaction and rotation.** `contextRotationRatio` (server

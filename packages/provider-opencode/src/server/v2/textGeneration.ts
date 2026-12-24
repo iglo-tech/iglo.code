@@ -281,6 +281,9 @@ export const make = Effect.fn("OpenCode2TextGeneration.make")(function* () {
                 operation: input.operation,
                 detail: "OpenCode text generation failed.",
                 retryable: transientGenerationFailure(cause),
+                reason: TextGenerationOperations.generatorFailureReason(
+                  OpenCode2Server.httpFailureOf(cause)?.response?.status,
+                ),
                 cause,
               }),
         ),

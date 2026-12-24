@@ -582,7 +582,7 @@ function CleanupModelRow() {
   const targets = useTextGenerationTargets({
     environmentId: environment?.environmentId ?? null,
     settings,
-    providers: providers.filter((provider) => provider.supportsTextGeneration !== false),
+    providers,
     projectId: null,
     selections: [
       settings.speechPostProcessingModelSelection,

@@ -4,7 +4,11 @@ import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
+import {
+  isProviderTextGenerationCapable,
+  type ServerProvider,
+  type ServerProviderModel,
+} from "@t3tools/contracts/server";
 import type {
   ServerSettings,
   TextGeneratorConfig,
@@ -325,7 +329,9 @@ export function useTextGenerationTargets(input: {
     ),
   );
   const providers = input.providers.filter(
-    (provider) => !Object.hasOwn(settings.textGenerators, provider.instanceId),
+    (provider) =>
+      isProviderTextGenerationCapable(provider) &&
+      !Object.hasOwn(settings.textGenerators, provider.instanceId),
   );
   return {
     providers: [...providers, ...generatorProviders],

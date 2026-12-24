@@ -761,6 +761,11 @@ export const isProviderAvailable = (snapshot: ServerProvider): boolean =>
 export const isProviderTextGenerationCapable = (snapshot: ServerProvider): boolean =>
   snapshot.supportsTextGeneration !== false;
 
+export const isProviderThreadCheckpointCapable = (snapshot: ServerProvider): boolean =>
+  isProviderTextGenerationCapable(snapshot) &&
+  snapshot.supportsThreadCheckpoint === true &&
+  isProviderAvailable(snapshot);
+
 /** Legacy servers omit this field; keep existing behavior until the server reports it. */
 export const isProviderCheckoutInvestigationCapable = (snapshot: ServerProvider): boolean =>
   snapshot.investigatesCheckout !== false;

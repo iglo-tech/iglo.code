@@ -75,7 +75,16 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
         });
       }
       const launch = buildPiRpcLaunch({
-        launchArgs: resolvedLaunchArgs.args,
+        launchArgs:
+          operation === "generateThreadCheckpoint"
+            ? [
+                ...resolvedLaunchArgs.args,
+                "--no-mcp",
+                "--no-context-files",
+                "--no-skills",
+                "--no-prompt-templates",
+              ]
+            : resolvedLaunchArgs.args,
         environment,
         mcpSession: undefined,
         extensionPath: undefined,
@@ -161,6 +170,7 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
         return yield* new TextGenerationError({
           operation,
           detail: "Pi returned empty output.",
+          reason: "empty-output",
         });
       }
       return yield* TextGenerationOperations.decodeJsonReply(request, "Pi", text);
@@ -193,5 +203,6 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
   return TextGenerationOperations.fromRunner(
     "PiTextGeneration",
     TextGenerationOperations.withoutInvestigation("Pi", runPiJson),
+    { toolFreeCheckpoint: true },
   );
 });
