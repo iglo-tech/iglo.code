@@ -380,9 +380,13 @@ current when an authorized change replaces a decision.
   server setting (on by default, a switch in Sharing & access) turns it off, and
   a managed policy without remote clients refuses it. Pairing has one action:
   **Pair device** at the top of Sharing & access makes a link with the standard
-  scopes in one click. Upstream's **Custom link** dialog (label and scope picker)
-  is removed, **Revoke others** lives inside the expanded client list, and the
-  pairing page tells an unpaired browser where that button is.
+  scopes in one click, also in the view of all environments, where it first asks
+  which one to pair with (`usePairDevice`). Upstream's **Create link** dialog (label
+  and scope picker) and the "Use in another app (MCP)" header button are removed,
+  **Sign out all other clients** sits below the client table instead of the header,
+  and the pairing page tells an unpaired browser where the button is. The switch is
+  also the `tailnet` entry of the shared access settings (`accessSettings.ts`), and
+  revoke texts add `tailnetDeviceReturnsWarning`.
 - **One Connect action for machines.** Settings → Environments has a single
   **Connect** button ([ConnectMachines.tsx](../../../apps/web/src/components/settings/ConnectMachines.tsx),
   upstream's `LinkSeveralEnvironments.tsx`): tick reachable machines, or paste a
@@ -722,7 +726,7 @@ current when an authorized change replaces a decision.
   surface: an instance without a `usageAccess` answer is read
   (`isProviderUsageAccessAllowed` in `contracts/providerInstance.ts`), `UsageSummary`
   no longer carries `accessRequests`, and the Welcome checkbox, Usage question, and
-  thread-details dialog are gone. Only an explicit `denied` from the Settings switch
+  thread-details dialog (`UsageAccessDialog`) are gone. Only an explicit `denied` from the Settings switch
   stops reading. Keep this when upstream changes usage access. Since access starts
   allowed here, denying it is the common change, so `ClaudeDriver` publishes its snapshot through
   `hideDeniedWorkspace`: the managed snapshot keeps a workspace a later probe omits,

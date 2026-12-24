@@ -57,6 +57,11 @@ const RULES: Rule[] = [
   { label: "product name", pattern: /\bT3 Code\b/g },
   // Fork MCP tools take bare names: upstream's `t3_x` is `x` here (see fork-differences.md).
   { label: "prefixed MCP tool name", pattern: /Tool\.make\(\s*["'`](?:t3|iglo[-_]code)_/g },
+  {
+    label: "prefixed MCP tool name in a string",
+    pattern:
+      /["'`]t3_(?:thread|project|task|delegate|submit|schedule|worktree|pull_request|preview|theme|html|memory|pending|orchestrator|link|watch|create)_[a-z_]+["'`]/g,
+  },
 ];
 
 // Tests and recording tools use arbitrary ports and their own T3_* knobs; nothing ships them.
@@ -189,6 +194,21 @@ const ALLOW: [string, string, string][] = [
     "docs/user/migrate-from-t3-code.md",
     "~/.t3 or worktree .t3 path",
     "documents the import's default source home and the old home's worktrees/scratch that stay in place",
+  ],
+  [
+    "apps/server/src/mcp/McpHttpServer.test.ts",
+    "prefixed MCP tool name in a string",
+    "older prompts still name tools with the retired prefix",
+  ],
+  [
+    "apps/server/src/orchestration-v2/toolItemStorage.test.ts",
+    "prefixed MCP tool name in a string",
+    "tool items stored before the rename keep the old name",
+  ],
+  [
+    "packages/provider-acp/src/server/runtimeModel.test.ts",
+    "prefixed MCP tool name in a string",
+    "tool calls from sessions started before the rename keep the old name",
   ],
 ];
 

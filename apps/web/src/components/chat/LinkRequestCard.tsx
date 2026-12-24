@@ -481,13 +481,13 @@ function LinkRequestDialog(props: {
                         <span className="block text-xs text-muted-foreground">
                           {unnamed ? (
                             <T>
-                              Create a link on a machine: Settings → Sharing & access → Authorized
-                              clients → Pair device, then paste its code here.
+                              Create a link on a machine: Settings → Sharing & access → Clients →
+                              Pair device, then paste its code here.
                             </T>
                           ) : (
                             <T>
                               Create a link on <Var>{targetName}</Var>: Settings → Sharing & access
-                              → Authorized clients → Pair device, then paste its code here.
+                              → Clients → Pair device, then paste its code here.
                             </T>
                           )}
                         </span>

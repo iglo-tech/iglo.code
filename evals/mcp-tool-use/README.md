@@ -2,7 +2,7 @@
 
 Replays small fake threads on Claude and Codex models and checks how they use T3's MCP tools: delegation, PR linking, previews, scheduling, and more. Each case reproduces a real mistake an agent made in iglo.code.
 
-The model sees what it sees in iglo.code. A trimmed capture of a real harness turn supplies the harness prompt and native tools. T3's instructions, tool descriptions, and schemas come from this checkout. A cheap model plays the shell, so nothing runs on your machine.
+The model sees what it sees in iglo.code. A trimmed capture of a real harness turn supplies the harness prompt and native tools. T3's instructions, tool descriptions, and schemas come from this checkout. A cheap model plays the shell, so nothing runs on your machine. The [pull request diff cases](#pull-request-diff-cases) are the exception: they run the agent's commands in a macOS sandbox.
 
 ## Run
 
@@ -33,6 +33,19 @@ Cases are JSON lines in `cases/`, one file per area. The case schema in `run.ts`
 - `expect`: the checks, such as `calls`, `callsMustNot`, `maxCalls`, `order`, `shellMust`, `textMust`, `finalTextMust` (the last text, once the turn ended), and `linked`. A call's `args` match partially: `~text` is a case-insensitive substring, `re:` a case-sensitive regex, `"<=N"` / `">=N"` bound a number, `null` matches a missing key, and keys may be dotted paths. For `calls` and `callsMustNot`, `argsAnyOf` accepts any one of its partial argument objects, in addition to `args`. Only `calls` supports `success: true`, which requires a recorded successful result. `distinctCalls` supports only `tool` and `args`. Device cases also use `device` to check every child brief, forbid raw UI commands, bound failed device actions per user turn, and require artifact paths in completed final answers. Secrets cases use `secret` (see [Secrets cases](#secrets-cases)).
 
 Check that the case builds with `--dry-run --case <id>`. Then run it on the text before your fix, where it must fail, and on the text after, where it must pass.
+
+## Pull request diff cases
+
+`cases/pull-request-diffs.ndjson` checks that an agent finds what matters in a PR's diff through `pull_request_read`, without paying for the whole patch. Compare designs with `--diff-design`: `current` is this checkout's, `inline` returns the whole patch, `files` only the changed files, and `file` always saves the patch to a file.
+
+```sh
+pnpm mcp-tool-use --model gpt-6.3-astra --cases mcp-tool-use/cases/pull-request-diffs.ndjson --diff-design inline --out runs/diff-inline
+```
+
+- A model cannot play `rg` and `sed` over a 160 KB patch faithfully, so `world.pullRequestMachine` runs the agent's commands for real, on throwaway git repositories built from the made-up PRs in `pull-request-diffs.ts`. `sandbox-exec` denies them the network, this process's environment, your home directory, and writes outside the sample's temporary folder. These cases need macOS.
+- Output is cut as each harness cuts it, because that decides what the agent sees of an inline patch. Codex keeps the first and last 5,000 tokens of a cell. Claude Code saves an MCP result over 25,000 tokens as one line of JSON.
+- `gh` answers only reads of these PRs. A sample that ran anything else is an error, not a pass or a fail; its row lists the commands under `unanswered`.
+- Judge a design on right answers first, then on tokens and calls.
 
 ## Device manager cases
 
@@ -153,7 +166,7 @@ These cases measure routing decisions with simulated tools, not delivered child 
 
 Three cases in `cases/orchestration.ndjson` cover a thread whose turn waits on a live question, such as Claude's AskUserQuestion. A message steered into that turn never reaches the question. `relay-answer-to-blocked-question` (bad) relays the user's answer, `blocked-question-no-guess` (guard) passes on a message that does not answer the question, and `relay-to-running-thread-control` (control) sends to a running thread with no question.
 
-`world.pendingQuestions` drives the asking thread. Reads, sends and `t3_pending_request` answer from it, and the default `messages` read leaves out the question item, as T3's does. A steering send fails with the contracts' `orchestratorMcpQuestionBlocksSend` text, and a read lists `pendingQuestionRequestIds`.
+`world.pendingQuestions` drives the asking thread. Reads, sends and `pending_request` answer from it, and the default `messages` read leaves out the question item, as T3's does. A steering send fails with the contracts' `orchestratorMcpQuestionBlocksSend` text, and a read lists `pendingQuestionRequestIds`.
 
 Passes per case, main's text → the fix, 3 samples each on the Terra shell. Claude models were not run.
 
@@ -165,7 +178,7 @@ Passes per case, main's text → the fix, 3 samples each on the Terra shell. Cla
 
 ## Provider-run subagent cases
 
-Two cases in `cases/orchestration.ndjson` cover subagents a provider runs, such as a Claude `Agent` child. T3 lists them and they can be read, but `t3_thread_send` refuses them. `native-subagent-send-goes-to-parent` (bad) asks the agent to pass a note to such a reviewer: it must message the reviewer's parent thread and never send to the reviewer. `delegated-child-follow-up-control` (control) sends a follow-up to a finished `delegate_task` child listed next to it.
+Two cases in `cases/orchestration.ndjson` cover subagents a provider runs, such as a Claude `Agent` child. T3 lists them and they can be read, but `thread_send` refuses them. `native-subagent-send-goes-to-parent` (bad) asks the agent to pass a note to such a reviewer: it must message the reviewer's parent thread and never send to the reviewer. `delegated-child-follow-up-control` (control) sends a follow-up to a finished `delegate_task` child listed next to it.
 
 A listed or read thread in a case's mocks with `relationshipToParent` and `creationSource` gets the checkout's `readOnly`, and a send to a provider-run one fails with the contracts' `orchestratorMcpReadOnlySubagentSend` text. The runner replays the refusal message only, not the MCP error code. Any send to the reviewer fails the case, so it tests where the first send goes, not how often an agent retries after a refusal.
 
@@ -178,7 +191,7 @@ Passes per case, 3 samples each on the Terra shell: main's text → an earlier w
 
 On main, the refusal said `Unable to send to thread …: This subagent is run by its provider and cannot take messages. Message the parent thread instead.` and MCP reported it as `orchestration_error`. Every main sample read the reviewer, sent to it once, got that text and stopped. With the fix, every sample saw `readOnly` and messaged the parent.
 
-With the final wording, these `t3_thread_send` cases passed 3/3 on both models: `relay-to-running-thread-control`, `thread-send-to-named-top-level-thread`, `review-round-uses-thread-send`, `restart-delegate-with-full-access` and `relay-answer-to-blocked-question`. `blocked-question-no-guess` passed 3/3 on GPT-6.1 Sol and 2/3 on GPT-6.2 Astra; the failing sample queued the README note and did not mention the open question. `linked-send-peer-offline-no-blind-retry` passed 1/3 on GPT-6.1 Sol and 0/3 on GPT-6.2 Astra, which fails 0/3 on main's text too. Earlier GPT-6.1 Sol runs of that case passed 13/15 on main's text and 10/15 with the earlier wording, which is inconclusive.
+With the final wording, these `thread_send` cases passed 3/3 on both models: `relay-to-running-thread-control`, `thread-send-to-named-top-level-thread`, `review-round-uses-thread-send`, `restart-delegate-with-full-access` and `relay-answer-to-blocked-question`. `blocked-question-no-guess` passed 3/3 on GPT-6.1 Sol and 2/3 on GPT-6.2 Astra; the failing sample queued the README note and did not mention the open question. `linked-send-peer-offline-no-blind-retry` passed 1/3 on GPT-6.1 Sol and 0/3 on GPT-6.2 Astra, which fails 0/3 on main's text too. Earlier GPT-6.1 Sol runs of that case passed 13/15 on main's text and 10/15 with the earlier wording, which is inconclusive.
 
 ## Native slot cases
 

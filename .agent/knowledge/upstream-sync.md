@@ -30,7 +30,7 @@ Lessons from past imports. The procedure is the
 
 `check-fork-identity.ts` passes these forms, so also search the lines the import added:
 
-- MCP tool names in strings and regexes (`"t3_pending_request"`). Fork tools have no prefix.
+- MCP tool names in regexes and prose, and quoted names of tool families its rule does not list. Fork tools have no prefix.
 - A bare `"t3-code"` in an array or constant, and `t3code-` in regexes, systemd scope or slice names.
 - `T3_*` variables outside a direct environment read, such as in template strings, shell text and `vi.stubEnv`.
 - A bare `"t3"` file name in path joins, and `[\\/]t3` in regexes.

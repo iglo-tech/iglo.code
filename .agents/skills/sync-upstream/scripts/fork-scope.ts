@@ -164,12 +164,18 @@ export const REMOVED_PATHS = [
   "apps/web/src/components/sidebar/SidebarEnvironmentFilter.tsx",
   // Native markdown autolink parsing for the removed mobile client.
   "packages/shared/src/markdownNativeAutolinks.*",
+  // Dialog that asks before reading usage; the fork reads it without asking.
+  "apps/web/src/components/usage/UsageAccessDialog.*",
   // Sidebar host-pressure pill dismissals; the fork shows load on the Fleet page.
   "packages/client-runtime/src/hostPressureDismissals.*",
   "apps/web/src/components/sidebar/SidebarHostPressureWarning.*",
   // Terminal input and thread title helpers shared only by the native mobile apps.
   "packages/client-runtime/src/mobileTerminalInput.*",
   "packages/client-runtime/src/mobileThreadTitle.*",
+  // Row dragging, SF Symbols and link storage shared only by the native mobile apps.
+  "packages/client-runtime/src/groupedRowDrag.*",
+  "packages/client-runtime/src/machineSymbols.*",
+  "packages/client-runtime/src/createdPairingLinks.*",
   // ZIP tree and image cache key helpers shared only by the native mobile apps.
   "packages/client-runtime/src/zip/zipTree.*",
   "packages/client-runtime/src/state/assetImageCacheKey.*",
@@ -209,6 +215,7 @@ export const REMOVED_PATHS = [
   "apps/web/src/browser/desktopTabLifetime.test.ts",
   "apps/web/src/browser/hostedBrowserWebviewStyle.test.ts",
   "apps/web/src/cloud/linkEnvironment.test.ts",
+  "packages/client-runtime/src/cloudLink.test.ts",
   "apps/web/src/cloud/managedAuth.test.ts",
   "apps/web/src/cloud/publicConfig.test.ts",
   // Desktop app custom-frontend loader (Vite plugin and its test).

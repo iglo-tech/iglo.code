@@ -7,7 +7,10 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import { isProviderInstallActive } from "@t3tools/client-runtime/provider-install";
+import {
+  isProviderInstallActive,
+  vendorInstallerNote,
+} from "@t3tools/client-runtime/provider-install";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
@@ -159,6 +162,10 @@ function ProviderSetupActions({
   const installed =
     provider.installed || (!usesCustomBinary && installation?.installedVersion != null);
   const checking = !installed && isProviderCheckPending(provider);
+  const installerNote =
+    !installActive && !checking && provider.setup?.canInstall && !usesCustomBinary
+      ? vendorInstallerNote(provider, installation)
+      : null;
   const queryError = authQuery.error ?? installQuery.error;
   const actionsDisabled = pendingLabel !== null || queryError !== null;
   const linkedPath = provider.versionAdvisory?.executablePath ?? installation?.executablePath;
@@ -244,6 +251,11 @@ function ProviderSetupActions({
                 </T>
               </p>
             ) : null}
+            {installerNote === null ? null : (
+              <p dir={textDirection(m(installerNote))} className="text-muted-foreground">
+                {m(installerNote)}
+              </p>
+            )}
             {usesCustomBinary ? (
               <p className="text-muted-foreground">
                 <T>Uses the custom binary path below. Install and update it there yourself.</T>

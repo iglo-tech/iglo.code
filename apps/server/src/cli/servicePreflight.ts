@@ -17,7 +17,6 @@ import { databaseLiveBytes } from "../persistence/databaseMigrationHead.ts";
 import { migrationPrefetchBytes } from "../persistence/Migrations.ts";
 import { AGENT_THREAD_ENV } from "../preview/PortScanner.ts";
 import * as ProcessRunner from "../processRunner.ts";
-import { serviceTaskName } from "../serviceLauncher.ts";
 import packageJson from "../../package.json" with { type: "json" };
 import { hostShellWord } from "./invocation.ts";
 
@@ -43,11 +42,15 @@ export const trialUnderLauncher = Effect.fn("cli.service_preflight.trial")(funct
   // IGLO_CODE_HOME cannot redirect the update away from this service.
   const path = yield* Path.Path;
   const baseDir = path.dirname(path.dirname(databasePath));
+  const home = `--base-dir ${hostShellWord(platform, baseDir)}`;
   return {
-    updateCommand: `iglo.code update ${packageJson.version} --yes --base-dir ${hostShellWord(platform, baseDir)}`,
-    platform,
-    windowsTask: serviceTaskName(environment.USERDOMAIN ?? "", environment.USERNAME ?? ""),
+    updateCommand: `iglo.code update ${packageJson.version} --yes ${home}`,
+    restartCommand: `iglo.code service restart ${home}`,
     runningLauncherVersion: running,
+    // A server whose launcher cannot be told may not run under the service at all.
+    nextLauncherVersion: running
+      ? yield* installedLauncherVersion(baseDir).pipe(Effect.provide(ProcessRunner.layer))
+      : undefined,
     launcherVersion:
       launcherProtocol === 3
         ? yield* installedLauncherVersion().pipe(Effect.provide(ProcessRunner.layer))

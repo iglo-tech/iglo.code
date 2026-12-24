@@ -20,7 +20,7 @@ import {
   collectUpdateEverythingResult,
   getUpdateEverythingToastView,
 } from "./updateEverything.logic";
-import { getProviderUpdateRunOutcome } from "../ProviderUpdateLaunchNotification.logic";
+import { getProviderUpdateRunOutcome } from "@t3tools/client-runtime/provider-update-all";
 
 function machine(
   id: string,

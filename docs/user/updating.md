@@ -112,16 +112,42 @@ Only one server can use an iglo.code home directory at a time. If startup
 reports that another server owns it, stop that server before retrying, or use a
 separate home directory and pair with the running server.
 
-If the server refuses an update from the app and names a command to run on the
-server machine, a background service started by an older version could roll
-back a long database upgrade. Nothing was stopped or changed. In a terminal
-outside iglo.code (stopping the service closes iglo.code's terminals), stop the
-service (`systemctl --user stop iglo.code` on Linux), copy the database file the
-message names with any `-wal` and `-shm` files beside it, then run the command
-from the message (`iglo.code update --yes --base-dir <iglo.code home>`). It has
-no time limit, and the service finishes the upgrade. Follow "Upgrading database
-(N of M)" in `userdata/logs/boot-service.log` in that home. Later updates can
-run from the app again.
+### Update refused: old service launcher
+
+An update from the app replaces the server, but the background service's launcher
+keeps running until the service restarts. A launcher from an older version, or
+one whose version can't be checked, could damage the database if a long upgrade
+rolls back. iglo.code then refuses the update and leaves everything running.
+
+**If the error names an `iglo.code service restart` command**, a safe launcher is
+already installed. Run that command on the server machine, wait for the app to
+reconnect, and update from the app again.
+
+**Otherwise, update once on the server machine.** This way makes no backup, so
+don't skip the copy. Use a terminal outside iglo.code, because stopping the
+service closes iglo.code's terminals.
+
+1. Stop the service and wait until it has exited.
+   - Linux: `systemctl --user stop iglo.code`, then check it with
+     `systemctl --user status iglo.code`.
+   - macOS: `launchctl bootout gui/$(id -u)/code.iglo.service`, then repeat
+     `launchctl print gui/$(id -u)/code.iglo.service` until it can't find the
+     service.
+2. Copy the database file the error names, with any `-wal` and `-shm` files
+   beside it. For the default home:
+
+   ```sh
+   mkdir -m 700 ~/iglo-code-backup && cp ~/.iglo.code/userdata/statev2.sqlite* ~/iglo-code-backup/
+   ```
+
+3. Run the command from the error, such as
+   `iglo.code update --yes --base-dir ~/.iglo.code`. The upgrade has no time limit.
+   Follow "Upgrading database (N of M)" in `userdata/logs/boot-service.log` in
+   that home. If it is interrupted, finished steps are kept.
+4. Check `iglo.code service status`. If the service isn't running, run
+   `iglo.code service install`.
+
+Later updates can run from the app again.
 
 ## Update providers
 

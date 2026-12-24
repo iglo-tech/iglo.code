@@ -2,6 +2,7 @@ import * as NodeSqlite from "node:sqlite";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import { updatingTroubleshootingUrl } from "@t3tools/contracts/server";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -107,6 +108,46 @@ it.each([
 
   expect(result.status).toBe(status);
   if (result.status === "blocked") expect(result.reason).toContain("`iglo.code update --yes`");
+});
+
+it.each([
+  [
+    "an old launcher whose installed service already starts a safe one",
+    {
+      runningLauncherVersion: "1.0.68",
+      nextLauncherVersion: "1.3.0",
+      restartCommand: "iglo.code service restart --base-dir /home/me/.iglo.code",
+    },
+    "Run `iglo.code service restart --base-dir /home/me/.iglo.code`",
+  ],
+  [
+    "an old launcher whose service would start an old launcher again",
+    {
+      runningLauncherVersion: "1.0.68",
+      nextLauncherVersion: "1.0.68",
+      restartCommand: "iglo.code service restart --base-dir /home/me/.iglo.code",
+    },
+    "The running iglo.code@1.0.68 service launcher cannot update safely.",
+  ],
+  [
+    "an unverified running launcher",
+    { runningLauncherVersion: null },
+    "Could not verify that the running service launcher can update safely.",
+  ],
+] as const)("blocks %s with short copy and a More info link", (_, trial, prefix) => {
+  const result = runServicePreflight({
+    databasePath: "/missing/statev2.sqlite",
+    launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
+    trial: { ...noMemory, ...trial },
+    version: "9.8.7",
+  });
+
+  expect(result.status).toBe("blocked");
+  if (result.status !== "blocked") return;
+  const moreInfo = `More info: ${updatingTroubleshootingUrl("update-refused-old-service-launcher")}`;
+  expect(result.reason.startsWith(prefix)).toBe(true);
+  expect(result.reason).toContain("nothing was changed");
+  expect(result.reason.endsWith(moreInfo)).toBe(true);
 });
 
 const makeDatabase = Effect.fn("makeDatabase")(function* () {

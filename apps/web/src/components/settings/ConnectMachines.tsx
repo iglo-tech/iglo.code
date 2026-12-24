@@ -301,8 +301,8 @@ export function ConnectMachinesDialog({
           <DialogDescription>
             <T>
               Each machine you connect is linked both ways with full access, and every browser that
-              reaches one of them reaches the others too. Each link appears under Authorized clients
-              in that machine's Sharing & access, where it can be revoked.
+              reaches one of them reaches the others too. Each link appears under Clients in that
+              machine's Sharing & access, where it can be revoked.
             </T>
           </DialogDescription>
         </DialogHeader>

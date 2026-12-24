@@ -7,11 +7,13 @@ import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import {
   canOneClickUpdateProviderCandidate,
-  getProviderUpdateSidebarPillView,
   isProviderUpdateCandidate,
-  reuseProviderUpdateCandidates,
   type ProviderUpdateCandidate,
   getProviderUpdateRunOutcome,
+} from "@t3tools/client-runtime/provider-update-all";
+import {
+  getProviderUpdateSidebarPillView,
+  reuseProviderUpdateCandidates,
 } from "./ProviderUpdateLaunchNotification.logic";
 
 const checkedAt = "2026-04-23T10:00:00.000Z";
