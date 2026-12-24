@@ -135,6 +135,7 @@ import {
   stoppedDelegatedTasksNote,
   stoppedPullRequestWatchesNote,
 } from "./RestartBackgroundNote.ts";
+import { checkpointVersion } from "./threadCheckpoint.ts";
 import { ThreadCheckpoints } from "./ThreadCheckpointService.ts";
 import { contextRotationRequested } from "./ForkContextRotation.ts";
 
@@ -1188,7 +1189,8 @@ export const layer: Layer.Layer<
                     // Slash command turns defer history to the next turn.
                     slashCommandMessageIds.has(source.userMessageId) &&
                     (handoff.history?.checkpoint === undefined ||
-                      manualCheckpointStillCurrent(source)))),
+                      (handoff.history.checkpoint.prefix.startsWith(checkpointVersion) &&
+                        manualCheckpointStillCurrent(source))))),
             )));
       const isSideChatHandoff = (handoff: OrchestrationV2ContextHandoff) =>
         projection.thread.lineage.sideChat === true &&

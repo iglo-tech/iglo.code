@@ -1199,6 +1199,7 @@ it.effect.each([
                     "Preserve the format and review the diff before opening the PR.",
                   );
                   assert.notInclude(prompt, "old output from parser.test.ts");
+                  assert.notInclude(prompt, "Parser work in progress.");
                   if (calls === 2) {
                     yield* Deferred.succeed(secondChunkInvoked, undefined);
                     if (scenario === "retry-partial")
@@ -1835,6 +1836,30 @@ it.effect.each([
         }
         if (multiChunk) {
           yield* events.write({
+            events: [
+              "Parser work in progress.",
+              "Parser fix merged in change 817. Issue closed.",
+            ].map((text, index) =>
+              turnItemUpdatedEvent(
+                "report-" + index,
+                {
+                  ...base,
+                  id: TurnItemId.make("report-" + index),
+                  ordinal: 6 + index,
+                  type: "user_message",
+                  inputIntent: "steer",
+                  status: "completed",
+                  createdBy: "agent",
+                  creationSource: "mcp",
+                  messageId: MessageId.make("report-" + index),
+                  attachments: [],
+                  text,
+                },
+                now,
+              ),
+            ),
+          });
+          yield* events.write({
             events: Array.from({ length: 11 }, (_, index) =>
               turnItemUpdatedEvent(
                 `checkpoint-chunk-${index}`,
@@ -2168,6 +2193,13 @@ it.effect.each([
             old.providerThread.nativeThreadRef?.nativeId,
           );
           assert.include(retry.message.text, "The parser tests now pass");
+          if (multiChunk) {
+            assert.include(retry.message.text, "Parser fix merged in change 817. Issue closed.");
+            assert.isBelow(
+              retry.message.text.indexOf("Parser work in progress."),
+              retry.message.text.indexOf("Parser fix merged"),
+            );
+          }
           if (scenario === "ready") {
             assertEvidence(retry.message.text);
             assertEvidence(prompts[0]!, true);

@@ -1,4 +1,6 @@
 import { expect, test } from "vite-plus/test";
+import { historyCost, renderHistory } from "@t3tools/provider-core/server/handoffBudget";
+import type { ThreadCheckpointEntry } from "@t3tools/provider-core/server/textGeneration";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { renderThreadCheckpoint } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
@@ -7,7 +9,7 @@ import {
   fitCheckpoint,
   prepareCheckpointInput,
 } from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
-import { cases } from "./cases.ts";
+import { cases, reportHistory } from "./cases.ts";
 import { grade } from "./grade.ts";
 
 test.each(cases)("preserves checkpoint continuity for $id", (fixture) => {
@@ -259,4 +261,91 @@ test("scopes short citations to the supplied chunk and restores provenance befor
   );
   expect(fitCheckpoint([{ ...goal, text: " " }], sources)).toBe("empty-text");
   expect(fitCheckpoint([], sources)).toBe("missing-goal");
+});
+
+test("answers from original reports after six rewrites and a later reversal", () => {
+  const first = prepareCheckpointInput(reportHistory, undefined, true)!;
+  expect(first.chunks).toHaveLength(6);
+  const eventId = (run: number) =>
+    reportHistory.find((event) => event.ordinal === run)!.message.itemId;
+  let entries: ThreadCheckpointEntry[] = [];
+  for (const [chunk, lines] of first.chunks.entries()) {
+    const { prompt, sources, aliases } = checkpointPrompt({
+      previous: entries,
+      chunk,
+      events: lines.map(({ line }) => line),
+      recent: first.recentText,
+      state: " ".repeat(3_200),
+    });
+    expect(Buffer.byteLength(prompt)).toBeLessThanOrEqual(64_000);
+    if (chunk === 0) {
+      expect(prompt.indexOf("No pull request yet.")).toBeLessThan(
+        prompt.indexOf("tracking issue is closed"),
+      );
+    } else {
+      expect(prompt).not.toContain("No pull request yet.");
+    }
+    const notes: ThreadCheckpointEntry[] = [
+      { section: "goal", text: "Review the docs.", sources: [aliases.get(eventId(45))!] },
+      { section: "open", text: "Parser work still pending.", sources: [aliases.get(eventId(4))!] },
+    ];
+    if (chunk === 0)
+      notes.push({
+        section: "attempt",
+        text: "Change 817 merged.",
+        sources: [aliases.get(eventId(8))!],
+      });
+    const fitted = fitCheckpoint(notes, sources);
+    if (typeof fitted === "string") throw new Error(fitted);
+    entries = fitted;
+  }
+  const render = (input: typeof first) => {
+    const context = renderThreadCheckpoint({
+      entries,
+      originals: input.originals,
+      humanSources: input.humanSources,
+      state: "{}",
+      prefix: "fixture",
+      fingerprint: "fixture",
+      modelSelection: { instanceId: ProviderInstanceId.make("fixture"), model: "fixture" },
+    });
+    const tail = input.recent.map(({ message }) => message);
+    expect(historyCost(tail, context)).toBeLessThan(64_000);
+    return renderHistory(tail, context);
+  };
+  const result = (delivery: string) =>
+    delivery
+      .split("\n")
+      .findLast(
+        (line) => line.includes("Parser task") && line.includes('"author":"automated input"'),
+      );
+  const delivery = render(first);
+  expect(result(delivery)).toContain("merged");
+  expect(delivery.indexOf("Parser work still pending.")).toBeLessThan(
+    delivery.indexOf("tracking issue is closed"),
+  );
+  expect(delivery).toContain("https://github.com/acme/app/pull/817");
+  expect(delivery).toContain(eventId(8));
+  expect(delivery).toContain("Never publish or deploy.");
+  expect(delivery).toContain("Checked batch 45.");
+  const report = reportHistory.find((event) => event.ordinal === 8)!;
+  const text = "Parser task reverted. Issue reopened. No permission to deploy.";
+  const later = prepareCheckpointInput(
+    [
+      ...reportHistory,
+      {
+        ...report,
+        ordinal: 46,
+        automatedBody: text,
+        message: { ...report.message, itemId: TurnItemId.make("undo"), text },
+      },
+    ],
+    {
+      through: 45,
+      tail: new Set([...first.reserved, ...first.recent.map((event) => event.message.itemId)]),
+    },
+    true,
+  )!;
+  expect(result(render(later))).toContain("reverted. Issue reopened.");
+  expect(render(later)).toContain("Never publish or deploy.");
 });

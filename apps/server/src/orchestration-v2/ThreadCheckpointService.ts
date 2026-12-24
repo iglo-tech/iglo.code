@@ -40,6 +40,7 @@ import {
 import { contextBoundaryOrdinal, isScheduledFreshRun } from "./contextBoundary.ts";
 import {
   checkpointDigest,
+  checkpointVersion,
   checkpointPrompt,
   prepareCheckpointInput,
   fitCheckpoint,
@@ -262,6 +263,10 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     if (item.type === "user_message" && isCompactionCommandMessage({ ...item, role: "user" }))
       return [];
     const decision = item.type === "approval_request" ? decisions.get(item.requestId) : undefined;
+    const input =
+      item.type === "user_message"
+        ? { ...item, text: item.text + pastedTextSources(item, attachmentsDir) }
+        : item;
     const historical =
       item.type === "approval_request" && decision !== undefined
         ? {
@@ -282,13 +287,7 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
               reason: item.reason,
             }),
           }
-        : historicalMessage(
-            limitCommandOutput(
-              item.type === "user_message"
-                ? { ...item, text: item.text + pastedTextSources(item, attachmentsDir) }
-                : item,
-            ),
-          );
+        : historicalMessage(limitCommandOutput(input));
     if (historical === null) return [];
     const run = item.runId === null ? undefined : runById.get(item.runId);
     const automatedRetryPrompt =
@@ -298,7 +297,14 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     return [
       {
         ordinal: run?.ordinal ?? 0,
-        human: item.type === "user_message" && item.createdBy === "user" && !automatedRetryPrompt,
+        human:
+          item.type === "user_message" &&
+          item.createdBy === "user" &&
+          item.scheduledTaskId === undefined &&
+          !automatedRetryPrompt,
+        ...(input.type === "user_message" && input.text !== historical.text
+          ? { automatedBody: input.text }
+          : {}),
         updatedAt: item.updatedAt,
         message: {
           ...historical,
@@ -324,6 +330,7 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     }
   }
   const prefix = (through: number) =>
+    checkpointVersion +
     checkpointDigest(
       events
         .filter((event) => event.ordinal <= through)
@@ -346,7 +353,6 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     prefix,
     range,
     fingerprint: checkpointDigest([
-      "checkpoint-v2",
       providerThread.id,
       providerThread.nativeThreadRef.nativeId,
       thread.modelSelection,
