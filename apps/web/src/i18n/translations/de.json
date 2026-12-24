@@ -13334,5 +13334,6 @@
   "fb1e0a1a9e287b2d": "Anmeldung erforderlich",
   "fbe75e806cee70d9": ["Kopplungslink offen, noch ", ["count"], " T."],
   "fe670bac1732e300": ["Diese Sitzung kann Anbieter anzeigen, aber ihre Einstellungen hier nicht ändern: ", ["environments"]],
-  "ffcb5edff7f668ac": ["Der Zugriff auf ", ["environments"], " bleibt bestehen, weil du dort keine Clients widerrufen darfst."]
+  "ffcb5edff7f668ac": ["Der Zugriff auf ", ["environments"], " bleibt bestehen, weil du dort keine Clients widerrufen darfst."],
+  "d47033fceef84cc2": "Deine Tailscale-Geräte können sich weiterhin selbst wieder verbinden, solange „Meinen Tailscale-Geräten vertrauen“ aktiviert ist."
 }

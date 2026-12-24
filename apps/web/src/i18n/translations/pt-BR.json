@@ -13038,5 +13038,6 @@
   "fb1e0a1a9e287b2d": "Precisa de login",
   "fbe75e806cee70d9": ["Link de pareamento aberto, ", ["count"], " d restantes"],
   "fe670bac1732e300": ["Esta sessão pode ver os provedores, mas não pode alterar as configurações deles em: ", ["environments"]],
-  "ffcb5edff7f668ac": ["Ele mantém o acesso a ", ["environments"], ", onde você não pode revogar clientes."]
+  "ffcb5edff7f668ac": ["Ele mantém o acesso a ", ["environments"], ", onde você não pode revogar clientes."],
+  "d47033fceef84cc2": "Seus dispositivos do Tailscale ainda podem se reconectar sozinhos enquanto “Confiar nos meus dispositivos do Tailscale” estiver ativado."
 }

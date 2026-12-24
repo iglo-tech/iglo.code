@@ -44,6 +44,8 @@ A test fixture with the upstream name can hide a real runtime bug, so check the 
 - `agentContextBudget.json`: use the values `AgentContextBudget.test.ts` measures, never either side of the conflict.
 - Eval cases (`*.ndjson`): merge by `id`, then apply the fork's names.
 - Exports whose only users were the removed native apps go into `ignoreIssues` in `knip.jsonc`.
+- `@t3tools/contracts` has no barrel: a fork-only contracts module needs its own entry in the `exports` of `packages/contracts/package.json`.
+- When upstream moves settings code into `packages/client-runtime`, fork edits to the old web file (links, wording) are lost without a conflict. Compare the moved code with the fork's old file.
 - Fork-only tests that break the mock rule go into `oxlint-plugin-t3code/legacy-mock-soup-allowlist.json`.
 
 ## Proving a failure is not from the sync

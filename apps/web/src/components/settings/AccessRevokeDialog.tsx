@@ -6,7 +6,10 @@ import {
   deviceRevocationFailure,
   revokeDevice,
 } from "@t3tools/client-runtime/access-matrix";
-import { revokedOtherClientsMessage } from "@t3tools/client-runtime/environment-access";
+import {
+  otherClientsReturn,
+  revokedOtherClientsMessage,
+} from "@t3tools/client-runtime/environment-access";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
@@ -151,9 +154,7 @@ export const otherClientsRevokeRun = (environment: RevokeEnvironment, m: M) =>
       toastManager.add({
         type: "success",
         title: revokedOtherClientsMessage(count, m),
-        description: m(
-          msg("Other paired clients will need a new pairing link before reconnecting."),
-        ),
+        description: otherClientsReturn(m),
       });
     },
   );

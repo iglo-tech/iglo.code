@@ -13093,5 +13093,6 @@
   "fb1e0a1a9e287b2d": "Requiere inicio de sesión",
   "fbe75e806cee70d9": ["Enlace de emparejamiento abierto, quedan ", ["count"], " d"],
   "fe670bac1732e300": ["Esta sesión puede ver los proveedores, pero no cambiar sus ajustes en: ", ["environments"]],
-  "ffcb5edff7f668ac": ["Mantiene su acceso a ", ["environments"], ", donde no puedes revocar clientes."]
+  "ffcb5edff7f668ac": ["Mantiene su acceso a ", ["environments"], ", donde no puedes revocar clientes."],
+  "d47033fceef84cc2": "Tus dispositivos de Tailscale pueden volver a conectarse por su cuenta mientras «Confiar en mis dispositivos de Tailscale» esté activado."
 }

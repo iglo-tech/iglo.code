@@ -13848,5 +13848,6 @@
   "fb1e0a1a9e287b2d": "Wymaga logowania",
   "fbe75e806cee70d9": ["Link parowania otwarty, zostało ", ["count"], " d"],
   "fe670bac1732e300": ["Ta sesja może wyświetlać dostawców, ale nie może zmieniać ich ustawień w: ", ["environments"]],
-  "ffcb5edff7f668ac": ["Zachowa dostęp do ", ["environments"], ", gdzie nie możesz unieważniać klientów."]
+  "ffcb5edff7f668ac": ["Zachowa dostęp do ", ["environments"], ", gdzie nie możesz unieważniać klientów."],
+  "d47033fceef84cc2": "Twoje urządzenia w Tailscale nadal mogą same połączyć się ponownie, dopóki opcja „Ufaj moim urządzeniom w Tailscale” jest włączona."
 }

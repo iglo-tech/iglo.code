@@ -102,7 +102,8 @@ const workflowReasonsAtom = Atom.make<ReadonlyMap<string, string>>(new Map()).pi
 const EVERY_KIND = "*";
 const EVERY_WORKFLOW = "";
 const SKELETON_ROWS = Array.from({ length: 14 }, (_, index) => index);
-const WORKFLOWS_GUIDE_URL = "https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md";
+const WORKFLOWS_GUIDE_URL =
+  "https://github.com/iglo-tech/iglo.code/blob/main/docs/user/workflows.md";
 
 /**
  * The keys a page scrolls by, applied to what scrolls inside `region`. The views shown there

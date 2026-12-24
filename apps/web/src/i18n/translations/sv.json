@@ -12822,5 +12822,6 @@
   "fb1e0a1a9e287b2d": "Kräver inloggning",
   "fbe75e806cee70d9": ["Parkopplingslänk öppen, ", ["count"], " d kvar"],
   "fe670bac1732e300": ["Den här sessionen kan visa leverantörer men inte ändra deras inställningar på: ", ["environments"]],
-  "ffcb5edff7f668ac": ["Den behåller åtkomsten till ", ["environments"], ", där du inte kan återkalla klienter."]
+  "ffcb5edff7f668ac": ["Den behåller åtkomsten till ", ["environments"], ", där du inte kan återkalla klienter."],
+  "d47033fceef84cc2": "Dina Tailscale-enheter kan fortfarande återansluta på egen hand så länge ”Lita på mina Tailscale-enheter” är på."
 }

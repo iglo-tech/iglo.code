@@ -361,6 +361,9 @@ current when an authorized change replaces a decision.
   server instead of rejecting with "Service selection changed", and the commit
   clears `.restart-pending`. See `#selectUpdate` in
   [serviceLauncher.ts](../../../apps/server/src/serviceLauncher.ts).
+  The update preflight ([servicePreflight.ts](../../../apps/server/src/cloud/servicePreflight.ts))
+  asks the running launcher's executable for its version on Linux, because the unit names a fixed
+  path, and compares it with fork versions (`FIRST_LAUNCHER_WITH_SAFE_ROLLBACK`), not upstream nightlies.
 - **Device and remote features.** Retain the Device panel, local/SSH device hosts,
   `expo-device-hub`, `agent-device`, provider helpers, Browser streams, and
   local and Tailscale connections. Device tool installation and execution
@@ -799,7 +802,8 @@ current when an authorized change replaces a decision.
   for all active delegated tasks. Manual generation runs outside the checkout lease. Keep the
   original native session available for rewinds until an ordinary prompt takes the checkpoint.
   Keep the original rewind target through baseline capture and prompt staging. Commit the
-  replacement and pending delivery together immediately before invoking the adapter. Restore both
+  replacement and pending delivery together immediately before invoking the adapter; upstream's
+  `onPromptOffer` records only ordinary handoffs. Restore both
   if cancellation prevents invocation or the adapter confirms it dropped the prompt, while the
   attempt still owns the replacement.
   Accepted work, including non-compaction slash commands, can make a pending checkpoint stale.
@@ -835,7 +839,8 @@ current when an authorized change replaces a decision.
   `idleCompactionWindow` in
   [ForkContextRotation.ts](../../../apps/server/src/orchestration-v2/ForkContextRotation.ts)
   so upstream's function stays untouched, including the skip of unlisted
-  threads. The thin hook in
+  threads. Unlike upstream's idle compaction, any pending native background work
+  still blocks it, because a rotation replaces the session that runs that work. The thin hook in
   [ProviderTurnStartService.ts](../../../apps/server/src/orchestration-v2/ProviderTurnStartService.ts)
   (`contextRotationRequested`) makes the next turn take upstream's
   fresh-native-session recovery path with its summary handoff. Upstream keeps

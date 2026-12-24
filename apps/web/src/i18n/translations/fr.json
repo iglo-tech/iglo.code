@@ -13141,5 +13141,6 @@
   "fb1e0a1a9e287b2d": "Connexion requise",
   "fbe75e806cee70d9": ["Lien d’appairage ouvert, encore ", ["count"], " j"],
   "fe670bac1732e300": ["Cette session peut afficher les fournisseurs, mais pas modifier leurs paramètres sur : ", ["environments"]],
-  "ffcb5edff7f668ac": ["Il conserve son accès à ", ["environments"], ", où vous ne pouvez pas révoquer de clients."]
+  "ffcb5edff7f668ac": ["Il conserve son accès à ", ["environments"], ", où vous ne pouvez pas révoquer de clients."],
+  "d47033fceef84cc2": "Vos appareils Tailscale peuvent toujours se reconnecter d’eux-mêmes tant que « Faire confiance à mes appareils Tailscale » est activé."
 }

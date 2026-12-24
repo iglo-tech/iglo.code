@@ -1,5 +1,5 @@
 /**
- * Links an agent asks the user to make. The user picks the machine and access in a card, and
+ * Links an agent asks the user to make. The user picks the machine in a card, and
  * their client answers with its addresses and a pairing code that goes straight to
  * `PeerLinks.link`, never into the transcript or the agent's context. Asking does not wait
  * (provider CLIs abandon a long tool call): the answer reaches the agent as a notification.

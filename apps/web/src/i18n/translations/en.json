@@ -12533,5 +12533,6 @@
   "fb1e0a1a9e287b2d": "Needs sign-in",
   "fbe75e806cee70d9": ["Pairing link open, ", ["count"], " d left"],
   "fe670bac1732e300": ["This session can view providers but can't change their settings on: ", ["environments"]],
-  "ffcb5edff7f668ac": ["It keeps its access to ", ["environments"], ", where you can't revoke clients."]
+  "ffcb5edff7f668ac": ["It keeps its access to ", ["environments"], ", where you can't revoke clients."],
+  "d47033fceef84cc2": "Your Tailscale devices can still reconnect on their own while “Trust my Tailscale devices” is on."
 }

@@ -361,7 +361,7 @@ export function revokeClientConsequence(
       : null;
   let returns: string;
   if (!isConnectClientSession(session)) {
-    returns = resolve(msg("It disconnects now and needs a new pairing link to connect again."));
+    returns = `${resolve(msg("It disconnects now and needs a new pairing link to connect again."))} ${tailnetDeviceReturnsWarning(resolve)}`;
   } else if (approvalRequired !== true) {
     returns = connectDeviceReturnsWarning(resolve);
   } else {
@@ -381,13 +381,24 @@ export function revokeOtherClientsConsequence(
   approvalRequired: boolean | undefined,
   resolve: M = mSource,
 ): string {
-  const consequence = resolve(
-    msg("Other paired clients will need a new pairing link before reconnecting."),
-  );
+  const consequence = otherClientsReturn(resolve);
   return revokesConnectDevices(lists) && approvalRequired !== true
     ? `${consequence}\n\n${connectDeviceReturnsWarning(resolve)}`
     : consequence;
 }
+
+/** Tailnet trust signs the owner's devices in without a pairing link, also right after a revoke. */
+const tailnetDeviceReturnsWarning = (resolve: M) =>
+  resolve(
+    msg(
+      "Your Tailscale devices can still reconnect on their own while “Trust my Tailscale devices” is on.",
+    ),
+  );
+
+export const otherClientsReturn = (resolve: M) =>
+  `${resolve(
+    msg("Other paired clients will need a new pairing link before reconnecting."),
+  )} ${tailnetDeviceReturnsWarning(resolve)}`;
 
 export const connectDeviceReturnsWarning = (resolve: M) =>
   resolve(

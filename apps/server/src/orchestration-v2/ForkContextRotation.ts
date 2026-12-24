@@ -64,7 +64,10 @@ export function latestStartedRun(runs: ReadonlyArray<Run>): Run | null {
     );
 }
 
-/** Mirrors the idleness checks of `idleCompactionWindow`, which stays upstream's. */
+/**
+ * Mirrors the idleness checks of `idleCompactionWindow`, which stays upstream's, except that any
+ * native background work blocks: a rotation replaces the native session that runs it.
+ */
 function threadIdle(records: IdleCompactionRecords, latestRun: Run, nowMs: number): boolean {
   const { thread, runs, providerThreads, runtimeRequests, turnItems, contextTransfers } = records;
   if (thread.deletedAt !== null || thread.archivedAt !== null) return false;

@@ -3877,6 +3877,10 @@ export const layer: Layer.Layer<
               ? operation()
               : Effect.uninterruptibleMask((restore) =>
                   Effect.gen(function* () {
+                    // The replacement below stores the pending delivery with it, so the adapter's
+                    // offer has nothing left to record.
+                    yield* delivery.offered;
+                    offerRecorded = true;
                     // Until prompt staging is ready, Stop and rewind must see the old native ref.
                     const written = yield* eventSink.write({
                       onlyIf: Effect.andThen(
