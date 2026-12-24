@@ -349,8 +349,9 @@ const withHarness = <A, E>(
         layerNotices,
         layerGateway,
         layerOAuth,
-        layerSettings,
         layerCore,
+        // The harness exports its own settings, so this test's go last.
+        layerSettings,
       ),
     ),
   );
@@ -668,8 +669,8 @@ const withToolsHarness = <A, E, R = never>(
         layerNotices,
         layerGateway,
         layerOAuth,
-        layerSettings,
         layerCore,
+        layerSettings,
       ),
     ),
   );
