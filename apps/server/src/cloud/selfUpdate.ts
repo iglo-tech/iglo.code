@@ -31,6 +31,7 @@ import {
 } from "@t3tools/shared/cliRelease";
 
 import packageJson from "../../package.json" with { type: "json" };
+import { activeAgentWork } from "../background/agentWork.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { resolveMirrorVersion, resolveNewestVersion } from "../cli/update.ts";
 import * as ServerConfig from "../config.ts";
@@ -193,11 +194,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
 
   // Match the partial recovery indexes. Include silent runs and native subagents without runs.
   const agentsIdle = sql<{ busy: number }>`
-    SELECT EXISTS (
-      SELECT 1 FROM orchestration_v2_projection_runs
-      WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
-        AND status IN ('preparing', 'starting', 'running')
-      UNION ALL
+    SELECT ${activeAgentWork(sql)} OR EXISTS (
       SELECT 1 FROM orchestration_v2_projection_nodes
       WHERE status IN ('pending', 'starting', 'running', 'waiting')
         AND status != 'waiting' AND kind = 'root_turn' AND run_id IS NULL

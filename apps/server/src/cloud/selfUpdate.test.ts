@@ -393,6 +393,36 @@ it.layer(layerTest)("server self update", (it) => {
       }),
   );
 
+  it.effect("a background subagent outliving its parent blocks idle probes and restart", () =>
+    Effect.gen(function* () {
+      const { sql, selfUpdate, order } = yield* makeHarness();
+      const { serverVersion } = yield* selfUpdate.checkIdle;
+      const input = { targetVersion: "99.1.0", idleFromVersion: serverVersion };
+      const payload = JSON.stringify({
+        status: "idle",
+        pendingBackgroundTasks: [
+          { kind: "subagent", taskId: "task-1", itemId: "item-1", runId: "run-1" },
+        ],
+      });
+      const startSubagent = sql`
+        INSERT INTO orchestration_v2_projection_provider_threads (
+          provider_thread_id, thread_id, provider, status, updated_at, payload_json
+        ) VALUES ('background-agent', 'thread-1', 'claudeAgent', 'idle', 'now', ${payload})
+      `.pipe(Effect.orDie, Effect.asVoid);
+      const refused = yield* selfUpdate
+        .update(input, (stage) => (stage === "installing" ? startSubagent : Effect.void))
+        .pipe(Effect.flip);
+      expect(refused.reason).toContain("agent started");
+      expect(order).not.toContain("accept");
+      expect((yield* selfUpdate.checkIdle).idle).toBe(false);
+      yield* sql`UPDATE orchestration_v2_projection_provider_threads
+        SET payload_json = '{"status":"idle","pendingBackgroundTasks":[]}'
+        WHERE provider_thread_id = 'background-agent'`;
+      expect((yield* selfUpdate.checkIdle).idle).toBe(true);
+      expect((yield* selfUpdate.update(input)).updateId).toBe("launcher-id");
+    }),
+  );
+
   it.effect("allows only one update at a time", () =>
     Effect.gen(function* () {
       const requested = yield* Deferred.make<void>();
