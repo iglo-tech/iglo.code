@@ -1408,7 +1408,7 @@ const make = Effect.gen(function* () {
   // eSpeak 1.52 truncates the data directory at 160 bytes on Unix and 230 on Windows.
   // audio.cpp appends its own subdirectories and a fingerprint to our cache path.
   const shortCache = yield* Effect.cached(
-    fs.makeTempDirectoryScoped({ prefix: "t3-voice-" }).pipe(Scope.provide(scope)),
+    fs.makeTempDirectoryScoped({ prefix: "iglo-voice-" }).pipe(Scope.provide(scope)),
   );
   // Written last, so a directory without it is an interrupted extraction.
   const completeMarker = path.join(runtimeDirectory, ".t3-complete");

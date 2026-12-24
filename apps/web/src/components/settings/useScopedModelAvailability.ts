@@ -64,7 +64,9 @@ function lacksModel(
   const eligibleProviders =
     key === "reviewGuideModelSelection"
       ? providers.filter(isProviderCheckoutInvestigationCapable)
-      : providers;
+      : key === "threadCompactionModelSelection"
+        ? providers.filter((provider) => provider.supportsThreadCheckpoint === true)
+        : providers;
   const entry = applyProviderInstanceSettings(
     deriveProviderInstanceEntries(eligibleProviders),
     settings,

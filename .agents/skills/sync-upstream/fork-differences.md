@@ -908,7 +908,7 @@ current when an authorized change replaces a decision.
   and [FleetSettings.ts](../../../apps/server/src/FleetSettings.ts). Enrolled servers import
   after applying fork defaults. Wait for central confirmation before publishing changes,
   except when tightening access. The stricter value wins on reconnect. Preserve
-  the keybindings bridge (seeded after the startup default sync, which runs in the background), settings write lock, provider metadata allowlist, host-scoped access
+  the keybindings bridge (on a fleet host the default sync and the seed finish before `Keybindings.start` returns, because a seed after the first pull overwrites the fleet's shortcuts), settings write lock, provider metadata allowlist, host-scoped access
   and managed policy exclusions. New server and client fields stay local until explicitly
   allowed. Keep microphone identifiers scoped to the host.
   Keep Vite sessions isolated from the installed fleet.

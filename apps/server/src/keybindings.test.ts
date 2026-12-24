@@ -14,6 +14,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "./config.ts";
 import * as Keybindings from "./keybindings.ts";
+import { ServerSettingsService } from "./serverSettings.ts";
 import * as SharedKeybindings from "@t3tools/shared/keybindings";
 
 const KeybindingsConfigJson = Schema.fromJsonString(KeybindingsConfig);
@@ -112,6 +113,34 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
         },
       });
     }),
+  );
+
+  it.effect("seeds fleet shortcuts before start returns", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      yield* writeKeybindingsConfig(keybindingsConfigPath, [
+        { key: "mod+shift+y", command: "terminal.toggle" },
+      ]);
+      const keybindings = yield* Keybindings.Keybindings;
+      yield* keybindings.start;
+
+      const { fleetKeybindings } = yield* (yield* ServerSettingsService).getSettings;
+      assert.deepEqual(fleetKeybindings, yield* readKeybindingsConfig(keybindingsConfigPath));
+    }).pipe(
+      Effect.provide(
+        layerKeybindings().pipe(
+          Layer.provideMerge(
+            Layer.effect(
+              ServerSettingsService,
+              Effect.map(ServerSettingsService, (settings) => ({
+                ...settings,
+                startFleet: Effect.void,
+              })),
+            ).pipe(Layer.provide(ServerSettingsService.layerTest())),
+          ),
+        ),
+      ),
+    ),
   );
 
   it.effect("bootstraps default keybindings when config file is missing", () =>

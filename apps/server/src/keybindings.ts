@@ -872,12 +872,12 @@ const make = Effect.gen(function* () {
       const initialState = yield* reloadConfigState;
       yield* Ref.set(lastEmittedStateRef, initialState);
       // Its synced file writes can take tens of milliseconds; clients get what it adds as a change.
-      yield* syncDefaultKeybindingsOnStartup.pipe(
-        Effect.ignoreCause({ log: true }),
-        // The fleet copy is seeded from the file, so it waits for the defaults the sync adds.
-        Effect.andThen(syncFleetKeybindings),
-        Effect.forkIn(watcherScope),
-      );
+      const syncDefaults = syncDefaultKeybindingsOnStartup.pipe(Effect.ignoreCause({ log: true }));
+      // Seed from the synced file before settings connect to the fleet: a later seed could
+      // overwrite the shortcuts the first pull brings.
+      yield* fleet
+        ? syncDefaults.pipe(Effect.andThen(syncFleetKeybindings))
+        : syncDefaults.pipe(Effect.forkIn(watcherScope));
     });
 
     const startupExit = yield* Effect.exit(startup);
