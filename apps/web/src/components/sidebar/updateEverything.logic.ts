@@ -12,6 +12,7 @@ import type { ServerConfig, ServerProvider } from "@t3tools/contracts/server";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import { formatConjunctionList } from "@t3tools/client-runtime/list-format";
+import { isProviderUpdateActive } from "@t3tools/client-runtime/provider-update";
 import { getLocale, type M, mSource, msg, plural, part } from "gt-react";
 
 import type { MessageResolver } from "~/i18n/messages";
@@ -23,7 +24,6 @@ import {
 import {
   countUpdatedProviders,
   type ProviderUpdateRunOutcome,
-  isProviderUpdateActive,
 } from "../ProviderUpdateLaunchNotification.logic";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 

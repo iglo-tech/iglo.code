@@ -43,9 +43,9 @@ export function ThreadCompactionModelSettings({
     selections: [compactionSelection],
   });
   const compactionDisabledReason = useScopedModelDisabledReason(
+    "threadCompactionModelSelection",
     settings,
     compactionTargets.entries,
-    true,
   );
   const compactionEntry = compactionTargets.entries.find(
     (entry) => entry.instanceId === compactionSelection?.instanceId,

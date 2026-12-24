@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { isProviderUpdateActive } from "@t3tools/client-runtime/provider-update";
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useSyncExternalStore } from "react";
@@ -8,7 +9,6 @@ import { cn } from "~/lib/utils";
 import { useEnvironmentProviders } from "~/state/environments";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentUpdateStatesAtom } from "~/state/server";
-import { isProviderUpdateActive } from "../ProviderUpdateLaunchNotification.logic";
 import { useServerUpdate } from "../ServerUpdateAction";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
