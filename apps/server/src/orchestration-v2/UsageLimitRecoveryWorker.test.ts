@@ -931,18 +931,16 @@ it.effect.each([
         scenario === "manual-rewind-after-refused-prompt" || unreadableAttachment;
       const newerOwnsSession = scenario === "manual-dropped-stale-terminal";
       const retryDroppedCheckpoint = scenario === "manual-dropped-then-retry";
+      let preparingAfterDrop: Deferred.Deferred<Fiber.Fiber<unknown, unknown>> | undefined;
       const ingestionAfterStop = scenario === "manual-dropped-ingestion-after-stop";
       const stopSettled =
         scenario === "manual-dropped-after-stop" || newerOwnsSession || ingestionAfterStop;
       const ingestionFailure =
         scenario === "manual-dropped-during-ingestion-failure" || ingestionAfterStop;
       const droppedStatus =
-        scenario === "manual-dropped-interrupted" ||
-        stopSettled ||
-        ingestionFailure ||
-        retryDroppedCheckpoint
+        scenario === "manual-dropped-interrupted" || stopSettled || ingestionFailure
           ? "interrupted"
-          : scenario === "manual-dropped-failed"
+          : scenario === "manual-dropped-failed" || retryDroppedCheckpoint
             ? "failed"
             : undefined;
       const taskOverflowFollowUp = scenario === "manual-rewind-after-live-task-overflow";
@@ -1243,7 +1241,15 @@ it.effect.each([
             ...store,
             getHandoffItems: (...args) => {
               handoffReads++;
-              return store.getHandoffItems(...args);
+              const read = store.getHandoffItems(...args);
+              const pending = preparingAfterDrop;
+              return pending
+                ? read.pipe(
+                    Effect.tap(() =>
+                      Effect.flatMap(Effect.fiber, (fiber) => Deferred.succeed(pending, fiber)),
+                    ),
+                  )
+                : read;
             },
             ...(stopBeforeAdapter
               ? {
@@ -3028,7 +3034,10 @@ it.effect.each([
                     status: "failed",
                     failureItemOrdinal: 1,
                     failure: {
-                      class: "provider_error",
+                      class: retryDroppedCheckpoint ? "usage_limit" : "provider_error",
+                      ...(retryDroppedCheckpoint
+                        ? { resetAt: DateTime.formatIso(DateTime.add(timestamp, { minutes: 1 })) }
+                        : {}),
                       message: "The scripted runtime dropped the prompt.",
                       code: null,
                       retryable: null,
@@ -3073,6 +3082,15 @@ it.effect.each([
             );
             if (retryDroppedCheckpoint) {
               yield* useLegacyCheckpoint(settled, saved.targetRunId);
+              preparingAfterDrop = yield* Deferred.make<Fiber.Fiber<unknown, unknown>>();
+              yield* sweep;
+              assert.isTrue((yield* store.getThread(threadId)).limitRecovery?.autoResume);
+              assert.equal(
+                (yield* Fiber.await(yield* Deferred.await(preparingAfterDrop)))._tag,
+                "Success",
+              );
+              preparingAfterDrop = undefined;
+              assert.equal(calls, 2);
               yield* send("repeat-after-drop", "/compact");
               yield* worker.drain();
               assert.equal(calls, 2);

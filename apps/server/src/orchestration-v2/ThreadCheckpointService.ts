@@ -477,6 +477,35 @@ export const layer = Layer.effect(
       },
     ) {
       const { contextHandoffs, events, range, stateText, thread, model } = snapshot;
+      // A dropped prompt leaves the pending checkpoint for the next turn.
+      // Turn start would discard another manual or quota checkpoint.
+      for (const handoff of contextHandoffs) {
+        if (
+          handoff.status !== "ready" ||
+          handoff.toProviderThreadId !== snapshot.providerThread.id ||
+          handoff.delivery !== undefined ||
+          !handoff.history?.checkpoint
+        )
+          continue;
+        const source = snapshot.runById.get(handoff.targetRunId);
+        if (!source) continue;
+        if (source.status !== "completed") return;
+        const later = Array.from(snapshot.runById.values()).filter((candidate) =>
+          canSupersedeManualCheckpoint(source, candidate, snapshot.compactionIds),
+        );
+        if (later.some((candidate) => candidate.status === "completed")) continue;
+        const ids = new Set(later.map((candidate) => candidate.id));
+        const providerTurnAttemptIds = snapshot.attempts
+          .filter((attempt) => ids.has(attempt.runId))
+          .map((attempt) => attempt.id);
+        if (providerTurnAttemptIds.length === 0) return;
+        const { providerTurns } = yield* projections.getThreadRecords(
+          thread.id,
+          ["providerTurns"],
+          { providerTurnAttemptIds },
+        );
+        if (!providerTurns.some(isDeliveredProviderTurn)) return;
+      }
       const previous = contextHandoffs.findLast((handoff) => {
         const checkpoint = handoff.history?.checkpoint;
         return (
@@ -745,35 +774,6 @@ export const layer = Layer.effect(
           !modelSelectionsEqual(snapshot.thread.modelSelection, run.modelSelection)
         )
           return;
-        // A dropped prompt leaves the pending checkpoint for the next turn.
-        // Generating another one here would discard it at turn start.
-        for (const handoff of snapshot.contextHandoffs) {
-          if (
-            handoff.status !== "ready" ||
-            handoff.toProviderThreadId !== run.providerThreadId ||
-            handoff.delivery !== undefined ||
-            !handoff.history?.checkpoint
-          )
-            continue;
-          const source = snapshot.runById.get(handoff.targetRunId);
-          if (!source) continue;
-          if (source.status !== "completed") return;
-          const later = Array.from(snapshot.runById.values()).filter((candidate) =>
-            canSupersedeManualCheckpoint(source, candidate, snapshot.compactionIds),
-          );
-          if (later.some((candidate) => candidate.status === "completed")) continue;
-          const ids = new Set(later.map((candidate) => candidate.id));
-          const providerTurnAttemptIds = snapshot.attempts
-            .filter((attempt) => ids.has(attempt.runId))
-            .map((attempt) => attempt.id);
-          if (providerTurnAttemptIds.length === 0) return;
-          const { providerTurns } = yield* projections.getThreadRecords(
-            run.threadId,
-            ["providerTurns"],
-            { providerTurnAttemptIds },
-          );
-          if (!providerTurns.some(isDeliveredProviderTurn)) return;
-        }
         return yield* generate(snapshot).pipe(
           Effect.raceFirst(
             sink
