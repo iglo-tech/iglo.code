@@ -789,6 +789,16 @@ const runServerUpdate = Effect.fn("ServerUpdate.run")(function (options: ServerU
           );
       }
 
+      const environment = options.currentConfig()?.environment;
+      if (
+        target.input.idleFromVersion !== undefined &&
+        (environment?.capabilities.serverUpdateWhenIdle !== true ||
+          environment.serverVersion !== target.input.idleFromVersion)
+      ) {
+        return yield* new ServerSelfUpdateError({
+          reason: "The server changed while waiting for idle. Check for updates again.",
+        });
+      }
       const supportsProgress =
         currentConfig?.environment.capabilities.serverSelfUpdateProgress === true;
       let updateResult: ServerSelfUpdateResult;
@@ -1982,6 +1992,10 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.serverUpdateProvider,
     }),
     updateServer,
+    checkUpdateIdle: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:check-update-idle",
+      tag: WS_METHODS.serverCheckUpdateIdle,
+    }),
     stageServerUpdate: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:stage-update",
       tag: WS_METHODS.serverUpdateServer,

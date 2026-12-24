@@ -307,6 +307,7 @@ export const make = Effect.gen(function* () {
       scheduledTaskBoundModels: true,
       scheduledTaskConditionalDelete: true,
       releaseLookup: true,
+      serverUpdateWhenIdle: true,
       voiceTranscription: isSpeechPlatformSupported(hostPlatform, hostArchitecture, hostLibc),
       cloudVoiceTranscription: true,
       memory: true,

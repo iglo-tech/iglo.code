@@ -668,6 +668,7 @@ export const WS_METHODS = {
 
   serverProbe: "server.probe",
   serverGetConfig: "server.getConfig",
+  serverCheckUpdateIdle: "server.checkUpdateIdle",
   serverGetRelease: "server.getRelease",
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
@@ -1030,6 +1031,12 @@ const WsProviderInstallSubscribeRpc = Rpc.make(WS_METHODS.providerInstallSubscri
   success: ProviderInstallState,
   error: ProviderSetupRpcError,
   stream: true,
+});
+
+const WsServerCheckUpdateIdleRpc = Rpc.make(WS_METHODS.serverCheckUpdateIdle, {
+  payload: Schema.Struct({}),
+  success: Schema.Struct({ idle: Schema.Boolean, serverVersion: Schema.String }),
+  error: Schema.Union([ServerSelfUpdateError, EnvironmentAuthorizationError]),
 });
 
 const WsServerGetReleaseRpc = Rpc.make(WS_METHODS.serverGetRelease, {
@@ -2975,6 +2982,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProviderInstallCancelRpc,
   WsProviderInstallSubscribeRpc,
   WsServerUpdateServerRpc,
+  WsServerCheckUpdateIdleRpc,
   WsServerGetReleaseRpc,
   WsServerUpdateServerWithProgressRpc,
   WsServerCommitDesktopUpdateRpc,

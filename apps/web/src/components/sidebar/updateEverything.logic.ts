@@ -594,6 +594,10 @@ export interface UpdateEverythingRun {
   /** Track switches retry through their planner, which re-checks each database. */
   readonly trackSwitch?: boolean;
   readonly localVersion: string | null;
+  readonly idleWait?: {
+    readonly cancel: () => void;
+    readonly activity: ReadonlyMap<EnvironmentId, "idle" | "working" | "unavailable">;
+  };
   readonly phase: "updating" | "countdown" | "installing";
   readonly restartAt: number | null;
   readonly machines: ReadonlyArray<UpdateRunMachine>;
@@ -673,7 +677,7 @@ export interface UpdateCapsuleView {
   readonly tone: "default" | "slow" | "unverified" | "failed";
   readonly label: string;
   readonly slow?: { readonly status: string; readonly elapsed: string };
-  readonly action: "later" | "retry" | "dismiss" | null;
+  readonly action: "cancel" | "later" | "retry" | "dismiss" | null;
 }
 
 export const isUpdateRunMachineActive = (status: UpdateRunMachineStatus) =>
@@ -687,6 +691,9 @@ export function describeUpdateCapsule(
   now: number,
   resolve: MessageResolver = mSource,
 ): UpdateCapsuleView {
+  if (run.idleWait) {
+    return { tone: "default", label: resolve(msg("Waiting for idle")), action: "cancel" };
+  }
   if (run.phase === "countdown" && run.restartAt !== null) {
     const seconds = Math.max(0, Math.ceil((run.restartAt - now) / 1000));
     return {
