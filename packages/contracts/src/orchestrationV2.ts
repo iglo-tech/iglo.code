@@ -1029,6 +1029,8 @@ export const OrchestrationV2Run = Schema.Struct({
   rootNodeId: Schema.NullOr(NodeId),
   activeAttemptId: Schema.NullOr(RunAttemptId),
   status: OrchestrationV2RunStatus,
+  /** This unstarted attempt is parked at delegate admission until the provider's reset. */
+  delegateQuotaResetAt: Schema.optional(IsoDateTime),
   queuePosition: Schema.optional(Schema.NullOr(PositiveInt)),
   queueHeld: Schema.optional(Schema.Boolean),
   /** The sender asked for a separate turn; it holds back later auto sends only once it has waited a while. */
@@ -1438,7 +1440,12 @@ export const OrchestrationV2PendingBackgroundTask = kindUnionWithFallback(
       providerInstanceId: Schema.optional(ProviderInstanceId),
       childThreadId: Schema.optional(ThreadId),
     }),
-    Schema.Struct({ ...PendingBackgroundTaskFields, kind: Schema.Literal("command") }),
+    Schema.Struct({
+      ...PendingBackgroundTaskFields,
+      kind: Schema.Literal("command"),
+      /** The command ended and only its quota-rejected wake remains buffered. */
+      wakeRejectedByQuota: Schema.optional(Schema.Literal(true)),
+    }),
     Schema.Struct({ ...PendingBackgroundTaskFields, kind: Schema.Literal("monitor") }),
     Schema.Struct({ ...PendingBackgroundTaskFields, kind: Schema.Literal("background_task") }),
   ],
@@ -2915,6 +2922,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
     Schema.NullOr(Schema.Literals(["preparing", "starting", "running", "waiting"])),
   ),
   blockedOnThreadWait: Schema.optional(Schema.Boolean),
+  delegateQuotaPaused: Schema.optional(Schema.Boolean),
   /** Set only while some run blocks a user-started move, a queued one held after Stop included. */
   handoffBlocked: Schema.optional(Schema.Literal(true)),
   status: OrchestrationV2ShellThreadStatus,
@@ -3014,6 +3022,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   activityRunStartedAt: OrchestrationV2ThreadShell.fields.activityRunStartedAt,
   activityRunStatus: OrchestrationV2ThreadShell.fields.activityRunStatus,
   blockedOnThreadWait: OrchestrationV2ThreadShell.fields.blockedOnThreadWait,
+  delegateQuotaPaused: OrchestrationV2ThreadShell.fields.delegateQuotaPaused,
   handoffBlocked: OrchestrationV2ThreadShell.fields.handoffBlocked,
   status: Schema.optionalKey(OrchestrationV2ThreadShell.fields.status),
   lastError: OrchestrationV2ThreadShell.fields.lastError,

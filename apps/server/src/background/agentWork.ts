@@ -19,8 +19,21 @@ export const pendingBackgroundWork = (sql: SqlClient.SqlClient) => sql`
           THEN provider_thread.payload_json ELSE '{}' END,
           '$.pendingBackgroundTasks'
         ) AS task
-        WHERE json_extract(task.value, '$.awaited') = 1
-          OR json_extract(task.value, '$.kind') IN ('subagent', 'background_task')
+        WHERE (json_extract(task.value, '$.awaited') = 1
+          OR json_extract(task.value, '$.kind') IN ('subagent', 'background_task'))
+          AND NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_threads AS owner
+            WHERE json_extract(task.value, '$.kind') = 'command'
+              AND json_extract(task.value, '$.wakeRejectedByQuota') = 1
+              AND owner.thread_id = provider_thread.thread_id
+              AND json_extract(owner.payload_json, '$.limitRecovery.autoResume') = 1
+              AND unixepoch(json_extract(owner.payload_json, '$.limitRecovery.resetAt'), 'subsec') > unixepoch('subsec')
+              AND json_extract(owner.payload_json, '$.limitRecovery.runId') = (
+                SELECT CASE WHEN r.status = 'failed' THEN r.run_id END FROM orchestration_v2_projection_runs r
+                WHERE r.thread_id = owner.thread_id AND r.status <> 'queued'
+                ORDER BY r.ordinal DESC LIMIT 1
+              )
+          )
       )
   )
 `;
@@ -32,6 +45,11 @@ export const activeAgentWork = (sql: SqlClient.SqlClient) => sql`(
     -- SQLite needs the index's own WHERE term to pick a partial index; the narrower IN does not count.
     WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
       AND status IN ('preparing', 'starting', 'running')
+      AND CASE WHEN status = 'starting' AND json_valid(payload_json)
+        THEN json_extract(payload_json, '$.startedAt') IS NOT NULL
+          OR COALESCE(unixepoch(json_extract(payload_json, '$.delegateQuotaResetAt'), 'subsec')
+            <= unixepoch('subsec'), 1)
+        ELSE 1 END
   )
   OR ${pendingBackgroundWork(sql)}
 )`;

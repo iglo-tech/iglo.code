@@ -9,6 +9,10 @@ current when an authorized change replaces a decision.
 - **Stop follows every continuation.** `interruptRunFollowingRestart` also follows usage-limit and
   manual continuations, so it reads the run and all later ones. Upstream's
   `includeRestartContinuations` filter drops the replacement run (`UsageLimitRecoveryWorker.test.ts`).
+- **Quota waits and updates.** Buffered provider wakes bypass delegate admission so their
+  terminal result can arm recovery. Keep quota-held prompts interruptible. Idle updates
+  recheck confirmed reset times at handoff and count live tasks separately from finished
+  commands awaiting a quota-rejected wake.
 - **Workflow usage limits.** Only a step's open wait may resume its limited turn, including
   on a peer or a borrowed thread. Preserve the persisted workflow message keys and the
   continuation links. The general recovery worker must also skip old arms whose step

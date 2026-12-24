@@ -675,6 +675,13 @@ describe("limitRecoveryCommand arming", () => {
             const sibling = { ...delegation, commandId: CommandId.make("waiting-sibling") };
             yield* orchestrator.dispatch(sibling);
             const siblings = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents;
+            const siblingThreadId = siblings.find((item) => item.id !== task.id)!.childThreadId!;
+            const paused = yield* watch(
+              (event) =>
+                event.threadId === siblingThreadId &&
+                event.type === "run.updated" &&
+                event.payload.delegateQuotaResetAt !== undefined,
+            );
             const parked = yield* Deferred.make<void>();
             const start = yield* worker
               .runOnce({
@@ -682,6 +689,10 @@ describe("limitRecoveryCommand arming", () => {
               })
               .pipe(Effect.forkScoped);
             yield* Deferred.await(parked);
+            yield* Fiber.join(paused);
+            const shell = yield* orchestrator.getThreadShell(siblingThreadId);
+            assert.isTrue(shell?.delegateQuotaPaused);
+            assert.isNotNull(shell?.activeRunId);
             yield* TestClock.adjust("59 seconds");
             yield* orchestrator.dispatch(sibling);
             assert.deepEqual(
@@ -696,8 +707,42 @@ describe("limitRecoveryCommand arming", () => {
               clientRequestId: "cancel-waiting",
             });
             yield* Fiber.join(start);
+            assert.isNotTrue(
+              (yield* orchestrator.getThreadShell(siblingThreadId))?.delegateQuotaPaused,
+            );
+            yield* worker.drain();
+            // A provider wake must drain its own buffered result even during another child's hold.
+            yield* orchestrator.dispatch({
+              type: "message.dispatch",
+              commandId: CommandId.make("wake-during-limit"),
+              threadId: siblingThreadId,
+              messageId: MessageId.make("wake-during-limit"),
+              text: "Build finished",
+              notification: {
+                source: { kind: "command", commandCount: 1 },
+                outcome: "completed",
+                summary: "Build finished",
+              },
+              attachments: [],
+              dispatchMode: { type: "queue_after_active" },
+              createdBy: "agent",
+              creationSource: "provider",
+            });
+            const wake = yield* turnRunning();
+            assert.isTrue(
+              yield* worker.runOnce({
+                lane: "turns",
+                delegateFilter: "foreground",
+                launchSlot: {
+                  capacity: 1,
+                  release: Effect.die("buffered wake took a launch slot"),
+                },
+              }),
+            );
+            yield* Fiber.join(wake);
+            assert.equal(turns.at(-1)?.turn.message.messageId, "wake-during-limit");
             yield* TestClock.adjust("1 second");
-            assert.lengthOf(turns, 2);
+            assert.lengthOf(turns, 3);
           }
           assert.equal(cancelled, cancelStatus);
           if (cancel !== "never") yield* TestClock.adjust("1 minute");

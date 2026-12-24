@@ -4820,6 +4820,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         });
         const expectResent = Effect.gen(function* () {
           const child = yield* orchestrator.getThreadProjection(threadId);
+          assert.isUndefined(child.runs[0]?.delegateQuotaResetAt);
           assert.deepEqual(
             child.runs.map((row) => [row.id, row.status, row.startedAt]),
             [[run.id, "starting", null]],
@@ -4837,6 +4838,21 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         yield* expectResent;
         // The server stops again before the worker sent the prompt.
         yield* TestClock.adjust("1 second");
+        yield* (yield* EventSink.EventSinkV2).write({
+          events: [
+            {
+              id: EventId.make(`${threadId}:quota-wait`),
+              type: "run.updated",
+              threadId,
+              runId: run.id,
+              occurredAt: yield* DateTime.now,
+              payload: {
+                ...run,
+                delegateQuotaResetAt: DateTime.formatIso(DateTime.add(startedAt, { hours: 1 })),
+              },
+            },
+          ],
+        });
         yield* recovery.reconcile("startup");
         yield* orchestrator.recoverDelegatedTasks;
         yield* expectResent;

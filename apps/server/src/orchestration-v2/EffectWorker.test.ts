@@ -197,6 +197,59 @@ it.effect(
     ),
 );
 
+it.effect("clears a confirmed quota wait before granting the delegate its startup slot", () =>
+  Effect.gen(function* () {
+    const launches = yield* DelegateLaunches.DelegateLaunches;
+    const instance = ProviderInstanceId.make("claudeAgent");
+    const now = yield* DateTime.now;
+    const reset = DateTime.add(now, { minutes: 1 });
+    yield* launches.observe(instance, {
+      id: TurnItemId.make("quota"),
+      providerThreadId,
+      startedAt: now,
+      updatedAt: now,
+      status: "failed",
+      failure: {
+        class: "usage_limit",
+        message: "Limit reached",
+        code: null,
+        retryable: null,
+        resetAt: DateTime.formatIso(reset),
+      },
+    });
+    const parked = yield* Deferred.make<number>();
+    const clearing = yield* Deferred.make<void>();
+    const cleared = yield* Deferred.make<void>();
+    const attempt = RunAttemptId.make("held");
+    const start = yield* launches
+      .acquire(
+        instance,
+        threadId,
+        attempt,
+        { capacity: 1, release: Effect.void },
+        "model",
+        undefined,
+        (until) =>
+          until
+            ? Deferred.succeed(parked, until).pipe(Effect.asVoid)
+            : Deferred.succeed(clearing, undefined).pipe(Effect.andThen(Deferred.await(cleared))),
+      )
+      .pipe(
+        Effect.flatMap((admission) => admission.valid),
+        Effect.scoped,
+        Effect.forkScoped,
+      );
+    assert.equal(yield* Deferred.await(parked), DateTime.toEpochMillis(reset));
+    yield* TestClock.adjust("1 minute");
+    yield* Deferred.await(clearing);
+    assert.isUndefined(start.pollUnsafe());
+    yield* Deferred.succeed(cleared, undefined);
+    assert.isTrue(yield* Fiber.join(start));
+  }).pipe(
+    Effect.provide(DelegateLaunches.layer.pipe(Layer.provide(ProviderInstanceRegistry.layerEmpty))),
+  ),
+);
+
 const lockedIndexMessage =
   "Git's index is locked. Wait for other Git operations to finish, then try again.";
 const rollbackCheckpointId = CheckpointId.make("checkpoint:effect-worker-rollback");

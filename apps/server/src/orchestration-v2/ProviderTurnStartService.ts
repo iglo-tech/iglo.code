@@ -37,6 +37,7 @@ import {
   isCodexRejectedAudioInput,
 } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
@@ -75,7 +76,7 @@ import {
 import type * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as EventSink from "./EventSink.ts";
-import { withMessageReferences } from "./NotificationMailbox.ts";
+import { isBufferedProviderNotification, withMessageReferences } from "./NotificationMailbox.ts";
 import {
   backgroundCompactionApplyReason,
   backgroundCompactionMatches,
@@ -132,6 +133,7 @@ import {
   previousTurnInterruptedOnFailure,
   SERVER_FAILURE_INTERRUPT_NOTE,
   restartCancelledBackgroundWorkNote,
+  restartContinuationBlockReason,
   stoppedDelegatedTasksNote,
   stoppedPullRequestWatchesNote,
 } from "./RestartBackgroundNote.ts";
@@ -4239,6 +4241,63 @@ export const layer: Layer.Layer<
       },
     );
 
+    const setDelegateQuotaReset = Effect.fn("ProviderTurnStartService.setDelegateQuotaReset")(
+      function* (run: OrchestrationV2Run, reset: number) {
+        const { threadId, id: runId, activeAttemptId } = run;
+        const delegateQuotaResetAt = reset
+          ? DateTime.formatIso(DateTime.makeUnsafe(reset))
+          : undefined;
+        let committed = false;
+        while (!committed) {
+          const expectedThreadSequence = yield* eventSink.latestSequence({ threadId });
+          const current = yield* projectionStore.getRun(threadId, runId);
+          if (
+            current?.status !== "starting" ||
+            current.activeAttemptId !== activeAttemptId ||
+            current.startedAt !== null ||
+            current.delegateQuotaResetAt === delegateQuotaResetAt
+          )
+            return;
+          if (reset) {
+            const state = yield* projectionStore.getThreadRecords(
+              threadId,
+              ["providerTurns", "runtimeRequests", "turnItems"],
+              {
+                providerTurnAttemptIds: activeAttemptId ? [activeAttemptId] : [],
+                runtimeRequestStatuses: ["pending"],
+                turnItemRunIds: [runId],
+                turnItemTypes: ["secret_request"],
+              },
+            );
+            if (restartContinuationBlockReason(state, current, yield* DateTime.now, false)) return;
+          }
+          const result = yield* eventSink.writeIfRunCurrent({
+            threadId,
+            runId,
+            activeAttemptId,
+            expectedStatus: "starting",
+            expectedThreadSequence,
+            events: [
+              {
+                id: yield* idAllocator.allocate.event({ threadId }),
+                type: "run.updated",
+                threadId,
+                runId,
+                providerInstanceId: current.providerInstanceId,
+                occurredAt: yield* DateTime.now,
+                payload: { ...current, delegateQuotaResetAt },
+              },
+            ],
+          });
+          committed = result.committed;
+        }
+      },
+      (effect, run) =>
+        effect.pipe(
+          Effect.mapError((cause) => new ProviderTurnStartError({ runId: run.id, cause })),
+        ),
+    );
+
     const startWithWorkspaceLease: ProviderTurnStartServiceV2Shape["start"] = Effect.fn(
       "ProviderTurnStartService.start",
     )(
@@ -4263,13 +4322,20 @@ export const layer: Layer.Layer<
               },
             );
             const run = runs[0];
+            const prompt = messages.find((message) => message.id === run?.userMessageId);
+            // Provider wakes drain already-produced output, including the rejection that arms recovery.
             if (
               run?.status === "starting" &&
               run.activeAttemptId !== null &&
-              messages.some(
-                (message) => message.id === run.userMessageId && message.createdBy === "agent",
-              )
+              prompt?.createdBy === "agent" &&
+              !isBufferedProviderNotification(prompt)
             ) {
+              const canResend =
+                prompt.creationSource === "mcp" &&
+                prompt.notification === undefined &&
+                prompt.delegatedCompletion === undefined &&
+                run.restartContinuationOfRunId === undefined;
+              if (run.delegateQuotaResetAt) yield* setDelegateQuotaReset(run, 0);
               admission = yield* launches.acquire(
                 run.providerInstanceId,
                 thread.delegatedFrom?.threadId ?? thread.lineage.parentThreadId ?? thread.id,
@@ -4277,6 +4343,24 @@ export const layer: Layer.Layer<
                 input.launchSlot,
                 run.modelSelection.model,
                 thread.worktreePath === null ? undefined : path.resolve(thread.worktreePath),
+                (reset) =>
+                  Effect.gen(function* () {
+                    if (reset && run.usageLimitContinuationOfRunId !== undefined) {
+                      if (!thread.limitRecovery?.autoResume) return;
+                    } else if (reset) {
+                      if (!canResend) return;
+                      const settings = yield* serverSettings.getSettings.pipe(
+                        Effect.orElseSucceed(() => null),
+                      );
+                      if (
+                        !settings ||
+                        !resolveProjectSettings(settings, thread.projectId).settings
+                          .continueThreadsAfterServerUpdate
+                      )
+                        return;
+                    }
+                    yield* setDelegateQuotaReset(run, reset);
+                  }),
               );
             }
           }

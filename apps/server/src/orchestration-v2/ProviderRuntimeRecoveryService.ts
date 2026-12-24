@@ -563,6 +563,8 @@ export const make = Effect.gen(function* () {
         });
       }
       for (const run of resentRuns) {
+        // A new process must confirm the current login's quota before parking the resend.
+        const { delegateQuotaResetAt: _previousReset, ...resend } = run;
         events.push({
           id: yield* allocateEventId(),
           type: "run.updated",
@@ -570,7 +572,7 @@ export const make = Effect.gen(function* () {
           runId: run.id,
           providerInstanceId: run.providerInstanceId,
           occurredAt: now,
-          payload: run,
+          payload: resend,
         });
       }
       const retryableRuns = unstartedRuns.filter(

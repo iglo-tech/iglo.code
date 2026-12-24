@@ -235,6 +235,7 @@ export interface EnvironmentThreadShell {
   readonly latestRun: ThreadRunSummary | null;
   readonly runtime: ThreadRuntimeSummary | null;
   readonly blockedOnThreadWait?: boolean;
+  readonly delegateQuotaPaused?: boolean;
   readonly latestUserMessageAt: string | null;
   readonly latestUserAuthoredMessageAt?: string | null;
   readonly hasPendingApprovals: boolean;
@@ -309,7 +310,11 @@ function terminalRunStatus(status: OrchestrationV2RunStatus): boolean {
 
 /** Whether a delegated child's thread is at work now, read the way its own row reads. */
 export function delegatedChildIsWorking(thread: OrchestrationV2ThreadShell): boolean {
-  return threadRuntimeIsActive(shellRuntime(thread)) && thread.blockedOnThreadWait !== true;
+  return (
+    threadRuntimeIsActive(shellRuntime(thread)) &&
+    thread.blockedOnThreadWait !== true &&
+    !thread.delegateQuotaPaused
+  );
 }
 
 // Only work the agent waits on holds it: commands and monitors it left running
@@ -425,6 +430,7 @@ export function presentThreadShell(
     latestRun,
     runtime,
     blockedOnThreadWait: thread.blockedOnThreadWait ?? false,
+    delegateQuotaPaused: thread.delegateQuotaPaused ?? false,
     latestUserMessageAt: nullableIso(thread.latestUserMessageAt),
     ...(thread.latestUserAuthoredMessageAt === undefined
       ? {}
