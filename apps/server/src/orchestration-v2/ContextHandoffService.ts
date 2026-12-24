@@ -454,7 +454,7 @@ function escapeHandoffJson(value: Record<string, string>): string {
     .replaceAll(">", "\\u003e");
 }
 
-function withContextSources(
+export function withContextSources(
   item: OrchestrationV2TurnItem,
   attachmentsDir: string,
 ): OrchestrationV2TurnItem {

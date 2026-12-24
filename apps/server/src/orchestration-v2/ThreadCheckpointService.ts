@@ -33,7 +33,7 @@ import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import {
-  pastedTextSources,
+  withContextSources,
   readInheritedHandoffItems,
   visibleConversationItems,
 } from "./ContextHandoffService.ts";
@@ -264,10 +264,7 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     if (item.type === "user_message" && isCompactionCommandMessage({ ...item, role: "user" }))
       return [];
     const decision = item.type === "approval_request" ? decisions.get(item.requestId) : undefined;
-    const input =
-      item.type === "user_message"
-        ? { ...item, text: item.text + pastedTextSources(item, attachmentsDir) }
-        : item;
+    const input = withContextSources(item, attachmentsDir);
     const historical =
       item.type === "approval_request" && decision !== undefined
         ? {

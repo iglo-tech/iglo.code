@@ -31,7 +31,11 @@ import {
   historicalMessage,
 } from "@t3tools/provider-core/server/handoffBudget";
 import { projectContextHandoffForWire } from "./WireProjection.ts";
-import { checkpointDeliveryCost, deliverContextHandoffs } from "./ContextHandoffDelivery.ts";
+import {
+  checkpointDeliveryCost,
+  deliverContextHandoffs,
+  checkpointCoveredIds,
+} from "./ContextHandoffDelivery.ts";
 
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const decodeHandoff = Schema.decodeUnknownSync(OrchestrationV2ContextHandoff);
@@ -810,6 +814,79 @@ describe("handoff delivery", () => {
           assert.include(result.context, "No releases.");
           assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
         }
+      }),
+  );
+
+  it.effect(
+    "restores a dropped human prompt at its original position before a later correction",
+    () =>
+      Effect.gen(function* () {
+        const request = message(
+          "request",
+          "user",
+          "a".repeat(3_500) + " Never publish the output. " + "b".repeat(7_500),
+        );
+        const checkpoint = {
+          entries: [],
+          originals: [
+            JSON.stringify({
+              id: request.itemId,
+              thread: threadId,
+              position: 0,
+              author: "user",
+              kind: "user_message",
+              text: "aaa […] bbb",
+              excerpted: true,
+            }),
+            JSON.stringify({
+              id: "correction",
+              thread: threadId,
+              position: 1,
+              author: "user",
+              text: "Review only.",
+            }),
+          ],
+          originalItemIds: [request.itemId, "correction"],
+          humanSources: [{ threadId, itemIds: [request.itemId] }],
+          state: "{}",
+          prefix: "legacy",
+          fingerprint: "legacy",
+          modelSelection: { instanceId: providerThread.providerInstanceId, model: "fixture" },
+        };
+        const saved = {
+          ...handoff,
+          history: { ...handoff.history!, messages: [], omittedItems: 1, checkpoint },
+        };
+        assert.deepEqual(checkpointCoveredIds(saved), ["correction"]);
+        const result = yield* deliverContextHandoffs({
+          handoffs: [
+            saved,
+            {
+              ...handoff,
+              id: ContextHandoffId.make("retry"),
+              strategy: "delta_since_target_last_seen",
+              history: {
+                ...handoff.history!,
+                messages: [
+                  request,
+                  message("correction", "user", "Review only.\n[Reply plan: thread_read(...)]"),
+                ],
+              },
+            },
+          ],
+          providerThread,
+          budget: 64_000,
+          alreadyDeliveredItemIds: new Set(),
+          persist: () => Effect.void,
+        });
+        assert.include(result.context, request.text);
+        assert.isBelow(
+          result.context.indexOf(request.text),
+          result.context.indexOf("Review only."),
+        );
+        assert.notInclude(result.context, "aaa […] bbb");
+        assert.notInclude(result.context, "User messages without a full verbatim copy");
+        assert.include(result.context, "[Reply plan: thread_read(");
       }),
   );
 

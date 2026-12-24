@@ -391,19 +391,30 @@ test("answers from original reports after six rewrites and a later reversal", ()
     expect(render(report)).toContain(expected);
     expect(report.recentText).toContain(expected);
   }
+  const opening = "Parser task reverted after change 817 merged because " + "a".repeat(38) + ".";
+  const closing = "Parser task merged after change 817 landed because " + "a".repeat(82) + ".";
+  const noisy = "Build notes and diagnostics. ".repeat(120);
+  const recent = followup(opening + " " + noisy);
+  expect(render(recent)).toContain(opening);
+  expect(recent.recentText).toContain(opening);
   const short = followup("Parser task merged. " + reversal);
   expect(render(short)).toContain(reversal);
   expect(short.recentText).toContain(reversal);
   const plain = "Parser task merged and the tracking issue was closed " + "detail ".repeat(1_000);
-  const unpunctuated = prepareCheckpointInput(
-    reportHistory.map((event) =>
-      event === report
-        ? { ...event, automatedBody: plain, message: { ...event.message, text: plain } }
-        : event,
-    ),
-    undefined,
-    true,
-  )!;
+  const earlier = (plain: string) =>
+    prepareCheckpointInput(
+      reportHistory.map((event) =>
+        event === report
+          ? { ...event, automatedBody: plain, message: { ...event.message, text: plain } }
+          : event,
+      ),
+      undefined,
+      true,
+    )!;
+  const completed = earlier(noisy + closing);
+  expect(render(completed)).toContain(closing);
+  expect(completed.recentText).toContain(closing);
+  const unpunctuated = earlier(plain);
   expect(render(unpunctuated)).toContain(plain.slice(0, 52));
   expect(unpunctuated.recentText).toContain(plain.slice(0, 52));
   expect(result(render(later))).toContain("reverted. Issue reopened.");

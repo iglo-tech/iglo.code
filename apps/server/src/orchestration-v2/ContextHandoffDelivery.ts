@@ -94,10 +94,31 @@ const quotedMessage = (message: OrchestrationV2HistoricalMessage) => ({
   text: quoteSlashCommands(message.text),
 });
 
-export function checkpointCoveredIds({ history }: OrchestrationV2ContextHandoff) {
+const originalSchema = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
+const decodeOriginal = Schema.decodeUnknownOption(originalSchema);
+const encodeOriginal = Schema.encodeSync(originalSchema);
+
+function humanOriginal(line: string) {
+  const decoded = decodeOriginal(line);
+  if (decoded._tag === "None") return;
+  const row = decoded.value;
+  if (row.author === "user" && typeof row.id === "string" && typeof row.text === "string")
+    return { id: row.id, text: row.text, row };
+}
+
+function checkpointStoredIds({ history }: OrchestrationV2ContextHandoff) {
   return history?.checkpoint
     ? [...(history.checkpoint.originalItemIds ?? []), ...(history.omittedItemIds ?? [])]
     : [];
+}
+
+export function checkpointCoveredIds(handoff: OrchestrationV2ContextHandoff) {
+  const covered = new Set(checkpointStoredIds(handoff));
+  for (const line of handoff.history?.checkpoint?.originals ?? []) {
+    const excerpt = humanOriginal(line);
+    if (excerpt?.row.excerpted === true) covered.delete(excerpt.id);
+  }
+  return [...covered];
 }
 
 const handoffHeading = (strategy: OrchestrationV2ContextHandoff["strategy"]) =>
@@ -169,7 +190,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
     // selection. Do not append those same items again as a later retry delta.
     const seen = new Set([
       ...input.alreadyDeliveredItemIds,
-      ...pending.flatMap(checkpointCoveredIds),
+      ...pending.flatMap(checkpointStoredIds),
     ]);
     const messages = pending
       .flatMap((handoff) => handoff.history?.messages ?? [])
@@ -204,6 +225,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
     const removed = new Map<OrchestrationV2ThreadCheckpoint, TurnItemId[]>();
     const omitted = pending.flatMap((handoff) => handoff.history?.omittedItemIds ?? []);
     let count = pending.reduce((sum, handoff) => sum + (handoff.history?.omittedItems ?? 0), 0);
+    const restored = new Set<TurnItemId>();
     const select = (coverage: string) =>
       selectHistory({
         messages,
@@ -222,13 +244,21 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
           history?.checkpoint ? history.messages.map(({ itemId }) => itemId) : [],
         ),
       );
-      const fits = () =>
-        !selected.omittedItemIds.some((id) => tail.has(id)) &&
-        historyCost(selected.messages, selected.context) <= budget;
+      const fits = (candidate = selected) =>
+        !candidate.omittedItemIds.some((id) => tail.has(id)) &&
+        historyCost(candidate.messages, candidate.context) <= budget;
       const reduced = checkpoints.map((checkpoint) => ({
         ...checkpoint,
         originals: [...checkpoint.originals],
       }));
+      const initialOmissions = omitted.length;
+      const selectReduced = () =>
+        select(
+          render(reduced) +
+            (omitted.length > initialOmissions
+              ? "\nEarlier reports omitted for space. Verify uncertain results with thread_read by item ID if available. For unlisted inputs page through view=messages starting at afterPosition=-1."
+              : ""),
+        );
       for (const [index, checkpoint] of checkpoints.entries()) {
         if (fits()) break;
         const originals = reduced[index]!.originals;
@@ -241,13 +271,61 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
           ids.push(id);
           omitted.push(id);
           if (!excerpted) count++;
-          selected = select(
-            render(reduced) +
-              "\nEarlier reports omitted for space. Verify uncertain results with thread_read by item ID if available. For unlisted inputs page through view=messages starting at afterPosition=-1.",
-          );
+          selected = selectReduced();
           if (fits()) break;
         }
         if (ids.length > 0) removed.set(checkpoint, ids);
+      }
+      // A missed human request may be intact in the retry delta. Expand its
+      // earlier excerpt in place so it cannot override a later correction.
+      const retries = new Map<string, OrchestrationV2HistoricalMessage>();
+      for (const { history, strategy } of pending) {
+        if (strategy !== "delta_since_target_last_seen") continue;
+        for (const message of history?.messages ?? []) {
+          if (message.role === "user" && message.text.length <= budget)
+            retries.set(message.itemId, message);
+        }
+      }
+      if (retries.size > 0) {
+        for (const checkpoint of reduced) {
+          for (const [index, line] of checkpoint.originals.entries()) {
+            const excerpt = humanOriginal(line);
+            if (!excerpt) continue;
+            const message = retries.get(excerpt.id);
+            if (!message || message.threadId !== excerpt.row.thread) continue;
+            const clipped = excerpt.row.excerpted === true;
+            if (
+              !clipped &&
+              (message.text === excerpt.text || !message.text.startsWith(excerpt.text))
+            )
+              continue;
+            checkpoint.originals[index] = encodeOriginal({
+              ...excerpt.row,
+              text: message.text,
+              excerpted: undefined,
+            });
+            const oldCount = count;
+            const oldSources = checkpoint.humanSources;
+            if (clipped) {
+              count = Math.max(0, count - 1);
+              checkpoint.humanSources = oldSources
+                ?.map((group) => ({
+                  ...group,
+                  itemIds: group.itemIds.filter((id) => id !== message.itemId),
+                }))
+                .filter((group) => group.itemIds.length > 0);
+            }
+            const expanded = selectReduced();
+            if (fits(expanded) && expanded.messages.length === selected.messages.length) {
+              selected = expanded;
+              restored.add(message.itemId);
+            } else {
+              count = oldCount;
+              checkpoint.humanSources = oldSources;
+              checkpoint.originals[index] = line;
+            }
+          }
+        }
       }
     }
     if (historyCost(selected.messages, selected.context) > budget) {
@@ -255,6 +333,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
       return yield* new ContextHandoffBudgetError();
     }
     const omittedItemIds = new Set(selected.omittedItemIds);
+    const delivered = new Set([...restored, ...selected.messages.map(({ itemId }) => itemId)]);
     const persist = (status: "pending" | "injected" | "inline") =>
       Effect.forEach(
         pending,
@@ -276,12 +355,8 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
                         .filter((message) => omittedItemIds.has(message.itemId))
                         .map((message) => message.itemId),
                     ],
-                    itemIds: selected.messages
-                      .filter((message) =>
-                        handoff.history?.messages.some(
-                          (candidate) => candidate.itemId === message.itemId,
-                        ),
-                      )
+                    itemIds: (handoff.history?.messages ?? [])
+                      .filter((message) => delivered.has(message.itemId))
                       .map((message) => message.itemId),
                   },
                 }),

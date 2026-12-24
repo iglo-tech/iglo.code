@@ -177,7 +177,11 @@ function reportText(body: string, limit: number, newest: boolean) {
   };
   const priority = Math.ceil((limit * 2) / 3);
   const first = front.containing(0)?.segment.length ?? 0;
-  let head = newest ? Math.min(first, headEnd(limit - priority)) : headEnd(priority);
+  const last = end.length - (back.containing(end.length - 1)?.index ?? 0);
+  let head = newest ? 0 : headEnd(priority);
+  if (first + last <= limit) {
+    head = newest ? first : Math.max(first, headEnd(Math.min(priority, limit - last)));
+  }
   let tail = tailStart(limit - head);
   if (newest && tail === end.length) tail = tailStart(limit);
   head = headEnd(limit - (end.length - tail));
