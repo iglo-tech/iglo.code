@@ -20634,10 +20634,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* threadDispatch.withLock(
         command.threadId,
         Effect.gen(function* () {
-          const projection = yield* loadProjectionForCommand(command, ["runs"], {
-            runIds: [command.runId],
-            includeRestartContinuations: true,
-          });
+          // Stop also follows usage-limit and manual continuations, which
+          // includeRestartContinuations leaves out.
+          const projection = yield* loadProjectionForCommand(command, ["runs"]);
           const source = projection.runs.find((run) => run.id === command.runId);
           if (source === undefined) {
             return yield* new OrchestratorDispatchError({
