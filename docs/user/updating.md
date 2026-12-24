@@ -127,25 +127,29 @@ reconnect, and update from the app again.
 don't skip the copy. Use a terminal outside iglo.code, because stopping the
 service closes iglo.code's terminals.
 
-1. Stop the service and wait until it has exited.
+1. Find the iglo.code home. It is `~/.iglo.code` unless you set `IGLO_CODE_HOME` or
+   `--base-dir`; `iglo.code service status` shows the one the service uses. Replace
+   `~/.iglo.code` with it in the steps below.
+2. Stop the service and wait until it has exited.
    - Linux: `systemctl --user stop iglo.code`, then check it with
      `systemctl --user status iglo.code`.
    - macOS: `launchctl bootout gui/$(id -u)/code.iglo.service`, then repeat
      `launchctl print gui/$(id -u)/code.iglo.service` until it can't find the
      service.
-2. Copy the database file the error names, with any `-wal` and `-shm` files
-   beside it. For the default home:
+   - If you run the launcher in a terminal yourself, press Ctrl+C there instead.
+3. Copy the database with any `-wal` and `-shm` files beside it. Use a new folder
+   if this one already exists:
 
    ```sh
    mkdir -m 700 ~/iglo-code-backup && cp ~/.iglo.code/userdata/statev2.sqlite* ~/iglo-code-backup/
    ```
 
-3. Run the command from the error, such as
-   `iglo.code update --yes --base-dir ~/.iglo.code`. The upgrade has no time limit.
-   Follow "Upgrading database (N of M)" in `userdata/logs/boot-service.log` in
-   that home. If it is interrupted, finished steps are kept.
-4. Check `iglo.code service status`. If the service isn't running, run
-   `iglo.code service install`.
+4. Update with `iglo.code update --yes --base-dir ~/.iglo.code`. The upgrade has no
+   time limit. Follow "Upgrading database (N of M)" in
+   `userdata/logs/boot-service.log` in that home. If it is interrupted, finished
+   steps are kept.
+5. Check `iglo.code service status --base-dir ~/.iglo.code`. If the service isn't
+   running, run `iglo.code service install --base-dir ~/.iglo.code`.
 
 Later updates can run from the app again.
 

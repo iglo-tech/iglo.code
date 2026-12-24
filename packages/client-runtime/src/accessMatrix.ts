@@ -859,6 +859,11 @@ export function deviceRevocationCopy(
             ),
           ]
         : []),
+      ...(row.places.some(({ sessions }) =>
+        sessions.some((session) => !isConnectClientSession(session)),
+      )
+        ? [tailnetDeviceReturnsWarning(resolve)]
+        : []),
     ].join("\n\n"),
     confirm: single ? resolve(msg("Revoke")) : resolve(msg`Revoke on ${{ count: targets.length }}`),
   };
