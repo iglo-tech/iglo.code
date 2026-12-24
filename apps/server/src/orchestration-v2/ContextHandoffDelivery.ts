@@ -117,7 +117,7 @@ export function checkpointDeliveryCost(history: {
   readonly messages: ReadonlyArray<OrchestrationV2HistoricalMessage>;
   readonly coverage: string;
   readonly checkpoint: OrchestrationV2ThreadCheckpoint;
-  readonly omittedItemIds?: ReadonlyArray<string>;
+  readonly omittedItemIds?: ReadonlyArray<string> | undefined;
 }) {
   // Before rotating, reserve the full ID list even if delivery later caps it.
   return checkpointCost(

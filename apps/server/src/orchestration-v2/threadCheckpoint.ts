@@ -159,17 +159,23 @@ const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 // can drop a negation and reverse the reported result.
 function reportText(body: string, limit: number, newest: boolean) {
   if (body.length <= limit) return body;
-  const front = sentences.segment(body.slice(0, limit + 1));
+  // A hard wrap can separate a qualifier from its verb. Keep offsets in the original text.
+  const segment = (part: string) =>
+    sentences.segment(part.replace(/[\r\n\u0085\u2028\u2029]/gu, " "));
+  const front = segment(body.slice(0, limit + 1));
   const end = body.slice(-limit - 1);
-  const back = sentences.segment(end);
+  const back = segment(end);
   const headEnd = (length: number) => front.containing(length)?.index ?? 0;
   const tailStart = (length: number) => {
     const lastCut = back.containing(end.length - length - 1);
     return lastCut ? lastCut.index + lastCut.segment.length : end.length;
   };
   const priority = Math.ceil((limit * 2) / 3);
-  const head = headEnd(newest ? limit - (end.length - tailStart(priority)) : priority);
-  const tail = tailStart(limit - head);
+  const first = front.containing(0)?.segment.length ?? 0;
+  let head = newest ? Math.min(first, headEnd(limit - priority)) : headEnd(priority);
+  let tail = tailStart(limit - head);
+  if (newest && tail === end.length) tail = tailStart(limit);
+  head = headEnd(limit - (end.length - tail));
   return [body.slice(0, head), end.slice(tail)].join("\n[…]\n");
 }
 

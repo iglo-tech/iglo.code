@@ -377,6 +377,20 @@ test("answers from original reports after six rewrites and a later reversal", ()
   );
   expect(render(negative)).toContain(statement);
   expect(negative.recentText).toContain(statement);
+  const wrapped = statement.replace("not reverted", "not\nreverted");
+  const reversal = "Parser task reverted after change 817 merged because " + "a".repeat(132) + ".";
+  for (const outcome of [
+    wrapped +
+      " No further work is planned. The release manager has already been informed as it was Friday last week.",
+    reversal,
+  ]) {
+    const report = followup(
+      "Parser task merged. " + "Build notes and diagnostics. ".repeat(110) + outcome,
+    );
+    const expected = JSON.stringify(outcome).slice(1, -1);
+    expect(render(report)).toContain(expected);
+    expect(report.recentText).toContain(expected);
+  }
   expect(result(render(later))).toContain("reverted. Issue reopened.");
   expect(render(later)).toContain("Never publish or deploy.");
 });
