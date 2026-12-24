@@ -23,7 +23,8 @@ is open, the composer's send shortcuts are disabled. Use the send button instead
 requires a modifier. `mod+Alt+Enter` sends, keeps that thread running in the
 background, and opens a fresh new-thread composer. In a new thread, `mod+Enter`
 does the same; in an idle thread it sends and opens the next thread (add `Shift`
-when the send shortcut requires `mod+Enter`). Change these shortcuts in **Settings → Keybindings** under
+when the send shortcut requires `mod+Enter`). It stays in the thread for a draft
+begun during a turn, queued messages, or background work. Change these shortcuts in **Settings → Keybindings** under
 **Composer: Opposite Queue or Steer Action**, **Composer: Start in Background**,
 or **Composer: Send and Start New Thread**. These bindings take priority over the
 send shortcut. Click the send button to use the configured follow-up behavior.
