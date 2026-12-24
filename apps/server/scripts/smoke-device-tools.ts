@@ -10,7 +10,7 @@ import * as NodeUtil from "node:util";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { DeviceToolVersions } from "@t3tools/contracts";
+import { DeviceToolVersions } from "@t3tools/contracts/device";
 import * as NetService from "@t3tools/shared/Net";
 import { BUN_VERSION } from "@t3tools/shared/bunRuntime";
 import * as HostProcess from "@t3tools/shared/HostProcess";

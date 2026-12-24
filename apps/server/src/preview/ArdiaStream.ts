@@ -1,8 +1,8 @@
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-date -- Ardia's loopback WebSocket and ffmpeg run outside the Effect runtime.
-import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
-import { constVoid } from "effect/Function";
+import * as Function from "effect/Function";
 import * as Schema from "effect/Schema";
 import type { ArdiaPage } from "./ServerBrowserPage.ts";
 
@@ -43,7 +43,7 @@ const encoder = (id: string, path: string, fps: number, latest: () => Buffer | u
     child.once("error", () => resolve(false));
     child.once("close", (code) => resolve(code === 0));
   });
-  child.stdin.on("error", constVoid);
+  child.stdin.on("error", Function.constVoid);
   const write = () => {
     const data = latest();
     if (data && child.stdin.writable && !child.stdin.writableNeedDrain) child.stdin.write(data);
@@ -131,13 +131,13 @@ export class ArdiaStream {
     } else if (!this.recording) await this.disconnect();
   }
   private async disconnect() {
-    await this.starting?.catch(constVoid);
+    await this.starting?.catch(Function.constVoid);
     const socket = this.socket;
     this.socket = undefined;
     socket?.close();
     this.starting = undefined;
     this.latest = undefined;
-    await this.page.browse("stream", "disable").catch(constVoid);
+    await this.page.browse("stream", "disable").catch(Function.constVoid);
   }
   async record(id: string, path: string, fps: number) {
     if (this.recording) throw new Error("Recording is already active.");
@@ -173,7 +173,7 @@ export class ArdiaStream {
     if (this.recording) {
       const current = this.recording;
       await current.finish();
-      await NodeFSP.rm(current.path, { force: true }).catch(constVoid);
+      await NodeFSP.rm(current.path, { force: true }).catch(Function.constVoid);
     }
     if (this.starting) await this.disconnect();
   }

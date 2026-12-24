@@ -1,12 +1,13 @@
+import { HostHealthRange } from "@t3tools/contracts/hostHealth";
 import {
-  HostHealthRange,
   PEER_LINK_HOST_HEALTH_HISTORY_ROUTE,
   PEER_LINK_HOST_HEALTH_SNAPSHOT_ROUTE,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/peerLink";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { HttpRouter, HttpServerResponse } from "effect/http";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import * as HostHealthService from "../hostHealth/HostHealthService.ts";
 import { admitLinkSession, NO_STORE, refusal, withLinkExpiry } from "./linkThreadHttp.ts";

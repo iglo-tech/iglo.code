@@ -1,12 +1,13 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
 import { attachSidebarTree } from "../lib/sidebarTree";
-import {
-  type EnvironmentId,
-  type ScheduledTaskId,
-  type ScopedProjectRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import {
   dropThreadContext,
   endThreadContextDrag,
@@ -16,9 +17,8 @@ import { discardComposerDraft } from "../lib/discardComposerDraft";
 import { requestCustomSnooze } from "./customSnoozeDialogStore";
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
-import { AsyncResult } from "effect/reactivity";
 import {
   DndContext,
   useSensor,
@@ -79,13 +79,6 @@ import {
   scopeThreadRef,
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
-import {
-  AuthOrchestrationOperateScope,
-  type ContextMenuSource,
-  type ScopedThreadRef,
-  type ThreadGroup,
-  type ThreadId,
-} from "@t3tools/contracts";
 import {
   resolveListedAncestorThreadRef,
   scopedDelegatedUnderParent,
@@ -158,17 +151,8 @@ import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAnd
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import { useClientSettings } from "../hooks/useSettings";
-import { setSidebarProjectSettled } from "./sidebar/setSidebarProjectSettled";
-import { resolveProjectLastActivity } from "./sidebar/projectSettling";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
-import { SidebarWorkflowShelf } from "./sidebar/SidebarWorkflowShelf";
-import { sidebarWorkflowAskProjectKeys, sidebarWorkflowEntries } from "./sidebar/sidebarWorkflows";
-import { useKnownWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
-import { serverEnvironment } from "../state/server";
-import { SidebarScheduledShelf, type SidebarScheduledEntry } from "./sidebar/SidebarScheduledShelf";
-import { scheduledTasksListAtom } from "../state/scheduledTasks";
-import { environmentIdsKey } from "../state/environmentAtomList";
 import {
   useEnvironmentIdentities,
   useConnectedEnvironmentIds,
@@ -184,7 +168,7 @@ import {
   readEnvironmentThreadGroupsEnabled,
 } from "../state/entities";
 import { environmentPresentations } from "../state/presentation";
-import { primaryServerKeybindingsAtom } from "../state/server";
+import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
 import { environmentProjects, projectIconFallbacksByKeyAtom } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
@@ -213,11 +197,11 @@ import {
   buildDraftActionMenuItems,
   buildGroupMenuItems,
   buildSidebarThreadMenuItems,
-  buildThreadProjectMoveTargets,
   canMarkLatestRunUnread,
   joinMenuGroups,
   isThreadTriageAction,
   threadActionRequiresOperate,
+  buildThreadProjectMoveTargets,
 } from "./threadActionMenu.logic";
 import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
 import { popOutThread } from "../threadPopoutActions";
@@ -239,18 +223,18 @@ import {
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
   resolveSidebarReorderableThreadKeys,
-  resolveNewThreadTarget,
-  orderSidebarScheduledTasks,
   shouldCreateNewThreadInCurrentProject,
   shouldNavigateAfterThreadPark,
   sidebarListItemId,
   sidebarThreadKeyAtY,
   useSnoozeWakeClock,
-  selectSidebarAttentionThreadKeys,
   threadShortcutContext,
   useThreadJumpHintsVisible,
   type SidebarListItem,
   type SidebarSection,
+  resolveNewThreadTarget,
+  orderSidebarScheduledTasks,
+  selectSidebarAttentionThreadKeys,
 } from "./Sidebar.logic";
 import {
   createSidebarCollisionDetection,
@@ -276,9 +260,6 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
 import { Button } from "./ui/button";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
-import { SidebarChromeFooter } from "./sidebar/SidebarChrome";
-import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
-import { SidebarProjectSwitcher } from "./sidebar/SidebarProjectSwitcher";
 import {
   joinableGroups,
   openThreadGroupDialog,
@@ -291,9 +272,11 @@ import {
   SidebarThreadGroup,
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
+import { SidebarChromeFooter } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
+import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import {
   composerDraftHasUserContent,
   DraftId,
@@ -329,6 +312,15 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
+import { setSidebarProjectSettled } from "./sidebar/setSidebarProjectSettled";
+import { resolveProjectLastActivity } from "./sidebar/projectSettling";
+import { SidebarWorkflowShelf } from "./sidebar/SidebarWorkflowShelf";
+import { sidebarWorkflowAskProjectKeys, sidebarWorkflowEntries } from "./sidebar/sidebarWorkflows";
+import { useKnownWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
+import { SidebarScheduledShelf, type SidebarScheduledEntry } from "./sidebar/SidebarScheduledShelf";
+import { scheduledTasksListAtom } from "../state/scheduledTasks";
+import { environmentIdsKey } from "../state/environmentAtomList";
+import { SidebarProjectSwitcher } from "./sidebar/SidebarProjectSwitcher";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {

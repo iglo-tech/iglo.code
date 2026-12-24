@@ -1,9 +1,8 @@
-import { ProviderDriverKind, type ServerProviderCompatibilityAdvisory } from "@t3tools/contracts";
-import { withVendorCliInstallPath } from "@t3tools/provider-core/server/instanceEnvironment";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderCompatibilityAdvisory } from "@t3tools/contracts/server";
 import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
-import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -11,9 +10,12 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import type * as Scope from "effect/Scope";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { withVendorCliInstallPath } from "@t3tools/provider-core/server/instanceEnvironment";
+import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
 import * as ServerConfig from "../config.ts";
 import {
   isLauncherExecutable,

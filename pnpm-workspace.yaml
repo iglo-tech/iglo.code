@@ -268,7 +268,6 @@ minimumReleaseAgeExclude:
   - "@voidzero-dev/vite-plus-win32-arm64-msvc@1.9.0"
   - "@voidzero-dev/vite-plus-win32-x64-msvc@1.9.0"
   - vite-plus@1.9.0
-  - "@clerk/backend@3.39.0"
   - "@clerk/clerk-js@6.50.4"
   - "@clerk/electron@0.1.28"
   - "@clerk/react@6.22.1"

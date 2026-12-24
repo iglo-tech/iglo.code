@@ -1,4 +1,6 @@
-import { ClaudeSettings, type ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
+import { ClaudeSettings } from "@t3tools/contracts/settings";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";

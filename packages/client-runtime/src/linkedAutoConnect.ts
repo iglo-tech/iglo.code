@@ -1,4 +1,5 @@
-import type { EnvironmentId, PeerLinkName } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PeerLinkName } from "@t3tools/contracts/peerLink";
 
 /** A machine this device has registered, with what it links to as far as that is known. */
 export interface LinkingEnvironment {

@@ -1,4 +1,5 @@
-import { AuthWebSocketTicketResult, WsRpcGroup } from "@t3tools/contracts";
+import { AuthWebSocketTicketResult } from "@t3tools/contracts/auth";
+import { WsRpcGroup } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";

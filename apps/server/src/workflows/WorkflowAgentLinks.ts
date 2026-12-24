@@ -1,25 +1,25 @@
 // Agent steps in a linked environment: the same three operations, as that environment's T3 tools.
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
-  WorkflowRecovery,
   OrchestratorMcpFailure,
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadReadResult,
   OrchestratorMcpThreadSendResult,
   OrchestratorMcpThreadWaitResult,
-} from "@t3tools/contracts";
+  WorkflowRecovery,
+} from "@t3tools/contracts/orchestratorMcp";
 import {
   fileBasename,
   isWindowsDrivePath,
   normalizeProjectPathForComparison,
 } from "@t3tools/shared/path";
-import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import type * as Schema from "effect/Schema";
+import * as Clock from "effect/Clock";
 
 import { ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";

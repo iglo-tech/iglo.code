@@ -7,17 +7,14 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  ANTIGRAVITY_AUTH_METHODS,
-  type AntigravityAuthMethod,
-  type EnvironmentId,
-  type ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
-import { isVendorCliInstallDriver, vendorCliBinary } from "@t3tools/shared/vendorCliInstall";
+import { isProviderInstallActive } from "@t3tools/client-runtime/provider-install";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { ANTIGRAVITY_AUTH_METHODS, type AntigravityAuthMethod } from "@t3tools/contracts/settings";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { useRef, useState } from "react";
-
+import { isVendorCliInstallDriver, vendorCliBinary } from "@t3tools/shared/vendorCliInstall";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -150,10 +147,7 @@ function ProviderSetupActions({
   const [error, setError] = useState<string | null>(null);
   const authActive =
     auth?.phase === "starting" || auth?.phase === "waiting" || auth?.phase === "verifying";
-  const installActive =
-    installation?.phase === "downloading" ||
-    installation?.phase === "extracting" ||
-    installation?.phase === "verifying";
+  const installActive = isProviderInstallActive(installation);
   // The vendor's own command name (such as `claude`) is the default, found on PATH.
   const configuredBinary = binaryPath?.trim() ?? "";
   const usesCustomBinary =
@@ -288,13 +282,13 @@ function ProviderSetupActions({
             ) : null}
             <div className="grid min-h-7">
               <div className="grid">
-                {installActive && installation.operationId ? (
+                {installActive && installation?.operationId ? (
                   <Button
                     size="sm"
                     variant="outline"
                     disabled={actionsDisabled}
                     onClick={() => {
-                      const operationId = installation.operationId;
+                      const operationId = installation?.operationId;
                       if (!operationId) return;
                       void runCommand(gt`Cancelling installation`, () =>
                         cancelInstall({ environmentId, input: { instanceId, operationId } }),

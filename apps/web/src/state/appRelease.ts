@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { DesktopUpdateChannel, EnvironmentId } from "@t3tools/contracts";
+import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { mSource, msg } from "gt-react";
 
 import { APP_VERSION } from "~/branding";

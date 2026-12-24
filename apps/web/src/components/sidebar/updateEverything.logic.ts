@@ -3,15 +3,12 @@ import {
   managedUpdatesDenial,
 } from "@t3tools/client-runtime/contract-labels";
 import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
-import {
-  type DesktopUpdateChannel,
-  type EnvironmentId,
-  PROVIDER_DISPLAY_NAMES,
-  type ProviderDriverKind,
-  type ServerConfig,
-  type ServerProvider,
-  type ServerSelfUpdateCapability,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSelfUpdateCapability } from "@t3tools/contracts/environment";
+import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerConfig, ServerProvider } from "@t3tools/contracts/server";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import { formatConjunctionList } from "@t3tools/client-runtime/list-format";
@@ -25,8 +22,8 @@ import {
 } from "~/versionSkew";
 import {
   countUpdatedProviders,
-  isProviderUpdateActive,
   type ProviderUpdateRunOutcome,
+  isProviderUpdateActive,
 } from "../ProviderUpdateLaunchNotification.logic";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 

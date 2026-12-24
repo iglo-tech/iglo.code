@@ -1,13 +1,6 @@
-import {
-  EnvironmentId,
-  NodeId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-  type OrchestrationV2Subagent,
-} from "@t3tools/contracts";
+import { EnvironmentId, NodeId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import * as DateTime from "effect/DateTime";
 import { expect, it, vi } from "vite-plus/test";

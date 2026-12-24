@@ -1,19 +1,12 @@
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerSelfUpdateCapability,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSelfUpdateCapability } from "@t3tools/contracts/environment";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { describe, expect, it } from "vite-plus/test";
 import { mSource } from "gt-react";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
-import { getProviderUpdateRunOutcome } from "../ProviderUpdateLaunchNotification.logic";
-import { describe, expect, it } from "vite-plus/test";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import {
-  activeProviderUpdateReason,
-  collectUpdateEverythingResult,
-  getUpdateEverythingToastView,
   collectChannelSwitchTargets,
   localSwitchBlockReason,
   collectServerUpdateTargets,
@@ -23,7 +16,11 @@ import {
   runUpdateEverything,
   type UpdateEverythingMachine,
   type UpdateRunMachine,
+  activeProviderUpdateReason,
+  collectUpdateEverythingResult,
+  getUpdateEverythingToastView,
 } from "./updateEverything.logic";
+import { getProviderUpdateRunOutcome } from "../ProviderUpdateLaunchNotification.logic";
 
 function machine(
   id: string,

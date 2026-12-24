@@ -5,7 +5,8 @@ import {
   fitCheckpoint,
   prepareCheckpointInput,
 } from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
-import { ProviderInstanceId, TurnItemId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type { cases } from "./cases.ts";
 
 type Fixture = (typeof cases)[number];

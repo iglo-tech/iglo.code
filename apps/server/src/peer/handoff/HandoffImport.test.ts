@@ -1,18 +1,14 @@
-import {
-  ProjectId,
-  EnvironmentId,
-  ThreadId,
-  ProviderInstanceId,
-  type OrchestratorMcpThreadImportInput,
-} from "@t3tools/contracts";
+import { ProjectId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { OrchestratorMcpThreadImportInput } from "@t3tools/contracts/orchestratorMcp";
 
 import * as PendingUploadOwners from "../../assets/PendingUploadOwners.ts";
 import { createPendingAttachmentId } from "../../attachmentStore.ts";
-import { makeMcpTestBaseLayer } from "../../../testkit/McpToolkitSupport.ts";
 import * as HandoffImport from "./HandoffImport.ts";
+import { makeMcpTestBaseLayer } from "../../../testkit/McpToolkitSupport.ts";
 
 const layer = Layer.merge(HandoffImport.layer, PendingUploadOwners.layer).pipe(
   Layer.provideMerge(makeMcpTestBaseLayer()),

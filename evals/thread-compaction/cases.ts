@@ -1,4 +1,4 @@
-import { ThreadId, TurnItemId } from "@t3tools/contracts";
+import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import type { CheckpointEvent } from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
 import type { ThreadCheckpointEntry } from "@t3tools/provider-core/server/textGeneration";

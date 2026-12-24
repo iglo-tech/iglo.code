@@ -2,10 +2,12 @@ import {
   AuthOrchestrationOperateScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
+} from "@t3tools/contracts/auth";
+import {
   DEFAULT_SERVER_SETTINGS,
-  ProjectId,
   requiredScopesForServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {

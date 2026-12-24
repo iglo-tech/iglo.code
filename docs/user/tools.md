@@ -66,12 +66,13 @@ agent like any other key:
 }
 ```
 
-With **Settings → Labs → MCP gateway** on, iglo.code signs in to such servers itself, and every agent
-that gets your servers reaches them through iglo.code, which keeps the sign-in out of the agent's
-config. With it off, only Claude and Codex use `oauth`; other agents connect without it.
+iglo.code signs in to such servers itself through its MCP gateway, and every agent that gets your
+servers reaches them through iglo.code, which keeps the sign-in out of the agent's config. If an agent
+was already signed in to a server you added here, sign in once more in iglo.code. To leave sign-in to
+an agent, keep the server in that agent's own config instead.
 
-The gateway can also start command servers on demand in Claude sessions. The first session
-starts the server and saves the tool list Claude receives. Later sessions in the same project,
+The gateway also starts iglo.code's command servers on demand, for every agent that gets them. The
+first session starts the server and saves the tool list the agent receives. Later sessions in the same project,
 including other worktrees, see those tools immediately and start the server on first use.
 Changing the server or its environment can require a new list. Servers that return a list
 in multiple pages start with every session because the next page can depend on that process.
@@ -83,18 +84,20 @@ to get a new list. Each session has its own process, so the server can ask for c
 when it starts. If a connected server exits, the next call starts a new process. If startup
 fails, open the command palette and select **Restart agent session**, or start a new thread.
 
-This applies to servers in Settings → Tools and your user `~/.claude.json`. If an administrator
-manages MCP servers, your settings allow or deny specific servers, or your project sets `env`
-in Claude settings, Claude handles startup. The same applies when launch flags change which
-servers or settings Claude loads. Claude starts user commands with variable references so
-expanded values stay off disk. For other user commands, iglo.code keeps Claude's startup rules
-in a private settings file until Claude exits.
+A server stops soon after the agent that used it disconnects, or after about ten minutes if iglo.code
+can't tell, and starts again on the next call. Changing or switching off a server stops it in open sessions too;
+restart the agent session to use a changed one.
+An OpenCode 2 server set by URL starts command servers itself, with every session, and Codex starts
+them itself when an administrator manages its settings.
 
-Project and plugin servers stay with Claude. A subagent that uses the exact same command and
-arguments as a user server can lose access to that command.
-For these servers, or for one that must start right away to watch files or open a port, turn on
-**Start with every Claude session** in Settings → Tools. This applies to every server with the
-same name across all projects in the environment.
+Servers an agent loads from its own config start as that agent starts them; add one to iglo.code to
+start it on demand. Claude also handles startup for iglo.code's servers if an administrator manages MCP servers,
+your settings allow or deny specific servers, your project sets `env` in Claude settings, or launch
+flags change which servers or settings Claude loads.
+
+If a server must start right away, such as to watch files or open a port, edit it in Settings → Tools
+and turn on **Start with every session**. A server only one project uses has its
+own choice; select the project first.
 
 Set `"enabled": false` on a server to switch it off without removing it. The names `iglo-code` and
 `iglo-code-direct` are taken by iglo.code's own servers.
@@ -115,7 +118,7 @@ can still use it.
 ## Per project
 
 Ask an agent to add a server for one project only, or to switch one off there. Select the project
-in **Settings → Tools** to see the servers it adds, sign in to or out of one, or remove it. In the
+in **Settings → Tools** to see the servers it adds, edit or remove one, or sign in to or out of it. In the
 file, `projectSettingsOverrides`, keyed by project id, changes these for one project:
 
 ```json

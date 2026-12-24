@@ -2,7 +2,7 @@ import type {
   OrchestrationV2IdleBackgroundWorkStop,
   OrchestrationV2PendingBackgroundTask,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import {
   backgroundWorkHoldsCompletion,
   isPullRequestWatchTask,

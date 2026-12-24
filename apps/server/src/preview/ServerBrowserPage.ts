@@ -1,5 +1,5 @@
 // oxlint-disable effecttsgo/global-date -- Converts Ardia event timestamps to the preview wire format.
-import { PREVIEW_TITLE_MAX_LENGTH } from "@t3tools/contracts";
+import { PREVIEW_TITLE_MAX_LENGTH } from "@t3tools/contracts/preview";
 import type {
   PreviewAutomationRequest,
   PreviewAutomationActInput,
@@ -7,7 +7,7 @@ import type {
   PreviewAutomationWaitForInput,
   PreviewAutomationSnapshotInput,
   PreviewAutomationDialogInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/previewAutomation";
 import * as Schema from "effect/Schema";
 import { BrowserControlInterrupted } from "./SessionControl.ts";
 import { delay, type ArdiaCli } from "./ArdiaCli.ts";

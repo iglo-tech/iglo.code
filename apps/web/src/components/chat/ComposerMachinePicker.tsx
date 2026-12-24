@@ -3,12 +3,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  ProjectId,
-  ScopedThreadRef,
-  ThreadHandoffOption,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadHandoffOption } from "@t3tools/contracts/rpc";
 import { T, useGT } from "gt-react";
 import { PlusIcon, ScaleIcon } from "lucide-react";
 import { memo } from "react";

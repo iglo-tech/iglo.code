@@ -1,9 +1,9 @@
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
-  OrchestratorMcpFailure,
   THREAD_USAGE_DEFAULT_THREAD_LIMIT,
   THREAD_USAGE_DEFAULT_TURN_LIMIT,
   type ThreadUsageSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadUsage";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

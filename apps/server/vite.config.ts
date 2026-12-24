@@ -10,8 +10,7 @@ import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-vers
 import packageJson from "./package.json" with { type: "json" };
 import { WeightedShardSequencer } from "./src/testUtils/weightedShardSequencer.ts";
 
-// Inline the JavaScript graph while preserving native loaders, SDK chunks,
-// and browser package assets on disk. The archive carries these externals.
+// NSIS install time tracks file count, not bytes.
 import {
   isExternalCliDependency,
   shouldBundleCliDependency,

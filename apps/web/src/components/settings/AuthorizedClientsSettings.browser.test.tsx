@@ -1,11 +1,11 @@
 import { RegistryContext } from "@effect/atom-react";
+import { AuthStandardClientScopes } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  AuthStandardClientScopes,
-  EnvironmentId,
   managedCapabilityDenial,
   type ManagedPolicySummary,
-} from "@t3tools/contracts";
-import type { Atom } from "effect/reactivity";
+} from "@t3tools/contracts/managedPolicy";
+import type * as Atom from "effect/reactivity/Atom";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
@@ -121,6 +121,7 @@ describe("PairingClientsList", () => {
 
   const list = (options: { endpointUrl: string | null; shareOpen: boolean }) => (
     <PairingClientsList
+      environmentId={localId}
       servedByEnvironment={false}
       endpointUrl={options.endpointUrl}
       endpoints={[]}
@@ -131,7 +132,6 @@ describe("PairingClientsList", () => {
       sharedPairingLinkId={options.shareOpen ? pairingLink.id : null}
       clientSessions={[]}
       revokingPairingLinkId={null}
-      revokingClientSessionId={null}
       onRevokePairingLink={() => {}}
       onRevokeClientSession={() => {}}
       canRevoke

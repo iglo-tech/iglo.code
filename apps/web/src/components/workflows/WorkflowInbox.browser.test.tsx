@@ -1,12 +1,18 @@
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   WorkflowRequestError,
   type WorkflowQuestion,
   type WorkflowRun,
   type WorkflowRunsSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/workflow";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { page as browserPage, userEvent } from "vite-plus/test/browser";
+
+import "~/index.css";
+import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -16,20 +22,15 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
-import { describe, expect, it, vi } from "vite-plus/test";
-import { page as browserPage, userEvent } from "vite-plus/test/browser";
-
-import "~/index.css";
-import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 
 import { render } from "../../../test/render";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { primaryServerKeybindingsAtom } from "../../state/server";
+import { WorkflowInbox } from "./WorkflowInbox";
 import { Route as WorkflowsRoute } from "../../routes/_chat.workflows";
 import { SidebarWorkflowShelf } from "../sidebar/SidebarWorkflowShelf";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import type { WorkflowServer } from "./workflowInbox.logic";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { primaryServerKeybindingsAtom } from "../../state/server";
-import { WorkflowInbox } from "./WorkflowInbox";
 
 const environmentId = EnvironmentId.make("laptop");
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 1, 0, minute)).toISOString();

@@ -1,11 +1,9 @@
 // Fork: token and context usage per thread, read from the orchestration projections. Unlike
 // UsageService, which prices provider transcript files per day, this answers per thread.
+import type { OrchestrationV2RunStatus } from "@t3tools/contracts/orchestrationV2";
+import type { ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
-  OrchestrationV2RunStatus,
-  ProjectId,
   ProjectThreadUsageReport,
-  RunId,
-  ThreadId,
   ThreadUsageContext,
   ThreadUsageGrowth,
   ThreadUsageReport,
@@ -13,7 +11,7 @@ import type {
   ThreadUsageSummary,
   ThreadUsageTotals,
   ThreadUsageTurn,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadUsage";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

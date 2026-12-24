@@ -1,20 +1,22 @@
 import {
   ClientSettingsSchema,
+  type ClientSettings,
   DEFAULT_CLIENT_SETTINGS,
+} from "@t3tools/contracts/settings";
+import {
   FORK_CLIENT_DEFAULTS_VERSION,
   withForkClientDefaults,
-  type ClientSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSettingsDefaults";
 import * as Schema from "effect/Schema";
-import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "./appearanceFonts";
 
 import {
   getLocalStorageItem,
+  setLocalStorageItem,
   LocalStorageOperationError,
   readLocalStorageValue,
   removeLocalStorageItem,
-  setLocalStorageItem,
 } from "./hooks/useLocalStorage";
+import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "./appearanceFonts";
 
 const RESIZE_IMAGE_ATTACHMENTS_KEY = "t3code.resizeImageAttachments";
 const CLIENT_SETTINGS_STORAGE_KEY = "t3code:client-settings:v1";

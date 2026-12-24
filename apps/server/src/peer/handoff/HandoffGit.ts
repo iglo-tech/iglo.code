@@ -1,10 +1,7 @@
-import {
-  MAX_HANDOFF_SUBAGENT_BRANCHES,
-  T3_PROJECT_FILE_NAME,
-  VcsProcessTimeoutError,
-  type WorktreeSubmodules,
-} from "@t3tools/contracts";
-import { cloneUrlProtocol, withoutRemoteUrlCredentials } from "@t3tools/shared/cloneUrl";
+import type { WorktreeSubmodules } from "@t3tools/contracts/environment";
+import { MAX_HANDOFF_SUBAGENT_BRANCHES } from "@t3tools/contracts/orchestratorMcp";
+import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
+import { VcsProcessTimeoutError } from "@t3tools/contracts/vcs";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectFileBackedSetting } from "@t3tools/shared/projectSettings";
@@ -17,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import { cloneUrlProtocol, withoutRemoteUrlCredentials } from "@t3tools/shared/cloneUrl";
 
 import { branchNameFromHeadRef } from "../../vcs/gitRefs.ts";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";

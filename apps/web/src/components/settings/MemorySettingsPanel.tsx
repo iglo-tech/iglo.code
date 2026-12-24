@@ -1,15 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
+import { AuthProvidersManageScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { isSecretReference } from "@t3tools/contracts/settingsSecretValue";
 import {
-  AuthProvidersManageScope,
-  AuthSettingsWriteScope,
-  isSecretReference,
   MEMORY_CLI_MINIMUM_VERSION,
-  type EnvironmentId,
   type MemoryEnvironmentStatus,
-  type MemorySettings,
-  type ProjectId,
-  type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/memory";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { MemorySettings, ServerSettings } from "@t3tools/contracts/settings";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";

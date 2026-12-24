@@ -148,6 +148,7 @@ id=$(iglo.code thread start . "Find why the tests are slow")
 iglo.code thread send "$id" "Now fix it" --wait
 iglo.code thread send "$id" "Start over: review the diff" --fresh
 iglo.code thread show "$id"
+iglo.code thread settle "$id"
 iglo.code thread list
 ```
 
@@ -176,6 +177,16 @@ result that always includes the thread id.
 To start a fresh provider session in the same thread, pass `--fresh` to
 `thread send`. The composer's `/clear` does not work here: `thread send`
 passes it to the provider as ordinary message text.
+
+`iglo.code thread settle` moves a finished thread out of the active list, as Settle does in the app.
+A new message brings it back, or run `iglo.code thread unsettle`.
+
+`iglo.code thread show --json` gives each message `createdBy` (`user`, `agent`, or `system`),
+`creationSource`, and `senderThreadId`. `creationSource` records how the message reached the thread:
+`web` for the composer, `mcp` for another thread, an outside agent, or an `iglo.code thread` command,
+`provider`, or `server`, which can also be a person's answer to an agent's question. A `null`
+`createdBy` or `creationSource` means that detail is unknown. A `null` `senderThreadId` means no
+thread on this machine is recorded as the sender. A sender on a linked machine is not shown.
 
 `iglo.code thread configure <id>` prints a thread's provider and model. With
 `--provider` and `--model` (and `--option`), it saves them right away, as the

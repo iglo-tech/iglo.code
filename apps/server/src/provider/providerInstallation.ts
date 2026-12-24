@@ -1,22 +1,21 @@
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   type ProviderInstallCancelInput,
   type ProviderInstallState,
-  type ProviderInstanceId,
-  ProviderSetupError,
   type ProviderSetupInput,
-} from "@t3tools/contracts";
+  ProviderSetupError,
+} from "@t3tools/contracts/providerSetup";
 import {
+  type VendorCliInstallDriver,
   isVendorCliInstallDriver,
   VENDOR_CLI_INSTALL_DRIVERS,
   vendorCliBinary,
-  type VendorCliInstallDriver,
 } from "@t3tools/shared/vendorCliInstall";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-
 import * as ServerSettings from "../serverSettings.ts";
 import { deriveProviderInstanceConfigMap } from "./ProviderInstanceRegistryHydration.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";

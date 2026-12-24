@@ -1,23 +1,20 @@
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
-  createInboxReturnTracker,
   isThreadWorking as isSidebarThreadWorking,
   sortInboxThreadsByReturn,
+  createInboxReturnTracker,
 } from "@t3tools/client-runtime/state/thread-inbox";
 import * as DateTime from "effect/DateTime";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { AsyncResult } from "effect/reactivity";
+import { describe, expect, it, afterEach, vi } from "vite-plus/test";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   hasUnseenCompletion,
-  resolveThreadListRowStatus,
   resolveThreadListStatus,
   shouldRecedeThreadListRow,
+  resolveThreadListRowStatus,
 } from "@t3tools/client-runtime/state/thread-status";
 import {
-  resolveNewThreadTarget,
-  orderSidebarScheduledTasks,
-  resolveSidebarProjectActivity,
   shouldCreateNewThreadInCurrentProject,
   deleteSelectedThreadEntries,
   getFallbackThreadIdAfterDelete,
@@ -37,11 +34,14 @@ import {
   type SidebarSection,
   resolveSidebarDropVerb,
   groupSidebarThreadsByProject,
+  threadGroupDestinations,
+  withoutRemovedCheckout,
+  resolveNewThreadTarget,
+  orderSidebarScheduledTasks,
+  resolveSidebarProjectActivity,
   groupSidebarRailThreadsByProject,
   selectSidebarAttentionThreadKeys,
   resolveSidebarFolderDot,
-  threadGroupDestinations,
-  withoutRemovedCheckout,
 } from "./Sidebar.logic";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
@@ -53,7 +53,8 @@ import {
   adjacentGroupMembers,
   placePinnedGroups,
 } from "@t3tools/client-runtime/state/thread-groups";
-import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 import { DEFAULT_INTERACTION_MODE, DEFAULT_RUNTIME_MODE, type Thread } from "../types";
 import { makeThreadFixture, type ThreadFixtureOverrides } from "../test-fixtures";

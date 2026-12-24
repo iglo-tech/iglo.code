@@ -1,34 +1,38 @@
 import {
-  AuthOrchestrationOperateScope,
   AuthMcpClientAccess,
   AuthMcpRegistrationError,
   AuthMcpTokenError,
-  EnvironmentAuthInvalidError,
-  EnvironmentHttpForbiddenError,
-  EnvironmentHttpApi,
-  EnvironmentId,
-  type ExecutionEnvironmentCapabilities,
-  type ExecutionEnvironmentDescriptor,
-  managedCapabilityDenial,
   MCP_PEER_LINK_SOFTWARE_ID,
+  AuthOrchestrationOperateScope,
+} from "@t3tools/contracts/auth";
+import { EnvironmentId, AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ExecutionEnvironmentCapabilities,
+  ExecutionEnvironmentDescriptor,
+} from "@t3tools/contracts/environment";
+import {
+  EnvironmentHttpApi,
+  EnvironmentAuthInvalidError,
+  PeerLinkReciprocalError,
+} from "@t3tools/contracts/environmentHttp";
+import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
+import {
   type PeerLink,
   type PeerLinkCreateInput,
-  type PeerLinkCreateResult,
+  type PeerLinkName,
+  type PeerLinkSummary,
   PeerLinkError,
+  type PeerLinkCreateResult,
   type PeerLinkReciprocalOffer,
   type PeerLinkReciprocalOutcome,
   type PeerLinkReciprocalTeardownResult,
   type PeerLinkRemoveResult,
-  type PeerLinkName,
   type PeerLinkOriginsAnswer,
   type PeerLinkOriginsExchange,
   type PeerLinkStatus,
-  type PeerLinkSummary,
   type PeerLinkTeardownOutcome,
-  PeerLinkReciprocalError,
-  AuthSessionId,
   MAX_RECIPROCAL_OFFER_URLS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/peerLink";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -38,7 +42,6 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Hex from "effect/encoding/Hex";
 import * as Layer from "effect/Layer";
@@ -56,15 +59,17 @@ import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassification";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { EnvironmentHttpForbiddenError } from "@t3tools/contracts/environmentConnectHttp";
+import * as Exit from "effect/Exit";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as PeerNameLookup from "./PeerNameLookup.ts";
 import { PEER_LINK_PAIRING_SUBJECT_PREFIX } from "../persistence/AuthPairingLinks.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
-import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as ServerSettings from "../serverSettings.ts";
 import * as OwnLinkOrigins from "./OwnLinkOrigins.ts";
-import * as PeerNameLookup from "./PeerNameLookup.ts";
 
 const PeerHttpApi = HttpApi.make(EnvironmentHttpApi.identifier)
   .add(EnvironmentHttpApi.groups.metadata)

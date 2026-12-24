@@ -1,5 +1,6 @@
 import { peerLinkHealth, type PeerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
-import type { EnvironmentId, PeerLinkSummary } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import type * as DateTime from "effect/DateTime";
 
 import type { FleetHost } from "./fleetHosts";

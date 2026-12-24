@@ -1,18 +1,19 @@
+import { ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
+import type { ChatAttachment, ChatFileAttachment } from "@t3tools/contracts/chatAttachment";
+import type {
+  ComposerContextRecord,
+  GuestMessageAttribution,
+  OrchestrationMessageContext,
+  ReviewCommentContextRecord,
+} from "@t3tools/contracts/composerContext";
 import {
-  type ChatAttachment,
-  type ChatFileAttachment,
-  type ComposerContextRecord,
-  type GuestMessageAttribution,
-  type OrchestrationMessageContext,
   type OrchestrationV2Actor,
   type OrchestrationV2CreationSource,
-  idleCompactionOf,
   type OrchestrationV2IdleCompaction,
   type OrchestrationV2TurnItem,
   type OrchestrationV2UserMessageInputIntent,
-  type ReviewCommentContextRecord,
-  ScheduledTaskId,
-} from "@t3tools/contracts";
+  idleCompactionOf,
+} from "@t3tools/contracts/orchestrationV2";
 import {
   collectComposerContextReferences,
   isAttachmentOnlyBootstrapPrompt,

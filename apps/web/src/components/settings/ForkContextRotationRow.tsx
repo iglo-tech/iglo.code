@@ -1,4 +1,4 @@
-import { CONTEXT_ROTATION_RATIO_PRESETS } from "@t3tools/contracts";
+import { CONTEXT_ROTATION_RATIO_PRESETS } from "@t3tools/contracts/forkContextRotation";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { useGT } from "gt-react";
 

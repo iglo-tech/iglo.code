@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
-import { ProviderInstanceId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { renderThreadCheckpoint } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import {
   checkpointPrompt,

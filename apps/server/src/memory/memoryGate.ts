@@ -1,4 +1,6 @@
-import type { MemoryNotEnabled, ProjectId, ServerSettings } from "@t3tools/contracts";
+import type { MemoryNotEnabled } from "@t3tools/contracts/memory";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

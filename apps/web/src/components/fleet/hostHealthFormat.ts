@@ -3,7 +3,7 @@ import type {
   HostHealthRange,
   HostHealthSnapshot,
   HostSensorReading,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hostHealth";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { mSource, msg } from "gt-react";
 

@@ -1,11 +1,11 @@
 import {
   requiredScopesForServerSettingsPatch,
-  type AuthEnvironmentScope,
   type MemorySettings,
-  type ProjectId,
   type ServerSettings,
   type ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import type { AuthEnvironmentScope } from "@t3tools/contracts/auth";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 
 type MemoryPatch = NonNullable<ServerSettingsPatch["memory"]>;
 

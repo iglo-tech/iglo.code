@@ -2,7 +2,7 @@ import {
   OrchestratorMcpFailure,
   type OrchestratorMcpMoveScheduledTaskInput,
   type OrchestratorMcpScheduleTaskInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import * as Effect from "effect/Effect";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";

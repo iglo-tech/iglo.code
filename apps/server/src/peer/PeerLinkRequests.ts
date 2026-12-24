@@ -1,29 +1,35 @@
 /**
- * Links an agent asks the user to make. The user picks the machine in a card, and
+ * Links an agent asks the user to make. The user picks the machine and access in a card, and
  * their client answers with its addresses and a pairing code that goes straight to
  * `PeerLinks.link`, never into the transcript or the agent's context. Asking does not wait
  * (provider CLIs abandon a long tool call): the answer reaches the agent as a notification.
  */
 import {
   CommandId,
-  type EnvironmentId,
   MessageId,
+  TurnItemId,
+  type EnvironmentId,
   type NodeId,
-  type OrchestrationV2Notification,
-  type OrchestrationV2TurnItem,
+  type RunId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2Notification,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import {
   type OrchestratorMcpEnvironmentLinkInput,
   type OrchestratorMcpEnvironmentLinkResult,
   OrchestratorMcpFailure,
+} from "@t3tools/contracts/orchestratorMcp";
+import {
   type PeerLink,
-  type PeerLinkCreateResult,
+  type PeerLinkRequestAnswerInput,
   PeerLinkError,
   PeerLinkRequestError,
-  type PeerLinkRequestAnswerInput,
+  type PeerLinkCreateResult,
   type PeerLinkRequestAnswerResult,
-  type RunId,
-  type ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/peerLink";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

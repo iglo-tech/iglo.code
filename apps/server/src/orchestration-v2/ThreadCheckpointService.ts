@@ -1,16 +1,18 @@
 import {
   ContextHandoffId,
-  isCompactionCommandMessage,
-  orchestrationV2SubagentDisplayStatus,
-  type OrchestrationV2Subagent,
-  resolveTextGenerationSelectionEnabled,
-  type OrchestrationV2ContextHandoff,
-  type OrchestrationV2Run,
-  type OrchestrationV2ThreadProjection,
   type ProjectId,
   type RunId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import {
+  isCompactionCommandMessage,
+  orchestrationV2SubagentDisplayStatus,
+  type OrchestrationV2Subagent,
+  type OrchestrationV2ContextHandoff,
+  type OrchestrationV2Run,
+  type OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
+import { resolveTextGenerationSelectionEnabled } from "@t3tools/contracts/settings";
 import { ContextHandoffTaskStatusError } from "@t3tools/provider-core/server/failure";
 import { subagentHoldsCompletion } from "@t3tools/provider-core/server/subagentProjection";
 import { historicalMessage, limitCommandOutput } from "@t3tools/provider-core/server/handoffBudget";

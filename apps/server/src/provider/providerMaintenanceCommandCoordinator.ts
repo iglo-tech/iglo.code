@@ -3,7 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { ServerSelfUpdateError } from "@t3tools/contracts";
+import { ServerSelfUpdateError } from "@t3tools/contracts/server";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { check, lock } from "proper-lockfile";
 import * as Effect from "effect/Effect";

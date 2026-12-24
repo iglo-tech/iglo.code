@@ -1,12 +1,12 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
-import {
-  AuthDiagnosticsReadScope,
-  type EnvironmentId,
-  type HostHealthHistory,
-  type HostHealthRange,
-  type HostHealthSnapshot,
-} from "@t3tools/contracts";
+import { AuthDiagnosticsReadScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  HostHealthHistory,
+  HostHealthRange,
+  HostHealthSnapshot,
+} from "@t3tools/contracts/hostHealth";
 import * as DateTime from "effect/DateTime";
 import { useMessages } from "gt-react";
 import { useContext } from "react";

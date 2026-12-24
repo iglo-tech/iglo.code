@@ -1,16 +1,18 @@
 import {
   ServerReleaseError,
   ServerReleaseInput,
-  type DesktopUpdateChannel,
   type ServerRelease,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
+import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   CLI_RELEASE_BASE_URL_ENV,

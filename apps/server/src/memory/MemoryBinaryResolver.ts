@@ -1,4 +1,5 @@
-import { MemoryBinaryNotFound, type MemorySettings } from "@t3tools/contracts";
+import { MemoryBinaryNotFound } from "@t3tools/contracts/memory";
+import type { MemorySettings } from "@t3tools/contracts/settings";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath } from "@t3tools/shared/shell";

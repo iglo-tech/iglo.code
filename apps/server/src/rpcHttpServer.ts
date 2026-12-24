@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Duration from "effect/Duration";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
-import { HttpServer } from "effect/http";
+import * as HttpServer from "effect/http/HttpServer";
 import { WebSocketServer } from "ws-rpc";
 
 /** Keeps the HTTP platform and other upgrades, using npm ws only for RPC. */

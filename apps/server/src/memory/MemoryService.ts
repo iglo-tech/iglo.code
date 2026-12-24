@@ -1,5 +1,5 @@
+import { isSecretReference } from "@t3tools/contracts/settingsSecretValue";
 import {
-  isSecretReference,
   MEMORY_CLI_MINIMUM_VERSION,
   MEMORY_CLI_RESPONSE_VERSION,
   MemoryBinaryNotFound,
@@ -13,11 +13,9 @@ import {
   type MemoryKeySource,
   MemoryNotEnabled,
   MemoryWorkspaceNotFound,
-  type ProjectId,
-  type ServerSettings,
-  type ServerSettingsError,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/memory";
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSettings, ServerSettingsError } from "@t3tools/contracts/settings";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";

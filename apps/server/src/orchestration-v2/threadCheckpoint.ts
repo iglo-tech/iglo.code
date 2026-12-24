@@ -1,5 +1,6 @@
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
-import type { OrchestrationV2HistoricalMessage, ThreadId, TurnItemId } from "@t3tools/contracts";
+import type { OrchestrationV2HistoricalMessage } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type * as DateTime from "effect/DateTime";
 import type { ThreadCheckpointEntry } from "@t3tools/provider-core/server/textGeneration";
 

@@ -1,4 +1,4 @@
-import type { ServerProvider } from "@t3tools/contracts";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { useGT } from "gt-react";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { getTextGenerationModelOptionsByInstance } from "../../modelSelection";

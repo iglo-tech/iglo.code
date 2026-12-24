@@ -4,7 +4,8 @@ import { ArchiveIcon, BellIcon, BotIcon, LayersIcon, PinIcon } from "lucide-reac
 import { T, useGT, plural, part } from "gt-react";
 import { memo } from "react";
 
-import type { ContextMenuSource, ProjectIconColor } from "@t3tools/contracts";
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
+import type { ProjectIconColor } from "@t3tools/contracts/project";
 import { cn } from "~/lib/utils";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { projectIconColorClassName } from "../../projectIconColors";

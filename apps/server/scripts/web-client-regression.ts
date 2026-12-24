@@ -12,20 +12,20 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { chromium, type Locator, type Page } from "playwright-core";
+import { AuthPairingCredentialResult, AuthGrantScope } from "@t3tools/contracts/auth";
 import {
-  AuthPairingCredentialResult,
-  AuthGrantScope,
   ExecutionEnvironmentDescriptor,
-  OrchestrationV2Command,
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
+} from "@t3tools/contracts/environment";
+import {
+  OrchestrationV2Command,
   ORCHESTRATION_V2_WS_METHODS,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ThreadId,
-  WS_METHODS,
-  type TerminalAttachStreamEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { TerminalAttachStreamEvent } from "@t3tools/contracts/terminal";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { getPairingTokenFromUrl, setPairingTokenOnUrl } from "@t3tools/shared/remote";
 import {

@@ -4,7 +4,8 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import { scratchProjectDefaultLabel } from "@t3tools/client-runtime/state/scratch-project-title";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, WorkflowRun } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { WorkflowRun } from "@t3tools/contracts/workflow";
 import { useMessages } from "gt-react";
 
 import { useClientSettings } from "../../hooks/useSettings";

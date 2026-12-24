@@ -12,12 +12,10 @@ import {
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useEffectEvent, useState } from "react";
-import {
-  AuthRelayWriteScope,
-  type EnvironmentId,
-  formatConnectReachable,
-  resolveEnvironmentMachineKind,
-} from "@t3tools/contracts";
+import { AuthRelayWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { formatConnectReachable } from "@t3tools/contracts/environmentHttp";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import {
   connectionRoutes,
   hasSavedBearerRoute,

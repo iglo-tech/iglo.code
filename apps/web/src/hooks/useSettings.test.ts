@@ -1,11 +1,13 @@
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   DEFAULT_SERVER_SETTINGS,
-  ProviderInstanceId,
+  DEFAULT_CLIENT_SETTINGS,
+  type ClientSettings,
   type ServerSettings,
-} from "@t3tools/contracts";
-import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
-import { Atom, AsyncResult } from "effect/reactivity";
+} from "@t3tools/contracts/settings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 const persistenceMocks = vi.hoisted(() => ({
   getClientSettings: vi.fn<() => Promise<ClientSettings | null>>(),
@@ -18,7 +20,7 @@ vi.mock("~/localApi", () => ({
 
 vi.mock(import("../state/primaryEnvironment"), async (original) => {
   const { Atom } = await import("effect/reactivity");
-  const { EnvironmentId } = await import("@t3tools/contracts");
+  const { EnvironmentId } = await import("@t3tools/contracts/baseSchemas");
   return {
     ...(await original()),
     primaryEnvironmentIdAtom: Atom.make(EnvironmentId.make("primary")),

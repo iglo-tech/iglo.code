@@ -2,8 +2,7 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts";
-
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { sortScopedProjectsForSidebar } from "./components/Sidebar.logic";
 
 /** The project whose draft the home page opens. */

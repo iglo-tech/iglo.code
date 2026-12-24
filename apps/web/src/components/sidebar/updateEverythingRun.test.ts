@@ -1,15 +1,16 @@
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  type ServerProvider,
-  type ServerConfig,
-  type ServerSelfUpdateOutcome,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ServerConfig,
+  ServerSelfUpdateOutcome,
+  ServerProvider,
+} from "@t3tools/contracts/server";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import * as environments from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import * as environments from "~/state/environments";
 import { toastManager } from "../ui/toast";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 import type { UpdateEverythingRun } from "./updateEverything.logic";

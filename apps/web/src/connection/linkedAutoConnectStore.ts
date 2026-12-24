@@ -1,4 +1,5 @@
-import type { EnvironmentId, PeerLinkName } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PeerLinkName } from "@t3tools/contracts/peerLink";
 
 const STORAGE_KEY = "iglo.code:linked-machines:v1";
 // A machine that could not be joined waits longer each time, up to a few hours.

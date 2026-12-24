@@ -1,9 +1,8 @@
 import {
   FORK_SERVER_DEFAULTS_STEPS,
   type ForkServerDefaultsStep,
-  ServerSettingsError,
-  type ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSettingsDefaults";
+import { ServerSettingsError, type ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

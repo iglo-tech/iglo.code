@@ -1,4 +1,4 @@
-import type { ServerSelfUpdateOutcome } from "@t3tools/contracts";
+import type { ServerSelfUpdateOutcome } from "@t3tools/contracts/server";
 
 // Protocol 4 launchers coordinate selection writes and reconcile the unit. Older launchers
 // replace only the child, so an installed protocol-3 launcher stays until a local update or

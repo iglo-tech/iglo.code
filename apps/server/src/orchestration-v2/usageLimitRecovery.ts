@@ -1,12 +1,11 @@
-import {
-  CommandId,
-  MessageId,
-  type OrchestrationV2Command,
-  type OrchestrationV2Run,
-} from "@t3tools/contracts";
+import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2Command,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
-import type * as ProjectionStore from "./ProjectionStore.ts";
 import { USAGE_LIMIT_MAX_OVERDUE_ARM_MS } from "@t3tools/shared/orchestrationV2ThreadError";
+import type * as ProjectionStore from "./ProjectionStore.ts";
 
 // A workflow can borrow an ordinary thread and a person can later use a workflow thread.
 // These are the persisted message keys of WorkflowAgentThreads and linked thread_send.
