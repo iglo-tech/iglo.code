@@ -3,7 +3,7 @@ import * as DateTime from "effect/DateTime";
 import type { CheckpointEvent } from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
 import type { ThreadCheckpointEntry } from "@t3tools/provider-core/server/textGeneration";
 
-const item = (
+export const item = (
   ordinal: number,
   id: string,
   text: string,

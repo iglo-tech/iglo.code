@@ -9,12 +9,37 @@ import {
   fitCheckpoint,
   prepareCheckpointInput,
 } from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
-import { cases, reportHistory } from "./cases.ts";
+import { cases, item, reportHistory } from "./cases.ts";
 import { grade } from "./grade.ts";
 
 test.each(cases)("preserves checkpoint continuity for $id", (fixture) => {
   const row = grade(fixture);
   expect(Object.entries(row.checks).filter(([, pass]) => !pass)).toEqual([]);
+});
+
+test("counts only missing or excerpted evidence as omitted across checkpoints", () => {
+  const command = "Command: check\nExit code: 0\n";
+  const initial = [
+    item(1, "request", "Check docs.", "user_message"),
+    item(2, "check", command + "x".repeat(1_000), "command_execution"),
+  ];
+  const first = prepareCheckpointInput(initial, undefined, true)!;
+  expect(first.omitted).toBe(0);
+
+  const next = prepareCheckpointInput(
+    [
+      ...initial,
+      item(3, "log", "x".repeat(24_000), "dynamic_tool"),
+      item(4, "approval", "Read docs?", "approval_request"),
+      item(5, "tool", "Docs found.", "dynamic_tool"),
+      item(6, "recheck", command + "x".repeat(16), "command_execution"),
+    ],
+    { through: 2, tail: first.reserved },
+    true,
+  )!;
+  expect(next.originals).toHaveLength(5);
+  expect(next.originals[1]).toContain('"excerpted":true');
+  expect(next.omitted).toBe(2);
 });
 
 test("keeps exits and output-centered evidence for long commands with full identifiers", () => {
