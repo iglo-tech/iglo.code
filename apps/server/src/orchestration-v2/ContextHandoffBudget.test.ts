@@ -826,6 +826,7 @@ describe("handoff delivery", () => {
           "user",
           "a".repeat(3_500) + " Never publish the output. " + "b".repeat(7_500),
         );
+        const paged = message("paged", "user", "Leave every file in place.");
         const checkpoint = {
           entries: [],
           originals: [
@@ -848,6 +849,8 @@ describe("handoff delivery", () => {
           ],
           originalItemIds: [request.itemId, "correction"],
           humanSources: [{ threadId, itemIds: [request.itemId] }],
+          humanSourcesPage: { threadId, count: 1 },
+          retryPositions: [[paged.itemId, 2]] as const,
           state: "{}",
           prefix: "legacy",
           fingerprint: "legacy",
@@ -855,7 +858,7 @@ describe("handoff delivery", () => {
         };
         const saved = {
           ...handoff,
-          history: { ...handoff.history!, messages: [], omittedItems: 1, checkpoint },
+          history: { ...handoff.history!, messages: [], omittedItems: 2, checkpoint },
         };
         assert.deepEqual(checkpointCoveredIds(saved), ["correction"]);
         const result = yield* deliverContextHandoffs({
@@ -869,6 +872,7 @@ describe("handoff delivery", () => {
                 ...handoff.history!,
                 messages: [
                   request,
+                  paged,
                   message("correction", "user", "Review only.\n[Reply plan: thread_read(...)]"),
                 ],
               },
@@ -880,6 +884,8 @@ describe("handoff delivery", () => {
           persist: () => Effect.void,
         });
         assert.include(result.context, request.text);
+        assert.include(result.context, paged.text);
+        assert.notInclude(result.context, "more inputs in conversation history");
         assert.isBelow(
           result.context.indexOf(request.text),
           result.context.indexOf("Review only."),

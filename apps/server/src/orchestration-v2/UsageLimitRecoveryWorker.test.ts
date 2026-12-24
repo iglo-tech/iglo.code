@@ -1310,13 +1310,18 @@ it.effect.each([
           createdBy: "user",
           creationSource: "web",
         });
+        const originalGoal =
+          "Fix the parser without changing the public format. Keep the existing branch and open a PR only." +
+          (scenario === "late-task-overflow"
+            ? "a".repeat(3000) + " Do not publish. " + "b".repeat(5800)
+            : "");
         const start = (id: string, messageId = MessageId.make(id)) =>
           orchestrator.dispatch({
             type: "message.dispatch",
             commandId: CommandId.make(id),
             threadId,
             messageId,
-            text: "Fix the parser without changing the public format. Keep the existing branch and open a PR only.",
+            text: originalGoal,
             attachments:
               id === "checkpoint-start" &&
               (scenario === "second-limit" || scenario === "late-task-overflow")
@@ -2182,8 +2187,16 @@ it.effect.each([
                     checkpoint: {
                       ...saved.history.checkpoint,
                       prefix: "legacy",
-                      originalItemIds: [],
-                      originals: ["Obsolete report."],
+                      retryPositions: undefined,
+                      originalItemIds: ["turn-item:message:checkpoint-user"],
+                      originals: [
+                        JSON.stringify({
+                          id: "turn-item:message:checkpoint-user",
+                          author: "user",
+                          text: originalGoal,
+                        }),
+                        "Obsolete report.",
+                      ],
                     },
                   },
                 },
@@ -2210,6 +2223,7 @@ it.effect.each([
           assert.lengthOf(turns, 2);
           assert.deepEqual(turns[1]!.turn.message.attachments, [image]);
           assert.notInclude(turns[1]!.turn.message.text, "Obsolete report.");
+          assert.lengthOf(turns[1]!.turn.message.text.match(/Do not publish\./g) ?? [], 1);
           assert.lengthOf(turns[1]!.turn.message.text.match(/Parser work in progress/g) ?? [], 1);
           assert.include(
             turns[1]!.turn.message.text,
@@ -2911,10 +2925,12 @@ it.effect.each([
                 ) ?? [],
                 1,
               );
+              assert.include(startedAgain.turn.message.text, "This prompt is dropped.");
               yield* finishTurn(startedAgain, next.sequence);
               yield* send("checkpoint-after-delivery", "Continue with the final review.");
               yield* worker.drain();
               assert.lengthOf(turns, 6);
+              assert.notInclude(turns[5]!.turn.message.text, "This prompt is dropped.");
               assert.notInclude(
                 turns[5]!.turn.message.text,
                 "Continuity checkpoint for the same conversation",

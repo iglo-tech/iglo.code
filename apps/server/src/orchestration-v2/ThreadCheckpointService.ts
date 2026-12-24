@@ -68,6 +68,9 @@ interface CheckpointRequest {
 
 export const ThreadCheckpoints = Context.Reference<{
   readonly prepareManual: (run: OrchestrationV2Run) => Effect.Effect<Checkpoint | undefined>;
+  readonly rebuildLegacy: (
+    handoff: OrchestrationV2ContextHandoff,
+  ) => Effect.Effect<OrchestrationV2ContextHandoff, ContextHandoffTaskStatusError>;
   readonly refreshDelivery: (
     threadId: ThreadId,
     handoffs: ReadonlyArray<OrchestrationV2ContextHandoff>,
@@ -80,6 +83,7 @@ export const ThreadCheckpoints = Context.Reference<{
   defaultValue: () => ({
     prepareManual: () => Effect.undefined,
     preparePaused: () => Effect.void,
+    rebuildLegacy: Effect.succeed,
     refreshDelivery: (_threadId, handoffs) => Effect.succeed(handoffs),
     forStart: () => Effect.undefined,
   }),
@@ -846,6 +850,47 @@ export const layer = Layer.effect(
         ),
     );
 
+    const rebuildLegacy = Effect.fn("ThreadCheckpoints.rebuildLegacy")(function* (
+      handoff: OrchestrationV2ContextHandoff,
+    ) {
+      const { threadId, history } = handoff;
+      if (!history?.checkpoint || history.checkpoint.prefix.startsWith(checkpointVersion))
+        return handoff;
+      // A blocked retry may already own a fresh native session. Restore its
+      // source copies without dropping the pending handoff or its attachments.
+      const source = yield* sourceRead(
+        projections,
+        threadId,
+        handoff.targetRunId,
+        false,
+        attachmentsDir,
+      ).pipe(Effect.orElseSucceed(() => undefined));
+      const input = source && prepareCheckpointInput(source.events, undefined, true);
+      if (
+        !source ||
+        !input ||
+        source.range.from !== handoff.coveredRunOrdinals.from ||
+        source.range.to > handoff.coveredRunOrdinals.to
+      ) {
+        return yield* new ContextHandoffTaskStatusError({ reason: "unavailable" });
+      }
+      const { humanSourcesPage: _oldPage, ...saved } = history.checkpoint;
+      const ids = new Set<string>(source.events.map(({ message }) => message.itemId));
+      const updated = {
+        ...history,
+        messages: input.recent.map(({ message }) => message),
+        omittedItems: input.omitted + source.unreadInherited,
+        omittedItemIds: input.omittedItemIds,
+        checkpoint: {
+          ...saved,
+          ...sourceCopies(input, threadId),
+          entries: saved.entries.filter((entry) => entry.sources.every((id) => ids.has(id))),
+        },
+      };
+
+      return { ...handoff, history: updated };
+    });
+
     const refreshDelivery = Effect.fn("ThreadCheckpoints.refreshDelivery")(
       function* (threadId: ThreadId, handoffs: ReadonlyArray<OrchestrationV2ContextHandoff>) {
         if (!handoffs.some(({ history }) => history?.checkpoint !== undefined)) return handoffs;
@@ -868,42 +913,10 @@ export const layer = Layer.effect(
           );
           if (state === undefined)
             return yield* new ContextHandoffTaskStatusError({ reason: "overflow" });
-          let updated: History = { ...history, checkpoint: { ...history.checkpoint, state } };
-          if (!history.checkpoint.prefix.startsWith(checkpointVersion)) {
-            // A blocked retry may already own a fresh native session. Restore its
-            // source copies without dropping the pending handoff or its attachments.
-            const source = yield* sourceRead(
-              projections,
-              threadId,
-              handoff.targetRunId,
-              false,
-              attachmentsDir,
-            ).pipe(Effect.orElseSucceed(() => undefined));
-            const input = source && prepareCheckpointInput(source.events, undefined, true);
-            if (
-              !source ||
-              !input ||
-              source.range.from !== handoff.coveredRunOrdinals.from ||
-              source.range.to > handoff.coveredRunOrdinals.to
-            ) {
-              return yield* new ContextHandoffTaskStatusError({ reason: "unavailable" });
-            }
-            const { humanSourcesPage: _oldPage, ...saved } = history.checkpoint;
-            const ids = new Set<string>(source.events.map(({ message }) => message.itemId));
-            updated = {
-              ...history,
-              messages: input.recent.map(({ message }) => message),
-              omittedItems: input.omitted + source.unreadInherited,
-              omittedItemIds: input.omittedItemIds,
-              checkpoint: {
-                ...saved,
-                ...sourceCopies(input, threadId),
-                entries: saved.entries.filter((entry) => entry.sources.every((id) => ids.has(id))),
-                state,
-              },
-            };
-          }
-          refreshed.push({ ...handoff, history: updated });
+          refreshed.push({
+            ...handoff,
+            history: { ...history, checkpoint: { ...history.checkpoint, state } },
+          });
         }
         return refreshed;
       },
@@ -918,6 +931,7 @@ export const layer = Layer.effect(
         ),
     );
     return {
+      rebuildLegacy,
       refreshDelivery,
       preparePaused: Effect.fn("ThreadCheckpoints.schedulePaused")(function* (
         candidates: ReadonlyArray<Candidate>,

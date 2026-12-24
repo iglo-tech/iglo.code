@@ -186,8 +186,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
       const strategies = Array.from(new Set(pending.map((handoff) => handoff.strategy)));
       coverage = `Context handoff (${strategies.join(", ")}). ${pending.length} handoff records; detailed coverage references omitted. Recover an omitted item only when the request needs it, with thread_read({threadId:"${input.providerThread.appThreadId ?? pending[0]!.threadId}",view:"activity",itemId:"<omitted item ID>",maxCharsPerItem:4000}); continue long text with textOffset=nextTextOffset until null. Follow fork/handoff source references in activity. Items included below need no read.`;
     }
-    // A legacy checkpoint may gain source copies when refreshed after retry
-    // selection. Do not append those same items again as a later retry delta.
+    // A retry must not repeat an older source after a later correction.
     const seen = new Set([
       ...input.alreadyDeliveredItemIds,
       ...pending.flatMap(checkpointStoredIds),
@@ -341,8 +340,13 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
               .map((entry) => entry.line);
             const oldCount = count;
             const oldSources = checkpoint.humanSources;
+            const oldPage = checkpoint.humanSourcesPage;
             if (clipped) {
               count = Math.max(0, count - 1);
+              if (oldPage && !oldSources?.some(({ itemIds }) => itemIds.includes(message.itemId))) {
+                checkpoint.humanSourcesPage =
+                  oldPage.count > 1 ? { ...oldPage, count: oldPage.count - 1 } : undefined;
+              }
               checkpoint.humanSources = oldSources
                 ?.map((group) => ({
                   ...group,
@@ -358,6 +362,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
             } else {
               count = oldCount;
               checkpoint.humanSources = oldSources;
+              checkpoint.humanSourcesPage = oldPage;
               checkpoint.originals = oldOriginals;
             }
           }

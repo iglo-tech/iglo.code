@@ -1985,6 +1985,26 @@ export const layer: Layer.Layer<
         slashCommand && deferredManualCheckpoint !== undefined
           ? handoffs.filter((handoff) => handoff !== deferredManualCheckpoint)
           : handoffs;
+      // Compute retry coverage from the copies that will actually be delivered.
+      if (
+        effectiveHandoffs.some(
+          ({ history }) =>
+            history?.checkpoint && !history.checkpoint.prefix.startsWith(checkpointVersion),
+        )
+      ) {
+        const rebuilt = yield* Effect.result(
+          Effect.forEach(effectiveHandoffs, threadCheckpoints.rebuildLegacy),
+        );
+        if (rebuilt._tag === "Failure") {
+          yield* settleStartFailure({
+            signal: "legacy-checkpoint-delivery-failure",
+            title: "Couldn't deliver the saved checkpoint",
+            error: rebuilt.failure,
+          });
+          return;
+        }
+        effectiveHandoffs = rebuilt.success;
+      }
       let resumeFellBack = false;
       const goalDriver =
         session.driver === "codex" ||
@@ -2401,8 +2421,9 @@ export const layer: Layer.Layer<
               : (yield* projectionStore.getProviderSwitchHistory(input.threadId, [
                   ...missedRunIds,
                 ])).flatMap((item) => ("skipped" in item ? [] : [item]));
-          // After rotation, only retry human inputs with a known place in the
-          // checkpoint. Appending the entire delta would reorder older history.
+          // Only missed requests after a deferred manual checkpoint belong at
+          // the end. Older requests need a known position in its timeline.
+          const runsById = new Map(projection.runs.map((source) => [source.id, source]));
           const inCheckpoint =
             resumeFellBack && rewoundHandoff === undefined
               ? new Set(
@@ -2413,7 +2434,14 @@ export const layer: Layer.Layer<
               : undefined;
           const missedItems = missedHistory.filter(
             (item) =>
-              (!inCheckpoint || inCheckpoint.has(item.id)) &&
+              (!inCheckpoint ||
+                inCheckpoint.has(item.id) ||
+                (item.runId !== null &&
+                  deferredManualCheckpoint !== undefined &&
+                  (runsById.get(item.runId)?.ordinal ?? 0) >
+                    deferredManualCheckpoint.coveredRunOrdinals.to &&
+                  "type" in item &&
+                  item.type === "user_message")) &&
               !isCovered(item) &&
               ("unread" in item || historicalMessage(item) !== null),
           );
@@ -2442,7 +2470,6 @@ export const layer: Layer.Layer<
           // History delivery (inline or injected) is text only, so missed images ride on prompts
           // until a later run's is accepted. Slash command starts carry none. A missed run's
           // own accepted attempt predates its unsent steering input, so it does not count.
-          const runsById = new Map(projection.runs.map((source) => [source.id, source]));
           const messagesById = new Map(projection.messages.map((message) => [message.id, message]));
           let lastPromptOrdinal = 0;
           for (const attempt of acceptedAttempts) {
@@ -2542,7 +2569,8 @@ export const layer: Layer.Layer<
       );
       const recoveryHandoff = yield* Effect.cached(prepareRecoveryHandoff());
       const withRecoveryHandoff = (handoff: OrchestrationV2ContextHandoff | undefined) => {
-        if (handoff === undefined || effectiveHandoffs.includes(handoff)) return effectiveHandoffs;
+        if (handoff === undefined || effectiveHandoffs.some(({ id }) => id === handoff.id))
+          return effectiveHandoffs;
         // Delivery ranks later handoffs as newer history. Pending handoffs from
         // earlier runs predate this summary; handoffs for this run (provider-switch
         // delta, merge-back) are newer and must stay last.
