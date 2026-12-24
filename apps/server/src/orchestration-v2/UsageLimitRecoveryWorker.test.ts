@@ -734,6 +734,7 @@ it.effect.each([
   "manual-then-work-command",
   "manual-unknown-acceptance",
   "manual-then-compact",
+  "manual-upgrade",
 
   "snoozed-retry",
   "manual-cancel",
@@ -929,6 +930,7 @@ it.effect.each([
       const secondChunkInvoked = yield* Deferred.make<void>();
       const manualInterrupted = yield* Deferred.make<void>();
       let updateChecksDuringStart: Effect.Effect<void> = Effect.void;
+      let lostSession = false;
       const initiallyLoaded: Array<string | undefined> = [];
       const readyScenario =
         scenario === "ready" ||
@@ -936,6 +938,7 @@ it.effect.each([
         scenario === "manual-then-work-command" ||
         unknownAcceptance ||
         scenario === "manual-then-compact" ||
+        scenario === "manual-upgrade" ||
         scenario === "manual-cancel" ||
         scenario === "second-limit" ||
         scenario === "human-history" ||
@@ -1051,6 +1054,16 @@ it.effect.each([
                     },
                   });
                 },
+                resumeThread: (request) =>
+                  lostSession
+                    ? Effect.fail(
+                        new ProviderAdapter.ProviderAdapterResumeThreadError({
+                          driver,
+                          providerSessionId: input.providerSessionId,
+                          providerThreadId: request.providerThread.id,
+                        }),
+                      )
+                    : session.resumeThread(request),
                 ensureThread: (request) => {
                   if (!request.forceNewNativeThread) return session.ensureThread(request);
                   if (scenario === "replacement-refused")
@@ -1067,7 +1080,7 @@ it.effect.each([
                       ...thread,
                       nativeThreadRef: {
                         driver,
-                        nativeId: `fresh:${threadId}:${turns.length}`,
+                        nativeId: `fresh:${threadId}:${turns.length}:${lostSession}`,
                         strength: "strong" as const,
                       },
                     })),
@@ -2149,26 +2162,13 @@ it.effect.each([
         yield* worker.drain();
         yield* sweep;
         yield* worker.drain();
-        if (scenario === "late-task-overflow") {
-          assert.lengthOf(turns, 1);
-          const blocked = yield* orchestrator.getThreadProjection(threadId);
-          const failed = blocked.runs.find(
-            (run) => run.usageLimitContinuationOfRunId === source.id,
-          );
-          assert.equal(failed?.status, "failed");
-          assert.isTrue(
-            blocked.turnItems.some(
-              (item) =>
-                item.type === "error" &&
-                item.failure.message.includes("could not include all active delegated tasks") &&
-                item.failure.message.includes(
-                  "send a message to continue with the saved checkpoint",
-                ),
-            ),
-          );
-          const saved = blocked.contextHandoffs.find(
+        const useLegacyCheckpoint = Effect.fnUntraced(function* (
+          snapshot: typeof projection,
+          targetRunId: RunId,
+        ) {
+          const saved = snapshot.contextHandoffs.find(
             (handoff) =>
-              handoff.targetRunId === failed?.id && handoff.history?.checkpoint !== undefined,
+              handoff.targetRunId === targetRunId && handoff.history?.checkpoint !== undefined,
           );
           assert(saved?.history?.checkpoint);
           assert.isUndefined(saved.delivery);
@@ -2178,7 +2178,7 @@ it.effect.each([
                 id: EventId.make("legacy-checkpoint"),
                 type: "context-handoff.updated",
                 threadId,
-                runId: failed!.id,
+                runId: targetRunId,
                 occurredAt: now,
                 payload: {
                   ...saved,
@@ -2203,11 +2203,37 @@ it.effect.each([
               },
             ],
           });
+          return saved;
+        });
+        if (scenario === "late-task-overflow") {
+          assert.lengthOf(turns, 1);
+          const blocked = yield* orchestrator.getThreadProjection(threadId);
+          const failed = blocked.runs.find(
+            (run) => run.usageLimitContinuationOfRunId === source.id,
+          );
+          assert.equal(failed?.status, "failed");
+          assert.isTrue(
+            blocked.turnItems.some(
+              (item) =>
+                item.type === "error" &&
+                item.failure.message.includes("could not include all active delegated tasks") &&
+                item.failure.message.includes(
+                  "send a message to continue with the saved checkpoint",
+                ),
+            ),
+          );
+          assert(failed);
+          const saved = yield* useLegacyCheckpoint(blocked, failed.id);
           yield* TestClock.adjust("30 minutes");
           yield* sweep;
           yield* worker.drain();
           assert.lengthOf(turns, 1);
           lateTasks = [];
+          const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+          const providerSessionId = old.providerThread.providerSessionId;
+          assert(providerSessionId !== null);
+          yield* sessions.release({ providerSessionId, reason: "idle_timeout" });
+          lostSession = true;
           const delayed = yield* orchestrator.dispatch({
             type: "message.dispatch",
             commandId: CommandId.make("checkpoint-resume-after-late-overflow"),
@@ -2222,6 +2248,7 @@ it.effect.each([
           yield* worker.drain();
           assert.lengthOf(turns, 2);
           assert.deepEqual(turns[1]!.turn.message.attachments, [image]);
+          lostSession = false;
           assert.notInclude(turns[1]!.turn.message.text, "Obsolete report.");
           assert.lengthOf(turns[1]!.turn.message.text.match(/Do not publish\./g) ?? [], 1);
           assert.lengthOf(turns[1]!.turn.message.text.match(/Parser work in progress/g) ?? [], 1);
@@ -2241,6 +2268,13 @@ it.effect.each([
             delivered.contextHandoffs.find(({ id }) => id === saved.id)?.delivery?.status,
             "inline",
           );
+          const recovery = delivered.contextHandoffs.find(
+            (handoff) =>
+              handoff.targetRunId === turns[1]!.turn.runId &&
+              handoff.strategy === "full_thread_summary",
+          );
+          assert(recovery);
+          assert.isAbove(recovery.coveredRunOrdinals.from, saved.coveredRunOrdinals.to);
           yield* start("checkpoint-ordinary-after-late-overflow");
           yield* worker.drain();
           assert.lengthOf(turns, 3);
@@ -3007,8 +3041,13 @@ it.effect.each([
           );
           return;
         }
+        if (scenario === "manual-upgrade" || scenario === "manual-then-compact") {
+          yield* useLegacyCheckpoint(compacted, compacted.runs.at(-1)!.id);
+        }
         if (scenario === "manual-then-compact") {
           yield* send("repeat-manual-checkpoint", "/compact");
+          yield* worker.drain();
+          yield* send("third-manual-checkpoint", "/compact");
           yield* worker.drain();
           assert.lengthOf(turns, 2);
           assert.equal(calls, 2);
@@ -3027,6 +3066,7 @@ it.effect.each([
         assert.include(continued.message.text, "Hold the PR until the documentation is ready.");
         if (scenario === "ready") assertEvidence(continued.message.text);
         assert.include(continued.message.text, "without changing the public format");
+        assert.notInclude(continued.message.text, "Obsolete report.");
         assert.equal(
           (continued.message.text.match(/Continuity checkpoint for the same conversation/g) ?? [])
             .length,

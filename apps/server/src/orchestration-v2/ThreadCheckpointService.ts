@@ -345,6 +345,7 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
   return {
     thread,
     source,
+    runById,
     interveningRuns: runs.filter((run) => run.ordinal > source.ordinal && applicable(run)),
     providerThread,
     events,
@@ -725,6 +726,20 @@ export const layer = Layer.effect(
           snapshot.source.status !== "starting" ||
           snapshot.providerThread.id !== run.providerThreadId ||
           !modelSelectionsEqual(snapshot.thread.modelSelection, run.modelSelection)
+        )
+          return;
+        // Repeated /compact commands leave the same handoff pending until the next prompt.
+        const lastInput = snapshot.events.findLast(({ message }) => message.role === "user");
+        if (
+          snapshot.contextHandoffs.some(
+            (handoff) =>
+              handoff.status === "ready" &&
+              handoff.toProviderThreadId === run.providerThreadId &&
+              snapshot.runById.has(handoff.targetRunId) &&
+              (lastInput?.ordinal ?? 0) <= handoff.coveredRunOrdinals.to &&
+              handoff.delivery === undefined &&
+              handoff.history?.checkpoint !== undefined,
+          )
         )
           return;
         return yield* generate(snapshot).pipe(

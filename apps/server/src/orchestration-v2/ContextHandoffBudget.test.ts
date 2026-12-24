@@ -827,6 +827,7 @@ describe("handoff delivery", () => {
           "a".repeat(3_500) + " Never publish the output. " + "b".repeat(7_500),
         );
         const paged = message("paged", "user", "Leave every file in place.");
+        const oversized = TurnItemId.make("too-large");
         const checkpoint = {
           entries: [],
           originals: [
@@ -848,9 +849,12 @@ describe("handoff delivery", () => {
             }),
           ],
           originalItemIds: [request.itemId, "correction"],
-          humanSources: [{ threadId, itemIds: [request.itemId] }],
+          humanSources: [{ threadId, itemIds: [request.itemId, oversized] }],
           humanSourcesPage: { threadId, count: 1 },
-          retryPositions: [[paged.itemId, 2]] as const,
+          retryPositions: [
+            [paged.itemId, 2],
+            [oversized, 3],
+          ] as const,
           state: "{}",
           prefix: "legacy",
           fingerprint: "legacy",
@@ -858,7 +862,7 @@ describe("handoff delivery", () => {
         };
         const saved = {
           ...handoff,
-          history: { ...handoff.history!, messages: [], omittedItems: 2, checkpoint },
+          history: { ...handoff.history!, messages: [], omittedItems: 3, checkpoint },
         };
         assert.deepEqual(checkpointCoveredIds(saved), ["correction"]);
         const result = yield* deliverContextHandoffs({
@@ -870,6 +874,8 @@ describe("handoff delivery", () => {
               strategy: "delta_since_target_last_seen",
               history: {
                 ...handoff.history!,
+                omittedItems: 1,
+                omittedItemIds: [oversized],
                 messages: [
                   request,
                   paged,
@@ -891,7 +897,8 @@ describe("handoff delivery", () => {
           result.context.indexOf("Review only."),
         );
         assert.notInclude(result.context, "aaa […] bbb");
-        assert.notInclude(result.context, "User messages without a full verbatim copy");
+        assert.include(result.context, "omitted 1 item.");
+        assert.include(result.context, JSON.stringify([{ threadId, itemIds: [oversized] }]));
         assert.include(result.context, "[Reply plan: thread_read(");
       }),
   );

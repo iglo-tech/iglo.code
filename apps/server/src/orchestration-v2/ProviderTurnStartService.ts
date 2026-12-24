@@ -1189,8 +1189,7 @@ export const layer: Layer.Layer<
                     // Slash command turns defer history to the next turn.
                     slashCommandMessageIds.has(source.userMessageId) &&
                     (handoff.history?.checkpoint === undefined ||
-                      (handoff.history.checkpoint.prefix.startsWith(checkpointVersion) &&
-                        manualCheckpointStillCurrent(source))))),
+                      manualCheckpointStillCurrent(source)))),
             )));
       const isSideChatHandoff = (handoff: OrchestrationV2ContextHandoff) =>
         projection.thread.lineage.sideChat === true &&
@@ -2507,7 +2506,19 @@ export const layer: Layer.Layer<
             ["turnItems"],
             { turnItemTypes: ["user_message"] },
           );
-          const boundary = contextBoundaryOrdinal({ runs, turnItems: prompts });
+          // A pending checkpoint already represents its whole range. Replaying
+          // even its omitted inputs after the checkpoint can undo corrections.
+          let boundary = contextBoundaryOrdinal({ runs, turnItems: prompts });
+          for (const handoff of effectiveHandoffs) {
+            if (
+              handoff.history?.checkpoint &&
+              handoff.threadId === threadId &&
+              handoff.toProviderThreadId === providerThread.id &&
+              handoff.coveredRunOrdinals.from <= Math.max(1, boundary)
+            ) {
+              boundary = Math.max(boundary, handoff.coveredRunOrdinals.to + 1);
+            }
+          }
           const from = Math.max(1, boundary);
           // One kept-run predicate feeds both the stored range and the item filter below, so
           // coverage cannot claim a run the filter excludes. Seeding at `from` preserves

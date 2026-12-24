@@ -191,6 +191,9 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
       ...input.alreadyDeliveredItemIds,
       ...pending.flatMap(checkpointStoredIds),
       ...pending.flatMap(
+        ({ history }) => history?.checkpoint?.humanSources?.flatMap(({ itemIds }) => itemIds) ?? [],
+      ),
+      ...pending.flatMap(
         ({ history }) => history?.checkpoint?.retryPositions?.map(([id]) => id) ?? [],
       ),
     ]);
@@ -225,8 +228,18 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
         .filter(Boolean)
         .join("\n\n");
     const removed = new Map<OrchestrationV2ThreadCheckpoint, TurnItemId[]>();
-    const omitted = pending.flatMap((handoff) => handoff.history?.omittedItemIds ?? []);
-    let count = pending.reduce((sum, handoff) => sum + (handoff.history?.omittedItems ?? 0), 0);
+    const omittedIds = new Set<TurnItemId>();
+    let count = 0;
+    for (const { history } of pending) {
+      if (!history) continue;
+      count += history.omittedItems;
+      for (const id of history.omittedItemIds ?? []) {
+        // A retry can omit a request already counted in the checkpoint.
+        if (omittedIds.has(id) || (!history.checkpoint && seen.has(id))) count--;
+        else omittedIds.add(id);
+      }
+    }
+    const omitted = [...omittedIds];
     const restored = new Set<TurnItemId>();
     const select = (coverage: string) =>
       selectHistory({
