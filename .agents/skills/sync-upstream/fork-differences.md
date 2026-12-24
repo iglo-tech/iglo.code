@@ -342,6 +342,10 @@ current when an authorized change replaces a decision.
   Update everything as the servers' target, and offer Reload once the server
   runs ahead of the page. See [appRelease.ts](../../../apps/web/src/state/appRelease.ts);
   keep the web branches when upstream changes the desktop update UI.
+  Keep the web sidebar's **Update when idle** alongside immediate Update. The tab
+  waits for fresh replies from every confirmed host, including provider-only
+  hosts. Each service checks again before launcher handoff. Older servers
+  without this capability must never receive an unguarded deferred update.
   Update everything advances each host after its own providers finish. The
   bounded drain wait is upstream's (`drainTimeout`/`onTimeout` in
   ProviderInstallationGate); preserve the fork's blockedByActiveWork flag on its

@@ -57,6 +57,77 @@ export function setUpdateEverythingRun(
   appAtomRegistry.update(updateEverythingRunAtom, update);
 }
 
+export function readUpdateEverythingRun() {
+  return appAtomRegistry.get(updateEverythingRunAtom);
+}
+
+type IdleProbe = (id: EnvironmentId, signal: AbortSignal) => Promise<boolean | null>;
+
+/** Own the confirmed plan outside the dialog, including while the sidebar is unmounted. */
+export async function beginUpdateRun(
+  run: UpdateEverythingRun,
+  probe?: IdleProbe,
+  available: (id: EnvironmentId) => boolean = () => true,
+): Promise<boolean> {
+  if (readUpdateEverythingRun() !== null) return false;
+  if (probe) {
+    const controller = new AbortController();
+    const cancel = () => {
+      controller.abort();
+      setUpdateEverythingRun((current) => (current?.idleWait?.cancel === cancel ? null : current));
+    };
+    const ownsWait = () => readUpdateEverythingRun()?.idleWait?.cancel === cancel;
+    let activity: NonNullable<UpdateEverythingRun["idleWait"]>["activity"] = new Map();
+    const publish = () =>
+      setUpdateEverythingRun(() => ({ ...run, idleWait: { cancel, activity } }));
+    publish();
+    let confirmed = false;
+    while (ownsWait()) {
+      const timeout = AbortSignal.timeout(10_000);
+      const signal = AbortSignal.any([controller.signal, timeout]);
+      const results = await Promise.all(
+        run.machines.map(({ environmentId }) =>
+          available(environmentId) ? probe(environmentId, signal).catch(() => null) : null,
+        ),
+      );
+      if (!ownsWait()) return false;
+      // A host can disconnect while a slower peer is still answering.
+      const next = new Map(
+        run.machines.map(
+          ({ environmentId }, i) =>
+            [
+              environmentId,
+              results[i] == null || !available(environmentId)
+                ? "unavailable"
+                : results[i]
+                  ? "idle"
+                  : "working",
+            ] as const,
+        ),
+      );
+      const idle = !signal.aborted && [...next.values()].every((status) => status === "idle");
+      if (idle && confirmed) break;
+      confirmed = idle;
+      if ([...next].some(([id, status]) => activity.get(id) !== status)) {
+        activity = next;
+        publish();
+      }
+      await Effect.runPromiseExit(Effect.sleep(idle ? "2 seconds" : "5 seconds"), {
+        signal: controller.signal,
+      });
+    }
+    if (!ownsWait()) return false;
+    const startedAt = Date.now();
+    setUpdateEverythingRun(() => ({
+      ...run,
+      machines: run.machines.map((machine) => ({ ...machine, startedAt })),
+    }));
+  } else {
+    setUpdateEverythingRun(() => run);
+  }
+  return true;
+}
+
 function updateRunMachines(update: (machine: UpdateRunMachine) => UpdateRunMachine): void {
   setUpdateEverythingRun(
     (run) => run && closeFinishedUpdateRun({ ...run, machines: run.machines.map(update) }),

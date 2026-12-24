@@ -134,6 +134,7 @@ export interface ServerUpdateTarget {
   readonly selfUpdate: ServerSelfUpdateCapability | null;
   readonly desktopAppUpdate?: boolean;
   readonly targetVersion: string;
+  readonly idleFromVersion?: string;
   /** Set only by a track switch; the host's desktop app moves to this track. */
   readonly channel?: DesktopUpdateChannel;
   /** A track switch's checked release migration; the host re-checks its own database. */
@@ -181,6 +182,9 @@ export function useServerUpdate() {
       environmentId,
       input: {
         targetVersion,
+        ...(target.idleFromVersion === undefined
+          ? {}
+          : { idleFromVersion: target.idleFromVersion }),
         ...(target.channel === undefined ? {} : { channel: target.channel }),
         ...(target.targetDatabaseMigration === undefined
           ? {}

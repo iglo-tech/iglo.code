@@ -23,6 +23,8 @@ import packageJson from "../../package.json" with { type: "json" };
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as DesktopAppUpdate from "../desktopUpdate/DesktopAppUpdate.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProviderMaintenanceRunner from "../provider/providerMaintenanceRunner.ts";
 import { makeProviderMaintenanceCommandCoordinator } from "../provider/providerMaintenanceCommandCoordinator.ts";
@@ -177,6 +179,7 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
     Effect.provide(NodeCrypto.layer),
   );
   yield* secrets.set("environment-uptime", alwaysOnHistory);
+  const sql = yield* SqlClient.SqlClient;
   const selfUpdate = yield* ServerSelfUpdate.make().pipe(
     Effect.provideService(ProviderMaintenanceRunner.ProviderMaintenanceRunner, {
       withServerRestart: maintenance.withServerRestart,
@@ -205,10 +208,11 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
       ),
     ),
   );
-  return { selfUpdate, order, urls, baseDir, preflightProtocols, maintenance };
+  return { sql, selfUpdate, order, urls, baseDir, preflightProtocols, maintenance };
 });
 
-it.layer(NodeServices.layer)("server self update", (it) => {
+const layerTest = Layer.merge(NodeServices.layer, SqlitePersistence.layerMemory);
+it.layer(layerTest)("server self update", (it) => {
   it.effect.each([{ asset: "checksums", status: 504 }])(
     "reports an HTTP $status downloading $asset and allows retry",
     ({ asset, status }) =>
@@ -356,6 +360,37 @@ it.layer(NodeServices.layer)("server self update", (it) => {
       expect(stages).toEqual(["downloading", "installing"]);
       expect(order).toEqual([]);
     }),
+  );
+
+  it.effect(
+    "checks activity again after staging and releases the restart reservation on refusal",
+    () =>
+      Effect.gen(function* () {
+        const { sql, selfUpdate, order } = yield* makeHarness();
+        const { serverVersion, idle } = yield* selfUpdate.checkIdle;
+        expect(idle).toBe(true);
+        const input = { targetVersion: "99.1.0", idleFromVersion: serverVersion };
+        const refused = yield* selfUpdate
+          .update(input, (stage) =>
+            stage === "installing"
+              ? sql`INSERT INTO orchestration_v2_projection_runs
+            (run_id, thread_id, ordinal, provider, status, requested_at, payload_json)
+            VALUES ('r', 't', 1, 'codex', 'preparing', 'now', '{}')`.pipe(
+                  Effect.orDie,
+                  Effect.asVoid,
+                )
+              : Effect.void,
+          )
+          .pipe(Effect.flip);
+        expect(refused.reason).toContain("agent started");
+        expect(order).not.toContain("accept");
+        for (const status of ["preparing", "starting", "running"]) {
+          yield* sql`UPDATE orchestration_v2_projection_runs SET status = ${status} WHERE run_id = 'r'`;
+          expect((yield* selfUpdate.checkIdle).idle).toBe(false);
+        }
+        yield* sql`DELETE FROM orchestration_v2_projection_runs WHERE run_id = 'r'`;
+        expect((yield* selfUpdate.update(input)).updateId).toBe("launcher-id");
+      }),
   );
 
   it.effect("allows only one update at a time", () =>

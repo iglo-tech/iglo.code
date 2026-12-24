@@ -50,6 +50,7 @@ interface UpdateEverythingDialogProps {
   readonly rows: ReadonlyArray<UpdateEverythingRow>;
   readonly restarts: ReadonlyArray<RestartingMachine>;
   readonly onConfirm: () => void;
+  readonly onUpdateWhenIdle?: (() => void) | null;
   /** Overrides the "Update N machines?" title, for an update-track switch. */
   readonly title?: string;
   readonly confirmLabel?: string;
@@ -103,6 +104,7 @@ function UpdateEverythingDialogContent({
   rows,
   restarts,
   onConfirm,
+  onUpdateWhenIdle,
   cancelRef,
   title,
   confirmLabel,
@@ -290,6 +292,11 @@ function UpdateEverythingDialogContent({
         </ScrollArea>
       ) : null}
       <AlertDialogFooter>
+        {onUpdateWhenIdle === null && !hasNothingToUpdate ? (
+          <p className="basis-full text-muted-foreground text-sm max-sm:order-2">
+            <T>Some machines cannot check for idle agents.</T>
+          </p>
+        ) : null}
         {disabledReason !== null ? (
           <p className="self-center text-sm max-sm:order-1 max-sm:text-center sm:flex-1">
             {disabledReason}
@@ -330,6 +337,15 @@ function UpdateEverythingDialogContent({
         <AlertDialogClose ref={cancelRef} render={<Button variant="outline" disabled={busy} />}>
           <T>Cancel</T>
         </AlertDialogClose>
+        {onUpdateWhenIdle !== undefined && !hasNothingToUpdate ? (
+          <Button
+            variant="outline"
+            disabled={!onUpdateWhenIdle || checking || busy || disabledReason !== null}
+            onClick={onUpdateWhenIdle ?? undefined}
+          >
+            <T>Update when idle</T>
+          </Button>
+        ) : null}
         <Button
           disabled={disabledReason !== null || busy || hasNothingToUpdate}
           onClick={onConfirm}

@@ -50,6 +50,11 @@ sidebar button updates outdated providers first, then every server that is
 behind. Hover it to see what it will update. A background service stays on its
 current release channel.
 
+Choose **Update when idle** to wait until agents on all listed update targets
+have stopped working. Keep the tab open. You can cancel the wait at the bottom
+of the sidebar. If a machine disconnects, the group waits for it to reconnect.
+Older servers may need an immediate **Update** before they support idle checks.
+
 | Action                  | What to do                                                                                                             |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **Update server**       | Keep the web app open while it installs and reconnects. Background services update remotely.                           |

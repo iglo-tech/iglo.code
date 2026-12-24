@@ -4389,6 +4389,7 @@ const layerWsRpc = (
                   .subscribe(input)
                   .pipe(Stream.map(({ output: _output, ...state }) => state)),
           [WS_METHODS.serverUpdateServer]: (input) => serverSelfUpdate.update(input),
+          [WS_METHODS.serverCheckUpdateIdle]: () => serverSelfUpdate.checkIdle,
           [WS_METHODS.serverGetRelease]: (input) => releaseLookup.get(input),
           [WS_METHODS.serverUpdateServerWithProgress]: (input) =>
             ServerSelfUpdate.updateProgressStream(serverSelfUpdate, input),

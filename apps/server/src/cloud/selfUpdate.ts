@@ -20,6 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Schedule from "effect/Schedule";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 
@@ -71,6 +72,10 @@ export function resolveServerSelfUpdateCapability(input: {
 export class ServerSelfUpdate extends Context.Service<
   ServerSelfUpdate,
   {
+    readonly checkIdle: Effect.Effect<
+      { readonly idle: boolean; readonly serverVersion: string },
+      ServerSelfUpdateError
+    >;
     readonly update: (
       input: ServerSelfUpdateInput,
       reportProgress?: (
@@ -173,6 +178,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
   const serviceScope = yield* Effect.scope;
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const installing = yield* Ref.make(false);
+  const sql = yield* SqlClient.SqlClient;
 
   yield* pruneRuntimes({ baseDir: serverConfig.baseDir, managed: launcher.managed }).pipe(
     Effect.forkScoped,
@@ -184,6 +190,26 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
     cause === undefined
       ? new ServerSelfUpdateError({ reason })
       : new ServerSelfUpdateError({ reason, cause });
+
+  // Match the partial recovery indexes. Include silent runs and native subagents without runs.
+  const agentsIdle = sql<{ busy: number }>`
+    SELECT EXISTS (
+      SELECT 1 FROM orchestration_v2_projection_runs
+      WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+        AND status IN ('preparing', 'starting', 'running')
+      UNION ALL
+      SELECT 1 FROM orchestration_v2_projection_nodes
+      WHERE status IN ('pending', 'starting', 'running', 'waiting')
+        AND status != 'waiting' AND kind = 'root_turn' AND run_id IS NULL
+    ) AS busy
+  `.pipe(
+    Effect.map(([row]) => row?.busy === 0),
+    Effect.mapError((cause) => failWith("Could not verify agent activity.", cause)),
+  );
+  const checkIdle = Effect.gen(function* () {
+    const idle = (yield* agentsIdle) && !(yield* Ref.get(installing));
+    return { idle, serverVersion: packageJson.version };
+  });
 
   const crossesTrackUnsafely = (input: ServerSelfUpdateInput) =>
     trackSwitchBlockReason({
@@ -202,6 +228,12 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
     );
     if (policyRefusal !== undefined) {
       return yield* failWith(policyRefusal);
+    }
+    if (
+      input.idleFromVersion !== undefined &&
+      (capability !== "boot-service" || input.idleFromVersion !== packageJson.version)
+    ) {
+      return yield* failWith("The server changed while waiting for idle. Check for updates again.");
     }
     if (capability === "desktop-managed") {
       const unsafeCrossing = input.channel === undefined ? null : crossesTrackUnsafely(input);
@@ -291,22 +323,25 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
     // service scope so only a definitive rejection can reopen maintenance.
     const rejected = (
       error:
+        | ServerSelfUpdateError
         | ServiceLauncherClient.ServiceLauncherRejectedError
         | ServiceLauncherClient.ServiceLauncherClientError,
-    ) => error._tag === "ServiceLauncherRejectedError" || error.operation === "unmanaged";
+    ) =>
+      error._tag === "ServerSelfUpdateError" ||
+      error._tag === "ServiceLauncherRejectedError" ||
+      error.operation === "unmanaged";
     const handoff = yield* maintenance
       .withServerRestart(
-        Effect.suspend(() =>
-          launcher.requestUpdate({ targetVersion, dbPath: serverConfig.dbPath }),
-        ),
+        Effect.gen(function* () {
+          if (input.idleFromVersion !== undefined && !(yield* agentsIdle)) {
+            return yield* failWith("An agent started working. The server was not restarted.");
+          }
+          return yield* launcher.requestUpdate({ targetVersion, dbPath: serverConfig.dbPath });
+        }),
         rejected,
       )
       .pipe(
-        Effect.tapError((error) =>
-          error._tag === "ServerSelfUpdateError" || rejected(error)
-            ? Ref.set(installing, false)
-            : Effect.void,
-        ),
+        Effect.tapError((error) => (rejected(error) ? Ref.set(installing, false) : Effect.void)),
         Effect.mapError((error) =>
           error._tag === "ServerSelfUpdateError"
             ? error
@@ -396,6 +431,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
   }
 
   return ServerSelfUpdate.of({
+    checkIdle,
     update,
     commitDesktopUpdate: Effect.fn("ServerSelfUpdate.commitDesktopUpdate")(
       function (requestId, onHandoffAccepted) {
