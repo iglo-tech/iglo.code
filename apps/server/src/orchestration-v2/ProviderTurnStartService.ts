@@ -2259,7 +2259,7 @@ export const layer: Layer.Layer<
           ...deliveredItemIds,
           ...effectiveHandoffs.flatMap(checkpointCoveredIds),
           ...settledHandoffs.flatMap((handoff) => [
-            ...(handoff.history?.checkpoint?.originalItemIds ?? []),
+            ...checkpointCoveredIds(handoff),
             ...(handoff.history?.omittedItemIds ?? []),
             ...(handoff.delivery?.omittedItemIds ?? []),
           ]),
@@ -2401,14 +2401,24 @@ export const layer: Layer.Layer<
               : (yield* projectionStore.getProviderSwitchHistory(input.threadId, [
                   ...missedRunIds,
                 ])).flatMap((item) => ("skipped" in item ? [] : [item]));
+          // After rotation, only retry human inputs with a known place in the
+          // checkpoint. Appending the entire delta would reorder older history.
+          const inCheckpoint =
+            resumeFellBack && rewoundHandoff === undefined
+              ? new Set(
+                  effectiveHandoffs.flatMap(
+                    ({ history }) => history?.checkpoint?.retryPositions?.map(([id]) => id) ?? [],
+                  ),
+                )
+              : undefined;
           const missedItems = missedHistory.filter(
-            (item) => !isCovered(item) && ("unread" in item || historicalMessage(item) !== null),
+            (item) =>
+              (!inCheckpoint || inCheckpoint.has(item.id)) &&
+              !isCovered(item) &&
+              ("unread" in item || historicalMessage(item) !== null),
           );
-          // The resume fallback summary already covers every earlier run in order. A
-          // retry copy after it would rank older missed requests as the newest history.
-          // A reused rewound handoff ends at the failed predecessor, so later runs still need it.
           const handoffs =
-            missedItems.length === 0 || (resumeFellBack && rewoundHandoff === undefined)
+            missedItems.length === 0
               ? []
               : [
                   yield* contextHandoffService.prepareProviderHandoff({

@@ -80,6 +80,18 @@ test("requires event citations even when the paused branch is visible in app sta
       expect(prompt).toContain("Restore the old codec on failure.");
     }
   }
+  const brief = fixture.initial[0]!;
+  const hidden = "Wait for both reviewers before continuing.";
+  const extended = {
+    ...brief,
+    message: { ...brief.message, text: "a".repeat(5_000) + hidden + "b".repeat(15_000) },
+  };
+  const segmented = prepareCheckpointInput(
+    [extended, ...fixture.initial.slice(1), ...fixture.later],
+    { through: fixture.initial.at(-1)!.ordinal, tail: input.reserved },
+    true,
+  )!;
+  expect(segmented.chunks.flat().some(({ line }) => line.includes(hidden))).toBe(true);
   const chunk = input.chunks[0]!;
   const state = JSON.stringify({ status: "paused", branch: "fix-parser" });
   const { prompt } = checkpointPrompt({

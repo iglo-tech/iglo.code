@@ -372,6 +372,7 @@ function sourceCopies(
   return {
     originals: input.originals,
     originalItemIds: [...input.reserved],
+    retryPositions: input.retryPositions,
     humanSources: input.humanSources,
     ...(input.humanSourcesToPage > 0
       ? { humanSourcesPage: { threadId, count: input.humanSourcesToPage } }

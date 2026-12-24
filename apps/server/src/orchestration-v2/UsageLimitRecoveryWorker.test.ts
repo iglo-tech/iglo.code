@@ -1536,7 +1536,9 @@ it.effect.each([
           runOrdinal: source.ordinal,
           failureItemOrdinal: 1,
           status: "failed",
-          ...(scenario === "late-task-overflow" ? { promptDropped: true as const } : {}),
+          ...(scenario === "late-task-overflow" || scenario === "cold-retry"
+            ? { promptDropped: true as const }
+            : {}),
           threadDisposition: "reusable",
           failure: {
             class: "usage_limit",
@@ -1837,6 +1839,36 @@ it.effect.each([
                 },
               },
             ],
+          });
+        }
+        if (scenario === "cold-retry") {
+          yield* events.write({
+            events: [
+              "Publish the docs. Keep every record intact.",
+              ...Array.from({ length: 8 }, (_, i) => "Check batch " + i + ". " + "x".repeat(900)),
+              "Correction. Review only. Do not publish. " +
+                "a".repeat(600) +
+                "Keep the branch private." +
+                "b".repeat(1800),
+            ].map((text, index) =>
+              turnItemUpdatedEvent(
+                "missed-human-" + index,
+                {
+                  ...base,
+                  id: TurnItemId.make("missed-human-" + index),
+                  ordinal: 6 + index,
+                  type: "user_message",
+                  inputIntent: "steer",
+                  status: "completed",
+                  createdBy: "user",
+                  creationSource: "web",
+                  messageId: MessageId.make("missed-human-" + index),
+                  attachments: [],
+                  text,
+                },
+                now,
+              ),
+            ),
           });
         }
         if (multiChunk || scenario === "late-task-overflow") {
@@ -2268,7 +2300,19 @@ it.effect.each([
             assert.include(retry.message.text, "checkpoint-queued-message");
           }
           assert.include(retry.message.text, "Continuity checkpoint for the same conversation");
-          assert.isBelow(Buffer.byteLength(retry.message.text), Buffer.byteLength(transcript) / 4);
+          if (scenario === "cold-retry") {
+            assert.include(retry.message.text, "Publish the docs. Keep every record intact.");
+            assert.include(retry.message.text, "Keep the branch private.");
+            assert.isBelow(
+              retry.message.text.indexOf("Publish the docs. Keep every record intact."),
+              retry.message.text.indexOf("Correction. Review only."),
+            );
+            assert.isBelow(Buffer.byteLength(retry.message.text), 64_000);
+          } else
+            assert.isBelow(
+              Buffer.byteLength(retry.message.text),
+              Buffer.byteLength(transcript) / 4,
+            );
           const accepted = after.contextHandoffs.find(
             (handoff) => handoff.delivery?.status === "inline",
           );

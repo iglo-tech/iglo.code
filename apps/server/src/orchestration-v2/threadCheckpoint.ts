@@ -358,7 +358,7 @@ export function prepareCheckpointInput(
       (previous === undefined ||
         event.ordinal > previous.through ||
         (!toolEvent(event) &&
-          (event.human || event.message.role !== "user") &&
+          (event.human || event === delegated || event.message.role !== "user") &&
           previous.tail.has(event.message.itemId))),
   );
   const pendingBytes = pending.reduce((total, event) => total + bytes(event.message.text), 0);
@@ -470,19 +470,22 @@ export function prepareCheckpointInput(
       reserved.add(event.message.itemId);
     }
   }
+  const retryInputs = omittedRequests.filter(
+    ({ message }) =>
+      message.runStatus === "failed" ||
+      message.runStatus === "cancelled" ||
+      message.runStatus === "interrupted",
+  );
   return {
     chunks,
     humanSources,
+    retryPositions: retryInputs.flatMap(({ human, message, position }) =>
+      human ? [[message.itemId, position] as const] : [],
+    ),
     // Failed runs can also feed a retry delta. Even a report outside the
     // retained window must not return after newer results in that delta.
-    omittedItemIds: omittedRequests.flatMap(({ human, message }) =>
-      !human &&
-      !reserved.has(message.itemId) &&
-      (message.runStatus === "failed" ||
-        message.runStatus === "cancelled" ||
-        message.runStatus === "interrupted")
-        ? [message.itemId]
-        : [],
+    omittedItemIds: retryInputs.flatMap(({ human, message }) =>
+      !human && !reserved.has(message.itemId) ? [message.itemId] : [],
     ),
     humanSourcesToPage: omittedRequests.length - retainedSources,
     recent: recent.filter((event) => !pinned.has(event)),

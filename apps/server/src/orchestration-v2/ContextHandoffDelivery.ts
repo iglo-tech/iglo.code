@@ -191,6 +191,9 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
     const seen = new Set([
       ...input.alreadyDeliveredItemIds,
       ...pending.flatMap(checkpointStoredIds),
+      ...pending.flatMap(
+        ({ history }) => history?.checkpoint?.retryPositions?.map(([id]) => id) ?? [],
+      ),
     ]);
     const messages = pending
       .flatMap((handoff) => handoff.history?.messages ?? [])
@@ -288,22 +291,54 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
       }
       if (retries.size > 0) {
         for (const checkpoint of reduced) {
-          for (const [index, line] of checkpoint.originals.entries()) {
+          const positions = new Map<string, number>(checkpoint.retryPositions);
+          let originals = checkpoint.originals.map((line) => {
+            const decoded = decodeOriginal(line);
+            const row = decoded._tag === "Some" ? decoded.value : undefined;
+            return {
+              line,
+              position: typeof row?.position === "number" ? row.position : -1,
+              id: row?.id,
+            };
+          });
+          const candidates = new Map<string, ReturnType<typeof humanOriginal>>();
+          for (const { line } of originals) {
             const excerpt = humanOriginal(line);
-            if (!excerpt) continue;
-            const message = retries.get(excerpt.id);
-            if (!message || message.threadId !== excerpt.row.thread) continue;
-            const clipped = excerpt.row.excerpted === true;
+            if (excerpt) candidates.set(excerpt.id, excerpt);
+          }
+          for (const message of Array.from(retries.values()).reverse()) {
+            const excerpt = candidates.get(message.itemId);
+            const position = positions.get(message.itemId);
+            if (excerpt ? excerpt.row.thread !== message.threadId : position === undefined)
+              continue;
+            const clipped = !excerpt || excerpt.row.excerpted === true;
             if (
+              excerpt &&
               !clipped &&
               (message.text === excerpt.text || !message.text.startsWith(excerpt.text))
             )
               continue;
-            checkpoint.originals[index] = encodeOriginal({
-              ...excerpt.row,
+            const line = encodeOriginal({
+              ...(excerpt?.row ?? {
+                id: message.itemId,
+                position,
+                author: "user",
+                thread: message.threadId,
+                run: message.runId,
+                kind: message.kind,
+                status: message.status,
+              }),
               text: message.text,
               excerpted: undefined,
             });
+            const oldOriginals = checkpoint.originals;
+            const sourceIndex = originals.findIndex((entry) => entry.id === message.itemId);
+            const next = [...originals];
+            if (sourceIndex >= 0) next[sourceIndex] = { ...originals[sourceIndex]!, line };
+            else if (position !== undefined) next.push({ line, position, id: message.itemId });
+            checkpoint.originals = next
+              .toSorted((a, b) => a.position - b.position)
+              .map((entry) => entry.line);
             const oldCount = count;
             const oldSources = checkpoint.humanSources;
             if (clipped) {
@@ -319,10 +354,11 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
             if (fits(expanded) && expanded.messages.length === selected.messages.length) {
               selected = expanded;
               restored.add(message.itemId);
+              originals = next;
             } else {
               count = oldCount;
               checkpoint.humanSources = oldSources;
-              checkpoint.originals[index] = line;
+              checkpoint.originals = oldOriginals;
             }
           }
         }
@@ -348,6 +384,9 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
                     status,
                     ...(input.runId === undefined ? {} : { runId: input.runId }),
                     omittedItemIds: [
+                      ...(handoff.history?.checkpoint?.retryPositions ?? []).flatMap(([id]) =>
+                        restored.has(id) ? [] : [id],
+                      ),
                       ...(handoff.history?.checkpoint
                         ? (removed.get(handoff.history.checkpoint) ?? [])
                         : []),
