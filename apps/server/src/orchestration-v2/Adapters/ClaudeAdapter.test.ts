@@ -10226,6 +10226,17 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
             origin: { kind: "task-notification" },
           }),
         );
+        yield* h.harness.awaitEventOf(
+          "provider_thread.updated",
+          (event) =>
+            event.providerThread.pendingBackgroundTasks?.some(
+              (task) => task.kind === "command" && task.wakeRejectedByQuota,
+            ) === true,
+        );
+        assert.deepInclude(h.publishedRoster()[0], {
+          taskId: WAKE_TASK_ID,
+          wakeRejectedByQuota: { status: "completed", summary: WAKE_SUMMARY },
+        });
         // Empty 0-turn lifecycle result before continuation attaches must not replace the usage-limit result.
         yield* h.claude.emitAndWait(wakeTurnInit);
         yield* h.claude.emitAndWait(
@@ -10243,6 +10254,7 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
         if (terminal.status !== "failed") return;
         assert.equal(terminal.failure.class, "usage_limit");
         assert.equal(terminal.failure.resetAt, "2026-09-25T01:10:00.000Z");
+        assert.deepEqual(h.publishedRoster(), []);
         const pause = yield* h.harness.awaitEventOf(
           "turn_item.updated",
           (e) =>

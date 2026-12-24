@@ -9,6 +9,12 @@ current when an authorized change replaces a decision.
 - **Stop follows every continuation.** `interruptRunFollowingRestart` also follows usage-limit and
   manual continuations, so it reads the run and all later ones. Upstream's
   `includeRestartContinuations` filter drops the replacement run (`UsageLimitRecoveryWorker.test.ts`).
+- **Quota waits and updates.** Buffered provider wakes bypass delegate admission so their
+  terminal result can arm recovery. Keep quota-held prompts interruptible. Idle updates
+  recheck confirmed reset times at handoff and count live tasks separately from finished
+  commands awaiting a quota-rejected wake. Preserve a parked prompt across a settings
+  change and carry finished command outcomes into the single quota resume after restart.
+  The parent badge discounts parked children while Stop and archive still see them.
 - **Workflow usage limits.** Only a step's open wait may resume its limited turn, including
   on a peer or a borrowed thread. Preserve the persisted workflow message keys and the
   continuation links. The general recovery worker must also skip old arms whose step
@@ -342,6 +348,10 @@ current when an authorized change replaces a decision.
   Update everything as the servers' target, and offer Reload once the server
   runs ahead of the page. See [appRelease.ts](../../../apps/web/src/state/appRelease.ts);
   keep the web branches when upstream changes the desktop update UI.
+  Keep the web sidebar's **Update when idle** alongside immediate Update. The tab
+  waits for fresh replies from every confirmed host, including provider-only
+  hosts. Each service checks again before launcher handoff. Older servers
+  without this capability must never receive an unguarded deferred update.
   Update everything advances each host after its own providers finish. The
   bounded drain wait is upstream's (`drainTimeout`/`onTimeout` in
   ProviderInstallationGate); preserve the fork's blockedByActiveWork flag on its

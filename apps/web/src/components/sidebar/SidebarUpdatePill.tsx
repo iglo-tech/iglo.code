@@ -513,13 +513,14 @@ function SidebarUpdateControl() {
     void Promise.allSettled([appCheck, providersChecked]).then(() => setIsActionPending(false));
   };
 
-  const runEverything = async () => {
+  const runEverything = async (whenIdle = false) => {
     if (!everything.hasUpdates && localUpdateVersion === null) return;
     const bridge = window.desktopBridge;
     setIsConfirmingEverything(false);
     setIsActionPending(true);
     const result = await settlePromise(() =>
       everything.run({
+        whenIdle,
         ...(bridge && action === "download"
           ? {
               downloadLocal: (reportError) =>
@@ -579,6 +580,9 @@ function SidebarUpdateControl() {
       restarts={everything.restarts}
       checking={providerCheck === "dialog"}
       onConfirm={() => void runEverything()}
+      {...(!isElectron
+        ? { onUpdateWhenIdle: everything.canWaitForIdle ? () => void runEverything(true) : null }
+        : {})}
     />
   );
 

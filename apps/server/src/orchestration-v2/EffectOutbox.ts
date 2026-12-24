@@ -480,6 +480,9 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
                       ))`
                   }
                   AND json_extract(m.payload_json, '$.createdBy') = 'agent'
+                  AND (json_extract(m.payload_json, '$.creationSource') IS NOT 'provider'
+                    OR json_extract(m.payload_json, '$.notification') IS NULL
+                    OR json_extract(m.payload_json, '$.delegatedCompletion') IS NOT NULL)
                   AND (json_extract(t.payload_json, '$.lineage.relationshipToParent') = 'subagent'
                     OR json_extract(t.payload_json, '$.delegatedFrom') IS NOT NULL)
               )`
