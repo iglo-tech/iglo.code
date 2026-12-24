@@ -719,6 +719,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
               }),
               coverage,
               omittedItems: unread.length,
+              prioritizeInstructions: input.strategy === "delta_since_target_last_seen",
               budget: historyBudget,
             })
           : { ...input.checkpointHistory, context: input.checkpointHistory.coverage };

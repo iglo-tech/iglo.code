@@ -257,6 +257,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
         omittedItemIds: ids,
         preferIntact: checkpoints.length > 0,
         priorityItemIds: tail,
+        prioritizeInstructions: checkpoints.length > 0,
         budget,
       });
     let selected = select(render(checkpoints));
@@ -287,7 +288,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
         return select(
           render(retained) +
             missingInstruction +
-            "\nEarlier reports omitted for space. Verify uncertain results with thread_read by item ID if available. For unlisted inputs page through view=messages starting at afterPosition=-1.",
+            "\nEarlier reports omitted. If available, use thread_read by ID or page view=messages from afterPosition=-1.",
           [...omitted, ...dropped.map(({ id }) => id)],
           count + dropped.filter(({ excerpted }) => !excerpted).length,
         );
@@ -319,8 +320,30 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
       }
       selected = choice.candidate;
       cuts = choice.n;
-      for (const message of selected.messages) {
-        if (isHandoffInstruction(message)) required.add(message.itemId);
+      // A newer question can be independent of an earlier correction. Compare
+      // candidate cuts by the newest instruction on which they differ.
+      const instructions = inputs.filter(
+        (message) => message.itemId !== missingId && isHandoffInstruction(message),
+      );
+      let missing = new Set(selected.omittedItemIds);
+      for (
+        let n = cuts + 1;
+        n <= reports.length && instructions.some(({ itemId }) => missing.has(itemId));
+        n++
+      ) {
+        const trial = selectReduced(n);
+        if (!fits(trial)) continue;
+        const nextMissing = new Set(trial.omittedItemIds);
+        const change = instructions.findLast(
+          ({ itemId }) => missing.has(itemId) !== nextMissing.has(itemId),
+        );
+        if (!change || nextMissing.has(change.itemId)) continue;
+        selected = trial;
+        missing = nextMissing;
+        cuts = n;
+      }
+      for (const { itemId } of instructions) {
+        if (!missing.has(itemId)) required.add(itemId);
       }
       // A missed human request may be intact in the retry delta. Expand its
       // earlier excerpt in place so it cannot override a later correction.
@@ -356,7 +379,6 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
           const ordered = Array.from(retries.values()).toSorted(
             (a, b) => (positions.get(b.itemId) ?? -1) - (positions.get(a.itemId) ?? -1),
           );
-          let canTrim = true;
           for (const message of ordered) {
             const excerpt = candidates.get(message.itemId);
             const position = positions.get(message.itemId);
@@ -407,9 +429,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
                 .filter((group) => group.itemIds.length > 0);
             }
             const expanded = selectReduced(cuts);
-            const trial =
-              canTrim && clipped ? fitReports(expanded) : { candidate: expanded, n: cuts };
-            if (clipped) canTrim = false;
+            const trial = clipped ? fitReports(expanded) : { candidate: expanded, n: cuts };
             if (fits(trial.candidate)) {
               selected = trial.candidate;
               cuts = trial.n;

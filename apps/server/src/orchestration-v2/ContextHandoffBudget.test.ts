@@ -838,12 +838,21 @@ describe("handoff delivery", () => {
           ...input,
           linkedSender: { environmentId: EnvironmentId.make("remote"), threadId, title: "Test" },
         })!;
+        const followUp = historicalMessage({
+          ...input,
+          ...historyItem("follow-up", 44),
+          createdBy: "user",
+          creationSource: "web",
+          text: "Check the tests again.",
+        })!;
         const legacy = message("legacy", "user", report.text);
         for (const automated of [report, scheduled, linked]) assert.isFalse(automated.humanInput);
         const budget = checkpointDeliveryCost(history) + 2_500;
         for (const { inside, length, updates, oldFormat } of [
           { inside: true, length: 6_000, updates: [report] },
           { inside: false, length: 6_000, updates: [report] },
+          { inside: false, length: 6_000, updates: [followUp, report] },
+          { inside: true, length: 6_000, updates: [followUp, report] },
           { inside: false, length: 6_000, updates: [linked, scheduled] },
           { inside: false, length: 6_000, updates: [legacy], oldFormat: true },
           { inside: false, length: budget - 1_000, updates: [scheduled] },
@@ -859,45 +868,55 @@ describe("handoff delivery", () => {
                 creationSource: "web",
                 text,
               })!;
-          const retry = decodeHandoff({
-            ...handoff,
-            id: ContextHandoffId.make("retry"),
-            strategy: "delta_since_target_last_seen" as const,
-            history: {
-              ...handoff.history!,
-              messages:
-                inside || oldFormat
-                  ? [correction, ...updates]
-                  : [message("early", "user", "Publish it."), correction, ...updates],
-            },
-          });
+          const delta = (id: string, rows: ReadonlyArray<OrchestrationV2HistoricalMessage>) =>
+            decodeHandoff({
+              ...handoff,
+              id: ContextHandoffId.make(id),
+              strategy: "delta_since_target_last_seen",
+              history: { ...handoff.history!, messages: rows },
+            });
+          const requests =
+            inside || oldFormat
+              ? [correction]
+              : [{ ...message("early", "user", "Publish it."), humanInput: true }, correction];
+          const deltas =
+            updates.includes(followUp) && !inside
+              ? [delta("retry", requests), delta("later", updates)]
+              : [delta("retry", [...requests, ...updates])];
+          const missed = inside ? [correction, ...updates.filter((item) => item === followUp)] : [];
           const saved =
             inside || oldFormat
               ? {
                   ...history,
-                  omittedItems: inside ? 1 : 0,
+                  omittedItems: missed.length,
                   checkpoint: {
                     ...history.checkpoint,
                     originals: [
                       JSON.stringify({ position: 0, author: "user", text: "Publish it." }),
                       ...history.checkpoint.originals,
                     ],
-                    retryPositions: inside ? ([[correction.itemId, 40]] as const) : [],
-                    humanSources: inside ? [{ threadId, itemIds: [correction.itemId] }] : [],
+                    retryPositions: missed.map(
+                      ({ itemId }, index) => [itemId, 40 + index] as const,
+                    ),
+                    humanSources: missed.map(({ itemId }) => ({ threadId, itemIds: [itemId] })),
                   },
                 }
               : history;
-          let stored = retry.delivery;
+          const deliveredIds: TurnItemId[] = [];
+          const omittedIds: TurnItemId[] = [];
           let checkpointDelivery = handoff.delivery;
           const result = yield* deliverContextHandoffs({
-            handoffs: [{ ...handoff, history: saved }, retry],
+            handoffs: [{ ...handoff, history: saved }, ...deltas],
             providerThread,
             budget,
             alreadyDeliveredItemIds: new Set(),
             persist: (record) =>
               Effect.sync(() => {
-                if (record.id === retry.id) stored = record.delivery;
-                else checkpointDelivery = record.delivery;
+                if (record.id === handoff.id) checkpointDelivery = record.delivery;
+                else {
+                  deliveredIds.push(...(record.delivery?.itemIds ?? []));
+                  omittedIds.push(...(record.delivery?.omittedItemIds ?? []));
+                }
               }),
           });
           yield* result.delivered;
@@ -910,22 +929,31 @@ describe("handoff delivery", () => {
             if (!inside) assert.include(result.context, "Earlier requests may be superseded");
             assert.include(result.context, '"correction"');
             assert.include(
-              (inside ? checkpointDelivery : stored)?.omittedItemIds ?? [],
+              inside ? (checkpointDelivery?.omittedItemIds ?? []) : omittedIds,
               correction.itemId,
             );
           } else {
             assert.include(result.context, correction.text);
             if (!oldFormat) assert.include(result.context, "[Historical automated input;");
-            assert.include(stored?.itemIds ?? [], updates.at(-1)!.itemId);
-            if (inside || oldFormat) {
+            assert.include(deliveredIds, updates.at(-1)!.itemId);
+            if (updates.includes(followUp)) {
+              assert.include(result.context, followUp.text);
+              assert.include(deliveredIds, followUp.itemId);
+              assert.notInclude(checkpointDelivery?.omittedItemIds ?? [], followUp.itemId);
+              assert.isBelow(
+                result.context.indexOf(correction.text),
+                result.context.indexOf(followUp.text),
+              );
+            }
+            if (inside || oldFormat || updates.includes(followUp)) {
               assert.include(result.context, "Publish it.");
               assert.isBelow(
                 result.context.indexOf("Publish it."),
                 result.context.indexOf(correction.text),
               );
             }
-            assert.include(stored?.itemIds ?? [], correction.itemId);
-            assert.notInclude(stored?.omittedItemIds ?? [], correction.itemId);
+            assert.include(deliveredIds, correction.itemId);
+            assert.notInclude(omittedIds, correction.itemId);
             assert.notInclude(checkpointDelivery?.omittedItemIds ?? [], correction.itemId);
             assert.isNotEmpty(checkpointDelivery?.omittedItemIds ?? []);
           }
