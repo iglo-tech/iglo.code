@@ -1536,6 +1536,7 @@ it.effect.each([
           runOrdinal: source.ordinal,
           failureItemOrdinal: 1,
           status: "failed",
+          ...(scenario === "late-task-overflow" ? { promptDropped: true as const } : {}),
           threadDisposition: "reusable",
           failure: {
             class: "usage_limit",
@@ -1838,7 +1839,7 @@ it.effect.each([
             ],
           });
         }
-        if (multiChunk) {
+        if (multiChunk || scenario === "late-task-overflow") {
           yield* events.write({
             events: [
               "Parser work in progress.",
@@ -1863,6 +1864,8 @@ it.effect.each([
               ),
             ),
           });
+        }
+        if (multiChunk) {
           yield* events.write({
             events: Array.from({ length: 11 }, (_, index) =>
               turnItemUpdatedEvent(
@@ -2147,6 +2150,7 @@ it.effect.each([
                     checkpoint: {
                       ...saved.history.checkpoint,
                       prefix: "legacy",
+                      originalItemIds: [],
                       originals: ["Obsolete report."],
                     },
                   },
@@ -2174,6 +2178,7 @@ it.effect.each([
           assert.lengthOf(turns, 2);
           assert.deepEqual(turns[1]!.turn.message.attachments, [image]);
           assert.notInclude(turns[1]!.turn.message.text, "Obsolete report.");
+          assert.lengthOf(turns[1]!.turn.message.text.match(/Parser work in progress/g) ?? [], 1);
           assert.include(
             turns[1]!.turn.message.text,
             "Keep the existing branch and open a PR only.",
@@ -2194,6 +2199,7 @@ it.effect.each([
           yield* worker.drain();
           assert.lengthOf(turns, 3);
           assert.isEmpty(turns[2]!.turn.message.attachments);
+          assert.notInclude(turns[2]!.turn.message.text, "Parser work in progress.");
           assert.notInclude(
             turns[2]!.turn.message.text,
             "Continuity checkpoint for the same conversation",

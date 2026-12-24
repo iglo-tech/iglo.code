@@ -514,6 +514,7 @@ export const layer = Layer.effect(
         messages: input.recent.map(({ message }) => message),
         coverage: `Thread ${thread.id}, runs ${range.from}–${range.to}. If available, read referenced items with thread_read using their item IDs. Omitted items count messages without a full verbatim copy in this handoff.`,
         omittedItems: input.omitted + snapshot.unreadInherited,
+        omittedItemIds: input.omittedItemIds,
         checkpoint: {
           fingerprint: snapshot.fingerprint,
           prefix: snapshot.prefix(range.to),
@@ -895,6 +896,7 @@ export const layer = Layer.effect(
               ...history,
               messages: input.recent.map(({ message }) => message),
               omittedItems: input.omitted + source.unreadInherited,
+              omittedItemIds: input.omittedItemIds,
               checkpoint: {
                 ...saved,
                 ...sourceCopies(input, threadId),

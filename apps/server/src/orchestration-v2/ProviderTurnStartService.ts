@@ -104,6 +104,7 @@ import {
   scheduledResponseContext,
   withInlineContext,
   checkpointDeliveryCost,
+  checkpointCoveredIds,
 } from "./ContextHandoffDelivery.ts";
 import { isProviderCommand, outputInstructions } from "./runOutput.ts";
 import { canSuggestPrompt } from "@t3tools/provider-core/server/promptSuggestion";
@@ -2254,9 +2255,11 @@ export const layer: Layer.Layer<
         const deliveredItemIds = new Set(
           settledHandoffs.flatMap((handoff) => handoff.delivery?.itemIds ?? []),
         );
-        const coveredItemIds = new Set([
+        const coveredItemIds = new Set<string>([
           ...deliveredItemIds,
+          ...effectiveHandoffs.flatMap(checkpointCoveredIds),
           ...settledHandoffs.flatMap((handoff) => [
+            ...(handoff.history?.checkpoint?.originalItemIds ?? []),
             ...(handoff.history?.omittedItemIds ?? []),
             ...(handoff.delivery?.omittedItemIds ?? []),
           ]),
@@ -3663,9 +3666,12 @@ export const layer: Layer.Layer<
           runId: run.id,
           providerInstanceId: run.providerInstanceId,
           occurredAt: updatedAt,
-          payload: firstWrite
-            ? { ...handoff, updatedAt }
-            : { ...record, summaryText: "", bodyOmitted: true, updatedAt },
+          payload:
+            firstWrite ||
+            (handoff.history?.checkpoint !== undefined &&
+              !handoff.history.checkpoint.prefix.startsWith(checkpointVersion))
+              ? { ...handoff, updatedAt }
+              : { ...record, summaryText: "", bodyOmitted: true, updatedAt },
         } satisfies OrchestrationV2DomainEvent;
       });
       const persistHandoff = (handoff: OrchestrationV2ContextHandoff, firstWrite = false) =>

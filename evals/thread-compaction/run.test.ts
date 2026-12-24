@@ -333,22 +333,32 @@ test("answers from original reports after six rewrites and a later reversal", ()
     "Parser task merged. " +
     "wait for checks ".repeat(120) +
     "Parser task reverted. Issue reopened. No permission to deploy.";
-  const later = prepareCheckpointInput(
-    [
-      ...reportHistory,
+  const followup = (text: string) =>
+    prepareCheckpointInput(
+      [
+        ...reportHistory,
+        {
+          ...report,
+          ordinal: 46,
+          automatedBody: text,
+          message: { ...report.message, itemId: TurnItemId.make("x".repeat(134)), text },
+        },
+      ],
       {
-        ...report,
-        ordinal: 46,
-        automatedBody: text,
-        message: { ...report.message, itemId: TurnItemId.make("undo"), text },
+        through: 45,
+        tail: new Set([...first.reserved, ...first.recent.map((event) => event.message.itemId)]),
       },
-    ],
-    {
-      through: 45,
-      tail: new Set([...first.reserved, ...first.recent.map((event) => event.message.itemId)]),
-    },
-    true,
-  )!;
+      true,
+    )!;
+  const later = followup(text);
+  const statement = "Parser task was not reverted after change 817 merged.";
+  const negative = followup(
+    "Build notes and diagnostics. ".repeat(110) +
+      statement +
+      " No further work is planned. The release manager has already been informed.",
+  );
+  expect(render(negative)).toContain(statement);
+  expect(negative.recentText).toContain(statement);
   expect(result(render(later))).toContain("reverted. Issue reopened.");
   expect(render(later)).toContain("Never publish or deploy.");
 });

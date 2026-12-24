@@ -153,17 +153,34 @@ const oldestToDrop = <T>(items: ReadonlyArray<T>, size: (item: T) => number, bud
 // Leave room for full source messages even when reports fill the entire window.
 const reportBudget = 20_000;
 const promptReportBudget = 13_500;
-function reportExcerpt({ message, automatedBody, position }: CheckpointEvent, limit: number) {
+const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+
+// Only keep whole statements. Starting a suffix halfway through a sentence
+// can drop a negation and reverse the reported result.
+function reportText(body: string, limit: number, newest: boolean) {
+  if (body.length <= limit) return body;
+  const front = sentences.segment(body.slice(0, limit + 1));
+  const end = body.slice(-limit - 1);
+  const back = sentences.segment(end);
+  const headEnd = (length: number) => front.containing(length)?.index ?? 0;
+  const tailStart = (length: number) => {
+    const lastCut = back.containing(end.length - length - 1);
+    return lastCut ? lastCut.index + lastCut.segment.length : end.length;
+  };
+  const priority = Math.ceil((limit * 2) / 3);
+  const head = headEnd(newest ? limit - (end.length - tailStart(priority)) : priority);
+  const tail = tailStart(limit - head);
+  return [body.slice(0, head), end.slice(tail)].join("\n[…]\n");
+}
+
+function reportExcerpt(
+  { message, automatedBody, position }: CheckpointEvent,
+  limit: number,
+  newest = false,
+) {
   const full = message.text.length <= limit;
   const body = full ? message.text : (automatedBody ?? message.text);
-  const tail = Math.floor(limit / 3);
-  const text =
-    body.length <= limit
-      ? body
-      : [
-          body.slice(0, limit - tail).replace(/[\uD800-\uDBFF]$/u, ""),
-          tail ? body.slice(-tail).replace(/^[\uDC00-\uDFFF]/u, "") : "",
-        ].join("\n[…]\n");
+  const text = reportText(body, limit, newest);
   const row = {
     id: message.itemId,
     position,
@@ -178,29 +195,34 @@ function reportExcerpt({ message, automatedBody, position }: CheckpointEvent, li
     bytes(JSON.stringify(original)),
     Math.ceil((promptBytes * reportBudget) / promptReportBudget),
   );
-  return { original, prompt, promptBytes, cost, full };
+  return { original, prompt, promptBytes, cost, full, missingHead: text.startsWith("\n[…]\n") };
 }
 
 function retainReports(reports: ReadonlyArray<CheckpointEvent>) {
   const result = new Map<CheckpointEvent, ReturnType<typeof reportExcerpt>>();
   const minimum = (event: CheckpointEvent) =>
-    Math.min(reportExcerpt(event, 0).cost + 200, reportExcerpt(event, 200).cost);
+    Math.min(reportExcerpt(event, 0).cost + 170, reportExcerpt(event, 170).cost);
   const kept = reports.slice(oldestToDrop(reports, minimum, reportBudget));
   let extra = reportBudget - kept.reduce((sum, event) => sum + minimum(event), 0);
   for (let i = kept.length - 1; i >= 0; i--) {
     const event = kept[i]!;
     const reserved = minimum(event);
+    const newest = i === kept.length - 1;
     const share = reserved + Math.floor(extra / (i + 1));
     let low = 0;
     let high = Math.min(share, event.message.text.length);
-    let excerpt = reportExcerpt(event, high);
+    let excerpt = reportExcerpt(event, high, newest);
     if (excerpt.cost > share) {
       while (low < high) {
         const mid = Math.ceil((low + high) / 2);
-        if (reportExcerpt(event, mid).cost <= share) low = mid;
+        if (reportExcerpt(event, mid, newest).cost <= share) low = mid;
         else high = mid - 1;
       }
-      excerpt = reportExcerpt(event, low);
+      excerpt = reportExcerpt(event, low, newest);
+    }
+    if (newest && excerpt.missingHead && event.message.text.length <= reserved + extra) {
+      const whole = reportExcerpt(event, event.message.text.length);
+      if (whole.cost <= reserved + extra) excerpt = whole;
     }
     result.set(event, excerpt);
     extra += reserved - excerpt.cost;
@@ -223,7 +245,10 @@ export function prepareCheckpointInput(
   const delegated = requests[0]?.human === false ? requests[0] : undefined;
   const owner = requests.filter((event) => event.human);
   const reports = retainReports(requests.filter((event) => !event.human && event !== delegated));
-  for (const [event, report] of reports) if (report.full) literalIds.add(event.message.itemId);
+  for (const [event, report] of reports) {
+    reserved.add(event.message.itemId);
+    if (report.full) literalIds.add(event.message.itemId);
+  }
   let requestBytes = delegated ? 12_000 : 7_600;
   // A delegated brief can precede the first human message. Keep both identities and
   // spend the remaining space on corrections, then restore chronological order.
@@ -246,7 +271,7 @@ export function prepareCheckpointInput(
     const budget = bytes(line) + requestBytes;
     const expanded = requestBytes > 0 ? (excerpt(event, budget) ?? line) : line;
     pinned.set(event, expanded);
-    if (event.human) reserved.add(event.message.itemId);
+    reserved.add(event.message.itemId);
     if (event.message.text.length <= budget && expanded === eventText(event))
       literalIds.add(event.message.itemId);
     requestBytes = budget - bytes(expanded);
@@ -300,7 +325,9 @@ export function prepareCheckpointInput(
       !recentIds.has(event.message.itemId) &&
       (previous === undefined ||
         event.ordinal > previous.through ||
-        (!toolEvent(event) && previous.tail.has(event.message.itemId))),
+        (!toolEvent(event) &&
+          (event.human || event.message.role !== "user") &&
+          previous.tail.has(event.message.itemId))),
   );
   const pendingBytes = pending.reduce((total, event) => total + bytes(event.message.text), 0);
   if (pending.length === 0 || (!largeNativeContext && pendingBytes < minimumHistoryBytes)) return;
@@ -414,6 +441,17 @@ export function prepareCheckpointInput(
   return {
     chunks,
     humanSources,
+    // Failed runs can also feed a retry delta. Even a report outside the
+    // retained window must not return after newer results in that delta.
+    omittedItemIds: omittedRequests.flatMap(({ human, message }) =>
+      !human &&
+      !reserved.has(message.itemId) &&
+      (message.runStatus === "failed" ||
+        message.runStatus === "cancelled" ||
+        message.runStatus === "interrupted")
+        ? [message.itemId]
+        : [],
+    ),
     humanSourcesToPage: omittedRequests.length - retainedSources,
     recent: recent.filter((event) => !pinned.has(event)),
     recentText: [recentText, ...Array.from(reports.values(), (row) => row.prompt)]

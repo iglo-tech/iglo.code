@@ -688,6 +688,53 @@ describe("handoff delivery", () => {
     }),
   );
 
+  it.effect("fits rebuilt reports into a smaller retry window without cutting owner limits", () =>
+    Effect.gen(function* () {
+      const budget = handoffByteCap(8_192);
+      const originals = [
+        JSON.stringify({
+          author: "user",
+          text: "No releases." + "Owner constraints. ".repeat(250),
+        }),
+        ...Array.from({ length: 30 }, (_, position) =>
+          JSON.stringify({
+            author: "automated input",
+            position,
+            id: String(position),
+            text: "Long report. ".repeat(45),
+          }),
+        ),
+        JSON.stringify({ author: "automated input", id: "last", text: "Work reverted." }),
+      ];
+      const history = {
+        ...handoff.history!,
+        messages: [message("tail", "assistant", "Latest response.")],
+        checkpoint: {
+          entries: [
+            { section: "goal" as const, text: "Project context. ".repeat(420), sources: ["brief"] },
+          ],
+          originals,
+          state: "Active task. ".repeat(220),
+          prefix: "legacy",
+          fingerprint: "legacy",
+          modelSelection: { instanceId: providerThread.providerInstanceId, model: "fixture" },
+        },
+      };
+      assert.isAbove(checkpointDeliveryCost(history), budget);
+      const result = yield* deliverContextHandoffs({
+        handoffs: [{ ...handoff, history }],
+        providerThread,
+        budget,
+        alreadyDeliveredItemIds: new Set(),
+        persist: () => Effect.void,
+      });
+      assert.include(result.context, "No releases.");
+      assert.include(result.context, "Work reverted.");
+      assert.include(result.context, "Latest response.");
+      assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
+    }),
+  );
+
   it.effect("stores each omitted item ID once per handoff record", () =>
     Effect.gen(function* () {
       const omitted = TurnItemId.make("item:omitted-during-preparation");

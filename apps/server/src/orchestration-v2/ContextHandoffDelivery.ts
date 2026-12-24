@@ -77,10 +77,26 @@ export function renderThreadCheckpoint(checkpoint: OrchestrationV2ThreadCheckpoi
   ].join("\n");
 }
 
+// Report copies have no kind. The initial delegated brief has one and stays pinned.
+const decodeReport = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      author: Schema.Literal("automated input"),
+      kind: Schema.optional(Schema.Never),
+    }),
+  ),
+);
+
 const quotedMessage = (message: OrchestrationV2HistoricalMessage) => ({
   ...message,
   text: quoteSlashCommands(message.text),
 });
+
+export function checkpointCoveredIds({ history }: OrchestrationV2ContextHandoff) {
+  return history?.checkpoint
+    ? [...(history.checkpoint.originalItemIds ?? []), ...(history.omittedItemIds ?? [])]
+    : [];
+}
 
 export function checkpointDeliveryCost(history: {
   readonly messages: ReadonlyArray<OrchestrationV2HistoricalMessage>;
@@ -135,7 +151,12 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
       const strategies = Array.from(new Set(pending.map((handoff) => handoff.strategy)));
       coverage = `Context handoff (${strategies.join(", ")}). ${pending.length} handoff records; detailed coverage references omitted. Recover an omitted item only when the request needs it, with thread_read({threadId:"${input.providerThread.appThreadId ?? pending[0]!.threadId}",view:"activity",itemId:"<omitted item ID>",maxCharsPerItem:4000}); continue long text with textOffset=nextTextOffset until null. Follow fork/handoff source references in activity. Items included below need no read.`;
     }
-    const seen = new Set(input.alreadyDeliveredItemIds);
+    // A legacy checkpoint may gain source copies when refreshed after retry
+    // selection. Do not append those same items again as a later retry delta.
+    const seen = new Set([
+      ...input.alreadyDeliveredItemIds,
+      ...pending.flatMap(checkpointCoveredIds),
+    ]);
     const messages = pending
       .flatMap((handoff) => handoff.history?.messages ?? [])
       .filter((message) => {
@@ -157,19 +178,45 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
         .map((handoff) => handoff.summaryText)
         .join("\n\n"),
     );
-    const checkpointText = pending
-      .flatMap((handoff) => {
-        const checkpoint = handoff.history?.checkpoint;
-        return checkpoint === undefined ? [] : [renderThreadCheckpoint(checkpoint)];
-      })
-      .join("\n\n");
     const fullCoverage =
       oldContext && historyCost([], `${coverage}\n${oldContext}`) + 512 <= budget
         ? `${coverage}\n${oldContext}`
         : coverage;
+    const checkpoints = pending.flatMap((handoff) => handoff.history?.checkpoint ?? []);
+    const render = (items: typeof checkpoints) =>
+      [fullCoverage, quoteSlashCommands(items.map(renderThreadCheckpoint).join("\n\n"))]
+        .filter(Boolean)
+        .join("\n\n");
+    let context = render(checkpoints);
+    // Rebuilding a legacy checkpoint can add reports after the original rotation.
+    // Trim whole rows, oldest first, against this session's actual quoted budget.
+    if (checkpoints.length > 0) {
+      const tail = pending.flatMap(({ history }) =>
+        history?.checkpoint ? history.messages.map(quotedMessage) : [],
+      );
+      let excess = historyCost(tail, context) + 1_024 - budget;
+      if (excess > 0) {
+        const reduced = checkpoints.map((checkpoint) => ({
+          ...checkpoint,
+          originals: checkpoint.originals.filter((line) => {
+            if (excess <= 0 || decodeReport(line)._tag === "None") return true;
+            excess -= Buffer.byteLength(JSON.stringify(quoteSlashCommands(line)));
+            return false;
+          }),
+        }));
+        if (
+          reduced.some(
+            (item, index) => item.originals.length < checkpoints[index]!.originals.length,
+          )
+        )
+          context =
+            render(reduced) +
+            "\nEarlier reports omitted for space. Verify uncertain results with thread_read if available.";
+      }
+    }
     const selected = selectHistory({
       messages,
-      coverage: [fullCoverage, quoteSlashCommands(checkpointText)].filter(Boolean).join("\n\n"),
+      coverage: context,
       omittedItems: pending.reduce((sum, handoff) => sum + (handoff.history?.omittedItems ?? 0), 0),
       omittedItemIds: pending.flatMap((handoff) => handoff.history?.omittedItemIds ?? []),
       budget,
