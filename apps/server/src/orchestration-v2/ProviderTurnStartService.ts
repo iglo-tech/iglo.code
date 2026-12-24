@@ -31,7 +31,6 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
-import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import {
   classifyCodexManagedError,
   isCodexRejectedAudioInput,
@@ -138,7 +137,7 @@ import {
   stoppedPullRequestWatchesNote,
 } from "./RestartBackgroundNote.ts";
 import { checkpointVersion } from "./threadCheckpoint.ts";
-import { ThreadCheckpoints } from "./ThreadCheckpointService.ts";
+import { canSupersedeManualCheckpoint, ThreadCheckpoints } from "./ThreadCheckpointService.ts";
 import { contextRotationRequested } from "./ForkContextRotation.ts";
 
 export class ProviderTurnStartError extends Schema.TaggedError<ProviderTurnStartError>()(
@@ -1156,11 +1155,8 @@ export const layer: Layer.Layer<
         source.ordinal >= contextBoundary &&
         !projection.runs.some(
           (later) =>
-            later.providerThreadId === source.providerThreadId &&
-            later.status !== "rolled_back" &&
-            !compactionCommandMessageIds.has(later.userMessageId) &&
-            (later.status === "completed" || deliveredRunIds().has(later.id)) &&
-            runRanAfter(later, source),
+            canSupersedeManualCheckpoint(source, later, compactionCommandMessageIds) &&
+            (later.status === "completed" || deliveredRunIds().has(later.id)),
         );
       const isPendingForRun = (handoff: OrchestrationV2ContextHandoff, anyProviderThread = false) =>
         handoff.status === "ready" &&

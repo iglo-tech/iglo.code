@@ -155,6 +155,9 @@ export function limitCommandOutput(item: OrchestrationV2TurnItem): Orchestration
 const isCompactionCommand = (message: OrchestrationV2HistoricalMessage): boolean =>
   message.compactionCommand ?? isCompactionCommandMessage(message);
 
+export const isHandoffInstruction = (message: OrchestrationV2HistoricalMessage) =>
+  message.kind === "user_message" && !message.usageLimitResume && !isCompactionCommand(message);
+
 export function historicalMessage(
   item: OrchestrationV2TurnItem,
 ): OrchestrationV2HistoricalMessage | null {
@@ -347,11 +350,9 @@ export function selectHistory(input: {
   const isTurn = (message: OrchestrationV2HistoricalMessage) =>
     CONVERSATION_KINDS.has(message.kind);
   // A usage-limit resume or a bare /compact is still history, but it carries no new user instruction.
-  const isInstruction = (message: OrchestrationV2HistoricalMessage) =>
-    message.kind === "user_message" && !message.usageLimitResume && !isCompactionCommand(message);
-  tryAdd(messages.findLastIndex(isInstruction));
+  tryAdd(messages.findLastIndex(isHandoffInstruction));
   tryAdd(messages.findLastIndex((message) => message.kind === "assistant_message"));
-  tryAdd(messages.findIndex(isInstruction));
+  tryAdd(messages.findIndex(isHandoffInstruction));
   tryAdd(
     messages.findLastIndex((message) => !isTurn(message) && !REFERENCE_KINDS.has(message.kind)),
   );

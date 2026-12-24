@@ -829,6 +829,8 @@ current when an authorized change replaces a decision.
   if cancellation prevents invocation or the adapter confirms it dropped the prompt, while the
   attempt still owns the replacement.
   Accepted work, including non-compaction slash commands, can make a pending checkpoint stale.
+  Repeated compaction after a dropped prompt should reuse the pending checkpoint. Make room
+  for a retried correction by trimming older reports only when it fits with the recent tail.
   After an upgrade, rebuild source copies for pending manual and quota checkpoints before
   selecting missed requests for retry. Keep older formats out of incremental generation.
   After a blocked quota retry, the pending handoff and the original attachments wait for the same

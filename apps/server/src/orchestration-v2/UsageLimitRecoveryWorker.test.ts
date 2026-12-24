@@ -3072,6 +3072,10 @@ it.effect.each([
               retry.providerThread.nativeThreadRef?.nativeId,
             );
             if (retryDroppedCheckpoint) {
+              yield* useLegacyCheckpoint(settled, saved.targetRunId);
+              yield* send("repeat-after-drop", "/compact");
+              yield* worker.drain();
+              assert.equal(calls, 2);
               const next = yield* send(
                 "checkpoint-after-confirmed-drop",
                 "Continue after the confirmed drop.",

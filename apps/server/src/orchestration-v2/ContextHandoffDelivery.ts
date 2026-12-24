@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
   historyCost,
+  isHandoffInstruction,
   renderHistory,
   selectHistory,
 } from "@t3tools/provider-core/server/handoffBudget";
@@ -241,56 +242,78 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
     }
     const omitted = [...omittedIds];
     const restored = new Set<TurnItemId>();
-    const select = (coverage: string) =>
+    let selectable = messages;
+    const select = (coverage: string, ids = omitted, omissions = count) =>
       selectHistory({
-        messages,
+        messages: selectable,
         coverage,
-        omittedItems: count,
-        omittedItemIds: omitted,
+        omittedItems: omissions,
+        omittedItemIds: ids,
         preferIntact: checkpoints.length > 0,
         budget,
       });
     let selected = select(render(checkpoints));
-    // A legacy retry can gain reports after rotation. Recheck the capped ID
-    // list and the intact tail after each cut, before sacrificing a newer result.
+    let missingId: TurnItemId | undefined;
     if (checkpoints.length > 0) {
-      const tail = new Set(
+      const required = new Set(
         pending.flatMap(({ history }) =>
           history?.checkpoint ? history.messages.map(({ itemId }) => itemId) : [],
         ),
       );
-      const fits = (candidate = selected) =>
-        !candidate.omittedItemIds.some((id) => tail.has(id)) &&
+      const fits = (candidate: typeof selected) =>
+        !candidate.omittedItemIds.some((id) => required.has(id)) &&
         historyCost(candidate.messages, candidate.context) <= budget;
-      const reduced = checkpoints.map((checkpoint) => ({
-        ...checkpoint,
-        originals: [...checkpoint.originals],
-      }));
-      const initialOmissions = omitted.length;
-      const selectReduced = () =>
-        select(
-          render(reduced) +
-            (omitted.length > initialOmissions
-              ? "\nEarlier reports omitted for space. Verify uncertain results with thread_read by item ID if available. For unlisted inputs page through view=messages starting at afterPosition=-1."
-              : ""),
-        );
-      for (const [index, checkpoint] of checkpoints.entries()) {
-        if (fits()) break;
-        const originals = reduced[index]!.originals;
-        const ids: TurnItemId[] = [];
-        for (const line of checkpoint.originals) {
+      const reduced = checkpoints.map((checkpoint) => ({ ...checkpoint }));
+      let missingInstruction = "";
+      // Trial cuts must not change the stored omissions unless the request fits.
+      const reports = checkpoints.flatMap((checkpoint) =>
+        checkpoint.originals.flatMap((line) => {
           const decoded = decodeReport(line);
-          if (decoded._tag === "None") continue;
-          const { id, excerpted } = decoded.value;
-          originals.splice(originals.indexOf(line), 1);
-          ids.push(id);
-          omitted.push(id);
-          if (!excerpted) count++;
-          selected = selectReduced();
-          if (fits()) break;
+          return decoded._tag === "None" ? [] : [{ checkpoint, line, ...decoded.value }];
+        }),
+      );
+      let cuts = 0;
+      const selectReduced = (n: number) => {
+        if (n === 0) return select(render(reduced) + missingInstruction);
+        const dropped = reports.slice(0, n);
+        const lines = new Set(dropped.map(({ line }) => line));
+        const retained = reduced.map((checkpoint) => ({
+          ...checkpoint,
+          originals: checkpoint.originals.filter((line) => !lines.has(line)),
+        }));
+        return select(
+          render(retained) +
+            missingInstruction +
+            "\nEarlier reports omitted for space. Verify uncertain results with thread_read by item ID if available. For unlisted inputs page through view=messages starting at afterPosition=-1.",
+          [...omitted, ...dropped.map(({ id }) => id)],
+          count + dropped.filter(({ excerpted }) => !excerpted).length,
+        );
+      };
+      const fitReports = (initial: typeof selected) => {
+        let candidate = initial;
+        let n = cuts;
+        while (n < reports.length && !fits(candidate)) {
+          candidate = selectReduced(++n);
         }
-        if (ids.length > 0) removed.set(checkpoint, ids);
+        return { candidate, n };
+      };
+      const newest = messages.findLast(
+        (message) => !required.has(message.itemId) && isHandoffInstruction(message),
+      );
+      if (newest) required.add(newest.itemId);
+      let choice = fitReports(selected);
+      if (newest && !fits(choice.candidate)) {
+        selectable = messages.filter((message) => message !== newest);
+        missingId = newest.itemId;
+        omitted.push(newest.itemId);
+        count++;
+        required.delete(newest.itemId);
+        missingInstruction = `\nThe latest historical instruction did not fit. Earlier requests may be superseded. Verify it before acting with thread_read(${encodeOriginal({ threadId: newest.threadId, itemId: newest.itemId })}) if available.`;
+        choice = fitReports(selectReduced(0));
       }
+      selected = choice.candidate;
+      cuts = choice.n;
+      for (const { itemId } of selected.messages) required.add(itemId);
       // A missed human request may be intact in the retry delta. Expand its
       // earlier excerpt in place so it cannot override a later correction.
       const retries = new Map<string, OrchestrationV2HistoricalMessage>();
@@ -318,7 +341,11 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
             const excerpt = humanOriginal(line);
             if (excerpt) candidates.set(excerpt.id, excerpt);
           }
-          for (const message of Array.from(retries.values()).reverse()) {
+          const ordered = Array.from(retries.values()).toSorted(
+            (a, b) => (positions.get(b.itemId) ?? -1) - (positions.get(a.itemId) ?? -1),
+          );
+          let canTrim = true;
+          for (const message of ordered) {
             const excerpt = candidates.get(message.itemId);
             const position = positions.get(message.itemId);
             if (excerpt ? excerpt.row.thread !== message.threadId : position === undefined)
@@ -367,9 +394,13 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
                 }))
                 .filter((group) => group.itemIds.length > 0);
             }
-            const expanded = selectReduced();
-            if (fits(expanded) && expanded.messages.length === selected.messages.length) {
-              selected = expanded;
+            const expanded = selectReduced(cuts);
+            const trial =
+              canTrim && clipped ? fitReports(expanded) : { candidate: expanded, n: cuts };
+            if (clipped) canTrim = false;
+            if (fits(trial.candidate)) {
+              selected = trial.candidate;
+              cuts = trial.n;
               restored.add(message.itemId);
               originals = next;
             } else {
@@ -381,12 +412,18 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
           }
         }
       }
+      for (const { checkpoint, id } of reports.slice(0, cuts)) {
+        const ids = removed.get(checkpoint);
+        if (ids) ids.push(id);
+        else removed.set(checkpoint, [id]);
+      }
     }
     if (historyCost(selected.messages, selected.context) > budget) {
       if (input.deferInline) return NOTHING_INLINE;
       return yield* new ContextHandoffBudgetError();
     }
     const omittedItemIds = new Set(selected.omittedItemIds);
+    if (missingId !== undefined) omittedItemIds.add(missingId);
     const delivered = new Set([...restored, ...selected.messages.map(({ itemId }) => itemId)]);
     const persist = (status: "pending" | "injected" | "inline") =>
       Effect.forEach(

@@ -814,6 +814,78 @@ describe("handoff delivery", () => {
           assert.include(result.context, "No releases.");
           assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
         }
+        const budget = checkpointDeliveryCost(history) + 2_500;
+        for (const inside of [false, true]) {
+          for (const length of [6_000, budget - 1_000]) {
+            const correction = message("correction", "user", "Review only. " + "x".repeat(length));
+            const retry = {
+              ...handoff,
+              id: ContextHandoffId.make("retry"),
+              strategy: "delta_since_target_last_seen" as const,
+              history: {
+                ...handoff.history!,
+                messages: inside
+                  ? [correction]
+                  : [message("early", "user", "Publish it."), correction],
+              },
+            };
+            const saved = inside
+              ? {
+                  ...history,
+                  omittedItems: 1,
+                  checkpoint: {
+                    ...history.checkpoint,
+                    originals: [
+                      JSON.stringify({ position: 0, author: "user", text: "Publish it." }),
+                      ...history.checkpoint.originals,
+                    ],
+                    retryPositions: [[correction.itemId, 40]] as const,
+                    humanSources: [{ threadId, itemIds: [correction.itemId] }],
+                  },
+                }
+              : history;
+            let stored = retry.delivery;
+            let checkpointDelivery = handoff.delivery;
+            const result = yield* deliverContextHandoffs({
+              handoffs: [{ ...handoff, history: saved }, retry],
+              providerThread,
+              budget,
+              alreadyDeliveredItemIds: new Set(),
+              persist: (record) =>
+                Effect.sync(() => {
+                  if (record.id === retry.id) stored = record.delivery;
+                  else checkpointDelivery = record.delivery;
+                }),
+            });
+            yield* result.delivered;
+            assert.include(result.context, "Parser merged.");
+            assert.include(result.context, "Change reverted.");
+            assert.include(result.context, "No releases.");
+            assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
+            if (length === budget - 1_000) {
+              assert.notInclude(result.context, "Earlier reports omitted");
+              if (!inside) assert.include(result.context, "Earlier requests may be superseded");
+              assert.include(result.context, '"correction"');
+              assert.include(
+                (inside ? checkpointDelivery : stored)?.omittedItemIds ?? [],
+                correction.itemId,
+              );
+            } else {
+              assert.include(result.context, correction.text);
+              if (inside) {
+                assert.include(result.context, "Publish it.");
+                assert.isBelow(
+                  result.context.indexOf("Publish it."),
+                  result.context.indexOf(correction.text),
+                );
+              }
+              assert.include(stored?.itemIds ?? [], correction.itemId);
+              assert.notInclude(stored?.omittedItemIds ?? [], correction.itemId);
+              assert.notInclude(checkpointDelivery?.omittedItemIds ?? [], correction.itemId);
+              assert.isNotEmpty(checkpointDelivery?.omittedItemIds ?? []);
+            }
+          }
+        }
       }),
   );
 

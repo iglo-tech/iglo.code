@@ -6,6 +6,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import {
   isCompactionCommandMessage,
+  isDeliveredProviderTurn,
   orchestrationV2SubagentDisplayStatus,
   type OrchestrationV2Subagent,
   type OrchestrationV2ContextHandoff,
@@ -16,6 +17,7 @@ import { resolveTextGenerationSelectionEnabled } from "@t3tools/contracts/settin
 import { ContextHandoffTaskStatusError } from "@t3tools/provider-core/server/failure";
 import { subagentHoldsCompletion } from "@t3tools/provider-core/server/subagentProjection";
 import { historicalMessage, limitCommandOutput } from "@t3tools/provider-core/server/handoffBudget";
+import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";
@@ -93,6 +95,16 @@ const serialize = (input: unknown) => JSON.stringify(input);
 
 export const preparedThreadCheckpointId = (threadId: ThreadId) =>
   ContextHandoffId.make(`thread-checkpoint:${threadId}`);
+
+export const canSupersedeManualCheckpoint = (
+  source: OrchestrationV2Run,
+  later: OrchestrationV2Run,
+  compactionIds: ReadonlySet<string>,
+) =>
+  later.providerThreadId === source.providerThreadId &&
+  later.status !== "rolled_back" &&
+  !compactionIds.has(later.userMessageId) &&
+  runRanAfter(later, source);
 
 const applicable = (run: OrchestrationV2Run) =>
   run.status !== "queued" &&
@@ -264,9 +276,12 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
         : [],
     ),
   );
+  const compactionIds = new Set<string>();
   const events: CheckpointEvent[] = eligible.flatMap((item) => {
-    if (item.type === "user_message" && isCompactionCommandMessage({ ...item, role: "user" }))
+    if (item.type === "user_message" && isCompactionCommandMessage({ ...item, role: "user" })) {
+      compactionIds.add(item.messageId);
       return [];
+    }
     const decision = item.type === "approval_request" ? decisions.get(item.requestId) : undefined;
     const input = withContextSources(item, attachmentsDir);
     const historical =
@@ -346,6 +361,8 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     thread,
     source,
     runById,
+    attempts,
+    compactionIds,
     interveningRuns: runs.filter((run) => run.ordinal > source.ordinal && applicable(run)),
     providerThread,
     events,
@@ -728,20 +745,35 @@ export const layer = Layer.effect(
           !modelSelectionsEqual(snapshot.thread.modelSelection, run.modelSelection)
         )
           return;
-        // Repeated /compact commands leave the same handoff pending until the next prompt.
-        const lastInput = snapshot.events.findLast(({ message }) => message.role === "user");
-        if (
-          snapshot.contextHandoffs.some(
-            (handoff) =>
-              handoff.status === "ready" &&
-              handoff.toProviderThreadId === run.providerThreadId &&
-              snapshot.runById.has(handoff.targetRunId) &&
-              (lastInput?.ordinal ?? 0) <= handoff.coveredRunOrdinals.to &&
-              handoff.delivery === undefined &&
-              handoff.history?.checkpoint !== undefined,
+        // A dropped prompt leaves the pending checkpoint for the next turn.
+        // Generating another one here would discard it at turn start.
+        for (const handoff of snapshot.contextHandoffs) {
+          if (
+            handoff.status !== "ready" ||
+            handoff.toProviderThreadId !== run.providerThreadId ||
+            handoff.delivery !== undefined ||
+            !handoff.history?.checkpoint
           )
-        )
-          return;
+            continue;
+          const source = snapshot.runById.get(handoff.targetRunId);
+          if (!source) continue;
+          if (source.status !== "completed") return;
+          const later = Array.from(snapshot.runById.values()).filter((candidate) =>
+            canSupersedeManualCheckpoint(source, candidate, snapshot.compactionIds),
+          );
+          if (later.some((candidate) => candidate.status === "completed")) continue;
+          const ids = new Set(later.map((candidate) => candidate.id));
+          const providerTurnAttemptIds = snapshot.attempts
+            .filter((attempt) => ids.has(attempt.runId))
+            .map((attempt) => attempt.id);
+          if (providerTurnAttemptIds.length === 0) return;
+          const { providerTurns } = yield* projections.getThreadRecords(
+            run.threadId,
+            ["providerTurns"],
+            { providerTurnAttemptIds },
+          );
+          if (!providerTurns.some(isDeliveredProviderTurn)) return;
+        }
         return yield* generate(snapshot).pipe(
           Effect.raceFirst(
             sink
