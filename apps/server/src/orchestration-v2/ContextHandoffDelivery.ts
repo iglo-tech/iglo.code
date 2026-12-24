@@ -103,32 +103,26 @@ export function checkpointCoveredIds({ history }: OrchestrationV2ContextHandoff)
 const handoffHeading = (strategy: OrchestrationV2ContextHandoff["strategy"]) =>
   `Context handoff (${strategy === "fork_delta_summary" ? "merge_back / fork_delta_summary" : strategy}):\n`;
 
-function checkpointCost(
-  tail: ReadonlyArray<OrchestrationV2HistoricalMessage>,
-  coverage: string,
-  omittedItemIds: ReadonlyArray<string>,
-  budget: number,
-) {
-  const { context } = selectHistory({ messages: [], coverage, omittedItemIds, budget });
-  return historyCost(tail, context) + 1_024;
-}
-
 export function checkpointDeliveryCost(history: {
   readonly messages: ReadonlyArray<OrchestrationV2HistoricalMessage>;
   readonly coverage: string;
   readonly checkpoint: OrchestrationV2ThreadCheckpoint;
+  readonly omittedItems: number;
   readonly omittedItemIds?: ReadonlyArray<string> | undefined;
 }) {
-  // Before rotating, reserve the full ID list even if delivery later caps it.
-  return checkpointCost(
-    history.messages.map(quotedMessage),
-    handoffHeading("full_thread_summary") +
+  const { messages, context } = selectHistory({
+    messages: history.messages.map(quotedMessage),
+    coverage:
+      handoffHeading("full_thread_summary") +
       history.coverage +
       "\n\n" +
       quoteSlashCommands(renderThreadCheckpoint(history.checkpoint)),
-    history.omittedItemIds ?? [],
-    Number.MAX_SAFE_INTEGER,
-  );
+    omittedItems: history.omittedItems,
+    omittedItemIds: history.omittedItemIds ?? [],
+    preferIntact: true,
+    budget: Number.MAX_SAFE_INTEGER,
+  });
+  return historyCost(messages, context) + 1_024;
 }
 
 /**
@@ -207,51 +201,55 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
       [fullCoverage, quoteSlashCommands(items.map(renderThreadCheckpoint).join("\n\n"))]
         .filter(Boolean)
         .join("\n\n");
-    let context = render(checkpoints);
     const removed = new Map<OrchestrationV2ThreadCheckpoint, TurnItemId[]>();
-    const previousOmissions = pending.flatMap((handoff) => handoff.history?.omittedItemIds ?? []);
-    let additionalOmissions = 0;
-    // Rebuilding a legacy checkpoint can add reports after the original rotation.
-    // Trim whole rows, oldest first, against this session's actual quoted budget.
+    const omitted = pending.flatMap((handoff) => handoff.history?.omittedItemIds ?? []);
+    let count = pending.reduce((sum, handoff) => sum + (handoff.history?.omittedItems ?? 0), 0);
+    const select = (coverage: string) =>
+      selectHistory({
+        messages,
+        coverage,
+        omittedItems: count,
+        omittedItemIds: omitted,
+        preferIntact: checkpoints.length > 0,
+        budget,
+      });
+    let selected = select(render(checkpoints));
+    // A legacy retry can gain reports after rotation. Recheck the capped ID
+    // list and the intact tail after each cut, before sacrificing a newer result.
     if (checkpoints.length > 0) {
-      const tail = pending.flatMap(({ history }) =>
-        history?.checkpoint ? history.messages.map(quotedMessage) : [],
+      const tail = new Set(
+        pending.flatMap(({ history }) =>
+          history?.checkpoint ? history.messages.map(({ itemId }) => itemId) : [],
+        ),
       );
-      let excess = checkpointCost(tail, context, previousOmissions, budget) - budget;
-      if (excess > 0) {
-        const reduced = checkpoints.map((checkpoint) => ({
-          ...checkpoint,
-          originals: checkpoint.originals.filter((line) => {
-            if (excess <= 0) return true;
-            const decoded = decodeReport(line);
-            if (decoded._tag === "None") return true;
-            const { id, excerpted } = decoded.value;
-            const ids = removed.get(checkpoint) ?? [];
-            ids.push(id);
-            removed.set(checkpoint, ids);
-            if (!excerpted) additionalOmissions++;
-            excess -=
-              Buffer.byteLength(JSON.stringify(quoteSlashCommands(line))) -
-              Buffer.byteLength(JSON.stringify(id));
-            return false;
-          }),
-        }));
-        if (removed.size > 0)
-          context =
+      const fits = () =>
+        !selected.omittedItemIds.some((id) => tail.has(id)) &&
+        historyCost(selected.messages, selected.context) <= budget;
+      const reduced = checkpoints.map((checkpoint) => ({
+        ...checkpoint,
+        originals: [...checkpoint.originals],
+      }));
+      for (const [index, checkpoint] of checkpoints.entries()) {
+        if (fits()) break;
+        const originals = reduced[index]!.originals;
+        const ids: TurnItemId[] = [];
+        for (const line of checkpoint.originals) {
+          const decoded = decodeReport(line);
+          if (decoded._tag === "None") continue;
+          const { id, excerpted } = decoded.value;
+          originals.splice(originals.indexOf(line), 1);
+          ids.push(id);
+          omitted.push(id);
+          if (!excerpted) count++;
+          selected = select(
             render(reduced) +
-            "\nEarlier reports omitted for space. Verify uncertain results with thread_read by item ID if available. For unlisted inputs page through view=messages starting at afterPosition=-1.";
+              "\nEarlier reports omitted for space. Verify uncertain results with thread_read by item ID if available. For unlisted inputs page through view=messages starting at afterPosition=-1.",
+          );
+          if (fits()) break;
+        }
+        if (ids.length > 0) removed.set(checkpoint, ids);
       }
     }
-    const selected = selectHistory({
-      messages,
-      coverage: context,
-      omittedItems: pending.reduce(
-        (sum, handoff) => sum + (handoff.history?.omittedItems ?? 0),
-        additionalOmissions,
-      ),
-      omittedItemIds: [...previousOmissions, ...Array.from(removed.values()).flat()],
-      budget,
-    });
     if (historyCost(selected.messages, selected.context) > budget) {
       if (input.deferInline) return NOTHING_INLINE;
       return yield* new ContextHandoffBudgetError();

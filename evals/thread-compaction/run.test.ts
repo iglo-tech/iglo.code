@@ -391,6 +391,21 @@ test("answers from original reports after six rewrites and a later reversal", ()
     expect(render(report)).toContain(expected);
     expect(report.recentText).toContain(expected);
   }
+  const short = followup("Parser task merged. " + reversal);
+  expect(render(short)).toContain(reversal);
+  expect(short.recentText).toContain(reversal);
+  const plain = "Parser task merged and the tracking issue was closed " + "detail ".repeat(1_000);
+  const unpunctuated = prepareCheckpointInput(
+    reportHistory.map((event) =>
+      event === report
+        ? { ...event, automatedBody: plain, message: { ...event.message, text: plain } }
+        : event,
+    ),
+    undefined,
+    true,
+  )!;
+  expect(render(unpunctuated)).toContain(plain.slice(0, 52));
+  expect(unpunctuated.recentText).toContain(plain.slice(0, 52));
   expect(result(render(later))).toContain("reverted. Issue reopened.");
   expect(render(later)).toContain("Never publish or deploy.");
 });

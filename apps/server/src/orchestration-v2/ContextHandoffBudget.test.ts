@@ -753,6 +753,66 @@ describe("handoff delivery", () => {
     }),
   );
 
+  it.effect(
+    "keeps a complete checkpoint tail and the newest report when only older reports need trimming",
+    () =>
+      Effect.gen(function* () {
+        const tail = Array.from({ length: 10 }, (_, i) =>
+          message(
+            "reply-" + i + "-".repeat(145),
+            "assistant",
+            i === 1 ? "Parser merged." : "Checked.",
+          ),
+        );
+        const reports = Array.from({ length: 35 }, (_, i) =>
+          JSON.stringify({
+            author: "automated input",
+            id: "report-" + i + "-".repeat(145),
+            text: "Old status. ".repeat(20),
+          }),
+        );
+        const history = {
+          ...handoff.history!,
+          messages: tail,
+          checkpoint: {
+            entries: [],
+            originals: [
+              JSON.stringify({ author: "user", text: "No releases." }),
+              ...reports,
+              JSON.stringify({ author: "automated input", id: "undo", text: "Change reverted." }),
+            ],
+            state: "{}",
+            prefix: "legacy",
+            fingerprint: "legacy",
+            modelSelection: { instanceId: providerThread.providerInstanceId, model: "fixture" },
+          },
+        };
+        for (const budget of [
+          checkpointDeliveryCost(history),
+          checkpointDeliveryCost({
+            ...history,
+            checkpoint: {
+              ...history.checkpoint,
+              originals: history.checkpoint.originals.slice(-1),
+            },
+            omittedItemIds: reports.map((_, i) => "report-" + i + "-".repeat(145)),
+          }) + 300,
+        ]) {
+          const result = yield* deliverContextHandoffs({
+            handoffs: [{ ...handoff, history }],
+            providerThread,
+            budget,
+            alreadyDeliveredItemIds: new Set(),
+            persist: () => Effect.void,
+          });
+          assert.include(result.context, "Parser merged.");
+          assert.include(result.context, "Change reverted.");
+          assert.include(result.context, "No releases.");
+          assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
+        }
+      }),
+  );
+
   it.effect("stores each omitted item ID once per handoff record", () =>
     Effect.gen(function* () {
       const omitted = TurnItemId.make("item:omitted-during-preparation");

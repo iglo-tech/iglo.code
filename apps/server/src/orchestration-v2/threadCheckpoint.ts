@@ -155,13 +155,18 @@ const reportBudget = 20_000;
 const promptReportBudget = 13_500;
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 
-// Only keep whole statements. Starting a suffix halfway through a sentence
-// can drop a negation and reverse the reported result.
+// Never start a suffix halfway through a statement. A lost negation can reverse the result.
 function reportText(body: string, limit: number, newest: boolean) {
-  if (body.length <= limit) return body;
+  if (body.length <= limit) return { text: body, missingEdge: false };
   // A hard wrap can separate a qualifier from its verb. Keep offsets in the original text.
   const segment = (part: string) =>
-    sentences.segment(part.replace(/[\r\n\u0085\u2028\u2029]/gu, " "));
+    sentences.segment(
+      part
+        .replace(/\r\n/gu, " \n")
+        .replace(/[\n\r\u0085\u2028](?:[ \t]*[\n\r\u0085\u2028])*/gu, (breaks) =>
+          breaks.length === 1 ? " " : breaks,
+        ),
+    );
   const front = segment(body.slice(0, limit + 1));
   const end = body.slice(-limit - 1);
   const back = segment(end);
@@ -176,7 +181,15 @@ function reportText(body: string, limit: number, newest: boolean) {
   let tail = tailStart(limit - head);
   if (newest && tail === end.length) tail = tailStart(limit);
   head = headEnd(limit - (end.length - tail));
-  return [body.slice(0, head), end.slice(tail)].join("\n[…]\n");
+  if (tail === end.length && head < limit / 2)
+    return {
+      text: body.slice(0, limit).replace(/[\uD800-\uDBFF]$/u, "") + "\n[… truncated …]",
+      missingEdge: true,
+    };
+  return {
+    text: [body.slice(0, head), end.slice(tail)].join("\n[…]\n"),
+    missingEdge: head === 0 || tail === end.length,
+  };
 }
 
 function reportExcerpt(
@@ -186,7 +199,7 @@ function reportExcerpt(
 ) {
   const full = message.text.length <= limit;
   const body = full ? message.text : (automatedBody ?? message.text);
-  const text = reportText(body, limit, newest);
+  const { text, missingEdge } = reportText(body, limit, newest);
   const row = {
     id: message.itemId,
     position,
@@ -201,7 +214,7 @@ function reportExcerpt(
     bytes(JSON.stringify(original)),
     Math.ceil((promptBytes * reportBudget) / promptReportBudget),
   );
-  return { original, prompt, promptBytes, cost, full, missingHead: text.startsWith("\n[…]\n") };
+  return { original, prompt, promptBytes, cost, full, missingEdge };
 }
 
 function retainReports(reports: ReadonlyArray<CheckpointEvent>) {
@@ -226,12 +239,21 @@ function retainReports(reports: ReadonlyArray<CheckpointEvent>) {
       }
       excerpt = reportExcerpt(event, low, newest);
     }
-    if (newest && excerpt.missingHead && event.message.text.length <= reserved + extra) {
+    if (newest && excerpt.missingEdge && event.message.text.length <= reserved + extra) {
       const whole = reportExcerpt(event, event.message.text.length);
       if (whole.cost <= reserved + extra) excerpt = whole;
     }
     result.set(event, excerpt);
     extra += reserved - excerpt.cost;
+  }
+  // A later short report can leave room to restore an earlier cut. Give
+  // the newest outcome first use of any remaining capacity.
+  for (const [event, excerpt] of result) {
+    if (excerpt.full || event.message.text.length > excerpt.cost + extra) continue;
+    const whole = reportExcerpt(event, event.message.text.length);
+    if (whole.cost > excerpt.cost + extra) continue;
+    result.set(event, whole);
+    extra += excerpt.cost - whole.cost;
   }
   return result;
 }
