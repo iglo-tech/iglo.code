@@ -473,12 +473,13 @@ describe("limitRecoveryCommand arming", () => {
   });
 
   it.effect.each([
-    { cancel: "after its limit", cancelStatus: "failed", resumed: false },
-    { cancel: "as its limit lands", cancelStatus: "cancel_requested", resumed: false },
-    { cancel: "never", cancelStatus: null, resumed: true },
+    { cancel: "after its limit", cancelStatus: "failed", resume: "none" },
+    { cancel: "as its limit lands", cancelStatus: "cancel_requested", resume: "none" },
+    { cancel: "never", cancelStatus: null, resume: "at reset" },
+    { cancel: "never", cancelStatus: null, resume: "manual before reset" },
   ] as const)(
-    "a delegated child whose task is cancelled $cancel resumes at the reset: $resumed",
-    ({ cancel, cancelStatus, resumed }) =>
+    "delegated child quota recovery after restart or cancellation (cancel=$cancel, resume=$resume)",
+    ({ cancel, cancelStatus, resume }) =>
       Effect.gen(function* () {
         const driver = ProviderDriverKind.make("claudeAgent");
         const instanceId = ProviderInstanceId.make("claudeAgent");
@@ -671,6 +672,58 @@ describe("limitRecoveryCommand arming", () => {
           yield* worker.drain();
           yield* sweep;
           if (cancel === "after its limit") cancelled = yield* cancelTask;
+          if (resume === "manual before reset") {
+            const summary = "Build finished with exit code 0";
+            yield* eventSink.write({
+              events: [
+                {
+                  id: EventId.make("finished-before-resume"),
+                  type: "provider-thread.updated",
+                  threadId: childThreadId,
+                  occurredAt: now,
+                  payload: {
+                    ...child.turn.providerThread,
+                    pendingBackgroundTasks: [
+                      {
+                        kind: "command",
+                        taskId: "build",
+                        awaited: true,
+                        wakeRejectedByQuota: { status: "completed", summary },
+                      },
+                    ],
+                  },
+                },
+              ],
+            });
+            yield* Effect.flatMap(
+              ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService,
+              (service) => service.reconcile("startup"),
+            ).pipe(Effect.provide(ProviderRuntimeRecoveryService.layer));
+            const manual = {
+              type: "message.dispatch",
+              commandId: CommandId.make("resume-before-reset"),
+              threadId: childThreadId,
+              messageId: MessageId.make("resume-before-reset"),
+              text: "",
+              attachments: [],
+              dispatchMode: { type: "start_immediately" },
+              manualContinuationOfRunId: child.turn.runId,
+              createdBy: "user",
+              creationSource: "web",
+            } as const;
+            yield* orchestrator.dispatch(manual);
+            yield* orchestrator.dispatch(manual);
+            yield* worker.drain();
+            const retries = () =>
+              turns.filter(({ turn }) => turn.threadId === childThreadId).slice(1);
+            assert.lengthOf(retries(), 1);
+            assert.lengthOf(retries()[0]!.turn.message.text.split(summary), 2);
+            yield* TestClock.adjust("1 minute");
+            yield* sweep;
+            assert.lengthOf(retries(), 1);
+            assert.lengthOf((yield* orchestrator.getThreadProjection(childThreadId)).runs, 2);
+            return;
+          }
           if (cancel === "never") {
             const sibling = { ...delegation, commandId: CommandId.make("waiting-sibling") };
             yield* orchestrator.dispatch(sibling);
@@ -752,7 +805,9 @@ describe("limitRecoveryCommand arming", () => {
             childAfter.messages.flatMap((message) =>
               message.role === "user" ? [message.text] : [],
             ),
-            resumed ? ["Review the change", "Continue where you left off."] : ["Review the change"],
+            resume === "at reset"
+              ? ["Review the change", "Continue where you left off."]
+              : ["Review the change"],
           );
         }).pipe(Effect.provide(layerTest));
       }),

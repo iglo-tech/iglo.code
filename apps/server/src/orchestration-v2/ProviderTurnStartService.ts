@@ -2159,7 +2159,13 @@ export const layer: Layer.Layer<
             pullRequests: projection.thread.pullRequests,
             compactionMessageIds: compactionMessageIds(),
           });
+      // Native Resume sends no message. Pending command results require a prompted continuation.
+      const manualWakes = manualResume
+        ? projection.runs.find((source) => source.id === run.manualContinuationOfRunId)
+            ?.recoveredCommandWakes
+        : undefined;
       const turnContext = [
+        ...(manualWakes ?? []),
         !compactionMessageIds().has(run.userMessageId) &&
         previousTurnInterruptedOnFailure({ run, runs: projection.runs, providerTurns })
           ? SERVER_FAILURE_INTERRUPT_NOTE
