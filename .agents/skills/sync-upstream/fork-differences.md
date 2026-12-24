@@ -831,6 +831,8 @@ current when an authorized change replaces a decision.
   Accepted work, including non-compaction slash commands, can make a pending checkpoint stale.
   Repeated compaction after a dropped prompt should reuse the pending checkpoint. Make room
   for a retried correction by trimming older reports only when it fits with the recent tail.
+  Preserve sender metadata in retry deltas so a later agent or scheduled report cannot take
+  the place of the latest human correction. Legacy message text cannot establish authorship.
   After an upgrade, rebuild source copies for pending manual and quota checkpoints before
   selecting missed requests for retry. Keep older formats out of incremental generation.
   After a blocked quota retry, the pending handoff and the original attachments wait for the same

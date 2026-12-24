@@ -155,8 +155,11 @@ export function limitCommandOutput(item: OrchestrationV2TurnItem): Orchestration
 const isCompactionCommand = (message: OrchestrationV2HistoricalMessage): boolean =>
   message.compactionCommand ?? isCompactionCommandMessage(message);
 
-export const isHandoffInstruction = (message: OrchestrationV2HistoricalMessage) =>
+export const isHandoffInput = (message: OrchestrationV2HistoricalMessage) =>
   message.kind === "user_message" && !message.usageLimitResume && !isCompactionCommand(message);
+
+export const isHandoffInstruction = (message: OrchestrationV2HistoricalMessage) =>
+  isHandoffInput(message) && message.humanInput === true;
 
 export function historicalMessage(
   item: OrchestrationV2TurnItem,
@@ -215,6 +218,9 @@ export function historicalMessage(
     providerThreadId: item.providerThreadId,
     status: item.status,
     kind: item.type,
+    ...(item.type === "user_message"
+      ? { humanInput: item.createdBy === "user" && item.scheduledTaskId === undefined }
+      : {}),
     // History drops attachments, so classify now; a /compact with files is an ordinary prompt.
     ...(item.type === "user_message" &&
     isCompactionCommandMessage({ role: "user", text: item.text })
@@ -235,7 +241,9 @@ function renderHistoricalMessage(
   const source = sameRun
     ? "same thread and run"
     : `thread=${message.threadId}; run=${message.runId ?? "imported"}; provider-thread=${message.providerThreadId ?? "none"}`;
-  return `[Historical ${message.role}; ${message.kind}; ${source}; item=${message.itemId}; status=${message.status}${message.runStatus === undefined ? "" : `; run-status=${message.runStatus}`}]\n${message.text}`;
+  const author =
+    message.usageLimitResume || message.humanInput === false ? "automated input" : message.role;
+  return `[Historical ${author}; ${message.kind}; ${source}; item=${message.itemId}; status=${message.status}${message.runStatus === undefined ? "" : `; run-status=${message.runStatus}`}]\n${message.text}`;
 }
 
 export function historyResponseItems(
@@ -292,6 +300,7 @@ export function selectHistory(input: {
   readonly omittedItems?: number;
   readonly omittedItemIds?: ReadonlyArray<string>;
   readonly preferIntact?: boolean;
+  readonly priorityItemIds?: ReadonlySet<string>;
   readonly budget: number;
 }) {
   const messages = input.messages;
@@ -349,10 +358,19 @@ export function selectHistory(input: {
   // tool activity, except the latest activity item (the newest outcome) and the latest file change.
   const isTurn = (message: OrchestrationV2HistoricalMessage) =>
     CONVERSATION_KINDS.has(message.kind);
-  // A usage-limit resume or a bare /compact is still history, but it carries no new user instruction.
-  tryAdd(messages.findLastIndex(isHandoffInstruction));
+  if (input.priorityItemIds?.size) {
+    for (const [index, message] of messages.entries()) {
+      if (input.priorityItemIds.has(message.itemId)) tryAdd(index);
+    }
+  }
+  tryAdd(
+    messages.findLastIndex(
+      (message) => !input.priorityItemIds?.has(message.itemId) && isHandoffInstruction(message),
+    ),
+  );
+  tryAdd(messages.findLastIndex(isHandoffInput));
   tryAdd(messages.findLastIndex((message) => message.kind === "assistant_message"));
-  tryAdd(messages.findIndex(isHandoffInstruction));
+  tryAdd(messages.findIndex(isHandoffInput));
   tryAdd(
     messages.findLastIndex((message) => !isTurn(message) && !REFERENCE_KINDS.has(message.kind)),
   );

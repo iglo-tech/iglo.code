@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
   historyCost,
+  isHandoffInput,
   isHandoffInstruction,
   renderHistory,
   selectHistory,
@@ -242,6 +243,11 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
     }
     const omitted = [...omittedIds];
     const restored = new Set<TurnItemId>();
+    const tail = new Set(
+      pending.flatMap(({ history }) =>
+        history?.checkpoint ? history.messages.map(({ itemId }) => itemId) : [],
+      ),
+    );
     let selectable = messages;
     const select = (coverage: string, ids = omitted, omissions = count) =>
       selectHistory({
@@ -250,16 +256,13 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
         omittedItems: omissions,
         omittedItemIds: ids,
         preferIntact: checkpoints.length > 0,
+        priorityItemIds: tail,
         budget,
       });
     let selected = select(render(checkpoints));
     let missingId: TurnItemId | undefined;
     if (checkpoints.length > 0) {
-      const required = new Set(
-        pending.flatMap(({ history }) =>
-          history?.checkpoint ? history.messages.map(({ itemId }) => itemId) : [],
-        ),
-      );
+      const required = new Set(tail);
       const fits = (candidate: typeof selected) =>
         !candidate.omittedItemIds.some((id) => required.has(id)) &&
         historyCost(candidate.messages, candidate.context) <= budget;
@@ -297,9 +300,12 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
         }
         return { candidate, n };
       };
-      const newest = messages.findLast(
-        (message) => !required.has(message.itemId) && isHandoffInstruction(message),
+      const inputs = messages.filter(
+        (message) => !tail.has(message.itemId) && isHandoffInput(message),
       );
+      const newest =
+        inputs.findLast(isHandoffInstruction) ??
+        inputs.findLast((message) => message.humanInput === undefined);
       if (newest) required.add(newest.itemId);
       let choice = fitReports(selected);
       if (newest && !fits(choice.candidate)) {
@@ -313,14 +319,20 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
       }
       selected = choice.candidate;
       cuts = choice.n;
-      for (const { itemId } of selected.messages) required.add(itemId);
+      for (const message of selected.messages) {
+        if (isHandoffInstruction(message)) required.add(message.itemId);
+      }
       // A missed human request may be intact in the retry delta. Expand its
       // earlier excerpt in place so it cannot override a later correction.
       const retries = new Map<string, OrchestrationV2HistoricalMessage>();
       for (const { history, strategy } of pending) {
         if (strategy !== "delta_since_target_last_seen") continue;
         for (const message of history?.messages ?? []) {
-          if (message.role === "user" && message.text.length <= budget)
+          if (
+            message.role === "user" &&
+            message.humanInput !== false &&
+            message.text.length <= budget
+          )
             retries.set(message.itemId, message);
         }
       }
@@ -411,6 +423,18 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
             }
           }
         }
+      }
+      // Legacy inputs have no sender metadata. Try to keep the group intact
+      // without guessing who wrote the correction from the text.
+      const last = inputs.at(-1);
+      for (const message of inputs) {
+        if (message.itemId !== missingId && (message === last || message.humanInput === undefined))
+          required.add(message.itemId);
+      }
+      const withUpdates = fitReports(selected);
+      if (fits(withUpdates.candidate)) {
+        selected = withUpdates.candidate;
+        cuts = withUpdates.n;
       }
       for (const { checkpoint, id } of reports.slice(0, cuts)) {
         const ids = removed.get(checkpoint);

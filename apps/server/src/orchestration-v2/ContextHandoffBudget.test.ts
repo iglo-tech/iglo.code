@@ -2,6 +2,8 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import { assert, describe, it } from "@effect/vitest";
 import {
   ContextHandoffId,
+  EnvironmentId,
+  ScheduledTaskId,
   MessageId,
   ProviderThreadId,
   RunId,
@@ -76,6 +78,22 @@ const message = (
   providerThreadId: ProviderThreadId.make("provider-thread:source"),
   status: "interrupted",
   kind: role === "user" ? "user_message" : "assistant_message",
+});
+const historyItem = (id: string, run: number) => ({
+  id: TurnItemId.make(id),
+  threadId,
+  runId: RunId.make(`run:${run}`),
+  nodeId: null,
+  providerThreadId: providerThread.id,
+  providerTurnId: null,
+  nativeItemRef: null,
+  parentItemId: null,
+  ordinal: 1,
+  status: "completed" as const,
+  title: null,
+  startedAt: now,
+  completedAt: now,
+  updatedAt: now,
 });
 const messages = [
   message("item:one", "user", "Preserve every line.\n\n  And this indentation.\n"),
@@ -289,22 +307,6 @@ describe("handoff budget", () => {
   });
 
   describe("verbose command output at the default budget", () => {
-    const item = (id: string, run: number) => ({
-      id: TurnItemId.make(id),
-      threadId,
-      runId: RunId.make(`run:${run}`),
-      nodeId: null,
-      providerThreadId: providerThread.id,
-      providerTurnId: null,
-      nativeItemRef: null,
-      parentItemId: null,
-      ordinal: 1,
-      status: "completed" as const,
-      title: null,
-      startedAt: now,
-      completedAt: now,
-      updatedAt: now,
-    });
     const turn = (
       id: string,
       run: number,
@@ -325,7 +327,7 @@ describe("handoff budget", () => {
     const command = (run: number, n: number, output: string) =>
       historicalMessage(
         limitCommandOutput({
-          ...item(`c${run}-${n}`, run),
+          ...historyItem(`c${run}-${n}`, run),
           type: "command_execution",
           input: `step ${n}`,
           output,
@@ -371,7 +373,7 @@ describe("handoff budget", () => {
     it("classifies /compact before history drops its attachments", () => {
       const compact = (attachments: ReadonlyArray<ChatAttachment>) =>
         historicalMessage({
-          ...item("u203", 203),
+          ...historyItem("u203", 203),
           type: "user_message",
           createdBy: "user",
           creationSource: "web",
@@ -814,76 +816,118 @@ describe("handoff delivery", () => {
           assert.include(result.context, "No releases.");
           assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
         }
+        const input = {
+          ...historyItem("agent-report", 42),
+          type: "user_message",
+          createdBy: "agent",
+          creationSource: "mcp",
+          messageId: MessageId.make("m42"),
+          inputIntent: "turn_start",
+          text: "Automated progress update.",
+          attachments: [],
+        } as const;
+        const report = historicalMessage(input)!;
+        const scheduled = historicalMessage({
+          ...input,
+          ...historyItem("scheduled", 43),
+          createdBy: "user",
+          scheduledTaskId: ScheduledTaskId.make("schedule"),
+          text: "/checks",
+        })!;
+        const linked = historicalMessage({
+          ...input,
+          linkedSender: { environmentId: EnvironmentId.make("remote"), threadId, title: "Test" },
+        })!;
+        const legacy = message("legacy", "user", report.text);
+        for (const automated of [report, scheduled, linked]) assert.isFalse(automated.humanInput);
         const budget = checkpointDeliveryCost(history) + 2_500;
-        for (const inside of [false, true]) {
-          for (const length of [6_000, budget - 1_000]) {
-            const correction = message("correction", "user", "Review only. " + "x".repeat(length));
-            const retry = {
-              ...handoff,
-              id: ContextHandoffId.make("retry"),
-              strategy: "delta_since_target_last_seen" as const,
-              history: {
-                ...handoff.history!,
-                messages: inside
-                  ? [correction]
-                  : [message("early", "user", "Publish it."), correction],
-              },
-            };
-            const saved = inside
+        for (const { inside, length, updates, oldFormat } of [
+          { inside: true, length: 6_000, updates: [report] },
+          { inside: false, length: 6_000, updates: [report] },
+          { inside: false, length: 6_000, updates: [linked, scheduled] },
+          { inside: false, length: 6_000, updates: [legacy], oldFormat: true },
+          { inside: false, length: budget - 1_000, updates: [scheduled] },
+          { inside: true, length: budget - 1_000, updates: [report] },
+        ]) {
+          const text = "Review only. " + "x".repeat(length);
+          const correction = oldFormat
+            ? message("correction", "user", text)
+            : historicalMessage({
+                ...input,
+                ...historyItem("correction", 41),
+                createdBy: "user",
+                creationSource: "web",
+                text,
+              })!;
+          const retry = decodeHandoff({
+            ...handoff,
+            id: ContextHandoffId.make("retry"),
+            strategy: "delta_since_target_last_seen" as const,
+            history: {
+              ...handoff.history!,
+              messages:
+                inside || oldFormat
+                  ? [correction, ...updates]
+                  : [message("early", "user", "Publish it."), correction, ...updates],
+            },
+          });
+          const saved =
+            inside || oldFormat
               ? {
                   ...history,
-                  omittedItems: 1,
+                  omittedItems: inside ? 1 : 0,
                   checkpoint: {
                     ...history.checkpoint,
                     originals: [
                       JSON.stringify({ position: 0, author: "user", text: "Publish it." }),
                       ...history.checkpoint.originals,
                     ],
-                    retryPositions: [[correction.itemId, 40]] as const,
-                    humanSources: [{ threadId, itemIds: [correction.itemId] }],
+                    retryPositions: inside ? ([[correction.itemId, 40]] as const) : [],
+                    humanSources: inside ? [{ threadId, itemIds: [correction.itemId] }] : [],
                   },
                 }
               : history;
-            let stored = retry.delivery;
-            let checkpointDelivery = handoff.delivery;
-            const result = yield* deliverContextHandoffs({
-              handoffs: [{ ...handoff, history: saved }, retry],
-              providerThread,
-              budget,
-              alreadyDeliveredItemIds: new Set(),
-              persist: (record) =>
-                Effect.sync(() => {
-                  if (record.id === retry.id) stored = record.delivery;
-                  else checkpointDelivery = record.delivery;
-                }),
-            });
-            yield* result.delivered;
-            assert.include(result.context, "Parser merged.");
-            assert.include(result.context, "Change reverted.");
-            assert.include(result.context, "No releases.");
-            assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
-            if (length === budget - 1_000) {
-              assert.notInclude(result.context, "Earlier reports omitted");
-              if (!inside) assert.include(result.context, "Earlier requests may be superseded");
-              assert.include(result.context, '"correction"');
-              assert.include(
-                (inside ? checkpointDelivery : stored)?.omittedItemIds ?? [],
-                correction.itemId,
+          let stored = retry.delivery;
+          let checkpointDelivery = handoff.delivery;
+          const result = yield* deliverContextHandoffs({
+            handoffs: [{ ...handoff, history: saved }, retry],
+            providerThread,
+            budget,
+            alreadyDeliveredItemIds: new Set(),
+            persist: (record) =>
+              Effect.sync(() => {
+                if (record.id === retry.id) stored = record.delivery;
+                else checkpointDelivery = record.delivery;
+              }),
+          });
+          yield* result.delivered;
+          assert.include(result.context, "Parser merged.");
+          assert.include(result.context, "Change reverted.");
+          assert.include(result.context, "No releases.");
+          assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
+          if (length === budget - 1_000) {
+            assert.notInclude(result.context, "Earlier reports omitted");
+            if (!inside) assert.include(result.context, "Earlier requests may be superseded");
+            assert.include(result.context, '"correction"');
+            assert.include(
+              (inside ? checkpointDelivery : stored)?.omittedItemIds ?? [],
+              correction.itemId,
+            );
+          } else {
+            assert.include(result.context, correction.text);
+            if (!oldFormat) assert.include(result.context, "[Historical automated input;");
+            assert.include(stored?.itemIds ?? [], updates.at(-1)!.itemId);
+            if (inside || oldFormat) {
+              assert.include(result.context, "Publish it.");
+              assert.isBelow(
+                result.context.indexOf("Publish it."),
+                result.context.indexOf(correction.text),
               );
-            } else {
-              assert.include(result.context, correction.text);
-              if (inside) {
-                assert.include(result.context, "Publish it.");
-                assert.isBelow(
-                  result.context.indexOf("Publish it."),
-                  result.context.indexOf(correction.text),
-                );
-              }
-              assert.include(stored?.itemIds ?? [], correction.itemId);
-              assert.notInclude(stored?.omittedItemIds ?? [], correction.itemId);
-              assert.notInclude(checkpointDelivery?.omittedItemIds ?? [], correction.itemId);
-              assert.isNotEmpty(checkpointDelivery?.omittedItemIds ?? []);
             }
+            assert.include(stored?.itemIds ?? [], correction.itemId);
+            assert.notInclude(stored?.omittedItemIds ?? [], correction.itemId);
+            assert.notInclude(checkpointDelivery?.omittedItemIds ?? [], correction.itemId);
+            assert.isNotEmpty(checkpointDelivery?.omittedItemIds ?? []);
           }
         }
       }),
