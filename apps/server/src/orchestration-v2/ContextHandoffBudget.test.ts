@@ -721,13 +721,22 @@ describe("handoff delivery", () => {
         },
       };
       assert.isAbove(checkpointDeliveryCost(history), budget);
+      let stored = handoff;
       const result = yield* deliverContextHandoffs({
         handoffs: [{ ...handoff, history }],
         providerThread,
         budget,
         alreadyDeliveredItemIds: new Set(),
-        persist: () => Effect.void,
+        persist: (record) =>
+          Effect.sync(() => {
+            stored = record;
+          }),
       });
+      yield* result.delivered;
+      assert.include(result.context, "Earlier reports omitted");
+      assert.include(result.context, "Omitted item IDs, newest last: 0, 1");
+      assert.include(stored.delivery?.omittedItemIds ?? [], TurnItemId.make("0"));
+      assert.deepEqual(stored.delivery?.itemIds, [TurnItemId.make("tail")]);
       assert.include(result.context, "No releases.");
       assert.include(result.context, "Work reverted.");
       assert.include(result.context, "Latest response.");

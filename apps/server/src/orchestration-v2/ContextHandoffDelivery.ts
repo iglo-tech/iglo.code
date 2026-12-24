@@ -1,4 +1,4 @@
-import type { RunId } from "@t3tools/contracts/baseSchemas";
+import { type RunId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
   isCompactionCommandMessage,
   type OrchestrationV2ContextHandoff,
@@ -83,6 +83,8 @@ const decodeReport = Schema.decodeUnknownOption(
     Schema.Struct({
       author: Schema.Literal("automated input"),
       kind: Schema.optional(Schema.Never),
+      id: TurnItemId,
+      excerpted: Schema.optional(Schema.Boolean),
     }),
   ),
 );
@@ -188,6 +190,8 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
         .filter(Boolean)
         .join("\n\n");
     let context = render(checkpoints);
+    const removed = new Map<OrchestrationV2ThreadCheckpoint, TurnItemId[]>();
+    let additionalOmissions = 0;
     // Rebuilding a legacy checkpoint can add reports after the original rotation.
     // Trim whole rows, oldest first, against this session's actual quoted budget.
     if (checkpoints.length > 0) {
@@ -199,26 +203,37 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
         const reduced = checkpoints.map((checkpoint) => ({
           ...checkpoint,
           originals: checkpoint.originals.filter((line) => {
-            if (excess <= 0 || decodeReport(line)._tag === "None") return true;
-            excess -= Buffer.byteLength(JSON.stringify(quoteSlashCommands(line)));
+            if (excess <= 0) return true;
+            const decoded = decodeReport(line);
+            if (decoded._tag === "None") return true;
+            const { id, excerpted } = decoded.value;
+            const ids = removed.get(checkpoint) ?? [];
+            ids.push(id);
+            removed.set(checkpoint, ids);
+            if (!excerpted) additionalOmissions++;
+            excess -=
+              Buffer.byteLength(JSON.stringify(quoteSlashCommands(line))) -
+              Buffer.byteLength(JSON.stringify(id));
             return false;
           }),
         }));
-        if (
-          reduced.some(
-            (item, index) => item.originals.length < checkpoints[index]!.originals.length,
-          )
-        )
+        if (removed.size > 0)
           context =
             render(reduced) +
-            "\nEarlier reports omitted for space. Verify uncertain results with thread_read if available.";
+            "\nEarlier reports omitted for space. Verify uncertain results with thread_read by item ID if available. For unlisted inputs page through view=messages starting at afterPosition=-1.";
       }
     }
     const selected = selectHistory({
       messages,
       coverage: context,
-      omittedItems: pending.reduce((sum, handoff) => sum + (handoff.history?.omittedItems ?? 0), 0),
-      omittedItemIds: pending.flatMap((handoff) => handoff.history?.omittedItemIds ?? []),
+      omittedItems: pending.reduce(
+        (sum, handoff) => sum + (handoff.history?.omittedItems ?? 0),
+        additionalOmissions,
+      ),
+      omittedItemIds: [
+        ...pending.flatMap((handoff) => handoff.history?.omittedItemIds ?? []),
+        ...Array.from(removed.values()).flat(),
+      ],
       budget,
     });
     if (historyCost(selected.messages, selected.context) > budget) {
@@ -239,9 +254,14 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
                     nativeThreadId,
                     status,
                     ...(input.runId === undefined ? {} : { runId: input.runId }),
-                    omittedItemIds: (handoff.history?.messages ?? [])
-                      .filter((message) => omittedItemIds.has(message.itemId))
-                      .map((message) => message.itemId),
+                    omittedItemIds: [
+                      ...(handoff.history?.checkpoint
+                        ? (removed.get(handoff.history.checkpoint) ?? [])
+                        : []),
+                      ...(handoff.history?.messages ?? [])
+                        .filter((message) => omittedItemIds.has(message.itemId))
+                        .map((message) => message.itemId),
+                    ],
                     itemIds: selected.messages
                       .filter((message) =>
                         handoff.history?.messages.some(
