@@ -7556,6 +7556,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         );
         // A gateway's relative reset counts from the result's arrival, not its replay.
         const bufferedResultArrivals = new WeakMap<SDKMessage, DateTime.Utc>();
+        const quotaRejectedNotifications = new WeakSet<SDKMessage>();
         // A continuation can replay a wake on a later query; only the query that wrote it can finish it.
         const bufferedWakeSources = new WeakMap<SDKMessage, ClaudeAgentSdkQuerySession>();
         const wakeBuffers = yield* Ref.make(
@@ -8533,6 +8534,16 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             nativeThreadId,
           );
           const tasks: OrchestrationV2PendingBackgroundTask[] = [];
+          const buffered = (yield* Ref.get(wakeBuffers)).get(nativeThreadId)?.messages ?? [];
+          const rejected = new Map(
+            buffered.flatMap((entry) =>
+              entry.type === "system" &&
+              entry.subtype === "task_notification" &&
+              quotaRejectedNotifications.has(entry)
+                ? [[entry.task_id, { status: entry.status, summary: entry.summary }] as const]
+                : [],
+            ),
+          );
           const held = Array.from(
             heldTurnNotificationsByNativeThread.get(nativeThreadId)?.values() ?? [],
             (entry) => entry.task,
@@ -8545,7 +8556,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ) {
               // The work ended, so only its wake is owed; nobody has to act any more.
               const { needsUserAction: _ended, ...owed } = task;
-              tasks.push(owed);
+              tasks.push(
+                owed.kind === "command"
+                  ? { ...owed, wakeRejectedByQuota: rejected.get(task.taskId) }
+                  : owed,
+              );
             }
           }
           // A background subagent's notice reaches the agent only through the continuation it
@@ -8553,7 +8568,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           const latch = (yield* Ref.get(requestedContinuations)).get(nativeThreadId);
           if (latch !== undefined && latch.retired === null) {
             const subagents = yield* Ref.get(sessionSubagentsByTaskId);
-            for (const entry of (yield* Ref.get(wakeBuffers)).get(nativeThreadId)?.messages ?? []) {
+            for (const entry of buffered) {
               if (entry.type !== "system" || entry.subtype !== "task_notification") continue;
               const registered = subagents.get(entry.task_id);
               if (registered === undefined || tasks.some((owed) => owed.taskId === entry.task_id))
@@ -12598,6 +12613,29 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           }
           if (message.type === "result") {
             bufferedResultArrivals.set(message, yield* DateTime.now);
+            // A second wake can queue behind a limited turn. Keep its notification for replay,
+            // but distinguish the finished command from live siblings on the same roster.
+            if (
+              isClaudeTaskNotificationOriginResult(message) &&
+              message.subtype === "success" &&
+              message.is_error &&
+              message.api_error_status === 429
+            ) {
+              const last = bufferedMessages.findLastIndex(
+                (entry) => entry.type === "result" && !isClaudeEmptyTaskNotificationSuccess(entry),
+              );
+              for (const entry of bufferedMessages.slice(last + 1)) {
+                if (
+                  entry.type === "system" &&
+                  entry.subtype === "task_notification" &&
+                  entry.run_id === message.origin.runId &&
+                  bufferedWakeSources.get(entry) === wakeInput.source
+                ) {
+                  quotaRejectedNotifications.add(entry);
+                }
+              }
+              yield* emitRosterUpdate(wakeInput.nativeThreadId, null);
+            }
           }
           bufferedWakeSources.set(message, wakeInput.source);
           if (isClaudeRootTurnFrame(message)) {

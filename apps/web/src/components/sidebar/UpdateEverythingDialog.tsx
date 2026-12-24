@@ -33,7 +33,8 @@ const runningThreadCountAtom = Atom.family((environmentIds: string) =>
         (count, id) =>
           count +
           get(environmentThreadShells.environmentThreadsAtom(EnvironmentId.make(id))).filter(
-            (thread) => isRunning(thread.status),
+            (thread) =>
+              isRunning(thread.activityRunStatus ?? thread.status) && !thread.delegateQuotaPaused,
           ).length,
         0,
       ),

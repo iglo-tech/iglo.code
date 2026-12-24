@@ -9653,11 +9653,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             outcome: "updated" as const,
             summary: "Resumed thread",
           };
+    const recoveredWakes =
+      command.usageLimitContinuationOfRunId === undefined
+        ? undefined
+        : projection.runs.find((source) => source.id === command.usageLimitContinuationOfRunId)
+            ?.recoveredCommandWakes;
     const dispatchText =
       command.manualContinuationOfRunId !== undefined
         ? ""
         : delegatedCompletion === undefined
-          ? command.text
+          ? recoveredWakes
+            ? [command.text, ...recoveredWakes].join("\n\n")
+            : command.text
           : delegatedCompletionWakeDetail(delegatedCompletion.taskIds, projection.subagents);
     const sourcePlanProjection =
       command.sourcePlanRef === undefined

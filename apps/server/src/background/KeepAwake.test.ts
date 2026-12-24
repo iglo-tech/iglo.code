@@ -193,6 +193,29 @@ it.effect("a provider thread with background tasks still running keeps the machi
     ]);
     expect(yield* KeepAwake.hasActiveWork).toBe(false);
 
+    yield* insertProviderThread("limited", [
+      {
+        kind: "command",
+        taskId: "finished",
+        awaited: true,
+        wakeRejectedByQuota: { status: "completed", summary: "Build finished" },
+      },
+    ]);
+    expect(yield* KeepAwake.hasActiveWork).toBe(true);
+    yield* sql`INSERT INTO orchestration_v2_projection_threads (
+      thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+      created_at, updated_at, payload_json
+    ) VALUES ('thread-limited', 'project-1', 'limited', 'claudeAgent', 'full-access',
+      'default', ${at}, ${at}, '{"limitRecovery":{"runId":"limited","autoResume":true,"resetAt":"2099-01-01T00:00:00Z"}}')`;
+    yield* sql`INSERT INTO orchestration_v2_projection_runs (
+      run_id, thread_id, ordinal, provider, status, requested_at, payload_json
+    ) VALUES ('limited','thread-limited',1,'claudeAgent','failed',${at},'{}'),
+      ('wake','thread-limited',2,'claudeAgent','queued',${at},'{}')`;
+    expect(yield* KeepAwake.hasActiveWork).toBe(true);
+    yield* sql`UPDATE orchestration_v2_projection_runs SET provider_thread_id = 'limited',
+      payload_json = json_object('startedAt', ${at}) WHERE run_id = 'limited'`;
+    expect(yield* KeepAwake.hasActiveWork).toBe(false);
+
     yield* insertProviderThread("awaited-command", [
       { kind: "command", taskId: "task-2", command: "sleep 240", awaited: true },
     ]);
@@ -243,6 +266,21 @@ it.effect("only preparing, starting, and running runs keep the machine awake", (
     yield* insertRun("run-queued", 2, "queued");
     yield* insertRun("run-waiting", 3, "waiting");
     expect(yield* KeepAwake.hasActiveWork).toBe(false);
+
+    yield* insertRun("paused", 7, "starting");
+    yield* sql`UPDATE orchestration_v2_projection_runs
+      SET payload_json = '{"startedAt":null,"delegateQuotaResetAt":"2099-01-01T00:00:00Z"}'
+      WHERE run_id = 'paused'`;
+    expect(yield* KeepAwake.hasActiveWork).toBe(false);
+    yield* sql`UPDATE orchestration_v2_projection_runs
+      SET payload_json = json_set(payload_json, '$.startedAt', datetime('now'))
+      WHERE run_id = 'paused'`;
+    expect(yield* KeepAwake.hasActiveWork).toBe(true);
+    yield* sql`UPDATE orchestration_v2_projection_runs
+      SET payload_json = json_set(payload_json, '$.startedAt', NULL, '$.delegateQuotaResetAt', datetime('now'))
+      WHERE run_id = 'paused'`;
+    expect(yield* KeepAwake.hasActiveWork).toBe(true);
+    yield* sql`DELETE FROM orchestration_v2_projection_runs WHERE run_id = 'paused'`;
 
     for (const [index, status] of (["preparing", "starting", "running"] as const).entries()) {
       const id = `run-${status}`;

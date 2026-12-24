@@ -385,13 +385,17 @@ export const make = Effect.gen(function* () {
         const nativeId = item.nativeItemRef?.nativeId;
         // The roster lists this shell too, by its own id or the item's: record it once, keeping its wait.
         const rosterTask =
-          item.type === "command_execution" && nativeId != null
+          item.type === "command_execution"
             ? projection.providerThreads
                 ?.find((candidate) => candidate.id === awaitingId)
                 ?.pendingBackgroundTasks?.find(
-                  (task) => task.taskId === nativeId || task.nativeItemId === nativeId,
+                  (task) =>
+                    task.itemId === item.id ||
+                    (nativeId != null &&
+                      (task.taskId === nativeId || task.nativeItemId === nativeId)),
                 )
             : undefined;
+        if (rosterTask?.kind === "command" && rosterTask.wakeRejectedByQuota) return;
         recordCancelledBackgroundWork(
           awaitingId,
           rosterTask?.awaited === true ? { ...work, awaited: true } : work,
@@ -485,7 +489,19 @@ export const make = Effect.gen(function* () {
                   systemMessageIds.has(message.id)),
             );
           })
-        : [];
+        : // A parked MCP prompt already qualified for a resend when it stopped blocking updates.
+          unstartedRuns.filter(
+            (run) =>
+              run.delegateQuotaResetAt !== undefined &&
+              queuedMessages.some(
+                (message) =>
+                  message.id === run.userMessageId &&
+                  message.createdBy === "agent" &&
+                  message.creationSource === "mcp" &&
+                  message.notification === undefined &&
+                  message.delegatedCompletion === undefined,
+              ),
+          );
       const resentRuns: Array<OrchestrationV2ThreadProjection["runs"][number]> = [];
       const resends: Array<EffectOutbox.PendingOrchestrationEffectV2> = [];
       for (const run of resendCandidates) {
@@ -563,6 +579,8 @@ export const make = Effect.gen(function* () {
         });
       }
       for (const run of resentRuns) {
+        // A new process must confirm the current login's quota before parking the resend.
+        const { delegateQuotaResetAt: _previousReset, ...resend } = run;
         events.push({
           id: yield* allocateEventId(),
           type: "run.updated",
@@ -570,7 +588,7 @@ export const make = Effect.gen(function* () {
           runId: run.id,
           providerInstanceId: run.providerInstanceId,
           occurredAt: now,
-          payload: run,
+          payload: trigger === "startup" ? resend : run,
         });
       }
       const retryableRuns = unstartedRuns.filter(
@@ -1057,7 +1075,13 @@ export const make = Effect.gen(function* () {
           continue;
         }
         if (providerThread.ownerNodeId === null) {
+          const wakes: string[] = [];
           for (const task of providerThread.pendingBackgroundTasks ?? []) {
+            if (task.kind === "command" && task.wakeRejectedByQuota) {
+              const { status, summary } = task.wakeRejectedByQuota;
+              wakes.push(`Background command ${task.taskId} ${status}. ${summary}`);
+              continue;
+            }
             // A subagent already recorded covers the shells it started.
             if (
               cancelledBackgroundNativeIds.has(task.taskId) ||
@@ -1067,6 +1091,23 @@ export const make = Effect.gen(function* () {
               continue;
             cancelledBackgroundNativeIds.add(task.taskId);
             recordCancelledBackgroundWork(providerThread.id, cancelledRosterTaskWork(task));
+          }
+          if (wakes.length) {
+            const source = latestStartedRun(projection.runs, providerThread.id);
+            if (source?.status === "failed" && source.id === limitRecovery?.runId) {
+              events.push({
+                id: yield* allocateEventId(),
+                type: "run.updated",
+                threadId: projection.thread.id,
+                runId: source.id,
+                providerInstanceId: source.providerInstanceId,
+                occurredAt: now,
+                payload: {
+                  ...source,
+                  recoveredCommandWakes: [...(source.recoveredCommandWakes ?? []), ...wakes],
+                },
+              });
+            }
           }
         }
         events.push({
