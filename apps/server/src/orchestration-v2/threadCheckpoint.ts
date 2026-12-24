@@ -336,7 +336,7 @@ export function prepareCheckpointInput(
     0,
   );
   const recentText = [
-    ...events.flatMap((event) => (event === delegated ? [] : (pinned.get(event) ?? []))),
+    ...events.flatMap((event) => pinned.get(event) ?? []),
     ...recent.map((event) => eventText(event)),
   ].join("\n");
   const chunkBudget =

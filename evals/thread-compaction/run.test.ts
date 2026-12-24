@@ -62,6 +62,24 @@ test("rejects stale, unsupported and incomplete claims", () => {
 test("requires event citations even when the paused branch is visible in app state", () => {
   const fixture = cases.find(({ id }) => id === "delegated-brief-and-command-evidence")!;
   const input = prepareCheckpointInput(fixture.initial, undefined, true)!;
+  const incremental = prepareCheckpointInput(
+    [...fixture.initial, ...fixture.later],
+    { through: fixture.initial.at(-1)!.ordinal, tail: input.reserved },
+    true,
+  )!;
+  for (const batch of [input, incremental]) {
+    for (const lines of batch.chunks) {
+      const { prompt, aliases } = checkpointPrompt({
+        previous: [],
+        events: lines.map(({ line }) => line),
+        recent: batch.recentText,
+        state: "{}",
+      });
+      expect(aliases.has("delegated")).toBe(true);
+      expect(prompt).toContain("Post both assessments before integration.");
+      expect(prompt).toContain("Restore the old codec on failure.");
+    }
+  }
   const chunk = input.chunks[0]!;
   const state = JSON.stringify({ status: "paused", branch: "fix-parser" });
   const { prompt } = checkpointPrompt({

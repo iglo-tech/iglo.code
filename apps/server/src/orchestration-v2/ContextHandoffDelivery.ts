@@ -100,16 +100,34 @@ export function checkpointCoveredIds({ history }: OrchestrationV2ContextHandoff)
     : [];
 }
 
+const handoffHeading = (strategy: OrchestrationV2ContextHandoff["strategy"]) =>
+  `Context handoff (${strategy === "fork_delta_summary" ? "merge_back / fork_delta_summary" : strategy}):\n`;
+
+function checkpointCost(
+  tail: ReadonlyArray<OrchestrationV2HistoricalMessage>,
+  coverage: string,
+  omittedItemIds: ReadonlyArray<string>,
+  budget: number,
+) {
+  const { context } = selectHistory({ messages: [], coverage, omittedItemIds, budget });
+  return historyCost(tail, context) + 1_024;
+}
+
 export function checkpointDeliveryCost(history: {
   readonly messages: ReadonlyArray<OrchestrationV2HistoricalMessage>;
   readonly coverage: string;
   readonly checkpoint: OrchestrationV2ThreadCheckpoint;
+  readonly omittedItemIds?: ReadonlyArray<string>;
 }) {
-  return (
-    historyCost(
-      history.messages.map(quotedMessage),
-      history.coverage + quoteSlashCommands(renderThreadCheckpoint(history.checkpoint)),
-    ) + 1_024
+  // Before rotating, reserve the full ID list even if delivery later caps it.
+  return checkpointCost(
+    history.messages.map(quotedMessage),
+    handoffHeading("full_thread_summary") +
+      history.coverage +
+      "\n\n" +
+      quoteSlashCommands(renderThreadCheckpoint(history.checkpoint)),
+    history.omittedItemIds ?? [],
+    Number.MAX_SAFE_INTEGER,
   );
 }
 
@@ -143,7 +161,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
     let coverage = pending
       .map(
         (handoff) =>
-          `Context handoff (${handoff.strategy === "fork_delta_summary" ? "merge_back / fork_delta_summary" : handoff.strategy}):\n${
+          `${handoffHeading(handoff.strategy)}${
             handoff.history?.coverage ??
             `From thread ${handoff.threadId}, runs ${handoff.coveredRunOrdinals.from}-${handoff.coveredRunOrdinals.to}. Recover history with thread_read, view=activity, afterPosition=-1; paginate with afterPosition=nextPosition, and use itemId/textOffset for long items.`
           }`,
@@ -191,6 +209,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
         .join("\n\n");
     let context = render(checkpoints);
     const removed = new Map<OrchestrationV2ThreadCheckpoint, TurnItemId[]>();
+    const previousOmissions = pending.flatMap((handoff) => handoff.history?.omittedItemIds ?? []);
     let additionalOmissions = 0;
     // Rebuilding a legacy checkpoint can add reports after the original rotation.
     // Trim whole rows, oldest first, against this session's actual quoted budget.
@@ -198,7 +217,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
       const tail = pending.flatMap(({ history }) =>
         history?.checkpoint ? history.messages.map(quotedMessage) : [],
       );
-      let excess = historyCost(tail, context) + 1_024 - budget;
+      let excess = checkpointCost(tail, context, previousOmissions, budget) - budget;
       if (excess > 0) {
         const reduced = checkpoints.map((checkpoint) => ({
           ...checkpoint,
@@ -230,10 +249,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
         (sum, handoff) => sum + (handoff.history?.omittedItems ?? 0),
         additionalOmissions,
       ),
-      omittedItemIds: [
-        ...pending.flatMap((handoff) => handoff.history?.omittedItemIds ?? []),
-        ...Array.from(removed.values()).flat(),
-      ],
+      omittedItemIds: [...previousOmissions, ...Array.from(removed.values()).flat()],
       budget,
     });
     if (historyCost(selected.messages, selected.context) > budget) {

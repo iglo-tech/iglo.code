@@ -666,6 +666,10 @@ describe("handoff delivery", () => {
       const history = {
         ...handoff.history!,
         messages: [message("tail", "assistant", " /test".repeat(500))],
+        omittedItems: 31,
+        omittedItemIds: Array.from({ length: 31 }, (_, i) =>
+          TurnItemId.make("omitted-" + i + "-".repeat(150)),
+        ),
         checkpoint: {
           entries: [],
           originals: [JSON.stringify({ text: " /a".repeat(6_000) })],
@@ -684,6 +688,7 @@ describe("handoff delivery", () => {
         persist: () => Effect.void,
       });
       assert.include(result.context, "item=tail");
+      assert.include(result.context, "omitted-30");
       assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
     }),
   );
@@ -709,6 +714,10 @@ describe("handoff delivery", () => {
       const history = {
         ...handoff.history!,
         messages: [message("tail", "assistant", "Latest response.")],
+        omittedItems: 31,
+        omittedItemIds: Array.from({ length: 31 }, (_, i) =>
+          TurnItemId.make("omitted-" + i + "-".repeat(150)),
+        ),
         checkpoint: {
           entries: [
             { section: "goal" as const, text: "Project context. ".repeat(420), sources: ["brief"] },
@@ -734,7 +743,7 @@ describe("handoff delivery", () => {
       });
       yield* result.delivered;
       assert.include(result.context, "Earlier reports omitted");
-      assert.include(result.context, "Omitted item IDs, newest last: 0, 1");
+      assert.include(result.context, ", 0, 1, 2");
       assert.include(stored.delivery?.omittedItemIds ?? [], TurnItemId.make("0"));
       assert.deepEqual(stored.delivery?.itemIds, [TurnItemId.make("tail")]);
       assert.include(result.context, "No releases.");
