@@ -1031,6 +1031,7 @@ export const OrchestrationV2Run = Schema.Struct({
   status: OrchestrationV2RunStatus,
   /** This unstarted attempt is parked at delegate admission until the provider's reset. */
   delegateQuotaResetAt: Schema.optional(IsoDateTime),
+  recoveredCommandWakes: Schema.optional(Schema.Array(Schema.String)),
   queuePosition: Schema.optional(Schema.NullOr(PositiveInt)),
   queueHeld: Schema.optional(Schema.Boolean),
   /** The sender asked for a separate turn; it holds back later auto sends only once it has waited a while. */
@@ -1444,7 +1445,12 @@ export const OrchestrationV2PendingBackgroundTask = kindUnionWithFallback(
       ...PendingBackgroundTaskFields,
       kind: Schema.Literal("command"),
       /** The command ended and only its quota-rejected wake remains buffered. */
-      wakeRejectedByQuota: Schema.optional(Schema.Literal(true)),
+      wakeRejectedByQuota: Schema.optional(
+        Schema.Struct({
+          status: Schema.Literals(["completed", "failed", "stopped"]),
+          summary: Schema.String,
+        }),
+      ),
     }),
     Schema.Struct({ ...PendingBackgroundTaskFields, kind: Schema.Literal("monitor") }),
     Schema.Struct({ ...PendingBackgroundTaskFields, kind: Schema.Literal("background_task") }),

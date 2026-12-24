@@ -10235,7 +10235,7 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
         );
         assert.deepInclude(h.publishedRoster()[0], {
           taskId: WAKE_TASK_ID,
-          wakeRejectedByQuota: true,
+          wakeRejectedByQuota: { status: "completed", summary: WAKE_SUMMARY },
         });
         // Empty 0-turn lifecycle result before continuation attaches must not replace the usage-limit result.
         yield* h.claude.emitAndWait(wakeTurnInit);

@@ -194,7 +194,12 @@ it.effect("a provider thread with background tasks still running keeps the machi
     expect(yield* KeepAwake.hasActiveWork).toBe(false);
 
     yield* insertProviderThread("limited", [
-      { kind: "command", taskId: "finished", awaited: true, wakeRejectedByQuota: true },
+      {
+        kind: "command",
+        taskId: "finished",
+        awaited: true,
+        wakeRejectedByQuota: { status: "completed", summary: "Build finished" },
+      },
     ]);
     expect(yield* KeepAwake.hasActiveWork).toBe(true);
     yield* sql`INSERT INTO orchestration_v2_projection_threads (
@@ -206,6 +211,9 @@ it.effect("a provider thread with background tasks still running keeps the machi
       run_id, thread_id, ordinal, provider, status, requested_at, payload_json
     ) VALUES ('limited','thread-limited',1,'claudeAgent','failed',${at},'{}'),
       ('wake','thread-limited',2,'claudeAgent','queued',${at},'{}')`;
+    expect(yield* KeepAwake.hasActiveWork).toBe(true);
+    yield* sql`UPDATE orchestration_v2_projection_runs SET provider_thread_id = 'limited',
+      payload_json = json_object('startedAt', ${at}) WHERE run_id = 'limited'`;
     expect(yield* KeepAwake.hasActiveWork).toBe(false);
 
     yield* insertProviderThread("awaited-command", [

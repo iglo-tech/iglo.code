@@ -19,6 +19,7 @@ import * as SourceControlRepositoryService from "../sourceControl/SourceControlR
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import {
   makeDynamicToolItem,
+  makeProviderThread,
   runEvent,
   turnItemUpdatedEvent,
 } from "../../testkit/PersistenceFixtures.ts";
@@ -4853,6 +4854,13 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             },
           ],
         });
+        yield* (yield* ServerSettings.ServerSettingsService).updateSettings({
+          projectSettingsOverrides: {
+            [before.thread.projectId]: { continueThreadsAfterServerUpdate: false },
+          },
+        });
+        yield* recovery.reconcile("shutdown");
+        yield* TestClock.adjust("1 second");
         yield* recovery.reconcile("startup");
         yield* orchestrator.recoverDelegatedTasks;
         yield* expectResent;
@@ -6681,6 +6689,7 @@ it.layer(layerSharedApplicationDataPlaneTest)("shared application data plane", (
 it.layer(layerTest)("usage-limit recovery", (it) => {
   it.effect.each([
     "resume",
+    "rejected-wake",
     "archive",
     "stop",
     "manual-snooze",
@@ -6728,6 +6737,7 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
       const run = projection.runs[0]!;
       const now = yield* DateTime.now;
       const resetAt = DateTime.formatIso(DateTime.add(now, { minutes: 1 }));
+      const providerThreadId = ProviderThreadId.make(`provider:${threadId}`);
       yield* events.write({
         commandId: CommandId.make(`recovery:failure:${scenario}`),
         events: [
@@ -6736,7 +6746,12 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
             type: "run.updated",
             threadId,
             occurredAt: now,
-            payload: { ...run, status: "failed", completedAt: now },
+            payload: {
+              ...run,
+              status: "failed",
+              completedAt: now,
+              ...(scenario === "rejected-wake" ? { providerThreadId, startedAt: now } : {}),
+            },
           },
           {
             id: EventId.make(`recovery:error:${scenario}`),
@@ -6834,6 +6849,57 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
         limitRecovery: arm.limitRecovery,
       };
       yield* orchestrator.autoArmLimitRecovery(automaticArm);
+      if (scenario === "rejected-wake") {
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make("wake-behind-limit"),
+          threadId,
+          messageId: MessageId.make("wake-behind-limit"),
+          text: "Build finished with exit code 0",
+          notification: {
+            source: { kind: "command", commandCount: 1 },
+            outcome: "completed",
+            summary: "Build finished with exit code 0",
+          },
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+          createdBy: "agent",
+          creationSource: "provider",
+        });
+        assert.equal(
+          (yield* orchestrator.getThreadProjection(threadId)).runs.at(-1)?.status,
+          "queued",
+        );
+        yield* events.write({
+          events: [
+            {
+              id: EventId.make("command-rejected-behind-limit"),
+              type: "provider-thread.updated",
+              threadId,
+              occurredAt: now,
+              payload: makeProviderThread(threadId, providerThreadId, now, {
+                pendingBackgroundTasks: [
+                  {
+                    taskId: "build",
+                    kind: "command",
+                    awaited: true,
+                    wakeRejectedByQuota: {
+                      status: "completed",
+                      summary: "Build finished with exit code 0",
+                    },
+                  },
+                ],
+              }),
+            },
+          ],
+        });
+        const recovery = yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService;
+        yield* recovery.reconcile("shutdown");
+        yield* TestClock.adjust("1 second");
+        yield* recovery.reconcile("startup");
+        const recovered = yield* orchestrator.getThreadProjection(threadId);
+        assert.isUndefined(recovered.runs[0]?.restartCancelledBackgroundWork);
+      }
       let armedShell = (yield* orchestrator.getShellSnapshot()).threads.find(
         (thread) => thread.id === threadId,
       )!;
@@ -6916,7 +6982,15 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
       yield* orchestrator.dispatch(resume!);
       yield* orchestrator.dispatch(resume!);
       const after = yield* orchestrator.getThreadProjection(threadId);
-      const resumes = scenario === "resume" || scenario === "auto-settle";
+      const resumes =
+        scenario === "resume" || scenario === "auto-settle" || scenario === "rejected-wake";
+      if (scenario === "rejected-wake") {
+        const delivered = after.messages.filter(
+          (message) => message.runId === after.runs.at(-1)?.id,
+        );
+        assert.lengthOf(delivered, 1);
+        assert.lengthOf(delivered[0]!.text.split("Build finished with exit code 0"), 2);
+      }
       assert.lengthOf(after.runs, before.runs.length + (resumes ? 1 : 0));
       if (resumes) {
         assert.equal(after.runs.at(-1)?.status, "starting");

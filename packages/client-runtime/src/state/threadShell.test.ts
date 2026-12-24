@@ -767,6 +767,43 @@ describe("v2 thread shell lists", () => {
     registry.dispose();
   });
 
+  it("discounts paused local and linked children on the badge while keeping the parent task count", () => {
+    const { registry, threads, snapshotAtom } = makeHarness([environmentId, remoteEnvironmentId]);
+    const parent = { ...v2ThreadShell, runningSubagentCount: 3 };
+    const parentRef = { environmentId, threadId: parent.id };
+    const child = {
+      ...v2ThreadShell,
+      id: ThreadId.make("local-held"),
+      status: "starting" as const,
+      activityRunStatus: "starting" as const,
+      delegateQuotaPaused: true,
+      lineage: {
+        ...parent.lineage,
+        parentThreadId: parent.id,
+        relationshipToParent: "subagent" as const,
+      },
+    };
+    const remote = {
+      ...child,
+      id: ThreadId.make("linked-held"),
+      lineage: parent.lineage,
+      delegatedFrom: { ...parentRef, title: parent.title },
+    };
+    registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [parent, child] });
+    registry.set(snapshotAtom(remoteEnvironmentId), { ...v2ShellSnapshot, threads: [remote] });
+    const count = threads.pausedSubagentCountAtom(parentRef);
+    const dispose = registry.mount(count);
+    expect(registry.get(count)).toBe(2);
+    expect(registry.get(threads.threadShellAtom(parentRef))?.runningSubagentCount).toBe(3);
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [parent, { ...child, delegateQuotaPaused: false }],
+    });
+    expect(registry.get(count)).toBe(1);
+    dispose();
+    registry.dispose();
+  });
+
   it("lists a task a linked environment runs for a listed thread under that thread", () => {
     const { registry, threads, snapshotAtom, catalogValueAtom } = makeHarness([
       environmentId,

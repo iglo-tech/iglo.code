@@ -1017,6 +1017,24 @@ export function createEnvironmentThreadShellAtoms(input: {
     return children;
   }).pipe(Atom.withLabel("environment-children-by-parent-key"));
 
+  // The parent count also guards archive and Stop. Only the badge discounts parked children.
+  const pausedSubagentCountAtomFamily = Atom.family((key: string) =>
+    Atom.make((get) => {
+      const children = get(childrenByParentKeyAtom).get(key) ?? [];
+      let paused = 0;
+      for (const { thread, environmentId } of children) {
+        if (
+          thread.delegateQuotaPaused &&
+          thread.lineage.sideChat !== true &&
+          thread.archivedAt === null &&
+          get(input.connectionPhaseAtom(environmentId)) === "connected"
+        )
+          paused++;
+      }
+      return paused;
+    }).pipe(Atom.withLabel(`environment-paused-subagent-count:${key}`)),
+  );
+
   // Child approvals and questions are hidden with their sidebar rows. Read their
   // shell summaries, without subscribing to every child transcript. A task
   // delegated to a linked environment is a child too, with its own subagents.
@@ -1440,6 +1458,8 @@ export function createEnvironmentThreadShellAtoms(input: {
     quietThreadShellAtom: (ref: ScopedThreadRef) => quietThreadShellAtomFamily(threadKey(ref)),
     threadWorkspaceAtom: (ref: ScopedThreadRef) => threadWorkspaceAtomFamily(threadKey(ref)),
     childThreadInputsAtom: (ref: ScopedThreadRef) => childThreadInputsAtomFamily(threadKey(ref)),
+    pausedSubagentCountAtom: (ref: ScopedThreadRef) =>
+      pausedSubagentCountAtomFamily(threadKey(ref)),
     descendantSubagentsAtom: (ref: ScopedThreadRef) =>
       descendantSubagentsAtomFamily(threadKey(ref)),
     sideChatsAtom: (ref: ScopedThreadRef) => sideChatsAtomFamily(threadKey(ref)),

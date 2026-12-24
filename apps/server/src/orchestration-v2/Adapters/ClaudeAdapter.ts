@@ -8535,12 +8535,12 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           );
           const tasks: OrchestrationV2PendingBackgroundTask[] = [];
           const buffered = (yield* Ref.get(wakeBuffers)).get(nativeThreadId)?.messages ?? [];
-          const rejected = new Set(
+          const rejected = new Map(
             buffered.flatMap((entry) =>
               entry.type === "system" &&
               entry.subtype === "task_notification" &&
               quotaRejectedNotifications.has(entry)
-                ? [entry.task_id]
+                ? [[entry.task_id, { status: entry.status, summary: entry.summary }] as const]
                 : [],
             ),
           );
@@ -8558,7 +8558,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               const { needsUserAction: _ended, ...owed } = task;
               tasks.push(
                 owed.kind === "command"
-                  ? { ...owed, wakeRejectedByQuota: rejected.has(task.taskId) ? true : undefined }
+                  ? { ...owed, wakeRejectedByQuota: rejected.get(task.taskId) }
                   : owed,
               );
             }
