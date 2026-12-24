@@ -20636,7 +20636,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         Effect.gen(function* () {
           // Stop also follows usage-limit and manual continuations, which
           // includeRestartContinuations leaves out.
-          const projection = yield* loadProjectionForCommand(command, ["runs"]);
+          const projection = yield* loadProjectionForCommand(command, ["runs"], {
+            forkSource: { point: { type: "run", runId: command.runId }, withLaterWork: true },
+          });
           const source = projection.runs.find((run) => run.id === command.runId);
           if (source === undefined) {
             return yield* new OrchestratorDispatchError({
@@ -20663,16 +20665,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
           // Revoke the arm under the dispatch lock. A concurrent delivery either sees
           // this decision or already has a continuation for the stop above to follow.
-          if (run.status === "failed" && latestExecutedRun(projection.runs)?.id === run.id) {
+          const allRuns =
+            run.status === "failed"
+              ? (yield* loadProjectionForCommand(command, ["runs"])).runs
+              : projection.runs;
+          if (run.status === "failed" && latestExecutedRun(allRuns)?.id === run.id) {
             const { turnItems } = yield* projectionStore
               .getThreadRecords(command.threadId, ["turnItems"], {
                 turnItemTypes: ["error"],
-                turnItemRunIds: usageLimitContinuationChain(run, projection.runs).map(
-                  (item) => item.id,
-                ),
+                turnItemRunIds: usageLimitContinuationChain(run, allRuns).map((item) => item.id),
               })
               .pipe(mapDispatchError(command));
-            const resetAt = usageLimitRecoveryResetAt(run, projection.runs, turnItems);
+            const resetAt = usageLimitRecoveryResetAt(run, allRuns, turnItems);
             if (
               resetAt &&
               projection.thread.archivedAt === null &&

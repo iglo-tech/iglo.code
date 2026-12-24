@@ -6,8 +6,8 @@ improvements at the affected boundary instead of freezing an old implementation.
 Change a fork decision only when the maintainer requests it. Keep this list
 current when an authorized change replaces a decision.
 
-- **Stop reads every run.** `interruptRunFollowingRestart` also follows usage-limit and manual
-  continuations, so keep its unfiltered `["runs"]` read. Upstream's
+- **Stop follows every continuation.** `interruptRunFollowingRestart` also follows usage-limit and
+  manual continuations, so it reads the run and all later ones. Upstream's
   `includeRestartContinuations` filter drops the replacement run (`UsageLimitRecoveryWorker.test.ts`).
 - **Workflow usage limits.** Only a step's open wait may resume its limited turn, including
   on a peer or a borrowed thread. Preserve the persisted workflow message keys and the
