@@ -6,7 +6,7 @@ import type { ThreadCheckpointEntry } from "@t3tools/provider-core/server/textGe
 
 const bytes = (text: string) => Buffer.byteLength(text);
 const minimumHistoryBytes = 48_000;
-const maxInputBytes = 64_000;
+export const maxCheckpointInputBytes = 64_000;
 const maxSummaryBytes = 10_000;
 const recentBytes = 4_350;
 const maxChunks = 6;
@@ -149,54 +149,61 @@ const oldestToDrop = <T>(items: ReadonlyArray<T>, size: (item: T) => number, bud
   return start;
 };
 
-// Keep source reports outside the rolling summary. Share space before dropping older
-// reports, and measure the quoted JSON that will cross the provider boundary.
-function retainReports(reports: ReadonlyArray<CheckpointEvent>, literalIds: Set<string>) {
-  const result = new Map<CheckpointEvent, string>();
-  const budget = 20_000;
-  const cost = (line: string) => bytes(JSON.stringify(line));
-  const render = ({ message, automatedBody }: CheckpointEvent, limit: number) => {
-    const body = automatedBody ?? message.text;
-    return JSON.stringify({
-      id: message.itemId,
-      thread: message.threadId,
-      author: "automated input",
-      text: body.slice(0, limit).toWellFormed(),
-      ...(body.length > limit || body !== message.text ? { excerpted: true } : {}),
-    });
+// Budget the quoted handoff and the shorter recurring prompt rows separately.
+// Leave room for full source messages even when reports fill the entire window.
+const reportBudget = 20_000;
+const promptReportBudget = 13_500;
+function reportExcerpt({ message, automatedBody, position }: CheckpointEvent, limit: number) {
+  const full = message.text.length <= limit;
+  const body = full ? message.text : (automatedBody ?? message.text);
+  const tail = Math.floor(limit / 3);
+  const text =
+    body.length <= limit
+      ? body
+      : [
+          body.slice(0, limit - tail).replace(/[\uD800-\uDBFF]$/u, ""),
+          tail ? body.slice(-tail).replace(/^[\uDC00-\uDFFF]/u, "") : "",
+        ].join("\n[…]\n");
+  const row = {
+    id: message.itemId,
+    position,
+    author: "automated input",
+    text,
+    ...(!full ? { excerpted: true } : {}),
   };
+  const original = JSON.stringify({ ...row, thread: message.threadId });
+  const prompt = JSON.stringify(row);
+  const promptBytes = bytes(JSON.stringify({ ...row, id: "c6s9999" })) + 1;
+  const cost = Math.max(
+    bytes(JSON.stringify(original)),
+    Math.ceil((promptBytes * reportBudget) / promptReportBudget),
+  );
+  return { original, prompt, promptBytes, cost, full };
+}
+
+function retainReports(reports: ReadonlyArray<CheckpointEvent>) {
+  const result = new Map<CheckpointEvent, ReturnType<typeof reportExcerpt>>();
   const minimum = (event: CheckpointEvent) =>
-    Math.min(cost(render(event, 0)) + 200, cost(render(event, 200)));
-  const kept = reports.slice(oldestToDrop(reports, minimum, budget));
-  let extra = budget - kept.reduce((sum, event) => sum + minimum(event), 0);
+    Math.min(reportExcerpt(event, 0).cost + 200, reportExcerpt(event, 200).cost);
+  const kept = reports.slice(oldestToDrop(reports, minimum, reportBudget));
+  let extra = reportBudget - kept.reduce((sum, event) => sum + minimum(event), 0);
   for (let i = kept.length - 1; i >= 0; i--) {
     const event = kept[i]!;
     const reserved = minimum(event);
     const share = reserved + Math.floor(extra / (i + 1));
-    if (event.message.text.length <= share) {
-      const full = eventText(event);
-      if (cost(full) <= share) {
-        result.set(event, full);
-        extra += reserved - cost(full);
-        literalIds.add(event.message.itemId);
-        continue;
-      }
-    }
     let low = 0;
-    const length = (event.automatedBody ?? event.message.text).length;
-    let high = Math.min(share, length);
-    let line = render(event, high);
-    if (cost(line) > share) {
+    let high = Math.min(share, event.message.text.length);
+    let excerpt = reportExcerpt(event, high);
+    if (excerpt.cost > share) {
       while (low < high) {
         const mid = Math.ceil((low + high) / 2);
-        if (cost(render(event, mid)) <= share) low = mid;
+        if (reportExcerpt(event, mid).cost <= share) low = mid;
         else high = mid - 1;
       }
-      line = render(event, low);
+      excerpt = reportExcerpt(event, low);
     }
-    if (high === length && event.automatedBody === undefined) literalIds.add(event.message.itemId);
-    result.set(event, line);
-    extra += reserved - cost(line);
+    result.set(event, excerpt);
+    extra += reserved - excerpt.cost;
   }
   return result;
 }
@@ -206,7 +213,7 @@ export function prepareCheckpointInput(
   previous: PreviousCheckpoint | undefined,
   largeNativeContext: boolean,
 ) {
-  const events: CheckpointEvent[] = history.map((event, position) => ({ ...event, position }));
+  const events = history.map((event, position) => ({ ...event, position }));
   const instruction = ({ message }: CheckpointEvent) =>
     message.role === "user" && !message.usageLimitResume;
   const requests = events.filter(instruction);
@@ -215,10 +222,8 @@ export function prepareCheckpointInput(
   const pinned = new Map<CheckpointEvent, string>();
   const delegated = requests[0]?.human === false ? requests[0] : undefined;
   const owner = requests.filter((event) => event.human);
-  const reports = retainReports(
-    requests.filter((event) => !event.human && event !== delegated),
-    literalIds,
-  );
+  const reports = retainReports(requests.filter((event) => !event.human && event !== delegated));
+  for (const [event, report] of reports) if (report.full) literalIds.add(event.message.itemId);
   let requestBytes = delegated ? 12_000 : 7_600;
   // A delegated brief can precede the first human message. Keep both identities and
   // spend the remaining space on corrections, then restore chronological order.
@@ -240,13 +245,8 @@ export function prepareCheckpointInput(
   for (const [event, line] of pinned) {
     const budget = bytes(line) + requestBytes;
     const expanded = requestBytes > 0 ? (excerpt(event, budget) ?? line) : line;
-    if (event.human) {
-      pinned.set(event, expanded);
-      reserved.add(event.message.itemId);
-    } else {
-      reports.set(event, expanded);
-      pinned.delete(event);
-    }
+    pinned.set(event, expanded);
+    if (event.human) reserved.add(event.message.itemId);
     if (event.message.text.length <= budget && expanded === eventText(event))
       literalIds.add(event.message.itemId);
     requestBytes = budget - bytes(expanded);
@@ -284,7 +284,7 @@ export function prepareCheckpointInput(
       reserved.add(event.message.itemId);
     }
   }
-  const recent: CheckpointEvent[] = [];
+  const recent: typeof events = [];
   let remaining = recentBytes;
   for (const event of events.toReversed()) {
     if (event.message.role === "user" || toolEvent(event) || event.message.text.length >= remaining)
@@ -304,11 +304,16 @@ export function prepareCheckpointInput(
   );
   const pendingBytes = pending.reduce((total, event) => total + bytes(event.message.text), 0);
   if (pending.length === 0 || (!largeNativeContext && pendingBytes < minimumHistoryBytes)) return;
+  const reportBytes = [...reports.values()].reduce(
+    (total, report) => total + report.promptBytes,
+    0,
+  );
   const recentText = [
-    ...events.flatMap((event) => pinned.get(event) ?? []),
+    ...events.flatMap((event) => (event === delegated ? [] : (pinned.get(event) ?? []))),
     ...recent.map((event) => eventText(event)),
   ].join("\n");
-  const chunkBudget = maxInputBytes - bytes(recentText) - maxSummaryBytes - 6_000;
+  const chunkBudget =
+    maxCheckpointInputBytes - bytes(recentText) - maxSummaryBytes - 6_000 - reportBytes;
   for (const event of recent) literalIds.add(event.message.itemId);
   const omittedRequests = requests.filter(({ message }) => !literalIds.has(message.itemId));
   const exactSources = new Map<ThreadId, Set<TurnItemId>>();
@@ -336,8 +341,9 @@ export function prepareCheckpointInput(
     itemIds: [...itemIds],
   }));
 
-  let allowance = (chunkBudget - lineLimit - 1) * maxChunks;
-  const lines: Array<{ id: string; line: string; order: number }> = [];
+  let allowance = chunkBudget * maxChunks;
+  const lines: Array<{ id: string; line: string; order: number; length: number; rank: number }> =
+    [];
   const priority = (event: CheckpointEvent) =>
     event.human || event === delegated ? 2 : Number(instruction(event));
   const ranked = pending.map((event, order) => ({ event, order })).reverse();
@@ -347,28 +353,52 @@ export function prepareCheckpointInput(
     const segments = instruction(event)
       ? instructionSegments(event, lineLimit)
       : [excerpt(event, lineLimit)];
+    // Only an intact batch item replaces its recurring excerpt. A segment
+    // elsewhere in the message may lack the report's outcome.
+    const recurring = reports.get(event);
     for (const line of segments) {
       if (line === undefined) continue;
-      const length = bytes(line) + 1;
+      const credit =
+        recurring && event.message.text.length <= lineLimit && line === eventText(event)
+          ? recurring.promptBytes
+          : 0;
+      const length = Math.max(1, bytes(line) + 1 - credit);
       if (length > allowance) break;
-      lines.push({ id: event.message.itemId, line, order });
+      lines.push({ id: event.message.itemId, line, order, length, rank: lines.length });
       allowance -= length;
     }
   }
-  const chunks: Array<Array<{ readonly id: string; readonly line: string }>> = [];
-  let chunk: (typeof chunks)[number] = [];
-  let size = 0;
-  for (const { id, line } of lines.sort((a, b) => a.order - b.order)) {
-    const length = bytes(line) + 1;
-    if (size + length > chunkBudget && chunk.length > 0) {
-      chunks.push(chunk);
-      chunk = [];
-      size = 0;
+  // Packing after ranking can leave gaps at chunk boundaries. Keep the largest
+  // ranked prefix that still fits after restoring conversation order.
+  lines.sort((a, b) => a.order - b.order);
+  const pack = (count: number) => {
+    const chunks: Array<Array<{ readonly id: string; readonly line: string }>> = [];
+    let chunk: (typeof chunks)[number] = [];
+    let size = 0;
+    for (const { id, line, length, rank } of lines) {
+      if (rank >= count) continue;
+      if (size + length > chunkBudget && chunk.length > 0) {
+        chunks.push(chunk);
+        chunk = [];
+        size = 0;
+      }
+      chunk.push({ id, line });
+      size += length;
     }
-    chunk.push({ id, line });
-    size += length;
+    if (chunk.length > 0) chunks.push(chunk);
+    return chunks;
+  };
+  let chunks = pack(lines.length);
+  if (chunks.length > maxChunks) {
+    let low = 0;
+    let high = lines.length - 1;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (pack(mid).length <= maxChunks) low = mid;
+      else high = mid - 1;
+    }
+    chunks = pack(low);
   }
-  if (chunk.length > 0) chunks.push(chunk);
   if (chunks.length === 0) return;
   // Native messages follow the entire checkpoint. Inline older tail items in the
   // timeline instead so they cannot appear to supersede later reports or corrections.
@@ -376,7 +406,7 @@ export function prepareCheckpointInput(
     (event) => reports.has(event) || pinned.has(event) || evidence.has(event),
   );
   for (const event of recent) {
-    if (event.position! <= lastOriginal) {
+    if (event.position <= lastOriginal) {
       pinned.set(event, eventText(event));
       reserved.add(event.message.itemId);
     }
@@ -386,9 +416,11 @@ export function prepareCheckpointInput(
     humanSources,
     humanSourcesToPage: omittedRequests.length - retainedSources,
     recent: recent.filter((event) => !pinned.has(event)),
-    recentText,
+    recentText: [recentText, ...Array.from(reports.values(), (row) => row.prompt)]
+      .filter(Boolean)
+      .join("\n"),
     originals: events.flatMap(
-      (event) => reports.get(event) ?? pinned.get(event) ?? evidence.get(event) ?? [],
+      (event) => reports.get(event)?.original ?? pinned.get(event) ?? evidence.get(event) ?? [],
     ),
     reserved,
     omitted: events.length - literalIds.size,
@@ -414,9 +446,11 @@ export function checkpointPrompt(input: {
   };
   const previous = input.previous.map((entry) => ({ ...entry, sources: entry.sources.map(alias) }));
   const timeline = input.events.map(
-    (line) => JSON.parse(line) as { id: string; position?: number },
+    (line) => JSON.parse(line) as { id: string; position?: number; offset?: number },
   );
-  const present = new Set(timeline.map(({ id }) => id));
+  const present = new Set(
+    timeline.filter((event) => event.offset === undefined).map(({ id }) => id),
+  );
   for (const line of input.recent ? input.recent.split("\n") : []) {
     const event = JSON.parse(line) as { id: string; position?: number };
     if (!present.has(event.id)) timeline.push(event);

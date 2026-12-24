@@ -97,14 +97,13 @@ import {
   contextUsageForHandoff,
   historicalMessage,
   latestNativeContextUsage,
-  historyCost,
 } from "@t3tools/provider-core/server/handoffBudget";
 import {
   deliverContextHandoffs,
   isSlashCommandMessage,
   scheduledResponseContext,
   withInlineContext,
-  renderThreadCheckpoint,
+  checkpointDeliveryCost,
 } from "./ContextHandoffDelivery.ts";
 import { isProviderCommand, outputInstructions } from "./runOutput.ts";
 import { canSuggestPrompt } from "@t3tools/provider-core/server/promptSuggestion";
@@ -2886,12 +2885,7 @@ export const layer: Layer.Layer<
         const auxiliaryFits =
           auxiliaryCheckpoint !== undefined &&
           !(yield* hasPendingWork(providerThread)) &&
-          historyCost(
-            auxiliaryCheckpoint.history.messages,
-            auxiliaryCheckpoint.history.coverage +
-              renderThreadCheckpoint(auxiliaryCheckpoint.history.checkpoint),
-          ) +
-            1_024 <=
+          checkpointDeliveryCost(auxiliaryCheckpoint.history) <=
             (yield* handoffContextForThread({ ...providerThread, nativeThreadRef: null }).budget);
         if (auxiliaryCheckpoint !== undefined && !auxiliaryFits) {
           yield* Effect.logInfo("Thread checkpoint fallback", {
@@ -3237,11 +3231,7 @@ export const layer: Layer.Layer<
             !latest ||
             latest.history.checkpoint.fingerprint !==
               auxiliaryCheckpoint?.history.checkpoint.fingerprint ||
-            historyCost(
-              latest.history.messages,
-              latest.history.coverage + renderThreadCheckpoint(latest.history.checkpoint),
-            ) +
-              1_024 >
+            checkpointDeliveryCost(latest.history) >
               (yield* handoffContextForThread({ ...providerThread, nativeThreadRef: null }).budget)
           ) {
             return RETRY_WITHOUT_CHECKPOINT;

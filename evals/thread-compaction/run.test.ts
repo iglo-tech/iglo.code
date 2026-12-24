@@ -283,7 +283,7 @@ test("answers from original reports after six rewrites and a later reversal", ()
         prompt.indexOf("tracking issue is closed"),
       );
     } else {
-      expect(prompt).not.toContain("No pull request yet.");
+      expect(prompt).toContain("tracking issue is closed");
     }
     const notes: ThreadCheckpointEntry[] = [
       { section: "goal", text: "Review the docs.", sources: [aliases.get(eventId(45))!] },
@@ -329,7 +329,10 @@ test("answers from original reports after six rewrites and a later reversal", ()
   expect(delivery).toContain("Never publish or deploy.");
   expect(delivery).toContain("Checked batch 45.");
   const report = reportHistory.find((event) => event.ordinal === 8)!;
-  const text = "Parser task reverted. Issue reopened. No permission to deploy.";
+  const text =
+    "Parser task merged. " +
+    "wait for checks ".repeat(120) +
+    "Parser task reverted. Issue reopened. No permission to deploy.";
   const later = prepareCheckpointInput(
     [
       ...reportHistory,

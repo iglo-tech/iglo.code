@@ -3,6 +3,7 @@ import {
   isCompactionCommandMessage,
   type OrchestrationV2ContextHandoff,
   type OrchestrationV2ProviderThread,
+  type OrchestrationV2HistoricalMessage,
   type OrchestrationV2ThreadCheckpoint,
 } from "@t3tools/contracts/orchestrationV2";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -76,6 +77,24 @@ export function renderThreadCheckpoint(checkpoint: OrchestrationV2ThreadCheckpoi
   ].join("\n");
 }
 
+const quotedMessage = (message: OrchestrationV2HistoricalMessage) => ({
+  ...message,
+  text: quoteSlashCommands(message.text),
+});
+
+export function checkpointDeliveryCost(history: {
+  readonly messages: ReadonlyArray<OrchestrationV2HistoricalMessage>;
+  readonly coverage: string;
+  readonly checkpoint: OrchestrationV2ThreadCheckpoint;
+}) {
+  return (
+    historyCost(
+      history.messages.map(quotedMessage),
+      history.coverage + quoteSlashCommands(renderThreadCheckpoint(history.checkpoint)),
+    ) + 1_024
+  );
+}
+
 /**
  * Persist around injection; ambiguous delivery requires a fresh native thread. For inline context,
  * run offered right before the prompt is sent, and unsent if it is refused before consumption.
@@ -127,11 +146,10 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
       // Quoting breaks the command match, so classify first. A record stored without the flag may
       // have lost its attachments, so it keeps its place as an instruction.
       .map((message) => ({
-        ...message,
+        ...quotedMessage(message),
         ...(isCompactionCommandMessage(message)
           ? { compactionCommand: message.compactionCommand === true }
           : {}),
-        text: quoteSlashCommands(message.text),
       }));
     const oldContext = quoteSlashCommands(
       pending

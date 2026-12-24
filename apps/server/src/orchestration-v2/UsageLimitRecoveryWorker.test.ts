@@ -1199,7 +1199,11 @@ it.effect.each([
                     "Preserve the format and review the diff before opening the PR.",
                   );
                   assert.notInclude(prompt, "old output from parser.test.ts");
-                  assert.notInclude(prompt, "Parser work in progress.");
+                  assert.include(prompt, "Parser fix merged in change 817.");
+                  assert.isBelow(
+                    prompt.indexOf("Parser work in progress."),
+                    prompt.indexOf("Parser fix merged"),
+                  );
                   if (calls === 2) {
                     yield* Deferred.succeed(secondChunkInvoked, undefined);
                     if (scenario === "retry-partial")
@@ -2126,8 +2130,30 @@ it.effect.each([
             (handoff) =>
               handoff.targetRunId === failed?.id && handoff.history?.checkpoint !== undefined,
           );
-          assert(saved);
+          assert(saved?.history?.checkpoint);
           assert.isUndefined(saved.delivery);
+          yield* events.write({
+            events: [
+              {
+                id: EventId.make("legacy-checkpoint"),
+                type: "context-handoff.updated",
+                threadId,
+                runId: failed!.id,
+                occurredAt: now,
+                payload: {
+                  ...saved,
+                  history: {
+                    ...saved.history,
+                    checkpoint: {
+                      ...saved.history.checkpoint,
+                      prefix: "legacy",
+                      originals: ["Obsolete report."],
+                    },
+                  },
+                },
+              },
+            ],
+          });
           yield* TestClock.adjust("30 minutes");
           yield* sweep;
           yield* worker.drain();
@@ -2147,6 +2173,11 @@ it.effect.each([
           yield* worker.drain();
           assert.lengthOf(turns, 2);
           assert.deepEqual(turns[1]!.turn.message.attachments, [image]);
+          assert.notInclude(turns[1]!.turn.message.text, "Obsolete report.");
+          assert.include(
+            turns[1]!.turn.message.text,
+            "Keep the existing branch and open a PR only.",
+          );
           assert.include(turns[1]!.turn.message.text, "The parser tests now pass");
           assert.lengthOf(
             turns[1]!.turn.message.text.match(/Continuity checkpoint for the same conversation/g) ??

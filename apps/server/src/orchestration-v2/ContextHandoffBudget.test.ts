@@ -31,7 +31,7 @@ import {
   historicalMessage,
 } from "@t3tools/provider-core/server/handoffBudget";
 import { projectContextHandoffForWire } from "./WireProjection.ts";
-import { deliverContextHandoffs } from "./ContextHandoffDelivery.ts";
+import { checkpointDeliveryCost, deliverContextHandoffs } from "./ContextHandoffDelivery.ts";
 
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const decodeHandoff = Schema.decodeUnknownSync(OrchestrationV2ContextHandoff);
@@ -659,6 +659,33 @@ describe("handoff delivery", () => {
         assert.deepEqual(durable.delivery?.omittedItemIds, [oversized.itemId]);
         assert.deepEqual(decodeHandoff(durable).delivery, durable.delivery);
       }),
+  );
+
+  it.effect("reserves quoted slash commands before rotating to a saved checkpoint", () =>
+    Effect.gen(function* () {
+      const history = {
+        ...handoff.history!,
+        messages: [message("tail", "assistant", " /test".repeat(500))],
+        checkpoint: {
+          entries: [],
+          originals: [JSON.stringify({ text: " /a".repeat(6_000) })],
+          state: "{}",
+          prefix: "fixture",
+          fingerprint: "fixture",
+          modelSelection: { instanceId: providerThread.providerInstanceId, model: "fixture" },
+        },
+      };
+      const budget = checkpointDeliveryCost(history);
+      const result = yield* deliverContextHandoffs({
+        handoffs: [{ ...handoff, history }],
+        providerThread,
+        budget,
+        alreadyDeliveredItemIds: new Set(),
+        persist: () => Effect.void,
+      });
+      assert.include(result.context, "item=tail");
+      assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
+    }),
   );
 
   it.effect("stores each omitted item ID once per handoff record", () =>

@@ -41,6 +41,7 @@ import { contextBoundaryOrdinal, isScheduledFreshRun } from "./contextBoundary.t
 import {
   checkpointDigest,
   checkpointVersion,
+  maxCheckpointInputBytes,
   checkpointPrompt,
   prepareCheckpointInput,
   fitCheckpoint,
@@ -367,6 +368,20 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
   };
 });
 
+function sourceCopies(
+  input: NonNullable<ReturnType<typeof prepareCheckpointInput>>,
+  threadId: ThreadId,
+) {
+  return {
+    originals: input.originals,
+    originalItemIds: [...input.reserved],
+    humanSources: input.humanSources,
+    ...(input.humanSourcesToPage > 0
+      ? { humanSourcesPage: { threadId, count: input.humanSourcesToPage } }
+      : {}),
+  };
+}
+
 export const layer = Layer.effect(
   ThreadCheckpoints,
   Effect.gen(function* () {
@@ -504,10 +519,7 @@ export const layer = Layer.effect(
           prefix: snapshot.prefix(range.to),
           modelSelection: model,
           selectionKey: snapshot.key,
-          humanSources: input.humanSources,
-          ...(input.humanSourcesToPage > 0
-            ? { humanSourcesPage: { threadId: thread.id, count: input.humanSourcesToPage } }
-            : {}),
+          ...sourceCopies(input, thread.id),
           entries,
           sourceThreads: Object.fromEntries(
             events.flatMap(({ message }) =>
@@ -517,9 +529,7 @@ export const layer = Layer.effect(
                 : [],
             ),
           ),
-          originals: input.originals,
           files: snapshot.files,
-          originalItemIds: [...input.reserved],
           ...(nextChunk === undefined ? {} : { nextChunk }),
           state: stateText,
         },
@@ -540,6 +550,10 @@ export const layer = Layer.effect(
           recent: input.recentText,
           state: stateText,
         });
+        if (Buffer.byteLength(prompt) > maxCheckpointInputBytes) {
+          yield* log("prompt-over-budget", index);
+          return;
+        }
         const reply = yield* generation
           .generateThreadCheckpoint({
             cwd: NodeOS.tmpdir(),
@@ -855,10 +869,41 @@ export const layer = Layer.effect(
           );
           if (state === undefined)
             return yield* new ContextHandoffTaskStatusError({ reason: "overflow" });
-          refreshed.push({
-            ...handoff,
-            history: { ...history, checkpoint: { ...history.checkpoint, state } },
-          });
+          let updated: History = { ...history, checkpoint: { ...history.checkpoint, state } };
+          if (!history.checkpoint.prefix.startsWith(checkpointVersion)) {
+            // A blocked retry may already own a fresh native session. Restore its
+            // source copies without dropping the pending handoff or its attachments.
+            const source = yield* sourceRead(
+              projections,
+              threadId,
+              handoff.targetRunId,
+              false,
+              attachmentsDir,
+            ).pipe(Effect.orElseSucceed(() => undefined));
+            const input = source && prepareCheckpointInput(source.events, undefined, true);
+            if (
+              !source ||
+              !input ||
+              source.range.from !== handoff.coveredRunOrdinals.from ||
+              source.range.to > handoff.coveredRunOrdinals.to
+            ) {
+              return yield* new ContextHandoffTaskStatusError({ reason: "unavailable" });
+            }
+            const { humanSourcesPage: _oldPage, ...saved } = history.checkpoint;
+            const ids = new Set<string>(source.events.map(({ message }) => message.itemId));
+            updated = {
+              ...history,
+              messages: input.recent.map(({ message }) => message),
+              omittedItems: input.omitted + source.unreadInherited,
+              checkpoint: {
+                ...saved,
+                ...sourceCopies(input, threadId),
+                entries: saved.entries.filter((entry) => entry.sources.every((id) => ids.has(id))),
+                state,
+              },
+            };
+          }
+          refreshed.push({ ...handoff, history: updated });
         }
         return refreshed;
       },
