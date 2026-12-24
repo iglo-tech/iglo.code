@@ -209,10 +209,13 @@ to it on its next update and needs the grant once more.
 ## Reclaim database space
 
 iglo.code removes internal history older than a day on its own while it runs;
-your conversations are kept. Databases created before this shrank automatically
-still hold the freed space on disk until a one-time offline repair returns it
-and turns on automatic shrinking. **Settings → Maintenance** suggests the repair
-when at least 1 GiB can be reclaimed.
+your conversations are kept. It returns the freed space to the disk in the
+background while you keep working. With 1 GiB or more to return, that takes
+minutes to a few hours. Databases created before this shrank automatically
+never shrink on their own until a one-time offline repair returns the space
+and turns on automatic shrinking. **Settings → Maintenance** offers the repair
+when at least 1 GiB can be reclaimed, also when you only want the space back
+at once.
 
 When the background service runs iglo.code on that machine, select **Reclaim**
 in Settings. iglo.code checks for free disk

@@ -78,6 +78,9 @@ current when an authorized change replaces a decision.
   upstream's token copy in `usage-home`. For extra instances on Linux, `usage-home/.gemini/antigravity-cli` links to the
   profile's `antigravity-acp`; on macOS the read keeps the real home for the login Keychain. The
   driver deletes upstream-era `usage-home` copies at startup. See 03_providers.md.
+  `ProviderSetupSection.tsx` and the runtime text in `CodexSetupSection.tsx` keep the fork's own
+  install state. Upstream reads it from `providerRuntimeState` and `managedCodexStatus` in
+  `client-runtime/providerInstall.ts`, which describe managed downloads and serve only its phone app here.
   Upstream's Node.js precheck in the driver's health check (`resolveNodeExecutable`, "requires
   Node.js") stays out: the browser helper runs on the server's own Bun interpreter.
   Upstream forces `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` for Google sign-in (#55951); the fork sets it
@@ -905,7 +908,7 @@ current when an authorized change replaces a decision.
   and [FleetSettings.ts](../../../apps/server/src/FleetSettings.ts). Enrolled servers import
   after applying fork defaults. Wait for central confirmation before publishing changes,
   except when tightening access. The stricter value wins on reconnect. Preserve
-  the keybindings bridge, settings write lock, provider metadata allowlist, host-scoped access
+  the keybindings bridge (seeded after the startup default sync, which runs in the background), settings write lock, provider metadata allowlist, host-scoped access
   and managed policy exclusions. New server and client fields stay local until explicitly
   allowed. Keep microphone identifiers scoped to the host.
   Keep Vite sessions isolated from the installed fleet.

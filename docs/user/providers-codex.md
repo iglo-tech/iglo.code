@@ -129,6 +129,13 @@ reported accounts, refresh provider status, and confirm the second instance has
 its own shadow path and login. A shadow-home conflict usually means the directory
 contains a copied Codex setup. Use a fresh shadow directory and sign in again.
 
+## Generate audio
+
+Type `$sound` in a Codex thread, select **Sound**, and describe the clip. Try “Make a five-second
+stereo loop of rain falling on a tent.” iglo.code saves the WAV in the thread. Open it to play or
+download it. The Sound plugin must be installed and enabled for the Codex account on that
+environment.
+
 ## Answer questions while Codex works
 
 Codex can ask a question and keep working. Answer it in the thread's question

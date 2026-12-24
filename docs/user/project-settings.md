@@ -10,7 +10,7 @@ the environment selection. On the Browser and Labs pages they are read-only whil
 selected, though browser profiles can still be added, renamed and removed. Everything else is
 stored on a server. Choose one environment to edit its settings, or leave **All environments** to
 edit every connected environment at once. Offline environments keep their current values; this is a
-bulk edit, not a synced global default.
+bulk edit, not a synced global default. A model is saved only on the environments that have it.
 
 Choose a project to override settings for it on the selected environments. A layers icon beside
 each server row's title shows where the value comes from: the built-in default, the environment,
@@ -19,7 +19,9 @@ be reset to inherit again. Settings that cannot be overridden by a project are s
 while a project is selected.
 
 When the selected environments disagree, the control shows **Mixed** in place of a value and the
-layers icon turns amber. Picking a value applies it to every selected environment.
+layers icon turns amber. Picking a value applies it to every selected environment. The layers menu
+groups the environments by value, and **Apply to all** copies a group's value to every other connected
+environment.
 
 Changing an environment value never touches a project's own override. When projects override the
 setting you are editing, the layers icon counts them and the chain lists each one with its value:
