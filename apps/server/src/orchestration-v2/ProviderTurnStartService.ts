@@ -114,7 +114,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { restartSteerPrompt } from "./restartSteerPrompt.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
+import { manualContinuationInput } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import {
   ContextHandoffBackgroundWorkError,
@@ -1272,9 +1272,8 @@ export const layer: Layer.Layer<
       }
       const manualResume =
         run.manualContinuationOfRunId !== undefined && attempt.reason !== "steering_restart";
-      const resumeSource = manualResume
-        ? unsentManualContinuationSource(run, projection)
-        : undefined;
+      const continuation = manualResume ? manualContinuationInput(run, projection) : undefined;
+      const resumeSource = continuation?.unsentSource;
       const unsentResumeMessage =
         resumeSource !== undefined
           ? projection.messages.find((source) => source.id === resumeSource.userMessageId)
@@ -2160,12 +2159,8 @@ export const layer: Layer.Layer<
             compactionMessageIds: compactionMessageIds(),
           });
       // Native Resume sends no message. Pending command results require a prompted continuation.
-      const manualWakes = manualResume
-        ? projection.runs.find((source) => source.id === run.manualContinuationOfRunId)
-            ?.recoveredCommandWakes
-        : undefined;
       const turnContext = [
-        ...(manualWakes ?? []),
+        ...(continuation?.recoveredCommandWakes ?? []),
         !compactionMessageIds().has(run.userMessageId) &&
         previousTurnInterruptedOnFailure({ run, runs: projection.runs, providerTurns })
           ? SERVER_FAILURE_INTERRUPT_NOTE

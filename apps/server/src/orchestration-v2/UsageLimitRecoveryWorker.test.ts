@@ -11,9 +11,10 @@ import {
   NodeId,
   RuntimeRequestId,
 } from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2DomainEvent,
-  OrchestrationV2Subagent,
+import {
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2Subagent,
+  WORKSPACE_MISSING_ERROR_CODE,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -477,6 +478,7 @@ describe("limitRecoveryCommand arming", () => {
     { cancel: "as its limit lands", cancelStatus: "cancel_requested", resume: "none" },
     { cancel: "never", cancelStatus: null, resume: "at reset" },
     { cancel: "never", cancelStatus: null, resume: "manual before reset" },
+    { cancel: "never", cancelStatus: null, resume: "manual after workspace repair" },
   ] as const)(
     "delegated child quota recovery after restart or cancellation (cancel=$cancel, resume=$resume)",
     ({ cancel, cancelStatus, resume }) =>
@@ -672,7 +674,7 @@ describe("limitRecoveryCommand arming", () => {
           yield* worker.drain();
           yield* sweep;
           if (cancel === "after its limit") cancelled = yield* cancelTask;
-          if (resume === "manual before reset") {
+          if (resume === "manual before reset" || resume === "manual after workspace repair") {
             const summary = "Build finished with exit code 0";
             yield* eventSink.write({
               events: [
@@ -699,29 +701,57 @@ describe("limitRecoveryCommand arming", () => {
               ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService,
               (service) => service.reconcile("startup"),
             ).pipe(Effect.provide(ProviderRuntimeRecoveryService.layer));
-            const manual = {
-              type: "message.dispatch",
-              commandId: CommandId.make("resume-before-reset"),
-              threadId: childThreadId,
-              messageId: MessageId.make("resume-before-reset"),
-              text: "",
-              attachments: [],
-              dispatchMode: { type: "start_immediately" },
-              manualContinuationOfRunId: child.turn.runId,
-              createdBy: "user",
-              creationSource: "web",
-            } as const;
-            yield* orchestrator.dispatch(manual);
-            yield* orchestrator.dispatch(manual);
-            yield* worker.drain();
+            const resumeFrom = (source: RunId) =>
+              orchestrator.dispatch({
+                type: "message.dispatch",
+                commandId: CommandId.make(`resume-before-reset:${source}`),
+                threadId: childThreadId,
+                messageId: MessageId.make(`resume-before-reset:${source}`),
+                text: "",
+                attachments: [],
+                dispatchMode: { type: "start_immediately" },
+                manualContinuationOfRunId: source,
+                createdBy: "user",
+                creationSource: "web",
+              });
             const retries = () =>
               turns.filter(({ turn }) => turn.threadId === childThreadId).slice(1);
+            let source = child.turn.runId;
+            if (resume === "manual after workspace repair") {
+              const move = (worktreePath: string) =>
+                orchestrator.dispatch({
+                  type: "thread.metadata.update",
+                  commandId: CommandId.make(`move:${worktreePath}`),
+                  threadId: childThreadId,
+                  worktreePath,
+                });
+              yield* move(`${cwd}/missing`);
+              yield* resumeFrom(source);
+              yield* worker.drain();
+              const failed = yield* orchestrator.getThreadProjection(childThreadId);
+              source = failed.runs.at(-1)!.id;
+              const error = failed.turnItems.findLast(
+                (item) => item.type === "error" && item.runId === source,
+              );
+              assert.equal(
+                error?.type === "error" && error.failure.code,
+                WORKSPACE_MISSING_ERROR_CODE,
+              );
+              assert.isEmpty(retries());
+              yield* move(cwd);
+            }
+            yield* resumeFrom(source);
+            yield* resumeFrom(source);
+            yield* worker.drain();
             assert.lengthOf(retries(), 1);
             assert.lengthOf(retries()[0]!.turn.message.text.split(summary), 2);
             yield* TestClock.adjust("1 minute");
             yield* sweep;
             assert.lengthOf(retries(), 1);
-            assert.lengthOf((yield* orchestrator.getThreadProjection(childThreadId)).runs, 2);
+            assert.lengthOf(
+              (yield* orchestrator.getThreadProjection(childThreadId)).runs,
+              resume === "manual after workspace repair" ? 3 : 2,
+            );
             return;
           }
           if (cancel === "never") {
