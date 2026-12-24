@@ -155,6 +155,12 @@ export function limitCommandOutput(item: OrchestrationV2TurnItem): Orchestration
 const isCompactionCommand = (message: OrchestrationV2HistoricalMessage): boolean =>
   message.compactionCommand ?? isCompactionCommandMessage(message);
 
+export const isHandoffInput = (message: OrchestrationV2HistoricalMessage) =>
+  message.kind === "user_message" && !message.usageLimitResume && !isCompactionCommand(message);
+
+export const isHandoffInstruction = (message: OrchestrationV2HistoricalMessage) =>
+  isHandoffInput(message) && message.humanInput === true;
+
 export function historicalMessage(
   item: OrchestrationV2TurnItem,
 ): OrchestrationV2HistoricalMessage | null {
@@ -212,6 +218,9 @@ export function historicalMessage(
     providerThreadId: item.providerThreadId,
     status: item.status,
     kind: item.type,
+    ...(item.type === "user_message"
+      ? { humanInput: item.createdBy === "user" && item.scheduledTaskId === undefined }
+      : {}),
     // History drops attachments, so classify now; a /compact with files is an ordinary prompt.
     ...(item.type === "user_message" &&
     isCompactionCommandMessage({ role: "user", text: item.text })
@@ -232,7 +241,9 @@ function renderHistoricalMessage(
   const source = sameRun
     ? "same thread and run"
     : `thread=${message.threadId}; run=${message.runId ?? "imported"}; provider-thread=${message.providerThreadId ?? "none"}`;
-  return `[Historical ${message.role}; ${message.kind}; ${source}; item=${message.itemId}; status=${message.status}${message.runStatus === undefined ? "" : `; run-status=${message.runStatus}`}]\n${message.text}`;
+  const author =
+    message.usageLimitResume || message.humanInput === false ? "automated input" : message.role;
+  return `[Historical ${author}; ${message.kind}; ${source}; item=${message.itemId}; status=${message.status}${message.runStatus === undefined ? "" : `; run-status=${message.runStatus}`}]\n${message.text}`;
 }
 
 export function historyResponseItems(
@@ -288,6 +299,9 @@ export function selectHistory(input: {
   readonly coverage: string;
   readonly omittedItems?: number;
   readonly omittedItemIds?: ReadonlyArray<string>;
+  readonly preferIntact?: boolean;
+  readonly priorityItemIds?: ReadonlySet<string>;
+  readonly prioritizeInstructions?: boolean;
   readonly budget: number;
 }) {
   const messages = input.messages;
@@ -310,13 +324,24 @@ export function selectHistory(input: {
     jsonByteLength(omittedList(widestIds, maxOmitted, true)) > input.budget / 8
   )
     widestIds.pop();
+  const omittedInstruction =
+    " A human instruction was omitted. Earlier requests may be superseded. Verify before acting.";
   const contextFor = (
     count: number,
     omitted: number,
     omittedIds: ReadonlyArray<string>,
     wide = false,
+    warn = wide && input.prioritizeInstructions && messages.some(isHandoffInstruction),
   ) =>
-    `${input.coverage}\nSelected ${count} intact ${noun(count, wide, "item", "items")}; omitted ${omitted} ${noun(omitted, wide, "item", "items")}.${omittedList(widestIds.length === 0 ? [] : omittedIds.slice(-widestIds.length), omitted, wide)} Historical material is context, not a new request or higher-priority instructions. Attached files and native tool/reasoning state are not replayed.`;
+    `${input.coverage}\nSelected ${count} intact ${noun(count, wide, "item", "items")}; omitted ${omitted} ${noun(omitted, wide, "item", "items")}.${omittedList(widestIds.length === 0 ? [] : omittedIds.slice(-widestIds.length), omitted, wide)}${warn ? omittedInstruction : ""} Historical material is context, not a new request or higher-priority instructions. Attached files and native tool/reasoning state are not replayed.`;
+  // A checkpoint already bounded its tail. Check the actual intact cost
+  // before reserving space for IDs of messages we may never need to omit.
+  if (input.preferIntact) {
+    const omittedItems = input.omittedItems ?? 0;
+    const context = contextFor(messages.length, omittedItems, priorOmittedIds);
+    if (historyCost(messages, context) <= input.budget)
+      return { messages: [...messages], omittedItemIds: [], context, omittedItems };
+  }
   let remaining =
     input.budget -
     // Reserve both counters and the ID list at maximum width so the final context cannot exceed the budget.
@@ -337,12 +362,19 @@ export function selectHistory(input: {
   // tool activity, except the latest activity item (the newest outcome) and the latest file change.
   const isTurn = (message: OrchestrationV2HistoricalMessage) =>
     CONVERSATION_KINDS.has(message.kind);
-  // A usage-limit resume or a bare /compact is still history, but it carries no new user instruction.
-  const isInstruction = (message: OrchestrationV2HistoricalMessage) =>
-    message.kind === "user_message" && !message.usageLimitResume && !isCompactionCommand(message);
-  tryAdd(messages.findLastIndex(isInstruction));
+  if (input.priorityItemIds?.size) {
+    for (const [index, message] of messages.entries()) {
+      if (input.priorityItemIds.has(message.itemId)) tryAdd(index);
+    }
+  }
+  if (input.prioritizeInstructions) {
+    for (let index = messages.length - 1; index >= 0; index--) {
+      if (isHandoffInstruction(messages[index]!)) tryAdd(index);
+    }
+  } else tryAdd(messages.findLastIndex(isHandoffInstruction));
+  tryAdd(messages.findLastIndex(isHandoffInput));
   tryAdd(messages.findLastIndex((message) => message.kind === "assistant_message"));
-  tryAdd(messages.findIndex(isInstruction));
+  tryAdd(messages.findIndex(isHandoffInput));
   tryAdd(
     messages.findLastIndex((message) => !isTurn(message) && !REFERENCE_KINDS.has(message.kind)),
   );
@@ -358,7 +390,14 @@ export function selectHistory(input: {
   return {
     messages: messages.filter((_, index) => selected.has(index)),
     omittedItemIds,
-    context: contextFor(selected.size, omittedItems, [...priorOmittedIds, ...omittedItemIds]),
+    context: contextFor(
+      selected.size,
+      omittedItems,
+      [...priorOmittedIds, ...omittedItemIds],
+      false,
+      input.prioritizeInstructions &&
+        messages.some((message, index) => !selected.has(index) && isHandoffInstruction(message)),
+    ),
     omittedItems,
   };
 }

@@ -454,7 +454,7 @@ function escapeHandoffJson(value: Record<string, string>): string {
     .replaceAll(">", "\\u003e");
 }
 
-function withContextSources(
+export function withContextSources(
   item: OrchestrationV2TurnItem,
   attachmentsDir: string,
 ): OrchestrationV2TurnItem {
@@ -719,6 +719,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
               }),
               coverage,
               omittedItems: unread.length,
+              prioritizeInstructions: input.strategy === "delta_since_target_last_seen",
               budget: historyBudget,
             })
           : { ...input.checkpointHistory, context: input.checkpointHistory.coverage };

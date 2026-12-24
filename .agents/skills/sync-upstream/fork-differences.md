@@ -812,7 +812,9 @@ current when an authorized change replaces a decision.
   expiry is later than the effective retry time. Claude verifies aliases and context-window suffixes
   with the scoped catalog and stores the result with the usage sample. Recheck at turn start, even
   with a saved checkpoint. Keep the original delegated brief and corrections, scoped approval
-  history and recent result evidence independently of model notes. Reject unknown citations.
+  history and recent result evidence independently of model notes. Keep automated reports in
+  source order with a separate excerpt budget. Never replay old reports as recent events or
+  let a later summary erase the evidence for completed or reversed work. Reject unknown citations.
   Retry cold OpenCode generation on the same stateless endpoint. Back off transient failures
   on the failed chunk without moving the scheduled resume. Partial checkpoints retain validated
   chunks for the same source but only complete checkpoints cross into a native session. Keep
@@ -827,6 +829,12 @@ current when an authorized change replaces a decision.
   if cancellation prevents invocation or the adapter confirms it dropped the prompt, while the
   attempt still owns the replacement.
   Accepted work, including non-compaction slash commands, can make a pending checkpoint stale.
+  Manual and quota compaction after a dropped prompt should reuse the pending checkpoint. Make room
+  for a retried correction by trimming older reports only when it fits with the recent tail.
+  Preserve sender metadata in retry deltas. Keep intervening human corrections even when a
+  newer request or automated report follows. Legacy message text cannot establish authorship.
+  After an upgrade, rebuild source copies for pending manual and quota checkpoints before
+  selecting missed requests for retry. Keep older formats out of incremental generation.
   After a blocked quota retry, the pending handoff and the original attachments wait for the same
   prompt. Preserve the checkpoint when delivery reselects history, including when a
   handoff body is stored separately from its marker. Providers must expose an enforced tool-free

@@ -1546,6 +1546,7 @@ export const OrchestrationV2HistoricalMessage = Schema.Struct({
   text: Schema.String,
   runStatus: Schema.optional(Schema.String),
   usageLimitResume: Schema.optional(Schema.Boolean),
+  humanInput: Schema.optional(Schema.Boolean),
   /** Set when the text is a compaction command: false when it was sent with attachments. */
   compactionCommand: Schema.optional(Schema.Boolean),
   threadId: ThreadId,
@@ -1575,6 +1576,7 @@ export const OrchestrationV2ThreadCheckpoint = Schema.Struct({
   ),
   humanSourcesPage: Schema.optional(Schema.Struct({ threadId: ThreadId, count: NonNegativeInt })),
   originalItemIds: Schema.optional(Schema.Array(Schema.String)),
+  retryPositions: Schema.optional(Schema.Array(Schema.Tuple([TurnItemId, NonNegativeInt]))),
   files: Schema.optional(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
   nextChunk: Schema.optional(NonNegativeInt),
   sourceThreads: Schema.optional(Schema.Record(Schema.String, ThreadId)),

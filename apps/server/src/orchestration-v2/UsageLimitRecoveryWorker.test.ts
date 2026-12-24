@@ -864,6 +864,7 @@ it.effect.each([
   "manual-then-work-command",
   "manual-unknown-acceptance",
   "manual-then-compact",
+  "manual-upgrade",
 
   "snoozed-retry",
   "manual-cancel",
@@ -930,18 +931,16 @@ it.effect.each([
         scenario === "manual-rewind-after-refused-prompt" || unreadableAttachment;
       const newerOwnsSession = scenario === "manual-dropped-stale-terminal";
       const retryDroppedCheckpoint = scenario === "manual-dropped-then-retry";
+      let preparingAfterDrop: Deferred.Deferred<Fiber.Fiber<unknown, unknown>> | undefined;
       const ingestionAfterStop = scenario === "manual-dropped-ingestion-after-stop";
       const stopSettled =
         scenario === "manual-dropped-after-stop" || newerOwnsSession || ingestionAfterStop;
       const ingestionFailure =
         scenario === "manual-dropped-during-ingestion-failure" || ingestionAfterStop;
       const droppedStatus =
-        scenario === "manual-dropped-interrupted" ||
-        stopSettled ||
-        ingestionFailure ||
-        retryDroppedCheckpoint
+        scenario === "manual-dropped-interrupted" || stopSettled || ingestionFailure
           ? "interrupted"
-          : scenario === "manual-dropped-failed"
+          : scenario === "manual-dropped-failed" || retryDroppedCheckpoint
             ? "failed"
             : undefined;
       const taskOverflowFollowUp = scenario === "manual-rewind-after-live-task-overflow";
@@ -1059,6 +1058,7 @@ it.effect.each([
       const secondChunkInvoked = yield* Deferred.make<void>();
       const manualInterrupted = yield* Deferred.make<void>();
       let updateChecksDuringStart: Effect.Effect<void> = Effect.void;
+      let lostSession = false;
       const initiallyLoaded: Array<string | undefined> = [];
       const readyScenario =
         scenario === "ready" ||
@@ -1066,6 +1066,7 @@ it.effect.each([
         scenario === "manual-then-work-command" ||
         unknownAcceptance ||
         scenario === "manual-then-compact" ||
+        scenario === "manual-upgrade" ||
         scenario === "manual-cancel" ||
         scenario === "second-limit" ||
         scenario === "human-history" ||
@@ -1181,6 +1182,16 @@ it.effect.each([
                     },
                   });
                 },
+                resumeThread: (request) =>
+                  lostSession
+                    ? Effect.fail(
+                        new ProviderAdapter.ProviderAdapterResumeThreadError({
+                          driver,
+                          providerSessionId: input.providerSessionId,
+                          providerThreadId: request.providerThread.id,
+                        }),
+                      )
+                    : session.resumeThread(request),
                 ensureThread: (request) => {
                   if (!request.forceNewNativeThread) return session.ensureThread(request);
                   if (scenario === "replacement-refused")
@@ -1197,7 +1208,7 @@ it.effect.each([
                       ...thread,
                       nativeThreadRef: {
                         driver,
-                        nativeId: `fresh:${threadId}:${turns.length}`,
+                        nativeId: `fresh:${threadId}:${turns.length}:${lostSession}`,
                         strength: "strong" as const,
                       },
                     })),
@@ -1230,7 +1241,15 @@ it.effect.each([
             ...store,
             getHandoffItems: (...args) => {
               handoffReads++;
-              return store.getHandoffItems(...args);
+              const read = store.getHandoffItems(...args);
+              const pending = preparingAfterDrop;
+              return pending
+                ? read.pipe(
+                    Effect.tap(() =>
+                      Effect.flatMap(Effect.fiber, (fiber) => Deferred.succeed(pending, fiber)),
+                    ),
+                  )
+                : read;
             },
             ...(stopBeforeAdapter
               ? {
@@ -1329,6 +1348,11 @@ it.effect.each([
                     "Preserve the format and review the diff before opening the PR.",
                   );
                   assert.notInclude(prompt, "old output from parser.test.ts");
+                  assert.include(prompt, "Parser fix merged in change 817.");
+                  assert.isBelow(
+                    prompt.indexOf("Parser work in progress."),
+                    prompt.indexOf("Parser fix merged"),
+                  );
                   if (calls === 2) {
                     yield* Deferred.succeed(secondChunkInvoked, undefined);
                     if (scenario === "retry-partial")
@@ -1435,13 +1459,18 @@ it.effect.each([
           createdBy: "user",
           creationSource: "web",
         });
+        const originalGoal =
+          "Fix the parser without changing the public format. Keep the existing branch and open a PR only." +
+          (scenario === "late-task-overflow"
+            ? "a".repeat(3000) + " Do not publish. " + "b".repeat(5800)
+            : "");
         const start = (id: string, messageId = MessageId.make(id)) =>
           orchestrator.dispatch({
             type: "message.dispatch",
             commandId: CommandId.make(id),
             threadId,
             messageId,
-            text: "Fix the parser without changing the public format. Keep the existing branch and open a PR only.",
+            text: originalGoal,
             attachments:
               id === "checkpoint-start" &&
               (scenario === "second-limit" || scenario === "late-task-overflow")
@@ -1661,6 +1690,9 @@ it.effect.each([
           runOrdinal: source.ordinal,
           failureItemOrdinal: 1,
           status: "failed",
+          ...(scenario === "late-task-overflow" || scenario === "cold-retry"
+            ? { promptDropped: true as const }
+            : {}),
           threadDisposition: "reusable",
           failure: {
             class: "usage_limit",
@@ -1963,6 +1995,62 @@ it.effect.each([
             ],
           });
         }
+        if (scenario === "cold-retry") {
+          yield* events.write({
+            events: [
+              "Publish the docs. Keep every record intact.",
+              ...Array.from({ length: 8 }, (_, i) => "Check batch " + i + ". " + "x".repeat(900)),
+              "Correction. Review only. Do not publish. " +
+                "a".repeat(600) +
+                "Keep the branch private." +
+                "b".repeat(1800),
+            ].map((text, index) =>
+              turnItemUpdatedEvent(
+                "missed-human-" + index,
+                {
+                  ...base,
+                  id: TurnItemId.make("missed-human-" + index),
+                  ordinal: 6 + index,
+                  type: "user_message",
+                  inputIntent: "steer",
+                  status: "completed",
+                  createdBy: "user",
+                  creationSource: "web",
+                  messageId: MessageId.make("missed-human-" + index),
+                  attachments: [],
+                  text,
+                },
+                now,
+              ),
+            ),
+          });
+        }
+        if (multiChunk || scenario === "late-task-overflow") {
+          yield* events.write({
+            events: [
+              "Parser work in progress.",
+              "Parser fix merged in change 817. Issue closed.",
+            ].map((text, index) =>
+              turnItemUpdatedEvent(
+                "report-" + index,
+                {
+                  ...base,
+                  id: TurnItemId.make("report-" + index),
+                  ordinal: 6 + index,
+                  type: "user_message",
+                  inputIntent: "steer",
+                  status: "completed",
+                  createdBy: "agent",
+                  creationSource: "mcp",
+                  messageId: MessageId.make("report-" + index),
+                  attachments: [],
+                  text,
+                },
+                now,
+              ),
+            ),
+          });
+        }
         if (multiChunk) {
           yield* events.write({
             events: Array.from({ length: 11 }, (_, index) =>
@@ -2210,6 +2298,49 @@ it.effect.each([
         yield* worker.drain();
         yield* sweep;
         yield* worker.drain();
+        const useLegacyCheckpoint = Effect.fnUntraced(function* (
+          snapshot: typeof projection,
+          targetRunId: RunId,
+        ) {
+          const saved = snapshot.contextHandoffs.find(
+            (handoff) =>
+              handoff.targetRunId === targetRunId && handoff.history?.checkpoint !== undefined,
+          );
+          assert(saved?.history?.checkpoint);
+          assert.isUndefined(saved.delivery);
+          yield* events.write({
+            events: [
+              {
+                id: EventId.make("legacy-checkpoint"),
+                type: "context-handoff.updated",
+                threadId,
+                runId: targetRunId,
+                occurredAt: now,
+                payload: {
+                  ...saved,
+                  history: {
+                    ...saved.history,
+                    checkpoint: {
+                      ...saved.history.checkpoint,
+                      prefix: "legacy",
+                      retryPositions: undefined,
+                      originalItemIds: ["turn-item:message:checkpoint-user"],
+                      originals: [
+                        JSON.stringify({
+                          id: "turn-item:message:checkpoint-user",
+                          author: "user",
+                          text: originalGoal,
+                        }),
+                        "Obsolete report.",
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
+          });
+          return saved;
+        });
         if (scenario === "late-task-overflow") {
           assert.lengthOf(turns, 1);
           const blocked = yield* orchestrator.getThreadProjection(threadId);
@@ -2227,17 +2358,18 @@ it.effect.each([
                 ),
             ),
           );
-          const saved = blocked.contextHandoffs.find(
-            (handoff) =>
-              handoff.targetRunId === failed?.id && handoff.history?.checkpoint !== undefined,
-          );
-          assert(saved);
-          assert.isUndefined(saved.delivery);
+          assert(failed);
+          const saved = yield* useLegacyCheckpoint(blocked, failed.id);
           yield* TestClock.adjust("30 minutes");
           yield* sweep;
           yield* worker.drain();
           assert.lengthOf(turns, 1);
           lateTasks = [];
+          const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+          const providerSessionId = old.providerThread.providerSessionId;
+          assert(providerSessionId !== null);
+          yield* sessions.release({ providerSessionId, reason: "idle_timeout" });
+          lostSession = true;
           const delayed = yield* orchestrator.dispatch({
             type: "message.dispatch",
             commandId: CommandId.make("checkpoint-resume-after-late-overflow"),
@@ -2252,6 +2384,14 @@ it.effect.each([
           yield* worker.drain();
           assert.lengthOf(turns, 2);
           assert.deepEqual(turns[1]!.turn.message.attachments, [image]);
+          lostSession = false;
+          assert.notInclude(turns[1]!.turn.message.text, "Obsolete report.");
+          assert.lengthOf(turns[1]!.turn.message.text.match(/Do not publish\./g) ?? [], 1);
+          assert.lengthOf(turns[1]!.turn.message.text.match(/Parser work in progress/g) ?? [], 1);
+          assert.include(
+            turns[1]!.turn.message.text,
+            "Keep the existing branch and open a PR only.",
+          );
           assert.include(turns[1]!.turn.message.text, "The parser tests now pass");
           assert.lengthOf(
             turns[1]!.turn.message.text.match(/Continuity checkpoint for the same conversation/g) ??
@@ -2264,10 +2404,18 @@ it.effect.each([
             delivered.contextHandoffs.find(({ id }) => id === saved.id)?.delivery?.status,
             "inline",
           );
+          const recovery = delivered.contextHandoffs.find(
+            (handoff) =>
+              handoff.targetRunId === turns[1]!.turn.runId &&
+              handoff.strategy === "full_thread_summary",
+          );
+          assert(recovery);
+          assert.isAbove(recovery.coveredRunOrdinals.from, saved.coveredRunOrdinals.to);
           yield* start("checkpoint-ordinary-after-late-overflow");
           yield* worker.drain();
           assert.lengthOf(turns, 3);
           assert.isEmpty(turns[2]!.turn.message.attachments);
+          assert.notInclude(turns[2]!.turn.message.text, "Parser work in progress.");
           assert.notInclude(
             turns[2]!.turn.message.text,
             "Continuity checkpoint for the same conversation",
@@ -2298,6 +2446,13 @@ it.effect.each([
             old.providerThread.nativeThreadRef?.nativeId,
           );
           assert.include(retry.message.text, "The parser tests now pass");
+          if (multiChunk) {
+            assert.include(retry.message.text, "Parser fix merged in change 817. Issue closed.");
+            assert.isBelow(
+              retry.message.text.indexOf("Parser work in progress."),
+              retry.message.text.indexOf("Parser fix merged"),
+            );
+          }
           if (scenario === "ready") {
             assertEvidence(retry.message.text);
             assertEvidence(prompts[0]!, true);
@@ -2329,7 +2484,19 @@ it.effect.each([
             assert.include(retry.message.text, "checkpoint-queued-message");
           }
           assert.include(retry.message.text, "Continuity checkpoint for the same conversation");
-          assert.isBelow(Buffer.byteLength(retry.message.text), Buffer.byteLength(transcript) / 4);
+          if (scenario === "cold-retry") {
+            assert.include(retry.message.text, "Publish the docs. Keep every record intact.");
+            assert.include(retry.message.text, "Keep the branch private.");
+            assert.isBelow(
+              retry.message.text.indexOf("Publish the docs. Keep every record intact."),
+              retry.message.text.indexOf("Correction. Review only."),
+            );
+            assert.isBelow(Buffer.byteLength(retry.message.text), 64_000);
+          } else
+            assert.isBelow(
+              Buffer.byteLength(retry.message.text),
+              Buffer.byteLength(transcript) / 4,
+            );
           const accepted = after.contextHandoffs.find(
             (handoff) => handoff.delivery?.status === "inline",
           );
@@ -2867,7 +3034,10 @@ it.effect.each([
                     status: "failed",
                     failureItemOrdinal: 1,
                     failure: {
-                      class: "provider_error",
+                      class: retryDroppedCheckpoint ? "usage_limit" : "provider_error",
+                      ...(retryDroppedCheckpoint
+                        ? { resetAt: DateTime.formatIso(DateTime.add(timestamp, { minutes: 1 })) }
+                        : {}),
                       message: "The scripted runtime dropped the prompt.",
                       code: null,
                       retryable: null,
@@ -2911,6 +3081,19 @@ it.effect.each([
               retry.providerThread.nativeThreadRef?.nativeId,
             );
             if (retryDroppedCheckpoint) {
+              yield* useLegacyCheckpoint(settled, saved.targetRunId);
+              preparingAfterDrop = yield* Deferred.make<Fiber.Fiber<unknown, unknown>>();
+              yield* sweep;
+              assert.isTrue((yield* store.getThread(threadId)).limitRecovery?.autoResume);
+              assert.equal(
+                (yield* Fiber.await(yield* Deferred.await(preparingAfterDrop)))._tag,
+                "Success",
+              );
+              preparingAfterDrop = undefined;
+              assert.equal(calls, 2);
+              yield* send("repeat-after-drop", "/compact");
+              yield* worker.drain();
+              assert.equal(calls, 2);
               const next = yield* send(
                 "checkpoint-after-confirmed-drop",
                 "Continue after the confirmed drop.",
@@ -2928,10 +3111,12 @@ it.effect.each([
                 ) ?? [],
                 1,
               );
+              assert.include(startedAgain.turn.message.text, "This prompt is dropped.");
               yield* finishTurn(startedAgain, next.sequence);
               yield* send("checkpoint-after-delivery", "Continue with the final review.");
               yield* worker.drain();
               assert.lengthOf(turns, 6);
+              assert.notInclude(turns[5]!.turn.message.text, "This prompt is dropped.");
               assert.notInclude(
                 turns[5]!.turn.message.text,
                 "Continuity checkpoint for the same conversation",
@@ -3008,8 +3193,13 @@ it.effect.each([
           );
           return;
         }
+        if (scenario === "manual-upgrade" || scenario === "manual-then-compact") {
+          yield* useLegacyCheckpoint(compacted, compacted.runs.at(-1)!.id);
+        }
         if (scenario === "manual-then-compact") {
           yield* send("repeat-manual-checkpoint", "/compact");
+          yield* worker.drain();
+          yield* send("third-manual-checkpoint", "/compact");
           yield* worker.drain();
           assert.lengthOf(turns, 2);
           assert.equal(calls, 2);
@@ -3028,6 +3218,7 @@ it.effect.each([
         assert.include(continued.message.text, "Hold the PR until the documentation is ready.");
         if (scenario === "ready") assertEvidence(continued.message.text);
         assert.include(continued.message.text, "without changing the public format");
+        assert.notInclude(continued.message.text, "Obsolete report.");
         assert.equal(
           (continued.message.text.match(/Continuity checkpoint for the same conversation/g) ?? [])
             .length,

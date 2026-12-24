@@ -1,4 +1,6 @@
 import { expect, test } from "vite-plus/test";
+import { historyCost, renderHistory } from "@t3tools/provider-core/server/handoffBudget";
+import type { ThreadCheckpointEntry } from "@t3tools/provider-core/server/textGeneration";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { renderThreadCheckpoint } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
@@ -7,7 +9,7 @@ import {
   fitCheckpoint,
   prepareCheckpointInput,
 } from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
-import { cases } from "./cases.ts";
+import { cases, reportHistory } from "./cases.ts";
 import { grade } from "./grade.ts";
 
 test.each(cases)("preserves checkpoint continuity for $id", (fixture) => {
@@ -60,6 +62,36 @@ test("rejects stale, unsupported and incomplete claims", () => {
 test("requires event citations even when the paused branch is visible in app state", () => {
   const fixture = cases.find(({ id }) => id === "delegated-brief-and-command-evidence")!;
   const input = prepareCheckpointInput(fixture.initial, undefined, true)!;
+  const incremental = prepareCheckpointInput(
+    [...fixture.initial, ...fixture.later],
+    { through: fixture.initial.at(-1)!.ordinal, tail: input.reserved },
+    true,
+  )!;
+  for (const batch of [input, incremental]) {
+    for (const lines of batch.chunks) {
+      const { prompt, aliases } = checkpointPrompt({
+        previous: [],
+        events: lines.map(({ line }) => line),
+        recent: batch.recentText,
+        state: "{}",
+      });
+      expect(aliases.has("delegated")).toBe(true);
+      expect(prompt).toContain("Post both assessments before integration.");
+      expect(prompt).toContain("Restore the old codec on failure.");
+    }
+  }
+  const brief = fixture.initial[0]!;
+  const hidden = "Wait for both reviewers before continuing.";
+  const extended = {
+    ...brief,
+    message: { ...brief.message, text: "a".repeat(5_000) + hidden + "b".repeat(15_000) },
+  };
+  const segmented = prepareCheckpointInput(
+    [extended, ...fixture.initial.slice(1), ...fixture.later],
+    { through: fixture.initial.at(-1)!.ordinal, tail: input.reserved },
+    true,
+  )!;
+  expect(segmented.chunks.flat().some(({ line }) => line.includes(hidden))).toBe(true);
   const chunk = input.chunks[0]!;
   const state = JSON.stringify({ status: "paused", branch: "fix-parser" });
   const { prompt } = checkpointPrompt({
@@ -259,4 +291,144 @@ test("scopes short citations to the supplied chunk and restores provenance befor
   );
   expect(fitCheckpoint([{ ...goal, text: " " }], sources)).toBe("empty-text");
   expect(fitCheckpoint([], sources)).toBe("missing-goal");
+});
+
+test("answers from original reports after six rewrites and a later reversal", () => {
+  const first = prepareCheckpointInput(reportHistory, undefined, true)!;
+  expect(first.chunks).toHaveLength(6);
+  const eventId = (run: number) =>
+    reportHistory.find((event) => event.ordinal === run)!.message.itemId;
+  let entries: ThreadCheckpointEntry[] = [];
+  for (const [chunk, lines] of first.chunks.entries()) {
+    const { prompt, sources, aliases } = checkpointPrompt({
+      previous: entries,
+      chunk,
+      events: lines.map(({ line }) => line),
+      recent: first.recentText,
+      state: " ".repeat(3_200),
+    });
+    expect(Buffer.byteLength(prompt)).toBeLessThanOrEqual(64_000);
+    if (chunk === 0) {
+      expect(prompt.indexOf("No pull request yet.")).toBeLessThan(
+        prompt.indexOf("tracking issue is closed"),
+      );
+    } else {
+      expect(prompt).toContain("tracking issue is closed");
+    }
+    const notes: ThreadCheckpointEntry[] = [
+      { section: "goal", text: "Review the docs.", sources: [aliases.get(eventId(45))!] },
+      { section: "open", text: "Parser work still pending.", sources: [aliases.get(eventId(4))!] },
+    ];
+    if (chunk === 0)
+      notes.push({
+        section: "attempt",
+        text: "Change 817 merged.",
+        sources: [aliases.get(eventId(8))!],
+      });
+    const fitted = fitCheckpoint(notes, sources);
+    if (typeof fitted === "string") throw new Error(fitted);
+    entries = fitted;
+  }
+  const render = (input: typeof first) => {
+    const context = renderThreadCheckpoint({
+      entries,
+      originals: input.originals,
+      humanSources: input.humanSources,
+      state: "{}",
+      prefix: "fixture",
+      fingerprint: "fixture",
+      modelSelection: { instanceId: ProviderInstanceId.make("fixture"), model: "fixture" },
+    });
+    const tail = input.recent.map(({ message }) => message);
+    expect(historyCost(tail, context)).toBeLessThan(64_000);
+    return renderHistory(tail, context);
+  };
+  const result = (delivery: string) =>
+    delivery
+      .split("\n")
+      .findLast(
+        (line) => line.includes("Parser task") && line.includes('"author":"automated input"'),
+      );
+  const delivery = render(first);
+  expect(result(delivery)).toContain("merged");
+  expect(delivery.indexOf("Parser work still pending.")).toBeLessThan(
+    delivery.indexOf("tracking issue is closed"),
+  );
+  expect(delivery).toContain("https://github.com/acme/app/pull/817");
+  expect(delivery).toContain(eventId(8));
+  expect(delivery).toContain("Never publish or deploy.");
+  expect(delivery).toContain("Checked batch 45.");
+  const report = reportHistory.find((event) => event.ordinal === 8)!;
+  const text =
+    "Parser task merged. " +
+    "wait for checks ".repeat(120) +
+    "Parser task reverted. Issue reopened. No permission to deploy.";
+  const followup = (text: string) =>
+    prepareCheckpointInput(
+      [
+        ...reportHistory,
+        {
+          ...report,
+          ordinal: 46,
+          automatedBody: text,
+          message: { ...report.message, itemId: TurnItemId.make("x".repeat(134)), text },
+        },
+      ],
+      {
+        through: 45,
+        tail: new Set([...first.reserved, ...first.recent.map((event) => event.message.itemId)]),
+      },
+      true,
+    )!;
+  const later = followup(text);
+  const statement = "Parser task was not reverted after change 817 merged.";
+  const negative = followup(
+    "Build notes and diagnostics. ".repeat(110) +
+      statement +
+      " No further work is planned. The release manager has already been informed.",
+  );
+  expect(render(negative)).toContain(statement);
+  expect(negative.recentText).toContain(statement);
+  const wrapped = statement.replace("not reverted", "not\nreverted");
+  const reversal = "Parser task reverted after change 817 merged because " + "a".repeat(132) + ".";
+  for (const outcome of [
+    wrapped +
+      " No further work is planned. The release manager has already been informed as it was Friday last week.",
+    reversal,
+  ]) {
+    const report = followup(
+      "Parser task merged. " + "Build notes and diagnostics. ".repeat(110) + outcome,
+    );
+    const expected = JSON.stringify(outcome).slice(1, -1);
+    expect(render(report)).toContain(expected);
+    expect(report.recentText).toContain(expected);
+  }
+  const opening = "Parser task reverted after change 817 merged because " + "a".repeat(38) + ".";
+  const closing = "Parser task merged after change 817 landed because " + "a".repeat(82) + ".";
+  const noisy = "Build notes and diagnostics. ".repeat(120);
+  const recent = followup(opening + " " + noisy);
+  expect(render(recent)).toContain(opening);
+  expect(recent.recentText).toContain(opening);
+  const short = followup("Parser task merged. " + reversal);
+  expect(render(short)).toContain(reversal);
+  expect(short.recentText).toContain(reversal);
+  const plain = "Parser task merged and the tracking issue was closed " + "detail ".repeat(1_000);
+  const earlier = (plain: string) =>
+    prepareCheckpointInput(
+      reportHistory.map((event) =>
+        event === report
+          ? { ...event, automatedBody: plain, message: { ...event.message, text: plain } }
+          : event,
+      ),
+      undefined,
+      true,
+    )!;
+  const completed = earlier(noisy + closing);
+  expect(render(completed)).toContain(closing);
+  expect(completed.recentText).toContain(closing);
+  const unpunctuated = earlier(plain);
+  expect(render(unpunctuated)).toContain(plain.slice(0, 52));
+  expect(unpunctuated.recentText).toContain(plain.slice(0, 52));
+  expect(result(render(later))).toContain("reverted. Issue reopened.");
+  expect(render(later)).toContain("Never publish or deploy.");
 });

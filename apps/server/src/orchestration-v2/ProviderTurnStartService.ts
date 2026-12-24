@@ -31,7 +31,6 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
-import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import {
   classifyCodexManagedError,
   isCodexRejectedAudioInput,
@@ -98,14 +97,14 @@ import {
   contextUsageForHandoff,
   historicalMessage,
   latestNativeContextUsage,
-  historyCost,
 } from "@t3tools/provider-core/server/handoffBudget";
 import {
   deliverContextHandoffs,
   isSlashCommandMessage,
   scheduledResponseContext,
   withInlineContext,
-  renderThreadCheckpoint,
+  checkpointDeliveryCost,
+  checkpointCoveredIds,
 } from "./ContextHandoffDelivery.ts";
 import { isProviderCommand, outputInstructions } from "./runOutput.ts";
 import { canSuggestPrompt } from "@t3tools/provider-core/server/promptSuggestion";
@@ -137,7 +136,8 @@ import {
   stoppedDelegatedTasksNote,
   stoppedPullRequestWatchesNote,
 } from "./RestartBackgroundNote.ts";
-import { ThreadCheckpoints } from "./ThreadCheckpointService.ts";
+import { checkpointVersion } from "./threadCheckpoint.ts";
+import { canSupersedeManualCheckpoint, ThreadCheckpoints } from "./ThreadCheckpointService.ts";
 import { contextRotationRequested } from "./ForkContextRotation.ts";
 
 export class ProviderTurnStartError extends Schema.TaggedError<ProviderTurnStartError>()(
@@ -1155,11 +1155,8 @@ export const layer: Layer.Layer<
         source.ordinal >= contextBoundary &&
         !projection.runs.some(
           (later) =>
-            later.providerThreadId === source.providerThreadId &&
-            later.status !== "rolled_back" &&
-            !compactionCommandMessageIds.has(later.userMessageId) &&
-            (later.status === "completed" || deliveredRunIds().has(later.id)) &&
-            runRanAfter(later, source),
+            canSupersedeManualCheckpoint(source, later, compactionCommandMessageIds) &&
+            (later.status === "completed" || deliveredRunIds().has(later.id)),
         );
       const isPendingForRun = (handoff: OrchestrationV2ContextHandoff, anyProviderThread = false) =>
         handoff.status === "ready" &&
@@ -1984,6 +1981,26 @@ export const layer: Layer.Layer<
         slashCommand && deferredManualCheckpoint !== undefined
           ? handoffs.filter((handoff) => handoff !== deferredManualCheckpoint)
           : handoffs;
+      // Compute retry coverage from the copies that will actually be delivered.
+      if (
+        effectiveHandoffs.some(
+          ({ history }) =>
+            history?.checkpoint && !history.checkpoint.prefix.startsWith(checkpointVersion),
+        )
+      ) {
+        const rebuilt = yield* Effect.result(
+          Effect.forEach(effectiveHandoffs, threadCheckpoints.rebuildLegacy),
+        );
+        if (rebuilt._tag === "Failure") {
+          yield* settleStartFailure({
+            signal: "legacy-checkpoint-delivery-failure",
+            title: "Couldn't deliver the saved checkpoint",
+            error: rebuilt.failure,
+          });
+          return;
+        }
+        effectiveHandoffs = rebuilt.success;
+      }
       let resumeFellBack = false;
       const goalDriver =
         session.driver === "codex" ||
@@ -2256,9 +2273,11 @@ export const layer: Layer.Layer<
         const deliveredItemIds = new Set(
           settledHandoffs.flatMap((handoff) => handoff.delivery?.itemIds ?? []),
         );
-        const coveredItemIds = new Set([
+        const coveredItemIds = new Set<string>([
           ...deliveredItemIds,
+          ...effectiveHandoffs.flatMap(checkpointCoveredIds),
           ...settledHandoffs.flatMap((handoff) => [
+            ...checkpointCoveredIds(handoff),
             ...(handoff.history?.omittedItemIds ?? []),
             ...(handoff.delivery?.omittedItemIds ?? []),
           ]),
@@ -2400,14 +2419,32 @@ export const layer: Layer.Layer<
               : (yield* projectionStore.getProviderSwitchHistory(input.threadId, [
                   ...missedRunIds,
                 ])).flatMap((item) => ("skipped" in item ? [] : [item]));
+          // Only missed requests after a deferred manual checkpoint belong at
+          // the end. Older requests need a known position in its timeline.
+          const runsById = new Map(projection.runs.map((source) => [source.id, source]));
+          const inCheckpoint =
+            resumeFellBack && rewoundHandoff === undefined
+              ? new Set(
+                  effectiveHandoffs.flatMap(
+                    ({ history }) => history?.checkpoint?.retryPositions?.map(([id]) => id) ?? [],
+                  ),
+                )
+              : undefined;
           const missedItems = missedHistory.filter(
-            (item) => !isCovered(item) && ("unread" in item || historicalMessage(item) !== null),
+            (item) =>
+              (!inCheckpoint ||
+                inCheckpoint.has(item.id) ||
+                (item.runId !== null &&
+                  deferredManualCheckpoint !== undefined &&
+                  (runsById.get(item.runId)?.ordinal ?? 0) >
+                    deferredManualCheckpoint.coveredRunOrdinals.to &&
+                  "type" in item &&
+                  item.type === "user_message")) &&
+              !isCovered(item) &&
+              ("unread" in item || historicalMessage(item) !== null),
           );
-          // The resume fallback summary already covers every earlier run in order. A
-          // retry copy after it would rank older missed requests as the newest history.
-          // A reused rewound handoff ends at the failed predecessor, so later runs still need it.
           const handoffs =
-            missedItems.length === 0 || (resumeFellBack && rewoundHandoff === undefined)
+            missedItems.length === 0
               ? []
               : [
                   yield* contextHandoffService.prepareProviderHandoff({
@@ -2431,7 +2468,6 @@ export const layer: Layer.Layer<
           // History delivery (inline or injected) is text only, so missed images ride on prompts
           // until a later run's is accepted. Slash command starts carry none. A missed run's
           // own accepted attempt predates its unsent steering input, so it does not count.
-          const runsById = new Map(projection.runs.map((source) => [source.id, source]));
           const messagesById = new Map(projection.messages.map((message) => [message.id, message]));
           let lastPromptOrdinal = 0;
           for (const attempt of acceptedAttempts) {
@@ -2469,7 +2505,19 @@ export const layer: Layer.Layer<
             ["turnItems"],
             { turnItemTypes: ["user_message"] },
           );
-          const boundary = contextBoundaryOrdinal({ runs, turnItems: prompts });
+          // A pending checkpoint already represents its whole range. Replaying
+          // even its omitted inputs after the checkpoint can undo corrections.
+          let boundary = contextBoundaryOrdinal({ runs, turnItems: prompts });
+          for (const handoff of effectiveHandoffs) {
+            if (
+              handoff.history?.checkpoint &&
+              handoff.threadId === threadId &&
+              handoff.toProviderThreadId === providerThread.id &&
+              handoff.coveredRunOrdinals.from <= Math.max(1, boundary)
+            ) {
+              boundary = Math.max(boundary, handoff.coveredRunOrdinals.to + 1);
+            }
+          }
           const from = Math.max(1, boundary);
           // One kept-run predicate feeds both the stored range and the item filter below, so
           // coverage cannot claim a run the filter excludes. Seeding at `from` preserves
@@ -2531,7 +2579,8 @@ export const layer: Layer.Layer<
       );
       const recoveryHandoff = yield* Effect.cached(prepareRecoveryHandoff());
       const withRecoveryHandoff = (handoff: OrchestrationV2ContextHandoff | undefined) => {
-        if (handoff === undefined || effectiveHandoffs.includes(handoff)) return effectiveHandoffs;
+        if (handoff === undefined || effectiveHandoffs.some(({ id }) => id === handoff.id))
+          return effectiveHandoffs;
         // Delivery ranks later handoffs as newer history. Pending handoffs from
         // earlier runs predate this summary; handoffs for this run (provider-switch
         // delta, merge-back) are newer and must stay last.
@@ -2887,12 +2936,7 @@ export const layer: Layer.Layer<
         const auxiliaryFits =
           auxiliaryCheckpoint !== undefined &&
           !(yield* hasPendingWork(providerThread)) &&
-          historyCost(
-            auxiliaryCheckpoint.history.messages,
-            auxiliaryCheckpoint.history.coverage +
-              renderThreadCheckpoint(auxiliaryCheckpoint.history.checkpoint),
-          ) +
-            1_024 <=
+          checkpointDeliveryCost(auxiliaryCheckpoint.history) <=
             (yield* handoffContextForThread({ ...providerThread, nativeThreadRef: null }).budget);
         if (auxiliaryCheckpoint !== undefined && !auxiliaryFits) {
           yield* Effect.logInfo("Thread checkpoint fallback", {
@@ -3238,11 +3282,7 @@ export const layer: Layer.Layer<
             !latest ||
             latest.history.checkpoint.fingerprint !==
               auxiliaryCheckpoint?.history.checkpoint.fingerprint ||
-            historyCost(
-              latest.history.messages,
-              latest.history.coverage + renderThreadCheckpoint(latest.history.checkpoint),
-            ) +
-              1_024 >
+            checkpointDeliveryCost(latest.history) >
               (yield* handoffContextForThread({ ...providerThread, nativeThreadRef: null }).budget)
           ) {
             return RETRY_WITHOUT_CHECKPOINT;
@@ -3674,9 +3714,12 @@ export const layer: Layer.Layer<
           runId: run.id,
           providerInstanceId: run.providerInstanceId,
           occurredAt: updatedAt,
-          payload: firstWrite
-            ? { ...handoff, updatedAt }
-            : { ...record, summaryText: "", bodyOmitted: true, updatedAt },
+          payload:
+            firstWrite ||
+            (handoff.history?.checkpoint !== undefined &&
+              !handoff.history.checkpoint.prefix.startsWith(checkpointVersion))
+              ? { ...handoff, updatedAt }
+              : { ...record, summaryText: "", bodyOmitted: true, updatedAt },
         } satisfies OrchestrationV2DomainEvent;
       });
       const persistHandoff = (handoff: OrchestrationV2ContextHandoff, firstWrite = false) =>
