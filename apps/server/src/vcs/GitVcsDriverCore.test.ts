@@ -940,7 +940,8 @@ it.effect("hands a worktree created ahead to the next thread, or deletes it", ()
     });
     const used = yield* createAhead;
     const input = { cwd, refName, newRefName: "topic", path: null };
-    const { worktree } = yield* driver.createWorktree(input, options);
+    const owned = { ...options, ownerId: "launch:topic" };
+    const { worktree } = yield* driver.createWorktree(input, owned);
     assert.isFalse(NodeFS.existsSync(used.path));
     assert.equal(yield* git(worktree.path, ["status", "--porcelain", "--branch"]), "## topic");
     yield* Fiber.join(used.fiber);

@@ -178,9 +178,10 @@ export const REMOVED_PATHS = [
   // Sidebar host-pressure pill dismissals; the fork shows load on the Fleet page.
   "packages/client-runtime/src/hostPressureDismissals.*",
   "apps/web/src/components/sidebar/SidebarHostPressureWarning.*",
-  // Terminal input and thread title helpers shared only by the native mobile apps.
+  // Terminal input, thread title and model option helpers shared only by the native mobile apps.
   "packages/client-runtime/src/mobileTerminalInput.*",
   "packages/client-runtime/src/mobileThreadTitle.*",
+  "packages/client-runtime/src/modelOptionMemory.*",
   // Row dragging, SF Symbols and link storage shared only by the native mobile apps.
   "packages/client-runtime/src/groupedRowDrag.*",
   "packages/client-runtime/src/machineSymbols.*",
