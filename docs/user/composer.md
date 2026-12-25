@@ -132,7 +132,7 @@ Leaving reasoning level or service tier unset uses the provider's own configurat
 
 ## Quote an assistant response
 
-Select text within one assistant response or an expanded proposed plan and choose
+Select text within one assistant response, an HTML preview in the chat, or an expanded proposed plan and choose
 **Cite** in the toolbar next to the selection. You can add a comment about the quote and write instructions
 around it.
 

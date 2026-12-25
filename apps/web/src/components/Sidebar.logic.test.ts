@@ -1162,7 +1162,7 @@ describe("resolveSidebarRouteReveal", () => {
         delegatedUnderParent: new Set(),
         findThread,
       }),
-    ).toEqual({ pendingKey: hiddenKey, widensScope: true });
+    ).toEqual({ pendingKey: hiddenKey, hiddenThread: hidden });
     // Selecting another project makes the parent represent the same open remote task.
     expect(
       resolveSidebarRouteReveal({
@@ -1175,7 +1175,7 @@ describe("resolveSidebarRouteReveal", () => {
         delegatedUnderParent: new Set(),
         findThread,
       }),
-    ).toEqual({ pendingKey: null, widensScope: false });
+    ).toEqual({ pendingKey: null, hiddenThread: null });
   });
 });
 

@@ -278,7 +278,8 @@ Press `Escape` while dragging to cancel.
 
 By default, environments settle inactive threads after seven days and settle
 threads whose pull request merged. A closed pull request can also settle an idle
-thread. An empty thread's inactivity counts from when it was created.
+thread. An empty thread's inactivity counts from when it was created. When an agent merges a pull
+request or is woken by its merge or close, it can keep the thread open if work or a question for you is left.
 Work in progress, pending questions or approvals, and background work the agent
 is waiting on prevent automatic settlement. An open pull request does not prevent inactivity
 settlement unless you turn on **Keep threads with a PR** in **Settings → Threads**,
@@ -440,7 +441,7 @@ with what the thread knows, and the thread keeps working while you ask.
 Start a message with `/side` or `/btw`, then your question.
 You can also choose **Side chat** from the **+** menu in the right panel. The side
 chat opens as a tab there, with its own composer. To ask about a passage, select text in an assistant
-message and choose **Ask in side chat**: a new side chat opens with the selection quoted
+message or an HTML preview in the chat and choose **Ask in side chat**: a new side chat opens with the selection quoted
 in its composer, and nothing is sent until you send it. The action shows once the
 thread's worktree is set up. Side chats do not show in the
 sidebar. Find one again under **Side chats** in thread details, where it opens

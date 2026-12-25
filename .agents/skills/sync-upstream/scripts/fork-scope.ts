@@ -87,6 +87,7 @@ export const REMOVED_PATHS = [
   "evals/vite.config.ts",
   "oxlint-plugin-t3code/vite.config.ts",
   "packages/contracts/vite.config.ts",
+  "packages/provider-copilot/vite.config.ts",
   "packages/provider-core/vite.config.ts",
   "packages/provider-cursor/vite.config.ts",
   "packages/provider-opencode/vite.config.ts",

@@ -78,6 +78,7 @@ const DISPLAY_NAMES: Record<VendorCliInstallDriver, string> = {
   codex: "Codex",
   antigravity: "Antigravity",
   opencode: "OpenCode",
+  githubCopilot: "GitHub Copilot",
   kiro: "Kiro",
   pi: "Pi",
   muse: "Muse Code",

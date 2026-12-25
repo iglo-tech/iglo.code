@@ -8,7 +8,7 @@ never into settings.json. You can also edit the environment's `<iglo.code home>/
 Agent sessions get the change when they next start.
 
 **Found in your agents** in Settings → Tools lists the servers Claude, Codex, Grok Build, Kiro,
-Antigravity and fx load from their own config files on that environment. **Add** copies one
+GitHub Copilot, Antigravity and fx load from their own config files on that environment. **Add** copies one
 into iglo.code's list, so every agent gets it. `${NAME}` references come along; keys and other values
 written into the agent's config don't, so the form asks for them again. iglo.code never changes those
 files. A server that signs in with OAuth needs signing in again in iglo.code.
@@ -103,7 +103,7 @@ Set `"enabled": false` on a server to switch it off without removing it. The nam
 `iglo-code-direct` are taken by iglo.code's own servers.
 
 These servers come on top of the ones each agent loads from its own config, which iglo.code never
-edits. Claude, Codex, Grok Build, OpenCode and the ACP agents (such as Kiro and Antigravity) get
+edits. Claude, Codex, Grok Build, OpenCode, GitHub Copilot and the ACP agents (such as Kiro and Antigravity) get
 them. An ACP agent that doesn't support URL servers gets only the command ones, plus the servers
 iglo.code signed in to through the MCP gateway. OpenCode 1.x gets
 them only when iglo.code starts the OpenCode server, not on one set by URL. Muse Code and Pi aren't
@@ -112,7 +112,7 @@ supported yet.
 ## Skills
 
 `"disabledSkills": ["grill-me"]` hides those skills from agents on the environment. Use each skill's
-exact name. Only Claude, Codex and OpenCode apply it; other agents have no way to hide one skill, so they
+exact name. Only Claude, Codex, OpenCode and GitHub Copilot apply it; other agents have no way to hide one skill, so they
 can still use it.
 
 ## Per project

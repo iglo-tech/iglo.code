@@ -15,7 +15,7 @@ with a harness underneath. iglo.code uses those harnesses; it does not work
 without one.
 
 Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google
-Antigravity, Kiro, Pi, Muse Code, or fx. [Provider setup](./install.md#providers)
+Antigravity, Kiro, Pi, Muse Code, fx, or GitHub Copilot. [Provider setup](./install.md#providers)
 
 ## Can I use it with my Claude Code subscription?
 

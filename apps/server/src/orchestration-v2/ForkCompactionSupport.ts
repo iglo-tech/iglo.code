@@ -12,6 +12,7 @@ const NATIVE_COMPACTION_DRIVERS: ReadonlySet<string> = new Set([
   "claudeAgent",
   "codex",
   "cursor",
+  "githubCopilot",
   "muse",
   "opencode",
   "pi",

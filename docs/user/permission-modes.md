@@ -55,7 +55,7 @@ the parent conversation with the subagent's name, so you can respond without swi
 ## Provider differences
 
 Providers enforce permissions differently. Some read-only actions can proceed in **Supervised**.
-**Auto** uses automatic review on Codex, Claude, Grok Build, Antigravity, Muse Code, and fx; providers without
+**Auto** uses automatic review on Codex, Claude, Grok Build, Antigravity, Muse Code, fx, and GitHub Copilot; providers without
 an equivalent, including OpenCode, fall back to asking. On Antigravity, actions their review
 does not approve come to you for approval. On fx, prompts it still sends also come to you.
 
@@ -70,6 +70,9 @@ iglo.code offers no **Auto-accept edits** for Muse Code. A Muse thread set to it
 
 iglo.code offers no **Auto-accept edits** for fx, and **Full access** only with fx 0.0.14 or later. An fx
 thread set to a mode its fx lacks runs in **Supervised**.
+
+In every mode, GitHub Copilot reads workspace files and runs commands it considers read-only without asking.
+See [GitHub Copilot](./providers-copilot.md#permission-modes).
 
 Grok Build restricted modes enable the SDK sandbox where supported. See the
 [Windows permission limits](./providers-grok.md#capabilities-and-limits).

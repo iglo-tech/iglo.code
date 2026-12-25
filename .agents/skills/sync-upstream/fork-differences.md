@@ -71,7 +71,7 @@ current when an authorized change replaces a decision.
 - **Provider CLIs install only through the vendor's own installer.** Install (Settings, Welcome,
   `provider_install`, `iglo.code provider install`) runs the official command from
   `packages/shared/src/vendorCliInstall.ts` for every driver that has one (Claude, Codex,
-  Antigravity, OpenCode, Kiro, Pi, Muse, fx) through `VendorCliInstallation`, streams its
+  Antigravity, OpenCode, GitHub Copilot, Kiro, Pi, Muse, fx) through `VendorCliInstallation`, streams its
   output (URL credentials masked) into `ProviderInstallState.command`/`output`, and links to the
   CLI it put on PATH. Upstream's managed downloads stay out: `AntigravityInstallation` and
   `CodexInstallation` only resolve a device binary (PATH `agy`/`codex`, or Binary path) and fall
@@ -1100,7 +1100,7 @@ current when an authorized change replaces a decision.
   through `systemPrompt.append` and the SubagentStart hook (ToolSearch variant), Codex in the
   `t3_code_tools` context entry, ACP drivers through `t3AcpPromptWithInstructions`
   (`hasMemoryTools`, proxy variant for deferred-proxy), Grok Build through
-  `t3OrchestrationPrompt`, OpenCode through `t3OrchestrationSystemPrompt`, Pi through
+  `t3OrchestrationPrompt`, OpenCode and GitHub Copilot through `t3OrchestrationSystemPrompt`, Pi through
   `IGLO_CODE_PI_MEMORY_INSTRUCTIONS`, and Muse through `buildRuntimeInstructions`. Keep these
   hooks when upstream rewrites those adapters or the instruction builders. Upstream's
   browser block (capability `preview`) rides beside memory in the same builders: the fork

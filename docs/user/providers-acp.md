@@ -6,7 +6,7 @@ own models, tools, and sign-in, while iglo.code provides projects, threads, chec
 delegation.
 
 Agents that iglo.code supports as their own providers, such as Codex, Claude, Grok Build, OpenCode,
-Pi, and [Antigravity](./providers-antigravity.md), don't appear in the Registry list. Enable them in
+Pi, GitHub Copilot, and [Antigravity](./providers-antigravity.md), don't appear in the Registry list. Enable them in
 **Settings → Providers** instead.
 
 iglo.code prefers the current ACP v2 preview protocol and uses its richer messages, usage, plans,

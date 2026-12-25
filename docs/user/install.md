@@ -100,7 +100,8 @@ computer.
 | Pi                  | Install [Pi](./providers-pi.md#set-up-pi) with Node.js 22.19 or newer, then run `pi` and `/login`.                                      |
 | Muse Code           | Install [Muse Code](https://dev.meta.ai/docs/muse-code) on the server, run `muse login`, then enable it in Settings → Providers.        |
 | fx                  | Install [fx](https://fx.sh) with `curl -fsSL https://fx.sh/setup.sh \| bash`, then run `fx login`.                                      |
-| ACP Registry agents | Add GitHub Copilot and other [ACP agents](./providers-acp.md#add-an-agent) from **Settings → Providers → Add provider → Show more**.    |
+| GitHub Copilot      | Install the [Copilot CLI](./providers-copilot.md) with `curl -fsSL https://gh.io/copilot-install \| bash`, then run `copilot login`.    |
+| ACP Registry agents | Add other [ACP agents](./providers-acp.md#add-an-agent) from **Settings → Providers → Add provider → Show more**.                       |
 
 iglo.code has no install method of its own for provider CLIs. **Install** in a
 provider's settings, on the Welcome page, or from an agent runs the vendor's
@@ -151,7 +152,8 @@ display their original values.
 For provider-specific setup and accounts, see [Codex](./providers-codex.md),
 [Claude](./providers-claude.md), [OpenCode](./providers-opencode.md),
 [Antigravity](./providers-antigravity.md), [Kiro](./providers-kiro.md),
-[Pi](./providers-pi.md), [Muse Code](./providers-muse.md), [fx](./providers-fx.md), and
+[Pi](./providers-pi.md), [Muse Code](./providers-muse.md), [fx](./providers-fx.md),
+[GitHub Copilot](./providers-copilot.md), and
 [ACP Registry agents](./providers-acp.md).
 
 ### Set up providers from an agent or the command line
