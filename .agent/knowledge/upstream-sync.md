@@ -18,6 +18,7 @@ Lessons from past imports. The procedure is the
 - In `ThreadLaunchService`, the fork records `createdWorktreePath` only when a worktree is claimed. Do not take back upstream's assignment after `createWorktree`: cancelling a resumed launch would then delete a checkout the launch does not own.
 - Run `bun apps/server/src/bin.ts --version` right after the merge. An import of a Node-only builtin such as `node:sea` stops the CLI at startup while type checks, lint and unit tests still pass.
 - Fork-only tests break without conflicts when upstream adds a service dependency, a required method or a stricter lint rule. List them by comparing `git ls-files` with `git ls-tree -r --name-only <upstream>`, run them, and run the full pre-push `vp run check`. A check of changed files misses a rule that now fails in an unchanged fork file.
+- Upstream dispatches its `__*` worker commands in `binMain.ts`, which `fork-scope.ts` prunes without a notice. Diff that file between the two upstream revisions and port each new command to `apps/server/src/bin.ts`. A missing one fails only when its worker runs.
 - When upstream code requires a service the fork removed, the type error can appear far away, where the server or CLI layers are composed. Look in the import for the new use of that service.
 
 ## Migrations
