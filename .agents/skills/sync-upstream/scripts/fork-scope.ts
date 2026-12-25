@@ -202,6 +202,8 @@ export const REMOVED_PATHS = [
   "scripts/notify-discord-release.*",
   "scripts/resolve-previous-release-tag.*",
   "scripts/aur-release.*",
+  ".github/scripts/publish-release.*",
+  ".github/scripts/release-version.*",
   // Tests of code that stays dormant here: T3 Connect, relay, Clerk, guest links, and desktop-only
   // paths. The code is still wired in (it is unreachable at runtime), so only its tests are pruned.
   "apps/server/src/cloud/CloudLink.test.ts",

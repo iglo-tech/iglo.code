@@ -225,9 +225,9 @@ current when an authorized change replaces a decision.
   guest-link, and desktop-bridge paths are pruned in `fork-scope.ts` while their code stays;
   when upstream adds a test for such a path, add it there instead of fixing it. `iglo.code app`
   (`apps/server/src/cli/app.*`, which only activates a desktop app) and the Labs guest-links row
-  (`GuestLinksRow` / `guest-links`) stay removed. Upstream's
+  (`GuestLinksRow` / `guest-links`) stay removed, and so does the desktop-only **Keep running in tray** row. Upstream's
   release helpers that the local release never runs (`aur-release`, `notify-discord-release`,
-  `resolve-previous-release-tag`) are pruned the same way.
+  `resolve-previous-release-tag`, and `publish-release` and `release-version` in `.github/scripts`) are pruned the same way.
 - **Web-only access.** `iglo.code mcp url` reports the running server’s own endpoint and never suggests a Connect tunnel. Keep shared Home Screen widget storage and migrations for compatibility, but leave the phone widget tools off by default and omit the native placement guide.
 - **No mobile app pairing link.** `iglo.code pair` and headless startup output
   (`cli/pair.ts`, `startupAccess.ts`) print the pairing URL, token, and a QR
@@ -705,7 +705,8 @@ current when an authorized change replaces a decision.
   `refs/iglo.code/worktree-owners/`) and can resume an interrupted creation at its
   recorded path. Keep that body when upstream restructures `createWorktree`; upstream
   #53503's per-branch creation lock wraps the whole call in the driver's
-  `createWorktree` forwarder instead.
+  `createWorktree` forwarder instead. A worktree upstream prepares while the user types
+  (`createWorktreeAhead`) is taken only after the branch is claimed, and never on a resume.
 - **Stale untracked totals are dropped after the listing too.** Upstream #55967 skips
   untracked paths that vanished before the intent-to-add, so under Bun a Changes-totals
   listing that overlapped a removed root that came back succeeded with totals for the old

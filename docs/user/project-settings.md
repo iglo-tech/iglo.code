@@ -242,10 +242,15 @@ such as another drive, set **Settings → Worktrees → Worktree location** to a
 `D:\worktrees` or `~/worktrees`. The setting is per machine. Existing worktrees stay where they
 are, and cleanup covers both the default folder and the custom one.
 
-## Fast worktree checkout on macOS
+## Fast worktree checkout
 
-Fast worktree checkout is a beta. Turn it on for each Mac in **Settings → Labs → Fast worktree
-checkout**. iglo.code then keeps a few recent checkouts of each repository in the `caches` folder of
+Fast worktree checkout is a beta. Turn it on for each machine in **Settings → Labs → Fast worktree
+checkout**.
+
+On Linux, iglo.code prepares a new thread's worktree while you type the first message, so the thread
+starts sooner. A worktree you don't use is deleted after five minutes.
+
+On a Mac, iglo.code keeps a few recent checkouts of each repository in the `caches` folder of
 the iglo.code home directory. A new worktree is cloned from one of them with APFS copy-on-write, which is
 about twice as fast as writing every file and makes the first `git status` in it fast as well.
 Turning it off deletes the cache.

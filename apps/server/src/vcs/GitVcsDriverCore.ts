@@ -10891,6 +10891,15 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     return line?.slice(ref.length + 1) ?? "";
   });
 
+  // By project folder: a worktree created while the message that will use it is typed.
+  const makeEarlyWorktree = (path: string, commitSha: string) => ({
+    path,
+    commitSha,
+    ready: Deferred.makeUnsafe<void, GitCommandError>(),
+    used: Deferred.makeUnsafe<void>(),
+  });
+  const earlyWorktrees = new Map<string, ReturnType<typeof makeEarlyWorktree>>();
+
   const createWorktree = Effect.fn("createWorktree")(function* (
     input: VcsCreateWorktreeInput,
     options: GitVcsDriver.CreateWorktreeOptions | undefined,
@@ -11485,46 +11494,74 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     let claimed = false;
     const onWorktreeClaimed = progress?.onWorktreeClaimed;
     const branchToRemove = createdBranchName;
+    const claimWorktree = onWorktreeClaimed
+      ? Effect.uninterruptible(
+          onWorktreeClaimed(worktreePath).pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                claimed = true;
+              }),
+            ),
+          ),
+        )
+      : Effect.void;
+    // A resumed launch keeps its recorded name, whose folder can exist: Git would move into it.
+    const early =
+      input.path == null && options?.resume !== true && branchToRemove !== undefined
+        ? earlyWorktrees.get(input.cwd)
+        : undefined;
+    const takeEarlyWorktree =
+      early === undefined
+        ? Effect.succeed(false)
+        : Effect.gen(function* () {
+            const ref = `refs/heads/${targetBranch}`;
+            const git = (cwd: string, ...args: string[]) =>
+              runGit("GitVcsDriver.createWorktree.useEarly", cwd, args);
+            const { commitSha } = yield* resolveCommit({ cwd: input.cwd, revision: ref });
+            // Only one move can succeed, so neither a second send nor its deletion can share it.
+            const used = Deferred.await(early.ready).pipe(
+              Effect.andThen(
+                git(input.cwd, "worktree", "move", "--", early.path, worktreePath).pipe(
+                  Effect.andThen(git(worktreePath, "symbolic-ref", "HEAD", ref)),
+                  Effect.andThen(Deferred.succeed(early.used, undefined)),
+                  Effect.andThen(claimWorktree),
+                  Effect.uninterruptible,
+                ),
+              ),
+            );
+            return commitSha === early.commitSha && (yield* Effect.isSuccess(used));
+          });
+    const checkOutWorktree = (
+      fastCheckout
+        ? checkoutCache
+            .create({
+              prepared: options?.preparedCheckout,
+              cwd: input.cwd,
+              worktreePath,
+              refName: checkoutRef,
+              checkoutWorkers,
+              lockReason,
+            })
+            .pipe(
+              Effect.filterOrElse(
+                (created) => created !== null,
+                () => stockCheckout.pipe(Effect.as(null)),
+              ),
+            )
+        : stockCheckout.pipe(Effect.as(null))
+    ).pipe(
+      Effect.tap(sparseCheckout),
+      Effect.tap(
+        fastCheckout
+          ? checkoutCache.schedule(worktreePath, cacheGeneration, checkoutWorkers)
+          : Effect.void,
+      ),
+      Effect.tap(claimWorktree),
+    );
     let cloned: { readonly wroteFiles: boolean } | null = null;
     if (!checkoutExists)
-      cloned = yield* (
-        fastCheckout
-          ? checkoutCache
-              .create({
-                prepared: options?.preparedCheckout,
-                cwd: input.cwd,
-                worktreePath,
-                refName: checkoutRef,
-                checkoutWorkers,
-                lockReason,
-              })
-              .pipe(
-                Effect.filterOrElse(
-                  (created) => created !== null,
-                  () => stockCheckout.pipe(Effect.as(null)),
-                ),
-              )
-          : stockCheckout.pipe(Effect.as(null))
-      ).pipe(
-        Effect.tap(sparseCheckout),
-        Effect.tap(
-          fastCheckout
-            ? checkoutCache.schedule(worktreePath, cacheGeneration, checkoutWorkers)
-            : Effect.void,
-        ),
-        Effect.tap(
-          onWorktreeClaimed
-            ? Effect.uninterruptible(
-                onWorktreeClaimed(worktreePath).pipe(
-                  Effect.andThen(
-                    Effect.sync(() => {
-                      claimed = true;
-                    }),
-                  ),
-                ),
-              )
-            : Effect.void,
-        ),
+      cloned = yield* takeEarlyWorktree.pipe(
+        Effect.flatMap((taken) => (taken ? Effect.succeed(null) : checkOutWorktree)),
         Effect.onError((cause) =>
           branchToRemove !== undefined && !claimed
             ? // A failed hook keeps its worktree, as Git does; only a cancel abandons it.
@@ -11603,6 +11640,50 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       },
     };
   });
+
+  /** Keeps a worktree until a thread moves it, five minutes pass or the caller goes. */
+  const createWorktreeAhead = Effect.fn("createWorktreeAhead")(
+    function* (input: VcsCreateWorktreeInput, options?: GitVcsDriver.CreateWorktreeOptions) {
+      const { cwd } = input;
+      const { commitSha } =
+        (input.startFromOrigin ? yield* fetchWorktreeBaseCommit(input) : null) ??
+        (yield* resolveCommit({ cwd, revision: input.refName }));
+      const home = yield* HostProcess.HomeDirectory;
+      const custom = options?.worktreesDirectory ?? "";
+      const parent = resolveWorktreesDirectory(custom, worktreesDir, path, home) ?? worktreesDir;
+      // Beside the final one, so moving it never leaves the drive or needs a new folder.
+      const folder = path.join(parent, path.basename(cwd), `.early-${yield* random.uuidV4()}`);
+      const unused = `${folder}-unused`;
+      const early = makeEarlyWorktree(folder, commitSha);
+      earlyWorktrees.set(cwd, early);
+      const detached = { cwd, refName: commitSha, path: folder };
+      // Git cannot move a worktree whose submodules are checked out; the thread's own launch does it.
+      const ahead = { ...options, submodules: "none" } as const;
+      yield* createWorktree(detached, ahead, readGitCommonDir(cwd)).pipe(
+        Effect.asVoid,
+        Deferred.into(early.ready),
+        // Killed midway, Git can leave a folder it refuses to remove.
+        Effect.uninterruptible,
+        Effect.andThen(Deferred.await(early.used)),
+        Effect.timeoutOption("5 minutes"),
+        // Moved aside first, as a thread could still take a folder that is being emptied.
+        Effect.ensuring(
+          Effect.sync(() => earlyWorktrees.get(cwd) === early && earlyWorktrees.delete(cwd)).pipe(
+            Effect.andThen(
+              runGit("GitVcsDriver.createWorktree.drop", cwd, ["worktree", "move", folder, unused]),
+            ),
+            Effect.as(unused),
+            Effect.orElseSucceed(() => folder),
+            Effect.flatMap((path) => removeWorktree({ cwd, path, force: true })),
+            Effect.ignore,
+          ),
+        ),
+      );
+      return { worktree: { path: folder, refName: commitSha } };
+    },
+    // Every edit asks again once this ends, so a failed fetch must not end it at once.
+    Effect.tapError(() => Effect.sleep("5 minutes")),
+  );
 
   const fetchRefIntoBranch: GitVcsDriver.GitVcsDriver["Service"]["fetchRefIntoBranch"] = Effect.fn(
     "GitVcsDriver.fetchRefIntoBranch",
@@ -12746,6 +12827,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     resolveBranchName,
     listRefs,
     createWorktree: Effect.fnUntraced(function* (input, options) {
+      if (input.ahead) return yield* createWorktreeAhead(input, options);
       // Share a successful common-dir lookup across naming, unlock, and invalidation; retry null/errors.
       let cachedCommonDir: string | null = null;
       const resolveCommonDir = Effect.gen(function* () {
