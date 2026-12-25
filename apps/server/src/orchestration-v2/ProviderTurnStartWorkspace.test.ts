@@ -1,6 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { EventId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -54,6 +56,7 @@ const layerTest = layerRestore.pipe(
   Layer.provideMerge(layerRealGit),
   Layer.provideMerge(ServerSettings.layerTest()),
   Layer.provideMerge(SqlitePersistence.layerMemory),
+  Layer.provideMerge(Layer.succeed(HostProcess.ExecutablePath, bunExecutable)),
   Layer.provideMerge(NodeServices.layer),
 );
 

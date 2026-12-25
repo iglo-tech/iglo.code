@@ -469,7 +469,7 @@ describe("EnvironmentProviderSettings instance removal", () => {
       {
         operation: "upsert",
         instanceId: customId,
-        instance: { driver, displayName: "Home", usageAccess: "allowed" },
+        instance: { driver, displayName: "Home", usageAccess: "denied" },
       },
       {},
     );

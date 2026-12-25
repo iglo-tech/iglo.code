@@ -89,7 +89,9 @@ current when an authorized change replaces a decision.
   profile's `antigravity-acp`; on macOS the read keeps the real home for the login Keychain. The
   driver deletes upstream-era `usage-home` copies at startup. See 03_providers.md.
   `ProviderSetupSection.tsx` and the runtime text in `CodexSetupSection.tsx` keep the fork's own
-  install state. Upstream reads it from `providerRuntimeState` and `managedCodexStatus` in
+  install state, shown as an "Installation" row with the vendor command and its output in upstream's
+  settings layout. Upstream's `useProviderProgramActions` and `DownloadProgress` (managed downloads and
+  updates) stay out. Upstream reads it from `providerRuntimeState` and `managedCodexStatus` in
   `client-runtime/providerInstall.ts`, which describe managed downloads and serve only its phone app here.
   Upstream's Node.js precheck in the driver's health check (`resolveNodeExecutable`, "requires
   Node.js") stays out: the browser helper runs on the server's own Bun interpreter.
@@ -740,7 +742,7 @@ current when an authorized change replaces a decision.
   surface: an instance without a `usageAccess` answer is read
   (`isProviderUsageAccessAllowed` in `contracts/providerInstance.ts`), `UsageSummary`
   no longer carries `accessRequests`, and the Welcome checkbox, Usage question, and
-  thread-details dialog (`UsageAccessDialog`) are gone. Only an explicit `denied` from the Settings switch
+  thread-details dialog (`UsageAccessDialog`) are gone. Only an explicit `denied` from the "Show in Usage" switch
   stops reading. Keep this when upstream changes usage access. Since access starts
   allowed here, denying it is the common change, so `ClaudeDriver` publishes its snapshot through
   `hideDeniedWorkspace`: the managed snapshot keeps a workspace a later probe omits,

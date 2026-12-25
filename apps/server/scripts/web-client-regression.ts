@@ -530,7 +530,10 @@ export async function runWebClientRegression(
         new URL(`/settings/providers?machine=${seeded.descriptor.environmentId}`, primary.origin)
           .href,
       );
-      await page.getByRole("button", { name: "Select Fixture sign-in", exact: true }).click();
+      await page
+        .getByRole("navigation", { name: "Providers", exact: true })
+        .getByRole("button", { name: /^Fixture sign-in/ })
+        .click();
       await page.getByRole("button", { name: "Sign in", exact: true }).last().click();
       await visible(page.getByRole("button", { name: "Copy sign-in link", exact: true }));
       await page.getByRole("button", { name: "Copy sign-in link", exact: true }).click();
