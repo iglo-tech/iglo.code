@@ -61,6 +61,7 @@
     "packages/client-runtime/src/issueLinks.ts": ["exports"],
     "packages/client-runtime/src/issuePresentation.ts": ["exports"],
     "packages/client-runtime/src/threadMessageJump.ts": ["exports"],
+    "packages/client-runtime/src/htmlRenderCitation.ts": ["exports"],
     "packages/client-runtime/src/state/assets.ts": ["exports"],
     "packages/client-runtime/src/state/savedDrafts.ts": ["exports"],
     "packages/client-runtime/src/threadJumpHints.ts": ["exports"],

@@ -7,6 +7,9 @@
     "./settings": "./src/settings.ts",
     "./server": "./src/server.ts"
   },
+  "scripts": {
+    "test": "vp test run --config ../../vite.config.ts --dir ."
+  },
   "dependencies": {
     "@microsoft/copilot-sdk": "2.0.16",
     "@t3tools/contracts": "workspace:*",
