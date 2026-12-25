@@ -387,7 +387,8 @@ function CleanupResults({
             }
             control={
               (entry.outcome === "removed" ||
-                (entry.outcome === "kept" && entry.bytes !== null)) && (
+                (entry.outcome === "kept" &&
+                  (entry.bytes !== null || entry.bytesFreed !== undefined))) && (
                 <span className="text-xs text-muted-foreground">
                   {[
                     entry.kind !== "worktree" && entry.files !== null
@@ -400,6 +401,9 @@ function CleanupResults({
                         )}`
                       : null,
                     entry.bytes !== null ? formatBytes(entry.bytes) : null,
+                    entry.bytesFreed !== undefined
+                      ? gt`${{ size: formatBytes(entry.bytesFreed) }} freed`
+                      : null,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -848,12 +852,12 @@ export function WorktreeCleanupSection() {
                   managedPaths={lockablePath("worktreeKeepWhen")}
                   description={
                     settings.worktreeKeepWhen === "any-local-files"
-                      ? gt`Includes ignored files, except node_modules.`
+                      ? gt`Includes ignored files, except node_modules. Kept worktrees lose only node_modules.`
                       : settings.worktreeKeepWhen === "tracked-changes"
-                        ? gt`Deletes untracked and ignored files, including .env.`
+                        ? gt`Deletes untracked and ignored files, including .env. Kept worktrees lose only installed packages and build caches.`
                         : settings.worktreeKeepWhen === "save-changes"
-                          ? gt`Saves edits and untracked files to a Git ref under refs/iglo.code-saved, then deletes the worktree. Deletes ignored files, including .env.`
-                          : gt`Keeps edits and untracked files. Deletes ignored files, including .env.`
+                          ? gt`Saves edits and untracked files to a Git ref under refs/iglo.code-saved, then deletes the worktree. Deletes ignored files, including .env. Kept worktrees lose only installed packages and build caches.`
+                          : gt`Keeps edits and untracked files. Deletes ignored files, including .env. Kept worktrees lose only installed packages and build caches.`
                   }
                   serverScoped={!isProjectScope}
                   control={

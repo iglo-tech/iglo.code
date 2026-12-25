@@ -100,7 +100,7 @@ computer.
 | Pi                  | Install [Pi](./providers-pi.md#set-up-pi) with Node.js 22.19 or newer, then run `pi` and `/login`.                                      |
 | Muse Code           | Install [Muse Code](https://dev.meta.ai/docs/muse-code) on the server, run `muse login`, then enable it in Settings → Providers.        |
 | fx                  | Install [fx](https://fx.sh) with `curl -fsSL https://fx.sh/setup.sh \| bash`, then run `fx login`.                                      |
-| GitHub Copilot      | Install the [Copilot CLI](./providers-copilot.md) with `curl -fsSL https://gh.io/copilot-install \| bash`, then run `copilot login`.    |
+| GitHub Copilot      | Install the [Copilot CLI](./providers-copilot.md) with `curl -fsSL https://gh.io/copilot-install \| bash`, then sign in from Settings.  |
 | ACP Registry agents | Add other [ACP agents](./providers-acp.md#add-an-agent) from **Settings → Providers → Add provider → Show more**.                       |
 
 iglo.code has no install method of its own for provider CLIs. **Install** in a

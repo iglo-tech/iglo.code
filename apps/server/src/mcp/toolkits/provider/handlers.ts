@@ -263,6 +263,8 @@ const signInView = (state: ProviderAuthState): Omit<ProviderMcpSignInResult, "pr
           }
         : { ...base, needs: "settings" as const };
     }
+    // Saving a login unencrypted is the user's decision, not the agent's.
+    case "plaintextStorage":
     case "terminal":
       return { ...base, needs: "settings" as const };
   }

@@ -300,6 +300,16 @@ Existing prompts for deleting a worktree manually remain available when this pol
 
 Choose **Delete now** to run the enabled rules immediately. The latest results show which
 worktrees were removed or kept and why, plus any failures.
+
+When a worktree is due but stays because of its local changes, cleanup still deletes what can be
+reinstalled or rebuilt: Git-ignored `node_modules` folders, and Git-ignored folders that their
+tool tagged as a cache with `CACHEDIR.TAG` (such as Cargo's `target`). Every other file stays,
+including `.env`. With **Any local files**, only `node_modules` goes. An ignore rule must name the
+folder itself: `node_modules/*` does not count. Folders that contain a Git repository stay, and so
+do installs that would free under 50 MB, such as pnpm packages that share disk space with the pnpm
+store. The thread shows a notice. Your setup script does not run again, so reinstall before you
+continue.
+
 Results also list folders in the worktree folder that no thread uses, with their sizes. A Git
 worktree among them, such as one an agent created itself, is removed once its last Git activity is
 older than its project's inactive retention, under the same local-change rule; one with commits

@@ -757,7 +757,8 @@ current when an authorized change replaces a decision.
   `provider.install.*` and `provider.auth.*` RPCs; changes need full access
   (`writesEnvironment`), the MCP counterpart of `providers:manage`, and sign-in
   hands back only URLs (without account hints such as `id_token_hint`), device
-  codes, and non-secret codes. `provider_install` also enables or disables an
+  codes, and non-secret codes. A step that is the user's decision, such as saving a login
+  unencrypted (`plaintextStorage`), answers `needs: "settings"`. `provider_install` also enables or disables an
   instance and `provider_sign_in` signs out; agents cannot change the
   sign-in of the provider they run on. `iglo.code provider`
   ([cli/provider.ts](../../../apps/server/src/cli/provider.ts)) drives those

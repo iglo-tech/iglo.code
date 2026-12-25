@@ -97,8 +97,8 @@ over 200,000 tokens. Each Claude provider's settings can override it:
   still applies, and you can still compact by hand.
 
 A scheduled task that continues the same thread sends `/compact` right after
-its run when its next run comes after the cache expires. **Never** turns this
-off.
+its run when neither it nor another task continues the thread before the cache
+expires. **Never** turns this off.
 
 Other providers that report when their prompt cache expires follow the same setting.
 
