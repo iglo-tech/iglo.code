@@ -292,7 +292,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       if (executable !== null) return executable;
       return yield* installationError(
         "resolve",
-        `No Antigravity CLI at ${override}. Install it on this device with \`${installCommand}\`, or fix Binary path, then recheck.`,
+        `No Antigravity CLI at ${override}. Install it on this device with \`${installCommand}\`, or fix Command in its settings, then recheck.`,
       );
     }
     const fromPath =

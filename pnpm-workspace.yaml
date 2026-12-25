@@ -33,7 +33,7 @@ catalog:
   "@effect/openapi-generator": 4.2.0
   "@effect/platform-bun": 4.2.0
   "@effect/platform-node": 4.2.0
-  "@effect/platform-node-shared": 4.2.0
+  "@effect/platform-node-shared": 4.2.2
   "@effect/vitest": 4.2.0
   "@legendapp/list": 3.9.0
   "@noble/curves": 1.9.1
@@ -51,7 +51,7 @@ catalog:
   "@types/react-dom": ~19.3.0
   "@types/ws": 8.18.2
   culori: ^4.0.2
-  effect: 4.2.0
+  effect: 4.2.2
   jose: 6.2.2
   jsonc-parser: 3.3.1
   jszip: 3.10.1
@@ -197,12 +197,12 @@ patchedDependencies:
   "@muse-code/sdk@1.4.6": patches/@muse-code__sdk@1.4.6.patch
   # The spawner takes an injected spawn function (and uses it for taskkill) so Windows launches
   # can run on worker threads: apps/server/src/process/SpawnWorker.ts.
-  "@effect/platform-node-shared@4.2.0": patches/@effect__platform-node-shared@4.2.0.patch
+  "@effect/platform-node-shared@4.2.2": patches/@effect__platform-node-shared@4.2.2.patch
   # Preserve resume for runs saved before 1.5.4. Report startup phases and background
   # shells to the host. Refresh model lists on a miss and clone marketplace caches sparsely.
   "@cursor/sdk@1.7.0": patches/@cursor__sdk@1.7.0.patch
   # The MCP Events extension (SEP-3415) on effect/ai, until Effect ships it.
-  effect@4.2.0: patches/effect@4.2.0.patch
+  effect@4.2.2: patches/effect@4.2.2.patch
   # A browser test's first tester socket can close before opening on a busy runner; the
   # reconnect then opens but the tester keeps waiting on the dead attempt and fails after 60s.
   # https://github.com/vitest-dev/vitest/issues/10166
@@ -265,12 +265,12 @@ minimumReleaseAgeExclude:
   - "@effect/graphql-generator@4.2.0"
   - "@effect/openapi-generator@4.2.0"
   - "@effect/platform-bun@4.2.0"
-  - "@effect/platform-node-shared@4.2.0"
+  - "@effect/platform-node-shared@4.2.2"
   - "@effect/platform-node@4.2.0"
   - "@effect/sql-pg@4.2.0"
   - "@effect/sql-sqlite-do@4.2.0"
   - "@effect/vitest@4.2.0"
-  - effect@4.2.0
+  - effect@4.2.2
   - "@voidzero-dev/vite-plus-core@8.4.0"
   - "@voidzero-dev/vite-plus-darwin-arm64@1.9.0"
   - "@voidzero-dev/vite-plus-darwin-x64@1.9.0"

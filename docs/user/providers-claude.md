@@ -29,10 +29,10 @@ CLAUDE_CONFIG_DIR=~/.claude_personal claude auth login
 
 Add another Claude instance in **Settings > Providers**:
 
-| Instance        | Binary path | CLAUDE_CONFIG_DIR path |
-| --------------- | ----------- | ---------------------- |
-| Claude Work     | `claude`    | Leave empty            |
-| Claude Personal | `claude`    | `~/.claude_personal`   |
+| Instance        | Command  | Config folder        |
+| --------------- | -------- | -------------------- |
+| Claude Work     | `claude` | Leave empty          |
+| Claude Personal | `claude` | `~/.claude_personal` |
 
 An empty config-directory setting uses Claude Code's normal configuration. The
 custom setting changes `CLAUDE_CONFIG_DIR`, leaving `HOME` and the system keychain
@@ -171,10 +171,10 @@ CLAUDE_CONFIG_DIR=~/.claude_personal claude auth login
 
 Add another Claude instance in **Settings > Providers**:
 
-| Instance        | Binary path | CLAUDE_CONFIG_DIR path |
-| --------------- | ----------- | ---------------------- |
-| Claude Work     | `claude`    | Leave empty            |
-| Claude Personal | `claude`    | `~/.claude_personal`   |
+| Instance        | Command  | Config folder        |
+| --------------- | -------- | -------------------- |
+| Claude Work     | `claude` | Leave empty          |
+| Claude Personal | `claude` | `~/.claude_personal` |
 
 An empty config-directory setting uses Claude Code's normal configuration. The
 custom setting changes `CLAUDE_CONFIG_DIR`, leaving `HOME` and the system keychain
@@ -229,8 +229,8 @@ which refuses skills reserved for manual invocation.
 ## Task lists
 
 To show Claude task lists in the web app, add
-`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` under **Variables** in the Claude instance's
-**Environment** section in **Settings > Providers**. Each update shows as a Tasks
+`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` under **Environment variables** in the Claude
+instance's settings in **Settings > Providers**. Each update shows as a Tasks
 row in the thread; open it to see every step.
 
 ## Sign in to an MCP server
@@ -257,7 +257,7 @@ your signed-in sites. Claude still uses iglo.code's own browser for normal previ
   browser it connects to.
 - If iglo.code does not find your browser profile, add `--chrome` to **Launch arguments**.
 - To turn it off, add `--no-chrome` to **Launch arguments**. You can also set
-  `CLAUDE_CODE_ENABLE_CFC=0` in the instance's **Environment → Variables** or in your user or
+  `CLAUDE_CODE_ENABLE_CFC=0` in the instance's **Environment variables** or in your user or
   managed Claude settings, or turn off **Enabled by default** in Claude Code's `/chrome` menu.
 - Turning off **Settings → Browser → Agent browser access** only stops iglo.code from turning it
   on automatically. Your explicit Claude in Chrome settings still apply. Project settings cannot
@@ -268,7 +268,7 @@ your signed-in sites. Claude still uses iglo.code's own browser for normal previ
 ## OpenRouter
 
 Create a Claude instance with its own config directory, such as
-`~/.claude_openrouter`, and keep **Binary path** set to `claude`. In that instance's
+`~/.claude_openrouter`, and keep **Command** set to `claude`. In that instance's
 **Environment variables**, use:
 
 | Variable               | Value                                     |

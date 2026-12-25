@@ -13,7 +13,7 @@ iglo.code can run [fx](https://fx.sh). fx uses the login on the machine that run
 2. Run `fx login` in a terminal on that machine.
 3. Open **Settings → Providers**, enable fx, and refresh the provider.
 
-If `fx` is not on the server's `PATH`, set **Binary path** to the executable.
+If `fx` is not on the server's `PATH`, set **Command** to the executable.
 
 iglo.code supports fx 0.0.13 and later. Use the latest release when you can; macOS needs version 15 or later for fx releases after 0.0.13.
 
@@ -21,9 +21,9 @@ Every fx instance on the same machine shares that machine's fx login. iglo.code 
 
 ## Update fx
 
-When a newer fx release is out, the fx card in **Settings → Providers** shows it. For standalone installs, **Update now** runs the instance's selected executable with `upgrade`, including one set in **Binary path**. For Homebrew's `fx-agent` formula, it uses the owning Homebrew installation to run `brew upgrade fx-agent` and checks Homebrew's release version. If that ownership cannot be confirmed, update through your package manager yourself. For mise-managed installs, iglo.code checks stable releases but leaves updates to your mise configuration. MacPorts and Nix installs are also left to their package manager.
+When a newer fx release is out, the fx card in **Settings → Providers** shows it. For standalone installs, **Update** runs the instance's selected executable with `upgrade`, including one set in **Command**. For Homebrew's `fx-agent` formula, it uses the owning Homebrew installation to run `brew upgrade fx-agent` and checks Homebrew's release version. If that ownership cannot be confirmed, update through your package manager yourself. For mise-managed installs, iglo.code checks stable releases but leaves updates to your mise configuration. MacPorts and Nix installs are also left to their package manager.
 
-To update a standalone install manually, run `fx upgrade` on the server's machine. If **Binary path** is set, run that exact executable instead, for example `"/path/to/fx" upgrade`. Standalone version checks cover stable releases only; use the same manual command to get newer dev builds on fx's dev channel. On macOS 14 or earlier, which newer fx releases do not support, iglo.code does not offer fx updates.
+To update a standalone install manually, run `fx upgrade` on the server's machine. If **Command** is set, run that exact executable instead, for example `"/path/to/fx" upgrade`. Standalone version checks cover stable releases only; use the same manual command to get newer dev builds on fx's dev channel. On macOS 14 or earlier, which newer fx releases do not support, iglo.code does not offer fx updates.
 
 ## Backends, models, and effort
 

@@ -89,7 +89,7 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
       return yield* new ProviderSetupError({
         instanceId,
         operation,
-        detail: `This instance uses the executable at ${binaryPath}. Install or update it there yourself, or clear Binary path.`,
+        detail: `This instance uses the executable at ${binaryPath}. Install or update it there yourself, or clear Command in its settings.`,
       });
     }
     // The vendor scripts install into these folders, so their verify step must look there too.

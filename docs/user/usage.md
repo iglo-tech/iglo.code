@@ -19,7 +19,7 @@ the total charge even when those rates are missing. Usage then shows **Unavailab
 partial amount covers only the cached input with known rates.
 
 iglo.code reads an agent's local history for every agent you have turned on. To stop
-reading one agent, switch off **Settings → Providers → Usage access** for it; no
+reading one agent, switch off **Show in Usage** for it in **Settings → Providers**; no
 prompt asks first. Grok Build, OpenCode Go, and Antigravity limits, Claude reset credits, and
 matching Claude limits to your account read the agent's sign-in too, so turning the
 switch off also hides them.
@@ -248,7 +248,7 @@ using a proxy through `ANTHROPIC_AUTH_TOKEN`.
 
 ## Connect a CLIProxyAPI hub
 
-To see pooled accounts, open **Settings → Providers → Usage providers → Add hub**. Choose the
+To see pooled accounts, open **Settings → Providers → Usage sources → Add source → CLIProxyAPI hub**. Choose the
 environment that will connect to the hub and enter its URL and management key.
 
 The hub's Codex, Claude and xAI (shown as Grok) accounts appear under **Usage → Limits**;
@@ -265,7 +265,7 @@ If Claude threads run through the hub, also [set it up to keep Claude's prompt c
 
 ## Connect an HTTP quota source
 
-In **Settings → Providers → Usage providers → Add HTTP source**, choose the environment that can
+In **Settings → Providers → Usage sources → Add source → HTTP quota source**, choose the environment that can
 reach your quota server and enter the full endpoint URL. If the endpoint requires authentication,
 supply a bearer token. The selected environment sends a read-only GET with
 `Accept: application/json` and shows the result in **Usage → Limits**.
