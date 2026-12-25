@@ -187,7 +187,7 @@ shares one icon.
 Below **All projects**, the bell lists every thread that needs you, from any project: a question
 or approval waiting, a failure, or a usage limit. Its red count shows how many.
 Click any project icon to switch the sidebar to that project, or click the top **All projects** icon to show
-threads across all projects. **Shift-click** a project icon or press **Shift-Enter** on a focused project to toggle multi-project selection. Right-click a project
+threads across all projects. **Shift-click** a project icon or press **Shift-Enter** on a focused project to toggle multi-project selection. Opening a thread from another project, such as from a link or the command palette, adds its project to the selection. Right-click a project
 icon to pin it, open its settings, or copy its path. A short mark beside an icon means a thread there finished
 unread, a red count shows how many threads need your input or failed, and a blue dot means work is running.
 
