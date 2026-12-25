@@ -7,8 +7,9 @@ Change a fork decision only when the maintainer requests it. Keep this list
 current when an authorized change replaces a decision.
 
 - **Stop follows every continuation.** `interruptRunFollowingRestart` also follows usage-limit and
-  manual continuations, so it reads the run and all later ones. Upstream's
-  `includeRestartContinuations` filter drops the replacement run (`UsageLimitRecoveryWorker.test.ts`).
+  manual continuations: `continuesSource` walks back through `continuationSource`, where upstream
+  reads only `restartContinuationOfRunId`, and Stop on a limited run revokes its armed recovery
+  (`UsageLimitRecoveryWorker.test.ts`).
 - **Quota waits and updates.** Buffered provider wakes bypass delegate admission so their
   terminal result can arm recovery. Keep quota-held prompts interruptible. Idle updates
   recheck confirmed reset times at handoff and count live tasks separately from finished

@@ -225,6 +225,9 @@ catalogs:
     micromark-util-decode-string:
       specifier: 2.0.1
       version: 2.0.1
+    micromark-util-subtokenize:
+      specifier: 2.1.0
+      version: 2.1.0
     micromark-util-types:
       specifier: 2.0.2
       version: 2.0.2
@@ -339,7 +342,7 @@ pnpmfileChecksum: sha256-G0L7+qfid3Wo9BlLIlMyF/+fqBnAnqHKSe0HlWAtlg8=
 
 patchedDependencies:
   '@cursor/sdk@1.7.0': 47a9f46b03981430fe70c5ba27df1918bd979e5d93385d4e0f7898c6b46b6b12
-  '@effect/platform-node-shared@4.2.0': 393050df0c8016bd28dd54bd330bd658ad48bc1a7b0fc25c007d772fc430f987
+  '@effect/platform-node-shared@4.2.0': f54287939e700ea139a294ec3f7a38d2ef719d48ddf69183a71a1f6cc820f623
   '@effect/vitest@4.2.0': ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0
   '@ff-labs/fff-node@0.11.0': 93f62a76399b435a76588b2bef237db0a1e85880c1ac0d0759c416e9cc579252
   '@legendapp/list@3.9.0': 3dc242f478d91f79c29691d2ef19f55dc74b0744fa2a56080a9af166ef0f886c
@@ -408,7 +411,7 @@ importers:
         version: 4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1)
       '@effect/platform-node-shared':
         specifier: 4.2.0
-        version: 4.2.0(patch_hash=393050df0c8016bd28dd54bd330bd658ad48bc1a7b0fc25c007d772fc430f987)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
+        version: 4.2.0(patch_hash=f54287939e700ea139a294ec3f7a38d2ef719d48ddf69183a71a1f6cc820f623)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       '@ff-labs/fff-node':
         specifier: 0.11.0
         version: 0.11.0(patch_hash=93f62a76399b435a76588b2bef237db0a1e85880c1ac0d0759c416e9cc579252)
@@ -1656,9 +1659,6 @@ importers:
       ffi-rs:
         specifier: 1.3.7
         version: 1.3.7
-      get-east-asian-width:
-        specifier: ^1.6.0
-        version: 1.6.0
       gt-i18n:
         specifier: 12.0.0
         version: 12.0.0(typescript@6.0.3)
@@ -1677,6 +1677,9 @@ importers:
       mdast-util-to-hast:
         specifier: 13.2.1
         version: 13.2.1(patch_hash=57ea46c73aea3c876ab8d351fe0482ddd081dcb4a0610576e399dbe5eb59d2b1)
+      micromark:
+        specifier: 4.0.2
+        version: 4.0.2(patch_hash=cb79edde7eca83bbcaaafb6ceb7b044b81b987314cde4910823b15257ecada67)
       micromark-extension-directive:
         specifier: 'catalog:'
         version: 4.0.0
@@ -1686,6 +1689,9 @@ importers:
       micromark-util-decode-string:
         specifier: 'catalog:'
         version: 2.0.1
+      micromark-util-subtokenize:
+        specifier: 'catalog:'
+        version: 2.1.0
       property-information:
         specifier: ^7.2.0
         version: 7.2.0
@@ -8625,7 +8631,7 @@ snapshots:
     transitivePeerDependencies:
       - encoding
 
-  '@effect/platform-node-shared@4.2.0(patch_hash=393050df0c8016bd28dd54bd330bd658ad48bc1a7b0fc25c007d772fc430f987)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))':
+  '@effect/platform-node-shared@4.2.0(patch_hash=f54287939e700ea139a294ec3f7a38d2ef719d48ddf69183a71a1f6cc820f623)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))':
     dependencies:
       '@types/ws': 8.18.2
       effect: 4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)
@@ -8636,7 +8642,7 @@ snapshots:
 
   '@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1)':
     dependencies:
-      '@effect/platform-node-shared': 4.2.0(patch_hash=393050df0c8016bd28dd54bd330bd658ad48bc1a7b0fc25c007d772fc430f987)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
+      '@effect/platform-node-shared': 4.2.0(patch_hash=f54287939e700ea139a294ec3f7a38d2ef719d48ddf69183a71a1f6cc820f623)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       effect: 4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)
       redis: 6.2.1
       undici: 8.12.4

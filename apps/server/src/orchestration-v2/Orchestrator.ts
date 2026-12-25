@@ -213,10 +213,10 @@ import {
   delegatedTaskAwaitsWork,
   delegatedTaskResultRun,
   delegatedTaskRuns,
-  isAwaitedWork,
   isRestartContinuationSource,
   isRestartNoteSource,
   latestRestartContinuation,
+  otherLostWorkOwners,
   restartContinuationBlockReason,
   runOutcome,
 } from "./RestartBackgroundNote.ts";
@@ -8855,10 +8855,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   ) {
     // A source cut mid-turn still owes its own report.
     if (!isRestartNoteSource(source, providerTurns)) return source;
-    const runIds = (source.restartCancelledBackgroundWork ?? [])
-      .filter(isAwaitedWork)
-      .map((work) => work.runId ?? source.id);
-    if (runIds.length === 0 || runIds.includes(source.id)) return source;
+    const runIds = otherLostWorkOwners(source);
+    if (runIds.length === 0) return source;
     // The dispatch projection can omit older completed runs.
     const { runs } = yield* projectionStore.getThreadRecords(source.threadId, ["runs"], { runIds });
     return runs.toSorted((a, b) => b.ordinal - a.ordinal)[0] ?? source;
@@ -9084,7 +9082,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           now,
           isRestartNoteSource(source, projection.providerTurns),
         ) !== undefined ||
-        (yield* stopReachedRun(command, command.threadId, source.id))
+        (yield* stopReachedRun(command, command.threadId, source.id)) ||
+        (yield* stopReachedRun(
+          command,
+          command.threadId,
+          (yield* lostWorkOwner(source, projection.providerTurns).pipe(mapDispatchError(command)))
+            .id,
+        ))
       ) {
         // Preserve the current row so stale automatic deliveries receive an
         // accepted receipt without changing work or repeatedly retrying.
@@ -9173,13 +9177,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? command.senderThreadId === command.threadId && isActiveRun(run)
         : run.id === taskSourceRunId,
     );
-    const continuedTaskId = (
+    const taskOwnerRun =
       command.restartContinuationOfRunId === undefined || taskSourceRun === undefined
         ? taskSourceRun
         : yield* lostWorkOwner(taskSourceRun, projection.providerTurns).pipe(
             mapDispatchError(command),
-          )
-    )?.delegatedTaskId;
+          );
+    const continuedTaskId = taskOwnerRun?.delegatedTaskId;
 
     // Idle compaction gives the agent no turn in which to keep its thread open again.
     if (
@@ -9436,14 +9440,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               : {}),
           };
     const continuedRunId =
-      command.restartContinuationOfRunId ??
-      command.usageLimitContinuationOfRunId ??
-      command.manualContinuationOfRunId;
-    const outputSchema =
-      command.outputSchema ??
-      (continuedRunId === undefined
-        ? undefined
-        : projection.runs.find((run) => run.id === continuedRunId)?.outputSchema);
+      command.usageLimitContinuationOfRunId ?? command.manualContinuationOfRunId;
+    const continuedRun =
+      command.restartContinuationOfRunId !== undefined
+        ? taskOwnerRun
+        : continuedRunId === undefined
+          ? undefined
+          : projection.runs.find((run) => run.id === continuedRunId);
+    const outputSchema = command.outputSchema ?? continuedRun?.outputSchema;
     const schemaProblem =
       command.outputSchema === undefined
         ? null
@@ -20699,10 +20703,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* threadDispatch.withLock(
         command.threadId,
         Effect.gen(function* () {
-          // Stop also follows usage-limit and manual continuations, which
-          // includeRestartContinuations leaves out.
+          // Every run Stop can still act on: active, queued, latest, or owed a continuation.
           const projection = yield* loadProjectionForCommand(command, ["runs"], {
-            forkSource: { point: { type: "run", runId: command.runId }, withLaterWork: true },
+            stopRunIds: [command.runId],
           });
           const source = projection.runs.find((run) => run.id === command.runId);
           if (source === undefined) {
@@ -20712,29 +20715,50 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               cause: `Run ${command.runId} no longer exists.`,
             });
           }
-          let run = source;
-          for (const candidate of projection.runs) {
-            if (continuationSource(candidate) !== run.id || cancelledBeforeStart(candidate))
-              continue;
-            if (candidate.manualContinuationOfRunId !== undefined) {
-              // Resume after an interruption or missing workspace is the person's own turn.
-              const { turnItems } = yield* projectionStore
-                .getThreadRecords(command.threadId, ["turnItems"], {
-                  turnItemTypes: ["error"],
-                  turnItemRunId: run.id,
-                })
+          const workOwner = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
+            if ((run.restartCancelledBackgroundWork?.length ?? 0) === 0) return run;
+            const { providerTurns } = yield* loadProjectionForCommand(command, ["providerTurns"], {
+              providerTurnAttemptIds: run.activeAttemptId === null ? [] : [run.activeAttemptId],
+            });
+            return yield* lostWorkOwner(run, providerTurns).pipe(mapDispatchError(command));
+          });
+          // A restart continuation names the thread's latest run, which can differ from the run whose work it redoes.
+          // Usage-limit and manual continuations name the run they resume.
+          const continuesSource = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
+            let current = run;
+            let previousId = continuationSource(current);
+            while (current.id !== source.id && previousId !== undefined) {
+              const previous = yield* projectionStore
+                .getRun(command.threadId, previousId)
                 .pipe(mapDispatchError(command));
-              if (latestRootProviderFailure(run, turnItems)?.class !== "usage_limit") break;
+              if (previous === undefined) return false;
+              if (current.manualContinuationOfRunId !== undefined) {
+                // Resume after an interruption or missing workspace is the person's own turn.
+                const { turnItems } = yield* projectionStore
+                  .getThreadRecords(command.threadId, ["turnItems"], {
+                    turnItemTypes: ["error"],
+                    turnItemRunId: previous.id,
+                  })
+                  .pipe(mapDispatchError(command));
+                if (latestRootProviderFailure(previous, turnItems)?.class !== "usage_limit") {
+                  return false;
+                }
+              }
+              const owner =
+                current.restartContinuationOfRunId === undefined
+                  ? previous
+                  : yield* workOwner(previous);
+              if (owner.ordinal >= current.ordinal) return false;
+              current = owner;
+              previousId = continuationSource(current);
             }
-            run = candidate;
-          }
+            return current.id === source.id;
+          });
           // Revoke the arm under the dispatch lock. A concurrent delivery either sees
-          // this decision or already has a continuation for the stop above to follow.
-          const allRuns =
-            run.status === "failed"
-              ? (yield* loadProjectionForCommand(command, ["runs"])).runs
-              : projection.runs;
-          if (run.status === "failed" && latestExecutedRun(allRuns)?.id === run.id) {
+          // this decision or already has a continuation for the loop below to stop.
+          const revokeLimitRecovery = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
+            const allRuns = (yield* loadProjectionForCommand(command, ["runs"])).runs;
+            if (latestExecutedRun(allRuns)?.id !== run.id) return undefined;
             const { turnItems } = yield* projectionStore
               .getThreadRecords(command.threadId, ["turnItems"], {
                 turnItemTypes: ["error"],
@@ -20743,61 +20767,76 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               .pipe(mapDispatchError(command));
             const resetAt = usageLimitRecoveryResetAt(run, allRuns, turnItems);
             if (
-              resetAt &&
-              projection.thread.archivedAt === null &&
-              projection.thread.settledOverride !== "settled"
+              !resetAt ||
+              projection.thread.archivedAt !== null ||
+              projection.thread.settledOverride === "settled"
             ) {
-              const dispatch = yield* dispatchWithReceiptEffect({
-                type: "thread.metadata.update",
-                commandId: command.commandId,
-                threadId: command.threadId,
-                limitRecovery: { runId: run.id, resetAt, autoResume: false, snooze: false },
-              });
-              return { run, dispatch };
+              return undefined;
             }
-          }
-          const target = { ...command, runId: run.id };
-          if (run.status === "queued") {
-            const dispatch = yield* dispatchWithReceiptEffect({
-              type: "queued-run.cancel",
+            return yield* dispatchWithReceiptEffect({
+              type: "thread.metadata.update",
               commandId: command.commandId,
               threadId: command.threadId,
-              runId: run.id,
+              limitRecovery: { runId: run.id, resetAt, autoResume: false, snooze: false },
             });
-            return { run, dispatch };
-          }
-          if (isActiveRun(run)) {
-            const active = yield* loadProjectionForCommand(command, ["runs"], {
-              runStatuses: ["preparing", "starting", "running", "waiting"],
-            });
-            if (active.runs.some((other) => other.ordinal > run.ordinal && isActiveRun(other))) {
-              return { run };
-            }
-            const dispatch = yield* dispatchWithReceiptEffect(target);
-            return { run, dispatch };
-          }
-          const continuation = yield* getRestartContinuation(run).pipe(mapDispatchError(command));
-          // The failure reactor may not have acquired this lock to queue its retry yet.
-          const owesContinuation = Option.isSome(continuation)
-            ? isPendingRestartContinuation(continuation.value)
-            : run.status === "failed" &&
-              run.restartContinuationOfRunId !== undefined &&
-              (yield* readContinuationStartRetry(command.threadId, run.id).pipe(
-                mapDispatchError(command),
-              )) !== undefined;
-          if (!owesContinuation) return { run };
-          if (run.rootNodeId === null || run.providerThreadId === null) {
-            return yield* new OrchestratorDispatchError({
-              commandId: command.commandId,
-              commandType: command.type,
-              cause: `Run ${run.id} is not interruptible.`,
-            });
-          }
-          const dispatch = yield* dispatchWithReceiptEffect(target, [], undefined, {
-            thread: projection.thread,
-            run,
           });
-          return { run, dispatch };
+          let latest: OrchestrationV2Run | undefined;
+          for (const run of projection.runs.toSorted((a, b) => b.ordinal - a.ordinal)) {
+            if (run.id !== source.id && cancelledBeforeStart(run)) continue;
+            if (yield* continuesSource(run)) {
+              if (latest === undefined && run.status === "failed") {
+                const dispatch = yield* revokeLimitRecovery(run);
+                if (dispatch !== undefined) return { run, dispatch };
+              }
+              latest ??= run;
+              if (run.status === "queued") {
+                const dispatch = yield* dispatchWithReceiptEffect({
+                  type: "queued-run.cancel",
+                  commandId: command.commandId,
+                  threadId: command.threadId,
+                  runId: run.id,
+                });
+                return { run, dispatch };
+              }
+              if (isActiveRun(run)) {
+                if (
+                  projection.runs.some((other) => other.ordinal > run.ordinal && isActiveRun(other))
+                ) {
+                  return { run };
+                }
+                const dispatch = yield* dispatchWithReceiptEffect({ ...command, runId: run.id });
+                return { run, dispatch };
+              }
+            }
+            const continuation = yield* getRestartContinuation(run).pipe(mapDispatchError(command));
+            // The failure reactor may not have acquired this lock to queue its retry yet.
+            const owesContinuation = Option.isSome(continuation)
+              ? isPendingRestartContinuation(continuation.value)
+              : run.status === "failed" &&
+                run.restartContinuationOfRunId !== undefined &&
+                (yield* readContinuationStartRetry(command.threadId, run.id).pipe(
+                  mapDispatchError(command),
+                )) !== undefined;
+            if (!owesContinuation) continue;
+            // The Stop belongs to the run whose work it ends, not to a finished run that only carries the note.
+            const owner = yield* workOwner(run);
+            if (!(yield* continuesSource(owner))) continue;
+            if (owner.rootNodeId === null || owner.providerThreadId === null) {
+              return yield* new OrchestratorDispatchError({
+                commandId: command.commandId,
+                commandType: command.type,
+                cause: `Run ${owner.id} is not interruptible.`,
+              });
+            }
+            const dispatch = yield* dispatchWithReceiptEffect(
+              { ...command, runId: owner.id },
+              [],
+              undefined,
+              { thread: projection.thread, run: owner },
+            );
+            return { run: owner, dispatch };
+          }
+          return { run: latest ?? source };
         }),
       );
     });
