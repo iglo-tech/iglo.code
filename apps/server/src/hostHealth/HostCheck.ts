@@ -15,7 +15,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
 
 import * as ProcessRunner from "../processRunner.ts";
 import * as HostHealthStore from "./HostHealthStore.ts";
@@ -155,7 +154,6 @@ export const make = Effect.fn("HostCheck.make")(function* () {
   const path = yield* Path.Path;
   const runner = yield* ProcessRunner.ProcessRunner;
   const store = yield* HostHealthStore.HostHealthStore;
-  const lock = yield* Semaphore.make(1);
   const doctor = Effect.fn("HostCheck.doctor")(function* (): Effect.fn.Return<HostDoctorResult> {
     const root = env.IGLO_CODE_DOCTOR_ROOT;
     const bun = env.IGLO_CODE_DOCTOR_BUN;
@@ -224,16 +222,9 @@ export const make = Effect.fn("HostCheck.make")(function* () {
       Effect.orElseSucceed(() => "unavailable" as const),
     );
   });
-  return lock
-    .withPermitsIfAvailable(1)(
-      Effect.all({ doctor: doctor(), journal: journal() }, { concurrency: 2 }),
-    )
-    .pipe(
-      Effect.map(
-        Option.getOrElse((): HostCheckResult => ({
-          doctor: { state: "inaccessible" },
-          journal: "unavailable",
-        })),
-      ),
-    );
+  // Share an in-flight read across tabs and peer requests. A later refresh must see recovery.
+  return yield* Effect.cachedWithTTL(
+    Effect.all({ doctor: doctor(), journal: journal() }, { concurrency: 2 }),
+    0,
+  );
 });

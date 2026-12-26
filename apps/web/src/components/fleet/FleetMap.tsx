@@ -30,7 +30,6 @@ import {
   hottestSensor,
   usedPercent,
 } from "./hostHealthFormat";
-import { useStaleSample } from "./useStaleSample";
 import { HostStatusBadge } from "./HostStatusBadge";
 import { useFleetNetwork, useHostHealthHistory, useHostHealthSnapshot } from "./useHostHealth";
 
@@ -221,12 +220,13 @@ function wireTone(
   host: FleetHost,
   snapshot: HostHealthSnapshot | null,
   network: FleetHostNetwork,
+  problem: string | null,
 ): WireTone {
   if (host.availability === "offline") return "offline";
   if (host.availability !== "live") return "muted";
   const health = snapshot === null ? null : hostHealthStatus(snapshot);
   if (health === "critical" || network.tone === "critical") return "critical";
-  if (health === "warning" || network.tone === "warning") return "warning";
+  if (problem || health === "warning" || network.tone === "warning") return "warning";
   // Still reading, or the read failed: green would claim a health nobody has seen.
   return health === null ? "muted" : "ok";
 }
@@ -241,8 +241,8 @@ function FleetMapCell({
   readonly onOpen: () => void;
 }) {
   const health = useHostHealthSnapshot(host);
-  const stale = useStaleSample(host, health.data);
-  const tone = wireTone(host, stale ? null : health.data, network);
+  const { stale } = health;
+  const tone = wireTone(host, stale ? null : health.data, network, health.problem);
   return (
     <div className="relative flex min-w-0 flex-col">
       <Wire
@@ -516,7 +516,7 @@ function FleetHostCard({
             <p className="truncate text-2xs text-muted-foreground">{subtitle}</p>
           )}
         </div>
-        {snapshot === null ? null : (
+        {snapshot === null || (!stale && snapshot.alerts.length === 0) ? null : (
           <span className="@max-[20rem]:order-last @max-[20rem]:w-full">
             <HostStatusBadge snapshot={snapshot} stale={stale} />
           </span>
@@ -544,7 +544,14 @@ function FleetHostCard({
           <T>Current health unknown</T>
         </p>
       ) : (
-        <FleetHostSummary host={host} snapshot={snapshot} />
+        <>
+          {health.problem ? (
+            <p role="status" className="text-xs text-warning-foreground wrap-anywhere">
+              {health.problem}
+            </p>
+          ) : null}
+          <FleetHostSummary host={host} snapshot={snapshot} />
+        </>
       )}
       {network.problems.length === 0 ? null : (
         <div className="-mt-1 flex flex-col gap-1 text-2xs">

@@ -13,7 +13,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
-import * as Schedule from "effect/Schedule";
 
 import * as HostHealthStore from "./HostHealthStore.ts";
 
@@ -78,6 +77,7 @@ export class HostIncidents extends Context.Service<
   HostIncidents,
   {
     readonly observe: (events: ReadonlyArray<OrchestrationV2StoredEvent>) => void;
+    readonly sample: Effect.Effect<void>;
     readonly limits: Effect.Effect<Limits>;
   }
 >()("t3/hostHealth/HostIncidents") {}
@@ -153,8 +153,7 @@ const make = Effect.gen(function* () {
     }
     previous = current;
   });
-  yield* sample.pipe(Effect.repeat(Schedule.spaced("10 seconds")), Effect.forkScoped);
-  return HostIncidents.of({ observe, limits: Effect.sync(() => limits) });
+  return HostIncidents.of({ observe, sample, limits: Effect.sync(() => limits) });
 });
 
 export const layer = Layer.effect(HostIncidents, make);

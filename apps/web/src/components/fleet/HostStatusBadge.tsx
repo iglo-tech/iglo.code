@@ -1,6 +1,6 @@
 import type { HostHealthSnapshot } from "@t3tools/contracts/hostHealth";
 import { useGT } from "gt-react";
-import { AlertTriangleIcon, CheckIcon } from "lucide-react";
+import { AlertTriangleIcon } from "lucide-react";
 
 import { Badge } from "../ui/badge";
 import { hostHealthStatus } from "./hostHealthFormat";
@@ -16,14 +16,7 @@ export function HostStatusBadge({
   if (stale) return <Badge variant="outline">{gt`Stale`}</Badge>;
   const status = hostHealthStatus(snapshot);
   const count = snapshot.alerts.length;
-  if (status === "ok") {
-    return (
-      <Badge variant="success">
-        <CheckIcon />
-        {gt`Live metrics OK`}
-      </Badge>
-    );
-  }
+  if (status === "ok") return null;
   return (
     <Badge variant={status === "critical" ? "error" : "warning"}>
       <AlertTriangleIcon />

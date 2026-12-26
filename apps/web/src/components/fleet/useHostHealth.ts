@@ -20,6 +20,8 @@ import { peerLinkEnvironment, peerLinkListsAtom, usePeerLinkHosts } from "../../
 import { type EnvironmentQueryView, useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentsWithScope } from "../../state/session";
+import { useHostCheck } from "./useHostCheck";
+import { useStaleSample } from "./useStaleSample";
 import { type FleetHost, fleetHosts } from "./fleetHosts";
 import { type FleetLinkList, fleetNetwork } from "./fleetNetwork";
 
@@ -75,10 +77,10 @@ export function useFleetHosts(): ReadonlyArray<FleetHost> {
 
 /** The host's latest sample: streamed from a direct connection, re-read through a link. */
 export function useHostHealthSnapshot(
-  host: FleetHost | null,
-): EnvironmentQueryView<HostHealthSnapshot> {
+  host: FleetHost,
+): EnvironmentQueryView<HostHealthSnapshot> & { stale: boolean; problem: string | null } {
   const resolve = useMessages();
-  const live = host !== null && host.availability === "live";
+  const live = host.availability === "live";
   const direct = useEnvironmentQuery(
     live && host.viaEnvironmentId === null
       ? serverEnvironment.hostHealthLive({ environmentId: host.environmentId, input: {} })
@@ -94,8 +96,11 @@ export function useHostHealthSnapshot(
       : null,
     resolve,
   );
-  const result = host?.viaEnvironmentId === null ? direct : linked;
-  return result.error === null ? result : { ...result, data: null };
+  const result = host.viaEnvironmentId === null ? direct : linked;
+  const data = result.error === null && live ? result.data : null;
+  const stale = useStaleSample(host, data);
+  const problem = useHostCheck(host, data !== null && !stale, stale || result.error !== null);
+  return { ...result, data, stale, problem };
 }
 
 export function useHostHealthHistory(

@@ -11,6 +11,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ProcessRunner from "../processRunner.ts";
 import { makeSnapshot } from "./HostHealth.testkit.ts";
 import * as HostHealthCollector from "./HostHealthCollector.ts";
+import * as HostIncidents from "./HostIncidents.ts";
 import * as HostHealthService from "./HostHealthService.ts";
 import * as HostHealthStore from "./HostHealthStore.ts";
 
@@ -46,6 +47,31 @@ describe("HostHealthService", () => {
       );
       assert.strictEqual((yield* service.latest).cpu.utilizationPercent, 4);
     }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("shares background checks with sampling even during simultaneous startup reads", () =>
+    Effect.gen(function* () {
+      let reads = 0;
+      yield* Effect.gen(function* () {
+        const service = yield* HostHealthService.HostHealthService;
+        const initial = yield* Effect.all([service.latest, service.latest], { concurrency: 2 });
+        assert.deepStrictEqual(
+          initial.map((v) => v.cpu.utilizationPercent),
+          [1, 1],
+        );
+        yield* TestClock.adjust("20 seconds");
+        assert.strictEqual(reads, 3);
+      }).pipe(
+        Effect.provide(layer),
+        Effect.provideService(HostIncidents.HostIncidents, {
+          observe: () => {},
+          sample: Effect.sync(() => {
+            reads++;
+          }),
+          limits: Effect.succeed({}),
+        }),
+      );
+    }),
   );
 
   it.effect("a subscriber gets the latest sample, then each new one", () =>

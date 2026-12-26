@@ -6,6 +6,7 @@ import type {
 } from "@t3tools/contracts/hostHealth";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -64,9 +65,14 @@ const make = Effect.fn("HostHealthService.make")(function* (
   const latestRef = yield* Ref.make<Option.Option<HostHealthSnapshot>>(Option.none());
   const changes = yield* PubSub.sliding<HostHealthSnapshot>(8);
 
+  const first = yield* Deferred.make<HostHealthSnapshot>();
   const sample = Effect.gen(function* () {
-    const snapshot = yield* collector.collect;
+    const [snapshot] = yield* Effect.all(
+      [collector.collect, incidents?.sample.pipe(Effect.timeoutOption("1 second")) ?? Effect.void],
+      { concurrency: 2 },
+    );
     yield* Ref.set(latestRef, Option.some(snapshot));
+    yield* Deferred.succeed(first, snapshot);
     yield* store
       .record(snapshot)
       .pipe(
@@ -97,7 +103,7 @@ const make = Effect.fn("HostHealthService.make")(function* (
   );
 
   const latest = Ref.get(latestRef).pipe(
-    Effect.flatMap(Option.match({ onNone: () => sample, onSome: Effect.succeed })),
+    Effect.flatMap(Option.match({ onNone: () => Deferred.await(first), onSome: Effect.succeed })),
   );
 
   // A sample that lands twice is harmless here, so no ordering lock is needed.

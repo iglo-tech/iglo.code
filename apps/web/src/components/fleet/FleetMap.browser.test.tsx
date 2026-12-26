@@ -81,6 +81,8 @@ vi.mock(import("./useHostHealth"), async (original) => ({
   ...(await original()),
   useFleetNetwork: () => network,
   useHostHealthSnapshot: (host: FleetHost | null) => ({
+    stale: false,
+    problem: null,
     data: host?.availability === "live" ? snapshot : null,
     dataUpdatedAt: 0,
     error: null,

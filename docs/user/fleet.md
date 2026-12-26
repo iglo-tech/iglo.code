@@ -26,19 +26,21 @@ one-minute averages for 7 days, and 15-minute averages for 30 days, so the file 
 in a chart mean samples were missing. If a sample is 30 seconds old, Fleet marks it stale and
 hides the current readings until a fresh sample arrives.
 
-## Incidents and host checks
+## Checking a machine
 
-Select a machine to see recent incidents in the selected time range. Each machine keeps up to
-50 entries for up to 30 days. A run interruption or agent out-of-memory kill can link to its
-thread if you have permission to read it. A job can hit a cgroup limit while the host still has
-free memory. A kill in the system log alone cannot identify the thread or tell you whether
-the limit was intentional.
+Fleet checks for problems as new samples arrive. Healthy machines show their usual readings
+without a status message. A connection error means Fleet cannot reach the machine. A stale
+sample means Fleet has stopped receiving fresh readings.
 
-Choose **Check host** to read recent Linux kernel OOM kills and scheduled service restarts from
-the available system log. The check also runs the optional doctor on that machine. Its result
-is separate from live metrics and expires after five minutes. Its memory check counts past
-kills across the available logs, so a warning can remain after all services recover.
-Fleet never starts a check on reconnect or tries to repair the machine.
+Use your browser’s **Refresh** on a machine’s page for a deeper read-only check. Refreshing
+the Fleet overview checks each available machine you can read. Fleet reads recent Linux
+kernel kills and scheduled service restarts where permitted and runs the optional doctor
+where configured. Only problems appear. Refresh again to verify a fix. Diagnostic results
+expire after five minutes. Changing the chart range or reconnecting does not repeat the check.
+
+Each server keeps up to 50 incidents for 30 days for diagnosis. A job can hit its cgroup
+limit while the machine still has free memory. Past kills and interruptions are not current
+alerts. A system log alone cannot identify the thread or tell whether a limit was intentional.
 
 To enable doctor, set `IGLO_CODE_DOCTOR_ROOT` to the absolute path of a trusted iglo.os checkout
 and `IGLO_CODE_DOCTOR_BUN` to the absolute path of Bun in the server's environment. Anyone with

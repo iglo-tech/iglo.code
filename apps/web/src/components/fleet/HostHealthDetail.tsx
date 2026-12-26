@@ -34,8 +34,6 @@ import {
   sensorsByChip,
   usedPercent,
 } from "./hostHealthFormat";
-import { HostIncidents } from "./HostIncidents";
-import { useStaleSample } from "./useStaleSample";
 import { HostStatusBadge } from "./HostStatusBadge";
 import { useHostHealthHistory, useHostHealthSnapshot } from "./useHostHealth";
 
@@ -51,12 +49,18 @@ export function HostHealthDetail({
   const health = useHostHealthSnapshot(host);
   const history = useHostHealthHistory(host, range);
   const snapshot = health.data;
-  const stale = useStaleSample(host, snapshot);
+  const { stale } = health;
 
   if (host.availability !== "live") {
     return (
       <p className="p-6 text-sm text-muted-foreground">
-        <T>This machine's health cannot be read right now.</T>
+        {host.availability === "offline" ? (
+          <T>Not connected.</T>
+        ) : host.availability === "forbidden" ? (
+          <T>This connection cannot read its diagnostics.</T>
+        ) : (
+          <T>Update this server to see its health.</T>
+        )}
       </p>
     );
   }
@@ -71,16 +75,21 @@ export function HostHealthDetail({
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 sm:p-6">
       <HostHeading host={host} snapshot={snapshot} stale={stale} />
-      <HostIncidents
-        key={JSON.stringify([host.environmentId, host.viaEnvironmentId])}
-        host={host}
-        history={history.error === null ? history.data : null}
-        refresh={history.refresh}
-        sampledAt={snapshot.sampledAt}
-        stale={stale}
-      />
-      {stale ? null : (
+      {stale ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          <T>Current health unknown</T>
+        </p>
+      ) : (
         <>
+          {health.problem ? (
+            <p
+              role="status"
+              className="flex items-center gap-2 rounded-lg bg-warning/8 px-3 py-2 text-xs text-warning-foreground wrap-anywhere dark:bg-warning/16"
+            >
+              <AlertTriangleIcon className="size-3.5 shrink-0" />
+              {health.problem}
+            </p>
+          ) : null}
           {snapshot.alerts.length === 0 ? null : <HostAlerts snapshot={snapshot} />}
           {charts === null ? (
             <p className="text-xs text-muted-foreground" role="status">

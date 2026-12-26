@@ -61,7 +61,8 @@ it.effect(
       const calls: ProcessRunner.ProcessRunInput[] = [];
       const runner = ProcessRunner.ProcessRunner.of({
         run: (input) =>
-          Effect.sync(() => {
+          Effect.gen(function* () {
+            yield* Effect.yieldNow;
             calls.push(input);
             return {
               ...(input.command === "/tools/bun"
@@ -90,7 +91,8 @@ it.effect(
       const store = yield* HostHealthStore.HostHealthStore;
       expect(yield* store.readIncidents("1h", now)).toEqual([]);
       expect(calls).toHaveLength(0);
-      const result = yield* read;
+      const [result, overlap] = yield* Effect.all([read, read], { concurrency: 2 });
+      expect(overlap).toEqual(result);
       expect(result).toMatchObject({
         doctor: {
           state: "ready",
@@ -199,13 +201,15 @@ it.effect(
           controlGroups: Effect.succeed({ slice: "/app.slice/agents.slice", scopes: [] }),
         }),
       );
-      yield* TestClock.adjust("0 seconds");
+      const sample = HostIncidents.HostIncidents.use((s) => s.sample).pipe(Effect.provide(context));
+      yield* sample;
       expect(yield* Deferred.isDone(recorded)).toBe(false);
       expect(
         yield* HostIncidents.HostIncidents.use((s) => s.limits).pipe(Effect.provide(context)),
       ).toEqual({ memoryMaxBytes: 4096, tasksMax: 200 });
       hits++;
       yield* TestClock.adjust("10 seconds");
+      yield* sample;
       yield* Deferred.await(recorded);
       expect(yield* store.readIncidents("1h", 10000)).toEqual([
         { at: 10000, kind: "memory-limit", limit: 4096 },
