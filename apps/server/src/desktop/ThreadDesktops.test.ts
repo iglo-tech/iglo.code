@@ -40,6 +40,7 @@ const setup = Effect.gen(function* () {
   const live = new Map<string, Deferred.Deferred<void>>();
   const cancelled = new Set<ThreadId>();
   const runId = RunId.make("run");
+  const running = yield* Deferred.make<void>();
   let displays = 0;
   let viewers = 0;
   let revoke: (scope: McpThreadInvocationScope) => void = () => {};
@@ -52,7 +53,10 @@ const setup = Effect.gen(function* () {
       return { env: { DISPLAY }, sharedX11: true, exited: Deferred.await(lost) };
     }),
     launch: () => Effect.die("unused"),
-    run: ({ env }) => Effect.succeed({ code: 0, stdout: env.DISPLAY!, stderr: "" }),
+    run: ({ env }, { command }) =>
+      command === "wait"
+        ? Deferred.succeed(running, undefined).pipe(Effect.andThen(Effect.never))
+        : Effect.succeed({ code: 0, stdout: env.DISPLAY!, stderr: "" }),
     share: (_, ready) =>
       Effect.gen(function* () {
         viewers++;
@@ -120,6 +124,8 @@ const setup = Effect.gen(function* () {
     service,
     watch,
     live,
+    running: Deferred.await(running),
+    wait: service.act(parent, runId, { action: "run", command: "wait" }),
     viewers: () => viewers,
     cancelled,
     revoke: (scope: McpThreadInvocationScope) => revoke(scope),
@@ -195,6 +201,19 @@ it.effect("only the live full-access owner can start and reuse a display", () =>
     yield* TestClock.adjust("1 second");
     expect(yield* b.next).toBeNull();
     expect(t.live.size).toBe(0);
+  }),
+);
+
+it.effect("closing the desktop during a command reports closure to the agent", () =>
+  Effect.gen(function* () {
+    const t = yield* setup;
+    yield* t.start(parent);
+    const watch = yield* t.watch(parent);
+    const command = yield* t.wait.pipe(Effect.flip, Effect.forkScoped);
+    yield* t.running;
+    yield* t.service.control({ ...watch.state, threadId: parent.thread.threadId, action: "close" });
+    expect((yield* Fiber.join(command)).reason).toBe("closed");
+    expect(yield* watch.next).toBeNull();
   }),
 );
 

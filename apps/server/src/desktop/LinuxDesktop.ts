@@ -69,7 +69,7 @@ export class LinuxDesktop extends Context.Service<
 const swayConfig = [
   "xwayland force",
   "output HEADLESS-1 mode 1280x800",
-  'exec env > "$XDG_RUNTIME_DIR/ready"',
+  'exec env > "$XDG_RUNTIME_DIR/ready.tmp" && mv "$XDG_RUNTIME_DIR/ready.tmp" "$XDG_RUNTIME_DIR/ready"',
 ].join("\n");
 
 const make = Effect.gen(function* () {

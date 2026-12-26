@@ -209,10 +209,12 @@ export const make = Effect.gen(function* () {
         return { status: "launched" as const };
       }
       const result = yield* host.run(current.display, command).pipe(Effect.forkIn(current.scope));
-      return {
-        status: "finished" as const,
-        ...(yield* Fiber.join(result).pipe(Effect.onInterrupt(() => Fiber.interrupt(result)))),
-      };
+      const exit = yield* Fiber.await(result).pipe(
+        Effect.onInterrupt(() => Fiber.interrupt(result)),
+      );
+      if (Exit.hasInterrupts(exit) && sessions.get(caller.thread.threadId) !== current)
+        return yield* new DesktopError({ reason: "closed" });
+      return { status: "finished" as const, ...(yield* exit) };
     },
   );
 
