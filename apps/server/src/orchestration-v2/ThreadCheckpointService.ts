@@ -53,7 +53,6 @@ import {
 
 import { quotaRetryTime } from "./usageLimitRecovery.ts";
 
-// Review diffs, HTML and terminal text may not crowd out the user's own instructions.
 const CHECKPOINT_EXCERPT_CHARS = 2_000;
 
 type History = NonNullable<OrchestrationV2ContextHandoff["history"]>;
@@ -327,16 +326,16 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
         ...(input.type === "user_message" && input.text !== historical.text
           ? { automatedBody: input.text }
           : {}),
+        ...(attached === undefined
+          ? {}
+          : {
+              attached: [attached.attachedComments, attached.attachedExcerpts].filter(
+                (part) => part !== undefined,
+              ),
+            }),
         updatedAt: item.updatedAt,
         message: {
           ...historical,
-          ...(attached === undefined
-            ? {}
-            : {
-                text: [historical.text, attached.attachedComments, attached.attachedExcerpts]
-                  .filter((part) => part !== undefined)
-                  .join("\n"),
-              }),
           ...(item.type === "dynamic_tool" && typeof item.output === "string"
             ? {
                 text: `${item.toolName ?? "Unknown tool"}\nInput: ${item.input ?? "unavailable"}\nResult: ${item.output}`,

@@ -363,12 +363,18 @@ export const make = Effect.gen(function* () {
               }),
           ).pipe(
             Effect.retry(retried),
+            Effect.tap((response) =>
+              Effect.sync(() => {
+                if (response.status === "pending") reached = true;
+              }),
+            ),
             Effect.repeat({ while: (response) => response.status === "pending" }),
             Effect.mapError(
               (error) =>
                 new WorkflowAgentError({
                   reason: refused(environment, "workflow_turn_recover", error),
                   final: isFinal(error),
+                  reached: reached && !isFinal(error),
                 }),
             ),
             // Older peers expose only free text, which cannot rule out a quota failure.

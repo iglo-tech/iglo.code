@@ -18,6 +18,8 @@ export interface CheckpointEvent {
   readonly message: OrchestrationV2HistoricalMessage;
   readonly human: boolean;
   readonly automatedBody?: string;
+  /** The user's comments, then captured excerpts. Kept apart so they never displace the message. */
+  readonly attached?: ReadonlyArray<string>;
   readonly position?: number;
   readonly updatedAt: DateTime.Utc;
 }
@@ -94,7 +96,7 @@ const toolEvent = ({ message }: CheckpointEvent) =>
   ["command_execution", "dynamic_tool", "web_search", "approval_request"].includes(message.kind);
 
 function* instructionSegments(event: CheckpointEvent, maxBytes: number) {
-  const text = event.message.text;
+  const text = [event.message.text, ...(event.attached ?? [])].join("\n");
   let offset = 0;
   do {
     // Measure the encoded line, including JSON escaping and references.
@@ -307,6 +309,18 @@ export function prepareCheckpointInput(
     if (event.message.text.length <= budget && expanded === eventText(event))
       literalIds.add(event.message.itemId);
     requestBytes = budget - bytes(expanded);
+  }
+  for (const [event, line] of pinned) {
+    if (!event.attached || line !== eventText(event)) continue;
+    const budget = bytes(line) + requestBytes;
+    for (let parts = event.attached.length; parts > 0; parts--) {
+      const text = [event.message.text, ...event.attached.slice(0, parts)].join("\n");
+      const expanded = eventText(event, text);
+      if (bytes(expanded) > budget) continue;
+      pinned.set(event, expanded);
+      requestBytes = budget - bytes(expanded);
+      break;
+    }
   }
   const evidence = new Map<CheckpointEvent, string>();
   let evidenceBytes = 6_000;

@@ -382,12 +382,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
             message.humanInput !== false &&
             message.text.length <= budget
           )
-            retries.set(message.itemId, {
-              ...message,
-              text: [message.text, message.attachedComments, message.attachedExcerpts]
-                .filter((part) => part !== undefined)
-                .join("\n"),
-            });
+            retries.set(message.itemId, message);
         }
       }
       if (retries.size > 0) {
@@ -410,7 +405,19 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
           const ordered = Array.from(retries.values()).toSorted(
             (a, b) => (positions.get(b.itemId) ?? -1) - (positions.get(a.itemId) ?? -1),
           );
-          for (const message of ordered) {
+          // What the user attached goes along when it fits, comments before captured excerpts.
+          const variants = ordered.flatMap((message) => {
+            const attached = [message.attachedComments, message.attachedExcerpts].filter(
+              (part) => part !== undefined,
+            );
+            return Array.from({ length: attached.length + 1 }, (_, dropped) => ({
+              ...message,
+              text: [message.text, ...attached.slice(0, attached.length - dropped)].join("\n"),
+            }));
+          });
+          const expandedIds = new Set<TurnItemId>();
+          for (const message of variants) {
+            if (expandedIds.has(message.itemId)) continue;
             const excerpt = candidates.get(message.itemId);
             const position = positions.get(message.itemId);
             if (excerpt ? excerpt.row.thread !== message.threadId : position === undefined)
@@ -465,6 +472,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
               selected = trial.candidate;
               cuts = trial.n;
               restored.add(message.itemId);
+              expandedIds.add(message.itemId);
               originals = next;
             } else {
               count = oldCount;
