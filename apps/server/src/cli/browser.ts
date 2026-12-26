@@ -1,8 +1,12 @@
 import { AuthPreviewOperateScope } from "@t3tools/contracts/auth";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { EnvironmentPreviewOpenUrl } from "@t3tools/contracts/environmentHttp";
+import {
+  EnvironmentInternalError,
+  EnvironmentPreviewOpenUrl,
+} from "@t3tools/contracts/environmentHttp";
 import type { BrowserLinkTarget } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
 import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
 import * as Effect from "effect/Effect";
@@ -735,6 +739,7 @@ const renderSetupCommand = Command.make("render-setup", { baseDir: baseDirFlag }
   ),
 );
 
+const isEnvironmentInternalError = Schema.is(EnvironmentInternalError);
 const isPreviewOpenUrl = Schema.is(EnvironmentPreviewOpenUrl);
 // Past this the server may still open the page, so the fallback can show it twice.
 const OPEN_IN_THREAD_TIMEOUT = "30 seconds";
@@ -742,7 +747,7 @@ const OPEN_IN_THREAD_TIMEOUT = "30 seconds";
 /**
  * Opens `url` in the browser of the thread whose terminal runs this command. A page iglo.code's browser
  * can't take, a server that answers `"system"`, or a failure to reach it goes to this host's
- * browser. No path can confirm a page is shown, so it always prints the URL and succeeds.
+ * browser. A profile refusal must never send a login URL to a different browser.
  */
 export const openBrowserUrl = Effect.fn("cli.browser.open")(function* <E1, R1, E2, R2>(input: {
   readonly url: string;
@@ -756,6 +761,15 @@ export const openBrowserUrl = Effect.fn("cli.browser.open")(function* <E1, R1, E
   const threadId = env[AGENT_THREAD_ENV]?.trim();
   if (threadId && isPreviewOpenUrl(input.url)) {
     const opened = yield* Effect.exit(input.openInThread(ThreadId.make(threadId), input.url));
+    if (Exit.isFailure(opened)) {
+      const error = Option.getOrUndefined(Cause.findErrorOption(opened.cause));
+      if (
+        isEnvironmentInternalError(error) &&
+        error.reason === "preview_open_failed" &&
+        error.detail
+      )
+        return yield* Console.error(error.detail);
+    }
     if (Exit.isSuccess(opened) && opened.value === "app") {
       return yield* Console.error(
         `Opened in iglo.code's browser. If the page does not load, use this URL: ${input.url}`,

@@ -48,6 +48,12 @@ export function createPreviewEnvironmentAtoms<R, E>(
               },
             },
           }),
+    profiles: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:preview:profiles",
+      tag: WS_METHODS.previewProfiles,
+      idleTtlMs: 0,
+      staleTimeMs: 0,
+    }),
     list: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:preview:list",
       tag: WS_METHODS.previewList,

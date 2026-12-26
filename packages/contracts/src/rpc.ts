@@ -375,6 +375,8 @@ import {
   PreviewCloseInput,
   PreviewError,
   PreviewEvent,
+  ArdiaProfile,
+  PreviewProfileError,
   PreviewListInput,
   PreviewListResult,
   PreviewClearProfileError,
@@ -651,6 +653,7 @@ export const WS_METHODS = {
   previewAdjust: "preview.adjust",
   previewClose: "preview.close",
   previewList: "preview.list",
+  previewProfiles: "preview.profiles",
   previewClearProfile: "preview.clearProfile",
   previewReportProfiles: "preview.reportProfiles",
   previewReportStatus: "preview.reportStatus",
@@ -2353,6 +2356,12 @@ const WsPreviewCloseRpc = Rpc.make(WS_METHODS.previewClose, {
   error: Schema.Union([PreviewError, EnvironmentAuthorizationError]),
 });
 
+const WsPreviewProfilesRpc = Rpc.make(WS_METHODS.previewProfiles, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(ArdiaProfile),
+  error: Schema.Union([PreviewProfileError, EnvironmentAuthorizationError]),
+});
+
 const WsPreviewListRpc = Rpc.make(WS_METHODS.previewList, {
   payload: PreviewListInput,
   success: PreviewListResult,
@@ -3196,6 +3205,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsPreviewResizeRpc,
   WsPreviewAdjustRpc,
   WsPreviewCloseRpc,
+  WsPreviewProfilesRpc,
   WsPreviewListRpc,
   WsPreviewClearProfileRpc,
   WsPreviewReportProfilesRpc,

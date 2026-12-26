@@ -79,6 +79,8 @@ Keep the resolved desktop CLI pinned across server restarts.
 Ardia can report Command Line as running while Control is off. Check the CLI handshake and preserve the host-specific error for preview tools and Settings.
 On macOS the Command Line plugin can ship a CLI too old for streaming. Run browser setup in the test home and check a live frame. Ardia's scratch mode changes control approval behavior. Ardia restores window and tab IDs across restarts. Keep one window per profile, create background tabs with new_tab and pin each by
 its DevTools target ID. App tab IDs and browse refs belong to different namespaces.
+A Settings profile and an Ardia profile can have different IDs for the same login.
+Check reservations by native ID in the owning environment before publishing a tab.
 Never select the active desktop tab as a fallback. The separate Chrome installer
 is only for isolated HTML renders.
 Chromium can acknowledge Input.insertText even when beforeinput cancels the edit.

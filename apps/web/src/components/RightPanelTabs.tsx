@@ -91,6 +91,7 @@ import { Kbd } from "~/components/ui/kbd";
 import {
   Menu,
   MenuItem,
+  MenuSeparator,
   MenuPopup,
   MenuShortcut,
   MenuSub,
@@ -114,6 +115,7 @@ import {
 import { useEnvironmentQuery } from "~/state/query";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 
+import { ArdiaProfileItems, type ArdiaChoice } from "./preview/ArdiaProfileMenu";
 import { PreviewPanelShell, type PreviewPanelMode } from "./preview/PreviewPanelShell";
 import { FaviconImage } from "./preview/PreviewFaviconIcon";
 import { previewBridge } from "./preview/previewBridge";
@@ -172,7 +174,7 @@ export interface RightPanelTabsProps {
   onDuplicateBrowser?: (surface: RightPanelSurface) => void;
   onAddBrowser: () => void;
   /** Keep separate from the DOM click handler so a MouseEvent cannot become a profile id. */
-  onAddBrowserInProfile: (profileId: string) => void;
+  onAddBrowserInProfile: (profileId: string | ArdiaChoice) => void;
   onAddTerminal: () => void;
   onAddDiff: () => void;
   onAddFiles: () => void;
@@ -364,9 +366,10 @@ function SurfaceMenuItem(props: {
 }
 
 function RightPanelEmptyState(props: {
+  environmentId: EnvironmentId | null;
   open: boolean;
   onAddBrowser: () => void;
-  onAddBrowserInProfile: (profileId: string) => void;
+  onAddBrowserInProfile: (profileId: string | ArdiaChoice) => void;
   browserProfiles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   onAddTerminal: () => void;
   onAddDiff: () => void;
@@ -593,14 +596,17 @@ function RightPanelEmptyState(props: {
                   <span
                     className={cn(
                       "min-w-0 flex-1 truncate",
-                      action.label === "Browser" && props.browserProfiles.length > 1 && "pr-7",
+                      action.label === "Browser" &&
+                        (props.environmentId || props.browserProfiles.length > 1) &&
+                        "pr-7",
                     )}
                   >
                     {messages(action.label)}
                   </span>
                   <Kbd>{action.shortcut}</Kbd>
                 </button>
-                {action.label === "Browser" && props.browserProfiles.length > 1 ? (
+                {action.label === "Browser" &&
+                (props.environmentId || props.browserProfiles.length > 1) ? (
                   <Menu>
                     <MenuTrigger
                       render={
@@ -625,6 +631,15 @@ function RightPanelEmptyState(props: {
                           </span>
                         </MenuItem>
                       ))}
+                      {props.environmentId ? (
+                        <>
+                          <MenuSeparator />
+                          <ArdiaProfileItems
+                            environmentId={props.environmentId}
+                            onOpen={props.onAddBrowserInProfile}
+                          />
+                        </>
+                      ) : null}
                     </MenuPopup>
                   </Menu>
                 ) : null}
@@ -1899,6 +1914,15 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                                   </span>
                                 </MenuItem>
                               ))}
+                              {props.environmentId ? (
+                                <>
+                                  <MenuSeparator />
+                                  <ArdiaProfileItems
+                                    environmentId={props.environmentId}
+                                    onOpen={props.onAddBrowserInProfile}
+                                  />
+                                </>
+                              ) : null}
                             </MenuSubPopup>
                           </MenuSub>
                         );
@@ -1986,6 +2010,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       <div className="relative flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
         {props.activeSurfaceId === null ? (
           <RightPanelEmptyState
+            environmentId={props.environmentId}
             open={props.open ?? true}
             onAddBrowser={props.onAddBrowser}
             onAddBrowserInProfile={props.onAddBrowserInProfile}

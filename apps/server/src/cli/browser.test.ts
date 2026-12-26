@@ -1,3 +1,4 @@
+import { EnvironmentInternalError } from "@t3tools/contracts/environmentHttp";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -227,6 +228,14 @@ it.effect.each([
     expected: { thread: [OAUTH_URL], host: [OAUTH_URL], printed: [onHost(OAUTH_URL)] },
   },
   {
+    label: "does not send a login link to another browser after a profile refusal",
+    env: { IGLO_CODE_THREAD_ID: "thread-1" },
+    url: OAUTH_URL,
+    thread: "busy" as const,
+    hostFails: false,
+    expected: { thread: [OAUTH_URL], host: [], printed: ["Choose another profile."] },
+  },
+  {
     label: "opens on this host when T3 cannot",
     env: { IGLO_CODE_THREAD_ID: "thread-1", BROWSER: "/t3/bin/iglo-code-browser", Browser: "x" },
     url: OAUTH_URL,
@@ -268,6 +277,13 @@ it.effect.each([
         Effect.gen(function* () {
           expect(threadId).toBe("thread-1");
           thread.push(url);
+          if (input.thread === "busy")
+            return yield* new EnvironmentInternalError({
+              code: "internal_error",
+              reason: "preview_open_failed",
+              traceId: "test",
+              detail: "Choose another profile.",
+            });
           if (input.thread === "fails") return yield* Effect.fail("unreachable");
           return input.thread;
         }),

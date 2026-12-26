@@ -7,6 +7,8 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { PreviewAutomationStatus } from "@t3tools/contracts/previewAutomation";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as PubSub from "effect/PubSub";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -61,38 +63,162 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function mockArdia() {
+  const cli = new ArdiaCli("unused", {}, ".");
+  vi.spyOn(ArdiaHost.prototype, "acquire").mockResolvedValue(cli);
+  vi.spyOn(cli, "hasTab").mockResolvedValue(true);
+  vi.spyOn(cli, "profiles").mockResolvedValue([
+    { id: "signed-in", name: "Personal", default: true },
+  ]);
+  let next = 0;
+  const opened = vi.spyOn(cli, "open").mockImplementation(async (profile) => ({
+    session: String(++next),
+    tabId: "tab-" + next,
+    windowId: "window-" + next,
+    targetId: "chrome-" + next,
+    profile,
+  }));
+  vi.spyOn(ArdiaPage.prototype, "dialog").mockResolvedValue(null);
+  vi.spyOn(ArdiaPage.prototype, "blockBrowserUi").mockResolvedValue(undefined);
+  vi.spyOn(ArdiaPage.prototype, "diagnostics").mockResolvedValue({
+    consoleEntries: [],
+    networkEntries: [],
+  });
+  const closed = vi.spyOn(cli, "close").mockResolvedValue(undefined);
+  vi.spyOn(ArdiaPage.prototype, "send").mockResolvedValue({});
+  vi.spyOn(ArdiaPage.prototype, "read").mockResolvedValue({
+    url: "about:blank",
+    title: "",
+    loading: false,
+    visibleText: "",
+  });
+
+  return { cli, opened, closed };
+}
+
+it.effect(
+  "shares one native login across threads and admits only one simultaneous reservation",
+  () =>
+    Effect.gen(function* () {
+      const { cli, opened } = mockArdia();
+      vi.mocked(cli.profiles).mockResolvedValue([
+        { id: "signed-in", name: "Personal", default: true },
+        { id: "other", name: "Work", default: false },
+      ]);
+      const manager = yield* Manager.PreviewManager;
+      const broker = yield* Broker.PreviewAutomationBroker;
+      const browser = yield* ServerBrowser.ServerBrowser;
+      const a = scope.thread.threadId,
+        b = ThreadId.make("unrelated");
+      const open = (threadId: ThreadId, exclusive: boolean, ardiaProfileId?: string) =>
+        broker.invoke<PreviewAutomationStatus>({
+          scope: { ...scope, thread: { ...scope.thread, threadId } },
+          operation: "open",
+          input: { open: false, exclusive, ...(ardiaProfileId ? { ardiaProfileId } : {}) },
+        });
+      expect(yield* manager.profiles).toHaveLength(2);
+      yield* Effect.yieldNow;
+      const first = yield* open(a, false);
+      const second = yield* manager.open({
+        threadId: b,
+        runtime: "server",
+        ardiaProfileId: "signed-in",
+      });
+      expect(second.ardiaProfile).toEqual({
+        id: "signed-in",
+        name: "Personal",
+        shared: true,
+        exclusive: false,
+      });
+      const status = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "status",
+        input: {},
+      });
+      expect(status.tabs).toMatchObject([{ tabId: first.tabId, ardiaProfile: { shared: true } }]);
+      expect(JSON.stringify(status)).not.toContain(b);
+      expect((yield* Effect.flip(open(a, true))).message).toContain("Another thread");
+      yield* manager.close({ threadId: b, tabId: second.tabId });
+      expect((yield* manager.list({ threadId: a })).sessions[0]?.ardiaProfile?.shared).toBe(false);
+      yield* manager.close({ threadId: a });
+      const before = opened.mock.calls.length;
+      const race = yield* Effect.all(
+        [Effect.result(open(a, true)), Effect.result(open(b, true, "signed-in"))],
+        { concurrency: 2 },
+      );
+      expect(race.filter((r) => r._tag === "Success")).toHaveLength(1);
+      expect(opened.mock.calls).toHaveLength(before + 1);
+      const winner = race[0]._tag === "Success" ? a : b;
+      const loser = winner === a ? b : a;
+      const blocked = yield* Effect.flip(manager.open({ threadId: loser, runtime: "server" }));
+      expect(blocked.message).toContain("choose another existing profile");
+      expect(blocked.message).not.toContain(winner);
+      expect((yield* Effect.flip(browser.clearProfile("default")))._tag).toBe(
+        "PreviewClearProfileError",
+      );
+      expect((yield* open(loser, true, "other")).tabs?.[0]?.ardiaProfile).toMatchObject({
+        name: "Work",
+        exclusive: true,
+      });
+      yield* manager.close({ threadId: loser });
+      expect((yield* Effect.flip(open(loser, false))).message).toContain("Another thread");
+      yield* manager.close({ threadId: winner });
+      expect((yield* Effect.flip(open(loser, true, "missing"))).message).toContain("unavailable");
+      expect((yield* open(loser, true)).tabs?.[0]?.ardiaProfile?.id).toBe("signed-in");
+      vi.mocked(cli.hasTab).mockResolvedValueOnce(false);
+      yield* broker.invoke({
+        scope: { ...scope, thread: { ...scope.thread, threadId: loser } },
+        operation: "status",
+        input: {},
+      });
+      expect((yield* open(winner, true)).tabs?.[0]?.ardiaProfile?.exclusive).toBe(true);
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect("cancelling an agent open releases the pending reservation and closes its late tab", () =>
+  Effect.gen(function* () {
+    const { opened, closed } = mockArdia();
+    const pending = Promise.withResolvers<Awaited<ReturnType<ArdiaCli["open"]>>>();
+    const started = Promise.withResolvers<void>();
+    const finished = Promise.withResolvers<void>();
+    opened.mockImplementationOnce(() => {
+      started.resolve();
+      return pending.promise;
+    });
+    closed.mockImplementationOnce(async () => finished.resolve());
+    const manager = yield* Manager.PreviewManager;
+    const broker = yield* Broker.PreviewAutomationBroker;
+    const events = yield* manager.subscribeEvents;
+    const opening = yield* Effect.forkChild(
+      broker.invoke({ scope, operation: "open", input: { exclusive: true } }),
+    );
+    yield* Effect.promise(() => started.promise);
+    expect((yield* PubSub.take(events)).type).toBe("opened");
+    yield* Fiber.interrupt(opening);
+    expect((yield* PubSub.take(events)).type).toBe("closed");
+    const second = yield* manager.open({
+      threadId: ThreadId.make("next"),
+      runtime: "server",
+      exclusive: true,
+    });
+    pending.resolve({
+      session: "late",
+      tabId: "late",
+      targetId: "late",
+      windowId: "window",
+      profile: "signed-in",
+    });
+    yield* Effect.promise(() => finished.promise);
+    expect(closed).toHaveBeenCalledWith("late");
+    expect(second.ardiaProfile?.exclusive).toBe(true);
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect(
   "uses the signed-in profile unattended, separates owners and rejects acting on a human tab",
   () =>
     Effect.gen(function* () {
-      const cli = new ArdiaCli("unused", {}, ".");
-      vi.spyOn(ArdiaHost.prototype, "acquire").mockResolvedValue(cli);
-      vi.spyOn(cli, "hasTab").mockResolvedValue(true);
-      vi.spyOn(cli, "profiles").mockResolvedValue([
-        { id: "signed-in", name: "Personal", default: true },
-      ]);
-      let next = 0;
-      const opened = vi.spyOn(cli, "open").mockImplementation(async () => ({
-        session: String(++next),
-        tabId: "tab-" + next,
-        windowId: "window-" + next,
-        targetId: "chrome-" + next,
-        profile: "default",
-      }));
-      vi.spyOn(ArdiaPage.prototype, "dialog").mockResolvedValue(null);
-      vi.spyOn(ArdiaPage.prototype, "blockBrowserUi").mockResolvedValue(undefined);
-      vi.spyOn(ArdiaPage.prototype, "diagnostics").mockResolvedValue({
-        consoleEntries: [],
-        networkEntries: [],
-      });
-      const closed = vi.spyOn(cli, "close").mockResolvedValue(undefined);
-      vi.spyOn(ArdiaPage.prototype, "send").mockResolvedValue({});
-      vi.spyOn(ArdiaPage.prototype, "read").mockResolvedValue({
-        url: "about:blank",
-        title: "",
-        loading: false,
-        visibleText: "",
-      });
+      const { cli, opened, closed } = mockArdia();
       const broker = yield* Broker.PreviewAutomationBroker;
       yield* Effect.yieldNow;
       const open = (session: string) =>
@@ -223,13 +349,13 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
       return { result: args[1] === "Runtime.evaluate" ? { result: {} } : {} };
     });
     vi.spyOn(cli, "command").mockResolvedValue({ location: { isDefault: false } });
-    vi.spyOn(cli, "tabIds").mockResolvedValue(new Set(["tab"]));
+    vi.spyOn(cli, "tabProfiles").mockResolvedValue(new Map([["tab", "main"]]));
     const broker = yield* Broker.PreviewAutomationBroker;
     yield* Effect.yieldNow;
     const { tabId } = yield* broker.invoke<PreviewAutomationStatus>({
       scope,
       operation: "open",
-      input: { open: false },
+      input: { open: false, exclusive: true },
     });
     const click = (selector: string, target: string) =>
       broker.invoke<{ popups?: ReadonlyArray<{ tabId: string; url: string }> }>({
@@ -261,7 +387,12 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
       tabId: tabId!,
     });
     expect(status.tabs).toContainEqual(
-      expect.objectContaining({ tabId: popup, openerTabId: tabId, ownedByCaller: true }),
+      expect.objectContaining({
+        tabId: popup,
+        openerTabId: tabId,
+        ownedByCaller: true,
+        ardiaProfile: expect.objectContaining({ id: "main", exclusive: true }),
+      }),
     );
     expect(yield* click("#done", popup)).toEqual({ tabClosed: true });
     expect(yield* click("#blocked", tabId!)).toEqual({ blockedPopups: [url] });
@@ -309,19 +440,12 @@ process.exit(1);
       );
       expect(error.message).toContain(message);
     }
-    const saved = yield* (yield* Manager.PreviewManager).open({
-      threadId: scope.thread.threadId,
-      runtime: "server",
-    });
-    const restored = yield* Effect.flip(
-      broker.invoke<PreviewAutomationStatus>({
-        scope,
-        operation: "snapshot",
-        tabId: saved.tabId,
-        input: {},
-      }),
+    const manager = yield* Manager.PreviewManager;
+    const blocked = yield* Effect.flip(
+      manager.open({ threadId: scope.thread.threadId, runtime: "server" }),
     );
-    expect(restored.message).toContain(message);
+    expect(blocked.message).toContain(message);
+    expect((yield* manager.list({ threadId: scope.thread.threadId })).sessions).toEqual([]);
     vi.spyOn(cli, "profiles").mockResolvedValue([{ id: "main", name: "Main", default: true }]);
     expect(yield* browser.controlOffHost!).toBeNull();
   }).pipe(Effect.provide(layer)),

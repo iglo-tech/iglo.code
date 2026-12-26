@@ -46,6 +46,7 @@ const HOST_RESPONSE_GRACE_MS = 1_000;
 
 // Carry an explicit preview_open reveal through navigation only on the in-process host.
 export const explicitReveal = Symbol("explicitReveal");
+export const openSignal = Symbol("openSignal");
 
 export interface PreviewAutomationInvokeInput {
   readonly scope: McpInvocationContext.McpThreadInvocationScope;
@@ -634,6 +635,12 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
     const { connection, requestId, requestContext, requestSequence } = route;
     const { timeoutMs } = requestContext;
     input.onTargetTab?.(requestContext.tabId);
+    // The local host handles a request in a separate fiber, beyond the caller's lifetime.
+    const opening =
+      input.operation === "open" && connection.clientId === SERVER_BROWSER_AUTOMATION_CLIENT_ID
+        ? // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- abort only on failure, a successful open outlives the request scope
+          new AbortController()
+        : undefined;
     const removePending = SynchronizedRef.update(state, (next) => {
       if (!next.pending.has(requestId)) return next;
       const pending = new Map(next.pending);
@@ -654,6 +661,7 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
           connectionId: connection.connectionId,
           request: {
             requestId,
+            ...(opening ? { [openSignal]: opening.signal } : {}),
             threadId: input.scope.thread.threadId,
             tabId: requestContext.tabId,
             tabIdExplicit: input.tabId !== undefined,
@@ -733,6 +741,7 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
         ...(assignment.tabId === tabId ? { tabId: undefined } : {}),
       }));
     const result = yield* awaitResponse().pipe(
+      Effect.onError(() => Effect.sync(() => opening?.abort())),
       Effect.ensuring(removePending),
       Effect.catchTags({
         PreviewAutomationTabNotFoundError: Effect.fnUntraced(function* (error) {

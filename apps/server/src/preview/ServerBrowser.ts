@@ -15,6 +15,7 @@ import {
   type PreviewReportStatusInput,
   PreviewViewportSetting as PreviewViewportSettingSchema,
   PreviewClearProfileError,
+  PreviewProfileError,
   type PreviewEvent,
   type PreviewSessionSnapshot,
   type PreviewViewportSetting,
@@ -336,10 +337,10 @@ const make = Effect.gen(function* () {
   const tabs = new Map<string, ServerTab>();
   const pendingTabs = new Map<
     string,
-    { readonly agentId: string | null; promise?: Promise<ServerTab> }
+    { readonly agentId: string | null; promise?: Promise<ServerTab>; cancel?: () => void }
   >();
 
-  const closedPendingTabs = new Set<string>();
+  const closingTabs = new Set<string>();
   let hostConnectionId: string | null = null;
   const reportLiveTabs = () => {
     const connectionId = hostConnectionId;
@@ -536,12 +537,12 @@ const make = Effect.gen(function* () {
   const env = yield* HostProcess.Environment;
   const host = new ArdiaHost(directory, setupCommand, platform, { ...env }, config.baseDir);
   // Client ids survive renames. Resolve a native name once, then pin its Ardia id.
-  const mappings = new Map<string, Promise<string>>();
+  const mappings = new Map<string, Promise<{ id: string; name: string }>>();
   const resolveNative = async (id: string, clearOnly = false) => {
     const cli = await host.acquire();
     const profiles = await cli.profiles();
     if (id === DEFAULT_BROWSER_PROFILE_ID)
-      return (profiles.find((p) => p.default) ?? profiles[0]!).id;
+      return profiles.find((p) => p.default) ?? (profiles.length === 1 ? profiles[0]! : null);
     const path = NodePath.join(
       directory,
       "profile-" + NodeCrypto.createHash("sha256").update(id).digest("hex"),
@@ -554,20 +555,22 @@ const make = Effect.gen(function* () {
       if (clearOnly && !profiles.some((p) => p.id === saved)) return null;
       if (!profiles.some((p) => p.id === saved))
         throw new Error("This Ardia profile was removed. Select an existing profile in Settings.");
-      return saved;
+      return profiles.find((p) => p.id === saved)!;
     }
     if (clearOnly) return null;
     const name = reportedProfiles?.profiles.find((p) => p.id === id)?.name;
     if (!name)
       throw new Error("This browser profile no longer exists. Choose a profile in Settings.");
-    const match = profiles.find((p) => p.id === id) ?? profiles.find((p) => p.name === name);
+    const matches = profiles.filter((p) => p.name === name);
+    if (matches.length > 1) return null;
+    const match = profiles.find((p) => p.id === id) ?? matches[0];
     const native =
       match?.id ??
       createdProfile(
         await cli.command(["call", "profiles.create", "--params", JSON.stringify({ name })]),
       ).id;
     await NodeFSP.writeFile(path, native, { mode: 0o600, flag: "wx" });
-    return native;
+    return match ?? { id: native, name };
   };
   const nativeProfile = (id: string) => {
     const pending = mappings.get(id);
@@ -581,6 +584,32 @@ const make = Effect.gen(function* () {
     mappings.set(id, lookup);
     return lookup;
   };
+  const profileError = (error: unknown) =>
+    isControlOff(error)
+      ? new PreviewProfileError({ reason: "control", host: error.host })
+      : new PreviewProfileError({ reason: "unavailable" });
+  const listProfiles = Effect.tryPromise({
+    try: async () =>
+      (await (await host.acquire()).profiles()).map(({ id, name }) => ({ id, name })),
+    catch: profileError,
+  });
+  yield* manager.installProfiles({
+    list: listProfiles,
+    resolve: Effect.fn("ServerBrowser.resolveProfile")(function* (input) {
+      if (input.ardiaProfileId !== undefined) {
+        const native = (yield* listProfiles).find((p) => p.id === input.ardiaProfileId);
+        if (!native) return yield* new PreviewProfileError({ reason: "unavailable" });
+        return { profileId: native.id, native };
+      }
+      const profileId =
+        input.profileId ?? reportedProfiles?.defaultProfileId ?? DEFAULT_BROWSER_PROFILE_ID;
+      const native = yield* Effect.tryPromise({
+        try: () => nativeProfile(profileId),
+        catch: profileError,
+      });
+      return { profileId, native };
+    }),
+  });
   const updateStatus = async (tab: ServerTab, timeoutMs?: number) => {
     const dialog = await tab.page.dialog(timeoutMs);
     if (dialog) {
@@ -621,6 +650,7 @@ const make = Effect.gen(function* () {
   const dropTab = (tab: ServerTab, notify: boolean) => {
     const key = tabKey(tab.threadId, tab.tabId);
     if (!tabs.delete(key)) return;
+    if (notify) closingTabs.add(key);
     reportLiveTabs();
     for (const viewer of tab.viewers) viewer.push({ _tag: "gone" });
     if (notify)
@@ -637,6 +667,19 @@ const make = Effect.gen(function* () {
     closing.add(work);
     return work;
   };
+  yield* manager.registerBeforeClose((targets) =>
+    Effect.forEach(
+      targets,
+      (target) =>
+        Effect.promise(async () => {
+          const key = tabKey(target.threadId, target.tabId);
+          if (target.runtime === "server") closingTabs.add(key);
+          const tab = tabs.get(key);
+          if (tab) await dropTab(tab, false);
+        }),
+      { discard: true, concurrency: "unbounded" },
+    ),
+  );
   const refresh = async (tab: ServerTab, timeoutMs?: number) => {
     try {
       await updateStatus(tab, timeoutMs);
@@ -650,7 +693,7 @@ const make = Effect.gen(function* () {
   };
   const targetExists = async (tab: ServerTab) => {
     const { tabId, targetId } = tab.page.target;
-    if (tabId !== null) return tab.page.cli.hasTab(tabId);
+    if (tabId !== null) return tab.page.cli.hasTab(tabId, tab.page.target.profile);
     try {
       return (await tab.page.pages(STATUS_REFRESH_MS)).some((page) => page.targetId === targetId);
     } catch (error) {
@@ -674,7 +717,10 @@ const make = Effect.gen(function* () {
     const remove = registry.value.onRevoke((scope) => {
       const id = PreviewAutomationBroker.hostAssignmentKey(scope);
       for (const [key, pending] of pendingTabs)
-        if (pending.agentId === id) closedPendingTabs.add(key);
+        if (pending.agentId === id) {
+          closingTabs.add(key);
+          pending.cancel?.();
+        }
       for (const tab of tabs.values())
         if (tab.control.agentId === id && tab.control.controller === null) void dropTab(tab, true);
     });
@@ -685,14 +731,14 @@ const make = Effect.gen(function* () {
     const key = tabKey(snapshot.threadId, snapshot.tabId);
     const popup = popupTargets.get(key);
     popupTargets.delete(key);
-    const profileId =
-      snapshot.profileId ?? reportedProfiles?.defaultProfileId ?? DEFAULT_BROWSER_PROFILE_ID;
+    const native = snapshot.ardiaProfile;
+    if (!native || (snapshot.openerTabId && !popup))
+      throw new PreviewProfileError({ reason: "unavailable" });
+    const profileId = snapshot.profileId ?? native.id;
     const cli = await host.acquire();
     const page = new ArdiaPage(
       cli,
-      popup
-        ? await cli.adopt(popup.targetId, popup.opener.page.target)
-        : await cli.open(await nativeProfile(profileId)),
+      popup ? await cli.adopt(popup.targetId, popup.opener.page.target) : await cli.open(native.id),
     );
     const viewers = new Set<Viewer>();
     const tab: ServerTab = {
@@ -724,6 +770,8 @@ const make = Effect.gen(function* () {
       blockedPopups: [],
     };
     try {
+      if (closingTabs.has(key))
+        throw new ServerBrowserTabNotFoundError({ threadId: tab.threadId, tabId: tab.tabId });
       await page.blockBrowserUi().catch((cause: unknown) => {
         runFork(Effect.logWarning("Could not block browser prompts in the Ardia tab.", { cause }));
       });
@@ -731,10 +779,12 @@ const make = Effect.gen(function* () {
       if (popup) await page.arm();
       await page.diagnostics();
       await applyRendering(tab, snapshot);
+      if (closingTabs.has(key))
+        throw new ServerBrowserTabNotFoundError({ threadId: tab.threadId, tabId: tab.tabId });
       const committed =
         snapshot.navStatus._tag === "Idle" ||
         (await page.navigate(normalizePreviewUrl(snapshot.navStatus.url)));
-      if (closedPendingTabs.has(key))
+      if (closingTabs.has(key))
         throw new ServerBrowserTabNotFoundError({ threadId: tab.threadId, tabId: tab.tabId });
       tabs.set(key, tab);
       reportLiveTabs();
@@ -746,8 +796,19 @@ const make = Effect.gen(function* () {
       throw error;
     }
   };
+  const cancelOpening = (snapshot: PreviewSessionSnapshot) => () => {
+    runFork(
+      manager
+        .close({ threadId: ThreadId.make(snapshot.threadId), tabId: snapshot.tabId })
+        .pipe(Effect.ignore),
+    );
+  };
   const ensureTab = (snapshot: PreviewSessionSnapshot): Promise<ServerTab> => {
     const key = tabKey(snapshot.threadId, snapshot.tabId);
+    if (closingTabs.has(key))
+      return Promise.reject(
+        new ServerBrowserTabNotFoundError({ threadId: snapshot.threadId, tabId: snapshot.tabId }),
+      );
     const pending = pendingTabs.get(key);
     if (pending?.promise) return pending.promise;
     const existing = tabs.get(key);
@@ -764,9 +825,13 @@ const make = Effect.gen(function* () {
       })
       .finally(() => {
         pendingTabs.delete(key);
-        closedPendingTabs.delete(key);
+        closingTabs.delete(key);
       });
-    pendingTabs.set(key, { agentId: snapshot.automationOwner ?? null, promise: opening });
+    pendingTabs.set(key, {
+      agentId: snapshot.automationOwner ?? null,
+      promise: opening,
+      cancel: cancelOpening(snapshot),
+    });
     return opening;
   };
 
@@ -823,7 +888,6 @@ const make = Effect.gen(function* () {
         await runPromise(
           manager.close({ threadId: longestIdle.threadId, tabId: longestIdle.tabId }),
         );
-        dropTab(longestIdle, false);
       } finally {
         reclaimingTabs.delete(longestIdle);
       }
@@ -832,7 +896,7 @@ const make = Effect.gen(function* () {
 
   const openTab = Effect.fn("ServerBrowser.openTab")(function* (
     input: Parameters<typeof manager.open>[0],
-    options: { readonly reclaimIdleSlot?: boolean } = {},
+    options: { readonly reclaimIdleSlot?: boolean; readonly signal?: AbortSignal | undefined } = {},
   ) {
     let key: string = NodeCrypto.randomUUID();
     const reservation = { agentId: input.automationOwner ?? null };
@@ -859,8 +923,10 @@ const make = Effect.gen(function* () {
           .open({
             ...input,
             beforePublish: (snapshot) => {
+              const previous = key;
               pendingTabs.delete(key);
               key = tabKey(snapshot.threadId, snapshot.tabId);
+              if (closingTabs.delete(previous)) closingTabs.add(key);
               pendingTabs.set(key, reservation);
               input.beforePublish?.(snapshot);
             },
@@ -868,7 +934,13 @@ const make = Effect.gen(function* () {
           .pipe(
             Effect.flatMap((snapshot) =>
               Effect.tryPromise({
-                try: () => ensureTab(snapshot),
+                try: () => {
+                  options.signal?.throwIfAborted();
+                  options.signal?.addEventListener("abort", cancelOpening(snapshot), {
+                    once: true,
+                  });
+                  return ensureTab(snapshot);
+                },
                 catch: ServerBrowserPage.toOperationError,
               }).pipe(
                 Effect.onError(() =>
@@ -882,6 +954,7 @@ const make = Effect.gen(function* () {
       () =>
         Effect.sync(() => {
           pendingTabs.delete(key);
+          closingTabs.delete(key);
         }),
     );
   }, Effect.uninterruptible);
@@ -1082,58 +1155,74 @@ const make = Effect.gen(function* () {
       manager.requestReveal({ threadId: tab.threadId, tabId: tab.tabId, force: reveal === true }),
     );
   };
-  const status = (tab: ServerTab | undefined, agentId?: string): PreviewAutomationStatus => ({
-    available: true,
-    visible: !!tab && isVisible(tab),
-    tabId: tab?.tabId ?? null,
-    url: tab?.url ?? null,
-    title: tab?.title ?? null,
-    loading: tab?.loading ?? false,
-    dialog: tab?.dialog ?? null,
-    ...profileStatus(),
-    ...(tab
-      ? {
-          control: {
-            owner: tabOwner(tab),
-            ownedByCaller: tab.control.agentId === agentId,
-            generation: tab.control.generation,
-          },
-          viewportSetting: tab.setting,
-          viewport: tab.size,
-          ...(tab.blockedPopups.length === 0 ? {} : { blockedPopups: tab.blockedPopups }),
-          tabs: [...tabs.values()]
-            .filter((item) => item.threadId === tab.threadId)
-            .map((item) => ({
-              tabId: item.tabId,
-              url: item.url,
-              ...(item.openerTabId === undefined ? {} : { openerTabId: item.openerTabId }),
-              owner: tabOwner(item),
-              ownedByCaller: item.control.agentId === agentId,
-              visible: isVisible(item),
-              profileId: item.profileId,
-            })),
-        }
-      : {}),
-  });
-  const runOperation = async (request: PreviewAutomationRequest, deadlineMs: number) => {
+  const status = async (
+    tab: ServerTab | undefined,
+    agentId?: string,
+    includeProfiles = false,
+  ): Promise<PreviewAutomationStatus> => {
+    const sessions = tab
+      ? (await runPromise(manager.list({ threadId: tab.threadId }))).sessions
+      : [];
+    const ardiaProfiles = includeProfiles ? await runPromise(listProfiles) : undefined;
+    return {
+      ...(ardiaProfiles ? { ardiaProfiles } : {}),
+      available: true,
+      visible: !!tab && isVisible(tab),
+      tabId: tab?.tabId ?? null,
+      url: tab?.url ?? null,
+      title: tab?.title ?? null,
+      loading: tab?.loading ?? false,
+      dialog: tab?.dialog ?? null,
+      ...profileStatus(),
+      ...(tab
+        ? {
+            control: {
+              owner: tabOwner(tab),
+              ownedByCaller: tab.control.agentId === agentId,
+              generation: tab.control.generation,
+            },
+            viewportSetting: tab.setting,
+            viewport: tab.size,
+            ...(tab.blockedPopups.length === 0 ? {} : { blockedPopups: tab.blockedPopups }),
+            tabs: [...tabs.values()]
+              .filter((item) => item.threadId === tab.threadId)
+              .map((item) => ({
+                tabId: item.tabId,
+                url: item.url,
+                ...(item.openerTabId === undefined ? {} : { openerTabId: item.openerTabId }),
+                owner: tabOwner(item),
+                ownedByCaller: item.control.agentId === agentId,
+                visible: isVisible(item),
+                profileId: item.profileId,
+                ardiaProfile: sessions.find((session) => session.tabId === item.tabId)
+                  ?.ardiaProfile,
+              })),
+          }
+        : {}),
+    };
+  };
+  const runOperation = async (
+    request: PreviewAutomationRequest & {
+      readonly [PreviewAutomationBroker.openSignal]?: AbortSignal;
+    },
+    deadlineMs: number,
+  ) => {
     const agent = request.agentSessionId;
     if (request.operation === "status") {
       const tab =
         (request.tabId ? tabs.get(tabKey(request.threadId, request.tabId)) : undefined) ??
         (request.tabIdExplicit ? undefined : latestThreadTab(request.threadId, agent));
-      if (!tab) {
-        const issue = await host.controlIssue();
-        if (issue) throw issue;
-      }
       if (tab) {
-        if (!(await stillOpen(tab))) return status(undefined, agent);
+        if (!(await stillOpen(tab))) return status(undefined, agent, true);
         await adoptOpenedPopups(tab, performance.now() + STATUS_REFRESH_MS);
         await refresh(tab, STATUS_REFRESH_MS).catch(Function.constVoid);
       }
-      return status(tab, agent);
+      return status(tab, agent, true);
     }
     if (!agent) throw new BrowserControlInterrupted({ message: "Missing agent session." });
     if (request.operation === "open") {
+      const signal = request[PreviewAutomationBroker.openSignal];
+      signal?.throwIfAborted();
       const input = request.input as PreviewAutomationOpenInput;
       const url = input.url ? normalizePreviewUrl(input.url) : undefined;
       if (
@@ -1160,17 +1249,24 @@ const make = Effect.gen(function* () {
           });
         existing = undefined;
       }
-      const profileId = resolveOpenProfile(input.profileId) ?? DEFAULT_BROWSER_PROFILE_ID;
+      if (input.profileId !== undefined && input.ardiaProfileId !== undefined)
+        throw new PreviewProfileError({ reason: "unavailable" });
+      const profileId =
+        input.ardiaProfileId ?? resolveOpenProfile(input.profileId) ?? DEFAULT_BROWSER_PROFILE_ID;
       if (existing && existing.control.agentId !== agent)
         throw new BrowserControlInterrupted({
           message: "Open an agent window instead of reusing a human tab.",
         });
       const reuse =
         existing &&
-        ((request.tabIdExplicit && input.profileId === undefined) ||
-          existing.profileId === profileId)
+        (input.ardiaProfileId !== undefined
+          ? input.ardiaProfileId === existing.page.target.profile
+          : ((request.tabIdExplicit || existing.profileId === existing.page.target.profile) &&
+              input.profileId === undefined) ||
+            existing.profileId === profileId)
           ? existing
           : undefined;
+      if (request.tabIdExplicit && !reuse) throw new PreviewProfileError({ reason: "unavailable" });
       const tab =
         reuse ??
         (await runPromise(
@@ -1178,17 +1274,43 @@ const make = Effect.gen(function* () {
             {
               threadId: request.threadId,
               ...(url ? { url } : {}),
-              profileId,
+              ...(input.ardiaProfileId ? { ardiaProfileId: input.ardiaProfileId } : { profileId }),
+              ...(input.exclusive === undefined ? {} : { exclusive: input.exclusive }),
               runtime: "server",
               reveal: false,
               automationOwner: agent,
             },
-            { reclaimIdleSlot: true },
+            { reclaimIdleSlot: true, signal },
           ),
         ));
       return tab.control.agent(
         agent,
         async () => {
+          signal?.throwIfAborted();
+          if (reuse && input.exclusive !== undefined) {
+            const previous = (
+              await runPromise(manager.list({ threadId: tab.threadId }))
+            ).sessions.find((s) => s.tabId === tab.tabId)?.ardiaProfile;
+            signal?.throwIfAborted();
+            await runPromise(
+              manager.adjust({
+                threadId: tab.threadId,
+                tabId: tab.tabId,
+                exclusive: input.exclusive,
+              }),
+            );
+            if (input.exclusive && previous && !previous.exclusive) {
+              const release = () =>
+                runFork(
+                  manager
+                    .adjust({ threadId: tab.threadId, tabId: tab.tabId, exclusive: false })
+                    .pipe(Effect.ignore),
+                );
+              if (signal?.aborted) release();
+              else signal?.addEventListener("abort", release, { once: true });
+            }
+          }
+          signal?.throwIfAborted();
           if (reuse && url) {
             await tab.page.navigate(url, "load", deadlineMs);
             await refresh(tab);
@@ -1211,7 +1333,6 @@ const make = Effect.gen(function* () {
           message: "Only your own unattended tab can be closed.",
         });
       await runPromise(manager.close({ threadId: tab.threadId, tabId: tab.tabId }));
-      await dropTab(tab, false);
       return {};
     }
     const run = async () => {
@@ -1303,13 +1424,25 @@ const make = Effect.gen(function* () {
     Effect.promise(async () => {
       if (event.type === "opened" && event.snapshot.runtime === "server") {
         const key = tabKey(event.snapshot.threadId, event.snapshot.tabId);
+        if (
+          !(
+            await runPromise(manager.list({ threadId: ThreadId.make(event.threadId) }))
+          ).sessions.some((s) => s.tabId === event.tabId)
+        )
+          return;
         if (event.snapshot.automationOwner === undefined || pendingTabs.has(key) || tabs.has(key))
-          await ensureTab(event.snapshot).catch(Function.constVoid);
+          await ensureTab(event.snapshot).catch(() =>
+            runPromise(
+              manager
+                .close({ threadId: ThreadId.make(event.threadId), tabId: event.tabId })
+                .pipe(Effect.ignore),
+            ),
+          );
         return;
       }
       const key = tabKey(event.threadId, event.tabId);
       const tab = tabs.get(key);
-      if (event.type === "closed" && !tab && pendingTabs.has(key)) closedPendingTabs.add(key);
+      if (event.type === "closed" && !pendingTabs.has(key)) closingTabs.delete(key);
       if (!tab) return;
       if (event.type === "closed") {
         await dropTab(tab, false);
@@ -1560,12 +1693,16 @@ const make = Effect.gen(function* () {
     const candidates = [...tabs.values()];
     const current = await host.acquire().catch(() => null);
     if (!current) return;
-    const ids = await current.tabIds().catch(() => null);
-    if (!ids) return;
+    const profiles = await current.tabProfiles().catch(() => null);
+    if (!profiles) return;
     const adopted = [...popups.keys()];
     const source =
-      candidates.find((tab) => !isPopup(tab) && !tab.loading && ids.has(tab.page.target.tabId!)) ??
-      candidates[0]!;
+      candidates.find(
+        (tab) =>
+          !isPopup(tab) &&
+          !tab.loading &&
+          profiles.get(tab.page.target.tabId!) === tab.page.target.profile,
+      ) ?? candidates[0]!;
     const pages = await source.page.pages(STATUS_REFRESH_MS).catch((error: unknown) => {
       if (isGone(error)) void dropTab(source, true);
       return null;
@@ -1580,7 +1717,10 @@ const make = Effect.gen(function* () {
     for (const tab of candidates) {
       const { tabId, targetId } = tab.page.target;
       if (isPopup(tab)) tab.url = pages?.find((page) => page.targetId === targetId)?.url ?? tab.url;
-      const open = tabId === null ? (targetIds?.has(targetId) ?? true) : ids.has(tabId);
+      const open =
+        tabId === null
+          ? (targetIds?.has(targetId) ?? true)
+          : profiles.get(tabId) === tab.page.target.profile;
       if (tab.page.cli !== current || !open) void dropTab(tab, true);
       else if (isVisible(tab)) await refresh(tab, STATUS_REFRESH_MS).catch(Function.constVoid);
     }
@@ -1590,29 +1730,45 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
   const shutdown = async () => {
-    for (const key of pendingTabs.keys()) closedPendingTabs.add(key);
+    for (const key of pendingTabs.keys()) closingTabs.add(key);
     await Promise.allSettled([...pendingTabs.values()].map((item) => item.promise));
     for (const tab of tabs.values()) dropTab(tab, false);
     await Promise.allSettled(closing);
     await host.close();
   };
   yield* Effect.addFinalizer(() => Effect.promise(shutdown));
-  const clearProfile = (profileId: string) =>
-    Effect.tryPromise({
-      try: async () => {
-        const cli = await host.acquire();
-        const id = await resolveNative(profileId, true);
-        if (!id) return;
-        const page = new ArdiaPage(cli, await cli.open(id));
-        try {
-          await page.send("Network.clearBrowserCookies");
-          await page.send("Network.clearBrowserCache");
-        } finally {
-          await page.close();
-        }
-      },
-      catch: (cause) => new PreviewClearProfileError({ profileId, cause }),
-    });
+  const clearProfile = Effect.fn("ServerBrowser.clearProfile")(
+    function* (profileId: string) {
+      const native = yield* Effect.tryPromise({
+        try: () => resolveNative(profileId, true),
+        catch: profileError,
+      });
+      if (!native) return;
+      yield* manager.beginClear(native.id);
+      yield* Effect.tryPromise({
+        try: async () => {
+          const cli = await host.acquire();
+          const page = new ArdiaPage(cli, await cli.open(native.id));
+          try {
+            await page.send("Network.clearBrowserCookies");
+            await page.send("Network.clearBrowserCache");
+          } finally {
+            await page.close();
+          }
+        },
+        catch: (cause) => new PreviewClearProfileError({ profileId, cause }),
+      }).pipe(Effect.uninterruptible);
+    },
+    Effect.scoped,
+    (effect, profileId) =>
+      effect.pipe(
+        Effect.mapError((cause) =>
+          cause._tag === "PreviewClearProfileError"
+            ? cause
+            : new PreviewClearProfileError({ profileId, cause }),
+        ),
+      ),
+  );
   return ServerBrowser.of({
     controlOffHost: Effect.promise(async () => (await host.controlIssue())?.host ?? null),
     attachViewer,

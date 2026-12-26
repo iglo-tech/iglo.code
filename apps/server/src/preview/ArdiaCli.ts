@@ -49,7 +49,9 @@ const reply = Schema.decodeUnknownSync(
     }),
   ),
 );
-const tabList = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ id: Schema.String })));
+const tabList = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ id: Schema.String, profile: Schema.String })),
+);
 const attached = Schema.decodeUnknownSync(Schema.Struct({ targetId: Schema.String }));
 const profiles = Schema.decodeUnknownSync(
   Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, default: Schema.Boolean })),
@@ -229,11 +231,13 @@ export class ArdiaCli {
     return result.data;
   }
 
-  async tabIds() {
-    return new Set(tabList(await this.command(["call", "tabs.list"])).map((tab) => tab.id));
+  async tabProfiles() {
+    return new Map(
+      tabList(await this.command(["call", "tabs.list"])).map((tab) => [tab.id, tab.profile]),
+    );
   }
-  async hasTab(id: string) {
-    return (await this.tabIds()).has(id);
+  async hasTab(id: string, profile: string) {
+    return (await this.tabProfiles()).get(id) === profile;
   }
   async profiles() {
     const available = profiles(await this.command(["call", "profiles.list"]));

@@ -11,6 +11,10 @@ iglo.code includes a built-in preview browser beside your conversation so you an
 
 ## Profiles, viewports, and settings
 
+Select the profile name beside the address bar to see whether another thread on this machine shares your logins. Reading in parallel is fine. Before switching accounts, turn on **Reserve for this thread**. If another thread already uses that profile, wait for its tabs to close or choose another existing profile under **New tab in Ardia**. Turn on **Reserve on open** before picking a profile to start with exclusive access.
+
+A reservation blocks other iglo.code threads on this machine. It does not lock Ardia itself. Close the reserved tab and its popups to release it, or turn the reservation off in each. Restarting the server ends its preview sessions and reservations.
+
 Configure defaults in **Settings → Browser**:
 
 - **Browser profiles** — Default uses Ardia’s main profile. To use another Ardia profile, add its exact name and choose **Set as default**. A new name creates a profile on first use. Removing the entry clears cookies and cache. Delete the profile itself in Ardia.

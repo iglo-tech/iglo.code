@@ -84,6 +84,8 @@ import { isHiddenFromPanel } from "./agentOpenedPreviews";
 import { closePreviewSession } from "./closePreviewSession";
 import { openPreviewSession } from "./openPreviewSession";
 import { showPreviewPopup } from "./showPreviewPopup";
+import { ArdiaProfileMenu } from "./ArdiaProfileMenu";
+import { addBrowserSurface } from "./addBrowserSurface";
 import { PreviewChromeRow } from "./PreviewChromeRow";
 import { PreviewEmptyState } from "./PreviewEmptyState";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
@@ -302,7 +304,9 @@ export function PreviewView({
   const browserDefaults = useBrowserDefaults();
   // IPC interprets undefined profile ids as all profiles.
   const activeProfileId = snapshot?.profileId ?? DEFAULT_BROWSER_PROFILE_ID;
-  const activeProfileName = previewProfileName(browserDefaults.profiles, activeProfileId, messages);
+  const activeProfileName =
+    snapshot?.ardiaProfile?.name ??
+    previewProfileName(browserDefaults.profiles, activeProfileId, messages);
   // Desktop and server browsers keep separate cookies under the same profile name.
   // Only the desktop app can show both.
   const hasTabInOtherBrowser =
@@ -1092,7 +1096,28 @@ export function PreviewView({
             : undefined
         }
         leadingActions={
-          activeProfileId !== browserDefaults.profileId || hasTabInOtherBrowser ? (
+          snapshot?.ardiaProfile ? (
+            <ArdiaProfileMenu
+              environmentId={threadRef.environmentId}
+              profile={snapshot.ardiaProfile}
+              onReserve={(exclusive) => void adjustServerTab({ exclusive })}
+              onOpen={(choice) =>
+                void addBrowserSurface({ threadRef, openPreview: open, ...choice }).then(
+                  (result) => {
+                    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+                      toastManager.add({
+                        type: "error",
+                        title: gt`Unable to open browser`,
+                        description:
+                          thrownErrorMessage(squashAtomCommandFailure(result), messages) ??
+                          gt`An error occurred.`,
+                      });
+                    }
+                  },
+                )
+              }
+            />
+          ) : activeProfileId !== browserDefaults.profileId || hasTabInOtherBrowser ? (
             <SharedTooltipTrigger
               render={<Badge variant="outline" className="max-w-28 shrink-0" />}
               label={profileLabel}

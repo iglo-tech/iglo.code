@@ -173,6 +173,24 @@ export const PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE = 4503;
 /** The server's browser cannot start (not installed, still installing, unsupported). Preceded by an `unavailable` message with its reason. */
 export const PREVIEW_STREAM_UNAVAILABLE_CLOSE_CODE = 4500;
 
+export const ArdiaProfile = Schema.Struct({
+  id: BrowserProfileId,
+  name: Schema.String,
+});
+export type ArdiaProfile = typeof ArdiaProfile.Type;
+
+export const PreviewProfileUse = Schema.Struct({
+  ...ArdiaProfile.fields,
+  exclusive: Schema.Boolean,
+  shared: Schema.Boolean,
+});
+export type PreviewProfileUse = typeof PreviewProfileUse.Type;
+
+export const PreviewProfileChoice = {
+  ardiaProfileId: Schema.optional(BrowserProfileId),
+  exclusive: Schema.optional(Schema.Boolean),
+};
+
 export const PreviewSessionSnapshot = Schema.Struct({
   threadId: TrimmedNonEmptyString,
   tabId: PreviewTabId,
@@ -184,6 +202,7 @@ export const PreviewSessionSnapshot = Schema.Struct({
   zoomFactor: Schema.optional(PreviewZoomFactor),
   /** Fixed at open; Electron cannot change a webview partition after attach without losing page state. */
   profileId: Schema.optional(BrowserProfileId),
+  ardiaProfile: Schema.optional(PreviewProfileUse),
   runtime: Schema.optional(PreviewRuntime),
   /** The server streams this tab instead of handing it to a desktop app's native window. */
   headless: Schema.optional(Schema.Boolean),
@@ -197,6 +216,7 @@ export const PreviewSessionSnapshot = Schema.Struct({
 export type PreviewSessionSnapshot = typeof PreviewSessionSnapshot.Type;
 
 export const PreviewOpenInput = Schema.Struct({
+  ...PreviewProfileChoice,
   threadId: ThreadId,
   url: Schema.optional(Url),
   viewport: Schema.optional(PreviewViewportSetting),
@@ -226,6 +246,7 @@ export type PreviewResizeInput = typeof PreviewResizeInput.Type;
 
 /** Requires no tab control, unlike page input. */
 export const PreviewAdjustInput = Schema.Struct({
+  exclusive: Schema.optional(Schema.Boolean),
   threadId: ThreadId,
   tabId: PreviewTabId,
   colorScheme: Schema.optional(PreviewAppearancePreference),
@@ -430,7 +451,28 @@ export class PreviewClearProfileError extends Schema.TaggedError<PreviewClearPro
   }
 }
 
+export class PreviewProfileError extends Schema.TaggedError<PreviewProfileError>()(
+  "PreviewProfileError",
+  {
+    reason: Schema.Literals(["busy", "unavailable", "control"]),
+    host: Schema.optional(Schema.String),
+  },
+) {
+  override get message() {
+    if (this.reason === "control")
+      return (
+        "Ardia control is off on " +
+        this.host +
+        ": Ardia → Settings → Plugins → Command Line → turn Control on"
+      );
+    return this.reason === "busy"
+      ? "Another thread is using this Ardia profile. Wait for its tabs to close or choose another existing profile."
+      : "This Ardia profile is unavailable. Check Ardia on this machine or choose another existing profile.";
+  }
+}
+
 export const PreviewError = Schema.Union([
+  PreviewProfileError,
   PreviewSessionLookupError,
   PreviewInvalidUrlError,
   PreviewControlRequiredError,

@@ -2,6 +2,8 @@ import * as Schema from "effect/Schema";
 
 import { EnvironmentId, NonBlankString, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import {
+  ArdiaProfile,
+  PreviewProfileUse,
   PREVIEW_VIEWPORT_MAX_AREA,
   PreviewRenderedViewportSize,
   PreviewTabId,
@@ -149,9 +151,11 @@ export const PreviewAutomationStatus = Schema.Struct({
         ownedByCaller: Schema.optional(Schema.Boolean),
         visible: Schema.optional(Schema.Boolean.annotate({ description: VISIBLE_DESCRIPTION })),
         profileId: Schema.optional(BrowserProfileId),
+        ardiaProfile: Schema.optional(PreviewProfileUse),
       }),
     ),
   ),
+  ardiaProfiles: Schema.optional(Schema.Array(ArdiaProfile)),
   profiles: Schema.optional(Schema.Array(PreviewAutomationProfile)),
   defaultProfileId: Schema.optional(BrowserProfileId),
 });
@@ -185,6 +189,14 @@ export const PreviewAutomationOpenInput = Schema.Struct({
       description: "Reuse `tabId`, or your current tab. Default true. False makes a new tab.",
     }),
   ),
+  ardiaProfileId: Schema.optional(BrowserProfileId).annotate({
+    description:
+      "Existing native id from preview_status.ardiaProfiles, instead of profileId. Never switch accounts without permission.",
+  }),
+  exclusive: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Reserve this profile against other threads before changing accounts. Close the tab and its popups to release. Default shared.",
+  }),
   profileId: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(64))).annotate({
     description: PROFILE_GUIDANCE,
   }),

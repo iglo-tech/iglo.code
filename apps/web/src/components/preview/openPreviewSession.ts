@@ -26,6 +26,8 @@ interface OpenPreviewSessionInput<E> {
   url?: string;
   viewport?: PreviewViewportSetting;
   profileId?: string;
+  ardiaProfileId?: string;
+  exclusive?: boolean;
   zoomFactor?: PreviewZoomFactor;
   colorScheme?: PreviewAppearancePreference;
   runtime?: PreviewRuntime;
@@ -48,7 +50,10 @@ export async function openPreviewSession<E>(
       threadId: input.threadRef.threadId,
       ...(input.url === undefined ? {} : { url: input.url }),
       viewport: input.viewport ?? defaults.viewport,
-      profileId: input.profileId ?? defaults.profileId,
+      ...(input.ardiaProfileId === undefined
+        ? { profileId: input.profileId ?? defaults.profileId }
+        : { ardiaProfileId: input.ardiaProfileId }),
+      ...(input.exclusive === undefined ? {} : { exclusive: input.exclusive }),
       ...(runtime === undefined || runtime === "desktop"
         ? {}
         : {

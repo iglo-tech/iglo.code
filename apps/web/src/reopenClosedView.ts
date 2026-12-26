@@ -106,6 +106,13 @@ export async function reopenClosedView(
       threadRef: ref,
       ...(url === undefined ? {} : { url }),
       ...(view.snapshot.viewport === undefined ? {} : { viewport: view.snapshot.viewport }),
+      ...(view.snapshot.ardiaProfile
+        ? {
+            runtime: "server",
+            ardiaProfileId: view.snapshot.ardiaProfile.id,
+            exclusive: view.snapshot.ardiaProfile.exclusive,
+          }
+        : {}),
       ...(view.snapshot.profileId === undefined ? {} : { profileId: view.snapshot.profileId }),
       ...(view.snapshot.zoomFactor === undefined ? {} : { zoomFactor: view.snapshot.zoomFactor }),
       ...(view.snapshot.colorScheme === undefined

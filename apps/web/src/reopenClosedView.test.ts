@@ -113,7 +113,14 @@ describe("reopenClosedView", () => {
     using _runtime = vi.spyOn(previewRuntime, "previewRuntimeFor").mockReturnValue("server");
     const openPreview = vi.fn(async () => AsyncResult.success({ ...snapshot, tabId: "new-tab" }));
     const result = await reopenClosedView(
-      { kind: "browser", threadRef, snapshot },
+      {
+        kind: "browser",
+        threadRef,
+        snapshot: {
+          ...snapshot,
+          ardiaProfile: { id: "native", name: "Work", shared: false, exclusive: true },
+        },
+      },
       { openPreview, workspaceAvailable: false },
     );
     expect(result).toBe(true);
@@ -123,7 +130,8 @@ describe("reopenClosedView", () => {
         threadId: threadRef.threadId,
         url: "https://example.com",
         viewport: snapshot.viewport,
-        profileId: "work",
+        ardiaProfileId: "native",
+        exclusive: true,
         runtime: "server",
         zoomFactor: 1.5,
         colorScheme: "dark",

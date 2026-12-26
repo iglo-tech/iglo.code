@@ -1,5 +1,6 @@
 import {
   type PreviewCloseInput,
+  PreviewProfileError,
   type PreviewEvent,
   type PreviewError,
   type PreviewListInput,
@@ -29,9 +30,16 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 
+import { type ProfileResolver, profileConflict, updateSharing } from "./ProfileUse.ts";
+
 export class PreviewManager extends Context.Service<
   PreviewManager,
   {
+    readonly installProfiles: (
+      resolver: ProfileResolver,
+    ) => Effect.Effect<void, never, Scope.Scope>;
+    readonly profiles: ProfileResolver["list"];
+    readonly beginClear: (id: string) => Effect.Effect<void, PreviewProfileError, Scope.Scope>;
     readonly open: (
       input: PreviewOpenInput & {
         readonly automationOwner?: string;
@@ -125,6 +133,19 @@ export const make = Effect.gen(function* PreviewManagerMake() {
   const random = yield* SecureRandom.SecureRandom;
   const serverEpoch = yield* random.uuidV4();
   const stateRef = yield* SynchronizedRef.make<ManagerState>(initialState);
+  let profiles: ProfileResolver | undefined;
+  const clearing = new Set<string>();
+  const beginClear = Effect.fn("PreviewManager.beginClear")(function* (id: string) {
+    yield* Effect.acquireRelease(
+      SynchronizedRef.modifyEffect(stateRef, (state) => {
+        if (clearing.has(id) || profileConflict(state.sessions, id, null, false))
+          return Effect.fail(new PreviewProfileError({ reason: "busy" }));
+        clearing.add(id);
+        return Effect.succeed([undefined, state] as const);
+      }),
+      () => Effect.sync(() => clearing.delete(id)),
+    );
+  });
   const eventsPubSub = yield* PubSub.unbounded<PreviewEvent>();
   const events: Stream.Stream<PreviewEvent> = Stream.fromPubSub(eventsPubSub);
   const beforeClose = new Set<
@@ -173,6 +194,24 @@ export const make = Effect.gen(function* PreviewManagerMake() {
       );
     });
 
+  const sharingEvents = (
+    sessions: Map<string, PreviewSessionSnapshot>,
+    revision: number,
+    createdAt: string,
+    opened?: string,
+  ): PreviewEvent[] =>
+    updateSharing(sessions)
+      .filter((snapshot) => snapshot.tabId !== opened)
+      .map((snapshot) => ({
+        type: "navigated",
+        snapshot,
+        threadId: snapshot.threadId,
+        tabId: snapshot.tabId,
+        createdAt,
+        serverEpoch,
+        revision: ++revision,
+      }));
+
   const open: PreviewManager["Service"]["open"] = Effect.fn("PreviewManager.open")(
     function* (input) {
       const runtime = input.runtime;
@@ -199,12 +238,41 @@ export const make = Effect.gen(function* PreviewManagerMake() {
         ...(input.openerTabId === undefined ? {} : { openerTabId: input.openerTabId }),
         updatedAt,
       };
-      yield* SynchronizedRef.modifyEffect(stateRef, (state) =>
+      const resolved =
+        runtime === "server" && !input.openerTabId && profiles
+          ? yield* profiles.resolve(input)
+          : undefined;
+      return yield* SynchronizedRef.modifyEffect(stateRef, (state) =>
         Effect.gen(function* () {
+          const opener = input.openerTabId
+            ? state.sessions.get(compositeKey(input.threadId, input.openerTabId))
+            : undefined;
+          const native = opener?.ardiaProfile ?? resolved?.native;
+          const exclusive = opener?.ardiaProfile?.exclusive ?? input.exclusive ?? false;
+          if (!native && (input.ardiaProfileId || exclusive || input.openerTabId))
+            return yield* new PreviewProfileError({ reason: "unavailable" });
+          if (
+            native &&
+            (clearing.has(native.id) ||
+              profileConflict(state.sessions, native.id, input.threadId, exclusive))
+          )
+            return yield* new PreviewProfileError({ reason: "busy" });
           const revision = state.revision + 1;
           const sessions = new Map(state.sessions);
-          sessions.set(compositeKey(input.threadId, tabId), snapshot);
-          input.beforePublish?.(snapshot);
+          const key = compositeKey(input.threadId, tabId);
+          sessions.set(
+            key,
+            native
+              ? {
+                  ...snapshot,
+                  profileId: resolved?.profileId ?? opener?.profileId ?? native.id,
+                  ardiaProfile: { id: native.id, name: native.name, exclusive, shared: false },
+                }
+              : snapshot,
+          );
+          const changes = native ? sharingEvents(sessions, revision, updatedAt, tabId) : [];
+          const opened = sessions.get(key)!;
+          input.beforePublish?.(opened);
           yield* PubSub.publish(eventsPubSub, {
             type: "opened",
             threadId: input.threadId,
@@ -212,12 +280,12 @@ export const make = Effect.gen(function* PreviewManagerMake() {
             createdAt: snapshot.updatedAt,
             serverEpoch,
             revision,
-            snapshot,
+            snapshot: opened,
           });
-          return [snapshot, { sessions, revision }] as const;
+          for (const change of changes) yield* PubSub.publish(eventsPubSub, change);
+          return [opened, { sessions, revision: revision + changes.length }] as const;
         }),
-      );
-      return snapshot;
+      ).pipe(Effect.uninterruptible);
     },
   );
 
@@ -356,9 +424,20 @@ export const make = Effect.gen(function* PreviewManagerMake() {
         input.threadId,
         input.tabId,
         Effect.fn("PreviewManager.adjustSession")(function* (session) {
+          if (input.exclusive !== undefined && !session.ardiaProfile)
+            return yield* new PreviewProfileError({ reason: "unavailable" });
+          if (
+            input.exclusive &&
+            session.ardiaProfile &&
+            (session.ardiaProfile.shared || clearing.has(session.ardiaProfile.id))
+          )
+            return yield* new PreviewProfileError({ reason: "busy" });
           const updatedAt = yield* currentIsoTimestamp;
           const snapshot: PreviewSessionSnapshot = {
             ...session,
+            ...(session.ardiaProfile && input.exclusive !== undefined
+              ? { ardiaProfile: { ...session.ardiaProfile, exclusive: input.exclusive } }
+              : {}),
             ...(input.colorScheme === undefined ? {} : { colorScheme: input.colorScheme }),
             ...(input.zoomFactor === undefined ? {} : { zoomFactor: input.zoomFactor }),
             updatedAt,
@@ -389,45 +468,48 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     },
   );
 
-  const close: PreviewManager["Service"]["close"] = Effect.fn("PreviewManager.close")(
-    function* (input) {
-      // Unload runs outside the state lock; tabs opened meanwhile belong to a later close.
-      const current = yield* SynchronizedRef.get(stateRef);
-      const targets = input.tabId
-        ? [current.sessions.get(compositeKey(input.threadId, input.tabId))].filter(
-            (entry): entry is PreviewSessionSnapshot => entry !== undefined,
-          )
-        : sessionsForThread(current, input.threadId);
-      yield* Effect.forEach([...beforeClose], (handler) => handler(targets), { discard: true });
-      const createdAt = yield* currentIsoTimestamp;
-      yield* SynchronizedRef.modifyEffect(stateRef, (state) => {
-        const eventsToEmit: PreviewEvent[] = [];
-        const sessions = new Map(state.sessions);
-        let revision = state.revision;
-        for (const target of targets) {
-          if (!sessions.delete(compositeKey(target.threadId, target.tabId))) continue;
-          revision += 1;
-          eventsToEmit.push({
-            type: "closed",
-            threadId: target.threadId,
-            tabId: target.tabId,
-            createdAt,
-            serverEpoch,
-            revision,
-          });
-        }
-        if (eventsToEmit.length === 0) {
-          return Effect.succeed([undefined, state] as const);
-        }
-        return Effect.as(
-          Effect.forEach(eventsToEmit, (event) => PubSub.publish(eventsPubSub, event), {
-            discard: true,
-          }),
-          [undefined, { sessions, revision }] as const,
-        );
-      });
-    },
-  );
+  const close: PreviewManager["Service"]["close"] = Effect.fn("PreviewManager.close")(function* (
+    input,
+  ) {
+    // Unload runs outside the state lock; tabs opened meanwhile belong to a later close.
+    const current = yield* SynchronizedRef.get(stateRef);
+    const targets = input.tabId
+      ? [current.sessions.get(compositeKey(input.threadId, input.tabId))].filter(
+          (entry): entry is PreviewSessionSnapshot => entry !== undefined,
+        )
+      : sessionsForThread(current, input.threadId);
+    yield* Effect.forEach([...beforeClose], (handler) => handler(targets), { discard: true });
+    const createdAt = yield* currentIsoTimestamp;
+    yield* SynchronizedRef.modifyEffect(stateRef, (state) => {
+      const eventsToEmit: PreviewEvent[] = [];
+      const sessions = new Map(state.sessions);
+      let revision = state.revision;
+      for (const target of targets) {
+        if (!sessions.delete(compositeKey(target.threadId, target.tabId))) continue;
+        revision += 1;
+        eventsToEmit.push({
+          type: "closed",
+          threadId: target.threadId,
+          tabId: target.tabId,
+          createdAt,
+          serverEpoch,
+          revision,
+        });
+      }
+      if (eventsToEmit.length === 0) {
+        return Effect.succeed([undefined, state] as const);
+      }
+      const changes = sharingEvents(sessions, revision, createdAt);
+      eventsToEmit.push(...changes);
+      revision += changes.length;
+      return Effect.as(
+        Effect.forEach(eventsToEmit, (event) => PubSub.publish(eventsPubSub, event), {
+          discard: true,
+        }),
+        [undefined, { sessions, revision }] as const,
+      );
+    });
+  }, Effect.uninterruptible);
 
   const list: PreviewManager["Service"]["list"] = Effect.fn("PreviewManager.list")(
     function* (input) {
@@ -475,6 +557,21 @@ export const make = Effect.gen(function* PreviewManagerMake() {
   });
 
   return PreviewManager.of({
+    installProfiles: Effect.fn("PreviewManager.installProfiles")((resolver) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          profiles = resolver;
+        }),
+        () =>
+          Effect.sync(() => {
+            profiles = undefined;
+          }),
+      ),
+    ),
+    profiles: Effect.suspend(
+      () => profiles?.list ?? Effect.fail(new PreviewProfileError({ reason: "unavailable" })),
+    ),
+    beginClear,
     open,
     requestReveal,
     reportStatus,

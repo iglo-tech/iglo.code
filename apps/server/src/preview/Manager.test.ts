@@ -38,6 +38,31 @@ const layer = PreviewManager.layer.pipe(
 );
 
 it.layer(layer)("PreviewManager", (it) => {
+  it.effect(
+    "keeps reservations local to a server epoch, even for identical Ardia ids and names",
+    () =>
+      Effect.gen(function* () {
+        const first = yield* PreviewManager.make;
+        const second = yield* PreviewManager.make;
+        const native = { id: "main", name: "Personal" };
+        for (const manager of [first, second]) {
+          yield* manager.installProfiles({
+            list: Effect.succeed([native]),
+            resolve: () => Effect.succeed({ profileId: "default", native }),
+          });
+        }
+        const threadId = freshThreadId();
+        const opener = yield* first.open({ threadId, runtime: "server", exclusive: true });
+        const popup = yield* first.open({ threadId, runtime: "server", openerTabId: opener.tabId });
+        yield* first.close({ threadId, tabId: opener.tabId });
+        const request = { threadId: freshThreadId(), runtime: "server" as const, exclusive: true };
+        expect((yield* Effect.flip(first.open(request)))._tag).toBe("PreviewProfileError");
+        expect((yield* second.open(request)).ardiaProfile?.exclusive).toBe(true);
+        yield* first.close({ threadId, tabId: popup.tabId });
+        expect((yield* first.open(request)).ardiaProfile?.exclusive).toBe(true);
+      }).pipe(Effect.provide(NodeCrypto.layer)),
+  );
+
   it.effect("opens a session and emits opened with normalized URL", () =>
     Effect.gen(function* () {
       const threadId = freshThreadId();

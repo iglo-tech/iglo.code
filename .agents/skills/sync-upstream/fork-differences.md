@@ -446,7 +446,10 @@ current when an authorized change replaces a decision.
 - **Ardia browser pane.** Keep [ArdiaCli.ts](../../../apps/server/src/preview/ArdiaCli.ts)
   and the pinned CLI stream behind the server browser and preview tools. Each
   tab shares one minimized agent window per persistent Ardia profile, including unattended
-  opens. Keep Linux desktops on the user's running browser even from SSH, and
+  opens. Preserve the native profile picker and optional exclusive access in Preview and
+  MCP. Resolve aliases before admitting a tab, count other threads anonymously within the
+  environment, and inherit the opener’s profile and reservation for popups. Never fall back
+  to a host browser on a profile refusal. Keep Linux desktops on the user's running browser even from SSH, and
   reserve Xvfb for headless servers. The managed Xvfb Ardia runs with
   `--ignore-gpu-blocklist` so WebGL works on Mesa llvmpipe (setup installs Mesa);
   without it DataDome sites such as allegro.pl block the browser. Never fake the

@@ -14,6 +14,8 @@ export async function addBrowserSurface<E>(input: {
   readonly threadRef: ScopedThreadRef;
   readonly openPreview: OpenPreviewMutation<E>;
   readonly profileId?: string | undefined;
+  readonly ardiaProfileId?: string;
+  readonly exclusive?: boolean;
   readonly duplicateFrom?: PreviewSessionSnapshot;
 }): Promise<AtomCommandResult<void, E | BrowserSettingsReadError>> {
   const source = input.duplicateFrom;
@@ -22,10 +24,15 @@ export async function addBrowserSurface<E>(input: {
     openPreview: input.openPreview,
     threadRef: input.threadRef,
     ...(input.profileId === undefined ? {} : { profileId: input.profileId }),
+    ...(input.ardiaProfileId ? { ardiaProfileId: input.ardiaProfileId, runtime: "server" } : {}),
+    ...(input.exclusive === undefined ? {} : { exclusive: input.exclusive }),
     ...(source === undefined
       ? {}
       : {
           ...(source.navStatus._tag === "Idle" ? {} : { url: source.navStatus.url }),
+          ...(source.ardiaProfile
+            ? { ardiaProfileId: source.ardiaProfile.id, exclusive: source.ardiaProfile.exclusive }
+            : {}),
           ...(source.profileId === undefined ? {} : { profileId: source.profileId }),
           ...(source.viewport === undefined ? {} : { viewport: source.viewport }),
           ...(source.zoomFactor === undefined ? {} : { zoomFactor: source.zoomFactor }),

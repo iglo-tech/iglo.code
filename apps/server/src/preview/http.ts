@@ -24,7 +24,13 @@ export const layer = HttpApiBuilder.group(
         return yield* threadBrowser.open(args.payload).pipe(
           Effect.map((target) => ({ target })),
           traceLocalHandlerWork,
-          Effect.catch((cause) => failEnvironmentInternal("preview_open_failed", cause)),
+          Effect.catch((cause) =>
+            failEnvironmentInternal(
+              "preview_open_failed",
+              cause,
+              cause._tag === "PreviewProfileError" ? cause.message : undefined,
+            ),
+          ),
         );
       }),
     );
