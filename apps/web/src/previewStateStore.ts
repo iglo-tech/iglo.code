@@ -254,13 +254,31 @@ export function applyPreviewServerEvent(ref: ScopedThreadRef, event: PreviewEven
   });
 }
 
+// Sharing events advance the stream revision without changing the tab's activity time.
+// An RPC response carries only the timestamp, so prefer the live state on a sharing tie.
+function resolvePreviewResponse(
+  existing: PreviewSessionSnapshot | undefined,
+  response: PreviewSessionSnapshot,
+) {
+  if (!existing) return response;
+  if (existing.updatedAt > response.updatedAt) return null;
+  if (
+    existing.updatedAt === response.updatedAt &&
+    existing.ardiaProfile &&
+    response.ardiaProfile &&
+    existing.ardiaProfile.shared !== response.ardiaProfile.shared
+  )
+    return existing;
+  return response;
+}
+
 export function applyPreviewServerSnapshot(
   ref: ScopedThreadRef,
-  snapshot: PreviewSessionSnapshot | null,
+  response: PreviewSessionSnapshot | null,
 ): void {
   updateThreadPreviewState(ref, (current) => {
-    if (!snapshot && current.snapshot === null) return current;
-    if (!snapshot) {
+    if (!response && current.snapshot === null) return current;
+    if (!response) {
       return {
         ...current,
         snapshot: null,
@@ -270,9 +288,9 @@ export function applyPreviewServerSnapshot(
         desktopByTabId: {},
       };
     }
-    if (current.suppressedTabIds.has(snapshot.tabId)) return current;
-    const existing = current.sessions[snapshot.tabId];
-    if (existing && existing.updatedAt > snapshot.updatedAt) return current;
+    if (current.suppressedTabIds.has(response.tabId)) return current;
+    const snapshot = resolvePreviewResponse(current.sessions[response.tabId], response);
+    if (!snapshot) return current;
     const recentlySeenUrls = rememberSnapshotUrl(current.recentlySeenUrls, snapshot);
     return {
       ...current,
@@ -288,12 +306,12 @@ export function applyPreviewServerSnapshot(
 /** Updates background tabs without focusing them. */
 export function updatePreviewServerSnapshot(
   ref: ScopedThreadRef,
-  snapshot: PreviewSessionSnapshot,
+  response: PreviewSessionSnapshot,
 ): void {
   updateThreadPreviewState(ref, (current) => {
-    if (current.suppressedTabIds.has(snapshot.tabId)) return current;
-    const existing = current.sessions[snapshot.tabId];
-    if (existing && existing.updatedAt > snapshot.updatedAt) return current;
+    if (current.suppressedTabIds.has(response.tabId)) return current;
+    const snapshot = resolvePreviewResponse(current.sessions[response.tabId], response);
+    if (!snapshot) return current;
     const sessions = { ...current.sessions, [snapshot.tabId]: snapshot };
     const activeTabId =
       current.activeTabId && sessions[current.activeTabId] ? current.activeTabId : snapshot.tabId;

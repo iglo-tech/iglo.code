@@ -14,6 +14,7 @@ import {
   reconcilePreviewServerSessions,
   resetPreviewStateForTests,
   setActivePreviewTab,
+  updatePreviewServerSnapshot,
 } from "./previewStateStore";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 
@@ -53,6 +54,27 @@ beforeEach(() => {
 });
 
 describe("previewStateStore (single-tab)", () => {
+  it("keeps live sharing changes when a preview command response arrives late", () => {
+    const profile = { id: "main", name: "Personal", shared: false, exclusive: false };
+    const opened = makeSnapshot({ runtime: "server", ardiaProfile: profile });
+    const shared = { ...opened, ardiaProfile: { ...profile, shared: true } };
+    const notify = (snapshot: PreviewSessionSnapshot) =>
+      applyPreviewServerEvent(ref, {
+        type: "navigated",
+        threadId: snapshot.threadId,
+        tabId: snapshot.tabId,
+        createdAt: snapshot.updatedAt,
+        snapshot,
+      });
+    notify(shared);
+    applyPreviewServerSnapshot(ref, opened);
+    expect(readThreadPreviewState(ref).snapshot?.ardiaProfile?.shared).toBe(true);
+
+    notify(opened);
+    updatePreviewServerSnapshot(ref, shared);
+    expect(readThreadPreviewState(ref).snapshot?.ardiaProfile?.shared).toBe(false);
+  });
+
   it("resized event updates tab viewport without changing the active tab", () => {
     const active = makeSnapshot({ tabId: "tab_a" });
     const background = makeSnapshot({ tabId: "tab_b" });
