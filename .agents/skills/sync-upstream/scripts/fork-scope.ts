@@ -102,6 +102,21 @@ export const REMOVED_PATHS = [
   "packages/shared/vite.config.ts",
   "packages/source-control-github/vite.config.ts",
   "packages/source-control-gitlab/vite.config.ts",
+  "packages/effect-codex-app-server/vite.config.ts",
+  "packages/issue-tracker-jira/vite.config.ts",
+  "packages/issue-tracker-linear/vite.config.ts",
+  "packages/provider-acp-registry/vite.config.ts",
+  "packages/secret-provider-core/vite.config.ts",
+  "packages/secret-provider-onepassword/vite.config.ts",
+  "packages/source-control-azure-devops/vite.config.ts",
+  "packages/source-control-bitbucket-data-center/vite.config.ts",
+  "packages/source-control-bitbucket/vite.config.ts",
+  "packages/source-control-core/vite.config.ts",
+  "packages/source-control-cursor-origin/vite.config.ts",
+  "packages/source-control-forgejo/vite.config.ts",
+  "packages/source-control-gitcafe/vite.config.ts",
+  "packages/ssh/vite.config.ts",
+  "packages/tailscale/vite.config.ts",
   // Tests of the Playwright page helpers; the fork's ServerBrowserPage.ts drives Ardia.
   "apps/server/src/preview/ServerBrowserPage.test.ts",
   // Node SEA CLI packaging (compile cache, embedded chunk assets, linux-arm64 injection); the fork builds with Bun.
@@ -180,6 +195,7 @@ export const REMOVED_PATHS = [
   "apps/web/src/components/sidebar/SidebarEnvironmentFilter.tsx",
   // Native markdown autolink parsing for the removed mobile client.
   "packages/shared/src/markdownNativeAutolinks.*",
+  "packages/shared/src/markdownProseFileLinks.*",
   // Dialog that asks before reading usage; the fork reads it without asking.
   "apps/web/src/components/usage/UsageAccessDialog.*",
   // Sidebar host-pressure pill dismissals; the fork shows load on the Fleet page.

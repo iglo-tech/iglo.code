@@ -35,6 +35,7 @@ import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import {
+  attachedContext,
   withContextSources,
   readInheritedHandoffItems,
   visibleConversationItems,
@@ -51,6 +52,9 @@ import {
 } from "./threadCheckpoint.ts";
 
 import { quotaRetryTime } from "./usageLimitRecovery.ts";
+
+// Review diffs, HTML and terminal text may not crowd out the user's own instructions.
+const CHECKPOINT_EXCERPT_CHARS = 2_000;
 
 type History = NonNullable<OrchestrationV2ContextHandoff["history"]>;
 type Checkpoint = History & { readonly checkpoint: NonNullable<History["checkpoint"]> };
@@ -306,6 +310,7 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
           }
         : historicalMessage(limitCommandOutput(input));
     if (historical === null) return [];
+    const attached = attachedContext(item, CHECKPOINT_EXCERPT_CHARS);
     const run = item.runId === null ? undefined : runById.get(item.runId);
     const automatedRetryPrompt =
       item.type === "user_message" &&
@@ -325,6 +330,13 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
         updatedAt: item.updatedAt,
         message: {
           ...historical,
+          ...(attached === undefined
+            ? {}
+            : {
+                text: [historical.text, attached.attachedComments, attached.attachedExcerpts]
+                  .filter((part) => part !== undefined)
+                  .join("\n"),
+              }),
           ...(item.type === "dynamic_tool" && typeof item.output === "string"
             ? {
                 text: `${item.toolName ?? "Unknown tool"}\nInput: ${item.input ?? "unavailable"}\nResult: ${item.output}`,

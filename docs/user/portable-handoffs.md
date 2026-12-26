@@ -8,6 +8,10 @@ answers, the original request, and relevant activity such as command outcomes. S
 keep their full text, order, and user or assistant role, including partial work from failed or
 interrupted turns. Your new request stays separate and is never shortened to make history fit.
 
+Line comments, page annotations, picked elements, and terminal excerpts transfer with the message
+they were attached to, ahead of older tool activity. Your comments come first. The captured diffs,
+terminal output, HTML, and styles follow and may be shortened.
+
 Codex receives historical messages directly when its installed version supports that operation.
 Other providers receive the same selection as attributed conversation context. A handoff does not
 copy the outgoing provider's reasoning, tool-call state, or attachments.

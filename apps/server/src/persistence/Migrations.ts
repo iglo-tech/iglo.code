@@ -534,6 +534,11 @@ export const migrationEntries = [
   ],
   [189, "FewerEventIndexWrites", () => import("./Migrations/189_FewerEventIndexWrites.ts")],
   [190, "ResumingMessageIndex", () => import("./Migrations/190_ResumingMessageIndex.ts")],
+  [
+    191,
+    "RunningNativeSubagentIndex",
+    () => import("./Migrations/191_RunningNativeSubagentIndex.ts"),
+  ],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

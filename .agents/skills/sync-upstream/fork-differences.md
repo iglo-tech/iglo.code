@@ -24,6 +24,8 @@ current when an authorized change replaces a decision.
   A turn a usage limit ended keeps the fork's `limited` ending and carries upstream's
   `usageLimited` flag beside it. Only the flag skips the unused retry round after a pause,
   so runs journaled before it existed replay the same way.
+  A turn whose result is lost here ends `unknown` and is stopped before the fallback. A linked
+  machine out of reach ends `unreadable` after upstream's repeated reads, and its turn is left alone.
 - **Workflow visibility.** Preserve the collapsed, project-scoped Workflows shelf and its
   live subscription beyond the history window. A run belongs to its subject's project,
   else its step threads', else the one it was started from (`originProjectId`, which
@@ -860,7 +862,8 @@ current when an authorized change replaces a decision.
   current prompt, restore real item IDs before fitting and saving, and log only fixed rejection
   codes and operational metadata. Keep the Labs benefit short and provider caveats in user docs.
   Checkpoints build their own history text, so apply what upstream adds to handoff messages
-  (such as `pastedTextSources`) there too.
+  (such as `pastedTextSources` and `attachedContext`) there too. Delivery looks attachments up by
+  item ID, because a checkpoint can drop messages from the list `selectHistory` picks from.
 - **Context-ratio compaction and rotation.** `contextRotationRatio` (server
   setting, 0.5–0.95, default 0.78, null off; schema in
   [forkContextRotation.ts](../../../packages/contracts/src/forkContextRotation.ts),

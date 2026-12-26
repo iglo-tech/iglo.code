@@ -199,21 +199,41 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
         ({ history }) => history?.checkpoint?.retryPositions?.map(([id]) => id) ?? [],
       ),
     ]);
-    const messages = pending
+    const stored = pending
       .flatMap((handoff) => handoff.history?.messages ?? [])
       .filter((message) => {
         if (seen.has(message.itemId)) return false;
         seen.add(message.itemId);
         return true;
-      })
-      // Quoting breaks the command match, so classify first. A record stored without the flag may
-      // have lost its attachments, so it keeps its place as an instruction.
-      .map((message) => ({
-        ...quotedMessage(message),
-        ...(isCompactionCommandMessage(message)
-          ? { compactionCommand: message.compactionCommand === true }
-          : {}),
-      }));
+      });
+    // Quoting breaks the command match, so classify first. A record stored without the flag may
+    // have lost its attachments, so it keeps its place as an instruction.
+    const messages = stored.map(({ attachedComments: _, attachedExcerpts: __, ...message }) => ({
+      ...quotedMessage(message),
+      ...(isCompactionCommandMessage(message)
+        ? { compactionCommand: message.compactionCommand === true }
+        : {}),
+    }));
+    // By ID, since a checkpoint can drop messages from the list it selects from.
+    const attachedById = new Map(
+      stored.flatMap(({ itemId, attachedComments, attachedExcerpts }) =>
+        (attachedComments ?? attachedExcerpts) === undefined
+          ? []
+          : [
+              [
+                itemId,
+                {
+                  ...(attachedComments === undefined
+                    ? {}
+                    : { attachedComments: quoteSlashCommands(attachedComments) }),
+                  ...(attachedExcerpts === undefined
+                    ? {}
+                    : { attachedExcerpts: quoteSlashCommands(attachedExcerpts) }),
+                },
+              ] as const,
+            ],
+      ),
+    );
     const oldContext = quoteSlashCommands(
       pending
         .filter((handoff) => handoff.history === undefined)
@@ -252,6 +272,12 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
     const select = (coverage: string, ids = omitted, omissions = count) =>
       selectHistory({
         messages: selectable,
+        ...(attachedById.size > 0
+          ? {
+              attached: (_: number, message: OrchestrationV2HistoricalMessage) =>
+                attachedById.get(message.itemId),
+            }
+          : {}),
         coverage,
         omittedItems: omissions,
         omittedItemIds: ids,
@@ -356,7 +382,12 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
             message.humanInput !== false &&
             message.text.length <= budget
           )
-            retries.set(message.itemId, message);
+            retries.set(message.itemId, {
+              ...message,
+              text: [message.text, message.attachedComments, message.attachedExcerpts]
+                .filter((part) => part !== undefined)
+                .join("\n"),
+            });
         }
       }
       if (retries.size > 0) {

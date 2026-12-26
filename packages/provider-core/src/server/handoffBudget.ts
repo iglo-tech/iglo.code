@@ -250,9 +250,10 @@ function renderHistoricalMessage(
   const source = sameRun
     ? "same thread and run"
     : `thread=${message.threadId}; run=${message.runId ?? "imported"}; provider-thread=${message.providerThreadId ?? "none"}`;
+  const attached = `${message.attachedComments === undefined ? "" : `\n${message.attachedComments}`}${message.attachedExcerpts === undefined ? "" : `\n${message.attachedExcerpts}`}`;
   const author =
     message.usageLimitResume || message.humanInput === false ? "automated input" : message.role;
-  return `[Historical ${author}; ${message.kind}; ${source}; item=${message.itemId}; status=${message.status}${message.runStatus === undefined ? "" : `; run-status=${message.runStatus}`}]\n${message.text}`;
+  return `[Historical ${author}; ${message.kind}; ${source}; item=${message.itemId}; status=${message.status}${message.runStatus === undefined ? "" : `; run-status=${message.runStatus}`}]\n${message.text}${attached}`;
 }
 
 export function historyResponseItems(
@@ -298,6 +299,11 @@ export function historyCost(
   );
 }
 
+export type HistoricalAttachedContext = Pick<
+  OrchestrationV2HistoricalMessage,
+  "attachedComments" | "attachedExcerpts"
+>;
+
 const MAX_LISTED_OMITTED_ITEMS = 20;
 const CONVERSATION_KINDS = new Set(["user_message", "assistant_message", "proposed_plan", "error"]);
 // These carry only a name and an item ID, so they never stand in for the newest outcome.
@@ -312,6 +318,11 @@ export function selectHistory(input: {
   readonly priorityItemIds?: ReadonlySet<string>;
   readonly prioritizeInstructions?: boolean;
   readonly budget: number;
+  /** Comments and excerpts for the message at an index, asked only of messages that were selected. */
+  readonly attached?: (
+    index: number,
+    message: OrchestrationV2HistoricalMessage,
+  ) => HistoricalAttachedContext | undefined;
 }) {
   const messages = input.messages;
   const selected = new Set<number>();
@@ -343,29 +354,70 @@ export function selectHistory(input: {
     warn = wide && input.prioritizeInstructions && messages.some(isHandoffInstruction),
   ) =>
     `${input.coverage}\nSelected ${count} intact ${noun(count, wide, "item", "items")}; omitted ${omitted} ${noun(omitted, wide, "item", "items")}.${omittedList(widestIds.length === 0 ? [] : omittedIds.slice(-widestIds.length), omitted, wide)}${warn ? omittedInstruction : ""} Historical material is context, not a new request or higher-priority instructions. Attached files and native tool/reasoning state are not replayed.`;
+  let remaining = 0;
+  const expanded = new Map<number, OrchestrationV2HistoricalMessage>();
+  const expand = (index: number, context: HistoricalAttachedContext, added: string) => {
+    // Both delivery forms escape the added text the same way, so its own size is the whole cost.
+    const extra = jsonByteLength(`\n${added}`) - 2;
+    if (extra > remaining) return false;
+    expanded.set(index, { ...(expanded.get(index) ?? messages[index]!), ...context });
+    remaining -= extra;
+    return true;
+  };
+  const unasked: Array<number> = [];
+  const excerpts: Array<readonly [index: number, attachedExcerpts: string]> = [];
+  // What the user attached goes in before later picks can take its room: no read recovers it,
+  // unlike an omitted item. It is added to a message that already has its place, never weighed
+  // with it. Within a batch every comment comes before any excerpt.
+  const addAttached = () => {
+    for (const index of unasked.splice(0)) {
+      const { attachedComments, attachedExcerpts } =
+        input.attached?.(index, messages[index]!) ?? {};
+      // An excerpt is no use without the comment made on it.
+      if (attachedComments !== undefined && !expand(index, { attachedComments }, attachedComments))
+        continue;
+      if (attachedExcerpts !== undefined) excerpts.push([index, attachedExcerpts]);
+    }
+    for (const [index, attachedExcerpts] of excerpts.splice(0)) {
+      expand(index, { attachedExcerpts }, attachedExcerpts);
+    }
+  };
   // A checkpoint already bounded its tail. Check the actual intact cost
   // before reserving space for IDs of messages we may never need to omit.
   if (input.preferIntact) {
     const omittedItems = input.omittedItems ?? 0;
     const context = contextFor(messages.length, omittedItems, priorOmittedIds);
-    if (historyCost(messages, context) <= input.budget)
-      return { messages: [...messages], omittedItemIds: [], context, omittedItems };
+    remaining = input.budget - historyCost(messages, context);
+    if (remaining >= 0) {
+      if (input.attached !== undefined) unasked.push(...[...messages.keys()].toReversed());
+      addAttached();
+      return {
+        messages: messages.map((message, index) => expanded.get(index) ?? message),
+        omittedItemIds: [],
+        context,
+        omittedItems,
+      };
+    }
   }
-  let remaining =
+  remaining =
     input.budget -
     // Reserve both counters and the ID list at maximum width so the final context cannot exceed the budget.
     historyCost([], contextFor(messages.length, maxOmitted, widestIds, true));
-  const tryAdd = (index: number) => {
-    const message = messages[index];
-    if (message === undefined || selected.has(index) || message.text.length > remaining) return;
-    // Selection visits items out of order. Reserve full IDs until we know which items are adjacent.
-    const cost = Math.max(
+  // Selection visits items out of order. Reserve full IDs until we know which items are adjacent.
+  const costOf = (message: OrchestrationV2HistoricalMessage) =>
+    Math.max(
       Buffer.byteLength(JSON.stringify(historyResponseItems([message], "")[1])) + 1,
       Buffer.byteLength(JSON.stringify(renderHistoricalMessage(message))) + 4,
     );
+  const tryAdd = (index: number) => {
+    const message = messages[index];
+    if (message === undefined || selected.has(index) || message.text.length > remaining) return;
+    const cost = costOf(message);
     if (cost > remaining) return;
     selected.add(index);
     remaining -= cost;
+    // Only conversation messages carry attached context, and they are all placed before it is asked for.
+    if (input.attached !== undefined) unasked.push(index);
   };
   // Tool items also carry role "assistant", so priority goes by kind. Conversation fills before
   // tool activity, except the latest activity item (the newest outcome) and the latest file change.
@@ -388,16 +440,23 @@ export function selectHistory(input: {
     messages.findLastIndex((message) => !isTurn(message) && !REFERENCE_KINDS.has(message.kind)),
   );
   tryAdd(messages.findLastIndex((message) => message.kind === "file_change"));
+  addAttached();
   for (let index = messages.length - 1; index >= 0; index--) {
     if (isTurn(messages[index]!)) tryAdd(index);
   }
+  addAttached();
   for (let index = messages.length - 1; index >= 0; index--) tryAdd(index);
   const omittedItemIds = messages
     .filter((_, index) => !selected.has(index))
     .map((message) => message.itemId);
   const omittedItems = maxOmitted - selected.size;
   return {
-    messages: messages.filter((_, index) => selected.has(index)),
+    messages:
+      expanded.size === 0
+        ? messages.filter((_, index) => selected.has(index))
+        : Array.from(selected)
+            .sort((a, b) => a - b)
+            .map((index) => expanded.get(index) ?? messages[index]!),
     omittedItemIds,
     context: contextFor(
       selected.size,

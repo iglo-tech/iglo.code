@@ -86,7 +86,11 @@ export const make = Effect.gen(function* () {
     callPeer(environment, tool, success, args).pipe(
       Effect.retry(retried),
       Effect.mapError(
-        (error) => new WorkflowAgentError({ reason: refused(environment, tool, error) }),
+        (error) =>
+          new WorkflowAgentError({
+            reason: refused(environment, tool, error),
+            final: isFinal(error),
+          }),
       ),
     );
 
@@ -292,13 +296,24 @@ export const make = Effect.gen(function* () {
     });
     let target = turn.turnId;
     let limitedSource: string | undefined;
+    // A wait that found the turn at work makes a later wait's failure a new drop of the link.
+    let reached = false;
     while (true) {
       const waited = yield* call(environment, "thread_wait", OrchestratorMcpThreadWaitResult, {
         threadId: turn.threadId,
         runId: target,
         timeoutMs: Duration.toMillis(WAIT_PIECE),
-      });
-      if (waited.timedOut) continue;
+      }).pipe(
+        Effect.mapError((error) =>
+          reached && error.final !== true
+            ? new WorkflowAgentError({ reason: error.reason, reached })
+            : error,
+        ),
+      );
+      if (waited.timedOut) {
+        reached = true;
+        continue;
+      }
       // The wait follows restart continuations, so the run it names may be a later one.
       const turnId = waited.runId ?? target;
       // The newest activity carries a turn's error, so a failed turn needs no second read.
@@ -399,7 +414,7 @@ export const make = Effect.gen(function* () {
         clientRequestId: `workflow:interrupt:${threadId.slice(-64)}:${runId?.slice(-64)}:${now}`,
         threadId,
         ...(runId === undefined ? {} : { runId }),
-        reason: "Its workflow run was cancelled",
+        reason: options?.reason ?? "Its workflow run was cancelled",
       }),
     );
     return (options?.once ? request : request.pipe(Effect.retry(retried))).pipe(

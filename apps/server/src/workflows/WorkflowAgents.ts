@@ -17,6 +17,8 @@ export class WorkflowAgentError extends Schema.TaggedError<WorkflowAgentError>()
   {
     reason: Schema.String,
     final: Schema.optional(Schema.Boolean),
+    /** A read that saw the turn at work before it failed: the failure continues no earlier one. */
+    reached: Schema.optional(Schema.Boolean),
   },
 ) {
   override get message(): string {
@@ -123,8 +125,8 @@ export class WorkflowAgents extends Context.Service<
       },
     ) => Effect.Effect<AgentResult, WorkflowAgentError>;
     /**
-     * Stop whatever the thread is doing, when its run is cancelled. `ended` when there was nothing
-     * to stop: the turn had already ended.
+     * Stop whatever the thread is doing, for `reason`, which its thread shows, or because its run
+     * was cancelled. `ended` when there was nothing to stop: the turn had already ended.
      */
     readonly interrupt: (
       thread: {
@@ -133,7 +135,7 @@ export class WorkflowAgents extends Context.Service<
         /** The step's own turn. With it, a turn of someone else's on the same thread is left alone. */
         readonly turnId?: string | undefined;
       },
-      options?: { readonly once?: boolean },
+      options?: { readonly once?: boolean; readonly reason?: string },
     ) => Effect.Effect<"stopped" | "ended", WorkflowAgentError>;
     /** The project a thread of this environment is in, or nothing for a thread it does not know. */
     readonly projectOf: (threadId: string) => Effect.Effect<string | undefined>;

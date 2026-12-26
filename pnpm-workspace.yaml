@@ -100,6 +100,7 @@ overrides:
   "@legendapp/list": 3.9.0
   "@pierre/diffs": 1.7.0-beta.4
   "@pierre/trees": 1.0.0
+  prosemirror-view: 1.42.3
   "@vitest/browser": 5.1.2
   # Keep jsdom's optional peer consistent so Vite+ has one test-runner instance.
   "@exodus/bytes>@noble/hashes": "1.8.0"
@@ -217,6 +218,9 @@ patchedDependencies:
   "@opencode-ai/sdk@1.15.13": patches/@opencode-ai__sdk@1.15.13.patch
   # The SDK spawns the CLI itself. The hook reports that process, so an agent scope can hold and reap it.
   "@microsoft/copilot-sdk@2.0.16": patches/@microsoft__copilot-sdk@2.0.16.patch
+  # Clamps the caret to the live DOM: dictation can shorten the text before ProseMirror reads the edit,
+  # and Selection.collapse then throws and takes down the app. 1.45.0 still throws.
+  prosemirror-view@1.42.3: patches/prosemirror-view@1.42.3.patch
   # Small compressed messages skip libuv's thread pool, so slow file reads no longer hold up
   # pings and other short RPC messages.
   ws@8.22.0: patches/ws@8.22.0.patch

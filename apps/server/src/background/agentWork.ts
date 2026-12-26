@@ -1,7 +1,7 @@
 import type * as SqlClient from "effect/sql/SqlClient";
 
-// Background work `backgroundWorkHoldsCompletion` holds a thread for.
-export const pendingBackgroundWork = (sql: SqlClient.SqlClient) => sql`
+// Background work `backgroundWorkHoldsCompletion` holds a thread for, or a running native subagent.
+export const backgroundWork = (sql: SqlClient.SqlClient) => sql`(
   EXISTS (
     SELECT 1 FROM orchestration_v2_projection_provider_threads AS provider_thread
       INDEXED BY orchestration_v2_projection_provider_threads_pending_tasks_idx
@@ -39,7 +39,15 @@ export const pendingBackgroundWork = (sql: SqlClient.SqlClient) => sql`
           )
       )
   )
-`;
+  -- Claude's background agents outlive their run without appearing in pendingBackgroundTasks.
+  OR EXISTS (
+    SELECT 1 FROM orchestration_v2_projection_subagents AS agent
+      INDEXED BY orchestration_v2_projection_subagents_running_native_idx
+    JOIN orchestration_v2_projection_threads AS owner ON owner.thread_id = agent.thread_id
+    WHERE agent.origin = 'provider_native' AND agent.status = 'running'
+      AND owner.deleted_at IS NULL AND owner.archived_at IS NULL
+  )
+)`;
 
 export const activeAgentWork = (sql: SqlClient.SqlClient) => sql`(
   EXISTS (
@@ -54,5 +62,5 @@ export const activeAgentWork = (sql: SqlClient.SqlClient) => sql`(
             <= unixepoch('subsec'), 1)
         ELSE 1 END
   )
-  OR ${pendingBackgroundWork(sql)}
+  OR ${backgroundWork(sql)}
 )`;
