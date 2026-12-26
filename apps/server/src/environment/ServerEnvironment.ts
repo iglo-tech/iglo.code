@@ -322,6 +322,7 @@ export const make = Effect.gen(function* () {
         : {}),
       ...(serverSelfUpdate === "boot-service" ? { serverUpdateStaging: true } : {}),
       ...(desktopAppUpdate ? { desktopAppUpdate: true, desktopAppChannelSwitch: true } : {}),
+      ...(hostPlatform === "linux" ? { threadDesktop: true } : {}),
       serverBrowser: true,
       peerLinks: true,
       threadHandoffBlocked: true,

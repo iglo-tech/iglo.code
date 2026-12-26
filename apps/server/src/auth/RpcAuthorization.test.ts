@@ -364,6 +364,47 @@ it.effect("pairs a client with a linked environment only for one that may hand o
   }).pipe(Effect.scoped),
 );
 
+it.effect("desktop handoff requires access management, command execution and thread read", () =>
+  Effect.gen(function* () {
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (
+          tag,
+        ): tag is Exclude<
+          keyof typeof RPC_REQUIRED_SCOPES,
+          typeof WS_METHODS.desktopControl | typeof WS_METHODS.subscribeThreadDesktop
+        > => tag !== WS_METHODS.desktopControl && tag !== WS_METHODS.subscribeThreadDesktop,
+      ),
+    );
+    const handlers = group.toLayer({
+      [WS_METHODS.desktopControl]: () => Effect.succeed(true),
+      [WS_METHODS.subscribeThreadDesktop]: () => Stream.succeed(null),
+    });
+    const required = [AuthAccessWriteScope, AuthTerminalOperateScope, AuthOrchestrationReadScope];
+    const threadId = ThreadId.make("desktop");
+    const input = { threadId, watchId: "watch", sessionId: "session", action: "share" as const };
+    for (const missing of required) {
+      const client = yield* RpcTest.makeClient(group).pipe(
+        Effect.provide(
+          Layer.merge(
+            handlers,
+            RpcAuthorization.layer(required.filter((scope) => scope !== missing)),
+          ),
+        ),
+      );
+      expect(yield* client[WS_METHODS.desktopControl](input).pipe(Effect.flip)).toMatchObject({
+        requiredPermission: missing,
+      });
+      expect(
+        yield* client[WS_METHODS.subscribeThreadDesktop]({ threadId }).pipe(
+          Stream.runDrain,
+          Effect.flip,
+        ),
+      ).toMatchObject({ requiredPermission: missing });
+    }
+  }).pipe(Effect.scoped),
+);
+
 it.effect("hands out a link code or a guest link only within what the session itself holds", () =>
   Effect.gen(function* () {
     const group = WsRpcGroup.omit(

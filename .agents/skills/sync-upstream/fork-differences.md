@@ -443,6 +443,11 @@ current when an authorized change replaces a decision.
   thread moving there) past a grace period: a red dot on the Fleet button. A
   machine that is simply off never raises it. See
   [unresponsiveMachines.ts](../../../apps/web/src/components/fleet/unresponsiveMachines.ts).
+- **Private Linux desktops.** Keep [ThreadDesktops](../../../apps/server/src/desktop/ThreadDesktops.ts)
+  scoped to a full-access run on its own environment. Only `thread_desktop` starts
+  Sway and XWayland. Keep TailRemote publication behind the thread header's
+  separate user action, tied to the initiating subscription and a verified
+  foreground Tailscale Serve route. Leave the shared X11 follower alone.
 - **Ardia browser pane.** Keep [ArdiaCli.ts](../../../apps/server/src/preview/ArdiaCli.ts)
   and the pinned CLI stream behind the server browser and preview tools. Each
   tab shares one minimized agent window per persistent Ardia profile, including unattended

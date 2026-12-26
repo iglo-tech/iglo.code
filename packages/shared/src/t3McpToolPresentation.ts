@@ -422,6 +422,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "thread-update",
   ),
   worktree_list: tool(["List", "Listing", "Listed", "workspace branches"], "worktree-list"),
+  thread_desktop: tool(["Use", "Using", "Used", "a private Linux desktop"], "device"),
   preview_list: tool(["List", "Listing", "Listed", "preview tabs"], "browser", "browser"),
   preview_close: tool(["Close", "Closing", "Closed", "a preview tab"], "browser", "browser"),
   environment_read: tool(
