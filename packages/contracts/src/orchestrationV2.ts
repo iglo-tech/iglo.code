@@ -614,7 +614,8 @@ export const BOT_BRIEF_MAX_LENGTH = 4_000;
 
 /** iglo.code: a bot is a long-lived thread that does or hands off each message itself. */
 export const OrchestrationV2BotThread = Schema.Struct({
-  /** The user's first message, which defines the bot's role. */
+  botId: Schema.optionalKey(Schema.NonEmptyString),
+  memoryPath: Schema.optionalKey(Schema.String),
   brief: Schema.String.check(Schema.isMaxLength(BOT_BRIEF_MAX_LENGTH)),
 });
 export type OrchestrationV2BotThread = typeof OrchestrationV2BotThread.Type;

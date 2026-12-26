@@ -86,6 +86,15 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
     assert.isTrue(instructions.startsWith("<bot>"));
     assert.include(instructions, "<bot_brief>\nTriage my inbox.\n</bot_brief>");
     assert.include(instructions, "thread_launch");
+    const workerId = ThreadId.make("thread:worker");
+    const metadata = { brief: "Triage tickets.", botId: "triage", memoryPath: "project/inbox" };
+    yield* create(workerId, { bot: metadata });
+    const worker = (yield* projections.getThreadProjection(workerId)).thread;
+    assert.deepStrictEqual(worker.bot, metadata);
+    const standing = (yield* resolve(worker)).botInstructions ?? "";
+    assert.include(standing, "project/inbox");
+    assert.include(standing, "bot_card_post");
+    assert.include(standing, "bot_thread_update");
     const { bot: _bot, ...plain } = bot;
     assert.isUndefined((yield* resolve(plain)).botInstructions);
   }).pipe(Effect.provide(layerTest)),
