@@ -235,8 +235,12 @@ it.effect("Preview close during a command reports closure to the agent", () =>
     const a = yield* t.attach(parent);
     const command = yield* t.wait.pipe(Effect.flip, Effect.forkScoped);
     yield* t.running;
+    const queued = yield* t
+      .read(parent)
+      .pipe(Effect.flip, Effect.forkScoped({ startImmediately: true }));
     yield* a.close;
     expect((yield* Fiber.join(command)).reason).toBe("closed");
+    expect((yield* Fiber.join(queued)).reason).toBe("closed");
     expect(yield* t.list(parent)).toEqual([]);
   }),
 );

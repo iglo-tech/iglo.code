@@ -221,7 +221,9 @@ export const make = Effect.gen(function* () {
         return yield* new DesktopError({ reason: "command" });
       const command = { command: input.command, args: input.args ?? [], cwd: input.cwd };
       const session = current;
+      const isCurrent = () => sessions.get(caller.thread.threadId) === session;
       const run = Effect.gen(function* () {
+        if (!isCurrent()) return yield* new DesktopError({ reason: "closed" });
         if (input.action === "launch") {
           yield* host.launch(session.display, command).pipe(Scope.provide(session.scope));
           return { status: "launched" as const };
@@ -230,7 +232,7 @@ export const make = Effect.gen(function* () {
         const exit = yield* Fiber.await(result).pipe(
           Effect.onInterrupt(() => Fiber.interrupt(result)),
         );
-        if (Exit.hasInterrupts(exit) && sessions.get(caller.thread.threadId) !== current)
+        if (Exit.hasInterrupts(exit) && !isCurrent())
           return yield* new DesktopError({ reason: "closed" });
         return { status: "finished" as const, ...(yield* exit) };
       });
@@ -239,7 +241,7 @@ export const make = Effect.gen(function* () {
           session.preview.control.agent(caller.thread.providerSessionId, () =>
             runPromiseExit(run, { signal }),
           ),
-        catch: () => new DesktopError({ reason: "busy" }),
+        catch: () => new DesktopError({ reason: isCurrent() ? "busy" : "closed" }),
       });
       return yield* outcome;
     },
