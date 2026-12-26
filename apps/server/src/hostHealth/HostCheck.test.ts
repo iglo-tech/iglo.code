@@ -57,15 +57,20 @@ it.effect(
   () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(now);
+      let journal = { stdout: cgroup, stderr: "", code: ChildProcessSpawner.ExitCode(0) };
       const calls: ProcessRunner.ProcessRunInput[] = [];
       const runner = ProcessRunner.ProcessRunner.of({
         run: (input) =>
           Effect.sync(() => {
             calls.push(input);
             return {
-              stdout: input.command === "/tools/bun" ? JSON.stringify(report) : cgroup,
-              stderr: "",
-              code: ChildProcessSpawner.ExitCode(0),
+              ...(input.command === "/tools/bun"
+                ? {
+                    stdout: JSON.stringify(report),
+                    stderr: "",
+                    code: ChildProcessSpawner.ExitCode(0),
+                  }
+                : journal),
               timedOut: false,
               stdoutInvalidUtf8: false,
               stderrInvalidUtf8: false,
@@ -116,6 +121,10 @@ it.effect(
       expect(yield* store.readIncidents("1h", now)).toEqual([
         { at: now - 1000, kind: "cgroup-oom" },
       ]);
+      journal = { stdout: "", stderr: "", code: ChildProcessSpawner.ExitCode(1) };
+      expect((yield* read).journal).toBe("read");
+      journal = { ...journal, stderr: "Permission denied" };
+      expect((yield* read).journal).toBe("unavailable");
     }).pipe(Effect.provide(Layer.merge(HostHealthStore.layerMemory, NodePath.layerPosix))),
 );
 

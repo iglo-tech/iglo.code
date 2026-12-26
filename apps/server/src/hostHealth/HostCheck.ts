@@ -206,9 +206,19 @@ export const make = Effect.fn("HostCheck.make")(function* () {
       .pipe(Effect.option);
     if (Option.isNone(run)) return "unavailable";
     if (run.value.timedOut) return "timeout";
-    if (run.value.code !== 0 || run.value.stderr.trim() || run.value.stdoutInvalidUtf8)
+    const output = run.value;
+    if (
+      output.stderr.trim() ||
+      output.stderrInvalidUtf8 ||
+      output.stdoutInvalidUtf8 ||
+      output.stdoutTruncated ||
+      output.stderrTruncated
+    )
       return "unavailable";
-    const entries = journalIncidents(run.value.stdout, yield* Clock.currentTimeMillis);
+    // journalctl --grep exits 1 with empty streams when nothing matched.
+    if (output.code === 1 && output.stdout === "") return "read";
+    if (output.code !== 0) return "unavailable";
+    const entries = journalIncidents(output.stdout, yield* Clock.currentTimeMillis);
     return yield* store.recordIncidents(entries).pipe(
       Effect.as("read" as const),
       Effect.orElseSucceed(() => "unavailable" as const),

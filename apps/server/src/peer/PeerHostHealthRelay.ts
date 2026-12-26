@@ -131,8 +131,12 @@ const make = Effect.gen(function* () {
     const resolved = yield* links
       .resolve(input.environmentId)
       .pipe(Effect.mapError((error) => fromLinkError(error, label)));
-    if (resolved.capabilities.linkHostHealth !== true) return yield* incompatible(label);
     const checking = route === PEER_LINK_HOST_CHECK_ROUTE;
+    if (
+      resolved.capabilities.linkHostHealth !== true ||
+      (checking && resolved.capabilities.hostCheck !== true)
+    )
+      return yield* incompatible(label);
     // Never pass a decode error or HTTP request carrying the peer bearer to a client.
     const readError = (error: unknown) =>
       checking && Cause.isTimeoutError(error)

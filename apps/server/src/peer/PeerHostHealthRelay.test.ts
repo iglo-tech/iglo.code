@@ -17,7 +17,7 @@ import * as PeerLinks from "./PeerLinks.ts";
 import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./PeerLinks.testkit.ts";
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
-const box = descriptorOf("environment-box", "Box", { linkHostHealth: true });
+const box = descriptorOf("environment-box", "Box", { linkHostHealth: true, hostCheck: true });
 
 /** B, whose own health service answers with a fixed sample and history. */
 const serveBox = (descriptor = box) =>
@@ -115,6 +115,19 @@ it.effect("says a linked machine is too old instead of asking it", () =>
         .snapshot({ environmentId: box.environmentId })
         .pipe(Effect.flip);
       expect(failure).toMatchObject({ reason: "incompatible", label: "Box" });
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("keeps telemetry working on a peer that predates explicit checks", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const b = yield* serveBox(descriptorOf("environment-box", "Box", { linkHostHealth: true }));
+      const a = yield* makeLaptop;
+      yield* linkTo(a.links, b);
+      const target = { environmentId: box.environmentId };
+      expect((yield* a.relay.check(target).pipe(Effect.flip)).reason).toBe("incompatible");
+      expect((yield* a.relay.snapshot(target)).cpu.utilizationPercent).toBe(42);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
