@@ -1587,6 +1587,22 @@ export function createServerEnvironmentAtoms<R, E>(
   return {
     configValueAtom,
     skillMentionsAtom,
+    cancelLocalJob: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:local-jobs:cancel",
+      tag: WS_METHODS.localJobsCancel,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => `${environmentId}:${input.jobId}`,
+      },
+    }),
+    promoteLocalJob: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:local-jobs:promote",
+      tag: WS_METHODS.localJobsPromote,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => `${environmentId}:${input.jobId}`,
+      },
+    }),
     runStorageCleanup: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:run-storage-cleanup",
       tag: WS_METHODS.serverRunStorageCleanup,
@@ -1942,6 +1958,26 @@ export function createServerEnvironmentAtoms<R, E>(
         mode: "singleFlight",
         key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
       },
+    }),
+    /** The local job queue, then each change while a view reads it. */
+    localJobsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:local-jobs:live",
+      tag: WS_METHODS.subscribeLocalJobs,
+      idleTtlMs: 0,
+    }),
+    localJobLog: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:local-jobs:log",
+      tag: WS_METHODS.localJobsGetLog,
+      staleTimeMs: 2_000,
+      refreshIntervalMs: 3_000,
+      idleTtlMs: 0,
+    }),
+    /** A finished job's log no longer changes, so it is read once. */
+    finishedLocalJobLog: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:local-jobs:finished-log",
+      tag: WS_METHODS.localJobsGetLog,
+      staleTimeMs: 60_000,
+      idleTtlMs: 0,
     }),
     hostHealthHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:host-health:history",

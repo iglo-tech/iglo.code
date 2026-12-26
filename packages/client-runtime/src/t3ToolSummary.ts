@@ -1618,6 +1618,52 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "job-run": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Queued ${{ count }} job`,
+                other: part`Queued ${{ count }} jobs`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to queue ${{ count }} job`,
+                other: part`Tried to queue ${{ count }} jobs`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "job-read": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Checked jobs ${{ count }} time`,
+                other: part`Checked jobs ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to check jobs ${{ count }} time`,
+                other: part`Tried to check jobs ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "theme-read": {
       const count = selected.length;
       label = done

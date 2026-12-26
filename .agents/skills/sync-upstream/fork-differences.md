@@ -1154,3 +1154,16 @@ current when an authorized change replaces a decision.
   accepts `lan` endpoints and clients ignore them. `iglo.code up` offers Tailscale
   (`IGLO_CODE_TAILSCALE_SERVE`) instead of Local network, and `iglo.code pair` defaults to the
   Tailscale Serve URL (`--no-tailscale` for loopback). SSH device hosts stay.
+- **Local job queue.** Fork-only: `apps/server/src/localJobs/` (`LocalJobRunner`,
+  `LocalJobSandbox`, `LocalJobWakeReactor`) runs heavy commands that agents hand to
+  `job_run` / `job` (`mcp/toolkits/jobs/`), one queue per server.
+  On Linux with a working `systemd-run --user` each job gets a transient scope under
+  `app-iglocode-jobs-<hash>.slice` with `MemoryMax`/`CPUQuota`/`OOMPolicy=kill` and the
+  queue admits by memory budget; elsewhere it limits by job count. Finished jobs wake
+  their thread through `message.dispatch` with a command notification. Contracts live
+  in `localJobs.ts`/`localJobsMcp.ts`, settings in `ServerSettings.localJobs`, the
+  `localJobs` environment capability gates the peer reads on
+  `/api/links/host-health/jobs[/log]`, and the Fleet host card/detail show the queue
+  (`LocalJobsPanel.tsx`). The orchestration instructions carry one bullet pointing
+  heavy commands at `job_run`, which raised `agentContextBudget.json`.
+  Keep all of it when upstream touches Fleet, host health, settings, or the MCP tool list.

@@ -11,43 +11,51 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { makeSnapshot } from "../hostHealth/HostHealth.testkit.ts";
 import * as HostHealthService from "../hostHealth/HostHealthService.ts";
+import { layerJobs } from "../localJobs/LocalJobRunner.testkit.ts";
 import * as LinkHostHealthHttp from "./linkHostHealthHttp.ts";
 import * as PeerHostHealthRelay from "./PeerHostHealthRelay.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./PeerLinks.testkit.ts";
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
-const box = descriptorOf("environment-box", "Box", { linkHostHealth: true, hostCheck: true });
+const box = descriptorOf("environment-box", "Box", {
+  linkHostHealth: true,
+  hostCheck: true,
+  localJobs: true,
+});
 
 /** B, whose own health service answers with a fixed sample and history. */
 const serveBox = (descriptor = box) =>
   servePeer(descriptor, Layer.empty, LinkHostHealthHttp.layer).pipe(
     Effect.provide(
-      Layer.mock(HostHealthService.HostHealthService)({
-        check: Effect.succeed({ doctor: { state: "unknown-version" }, journal: "read" }),
-        latest: Effect.succeed(makeSnapshot(1_000, { cpu: 42, temp: 61 })),
-        readHistory: ({ range }) =>
-          Effect.succeed({
-            range,
-            incidents: [{ kind: "cgroup-oom", at: 1000 }],
-            resolutionSeconds: 120,
-            points: [
-              {
-                timestamp: 1_000,
-                cpuPercent: 42,
-                load1m: 1,
-                memoryUsedBytes: 500,
-                memoryTotalBytes: 1000,
-                swapUsedBytes: 0,
-                diskReadBytesPerSec: null,
-                diskWriteBytesPerSec: null,
-                netRxBytesPerSec: 10,
-                netTxBytesPerSec: 20,
-                maxTempCelsius: 61,
-              },
-            ],
-          }),
-      }),
+      Layer.merge(
+        layerJobs,
+        Layer.mock(HostHealthService.HostHealthService)({
+          check: Effect.succeed({ doctor: { state: "unknown-version" }, journal: "read" }),
+          latest: Effect.succeed(makeSnapshot(1_000, { cpu: 42, temp: 61 })),
+          readHistory: ({ range }) =>
+            Effect.succeed({
+              range,
+              incidents: [{ kind: "cgroup-oom", at: 1000 }],
+              resolutionSeconds: 120,
+              points: [
+                {
+                  timestamp: 1_000,
+                  cpuPercent: 42,
+                  load1m: 1,
+                  memoryUsedBytes: 500,
+                  memoryTotalBytes: 1000,
+                  swapUsedBytes: 0,
+                  diskReadBytesPerSec: null,
+                  diskWriteBytesPerSec: null,
+                  netRxBytesPerSec: 10,
+                  netTxBytesPerSec: 20,
+                  maxTempCelsius: 61,
+                },
+              ],
+            }),
+        }),
+      ),
     ),
   );
 
@@ -72,6 +80,9 @@ it.effect("reads a linked machine's health and history over the link, at any acc
       const a = yield* makeLaptop;
       yield* linkTo(a.links, b, "read-only");
 
+      expect(
+        (yield* a.relay.localJobs({ environmentId: box.environmentId })).maxConcurrentJobs,
+      ).toBe(1);
       const snapshot = yield* a.relay.snapshot({ environmentId: box.environmentId });
       expect(snapshot.cpu.utilizationPercent).toBe(42);
       expect(snapshot.sensors.map((sensor) => sensor.value)).toEqual([61]);

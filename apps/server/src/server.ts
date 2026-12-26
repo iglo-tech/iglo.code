@@ -133,6 +133,8 @@ import * as PeerHostHealthRelay from "./peer/PeerHostHealthRelay.ts";
 import * as LinkHostHealthHttp from "./peer/linkHostHealthHttp.ts";
 import * as HostIncidents from "./hostHealth/HostIncidents.ts";
 import * as HostHealthService from "./hostHealth/HostHealthService.ts";
+import * as LocalJobRunner from "./localJobs/LocalJobRunner.ts";
+import * as LocalJobWakeReactor from "./localJobs/LocalJobWakeReactor.ts";
 import * as McpSessionRegistry from "./mcp/McpSessionRegistry.ts";
 import * as McpClientOAuth from "./mcp/McpClientOAuth.ts";
 import * as CommandRelay from "./mcp/CommandRelay.ts";
@@ -390,6 +392,10 @@ const layerUsage = UsageService.layer.pipe(
 const layerResourceDiagnostics = Layer.mergeAll(
   HostResources.layer.pipe(Layer.provide(layerNativeTelemetry)),
   HostHealthService.layerLive,
+  LocalJobRunner.layerLive.pipe(
+    Layer.provide(HostHealthService.layerLive),
+    Layer.provide(layerServerSettings),
+  ),
   layerResourceTelemetry,
   ProcessDiagnostics.layer.pipe(Layer.provide(layerResourceTelemetry)),
   ProcessResourceMonitor.layer.pipe(Layer.provide(layerResourceTelemetry)),
@@ -822,6 +828,11 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       yield* service.start();
     }),
   ).pipe(Layer.provide(DelegatedTaskQuestionReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      yield* (yield* LocalJobWakeReactor.LocalJobWakeReactor).start();
+    }),
+  ).pipe(Layer.provide(LocalJobWakeReactor.layer)),
   Layer.effectDiscard(
     Effect.gen(function* () {
       yield* (yield* OrchestrationMilestones.OrchestrationMilestones).start();

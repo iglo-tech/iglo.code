@@ -32,6 +32,15 @@ import {
   PeerLinkHostHealthReadError,
 } from "./hostHealth.ts";
 import {
+  LocalJobError,
+  LocalJobIdInput,
+  LocalJobLog,
+  LocalJobLogInput,
+  LocalJobQueueSnapshot,
+  PeerLinkLocalJobLogInput,
+  PeerLinkLocalJobsInput,
+} from "./localJobs.ts";
+import {
   PeerLinkClientPairingInput,
   PeerLinkLinkPairingInput,
   PeerLinkClientPairingResult,
@@ -701,6 +710,8 @@ export const WS_METHODS = {
   peerLinksThreadItem: "peerLinks.threadItem",
   peerLinksGetHostHealth: "peerLinks.getHostHealth",
   peerLinksGetHostHealthHistory: "peerLinks.getHostHealthHistory",
+  peerLinksGetLocalJobs: "peerLinks.getLocalJobs",
+  peerLinksGetLocalJobLog: "peerLinks.getLocalJobLog",
   peerLinksPairClient: "peerLinks.pairClient",
   peerLinksPairLink: "peerLinks.pairLink",
   serverGetSettings: "server.getSettings",
@@ -725,6 +736,9 @@ export const WS_METHODS = {
   peerLinksCheckHost: "peerLinks.checkHost",
   serverGetHostHealth: "server.getHostHealth",
   serverGetHostHealthHistory: "server.getHostHealthHistory",
+  localJobsGetLog: "localJobs.getLog",
+  localJobsCancel: "localJobs.cancel",
+  localJobsPromote: "localJobs.promote",
   serverGetProcessResourceHistory: "server.getProcessResourceHistory",
   serverGetResourceTelemetryHistory: "server.getResourceTelemetryHistory",
   serverRetryResourceTelemetry: "server.retryResourceTelemetry",
@@ -862,6 +876,7 @@ export const WS_METHODS = {
   memoryUpdate: "memory.update",
   memoryRemove: "memory.remove",
   memoryCancelInstall: "memory.cancelInstall",
+  subscribeLocalJobs: "subscribeLocalJobs",
 } as const;
 
 const WsServerUpsertKeybindingRpc = Rpc.make(WS_METHODS.serverUpsertKeybinding, {
@@ -1408,6 +1423,36 @@ const WsServerGetHostHealthHistoryRpc = Rpc.make(WS_METHODS.serverGetHostHealthH
   payload: HostHealthHistoryInput,
   success: HostHealthHistory,
   error: EnvironmentAuthorizationError,
+});
+
+const WsLocalJobsGetLogRpc = Rpc.make(WS_METHODS.localJobsGetLog, {
+  payload: LocalJobLogInput,
+  success: LocalJobLog,
+  error: Schema.Union([LocalJobError, EnvironmentAuthorizationError]),
+});
+
+const WsLocalJobsCancelRpc = Rpc.make(WS_METHODS.localJobsCancel, {
+  payload: LocalJobIdInput,
+  success: Schema.Void,
+  error: Schema.Union([LocalJobError, EnvironmentAuthorizationError]),
+});
+
+const WsLocalJobsPromoteRpc = Rpc.make(WS_METHODS.localJobsPromote, {
+  payload: LocalJobIdInput,
+  success: Schema.Void,
+  error: Schema.Union([LocalJobError, EnvironmentAuthorizationError]),
+});
+
+const WsPeerLinksGetLocalJobsRpc = Rpc.make(WS_METHODS.peerLinksGetLocalJobs, {
+  payload: PeerLinkLocalJobsInput,
+  success: LocalJobQueueSnapshot,
+  error: Schema.Union([PeerLinkHostHealthReadError, EnvironmentAuthorizationError]),
+});
+
+const WsPeerLinksGetLocalJobLogRpc = Rpc.make(WS_METHODS.peerLinksGetLocalJobLog, {
+  payload: PeerLinkLocalJobLogInput,
+  success: LocalJobLog,
+  error: Schema.Union([PeerLinkHostHealthReadError, EnvironmentAuthorizationError]),
 });
 
 const WsServerGetProcessResourceHistoryRpc = Rpc.make(WS_METHODS.serverGetProcessResourceHistory, {
@@ -2961,6 +3006,13 @@ const WsMemoryCancelInstallRpc = Rpc.make(WS_METHODS.memoryCancelInstall, {
   error: MemoryInstallRpcError,
 });
 
+const WsSubscribeLocalJobsRpc = Rpc.make(WS_METHODS.subscribeLocalJobs, {
+  payload: Schema.Struct({}),
+  success: LocalJobQueueSnapshot,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthorization>()(
   "t3/contracts/RpcScopeAuthorization",
   { error: EnvironmentAuthorizationError },
@@ -3031,6 +3083,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsPeerLinksThreadItemRpc,
   WsPeerLinksGetHostHealthRpc,
   WsPeerLinksGetHostHealthHistoryRpc,
+  WsPeerLinksGetLocalJobsRpc,
+  WsPeerLinksGetLocalJobLogRpc,
   WsPeerLinksPairClientRpc,
   WsPeerLinksPairLinkRpc,
   WsServerDiscoverSourceControlRpc,
@@ -3054,6 +3108,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsPeerLinksCheckHostRpc,
   WsServerGetHostHealthRpc,
   WsServerGetHostHealthHistoryRpc,
+  WsLocalJobsGetLogRpc,
+  WsLocalJobsCancelRpc,
+  WsLocalJobsPromoteRpc,
   WsServerGetProcessResourceHistoryRpc,
   WsServerGetResourceTelemetryHistoryRpc,
   WsServerRetryResourceTelemetryRpc,
@@ -3244,6 +3301,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsMemoryUpdateRpc,
   WsMemoryRemoveRpc,
   WsMemoryCancelInstallRpc,
+  WsSubscribeLocalJobsRpc,
   WsOrchestrationV2DispatchCommandRpc,
   WsOrchestrationV2GetWorkflowScriptRpc,
   WsOrchestrationV2GetNativeChildWorkRpc,

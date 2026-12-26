@@ -35,6 +35,7 @@ import {
   usedPercent,
 } from "./hostHealthFormat";
 import { HostStatusBadge } from "./HostStatusBadge";
+import { LocalJobsCard } from "./LocalJobsPanel";
 import { useHostHealthHistory, useHostHealthSnapshot } from "./useHostHealth";
 
 const CHART_ROWS = 12;
@@ -115,6 +116,7 @@ export function HostHealthDetail({
             <StorageCard snapshot={snapshot} />
             <AboutCard host={host} snapshot={snapshot} />
           </div>
+          <LocalJobsCard host={host} />
           {snapshot.sensors.length === 0 ? null : <SensorsCard snapshot={snapshot} />}
           {snapshot.coolerControl === undefined ? null : <CoolerControlCard snapshot={snapshot} />}
         </>

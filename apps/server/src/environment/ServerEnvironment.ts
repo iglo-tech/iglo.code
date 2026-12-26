@@ -332,6 +332,7 @@ export const make = Effect.gen(function* () {
       hostHealth: true,
       hostCheck: true,
       linkHostHealth: true,
+      localJobs: true,
       linkClientPairing: true,
       linkPairingForLink: true,
       threadImport: true,

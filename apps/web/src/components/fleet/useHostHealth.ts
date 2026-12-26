@@ -1,12 +1,13 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
-import { AuthDiagnosticsReadScope } from "@t3tools/contracts/auth";
+import { AuthDiagnosticsReadScope, AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   HostHealthHistory,
   HostHealthRange,
   HostHealthSnapshot,
 } from "@t3tools/contracts/hostHealth";
+import type { LocalJobId, LocalJobLog, LocalJobQueueSnapshot } from "@t3tools/contracts/localJobs";
 import * as DateTime from "effect/DateTime";
 import { useMessages } from "gt-react";
 import { useContext } from "react";
@@ -128,6 +129,75 @@ export function useHostHealthHistory(
     resolve,
   );
   return host?.viaEnvironmentId === null ? direct : linked;
+}
+
+/** Whether the host runs a local job queue: its own capability, or a link that read one. */
+function useLocalJobsReadable(host: FleetHost | null): boolean {
+  const { environments } = useEnvironments();
+  const readable = useEnvironmentsWithScope(environments, AuthOrchestrationReadScope);
+  if (host === null || host.availability !== "live") return false;
+  // A linked host is read through the server that holds the link, which must know the route.
+  const reader = host.viaEnvironmentId ?? host.environmentId;
+  return (
+    readable.has(reader) &&
+    environments.some(
+      (environment) =>
+        environment.environmentId === reader &&
+        environment.serverConfig?.environment.capabilities.localJobs === true,
+    )
+  );
+}
+
+/** The host's job queue: streamed from a direct connection, re-read through a link. */
+export function useLocalJobs(host: FleetHost | null): EnvironmentQueryView<LocalJobQueueSnapshot> {
+  const resolve = useMessages();
+  const readable = useLocalJobsReadable(host);
+  const direct = useEnvironmentQuery(
+    readable && host !== null && host.viaEnvironmentId === null
+      ? serverEnvironment.localJobsLive({ environmentId: host.environmentId, input: {} })
+      : null,
+    resolve,
+  );
+  const linked = useEnvironmentQuery(
+    readable && host !== null && host.viaEnvironmentId !== null
+      ? peerLinkEnvironment.localJobs({
+          environmentId: host.viaEnvironmentId,
+          input: { environmentId: host.environmentId },
+        })
+      : null,
+    resolve,
+  );
+  return host?.viaEnvironmentId === null ? direct : linked;
+}
+
+export function useLocalJobLog(
+  host: FleetHost,
+  jobId: LocalJobId | null,
+  finished: boolean,
+): EnvironmentQueryView<LocalJobLog> {
+  const resolve = useMessages();
+  const directLog = finished
+    ? serverEnvironment.finishedLocalJobLog
+    : serverEnvironment.localJobLog;
+  const linkedLog = finished
+    ? peerLinkEnvironment.finishedLocalJobLog
+    : peerLinkEnvironment.localJobLog;
+  const direct = useEnvironmentQuery(
+    jobId !== null && host.viaEnvironmentId === null
+      ? directLog({ environmentId: host.environmentId, input: { jobId } })
+      : null,
+    resolve,
+  );
+  const linked = useEnvironmentQuery(
+    jobId !== null && host.viaEnvironmentId !== null
+      ? linkedLog({
+          environmentId: host.viaEnvironmentId,
+          input: { environmentId: host.environmentId, jobId },
+        })
+      : null,
+    resolve,
+  );
+  return host.viaEnvironmentId === null ? direct : linked;
 }
 
 /**

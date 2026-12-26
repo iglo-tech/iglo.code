@@ -152,6 +152,7 @@ import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as PeerHostHealthRelay from "./peer/PeerHostHealthRelay.ts";
 import { visibleHistory } from "./hostHealth/HostIncidents.ts";
+import * as LocalJobRunner from "./localJobs/LocalJobRunner.ts";
 import * as HostHealthService from "./hostHealth/HostHealthService.ts";
 import * as MemoryInstallation from "./memory/MemoryInstallation.ts";
 import * as MemoryService from "./memory/MemoryService.ts";
@@ -3592,6 +3593,7 @@ const layerWsRpc = (
         const processDiagnostics = yield* ProcessDiagnostics.ProcessDiagnostics;
         const triage = yield* TriageService.TriageService;
         const hostResources = yield* HostResources.HostResources;
+        const localJobs = yield* LocalJobRunner.LocalJobRunner;
         const hostHealth = yield* HostHealthService.HostHealthService;
         const showHistory = (history: HostHealthHistory) =>
           visibleHistory(history, currentSession.scopes.includes(AuthOrchestrationReadScope));
@@ -4421,6 +4423,8 @@ const layerWsRpc = (
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(peerThreadRelay.item(input)),
             ),
+          [WS_METHODS.peerLinksGetLocalJobs]: (input) => peerHostHealthRelay.localJobs(input),
+          [WS_METHODS.peerLinksGetLocalJobLog]: (input) => peerHostHealthRelay.localJobLog(input),
           [WS_METHODS.peerLinksGetHostHealth]: (input) => peerHostHealthRelay.snapshot(input),
           [WS_METHODS.peerLinksGetHostHealthHistory]: (input) =>
             peerHostHealthRelay.history(input).pipe(Effect.map(showHistory)),
@@ -4509,6 +4513,10 @@ const layerWsRpc = (
             }),
           [WS_METHODS.serverGetProcessDiagnostics]: (_input) => processDiagnostics.read,
           [WS_METHODS.serverGetHostResources]: (_input) => hostResources.read,
+          [WS_METHODS.localJobsGetLog]: (input) => localJobs.log(input),
+          [WS_METHODS.localJobsCancel]: (input) =>
+            Effect.asVoid(localJobs.cancel(input.jobId, "user")),
+          [WS_METHODS.localJobsPromote]: (input) => Effect.asVoid(localJobs.promote(input.jobId)),
           [WS_METHODS.serverGetHostHealth]: (_input) => hostHealth.latest,
           [WS_METHODS.serverGetHostHealthHistory]: (input) =>
             hostHealth.readHistory(input).pipe(Effect.map(showHistory)),
@@ -5178,6 +5186,12 @@ const layerWsRpc = (
                     }),
                 );
               }),
+            ),
+          [WS_METHODS.subscribeLocalJobs]: (_input) =>
+            Stream.unwrap(
+              Effect.map(localJobs.subscribe, ({ latest, changes }) =>
+                Stream.concat(Stream.make(latest), changes),
+              ),
             ),
           [WS_METHODS.subscribeHostHealth]: (_input) =>
             Stream.unwrap(
