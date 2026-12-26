@@ -10,6 +10,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
+  OrchestrationV2BotThread,
   OrchestrationV2DelegatedFrom,
   OrchestrationV2WorkflowOrigin,
   OrchestrationV2RunStatus,
@@ -247,6 +248,7 @@ const ThreadLaunchTool = Tool.make("thread_launch", {
       }),
     ),
     /** Set by a linked environment launching its agent's delegated task here; ignored otherwise. */
+    botWorker: Schema.optional(OrchestrationV2BotThread),
     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
     /** Set by a linked environment whose workflow run this thread is a step of; ignored otherwise. */
     workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),

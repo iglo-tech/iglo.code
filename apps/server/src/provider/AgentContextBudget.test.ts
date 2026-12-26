@@ -1,3 +1,4 @@
+import * as Workerd from "../bots/WorkerdBotsClient.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -339,6 +340,7 @@ const layerMemory = MemoryService.layer.pipe(
 );
 
 const layerForkProviderServices = Layer.mergeAll(
+  Workerd.layer,
   layerMemory,
   layerProviderInstallation,
   ProviderMaintenanceRunner.layer,

@@ -105,6 +105,8 @@ import * as JobsHandlers from "./toolkits/jobs/handlers.ts";
 import * as ThreadUsageService from "../usage/ThreadUsageService.ts";
 import { ProviderToolkit } from "./toolkits/provider/tools.ts";
 import * as ProviderHandlers from "./toolkits/provider/handlers.ts";
+import { BotsToolkit } from "./toolkits/bots/tools.ts";
+import * as BotsHandlers from "./toolkits/bots/handlers.ts";
 import { HomeWidgetToolkit } from "./toolkits/homeWidgets/tools.ts";
 import * as HomeWidgetHandlers from "./toolkits/homeWidgets/handlers.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
@@ -1830,6 +1832,7 @@ export const layerTools = Layer.mergeAll(
   layerMemoryToolkit,
   layerJobsToolkit,
   layerProviderToolkit,
+  servedToolkitRegistration(BotsToolkit, BotsHandlers.layer),
   layerHomeWidgetToolkit,
   servedToolkitRegistration(DesktopToolkit, DesktopHandlers.layer),
   layerPreviewControlsRegistration,

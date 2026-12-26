@@ -692,7 +692,11 @@ const launchesThread = McpToolAccess.startsThreads(
         interactionMode,
         // A worker gets its caller's tools as they are now; later changes stay with the caller.
         ...(caller?.toolOverrides === undefined ? {} : { toolOverrides: caller.toolOverrides }),
-        ...(input.bot === true ? { bot: true } : {}),
+        ...(scope.client?.linked && input.botWorker?.botId
+          ? { bot: input.botWorker }
+          : input.bot === true
+            ? { bot: true }
+            : {}),
         ...(caller === undefined ? {} : { launchedByThreadId: caller.id }),
         workspaceStrategy: strategy ?? { type: "root" },
         // A blank message is no message: clients that fill every optional field send "".

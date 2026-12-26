@@ -181,7 +181,7 @@ const findInScript = (script: string) => {
   return undefined;
 };
 
-const rejectViewportHeight = (html: string) => {
+export const rejectViewportHeight = (html: string) => {
   for (const [, scriptTag, script, sheet, tag] of html.matchAll(HTML_CSS_SOURCE)) {
     const found =
       script !== undefined

@@ -1,3 +1,4 @@
+import * as Bots from "./bots.ts";
 import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
@@ -765,6 +766,15 @@ export const WS_METHODS = {
   workflowsDeleteDefinition: "workflows.deleteDefinition",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
+  botsList: "bots.list",
+  botsUpsert: "bots.upsert",
+  botsArchive: "bots.archive",
+  botsCardsList: "bots.cards.list",
+  botsCardsAnswer: "bots.cards.answer",
+  botsCardsAnswerBatch: "bots.cards.answerBatch",
+  botsCardsSetStatus: "bots.cards.setStatus",
+  botsCardsRunAction: "bots.cards.runAction",
+  botsIntakeSend: "bots.intake.send",
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
@@ -3134,6 +3144,51 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
   WsScheduledTasksSubscribeRpc,
+  Rpc.make(WS_METHODS.botsList, {
+    payload: Bots.ListInput,
+    success: Bots.ListResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsUpsert, {
+    payload: Bots.UpsertInput,
+    success: Bots.BotResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsArchive, {
+    payload: Bots.ArchiveInput,
+    success: Bots.BotResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsCardsList, {
+    payload: Bots.CardsInput,
+    success: Bots.CardsResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsCardsAnswer, {
+    payload: Bots.AnswerInput,
+    success: Bots.AnswerResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsCardsAnswerBatch, {
+    payload: Bots.BatchInput,
+    success: Bots.BatchResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsCardsSetStatus, {
+    payload: Bots.StatusInput,
+    success: Bots.CardResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsCardsRunAction, {
+    payload: Bots.RunActionInput,
+    success: Bots.ActionResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsIntakeSend, {
+    payload: Bots.IntakeInput,
+    success: Bots.IntakeResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,

@@ -19,7 +19,7 @@ export const layer: Layer.Layer<RuntimePolicyV2, never, RuntimePolicyV2> = Layer
         if (input.thread.bot === undefined) return policy;
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
-          botInstructions: botInstructions(input.thread.bot.brief),
+          botInstructions: botInstructions(input.thread.bot.brief, input.thread.bot),
         });
       }),
     });

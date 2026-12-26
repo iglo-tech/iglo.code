@@ -28,6 +28,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadLaunchInput,
   type ThreadGroup,
+  type OrchestrationV2BotThread,
   BOT_BRIEF_MAX_LENGTH,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
@@ -136,7 +137,7 @@ export interface ThreadLaunchInput {
   readonly interactionMode: ProviderInteractionMode;
   readonly toolOverrides?: ThreadToolOverrides;
   /** iglo.code: start a bot; its first message becomes the bot's brief. */
-  readonly bot?: boolean;
+  readonly bot?: boolean | OrchestrationV2BotThread;
   /** iglo.code: the thread whose agent launched this one. */
   readonly launchedByThreadId?: ThreadId;
   /** The group a new thread starts in. */
@@ -1884,11 +1885,13 @@ const make = Effect.gen(function* () {
                 ? {}
                 : { reviewPullRequest: input.reviewPullRequest }),
               ...(input.toolOverrides === undefined ? {} : { toolOverrides: input.toolOverrides }),
-              ...(input.bot === true
-                ? {
-                    bot: { brief: botBrief(input.initialMessage?.text ?? "") },
-                  }
-                : {}),
+              ...(typeof input.bot === "object"
+                ? { bot: input.bot }
+                : input.bot === true
+                  ? {
+                      bot: { brief: botBrief(input.initialMessage?.text ?? "") },
+                    }
+                  : {}),
               ...(input.launchedByThreadId === undefined
                 ? {}
                 : { launchedByThreadId: input.launchedByThreadId }),

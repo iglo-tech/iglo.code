@@ -981,6 +981,10 @@ current when an authorized change replaces a decision.
   slots under the server write lock. Replace whole values per preference, including empty
   maps and explicit resets. Read-only sessions keep edits in memory. Manage host accounts
   and access through the machine selector in Settings. Keep Fleet read-only.
+- **Bots v2.** Keep the Fleet-backed bots RPCs and worker tools alongside legacy bots.
+  Workers carry botId and memoryPath through local and linked launches. Explicit messages and
+  answers go directly to threads. Only ambiguous intake uses a model, and card actions read
+  history without waking workers. Fleet owns cards and thread summaries.
 - **Bot threads.** A thread can be a bot: `bot: { brief }` on the thread payload (no
   migration), the brief being its first message cut to `BOT_BRIEF_MAX_LENGTH`, set by
   `launchThread`'s `bot` flag from the composer's **Bot** switch or `thread_launch`'s `bot`

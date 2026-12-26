@@ -1,0 +1,178 @@
+import * as Schema from "effect/Schema";
+import { EnvironmentId, ThreadId } from "./baseSchemas.ts";
+import { ModelSelection } from "./modelSelection.ts";
+
+const optional = Schema.optionalKey;
+const text = Schema.NonEmptyString;
+export const BotId = text;
+export const BotCardId = text;
+export const BotCardKind = Schema.Literals(["decision", "question", "blocker", "done"]);
+export const BotCardStatus = Schema.Literals(["open", "later", "answered", "dismissed"]);
+export const BotCardSelectionMode = Schema.Literals(["none", "single", "multi"]);
+export const BotCardActionKind = Schema.Literals(["explain", "describe", "recommend", "visualize"]);
+export const BotModelOverrides = Schema.Struct({
+  router: optional(ModelSelection),
+  worker: optional(ModelSelection),
+});
+const version = Schema.Int;
+const dates = { createdAt: Schema.Int, updatedAt: Schema.Int };
+const nullable = Schema.NullOr(Schema.String);
+export const BotRecord = Schema.Struct({
+  id: BotId,
+  slug: text,
+  name: text,
+  projectRepo: nullable,
+  defaultEnvironmentId: Schema.NullOr(EnvironmentId),
+  memoryPath: nullable,
+  brief: Schema.String,
+  models: Schema.NullOr(BotModelOverrides),
+  archived: Schema.Boolean,
+  ...dates,
+  openCardCount: optional(Schema.Int),
+  laterCardCount: optional(Schema.Int),
+});
+export const BotTarget = Schema.Struct({ environmentId: EnvironmentId, threadId: ThreadId });
+export const BotThreadStatus = Schema.Literals(["active", "closed"]);
+export const BotThreadInput = Schema.Struct({
+  ...BotTarget.fields,
+  title: text,
+  summary: optional(Schema.String),
+  status: optional(BotThreadStatus),
+});
+export const BotThreadRecord = Schema.Struct({
+  ...BotThreadInput.fields,
+  id: text,
+  botId: BotId,
+  summary: Schema.String,
+  status: BotThreadStatus,
+  ...dates,
+});
+export const BotCardItem = Schema.Struct({
+  id: text.check(Schema.isMaxLength(64)),
+  label: text,
+  description: optional(Schema.String),
+  kind: Schema.Literals(["option", "point"]),
+  recommended: optional(Schema.Boolean),
+});
+export const BotCardAnswer = Schema.Struct({
+  selectedOptionIds: optional(Schema.Array(text)),
+  itemComments: optional(Schema.Record(Schema.String, Schema.String)),
+  freeText: optional(Schema.String),
+  action: optional(Schema.Literals(["submit", "ack", "decline"])),
+});
+export const RunActionInput = Schema.Struct({
+  cardId: BotCardId,
+  action: BotCardActionKind,
+  itemId: optional(text),
+});
+export const EnrichInput = Schema.Struct({
+  ...RunActionInput.fields,
+  format: Schema.Literals(["markdown", "html"]),
+  content: text,
+});
+export const BotCardEnrichment = Schema.Struct({
+  id: text,
+  action: BotCardActionKind,
+  itemId: optional(text),
+  format: EnrichInput.fields.format,
+  content: text,
+  createdAt: Schema.Int,
+});
+const items = Schema.Array(BotCardItem).check(Schema.isMaxLength(30));
+export const PostInput = Schema.Struct({
+  kind: BotCardKind,
+  title: text,
+  body: Schema.String,
+  items: optional(items),
+  selectionMode: optional(BotCardSelectionMode),
+  dedupeKey: optional(Schema.String),
+  botId: optional(BotId),
+});
+export const BotCardRecord = Schema.Struct({
+  ...PostInput.fields,
+  ...BotTarget.fields,
+  id: BotCardId,
+  botId: BotId,
+  dedupeKey: nullable,
+  items,
+  selectionMode: BotCardSelectionMode,
+  status: BotCardStatus,
+  answer: Schema.NullOr(BotCardAnswer),
+  enrichments: Schema.Array(BotCardEnrichment),
+  ...dates,
+});
+export const ListInput = Schema.Struct({ includeArchived: optional(Schema.Boolean) });
+export const ListResult = Schema.Struct({ version, bots: Schema.Array(BotRecord) });
+export const UpsertInput = Schema.Struct({
+  id: optional(BotId),
+  slug: text,
+  name: text,
+  projectRepo: optional(nullable),
+  defaultEnvironmentId: optional(Schema.NullOr(EnvironmentId)),
+  memoryPath: optional(nullable),
+  brief: optional(Schema.String),
+  models: optional(Schema.NullOr(BotModelOverrides)),
+});
+export const ArchiveInput = Schema.Struct({ id: BotId, archived: Schema.Boolean });
+export const BotResult = Schema.Struct({ version, bot: BotRecord });
+export const ThreadsResult = Schema.Struct({ version, threads: Schema.Array(BotThreadRecord) });
+export const ThreadResult = Schema.Struct({ version, thread: BotThreadRecord });
+export const CardsInput = Schema.Struct({
+  botId: optional(BotId),
+  status: optional(Schema.Union([BotCardStatus, Schema.Literal("all")])),
+  sinceVersion: optional(version),
+});
+export const CardsResult = Schema.Struct({
+  version,
+  unchanged: optional(Schema.Boolean),
+  cards: optional(Schema.Array(BotCardRecord)),
+});
+export const AnswerInput = Schema.Struct({ cardId: BotCardId, answer: BotCardAnswer });
+export const CardResult = Schema.Struct({ version, card: BotCardRecord });
+export const PostResult = Schema.Struct({ ...CardResult.fields, created: Schema.Boolean });
+export const AnswerResult = Schema.Struct({
+  ...CardResult.fields,
+  deliveredTo: Schema.NullOr(BotTarget),
+});
+export const BatchInput = Schema.Struct({ entries: Schema.NonEmptyArray(AnswerInput) });
+export const BatchResult = Schema.Struct({ version, results: Schema.Array(AnswerResult) });
+export const StatusInput = Schema.Struct({
+  cardId: BotCardId,
+  status: Schema.Literals(["open", "later", "dismissed"]),
+});
+export const ActionResult = Schema.Struct({ ...CardResult.fields, enrichment: BotCardEnrichment });
+export const IntakeInput = Schema.Struct({
+  botId: BotId,
+  text,
+  forceNewThread: optional(Schema.Boolean),
+  targetThread: optional(BotTarget),
+});
+export const IntakeResult = Schema.Struct({
+  routedTo: Schema.Literals(["existing", "new"]),
+  ...BotTarget.fields,
+  title: text,
+});
+export class BotsUnavailableError extends Schema.TaggedError<BotsUnavailableError>()(
+  "BotsUnavailableError",
+  { message: Schema.String },
+) {}
+export class BotsError extends Schema.TaggedError<BotsError>()("BotsError", {
+  message: Schema.String,
+  status: optional(Schema.Int),
+}) {}
+export type BotId = typeof BotId.Type;
+export type BotCardId = typeof BotCardId.Type;
+export type BotCardKind = typeof BotCardKind.Type;
+export type BotCardStatus = typeof BotCardStatus.Type;
+export type BotCardSelectionMode = typeof BotCardSelectionMode.Type;
+export type BotCardActionKind = typeof BotCardActionKind.Type;
+export type BotModelOverrides = typeof BotModelOverrides.Type;
+export type BotRecord = typeof BotRecord.Type;
+export type BotTarget = typeof BotTarget.Type;
+export type BotThreadStatus = typeof BotThreadStatus.Type;
+export type BotThreadInput = typeof BotThreadInput.Type;
+export type BotThreadRecord = typeof BotThreadRecord.Type;
+export type BotCardItem = typeof BotCardItem.Type;
+export type BotCardAnswer = typeof BotCardAnswer.Type;
+export type BotCardEnrichment = typeof BotCardEnrichment.Type;
+export type BotCardRecord = typeof BotCardRecord.Type;
