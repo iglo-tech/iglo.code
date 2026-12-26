@@ -36,8 +36,8 @@ function nextRunInThreadMs(task: ScheduledTask, threadId: ThreadId): number | nu
 
 /**
  * Sends `/compact` to an idle thread shortly before its prompt cache expires, or right away after
- * a scheduled run when no task continues it before expiry. Any provider that reports a cache
- * expiry and can compact qualifies. Startup re-arms the wait from persisted usage (fork).
+ * a scheduled run when the next task to continue it runs after expiry. Any provider that reports a
+ * cache expiry and can compact qualifies. Startup re-arms the wait from persisted usage (fork).
  */
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
