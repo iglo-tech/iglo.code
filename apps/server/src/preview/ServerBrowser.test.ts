@@ -175,6 +175,35 @@ it.effect(
     }).pipe(Effect.provide(layer)),
 );
 
+it.effect("cancelling during profile lookup prevents a late launch through the event mirror", () =>
+  Effect.gen(function* () {
+    const { cli, opened } = mockArdia();
+    const lookup = Promise.withResolvers<Awaited<ReturnType<ArdiaCli["profiles"]>>>();
+    const started = Promise.withResolvers<void>();
+    vi.mocked(cli.profiles).mockImplementationOnce(() => {
+      started.resolve();
+      return lookup.promise;
+    });
+    const manager = yield* Manager.PreviewManager;
+    const broker = yield* Broker.PreviewAutomationBroker;
+    const events = yield* manager.subscribeEvents;
+    const opening = yield* Effect.forkChild(
+      broker.invoke({ scope, operation: "open", input: { exclusive: true } }),
+    );
+    yield* Effect.promise(() => started.promise);
+    yield* Fiber.interrupt(opening);
+    lookup.resolve([{ id: "signed-in", name: "Personal", default: true }]);
+    expect((yield* PubSub.take(events)).type).toBe("opened");
+    expect((yield* PubSub.take(events)).type).toBe("closed");
+    yield* broker.invoke({
+      scope: { ...scope, thread: { ...scope.thread, threadId: ThreadId.make("next") } },
+      operation: "open",
+      input: { exclusive: true },
+    });
+    expect(opened).toHaveBeenCalledOnce();
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("cancelling an agent open releases the pending reservation and closes its late tab", () =>
   Effect.gen(function* () {
     const { opened, closed } = mockArdia();

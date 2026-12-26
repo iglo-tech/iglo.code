@@ -926,7 +926,7 @@ const make = Effect.gen(function* () {
               const previous = key;
               pendingTabs.delete(key);
               key = tabKey(snapshot.threadId, snapshot.tabId);
-              if (closingTabs.delete(previous)) closingTabs.add(key);
+              if (closingTabs.delete(previous) || options.signal?.aborted) closingTabs.add(key);
               pendingTabs.set(key, reservation);
               input.beforePublish?.(snapshot);
             },
@@ -953,6 +953,8 @@ const make = Effect.gen(function* () {
           ),
       () =>
         Effect.sync(() => {
+          // Once a viewer or the event mirror starts the CLI, ensureTab owns cleanup.
+          if (pendingTabs.get(key) !== reservation) return;
           pendingTabs.delete(key);
           closingTabs.delete(key);
         }),
