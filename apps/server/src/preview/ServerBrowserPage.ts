@@ -234,6 +234,16 @@ const DENY_POPUP_PERMISSIONS = `(() => {
     ],
     refuse,
   );
+  for (const name of ["getUserMedia", "webkitGetUserMedia"]) {
+    const original = Navigator.prototype[name];
+    if (typeof original !== "function" || !navigator.mediaDevices?.getUserMedia) continue;
+    Navigator.prototype[name] = function (constraints, success, failure) {
+      if (this !== navigator || typeof success !== "function" || typeof failure !== "function") {
+        return original.apply(this, arguments);
+      }
+      this.mediaDevices.getUserMedia(constraints).then(success, failure);
+    };
+  }
   wrap(Navigator.prototype, "requestMIDIAccess", () => ["midi"], refuse);
   wrap(window.Clipboard?.prototype, "read", () => ["clipboard-read"], refuse);
   wrap(window.Clipboard?.prototype, "readText", () => ["clipboard-read"], refuse);
