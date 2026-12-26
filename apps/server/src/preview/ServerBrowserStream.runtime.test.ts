@@ -48,9 +48,13 @@ test("CLI-bundled Bun Browser stream completes the close handshake without HTTP 
     NodeFS.writeFileSync(
       NodePath.join(scratch, "vite.config.ts"),
       `
+import * as NodeFS from "node:fs";
 import { defineConfig } from ${JSON.stringify(NodePath.join(repoRoot, "node_modules/vite-plus/dist/index.js"))};
 import { isExternalCliDependency, shouldBundleCliDependency } from ${JSON.stringify(NodePath.join(repoRoot, "scripts/lib/cli-external-packages.ts"))};
+const sourceDir = ${JSON.stringify(NodePath.join(repoRoot, "apps/server/src"))};
+const assets = Object.fromEntries(NodeFS.globSync("**/*.raw.{html,js,mjs,cjs}", {cwd: sourceDir}).map((file) => [file, NodeFS.readFileSync(sourceDir + "/" + file, "utf8")]));
 export default defineConfig({pack: {
+  define: {__T3CODE_SERVER_ASSETS__: JSON.stringify(assets)},
   entry: [${JSON.stringify(fixture)}], outDir: ${JSON.stringify(NodePath.join(scratch, "dist"))},
   deps: {alwaysBundle: shouldBundleCliDependency, neverBundle: isExternalCliDependency, onlyBundle: false},
 }});

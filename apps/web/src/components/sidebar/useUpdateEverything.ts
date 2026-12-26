@@ -1,25 +1,27 @@
 import { getMessages, useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionErrorText } from "@t3tools/client-runtime/connection";
-import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
 
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { environmentPresentations } from "~/state/presentation";
 import { APP_VERSION } from "~/branding";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isElectron } from "~/env";
 import {
+  useEnvironments,
   readEnvironmentProviders,
   useEnvironmentProviders,
-  useEnvironments,
 } from "~/state/environments";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentUpdateStatesAtom, serverEnvironment } from "~/state/server";
 import { environmentSessionStatesAtom } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { getProviderUpdateRunOutcome } from "../ProviderUpdateLaunchNotification.logic";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { getProviderUpdateRunOutcome } from "@t3tools/client-runtime/provider-update-all";
 import { useProviderUpdates } from "../ProviderUpdatesAction";
 import { canUpdateServer, type ServerUpdateOutcome, useServerUpdate } from "../ServerUpdateAction";
 import {
-  activeProviderUpdateReason,
   type ChannelSwitchRelease,
   closeFinishedUpdateRun,
   collectChannelSwitchTargets,
@@ -29,16 +31,18 @@ import {
   describeUpdateEverything,
   runUpdateEverything,
   type UpdateRunMachine,
+  activeProviderUpdateReason,
 } from "./updateEverything.logic";
 import {
+  beginUpdateRun,
   clearSavedUpdateEverythingResult,
-  finishUpdateRunProviders,
   saveUpdateEverythingResult,
   setUpdateEverythingRun,
   settleUpdateRunMachine,
   showUpdateEverythingResult,
   waitForServerUpdateHandoff,
   waitForUpdateRestart,
+  finishUpdateRunProviders,
 } from "./updateEverythingRun";
 
 const UPDATE_RESTART_DELAY_MS = 5_000;
@@ -85,8 +89,12 @@ export function useUpdateEverything(
     canMaintain: canUpdateServer(sessionStates[index]!),
     updateState: updateStates[index]!,
   }));
-  const { targets: servers, skipped } = channelSwitch
-    ? collectChannelSwitchTargets(machines, channelSwitch, resolve)
+  const {
+    targets: servers,
+    skipped,
+    hasRefusal,
+  } = channelSwitch
+    ? { ...collectChannelSwitchTargets(machines, channelSwitch, resolve), hasRefusal: false }
     : collectServerUpdateTargets(machines, targetVersion, resolve);
   // Track-only hosts save a setting and restart nothing, so they are neither listed nor counted.
   const moving = servers.filter((server) => server.trackOnly !== true);
@@ -100,6 +108,22 @@ export function useUpdateEverything(
     reportFailure: false,
   });
 
+  const checkIdle = useAtomCommand(serverEnvironment.checkUpdateIdle, { reportFailure: false });
+  const selected = new Set([...servers, ...providers].map(({ environmentId }) => environmentId));
+  const idleVersions = new Map(
+    machines.flatMap(({ environmentId, serverConfig, canMaintain }) =>
+      selected.has(environmentId) &&
+      canMaintain &&
+      serverConfig?.environment.capabilities.serverUpdateWhenIdle
+        ? [[environmentId, serverConfig.environment.serverVersion] as const]
+        : [],
+    ),
+  );
+  const canWaitForIdle =
+    selected.size > 0 &&
+    selected.size === idleVersions.size &&
+    servers.every((server) => server.selfUpdate === "boot-service");
+
   const view = describeUpdateEverything(
     {
       localVersion: localUpdateVersion,
@@ -112,19 +136,24 @@ export function useUpdateEverything(
   );
 
   return {
+    canWaitForIdle,
     hasUpdates: servers.length > 0 || providers.length > 0,
+    hasRefusedServer: hasRefusal,
     machines,
     ...view,
     restarts,
     run: async ({
+      whenIdle = false,
       downloadLocal,
       resolveInstallVersion,
       installLocal,
     }: {
+      whenIdle?: boolean;
       downloadLocal?: (reportError: ReportLocalUpdateError) => Promise<string | null>;
       resolveInstallVersion?: (reportError: ReportLocalUpdateError) => Promise<string | null>;
       installLocal?: (reportError: ReportLocalUpdateError, version: string) => Promise<boolean>;
     }) => {
+      if (whenIdle && !canWaitForIdle) return;
       const localFailures: Array<string> = [];
       const reportLocalError: ReportLocalUpdateError = (title, description) => {
         localFailures.push(`${title}: ${description}`);
@@ -150,7 +179,9 @@ export function useUpdateEverything(
           environmentId: server.environmentId,
           label: server.serverLabel,
           providers: existing?.providers ?? [],
-          server,
+          server: whenIdle
+            ? { ...server, idleFromVersion: idleVersions.get(server.environmentId)! }
+            : server,
           handedOffVersion: null,
           startedAt,
           result: null,
@@ -160,13 +191,40 @@ export function useUpdateEverything(
       }
       const localVersion = installLocal ? localUpdateVersion : null;
       const targets = Array.from(machinesById.values());
-      setUpdateEverythingRun(() => ({
-        ...(channelSwitch ? { trackSwitch: true } : {}),
-        localVersion,
-        phase: "updating",
-        restartAt: null,
-        machines: targets,
-      }));
+      const started = await beginUpdateRun(
+        {
+          ...(channelSwitch ? { trackSwitch: true } : {}),
+          localVersion,
+          phase: "updating",
+          restartAt: null,
+          machines: targets,
+        },
+        whenIdle
+          ? async (environmentId, signal) => {
+              const result = await checkIdle({ environmentId, input: {} }, { signal });
+              if (
+                result._tag === "Failure" ||
+                result.value.serverVersion !== idleVersions.get(environmentId)
+              )
+                return null;
+              return result.value.idle;
+            }
+          : undefined,
+        (environmentId) => {
+          const live = appAtomRegistry.get(
+            environmentPresentations.presentationAtom(environmentId),
+          );
+          const environment = live?.serverConfig?.environment;
+          return (
+            live?.connection.phase === "connected" &&
+            environment?.capabilities.serverUpdateWhenIdle === true &&
+            environment.serverVersion === idleVersions.get(environmentId) &&
+            appAtomRegistry.get(serverEnvironment.updateStateAtom(environmentId)).status !==
+              "running"
+          );
+        },
+      );
+      if (!started) return;
 
       const finishedServers: Array<{ label: string; outcome: ServerUpdateOutcome }> = [];
       // Each request answers with the whole provider list as of its end.

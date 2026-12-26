@@ -13,7 +13,7 @@ Workflows are on by default. If they were disabled, turn on **Settings → Labs 
 Workflow files live in `~/.iglo.code/workflows/` (or wherever `IGLO_CODE_WORKFLOWS` points: a folder or a single file). The server watches the folder and reloads changes without a restart.
 
 - **Ask an agent (recommended):** copy the repository's [`t3-workflows` skill](../../skills/t3-workflows/SKILL.md) into your agent's skills folder (such as `~/.claude/skills/` or `~/.agents/skills/`) and describe what you want.
-- **Edit directly:** edit files in `~/.iglo.code/workflows/`, or use **Definitions** on the Workflows page (saving and deleting in the app require terminal access). Before anything has run, open the page with **Open workflows** in the command palette.
+- **Edit directly:** edit files in `~/.iglo.code/workflows/`, or use **Definitions** on the page of all runs (saving and deleting in the app require terminal access). Open that page with **Open all workflow runs** in the command palette.
 
 A small workflow, saved as `~/.iglo.code/workflows/release.ts`:
 
@@ -68,6 +68,8 @@ iglo.code workflow hooks
 iglo.code workflow store list
 iglo.code workflow store set <key> '<json>'
 ```
+
+Runs that have not finished are listed under **Workflows** in the sidebar; click one to open it, as you would a thread. When you filter by project, a run shows under the project of its subject, else of its agents' threads, else of the thread or run that started it. A run with no known project shows under every project.
 
 Every start needs a `--key`: starting twice with the same key returns the same run even after a version bump, so retries do not duplicate work. Use `signal` with `--run` and `--wait` to answer a question or wake a run, or with `--workflow` and `--channel` to wake whichever run waits on that channel. A signal for a question that is no longer open is kept for a later wait rather than refused, so check `iglo.code workflow questions` first. Use `withdraw` when a question no longer needs an answer: its `ask` returns `None`, as on a timeout, and the run goes on; the step records who withdrew it and why. A workflow does the same from a step with `withdraw({ run, name, reason })`. Use `store` to read or change state kept between runs.
 
@@ -156,7 +158,9 @@ To cap whole runs, give the workflow `concurrency: 4` in its options: its runs s
 
 ## Follow runs in the app
 
-Open the Workflows page with **Open workflows** in the command palette; the entry shows once a connected server has workflows on. **Needs you** lists the questions waiting on you and moves to the next one once you answer; **All runs** lists recent runs, along with any older ones that still need you. Either way, pick a run to answer its question right there (press a number, then Enter), open its linked issue or pull request with L, read its steps and agent threads, or resume or cancel it (requires permission to operate threads). J and K move through the list.
+Click a run under **Workflows** in the sidebar to open it on its own: answer its question, read its steps and agent threads, open its linked issue or pull request, or resume or stop it (requires permission to operate threads). A run that finishes stays on screen until you leave it.
+
+To look through every run, choose **All workflow runs** under **Workflows** in the sidebar (there even when nothing is running), **All runs** at the top of an open run, or **Open all workflow runs** in the command palette; that entry shows once a connected server has workflows on. **Needs you** lists the questions waiting on you and moves to the next one once you answer; **All runs** lists recent runs, along with any older ones that still need you. Both cover every connected server, like your threads do: each run names its project and, where you have several servers, the one it runs on. If a server is not connected, the list says so and keeps showing the others. Pick a run to answer its question right there (press a number, then Enter), open its linked issue or pull request with L, or read the run with O. J and K move through the list.
 
 Top-level skipped runs, such as webhook deliveries a workflow chose to ignore, do not keep the payload they started with. Each workflow keeps its latest 500 of them and deletes older ones about an hour after they end; change the number in **Settings → Labs → Skipped runs kept** (0 keeps none), or set `"workflowSkippedRunsKept"` in `userdata/settings.json`. Runs that did anything else are never deleted. Once a skipped run is deleted, a start with its key or a webhook retry with its delivery header starts a new run.
 

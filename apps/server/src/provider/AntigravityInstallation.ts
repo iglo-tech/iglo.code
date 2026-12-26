@@ -1,9 +1,11 @@
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
-import { ProviderDriverKind, type ServerProviderCompatibilityAdvisory } from "@t3tools/contracts";
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
+import * as ModelManifest from "./ModelManifest.ts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderCompatibilityAdvisory } from "@t3tools/contracts/server";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
-import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -12,16 +14,16 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import type * as Scope from "effect/Scope";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as ModelManifest from "./ModelManifest.ts";
 import {
   ANTIGRAVITY_CLI_MANIFEST_BASE,
   antigravityCliTarget,
@@ -290,7 +292,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       if (executable !== null) return executable;
       return yield* installationError(
         "resolve",
-        `No Antigravity CLI at ${override}. Install it on this device with \`${installCommand}\`, or fix Binary path, then recheck.`,
+        `No Antigravity CLI at ${override}. Install it on this device with \`${installCommand}\`, or fix Command in its settings, then recheck.`,
       );
     }
     const fromPath =

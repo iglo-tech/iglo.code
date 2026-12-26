@@ -100,7 +100,8 @@ computer.
 | Pi                  | Install [Pi](./providers-pi.md#set-up-pi) with Node.js 22.19 or newer, then run `pi` and `/login`.                                      |
 | Muse Code           | Install [Muse Code](https://dev.meta.ai/docs/muse-code) on the server, run `muse login`, then enable it in Settings → Providers.        |
 | fx                  | Install [fx](https://fx.sh) with `curl -fsSL https://fx.sh/setup.sh \| bash`, then run `fx login`.                                      |
-| ACP Registry agents | Add GitHub Copilot and other [ACP agents](./providers-acp.md#add-an-agent) from **Settings → Providers → Add provider → Show more**.    |
+| GitHub Copilot      | Install the [Copilot CLI](./providers-copilot.md) with `curl -fsSL https://gh.io/copilot-install \| bash`, then sign in from Settings.  |
+| ACP Registry agents | Add other [ACP agents](./providers-acp.md#add-an-agent) from **Settings → Providers → Add provider → More agents**.                     |
 
 iglo.code has no install method of its own for provider CLIs. **Install** in a
 provider's settings, on the Welcome page, or from an agent runs the vendor's
@@ -112,7 +113,7 @@ settings show the path and version it links to.
 iglo.code looks for provider CLIs on the server's `PATH`, plus `~/.local/bin`,
 mise shims, nvm's default Node, Bun, Volta, npm's `~/.npm-global`, and
 Homebrew, even when the server runs as a service with a shorter `PATH`. If it
-still cannot find one, set its **Binary path** in provider settings.
+still cannot find one, set its **Command** in provider settings.
 
 iglo.code warns when a provider version has known compatibility problems with
 your release. Check **Settings → Providers** on that environment for the
@@ -121,8 +122,8 @@ specific version, you can install the recommendation there. Otherwise use the
 provider's installer on the environment's machine. An unlisted version is
 unverified.
 
-When a provider CLI is behind its latest release, its provider card shows the
-available version. **Update now** runs the installer that owns the CLI
+When a provider CLI is behind its latest release, its page in **Settings → Providers** shows the
+available version. **Update** runs the installer that owns the CLI
 (Homebrew, mise, or a global npm, pnpm, Yarn, Bun, Volta, or Vite+ install), or
 the CLI's own update command when iglo.code cannot tell. Claude, Codex, and
 OpenCode installs iglo.code cannot identify stay manual: update them through the
@@ -151,7 +152,8 @@ display their original values.
 For provider-specific setup and accounts, see [Codex](./providers-codex.md),
 [Claude](./providers-claude.md), [OpenCode](./providers-opencode.md),
 [Antigravity](./providers-antigravity.md), [Kiro](./providers-kiro.md),
-[Pi](./providers-pi.md), [Muse Code](./providers-muse.md), [fx](./providers-fx.md), and
+[Pi](./providers-pi.md), [Muse Code](./providers-muse.md), [fx](./providers-fx.md),
+[GitHub Copilot](./providers-copilot.md), and
 [ACP Registry agents](./providers-acp.md).
 
 ### Set up providers from an agent or the command line

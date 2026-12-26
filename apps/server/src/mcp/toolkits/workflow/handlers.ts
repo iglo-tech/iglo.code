@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 
@@ -67,7 +67,10 @@ export const layer = McpToolAccess.toLayer(WorkflowToolkit, {
           const name = yield* required(input.workflow, "workflow");
           const idempotencyKey = yield* required(input.idempotencyKey, "idempotencyKey");
           const { runId } = yield* workflows
-            .start(name, input.input === undefined ? {} : input.input, { idempotencyKey })
+            .start(name, input.input === undefined ? {} : input.input, {
+              idempotencyKey,
+              ...(input.fromThread === undefined ? {} : { origin: { threadId: input.fromThread } }),
+            })
             .pipe(Effect.mapError(refused));
           return yield* workflows.get(runId).pipe(Effect.mapError(refused));
         }

@@ -1,19 +1,22 @@
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  type ServerProvider,
-  type ServerConfig,
-  type ServerSelfUpdateOutcome,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ServerConfig,
+  ServerSelfUpdateOutcome,
+  ServerProvider,
+} from "@t3tools/contracts/server";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import * as environments from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import * as environments from "~/state/environments";
 import { toastManager } from "../ui/toast";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 import type { UpdateEverythingRun } from "./updateEverything.logic";
 import {
+  beginUpdateRun,
+  readUpdateEverythingRun,
   retryFailedUpdateRunServers,
   setUpdateEverythingRun,
   startDesktopUpdateLaunchNotice,
@@ -56,6 +59,7 @@ describe("startDesktopUpdateLaunchNotice", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    setUpdateEverythingRun(() => null);
   });
 
   it("keeps a server that is still restarting from looking idle after the app relaunches", async () => {
@@ -130,6 +134,87 @@ describe("startDesktopUpdateLaunchNotice", () => {
       release();
       stop();
     }
+  });
+});
+
+describe("update when idle", () => {
+  const run: UpdateEverythingRun = {
+    phase: "updating",
+    localVersion: null,
+    restartAt: null,
+    machines: ["a", "b"].map((label) => ({
+      environmentId: EnvironmentId.make(label),
+      label,
+      providers: [],
+      server: null,
+      handedOffVersion: null,
+      result: null,
+      failure: null,
+      providerFailure: null,
+      startedAt: 0,
+    })),
+  };
+
+  afterEach(() => {
+    readUpdateEverythingRun()?.idleWait?.cancel();
+    setUpdateEverythingRun(() => null);
+    vi.useRealTimers();
+  });
+
+  it("requires consecutive fleet-wide idle checks and claims the run only once", async () => {
+    vi.useFakeTimers();
+    let busy: string | null = "a";
+    const pending = beginUpdateRun(run, async (id) => (busy === "unknown" ? null : id !== busy));
+    expect(await beginUpdateRun(run)).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    busy = "b";
+    await vi.advanceTimersByTimeAsync(5_000);
+    busy = null;
+    await vi.advanceTimersByTimeAsync(5_000);
+    busy = "unknown";
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect([...(readUpdateEverythingRun()?.idleWait?.activity.values() ?? [])]).toEqual([
+      "unavailable",
+      "unavailable",
+    ]);
+    busy = null;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(readUpdateEverythingRun()?.idleWait).toBeDefined();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await pending).toBe(true);
+    expect(readUpdateEverythingRun()?.idleWait).toBeUndefined();
+    expect(await beginUpdateRun(run)).toBe(false);
+  });
+
+  it("blocks the group if one host disconnects while another is answering", async () => {
+    vi.useFakeTimers();
+    let connected = true;
+    let disconnect = false;
+    const pending = beginUpdateRun(
+      run,
+      async (id) => {
+        if (disconnect && id === "b") connected = false;
+        return true;
+      },
+      (id) => id !== "a" || connected,
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    disconnect = true;
+    await vi.advanceTimersByTimeAsync(2_000);
+    const waiting = readUpdateEverythingRun()?.idleWait;
+    expect(waiting?.activity.get(EnvironmentId.make("a"))).toBe("unavailable");
+    waiting?.cancel();
+    expect(await pending).toBe(false);
+  });
+
+  it("ignores an idle response after cancellation even if a replacement run has started", async () => {
+    const probe = Promise.withResolvers<boolean>();
+    const pending = beginUpdateRun(run, () => probe.promise);
+    readUpdateEverythingRun()?.idleWait?.cancel();
+    expect(await beginUpdateRun(run)).toBe(true);
+    probe.resolve(true);
+    expect(await pending).toBe(false);
+    expect(readUpdateEverythingRun()).toBe(run);
   });
 });
 

@@ -1,4 +1,5 @@
-import { DEFAULT_CLIENT_SETTINGS, FORK_CLIENT_DEFAULTS_VERSION } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { FORK_CLIENT_DEFAULTS_VERSION } from "@t3tools/contracts/forkSettingsDefaults";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 function createLocalStorageStub(): Storage {

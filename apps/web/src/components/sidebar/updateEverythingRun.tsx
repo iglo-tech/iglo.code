@@ -5,23 +5,31 @@ import {
   ServerUpdateTerminalError,
   nudgeReconnectDuringUpdateRestart,
   serverUpdateStateAtom,
+  splitMoreInfoLink,
 } from "@t3tools/client-runtime/state/server";
-import { EnvironmentId, type ServerConfig } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { type M, mSource, msg } from "gt-react";
 
 import { APP_VERSION } from "~/branding";
 import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { desktopUpdateStateAtom } from "~/state/desktopUpdate";
+import { desktopUpdateStateAtom, readRunningAppVersion } from "~/state/desktopUpdate";
 import { readEnvironmentProviders } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { resolveVersionMismatch } from "~/versionSkew";
-import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
+import {
+  ServerUpdateErrorText,
+  type ServerUpdateOutcome,
+  type ServerUpdateTarget,
+} from "../ServerUpdateAction";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   activeProviderUpdateReason,
@@ -47,6 +55,77 @@ export function setUpdateEverythingRun(
   update: (run: UpdateEverythingRun | null) => UpdateEverythingRun | null,
 ): void {
   appAtomRegistry.update(updateEverythingRunAtom, update);
+}
+
+export function readUpdateEverythingRun() {
+  return appAtomRegistry.get(updateEverythingRunAtom);
+}
+
+type IdleProbe = (id: EnvironmentId, signal: AbortSignal) => Promise<boolean | null>;
+
+/** Own the confirmed plan outside the dialog, including while the sidebar is unmounted. */
+export async function beginUpdateRun(
+  run: UpdateEverythingRun,
+  probe?: IdleProbe,
+  available: (id: EnvironmentId) => boolean = () => true,
+): Promise<boolean> {
+  if (readUpdateEverythingRun() !== null) return false;
+  if (probe) {
+    const controller = new AbortController();
+    const cancel = () => {
+      controller.abort();
+      setUpdateEverythingRun((current) => (current?.idleWait?.cancel === cancel ? null : current));
+    };
+    const ownsWait = () => readUpdateEverythingRun()?.idleWait?.cancel === cancel;
+    let activity: NonNullable<UpdateEverythingRun["idleWait"]>["activity"] = new Map();
+    const publish = () =>
+      setUpdateEverythingRun(() => ({ ...run, idleWait: { cancel, activity } }));
+    publish();
+    let confirmed = false;
+    while (ownsWait()) {
+      const timeout = AbortSignal.timeout(10_000);
+      const signal = AbortSignal.any([controller.signal, timeout]);
+      const results = await Promise.all(
+        run.machines.map(({ environmentId }) =>
+          available(environmentId) ? probe(environmentId, signal).catch(() => null) : null,
+        ),
+      );
+      if (!ownsWait()) return false;
+      // A host can disconnect while a slower peer is still answering.
+      const next = new Map(
+        run.machines.map(
+          ({ environmentId }, i) =>
+            [
+              environmentId,
+              results[i] == null || !available(environmentId)
+                ? "unavailable"
+                : results[i]
+                  ? "idle"
+                  : "working",
+            ] as const,
+        ),
+      );
+      const idle = !signal.aborted && [...next.values()].every((status) => status === "idle");
+      if (idle && confirmed) break;
+      confirmed = idle;
+      if ([...next].some(([id, status]) => activity.get(id) !== status)) {
+        activity = next;
+        publish();
+      }
+      await Effect.runPromiseExit(Effect.sleep(idle ? "2 seconds" : "5 seconds"), {
+        signal: controller.signal,
+      });
+    }
+    if (!ownsWait()) return false;
+    const startedAt = Date.now();
+    setUpdateEverythingRun(() => ({
+      ...run,
+      machines: run.machines.map((machine) => ({ ...machine, startedAt })),
+    }));
+  } else {
+    setUpdateEverythingRun(() => run);
+  }
+  return true;
 }
 
 function updateRunMachines(update: (machine: UpdateRunMachine) => UpdateRunMachine): void {
@@ -331,15 +410,40 @@ function takeSavedUpdateEverythingResult(): typeof SavedResult.Type | null {
   }
 }
 
-export function showUpdateEverythingResult(result: UpdateEverythingResult, m: M): void {
-  const view = getUpdateEverythingToastView(result, APP_VERSION, m);
+function formatUpdateEverythingToastDescription(text: string) {
+  const lines = text.split("\n");
+  if (!lines.some((line) => splitMoreInfoLink(line).moreInfoUrl !== null)) {
+    return <span className="whitespace-pre-line">{text}</span>;
+  }
+  const seen = new Map<string, number>();
+  return (
+    <span className="flex max-h-48 flex-col gap-1.5 overflow-y-auto overscroll-contain pr-0.5">
+      {lines.map((line) => {
+        const count = (seen.get(line) ?? 0) + 1;
+        seen.set(line, count);
+        return (
+          <span key={count === 1 ? line : `${line}#${count}`} className="break-words">
+            <ServerUpdateErrorText message={line} />
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+export function showUpdateEverythingResult(
+  result: UpdateEverythingResult,
+  m: M,
+  appVersion: string = APP_VERSION,
+): void {
+  const view = getUpdateEverythingToastView(result, appVersion, m);
   if (!view) return;
   toastManager.add(
     stackedThreadToast({
       type: view.type,
       title: view.title,
       ...(view.description
-        ? { description: <span className="whitespace-pre-line">{view.description}</span> }
+        ? { description: formatUpdateEverythingToastDescription(view.description) }
         : {}),
     }),
   );
@@ -470,9 +574,12 @@ export function startDesktopUpdateLaunchNotice(m: M = mSource): () => void {
   const saved = takeSavedUpdateEverythingResult();
   if (saved) {
     const handedOff = saved.handedOff ?? [];
-    showUpdateEverythingResult(
-      { ...saved, restarting: handedOff.map((server) => server.label) },
-      m,
+    void readRunningAppVersion(window.desktopBridge).then((appVersion) =>
+      showUpdateEverythingResult(
+        { ...saved, restarting: handedOff.map((server) => server.label) },
+        m,
+        appVersion,
+      ),
     );
     followHandedOffServers(handedOff, saved.trackSwitch === true, m);
   }
@@ -481,16 +588,21 @@ export function startDesktopUpdateLaunchNotice(m: M = mSource): () => void {
   return appAtomRegistry.subscribe(
     desktopUpdateStateAtom,
     (result) => {
-      const notAppliedVersion =
-        AsyncResult.getOrElse(result, () => null)?.notAppliedVersion ?? null;
-      if (notAppliedVersion === null || notifiedNotAppliedVersion === notAppliedVersion) return;
+      const state = AsyncResult.getOrElse(result, () => null);
+      const notAppliedVersion = state?.notAppliedVersion ?? null;
+      if (
+        state === null ||
+        notAppliedVersion === null ||
+        notifiedNotAppliedVersion === notAppliedVersion
+      )
+        return;
       notifiedNotAppliedVersion = notAppliedVersion;
       toastManager.add(
         stackedThreadToast({
           type: "error",
           title: m(msg("Update did not apply")),
           description: m(
-            msg`iglo.code is still on ${{ current: APP_VERSION }}. Install ${{ version: notAppliedVersion }} again from the update button.`,
+            msg`iglo.code is still on ${{ current: state.currentVersion }}. Install ${{ version: notAppliedVersion }} again from the update button.`,
           ),
         }),
       );

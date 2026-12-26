@@ -146,14 +146,17 @@ without a sign-in:
 ```sh
 id=$(iglo.code thread start . "Find why the tests are slow")
 iglo.code thread send "$id" "Now fix it" --wait
+iglo.code thread send "$id" "Start over: review the diff" --fresh
 iglo.code thread show "$id"
+iglo.code thread settle "$id"
 iglo.code thread list
 ```
 
 `.` means the project that contains the current folder, or a git worktree of
 its repository; a project id also works. A new thread uses the project's
-default model and permission mode, and runs in the project folder unless you
-pass `--worktree <base-branch>`. Its title is the message's first line, or
+default model and permission mode, and starts where the project's new threads do
+by default. Pass `--worktree <base-branch>` for a new worktree, or `--local` for the
+project folder even when that default is a new worktree. Its title is the message's first line, or
 `--title`; add `--generate-title` to have it named from the message, as threads
 started in the app are. `send` never interrupts: a busy thread gets the message
 as its next turn. Pass `-` as the message to read it from stdin.
@@ -169,7 +172,22 @@ reported by `orchestrator_capabilities`. `true` and `false` set on/off options.
 result that always includes the thread id.
 
 `thread list` shows a thread that asked a question as `needs input`, and
-`thread send` answers that question instead of queuing a new turn.
+`thread send` answers that question instead of queuing a new turn. With
+`--fresh` it exits with an error until the question is answered.
+
+To start a fresh provider session in the same thread, pass `--fresh` to
+`thread send`. The composer's `/clear` does not work here: `thread send`
+passes it to the provider as ordinary message text.
+
+`iglo.code thread settle` moves a finished thread out of the active list, as Settle does in the app.
+A new message brings it back, or run `iglo.code thread unsettle`.
+
+`iglo.code thread show --json` gives each message `createdBy` (`user`, `agent`, or `system`),
+`creationSource`, and `senderThreadId`. `creationSource` records how the message reached the thread:
+`web` for the composer, `mcp` for another thread, an outside agent, or an `iglo.code thread` command,
+`provider`, or `server`, which can also be a person's answer to an agent's question. A `null`
+`createdBy` or `creationSource` means that detail is unknown. A `null` `senderThreadId` means no
+thread on this machine is recorded as the sender. A sender on a linked machine is not shown.
 
 `iglo.code thread configure <id>` prints a thread's provider and model. With
 `--provider` and `--model` (and `--option`), it saves them right away, as the

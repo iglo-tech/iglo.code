@@ -4,7 +4,7 @@ import {
   BranchNamingMode,
   DEFAULT_SERVER_SETTINGS,
   DEFAULT_UNIFIED_SETTINGS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -107,6 +107,7 @@ export function BranchNamingSettings() {
           }
           control={
             <Input
+              dir="ltr"
               key={`${scopeKey}:${prefixMixed}:${settings.branchNamePrefix}`}
               aria-label={gt`Branch prefix`}
               autoCapitalize="none"
@@ -146,7 +147,6 @@ export function BranchNamingSettings() {
           <div className="mt-3 max-w-2xl pb-3.5">
             <Textarea
               key={`${scopeKey}:${instructionsMixed}:${settings.branchNameInstructions}`}
-              dir="auto"
               aria-label={gt`Branch naming instructions`}
               onChange={() => {
                 instructionsEdited.current = true;

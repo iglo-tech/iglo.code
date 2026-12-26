@@ -30,8 +30,28 @@ and refreshes the list after the service adds some.
 
 Each request sends the API what the task needs, such as the staged diff for a commit message.
 
-Turning a generator off or removing it sends its work back to the environment's text generation
-model.
+Turning a generator off or removing it restores the default model for each text task.
+
+## Carry context across a rate-limit pause
+
+Choose **Settings → Threads → Thread compaction model** to let iglo.code send conversation text
+and activity to a tool-free model. The same setting applies to `/compact` on long threads. On a
+rate-limit pause, choose a model on another provider instance so it can prepare the checkpoint
+before the original provider becomes available. The thread resumes in a fresh session on its
+original provider when the checkpoint is ready. The retry keeps its original schedule.
+
+The picker offers compatible text generators, Claude Code, Codex with isolated threads
+(CLI 0.180.0 or later), Grok Build without a custom sandbox policy, Pi models available
+without extensions, and OpenCode 2's stateless endpoint. Some OpenCode plans block that endpoint.
+A provider can write commit messages or clean up dictation and still have access to tools.
+For example, Antigravity can run commands in some configurations. Only models that can run
+without tools appear in this picker. Other providers can resume from a checkpoint prepared
+by one of those models.
+
+If the checkpoint is unavailable, still in progress at retry time, or from the paused instance, automatic retry uses
+the original session. Clear the model to return to native compaction and retry. A successful
+handoff shows a compaction entry in the thread. Server debug logs record preparation and fallback
+reasons.
 
 ## What text generators can't do
 

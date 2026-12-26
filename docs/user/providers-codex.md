@@ -9,12 +9,12 @@ Sign in to Codex** in **Settings → Providers**. iglo.code installs the Codex C
 with OpenAI's installer if it is missing, then signs you in. On the same computer,
 OpenAI's sign-in page opens in your browser. From another device, iglo.code shows
 a code to enter on OpenAI's page; the first time, turn on device code sign-in in
-your ChatGPT security settings. You can also pick **API key** as the sign-in method.
+your ChatGPT security settings. You can also choose **Use API key** instead and paste your key.
 
 ## Connect with ChatGPT
 
-To have iglo.code run Codex on your ChatGPT plan instead, choose
-**Connect a ChatGPT account instead** in **Settings → Providers → Add provider → Codex**. For a remote machine,
+To have iglo.code run Codex on your ChatGPT plan instead, open
+**Settings → Providers → Add provider → Codex** and choose **ChatGPT account**. For a remote machine,
 select that environment first. iglo.code uses the `codex` installed on that machine, and if
 there is none it runs OpenAI's installer there; sign in on OpenAI and allow sharing of your
 ChatGPT plan.
@@ -27,7 +27,7 @@ Fast and Ultrafast speeds are unavailable with this connection. To use the speed
 options your account supports, [use an existing Codex login](#use-an-existing-codex-login).
 
 When reconnecting, choose the same account in iglo.code and on OpenAI's sign-in
-page. Disconnecting stops running threads but keeps their history and lets you
+page. Signing out stops running threads but keeps their history and lets you
 reconnect later.
 
 If remote sign-in cannot return automatically, paste the full URL from the final
@@ -40,8 +40,8 @@ on the environment's machine to sign in. [Provider setup](./install.md#providers
 covers installation and custom configuration.
 
 Running `codex login` does not change a managed ChatGPT connection. In
-**Settings > Providers**, add a Codex instance, choose **Configure manually**,
-and complete the wizard. Then select that instance from the thread's model
+**Settings > Providers**, choose **Add provider → Codex → Codex CLI**
+and add it. Then select that instance from the thread's model
 picker. See [Use multiple accounts](#use-multiple-accounts).
 
 ## Allow more time for provider checks
@@ -86,7 +86,7 @@ Connecting accounts through iglo.code leaves your CLI login unchanged.
 
 ### Multiple CLI logins
 
-A shared Codex home with a shadow home lets work and personal accounts continue
+A shared config folder with a separate account folder lets work and personal accounts continue
 the same threads. The accounts share Codex sessions and configuration while keeping
 their own login and available models.
 
@@ -100,27 +100,27 @@ CODEX_HOME=~/.codex_personal codex login
 
 Then add a second Codex instance in **Settings > Providers**:
 
-| Instance       | CODEX_HOME path | Shadow home path    |
-| -------------- | --------------- | ------------------- |
-| Codex Work     | `~/.codex`      | Leave empty         |
-| Codex Personal | `~/.codex`      | `~/.codex_personal` |
+| Instance       | Config folder | Account folder      |
+| -------------- | ------------- | ------------------- |
+| Codex Work     | `~/.codex`    | Leave empty         |
+| Codex Personal | `~/.codex`    | `~/.codex_personal` |
 
-Both instances must use the same **CODEX_HOME path**. iglo.code prepares the shared
-state in the shadow directory; do not populate it by copying your whole Codex
+Both instances must use the same **Config folder**. iglo.code prepares the shared
+state in the account folder; do not populate it by copying your whole Codex
 home.
 
-The shadow account needs its own `auth.json` file. If Codex uses an OS credential
+The second account needs its own `auth.json` file. If Codex uses an OS credential
 store, configure file storage for this setup. See
 [OpenAI's credential storage guide](https://learn.chatgpt.com/docs/auth#credential-storage).
 
-Use a completely separate **CODEX_HOME path**, with no shadow home, when you want
+Use a completely separate **Config folder**, with no account folder, when you want
 separate Codex sessions and configuration. That instance cannot continue threads
 from the other home.
 
 ## Switch accounts in an existing thread
 
 Choose the other account from the thread's model picker. iglo.code offers compatible
-Codex instances that share the thread's **CODEX_HOME path**. Changing accounts does
+Codex instances that share the thread's **Config folder**. Changing accounts does
 not move the conversation into a separate Codex home.
 
 If the account is missing from the picker, compare the home paths in provider
@@ -128,6 +128,13 @@ settings. If two instances show the same unexpected account or models, check the
 reported accounts, refresh provider status, and confirm the second instance has
 its own shadow path and login. A shadow-home conflict usually means the directory
 contains a copied Codex setup. Use a fresh shadow directory and sign in again.
+
+## Generate audio
+
+Type `$sound` in a Codex thread, select **Sound**, and describe the clip. Try “Make a five-second
+stereo loop of rain falling on a tent.” iglo.code saves the WAV in the thread. Open it to play or
+download it. The Sound plugin must be installed and enabled for the Codex account on that
+environment.
 
 ## Answer questions while Codex works
 
@@ -192,3 +199,8 @@ In an existing Codex thread, send `/feedback` with an optional description, for
 example `/feedback The agent stopped before finishing the tests`. This uploads
 the conversation and Codex logs to OpenAI. The returned thread ID can be shared
 with OpenAI support.
+
+## Background compaction
+
+**Settings → Labs → Background compaction** prepares context during a turn to shorten
+pauses. Codex requires remote compaction v2. Changes take effect on the next turn.

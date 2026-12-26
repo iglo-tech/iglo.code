@@ -3,12 +3,15 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeSqlite from "node:sqlite";
 import * as NodeURL from "node:url";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { describe, expect, it } from "vite-plus/test";
 
+import { renderBootServiceUnit } from "./cloud/bootService.ts";
 import { isEntrypoint } from "./entrypoint.ts";
+import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 
 const binPath = NodeURL.fileURLToPath(new URL("./bin.ts", import.meta.url));
@@ -79,7 +82,7 @@ describe("isEntrypoint", () => {
 
         const cliArgs = ["serve", "--host", "127.0.0.1", "--port", "4773", "--help"];
         const result = NodeChildProcess.spawnSync(
-          process.execPath,
+          bunExecutable,
           ["--preload", probePath, binPath, ...cliArgs],
           {
             encoding: "utf8",
@@ -106,6 +109,54 @@ describe("isEntrypoint", () => {
 });
 
 describe("t3 CLI", () => {
+  // regression: #62813
+  it.skipIf(!isLinux)("doctor restarts the service when its terminal hangs up", () => {
+    const dir = makeTempDir();
+    try {
+      const baseDir = NodePath.join(dir, "t3-home");
+      const stateDir = NodePath.join(baseDir, "userdata");
+      const binDir = NodePath.join(dir, "bin");
+      const unitPath = NodePath.join(dir, ".config", "systemd", "user", "iglo.code.service");
+      const calls = NodePath.join(dir, "calls.log");
+      for (const path of [stateDir, binDir, NodePath.dirname(unitPath)]) {
+        NodeFS.mkdirSync(path, { recursive: true });
+      }
+      const database = new NodeSqlite.DatabaseSync(NodePath.join(stateDir, "statev2.sqlite"));
+      database.exec("CREATE TABLE fixture (id INTEGER)");
+      database.close();
+      NodeFS.writeFileSync(
+        unitPath,
+        renderBootServiceUnit({
+          program: ["/usr/bin/iglo.code", "__service-launcher"],
+          baseDir,
+          logPath: NodePath.join(dir, "boot-service.log"),
+          unitPath,
+        }),
+      );
+      // Closing an SSH session sends SIGHUP; sending it from the stop step needs no timing.
+      NodeFS.writeFileSync(
+        NodePath.join(binDir, "systemctl"),
+        `#!/bin/sh\necho "$2" >> "${calls}"\nif [ "$2" = stop ]; then kill -HUP "$PPID"; fi\n`,
+        { mode: 0o755 },
+      );
+      NodeFS.writeFileSync(NodePath.join(binDir, "busctl"), "#!/bin/sh\nexit 1\n", {
+        mode: 0o755,
+      });
+
+      const result = NodeChildProcess.spawnSync(
+        bunExecutable,
+        [binPath, "doctor", "--fix", "--base-dir", baseDir],
+        { encoding: "utf8", env: { HOME: dir, PATH: `${binDir}:/usr/bin:/bin` } },
+      );
+
+      const steps = NodeFS.readFileSync(calls, "utf8").trim().split("\n");
+      expect(steps, `${result.stdout}\n${result.stderr}`).toContain("stop");
+      expect(steps.slice(steps.indexOf("stop"))).toContain("restart");
+    } finally {
+      NodeFS.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("reports an unexpected failure on stderr, so --json stdout stays empty", () => {
     const dir = makeTempDir();
     try {
@@ -113,7 +164,7 @@ describe("t3 CLI", () => {
       NodeFS.writeFileSync(baseDir, "");
 
       const result = NodeChildProcess.spawnSync(
-        process.execPath,
+        bunExecutable,
         [binPath, "thread", "list", "--json", "--base-dir", baseDir],
         { encoding: "utf8" },
       );

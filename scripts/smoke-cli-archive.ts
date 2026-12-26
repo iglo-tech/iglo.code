@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
 import * as Option from "effect/Option";
-import { Command, Flag } from "effect/cli";
 import * as NodeURL from "node:url";
 import { checkEnvironment, createEnvironmentFixture } from "./lib/environment-smoke.ts";
 

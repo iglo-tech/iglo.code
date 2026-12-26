@@ -15,8 +15,10 @@ import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Command, Flag } from "effect/cli";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { BUN_VERSION } from "@t3tools/shared/bunRuntime";
@@ -28,6 +30,7 @@ import serverPackageJson from "../apps/server/package.json" with { type: "json" 
 import {
   createStagePatchedDependencies,
   createStageWorkspaceConfig,
+  pruneCursorSdkBuilds,
   pruneOnnxBindings,
   resolveFffNativeDependencies,
   STAGE_INSTALL_ARGS,
@@ -199,6 +202,7 @@ const stageRuntimeExternals = Effect.fn("stageRuntimeExternals")(function* (inpu
   );
 
   yield* pruneOnnxBindings(input.stageDir, input.platform, input.arch);
+  yield* pruneCursorSdkBuilds(input.stageDir);
   // pnpm's bookkeeping and the manifest only matter to pnpm; the runtime
   // resolves packages by directory.
   for (const entry of [

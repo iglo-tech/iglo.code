@@ -1,5 +1,6 @@
 import { PrimaryConnectionTarget, RelayConnectionTarget } from "@t3tools/client-runtime/connection";
-import { buildRemoteOpenUrl, EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { buildRemoteOpenUrl } from "@t3tools/contracts/editor";
 import { describe, expect, it } from "vite-plus/test";
 
 import { remoteFallbackEditors, resolveRemoteOpenState } from "./remoteOpen";

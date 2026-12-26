@@ -18,10 +18,9 @@ import {
   AuthMcpApprovalDetails,
   AuthMcpApprovalRedirect,
   AuthMcpTokenResult,
-  ExecutionEnvironmentDescriptor,
-  Project,
-  ProjectSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
+import { Project, ProjectSnapshot } from "@t3tools/contracts/project";
 
 import { readEnvironmentStartup } from "./environment-startup.ts";
 

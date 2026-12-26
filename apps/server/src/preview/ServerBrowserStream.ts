@@ -1,12 +1,16 @@
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import {
-  type BrowserControlStatus,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
+  AuthTerminalOperateScope,
+} from "@t3tools/contracts/auth";
+import { ThreadDesktops } from "../desktop/ThreadDesktops.ts";
+import {
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
   PREVIEW_STREAM_UNAVAILABLE_CLOSE_CODE,
   PreviewStreamHostSetup,
-} from "@t3tools/contracts";
+  type BrowserControlStatus,
+} from "@t3tools/contracts/preview";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -14,13 +18,11 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import {
-  HttpPlatform,
-  HttpRouter,
-  HttpServerRequest,
-  HttpServerResponse,
-  Multipart,
-} from "effect/http";
+import * as HttpPlatform from "effect/http/HttpPlatform";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Multipart from "effect/http/Multipart";
 import * as Socket from "effect/socket/Socket";
 
 import { authenticateMediaRequest, failEnvironmentInternal } from "../auth/http.ts";
@@ -84,7 +86,10 @@ const parseMessage = (chunk: Uint8Array | string): unknown => {
 };
 
 // Request middleware owns tracing, including long-lived WebSocket sessions.
-const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBrowser["Service"]) {
+const makeHandler = Effect.fnUntraced(function* (
+  browser: ServerBrowser.ServerBrowser["Service"],
+  desktops: ThreadDesktops["Service"] | undefined,
+) {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const url = requestUrl(request);
   if (Option.isNone(url)) return HttpServerResponse.text("Bad Request", { status: 400 });
@@ -123,7 +128,7 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
   const stream = Effect.scoped(
     Effect.gen(function* () {
       const incoming = NodeHttpServerRequest.toIncomingMessage(request);
-      // JPEGs are already compressed. Disabling deflate also keeps all
+      // Frames are already compressed. Disabling deflate also keeps all
       // pending writes in the socket buffer we bound below, not a zlib queue.
       delete incoming.headers["sec-websocket-extensions"];
       const transport = incoming.socket;
@@ -133,33 +138,42 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
       // The reader performs the upgrade; writes wait for it.
       const reader = yield* socket.reader;
       const writer = yield* socket.writer;
-      const attached = yield* browser
-        .attachViewer({
-          threadId,
-          tabId,
-          canOperate,
-          maxWidth: intParam(params, "maxWidth", 1280, MAX_FRAME_WIDTH),
-          maxHeight: intParam(params, "maxHeight", 800, MAX_FRAME_HEIGHT),
-          quality: intParam(params, "quality", DEFAULT_QUALITY, 100),
-          ...(paused ? { paused: true } : {}),
-        })
-        .pipe(
-          Effect.map((viewer) => ({ _tag: "attached" as const, viewer })),
-          Effect.catchTags({
-            ServerBrowserTabNotFoundError: () => Effect.succeed({ _tag: "gone" as const }),
-            ServerBrowserLaunchError: (error) => {
-              const setup = hostSetup(error.cause);
-              if (setup !== undefined) return Effect.succeed({ _tag: "hostSetup" as const, setup });
-              return Effect.succeed({
-                _tag: "unavailable" as const,
-                message:
-                  error.cause instanceof Error && /^(?:No )?Ardia/.test(error.cause.message)
-                    ? error.cause.message
-                    : "Ardia could not start. Run iglo.code browser setup and check the selected profile.",
-              });
-            },
-          }),
-        );
+      const options = {
+        threadId,
+        tabId,
+        canOperate,
+        maxWidth: intParam(params, "maxWidth", 1280, MAX_FRAME_WIDTH),
+        maxHeight: intParam(params, "maxHeight", 800, MAX_FRAME_HEIGHT),
+        quality: intParam(params, "quality", DEFAULT_QUALITY, 100),
+        ...(paused ? { paused: true } : {}),
+      };
+      // Typing into a native terminal can execute commands as the server user.
+      const canOperateDesktop = canOperate && session.scopes.includes(AuthTerminalOperateScope);
+      const desktop =
+        desktops &&
+        (yield* desktops.attachViewer({
+          ...options,
+          canOperate: canOperateDesktop,
+        }));
+      const attached = yield* (
+        desktop ? Effect.succeed(desktop) : browser.attachViewer(options)
+      ).pipe(
+        Effect.map((viewer) => ({ _tag: "attached" as const, viewer })),
+        Effect.catchTags({
+          ServerBrowserTabNotFoundError: () => Effect.succeed({ _tag: "gone" as const }),
+          ServerBrowserLaunchError: (error) => {
+            const setup = hostSetup(error.cause);
+            if (setup !== undefined) return Effect.succeed({ _tag: "hostSetup" as const, setup });
+            return Effect.succeed({
+              _tag: "unavailable" as const,
+              message:
+                error.cause instanceof Error && /^(?:No )?Ardia/.test(error.cause.message)
+                  ? error.cause.message
+                  : "Ardia could not start. Run iglo.code browser setup and check the selected profile.",
+            });
+          },
+        }),
+      );
       // A refused upgrade reads as an auth failure to ticket clients, so a
       // missing tab is a close code they stop on.
       const gone = writer.write(new Socket.CloseEvent(TAB_GONE_CODE, "tab closed"));
@@ -294,7 +308,7 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
         // Ownership serializes actions in the service. Keep reading so dialog
         // replies and takeover can unblock an action already waiting on the page.
         if (!isAck(message))
-          return yield* canOperate
+          return yield* (desktop ? canOperateDesktop : canOperate)
             ? viewer.input(message).pipe(Effect.forkScoped, Effect.asVoid)
             : Effect.void;
         const now = yield* Clock.currentTimeMillis;
@@ -429,7 +443,8 @@ export const routeLayer = HttpRouter.use((router) =>
     const platform = yield* Effect.context<
       HttpPlatform.HttpPlatform | FileSystem.FileSystem | Path.Path
     >();
-    const handler = makeHandler(browser).pipe(Effect.provideContext(platform));
+    const desktops = Option.getOrUndefined(yield* Effect.serviceOption(ThreadDesktops));
+    const handler = makeHandler(browser, desktops).pipe(Effect.provideContext(platform));
     yield* router.add("GET", `${PREVIEW_STREAM_ROUTE_PREFIX}/*`, handler);
     yield* router.add("POST", `${PREVIEW_STREAM_ROUTE_PREFIX}/upload`, handler);
   }),

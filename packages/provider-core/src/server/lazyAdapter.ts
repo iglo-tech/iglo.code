@@ -1,9 +1,6 @@
-import {
-  type OrchestrationV2ProviderCapabilities,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  TextGenerationError,
-} from "@t3tools/contracts";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Cache from "effect/Cache";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -235,6 +232,18 @@ export const makeLazyProviderTextGeneration = Effect.fn("ProviderTextGeneration.
       classifyBackgroundTask: (input) =>
         Effect.flatMap(resolve("classifyBackgroundTask"), (service) =>
           service.classifyBackgroundTask(input),
+        ),
+      generateThreadCheckpoint: (input) =>
+        Effect.flatMap(
+          resolve("generateThreadCheckpoint"),
+          (service) =>
+            service.generateThreadCheckpoint?.(input) ??
+            Effect.fail(
+              new TextGenerationError({
+                operation: "generateThreadCheckpoint",
+                detail: `${options.driver} does not support tool-free compaction.`,
+              }),
+            ),
         ),
     } satisfies ProviderTextGeneration;
   },

@@ -4,7 +4,7 @@
 
 iglo.code is a personal fork of T3 Code that ships only the server and the web client the server hosts. The desktop and native mobile apps, the marketing site, the npm package, and the devcontainer are intentionally removed. It installs as the `iglo.code` command with its own home (`~/.iglo.code`), `IGLO_CODE_*` variables, and default port 4773, so it runs side by side with an installed T3 Code. Apply [sync-upstream](.agents/skills/sync-upstream/SKILL.md) when importing upstream changes to preserve this scope and naming. Shared runtime, server compatibility, remote access, and the Device panel remain supported. T3 Connect (upstream's relay, Clerk sign-in, and hosted app) is disabled: `hasCloudPublicConfig` is hard-coded false in the server `cloud/hasCloudPublicConfig.ts` and web `cloud/publicConfig.ts`, and `infra/relay` is removed.
 
-T3 Code is a minimal GUI for coding agents. A WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Grok Build, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx, and others) and serves the web client.
+T3 Code is a minimal GUI for coding agents. A WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Grok Build, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, and others) and serves the web client.
 
 You can think of T3 Code as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.
 
@@ -43,11 +43,12 @@ Of note: Most contributions will come from iglo.code itself, often controlled re
 - **you** = the agent reading this file. **we / us / maintainers** = the iglo.code maintainer you are talking to (upstream T3 Code is built by Theo, Julius and their team; their principles above still apply). **user** = person driving coding agents in iglo.code. **agent** = coding agent running inside iglo.code.
 - Domain terms (environment, project, thread, turn, provider, checkpoint, etc.): [00_glossary.md](docs/internals/00_glossary.md).
 
-## The three ways to hurt yourself
+## The four ways to hurt yourself
 
 1. **Killing by pattern.** Never `pkill -f`, `pgrep | kill`, or `kill` a PID you found by matching a name, path, or worktree string. Your own agent process has this worktree's path in its argv, and this machine runs several other dev servers at once. Kill only a PID you captured at spawn, or the owner of your port from `ss -H -ltnp` after confirming `/proc/<pid>/cwd` is your worktree.
 2. **Writing to the live install.** `~/.iglo.code/userdata` is the developer's real iglo.code database, in use while you work. Reading it and copying from it are fine, and a good way to get real test data (see Test data). Never start a server against it, never open it read-write, never clean it up.
 3. **Baking in origins.** Never set `VITE_HTTP_URL` or `VITE_WS_URL` for dev. Dev is single-origin and Vite proxies `/api`, `/ws`, `/oauth`, and `/.well-known`. Setting them bakes localhost into the bundle and silently breaks every remote browser.
+4. **Unbounded loop scripts.** Cap ad hoc scripts that build, bundle, or replay data in a loop. Filling RAM gets other agents' sessions killed too. On Linux, wrap the command: `systemd-run --user --scope --quiet --collect --slice-inherit -p MemoryMax=4G -p MemorySwapMax=0 -- timeout -k 10 300 <command>` (`--scope` keeps it in your shell rather than detaching; `-k 10` kills it if it ignores SIGTERM). Where unavailable, cap item count and run time. After an unexpected kill (exit 137), make the job smaller before you run it again.
 
 ## Hit every surface
 
@@ -55,18 +56,27 @@ The most common defect in this repo is a change that works on the path you teste
 
 - **Entry points.** A behavior reachable from the chat view is usually also reachable from Settings, the command palette, and a keybinding. Fixing one is not fixing the feature.
 - **Client.** The web client served by the server, in desktop-width and phone-width browsers. Shared logic lives in `packages/client-runtime`.
-- **Providers.** Each built-in driver in `apps/server/src/provider/builtInDrivers.ts` (Codex, Claude, Grok Build (driver `cursor`), Fx, OpenCode, Antigravity, Kiro, Pi, Muse, and ACP registry agents) has an adapter. Provider-shaped features need a decision per adapter, even if the decision is "not supported here". Provider CLIs are installed and updated only by the vendor's own method on the device ([vendorCliInstall.ts](packages/shared/src/vendorCliInstall.ts), the maintenance resolver); never download a provider into the iglo.code home. Keep the default CLI sign-in shared with the device. On Linux the default Antigravity Google account needs file storage when the user bus lacks Secret Service. Forcing it on a desktop hides keyring logins (see [03_providers.md](docs/internals/03_providers.md)).
+- **Providers.** Each built-in driver in `apps/server/src/provider/builtInDrivers.ts` (Codex, Claude, Grok Build (driver `cursor`), Fx, OpenCode, Antigravity, Kiro, Pi, Muse, GitHub Copilot, and ACP registry agents) has an adapter. Provider-shaped features need a decision per adapter, even if the decision is "not supported here". Provider CLIs are installed and updated only by the vendor's own method on the device ([vendorCliInstall.ts](packages/shared/src/vendorCliInstall.ts), the maintenance resolver); never download a provider into the iglo.code home. Keep the default CLI sign-in shared with the device. On Linux the default Antigravity Google account needs file storage when the user bus lacks Secret Service. Forcing it on a desktop hides keyring logins (see [03_providers.md](docs/internals/03_providers.md)).
 - **Provider updates.** A completed RPC span only accounts for that request. Check for unfinished updates on sibling instances and other hosts. Bound the wait for active work before installation in `ProviderInstallationGate`. Never time out an installer mid-replacement or restart a host to clear a busy provider.
 - **Agents.** A capability a user can trigger is usually one an agent should reach through MCP tools, and scheduled tasks run the same paths. That only works when it is a service method, not handler code. A task bound to a thread runs on that thread's model and modes, so a task setting the thread also owns must change the thread too (see `applyModelToThread` in `ScheduledTaskService.upsert`). A new field on a user command reaches the matching MCP tool's input too.
 - **Contracts.** Anything crossing the wire is typed in `packages/contracts`. Change the schema and the server and web client follow.
 - **Reverse states.** If you added a way in, add the way out and the way to see it. Snooze needs unsnooze. Close needs reopen. A one-way door is a bug.
 - **Thread visibility.** A linked task can belong to a different project than its parent. Keep sidebar filtering and active-row resolution on the same project scope.
+- **Fleet evidence.** Browser Refresh on Fleet is a document reload. A later route change can still see the previous navigation type. A cgroup kill can be a deliberately limited job. Keep it separate from system OOM and current alerts. Thread attribution needs run or scope evidence and orchestration read access, even through a peer.
 - **Connection modes.** Local (loopback) and Tailscale Serve behave differently. Multi-device and multi-environment cases are real.
 - **Languages.** User-facing text ships in every locale: translate new keys in `apps/web/src/i18n/translations` after `vp run i18n:generate` (`vp run i18n:check` gates it). See [14_i18n.md](docs/internals/14_i18n.md).
 - **Fork differences.** Whenever you add, change, or remove fork-specific behavior, defaults, or tooling, update [fork-differences.md](.agents/skills/sync-upstream/fork-differences.md) in the same change so future upstream syncs preserve it.
 - **Docs.** Check whether the change makes existing guidance inaccurate. Apply the [documentation rules](#documentation) before adding anything.
 
 ## Browser work
+
+For native Linux GUI tests, start `thread_desktop` on the thread's host.
+Use its launch and run actions for subsequent GUI commands. The provider shell
+doesn't inherit the private display. Use Preview for input. Leave host-level
+TailRemote sharing, the shared X11 follower and its Serve route alone.
+On restart, only reclaim a private desktop home if its ownership marker
+matches this server and directory and the original process has exited.
+Several servers can share a Linux runtime directory.
 
 The preview pane and agents share signed-in Ardia profiles. For browser tests use
 a private test HOME and an isolated server home. Use a normal profile on Xvfb.
@@ -108,7 +118,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, state and 
 
 - `scripts/verify --changed` is the fast gate for your branch (it runs `check:changed`); `scripts/verify` (or `--full`) is the full gate and covers the [pre-push checks](docs/operations/00_development.md#pre-push-checks). Run `--changed` once per change set before you push, not after every edit: several agents often verify on this host at once, so CPU bounds check time. This fork has no check CI (GitHub Actions only builds releases), so before pushing to `main` run the pre-push checks (or `scripts/verify` when asked). **Do not run repo-wide checks** (`scripts/verify` with or without `--full`, `vp run check` without paths, `vp run -r test`) unless I ask; use focused tests for the behavior you change.
 - For releases, follow [the release runbook](docs/operations/03_release.md#choose-the-version). Review everything shipped since the last stable tag, including upstream imports. Use patch for fixes and minor for new capabilities or breaking changes. **Only the owner can explicitly request a major bump for a specific release.** Record the reason in the release commit. Push the tag and run `bun scripts/release-local.ts` on Apple Silicon with a native Linux x64 SSH builder. Tag pushes must stay inert. [Release CI](.github/workflows/iglo-release.yml) is manual recovery only because hosted macOS ARM capacity is unreliable.
-- Iterate with `vp test run <files>` (add `-t "<name>"` for large files) and `vp run check <paths>` (format, lint, type errors and the Effect rules in one pass; there is no `typescript` package). Plain `vp lint` and `vp check` fail with an unknown `effecttsgo` plugin: only this script loads the Effect build of Oxlint. Run `node -e` snippets from the owning package (`effect` does not resolve from repo root).
+- Iterate with `vp test run <files>` (add `-t "<name>"` for large files) and `vp run check <paths>` (format, lint, type errors and the Effect rules in one pass; there is no `typescript` package. Without paths it checks the whole workspace, which takes about a minute and 12 GB of RAM). Plain `vp lint` and `vp check` fail with an unknown `effecttsgo` plugin: only this script loads the Effect build of Oxlint. Run `node -e` snippets from the owning package (`effect` does not resolve from repo root).
 - Proof of a fix is not automatically a permanent test: commit a new test only when it clears the keep bar in [15_testing.md](docs/internals/15_testing.md) (zero new tests is valid, and almost never add a new standalone test file for a single bug fix). Follow it for draining async work (no sleeps/polling) and web browser tests (`await using screen = await render(...)`).
 - A `Context.Reference` default is computed on its first use and reused after, so `vi.spyOn` on a function the default returns only reaches the first test in the file. Override the reference with `Effect.provideService` per test instead (see `ThreadToolSessionConnector` in `cli/thread.test.ts`).
 - Web browser tests that render `AppRoot` load no app CSS, so a control whose box comes only from CSS (the `Switch` in `components/ui/switch.tsx`) is never "visible" to `locator.click()`; click its element directly (`act(() => el.element().click())`). Backend behavior changes ship with focused tests for that behavior.
@@ -187,6 +197,8 @@ Read the matching doc before changing code in that area; code review enforces th
 - Inferred types over annotations. `any` is the enemy.
 - Default to no comment. Write one only for a constraint, external quirk, or invariant the code can't show (1–4 lines max; `t3code/no-low-value-comments` enforces this).
 - React effects are only for synchronizing with external systems. Derive in render and act in handlers; any remaining effect states its reason via `// oxlint-disable-next-line t3code/no-unreasoned-state-sync -- <why>`.
+- The app sidebar is open or closed as the user left it: no page changes that. Size a page's layout by its own container, not a viewport breakpoint, since the sidebar takes a share of the window.
 - No continuously repainting animations; they peg the GPU on high-refresh displays.
 - Security matters, but do not over-index on dev-mode or maintainer-only features. Read [SECURITY.md](SECURITY.md) before auditing or triaging reports.
+- Never `stat`, `statfs` or `df` every mount. A network or FUSE mount whose server is gone blocks uninterruptibly (even a timeout cannot kill it, and Linux cannot suspend). Pick mounts from [localMounts.ts](apps/server/src/resourceTelemetry/localMounts.ts).
 - If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.

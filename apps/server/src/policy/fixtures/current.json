@@ -43,6 +43,7 @@
     "disabledAgentMcpServers": { "value": [], "locked": true },
     "disabledSkills": { "value": [], "locked": true },
     "dismissedMcpSignIns": { "value": [], "locked": true },
+    "eagerMcpServers": { "value": [], "locked": true },
     "easDeviceHosts": { "value": [], "locked": true },
     "enableAgentBrowserAccess": { "value": false, "locked": true },
     "enableAgentDeviceAccess": { "value": false, "locked": true },
@@ -52,6 +53,7 @@
     "environmentIcon": { "value": null, "locked": true },
     "environmentName": { "value": "", "locked": true },
     "fallbackModelSelection": { "value": null, "locked": true },
+    "deleteOldToolCalls": { "value": false, "locked": true },
     "fastWorktreeCheckout": { "value": false, "locked": true },
     "favorites": { "value": null, "locked": true },
     "ghqCloneLayout": { "value": false, "locked": true },
@@ -62,7 +64,6 @@
     "idleBackgroundWorkStopAfterMinutes": { "value": 60, "locked": true },
     "idleCompaction": { "value": "off", "locked": true },
     "keepAwakeWhileAgentsWork": { "value": true, "locked": true },
-    "mcpGatewayEnabled": { "value": false, "locked": true },
     "mcpServers": { "value": {}, "locked": true },
     "memory": { "value": { "enabled": false, "managedInstall": false }, "locked": true },
     "newWorktreesStartFromOrigin": { "value": true, "locked": true },
@@ -86,7 +87,6 @@
     "sidebarAutoSettleKeepPullRequests": { "value": false, "locked": true },
     "sidebarAutoSettleOnMerge": { "value": true, "locked": true },
     "simlockDeviceHosts": { "value": [], "locked": true },
-    "simlockDeviceHostsEnabled": { "value": false, "locked": true },
     "snoozeLimitedThreads": { "value": false, "locked": true },
     "snoozePresets": {
       "value": [
@@ -111,6 +111,7 @@
     "speechAcceleration": { "value": "auto", "locked": true },
     "speechModelId": { "value": "handy-computer/parakeet-unified-en-0.6b-gguf", "locked": true },
     "speechModelUnloadTimeout": { "value": "min_15", "locked": true },
+    "threadCompactionModelSelection": { "value": null, "locked": true },
     "speechPostProcessingModelSelection": { "value": null, "locked": true },
     "speechProjectCustomWords": { "value": [], "locked": true },
     "storageCleanup": {
@@ -162,6 +163,7 @@
     "previewTunnel": false,
     "worktreeLayoutCommands": false,
     "linkedEnvironments": false,
+    "mcpGateway": false,
     "providers": {
       "allowedDrivers": [
         "codex",
@@ -173,6 +175,7 @@
         "kiro",
         "pi",
         "muse",
+        "githubCopilot",
         "acpRegistry"
       ],
       "instances": {

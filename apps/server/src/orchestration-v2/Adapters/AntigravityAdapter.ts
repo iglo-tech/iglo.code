@@ -1,12 +1,8 @@
-import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ModelSelection,
-  type ProviderSetupError,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
-import type { SelfInvocation } from "@t3tools/shared/bunRuntime";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderSetupError } from "@t3tools/contracts/providerSetup";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -20,6 +16,7 @@ import * as EffectAcpErrors from "effect-acp/errors";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
+import type { SelfInvocation } from "@t3tools/shared/bunRuntime";
 import type { AntigravityAuth } from "../../provider/AntigravityAuth.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
@@ -46,7 +43,6 @@ import {
   readAntigravitySubagentTranscript,
 } from "../../provider/acp/AntigravityChildWork.ts";
 import { readAntigravityClientTextFile } from "../../provider/acp/AntigravityClientFiles.ts";
-import { antigravityAppDirectory } from "../../provider/acp/AntigravityProfilePaths.ts";
 import {
   antigravitySessionBelongsToOtherWorkspace,
   prepareAntigravityResume,
@@ -84,6 +80,7 @@ import {
 } from "@t3tools/provider-acp/server/adapter";
 
 import { AntigravityProviderCapabilities } from "../../provider/acp/AntigravityConfig.ts";
+import { antigravityAppDirectory } from "../../provider/acp/AntigravityProfilePaths.ts";
 
 const ANTIGRAVITY_IDLE_TIMEOUT_MS = 30 * 60_000;
 const ANTIGRAVITY_PROVIDER = ProviderDriverKind.make("antigravity");
@@ -132,6 +129,7 @@ function subagentModelSelection(
 export interface AntigravityAdapterOptions {
   readonly instanceId: ProviderInstanceId;
   readonly selfInvocation: SelfInvocation;
+  readonly environment?: NodeJS.ProcessEnv;
   readonly makeRuntime: (
     input: AntigravityAdapterRuntimeInput,
   ) => Effect.Effect<
@@ -416,7 +414,6 @@ export function makeAntigravityAcpAdapterFlavor(
         ),
       } satisfies typeof runtime;
     },
-    Effect.provideService(SecureRandom.SecureRandom, options.random),
     Effect.mapError((cause): EffectAcpErrors.AcpError =>
       cause._tag === "ProviderSetupError"
         ? new EffectAcpErrors.AcpTransportError({ detail: cause.detail, cause })
@@ -597,6 +594,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
     instanceId: options.instanceId,
     flavor: makeAntigravityAcpAdapterFlavor({ ...options, ...services }),
     selfInvocation: options.selfInvocation,
+    ...(options.environment === undefined ? {} : { environment: options.environment }),
     ...(options.nativeLogging === undefined ? {} : { nativeLogging: options.nativeLogging }),
     ...(options.continuationRequests === undefined
       ? {}

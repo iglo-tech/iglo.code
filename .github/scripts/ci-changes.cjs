@@ -32,8 +32,9 @@ const RUST = /^native\/(resource-monitor|kde-snap-shot|hyprland-snap-shot)\//;
 
 // These tests read other packages without declaring dependencies.
 const TEST_ONLY_DEPS = {
-  // Evals import the server's source to test its real model-facing text.
-  "@t3tools/evals": ["t3"],
+  // Evals import the server's source to test its real model-facing text, and the web client's search
+  // order to test where results land.
+  "@t3tools/evals": ["t3", "@t3tools/client-runtime", "@t3tools/web"],
   "@t3tools/provider-pi": ["@t3tools/client-runtime"],
   "@t3tools/scripts": [
     "@t3tools/desktop",
@@ -50,6 +51,8 @@ const MOBILE_NATIVE =
   /^apps\/mobile\/.*\.(swift|kt|kts)$|^apps\/mobile\/(\.swiftlint\.yml|detekt\.yml|\.editorconfig|Brewfile)$|^scripts\/mobile-native-static-check\.ts$|^package\.json$|^\.github\/workflows\/ci\.yml$|^\.github\/scripts\/ci-changes\.cjs$|^\.github\/actions\/ci-changes\//s;
 
 const OWN_TEST_JOB = new Set(["t3", "@t3tools/web", "@t3tools/monorepo"]);
+// Packages whose `test` task lives in vite.config.ts (for Vite+ caching) rather than package.json scripts.
+const VITE_TASK_TEST_PACKAGES = new Set(["@t3tools/mobile"]);
 
 function readWorkspace() {
   const patterns = [];
@@ -79,7 +82,7 @@ function readWorkspace() {
     packages.push({
       name: manifest.name,
       dir,
-      hasTest: Boolean(manifest.scripts?.test),
+      hasTest: Boolean(manifest.scripts?.test) || VITE_TASK_TEST_PACKAGES.has(manifest.name),
       deps: Object.keys(deps).filter(
         (dep) =>
           String(deps[dep]).startsWith("workspace:") &&

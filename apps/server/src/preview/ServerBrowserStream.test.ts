@@ -7,10 +7,13 @@ import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
+  AuthTerminalOperateScope,
+  type AuthEnvironmentScope,
+} from "@t3tools/contracts/auth";
+import {
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
   PreviewStreamHostSetup,
-  type AuthEnvironmentScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/preview";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -20,11 +23,13 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { HttpRouter, HttpServer } from "effect/http";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServer from "effect/http/HttpServer";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
+import { ThreadDesktops } from "../desktop/ThreadDesktops.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
@@ -104,15 +109,19 @@ const mutations = [
 ];
 
 it.effect.each([
-  { hasOperateScope: false, interactive: true },
-  { hasOperateScope: true, interactive: true },
-  { hasOperateScope: true, interactive: false },
-])("streams frames and acks while gating page mutations (%s)", ({ hasOperateScope, interactive }) =>
+  { desktop: false, preview: false, terminal: false, interactive: true },
+  { desktop: false, preview: true, terminal: false, interactive: true },
+  { desktop: false, preview: true, terminal: false, interactive: false },
+  { desktop: true, preview: true, terminal: false, interactive: true },
+  { desktop: true, preview: false, terminal: true, interactive: true },
+  { desktop: true, preview: true, terminal: true, interactive: true },
+])("streams frames and acks while gating mutations (%s)", (access) =>
   Effect.gen(function* () {
-    const canOperate = hasOperateScope && interactive;
-    const scopes = hasOperateScope
-      ? [AuthOrchestrationReadScope, AuthPreviewOperateScope]
-      : [AuthOrchestrationReadScope];
+    const { desktop, preview, terminal, interactive } = access;
+    const canOperate = preview && interactive && (!desktop || terminal);
+    const scopes: AuthEnvironmentScope[] = [AuthOrchestrationReadScope];
+    if (preview) scopes.push(AuthPreviewOperateScope);
+    if (terminal) scopes.push(AuthTerminalOperateScope);
     const inputs: unknown[] = [];
     const attachments: Parameters<ServerBrowser.ServerBrowser["Service"]["attachViewer"]>[0][] = [];
     const delivered = Promise.withResolvers<void>();
@@ -145,7 +154,21 @@ it.effect.each([
     const services = yield* Layer.build(
       HttpRouter.serve(
         routeLayer.pipe(
-          Layer.provide(Layer.succeed(ServerBrowser.ServerBrowser, browser)),
+          Layer.provide(
+            Layer.succeed(
+              ServerBrowser.ServerBrowser,
+              desktop
+                ? { ...browser, attachViewer: () => Effect.die("unexpected Ardia tab") }
+                : browser,
+            ),
+          ),
+          Layer.provide(
+            Layer.succeed(ThreadDesktops, {
+              act: () => Effect.die("unexpected desktop command"),
+              attachViewer: (input) =>
+                desktop ? browser.attachViewer(input).pipe(Effect.orDie) : Effect.undefined,
+            }),
+          ),
           Layer.provide(platformLayer),
         ),
         { disableListenLog: true },

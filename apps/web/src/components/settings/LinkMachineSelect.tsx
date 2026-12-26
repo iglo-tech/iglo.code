@@ -9,6 +9,7 @@ import { CloudOffIcon } from "lucide-react";
 
 import { environmentCatalog } from "~/connection/catalog";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { retryClerkLoad } from "../clerk/clerkLoadFailure";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -57,6 +58,7 @@ export function LinkPairingWait({
   const setEnabled = useAtomCommand(environmentCatalog.setEnabled);
   const notice = linkPairingNotice(pairing, machine, messages);
   const disabledTarget = pairing.kind === "unavailable" && pairing.reason === "disabled";
+  const signInMissing = !disabledTarget && machine.saved?.connection.signInMissing === true;
   const reconnect = () =>
     // A retry does nothing while the environment is switched off.
     machine.saved?.enabled === false
@@ -75,9 +77,9 @@ export function LinkPairingWait({
               size="xs"
               variant="outline"
               disabled={disabled}
-              onClick={() => void reconnect()}
+              onClick={signInMissing ? retryClerkLoad : () => void reconnect()}
             >
-              {disabledTarget ? <T>Turn on</T> : <T>Reconnect</T>}
+              {disabledTarget ? <T>Turn on</T> : signInMissing ? <T>Reload</T> : <T>Reconnect</T>}
             </Button>
           </AlertAction>
         ) : null}

@@ -1,5 +1,5 @@
-import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts";
-import { describe, it } from "@effect/vitest";
+import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts/environment";
+import { describe, expect, it } from "@effect/vitest";
 
 import * as Story from "../testkit/story/Story.ts";
 
@@ -852,6 +852,72 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
   );
 
   it.effect(
+    "keeps the relay session until a better Tailscale route has connected, and reconnects over the last route",
+    () => {
+      const tailnet = "https://tail-62.tail1234.ts.net";
+      const relay = "https://relay-upgrade.example.test";
+      const box = Story.Host.define("env-relay-upgrade", {
+        label: "Relay Upgrade",
+        httpBaseUrl: relay,
+        aliasOrigins: [tailnet],
+        dpopEnabled: true,
+      });
+
+      return Story.make({
+        name: "relay-keeps-session-until-tailnet-connects",
+        initialCloudAccount: { accountId: "account-1" },
+        hosts: [box],
+      })(
+        Story.Relay.linkHost(box, { httpBaseUrl: relay }),
+        Story.Client.registerRelay(box),
+        Story.Client.awaitConnected(box, { minGeneration: 1 }),
+
+        // The tailnet route answers its check, but its socket never opens.
+        Connection.setEndpoint(box, { origin: tailnet, failSocketOpen: true }),
+        Connection.watchPhases(box),
+        Connection.pushDiscovery(box, {
+          directEndpoints: [{ httpBaseUrl: tailnet, kind: "tailnet" }],
+        }),
+        Connection.stepUntil(box, { step: "100 millis", maxSteps: 20, preparedUrl: tailnet }),
+        Connection.expectEntry(box, { hasLearnedBearerRoute: true }),
+        Connection.expectState(box, { generation: 1, prepared: { httpBaseUrl: relay } }),
+
+        // Once it opens, the session moves without passing through a reconnect.
+        Connection.setEndpoint(box, { origin: tailnet, failSocketOpen: false }),
+        Connection.stepUntil(box, {
+          step: "30 seconds",
+          maxSteps: 20,
+          preparedUrlIncludes: tailnet,
+        }),
+        Connection.expectState(box, { generation: 2, prepared: { httpBaseUrlContains: tailnet } }),
+        Connection.expectWatchedPhases(box, { all: "connected" }),
+
+        // Away from home, only the first reconnect waits for the tailnet route to answer.
+        Connection.setEndpoint(box, { origin: tailnet, httpSilent: true, socketSilent: true }),
+        Story.Host.dropSockets(box),
+        Story.Client.awaitPhase(box, "backoff"),
+        Connection.stepUntil(box, {
+          step: "100 millis",
+          maxSteps: 20,
+          preparedUrl: relay,
+          connected: true,
+        }),
+        Connection.expectState(box, { generation: 3, prepared: { httpBaseUrl: relay } }),
+        Story.advance("31 seconds"),
+        Story.Host.dropSockets(box),
+        Story.Client.awaitPhase(box, "backoff"),
+        Connection.stepUntil(box, {
+          step: "100 millis",
+          maxSteps: 3,
+          preparedUrl: relay,
+          connected: true,
+        }),
+        Connection.expectState(box, { generation: 4, prepared: { httpBaseUrl: relay } }),
+      );
+    },
+  );
+
+  it.effect(
     "ignores in-flight wakeups during hung setup, times out at 15s, and cancels cleanly on offline",
     () => {
       const setupTimeoutBox = Story.Host.define("env-setup-timeout", {
@@ -937,4 +1003,51 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
       Connection.expectState(approvalBox, { minAttempt: 4 }),
     );
   });
+
+  it.effect(
+    "redials at once on a long wake while the interrupted retry's socket is opening",
+    () => {
+      const box = Story.Host.define("env-wake-socket-opening", {
+        label: "Workstation",
+        httpBaseUrl: "https://wake-socket-opening.example.test",
+        dpopEnabled: true,
+      });
+      const holdSocketOpen = (hold: boolean) =>
+        Story.Host.configure(box, `hold socket open: ${hold}`, (host) => {
+          host.endpointBehavior().socketOpenSilent = hold;
+        });
+      let socketsSoonAfterWake = 0;
+
+      return Story.make({
+        name: "long-wake-while-socket-opening",
+        initialCloudAccount: { accountId: "account-1" },
+        hosts: [box],
+      })(
+        Story.Relay.linkHost(box),
+        Story.Client.registerRelay(box),
+        Story.Client.awaitConnected(box, { minGeneration: 1 }),
+        Auth.setRelayDpop(box, { expiresInMs: 3_000_000 }),
+
+        Auth.rememberCounts(box),
+        holdSocketOpen(true),
+        Story.Host.dropSockets(box),
+        Story.Client.awaitPhase(box, "backoff"),
+        Story.advance("400 millis"),
+        Auth.expectCounts(box, { socketsDelta: 1 }),
+
+        holdSocketOpen(false),
+        Story.Network.wakeup("application-active-long"),
+        Story.advance("100 millis"),
+        Story.Host.configure(box, "record sockets 100 ms after the wake", (host) => {
+          socketsSoonAfterWake = host.sockets.length;
+        }),
+        // Asserting while the old attempt still closes would hang teardown on the paused clock.
+        Story.advance("1 second"),
+        Story.Client.awaitConnected(box, { minGeneration: 2 }),
+        Story.do("the wake redialed within 100 ms", () => {
+          expect(socketsSoonAfterWake).toBe(3);
+        }),
+      );
+    },
+  );
 });

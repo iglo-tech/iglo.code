@@ -1,12 +1,11 @@
 import {
   ClientPreferences,
-  ProviderInstanceConfig,
-  ProviderInstanceId,
   ServerSettings,
   ServerSettingsError,
   type ServerSettingsPatch,
   globalIdleCompaction,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import { ProviderInstanceConfig, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassification";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -84,6 +83,7 @@ const shared = [
   "sourceControlWriterModelSelection",
   "reviewGuidesEnabled",
   "reviewGuideModelSelection",
+  "threadCompactionModelSelection",
   "reviewGuideInstructions",
   "pullRequestMergeMethod",
   "offeredSourceControlProviders",
@@ -108,7 +108,6 @@ const hostSettings = [
   "enableDeviceSupport",
   "guestSharingEnabled",
   "autoUpdateProviders",
-  "mcpGatewayEnabled",
   "disabledAgentMcpServers",
   "disabledSkills",
 ] as const satisfies readonly (keyof ServerSettings)[];
@@ -254,7 +253,6 @@ const restrictions = new Map<string, boolean>([
   ["host.enableAgentDeviceAccess", false],
   ["host.enableDeviceSupport", false],
   ["host.guestSharingEnabled", false],
-  ["host.mcpGatewayEnabled", false],
 ]);
 
 type Values = Record<string, unknown>;

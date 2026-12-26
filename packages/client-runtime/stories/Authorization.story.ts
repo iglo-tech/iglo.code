@@ -1,5 +1,6 @@
-import { describe, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 
+import type { StoryStep } from "../testkit/story/Runner.ts";
 import * as Story from "../testkit/story/Story.ts";
 
 const { Auth } = Story;
@@ -272,28 +273,78 @@ describe("Spec: Authorization, DPoP Renewal, and Relay Auth", () => {
     },
   );
 
+  const tailnetEndpoint = {
+    httpBaseUrl: "https://tail-77.tail1234.ts.net",
+    wsBaseUrl: "wss://tail-77.tail1234.ts.net",
+  };
+  const rotatedRelay = "https://deep-relay-v2.example.test";
+  const tailnetBox = Story.Host.define("env-dpop-tailnet", {
+    label: "Tailnet DPoP Box",
+    httpBaseUrl: "https://deep-relay.example.test",
+    aliasOrigins: [tailnetEndpoint.httpBaseUrl, rotatedRelay],
+    dpopEnabled: true,
+  });
+  const learnedTailnet = (name: string) =>
+    Story.make({
+      name,
+      initialCloudAccount: { accountId: "account-1" },
+      hosts: [tailnetBox],
+    });
+  const connectRelay = () => [
+    Story.Relay.linkHost(tailnetBox),
+    Story.Client.registerRelay(tailnetBox),
+    Story.Client.awaitConnected(tailnetBox, { minGeneration: 1 }),
+  ];
+  const uncachedRelay = () => [...connectRelay(), Auth.setRelayDpop(tailnetBox, null)];
+  const expectTailnetMint = (...steps: Array<StoryStep>) => {
+    let previousToken: string | undefined;
+    let requestStart: number;
+    let proofStart: number;
+    let bootstrapStart: number;
+    return [
+      Story.do("mark the start of the tailnet mint", (state) => {
+        previousToken = state.storage.dpopTokens.get(tailnetBox.environmentId)?.accessToken;
+        requestStart = state.host(tailnetBox).httpRequests.length;
+        proofStart = state.dpopSigner.proofs.length;
+        bootstrapStart = state.relay.bootstrapCredentials.length;
+      }),
+      ...steps,
+      Story.do("verify the tailnet mint and saved relay endpoint", (state) => {
+        const url = `${tailnetEndpoint.httpBaseUrl}/oauth/token`;
+        const requests = state.host(tailnetBox).httpRequests.slice(requestStart);
+        const proofs = state.dpopSigner.proofs
+          .slice(proofStart)
+          .filter((p) => p.url.endsWith("/oauth/token"));
+        const credentials = state.relay.bootstrapCredentials.slice(bootstrapStart);
+        expect(credentials).toHaveLength(1);
+        expect(proofs).toMatchObject([{ method: "POST", url }]);
+        const exchange = requests.findIndex((r) => r.pathname === "/oauth/token");
+        expect(requests[exchange]).toMatchObject({
+          method: "POST",
+          url,
+          headers: { dpop: proofs[0]!.proof },
+        });
+        expect(new URLSearchParams(requests[exchange]!.body ?? "").get("subject_token")).toBe(
+          credentials[0],
+        );
+        expect(requests[exchange - 1]).toMatchObject({
+          method: "GET",
+          url: `${tailnetEndpoint.httpBaseUrl}/.well-known/t3/environment`,
+          cache: "no-store",
+        });
+        const cached = state.storage.dpopTokens.get(tailnetBox.environmentId);
+        expect(cached?.endpoint.httpBaseUrl).toBe(tailnetBox.options.httpBaseUrl);
+        expect(cached?.accessToken).not.toBe(previousToken);
+      }),
+    ];
+  };
+
   it.effect(
     "reuses cached relay DPoP over a learned Tailscale route and refuses token leak on an impersonated origin",
     () => {
-      const box = Story.Host.define("env-dpop-tailnet", {
-        label: "Tailnet DPoP Box",
-        httpBaseUrl: "https://deep-relay.example.test",
-        aliasOrigins: ["https://tail-77.tail1234.ts.net"],
-        dpopEnabled: true,
-      });
-      const tailnetEndpoint = {
-        httpBaseUrl: "https://tail-77.tail1234.ts.net",
-        wsBaseUrl: "wss://tail-77.tail1234.ts.net",
-      };
-
-      return Story.make({
-        name: "learned-tailnet-dpop-reuse-and-pinning",
-        initialCloudAccount: { accountId: "account-1" },
-        hosts: [box],
-      })(
-        Story.Relay.linkHost(box, { httpBaseUrl: "https://deep-relay.example.test" }),
-        Story.Client.registerRelay(box),
-        Story.Client.awaitConnected(box, { minGeneration: 1 }),
+      const box = tailnetBox;
+      return learnedTailnet("learned-tailnet-dpop-reuse-and-pinning")(
+        ...connectRelay(),
 
         Auth.rememberCounts(box),
         Auth.authorize(box, {
@@ -312,6 +363,127 @@ describe("Spec: Authorization, DPoP Renewal, and Relay Auth", () => {
         Auth.setIdentity(box, null, { origin: tailnetEndpoint.httpBaseUrl }),
       );
     },
+  );
+
+  it.effect(
+    "mints a learned Tailscale connection token at the Tailscale address after cloud bootstrap",
+    () =>
+      learnedTailnet("learned-tailnet-mint")(
+        ...uncachedRelay(),
+        Auth.rememberCounts(tailnetBox),
+        ...expectTailnetMint(
+          Auth.authorize(tailnetBox, { mode: "dpop", directEndpoint: tailnetEndpoint }),
+        ),
+        Auth.expectCounts(tailnetBox, {
+          relayConnectsDelta: 1,
+          descriptorFetchesDelta: 2,
+          tokenExchangesDelta: 1,
+        }),
+        Auth.setHostFault(tailnetBox, {
+          wsTicket: { status: 401, credentialFailureReason: "session_expired", once: true },
+        }),
+        ...expectTailnetMint(
+          Auth.authorize(tailnetBox, { mode: "dpop", directEndpoint: tailnetEndpoint }),
+        ),
+        Auth.expectCounts(tailnetBox, { relayConnectsDelta: 2, tokenExchangesDelta: 2 }),
+      ),
+  );
+
+  it.effect(
+    "withholds the bootstrap credential when the tailnet host changes during bootstrap",
+    () =>
+      learnedTailnet("learned-tailnet-changed-host")(
+        Story.Relay.linkHost(tailnetBox),
+        Auth.setRelay(tailnetBox, { gate: "hold" }),
+        Auth.rememberCounts(tailnetBox),
+        Auth.startAttempt(tailnetBox, {
+          as: "tailnet",
+          kind: "dpop",
+          directEndpoint: tailnetEndpoint,
+        }),
+        Story.settle(),
+        Auth.expectCounts(tailnetBox, { relayConnectsDelta: 1, descriptorFetchesDelta: 1 }),
+        Auth.setIdentity(tailnetBox, "someone-else", { origin: tailnetEndpoint.httpBaseUrl }),
+        Auth.setRelay(tailnetBox, { gate: "release" }),
+        Auth.expectAttempt("tailnet", { failed: { reason: "configuration" } }),
+        Auth.expectCounts(tailnetBox, { tokenExchangesDelta: 0, wsTicketFetchesDelta: 0 }),
+        Story.do("no token proof for a mismatched host", (state) => {
+          expect(state.dpopSigner.proofs.some((proof) => proof.url.endsWith("/oauth/token"))).toBe(
+            false,
+          );
+        }),
+      ),
+  );
+
+  it.effect("keeps the rotated relay endpoint when an older tailnet mint finishes last", () =>
+    learnedTailnet("learned-tailnet-relay-rotation")(
+      ...uncachedRelay(),
+      Story.HttpAuth.setTokenExchange(tailnetBox, { stall: true }),
+      Auth.startAttempt(tailnetBox, {
+        as: "tailnet",
+        kind: "dpop",
+        directEndpoint: tailnetEndpoint,
+      }),
+      Story.HttpAuth.awaitRequest(tailnetBox, "token"),
+      Auth.setHostFault(tailnetBox, { tokenExchange: null }),
+      Story.Relay.linkHost(tailnetBox, { httpBaseUrl: rotatedRelay }),
+      Auth.authorize(tailnetBox, { mode: "dpop-http", saveTokenAs: "rotated" }),
+      Auth.expectAttempt("tailnet", "pending"),
+      Story.HttpAuth.setTokenExchange(tailnetBox, null),
+      Auth.expectAttempt("tailnet", { sharedToken: { count: 1 } }),
+      Auth.expectDpopCache(tailnetBox, { relaySameAs: "rotated" }),
+      Story.HttpAuth.respond(tailnetBox, "session", { kind: "ok" }),
+      Story.HttpAuth.fetch(tailnetBox, "session"),
+      Story.HttpAuth.expectSuccess(Story.HttpAuth.SESSION),
+      Story.HttpAuth.expectLastCall({
+        urls: [`${rotatedRelay}/api/auth/session`],
+        relayConnects: 0,
+      }),
+    ),
+  );
+
+  const connectLan = () => [
+    ...connectRelay(),
+    Auth.setRelayDpop(tailnetBox, { expiresInMs: 120_000 }),
+    Story.Connection.pushDiscovery(tailnetBox, {
+      directEndpoints: [{ httpBaseUrl: tailnetEndpoint.httpBaseUrl, kind: "tailnet" }],
+    }),
+    Story.Client.awaitConnected(tailnetBox, { minGeneration: 2 }),
+    Story.Connection.expectState(tailnetBox, {
+      prepared: { httpBaseUrlContains: tailnetEndpoint.httpBaseUrl },
+    }),
+    Auth.rememberCounts(tailnetBox),
+  ];
+
+  it.effect("renews a rejected HTTP token at the learned Tailscale address", () =>
+    learnedTailnet("learned-tailnet-http")(
+      ...connectLan(),
+      Story.HttpAuth.respond(tailnetBox, "session", { kind: "unauthenticated-once-then-ok" }),
+      ...expectTailnetMint(
+        Story.HttpAuth.fetch(tailnetBox, "session", { auth: "current-prepared" }),
+      ),
+      Story.HttpAuth.expectSuccess(Story.HttpAuth.SESSION),
+      Story.HttpAuth.expectLastCall({
+        urls: [
+          `${tailnetEndpoint.httpBaseUrl}/api/auth/session`,
+          `${tailnetEndpoint.httpBaseUrl}/api/auth/session`,
+        ],
+        relayConnects: 1,
+        freshDpopTokenOnRetry: true,
+      }),
+    ),
+  );
+
+  it.effect("renews a live socket at the learned Tailscale address before expiry", () =>
+    learnedTailnet("learned-tailnet-live-renewal")(
+      ...connectLan(),
+      ...expectTailnetMint(Story.advance("60 seconds")),
+      Auth.expectCounts(tailnetBox, {
+        relayConnectsDelta: 1,
+        tokenExchangesDelta: 1,
+        socketsDelta: 0,
+      }),
+    ),
   );
 
   it.effect(
@@ -410,6 +582,15 @@ describe("Spec: Authorization, DPoP Renewal, and Relay Auth", () => {
         Auth.authorize(box, {
           mode: "dpop-http",
           expectFailure: { tag: "ConnectionTransientError", reason: "session-pending" },
+        }),
+        Story.advance("30 seconds"),
+        Auth.authorize(box, {
+          mode: "dpop-http",
+          expectFailure: {
+            tag: "ConnectionTransientError",
+            reason: "session-pending",
+            failureCause: "sign_in_missing",
+          },
         }),
         Story.Relay.signIn("account-1"),
         Auth.authorize(box, { mode: "dpop-http", saveTokenAs: "acct-1" }),

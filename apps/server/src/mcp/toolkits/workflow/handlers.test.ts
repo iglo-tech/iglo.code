@@ -1,17 +1,14 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  ProviderInstanceId,
-  ThreadId,
-  type WorkflowHook,
-  type WorkflowRun,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { WorkflowHook, WorkflowRun } from "@t3tools/contracts/workflow";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { McpSchema, McpServer } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as McpServer from "effect/ai/McpServer";
 
 import * as Workflows from "../../../workflows/Workflows.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
@@ -121,6 +118,23 @@ it.effect("a caller below the broadest mode reads runs but does not start or cha
     }
     expect(reached).toEqual([]);
     expect(results.slice(changes.length)).toEqual([{ runs: [] }, { questions: [] }]);
+  }),
+);
+
+it.effect("a start passes on the thread it came from", () =>
+  Effect.gen(function* () {
+    const origins: Array<unknown> = [];
+    const start = { action: "start", workflow: "release", idempotencyKey: "trial" } as const;
+    yield* Effect.forEach([{ ...start, fromThread: "thread-1" }, start], call).pipe(
+      Effect.provide(
+        handlersWith({
+          start: (_name, _input, options) =>
+            Effect.sync(() => (origins.push(options.origin), { runId: "run-1" })),
+          get: () => Effect.succeed(emptyRun),
+        }),
+      ),
+    );
+    expect(origins).toEqual([{ threadId: "thread-1" }, undefined]);
   }),
 );
 

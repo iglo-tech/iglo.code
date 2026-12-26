@@ -1,6 +1,7 @@
-import { ServerReleaseError } from "@t3tools/contracts";
+import { ServerReleaseError } from "@t3tools/contracts/server";
 import * as Effect from "effect/Effect";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it } from "vite-plus/test";
 
 import { checkNow, newerAppRelease } from "./appRelease";

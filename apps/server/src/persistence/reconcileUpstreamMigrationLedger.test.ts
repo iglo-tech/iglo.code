@@ -25,6 +25,12 @@ const withDatabase = <A, E, R>(
 const forkRows = (): ReadonlyArray<UpstreamMigrationRow> =>
   migrationManifest.map(([id, name]) => ({ id, name }));
 
+const upstreamManifest = migrationManifest.filter(([id]) => !FORK_ONLY_MIGRATION_IDS.has(id));
+const [UPSTREAM_HEAD, UPSTREAM_HEAD_NAME] = upstreamManifest.at(-1)!;
+/** A fork-only migration above this head is left for `runMigrations`. */
+const forkOnlyBelow = (head: number) =>
+  FORK_ONLY_MIGRATIONS.filter(([id]) => id < head).map(([id, name]) => [id, name] as const);
+
 // Fork-only migrations are absent upstream; every later upstream migration sits densely numbered
 // starting from 1 with those ids removed.
 const upstreamRows = (throughForkId: number): ReadonlyArray<UpstreamMigrationRow> => {
@@ -81,22 +87,16 @@ describe("planUpstreamLedger", () => {
   });
 
   it("renumbers an upstream history across every interleaved fork-only migration", () => {
-    const head = migrationManifest.at(-1)?.[0] ?? 100;
-    const plan = planUpstreamLedger(upstreamRows(head));
+    const plan = planUpstreamLedger(upstreamRows(UPSTREAM_HEAD));
     assert.strictEqual(plan.kind, "upstream");
     if (plan.kind !== "upstream") return;
     assert.deepStrictEqual(
       plan.rows,
-      migrationManifest
-        .filter(([id]) => !FORK_ONLY_MIGRATION_IDS.has(id))
-        .map(([id, name]) => ({ id, name })),
+      upstreamManifest.map(([id, name]) => ({ id, name })),
     );
-    assert.deepStrictEqual(
-      plan.missingForkMigrations,
-      FORK_ONLY_MIGRATIONS.map(([id, name]) => [id, name]),
-    );
-    assert.strictEqual(plan.rows.at(-1)?.id, head);
-    assert.strictEqual(plan.rows.at(-1)?.name, migrationManifest.at(-1)?.[1]);
+    assert.deepStrictEqual(plan.missingForkMigrations, forkOnlyBelow(UPSTREAM_HEAD));
+    assert.strictEqual(plan.rows.at(-1)?.id, UPSTREAM_HEAD);
+    assert.strictEqual(plan.rows.at(-1)?.name, UPSTREAM_HEAD_NAME);
     assert.isFalse(plan.rows.some((row) => FORK_ONLY_MIGRATION_IDS.has(row.id)));
   });
 
@@ -141,14 +141,14 @@ describe("planUpstreamLedger", () => {
 
 it.layer(NodeServices.layer)("reconcileUpstreamMigrationLedger", (it) => {
   it.effect(
-    "renumbers an upstream ledger, applies all fork-only migrations, and leaves nothing pending",
+    "renumbers an upstream ledger, applies the fork-only migrations below its head, and leaves only later ones pending",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped({ prefix: "upstream-ledger-" });
         const databasePath = path.join(directory, "statev2.sqlite");
-        yield* seedUpstreamThrough(databasePath, migrationManifest.at(-1)?.[0] ?? 100);
+        yield* seedUpstreamThrough(databasePath, UPSTREAM_HEAD);
 
         const applied = yield* withDatabase(
           databasePath,
@@ -159,7 +159,9 @@ it.layer(NodeServices.layer)("reconcileUpstreamMigrationLedger", (it) => {
               SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id`;
             assert.deepStrictEqual(
               ledger.map((row) => [Number(row.migration_id), row.name]),
-              migrationManifest.map(([id, name]) => [id, name]),
+              migrationManifest
+                .filter(([id]) => id <= UPSTREAM_HEAD)
+                .map(([id, name]) => [id, name]),
             );
             const scheduledTaskColumns = yield* sql<{ readonly name: string }>`
               SELECT name FROM pragma_table_info('scheduled_tasks')
@@ -180,15 +182,17 @@ it.layer(NodeServices.layer)("reconcileUpstreamMigrationLedger", (it) => {
               SELECT created_at FROM effect_sql_migrations WHERE migration_id IN (61, 106)`;
             assert.lengthOf(timestamps, 2);
             for (const row of timestamps) assert.isNotNull(row.created_at);
-            assert.deepStrictEqual(yield* runMigrations(), []);
+            assert.deepStrictEqual(
+              yield* runMigrations(),
+              migrationManifest
+                .filter(([id]) => id > UPSTREAM_HEAD)
+                .map(([id, name]) => [id, name]),
+            );
             return applied;
           }),
         );
 
-        assert.deepStrictEqual(
-          applied,
-          FORK_ONLY_MIGRATIONS.map(([id, name]) => [id, name]),
-        );
+        assert.deepStrictEqual(applied, forkOnlyBelow(UPSTREAM_HEAD));
       }),
   );
 
@@ -244,10 +248,7 @@ it.layer(NodeServices.layer)("reconcileUpstreamMigrationLedger", (it) => {
           }),
         );
 
-        assert.deepStrictEqual(
-          applied,
-          FORK_ONLY_MIGRATIONS.map(([id, name]) => [id, name]),
-        );
+        assert.deepStrictEqual(applied, forkOnlyBelow(114));
       }),
   );
 

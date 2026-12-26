@@ -6,9 +6,8 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
   type OrchestrationV2TurnItem,
-  type RunId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { IdAllocatorV2Derive } from "@t3tools/provider-core/server/IdAllocator";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
@@ -65,7 +64,10 @@ export function latestStartedRun(runs: ReadonlyArray<Run>): Run | null {
     );
 }
 
-/** Mirrors the idleness checks of `idleCompactionWindow`, which stays upstream's. */
+/**
+ * Mirrors the idleness checks of `idleCompactionWindow`, which stays upstream's, except that any
+ * native background work blocks: a rotation replaces the native session that runs it.
+ */
 function threadIdle(records: IdleCompactionRecords, latestRun: Run, nowMs: number): boolean {
   const { thread, runs, providerThreads, runtimeRequests, turnItems, contextTransfers } = records;
   if (thread.deletedAt !== null || thread.archivedAt !== null) return false;

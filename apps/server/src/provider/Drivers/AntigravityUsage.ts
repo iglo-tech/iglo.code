@@ -1,12 +1,11 @@
 import {
-  type AntigravitySettings,
+  ProviderInstanceId,
   defaultInstanceIdForDriver,
   ProviderDriverKind,
   type ProviderInstanceEnvironment,
-  ProviderInstanceId,
-  UsageReadError,
-} from "@t3tools/contracts";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+} from "@t3tools/contracts/providerInstance";
+import type { AntigravitySettings } from "@t3tools/contracts/settings";
+import { UsageReadError } from "@t3tools/contracts/usage";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import type {
@@ -28,8 +27,8 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 
-import { resolveAntigravityUserHome } from "./AntigravitySkills.ts";
 import { resolveAntigravityInstanceDirectories } from "../antigravityAuthSupport.ts";
 import {
   ANTIGRAVITY_CACHE_FILE_NAME,
@@ -40,6 +39,7 @@ import {
   readAntigravityUsage,
   readAntigravityUsageFromCache,
 } from "./antigravityUsageReader.ts";
+import { resolveAntigravityUserHome } from "./AntigravitySkills.ts";
 
 const DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(ProviderDriverKind.make("antigravity"));
 const PERSIST_DEBOUNCE_MS = 2_000;

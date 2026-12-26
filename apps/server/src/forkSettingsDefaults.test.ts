@@ -1,20 +1,21 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  DEFAULT_SERVER_SETTINGS,
-  ProviderInstanceId,
   FORK_SERVER_DEFAULTS_STEPS,
   type ForkServerDefaultsStep,
-  type ManagedPolicyDocument,
   withForkServerDefaults,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSettingsDefaults";
+import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as FleetSettings from "./FleetSettings.ts";
 
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";

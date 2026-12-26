@@ -1,6 +1,6 @@
 // What a step's own code may use besides plain Effect: state shared between runs, and a way to
 // wake a run that waits. Both touch the world, so they are for inside `step` and `onEnd`.
-import type { WorkflowRunSubject } from "@t3tools/contracts";
+import type { WorkflowRunSubject } from "@t3tools/contracts/workflow";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -19,6 +19,7 @@ import type { WorkflowError, WorkflowInputError } from "./Workflows.ts";
 import {
   prefixUpperBound,
   type ReferenceInput,
+  type RunOrigin,
   type RunParent,
   type SignalAddress,
   type WorkflowRunStatus,
@@ -140,7 +141,11 @@ export class EngineLink extends Context.Service<
       | {
           readonly signal: SendSignal;
           readonly signalAll: SendSignalToAll;
-          readonly start: StartRun;
+          readonly start: (
+            workflow: string,
+            input: unknown,
+            options: Parameters<StartRun>[2] & { readonly origin: RunOrigin },
+          ) => ReturnType<StartRun>;
           readonly cancel: CancelRun;
           readonly withdraw: WithdrawQuestion;
           readonly list: ListRuns;
@@ -263,7 +268,7 @@ export const forStep = (
       Runs.of({
         start: Effect.fn("Runs.start")(function* (workflow, input, options) {
           const engine = yield* engineOf(link);
-          return yield* engine.start(workflow, input, options);
+          return yield* engine.start(workflow, input, { ...options, origin: { runId } });
         }),
         cancel: Effect.fn("Runs.cancel")(function* (target, reason) {
           // Cancelling interrupts the run, and this step is the run: it would cut itself off

@@ -12,7 +12,11 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as SchemaAST from "effect/SchemaAST";
 import * as SqlClient from "effect/sql/SqlClient";
-import { Activity, DurableClock, DurableDeferred, Workflow, WorkflowEngine } from "effect/workflow";
+import * as Activity from "effect/workflow/Activity";
+import * as DurableClock from "effect/workflow/DurableClock";
+import * as DurableDeferred from "effect/workflow/DurableDeferred";
+import * as Workflow from "effect/workflow/Workflow";
+import * as WorkflowEngine from "effect/workflow/WorkflowEngine";
 
 import { checkOptions, durationOf } from "./options.ts";
 import {
@@ -191,7 +195,7 @@ const untypedResult = (value: unknown): Effect.Effect<Schema.Json> => {
 
 /**
  * One journaled action of the step `name`: it happens once, and a replay returns what it stored.
- * A failure marks the step failed and pauses the run here; resuming the run executes it again.
+ * A failure pauses the run here. A lost watch keeps its turn for cancellation or resume.
  */
 export const journaled = <A, I, E>(
   run: RunContext["Service"],
@@ -199,8 +203,7 @@ export const journaled = <A, I, E>(
   action: string,
   returns: Schema.Codec<A, I>,
   execute: Effect.Effect<A, E>,
-  // The run waits for a person after this fails, not for `resumeAfter`.
-  held = false,
+  onFailure: "pause" | "hold" | "rewatch" = "pause",
 ) => {
   const codec = Schema.toCodecJson(returns);
   const encodable = Schema.encodeEffect(codec);
@@ -228,8 +231,13 @@ export const journaled = <A, I, E>(
       ),
       Effect.tapError((error) =>
         Effect.andThen(
-          run.store.stepEnded(run.runId, name, "failed", error.reason),
-          Effect.andThen(run.store.runPaused(run.runId, error.message, held), run.placesFreed),
+          onFailure === "rewatch"
+            ? Effect.void
+            : run.store.stepEnded(run.runId, name, "failed", error.reason),
+          Effect.andThen(
+            run.store.runPaused(run.runId, error.message, onFailure === "hold"),
+            run.placesFreed,
+          ),
         ),
       ),
       (attempt) => Effect.andThen(unlessPaused, attempt),

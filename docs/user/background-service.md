@@ -166,6 +166,21 @@ administrator can enable lingering with:
 sudo loginctl enable-linger "$(id -un)"
 ```
 
+To keep a large database small, turn on **Settings → Labs → Delete old tool calls** on
+each machine. Once its database passes 1 GiB, iglo.code permanently deletes tool calls,
+their output and reasoning that nobody has needed for a while:
+
+- **Subagents:** after 2 days without activity. The parent thread keeps the prompt and the answer.
+- **Other threads:** after 30 days without activity.
+- **Compacted threads:** 2 days after a compaction, long tool input and output from before it goes.
+  The calls stay with the start and end of a long input, and commands keep the last 2,000
+  characters of their output.
+
+Messages, answers, plans, failed steps, checkpoints, rendered pages, side chats and anything a
+live fork still shows stay. Turning it off stops the deletion but does not bring anything back.
+The provider's own session files are separate and are not changed. With or without it, very long
+tool input and output is shortened when it is saved.
+
 Over SSH, allow sudo to prompt:
 
 ```sh
@@ -194,10 +209,13 @@ to it on its next update and needs the grant once more.
 ## Reclaim database space
 
 iglo.code removes internal history older than a day on its own while it runs;
-your conversations are kept. Databases created before this shrank automatically
-still hold the freed space on disk until a one-time offline repair returns it
-and turns on automatic shrinking. **Settings → Maintenance** suggests the repair
-when at least 1 GiB can be reclaimed.
+your conversations are kept. It returns the freed space to the disk in the
+background while you keep working. With 1 GiB or more to return, that takes
+minutes to a few hours. Databases created before this shrank automatically
+never shrink on their own until a one-time offline repair returns the space
+and turns on automatic shrinking. **Settings → Maintenance** offers the repair
+when at least 1 GiB can be reclaimed, also when you only want the space back
+at once.
 
 When the background service runs iglo.code on that machine, select **Reclaim**
 in Settings. iglo.code checks for free disk

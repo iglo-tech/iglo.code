@@ -64,6 +64,33 @@ become arrays. To make the payload from a policy file you checked, run
 a device profile, since iglo.code ignores user profiles, and deploy only one profile for this domain.
 A profile cannot hold `null`, so use a policy file if a setting's value must be `null`.
 
+## Host the policy remotely
+
+Deploy a pointer once, then change the policy by replacing one file on a web server:
+
+1. Create a signing key: `openssl genpkey -algorithm ed25519 -out key.pem`, then `openssl pkey -in key.pem -pubout`. Keep `key.pem` private.
+2. Sign the policy and publish the result at an `https` URL that needs no sign-in and does not redirect: `iglo.code policy sign policy.json --key key.pem --url https://it.example.com/policy.jwt > policy.jwt`.
+3. Deploy this pointer in any location above, except the Windows GPO template: use the registry `Policy` value or the policy file there. It cannot hold `settings` or `limits` of its own. `iglo.code policy check` on the pointer confirms that the published policy works.
+
+```json
+{
+  "schemaVersion": 1,
+  "organization": "Example Corp",
+  "remote": {
+    "url": "https://it.example.com/policy.jwt",
+    "publicKeys": ["-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----"]
+  }
+}
+```
+
+iglo.code downloads the policy every time it starts. If it cannot download or use it, it applies the last copy that worked. With no such copy, it **refuses to start**, so make sure each machine can reach the URL the first time.
+
+To start without restrictions in that case instead, add `"required": false` to `remote`. Do not use this when the policy is a security control: the saved copy is in the user's home folder, so a user who deletes it and blocks the URL gets around the policy.
+
+iglo.code also accepts any earlier policy you signed for the same URL. To retire one, sign with a new key and remove the old key from the pointer.
+
+To change the signing key, deploy both public keys in `publicKeys`, publish a policy signed with the new key, then remove the old one. Versions without remote policy support refuse to start with a pointer, so update iglo.code first.
+
 ## Check what the server loaded
 
 Run `iglo.code policy show` as the user who runs iglo.code. It prints the installed policy and its
@@ -218,6 +245,9 @@ so restart iglo.code after that.
   `iglo.code.json` declares, whether or not a user approved them. Such a project gets no new worktree
   threads; existing thread folders are restored as plain checkouts and removed without the
   project's `remove` command.
+- `mcpGateway: false`: leaves [MCP](tools.md) sign-in to the agents, and starts iglo.code's command servers
+  with every Claude session. Policies that lock the older `mcpGatewayEnabled` setting to `false` keep
+  working and mean the same.
 - `linkedEnvironments: false`: disables [linked environments](./remote-access.md#link-another-environment),
   including existing links: iglo.code stops reading, waiting on, or interrupting threads through
   them and stops checking whether linked machines are reachable. Users can still unlink and revoke
@@ -229,7 +259,7 @@ so restart iglo.code after that.
 ### Providers
 
 `providers.allowedDrivers` lists the providers that may run, by ID: `codex` (Codex),
-`claudeAgent` (Claude), `cursor` (Grok Build), `opencode` (OpenCode), `antigravity`
+`claudeAgent` (Claude), `cursor` (Grok Build), `opencode` (OpenCode), `githubCopilot` (GitHub Copilot), `antigravity`
 (Antigravity), `fx` (fx), `kiro` (Kiro), `pi` (Pi), `muse` (Muse Code), and `acpRegistry` (ACP
 Registry).
 `iglo.code policy check` rejects an ID this version does not know. Threads on other providers stay,

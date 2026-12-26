@@ -12,20 +12,20 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { chromium, type Locator, type Page } from "playwright-core";
+import { AuthPairingCredentialResult, AuthGrantScope } from "@t3tools/contracts/auth";
 import {
-  AuthPairingCredentialResult,
-  AuthGrantScope,
   ExecutionEnvironmentDescriptor,
-  OrchestrationV2Command,
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
+} from "@t3tools/contracts/environment";
+import {
+  OrchestrationV2Command,
   ORCHESTRATION_V2_WS_METHODS,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ThreadId,
-  WS_METHODS,
-  type TerminalAttachStreamEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { TerminalAttachStreamEvent } from "@t3tools/contracts/terminal";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { getPairingTokenFromUrl, setPairingTokenOnUrl } from "@t3tools/shared/remote";
 import {
@@ -530,7 +530,10 @@ export async function runWebClientRegression(
         new URL(`/settings/providers?machine=${seeded.descriptor.environmentId}`, primary.origin)
           .href,
       );
-      await page.getByRole("button", { name: "Select Fixture sign-in", exact: true }).click();
+      await page
+        .getByRole("navigation", { name: "Providers", exact: true })
+        .getByRole("button", { name: /^Fixture sign-in/ })
+        .click();
       await page.getByRole("button", { name: "Sign in", exact: true }).last().click();
       await visible(page.getByRole("button", { name: "Copy sign-in link", exact: true }));
       await page.getByRole("button", { name: "Copy sign-in link", exact: true }).click();
@@ -586,6 +589,9 @@ export async function runWebClientRegression(
       // The composer and cached history stay visible while disconnected.
       await unavailable.waitFor({ state: "hidden" });
       await visible(page.getByTestId("composer-editor"));
+      // The composer returns before the reloaded history has rendered and synced.
+      await visible(page.getByText("Finished from environment-a.", { exact: true }).first());
+      await page.getByText(/^Syncing messages/).waitFor({ state: "hidden" });
       NodeAssert.equal(
         await page.getByText("Finished from environment-a.", { exact: true }).count(),
         1,

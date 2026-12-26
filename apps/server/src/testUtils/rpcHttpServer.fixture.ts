@@ -5,7 +5,10 @@ import * as NodeZlib from "node:zlib";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { HttpMiddleware, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as HttpMiddleware from "effect/http/HttpMiddleware";
+import * as HttpServer from "effect/http/HttpServer";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as RpcHttpServer from "../rpcHttpServer.ts";
 import { guardHttpResponseWriteErrors } from "../httpResponseErrorGuard.ts";
 

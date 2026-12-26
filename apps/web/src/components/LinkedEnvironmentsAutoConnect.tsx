@@ -6,8 +6,10 @@ import {
   planLinkedAutoConnect,
 } from "@t3tools/client-runtime/linked-auto-connect";
 import { connectLinkedEnvironment } from "@t3tools/client-runtime/linked-thread";
-import { AuthAccessWriteScope, type EnvironmentId, type PeerLinkName } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { AuthAccessWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PeerLinkName } from "@t3tools/contracts/peerLink";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 
 import { environmentCatalog } from "../connection/catalog";

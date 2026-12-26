@@ -17,7 +17,7 @@ For an npm installation, use:
 npm install -g --ignore-scripts @earendil-works/pi-coding-agent
 ```
 
-If `pi` is not on the server's `PATH`, set Pi's binary path to the executable. Provider environment
+If `pi` is not on the server's `PATH`, set Pi's **Command** to the executable. Provider environment
 variables and launch arguments are also available for installations that need a custom agent
 directory, endpoint, or model configuration. `--provider` must be paired with `--model`. iglo.code
 rejects launch arguments that change Pi's execution mode or select a session because iglo.code owns those

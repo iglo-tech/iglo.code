@@ -6,6 +6,10 @@ import {
   workflowReferencePullRequest,
   workflowReferenceThreadId,
   type WorkflowQuestionView,
+  allWorkflowRunNodes,
+  groupWorkflowRuns,
+  listedWorkflowRuns,
+  workflowRunLists,
 } from "@t3tools/client-runtime/workflows";
 import {
   workflowQuestionKey,
@@ -13,12 +17,34 @@ import {
   type WorkflowRun,
   type WorkflowRunSubject,
   type WorkflowRunsSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/workflow";
+import { foldSearchText } from "@t3tools/shared/path";
 import { parseUrl } from "@t3tools/shared/url";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+
+/** A run of any connected server. Run ids are only unique on their own server. */
+export interface WorkflowRunRef {
+  readonly environmentId: EnvironmentId;
+  readonly runId: string;
+}
+
+export const workflowRunKey = ({ environmentId, runId }: WorkflowRunRef) =>
+  JSON.stringify([environmentId, runId]);
+
+/** One server's runs, as far as they have been read. */
+export interface WorkflowServer {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  /** Null until its list is first read. */
+  readonly snapshot: WorkflowRunsSnapshot | null;
+  /** `away` keeps what was read before; `failed` is connected but could not list its runs. */
+  readonly status: "ready" | "loading" | "away" | "failed";
+  readonly error: string | null;
+}
 
 /** A question open on a run: what a row is decided by. */
 export interface WorkflowInboxAsk {
-  /** The question's own key, which its draft, answer and progress are kept under. */
+  /** The question's key across servers, which its draft, answer and progress are kept under. */
   readonly key: string;
   readonly question: WorkflowQuestion;
   readonly view: WorkflowQuestionView;
@@ -32,6 +58,8 @@ export interface WorkflowInboxAsk {
  */
 export interface WorkflowInboxRow {
   readonly key: string;
+  /** The server it runs on, where everything done to it is sent. */
+  readonly environmentId: EnvironmentId;
   /** The run the row is: the one that asks under Needs you, the whole piece of work under All. */
   readonly runId: string;
   readonly run: WorkflowRun | null;
@@ -39,8 +67,11 @@ export interface WorkflowInboxRow {
   readonly item: "issue" | "pr" | "other";
 }
 
-const workflowInboxAsk = (question: WorkflowQuestion): WorkflowInboxAsk => ({
-  key: workflowQuestionKey(question),
+const workflowInboxAsk = (
+  environmentId: EnvironmentId,
+  question: WorkflowQuestion,
+): WorkflowInboxAsk => ({
+  key: JSON.stringify([environmentId, workflowQuestionKey(question)]),
   question,
   view: readWorkflowQuestion(question),
   kind: question.kind ?? "",
@@ -66,12 +97,15 @@ const itemOf = (run: WorkflowRun | null): WorkflowInboxRow["item"] => {
   return "other";
 };
 
-export function workflowInboxRows(snapshot: WorkflowRunsSnapshot): ReadonlyArray<WorkflowInboxRow> {
+export function workflowInboxRows(
+  environmentId: EnvironmentId,
+  snapshot: WorkflowRunsSnapshot,
+): ReadonlyArray<WorkflowInboxRow> {
   const runs = new Map(snapshot.runs.map((run) => [run.runId, run]));
   return snapshot.questions.map((question) => {
     const run = runs.get(question.runId) ?? null;
-    const ask = workflowInboxAsk(question);
-    return { key: ask.key, runId: question.runId, run, ask, item: itemOf(run) };
+    const ask = workflowInboxAsk(environmentId, question);
+    return { key: ask.key, environmentId, runId: question.runId, run, ask, item: itemOf(run) };
   });
 }
 
@@ -86,32 +120,81 @@ const firstQuestion = (node: WorkflowRunNode): WorkflowQuestion | undefined => {
 };
 
 /** All runs as rows: one per piece of work, with the first question open in it, if any. */
-export function workflowInboxRunRows(
-  nodes: ReadonlyArray<WorkflowRunNode>,
-): ReadonlyArray<WorkflowInboxRow> {
-  return nodes.map((node) => {
-    const question = firstQuestion(node);
-    return {
-      key: `run:${node.run.runId}`,
-      runId: node.run.runId,
-      run: node.run,
-      ask: question === undefined ? null : workflowInboxAsk(question),
-      item: itemOf(node.run),
-    };
-  });
+export function workflowInboxRunRow({ environmentId, node }: WorkflowFleetRun): WorkflowInboxRow {
+  const question = firstQuestion(node);
+  return {
+    key: `run:${workflowRunKey({ environmentId, runId: node.run.runId })}`,
+    environmentId,
+    runId: node.run.runId,
+    run: node.run,
+    ask: question === undefined ? null : workflowInboxAsk(environmentId, question),
+    item: itemOf(node.run),
+  };
 }
 
-const matchesText = (row: WorkflowInboxRow, text: string) => {
-  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+export interface WorkflowFleetRun {
+  readonly environmentId: EnvironmentId;
+  readonly node: WorkflowRunNode;
+}
+
+/** The runs of every server as one list, each server's as far as it has been read. */
+export function workflowFleet(servers: ReadonlyArray<WorkflowServer>) {
+  const read = servers.flatMap(({ environmentId, snapshot }) =>
+    snapshot === null ? [] : [{ environmentId, snapshot }],
+  );
+  const nodeByKey = new Map<string, WorkflowRunNode>();
+  const bands: ReadonlyArray<Array<WorkflowFleetRun>> = [[], [], []];
+  const ranByWorkflow = new Map<string, boolean>();
+  let skipped = 0;
+  for (const { environmentId, snapshot } of read) {
+    const groups = groupWorkflowRuns(snapshot.workflows, snapshot.runs, snapshot.questions);
+    for (const node of allWorkflowRunNodes(groups)) {
+      nodeByKey.set(workflowRunKey({ environmentId, runId: node.run.runId }), node);
+    }
+    const lists = workflowRunLists(groups);
+    const notFinished = lists["needs-you"].length + lists.running.length;
+    [lists["needs-you"], lists.running, lists.all.slice(notFinished)].forEach((nodes, band) =>
+      bands[band]?.push(...nodes.map((node) => ({ environmentId, node }))),
+    );
+    for (const { name, neverRan } of groups.workflows) {
+      ranByWorkflow.set(name, ranByWorkflow.get(name) === true || !neverRan);
+    }
+    skipped += listedWorkflowRuns(snapshot.runs, false).skipped;
+  }
+  return {
+    nodeByKey,
+    /** What needs a person, then what runs, then what ended; each newest change first. */
+    runs: bands.flatMap((band) =>
+      band.toSorted((left, right) =>
+        right.node.run.updatedAt.localeCompare(left.node.run.updatedAt),
+      ),
+    ),
+    questions: read.flatMap(({ environmentId, snapshot }) =>
+      workflowInboxRows(environmentId, snapshot),
+    ),
+    /** The workflows that have run on any server, each name once. */
+    workflowNames: [...ranByWorkflow]
+      .flatMap(([name, ran]) => (ran ? [name] : []))
+      .toSorted((left, right) => left.localeCompare(right)),
+    skipped,
+  };
+}
+
+/** The project a row shows, so its name finds it too. */
+type ProjectNameOf = (row: WorkflowInboxRow) => string | undefined;
+
+const matchesText = (row: WorkflowInboxRow, text: string, projectNameOf: ProjectNameOf) => {
+  const words = foldSearchText(text.trim()).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
-  const haystack = [
-    row.ask?.view.title ?? "",
-    row.run?.title ?? "",
-    row.run?.workflow ?? "",
-    ...(row.run?.tags ?? []),
-  ]
-    .join(" ")
-    .toLowerCase();
+  const haystack = foldSearchText(
+    [
+      row.ask?.view.title ?? "",
+      row.run?.title ?? "",
+      row.run?.workflow ?? "",
+      projectNameOf(row) ?? "",
+      ...(row.run?.tags ?? []),
+    ].join(" "),
+  );
   return words.every((word) => haystack.includes(word));
 };
 
@@ -119,8 +202,9 @@ const matchesText = (row: WorkflowInboxRow, text: string) => {
 export function workflowInboxRunList(
   rows: ReadonlyArray<WorkflowInboxRow>,
   text: string,
+  projectNameOf: ProjectNameOf,
 ): ReadonlyArray<WorkflowInboxRow> {
-  return rows.filter((row) => matchesText(row, text));
+  return rows.filter((row) => matchesText(row, text, projectNameOf));
 }
 
 /**
@@ -131,11 +215,13 @@ export function workflowInboxQueue(
   open: ReadonlyArray<WorkflowInboxRow>,
   answered: ReadonlyArray<WorkflowInboxRow>,
   filter: WorkflowInboxFilter,
+  projectNameOf: ProjectNameOf,
 ): ReadonlyArray<WorkflowInboxRow> {
   const openKeys = new Set(open.map((row) => row.key));
   const rows = [...open, ...answered.filter((row) => !openKeys.has(row.key))];
   const matches = (row: WorkflowInboxRow) =>
-    (filter.kind === null || row.ask?.kind === filter.kind) && matchesText(row, filter.text);
+    (filter.kind === null || row.ask?.kind === filter.kind) &&
+    matchesText(row, filter.text, projectNameOf);
   const direction = filter.sort === "oldest" ? 1 : -1;
   return rows
     .filter(matches)

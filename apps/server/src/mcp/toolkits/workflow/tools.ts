@@ -1,7 +1,11 @@
-import { OrchestratorMcpFailure, TrimmedNonEmptyString, WorkflowHook } from "@t3tools/contracts";
+import { TrimmedNonEmptyString, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { WorkflowHook } from "@t3tools/contracts/workflow";
 import * as Schema from "effect/Schema";
 import * as SecureRandom from "effect/crypto/SecureRandom";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as Workflows from "../../../workflows/Workflows.ts";
@@ -33,6 +37,12 @@ const WorkflowTool = Tool.make("workflow", {
     workflow: Schema.optional(TrimmedNonEmptyString),
     input: Schema.optional(Schema.Json),
     idempotencyKey: Schema.optional(TrimmedNonEmptyString),
+    fromThread: Schema.optional(
+      ThreadId.annotate({
+        description:
+          "For start: the thread it is started from, whose project the run is listed in.",
+      }),
+    ),
     runId: Schema.optional(TrimmedNonEmptyString),
     status: Schema.optional(WorkflowRunStatus),
     tag: Schema.optional(ExactName),

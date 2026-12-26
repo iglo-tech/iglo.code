@@ -6,7 +6,7 @@ own models, tools, and sign-in, while iglo.code provides projects, threads, chec
 delegation.
 
 Agents that iglo.code supports as their own providers, such as Codex, Claude, Grok Build, OpenCode,
-Pi, and [Antigravity](./providers-antigravity.md), don't appear in the Registry list. Enable them in
+Pi, GitHub Copilot, and [Antigravity](./providers-antigravity.md), don't appear in the Registry list. Enable them in
 **Settings → Providers** instead.
 
 iglo.code prefers the current ACP v2 preview protocol and uses its richer messages, usage, plans,
@@ -21,16 +21,16 @@ provider instance's environment overrides to use ACP v1.
 ## Add an agent
 
 1. Open **Settings → Providers**.
-2. Select **Add provider**, then **Show more**.
-3. Search the ACP Registry for the agent and select **Add** on its result.
-4. Confirm the name and instance ID, then complete the agent's sign-in step.
+2. Select **Add provider** and search under **More agents** for the agent.
+3. Select **Choose** on its result, then **Add provider**.
+4. Sign in on the agent's settings page, which opens next.
 
 Search only shows agents that can run on the connected server. Registry agents are third-party
 code; review an agent's source and license before adding it.
 
 ## Add a local command
 
-In **Settings → Providers → Add provider**, select **Show more**, then **Local ACP command**. Enter the executable
+Choose **Settings → Providers → Add provider → Set up manually → Run a local command**. Enter the executable
 name or path on the selected environment, add one literal argument per row, and choose a display
 name. For DeepSeek Harness, use `dsh` with arguments `--profile` and `acp`.
 
@@ -94,7 +94,7 @@ running. Commands the agent names with a `$` prefix appear in iglo.code's `$` sk
 
 ## Native sessions
 
-When an agent advertises ACP session listing and import support, expand its provider card,
+When an agent advertises ACP session listing and import support, select it in **Settings → Providers**,
 choose a project, and select **List sessions**. Importing one creates a deterministic iglo.code thread
 backed by that native session. Importing the same agent session again returns the existing thread,
 including when another client performs the import.

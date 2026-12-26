@@ -1,10 +1,10 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ENVIRONMENT_NAME_MAX_LENGTH } from "@t3tools/contracts/environment";
 import {
-  ENVIRONMENT_NAME_MAX_LENGTH,
-  EnvironmentId,
   PeerLinkError,
   peerLinkFailureKind,
   type PeerLinkSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/peerLink";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -22,11 +22,8 @@ import * as Flag from "effect/cli/Flag";
 import * as GlobalFlag from "effect/cli/GlobalFlag";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerConfig from "../config.ts";
-import * as DirectEndpoints from "../environment/DirectEndpoints.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as OwnLinkOrigins from "../peer/OwnLinkOrigins.ts";
 import { resolveServerEnvironmentLabel } from "../environment/ServerEnvironmentLabel.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -34,7 +31,6 @@ import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { expandHomePath } from "../os-jank.ts";
 import * as ProcessRunner from "../processRunner.ts";
-import { readLiveServerRuntimeState } from "../serverRuntimeState.ts";
 import {
   authLocationFlags,
   baseDirFlag,
@@ -42,6 +38,10 @@ import {
   resolveCliAuthConfig,
 } from "./config.ts";
 import { readSettingsObject, resolveSettingsPaths, updateSettingsFile } from "./theme.ts";
+import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as DirectEndpoints from "../environment/DirectEndpoints.ts";
+import * as OwnLinkOrigins from "../peer/OwnLinkOrigins.ts";
+import { readLiveServerRuntimeState } from "../serverRuntimeState.ts";
 
 /**
  * Links live in this environment's database and secret store, so these
@@ -280,7 +280,7 @@ const environmentLinkCommand = Command.make("link", {
   ),
 }).pipe(
   Command.withDescription(
-    "Link another iglo.code environment with full access, so agents here can work there and its agents can work here. It shows up there under Authorized clients in Settings → Sharing & access, where it can be revoked.",
+    "Link another iglo.code environment with full access, so agents here can work there and its agents can work here. It shows up there under Clients in Settings → Sharing & access, where it can be revoked.",
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {

@@ -1,14 +1,13 @@
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  SecretProviderId,
   SecretProviderKind,
   ServerSettings,
   ServerSettingsPatch,
-  type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
@@ -496,8 +495,12 @@ describe("serverSettings helpers", () => {
       apiKey: "",
       enabled: true,
     };
+    const project = ProjectId.make("parser");
+    const selection = createModelSelection(id, "fixture");
     const saved = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
       textGenerators: { [id]: generator },
+      threadCompactionModelSelection: selection,
+      projectSettingsOverrides: { [project]: { threadCompactionModelSelection: selection } },
     });
     const edited = applyServerSettingsPatch(saved, {
       textGenerators: { [id]: { update: { ...generator, enabled: false } } },
@@ -506,6 +509,8 @@ describe("serverSettings helpers", () => {
 
     // Removed elsewhere while an editor was open: its save must not bring it back.
     const removed = applyServerSettingsPatch(edited, { textGenerators: { [id]: null } });
+    expect(removed.threadCompactionModelSelection).toBeNull();
+    expect(removed.projectSettingsOverrides[project]?.threadCompactionModelSelection).toBeNull();
     const lateEdit = applyServerSettingsPatch(removed, {
       textGenerators: { [id]: { update: generator } },
     });

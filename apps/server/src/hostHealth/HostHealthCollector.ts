@@ -4,25 +4,31 @@ import type {
   HostDiskMount,
   HostHealthSnapshot,
   HostSensorReading,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hostHealth";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { HostSystemProbes } from "../resourceTelemetry/HostResources.ts";
 import * as ResourceMonitorBinary from "../resourceTelemetry/ResourceMonitorBinary.ts";
 import {
   type CpuCounters,
   type IoByteCounters,
   type NetByteCounters,
   evaluateHostHealthAlerts,
+  listDarwinDiskMountPoints,
+  listLinuxDiskMounts,
   parseDarwinIoregDiskIo,
   parseDarwinNetstat,
   parseDarwinSensors,
@@ -36,6 +42,7 @@ import {
   parseLinuxOsRelease,
   parseLinuxProcStat,
   parseLinuxZramStats,
+  toDiskMounts,
 } from "./HostMetricsParsers.ts";
 
 const COOLERCONTROL_ENDPOINT = "http://127.0.0.1:11987";
@@ -44,6 +51,7 @@ const OS_VERSION_CACHE_TTL_MS = 10 * 60_000;
 // Usage per mount moves slowly, and on macOS every sample already spawns several tools.
 const DISK_USAGE_CACHE_TTL_MS = 60_000;
 const MAX_COOLERCONTROL_DEVICES = 32;
+const MAX_STUCK_STATFS = 2;
 
 const CoolerControlHandshake = Schema.Struct({ shake: Schema.Boolean });
 const CoolerControlDevices = Schema.Struct({
@@ -112,6 +120,7 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
   const monitorPath = yield* Effect.cached(monitorBinary.resolve.pipe(Effect.option));
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const httpClient = yield* HttpClient.HttpClient;
+  const probes = yield* HostSystemProbes;
 
   const stateRef = yield* Ref.make<CollectorState>({
     sampledAt: null,
@@ -131,6 +140,20 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
       Effect.timeout("2 seconds"),
       Effect.orElseSucceed(() => ""),
     );
+
+  // A probe stuck in the kernel cannot be cancelled: stop waiting for it, and do not start another.
+  const stuckProbes = new Set<string>();
+  const probeOnce = <A>(key: string, probe: Effect.Effect<A>) =>
+    Effect.suspend(() => {
+      if (stuckProbes.has(key)) return Effect.succeed(Option.none<A>());
+      stuckProbes.add(key);
+      return probe.pipe(
+        Effect.ensuring(Effect.sync(() => stuckProbes.delete(key))),
+        // Detached, so that shutdown does not wait for it either.
+        Effect.forkDetach,
+        Effect.flatMap((fiber) => Fiber.join(fiber).pipe(Effect.timeoutOption("3 seconds"))),
+      );
+    });
 
   const readOsVersion = Effect.fnUntraced(function* (nowMs: number, prev: CollectorState) {
     if (prev.cachedOsVersion !== null && nowMs < prev.cachedOsVersion.expiresAt) {
@@ -265,17 +288,55 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
     return { value: { devices }, expiresAt };
   });
 
+  // Each stuck `statfs` holds a libuv worker, and a dead pool has many datasets.
+  const statfsRow = Effect.fnUntraced(function* (source: string, mountPoint: string) {
+    if (stuckProbes.size >= MAX_STUCK_STATFS) return [];
+    const stats = Option.getOrNull(
+      yield* probeOnce(
+        `statfs:${mountPoint}`,
+        Effect.promise(() => probes.statfs(mountPoint).catch(() => null)),
+      ),
+    );
+    if (stats === null) return [];
+    const kib = (blocks: number) => Math.ceil((blocks * stats.bsize) / 1024);
+    return [
+      {
+        filesystem: source,
+        mountPoint,
+        totalBlocks: kib(stats.blocks),
+        usedBlocks: kib(stats.blocks - stats.bfree),
+        availBlocks: kib(stats.bavail),
+      },
+    ];
+  });
+
+  // Only local mounts are queried. Linux reads them with `statfs`, leaving no `df` process to get
+  // stuck; macOS `df` touches only its arguments and knows APFS volume usage.
+  const readDiskMounts = Effect.gen(function* () {
+    if (platform === "linux") {
+      const mounts = listLinuxDiskMounts(yield* readFile("/proc/self/mountinfo"));
+      const rows = yield* Effect.forEach(mounts, (entry) => statfsRow(entry.source, entry.mount));
+      return toDiskMounts(rows.flat(), platform);
+    }
+    if (platform === "darwin") {
+      const mountPoints = listDarwinDiskMountPoints(yield* runCommand("/sbin/mount", []));
+      // Without paths, `df` would query every mount.
+      if (mountPoints.length === 0) return [];
+      const output = yield* probeOnce("df", runCommand("df", ["-Pk", ...mountPoints]));
+      return parseDfOutput(
+        Option.getOrElse(output, () => ""),
+        platform,
+      );
+    }
+    return [];
+  });
+
   const readDisks = Effect.fnUntraced(function* (
     nowMs: number,
     prev: CollectorState,
   ): Effect.fn.Return<Cached<readonly HostDiskMount[]>> {
     if (prev.cachedDisks !== null && nowMs < prev.cachedDisks.expiresAt) return prev.cachedDisks;
-    const args =
-      platform === "linux"
-        ? ["-Pk", "-x", "tmpfs", "-x", "devtmpfs", "-x", "squashfs", "-x", "overlay"]
-        : ["-Pk"];
-    const output = yield* runCommand("df", args);
-    return { value: parseDfOutput(output, platform), expiresAt: nowMs + DISK_USAGE_CACHE_TTL_MS };
+    return { value: yield* readDiskMounts, expiresAt: nowMs + DISK_USAGE_CACHE_TTL_MS };
   });
 
   // Rates are deltas from the previous sample, so two samples must never interleave.

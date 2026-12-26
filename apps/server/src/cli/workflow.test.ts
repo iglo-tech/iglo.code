@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import type { WorkflowRun } from "@t3tools/contracts";
+import type { WorkflowRun } from "@t3tools/contracts/workflow";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -10,7 +10,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as TestConsole from "effect/testing/TestConsole";
-import { Command } from "effect/cli";
+import * as Command from "effect/cli/Command";
 
 import type { McpToolSession } from "../mcp/AcpMcpStdioBridge.ts";
 import {
@@ -39,7 +39,11 @@ const makeRun = (status: WorkflowRun["status"]): WorkflowRun => ({
 });
 
 /** Runs `t3 workflow <args>` against a live-looking server whose workflow is `call`. */
-const runCli = (args: ReadonlyArray<string>, call: McpToolSession["call"]) =>
+const runCli = (
+  args: ReadonlyArray<string>,
+  call: McpToolSession["call"],
+  env: NodeJS.ProcessEnv = {},
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -72,7 +76,7 @@ const runCli = (args: ReadonlyArray<string>, call: McpToolSession["call"]) =>
   }).pipe(
     Effect.scoped,
     // Not this process's own: a test run inside an agent's thread would answer as that thread.
-    Effect.provideService(HostProcess.Environment, {}),
+    Effect.provideService(HostProcess.Environment, env),
     Effect.provide(
       Layer.mergeAll(
         NodeServices.layer,
@@ -114,6 +118,17 @@ it.effect("cancel sends --reason, and steers nothing when the run cannot take it
       );
       assert.include(errors, said);
     }
+  }),
+);
+
+it.effect("start names the thread whose shell runs it", () =>
+  Effect.gen(function* () {
+    const args = ["start", "review", "--key", "pr-1"];
+    const sent = { action: "start", workflow: "review", input: {}, idempotencyKey: "pr-1" };
+    const inThread = yield* runCli(args, serving("running"), { IGLO_CODE_THREAD_ID: "thread-1" });
+    assert.deepStrictEqual(inThread.calls, [{ ...sent, fromThread: "thread-1" }]);
+    const outside = yield* runCli(args, serving("running"));
+    assert.deepStrictEqual(outside.calls, [sent]);
   }),
 );
 

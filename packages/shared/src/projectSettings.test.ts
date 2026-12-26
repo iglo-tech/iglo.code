@@ -1,9 +1,6 @@
-import {
-  DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 import { createModelSelection } from "./model.ts";
 import {
@@ -91,6 +88,7 @@ describe("resolveProjectSettings", () => {
     const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
       sourceControlWriterModelSelection: envSelection,
       reviewGuideModelSelection: envSelection,
+      threadCompactionModelSelection: envSelection,
       providerInstances: {
         [ProviderInstanceId.make("claudeAgent")]: {
           driver: ProviderDriverKind.make("claudeAgent"),
@@ -102,6 +100,7 @@ describe("resolveProjectSettings", () => {
           defaultModelSelection: disabledSelection,
           sourceControlWriterModelSelection: disabledSelection,
           reviewGuideModelSelection: disabledSelection,
+          threadCompactionModelSelection: disabledSelection,
         },
       },
     });
@@ -112,6 +111,8 @@ describe("resolveProjectSettings", () => {
     expect(resolved.sources.sourceControlWriterModelSelection).toBe("environment");
     expect(resolved.settings.reviewGuideModelSelection).toEqual(envSelection);
     expect(resolved.sources.reviewGuideModelSelection).toBe("environment");
+    expect(resolved.settings.threadCompactionModelSelection).toEqual(envSelection);
+    expect(resolved.sources.threadCompactionModelSelection).toBe("environment");
   });
 
   // regression: #17556 a hidden project default silently became the catalog's first model

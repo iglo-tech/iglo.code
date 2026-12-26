@@ -7,7 +7,7 @@ browser's back button, or pick a thread or project to leave it. Customize **Usag
 
 ## Understand your usage
 
-**Usage** combines Codex, Claude Code, Grok Build, OpenCode, Antigravity, Pi, Muse Code, and Mistral Vibe
+**Usage** combines Codex, Claude Code, Grok Build, OpenCode, Antigravity, GitHub Copilot, Pi, Muse Code, and Mistral Vibe
 history from your connected environments. It shows token use, cache savings, model breakdowns, and estimated API-equivalent
 cost, split by token type and by speed. These estimates are not your subscription bill.
 **Premium** is what Fast and Ultrafast requests cost above standard rates. Cost that cannot be
@@ -19,7 +19,7 @@ the total charge even when those rates are missing. Usage then shows **Unavailab
 partial amount covers only the cached input with known rates.
 
 iglo.code reads an agent's local history for every agent you have turned on. To stop
-reading one agent, switch off **Settings → Providers → Usage access** for it; no
+reading one agent, switch off **Show in Usage** for it in **Settings → Providers**; no
 prompt asks first. Grok Build, OpenCode Go, and Antigravity limits, Claude reset credits, and
 matching Claude limits to your account read the agent's sign-in too, so turning the
 switch off also hides them.
@@ -46,7 +46,7 @@ account counts once across connected environments. iglo.code does not estimate m
 conversation text.
 
 Usage includes each configured account's history, including disabled accounts. Custom homes follow
-the account's home setting or its `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, or `GROK_HOME` environment
+the account's home setting or its `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GROK_HOME`, or `COPILOT_HOME` environment
 variable. Pi reads `~/.pi/agent/sessions`, or the `sessions` directory under
 `PI_CODING_AGENT_DIR`. Set `PI_CODING_AGENT_SESSION_DIR` to read a different session directory.
 To include sessions saved through `--session-dir` or Pi's `sessionDir` setting, set this environment
@@ -80,6 +80,16 @@ saved totals first, then updates them when its API responds.
 
 If recent work is missing or a new model shows no cost, refresh to rescan session history and
 update model pricing.
+
+## See your year in Wrapped
+
+**iglo.code Wrapped 2026** is a short story about your year: your models, your hours, and what your agents did across all your computers. It ends with a card you can share.
+
+- **Open it**: Click the gift in the sidebar, run **Open Wrapped 2026** from the command palette, or type `/wrapped` in the composer.
+- **All your computers**: Every connected environment counts. One that is offline still counts if this device read it before. An environment on an older iglo.code is read from its threads, so some numbers are missing.
+- **Other tools**: Wrapped can compare iglo.code with what your agents cost everywhere. It counts the agents shown in Usage: turn off **Show in Usage** for an agent in **Settings → Providers** to leave it out of both.
+- **Prices** are API-equivalent estimates, not what you paid, and start when iglo.code began storing token counts.
+- **Rankings** compare you with people who use T3 Code, the project iglo.code is based on. They are looked up on your device, so Wrapped itself sends no numbers anywhere. The card has no project names, computer names, or prices.
 
 ## Read usage from the CLI
 
@@ -248,7 +258,7 @@ using a proxy through `ANTHROPIC_AUTH_TOKEN`.
 
 ## Connect a CLIProxyAPI hub
 
-To see pooled accounts, open **Settings → Providers → Usage providers → Add hub**. Choose the
+To see pooled accounts, open **Settings → Providers → Usage sources → Add source → CLIProxyAPI hub**. Choose the
 environment that will connect to the hub and enter its URL and management key.
 
 The hub's Codex, Claude and xAI (shown as Grok) accounts appear under **Usage → Limits**;
@@ -261,9 +271,11 @@ reset times only when its provider's endpoint has the same address as the hub, f
 `http://127.0.0.1:8317` for both. Remove the hub from the same settings section when you no longer
 need it.
 
+If Claude threads run through the hub, also [set it up to keep Claude's prompt cache](./providers-claude.md#other-routers).
+
 ## Connect an HTTP quota source
 
-In **Settings → Providers → Usage providers → Add HTTP source**, choose the environment that can
+In **Settings → Providers → Usage sources → Add source → HTTP quota source**, choose the environment that can
 reach your quota server and enter the full endpoint URL. If the endpoint requires authentication,
 supply a bearer token. The selected environment sends a read-only GET with
 `Accept: application/json` and shows the result in **Usage → Limits**.

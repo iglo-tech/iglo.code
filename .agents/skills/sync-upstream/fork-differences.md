@@ -6,9 +6,42 @@ improvements at the affected boundary instead of freezing an old implementation.
 Change a fork decision only when the maintainer requests it. Keep this list
 current when an authorized change replaces a decision.
 
+- **Stop follows every continuation.** `interruptRunFollowingRestart` also follows usage-limit and
+  manual continuations: `continuesSource` walks back through `continuationSource`, where upstream
+  reads only `restartContinuationOfRunId`, and Stop on a limited run revokes its armed recovery
+  (`UsageLimitRecoveryWorker.test.ts`).
+- **Quota waits and updates.** Buffered provider wakes bypass delegate admission so their
+  terminal result can arm recovery. Keep quota-held prompts interruptible. Idle updates
+  recheck confirmed reset times at handoff and count live tasks separately from finished
+  commands awaiting a quota-rejected wake. Preserve a parked prompt across a settings
+  change and carry finished command outcomes into the single quota resume after restart.
+  The parent badge discounts parked children while Stop and archive still see them.
+- **Workflow usage limits.** Only a step's open wait may resume its limited turn, including
+  on a peer or a borrowed thread. Preserve the persisted workflow message keys and the
+  continuation links. The general recovery worker must also skip old arms whose step
+  has since ended or moved on. A person's explicit resume or later independent turn
+  keeps normal thread recovery.
+  A turn a usage limit ended keeps the fork's `limited` ending and carries upstream's
+  `usageLimited` flag beside it. Only the flag skips the unused retry round after a pause,
+  so runs journaled before it existed replay the same way.
+  A turn whose result is lost here ends `unknown` and is stopped before the fallback. A linked
+  machine out of reach ends `unreadable` after upstream's repeated reads, and its turn is left alone.
 - **Workflow visibility.** Preserve the collapsed, project-scoped Workflows shelf and its
-  live subscription beyond the history window. Keep one compact row per run with a muted pause icon. Use the tooltip to distinguish
+  live subscription beyond the history window. A run belongs to its subject's project,
+  else its step threads', else the one it was started from (`originProjectId`, which
+  `iglo.code workflow start` takes from the calling thread and child runs take from their
+  parent's subject or origin). A run with
+  none shows in every project scope. The shelf remembers whether it is open, and shows with no active run too wherever a
+  server is known to have workflows on, connected or not: it holds the way to all runs. Keep one compact row per run with a muted pause icon.
+  A row reads its state as the run's page does: the sidebar feed carries `asks` in place of
+  questions, and the rail's badges and Needs you filter count those runs with the threads. Use the tooltip to distinguish
   agent snoozes from workflow wake times. Keep step threads out of the thread shelves.
+  A run opens alone, like a thread: `/workflows?env=…&run=…` without `view` is
+  `WorkflowRunPage`, with its row marked in the sidebar. The page of all runs always names its
+  `view` when it names a run. Upstream opens every run in that list and collapses the app
+  sidebar on the page; keep both out. That page lists the runs of every connected server together,
+  as threads are, where upstream picks one server: a run is identified by server and run id, and
+  every action goes to its own server.
 - **Browser verification.** Keep autonomous browser testing in AGENTS.md and
   test-t3-app, with isolated profiles, fixtures and dev state.
 - **No multi-client parity rules.** The fork ships only web, so upstream's
@@ -41,7 +74,7 @@ current when an authorized change replaces a decision.
 - **Provider CLIs install only through the vendor's own installer.** Install (Settings, Welcome,
   `provider_install`, `iglo.code provider install`) runs the official command from
   `packages/shared/src/vendorCliInstall.ts` for every driver that has one (Claude, Codex,
-  Antigravity, OpenCode, Kiro, Pi, Muse, fx) through `VendorCliInstallation`, streams its
+  Antigravity, OpenCode, GitHub Copilot, Kiro, Pi, Muse, fx) through `VendorCliInstallation`, streams its
   output (URL credentials masked) into `ProviderInstallState.command`/`output`, and links to the
   CLI it put on PATH. Upstream's managed downloads stay out: `AntigravityInstallation` and
   `CodexInstallation` only resolve a device binary (PATH `agy`/`codex`, or Binary path) and fall
@@ -57,6 +90,11 @@ current when an authorized change replaces a decision.
   upstream's token copy in `usage-home`. For extra instances on Linux, `usage-home/.gemini/antigravity-cli` links to the
   profile's `antigravity-acp`; on macOS the read keeps the real home for the login Keychain. The
   driver deletes upstream-era `usage-home` copies at startup. See 03_providers.md.
+  `ProviderSetupSection.tsx` and the runtime text in `CodexSetupSection.tsx` keep the fork's own
+  install state, shown as an "Installation" row with the vendor command and its output in upstream's
+  settings layout. Upstream's `useProviderProgramActions` and `DownloadProgress` (managed downloads and
+  updates) stay out. Upstream reads it from `providerRuntimeState` and `managedCodexStatus` in
+  `client-runtime/providerInstall.ts`, which describe managed downloads and serve only its phone app here.
   Upstream's Node.js precheck in the driver's health check (`resolveNodeExecutable`, "requires
   Node.js") stays out: the browser helper runs on the server's own Bun interpreter.
   Upstream forces `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` for Google sign-in (#55951); the fork sets it
@@ -80,6 +118,13 @@ current when an authorized change replaces a decision.
   `auth.email` read from its `usage-home` token copy (`readAccountEmail`, `clearUsage`,
   `pendingAccountClears` in `AntigravityProvider.ts`, #53053); that stays out, so keep the fork's
   `AntigravityProvider.ts`, `antigravityUsageLimits.ts`, and their tests on conflict.
+- **Telemetry goes only to an endpoint the user sets.** Upstream's levels (Off, Minimal, Full; #56412)
+  post to its own ingest and default to Minimal. Here `AnalyticsService.ts` resolves a locked
+  `off` (`lockDetail` names `IGLO_CODE_POSTHOG_HOST`) whenever no endpoint is set, so Settings shows
+  why and nothing is collected, and it posts PostHog `/batch/` payloads (`IGLO_CODE_POSTHOG_KEY`
+  optional, level in `telemetryTier`) instead of upstream's `/v2/events`. Never bring back a default
+  host. The web `cloud/publicConfig.ts` keeps the client's level but no relay tracing consent, and
+  the Settings row links to the fork's own telemetry guide.
 - **Per-thread usage.** Fork-only `thread_usage` MCP tool
   (`mcp/toolkits/usage`, `usage/ThreadUsageService.ts`,
   `contracts/threadUsage.ts`) reads token and context usage per thread and
@@ -137,7 +182,7 @@ current when an authorized change replaces a decision.
   `FORK_ONLY_MIGRATIONS` in
   `persistence/reconcileUpstreamMigrationLedger.ts` lists every fork-only
   migration (`59_ScheduledTaskDelivery`, `60_ScheduleDispatchTargets`,
-  `105_PeerLinkSessionBinding`) so the upstream id mapping is derived from
+  `105_PeerLinkSessionBinding`, `177_WorkflowRunOriginProject`) so the upstream id mapping is derived from
   `migrationManifest` by name. New upstream migrations need no change there,
   but any new or renumbered fork-only migration must be registered in
   `FORK_ONLY_MIGRATIONS` (prefer avoiding new interleaved fork-only
@@ -164,6 +209,7 @@ current when an authorized change replaces a decision.
   | `t3.json` project file                                | `iglo.code.json` (`t3.json` is never read)                         |
   | `t3-resource-monitor`, `t3code-server` telemetry name | `iglo-code-resource-monitor`, `iglo-code-server`                   |
   | Linux `/proc/self/comm` `t3` (`bin.ts`)               | `iglo.code`                                                        |
+  | macOS service log folder `~/Library/Logs/T3Code`      | `~/Library/Logs/iglo.code`                                         |
 
   Upstream adds new variables, paths, refs, and agent-facing names with every
   release, and many merge without conflicts. Run the identity check in [SKILL.md](SKILL.md#verify-the-result) after
@@ -182,9 +228,9 @@ current when an authorized change replaces a decision.
   guest-link, and desktop-bridge paths are pruned in `fork-scope.ts` while their code stays;
   when upstream adds a test for such a path, add it there instead of fixing it. `iglo.code app`
   (`apps/server/src/cli/app.*`, which only activates a desktop app) and the Labs guest-links row
-  (`GuestLinksRow` / `guest-links`) stay removed. Upstream's
+  (`GuestLinksRow` / `guest-links`) stay removed, and so does the desktop-only **Keep running in tray** row. Upstream's
   release helpers that the local release never runs (`aur-release`, `notify-discord-release`,
-  `resolve-previous-release-tag`) are pruned the same way.
+  `resolve-previous-release-tag`, and `publish-release` and `release-version` in `.github/scripts`) are pruned the same way.
 - **Web-only access.** `iglo.code mcp url` reports the running server’s own endpoint and never suggests a Connect tunnel. Keep shared Home Screen widget storage and migrations for compatibility, but leave the phone widget tools off by default and omit the native placement guide.
 - **No mobile app pairing link.** `iglo.code pair` and headless startup output
   (`cli/pair.ts`, `startupAccess.ts`) print the pairing URL, token, and a QR
@@ -228,7 +274,8 @@ current when an authorized change replaces a decision.
   packages such as `ffi-rs`, and `onnxruntime-node` for the dictation cleanup worker
   in `speech/cleanup/CleanupTagger.ts`) resolves from `dirname(process.execPath)` or through
   `HostProcess.resolveHostModuleUrl`. The archive builder keeps only the target's ONNX
-  binding (`pruneOnnxBindings` in `scripts/lib/cli-stage.ts`). Recheck upstream imports for new
+  binding (`pruneOnnxBindings` in `scripts/lib/cli-stage.ts`). `pruneCursorSdkBuilds` there keeps the Cursor SDK's
+  `dist/bundled`, which Bun resolves; upstream's version keeps `dist/cjs` and deletes `bundled`. Recheck upstream imports for new
   `import.meta`-relative lookups; the archive smoke asserts the resource monitor runs. Server `*.raw.*`
   assets (`rawAsset.ts`) reach the executable through the pack's `__T3CODE_SERVER_ASSETS__` define, never
   from disk beside it; their fork edits (Bun spawns, `~/.iglo.code`, naming) live in the asset files.
@@ -307,6 +354,11 @@ current when an authorized change replaces a decision.
   Update everything as the servers' target, and offer Reload once the server
   runs ahead of the page. See [appRelease.ts](../../../apps/web/src/state/appRelease.ts);
   keep the web branches when upstream changes the desktop update UI.
+  Keep the web sidebar's **Update when idle** alongside immediate Update. Both
+  confirm the displayed targets even while provider discovery is pending. Late
+  results must not expand the confirmed run. The tab waits for fresh replies
+  from every confirmed host, including provider-only hosts. Each service checks again before launcher handoff. Older servers
+  without this capability must never receive an unguarded deferred update.
   Update everything advances each host after its own providers finish. The
   bounded drain wait is upstream's (`drainTimeout`/`onTimeout` in
   ProviderInstallationGate); preserve the fork's blockedByActiveWork flag on its
@@ -332,6 +384,9 @@ current when an authorized change replaces a decision.
   server instead of rejecting with "Service selection changed", and the commit
   clears `.restart-pending`. See `#selectUpdate` in
   [serviceLauncher.ts](../../../apps/server/src/serviceLauncher.ts).
+  The update preflight ([servicePreflight.ts](../../../apps/server/src/cloud/servicePreflight.ts))
+  asks the running launcher's executable for its version on Linux, because the unit names a fixed
+  path, and compares it with fork versions (`FIRST_LAUNCHER_WITH_SAFE_ROLLBACK`), not upstream nightlies.
 - **Device and remote features.** Retain the Device panel, local/SSH device hosts,
   `expo-device-hub`, `agent-device`, provider helpers, Browser streams, and
   local and Tailscale connections. Device tool installation and execution
@@ -345,9 +400,13 @@ current when an authorized change replaces a decision.
   server setting (on by default, a switch in Sharing & access) turns it off, and
   a managed policy without remote clients refuses it. Pairing has one action:
   **Pair device** at the top of Sharing & access makes a link with the standard
-  scopes in one click. Upstream's **Custom link** dialog (label and scope picker)
-  is removed, **Revoke others** lives inside the expanded client list, and the
-  pairing page tells an unpaired browser where that button is.
+  scopes in one click, also in the view of all environments, where it first asks
+  which one to pair with (`usePairDevice`). Upstream's **Create link** dialog (label
+  and scope picker) and the "Use in another app (MCP)" header button are removed,
+  **Sign out all other clients** sits below the client table instead of the header,
+  and the pairing page tells an unpaired browser where the button is. The switch is
+  also the `tailnet` entry of the shared access settings (`accessSettings.ts`), and
+  revoke texts add `tailnetDeviceReturnsWarning`.
 - **One Connect action for machines.** Settings → Environments has a single
   **Connect** button ([ConnectMachines.tsx](../../../apps/web/src/components/settings/ConnectMachines.tsx),
   upstream's `LinkSeveralEnvironments.tsx`): tick reachable machines, or paste a
@@ -359,11 +418,26 @@ current when an authorized change replaces a decision.
   **Link several…** and the map's code-only drop notice are removed;
   `AddEnvironmentDialog` stays only for **Add route** and a linked thread's
   pairing fallback. Keep them out on sync.
+- **Wrapped.** Upstream's yearly story (`/wrapped`) ships as iglo.code Wrapped: the start page and share
+  card draw `IGLO_MARK` ([scene.ts](../../../apps/web/src/components/wrapped/scene.ts), `IgloCodeIcon` as
+  filled outlines) and the iglo.code name. Copy about the person's own work says iglo.code, while the
+  comparisons with other people keep naming T3 Code, because the bundled cutoffs
+  (`wrappedEveryone.ts`) were measured among its users. Its start page neither asks for usage access
+  (only an explicit `denied` leaves an agent out) nor looks for T3 Connect machines. The phone bundle
+  (`mobileWrapped*`, `generate-mobile-wrapped`, `wrappedWebDocument`) stays removed. The gift sits in
+  the sidebar footer with the other view buttons.
 - **Fleet page.** `/fleet` is fork-only: read-only health for every connected or linked
   machine. Its overview is a map of servers only, with no browser or route column
   (that stays in the Settings map): each card branches off one backbone from a
   Fleet node, and links are summarised as counts, with only troubled links
-  named. See [FleetMap.tsx](../../../apps/web/src/components/fleet/FleetMap.tsx).
+  named. Keep healthy hosts quiet, expire stale samples and retain bounded diagnostic
+  history. Browser Refresh on Fleet adds one read-only check per available host.
+  Ordinary sampling never launches the optional doctor. A job hitting a cgroup
+  limit is distinct from system OOM. See [FleetMap.tsx](../../../apps/web/src/components/fleet/FleetMap.tsx).
+- **Disk usage never queries network or FUSE mounts.** A `statfs` on an unreachable
+  one blocks uninterruptibly and stops a laptop from suspending. Keep the shared
+  mount tables in [localMounts.ts](../../../apps/server/src/resourceTelemetry/localMounts.ts)
+  and never restore a bare `df` over all mounts on sync.
 - **No host-pressure warnings in the sidebar.** Upstream's footer pill ("X is
   overloaded", with its dismissals in `client-runtime/hostPressureDismissals`) and
   the per-thread pressure icon are removed; load stays on the Fleet page and in
@@ -372,6 +446,14 @@ current when an authorized change replaces a decision.
   thread moving there) past a grace period: a red dot on the Fleet button. A
   machine that is simply off never raises it. See
   [unresponsiveMachines.ts](../../../apps/web/src/components/fleet/unresponsiveMachines.ts).
+- **Private Linux desktops.** Keep [ThreadDesktops](../../../apps/server/src/desktop/ThreadDesktops.ts)
+  scoped to a full-access run on its own environment. Only `thread_desktop` starts
+  Sway and XWayland. Stream and control the result through Preview's existing
+  authenticated WebSocket. Require terminal operation for native input. Keep
+  native tabs out of Ardia. Leave host-level TailRemote, Serve routes and the
+  shared X11 follower alone. Preserve startup recovery of marked desktop homes
+  for dead owners in the same server state directory. A Linux runtime directory
+  can contain live desktops from several servers.
 - **Ardia browser pane.** Keep [ArdiaCli.ts](../../../apps/server/src/preview/ArdiaCli.ts)
   and the pinned CLI stream behind the server browser and preview tools. Each
   tab shares one minimized agent window per persistent Ardia profile, including unattended
@@ -385,7 +467,7 @@ current when an authorized change replaces a decision.
   uses the isolated Chrome installer and its separate render-setup command.
   Verify agent edits in the focused field before reporting success.
   Upstream's Playwright `ServerBrowserContexts.ts`, `PdfDocumentNavigation.ts` and its page scripts
-  (`preview/*.raw.*`) are pruned in `fork-scope.ts`; the Ardia `ServerBrowser.ts` and `ServerBrowserPage.ts`
+  (`preview/*.raw.js` and `.raw.html`) are pruned in `fork-scope.ts`; the Ardia `ServerBrowser.ts` and `ServerBrowserPage.ts`
   keep their own scripts, so take ours when upstream edits those two.
   Upstream's browser data import (cookie import, its `BrowserCookieImport` policy and Group Policy
   name) stays removed (#149); drop that name from upstream's shipped-names list in
@@ -554,6 +636,8 @@ current when an authorized change replaces a decision.
   `.github/scripts/ci-changes.cjs` stays because `vp run check:changed` uses it. Upstream's
   shared Vite task cache (`infra/task-cache`, `.task-cache.json`, and its root
   `vite.config.ts` hooks) targets upstream's own Cloudflare worker; keep it removed.
+  Package `vite.config.ts` files that only cache `vp run test` are pruned too; keep the plain `test`
+  script in each `package.json`, which upstream deletes.
   Upstream's e2e scenarios (`scripts/scenarios`, `scripts/e2e.config.ts`,
   `prove-scenario`, and the `e2e`/`@e2e-dev/*` dependencies) drive the iOS
   simulator alongside the web client; they stay removed with their docs.
@@ -603,6 +687,8 @@ current when an authorized change replaces a decision.
     `sidebarExcludedEnvironmentIds`, `filterSidebarProjectScopeKeysByEnvironment`, and the
     `excludedEnvironmentIds` plumbing through the sidebar, drafts, project groups, and
     `chat.new`): the rail has no place for it.
+    Upstream's active project filter button under the search field ("Show all projects")
+    stays out too: the rail already shows the selection and clears it with All projects.
   - **New thread.** The header is the search field with a ghost pencil icon beside
     it, with no Add project or filter buttons (adding lives in the command palette). A
     one-project rail scope starts the thread there, preferring the open thread's
@@ -645,7 +731,8 @@ current when an authorized change replaces a decision.
   `refs/iglo.code/worktree-owners/`) and can resume an interrupted creation at its
   recorded path. Keep that body when upstream restructures `createWorktree`; upstream
   #53503's per-branch creation lock wraps the whole call in the driver's
-  `createWorktree` forwarder instead.
+  `createWorktree` forwarder instead. A worktree upstream prepares while the user types
+  (`createWorktreeAhead`) is taken only after the branch is claimed, and never on a resume.
 - **Stale untracked totals are dropped after the listing too.** Upstream #55967 skips
   untracked paths that vanished before the intent-to-add, so under Bun a Changes-totals
   listing that overlapped a removed root that came back succeeded with totals for the old
@@ -682,7 +769,7 @@ current when an authorized change replaces a decision.
   surface: an instance without a `usageAccess` answer is read
   (`isProviderUsageAccessAllowed` in `contracts/providerInstance.ts`), `UsageSummary`
   no longer carries `accessRequests`, and the Welcome checkbox, Usage question, and
-  thread-details dialog are gone. Only an explicit `denied` from the Settings switch
+  thread-details dialog (`UsageAccessDialog`) are gone. Only an explicit `denied` from the "Show in Usage" switch
   stops reading. Keep this when upstream changes usage access. Since access starts
   allowed here, denying it is the common change, so `ClaudeDriver` publishes its snapshot through
   `hideDeniedWorkspace`: the managed snapshot keeps a workspace a later probe omits,
@@ -700,7 +787,8 @@ current when an authorized change replaces a decision.
   `provider.install.*` and `provider.auth.*` RPCs; changes need full access
   (`writesEnvironment`), the MCP counterpart of `providers:manage`, and sign-in
   hands back only URLs (without account hints such as `id_token_hint`), device
-  codes, and non-secret codes. `provider_install` also enables or disables an
+  codes, and non-secret codes. A step that is the user's decision, such as saving a login
+  unencrypted (`plaintextStorage`), answers `needs: "settings"`. `provider_install` also enables or disables an
   instance and `provider_sign_in` signs out; agents cannot change the
   sign-in of the provider they run on. `iglo.code provider`
   ([cli/provider.ts](../../../apps/server/src/cli/provider.ts)) drives those
@@ -746,6 +834,51 @@ current when an authorized change replaces a decision.
   (`moveDraftToProject` with `followDefaultMachine`). The **Default machine** row lives in
   [ProjectSettingsPanel.tsx](../../../apps/web/src/components/settings/ProjectSettingsPanel.tsx).
   Upstream has no equivalent; keep it when importing new-thread changes.
+- **Auxiliary thread compaction.** `threadCompactionModelSelection` is opt-in and project-scoped.
+  [ThreadCheckpointService.ts](../../../apps/server/src/orchestration-v2/ThreadCheckpointService.ts)
+  reads eligible activity and prepares a cited checkpoint using only the selected tool-free model.
+  The quota worker schedules preparation alongside its regular sweep. The existing continuation
+  owns retries, including workflow-owned continuations. Use the latest persisted root usage for
+  the active native session and model to skip generation and rotation when its reported cache
+  expiry is later than the effective retry time. Claude verifies aliases and context-window suffixes
+  with the scoped catalog and stores the result with the usage sample. Recheck at turn start, even
+  with a saved checkpoint. Keep the original delegated brief and corrections, scoped approval
+  history and recent result evidence independently of model notes. Count evidence as omitted
+  only when its final source copy is missing or excerpted, including on incremental passes.
+  Keep automated reports in source order with a separate excerpt budget. Never replay old reports
+  as recent events or let a later summary erase the evidence for completed or reversed work.
+  Reject unknown citations.
+  Retry cold OpenCode generation on the same stateless endpoint. Back off transient failures
+  on the failed chunk without moving the scheduled resume. Partial checkpoints retain validated
+  chunks for the same source but only complete checkpoints cross into a native session. Keep
+  immutable history validation separate from live PR, delegation, and queue status so turn start
+  can refresh those details without paying for another summary. A fresh session requires source
+  bounded item references and a timeline paging path for omitted user instructions, plus identifiers
+  for all active delegated tasks. Manual generation runs outside the checkout lease. Keep the
+  original native session available for rewinds until an ordinary prompt takes the checkpoint.
+  Keep the original rewind target through baseline capture and prompt staging. Commit the
+  replacement and pending delivery together immediately before invoking the adapter; upstream's
+  `onPromptOffer` records only ordinary handoffs. Restore both
+  if cancellation prevents invocation or the adapter confirms it dropped the prompt, while the
+  attempt still owns the replacement.
+  Accepted work, including non-compaction slash commands, can make a pending checkpoint stale.
+  Manual and quota compaction after a dropped prompt should reuse the pending checkpoint. Make room
+  for a retried correction by trimming older reports only when it fits with the recent tail.
+  Preserve sender metadata in retry deltas. Keep intervening human corrections even when a
+  newer request or automated report follows. Legacy message text cannot establish authorship.
+  After an upgrade, rebuild source copies for pending manual and quota checkpoints before
+  selecting missed requests for retry. Keep older formats out of incremental generation.
+  After a blocked quota retry, the pending handoff and the original attachments wait for the same
+  prompt. Preserve the checkpoint when delivery reselects history, including when a
+  handoff body is stored separately from its marker. Providers must expose an enforced tool-free
+  generation path, such as OpenCode 2's stateless endpoint, to appear in the picker.
+  Require Codex to acknowledge isolated dynamic tools before sending history. Keep Pi tools,
+  MCP and extensions off and Grok Build's SDK tool list empty. Scope citation aliases to the
+  current prompt, restore real item IDs before fitting and saving, and log only fixed rejection
+  codes and operational metadata. Keep the Labs benefit short and provider caveats in user docs.
+  Checkpoints build their own history text, so apply what upstream adds to handoff messages
+  (such as `pastedTextSources` and `attachedContext`) there too. Delivery looks attachments up by
+  item ID, because a checkpoint can drop messages from the list `selectHistory` picks from.
 - **Context-ratio compaction and rotation.** `contextRotationRatio` (server
   setting, 0.5–0.95, default 0.78, null off; schema in
   [forkContextRotation.ts](../../../packages/contracts/src/forkContextRotation.ts),
@@ -772,7 +905,8 @@ current when an authorized change replaces a decision.
   `idleCompactionWindow` in
   [ForkContextRotation.ts](../../../apps/server/src/orchestration-v2/ForkContextRotation.ts)
   so upstream's function stays untouched, including the skip of unlisted
-  threads. The thin hook in
+  threads. Unlike upstream's idle compaction, any pending native background work
+  still blocks it, because a rotation replaces the session that runs that work. The thin hook in
   [ProviderTurnStartService.ts](../../../apps/server/src/orchestration-v2/ProviderTurnStartService.ts)
   (`contextRotationRequested`) makes the next turn take upstream's
   fresh-native-session recovery path with its summary handoff. Upstream keeps
@@ -796,7 +930,9 @@ current when an authorized change replaces a decision.
   snoozed thread or a pending runtime request re-arms it with a new request id
   (as upstream does), but a changed provider instance, archive or settle turns
   `autoResume` off once the reset has passed, so a held delegated task reports its
-  outcome. Upstream instead re-arms on a provider change. The overdue-arm limit
+  outcome. Upstream instead re-arms on a provider change, and its `getLimitRecoveryCandidates`
+  leaves a thread whose provider changed out of the sweep. The fork keeps a due, armed resume in,
+  or the refusal that calls it off never runs. The overdue-arm limit
   comes from `USAGE_LIMIT_MAX_OVERDUE_ARM_MS` in shared `orchestrationV2ThreadError`.
 - **Versioned fork server defaults.** `FORK_SERVER_DEFAULTS_STEPS` in
   [contracts forkSettingsDefaults.ts](../../../packages/contracts/src/forkSettingsDefaults.ts)
@@ -835,7 +971,7 @@ current when an authorized change replaces a decision.
   and [FleetSettings.ts](../../../apps/server/src/FleetSettings.ts). Enrolled servers import
   after applying fork defaults. Wait for central confirmation before publishing changes,
   except when tightening access. The stricter value wins on reconnect. Preserve
-  the keybindings bridge, settings write lock, provider metadata allowlist, host-scoped access
+  the keybindings bridge (on a fleet host the default sync and the seed finish before `Keybindings.start` returns, because a seed after the first pull overwrites the fleet's shortcuts), settings write lock, provider metadata allowlist, host-scoped access
   and managed policy exclusions. New server and client fields stay local until explicitly
   allowed. Keep microphone identifiers scoped to the host.
   Keep Vite sessions isolated from the installed fleet.
@@ -904,6 +1040,9 @@ current when an authorized change replaces a decision.
   `t3_context`), Codex context keys, metric names, `t3_relay`, `t3_fetch`, `t3_write_pty`.
   Linked environments must run the same names: a peer on an older build answers
   forwarded calls with "tool not found".
+- **Fields kept in settlement sweeps.** Upstream decodes sweep rows through the trimmed `SweepThread`
+  in `ProjectionStore.ts` and drops every other field in SQL. The fork also reads `limitRecovery` and
+  `backgroundWaits` there; keep them in that schema.
 - **Recurring scheduled occurrences.** `ScheduledTaskService.runTask` skips a recurring
   fire while the bound thread still has this task's run queued or running, through one
   filtered `getProjectThreadRecords` read (`runScheduledTaskId` + `runStatuses`), instead
@@ -993,7 +1132,7 @@ current when an authorized change replaces a decision.
   through `systemPrompt.append` and the SubagentStart hook (ToolSearch variant), Codex in the
   `t3_code_tools` context entry, ACP drivers through `t3AcpPromptWithInstructions`
   (`hasMemoryTools`, proxy variant for deferred-proxy), Grok Build through
-  `t3OrchestrationPrompt`, OpenCode through `t3OrchestrationSystemPrompt`, Pi through
+  `t3OrchestrationPrompt`, OpenCode and GitHub Copilot through `t3OrchestrationSystemPrompt`, Pi through
   `IGLO_CODE_PI_MEMORY_INSTRUCTIONS`, and Muse through `buildRuntimeInstructions`. Keep these
   hooks when upstream rewrites those adapters or the instruction builders. Upstream's
   browser block (capability `preview`) rides beside memory in the same builders: the fork
@@ -1012,7 +1151,9 @@ current when an authorized change replaces a decision.
   ([startupAccess.ts](../../../apps/server/src/startupAccess.ts),
   [DirectEndpoints.ts](../../../apps/server/src/environment/DirectEndpoints.ts)), LAN route kind
   and SSH routes in `packages/client-runtime/src/connection`, and the web SSH connection UI and
-  network-access toggle are removed; strip them again after each sync. The wire schema still
+  network-access toggle are removed; strip them again after each sync. Upstream's
+  `PrivateNetworkListener`, which serves T3 Connect devices on private addresses while the bind
+  stays loopback (`loopbackByDefault`), is pruned in `fork-scope.ts` with its wiring. The wire schema still
   accepts `lan` endpoints and clients ignore them. `iglo.code up` offers Tailscale
   (`IGLO_CODE_TAILSCALE_SERVE`) instead of Local network, and `iglo.code pair` defaults to the
   Tailscale Serve URL (`--no-tailscale` for loopback). SSH device hosts stay.

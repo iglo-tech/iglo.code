@@ -1,14 +1,13 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
-import {
-  ProviderDriverKind,
-  type ModelCapabilities,
-  type ProviderOptionDescriptor,
-  type ServerProvider,
-  type ServerProviderModel,
-  type ServerProviderSkill,
-  type ServerProviderSlashCommand,
-  settingsSecretLiteral,
-} from "@t3tools/contracts";
+import type { ModelCapabilities, ProviderOptionDescriptor } from "@t3tools/contracts/model";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type {
+  ServerProvider,
+  ServerProviderModel,
+  ServerProviderSkill,
+  ServerProviderSlashCommand,
+} from "@t3tools/contracts/server";
+import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
 import type { OpenCodeSettings } from "../settings.ts";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
@@ -338,8 +337,11 @@ function markOpenCodeLegacy(
     readonly release: OpenCodeRelease;
   }>,
 ): Array<ServerProviderModel> {
-  const familyKey = ({ providerID, family }: OpenCodeRelease) =>
-    family ? `${providerID}/${family}` : undefined;
+  const familyKey = ({ providerID, id, family }: OpenCodeRelease) => {
+    // OpenRouter dates a rotating alias by its creation, even when its target changes.
+    if (providerID === "openrouter" && id.startsWith("~")) return undefined;
+    return family ? `${providerID}/${family}` : undefined;
+  };
   const active = new Map<
     string,
     Array<{ readonly released: number; readonly line: string; readonly price: string | undefined }>
@@ -990,17 +992,20 @@ const checkOpenCode2 = Effect.fn("checkOpenCode2")(function* (
       version,
     });
   }
-  return buildServerProvider({
-    presentation: OPENCODE_2_PRESENTATION,
-    enabled: true,
-    checkedAt,
-    models: openCode2ProviderModels(settings, result.value),
-    slashCommands: [COMPACT_SLASH_COMMAND],
-    probe:
-      result.value.length > 0
-        ? probe("ready", openCode2ReadyMessage(version, result.value.length))
-        : probe("warning", "OpenCode 2 is running, but it did not list any models yet."),
-  });
+  return {
+    ...buildServerProvider({
+      presentation: OPENCODE_2_PRESENTATION,
+      enabled: true,
+      checkedAt,
+      models: openCode2ProviderModels(settings, result.value),
+      slashCommands: [COMPACT_SLASH_COMMAND],
+      probe:
+        result.value.length > 0
+          ? probe("ready", openCode2ReadyMessage(version, result.value.length))
+          : probe("warning", "OpenCode 2 is running, but it did not list any models yet."),
+    }),
+    supportsThreadCheckpoint: true,
+  };
 });
 
 export const checkOpenCodeProviderStatus = Effect.fn("checkOpenCodeProviderStatus")(function* (

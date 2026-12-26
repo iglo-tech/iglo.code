@@ -1,9 +1,40 @@
-import { CommandId, MessageId, type OrchestrationV2Command } from "@t3tools/contracts";
+import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2Command,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
-import type * as ProjectionStore from "./ProjectionStore.ts";
 import { USAGE_LIMIT_MAX_OVERDUE_ARM_MS } from "@t3tools/shared/orchestrationV2ThreadError";
+import type * as ProjectionStore from "./ProjectionStore.ts";
+
+// A workflow can borrow an ordinary thread and a person can later use a workflow thread.
+// These are the persisted message keys of WorkflowAgentThreads and linked thread_send.
+// A linked launch hashes its key, but marks the thread with the first turn's origin.
+export function workflowMessage(run: OrchestrationV2Run, launchedByWorkflow: boolean) {
+  return (
+    (launchedByWorkflow && run.ordinal === 1) ||
+    /^workflow:[a-f0-9]{64}$/.test(run.userMessageId) ||
+    /^message:mcp:[^:]+:thread-send:workflow%3A[a-f0-9]{64}$/.test(run.userMessageId)
+  );
+}
+
+export const continuationSource = (run: OrchestrationV2Run) =>
+  run.restartContinuationOfRunId ??
+  run.usageLimitContinuationOfRunId ??
+  run.manualContinuationOfRunId;
 
 export const MAX_OVERDUE_ARM_MS = USAGE_LIMIT_MAX_OVERDUE_ARM_MS;
+
+export function quotaRetryTime(
+  candidate: Pick<
+    ProjectionStore.ProjectionLimitRecoveryCandidate,
+    "usageLimitResetAt" | "limitRecovery" | "snoozedUntil"
+  >,
+) {
+  const resetMs = Date.parse(candidate.usageLimitResetAt ?? candidate.limitRecovery?.resetAt ?? "");
+  const snoozeMs = candidate.snoozedUntil ? DateTime.toEpochMillis(candidate.snoozedUntil) : 0;
+  return Math.max(resetMs, snoozeMs);
+}
 
 export function limitRecoveryCommand(
   thread: ProjectionStore.ProjectionLimitRecoveryCandidate,

@@ -1,4 +1,4 @@
-import type { HostHealthAlert, HostSensorReading } from "@t3tools/contracts";
+import type { HostHealthAlert, HostSensorReading } from "@t3tools/contracts/hostHealth";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

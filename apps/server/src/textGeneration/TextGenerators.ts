@@ -1,13 +1,13 @@
+import { TextGenerationError } from "@t3tools/contracts/git";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   type ListTextGeneratorModelsInput,
   type ListTextGeneratorModelsResult,
-  type ProviderInstanceId,
-  TextGenerationError,
   type TextGeneratorConfig,
-  TextGeneratorError,
   type TextGeneratorModel,
+  TextGeneratorError,
   textGeneratorForSelection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Context from "effect/Context";
@@ -15,7 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
@@ -82,7 +82,10 @@ export const make = Effect.gen(function* () {
   const connect = Effect.fn("TextGenerators.connect")(function* (config: TextGeneratorConfig) {
     const label = generatorLabel(config);
     const apiKey = yield* requireSettingsSecret(secrets, config.apiKey).pipe(
-      Effect.mapError((cause) => new TextGeneratorRequestError({ detail: cause.message, cause })),
+      Effect.mapError(
+        (cause) =>
+          new TextGeneratorRequestError({ reason: "generator-auth", detail: cause.message, cause }),
+      ),
     );
     return { baseUrl: config.baseUrl, apiKey, label } satisfies TextGeneratorConnection;
   });
@@ -102,6 +105,8 @@ export const make = Effect.gen(function* () {
             new TextGenerationError({
               operation: request.operation,
               detail: error.detail,
+              retryable: error.retryable,
+              reason: error.reason ?? TextGenerationOperations.generatorFailureReason(error.status),
               cause: error,
             }),
         ),
@@ -118,6 +123,7 @@ export const make = Effect.gen(function* () {
         Effect.fail(
           new TextGenerationError({
             operation: request.operation,
+            reason: "generator-unavailable",
             detail: `${label} is off. Turn it on in Settings → Providers.`,
           }),
         )) satisfies TextGenerationOperations.Runner;

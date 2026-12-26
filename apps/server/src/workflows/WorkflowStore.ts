@@ -1,16 +1,14 @@
+import { type MilestoneEvent, MilestoneId } from "@t3tools/contracts/milestones";
 import {
-  type MilestoneEvent,
-  MilestoneId,
   type WorkflowCounts,
   type WorkflowRunProgress,
+  type WorkflowRunReference,
+  type WorkflowRunSubject,
   WorkflowReferenceKind,
   WorkflowRun,
-  type WorkflowRunReference,
   WorkflowRunStatus,
-  type WorkflowRunSubject,
   WorkflowStep,
-} from "@t3tools/contracts";
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
+} from "@t3tools/contracts/workflow";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -22,8 +20,9 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
+import type { AgentTurn } from "./WorkflowAgents.ts";
 import * as MilestoneHub from "../milestones/MilestoneHub.ts";
-import { graphemePrefix } from "../utils/graphemePrefix.ts";
+import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 export { WorkflowRun, WorkflowRunStatus, WorkflowStep };
 
@@ -48,6 +47,9 @@ export interface RunParent {
   readonly wait: string;
 }
 
+/** The thread or the run that started a run, which says what project it belongs to. */
+export type RunOrigin = { readonly threadId: string } | { readonly runId: string };
+
 /** A run as lists show it: everything but what it was started with, which can be a whole payload. */
 export interface RunSummaryRow {
   readonly run_id: string;
@@ -60,6 +62,7 @@ export interface RunSummaryRow {
   readonly tags_json: string;
   /** What the run is about, as a `WorkflowRunSubject` in JSON; null when it declared nothing. */
   readonly subject_json: string | null;
+  readonly origin_project_id: string | null;
   readonly status: WorkflowRunStatus;
   readonly detail: string | null;
   readonly result_json: string | null;
@@ -139,13 +142,6 @@ interface ReferenceRow {
 export const jsonText = (value: Schema.Json): string => JSON.stringify(value);
 export const jsonValue = (text: string): Schema.Json => JSON.parse(text) as Schema.Json;
 
-const cutGraphemes = (text: string, maxLength: number): string => {
-  const prefix = graphemePrefix(text, maxLength);
-  if (prefix || maxLength <= 0 || !text) return prefix;
-  // Keep some text even when the first cluster exceeds the whole budget.
-  return text.slice(0, splitsSurrogatePair(text, maxLength) ? maxLength - 1 : maxLength);
-};
-
 // A list shows a run's result as one line, so a larger one is sent as that line alone.
 const LISTED_RESULT_BYTES = 2_000;
 const LISTED_LINE_KEPT = 300;
@@ -156,7 +152,7 @@ const listedLine = (text: string, kept = LISTED_LINE_KEPT) => {
     .trim();
   if (line.length <= kept) return line;
   // One short of `kept`, so the ellipsis keeps it within.
-  return `${cutGraphemes(line, kept - 1)}…`;
+  return `${graphemePrefix(line, kept - 1)}…`;
 };
 const shortenResult = (result: Schema.Json): Schema.Json => {
   if (typeof result === "string") return listedLine(result);
@@ -208,15 +204,15 @@ const WAKE_REDONE_AFTER = Duration.seconds(30);
 // Long enough for a sender's retries, short enough that the table stays small.
 // Enough to read what a step said; the page that shows it is not a place for a whole report.
 const STEP_RESULT_KEPT = 8_000;
-const stepResultCut = (text: string) => `${cutGraphemes(text, STEP_RESULT_KEPT)}…`;
+const stepResultCut = (text: string) => `${graphemePrefix(text, STEP_RESULT_KEPT)}…`;
 /** The most runs waiting on a person the whole list holds, newest first. */
 export const WAITING_LISTED = 500;
 const DETAIL_KEPT = 2_000;
-export const detailCut = (text: string) => cutGraphemes(text, DETAIL_KEPT);
+export const detailCut = (text: string) => graphemePrefix(text, DETAIL_KEPT);
 const SIGNAL_IDS_KEPT = Duration.days(7);
 const REFERENCE_TITLE_KEPT = 300;
 const SUBJECT_TITLE_KEPT = 200;
-const subjectTitle = (title: string) => cutGraphemes(title, SUBJECT_TITLE_KEPT);
+const subjectTitle = (title: string) => graphemePrefix(title, SUBJECT_TITLE_KEPT);
 const idsKeptUntil = Effect.map(DateTime.now, (at) =>
   DateTime.formatIso(DateTime.addDuration(at, SIGNAL_IDS_KEPT)),
 );
@@ -264,6 +260,7 @@ export class WorkflowStore extends Context.Service<
       readonly idempotencyKey: string;
       readonly input: Schema.Json;
       readonly parent?: RunParent | undefined;
+      readonly originProjectId?: string | undefined;
     }) => Effect.Effect<void>;
     readonly runStatus: (
       runId: string,
@@ -314,14 +311,22 @@ export class WorkflowStore extends Context.Service<
     readonly runTags: (runId: string, tags: ReadonlyArray<string>) => Effect.Effect<void>;
     /** What the run is about from now on, in place of anything it said before. */
     readonly runSubject: (runId: string, subject: ReferenceInput) => Effect.Effect<void>;
-    /** Marks the step running and returns how many times it has now been started. */
+    /**
+     * Marks the step running and returns how many times it has now been started. `messageId` is
+     * the message an agent step is about to send.
+     */
     readonly stepStarted: (
       runId: string,
       name: string,
       kind: WorkflowStep["kind"],
+      messageId?: string,
     ) => Effect.Effect<number>;
+    /** The running agent step is about to send another message. */
+    readonly stepMessage: (runId: string, name: string, messageId: string) => Effect.Effect<void>;
     /** Takes back the start of a step that something outside it cut off: it was no try. */
     readonly stepCutOff: (runId: string, name: string) => Effect.Effect<void>;
+    /** Forgets the step's earlier tries, so its next start counts as its first. */
+    readonly stepTriesReset: (runId: string, name: string) => Effect.Effect<void>;
     readonly stepEnded: (
       runId: string,
       name: string,
@@ -435,6 +440,16 @@ export class WorkflowStore extends Context.Service<
     ) => Effect.Effect<void>;
     /** The threads of agent steps still running in this run, with each step's own turn. */
     readonly runningThreads: (runId: string) => Effect.Effect<ReadonlyArray<RunningThread>>;
+    readonly restoreAgentWait: (
+      wait: WaitRow,
+      step: string,
+      turn: AgentTurn,
+    ) => Effect.Effect<void>;
+    readonly ownsAgentWait: (
+      wait: WaitRow,
+      step: string,
+      turn: AgentTurn,
+    ) => Effect.Effect<boolean>;
     readonly waitAt: (address: SignalAddress) => Effect.Effect<WaitRow | undefined>;
     /** Every open wait on `key`, in one workflow or in all of them. */
     readonly waitsOn: (
@@ -510,7 +525,7 @@ export class WorkflowStore extends Context.Service<
     readonly runPruned: (workflow: string, key: string) => Effect.Effect<boolean>;
     readonly sidebarRuns: (
       ids?: readonly string[],
-    ) => Effect.Effect<ReadonlyArray<RunSummaryRow & { wakes_at: string | null }>>;
+    ) => Effect.Effect<ReadonlyArray<RunSummaryRow & { wakes_at: string | null; asks: number }>>;
     readonly runs: (
       status: WorkflowRunStatus | undefined,
       result?: "preview",
@@ -596,6 +611,28 @@ export interface PlaceRow {
   readonly state: "queued" | "returning";
 }
 
+/**
+ * Gives the turn a message started to the step that sent it, and says whether there is one: a
+ * running step of a run that has not ended. A step cut off while it launched never recorded its
+ * turn, and cancelling its run can only stop a turn that is recorded.
+ */
+export const adoptStepTurn = Effect.fn("WorkflowStore.adoptStepTurn")(function* (turn: {
+  readonly messageId: string;
+  readonly threadId: string;
+  readonly turnId: string;
+}) {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql`
+    UPDATE workflow_steps
+    SET thread_id = ${turn.threadId}, environment_id = NULL, turn_id = ${turn.turnId}
+    WHERE status = 'running' AND message_id = ${turn.messageId} AND EXISTS (
+      SELECT 1 FROM workflow_runs r WHERE r.run_id = workflow_steps.run_id AND r.ended_at IS NULL
+    )
+    RETURNING name
+  `;
+  return rows.length > 0;
+});
+
 export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const changes = yield* PubSub.unbounded<string>();
@@ -616,7 +653,7 @@ export const make = Effect.gen(function* () {
           SELECT run_id FROM workflow_run_references
           WHERE ${sql.in("kind", touchedKinds)} AND kind = ${subject.kind} AND key = ${subject.key}
         ))`;
-  const runColumns = sql`run_id, workflow, idempotency_key, version, engine_tag, title, status, detail, parent_run_id, parent_wait, pauses, held, tags_json, subject_json, started_at, updated_at, ended_at`;
+  const runColumns = sql`run_id, workflow, idempotency_key, version, engine_tag, title, status, detail, parent_run_id, parent_wait, pauses, held, tags_json, subject_json, origin_project_id, started_at, updated_at, ended_at`;
   const summaryColumns = sql`${runColumns}, result_json`;
   const previewColumns = sql`${runColumns}, COALESCE(
     (SELECT preview_json FROM workflow_run_result_previews WHERE run_id = workflow_runs.run_id),
@@ -924,12 +961,12 @@ export const make = Effect.gen(function* () {
       const inserted = yield* sql`
           INSERT INTO workflow_runs (
             run_id, workflow, version, engine_tag, idempotency_key, title, status, input_json,
-            parent_run_id, parent_wait, started_at, updated_at
+            parent_run_id, parent_wait, origin_project_id, started_at, updated_at
           ) VALUES (
             ${run.runId}, ${run.workflow}, ${run.version}, ${run.engineTag},
             ${run.idempotencyKey}, ${`${run.workflow} ${run.idempotencyKey}`}, 'running',
             ${jsonText(run.input)}, ${run.parent?.runId ?? null}, ${run.parent?.wait ?? null},
-            ${at}, ${at}
+            ${run.originProjectId ?? null}, ${at}, ${at}
           )
           ON CONFLICT DO NOTHING
           RETURNING run_id
@@ -1095,7 +1132,7 @@ export const make = Effect.gen(function* () {
       return true;
     }),
     runTitle: Effect.fn("WorkflowStore.runTitle")(function* (runId, title) {
-      const kept = cutGraphemes(title, 200);
+      const kept = graphemePrefix(title, 200);
       yield* write(runId, sql`UPDATE workflow_runs SET title = ${kept} WHERE run_id = ${runId}`);
     }),
     runTags: Effect.fn("WorkflowStore.runTags")(function* (runId, tags) {
@@ -1128,14 +1165,14 @@ export const make = Effect.gen(function* () {
       );
     }),
     // Progress is cached by watchers. Once a step write commits, its notification must go out.
-    stepStarted: Effect.fn("WorkflowStore.stepStarted")(function* (runId, name, kind) {
+    stepStarted: Effect.fn("WorkflowStore.stepStarted")(function* (runId, name, kind, messageId) {
       const at = yield* now;
       const rows = yield* sql<{ attempts: number | bigint }>`
-        INSERT INTO workflow_steps (run_id, name, kind, status, attempts, started_at)
-        VALUES (${runId}, ${name}, ${kind}, 'running', 1, ${at})
+        INSERT INTO workflow_steps (run_id, name, kind, status, attempts, started_at, message_id)
+        VALUES (${runId}, ${name}, ${kind}, 'running', 1, ${at}, ${messageId ?? null})
         ON CONFLICT (run_id, name) DO UPDATE
         SET status = 'running', attempts = attempts + 1, detail = NULL, ended_at = NULL,
-            started_at = excluded.started_at
+            started_at = excluded.started_at, message_id = excluded.message_id
         RETURNING attempts
       `.pipe(
         Effect.orDie,
@@ -1144,6 +1181,11 @@ export const make = Effect.gen(function* () {
       );
       return Number(rows[0]?.attempts ?? 1);
     }),
+    stepMessage: Effect.fn("WorkflowStore.stepMessage")(function* (runId, name, messageId) {
+      yield* sql`
+        UPDATE workflow_steps SET message_id = ${messageId} WHERE run_id = ${runId} AND name = ${name}
+      `.pipe(Effect.orDie);
+    }),
     stepCutOff: Effect.fn("WorkflowStore.stepCutOff")(function* (runId, name) {
       yield* write(
         runId,
@@ -1151,6 +1193,12 @@ export const make = Effect.gen(function* () {
           UPDATE workflow_steps SET attempts = attempts - 1
           WHERE run_id = ${runId} AND name = ${name} AND status = 'running' AND attempts > 0
         `,
+      );
+    }),
+    stepTriesReset: Effect.fn("WorkflowStore.stepTriesReset")(function* (runId, name) {
+      yield* write(
+        runId,
+        sql`UPDATE workflow_steps SET attempts = 0 WHERE run_id = ${runId} AND name = ${name}`,
       );
     }),
     stepEnded: Effect.fn("WorkflowStore.stepEnded")(function* (runId, name, status, detail) {
@@ -1541,6 +1589,41 @@ export const make = Effect.gen(function* () {
         },
       }));
     }),
+    // Older servers failed the step on a lost read. Restore the same turn on
+    // reopening its watch without counting another try.
+    restoreAgentWait: Effect.fn("WorkflowStore.restoreAgentWait")(function* (wait, step, turn) {
+      const restored = yield* sql`
+        UPDATE workflow_steps SET status = 'running', ended_at = NULL, detail = NULL
+        WHERE run_id = ${wait.run_id} AND name = ${step} AND status = 'failed'
+          AND turn_id = ${turn.turnId} AND thread_id = ${turn.threadId}
+          AND environment_id IS ${turn.environment ?? null}
+          AND EXISTS (
+            SELECT 1 FROM workflow_waits WHERE run_id = ${wait.run_id} AND name = ${wait.name}
+              AND token = ${wait.token} AND signalled_at IS NULL
+          )
+        RETURNING name
+      `.pipe(Effect.orDie);
+      if (restored.length > 0) yield* PubSub.publish(changes, wait.run_id);
+    }, Effect.uninterruptible),
+    ownsAgentWait: Effect.fn("WorkflowStore.ownsAgentWait")(function* (wait, step, turn) {
+      const updates = yield* PubSub.subscribe(changes);
+      const state = sql<{ status: string }>`
+        SELECT r.status FROM workflow_waits w
+        JOIN workflow_runs r ON r.run_id = w.run_id
+        JOIN workflow_steps s ON s.run_id = w.run_id
+        WHERE w.run_id = ${wait.run_id} AND w.name = ${wait.name} AND w.token = ${wait.token}
+          AND w.signalled_at IS NULL AND r.ended_at IS NULL AND r.status IN ('running', 'waiting', 'paused')
+          AND s.name = ${step} AND s.status = 'running' AND s.turn_id = ${turn.turnId}
+          AND s.thread_id = ${turn.threadId} AND s.environment_id IS ${turn.environment ?? null}
+      `.pipe(Effect.orDie);
+      // A sibling can pause the run without closing this turn's wait.
+      let rows = yield* state;
+      while (rows[0]?.status === "paused") {
+        yield* Effect.repeat(PubSub.take(updates), { until: (id) => id === wait.run_id });
+        rows = yield* state;
+      }
+      return rows.length > 0;
+    }, Effect.scoped),
     waitAt: Effect.fn("WorkflowStore.waitAt")(function* (address) {
       const rows = yield* (
         "runId" in address
@@ -1873,11 +1956,12 @@ export const make = Effect.gen(function* () {
       `.pipe(Effect.orDie);
     }),
     sidebarRuns: Effect.fn("WorkflowStore.sidebarRuns")(function* (ids) {
-      return yield* sql<RunSummaryRow & { wakes_at: string | null }>`
+      return yield* sql<RunSummaryRow & { wakes_at: string | null; asks: number }>`
         SELECT ${runColumns}, NULL AS result_json,
           (SELECT MIN(s.detail) FROM workflow_steps s
            WHERE r.status = 'waiting' AND s.run_id = r.run_id
-             AND s.kind = 'sleep' AND s.status = 'running') AS wakes_at
+             AND s.kind = 'sleep' AND s.status = 'running') AS wakes_at,
+          run_id IN (${openQuestionRuns}) AS asks
         FROM workflow_runs r
         WHERE status IN ('running', 'waiting', 'paused', 'stopped')
           ${ids === undefined ? sql`` : sql`AND run_id IN (SELECT value FROM json_each(${jsonText(ids)}))`}
@@ -1993,7 +2077,7 @@ export const make = Effect.gen(function* () {
     referenceNoted: Effect.fn("WorkflowStore.referenceNoted")(function* (runId, step, reference) {
       const at = yield* now;
       const addressJson = jsonText(reference.address);
-      const title = cutGraphemes(reference.title, REFERENCE_TITLE_KEPT);
+      const title = graphemePrefix(reference.title, REFERENCE_TITLE_KEPT);
       const changed = yield* sql
         .withTransaction(
           Effect.gen(function* () {

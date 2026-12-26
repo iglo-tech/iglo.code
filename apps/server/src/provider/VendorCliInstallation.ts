@@ -1,4 +1,5 @@
-import { ProviderDriverKind, type ProviderInstallState } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ProviderInstallState } from "@t3tools/contracts/providerSetup";
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
@@ -77,6 +78,7 @@ const DISPLAY_NAMES: Record<VendorCliInstallDriver, string> = {
   codex: "Codex",
   antigravity: "Antigravity",
   opencode: "OpenCode",
+  githubCopilot: "GitHub Copilot",
   kiro: "Kiro",
   pi: "Pi",
   muse: "Muse Code",

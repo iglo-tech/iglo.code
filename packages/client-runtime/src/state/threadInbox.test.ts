@@ -1,4 +1,5 @@
-import { EnvironmentId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -215,6 +216,18 @@ describe("resolveThreadListStatus", () => {
     updatedAt: "2026-03-09T10:00:00.000Z",
   };
   const idle = { hasPendingApprovals: false, hasPendingUserInput: false, runtime: null };
+
+  it("counts a starting delegate only while it is outside a confirmed quota wait", () => {
+    const starting = {
+      ...thread("delegate", true),
+      runtime: { ...runtime, status: "starting" as const },
+    };
+    const paused = { ...starting, delegateQuotaPaused: true };
+    expect(isThreadWorking(starting)).toBe(true);
+    expect(isThreadWorking(paused)).toBe(false);
+    expect(resolveThreadListStatus(paused)).toBe("limited");
+    expect(isThreadWorking({ ...paused, remoteWorking: true })).toBe(true);
+  });
 
   it("prioritizes awaiting input over a running runtime, below approval", () => {
     expect(

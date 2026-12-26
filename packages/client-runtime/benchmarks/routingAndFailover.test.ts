@@ -30,6 +30,7 @@ const ROUTING_CEILINGS = {
   "mobile-long-resume-open-sockets": 1,
   "cold-start-remembered-route-ms": 150,
   "cold-start-dual-local-same-tier-ms": 150,
+  "reconnect-silent-local-answering-tailnet-ms": 500,
   "disposal-open-sockets-after-disable": 0,
   "disposal-idle-requests-in-5m": 0,
 } as const;
@@ -644,6 +645,72 @@ const measureColdStartRouteMemory = Effect.fn("routingBenchmark.coldStartRouteMe
   },
 );
 
+const measureReconnectPastSilentLocal = Effect.fn("routingBenchmark.reconnectPastSilentLocal")(
+  function* () {
+    const silentOrigin = "http://127.0.0.1:30177";
+    const tailnetOrigin = "https://tail-77.tail1234.ts.net";
+    const box = Story.Host.define("bench-silent-local", {
+      label: "Firewalled Box",
+      httpBaseUrl: silentOrigin,
+      aliasOrigins: [tailnetOrigin],
+    });
+
+    let silentLocalMs = 0;
+
+    yield* Story.make({ name: "bench-reconnect-past-silent-local", hosts: [box] })(
+      Story.Client.registerBearer(box, {
+        httpBaseUrl: silentOrigin,
+        connectionId: "bearer:local-60",
+      }),
+      Story.Client.registerBearer(box, {
+        httpBaseUrl: tailnetOrigin,
+        connectionId: "bearer:tailnet-60",
+      }),
+      Story.Client.awaitConnected(box, { minGeneration: 1 }),
+      Story.do(
+        "keep a loopback just behind the tailnet, then reconnect once it is silent",
+        (state) =>
+          Effect.gen(function* () {
+            const host = state.host(box);
+            const local = host.endpointBehavior(silentOrigin);
+            const reconnect = Effect.fnUntraced(function* (generation: number) {
+              // An older session is stable, so losing it does not cool its route down.
+              yield* TestClock.adjust("31 seconds");
+              for (const socket of host.sockets) {
+                if (socket.readyState === FakeWebSocket.OPEN) socket.close(1012);
+              }
+              yield* state.platform.emitWakeup("application-active-long");
+              return yield* measureTimeUntil(
+                state
+                  .awaitState(
+                    box.environmentId,
+                    (s) => s.phase === "connected" && s.generation >= generation,
+                  )
+                  .pipe(Effect.asVoid),
+                10,
+                200,
+              );
+            });
+            host.endpointBehavior(tailnetOrigin).httpDelay = "100 millis";
+            local.httpDelay = "160 millis";
+            yield* reconnect(2);
+            expect((yield* state.currentPrepared(box.environmentId))?.httpBaseUrl).toContain(
+              silentOrigin,
+            );
+
+            local.httpSilent = true;
+            silentLocalMs = yield* reconnect(3);
+            expect((yield* state.currentPrepared(box.environmentId))?.httpBaseUrl).toContain(
+              tailnetOrigin,
+            );
+          }),
+      ),
+    );
+
+    return silentLocalMs;
+  },
+);
+
 describe("client multi-route failover, anti-flapping & connection hygiene benchmark", () => {
   it.effect("measures routing failover, anti-flapping, resume, and disposal ceilings", () =>
     Effect.gen(function* () {
@@ -654,6 +721,7 @@ describe("client multi-route failover, anti-flapping & connection hygiene benchm
       const relayRefused = yield* measureRelayRefusedDeadDirectAttempt();
       const mobileResume = yield* measureMobileLongResumeDeadSocket();
       const coldStart = yield* measureColdStartRouteMemory();
+      const silentLocalMs = yield* measureReconnectPastSilentLocal();
       const disposal = yield* measureDisposalHygiene();
 
       const metrics: ReadonlyArray<RoutingBenchmarkMetric> = [
@@ -740,6 +808,13 @@ describe("client multi-route failover, anti-flapping & connection hygiene benchm
           unit: "ms",
           observed: coldStart.dualLocalColdStartMs,
           ceiling: ROUTING_CEILINGS["cold-start-dual-local-same-tier-ms"],
+        },
+        {
+          id: "reconnect-silent-local-answering-tailnet-ms",
+          label: "Reconnect latency with [silent loopback, tailnet answering in 100 ms]",
+          unit: "ms",
+          observed: silentLocalMs,
+          ceiling: ROUTING_CEILINGS["reconnect-silent-local-answering-tailnet-ms"],
         },
         {
           id: "disposal-open-sockets-after-disable",

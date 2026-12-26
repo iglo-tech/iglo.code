@@ -5,10 +5,9 @@ import {
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   type AuthEnvironmentScope,
-  type EnvironmentId,
-  type MemoryEnvironmentStatus,
-  type ProjectId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { MemoryEnvironmentStatus } from "@t3tools/contracts/memory";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 

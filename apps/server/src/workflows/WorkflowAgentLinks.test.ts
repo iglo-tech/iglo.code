@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { EnvironmentId, OrchestratorMcpFailure, TrimmedNonEmptyString } from "@t3tools/contracts";
+import { EnvironmentId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { assert, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -418,7 +419,11 @@ it.effect("a turn someone stopped there is stopped, and a refused link fails at 
       ),
       stopped.layer,
     );
-    assert.deepInclude(stopped.calls.at(-1)?.arguments, { threadId: "thread-1", runId: "turn-1" });
+    assert.deepInclude(stopped.calls.at(-1)?.arguments, {
+      threadId: "thread-1",
+      runId: "turn-1",
+      reason: "Its workflow run was cancelled",
+    });
 
     const revoked = peer({
       thread_wait: [
@@ -433,6 +438,25 @@ it.effect("a turn someone stopped there is stopped, and a refused link fails at 
     ).pipe(Effect.flip);
     assert.match(error.reason, /link revoked/);
     assert.equal(revoked.calls.length, 1);
+    assert.equal(error.final, true);
+
+    // A link lost after the turn was seen at work is a new drop; one never reached is not.
+    const down = Array.from(
+      { length: 6 },
+      () => new OrchestratorMcpFailure({ code: "orchestration_error", message: "unreachable" }),
+    );
+    for (const seen of [true, false]) {
+      const dropped = peer({
+        thread_wait: [...(seen ? [{ ...waited, timedOut: true }] : []), ...down],
+      });
+      const lost = yield* Effect.provide(
+        Effect.flatMap(WorkflowAgentLinks.make, (links) =>
+          links.result({ threadId: "thread-1", turnId: "turn-1" }, "env-b"),
+        ),
+        dropped.layer,
+      ).pipe(Effect.flip, Effect.raceFirst(Effect.forever(TestClock.adjust("1 second"))));
+      assert.deepStrictEqual([lost.reached === true, lost.final === true], [seen, false]);
+    }
   }),
 );
 
@@ -449,6 +473,7 @@ it.effect("a turn that failed there reports the turn's error, not only its statu
     const there = peer({
       thread_wait: [{ ...waited, timedOut: false }],
       thread_read: [page, page, page],
+      workflow_turn_recover: [{ status: "failed" }],
     });
     const result = yield* Effect.provide(
       Effect.flatMap(WorkflowAgentLinks.make, (links) =>
@@ -462,6 +487,92 @@ it.effect("a turn that failed there reports the turn's error, not only its statu
     // The error comes with the status read: ending the step costs no extra call.
     assert.equal(there.calls.filter((call) => call.tool === "thread_read").length, 1);
   }),
+);
+
+it.effect("an older peer without structured recovery cannot certify a crash", () =>
+  Effect.gen(function* () {
+    const there = peer({
+      thread_wait: [{ ...waited, timedOut: false }],
+      thread_read: [run("failed")],
+      workflow_turn_recover: [
+        new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "The linked environment's iglo.code has no workflow_turn_recover tool. Update iglo.code there.",
+        }),
+      ],
+    });
+    const result = yield* Effect.provide(
+      Effect.flatMap(WorkflowAgentLinks.make, (links) =>
+        links.result({ threadId: "thread-1", turnId: "turn-1" }, "env-b"),
+      ),
+      there.layer,
+    );
+    assert.equal(result.ending, "limited");
+    assert.include(result.detail, "Update iglo.code there.");
+  }),
+);
+
+it.effect(
+  "a linked workflow follows the limited turn to its continuation, ignoring other replies",
+  () =>
+    Effect.gen(function* () {
+      const there = peer({
+        thread_wait: [
+          { ...waited, status: "failed", timedOut: false },
+          { ...waited, runId: "unsent", status: "cancelled", timedOut: false },
+          {
+            ...waited,
+            runId: "continued",
+            status: "completed",
+            timedOut: false,
+            output: { head: "abc" },
+          },
+        ],
+        thread_read: [
+          run("failed"),
+          readPage({ recentRuns: [threadRun("unsent", "cancelled", 2)] }),
+          readPage({ recentRuns: [threadRun("continued", "completed", 3)] }),
+          readPage({
+            items: [assistant(1, "continued", "done"), assistant(2, "other", "unrelated")],
+          }),
+        ],
+        workflow_turn_recover: [
+          // Each successful check resets the peer's five consecutive retries.
+          ...Array.from({ length: 6 }, () => [
+            new OrchestratorMcpFailure({ code: "orchestration_error", message: "route dropped" }),
+            { status: "pending" },
+          ]).flat(),
+          { status: "continued", runId: "unsent" },
+          { status: "continued", runId: "continued" },
+        ],
+      });
+      let checks = 0;
+      const result = yield* Effect.provide(
+        Effect.flatMap(WorkflowAgentLinks.make, (links) =>
+          links.result({ threadId: "thread-1", turnId: "turn-1" }, "env-b", {
+            canResume: Effect.sync(() => {
+              checks++;
+              return true;
+            }),
+          }),
+        ),
+        there.layer,
+      ).pipe(Effect.raceFirst(Effect.forever(TestClock.adjust("1 second"))));
+      const polls = there.calls.filter((c) => c.tool === "workflow_turn_recover");
+      assert.equal(checks, polls.length);
+      assert.isTrue(polls.every((c) => c.arguments.runId === "turn-1"));
+      assert.deepEqual(result, {
+        ending: "completed",
+        detail: "",
+        reply: "done",
+        output: { head: "abc" },
+      });
+      assert.deepEqual(
+        there.calls.filter((c) => c.tool === "thread_wait").map((c) => c.arguments.runId),
+        ["turn-1", "unsent", "continued"],
+      );
+    }),
 );
 
 it.effect("a turn that ended without its result is waited past until a later turn gives it", () =>

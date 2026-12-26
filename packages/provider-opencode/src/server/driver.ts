@@ -1,9 +1,8 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
-import {
-  ProviderDriverKind,
-  settingsSecretLiteral,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
+import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
+import { TextGenerationError } from "@t3tools/contracts/git";
 import { OpenCodeSettings } from "../settings.ts";
 import * as Cause from "effect/Cause";
 import * as Digest from "effect/crypto/Digest";
@@ -219,6 +218,27 @@ function selectOpenCodeRuntimeTextGeneration(
   v2: ProviderTextGeneration,
 ): ProviderTextGeneration {
   return {
+    generateThreadCheckpoint: Effect.fn("OpenCodeDriver.generateThreadCheckpoint")(
+      function* (input) {
+        const runtime = yield* resolve.pipe(
+          Effect.mapError(
+            (cause) =>
+              new TextGenerationError({
+                operation: "generateThreadCheckpoint",
+                detail: "Could not resolve OpenCode's runtime.",
+                cause,
+              }),
+          ),
+        );
+        if (runtime.generation === "v2" && v2.generateThreadCheckpoint) {
+          return yield* v2.generateThreadCheckpoint(input);
+        }
+        return yield* new TextGenerationError({
+          operation: "generateThreadCheckpoint",
+          detail: "Tool-free OpenCode compaction requires OpenCode 2.",
+        });
+      },
+    ),
     generateCommitMessage: (input) =>
       byOpenCodeRuntime(resolve, {
         v1: v1.generateCommitMessage(input),

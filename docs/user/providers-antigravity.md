@@ -62,7 +62,7 @@ yourself, then choose **Refresh provider status**. Provider settings show the
 path and version iglo.code links to. If the installer fails, its output is shown
 under the button.
 
-To use an `agy` somewhere else, set **Binary path** to it and update it yourself.
+To use an `agy` somewhere else, set **Command** to it and update it yourself.
 
 When Google releases a newer `agy`, it updates with your other providers from the
 sidebar **Update** button (see [Updating](updating.md)), which runs `agy update`.

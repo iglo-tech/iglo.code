@@ -15,7 +15,7 @@ with a harness underneath. iglo.code uses those harnesses; it does not work
 without one.
 
 Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google
-Antigravity, Kiro, Pi, Muse Code, or fx. [Provider setup](./install.md#providers)
+Antigravity, Kiro, Pi, Muse Code, fx, or GitHub Copilot. [Provider setup](./install.md#providers)
 
 ## Can I use it with my Claude Code subscription?
 
@@ -87,6 +87,6 @@ Windows is not supported. Any device with a modern browser can connect.
 
 Almost always, the CLI is not installed or not on the `PATH` of the machine that
 runs the server (not the device you browse from). Log in on that machine first,
-like `codex login` or `claude auth login`. Still missing? Point **Binary path**
+like `codex login` or `claude auth login`. Still missing? Point **Command**
 at it in provider settings. Version managers often cause this.
 [Provider setup](./install.md#providers)

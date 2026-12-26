@@ -504,6 +504,41 @@ export const migrationEntries = [
     () => import("./Migrations/175_PullRequestWatchCandidateIndex.ts"),
   ],
   [176, "RemoteResultIndex", () => import("./Migrations/176_RemoteResultIndex.ts")],
+  [177, "WorkflowRunOriginProject", () => import("./Migrations/177_WorkflowRunOriginProject.ts")],
+  [178, "DeletedThreadIndex", () => import("./Migrations/178_DeletedThreadIndex.ts")],
+  [179, "RunProviderInstanceIndex", () => import("./Migrations/179_RunProviderInstanceIndex.ts")],
+  [180, "WorkflowStepThreadIndexes", () => import("./Migrations/180_WorkflowStepThreadIndexes.ts")],
+  [
+    181,
+    "ProviderAutoUpdateReleases",
+    () => import("./Migrations/181_ProviderAutoUpdateReleases.ts"),
+  ],
+  [182, "ScheduledTaskCreatedFrom", () => import("./Migrations/182_ScheduledTaskCreatedFrom.ts")],
+  [183, "ContextHandoffWindowIndex", () => import("./Migrations/183_ContextHandoffWindowIndex.ts")],
+  [
+    184,
+    "ScopedMessageSearchThreadTriggers",
+    () => import("./Migrations/184_ScopedMessageSearchThreadTriggers.ts"),
+  ],
+  [185, "RefreshEscapeSearchText", () => import("./Migrations/185_RefreshEscapeSearchText.ts")],
+  [186, "WorkflowStepMessage", () => import("./Migrations/186_WorkflowStepMessage.ts")],
+  [
+    187,
+    "DeletedThreadCleanupClaims",
+    () => import("./Migrations/187_DeletedThreadCleanupClaims.ts"),
+  ],
+  [
+    188,
+    "LatestAuthoredMessageIndex",
+    () => import("./Migrations/188_LatestAuthoredMessageIndex.ts"),
+  ],
+  [189, "FewerEventIndexWrites", () => import("./Migrations/189_FewerEventIndexWrites.ts")],
+  [190, "ResumingMessageIndex", () => import("./Migrations/190_ResumingMessageIndex.ts")],
+  [
+    191,
+    "RunningNativeSubagentIndex",
+    () => import("./Migrations/191_RunningNativeSubagentIndex.ts"),
+  ],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -511,7 +546,7 @@ export const migrationManifest = migrationEntries.map(([id, name]) => [id, name]
 // Startup screens warn before steps that scan or rewrite every turn item, event, or message.
 const LONG_MIGRATION_IDS: ReadonlySet<number> = new Set([
   62, 64, 66, 68, 70, 71, 74, 75, 83, 84, 87, 88, 90, 94, 96, 97, 101, 133, 136, 137, 142, 152, 156,
-  164, 166, 168, 171,
+  164, 166, 168, 171, 185, 188, 189, 190,
 ]);
 
 // The newest migration that can outlast the fixed 30-minute deadline of older service launchers on
@@ -816,7 +851,8 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   ];
   yield* Effect.gen(function* () {
     const prefetch =
-      latestRecordedId > 0 && pending.some(([id]) => id === 142 || id === 152 || id === 156)
+      latestRecordedId > 0 &&
+      pending.some(([id]) => id === 142 || id === 152 || id === 156 || id === 189)
         ? yield* migrationPrefetch()
         : undefined;
     for (const [index, [id, name]] of pending.entries()) {

@@ -1,14 +1,11 @@
-import {
-  type DesktopUpdateChannel,
-  type ServerConfig,
-  ServerReleaseError,
-} from "@t3tools/contracts";
+import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
+import { type ServerConfig, ServerReleaseError } from "@t3tools/contracts/server";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { mSource, msg } from "gt-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import type { MessageResolver } from "~/i18n/messages";
 import { environmentSummaries } from "./presentation";

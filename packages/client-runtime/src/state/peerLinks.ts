@@ -1,18 +1,19 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
-  type EnvironmentId,
   isMovedThreadId,
   linkOriginIsFenced,
   type OrchestrationV2ThreadShell,
-  type PeerLinkSummary,
-  type PeerLinkThreadInput,
-  type ScopedThreadRef,
-  WS_METHODS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { PeerLinkSummary, PeerLinkThreadInput } from "@t3tools/contracts/peerLink";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {
@@ -193,6 +194,14 @@ export function createPeerLinkEnvironmentAtoms<R, E>(
       staleTimeMs: 5_000,
       refreshIntervalMs: 10_000,
       idleTtlMs: 0,
+    }),
+    checkHost: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:peerLinks:check-host",
+      tag: WS_METHODS.peerLinksCheckHost,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
+      },
     }),
     hostHealthHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:peer-links:host-health-history",

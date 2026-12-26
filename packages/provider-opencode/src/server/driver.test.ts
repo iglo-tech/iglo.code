@@ -6,12 +6,9 @@ import * as NodePath from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import {
-  DEFAULT_SERVER_SETTINGS,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { ProviderSessionId, ThreadId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import type { OpenCodeSettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
@@ -269,6 +266,66 @@ it.layer(layer)("OpenCodeDriver runtime selection", (it) => {
           capabilities.turns.supportsNativeGoals === true,
           version.endsWith("2.2.5") || version.endsWith("2.2.6"),
         );
+      }),
+  );
+
+  it.effect.each(["available", "cold", "missing", "rejected", "proxy", "malformed"] as const)(
+    "uses only the stateless endpoint for %s checkpoint generation",
+    (scenario) =>
+      Effect.gen(function* () {
+        const requests: string[] = [];
+        const slow = yield* Deferred.make<void>();
+        const replay = replayOpenCodeServer(OPENCODE_2_RESPONSES, "secret");
+        const server = HttpClient.make((request) => {
+          const route = new URL(request.url).pathname;
+          if (request.method !== "POST") return replay.execute(request);
+          requests.push(route);
+          assert.equal(route, "/api/experimental/generate");
+          if (scenario === "missing" || (scenario === "cold" && requests.length <= 2)) {
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                Response.json(
+                  { name: "ModelNotFoundError", data: { message: "No model yet" } },
+                  { status: 404 },
+                ),
+              ),
+            );
+          }
+          const entries = [{ section: "goal", text: "Keep parser escaping.", sources: ["brief"] }];
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              Response.json(
+                scenario === "available" || scenario === "cold"
+                  ? { data: { text: JSON.stringify({ entries }) } }
+                  : { message: "Unavailable" },
+                { status: scenario === "rejected" ? 403 : scenario === "proxy" ? 502 : 200 },
+              ),
+            ),
+          ).pipe(Effect.tap(() => (scenario === "cold" ? Deferred.await(slow) : Effect.void)));
+        });
+        const instance = yield* create(
+          { serverUrl: "http://127.0.0.1:4096", serverPassword: "secret" },
+          server,
+        );
+        assert.isDefined(instance.textGeneration.generateThreadCheckpoint);
+        const result = yield* instance.textGeneration.generateThreadCheckpoint!({
+          cwd: "/acme/app",
+          projectId: ProjectId.make("acme-app"),
+          modelSelection: { instanceId: instance.instanceId, model: "openai/gpt-5.4" },
+          prompt: "Historical data for the checkpoint",
+        }).pipe(Effect.result, Effect.forkScoped);
+        yield* TestClock.adjust("60 seconds");
+        yield* Deferred.succeed(slow, undefined);
+        const reply = yield* Fiber.join(result);
+        assert.equal(
+          reply._tag,
+          scenario === "available" || scenario === "cold" ? "Success" : "Failure",
+        );
+        if (reply._tag === "Failure")
+          assert.equal(reply.failure.retryable === true, scenario === "proxy");
+        assert.lengthOf(requests, scenario === "cold" ? 3 : scenario === "missing" ? 4 : 1);
       }),
   );
 
@@ -680,12 +737,13 @@ const npmGlobalInstall = (prefix: string, packagePath: ReadonlyArray<string>, bi
   const link = NodePath.join(prefix, "bin", "opencode");
   NodeFS.mkdirSync(NodePath.dirname(link), { recursive: true });
   NodeFS.symlinkSync(target, link);
+  NodeFS.writeFileSync(NodePath.join(prefix, "bin", "npm"), "#!/bin/sh\n", { mode: 0o755 });
   return link;
 };
 const resolveUpdate = (generation: "v1" | "v2", binaryPath: string) =>
   ProviderMaintenance.resolveProviderMaintenanceCapabilitiesEffect(openCodeUpdateFor(generation), {
     binaryPath,
-    env: { PATH: "" },
+    env: { PATH: NodePath.dirname(binaryPath) },
   }).pipe(
     Effect.provideService(
       ChildProcessSpawner.ChildProcessSpawner,

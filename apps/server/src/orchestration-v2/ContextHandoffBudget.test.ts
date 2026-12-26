@@ -1,19 +1,22 @@
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { assert, describe, it } from "@effect/vitest";
 import {
-  type ChatAttachment,
   ContextHandoffId,
+  EnvironmentId,
+  ScheduledTaskId,
   MessageId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ProviderThreadId,
   RunId,
   ThreadId,
   TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import {
   OrchestrationV2ContextHandoff,
   type OrchestrationV2HistoricalMessage,
   type OrchestrationV2ProviderThread,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -24,13 +27,18 @@ import {
   handoffByteCap,
   handoffCoverage,
   historyCost,
+  renderHistory,
   historyResponseItems,
   limitCommandOutput,
   selectHistory,
   historicalMessage,
 } from "@t3tools/provider-core/server/handoffBudget";
 import { projectContextHandoffForWire } from "./WireProjection.ts";
-import { deliverContextHandoffs } from "./ContextHandoffDelivery.ts";
+import {
+  checkpointDeliveryCost,
+  deliverContextHandoffs,
+  checkpointCoveredIds,
+} from "./ContextHandoffDelivery.ts";
 
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const decodeHandoff = Schema.decodeUnknownSync(OrchestrationV2ContextHandoff);
@@ -71,6 +79,22 @@ const message = (
   providerThreadId: ProviderThreadId.make("provider-thread:source"),
   status: "interrupted",
   kind: role === "user" ? "user_message" : "assistant_message",
+});
+const historyItem = (id: string, run: number) => ({
+  id: TurnItemId.make(id),
+  threadId,
+  runId: RunId.make(`run:${run}`),
+  nodeId: null,
+  providerThreadId: providerThread.id,
+  providerTurnId: null,
+  nativeItemRef: null,
+  parentItemId: null,
+  ordinal: 1,
+  status: "completed" as const,
+  title: null,
+  startedAt: now,
+  completedAt: now,
+  updatedAt: now,
 });
 const messages = [
   message("item:one", "user", "Preserve every line.\n\n  And this indentation.\n"),
@@ -284,22 +308,6 @@ describe("handoff budget", () => {
   });
 
   describe("verbose command output at the default budget", () => {
-    const item = (id: string, run: number) => ({
-      id: TurnItemId.make(id),
-      threadId,
-      runId: RunId.make(`run:${run}`),
-      nodeId: null,
-      providerThreadId: providerThread.id,
-      providerTurnId: null,
-      nativeItemRef: null,
-      parentItemId: null,
-      ordinal: 1,
-      status: "completed" as const,
-      title: null,
-      startedAt: now,
-      completedAt: now,
-      updatedAt: now,
-    });
     const turn = (
       id: string,
       run: number,
@@ -320,7 +328,7 @@ describe("handoff budget", () => {
     const command = (run: number, n: number, output: string) =>
       historicalMessage(
         limitCommandOutput({
-          ...item(`c${run}-${n}`, run),
+          ...historyItem(`c${run}-${n}`, run),
           type: "command_execution",
           input: `step ${n}`,
           output,
@@ -366,7 +374,7 @@ describe("handoff budget", () => {
     it("classifies /compact before history drops its attachments", () => {
       const compact = (attachments: ReadonlyArray<ChatAttachment>) =>
         historicalMessage({
-          ...item("u203", 203),
+          ...historyItem("u203", 203),
           type: "user_message",
           createdBy: "user",
           creationSource: "web",
@@ -419,6 +427,104 @@ describe("handoff budget", () => {
       assert.deepEqual(conversationIds(selected.messages), conversationIds(candidates));
       assert.include(ids, TurnItemId.make("c6-1"));
     });
+  });
+
+  it("asks only selected messages for attached context and never drops a message for it", () => {
+    const history = [
+      message("item:old", "user", `Keep these constraints. ${"word ".repeat(400)}`),
+      message("item:big", "assistant", "x".repeat(8_000)),
+      message("item:new", "user", "Fix the comment."),
+    ];
+    const asked: Array<number> = [];
+    const select = (
+      attached: Record<number, { attachedComments: string; attachedExcerpts: string }>,
+    ) =>
+      selectHistory({
+        messages: history,
+        coverage: "coverage",
+        budget: 4_096,
+        attached: (index) => {
+          asked.push(index);
+          return attached[index];
+        },
+      });
+    const baseline = selectHistory({ messages: history, coverage: "coverage", budget: 4_096 });
+    assert.deepEqual(
+      baseline.messages.map((item) => item.itemId),
+      ["item:old", "item:new"],
+    );
+
+    const roomy = select({
+      2: { attachedComments: "[Review comment c]\nrename", attachedExcerpts: "+a" },
+    });
+    assert.deepEqual(asked, [2, 0]);
+    assert.deepEqual(roomy.messages, [
+      history[0]!,
+      { ...history[2]!, attachedComments: "[Review comment c]\nrename", attachedExcerpts: "+a" },
+    ]);
+    assert.include(
+      renderHistory(roomy.messages, roomy.context),
+      "Fix the comment.\n[Review comment c]\nrename\n+a",
+    );
+    assert.isAtMost(historyCost(roomy.messages, roomy.context), 4_096);
+
+    // Comments on the older message come before the newer message's excerpt, and neither costs a message.
+    const tight = select({
+      0: { attachedComments: "old comment", attachedExcerpts: "y".repeat(4_000) },
+      2: { attachedComments: "new comment", attachedExcerpts: "z".repeat(600) },
+    });
+    assert.deepEqual(tight.messages, [
+      { ...history[0]!, attachedComments: "old comment" },
+      { ...history[2]!, attachedComments: "new comment", attachedExcerpts: "z".repeat(600) },
+    ]);
+    assert.isAtMost(historyCost(tight.messages, tight.context), 4_096);
+
+    const full = select({ 0: { attachedComments: "c".repeat(4_000), attachedExcerpts: "e" } });
+    assert.deepEqual(full.messages, [history[0]!, history[2]!]);
+    assert.equal(full.context, baseline.context);
+  });
+
+  it("keeps the user's comments and excerpts ahead of tool activity when history is over budget", () => {
+    const comment = `[Review comment c]\ncomment:\n  ${"Please rename this to grandTotal73. ".repeat(10)}`;
+    const history = [
+      message("item:first", "user", "Build the cart."),
+      ...Array.from({ length: 200 }, (_, index) => ({
+        ...message(
+          `item:tool-${index}`,
+          "assistant",
+          "Tool call: Read (arguments and result not included)",
+        ),
+        kind: "dynamic_tool",
+      })),
+      message("item:reply", "assistant", "Done."),
+      message("item:new", "user", "Fix this."),
+    ];
+    const commented = { ...history.at(-1)!, attachedComments: comment };
+    const select = (budget: number, messages: ReadonlyArray<OrchestrationV2HistoricalMessage>) =>
+      selectHistory({
+        messages: messages.map(({ attachedComments: _, attachedExcerpts: __, ...item }) => item),
+        coverage: "coverage",
+        budget,
+        attached: (index) => {
+          const { attachedComments, attachedExcerpts } = messages[index]!;
+          return {
+            ...(attachedComments === undefined ? {} : { attachedComments }),
+            ...(attachedExcerpts === undefined ? {} : { attachedExcerpts }),
+          };
+        },
+      });
+    const excerpt = "[Terminal t zsh lines 1-200]\n" + "FAIL cart.test.ts\n".repeat(40);
+    const prepared = select(8_192, [
+      ...history.slice(0, -1),
+      { ...commented, attachedExcerpts: excerpt },
+    ]);
+    assert.isAbove(prepared.omittedItems, 0);
+    assert.deepEqual(prepared.messages.at(-1), { ...commented, attachedExcerpts: excerpt });
+    assert.isAtMost(historyCost(prepared.messages, prepared.context), 8_192);
+    // Delivery selects again from what preparation stored, under a smaller budget.
+    const delivered = select(4_096, prepared.messages);
+    assert.deepEqual(delivered.messages.at(-1), prepared.messages.at(-1));
+    assert.isAtMost(historyCost(delivered.messages, delivered.context), 4_096);
   });
 
   it("points history recovery at the omitted items instead of a read from the thread's start", () => {
@@ -654,12 +760,418 @@ describe("handoff delivery", () => {
           durable.delivery?.itemIds,
           messages.map((item) => item.itemId),
         );
-        assert.deepEqual(durable.delivery?.omittedItemIds, [
-          omittedBeforeDelivery,
-          oversized.itemId,
-        ]);
+        assert.deepEqual(durable.history?.omittedItemIds, [omittedBeforeDelivery]);
+        assert.deepEqual(durable.delivery?.omittedItemIds, [oversized.itemId]);
         assert.deepEqual(decodeHandoff(durable).delivery, durable.delivery);
       }),
+  );
+
+  it.effect("reserves quoted slash commands before rotating to a saved checkpoint", () =>
+    Effect.gen(function* () {
+      const history = {
+        ...handoff.history!,
+        messages: [message("tail", "assistant", " /test".repeat(500))],
+        omittedItems: 31,
+        omittedItemIds: Array.from({ length: 31 }, (_, i) =>
+          TurnItemId.make("omitted-" + i + "-".repeat(150)),
+        ),
+        checkpoint: {
+          entries: [],
+          originals: [JSON.stringify({ text: " /a".repeat(6_000) })],
+          state: "{}",
+          prefix: "fixture",
+          fingerprint: "fixture",
+          modelSelection: { instanceId: providerThread.providerInstanceId, model: "fixture" },
+        },
+      };
+      const budget = checkpointDeliveryCost(history);
+      const result = yield* deliverContextHandoffs({
+        handoffs: [{ ...handoff, history }],
+        providerThread,
+        budget,
+        alreadyDeliveredItemIds: new Set(),
+        persist: () => Effect.void,
+      });
+      assert.include(result.context, "item=tail");
+      assert.include(result.context, "omitted-30");
+      assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
+    }),
+  );
+
+  it.effect("fits rebuilt reports into a smaller retry window without cutting owner limits", () =>
+    Effect.gen(function* () {
+      const budget = handoffByteCap(8_192);
+      const originals = [
+        JSON.stringify({
+          author: "user",
+          text: "No releases." + "Owner constraints. ".repeat(250),
+        }),
+        ...Array.from({ length: 30 }, (_, position) =>
+          JSON.stringify({
+            author: "automated input",
+            position,
+            id: String(position),
+            text: "Long report. ".repeat(45),
+          }),
+        ),
+        JSON.stringify({ author: "automated input", id: "last", text: "Work reverted." }),
+      ];
+      const history = {
+        ...handoff.history!,
+        messages: [message("tail", "assistant", "Latest response.")],
+        omittedItems: 31,
+        omittedItemIds: Array.from({ length: 31 }, (_, i) =>
+          TurnItemId.make("omitted-" + i + "-".repeat(150)),
+        ),
+        checkpoint: {
+          entries: [
+            { section: "goal" as const, text: "Project context. ".repeat(420), sources: ["brief"] },
+          ],
+          originals,
+          state: "Active task. ".repeat(220),
+          prefix: "legacy",
+          fingerprint: "legacy",
+          modelSelection: { instanceId: providerThread.providerInstanceId, model: "fixture" },
+        },
+      };
+      assert.isAbove(checkpointDeliveryCost(history), budget);
+      let stored = handoff;
+      const result = yield* deliverContextHandoffs({
+        handoffs: [{ ...handoff, history }],
+        providerThread,
+        budget,
+        alreadyDeliveredItemIds: new Set(),
+        persist: (record) =>
+          Effect.sync(() => {
+            stored = record;
+          }),
+      });
+      yield* result.delivered;
+      assert.include(result.context, "Earlier reports omitted");
+      assert.include(result.context, ", 0, 1, 2");
+      assert.include(stored.delivery?.omittedItemIds ?? [], TurnItemId.make("0"));
+      assert.deepEqual(stored.delivery?.itemIds, [TurnItemId.make("tail")]);
+      assert.include(result.context, "No releases.");
+      assert.include(result.context, "Work reverted.");
+      assert.include(result.context, "Latest response.");
+      assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
+    }),
+  );
+
+  it.effect(
+    "keeps a complete checkpoint tail and the newest report when only older reports need trimming",
+    () =>
+      Effect.gen(function* () {
+        const tail = Array.from({ length: 10 }, (_, i) =>
+          message(
+            "reply-" + i + "-".repeat(145),
+            "assistant",
+            i === 1 ? "Parser merged." : "Checked.",
+          ),
+        );
+        const reports = Array.from({ length: 35 }, (_, i) =>
+          JSON.stringify({
+            author: "automated input",
+            id: "report-" + i + "-".repeat(145),
+            text: "Old status. ".repeat(20),
+          }),
+        );
+        const history = {
+          ...handoff.history!,
+          messages: tail,
+          checkpoint: {
+            entries: [],
+            originals: [
+              JSON.stringify({ author: "user", text: "No releases." }),
+              ...reports,
+              JSON.stringify({ author: "automated input", id: "undo", text: "Change reverted." }),
+            ],
+            state: "{}",
+            prefix: "legacy",
+            fingerprint: "legacy",
+            modelSelection: { instanceId: providerThread.providerInstanceId, model: "fixture" },
+          },
+        };
+        for (const budget of [
+          checkpointDeliveryCost(history),
+          checkpointDeliveryCost({
+            ...history,
+            checkpoint: {
+              ...history.checkpoint,
+              originals: history.checkpoint.originals.slice(-1),
+            },
+            omittedItemIds: reports.map((_, i) => "report-" + i + "-".repeat(145)),
+          }) + 300,
+        ]) {
+          const result = yield* deliverContextHandoffs({
+            handoffs: [{ ...handoff, history }],
+            providerThread,
+            budget,
+            alreadyDeliveredItemIds: new Set(),
+            persist: () => Effect.void,
+          });
+          assert.include(result.context, "Parser merged.");
+          assert.include(result.context, "Change reverted.");
+          assert.include(result.context, "No releases.");
+          assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
+        }
+        const input = {
+          ...historyItem("agent-report", 42),
+          type: "user_message",
+          createdBy: "agent",
+          creationSource: "mcp",
+          messageId: MessageId.make("m42"),
+          inputIntent: "turn_start",
+          text: "Automated progress update.",
+          attachments: [],
+        } as const;
+        const report = historicalMessage(input)!;
+        const scheduled = historicalMessage({
+          ...input,
+          ...historyItem("scheduled", 43),
+          createdBy: "user",
+          scheduledTaskId: ScheduledTaskId.make("schedule"),
+          text: "/checks",
+        })!;
+        const linked = historicalMessage({
+          ...input,
+          linkedSender: { environmentId: EnvironmentId.make("remote"), threadId, title: "Test" },
+        })!;
+        const followUp = historicalMessage({
+          ...input,
+          ...historyItem("follow-up", 44),
+          createdBy: "user",
+          creationSource: "web",
+          text: "Check the tests again.",
+        })!;
+        const legacy = message("legacy", "user", report.text);
+        for (const automated of [report, scheduled, linked]) assert.isFalse(automated.humanInput);
+        const budget = checkpointDeliveryCost(history) + 2_500;
+        for (const { inside, length, updates, oldFormat } of [
+          { inside: true, length: 6_000, updates: [report] },
+          { inside: false, length: 6_000, updates: [report] },
+          { inside: false, length: 6_000, updates: [followUp, report] },
+          { inside: true, length: 6_000, updates: [followUp, report] },
+          { inside: false, length: 6_000, updates: [linked, scheduled] },
+          { inside: false, length: 6_000, updates: [legacy], oldFormat: true },
+          { inside: false, length: budget - 1_000, updates: [scheduled] },
+          { inside: true, length: budget - 1_000, updates: [report] },
+        ]) {
+          const text = "Review only. " + "x".repeat(length);
+          const correction = oldFormat
+            ? message("correction", "user", text)
+            : historicalMessage({
+                ...input,
+                ...historyItem("correction", 41),
+                createdBy: "user",
+                creationSource: "web",
+                text,
+              })!;
+          const delta = (id: string, rows: ReadonlyArray<OrchestrationV2HistoricalMessage>) =>
+            decodeHandoff({
+              ...handoff,
+              id: ContextHandoffId.make(id),
+              strategy: "delta_since_target_last_seen",
+              history: { ...handoff.history!, messages: rows },
+            });
+          const requests =
+            inside || oldFormat
+              ? [correction]
+              : [{ ...message("early", "user", "Publish it."), humanInput: true }, correction];
+          const deltas =
+            updates.includes(followUp) && !inside
+              ? [delta("retry", requests), delta("later", updates)]
+              : [delta("retry", [...requests, ...updates])];
+          const missed = inside ? [correction, ...updates.filter((item) => item === followUp)] : [];
+          const saved =
+            inside || oldFormat
+              ? {
+                  ...history,
+                  omittedItems: missed.length,
+                  checkpoint: {
+                    ...history.checkpoint,
+                    originals: [
+                      JSON.stringify({ position: 0, author: "user", text: "Publish it." }),
+                      ...history.checkpoint.originals,
+                    ],
+                    retryPositions: missed.map(
+                      ({ itemId }, index) => [itemId, 40 + index] as const,
+                    ),
+                    humanSources: missed.map(({ itemId }) => ({ threadId, itemIds: [itemId] })),
+                  },
+                }
+              : history;
+          const deliveredIds: TurnItemId[] = [];
+          const omittedIds: TurnItemId[] = [];
+          let checkpointDelivery = handoff.delivery;
+          const result = yield* deliverContextHandoffs({
+            handoffs: [{ ...handoff, history: saved }, ...deltas],
+            providerThread,
+            budget,
+            alreadyDeliveredItemIds: new Set(),
+            persist: (record) =>
+              Effect.sync(() => {
+                if (record.id === handoff.id) checkpointDelivery = record.delivery;
+                else {
+                  deliveredIds.push(...(record.delivery?.itemIds ?? []));
+                  omittedIds.push(...(record.delivery?.omittedItemIds ?? []));
+                }
+              }),
+          });
+          yield* result.delivered;
+          assert.include(result.context, "Parser merged.");
+          assert.include(result.context, "Change reverted.");
+          assert.include(result.context, "No releases.");
+          assert.isAtMost(Buffer.byteLength(JSON.stringify(result.context)), budget);
+          if (length === budget - 1_000) {
+            assert.notInclude(result.context, "Earlier reports omitted");
+            if (!inside) assert.include(result.context, "Earlier requests may be superseded");
+            assert.include(result.context, '"correction"');
+            assert.include(
+              inside ? (checkpointDelivery?.omittedItemIds ?? []) : omittedIds,
+              correction.itemId,
+            );
+          } else {
+            assert.include(result.context, correction.text);
+            if (!oldFormat) assert.include(result.context, "[Historical automated input;");
+            assert.include(deliveredIds, updates.at(-1)!.itemId);
+            if (updates.includes(followUp)) {
+              assert.include(result.context, followUp.text);
+              assert.include(deliveredIds, followUp.itemId);
+              assert.notInclude(checkpointDelivery?.omittedItemIds ?? [], followUp.itemId);
+              assert.isBelow(
+                result.context.indexOf(correction.text),
+                result.context.indexOf(followUp.text),
+              );
+            }
+            if (inside || oldFormat || updates.includes(followUp)) {
+              assert.include(result.context, "Publish it.");
+              assert.isBelow(
+                result.context.indexOf("Publish it."),
+                result.context.indexOf(correction.text),
+              );
+            }
+            assert.include(deliveredIds, correction.itemId);
+            assert.notInclude(omittedIds, correction.itemId);
+            assert.notInclude(checkpointDelivery?.omittedItemIds ?? [], correction.itemId);
+            assert.isNotEmpty(checkpointDelivery?.omittedItemIds ?? []);
+          }
+        }
+      }),
+  );
+
+  it.effect(
+    "restores a dropped human prompt at its original position before a later correction",
+    () =>
+      Effect.gen(function* () {
+        const request = message(
+          "request",
+          "user",
+          "a".repeat(3_500) + " Never publish the output. " + "b".repeat(7_500),
+        );
+        const paged = message("paged", "user", "Leave every file in place.");
+        const oversized = TurnItemId.make("too-large");
+        const checkpoint = {
+          entries: [],
+          originals: [
+            JSON.stringify({
+              id: request.itemId,
+              thread: threadId,
+              position: 0,
+              author: "user",
+              kind: "user_message",
+              text: "aaa […] bbb",
+              excerpted: true,
+            }),
+            JSON.stringify({
+              id: "correction",
+              thread: threadId,
+              position: 1,
+              author: "user",
+              text: "Review only.",
+            }),
+          ],
+          originalItemIds: [request.itemId, "correction"],
+          humanSources: [{ threadId, itemIds: [request.itemId, oversized] }],
+          humanSourcesPage: { threadId, count: 1 },
+          retryPositions: [
+            [paged.itemId, 2],
+            [oversized, 3],
+          ] as const,
+          state: "{}",
+          prefix: "legacy",
+          fingerprint: "legacy",
+          modelSelection: { instanceId: providerThread.providerInstanceId, model: "fixture" },
+        };
+        const saved = {
+          ...handoff,
+          history: { ...handoff.history!, messages: [], omittedItems: 3, checkpoint },
+        };
+        assert.deepEqual(checkpointCoveredIds(saved), ["correction"]);
+        const result = yield* deliverContextHandoffs({
+          handoffs: [
+            saved,
+            {
+              ...handoff,
+              id: ContextHandoffId.make("retry"),
+              strategy: "delta_since_target_last_seen",
+              history: {
+                ...handoff.history!,
+                omittedItems: 1,
+                omittedItemIds: [oversized],
+                messages: [
+                  request,
+                  paged,
+                  message("correction", "user", "Review only.\n[Reply plan: thread_read(...)]"),
+                ],
+              },
+            },
+          ],
+          providerThread,
+          budget: 64_000,
+          alreadyDeliveredItemIds: new Set(),
+          persist: () => Effect.void,
+        });
+        assert.include(result.context, request.text);
+        assert.include(result.context, paged.text);
+        assert.notInclude(result.context, "more inputs in conversation history");
+        assert.isBelow(
+          result.context.indexOf(request.text),
+          result.context.indexOf("Review only."),
+        );
+        assert.notInclude(result.context, "aaa […] bbb");
+        assert.include(result.context, "omitted 1 item.");
+        assert.include(result.context, JSON.stringify([{ threadId, itemIds: [oversized] }]));
+        assert.include(result.context, "[Reply plan: thread_read(");
+      }),
+  );
+
+  it.effect("stores each omitted item ID once per handoff record", () =>
+    Effect.gen(function* () {
+      const omitted = TurnItemId.make("item:omitted-during-preparation");
+      const stored: Array<string> = [];
+      const result = yield* deliverContextHandoffs({
+        handoffs: [
+          {
+            ...handoff,
+            history: { ...handoff.history!, omittedItems: 1, omittedItemIds: [omitted] },
+          },
+        ],
+        providerThread,
+        budget: 16_000,
+        alreadyDeliveredItemIds: new Set(),
+        persist: (value) =>
+          encodeJson(value).pipe(
+            Effect.orDie,
+            Effect.map((json) => {
+              stored.push(json);
+            }),
+          ),
+      });
+      yield* result.delivered;
+      assert.isNotEmpty(stored);
+      for (const json of stored) assert.isAtMost(json.split(omitted).length - 1, 1);
+    }),
   );
 
   const deliveredIds = (history: ReadonlyArray<OrchestrationV2HistoricalMessage>) =>
@@ -913,6 +1425,34 @@ describe("handoff delivery", () => {
   );
 
   // regression: #48992 Antigravity ran `/teamwork` and `/goal` quoted in inline handoff history as user commands.
+  it.effect("delivers stored attached context while it fits, with its slash commands quoted", () =>
+    Effect.gen(function* () {
+      const commented = {
+        ...message("item:commented", "user", "Fix the comment."),
+        attachedComments: "[Review comment c]\ncomment:\n  run /goal here",
+        attachedExcerpts: `[Review comment c diff]\n${"+x\n".repeat(2_000)}`,
+      };
+      const deliver = (budget: number) =>
+        deliverContextHandoffs({
+          handoffs: [{ ...handoff, history: { ...handoff.history!, messages: [commented] } }],
+          providerThread,
+          budget,
+          alreadyDeliveredItemIds: new Set(),
+          persist: () => Effect.void,
+        });
+      const roomy = yield* deliver(16_000);
+      assert.include(
+        roomy.context,
+        "Fix the comment.\n[Review comment c]\ncomment:\n  run /\u2060goal here",
+      );
+      assert.include(roomy.context, "[Review comment c diff]\n+x");
+      const tight = yield* deliver(4_096);
+      assert.include(tight.context, "run /\u2060goal here");
+      assert.notInclude(tight.context, "[Review comment c diff]");
+      assert.include(tight.context, "Selected 1 intact item; omitted 0 items.");
+    }),
+  );
+
   it.effect("keeps slash commands quoted in inline history from reading as commands", () =>
     Effect.gen(function* () {
       const line = "Goals /goal Swarms /swarm Agent teams /teamwork";

@@ -1,4 +1,6 @@
-import { EnvironmentId, type HostHealthSnapshot, type PeerLinkSummary } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HostHealthSnapshot } from "@t3tools/contracts/hostHealth";
+import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -79,6 +81,8 @@ vi.mock(import("./useHostHealth"), async (original) => ({
   ...(await original()),
   useFleetNetwork: () => network,
   useHostHealthSnapshot: (host: FleetHost | null) => ({
+    stale: false,
+    problem: null,
     data: host?.availability === "live" ? snapshot : null,
     dataUpdatedAt: 0,
     error: null,

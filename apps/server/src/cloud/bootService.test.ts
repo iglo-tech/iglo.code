@@ -1,4 +1,4 @@
-import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts";
+import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts/desktopBootstrap";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -11,8 +11,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import { CliError } from "effect/cli";
-import { HttpClient } from "effect/http";
+import * as CliError from "effect/cli/CliError";
+import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProcessRunner from "../processRunner.ts";
@@ -264,10 +264,11 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
                   input.args[0] === "show-user" &&
                   control.linger === undefined) ||
                 (input.args[1] === "is-active" && !control.active) ||
-                (input.command === "launchctl" && input.args[0] === "print" && !control.active) ||
                 (input.args[1] === "is-enabled" && !control.enabled)
               ? 1
-              : 0,
+              : input.command === "launchctl" && input.args[0] === "print" && !control.active
+                ? 113
+                : 0,
         ),
         timedOut: false,
         stdoutTruncated: false,
@@ -548,6 +549,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       }
       const discoveredService = yield* makeService();
 
+      expect(plan.logPath).toBe(path.join(plan.baseDir, "userdata", "logs", "boot-service.log"));
       expect(parseServiceState(yield* fs.readFileString(statePath))).toEqual({
         protocol: SERVICE_LAUNCHER_PROTOCOL,
         activeVersion: "1.2.3",
@@ -1027,6 +1029,42 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
     }),
   );
 
+  it.effect("keeps macOS service logs in Library when the iglo.code home is elsewhere", () =>
+    Effect.gen(function* () {
+      const { makeService, fs, home } = yield* makeHarness("darwin");
+      const path = yield* Path.Path;
+      const volume = yield* fs.makeTempDirectoryScoped({ prefix: "t3-external-home-" });
+      const baseDir = path.join(volume, "iglo.code");
+      const service = yield* makeService(undefined, "1.2.3", baseDir);
+
+      const plan = yield* service.install();
+      const logDir = path.join(home, "Library", "Logs", "iglo.code");
+      const logPath = path.join(logDir, "boot-service.log");
+      expect(plan.logPath).toBe(logPath);
+      expect(yield* fs.exists(logDir)).toBe(true);
+      const plist = yield* fs.readFileString(plan.unitPath);
+      expect(plist).toContain(`<key>StandardOutPath</key>\n  <string>${logPath}</string>`);
+      expect(plist).toContain(`<key>StandardErrorPath</key>\n  <string>${logPath}</string>`);
+    }),
+  );
+
+  it.effect("repairs a macOS service whose logs are still in the iglo.code home", () =>
+    Effect.gen(function* () {
+      const { service, fs, home, baseDir } = yield* makeHarness("darwin");
+      const path = yield* Path.Path;
+      const logPath = path.join(home, "Library", "Logs", "iglo.code", "boot-service.log");
+      const plan = yield* service.install();
+      const plist = yield* fs.readFileString(plan.unitPath);
+      const legacyLogPath = path.join(baseDir, "userdata", "logs", "boot-service.log");
+      yield* fs.writeFileString(plan.unitPath, plist.replaceAll(logPath, legacyLogPath));
+
+      expect(yield* service.status).toMatchObject({ current: false, logPath: legacyLogPath });
+      yield* service.install();
+      expect(yield* fs.readFileString(plan.unitPath)).toBe(plist);
+      expect(yield* service.status).toMatchObject({ current: true, logPath });
+    }),
+  );
+
   it.effect("installs, reports current state, and uninstalls on macOS", () =>
     Effect.gen(function* () {
       const { service, fs, baseDir, statePath, commands, timeouts, markersAtStop, control } =
@@ -1351,24 +1389,47 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
 
   it.effect("hands an in-service install and restart to launchd on macOS", () =>
     Effect.gen(function* () {
-      const { service, fs, commands, makeService } = yield* makeHarness("darwin");
+      const { service, fs, baseDir, statePath, commands, invocations, control, makeService } =
+        yield* makeHarness("darwin");
+      const path = yield* Path.Path;
       const plan = yield* service.install();
+      const state = yield* fs.readFileString(statePath);
       const inside = yield* makeService(undefined, "1.2.4", undefined, true);
-      commands.length = 0;
+      const target = `gui/501/${BootService.BOOT_SERVICE_LAUNCHD_LABEL}`;
+      const bootout = `launchctl bootout --wait ${target}`;
+      const relayMarker = path.join(baseDir, "runtime", DESKTOP_UPDATE_RESTART_MARKER_FILE);
+      const readHandoff = Effect.gen(function* () {
+        expect(commands).not.toContain(bootout);
+        const plistPath = invocations.findLast(({ args }) => args[0] === "bootstrap")!.args[2]!;
+        expect(plistPath).not.toBe(plan.unitPath);
+        const plist = yield* fs.readFileString(plistPath);
+        return Array.from(plist.matchAll(/<string>([^<]*)<\/string>/g), (match) => match[1]);
+      });
 
-      expect(yield* inside.install()).toMatchObject({ handedOff: true, logPath: plan.logPath });
-      const handoffPlist = `${plan.baseDir}/runtime/service-install.plist`;
-      expect(commands.filter((command) => command.startsWith("launchctl "))).toEqual([
-        "launchctl bootout --wait gui/501/code.iglo.service.install",
-        `launchctl bootstrap gui/501 ${handoffPlist}`,
-      ]);
-      expect(yield* fs.readFileString(handoffPlist)).toContain(
-        `    <string>service</string>\n    <string>install</string>\n    <string>--base-dir</string>\n    <string>${plan.baseDir}</string>\n  </array>`,
+      commands.length = 0;
+      expect(yield* inside.install({ allowDowngrade: true })).toMatchObject({
+        handedOff: true,
+        logPath: plan.logPath,
+      });
+      expect(yield* fs.readFileString(statePath)).toBe(state);
+      expect((yield* readHandoff).join(" ")).toContain(
+        `${pinnedRuntimePaths(path, baseDir, "1.2.4", "darwin").entryPath} service install --base-dir ${baseDir} --allow-downgrade`,
       );
 
+      // A probe that fails without saying "not loaded" must not stop the job from inside it.
+      control.failCommand = `launchctl print ${target}`;
       commands.length = 0;
       expect(yield* inside.restart).toBe("queued");
-      expect(commands).toEqual(["launchctl kickstart -k gui/501/code.iglo.service"]);
+      expect((yield* readHandoff).join(" ")).toContain(`${target} gui/501 ${plan.unitPath}`);
+      expect(yield* fs.exists(relayMarker)).toBe(true);
+      control.failCommand = undefined;
+
+      // A shell that outlived the service still carries its marker; nothing is left to protect.
+      control.active = false;
+      commands.length = 0;
+      expect(yield* inside.restart).toBe("restarted");
+      expect(commands).toContain(bootout);
+      expect(control.active).toBe(true);
     }),
   );
 

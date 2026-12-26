@@ -74,6 +74,8 @@ notification; Android adds orientation and toggling the network. The drawer
 only shows what the platform can do, and every control reflects the value read
 back from the device after a change.
 
+On macOS and Windows, iglo.code requests the host GPU for smoother Android emulator graphics. If the emulator fails to start or shows a black screen, set `EXPO_DEVICE_HUB_EMULATOR_EXTRA_ARGS="-gpu auto"` on the host to restore automatic selection. Restart the environment server (for SSH devices, turn device support off and on), then power off and restart any running emulator.
+
 ## Agents and devices
 
 When an agent opens a device, it floats over the chat in web clients
@@ -132,19 +134,17 @@ installation, and connectivity to development servers such as Metro separately.
 A simulator on another machine cannot reach Metro through your environment's
 localhost without forwarding or another reachable address.
 
-## Simlock hosts (alpha)
+## Simlock hosts
 
 [Simlock](https://incubator.callstack.com/simlock/) pools iOS simulators and
 Android emulators across machines. If you run a Simlock gateway, iglo.code can lease
-devices from it. Simlock is new and unreleased, so this integration is an
-alpha: it may change or stop working with a newer Simlock. iglo.code does not install
+devices from it. iglo.code does not install
 or manage Simlock; set up the gateway and its workers yourself. It needs a
 gateway and workers built from Simlock's `main` at
 [6316e10](https://github.com/callstackincubator/simlock/commit/6316e10) or
 later, the first with a lease holder's screen and input.
 
-Turn on **Settings → Labs → Simlock device hosts (alpha)** and **Use devices**
-in Settings → Devices, then choose **Add source → Simlock pool** with an **agent token**
+Turn on **Use devices** in Settings → Devices, then choose **Add source → Simlock pool** with an **agent token**
 (`simlock --gateway token create --role agent`). Give each iglo.code server its own
 token: Simlock counts every lease made with one token against the same
 requester, and allows one at a time unless the gateway's

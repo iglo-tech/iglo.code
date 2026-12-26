@@ -1,11 +1,10 @@
-import {
-  type CustomModelSetting,
-  type ModelCapabilities,
-  type ModelSelection,
-  ProviderDriverKind,
-  type ServerProviderModel,
-  type ServerProviderUpdateRequiredModel,
-} from "@t3tools/contracts";
+import type { CustomModelSetting, ModelCapabilities } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type {
+  ServerProviderModel,
+  ServerProviderUpdateRequiredModel,
+} from "@t3tools/contracts/server";
 import type { ModelInfo as ClaudeModelInfo } from "@anthropic-ai/claude-agent-sdk";
 import * as Option from "effect/Option";
 import {
@@ -326,6 +325,18 @@ export function resolveClaudeReportedModelSlug(
       resolveClaudeCatalogModel(catalog, reported.replace(/-\d{8}$/, ""))
     )?.model.slug ?? reported
   );
+}
+
+export function verifiedClaudePromptCacheModel(
+  catalog: ClaudeModelCatalog,
+  selected: string,
+  reported: string | undefined,
+): string | null {
+  if (!reported || reported === "<synthetic>") return null;
+  const requested = selected.replace(/\[1m\]$/iu, "");
+  const actual = resolveClaudeReportedModelSlug(catalog, reported);
+  if (requested === reported) return actual;
+  return resolveClaudeCatalogModel(catalog, requested)?.model.slug === actual ? actual : null;
 }
 
 export function getClaudeCatalogModelCapabilities(

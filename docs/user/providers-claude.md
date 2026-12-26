@@ -29,10 +29,10 @@ CLAUDE_CONFIG_DIR=~/.claude_personal claude auth login
 
 Add another Claude instance in **Settings > Providers**:
 
-| Instance        | Binary path | CLAUDE_CONFIG_DIR path |
-| --------------- | ----------- | ---------------------- |
-| Claude Work     | `claude`    | Leave empty            |
-| Claude Personal | `claude`    | `~/.claude_personal`   |
+| Instance        | Command  | Config folder        |
+| --------------- | -------- | -------------------- |
+| Claude Work     | `claude` | Leave empty          |
+| Claude Personal | `claude` | `~/.claude_personal` |
 
 An empty config-directory setting uses Claude Code's normal configuration. The
 custom setting changes `CLAUDE_CONFIG_DIR`, leaving `HOME` and the system keychain
@@ -67,7 +67,9 @@ on a copy of the conversation. Each summary
 [counts toward Claude usage](https://code.claude.com/docs/en/settings-reference#precomputecompactionenabled),
 even if you never use it. Set `"precomputeCompactionEnabled": false` in Claude's
 settings to skip background summaries while keeping automatic and manual
-compaction.
+compaction. While a server the agent started is running, such as a dev server or a
+database, Claude compacts the conversation in place, because switching to the copy
+would stop that server.
 
 You can also send `/compact` in an existing conversation. Claude Code also
 compacts automatically. To see context usage, see
@@ -94,9 +96,9 @@ over 200,000 tokens. Each Claude provider's settings can override it:
 - **Never** skips idle compaction and Claude's resume prompt. **Auto-compact after**
   still applies, and you can still compact by hand.
 
-A scheduled task that continues the same thread sends `/compact` right after
-its run when its next run comes after the cache expires. **Never** turns this
-off.
+After a scheduled task continues a thread, iglo.code sends `/compact` right away when the
+next scheduled run in the same conversation comes after the cache expires. Runs started by a
+webhook do not trigger this. **Never** turns this off.
 
 Other providers that report when their prompt cache expires follow the same setting.
 
@@ -124,9 +126,8 @@ In **Auto**, Claude asks about the actions its review leaves open. Where Claude'
 
 ## Steering
 
-If Claude has not read your message and a shell command or subagent has been
-running for three seconds, iglo.code asks Claude to move that work to the
-background, so Claude can read your message while the work continues. Other tool
+When you steer, iglo.code immediately asks Claude to move shell commands and
+subagents to the background, so Claude can read your message while the work continues. Other tool
 calls may need to finish first. The message shows as unread until Claude reads it. If Claude drops it before
 reading it, the message is sent as the next turn, after any messages queued before it.
 If Claude exits or the server restarts first, the message waits in the queue in that
@@ -170,10 +171,10 @@ CLAUDE_CONFIG_DIR=~/.claude_personal claude auth login
 
 Add another Claude instance in **Settings > Providers**:
 
-| Instance        | Binary path | CLAUDE_CONFIG_DIR path |
-| --------------- | ----------- | ---------------------- |
-| Claude Work     | `claude`    | Leave empty            |
-| Claude Personal | `claude`    | `~/.claude_personal`   |
+| Instance        | Command  | Config folder        |
+| --------------- | -------- | -------------------- |
+| Claude Work     | `claude` | Leave empty          |
+| Claude Personal | `claude` | `~/.claude_personal` |
 
 An empty config-directory setting uses Claude Code's normal configuration. The
 custom setting changes `CLAUDE_CONFIG_DIR`, leaving `HOME` and the system keychain
@@ -228,8 +229,8 @@ which refuses skills reserved for manual invocation.
 ## Task lists
 
 To show Claude task lists in the web app, add
-`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` under **Variables** in the Claude instance's
-**Environment** section in **Settings > Providers**. Each update shows as a Tasks
+`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` under **Environment variables** in the Claude
+instance's settings in **Settings > Providers**. Each update shows as a Tasks
 row in the thread; open it to see every step.
 
 ## Sign in to an MCP server
@@ -256,7 +257,7 @@ your signed-in sites. Claude still uses iglo.code's own browser for normal previ
   browser it connects to.
 - If iglo.code does not find your browser profile, add `--chrome` to **Launch arguments**.
 - To turn it off, add `--no-chrome` to **Launch arguments**. You can also set
-  `CLAUDE_CODE_ENABLE_CFC=0` in the instance's **Environment → Variables** or in your user or
+  `CLAUDE_CODE_ENABLE_CFC=0` in the instance's **Environment variables** or in your user or
   managed Claude settings, or turn off **Enabled by default** in Claude Code's `/chrome` menu.
 - Turning off **Settings → Browser → Agent browser access** only stops iglo.code from turning it
   on automatically. Your explicit Claude in Chrome settings still apply. Project settings cannot
@@ -267,7 +268,7 @@ your signed-in sites. Claude still uses iglo.code's own browser for normal previ
 ## OpenRouter
 
 Create a Claude instance with its own config directory, such as
-`~/.claude_openrouter`, and keep **Binary path** set to `claude`. In that instance's
+`~/.claude_openrouter`, and keep **Command** set to `claude`. In that instance's
 **Environment variables**, use:
 
 | Variable               | Value                                     |
@@ -298,3 +299,8 @@ config directory and put the router's endpoint and credential variables in that
 instance's **Environment variables**. The router must run where the environment
 can reach it. Follow the [Claude Code Router instructions](https://github.com/musistudio/claude-code-router)
 for its installation and routing configuration.
+
+**CLIProxyAPI**: To keep Claude's prompt cache working through a [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) hub:
+
+1. Add `iglo-code` to `upstream.claude.header-defaults.native-entrypoints` in the hub's config. Without it, the hub rewrites iglo.code's requests, and a thread can write most of its conversation to the cache again.
+2. Then add `ENABLE_PROMPT_CACHING_1H=1` to the Claude instance's **Environment variables**. Without it, the cache lasts 5 minutes instead of 1 hour.

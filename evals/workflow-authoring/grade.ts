@@ -22,6 +22,8 @@ import WorkflowOpenedRunReceiptsMigration from "../../apps/server/src/persistenc
 import WorkflowRunTagIndexMigration from "../../apps/server/src/persistence/Migrations/126_WorkflowRunTagIndex.ts";
 import WorkflowRunReferenceLookupMigration from "../../apps/server/src/persistence/Migrations/128_WorkflowRunReferenceLookup.ts";
 import WorkflowRunResultPreviewsMigration from "../../apps/server/src/persistence/Migrations/134_WorkflowRunResultPreviews.ts";
+import WorkflowRunOriginProjectMigration from "../../apps/server/src/persistence/Migrations/177_WorkflowRunOriginProject.ts";
+import WorkflowStepMessageMigration from "../../apps/server/src/persistence/Migrations/186_WorkflowStepMessage.ts";
 import type { WorkflowDefinition } from "../../apps/server/src/workflows/workflow.ts";
 import {
   type AgentResult,
@@ -96,6 +98,8 @@ const world = Effect.fn("gradeWorkflow.world")(function* (
       Effect.andThen(WorkflowRunTagIndexMigration),
       Effect.andThen(WorkflowRunReferenceLookupMigration),
       Effect.andThen(WorkflowRunResultPreviewsMigration),
+      Effect.andThen(WorkflowRunOriginProjectMigration),
+      Effect.andThen(WorkflowStepMessageMigration),
     ),
     database,
   );
@@ -123,6 +127,9 @@ const world = Effect.fn("gradeWorkflow.world")(function* (
     // Every turn here has already completed, so there is nothing to stop.
     interrupt: Effect.fn("gradeWorkflow.agents.interrupt")(function* () {
       return yield* Effect.succeed("ended" as const);
+    }),
+    projectOf: Effect.fn("gradeWorkflow.agents.projectOf")(function* () {
+      return yield* Effect.undefined;
     }),
   });
   const engine = (loaded: ReadonlyArray<WorkflowDefinition>) =>

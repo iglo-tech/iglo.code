@@ -62,8 +62,10 @@ select **Review all** to pick from everything found, with "Select all" and
 "Select none". Linked worktrees of bare repositories
 can be offered as separate projects. Conversations in other linked git worktrees
 count toward their main checkout, so a repository is offered even if you only
-worked in its worktrees. Codex scratch directories under `Documents/Codex`, and
-anything under `Downloads` are not offered.
+worked in its worktrees. Your home directory, the system temporary
+directory, and `Downloads` are never offered on their own. Add one as a project first, for example
+`iglo.code project add ~`, and it is offered with its conversations. Codex chats kept in its scratch
+folder count toward their Codex project.
 
 A large or malformed history can reach the scan limit. iglo.code keeps the
 projects it found and warns when projects or conversations may be missing.

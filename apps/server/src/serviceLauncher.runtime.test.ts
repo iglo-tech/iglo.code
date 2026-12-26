@@ -12,7 +12,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import { BUN_VERSION } from "@t3tools/shared/bunRuntime";
 import { cliArchiveFileName, cliArchivePlatformKey } from "@t3tools/shared/cliRelease";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -355,9 +356,12 @@ effectIt.layer(
           expect(committed.activeVersion).toBe("1.1.0");
           expect(committed.status).toBe("committed");
           expect(committed.dbValue).toBe("migrated history");
-          expect(committed.backup).toBe(false);
           expect(() => process.kill(previous.pid, 0)).toThrow();
           await stop(launcher);
+          // The launcher answers the trial before it deletes the backup.
+          expect(
+            await NodeFSP.readdir(NodePath.join(home, "runtime", "db-backup")).catch(() => []),
+          ).toEqual([]);
           const state = await readServiceState(statePath);
           expect(state.activeVersion).toBe("1.1.0");
           expect(state.update?.status).toBe("committed");

@@ -1,16 +1,11 @@
 {
   "customNotices": [
     {
-      "bundles": ["web"],
+      "name": "OpenCode compaction",
+      "bundles": ["server"],
       "license": "MIT",
-      "name": "GitHub gemoji alias data",
-      "sourceUrl": "https://github.com/github/gemoji/blob/fadaeaf1f1a9be82b321316a6c5502e43138b2f6/db/emoji.json",
-      "generatedNotices": [
-        {
-          "licenseId": "MIT",
-          "copyrights": ["Copyright (c) 2019 GitHub, Inc."]
-        }
-      ]
+      "sourceUrl": "https://github.com/anomalyco/opencode/blob/1df3dca34ca83a4894fb6c1bf90c84ebbb2cf3ac/packages/core/src/session/compaction.ts#L1117-L1127",
+      "noticeFile": "apps/web/src/components/files/office/LICENSE.opencode"
     },
     {
       "name": "opencode Office viewers",
@@ -182,6 +177,15 @@
     }
   ],
   "packageOverrides": [
+    {
+      "name": "@microsoft/copilot-sdk",
+      "version": "2.0.16",
+      "sourceUrl": "https://github.com/github/copilot-sdk",
+      "generatedNotice": {
+        "licenseId": "MIT",
+        "copyrights": ["Copyright GitHub, Inc."]
+      }
+    },
     {
       "name": "entities",
       "version": "8.1.0",

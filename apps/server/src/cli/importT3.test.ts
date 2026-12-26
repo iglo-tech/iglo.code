@@ -250,7 +250,7 @@ it.layer(NodeServices.layer)("importT3", (it) => {
       );
       assert.strictEqual(
         sourceLedger[sourceLedger.length - 1]?.name,
-        migrationManifest.at(-1)?.[1],
+        migrationManifest.findLast(([id]) => !FORK_ONLY_MIGRATION_IDS.has(id))?.[1],
       );
       assert.strictEqual(
         sourceLedger[sourceLedger.length - 1]?.migration_id,

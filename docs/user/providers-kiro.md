@@ -12,7 +12,7 @@ custom agents, steering, hooks, and MCP configuration.
    `KIRO_API_KEY` in the Kiro provider's environment variables.
 3. Open **Settings → Providers**, enable Kiro, and refresh it.
 
-If `kiro-cli` is not on the server's `PATH`, set its **Binary path**. On macOS and Linux, the
+If `kiro-cli` is not on the server's `PATH`, set its **Command**. On macOS and Linux, the
 installer usually puts it in `~/.local/bin`. iglo.code starts Kiro's CLI V3 engine, so a Kiro CLI
 that cannot run V3 will not start.
 
@@ -57,3 +57,8 @@ one-time choice.
   message.
 - `/compact` uses Kiro's own compaction. Kiro also compacts on its own as the conversation fills its
   context.
+
+## Text generation
+
+Kiro cannot write thread titles, commit messages, pull request text or branch names. Pick another
+provider for those in **Settings → Threads → Text generation model**.

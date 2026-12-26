@@ -5,7 +5,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 import * as Schema from "effect/Schema";
-import { constVoid } from "effect/Function";
+import * as Function from "effect/Function";
 import { delay, isArdiaGone, type ArdiaCli } from "./ArdiaCli.ts";
 
 const exec = NodeUtil.promisify(NodeChildProcess.execFile);
@@ -173,7 +173,7 @@ export class ArdiaWindows {
       if (this.retired) throw new Error("Ardia restarted.");
       return f();
     });
-    this.queue = result.then(constVoid, constVoid);
+    this.queue = result.then(Function.constVoid, Function.constVoid);
     return result;
   }
   private async save(state: Owned) {
@@ -226,7 +226,7 @@ export class ArdiaWindows {
       if (isArdiaGone(error)) return undefined;
       throw error;
     } finally {
-      await this.cli.browse(session, ["close"], undefined, 5000).catch(constVoid);
+      await this.cli.browse(session, ["close"], undefined, 5000).catch(Function.constVoid);
     }
   }
   /**
@@ -276,7 +276,7 @@ export class ArdiaWindows {
       sessions.delete(session);
     }
     for (const session of ready) {
-      await this.cli.browse(session, ["close"]).catch(constVoid);
+      await this.cli.browse(session, ["close"]).catch(Function.constVoid);
       this.pending.add(session);
       sessions.delete(session);
     }
@@ -318,7 +318,7 @@ export class ArdiaWindows {
         // Popups have windows of their own and can outlive the one that opened them.
         state = { profile, id: w.id, tabs: [], blank: w.activeTab, popups: state?.popups ?? [] };
         await this.save(state);
-        await minimize(this.cli, w.id, w.activeTab).catch(constVoid);
+        await minimize(this.cli, w.id, w.activeTab).catch(Function.constVoid);
       }
       const tabId = await this.add(state.id);
       const next = { ...state, tabs: [...state.tabs, { id: tabId, session }] };
@@ -375,10 +375,10 @@ export class ArdiaWindows {
   private async flush() {
     const leftovers = [...this.leftovers];
     for (const [profile, sessions] of leftovers)
-      await this.collect(profile, sessions).catch(constVoid);
-    for (const session of this.pending) await this.finish(session).catch(constVoid);
+      await this.collect(profile, sessions).catch(Function.constVoid);
+    for (const session of this.pending) await this.finish(session).catch(Function.constVoid);
     for (const [profile] of leftovers)
-      if (!this.leftovers.has(profile)) await this.minimizeBlank(profile).catch(constVoid);
+      if (!this.leftovers.has(profile)) await this.minimizeBlank(profile).catch(Function.constVoid);
   }
   retry() {
     // The idle sweep calls this, so leftovers close even when nobody opens a new tab.

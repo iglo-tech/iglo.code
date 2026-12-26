@@ -1,13 +1,16 @@
-import { WorkflowHook, WorkflowRunStatus } from "@t3tools/contracts";
+import { WorkflowHook, WorkflowRunStatus } from "@t3tools/contracts/workflow";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Argument, Command, Flag } from "effect/cli";
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
 
 import * as Workflows from "../workflows/Workflows.ts";
 import { WorkflowRun, WorkflowStep } from "../workflows/WorkflowStore.ts";
+import { AGENT_THREAD_ENV } from "../preview/PortScanner.ts";
 import { projectLocationFlags } from "./config.ts";
 import {
   jsonFlag,
@@ -68,6 +71,12 @@ const runArgument = Argument.String("run").pipe(Argument.withDescription("Run id
 const readRun = (tools: ThreadTools, runId: string) =>
   tools.call("workflow", { action: "read", runId }, RunResult);
 
+/** The iglo.code thread whose agent or terminal runs this command. */
+const callingThread = Effect.map(
+  HostProcess.Environment,
+  (env) => env[AGENT_THREAD_ENV]?.trim() || undefined,
+);
+
 const startCommand = Command.make("start", {
   ...projectLocationFlags,
   workflow: Argument.String("workflow").pipe(Argument.withDescription("Workflow name.")),
@@ -89,12 +98,19 @@ const startCommand = Command.make("start", {
       if (flags.key.trim() === "") {
         return yield* new ThreadUsageError({ detail: "--key cannot be blank." });
       }
+      const fromThread = yield* callingThread;
       yield* withThreadTools(
         flags,
         Effect.fn("cli.workflow.start")(function* (tools) {
           const started = yield* tools.call(
             "workflow",
-            { action: "start", workflow: flags.workflow, input, idempotencyKey: flags.key },
+            {
+              action: "start",
+              workflow: flags.workflow,
+              input,
+              idempotencyKey: flags.key,
+              ...(fromThread === undefined ? {} : { fromThread }),
+            },
             RunResult,
           );
           yield* printRun(started, flags.json);
@@ -291,16 +307,12 @@ const signalCommand = Command.make("signal", {
         });
       }
       // An agent answers through this command, so its answer is named after its thread.
-      const callingThread = (yield* HostProcess.Environment).IGLO_CODE_THREAD_ID?.trim();
+      const threadId = yield* callingThread;
       const threadTitle =
-        callingThread === undefined || callingThread === ""
+        threadId === undefined
           ? undefined
           : yield* withThreadTools({ ...flags, json: false }, (tools) =>
-              tools.call(
-                "thread_read",
-                { threadId: callingThread, limit: 1, runLimit: 1 },
-                ThreadTitleResult,
-              ),
+              tools.call("thread_read", { threadId, limit: 1, runLimit: 1 }, ThreadTitleResult),
             ).pipe(
               Effect.map(({ thread }) => thread.title.trim()),
               Effect.orElseSucceed(() => undefined),

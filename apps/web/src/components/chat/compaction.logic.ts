@@ -1,4 +1,4 @@
-import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { mSource, msg } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
@@ -18,6 +18,7 @@ export function hasAvailableCompactionProvider(input: {
   readonly driverKind: ProviderDriverKind;
   readonly instanceId: ProviderInstanceId | null;
   readonly lockedInstanceId: ProviderInstanceId | null;
+  readonly auxiliaryCompaction?: boolean;
 }): boolean {
   const driverProviders = input.providers.filter(
     (provider) => provider.driverKind === input.driverKind,
@@ -32,8 +33,13 @@ export function hasAvailableCompactionProvider(input: {
       )
     : driverProviders;
 
-  return providerSupportsManualCompaction(
-    resolveSelectableProviderInstanceEntry(compatibleProviders, input.instanceId ?? undefined),
+  const selected = resolveSelectableProviderInstanceEntry(
+    compatibleProviders,
+    input.instanceId ?? undefined,
+  );
+  return (
+    selected != null &&
+    (input.auxiliaryCompaction === true || providerSupportsManualCompaction(selected))
   );
 }
 

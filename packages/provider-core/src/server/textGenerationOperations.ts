@@ -1,8 +1,11 @@
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import type * as SchemaIssue from "effect/SchemaIssue";
 import * as Schema from "effect/Schema";
 
-import { type ChatAttachment, type ModelSelection, TextGenerationError } from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { formatGeneratedBranchName, sanitizeFeatureBranchName } from "@t3tools/shared/git";
 import { extractJsonObject } from "@t3tools/shared/schemaJson";
 
@@ -25,6 +28,20 @@ export const TranscriptionPostProcessingOutput = Schema.Struct({ transcription: 
 
 // Only for runners that decode JSON from plain text: with an enforced schema, also asking for
 // a JSON object makes some models put a JSON string inside the "transcription" field.
+const ThreadCheckpointOutput = Schema.Struct({
+  entries: Schema.Array(
+    Schema.Struct({
+      section: Schema.Literals(["goal", "decision", "attempt", "open", "next", "reference"]),
+      text: Schema.String,
+      // Keep empty arrays decodable so the fitter can discard an uncited reference only.
+      sources: Schema.Array(Schema.String).annotate({
+        description:
+          "At least one supplied item alias supporting this entry. Never cite app state or guess IDs.",
+      }),
+    }),
+  ),
+});
+
 const TRANSCRIPTION_JSON_REPLY_INSTRUCTION =
   'Return only a JSON object with a single "transcription" string containing the cleaned transcript. This response format overrides any output-format instructions above. Do not include Markdown fences or commentary.';
 
@@ -81,6 +98,8 @@ export const timeoutResponse =
               Effect.fail(
                 new TextGenerationError({
                   operation: request.operation,
+                  retryable: true,
+                  reason: "generator-timeout",
                   detail: `Timed out after ${duration}.`,
                 }),
               ),
@@ -88,19 +107,58 @@ export const timeoutResponse =
         );
   };
 
+export function generatorFailureReason(status: number | undefined) {
+  if (status === 401 || status === 403) return "generator-auth";
+  if (status === 429) return "generator-limited";
+  if (status === 408 || status === 504) return "generator-timeout";
+  return status === undefined ? "generator-transport" : "generator-http";
+}
+
+export function checkpointSchemaReason(
+  issue: SchemaIssue.Issue,
+  path: readonly PropertyKey[] = [],
+): NonNullable<TextGenerationError["reason"]> {
+  switch (issue._tag) {
+    case "Encoding":
+    case "Filter":
+      return checkpointSchemaReason(issue.issue, path);
+    case "Pointer":
+      return checkpointSchemaReason(issue.issue, [...path, ...issue.path]);
+    case "Composite":
+    case "AnyOf":
+      if (issue.issues[0]) return checkpointSchemaReason(issue.issues[0], path);
+  }
+  if (path[0] !== "entries") return "schema-envelope";
+  if (path.length === 1) return "schema-entries";
+  if (path[2] === "section") return "schema-section";
+  if (path[2] === "text") return "schema-text";
+  if (path[2] === "sources") return path.length > 3 ? "schema-source" : "schema-sources";
+  return "schema-entry";
+}
+
+const isJson = Schema.decodeOption(Schema.fromJsonString(Schema.Unknown));
 export const decodeJsonReply = <S extends Schema.Top>(
   request: Pick<Request<S>, "operation" | "outputSchema">,
   provider: string,
   text: string,
 ) => {
   const decodeOutput = Schema.decodeEffect(Schema.fromJsonString(request.outputSchema));
-  return decodeOutput(extractJsonObject(text)).pipe(
+  const json = extractJsonObject(text);
+  return decodeOutput(json).pipe(
     Effect.mapError(
       (cause) =>
         new TextGenerationError({
           operation: request.operation,
           detail: `${provider} returned invalid structured output.`,
-          cause,
+          ...(request.operation === "generateThreadCheckpoint"
+            ? {
+                reason: !text.trim()
+                  ? "empty-output"
+                  : isJson(json)._tag === "None"
+                    ? "malformed-json"
+                    : checkpointSchemaReason(cause.issue),
+              }
+            : { cause }),
         }),
     ),
   );
@@ -126,6 +184,7 @@ export function fromRunner(
     readonly timesResponse?: boolean;
     /** The runner makes the model reply in `outputSchema`, so prompts need not ask for JSON. */
     readonly enforcesOutputSchema?: boolean;
+    readonly toolFreeCheckpoint?: boolean;
   },
 ): ProviderTextGeneration {
   const run: Runner = options?.timesResponse
@@ -217,6 +276,7 @@ export function fromRunner(
     return {
       title: yield* generatedThreadTitle(generated.title),
       ...(generated.needsRefinement ? { needsRefinement: true } : {}),
+      ...("declined" in generated && generated.declined ? { declined: true } : {}),
     };
   });
 
@@ -258,6 +318,17 @@ export function fromRunner(
   });
 
   return {
+    ...(options?.toolFreeCheckpoint
+      ? {
+          generateThreadCheckpoint: (input) =>
+            run({
+              ...input,
+              operation: "generateThreadCheckpoint",
+              responseTimeout: "2 minutes",
+              outputSchema: ThreadCheckpointOutput,
+            }),
+        }
+      : {}),
     generateCommitMessage,
     generatePrContent,
     generateBranchName,

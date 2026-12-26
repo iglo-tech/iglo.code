@@ -1,5 +1,6 @@
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { assert, it } from "@effect/vitest";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { createModelSelection } from "@t3tools/shared/model";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -223,4 +224,40 @@ it.effect.each([
         expected,
       );
     }),
+);
+
+it.effect("disables extensions and tools for checkpoints even with explicit launch flags", () =>
+  Effect.gen(function* () {
+    const pi = yield* makeFakePi('{"entries":[]}');
+    const spawner = ChildProcessSpawner.make((command) => {
+      assert.isTrue(ChildProcess.isStandardCommand(command));
+      if (ChildProcess.isStandardCommand(command)) {
+        assert.includeMembers(command.args.map(String), [
+          "--no-tools",
+          "--no-mcp",
+          "--no-session",
+          "--no-extensions",
+        ]);
+        assert.notInclude(command.args.map(String), "bash");
+        assert.notInclude(command.args.map(String), "custom.ts");
+      }
+      return pi.spawner.spawn(command);
+    });
+    const runner = yield* makePiTextGeneration(
+      {
+        enabled: true,
+        binaryPath: "pi",
+        launchArgs: "--tools bash -e custom.ts",
+        customModels: [],
+      },
+      {},
+    ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+    const result = yield* runner.generateThreadCheckpoint!({
+      cwd: "/",
+      projectId: ProjectId.make("fixture"),
+      prompt: "historical data",
+      modelSelection: createModelSelection(ProviderInstanceId.make("pi"), "default"),
+    });
+    assert.deepEqual(result.entries, []);
+  }),
 );

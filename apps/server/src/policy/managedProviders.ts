@@ -1,21 +1,26 @@
+import type {
+  ManagedProviderInstance,
+  ManagedProviderLimits,
+  ManagedPolicySummary,
+} from "@t3tools/contracts/managedPolicy";
 import {
-  AntigravitySettings,
-  ClaudeSettings,
-  CodexSettings,
   defaultInstanceIdForDriver,
-  disallowedProviderMessage,
-  type ManagedProviderInstance,
-  type ManagedProviderLimits,
-  type ManagedPolicySummary,
   ProviderDriverKind,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
   type ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import {
+  AntigravitySettings,
+  ClaudeSettings,
+  CodexSettings,
+  disallowedProviderMessage,
   resolveProviderInstanceEnabled,
-  type RuntimeMode,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
+import { copilotClient } from "@t3tools/provider-copilot/client";
 import { cursorClient } from "@t3tools/provider-cursor/client";
 import { fxClient } from "@t3tools/provider-fx/client";
 import { kiroClient } from "@t3tools/provider-kiro/client";
@@ -42,6 +47,7 @@ const known = (
   ] as const;
 
 const PACKAGED_CLIENTS: ReadonlyArray<ProviderClientDefinition> = [
+  copilotClient,
   cursorClient,
   fxClient,
   kiroClient,
@@ -403,7 +409,10 @@ export function makeManagedProviders(
         providerInstances[instanceId] = overlayInstance(instance, rule, variableKey);
       }
     }
-    // A cleared selection falls back to the text generation model, which is resolved afterwards.
+    const clearedProjectCompaction = Object.entries(settings.projectSettingsOverrides).filter(
+      ([, project]) => !allowedSelection(settings, project.threadCompactionModelSelection),
+    );
+    // Text tasks that inherit a generation model resolve it after policy is applied.
     const result: ServerSettings = {
       ...settings,
       providerInstances: providerInstances as ServerSettings["providerInstances"],
@@ -414,6 +423,25 @@ export function makeManagedProviders(
         settings.sourceControlWriterModelSelection,
       )
         ? settings.sourceControlWriterModelSelection
+        : null,
+      ...(clearedProjectCompaction.length === 0
+        ? {}
+        : {
+            projectSettingsOverrides: {
+              ...settings.projectSettingsOverrides,
+              ...Object.fromEntries(
+                clearedProjectCompaction.map(([id, entry]) => [
+                  id,
+                  { ...entry, threadCompactionModelSelection: null },
+                ]),
+              ),
+            },
+          }),
+      threadCompactionModelSelection: allowedSelection(
+        settings,
+        settings.threadCompactionModelSelection,
+      )
+        ? settings.threadCompactionModelSelection
         : null,
       reviewGuideModelSelection: allowedSelection(settings, settings.reviewGuideModelSelection)
         ? settings.reviewGuideModelSelection

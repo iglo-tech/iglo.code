@@ -1,11 +1,11 @@
 import { expect, it as effectIt } from "@effect/vitest";
-import {
-  type OrchestrationV2BackgroundWait,
-  type OrchestrationV2ServerCommand,
-  type OrchestrationV2TurnItem,
-  TextGenerationError,
-  ThreadId,
-} from "@t3tools/contracts";
+import type {
+  OrchestrationV2BackgroundWait,
+  OrchestrationV2ServerCommand,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { recordBackgroundWaits } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

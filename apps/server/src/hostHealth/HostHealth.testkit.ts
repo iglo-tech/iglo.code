@@ -1,4 +1,4 @@
-import type { HostHealthSnapshot } from "@t3tools/contracts";
+import type { HostHealthSnapshot } from "@t3tools/contracts/hostHealth";
 
 /** A healthy Linux sample at `sampledAt`, with the values a test cares about overridden. */
 export function makeSnapshot(

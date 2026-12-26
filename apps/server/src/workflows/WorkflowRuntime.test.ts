@@ -14,7 +14,8 @@ import * as Queue from "effect/Queue";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import WorkflowsMigration from "../persistence/Migrations/113_Workflows.ts";
 import WorkflowSkippedRunsMigration from "../persistence/Migrations/116_WorkflowSkippedRuns.ts";
@@ -25,6 +26,8 @@ import WorkflowRunSubjectMigration from "../persistence/Migrations/122_WorkflowR
 import WorkflowOpenedRunReceiptsMigration from "../persistence/Migrations/125_WorkflowOpenedRunReceipts.ts";
 import WorkflowRunTagIndexMigration from "../persistence/Migrations/126_WorkflowRunTagIndex.ts";
 import WorkflowRunResultPreviewsMigration from "../persistence/Migrations/134_WorkflowRunResultPreviews.ts";
+import WorkflowRunOriginProjectMigration from "../persistence/Migrations/177_WorkflowRunOriginProject.ts";
+import WorkflowStepMessageMigration from "../persistence/Migrations/186_WorkflowStepMessage.ts";
 import { type AgentResult, WorkflowAgents } from "./WorkflowAgents.ts";
 import * as WorkflowEngine from "./WorkflowEngine.ts";
 import * as WorkflowRuntime from "./WorkflowRuntime.ts";
@@ -73,6 +76,7 @@ const makeInMemoryAgents = () => {
           reply: "",
         }).pipe(Effect.map((stopped) => (stopped ? ("stopped" as const) : ("ended" as const))));
       }),
+    projectOf: () => Effect.undefined,
   });
 };
 
@@ -119,6 +123,8 @@ const setup = Effect.fn("setup")(function* (
       Effect.andThen(WorkflowOpenedRunReceiptsMigration),
       Effect.andThen(WorkflowRunTagIndexMigration),
       Effect.andThen(WorkflowRunResultPreviewsMigration),
+      Effect.andThen(WorkflowRunOriginProjectMigration),
+      Effect.andThen(WorkflowStepMessageMigration),
     ),
     database,
   );
@@ -613,6 +619,7 @@ it.effect(
             }),
           result: () => Deferred.await(ended),
           interrupt: () => Effect.succeed("stopped" as const),
+          projectOf: () => Effect.undefined,
         },
       });
       yield* fileSystem.writeFileString(
@@ -689,6 +696,7 @@ it.effect("cancellation stops linked launches and corrections acknowledged late"
       );
       const { fileSystem, at, runtime } = yield* setup({
         agents: {
+          projectOf: () => Effect.undefined,
           start: (input) =>
             (input.key.endsWith(`/${late}`)
               ? Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(reply)))

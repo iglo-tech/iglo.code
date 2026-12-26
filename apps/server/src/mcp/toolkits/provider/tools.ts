@@ -1,16 +1,18 @@
 import {
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
-  PositiveInt,
-  ProviderInstanceId,
+} from "@t3tools/contracts/orchestratorMcp";
+import { PositiveInt, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
   ProviderMcpFleetResult,
   ProviderMcpInstallResult,
   ProviderMcpSignInResult,
   ProviderMcpStatusResult,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerMcp";
 import * as Schema from "effect/Schema";
-import { Tool, Toolkit } from "effect/ai";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";

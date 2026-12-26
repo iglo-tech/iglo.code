@@ -4,29 +4,33 @@ import {
   BrowserProfileId,
   BUILT_IN_BROWSER_PROFILES,
   DEFAULT_BROWSER_PROFILE_ID,
-  DEFAULT_BROWSER_RECORDING_FRAME_RATE,
-  FILL_PREVIEW_VIEWPORT,
   findBrowserProfile,
   isBuiltInBrowserProfileId,
   resolveBrowserProfiles,
+} from "@t3tools/contracts/browserProfile";
+import {
+  DEFAULT_BROWSER_RECORDING_FRAME_RATE,
+  FILL_PREVIEW_VIEWPORT,
   type PreviewReportProfilesInput,
   type PreviewReportStatusInput,
-  PREVIEW_AUTOMATION_SERVER_OPERATIONS,
   PreviewViewportSetting as PreviewViewportSettingSchema,
+  PreviewClearProfileError,
+  type PreviewEvent,
+  type PreviewSessionSnapshot,
+  type PreviewViewportSetting,
+  truncatePreviewTitle,
+} from "@t3tools/contracts/preview";
+import {
+  PREVIEW_AUTOMATION_SERVER_OPERATIONS,
   type PreviewAutomationNavigateInput,
   type PreviewAutomationOpenInput,
   type PreviewAutomationRequest,
   type PreviewAutomationResizeInput,
   type PreviewAutomationSetColorSchemeInput,
   type PreviewAutomationStatus,
-  PreviewClearProfileError,
-  type PreviewEvent,
-  type PreviewSessionSnapshot,
-  type PreviewViewportSetting,
-  ThreadId,
   SERVER_BROWSER_AUTOMATION_CLIENT_ID,
-  truncatePreviewTitle,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/previewAutomation";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { normalizePreviewUrl } from "@t3tools/shared/preview";
 import { resolvePreviewViewport } from "@t3tools/shared/previewViewport";
@@ -37,7 +41,7 @@ import * as NodeUtil from "node:util";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import { constVoid } from "effect/Function";
+import * as Function from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Path from "effect/Path";
@@ -595,7 +599,7 @@ const make = Effect.gen(function* () {
     tab.title = truncatePreviewTitle(title);
     tab.loading = loading;
     if (!url || url === "about:blank" || url.startsWith("data:")) return;
-    void tab.page.allowLocation(url).catch(constVoid);
+    void tab.page.allowLocation(url).catch(Function.constVoid);
     const history = pageHistory(await tab.page.send("Page.getNavigationHistory", {}, timeoutMs));
     const input: Parameters<typeof manager.reportStatus>[0] = {
       threadId: tab.threadId,
@@ -628,7 +632,7 @@ const make = Effect.gen(function* () {
         await adoptionsOf(tab);
         await tab.stream.close().finally(() => tab.page.close());
       })
-      .catch(constVoid)
+      .catch(Function.constVoid)
       .finally(() => closing.delete(work));
     closing.add(work);
     return work;
@@ -724,7 +728,7 @@ const make = Effect.gen(function* () {
     };
     try {
       // The popup's page is already running and may ask at once.
-      if (popup) void page.allowLocation(popup.url).catch(constVoid);
+      if (popup) void page.allowLocation(popup.url).catch(Function.constVoid);
       await page.blockBrowserUi().catch((cause: unknown) => {
         runFork(Effect.logWarning("Could not block browser prompts in the Ardia tab.", { cause }));
       });
@@ -739,11 +743,11 @@ const make = Effect.gen(function* () {
         throw new ServerBrowserTabNotFoundError({ threadId: tab.threadId, tabId: tab.tabId });
       tabs.set(key, tab);
       reportLiveTabs();
-      if (committed) await refresh(tab).catch(constVoid);
+      if (committed) await refresh(tab).catch(Function.constVoid);
       else tab.loading = true;
       return tab;
     } catch (error) {
-      await page.close().catch(constVoid);
+      await page.close().catch(Function.constVoid);
       throw error;
     }
   };
@@ -776,7 +780,8 @@ const make = Effect.gen(function* () {
     if (existing) return existing;
     const { sessions } = yield* manager.list({ threadId: ThreadId.make(threadId) });
     const snapshot = sessions.find(
-      (session) => session.tabId === tabId && session.runtime === "server",
+      (session) =>
+        session.tabId === tabId && session.runtime === "server" && !session.nativeDesktop,
     );
     if (!snapshot) return yield* new ServerBrowserTabNotFoundError({ threadId, tabId });
     return yield* Effect.tryPromise({
@@ -949,7 +954,7 @@ const make = Effect.gen(function* () {
       } finally {
         if (key !== undefined) popupTargets.delete(key);
       }
-    })().catch(constVoid);
+    })().catch(Function.constVoid);
     popups.set(targetId, { opener, done });
   };
   const noteBlockedPopups = (tab: ServerTab, urls: ReadonlyArray<string>) => {
@@ -966,7 +971,7 @@ const make = Effect.gen(function* () {
       await adoptionsOf(tab);
     };
     await Promise.race([
-      work().catch(constVoid),
+      work().catch(Function.constVoid),
       delay(Math.max(0, deadlineMs - performance.now())),
     ]);
   };
@@ -982,7 +987,7 @@ const make = Effect.gen(function* () {
         noteBlockedPopups(tab, earlier.blocked);
         for (const targetId of earlier.opened) adoptPopup(tab, targetId);
       })
-      .catch(constVoid);
+      .catch(Function.constVoid);
     let result: unknown;
     try {
       result = await action();
@@ -1007,7 +1012,7 @@ const make = Effect.gen(function* () {
     };
   };
   const closeIdleAgentTabs = async () => {
-    await host.retryCleanup().catch(constVoid);
+    await host.retryCleanup().catch(Function.constVoid);
     for (const tab of idleAgentTabs()) dropTab(tab, true);
   };
   const resolveNavigationUrl = (input: PreviewAutomationNavigateInput) => {
@@ -1130,7 +1135,7 @@ const make = Effect.gen(function* () {
       if (tab) {
         if (!(await stillOpen(tab))) return status(undefined, agent);
         await adoptOpenedPopups(tab, performance.now() + STATUS_REFRESH_MS);
-        await refresh(tab, STATUS_REFRESH_MS).catch(constVoid);
+        await refresh(tab, STATUS_REFRESH_MS).catch(Function.constVoid);
       }
       return status(tab, agent);
     }
@@ -1303,10 +1308,14 @@ const make = Effect.gen(function* () {
 
   const mirrorManagerEvent = (event: PreviewEvent) =>
     Effect.promise(async () => {
-      if (event.type === "opened" && event.snapshot.runtime === "server") {
+      if (
+        event.type === "opened" &&
+        event.snapshot.runtime === "server" &&
+        !event.snapshot.nativeDesktop
+      ) {
         const key = tabKey(event.snapshot.threadId, event.snapshot.tabId);
         if (event.snapshot.automationOwner === undefined || pendingTabs.has(key) || tabs.has(key))
-          await ensureTab(event.snapshot).catch(constVoid);
+          await ensureTab(event.snapshot).catch(Function.constVoid);
         return;
       }
       const key = tabKey(event.threadId, event.tabId);
@@ -1328,7 +1337,7 @@ const make = Effect.gen(function* () {
             if (request?.clear === "cache") await tab.page.send("Network.clearBrowserCache");
             if (request?.hardReload) await tab.page.send("Page.reload", { ignoreCache: true });
           })
-          .catch(constVoid);
+          .catch(Function.constVoid);
     });
   const viewerInput = async (tab: ServerTab, viewer: Viewer, message: Record<string, unknown>) => {
     const x = num(message.x),
@@ -1361,7 +1370,7 @@ const make = Effect.gen(function* () {
         if (eventType === "mouseReleased")
           void delay(300)
             .then(() => adoptOpenedPopups(tab, performance.now() + POPUP_CHECK_MS))
-            .catch(constVoid);
+            .catch(Function.constVoid);
         return;
       }
       case "key": {
@@ -1460,9 +1469,9 @@ const make = Effect.gen(function* () {
     yield* Effect.addFinalizer(() =>
       Effect.promise(async () => {
         tab.viewers.delete(viewer);
-        await tab.control.disconnect(viewer.id).catch(constVoid);
+        await tab.control.disconnect(viewer.id).catch(Function.constVoid);
         if (tabs.has(tabKey(tab.threadId, tab.tabId)))
-          await tab.control.system(updateStream).catch(constVoid);
+          await tab.control.system(updateStream).catch(Function.constVoid);
         broadcastControl(tab);
         reportLiveTabs();
       }),
@@ -1485,7 +1494,7 @@ const make = Effect.gen(function* () {
       setPaused: (paused) =>
         Effect.promise(async () => {
           viewer.paused = paused;
-          await tab.control.system(updateStream).catch(constVoid);
+          await tab.control.system(updateStream).catch(Function.constVoid);
         }),
       setFrameCap: () => Effect.void,
       input: (raw) =>
@@ -1584,7 +1593,7 @@ const make = Effect.gen(function* () {
       if (isPopup(tab)) tab.url = pages?.find((page) => page.targetId === targetId)?.url ?? tab.url;
       const open = tabId === null ? (targetIds?.has(targetId) ?? true) : ids.has(tabId);
       if (tab.page.cli !== current || !open) void dropTab(tab, true);
-      else if (isVisible(tab)) await refresh(tab, STATUS_REFRESH_MS).catch(constVoid);
+      else if (isVisible(tab)) await refresh(tab, STATUS_REFRESH_MS).catch(Function.constVoid);
     }
   };
   yield* Effect.promise(refreshViewers).pipe(

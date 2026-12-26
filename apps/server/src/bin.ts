@@ -85,11 +85,16 @@ async function runCliCommand(command: string | undefined) {
   extendConnectionAttemptTimeout();
   if (command === "__remove-worktree-contents") {
     const { removeWorktreeContents } = await import("./vcs/worktreeContentsWorker.ts");
-    await removeWorktreeContents(process.argv[3]!);
+    await removeWorktreeContents(process.argv[3]!, process.argv[4]!, Number(process.argv[5]));
+  } else if (command === "__remove-rebuildable-folders") {
+    const { removeRebuildableFolders } = await import("./vcs/worktreeContentsWorker.ts");
+    const { text } = await import("node:stream/consumers");
+    // A worktree can hold more folders than fit in a Windows command line.
+    removeRebuildableFolders(JSON.parse(await text(process.stdin)) as string[]);
   } else if (command === "__document-text") {
-    const { extractDocumentText } = await import("./provider/documentTextWorker.ts");
+    const { extractOfficeText } = await import("./provider/officeText.ts");
     try {
-      process.stdout.write(await extractDocumentText(process.argv[3]!, process.argv[4]!));
+      process.stdout.write(await extractOfficeText(process.argv[3]!, process.argv[4]!));
     } catch (error) {
       if (error instanceof Error && "code" in error && /^E[A-Z0-9]+$/.test(String(error.code))) {
         throw error;

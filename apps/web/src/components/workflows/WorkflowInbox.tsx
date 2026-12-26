@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import {
@@ -7,48 +7,43 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
-  allWorkflowRunNodes,
-  groupWorkflowRuns,
-  listedWorkflowRuns,
   workflowResultLines,
   workflowRunInvolves,
-  workflowRunLists,
   type WorkflowQuestionChoice,
   type WorkflowRunNode,
   withWorkflowRun,
 } from "@t3tools/client-runtime/workflows";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
-  ThreadId,
-  type WorkflowRunReference,
   type WorkflowRunSubject,
-  WorkflowRequestError,
   type WorkflowStep,
-} from "@t3tools/contracts";
+  WorkflowRequestError,
+} from "@t3tools/contracts/workflow";
 import { useMessages, part, plural, T, useGT, Var } from "gt-react";
 import {
   ArrowLeftIcon,
   CheckIcon,
   CircleDotIcon,
   ExternalLinkIcon,
-  Maximize2Icon,
   PanelsTopLeftIcon,
   WorkflowIcon,
 } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
-import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { resolveShortcutCommand } from "../../keybindings";
+import { latinLetterKey } from "../../lib/surfaceShortcutKey";
 import { cn, isMacPlatform } from "../../lib/utils";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useEnvironmentQuery } from "../../state/query";
-import { serverEnvironment } from "../../state/server";
+import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { textDirection } from "../../textDirection";
+import { textDirection, isolateDirection } from "../../textDirection";
 import ChatMarkdown from "../ChatMarkdown";
+import { threadShortcutContext } from "../Sidebar.logic";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Kbd } from "../ui/kbd";
@@ -58,12 +53,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Spinner } from "../ui/spinner";
 import { Textarea } from "../ui/textarea";
 import type { WorkflowPaneTab } from "./workflowPane.logic";
-import {
-  useOpenReferencePage,
-  WorkflowReferenceChip,
-  WorkflowReferencePanel,
-} from "./WorkflowReferences";
-import WorkflowThreadPane from "./WorkflowThreadPane";
+import { WorkflowReferenceChip } from "./WorkflowReferences";
 import {
   RelativeLabel,
   WorkflowChip,
@@ -77,31 +67,43 @@ import {
   workflowInboxNext,
   workflowInboxPrimaryLink,
   workflowInboxQueue,
-  workflowInboxRows,
   workflowInboxRunList,
-  workflowInboxRunRows,
   workflowInboxStep,
   type WorkflowInboxAsk,
   type WorkflowInboxFilter,
   type WorkflowInboxLinks,
   type WorkflowInboxRow,
+  workflowFleet,
+  workflowInboxRunRow,
+  workflowRunKey,
+  type WorkflowRunRef,
+  type WorkflowServer,
 } from "./workflowInbox.logic";
+import { observeResize } from "../../lib/observeResize";
+import {
+  useWorkflowFleetProjects,
+  type WorkflowRunProject,
+  WorkflowRunProjectName,
+  WorkflowRunServer,
+} from "./WorkflowRunProject";
+import {
+  isEditable,
+  LETTER_WIDGETS,
+  LinkedViewer,
+  RunLayer,
+  showsReference,
+} from "./WorkflowRunLayers";
 
 const isWorkflowRequestError = Schema.is(WorkflowRequestError);
 
-// Unsent reasons outlive the inbox, which unmounts while its environment reconnects.
-const workflowReasonsAtom = Atom.family((_environmentId: EnvironmentId) =>
-  Atom.make<ReadonlyMap<string, string>>(new Map()).pipe(Atom.keepAlive),
-);
+// Unsent reasons outlive the inbox, which unmounts when another page opens.
+const workflowReasonsAtom = Atom.make<ReadonlyMap<string, string>>(new Map()).pipe(Atom.keepAlive);
 
 const EVERY_KIND = "*";
 const EVERY_WORKFLOW = "";
 const SKELETON_ROWS = Array.from({ length: 14 }, (_, index) => index);
-const WORKFLOWS_GUIDE_URL = "https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md";
-
-const isEditable = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+const WORKFLOWS_GUIDE_URL =
+  "https://github.com/iglo-tech/iglo.code/blob/main/docs/user/workflows.md";
 
 /**
  * The keys a page scrolls by, applied to what scrolls inside `region`. The views shown there
@@ -167,13 +169,12 @@ type FocusArea =
   | "page"
   | "outside";
 
-// Widgets whose own keys include letters, by type-ahead or typing.
-const LETTER_WIDGETS =
-  "[role=combobox],[role=listbox],[role=menu],[role=menubar],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=grid],[role=tree],[role=treegrid],[role=slider],[role=spinbutton],[role=textbox],[role=searchbox],[role=application]";
-
 // Where the numbers arm a choice. Not in a field or letter-taking widget, nor on a control of the
 // run or linked item: those are another view's, whose own Enter must stay theirs.
 const KEY_AREAS: ReadonlySet<FocusArea> = new Set<FocusArea>(["list", "viewer", "control", "page"]);
+
+// The list and the detail side by side; narrower, they take turns.
+const WIDE_PX = 720;
 
 const rowId = (key: string) => `workflow-inbox-${encodeURIComponent(key)}`;
 
@@ -185,65 +186,63 @@ interface Answered {
 
 export type WorkflowsScope = "needs-you" | "all";
 
-/** Whether `tab` in the pane beside the queue shows `reference`. */
-const showsReference = (tab: WorkflowPaneTab | null, reference: WorkflowRunSubject) => {
-  if (tab === null) return false;
-  if ("thread" in tab) {
-    const address = reference.address as { readonly threadId?: unknown } | null;
-    return reference.kind === "thread" && address?.threadId === tab.thread;
-  }
-  return tab.kind === reference.kind && tab.key === reference.key;
-};
+const sameRun = (left: WorkflowRunRef | null, right: WorkflowRunRef | null) =>
+  left === null || right === null
+    ? left === right
+    : left.runId === right.runId && left.environmentId === right.environmentId;
 
 /**
- * Workflows as one workspace: a dense list to scan and filter, and the picked row beside it. A
- * row with a question open is decided right there, in either scope; one without shows its run.
- * Needs you lists the open questions and moves on once one is answered; All runs lists every
- * piece of work, with the same rows, keys and detail.
+ * The workflows of every server as one workspace: a dense list to scan and filter, and the picked
+ * row beside it. A row with a question open is decided right there, in either scope; one without
+ * shows its run. Needs you lists the open questions and moves on once one is answered; All runs
+ * lists every piece of work, with the same rows, keys and detail.
  */
 export function WorkflowInbox({
-  environmentId,
+  servers,
   scope,
-  selectedRunId,
+  selectedRun,
   runOpen,
   onOpenRunDetail,
   onCloseRunDetail,
   onOpenRun,
+  onLeaveRun,
   shownTab,
   onOpenReference,
   onCloseLinked,
   onOpenThread,
   onOpenDefinitions,
+  onOpenDefinitionsOf,
 }: {
-  readonly environmentId: EnvironmentId;
+  /** At least one. */
+  readonly servers: ReadonlyArray<WorkflowServer>;
   readonly scope: WorkflowsScope;
   /** The run the address names: the list opens on it, and moves to it when it changes. */
-  readonly selectedRunId: string | null;
+  readonly selectedRun: WorkflowRunRef | null;
   /** The picked question's run shows in place of the question, with the decision below. */
   readonly runOpen: boolean;
-  readonly onOpenRunDetail: (runId: string) => void;
+  readonly onOpenRunDetail: (run: WorkflowRunRef) => void;
   readonly onCloseRunDetail: () => void;
   /** Shows another run, such as the one a run was started by. */
-  readonly onOpenRun: (runId: string) => void;
+  readonly onOpenRun: (run: WorkflowRunRef) => void;
+  /** Lets go of the run the address names, which cannot be shown. */
+  readonly onLeaveRun: () => void;
   /** The linked item shown in place of the detail, or null while the detail shows. */
   readonly shownTab: WorkflowPaneTab | null;
   /** Shows a linked issue, pull request or thread in the app's own view, in place of the detail. */
   readonly onOpenReference: (
-    runId: string,
+    run: WorkflowRunRef,
     reference: WorkflowRunSubject,
     opener: HTMLButtonElement | null,
   ) => void;
   readonly onCloseLinked: () => void;
   /** Shows an agent step's thread in place of the detail, on the environment it runs in. */
-  readonly onOpenThread: (runId: string, thread: WorkflowThreadTarget) => void;
+  readonly onOpenThread: (run: WorkflowRunRef, thread: WorkflowThreadTarget) => void;
   readonly onOpenDefinitions: () => void;
+  readonly onOpenDefinitionsOf: (environmentId: EnvironmentId) => void;
 }) {
   const gt = useGT();
-  const wide = useMediaQuery("md");
-  const live = useEnvironmentQuery(serverEnvironment.workflowsLive({ environmentId, input: {} }));
-  const canAnswer = useAtomValue(
-    serverEnvironment.answerWorkflowQuestion.permissionAtom(environmentId),
-  );
+  // Null until measured: a list that turns out to be hidden must not take focus first.
+  const [wide, setWide] = useState<boolean | null>(null);
   const answer = useAtomCommand(serverEnvironment.answerWorkflowQuestion, {
     label: "workflow answer",
     reportFailure: false,
@@ -258,20 +257,26 @@ export function WorkflowInbox({
   // The row itself, not its key: one closed elsewhere stays shown where it was.
   const [picked, setPicked] = useState<WorkflowInboxRow | null>(null);
   // On narrow screens the list and the detail take turns; a link to a run opens on the run.
-  const [reading, setReading] = useState(selectedRunId !== null || shownTab !== null);
+  const [reading, setReading] = useState(selectedRun !== null || shownTab !== null);
   // Decisions are kept by question, so a draft or an answer is the same in either scope.
   const [answered, setAnswered] = useState<ReadonlyMap<string, Answered>>(() => new Map());
   const [pending, setPending] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [errors, setErrors] = useState<ReadonlyMap<string, string>>(() => new Map());
   // Read on demand: only the preview shows the draft, so typing re-renders it, not the list.
   const registry = useContext(RegistryContext);
-  const reasonFor = (key: string) =>
-    registry.get(workflowReasonsAtom(environmentId)).get(key)?.trim() ?? "";
-  const setReasons = useAtomSet(workflowReasonsAtom(environmentId));
+  const reasonFor = (key: string) => registry.get(workflowReasonsAtom).get(key)?.trim() ?? "";
+  const setReasons = useAtomSet(workflowReasonsAtom);
   const [armed, setArmed] = useState<{ readonly key: string; readonly choice: string } | null>(
     null,
   );
   const root = useRef<HTMLDivElement | null>(null);
+  // Measured, not a media query: the app sidebar takes its share of the window.
+  const attachRoot = (element: HTMLDivElement | null) => {
+    root.current = element;
+    if (element === null) return;
+    setWide(element.clientWidth >= WIDE_PX);
+    return observeResize(element, () => setWide(element.clientWidth >= WIDE_PX));
+  };
   const filterInput = useRef<HTMLInputElement | null>(null);
   const reasonInput = useRef<HTMLTextAreaElement | null>(null);
   // The linked item's whole box, and its scrolling body that takes focus to be read.
@@ -296,53 +301,69 @@ export function WorkflowInbox({
 
   // A run the address comes to name, as from a link, shows as itself, whatever the list holds:
   // a run another invoked, or one this scope does not list. Picking a row leaves it.
-  const [named, setNamed] = useState(selectedRunId);
-  const [seenRunId, setSeenRunId] = useState(selectedRunId);
-  if (selectedRunId !== seenRunId) {
-    setSeenRunId(selectedRunId);
-    setNamed(selectedRunId);
-    if (selectedRunId !== null) setReading(true);
+  const [named, setNamed] = useState(selectedRun);
+  const [seenRun, setSeenRun] = useState(selectedRun);
+  if (!sameRun(selectedRun, seenRun)) {
+    setSeenRun(selectedRun);
+    setNamed(selectedRun);
+    if (selectedRun !== null) setReading(true);
   }
   // A run the list leaves out is read on its own: the list holds only the newest runs. Picking it
   // after a link named it keeps it, though the pick lets go of the link.
-  const wanted = named ?? picked?.runId ?? null;
+  const wanted: WorkflowRunRef | null = named ?? picked;
+  const serverOf = (ref: WorkflowRunRef | null) =>
+    servers.find((server) => server.environmentId === ref?.environmentId);
+  const wantedRuns = serverOf(wanted)?.snapshot?.runs;
   const lookUp =
-    wanted !== null && live.data !== null && !live.data.runs.some((run) => run.runId === wanted);
+    wanted !== null &&
+    wantedRuns !== undefined &&
+    !wantedRuns.some((run) => run.runId === wanted.runId);
   const unlisted = useEnvironmentQuery(
-    lookUp ? serverEnvironment.workflowRun({ environmentId, input: { runId: wanted } }) : null,
+    lookUp
+      ? serverEnvironment.workflowRun({
+          environmentId: wanted.environmentId,
+          input: { runId: wanted.runId },
+        })
+      : null,
   );
-  const snapshot =
-    live.data === null ||
-    (named !== null && lookUp && unlisted.data === null && unlisted.error === null)
-      ? undefined
-      : withWorkflowRun(live.data, unlisted.data);
+  const fleet = workflowFleet(
+    servers.map((server) =>
+      server.snapshot === null || server.environmentId !== wanted?.environmentId
+        ? server
+        : { ...server, snapshot: withWorkflowRun(server.snapshot, unlisted.data) },
+    ),
+  );
+  const { nodeByKey, questions: open, skipped, workflowNames } = fleet;
+  const nodeOf = (ref: WorkflowRunRef) => nodeByKey.get(workflowRunKey(ref));
+  const loading = servers.some((server) => server.status === "loading");
+  const read = servers.some((server) => server.snapshot !== null);
+  const severalServers = servers.length > 1;
   const allRuns = scope === "all";
-  const open = snapshot === undefined ? [] : workflowInboxRows(snapshot);
   const openKeys = new Set(open.map((row) => row.key));
   /** A question still to decide here: open on the server and not answered in this session. */
   const askOpen = (ask: WorkflowInboxAsk | null): ask is WorkflowInboxAsk =>
     ask !== null && openKeys.has(ask.key) && !answered.has(ask.key);
-  const groups =
-    snapshot === undefined
-      ? null
-      : groupWorkflowRuns(
-          snapshot.workflows,
-          listedWorkflowRuns(snapshot.runs, true).runs,
-          snapshot.questions,
-        );
-  const nodes = groups === null ? [] : allWorkflowRunNodes(groups);
-  const nodeById = new Map(nodes.map((node) => [node.run.runId, node]));
-  // A run another invoked is reached through the piece of work it is part of.
-  const rootOf = (runId: string) => {
-    let node = nodeById.get(runId);
-    while (node?.run.parentRunId != null && nodeById.has(node.run.parentRunId)) {
-      node = nodeById.get(node.run.parentRunId);
-    }
-    return node?.run.runId ?? runId;
+  const parentOf = ({ environmentId, runId }: WorkflowRunRef): WorkflowRunRef | null => {
+    const parentRunId = nodeOf({ environmentId, runId })?.run.parentRunId ?? null;
+    const parent = parentRunId === null ? null : { environmentId, runId: parentRunId };
+    return parent !== null && nodeOf(parent) !== undefined ? parent : null;
   };
-  const skipped = snapshot === undefined ? 0 : listedWorkflowRuns(snapshot.runs, false).skipped;
-  const workflowNames = groups?.workflows.filter((section) => !section.neverRan) ?? [];
-  const section = workflowNames.find((candidate) => candidate.name === workflow) ?? null;
+  // A run another invoked is reached through the piece of work it is part of.
+  const rootOf = (ref: WorkflowRunRef) => {
+    let root = ref;
+    for (let parent = parentOf(ref); parent !== null; parent = parentOf(parent)) root = parent;
+    return root;
+  };
+  const projects = useWorkflowFleetProjects(
+    servers,
+    unlisted.data === null || wanted === null ? null : wanted.environmentId,
+    unlisted.data?.run ?? null,
+  );
+  const projectOf = (ref: WorkflowRunRef) =>
+    projects.get(workflowRunKey(ref)) ?? projects.get(workflowRunKey(rootOf(ref)));
+  const projectNameOf = (row: WorkflowInboxRow) => projectOf(row)?.name;
+  // The filter goes with the last run of its workflow, so it can always be taken off.
+  const section = workflowNames.includes(workflow) ? workflow : null;
   const answeredRows = [...answered.values()].map((entry) => entry.row);
   const closedElsewhere =
     !allRuns &&
@@ -355,40 +376,55 @@ export function WorkflowInbox({
       : null;
   const queue = allRuns
     ? workflowInboxRunList(
-        workflowInboxRunRows(
-          (groups === null ? [] : workflowRunLists(groups).all).filter(
-            (node) =>
-              (section === null || workflowRunInvolves(node, section.name)) &&
-              (showSkipped || node.run.status !== "skipped" || node.run.runId === picked?.runId),
-          ),
-        ),
+        fleet.runs
+          .filter(
+            ({ environmentId, node }) =>
+              (section === null || workflowRunInvolves(node, section)) &&
+              (showSkipped ||
+                node.run.status !== "skipped" ||
+                sameRun({ environmentId, runId: node.run.runId }, picked)),
+          )
+          .map(workflowInboxRunRow),
         filter.text,
+        projectNameOf,
       )
     : workflowInboxQueue(
         open,
         closedElsewhere === null ? answeredRows : [...answeredRows, closedElsewhere],
         filter,
+        projectNameOf,
       );
   const queueByKey = new Map(queue.map((row) => [row.key, row]));
   // Under Needs you the list moves over answered rows; under All runs every run is a stop.
   const stops = (key: string) => allRuns || askOpen(queueByKey.get(key)?.ask ?? null);
-  const names = (row: WorkflowInboxRow, runId: string | null) =>
-    runId !== null &&
-    (row.runId === runId || row.runId === rootOf(runId) || row.ask?.question.runId === runId);
+  const names = (row: WorkflowInboxRow, ref: WorkflowRunRef) =>
+    row.environmentId === ref.environmentId &&
+    (row.runId === ref.runId ||
+      row.runId === rootOf(ref).runId ||
+      row.ask?.question.runId === ref.runId);
   const waiting = open.filter((row) => !answered.has(row.key)).length;
   const shownWaiting = allRuns ? 0 : queue.filter((row) => askOpen(row.ask)).length;
   const hiddenWaiting = waiting - shownWaiting;
-  const namedNode = named === null ? undefined : nodeById.get(named);
-  // Only once the runs have loaded can a link be said to name none of them.
-  const namedMissing = named !== null && snapshot !== undefined && namedNode === undefined;
-  const namedRow = namedNode === undefined ? null : (workflowInboxRunRows([namedNode])[0] ?? null);
+  const namedNode = named === null ? undefined : nodeOf(named);
+  const namedServer = serverOf(named);
+  // Only once its server has said so can a link be said to name no run.
+  const namedLoading =
+    named !== null &&
+    namedNode === undefined &&
+    (namedServer?.status === "loading" ||
+      (namedServer?.status === "ready" && unlisted.data === null && unlisted.error === null));
+  const namedMissing = named !== null && namedNode === undefined && !namedLoading;
+  const namedRow =
+    named === null || namedNode === undefined
+      ? null
+      : workflowInboxRunRow({ environmentId: named.environmentId, node: namedNode });
   /** The row of the list that stands for `row`: itself, its question, or its piece of work. */
   const listedRow = (row: WorkflowInboxRow) =>
     queueByKey.get(row.key) ??
     (row.ask === null
       ? undefined
       : queue.find((candidate) => candidate.ask?.key === row.ask?.key)) ??
-    (allRuns ? queueByKey.get(`run:${rootOf(row.runId)}`) : undefined) ??
+    (allRuns ? queueByKey.get(`run:${workflowRunKey(rootOf(row))}`) : undefined) ??
     null;
   // The pick follows across scopes: the same question, else the same run, else the first stop.
   const pickedRow =
@@ -396,14 +432,13 @@ export function WorkflowInbox({
       ? null
       : (queueByKey.get(picked.key) ??
         queue.find(
-          (row) =>
-            names(row, picked.runId) || (picked.ask !== null && row.ask?.key === picked.ask.key),
+          (row) => names(row, picked) || (picked.ask !== null && row.ask?.key === picked.ask.key),
         ) ??
         null);
   // Opening the picked question's run names that run; the question stays the one picked, even
   // while a filter hides it from the list.
   const selected: WorkflowInboxRow | null =
-    named !== null && picked !== null && picked.runId === named
+    named !== null && sameRun(picked, named) && picked !== null
       ? (queueByKey.get(picked.key) ?? picked)
       : named !== null
         ? namedRow === null
@@ -424,18 +459,33 @@ export function WorkflowInbox({
   // The run shows as the detail of a row that asks nothing, or in place of the question.
   const runLayer = runOpen && ask !== null;
   const runShown = selected !== null && (ask === null || runOpen);
-  const runNode = selected === null ? undefined : nodeById.get(selected.runId);
+  const runNode = selected === null ? undefined : nodeOf(selected);
+  const server = serverOf(selected);
+  /** The name of the picked row's server while it is not connected: read, but not acted on. */
+  const away = server?.status === "away" ? isolateDirection(server.label) : null;
+  const permitted = useAtomValue(
+    serverEnvironment.answerWorkflowQuestion.permissionAtom(selected?.environmentId ?? null),
+  );
+  const canAnswer = permitted && away === null;
+  /** The server to name beside a run: none where there is only one. */
+  const shownServerOf = (ref: WorkflowRunRef) => (severalServers ? (serverOf(ref) ?? null) : null);
   const detailRunId = ask?.question.runId ?? selected?.runId ?? null;
   const detail = useEnvironmentQuery(
-    detailRunId === null
+    selected === null || detailRunId === null
       ? null
-      : serverEnvironment.workflowRun({ environmentId, input: { runId: detailRunId } }),
+      : serverEnvironment.workflowRun({
+          environmentId: selected.environmentId,
+          input: { runId: detailRunId },
+        }),
   );
   // A question asked by a run the row's run invoked: the row's own run lists items too.
   const rowDetail = useEnvironmentQuery(
     selected === null || selected.runId === detailRunId
       ? null
-      : serverEnvironment.workflowRun({ environmentId, input: { runId: selected.runId } }),
+      : serverEnvironment.workflowRun({
+          environmentId: selected.environmentId,
+          input: { runId: selected.runId },
+        }),
   );
   const links =
     selected === null
@@ -452,19 +502,24 @@ export function WorkflowInbox({
   ];
   // An item belongs to the run the link names; a link that names none shows no other run's.
   const shownReference =
-    shownTab === null || selectedRunId === null
+    shownTab === null || selectedRun === null
       ? null
       : (runReferences.find((reference) => showsReference(shownTab, reference)) ?? null);
   const referencesError = detail.error ?? rowDetail.error ?? null;
   const referencesLoaded =
     detail.data != null && (selected?.runId === detailRunId || rowDetail.data != null);
   const kindLabels = new Map(
-    (snapshot?.workflows ?? []).flatMap((workflow) =>
-      (workflow.asks ?? []).map(({ kind, label }) => [kind, label] as const),
+    servers.flatMap(({ snapshot }) =>
+      (snapshot?.workflows ?? []).flatMap((workflow) =>
+        (workflow.asks ?? []).map(({ kind, label }) => [kind, label] as const),
+      ),
     ),
   );
   const kindLabel = (kind: string) =>
     kindLabels.get(kind) ?? gt({ context: "workflow questions that have no kind" })`Other`;
+  /** On a run, a question without a kind says what it wants; `Other` only sorts it among kinds. */
+  const askLabel = (kind: string) =>
+    kindLabels.get(kind) ?? gt({ context: "the workflow run waits on a person" })`Needs you`;
   const kindCounts = new Map<string, number>();
   for (const row of open) {
     const kind = row.ask?.kind ?? "";
@@ -546,7 +601,7 @@ export function WorkflowInbox({
     setReading(true);
     if (ask !== null) {
       runOpenedFrom.current = opener;
-      onOpenRunDetail(selected.runId);
+      onOpenRunDetail(selected);
     }
     focusRun();
   };
@@ -603,7 +658,7 @@ export function WorkflowInbox({
     if (primary === null) return closeLinked();
     // The opener belonged to the row being left.
     openedFrom.current = null;
-    onOpenReference(row.runId, primary, null);
+    onOpenReference(row, primary, null);
   };
 
   // The detail is rebuilt for each row. Focus left in it would be recovered to the page header,
@@ -666,14 +721,14 @@ export function WorkflowInbox({
       (focused === runScroll.current || runBox.current?.contains(focused) === true)
         ? focused
         : null;
-    onOpenReference(selected.runId, target, null);
+    onOpenReference(selected, target, null);
     focusViewer();
   };
   const openLink = (reference: WorkflowRunSubject, opener: HTMLButtonElement) => {
     if (selected === null) return;
     if (showsReference(shownTab, reference)) return closeLinked();
     if (shownTab === null) openedFrom.current = opener;
-    onOpenReference(selected.runId, reference, opener);
+    onOpenReference(selected, reference, opener);
     focusViewer();
   };
 
@@ -691,7 +746,7 @@ export function WorkflowInbox({
     setErrors((current) => setIn(current, question.key, undefined));
     setPending((current) => setIn(current, question.key, choice.value));
     const result = await answer({
-      environmentId,
+      environmentId: row.environmentId,
       input: {
         runId: question.question.runId,
         name: question.question.name,
@@ -745,12 +800,18 @@ export function WorkflowInbox({
       return;
     }
     const escape = event.key === "Escape";
+    // A configured shortcut on this key keeps it: only the typed character counts then.
+    const bound =
+      resolveShortcutCommand(event, appAtomRegistry.get(primaryServerKeybindingsAtom), {
+        readContext: () => threadShortcutContext(null),
+      }) !== null;
+    const key = bound ? event.key : latinLetterKey(event);
     // J, K and L move from anywhere they mean nothing else, and the numbers arm from the areas
     // in KEY_AREAS. A number only arms a choice and Enter sends it, so a stray key never answers.
     // A focused button's own Enter must not answer too, so arming from one hands focus to the
     // list, where the Enter that follows confirms.
     const arm = (toList: boolean) => {
-      if (!/^[1-9]$/.test(event.key) || !deciding) return false;
+      if (!/^[1-9]$/.test(event.key) || !deciding || !canAnswer) return false;
       const choice = ask.view.choices[Number(event.key) - 1];
       if (choice === undefined || pending.has(ask.key)) return false;
       event.preventDefault();
@@ -774,12 +835,12 @@ export function WorkflowInbox({
       void submit(selected, choice);
     };
     const navigate = () => {
-      if (event.key === "j" || event.key === "k") {
+      if (key === "j" || key === "k") {
         event.preventDefault();
-        pick(workflowInboxStep(queue, current?.key ?? null, event.key === "j" ? 1 : -1, stops));
+        pick(workflowInboxStep(queue, current?.key ?? null, key === "j" ? 1 : -1, stops));
         return true;
       }
-      if (event.key === "l" && links !== null && links.inApp.length > 0) {
+      if (key === "l" && links !== null && links.inApp.length > 0) {
         event.preventDefault();
         toggleLinked();
         return true;
@@ -834,7 +895,7 @@ export function WorkflowInbox({
       event.preventDefault();
       pick(workflowInboxStep(queue, current?.key ?? null, step, stops));
     };
-    switch (event.key) {
+    switch (key) {
       case "j":
       case "ArrowDown":
         return move(1);
@@ -922,7 +983,7 @@ export function WorkflowInbox({
   // Before LegendList loads, a scroll can move the rendered rows without moving the DOM scroller.
   const listLoaded = useRef(false);
   const scrolledTo = useRef<string | null>(null);
-  const listHidden = !wide && reading && (selected !== null || namedMissing || shownTab !== null);
+  const listHidden = !wide && reading && (selected !== null || named !== null || shownTab !== null);
   const scrollToPick = () => {
     const key = current?.key ?? null;
     // Hidden, the list has no size to scroll in: it scrolls once it shows again.
@@ -952,19 +1013,38 @@ export function WorkflowInbox({
     const active = document.activeElement;
     const idle =
       active === document.body ||
+      // The sidebar link that was clicked to get here; one reached by keyboard keeps its place.
+      active?.matches("[data-sidebar-row]:not(:focus-visible)") === true ||
       (active instanceof Element &&
         element.closest("main")?.contains(active) === true &&
         !takesLetters(active));
     if (idle) element.focus({ preventScroll: true });
   };
 
-  if (live.error) {
-    return <WorkflowsEmpty title={gt`Could not load workflow runs`} description={live.error} />;
+  if (!read && !loading) {
+    const failed = servers.filter((server) => server.status === "failed");
+    return failed.length > 0 ? (
+      <WorkflowsEmpty
+        title={gt`Could not load workflow runs`}
+        description={failed
+          .map(({ label, error }) =>
+            severalServers ? `${isolateDirection(label)}: ${error}` : error,
+          )
+          .join(" ")}
+      />
+    ) : (
+      <WorkflowsEmpty
+        title={gt`No environment connected`}
+        description={gt`Workflow runs show again when one reconnects.`}
+      />
+    );
   }
   // A broken file is said even where nothing has run, or its workflows would just seem missing.
-  const problemAlert =
-    snapshot?.definition?.problem == null ? null : (
+  const problemAlert = servers
+    .filter(({ snapshot }) => snapshot?.definition?.problem != null)
+    .map(({ environmentId, label }) => (
       <div
+        key={environmentId}
         role="alert"
         className="flex shrink-0 items-center gap-3 border-b bg-destructive/4 px-4 py-2 text-xs"
       >
@@ -975,19 +1055,53 @@ export function WorkflowInbox({
             </span>{" "}
             The last version that did keeps running.
           </T>
+          {severalServers ? <bdi> {label}</bdi> : null}
         </span>
-        <Button size="xs" variant="outline" onClick={onOpenDefinitions}>
+        <Button size="xs" variant="outline" onClick={() => onOpenDefinitionsOf(environmentId)}>
           <T>Open the file</T>
         </Button>
       </div>
+    ));
+  const labelsOf = (missing: (server: WorkflowServer) => boolean) =>
+    servers
+      .filter(missing)
+      .map(({ label }) => isolateDirection(label))
+      .join(", ");
+  const unread = labelsOf(({ status, snapshot }) => status === "away" && snapshot === null);
+  const outdated = labelsOf(({ status, snapshot }) => status === "away" && snapshot !== null);
+  const failing = labelsOf(({ status }) => status === "failed");
+  const late = read ? labelsOf(({ status }) => status === "loading") : "";
+  /** What the list lacks, and why: the servers that answer are listed without waiting. */
+  const missingNote =
+    unread + outdated + failing + late === "" ? null : (
+      <div
+        role="status"
+        className="shrink-0 space-y-0.5 border-t px-3 py-1.5 text-xs text-muted-foreground"
+      >
+        {unread === "" ? null : <p>{gt`Not connected, runs not shown: ${{ names: unread }}`}</p>}
+        {outdated === "" ? null : (
+          <p>{gt`Not connected, runs as last read: ${{ names: outdated }}`}</p>
+        )}
+        {failing === "" ? null : <p>{gt`Could not load runs: ${{ names: failing }}`}</p>}
+        {late === "" ? null : <p>{gt`Still loading runs: ${{ names: late }}`}</p>}
+      </div>
     );
+  const namedAway =
+    namedServer?.status === "away"
+      ? gt`${{ name: isolateDirection(namedServer.label) }} is not connected`
+      : null;
   // Only the server's answer says there is no such run; a dropped connection says why.
-  const lookupFailed = unlisted.error !== null && !isWorkflowRequestError(unlisted.failure);
+  const namedFailure =
+    namedAway !== null
+      ? namedAway
+      : namedServer?.status === "failed"
+        ? namedServer.error
+        : unlisted.error !== null && !isWorkflowRequestError(unlisted.failure)
+          ? unlisted.error
+          : null;
   const runProblem = namedMissing
-    ? lookupFailed
-      ? unlisted.error
-      : gt`This run is not here`
-    : selectedRunId === null
+    ? (namedFailure ?? gt`This run is not here`)
+    : selectedRun === null
       ? gt`This link does not say which run this is from.`
       : null;
   // Why the linked item cannot show, once that is known; null while it loads or when it shows.
@@ -1001,10 +1115,11 @@ export function WorkflowInbox({
           : referencesLoaded
             ? gt`This run no longer lists it.`
             : null;
+  const viewerRun = selectedRun ?? selected;
   const viewer =
-    shownTab === null ? null : (
+    shownTab === null || viewerRun === null ? null : (
       <LinkedViewer
-        environmentId={environmentId}
+        environmentId={viewerRun.environmentId}
         tab={shownTab}
         reference={shownReference}
         problem={viewerProblem}
@@ -1018,38 +1133,39 @@ export function WorkflowInbox({
   const leaveNamed = () => {
     setNamed(null);
     setReading(false);
+    onLeaveRun();
   };
   const notHere = (
     <WorkflowsEmpty
-      title={gt`This run is not here`}
+      title={
+        namedAway ?? (namedFailure === null ? gt`This run is not here` : gt`Could not load the run`)
+      }
       description={
-        !lookupFailed ? (
-          <T>
-            This environment has no run with that link.{" "}
-            <button
-              type="button"
-              className="cursor-pointer underline underline-offset-2 hover:text-foreground"
-              onClick={leaveNamed}
-            >
-              Back to the runs
-            </button>
-          </T>
-        ) : (
-          <>
-            {unlisted.error}{" "}
-            <button
-              type="button"
-              className="cursor-pointer underline underline-offset-2 hover:text-foreground"
-              onClick={leaveNamed}
-            >
-              <T>Back to the list</T>
-            </button>
-          </>
-        )
+        <>
+          {namedAway !== null
+            ? gt`The run shows again when it reconnects.`
+            : (namedFailure ??
+              (namedServer === undefined
+                ? gt`This app is not connected to the server in this link.`
+                : gt`This server has no run with that link.`))}{" "}
+          <button
+            type="button"
+            className="cursor-pointer underline underline-offset-2 hover:text-foreground"
+            onClick={leaveNamed}
+          >
+            <T>Back to the list</T>
+          </button>
+        </>
       }
     />
   );
-  if (snapshot !== undefined && snapshot.runs.length === 0 && snapshot.workflows.length === 0) {
+  const nothing =
+    !loading &&
+    servers.every(
+      ({ snapshot }) =>
+        snapshot === null || (snapshot.runs.length === 0 && snapshot.workflows.length === 0),
+    );
+  if (nothing) {
     // A link to an item or a run still shows, saying why it cannot, rather than vanishing.
     if (viewer !== null) {
       return <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">{viewer}</div>;
@@ -1083,6 +1199,7 @@ export function WorkflowInbox({
             </T>
           }
         />
+        {missingNote}
       </div>
     );
   }
@@ -1091,21 +1208,26 @@ export function WorkflowInbox({
   const linkActions = (
     <LinkActions hasInApp={(links?.inApp.length ?? 0) > 0} external={links?.external ?? []} />
   );
-  // With `decides`, the question is decided below the run, so the feed's way to it closes the run.
-  const runFeed = (node: WorkflowRunNode, context: ReactNode, decides = false) => (
+  // With `decides`, the question is decided below the run.
+  const runFeed = (
+    environmentId: EnvironmentId,
+    node: WorkflowRunNode,
+    context: ReactNode,
+    decides = false,
+  ) => (
     <WorkflowRunFeed
-      key={node.run.runId}
+      key={workflowRunKey({ environmentId, runId: node.run.runId })}
       environmentId={environmentId}
       node={node}
-      parent={nodeById.get(node.run.parentRunId ?? "")?.run ?? null}
+      parent={nodeOf({ environmentId, runId: node.run.parentRunId ?? "" })?.run ?? null}
       shownTab={shownTab}
-      embedded
-      onSelect={(runId) => {
-        if (runId !== null) onOpenRun(runId);
-      }}
-      onOpenThread={(thread) => onOpenThread(node.run.runId, thread)}
+      project={projectOf({ environmentId, runId: node.run.runId }) ?? null}
+      server={shownServerOf({ environmentId, runId: node.run.runId })}
+      away={away}
+      onSelect={(runId) => onOpenRun({ environmentId, runId })}
+      onOpenThread={(thread) => onOpenThread({ environmentId, runId: node.run.runId }, thread)}
       onOpenReference={(reference, opener) => openLink(reference, opener)}
-      {...(decides ? { onDecide: closeRun } : {})}
+      questionsElsewhere={decides}
       context={context}
       referencesAfter={linkActions}
     />
@@ -1116,15 +1238,21 @@ export function WorkflowInbox({
     </p>
   );
 
+  if (wide === null) {
+    return <div ref={attachRoot} className="flex min-h-0 min-w-0 flex-1 flex-col" />;
+  }
   return (
-    <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div ref={attachRoot} className="flex min-h-0 min-w-0 flex-1 flex-col">
       {problemAlert}
       <div className="flex min-h-0 min-w-0 flex-1">
         <section
           aria-label={allRuns ? gt`Workflow runs` : gt`Questions waiting on you`}
           // An attribute, not a class: focus returns to the list once it is no longer hidden.
           hidden={listHidden}
-          className="flex min-h-0 w-full flex-col border-r md:w-[42%] md:max-w-[620px] md:min-w-[340px]"
+          className={cn(
+            "flex min-h-0 w-full flex-col border-r",
+            wide && "w-[42%] max-w-[620px] min-w-[340px]",
+          )}
         >
           <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-2 py-1.5">
             <div className="relative min-w-36 flex-1">
@@ -1162,17 +1290,17 @@ export function WorkflowInbox({
                     className="w-auto"
                     aria-label={gt({ context: "picker that filters runs by workflow" })`Workflow`}
                   >
-                    <SelectValue>{section === null ? gt`All workflows` : section.name}</SelectValue>
+                    <SelectValue>{section ?? gt`All workflows`}</SelectValue>
                   </SelectTrigger>
                   <SelectPopup>
                     <SelectItem value={EVERY_WORKFLOW}>
                       <T>All workflows</T>
                     </SelectItem>
-                    {workflowNames.map((candidate) => (
-                      <SelectItem key={candidate.name} value={candidate.name}>
+                    {workflowNames.map((name) => (
+                      <SelectItem key={name} value={name}>
                         <span className="flex items-center gap-2">
-                          <WorkflowChip name={candidate.name} />
-                          {candidate.name}
+                          <WorkflowChip name={name} />
+                          {name}
                         </span>
                       </SelectItem>
                     ))}
@@ -1238,10 +1366,10 @@ export function WorkflowInbox({
           </div>
           {/* A pane scrolled by the keys of what is in it: its own focus ring would only outline
               the whole pane, clipped at its edges. */}
-          {snapshot === undefined ? (
+          {!read || (loading && fleet.runs.length === 0) ? (
             <div role="status" aria-label={gt`Loading workflow runs`} className="flex-1 py-1">
               {SKELETON_ROWS.map((index) => (
-                <div key={index} className="flex h-8 items-center gap-2 px-3">
+                <div key={index} className="flex h-12 items-center gap-2 px-3">
                   <span className="size-3.5 rounded-full bg-muted" />
                   <span
                     className="h-2.5 rounded bg-muted"
@@ -1253,9 +1381,7 @@ export function WorkflowInbox({
           ) : queue.length === 0 ? (
             <p className="flex-1 px-3 py-8 text-center text-xs text-muted-foreground">
               {allRuns
-                ? section?.neverRan
-                  ? gt`Has not run yet.`
-                  : gt`No run matches the filter.`
+                ? gt`No run matches the filter.`
                 : open.length === 0
                   ? gt`Nothing waits on you.`
                   : gt`No question matches the filter.`}
@@ -1285,8 +1411,10 @@ export function WorkflowInbox({
                       index={index}
                       count={queue.length}
                       nowMs={nowMs}
-                      node={nodeById.get(row.runId) ?? null}
-                      kindLabel={kindLabel(row.ask?.kind ?? "")}
+                      node={nodeOf(row) ?? null}
+                      project={projectOf(row) ?? null}
+                      server={shownServerOf(row)}
+                      kindLabel={askLabel(row.ask?.kind ?? "")}
                       asks={askOpen(row.ask)}
                       current={row.key === current?.key}
                       answered={
@@ -1302,6 +1430,7 @@ export function WorkflowInbox({
               />
             </div>
           )}
+          {missingNote}
           <footer className="flex shrink-0 items-center gap-3 border-t px-3 py-1.5 text-xs text-muted-foreground">
             <span className="min-w-0 flex-1 truncate tabular-nums">
               {allRuns
@@ -1321,15 +1450,17 @@ export function WorkflowInbox({
           aria-label={allRuns ? gt`The picked run` : gt`The picked question`}
           className={cn("min-h-0 min-w-0 flex-1 flex-col", previewHidden ? "hidden" : "flex")}
         >
-          {snapshot === undefined ? (
+          {!read ? (
             <div className="flex-1" />
           ) : viewer !== null && (namedMissing || selected === null) ? (
             // The linked item says why it cannot show, whatever the run or list shows.
             <div className="relative flex min-h-0 flex-1 flex-col">{viewer}</div>
           ) : namedMissing ? (
             notHere
+          ) : namedLoading ? (
+            loadingRun
           ) : selected === null ? (
-            allRuns ? (
+            allRuns || loading ? (
               <div className="flex-1" />
             ) : (
               <QueueClear
@@ -1345,6 +1476,7 @@ export function WorkflowInbox({
                 {runNode === undefined
                   ? loadingRun
                   : runFeed(
+                      selected.environmentId,
                       runNode,
                       wide ? null : (
                         <Button
@@ -1366,14 +1498,16 @@ export function WorkflowInbox({
               key={ask.key}
               row={selected}
               ask={ask}
-              kindLabel={kindLabel(ask.kind)}
+              kindLabel={askLabel(ask.kind)}
               answered={answered.get(ask.key)?.choice ?? null}
               closedElsewhere={!openKeys.has(ask.key) && !answered.has(ask.key)}
               pending={pending.get(ask.key) ?? null}
               error={errors.get(ask.key) ?? null}
               armed={armed?.key === ask.key ? armed.choice : null}
               canAnswer={canAnswer}
-              environmentId={environmentId}
+              away={away}
+              project={projectOf(selected) ?? null}
+              server={shownServerOf(selected)}
               reasonRef={reasonInput}
               steps={detail.data?.steps ?? []}
               links={links ?? { inApp: [], external: [] }}
@@ -1396,10 +1530,11 @@ export function WorkflowInbox({
                     {runNode === undefined
                       ? loadingRun
                       : runFeed(
+                          selected.environmentId,
                           runNode,
                           <RunContext
                             ask={ask}
-                            kindLabel={kindLabel(ask.kind)}
+                            kindLabel={askLabel(ask.kind)}
                             runTitle={runNode.run.title}
                             onBack={closeRun}
                           />,
@@ -1416,7 +1551,7 @@ export function WorkflowInbox({
         <ShortcutLegend
           area={focusArea}
           back={focusLayer === "viewer" && runShown ? "run" : runLayer ? "decision" : "list"}
-          deciding={deciding}
+          deciding={deciding && canAnswer}
           hasLinks={(links?.inApp.length ?? 0) > 0}
         />
       ) : null}
@@ -1466,8 +1601,8 @@ function InboxList({
         if (event.target !== event.currentTarget) return;
         event.currentTarget.closest<HTMLElement>("[role=listbox]")?.focus({ preventScroll: true });
       }}
-      // Measured, not fixed: the row is 2rem, which the interface font size setting scales.
-      estimatedItemSize={32}
+      // Measured, not fixed: the row is 3rem, which the interface font size setting scales.
+      estimatedItemSize={48}
       // Legend counts style padding (not class padding) in its size and row positions.
       style={{ paddingTop: 4, paddingBottom: 4 }}
       className="min-h-0 flex-1 overflow-x-hidden overscroll-y-contain"
@@ -1476,8 +1611,9 @@ function InboxList({
 }
 
 /**
- * One row, the same in either scope: what it is, its title, its run's progress, where it stands
- * and since when. A row with a question open says the question's kind, in the colour of waiting.
+ * One row, the same in either scope: what it is, its title, where it stands and since when, and
+ * below that its project and its run's progress. A row with a question open says the question's
+ * kind, in the colour of waiting.
  */
 function InboxRowItem({
   row,
@@ -1485,6 +1621,8 @@ function InboxRowItem({
   count,
   nowMs,
   node,
+  project,
+  server,
   kindLabel,
   asks,
   current,
@@ -1498,6 +1636,9 @@ function InboxRowItem({
   readonly count: number;
   readonly nowMs: number;
   readonly node: WorkflowRunNode | null;
+  readonly project: WorkflowRunProject | null;
+  /** The server it runs on, where there are several. */
+  readonly server: WorkflowServer | null;
   readonly kindLabel: string;
   /** A question is open on it, to decide here. */
   readonly asks: boolean;
@@ -1518,7 +1659,7 @@ function InboxRowItem({
       aria-setsize={count}
       data-inbox-row={row.key}
       className={cn(
-        "group flex h-8 cursor-pointer items-center gap-2 border-l-2 pr-3 pl-2.5 text-sm",
+        "group flex h-12 cursor-pointer flex-col justify-center gap-0.5 border-l-2 pr-3 pl-2.5 text-sm",
         current
           ? "border-l-primary bg-accent group-focus-visible/list:ring-1 group-focus-visible/list:ring-ring group-focus-visible/list:ring-inset forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
           : "border-l-transparent hover:bg-accent/50",
@@ -1526,36 +1667,54 @@ function InboxRowItem({
       )}
       onClick={onPick}
     >
-      {answered !== null ? (
-        <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success" />
-      ) : pending !== null ? (
-        <Spinner className="size-3.5 shrink-0" />
-      ) : (
-        <ItemGlyph item={row.item} />
-      )}
-      <span className={cn("min-w-0 flex-1 truncate", answered !== null && "line-through")}>
-        {title}
-      </span>
-      {node === null ? null : <WorkflowRunTrack node={node} className="hidden sm:flex" />}
-      {answered !== null || pending !== null || asks || node === null ? (
-        <>
-          <span
-            className={cn(
-              "w-28 shrink-0 truncate text-xs",
-              failed
-                ? "text-destructive-foreground"
-                : asks && pending === null
-                  ? "text-warning-foreground"
-                  : "text-muted-foreground",
-            )}
-          >
-            {answered ?? pending ?? kindLabel}
-          </span>
-          <RowAge value={row.ask?.question.askedAt ?? row.run?.updatedAt ?? null} nowMs={nowMs} />
-        </>
-      ) : (
-        <RunPhase node={node} nowMs={nowMs} />
-      )}
+      <div className="flex items-center gap-2">
+        {answered !== null ? (
+          <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success" />
+        ) : pending !== null ? (
+          <Spinner className="size-3.5 shrink-0" />
+        ) : (
+          <ItemGlyph item={row.item} />
+        )}
+        <span
+          dir="auto"
+          className={cn("min-w-0 flex-1 truncate", answered !== null && "line-through")}
+        >
+          {title}
+        </span>
+        {answered !== null || pending !== null || asks || node === null ? (
+          <>
+            <span
+              dir="auto"
+              className={cn(
+                "w-28 shrink-0 truncate text-xs",
+                failed
+                  ? "text-destructive-foreground"
+                  : asks && pending === null
+                    ? "text-warning-foreground"
+                    : "text-muted-foreground",
+              )}
+            >
+              {answered ?? pending ?? kindLabel}
+            </span>
+            <RowAge value={row.ask?.question.askedAt ?? row.run?.updatedAt ?? null} nowMs={nowMs} />
+          </>
+        ) : (
+          <RunPhase node={node} nowMs={nowMs} />
+        )}
+      </div>
+      <div className="flex items-center gap-2.5 ps-5.5 text-xs text-foreground/75">
+        <span className="flex min-w-0 flex-1 items-center gap-2.5">
+          {project !== null ? (
+            <WorkflowRunProjectName project={project} />
+          ) : row.run === null ? null : (
+            <span dir="auto" className="min-w-0 truncate">
+              {row.run.workflow}
+            </span>
+          )}
+          {server === null ? null : <WorkflowRunServer server={server} />}
+        </span>
+        {node === null ? null : <WorkflowRunTrack node={node} />}
+      </div>
     </div>
   );
 }
@@ -1594,7 +1753,9 @@ function InboxPreview({
   error,
   armed,
   canAnswer,
-  environmentId,
+  away,
+  project,
+  server,
   reasonRef,
   steps,
   links,
@@ -1620,7 +1781,10 @@ function InboxPreview({
   readonly error: string | null;
   readonly armed: string | null;
   readonly canAnswer: boolean;
-  readonly environmentId: EnvironmentId;
+  /** The name of the question's server while it is not connected. */
+  readonly away: string | null;
+  readonly project: WorkflowRunProject | null;
+  readonly server: WorkflowServer | null;
   readonly reasonRef: React.RefObject<HTMLTextAreaElement | null>;
   readonly steps: ReadonlyArray<WorkflowStep>;
   readonly links: WorkflowInboxLinks;
@@ -1641,7 +1805,7 @@ function InboxPreview({
   readonly runDetail: ReactNode;
 }) {
   const gt = useGT();
-  const reason = useAtomValue(workflowReasonsAtom(environmentId)).get(ask.key) ?? "";
+  const reason = useAtomValue(workflowReasonsAtom).get(ask.key) ?? "";
   const [reasonFocused, setReasonFocused] = useState(false);
   const { view } = ask;
   const { run } = row;
@@ -1664,8 +1828,10 @@ function InboxPreview({
             {run?.title ?? view.title}
           </h2>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            {project === null ? null : <WorkflowRunProjectName project={project} />}
             <span className="font-medium text-foreground/80">{kindLabel}</span>
             <span>{run?.workflow}</span>
+            {server === null ? null : <WorkflowRunServer server={server} />}
             <span>
               <T>
                 asked{" "}
@@ -1782,11 +1948,13 @@ function InboxPreview({
                   >
                     <span className="flex w-full items-center gap-2 text-sm font-medium">
                       <Kbd variant="outline">{index + 1}</Kbd>
-                      <span className="min-w-0 flex-1 truncate">{choice.value}</span>
+                      <span dir="auto" className="min-w-0 flex-1 truncate">
+                        {choice.value}
+                      </span>
                       {isPending ? <Spinner className="size-3.5" /> : null}
                     </span>
                     {choice.description === null ? null : (
-                      <span className="line-clamp-2 text-xs text-muted-foreground">
+                      <span dir="auto" className="line-clamp-2 text-xs text-muted-foreground">
                         {choice.description}
                       </span>
                     )}
@@ -1814,6 +1982,10 @@ function InboxPreview({
                   <T>
                     Sending <Var>{pending}</Var>…
                   </T>
+                </span>
+              ) : away !== null ? (
+                <span className="text-muted-foreground">
+                  {gt`${{ name: away }} is not connected. You can answer when it reconnects.`}
                 </span>
               ) : error !== null ? (
                 <span className="text-destructive-foreground">
@@ -1894,7 +2066,11 @@ function RunContext({
       </div>
       <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
         <span className="font-medium text-warning-foreground">{kindLabel}</span>
-        {asks === null ? null : <span className="min-w-0 truncate text-foreground/80">{asks}</span>}
+        {asks === null ? null : (
+          <span dir="auto" className="min-w-0 truncate text-foreground/80">
+            {asks}
+          </span>
+        )}
         <span aria-hidden>·</span>
         <span>
           <T>
@@ -1936,138 +2112,6 @@ function LinkActions({
   );
 }
 
-/** The picked row's run, as its detail or in place of its question: the one run detail. */
-function RunLayer({
-  boxRef,
-  scrollRef,
-  covered,
-  children,
-}: {
-  readonly boxRef: React.RefObject<HTMLDivElement | null>;
-  readonly scrollRef: (element: HTMLDivElement | null) => void;
-  /** A linked item is open over it, so its controls are out of reach. */
-  readonly covered: boolean;
-  readonly children: ReactNode;
-}) {
-  const gt = useGT();
-  return (
-    // Its own stacking context: the timeline's marks must not show through a layer over it.
-    <div
-      ref={boxRef}
-      inert={covered}
-      className="absolute inset-0 isolate z-10 flex flex-col bg-background"
-    >
-      <div
-        ref={scrollRef}
-        role="region"
-        tabIndex={-1}
-        aria-label={gt`The run`}
-        className="@container/feed min-h-0 flex-1 overflow-y-auto outline-none"
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/**
- * A linked item in the Issues, Pull requests or chat view's own panel, over the question it
- * belongs to, with the way back above it.
- */
-function LinkedViewer({
-  environmentId,
-  tab,
-  reference,
-  problem,
-  runProblem,
-  boxRef,
-  scrollRef,
-  backTo,
-  onBack,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly tab: WorkflowPaneTab;
-  /** What lies under the item, which Back returns to. */
-  readonly backTo: "run" | "question";
-  /** Null until the run's references load, or when the run has no such item. */
-  readonly reference: WorkflowRunSubject | null;
-  /** Why the item cannot show, once known: no run named, the run not loading, or no such item. */
-  readonly problem: string | null;
-  /** The link names no run, or one that is not here: nothing it opens belongs to anything. */
-  readonly runProblem: string | null;
-  readonly boxRef: React.RefObject<HTMLDivElement | null>;
-  /** The scrolling body, which takes focus so the item can be read and tabbed through. */
-  readonly scrollRef: (element: HTMLDivElement | null) => void;
-  readonly onBack: () => void;
-}) {
-  const gt = useGT();
-  const openReferencePage = useOpenReferencePage(environmentId);
-  // A subject read from the run list says nothing of its state; the panel only shows one it has.
-  const full: WorkflowRunReference | null =
-    reference === null ? null : { state: null, steps: [], origin: "step", ...reference };
-  const openPage = full === null ? null : openReferencePage(full);
-  return (
-    <div ref={boxRef} className="absolute inset-0 isolate z-20 flex flex-col bg-background">
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2">
-        <Button size="compact" variant="ghost" onClick={onBack}>
-          <ArrowLeftIcon aria-hidden />
-          {backTo === "run" ? <T>Back to run</T> : <T>Back to question</T>}
-          <Kbd>Esc</Kbd>
-        </Button>
-        <span className="flex-1" />
-        {openPage === null ? null : (
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label={gt`Open on its own page`}
-            onClick={openPage}
-          >
-            <Maximize2Icon />
-          </Button>
-        )}
-        {reference?.url == null ? null : (
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label={gt`Open on the web`}
-            render={<a href={reference.url} target="_blank" rel="noreferrer" />}
-          >
-            <ExternalLinkIcon />
-          </Button>
-        )}
-      </div>
-      <div
-        ref={scrollRef}
-        role="region"
-        tabIndex={-1}
-        aria-label={gt`Linked item`}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto outline-none"
-      >
-        {"thread" in tab && runProblem === null ? (
-          <WorkflowThreadPane
-            key={tab.thread}
-            viaEnvironmentId={environmentId}
-            threadRef={scopeThreadRef(
-              tab.env === undefined ? environmentId : EnvironmentId.make(tab.env),
-              ThreadId.make(tab.thread),
-            )}
-          />
-        ) : full === null ? (
-          <p className="p-4 text-xs text-muted-foreground" role="status">
-            {problem ?? <T>Loading…</T>}
-          </p>
-        ) : (
-          <WorkflowReferencePanel
-            key={`${full.kind}:${full.key}`}
-            environmentId={environmentId}
-            reference={full}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
 /** What the run did before it asked, one line per step: enough to decide without opening it. */
 function Evidence({ steps: all }: { readonly steps: ReadonlyArray<WorkflowStep> }) {
   const steps = all.filter((step) => step.kind !== "ask");
@@ -2081,6 +2125,7 @@ function Evidence({ steps: all }: { readonly steps: ReadonlyArray<WorkflowStep> 
         {steps.map((step) => (
           <li key={step.name} className="flex min-w-0 gap-2">
             <span
+              dir="auto"
               className={cn(
                 "w-24 shrink-0 truncate font-medium",
                 step.status === "failed" && "text-destructive-foreground",
@@ -2088,7 +2133,7 @@ function Evidence({ steps: all }: { readonly steps: ReadonlyArray<WorkflowStep> 
             >
               {step.name}
             </span>
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">
+            <span dir="auto" className="min-w-0 flex-1 truncate text-muted-foreground">
               {(step.said ??
                 workflowResultLines(step.result)
                   .map((line) =>
