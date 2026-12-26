@@ -13,7 +13,9 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 
+import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import * as DesktopHomes from "./DesktopHomes.ts";
 
 export class DesktopError extends Schema.TaggedError<DesktopError>()("DesktopError", {
   reason: Schema.Literals(["unsupported", "command", "closed", "busy", "denied"]),
@@ -75,6 +77,13 @@ const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const runner = yield* ProcessRunner.ProcessRunner;
+  const { stateDir } = yield* ServerConfig.ServerConfig;
+  const allocate =
+    platform === "linux" && host.XDG_RUNTIME_DIR
+      ? yield* DesktopHomes.make(host.XDG_RUNTIME_DIR, stateDir).pipe(
+          Effect.orElseSucceed(() => undefined),
+        )
+      : undefined;
   const binaryPath = (command: string) =>
     resolveCommandPath(command, { env: host }).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
@@ -143,8 +152,7 @@ const make = Effect.gen(function* () {
 
   const start = Effect.fn("LinuxDesktop.start")(
     function* () {
-      if (platform !== "linux" || !host.XDG_RUNTIME_DIR)
-        return yield* new DesktopError({ reason: "unsupported" });
+      if (!allocate) return yield* new DesktopError({ reason: "unsupported" });
       const binary = yield* binaryPath("Xwayland");
       if (
         !binary ||
@@ -153,10 +161,8 @@ const make = Effect.gen(function* () {
         !(yield* binaryPath("swaymsg"))
       )
         return yield* new DesktopError({ reason: "unsupported" });
-      const home = yield* fs.makeTempDirectoryScoped({
-        directory: host.XDG_RUNTIME_DIR,
-        prefix: "iglo-desktop-",
-      });
+      const home = yield* allocate;
+      if (!home) return yield* new DesktopError({ reason: "unsupported" });
       const env = {
         PATH: host.PATH ?? "/usr/local/bin:/usr/bin:/bin",
         LANG: "C.UTF-8",

@@ -19,7 +19,8 @@ to let the agent continue. Disconnecting the viewer also returns control.
 
 Closing the tab ends the apps and discards the temporary home. The desktop
 also closes when the run ends, is cancelled or loses its agent session.
-After a host restart, ask the agent to start a new desktop.
+If the server stops unexpectedly, it cleans up temporary homes it can identify
+as its own on the next start. Ask the agent to start a new desktop.
 
 Preview uses your existing connection to the environment. TailRemote remains
 separate for host-level sharing. Starting a desktop leaves existing shared

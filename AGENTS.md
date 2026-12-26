@@ -73,6 +73,9 @@ For native Linux GUI tests, start `thread_desktop` on the thread's host.
 Use its launch and run actions for subsequent GUI commands. The provider shell
 doesn't inherit the private display. Use Preview for input. Leave host-level
 TailRemote sharing, the shared X11 follower and its Serve route alone.
+On restart, only reclaim a private desktop home if its ownership marker
+matches this server and directory and the original process has exited.
+Several servers can share a Linux runtime directory.
 
 The preview pane and agents share signed-in Ardia profiles. For browser tests use
 a private test HOME and an isolated server home. Use a normal profile on Xvfb.

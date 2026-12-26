@@ -448,7 +448,9 @@ current when an authorized change replaces a decision.
   Sway and XWayland. Stream and control the result through Preview's existing
   authenticated WebSocket. Require terminal operation for native input. Keep
   native tabs out of Ardia. Leave host-level TailRemote, Serve routes and the
-  shared X11 follower alone.
+  shared X11 follower alone. Preserve startup recovery of marked desktop homes
+  for dead owners in the same server state directory. A Linux runtime directory
+  can contain live desktops from several servers.
 - **Ardia browser pane.** Keep [ArdiaCli.ts](../../../apps/server/src/preview/ArdiaCli.ts)
   and the pinned CLI stream behind the server browser and preview tools. Each
   tab shares one minimized agent window per persistent Ardia profile, including unattended
