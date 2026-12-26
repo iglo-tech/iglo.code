@@ -1935,6 +1935,14 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.subscribeHostHealth,
       idleTtlMs: 0,
     }),
+    checkHost: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:check-host",
+      tag: WS_METHODS.serverCheckHost,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
+      },
+    }),
     hostHealthHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:host-health:history",
       tag: WS_METHODS.serverGetHostHealthHistory,

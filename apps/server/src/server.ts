@@ -131,6 +131,7 @@ import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as PeerHostHealthRelay from "./peer/PeerHostHealthRelay.ts";
 import * as LinkHostHealthHttp from "./peer/linkHostHealthHttp.ts";
+import * as HostIncidents from "./hostHealth/HostIncidents.ts";
 import * as HostHealthService from "./hostHealth/HostHealthService.ts";
 import * as McpSessionRegistry from "./mcp/McpSessionRegistry.ts";
 import * as McpClientOAuth from "./mcp/McpClientOAuth.ts";
@@ -1521,6 +1522,7 @@ export const layerApplication = Layer.unwrap(
       Layer.provide(layerApplicationObservability),
       Layer.provideMerge(FetchHttpClient.layer),
       Layer.provide(VcsProcess.layer),
+      Layer.provideMerge(HostIncidents.layerLive),
       Layer.provideMerge(AgentScopeLive.layer),
       Layer.provideMerge(layerPlatformServices),
       Layer.provideMerge(FeatureFlags.layer),

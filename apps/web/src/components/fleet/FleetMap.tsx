@@ -30,6 +30,7 @@ import {
   hottestSensor,
   usedPercent,
 } from "./hostHealthFormat";
+import { useStaleSample } from "./useStaleSample";
 import { HostStatusBadge } from "./HostStatusBadge";
 import { useFleetNetwork, useHostHealthHistory, useHostHealthSnapshot } from "./useHostHealth";
 
@@ -240,7 +241,8 @@ function FleetMapCell({
   readonly onOpen: () => void;
 }) {
   const health = useHostHealthSnapshot(host);
-  const tone = wireTone(host, health.data, network);
+  const stale = useStaleSample(host, health.data);
+  const tone = wireTone(host, stale ? null : health.data, network);
   return (
     <div className="relative flex min-w-0 flex-col">
       <Wire
@@ -277,7 +279,7 @@ function FleetMapCell({
           transform: `translate(max(-50%, -${STUB_X + PILL_REACH}px), -50%)`,
         }}
       />
-      <FleetHostCard host={host} health={health} network={network} onOpen={onOpen} />
+      <FleetHostCard stale={stale} host={host} health={health} network={network} onOpen={onOpen} />
     </div>
   );
 }
@@ -464,12 +466,14 @@ function FleetProblemRow({ problem }: { readonly problem: FleetLinkProblem }) {
 }
 
 function FleetHostCard({
+  stale,
   host,
   health,
   network,
   onOpen,
 }: {
   readonly host: FleetHost;
+  readonly stale: boolean;
   readonly health: ReturnType<typeof useHostHealthSnapshot>;
   readonly network: FleetHostNetwork;
   readonly onOpen: () => void;
@@ -512,7 +516,7 @@ function FleetHostCard({
             <p className="truncate text-2xs text-muted-foreground">{subtitle}</p>
           )}
         </div>
-        {snapshot === null ? null : <HostStatusBadge snapshot={snapshot} />}
+        {snapshot === null ? null : <HostStatusBadge snapshot={snapshot} stale={stale} />}
         {live ? (
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-foreground" />
         ) : null}
@@ -530,6 +534,10 @@ function FleetHostCard({
       ) : snapshot === null ? (
         <p className="text-xs text-muted-foreground" role="status">
           {health.error ?? <T>Reading health…</T>}
+        </p>
+      ) : stale ? (
+        <p className="text-xs text-muted-foreground">
+          <T>Current health unknown</T>
         </p>
       ) : (
         <FleetHostSummary host={host} snapshot={snapshot} />

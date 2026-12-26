@@ -430,7 +430,9 @@ current when an authorized change replaces a decision.
   machine. Its overview is a map of servers only, with no browser or route column
   (that stays in the Settings map): each card branches off one backbone from a
   Fleet node, and links are summarised as counts, with only troubled links
-  named. See [FleetMap.tsx](../../../apps/web/src/components/fleet/FleetMap.tsx).
+  named. Preserve sample expiry, bounded host incident history and the explicit
+  read-only check over direct and peer connections. A job hitting a cgroup
+  limit is distinct from system OOM. See [FleetMap.tsx](../../../apps/web/src/components/fleet/FleetMap.tsx).
 - **Disk usage never queries network or FUSE mounts.** A `statfs` on an unreachable
   one blocks uninterruptibly and stops a laptop from suspending. Keep the shared
   mount tables in [localMounts.ts](../../../apps/server/src/resourceTelemetry/localMounts.ts)

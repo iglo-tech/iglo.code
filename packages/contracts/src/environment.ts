@@ -281,6 +281,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   issueTrackerAccounts: Schema.optionalKey(Schema.Boolean),
   /** Serves host system health snapshots, live telemetry stream, and persisted RRD history. */
   hostHealth: Schema.optionalKey(Schema.Boolean),
+  hostCheck: Schema.optionalKey(Schema.Boolean),
   /** Serves host health snapshots and history to linked peer environments over `/api/links/host-health/*`. */
   linkHostHealth: Schema.optionalKey(Schema.Boolean),
   /** Serves the `memory.*` RPCs and honors the `memory` settings; older servers have no memory. */

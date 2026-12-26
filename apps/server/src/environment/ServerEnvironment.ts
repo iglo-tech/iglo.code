@@ -330,6 +330,7 @@ export const make = Effect.gen(function* () {
       linkFence: true,
       linkThreadStream: true,
       hostHealth: true,
+      hostCheck: true,
       linkHostHealth: true,
       linkClientPairing: true,
       linkPairingForLink: true,

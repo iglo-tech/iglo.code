@@ -94,7 +94,8 @@ export function useHostHealthSnapshot(
       : null,
     resolve,
   );
-  return host?.viaEnvironmentId === null ? direct : linked;
+  const result = host?.viaEnvironmentId === null ? direct : linked;
+  return result.error === null ? result : { ...result, data: null };
 }
 
 export function useHostHealthHistory(

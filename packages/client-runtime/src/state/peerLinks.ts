@@ -195,6 +195,14 @@ export function createPeerLinkEnvironmentAtoms<R, E>(
       refreshIntervalMs: 10_000,
       idleTtlMs: 0,
     }),
+    checkHost: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:peerLinks:check-host",
+      tag: WS_METHODS.peerLinksCheckHost,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
+      },
+    }),
     hostHealthHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:peer-links:host-health-history",
       tag: WS_METHODS.peerLinksGetHostHealthHistory,

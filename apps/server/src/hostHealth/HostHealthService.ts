@@ -1,4 +1,5 @@
 import type {
+  HostCheckResult,
   HostHealthHistory,
   HostHealthHistoryInput,
   HostHealthSnapshot,
@@ -17,6 +18,9 @@ import * as Stream from "effect/Stream";
 
 import { subscribeBeforeSnapshotWithoutMutex } from "../utils/subscribeBeforeSnapshot.ts";
 import * as ResourceMonitorBinary from "../resourceTelemetry/ResourceMonitorBinary.ts";
+import * as HostCheck from "./HostCheck.ts";
+import * as HostIncidents from "./HostIncidents.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import * as HostHealthCollector from "./HostHealthCollector.ts";
 import * as HostHealthStore from "./HostHealthStore.ts";
 
@@ -35,6 +39,7 @@ export interface HostHealthServiceOptions {
 export class HostHealthService extends Context.Service<
   HostHealthService,
   {
+    readonly check: Effect.Effect<HostCheckResult>;
     readonly latest: Effect.Effect<HostHealthSnapshot>;
     /** The latest sample, then every new one. */
     readonly subscribe: Effect.Effect<
@@ -52,6 +57,8 @@ export class HostHealthService extends Context.Service<
 const make = Effect.fn("HostHealthService.make")(function* (
   options: HostHealthServiceOptions = {},
 ) {
+  const check = yield* HostCheck.make();
+  const incidents = Option.getOrUndefined(yield* Effect.serviceOption(HostIncidents.HostIncidents));
   const collector = yield* HostHealthCollector.HostHealthCollector;
   const store = yield* HostHealthStore.HostHealthStore;
   const latestRef = yield* Ref.make<Option.Option<HostHealthSnapshot>>(Option.none());
@@ -100,7 +107,7 @@ const make = Effect.fn("HostHealthService.make")(function* (
     input: HostHealthHistoryInput,
   ) {
     const nowMs = yield* Clock.currentTimeMillis;
-    return yield* store.readHistory(input.range, nowMs).pipe(
+    const history = yield* store.readHistory(input.range, nowMs).pipe(
       Effect.catch((error) =>
         Effect.logWarning("Could not read host health history.").pipe(
           Effect.annotateLogs({ operation: error.operation, cause: String(error.cause) }),
@@ -112,14 +119,20 @@ const make = Effect.fn("HostHealthService.make")(function* (
         ),
       ),
     );
+    const entries = yield* store
+      .readIncidents(input.range, nowMs)
+      .pipe(Effect.orElseSucceed(() => undefined));
+    const limits = incidents ? yield* incidents.limits : {};
+    return { ...history, ...limits, ...(entries === undefined ? {} : { incidents: entries }) };
   });
 
-  return HostHealthService.of({ latest, subscribe, readHistory });
+  return HostHealthService.of({ check, latest, subscribe, readHistory });
 });
 
 export const layer = Layer.effect(HostHealthService, make());
 
 export const layerLive = layer.pipe(
+  Layer.provide(ProcessRunner.layer),
   Layer.provide(HostHealthCollector.layer.pipe(Layer.provide(ResourceMonitorBinary.layer))),
   Layer.provide(HostHealthStore.layerConfig),
 );

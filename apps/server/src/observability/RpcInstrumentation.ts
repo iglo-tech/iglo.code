@@ -112,6 +112,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverGetTraceDiagnostics]: "server",
   [WS_METHODS.serverGetProcessDiagnostics]: "server",
   [WS_METHODS.serverGetHostResources]: "server",
+  [WS_METHODS.serverCheckHost]: "server",
+  [WS_METHODS.peerLinksCheckHost]: "peerLinks",
   [WS_METHODS.serverGetHostHealth]: "server",
   [WS_METHODS.serverGetHostHealthHistory]: "server",
   [WS_METHODS.serverGetProcessResourceHistory]: "server",

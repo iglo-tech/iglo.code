@@ -1,3 +1,4 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -7,6 +8,7 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ProcessRunner from "../processRunner.ts";
 import { makeSnapshot } from "./HostHealth.testkit.ts";
 import * as HostHealthCollector from "./HostHealthCollector.ts";
 import * as HostHealthService from "./HostHealthService.ts";
@@ -25,6 +27,8 @@ const layer = Layer.unwrap(
     return HostHealthService.layer.pipe(
       Layer.provide(Layer.succeed(HostHealthCollector.HostHealthCollector, collector)),
       Layer.provide(HostHealthStore.layerMemory),
+      Layer.provide(ProcessRunner.layer),
+      Layer.provide(NodeServices.layer),
     );
   }),
 );

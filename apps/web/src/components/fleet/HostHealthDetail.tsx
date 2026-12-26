@@ -34,6 +34,8 @@ import {
   sensorsByChip,
   usedPercent,
 } from "./hostHealthFormat";
+import { HostIncidents } from "./HostIncidents";
+import { useStaleSample } from "./useStaleSample";
 import { HostStatusBadge } from "./HostStatusBadge";
 import { useHostHealthHistory, useHostHealthSnapshot } from "./useHostHealth";
 
@@ -49,6 +51,7 @@ export function HostHealthDetail({
   const health = useHostHealthSnapshot(host);
   const history = useHostHealthHistory(host, range);
   const snapshot = health.data;
+  const stale = useStaleSample(host, snapshot);
 
   if (host.availability !== "live") {
     return (
@@ -67,34 +70,46 @@ export function HostHealthDetail({
   const charts = historyCharts(history.data, snapshot);
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 sm:p-6">
-      <HostHeading host={host} snapshot={snapshot} />
-      {snapshot.alerts.length === 0 ? null : <HostAlerts snapshot={snapshot} />}
-      {charts === null ? (
-        <p className="text-xs text-muted-foreground" role="status">
-          {history.error ?? <T>Loading history…</T>}
-        </p>
-      ) : charts.points.length === 0 ? (
-        <p className="text-xs text-muted-foreground">
-          <T>No history yet. Samples are taken every 10 seconds while the server runs.</T>
-        </p>
-      ) : null}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <CpuCard snapshot={snapshot} charts={charts} />
-        <MemoryCard snapshot={snapshot} charts={charts} />
-        <LoadCard snapshot={snapshot} charts={charts} />
-        <DiskIoCard snapshot={snapshot} charts={charts} />
-        <NetworkCard snapshot={snapshot} charts={charts} />
-        {hottestSensor(snapshot.sensors) === null ? null : (
-          <TemperatureCard snapshot={snapshot} charts={charts} />
-        )}
-      </div>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <MemoryByTypeCard snapshot={snapshot} />
-        <StorageCard snapshot={snapshot} />
-        <AboutCard host={host} snapshot={snapshot} />
-      </div>
-      {snapshot.sensors.length === 0 ? null : <SensorsCard snapshot={snapshot} />}
-      {snapshot.coolerControl === undefined ? null : <CoolerControlCard snapshot={snapshot} />}
+      <HostHeading host={host} snapshot={snapshot} stale={stale} />
+      <HostIncidents
+        key={JSON.stringify([host.environmentId, host.viaEnvironmentId])}
+        host={host}
+        history={history.error === null ? history.data : null}
+        refresh={history.refresh}
+        sampledAt={snapshot.sampledAt}
+        stale={stale}
+      />
+      {stale ? null : (
+        <>
+          {snapshot.alerts.length === 0 ? null : <HostAlerts snapshot={snapshot} />}
+          {charts === null ? (
+            <p className="text-xs text-muted-foreground" role="status">
+              {history.error ?? <T>Loading history…</T>}
+            </p>
+          ) : charts.points.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              <T>No history yet. Samples are taken every 10 seconds while the server runs.</T>
+            </p>
+          ) : null}
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <CpuCard snapshot={snapshot} charts={charts} />
+            <MemoryCard snapshot={snapshot} charts={charts} />
+            <LoadCard snapshot={snapshot} charts={charts} />
+            <DiskIoCard snapshot={snapshot} charts={charts} />
+            <NetworkCard snapshot={snapshot} charts={charts} />
+            {hottestSensor(snapshot.sensors) === null ? null : (
+              <TemperatureCard snapshot={snapshot} charts={charts} />
+            )}
+          </div>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <MemoryByTypeCard snapshot={snapshot} />
+            <StorageCard snapshot={snapshot} />
+            <AboutCard host={host} snapshot={snapshot} />
+          </div>
+          {snapshot.sensors.length === 0 ? null : <SensorsCard snapshot={snapshot} />}
+          {snapshot.coolerControl === undefined ? null : <CoolerControlCard snapshot={snapshot} />}
+        </>
+      )}
     </div>
   );
 }
@@ -158,11 +173,13 @@ function HistoryChart({
 }
 
 function HostHeading({
+  stale,
   host,
   snapshot,
 }: {
   readonly host: FleetHost;
   readonly snapshot: HostHealthSnapshot;
+  readonly stale: boolean;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -185,7 +202,7 @@ function HostHeading({
             .join(" · ")}
         </p>
       </div>
-      <HostStatusBadge snapshot={snapshot} />
+      <HostStatusBadge snapshot={snapshot} stale={stale} />
     </div>
   );
 }

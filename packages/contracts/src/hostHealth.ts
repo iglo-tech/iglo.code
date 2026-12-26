@@ -4,6 +4,7 @@ import {
   EnvironmentId,
   NonNegativeInt,
   PositiveInt,
+  ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 
@@ -148,10 +149,109 @@ export const HostHealthHistoryInput = Schema.Struct({
 });
 export type HostHealthHistoryInput = typeof HostHealthHistoryInput.Type;
 
+export const HostIncident = Schema.Struct({
+  at: NonNegativeInt,
+  kind: Schema.Literals([
+    "system-oom",
+    "cgroup-oom",
+    "agent-oom",
+    "interrupted",
+    "restart",
+    "memory-limit",
+    "task-limit",
+  ]),
+  threadId: Schema.optionalKey(ThreadId),
+  limit: Schema.optionalKey(NonNegativeInt),
+});
+export type HostIncident = typeof HostIncident.Type;
+export const HOST_INCIDENT_LIMIT = 50;
+
+export const DoctorStatus = Schema.Literals(["ok", "warn", "fail"]);
+const DoctorMetric = Schema.Struct({
+  name: Schema.Literals([
+    "cpu",
+    "ramBytes",
+    "availableBytes",
+    "totalBytes",
+    "failed",
+    "failedOther",
+    "failedScopes",
+    "unreadable",
+    "systemKills",
+    "cgroupKills",
+    "upstream",
+    "x11",
+    "followerActive",
+    "routeVerified",
+    "temporaryDesktopInstalled",
+    "temporaryMode",
+    "gpu",
+    "waylandSocket",
+  ]),
+  value: NonNegativeInt,
+});
+export const DoctorId = Schema.Literals([
+  "host.resources",
+  "storage.layout",
+  "storage.root",
+  "storage.home",
+  "scratch.directory",
+  "scratch.service",
+  "systemd.system",
+  "systemd.user",
+  "service.iglo-code",
+  "service.earlyoom",
+  "service.portless",
+  "memory.oom",
+  "build.multiarch",
+  "network.tailscale",
+  "browser.ardia",
+  "display.tailremote",
+  "display.x11",
+  "display.compositor",
+  "display.gpu",
+  "display.wayland",
+]);
+export const DOCTOR_FRESH_MS = 5 * 60_000;
+export const HostDoctorResult = Schema.Union([
+  Schema.Struct({
+    state: Schema.Literals([
+      "unsupported",
+      "inaccessible",
+      "timeout",
+      "invalid",
+      "unknown-version",
+    ]),
+  }),
+  Schema.Struct({
+    state: Schema.Literals(["ready", "stale"]),
+    checkedAt: NonNegativeInt,
+    status: DoctorStatus,
+    checks: Schema.Array(
+      Schema.Struct({
+        id: DoctorId,
+        status: DoctorStatus,
+        metrics: Schema.Array(DoctorMetric).check(Schema.isMaxLength(4)),
+      }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
+  }),
+]);
+export type HostDoctorResult = typeof HostDoctorResult.Type;
+export const HostCheckResult = Schema.Struct({
+  doctor: HostDoctorResult,
+  journal: Schema.Literals(["read", "unavailable", "timeout", "unsupported"]),
+});
+export type HostCheckResult = typeof HostCheckResult.Type;
+
 export const HostHealthHistory = Schema.Struct({
   range: HostHealthRange,
   resolutionSeconds: PositiveInt,
   points: Schema.Array(HostHealthHistoryPoint),
+  incidents: Schema.optionalKey(
+    Schema.Array(HostIncident).check(Schema.isMaxLength(HOST_INCIDENT_LIMIT)),
+  ),
+  memoryMaxBytes: Schema.optionalKey(NonNegativeInt),
+  tasksMax: Schema.optionalKey(NonNegativeInt),
 });
 export type HostHealthHistory = typeof HostHealthHistory.Type;
 
@@ -175,6 +275,7 @@ export class PeerLinkHostHealthReadError extends Schema.TaggedError<PeerLinkHost
       "expired",
       "rejected",
       "unreachable",
+      "timeout",
       "incompatible",
     ]),
     label: Schema.NullOr(Schema.String),

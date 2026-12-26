@@ -23,6 +23,7 @@ import {
   McpAppUpdateModelContextInput,
 } from "./mcpApps.ts";
 import {
+  HostCheckResult,
   HostHealthHistory,
   HostHealthHistoryInput,
   HostHealthSnapshot,
@@ -720,6 +721,8 @@ export const WS_METHODS = {
   serverGetTraceDiagnostics: "server.getTraceDiagnostics",
   serverGetProcessDiagnostics: "server.getProcessDiagnostics",
   serverGetHostResources: "server.getHostResources",
+  serverCheckHost: "server.checkHost",
+  peerLinksCheckHost: "peerLinks.checkHost",
   serverGetHostHealth: "server.getHostHealth",
   serverGetHostHealthHistory: "server.getHostHealthHistory",
   serverGetProcessResourceHistory: "server.getProcessResourceHistory",
@@ -1382,6 +1385,17 @@ const WsServerGetHostResourcesRpc = Rpc.make(WS_METHODS.serverGetHostResources, 
   payload: Schema.Struct({}),
   success: HostResourcesSnapshot,
   error: EnvironmentAuthorizationError,
+});
+
+const WsServerCheckHostRpc = Rpc.make(WS_METHODS.serverCheckHost, {
+  payload: Schema.Struct({}),
+  success: HostCheckResult,
+  error: EnvironmentAuthorizationError,
+});
+const WsPeerLinksCheckHostRpc = Rpc.make(WS_METHODS.peerLinksCheckHost, {
+  payload: PeerLinkHostHealthInput,
+  success: HostCheckResult,
+  error: Schema.Union([PeerLinkHostHealthReadError, EnvironmentAuthorizationError]),
 });
 
 const WsServerGetHostHealthRpc = Rpc.make(WS_METHODS.serverGetHostHealth, {
@@ -3036,6 +3050,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetTraceDiagnosticsRpc,
   WsServerGetProcessDiagnosticsRpc,
   WsServerGetHostResourcesRpc,
+  WsServerCheckHostRpc,
+  WsPeerLinksCheckHostRpc,
   WsServerGetHostHealthRpc,
   WsServerGetHostHealthHistoryRpc,
   WsServerGetProcessResourceHistoryRpc,
