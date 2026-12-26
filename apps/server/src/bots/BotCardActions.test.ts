@@ -15,10 +15,12 @@ it.effect("reads context without appending and stores escaped themed visualizati
         assert.include(prompt, "Prior turn");
         return Effect.succeed(
           prompt.includes("visualize")
-            ? JSON.stringify({
-                title: "<script>alert(1)</script>",
-                rows: [{ label: "A", detail: '<img src="https://example.com">' }],
-              })
+            ? "```json\n" +
+                JSON.stringify({
+                  title: "<script>alert(1)</script>",
+                  rows: [{ label: "A", detail: '<img src="https://example.com">' }],
+                }) +
+                "\n```"
             : "Details",
         );
       },

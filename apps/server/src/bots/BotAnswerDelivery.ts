@@ -1,8 +1,23 @@
-import type * as B from "@t3tools/contracts/bots";
+import * as Schema from "effect/Schema";
+import * as B from "@t3tools/contracts/bots";
 import * as Result from "effect/Result";
 import * as Effect from "effect/Effect";
 import type { BotThreads } from "./BotThreads.ts";
 import { WorkerdBotsClient, failure } from "./WorkerdBotsClient.ts";
+
+const validShape = Schema.is(B.BotCardAnswer);
+function validAnswer(card: B.BotCardRecord, answer: B.BotCardAnswer) {
+  if (!validShape(answer)) return false;
+  const ids = answer.selectedOptionIds ?? [];
+  const items = new Map(card.items.map((item) => [item.id, item.kind]));
+  return (
+    (card.selectionMode !== "none" || ids.length === 0) &&
+    (card.selectionMode !== "single" || ids.length <= 1) &&
+    new Set(ids).size === ids.length &&
+    ids.every((id) => items.get(id) === "option") &&
+    Object.keys(answer.itemComments ?? {}).every((id) => items.has(id))
+  );
+}
 
 function formatAnswer(card: B.BotCardRecord, answer: B.BotCardAnswer) {
   const comments = card.items.flatMap(({ id, label }) => {
@@ -35,34 +50,48 @@ export const make = Effect.fn("BotAnswerDelivery.make")(function* (send: BotThre
   }: typeof B.BatchInput.Type) {
     if (new Set(entries.map((e) => e.cardId)).size !== entries.length)
       return yield* failure("Duplicate card in batch.");
-    const groups = new Map<string, { target: B.BotTarget; messages: string[] }>();
-    // Fleet commits each answer separately. A later conflict must not strand earlier replies.
+    const { cards } = yield* client.cards({ status: "all" });
+    const byId = new Map(cards?.map((card) => [card.id, card]));
+    type Pending = { entry: typeof B.AnswerInput.Type; index: number; message: string | null };
+    const groups = new Map<string, { target: B.BotTarget; pending: Pending[] }>();
+    for (const [index, entry] of entries.entries()) {
+      const card = byId.get(entry.cardId);
+      if (!card) return yield* new B.BotsError({ message: "Unknown card", status: 404 });
+      if (card.status !== "open" && card.status !== "later")
+        return yield* new B.BotsError({ message: "Card is closed", status: 409 });
+      if (!validAnswer(card, entry.answer))
+        return yield* new B.BotsError({ message: "Invalid answer", status: 400 });
+      const { environmentId, threadId } = card;
+      const key = environmentId.length + "-" + environmentId + threadId;
+      const group = groups.get(key) ?? { target: { environmentId, threadId }, pending: [] };
+      group.pending.push({ entry, index, message: formatAnswer(card, entry.answer) });
+      groups.set(key, group);
+    }
     const results: Array<typeof B.AnswerResult.Type> = [];
     let error: B.BotsError | B.BotsUnavailableError | undefined;
-    for (const entry of entries) {
-      const answered = yield* Effect.result(client.answer(entry));
-      if (Result.isFailure(answered)) {
-        error = answered.failure;
-        break;
+    let version = 0;
+    for (const { target, pending } of groups.values()) {
+      const text = pending
+        .map((item) => item.message)
+        .filter(Boolean)
+        .join("\n\n");
+      const delivery = text ? yield* Effect.result(send(target, text)) : undefined;
+      const failed = delivery && Result.isFailure(delivery);
+      if (failed) error ??= delivery.failure;
+      // Fleet's answer transition is irreversible. Silent acknowledgements need no delivery.
+      for (const { entry, index, message } of pending) {
+        if (failed && message !== null) continue;
+        const result = yield* Effect.result(client.answer(entry));
+        if (Result.isFailure(result)) {
+          error ??= result.failure;
+          continue;
+        }
+        version = result.success.version;
+        results[index] = { ...result.success, deliveredTo: message === null ? null : target };
       }
-      const result = answered.success;
-      const { environmentId, threadId } = result.card;
-      const message = formatAnswer(result.card, entry.answer);
-      const target = { environmentId, threadId };
-      if (message) {
-        const key = environmentId.length + "-" + environmentId + threadId;
-        const group = groups.get(key) ?? { target, messages: [] };
-        group.messages.push(message);
-        groups.set(key, group);
-      }
-      results.push({ ...result, deliveredTo: message ? target : null });
-    }
-    for (const { target, messages } of groups.values()) {
-      const sent = yield* Effect.result(send(target, messages.join("\n\n")));
-      if (Result.isFailure(sent)) error ??= sent.failure;
     }
     if (error) return yield* error;
-    return { version: results[results.length - 1]!.version, results };
+    return { version, results };
   });
   return {
     answerBatch,

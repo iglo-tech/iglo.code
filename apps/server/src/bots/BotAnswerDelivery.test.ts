@@ -1,8 +1,9 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { layer, post } from "../../testkit/Bots.ts";
 import { make } from "./BotAnswerDelivery.ts";
-import { WorkerdBotsClient } from "./WorkerdBotsClient.ts";
+import { WorkerdBotsClient, failure } from "./WorkerdBotsClient.ts";
 
 it.effect("coalesces structured replies and silently records empty done acknowledgements", () =>
   Effect.gen(function* () {
@@ -44,6 +45,58 @@ it.effect("coalesces structured replies and silently records empty done acknowle
         ],
       }),
     );
-    assert.include(sent[1] ?? "", "Deliver me");
+    assert.lengthOf(sent, 1);
+    assert.equal((yield* client.getCard(pending.card.id)).status, "open");
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "rejects invalid selections and comments before sending and leaves failed deliveries retryable",
+  () =>
+    Effect.gen(function* () {
+      const client = yield* WorkerdBotsClient;
+      const { card } = yield* client.post(post);
+      const cardId = card.id;
+      let attempts = 0;
+      const delivery = yield* make(() =>
+        Effect.suspend(() => (++attempts === 1 ? Effect.fail(failure("offline")) : Effect.void)),
+      );
+      for (const answer of [
+        { selectedOptionIds: ["b"] },
+        { selectedOptionIds: ["a", "a"] },
+        { itemComments: { other: "invalid" } },
+      ]) {
+        yield* Effect.flip(delivery.answer({ cardId, answer }));
+      }
+      assert.equal(attempts, 0);
+      const entry = { cardId, answer: { selectedOptionIds: ["a"] } };
+      assert.equal((yield* Effect.flip(delivery.answer(entry))).message, "offline");
+      assert.equal((yield* client.getCard(cardId)).status, "open");
+      assert.equal((yield* delivery.answer(entry)).card.status, "answered");
+      assert.equal(attempts, 2);
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect("only commits successful groups and silent acknowledgements across hosts", () =>
+  Effect.gen(function* () {
+    const client = yield* WorkerdBotsClient;
+    const local = yield* client.post(post);
+    const remote = yield* client.post({ ...post, environmentId: EnvironmentId.make("peer") });
+    const done = yield* client.post({ ...post, kind: "done" });
+    const delivery = yield* make((target) =>
+      target.environmentId === post.environmentId ? Effect.fail(failure("offline")) : Effect.void,
+    );
+    yield* Effect.flip(
+      delivery.answerBatch({
+        entries: [
+          { cardId: local.card.id, answer: { freeText: "Retry" } },
+          { cardId: remote.card.id, answer: { freeText: "Proceed" } },
+          { cardId: done.card.id, answer: { action: "ack" } },
+        ],
+      }),
+    );
+    assert.equal((yield* client.getCard(local.card.id)).status, "open");
+    assert.equal((yield* client.getCard(remote.card.id)).status, "answered");
+    assert.equal((yield* client.getCard(done.card.id)).status, "answered");
   }).pipe(Effect.provide(layer)),
 );

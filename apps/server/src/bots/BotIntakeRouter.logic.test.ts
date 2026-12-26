@@ -41,6 +41,7 @@ it.effect(
       assert.deepEqual(sent, ["t1", "worker", "t2"]);
       assert.equal(calls, 0);
       reply = JSON.stringify({ decision: "existing", confidence: "high", threadId: "t1" });
+      reply = "```json\n" + reply + "\n```";
       assert.equal((yield* send(input)).threadId, "t1");
       for (const value of [
         null,

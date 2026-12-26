@@ -23,6 +23,27 @@ import { ProviderRegistry } from "../provider/ProviderRegistry.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { failure } from "./WorkerdBotsClient.ts";
 
+export const makeRemote = (
+  peer: Pick<PeerMcpClient["Service"], "call">,
+  links: Pick<PeerLinks["Service"], "disabled">,
+) =>
+  Effect.fn("BotThreads.remote")(function* <S extends Schema.Decoder<unknown>>(
+    environmentId: EnvironmentId,
+    tool: string,
+    args: Record<string, unknown>,
+    success: S,
+  ) {
+    if (links.disabled !== undefined) return yield* failure(links.disabled);
+
+    return yield* peer.call({
+      environmentId,
+      tool,
+      arguments: args,
+      limits: { runtimeMode: "full-access", interactionMode: "default" },
+      success,
+    });
+  });
+
 export const make = Effect.gen(function* () {
   const local = yield* (yield* ServerEnvironment).getEnvironmentId;
   const threads = yield* ThreadManagementService;
@@ -34,22 +55,7 @@ export const make = Effect.gen(function* () {
   const settingsService = yield* ServerSettingsService;
   const peer = yield* PeerMcpClient;
   const links = yield* PeerLinks;
-  const remote = Effect.fn("BotThreads.remote")(function* <S extends Schema.Decoder<unknown>>(
-    environmentId: EnvironmentId,
-    tool: string,
-    args: Record<string, unknown>,
-    success: S,
-  ) {
-    if (links.disabled !== undefined) return yield* failure(links.disabled);
-    const settings = yield* settingsService.getSettings;
-    return yield* peer.call({
-      environmentId,
-      tool,
-      arguments: args,
-      limits: { runtimeMode: settings.defaultRuntimeMode, interactionMode: "default" },
-      success,
-    });
-  });
+  const remote = makeRemote(peer, links);
   const findProject = Effect.fn("BotThreads.findProject")(function* (
     environmentId: EnvironmentId,
     repo: string,

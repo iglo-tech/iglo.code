@@ -1,3 +1,4 @@
+import { extractJsonObject } from "@t3tools/shared/schemaJson";
 import type * as B from "@t3tools/contracts/bots";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -19,7 +20,7 @@ const escapeText = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const visualize = Effect.fn("BotCardActions.visualize")(
   function* (raw: string) {
-    const { title, rows } = yield* decodeVisual(raw);
+    const { title, rows } = yield* decodeVisual(extractJsonObject(raw));
     const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>
  body{background:var(--background,#fff);color:var(--foreground,#222);font:1rem/1.5 system-ui;overflow-wrap:anywhere}
  main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:1rem}
