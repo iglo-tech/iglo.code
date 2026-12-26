@@ -1,7 +1,7 @@
 # Fleet settings
 
-Run one workerd instance on a dedicated Linux host in your tailnet. It stores one SQLite
-Durable Object on local disk. The browser only talks to its iglo.code server. No iglo.code
+Run one workerd instance on a dedicated Linux host in your tailnet. It stores two SQLite
+Durable Objects on local disk. The browser only talks to its iglo.code server. No iglo.code
 server needs to remain online for the others to save settings.
 
 ## Install
@@ -82,3 +82,35 @@ the enrolled servers after restoring an older snapshot. To revoke access, remove
 the host from `HOST_TOKENS` and restart the service. To rotate a token, keep the same
 host name and replace its token on both sides. Remove the server's `fleet.json`
 and restart that server to return to its local snapshot.
+
+## Bots API
+
+To upgrade an existing installation, replace `worker.js` and `wrangler.jsonc` together
+in `/opt/iglo-fleet` and run `systemctl restart iglo-fleet`. The v2 migration adds
+the SQLite `Bots` object alongside `Fleet`. Settings, tokens and the data directory
+stay in place.
+
+Every enrolled host can read and write the same bot definitions, thread mappings
+and attention cards. Send `Authorization: Bearer <token>` and JSON bodies up to
+512 KiB. Each successful write advances one shared Bots `version`. Poll with the
+last version for the same filters to receive `{ "version": 7, "unchanged": true }`
+when nothing has changed. Times are Unix milliseconds.
+
+| Request                                  | Behavior                                                                                                                                                                                           |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/bots?includeArchived=0`         | List bots with open and later counts. Use `1` to include archived bots.                                                                                                                            |
+| `POST /v1/bots`                          | Save by `id` or generate a UUID. Supply a unique lowercase `slug` and `name`. Optional fields are `projectRepo`, `defaultEnvironmentId`, `memoryPath`, `brief` and `models` (object up to 16 KiB). |
+| `POST /v1/bots/:id/archive`              | Set `archived` to true or false.                                                                                                                                                                   |
+| `GET /v1/bots/:id/threads?status=active` | List newest updates first. Also accepts `closed` or `all`.                                                                                                                                         |
+| `POST /v1/bots/:id/threads`              | Register or update `environmentId`, `threadId`, `title`, optional `summary` and `status` (defaults to active).                                                                                     |
+| `GET /v1/cards?status=open`              | Filter by optional `botId` and `sinceVersion`. Status also accepts `later`, `answered`, `dismissed` or `all`. Blockers come first, then decisions, questions and done cards.                       |
+| `POST /v1/cards`                         | Supply `botId`, `environmentId`, `threadId`, `kind`, `title` and `body`. Optionally include `dedupeKey`, up to 30 `items` and `selectionMode` (single, multi or none). Registers missing threads.  |
+| `POST /v1/cards/:id/status`              | Set `status` to open, later or dismissed. Reopen deferred or dismissed cards with open.                                                                                                            |
+| `POST /v1/cards/:id/answer`              | Send an `answer` object with optional `selectedOptionIds`, `itemComments`, `freeText` and `action` (submit, ack or decline).                                                                       |
+| `POST /v1/cards/:id/enrich`              | Append `action` (explain, describe, recommend or visualize), optional `itemId`, `format` (markdown, or html for visualize) and `content`. Keeps the latest 20 entries.                             |
+
+Reusing a key for the same bot, environment and thread updates an open or later
+card in place, preserving its status and enrichments. Check `created` in the reply.
+A closed card frees the key. A conflicting reopen, duplicate answer or thread
+owned by another bot returns 409. Invalid input returns 400, invalid credentials
+401, missing records 404 and oversized bodies 413.

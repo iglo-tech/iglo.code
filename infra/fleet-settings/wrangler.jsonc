@@ -5,7 +5,13 @@
   "main": "worker.js",
   "compatibility_date": "2026-01-01",
   "durable_objects": {
-    "bindings": [{ "name": "FLEET", "class_name": "Fleet" }],
+    "bindings": [
+      { "name": "FLEET", "class_name": "Fleet" },
+      { "name": "BOTS", "class_name": "Bots" },
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Fleet"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Fleet"] },
+    { "tag": "v2", "new_sqlite_classes": ["Bots"] },
+  ],
 }

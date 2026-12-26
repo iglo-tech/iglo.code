@@ -972,6 +972,8 @@ current when an authorized change replaces a decision.
   and managed policy exclusions. New server and client fields stay local until explicitly
   allowed. Keep microphone identifiers scoped to the host.
   Keep Vite sessions isolated from the installed fleet.
+  Preserve the separate `Bots` SQLite Durable Object (v2), its shared version counter,
+  and the host-authenticated `/v1/bots` and `/v1/cards` routes alongside `Fleet` (v1).
 - **Server-backed client preferences.** Preserve `startClientPreferencesSync` in
   [useSettings.ts](../../../apps/web/src/hooks/useSettings.ts), the theme edit hook and
   [appInit.tsx](../../../apps/web/src/appInit.tsx). A server advertises support by sending
