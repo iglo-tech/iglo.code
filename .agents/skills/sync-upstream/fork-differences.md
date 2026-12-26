@@ -414,6 +414,14 @@ current when an authorized change replaces a decision.
   **Link several…** and the map's code-only drop notice are removed;
   `AddEnvironmentDialog` stays only for **Add route** and a linked thread's
   pairing fallback. Keep them out on sync.
+- **Wrapped.** Upstream's yearly story (`/wrapped`) ships as iglo.code Wrapped: the start page and share
+  card draw `IGLO_MARK` ([scene.ts](../../../apps/web/src/components/wrapped/scene.ts), `IgloCodeIcon` as
+  filled outlines) and the iglo.code name. Copy about the person's own work says iglo.code, while the
+  comparisons with other people keep naming T3 Code, because the bundled cutoffs
+  (`wrappedEveryone.ts`) were measured among its users. Its start page neither asks for usage access
+  (only an explicit `denied` leaves an agent out) nor looks for T3 Connect machines. The phone bundle
+  (`mobileWrapped*`, `generate-mobile-wrapped`, `wrappedWebDocument`) stays removed. The gift sits in
+  the sidebar footer with the other view buttons.
 - **Fleet page.** `/fleet` is fork-only: read-only health for every connected or linked
   machine. Its overview is a map of servers only, with no browser or route column
   (that stays in the Settings map): each card branches off one backbone from a

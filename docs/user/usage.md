@@ -81,6 +81,16 @@ saved totals first, then updates them when its API responds.
 If recent work is missing or a new model shows no cost, refresh to rescan session history and
 update model pricing.
 
+## See your year in Wrapped
+
+**iglo.code Wrapped 2026** is a short story about your year: your models, your hours, and what your agents did across all your computers. It ends with a card you can share.
+
+- **Open it**: Click the gift in the sidebar, run **Open Wrapped 2026** from the command palette, or type `/wrapped` in the composer.
+- **All your computers**: Every connected environment counts. One that is offline still counts if this device read it before. An environment on an older iglo.code is read from its threads, so some numbers are missing.
+- **Other tools**: Wrapped can compare iglo.code with what your agents cost everywhere. It counts the agents shown in Usage: turn off **Show in Usage** for an agent in **Settings → Providers** to leave it out of both.
+- **Prices** are API-equivalent estimates, not what you paid, and start when iglo.code began storing token counts.
+- **Rankings** compare you with people who use T3 Code, the project iglo.code is based on. They are looked up on your device, so Wrapped itself sends no numbers anywhere. The card has no project names, computer names, or prices.
+
 ## Read usage from the CLI
 
 Run these commands on the machine hosting your iglo.code server. Each prints one JSON object for

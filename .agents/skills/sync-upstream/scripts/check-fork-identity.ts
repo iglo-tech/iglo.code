@@ -181,6 +181,31 @@ const ALLOW: [string, string, string][] = [
     "tests for upstream T3 Code migration ledger reconciliation",
   ],
   [
+    "apps/web/src/components/wrapped/slides.tsx",
+    "product name",
+    "attribution: the bundled Wrapped rankings were measured among T3 Code users",
+  ],
+  [
+    "apps/web/src/i18n/translations/",
+    "product name",
+    "attribution: Wrapped's comparisons with T3 Code users",
+  ],
+  [
+    "packages/shared/src/wrappedEveryone.ts",
+    "product name",
+    "attribution: says whose usage the bundled Wrapped cutoffs describe",
+  ],
+  [
+    "packages/shared/src/wrappedReport.ts",
+    "product name",
+    "attribution: says whose usage a Wrapped place is measured against",
+  ],
+  [
+    "docs/user/usage.md",
+    "product name",
+    "attribution: says whom the Wrapped rankings compare with",
+  ],
+  [
     "docs/user/install.md",
     "product name",
     "the migration link names the upstream project users migrate from",
