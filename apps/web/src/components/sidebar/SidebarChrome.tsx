@@ -1,9 +1,12 @@
+import type { BotRecord } from "@t3tools/contracts/bots";
+import { Badge } from "../ui/badge";
+
 import { ChartNoAxesColumnIcon, GiftIcon, ServerIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import { memo } from "react";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { hasMcpFailuresAtom } from "../../state/presentation";
@@ -205,3 +208,49 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
     </SidebarFooter>
   );
 });
+
+export function SidebarPanel({
+  bots,
+  children,
+}: {
+  bots: readonly BotRecord[] | null;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-1 min-w-0 h-full flex-col overflow-hidden">
+      {bots ? <SidebarBots bots={bots} /> : children}
+      <SidebarChromeFooter />
+    </div>
+  );
+}
+function SidebarBots({ bots }: { bots: readonly BotRecord[] }) {
+  const gt = useGT();
+  const { isMobile, setOpenMobile } = useSidebarMobile();
+  const close = () => {
+    if (isMobile) setOpenMobile(false);
+  };
+  const row =
+    "flex min-w-0 items-center gap-2 rounded-md px-3 py-2 hover:bg-sidebar-row-hover data-[status=active]:bg-sidebar-row-active";
+  return (
+    <nav className="flex-1 overflow-y-auto p-2 text-sm" aria-label={gt`Bots`}>
+      <Link
+        to="/bots"
+        activeOptions={{ exact: true }}
+        className={row}
+        onClick={close}
+      >{gt`All Bots`}</Link>
+      {bots.map((bot) => (
+        <Link
+          className={row}
+          key={bot.id}
+          to="/bots/$botId"
+          params={{ botId: bot.id }}
+          onClick={close}
+        >
+          <span className="flex-1 truncate">{bot.name}</span>
+          <Badge variant="secondary">{bot.openCardCount ?? 0}</Badge>
+        </Link>
+      ))}
+    </nav>
+  );
+}

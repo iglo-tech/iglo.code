@@ -1,3 +1,4 @@
+import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
 import type { AssetResource } from "@t3tools/contracts/assets";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -55,14 +56,45 @@ function ExpandedHtmlRender(
   );
 }
 
-export function HtmlRenderFrame(props: {
+type AttachmentFrameProps = {
   readonly onAskInSideChat?: ((text: string) => boolean) | undefined;
   readonly onCite?: ((text: string) => boolean) | undefined;
   readonly environmentId: EnvironmentId;
   readonly htmlRender: HtmlRenderReference;
   readonly threadRef: ScopedThreadRef | undefined;
   readonly onFullscreenChange?: (fullscreen: boolean) => void;
-}) {
+};
+
+export function HtmlRenderFrame(props: AttachmentFrameProps | { html: string; title: string }) {
+  if ("html" in props) return <InlineFrame {...props} />;
+  return <AttachmentFrame {...props} />;
+}
+function InlineFrame(props: { html: string; title: string }) {
+  const theme = useHtmlRenderTheme();
+  const colors = Object.entries(theme.variables)
+    .filter(
+      ([name]) =>
+        ["--background", "--foreground", "--card", "--border"].includes(name) ||
+        name.startsWith("--chart-"),
+    )
+    .map(([name, value]) => name + ":" + value.replaceAll("<", "") + ";")
+    .join("");
+  const css = "<style>:root{color-scheme:" + theme.appearance + ";" + colors + "}</style>";
+  const html = /<\/head\s*>/i.test(props.html)
+    ? props.html.replace(/<\/head\s*>/i, (closing) => css + closing)
+    : css + props.html;
+  return (
+    <iframe
+      sandbox=""
+      referrerPolicy="no-referrer"
+      title={props.title}
+      srcDoc={html}
+      className="block h-64 w-full rounded-md"
+    />
+  );
+}
+
+function AttachmentFrame(props: AttachmentFrameProps) {
   const gt = useGT();
   const { attachmentId, title } = props.htmlRender;
   const [width, setWidth] = useState(HTML_RENDER_COLUMN_WIDTH);

@@ -985,11 +985,13 @@ current when an authorized change replaces a decision.
   Workers carry botId and memoryPath through local and linked launches. Explicit messages and
   answers go directly to threads. Only ambiguous intake uses a model, and card actions read
   history without waking workers. Fleet owns cards and thread summaries.
+  Keep the attention-only /bots inbox and /bots/$botId dashboard in apps/web, including per-item
+  comments, staged answers, reversible card and archive actions, and sandboxed inline HTML.
+  The Bots rail and SidebarChrome list active bots with open-card counts. Create bots here,
+  with no Bot switch in the thread composer.
 - **Bot threads.** A thread can be a bot: `bot: { brief }` on the thread payload (no
   migration), the brief being its first message cut to `BOT_BRIEF_MAX_LENGTH`, set by
-  `launchThread`'s `bot` flag from the composer's **Bot** switch or `thread_launch`'s `bot`
-  ([ComposerBotToggle.tsx](../../../apps/web/src/components/chat/ComposerBotToggle.tsx), per-draft
-  atom in [botDraft.ts](../../../apps/web/src/state/botDraft.ts), off on every draft). Shells carry
+  `launchThread` via the legacy `thread_launch` bot flag. Shells carry
   only `isBot`. [ForkBotRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkBotRuntimePolicy.ts)
   decorates `RuntimePolicyV2` with `botInstructions` from
   [ForkBotInstructions.ts](../../../apps/server/src/orchestration-v2/ForkBotInstructions.ts), so
@@ -1010,10 +1012,7 @@ current when an authorized change replaces a decision.
   drop it and `bot`),
   which [BotThreadsPanel.tsx](../../../apps/web/src/components/chat/BotThreadsPanel.tsx) lists with
   the bot's app-owned subagents and shells `delegatedFrom` it. Web hooks in shared files: the
-  BOT badge in `SidebarThreadRow.tsx`, the **Bots** rail button in `SidebarProjectSwitcher.tsx`
-  and its `iglo-code:sidebar:bots-scope` filter in `Sidebar.tsx`, the switch in
-  `ComposerControlsBar.tsx`, the placeholder in `ChatComposer.tsx`, the bootstrap field in
-  `useComposerSend.ts` and `useMultipleModelSend.ts`, the reset in `useHandleNewThread.ts`, the panel in `ThreadDetailsPanel.tsx`, and
+  BOT badge in `SidebarThreadRow.tsx`, the panel in `ThreadDetailsPanel.tsx`, and
   `isBot` in `ChatView.logic.ts`. It replaced the C2 message router (#106), whose sidebar
   dialog, `router.open` keybinding, `fork.router.*` RPCs, ledger, and `iglo-code_router` tool are
   gone; a stale `forkRouterConfidenceThreshold` in settings.json is ignored, and startup drops the

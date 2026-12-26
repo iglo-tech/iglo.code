@@ -302,7 +302,6 @@ import {
   cancelPreparingComposerImages,
 } from "../components/chat/preparingComposerImages";
 import { readPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
-import { draftBotAtom } from "../state/botDraft";
 import { resolveDefaultProjectRef, useNewThreadHandler } from "./useHandleNewThread";
 
 describe.each([
@@ -388,8 +387,6 @@ describe("useNewThreadHandler", () => {
       "draft-open",
       "Read the playbook. ",
     );
-    // A reused draft is a new composer, so its Bot switch starts off.
-    expect(atomSet).toHaveBeenCalledWith(draftBotAtom("draft-open"), false);
   });
 });
 

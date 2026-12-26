@@ -1,19 +1,28 @@
 # Bots
 
-A bot is a long-lived thread you write to instead of picking a thread yourself. For each message it decides what to do: handle it there, or start a thread in the project it belongs to, in any project or linked environment. When it can't tell what you want or where it belongs, it asks you in its own chat.
+Open **Bots** in the project rail to see what needs your attention. The badge counts open cards across active bots. Choose a bot in the sidebar for its dashboard, or filter **All Bots** by name.
 
-## Start a bot
+Bots share their inbox through Fleet. [Set up workerd and enroll your server with fleet.json](../../infra/fleet-settings/README.md) before creating one.
 
-In a new thread, turn on **Bot** in the composer bar, next to the machine and model. Your first message defines the bot: describe its role, give it a first task, or both. The switch is off on every new thread, so a thread is an ordinary one unless you turn it on. An agent can start a bot too, by passing `bot` to `thread_launch`.
+## Create a bot and send work
 
-The bot keeps that first message as its standing role. Later messages are ordinary messages; nothing suggests where they go before you send.
+Choose **New bot**. Give the bot a name and a short slug using lowercase letters, digits and hyphens. Use the brief to describe its job. You can set a project repository, default environment and memory path. To override the primary worker or routing model, enter its provider instance ID and model together.
 
-## Find your bots
+On the dashboard, type a request and press Enter. The router can continue an existing thread or start a new one. Turn on **New thread** to start fresh for this request. The confirmation links to the chosen thread.
 
-Bots sit in the thread list with your other threads, marked with a **BOT** badge before the title. **Bots** in the project rail, below **Needs you**, lists only bots, from every project.
+## Answer cards
 
-## See what a bot started
+Blockers come first, followed by decisions, questions and completed work. **Open thread** shows the conversation behind a card.
 
-A bot's thread details list the threads it launched or delegated to, with each one's project and status. Click one to open it.
+- Select an option, or several when checkboxes appear. Choose **+ Comment** beside any option or point to respond to it. Escape collapses the input and keeps your comment. You can also add a general note.
+- **Explain**, **Describe**, **Recommend** and **Visualize** add context inside the card without waking the thread.
+- **Send** or Command+Enter (Ctrl+Enter on Windows and Linux) sends the whole card response, including collapsed comments. **Stage** holds it in the bottom tray. Review answers there, edit or remove one, send it separately, or send the batch. Send staged answers before leaving the dashboard.
+- On completed work, **Ack** closes the card silently. Use **Reply** for a follow-up.
 
-A bot uses the same tools as any agent: `thread_launch` to start an independent thread and `delegate_task` when it needs the result back. Threads it starts are ordinary threads.
+Use the card menu to put a card aside for **Later** or **Dismiss** it. Expand **Later** or **Dismissed** and choose **Move back to Open** to bring it back.
+
+## Manage bots
+
+Use the dashboard gear to edit or archive a bot. To restore it, expand **Archived** in **All Bots**, choose its name and select **Unarchive**.
+
+Existing bot threads remain in their projects with a **BOT** badge. Open one like any other thread to read its history or inspect the threads it started.
