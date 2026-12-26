@@ -1193,7 +1193,22 @@ it.effect.each([
                       )
                     : session.resumeThread(request),
                 ensureThread: (request) => {
-                  if (!request.forceNewNativeThread) return session.ensureThread(request);
+                  if (!request.forceNewNativeThread)
+                    return session.ensureThread(request).pipe(
+                      Effect.map((thread) =>
+                        turns.length === 0
+                          ? thread
+                          : {
+                              ...thread,
+                              id: request.existingProviderThread?.id ?? thread.id,
+                              nativeThreadRef: {
+                                driver,
+                                nativeId: `reopened:${threadId}:${turns.length}`,
+                                strength: "strong" as const,
+                              },
+                            },
+                      ),
+                    );
                   if (scenario === "replacement-refused")
                     return Effect.fail(
                       new ProviderAdapter.ProviderAdapterEnsureThreadError({
@@ -3147,7 +3162,15 @@ it.effect.each([
           yield* worker.drain();
           assert.lengthOf(turns, 4);
           const resumed = turns[3]!.turn;
-          assert.include(resumed.providerThread.nativeThreadRef?.nativeId, "rewound:");
+          const resumedNativeId = resumed.providerThread.nativeThreadRef?.nativeId;
+          if (ingestionFailure) {
+            // The failed stream closed the session, so the rewind drops it and replays kept turns.
+            assert.isDefined(resumedNativeId);
+            assert.notInclude(
+              turns.slice(0, 3).map(({ turn }) => turn.providerThread.nativeThreadRef?.nativeId),
+              resumedNativeId,
+            );
+          } else assert.include(resumedNativeId, "rewound:");
           assert.include(resumed.message.text, "Hold the PR until the documentation is ready.");
           assert.notInclude(resumed.message.text, discardedText);
           assert.notInclude(

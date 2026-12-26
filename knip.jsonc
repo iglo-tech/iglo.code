@@ -32,6 +32,7 @@
     "packages/client-runtime/src/checkoutBranch.ts": ["exports"],
     "packages/client-runtime/src/composerEditor/triggerContinuation.ts": ["exports"],
     "packages/client-runtime/src/connection/routes.ts": ["exports"],
+    "packages/client-runtime/src/state/threadHistoryMerge.ts": ["exports"],
     "packages/client-runtime/src/connection/wakeups.ts": ["exports"],
     "packages/client-runtime/src/environmentAccess.ts": ["exports"],
     "packages/client-runtime/src/environmentForm.ts": ["exports"],

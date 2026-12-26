@@ -18841,7 +18841,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               // The SDK reports a copy's id only once it is written, too late for a worker that is
               // stopped. In a Claude home of its own, whatever the worker wrote can be found.
               // Windows refuses makeTempDirectory in a long project folder.
-              const home = path.join(projectDir, `t3-copy-${yield* random.uuidV4()}`);
+              const home = path.join(projectDir, `iglo-code-copy-${yield* random.uuidV4()}`);
               yield* Effect.acquireRelease(fileSystem.makeDirectory(home, { mode: 0o700 }), () =>
                 fileSystem.remove(home, { recursive: true, force: true }).pipe(
                   // Windows refuses while another program holds a file.
