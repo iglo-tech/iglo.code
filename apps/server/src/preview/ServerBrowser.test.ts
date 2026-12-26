@@ -332,9 +332,11 @@ it.effect("shares a window across parallel opens and restarts, closing only owne
     const fs = yield* FileSystem.FileSystem;
     const directory = yield* fs.makeTempDirectoryScoped();
     let failClose = false;
+    let failDiscovery = false;
     let created = 0;
     let serial = 0;
     const tabs = new Map<string, string>();
+    const popups = new Map<string, string | undefined>();
     const add = () => {
       const id = "tab-" + ++serial;
       tabs.set(id, "about:blank");
@@ -372,7 +374,18 @@ it.effect("shares a window across parallel opens and restarts, closing only owne
             throw new Error("Unexpected " + args[1]);
         }
       });
-      vi.spyOn(cli, "browse").mockImplementation(async (_, args) => ({ targetId: args[1] }));
+      vi.spyOn(cli, "browse").mockImplementation(async (_, args, input) => {
+        if (args[1] === "Target.closeTarget") {
+          if (failClose) throw new Error("Control socket closed");
+          popups.delete(JSON.parse(input ?? "").targetId);
+        }
+        if (args[1] !== "Target.getTargets") return { targetId: args[1] };
+        if (failDiscovery) throw new Error("Control socket closed");
+        const pages = [...tabs.keys()].map((id) => ({ targetId: "pinned-tab=" + id }));
+        const windows = [...popups].map(([targetId, openerId]) => ({ targetId, openerId }));
+        const targetInfos = [...pages, ...windows].map((info) => ({ type: "page", ...info }));
+        return { result: { targetInfos } };
+      });
       return cli;
     };
     const first = connect();
@@ -396,11 +409,33 @@ it.effect("shares a window across parallel opens and restarts, closing only owne
     yield* Effect.promise(() => first.windows.retry());
     expect(tabs.has(failed.tabId)).toBe(false);
     const stale = yield* Effect.promise(() => first.open("main"));
+    popups.set("adopted", undefined);
+    yield* Effect.promise(() => first.adopt("adopted", stale));
+    popups.set("not adopted yet", stale.targetId);
+    popups.set("human popup", "human target");
     yield* Effect.promise(() => first.windows.retire());
     tabs.set("human", "https://example.org/");
+    const interrupted = connect();
+    // Closing the opener now would lose the only link to the popup nobody adopted.
+    failDiscovery = true;
+    yield* Effect.promise(() => interrupted.windows.retry());
+    expect(tabs.has(stale.tabId)).toBe(true);
+    const current = yield* Effect.promise(() => interrupted.open("main"));
+    popups.set("current", current.targetId);
+    const popup = yield* Effect.promise(() => interrupted.adopt("current", current));
+    failDiscovery = false;
+    yield* Effect.promise(() => interrupted.windows.retry());
+    expect([...popups.keys()]).toEqual(["human popup", "current"]);
+    failClose = true;
+    yield* Effect.promise(() =>
+      expect(interrupted.close(popup.session)).rejects.toThrow("Control socket closed"),
+    );
+    yield* Effect.promise(() => interrupted.windows.retire());
+    failClose = false;
     const restarted = connect();
     const fresh = yield* Effect.promise(() => restarted.open("main"));
     expect(tabs.has(stale.tabId)).toBe(false);
+    expect([...popups.keys()]).toEqual(["human popup"]);
     expect(created).toBe(1);
     expect([...tabs.keys()]).toEqual(["human", fresh.tabId]);
     yield* Effect.promise(() => restarted.close(fresh.session));

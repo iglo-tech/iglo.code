@@ -487,7 +487,10 @@ current when an authorized change replaces a decision.
   and `popup` stream message. Ardia's app lists omit popup windows, so these tabs are attached,
   checked and closed by DevTools target, never by app tab id. Actions report `popups`,
   `blockedPopups` and `tabClosed`. Ardia's permission interceptor needs an app tab id, so popups
-  do not get it.
+  answer permission requests from an init script instead, with the same policy: location granted,
+  the rest denied without a prompt. A request made before the popup is attached stays pending
+  until the page reloads, without blocking the tab. `agent-windows.json` also records popup
+  targets, so the server's idle sweep or next tab closes popups left by a crashed server.
 - **Agents treat the browser as the user's signed-in browser.** The injected
   "Visuals and preview" rules tell agents to open and read a URL behind a login
   in `preview_*` before claiming no access, and to read a tab the user already

@@ -6,7 +6,7 @@ import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 import * as Schema from "effect/Schema";
 import * as Function from "effect/Function";
-import { delay, type ArdiaCli } from "./ArdiaCli.ts";
+import { delay, isArdiaGone, type ArdiaCli } from "./ArdiaCli.ts";
 
 const exec = NodeUtil.promisify(NodeChildProcess.execFile);
 const menu = Schema.decodeUnknownSync(
@@ -102,8 +102,26 @@ const owned = Schema.Struct({
   profile: Schema.String,
   blank: Schema.NullOr(Schema.String),
   tabs: Schema.Array(Schema.Struct({ id: Schema.String, session: Schema.String })),
+  popups: Schema.optional(
+    Schema.Array(Schema.Struct({ session: Schema.String, targetId: Schema.String })),
+  ),
 });
 type Owned = typeof owned.Type;
+
+const mapped = Schema.decodeUnknownSync(Schema.Struct({ targetId: Schema.String }));
+const targets = Schema.decodeUnknownSync(
+  Schema.Struct({
+    result: Schema.Struct({
+      targetInfos: Schema.Array(
+        Schema.Struct({
+          targetId: Schema.String,
+          type: Schema.String,
+          openerId: Schema.optional(Schema.String),
+        }),
+      ),
+    }),
+  }),
+);
 const decode = Schema.decodeUnknownSync(Schema.Array(owned));
 const windows = Schema.decodeUnknownSync(
   Schema.Array(
@@ -123,13 +141,24 @@ const opened = Schema.decodeUnknownSync(
   Schema.Struct({ tab: Schema.String, window: Schema.String }),
 );
 
+const STATE_FILE = "agent-windows.json";
+
 export class ArdiaWindows {
+  /** Whether an earlier server recorded tabs or popups that may still be open. */
+  static async recorded(directory: string) {
+    const raw = await NodeFSP.readFile(NodePath.join(directory, STATE_FILE), "utf8").catch(
+      () => "[]",
+    );
+    return decode(JSON.parse(raw)).some((state) => state.tabs.length > 0 || state.popups?.length);
+  }
   private readonly cli: ArdiaCli;
   private readonly file: string;
   private readonly byProfile = new Map<string, Owned>();
   private ready = false;
   private retired = false;
   private readonly pending = new Set<string>();
+  /** Sessions of an earlier server's tabs and popups, by profile, until collect queues them. */
+  private readonly leftovers = new Map<string, Set<string>>();
   retire() {
     this.retired = true;
     return this.queue;
@@ -137,7 +166,7 @@ export class ArdiaWindows {
   private queue = Promise.resolve();
   constructor(cli: ArdiaCli) {
     this.cli = cli;
-    this.file = NodePath.join(cli.directory, "agent-windows.json");
+    this.file = NodePath.join(cli.directory, STATE_FILE);
   }
   private serialize<T>(f: () => Promise<T>) {
     const result = this.queue.then(() => {
@@ -186,29 +215,87 @@ export class ArdiaWindows {
       (w) => w.id === state.id && w.profile === state.profile,
     );
   }
+  /** Attaches to a page for one call. Returns undefined when that page no longer exists. */
+  private async onTarget(targetId: string, method: string, params: Record<string, string> = {}) {
+    const session = "iglo-" + NodeCrypto.randomUUID();
+    try {
+      await this.cli.browse(session, ["tab", targetId], undefined, 5000);
+      const args = ["cdp", method, "--params", "-"];
+      return await this.cli.browse(session, args, JSON.stringify(params), 5000);
+    } catch (error) {
+      if (isArdiaGone(error)) return undefined;
+      throw error;
+    } finally {
+      await this.cli.browse(session, ["close"], undefined, 5000).catch(Function.constVoid);
+    }
+  }
+  /**
+   * Queues what an earlier server left open. Ardia's app lists leave popups out, so this follows
+   * DevTools targets, which are never reused. Closing an opener erases its popups' openerId, so
+   * a tab whose popups cannot be read yet stays open until a later attempt.
+   */
+  private async collect(profile: string, sessions: Set<string>) {
+    const state = this.byProfile.get(profile);
+    if (!state) return;
+    const live = await this.live(state);
+    const popups = (state.popups ?? []).filter((popup) => sessions.has(popup.session));
+    const known = new Set(popups.map((popup) => popup.targetId));
+    const found: typeof popups = [];
+    const ready: string[] = [];
+    let waiting = false;
+    for (const { id, session } of state.tabs) {
+      if (!sessions.has(session)) continue;
+      if (live?.tabs.some((tab) => tab.id === id && tab.profile === profile)) {
+        const reply = await this.cli
+          .command(["call", "devtools.attach", "-p", "tab=" + id], 5000)
+          .catch(() => undefined);
+        if (reply === undefined) {
+          waiting = true;
+          continue;
+        }
+        known.add(mapped(reply).targetId);
+      }
+      ready.push(session);
+    }
+    for (const root of known) {
+      const reply = await this.onTarget(root, "Target.getTargets");
+      if (reply === undefined) continue;
+      const pages = targets(reply).result.targetInfos.filter((target) => target.type === "page");
+      // A Set also visits what is added while it is iterated, so popups of popups are found.
+      for (const opener of known)
+        for (const { targetId, openerId } of pages)
+          if (openerId === opener && !known.has(targetId)) {
+            known.add(targetId);
+            found.push({ session: "iglo-" + NodeCrypto.randomUUID(), targetId });
+          }
+      break;
+    }
+    await this.save({ ...state, popups: [...(state.popups ?? []), ...found] });
+    for (const { session } of [...popups, ...found]) {
+      this.pending.add(session);
+      sessions.delete(session);
+    }
+    for (const session of ready) {
+      await this.cli.browse(session, ["close"]).catch(Function.constVoid);
+      this.pending.add(session);
+      sessions.delete(session);
+    }
+    if (!waiting) this.leftovers.delete(profile);
+  }
   private async restore() {
     if (this.ready) return;
     const raw = await NodeFSP.readFile(this.file, "utf8").catch((error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return "[]";
       throw error;
     });
-    const saved = decode(JSON.parse(raw));
-    for (const state of saved) this.byProfile.set(state.profile, state);
     // No browser sessions survive a server restart. Reap only recorded tab IDs
     // still inside the original window and profile, never a restored human tab.
-    for (const state of saved) {
-      for (const tab of state.tabs) {
-        await this.cli.browse(tab.session, ["close"]).catch(Function.constVoid);
-        await this.remove(this.byProfile.get(state.profile) ?? state, tab.id);
-      }
-      const current = this.byProfile.get(state.profile);
-      if (
-        current?.blank &&
-        (await this.live(current))?.tabs.some(
-          (t) => t.profile === current.profile && t.id === current.blank && t.url === "about:blank",
-        )
-      )
-        await minimize(this.cli, current.id, current.blank).catch(Function.constVoid);
+    for (const state of decode(JSON.parse(raw))) {
+      this.byProfile.set(state.profile, state);
+      this.leftovers.set(
+        state.profile,
+        new Set([...state.tabs, ...(state.popups ?? [])].map((page) => page.session)),
+      );
     }
     this.ready = true;
   }
@@ -228,7 +315,8 @@ export class ArdiaWindows {
           ]),
         );
         if (w.profile !== profile) throw new Error("Ardia opened another profile.");
-        state = { profile, id: w.id, tabs: [], blank: w.activeTab };
+        // Popups have windows of their own and can outlive the one that opened them.
+        state = { profile, id: w.id, tabs: [], blank: w.activeTab, popups: state?.popups ?? [] };
         await this.save(state);
         await minimize(this.cli, w.id, w.activeTab).catch(Function.constVoid);
       }
@@ -255,18 +343,49 @@ export class ArdiaWindows {
       return { windowId: state.id, tabId };
     });
   }
+  recordPopup(profile: string, popup: { readonly session: string; readonly targetId: string }) {
+    return this.serialize(async () => {
+      const state = this.byProfile.get(profile);
+      if (state) await this.save({ ...state, popups: [...(state.popups ?? []), popup] });
+    });
+  }
   private async finish(session: string) {
     for (const state of this.byProfile.values()) {
       const tab = state.tabs.find((tab) => tab.session === session);
       if (tab) await this.remove(state, tab.id);
+      const popup = state.popups?.find((popup) => popup.session === session);
+      if (popup) {
+        const { targetId } = popup;
+        await this.onTarget(targetId, "Target.closeTarget", { targetId });
+        await this.save({ ...state, popups: state.popups?.filter((other) => other !== popup) });
+      }
     }
     this.pending.delete(session);
   }
+  private async minimizeBlank(profile: string) {
+    const state = this.byProfile.get(profile);
+    if (
+      state?.blank &&
+      (await this.live(state))?.tabs.some(
+        (t) => t.profile === profile && t.id === state.blank && t.url === "about:blank",
+      )
+    )
+      await minimize(this.cli, state.id, state.blank);
+  }
   private async flush() {
+    const leftovers = [...this.leftovers];
+    for (const [profile, sessions] of leftovers)
+      await this.collect(profile, sessions).catch(Function.constVoid);
     for (const session of this.pending) await this.finish(session).catch(Function.constVoid);
+    for (const [profile] of leftovers)
+      if (!this.leftovers.has(profile)) await this.minimizeBlank(profile).catch(Function.constVoid);
   }
   retry() {
-    return this.serialize(() => this.flush());
+    // The idle sweep calls this, so leftovers close even when nobody opens a new tab.
+    return this.serialize(async () => {
+      await this.restore();
+      await this.flush();
+    });
   }
   release(session: string) {
     return this.serialize(async () => {

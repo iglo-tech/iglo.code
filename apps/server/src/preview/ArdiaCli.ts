@@ -60,6 +60,7 @@ const streamInfo = Schema.decodeUnknownSync(
 export class ArdiaGone extends Schema.TaggedError<ArdiaGone>()("ArdiaGone", {
   message: Schema.String,
 }) {}
+export const isArdiaGone = Schema.is(ArdiaGone);
 class MissingProfile extends Schema.TaggedError<MissingProfile>()("MissingProfile", {
   message: Schema.String,
 }) {}
@@ -187,7 +188,7 @@ export class ArdiaCli {
     });
   }
 
-  async command(args: readonly string[]) {
+  async command(args: readonly string[], timeoutMs?: number) {
     // Parallel sessions can briefly exhaust Ardia's control socket. Only retry
     // idempotent calls, never create or close a tab twice.
     if (
@@ -204,14 +205,14 @@ export class ArdiaCli {
     ) {
       for (const wait of [150, 400, 900]) {
         try {
-          return JSON.parse(await this.invoke(args)) as unknown;
+          return JSON.parse(await this.invoke(args, undefined, timeoutMs)) as unknown;
         } catch (error) {
           if (error !== connectionReset) throw error;
           await delay(wait);
         }
       }
     }
-    return JSON.parse(await this.invoke(args)) as unknown;
+    return JSON.parse(await this.invoke(args, undefined, timeoutMs)) as unknown;
   }
 
   async browse(session: string, args: readonly string[], input?: string, timeoutMs?: number) {
@@ -223,7 +224,12 @@ export class ArdiaCli {
       ),
     );
     if (!result.success && disabled(result.error ?? "")) throw controlOff();
-    if (!result.success && (result.code === "tab_gone" || result.error === "That tab was closed"))
+    if (
+      !result.success &&
+      (result.code === "tab_gone" ||
+        result.error === "That tab was closed" ||
+        /^Tab \w+ not found/.test(result.error ?? ""))
+    )
       throw new ArdiaGone({ message: "The Ardia tab was closed." });
     if (!result.success) throw new Error(result.error ?? "Ardia could not complete the command.");
     return result.data;
@@ -271,10 +277,11 @@ export class ArdiaCli {
   async adopt(targetId: string, opener: { readonly windowId: string; readonly profile: string }) {
     const session = "iglo-" + NodeCrypto.randomUUID();
     try {
+      await this.windows.recordPopup(opener.profile, { session, targetId });
       await this.browse(session, ["tab", targetId]);
       return { ...opener, session, tabId: null, targetId };
     } catch (error) {
-      await this.browse(session, ["close"]).catch(Function.constVoid);
+      await this.close(session).catch(Function.constVoid);
       throw error;
     }
   }
@@ -385,7 +392,11 @@ export class ArdiaHost {
     return null;
   }
   async retryCleanup() {
-    const cli = await this.starting;
+    // A desktop's Ardia outlives this server, so look for leftovers before anyone opens a tab.
+    // A managed Ardia starts only when it is needed.
+    const leftovers = async () =>
+      !(await this.isManaged()) && (await ArdiaWindows.recorded(this.directory));
+    const cli = await (this.starting ?? ((await leftovers()) ? this.acquire() : undefined));
     await cli?.windows.retry();
   }
   private async start() {

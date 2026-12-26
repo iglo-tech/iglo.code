@@ -193,6 +193,64 @@ const HIDE_BROWSER_UI = `(() => {
     });
   }
 })();`;
+// Ardia's permission interceptor only takes app tabs, which a popup is not. Location never gets
+// here: allowLocation has granted it. A permission the user already decided keeps its answer.
+const DENY_POPUP_PERMISSIONS = `(() => {
+  const wrap = (target, name, permissionsOf, deny) => {
+    const original = target?.[name];
+    if (typeof original !== "function") return;
+    Object.defineProperty(target, name, {
+      configurable: true,
+      writable: true,
+      value: {
+        async [name](...args) {
+          const states = await Promise.all(
+            permissionsOf(...args).map((permission) =>
+              navigator.permissions.query({ name: permission }).then(
+                (status) => status.state,
+                () => "prompt",
+              ),
+            ),
+          );
+          return states.includes("prompt") ? deny(...args) : original.apply(this, args);
+        },
+      }[name],
+    });
+  };
+  const refuse = () => {
+    throw new DOMException("Permission denied", "NotAllowedError");
+  };
+  wrap(window.Notification, "requestPermission", () => ["notifications"], (callback) => {
+    if (typeof callback === "function") callback("default");
+    return "default";
+  });
+  wrap(window.PushManager?.prototype, "subscribe", () => ["notifications"], refuse);
+  wrap(
+    window.MediaDevices?.prototype,
+    "getUserMedia",
+    (constraints) => [
+      ...(constraints?.audio ? ["microphone"] : []),
+      ...(constraints?.video ? ["camera"] : []),
+    ],
+    refuse,
+  );
+  for (const name of ["getUserMedia", "webkitGetUserMedia"]) {
+    const original = Navigator.prototype[name];
+    if (typeof original !== "function" || !navigator.mediaDevices?.getUserMedia) continue;
+    Navigator.prototype[name] = function (constraints, success, failure) {
+      if (this !== navigator || typeof success !== "function" || typeof failure !== "function") {
+        return original.apply(this, arguments);
+      }
+      this.mediaDevices.getUserMedia(constraints).then(success, failure);
+    };
+  }
+  wrap(Navigator.prototype, "requestMIDIAccess", () => ["midi"], refuse);
+  wrap(window.Clipboard?.prototype, "read", () => ["clipboard-read"], refuse);
+  wrap(window.Clipboard?.prototype, "readText", () => ["clipboard-read"], refuse);
+  wrap(window, "queryLocalFonts", () => ["local-fonts"], refuse);
+  wrap(window, "getScreenDetails", () => ["window-management"], refuse);
+  wrap(window.IdleDetector, "requestPermission", () => ["idle-detection"], () => "denied");
+})();`;
 const targetList = Schema.decodeUnknownSync(
   Schema.Struct({
     targetInfos: Schema.Array(
@@ -343,11 +401,13 @@ export class ArdiaPage {
   }
   // Permission prompts are browser UI too: deny them, except location, which allowLocation grants.
   async blockBrowserUi() {
+    const popup = this.target.tabId === null;
+    const script = popup ? HIDE_BROWSER_UI + DENY_POPUP_PERMISSIONS : HIDE_BROWSER_UI;
     const results = await Promise.allSettled([
-      this.cli.browse(this.target.session, ["addinitscript", "--stdin"], HIDE_BROWSER_UI, 5000),
-      // A popup already runs its first page, and Ardia's interceptors only take app tabs.
-      this.target.tabId === null
-        ? this.evaluate(HIDE_BROWSER_UI, false, 5000)
+      this.cli.browse(this.target.session, ["addinitscript", "--stdin"], script, 5000),
+      // A popup already runs its first page.
+      popup
+        ? this.evaluate(script, false, 5000)
         : this.call("tabs.setInterceptors", {
             tab: this.target.tabId,
             permissions: { mode: "deny" },
