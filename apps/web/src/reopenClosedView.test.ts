@@ -1,5 +1,6 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
+import * as Cause from "effect/Cause";
+import { PreviewProfileError, type PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -107,6 +108,26 @@ describe("reopenClosedView", () => {
       selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
     ).toHaveLength(2);
     expect(shown).toBe(0);
+  });
+
+  it("reports a refused profile and leaves the closed view available to retry", async () => {
+    const refusal = new PreviewProfileError({ reason: "busy" });
+    const onPreviewFailure = vi.fn();
+    const openPreview = vi.fn(async () =>
+      AsyncResult.failure<PreviewSessionSnapshot, PreviewProfileError>(Cause.fail(refusal)),
+    );
+    const reopened = await reopenClosedView(
+      { kind: "browser", threadRef, snapshot },
+      {
+        openPreview,
+        onPreviewFailure,
+        workspaceAvailable: false,
+      },
+    );
+    expect(reopened).toBe(false);
+    expect(openPreview).toHaveBeenCalledOnce();
+    expect(onPreviewFailure).toHaveBeenCalledWith(refusal);
+    expect(readThreadPreviewState(threadRef).snapshot).toBeNull();
   });
 
   it("recreates a server browser tab with its saved URL, viewport, profile, zoom and appearance, then selects its new ID", async () => {

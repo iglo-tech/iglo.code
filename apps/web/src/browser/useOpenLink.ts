@@ -1,4 +1,7 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { msg, useMessages } from "gt-react";
+import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -13,7 +16,11 @@ import {
   resolveLinkTarget,
   type ResolveLinkTargetInput,
 } from "./browserLinkTarget";
-import { isBrowserSettingsReadError, openUrlInPreview } from "./openFileInPreview";
+import {
+  isBrowserSettingsReadError,
+  isPreviewLinkRefusal,
+  openUrlInPreview,
+} from "./openFileInPreview";
 import { useOpenInSystemBrowser } from "./useOpenInSystemBrowser";
 
 const NO_MODIFIER = { metaKey: false, ctrlKey: false } as const;
@@ -26,6 +33,7 @@ export function useOpenLink(threadRef: ScopedThreadRef | null | undefined): (
     readonly threadRef?: ScopedThreadRef | undefined;
   },
 ) => Promise<void> {
+  const m = useMessages();
   const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
   const openInSystemBrowser = useOpenInSystemBrowser(threadRef?.environmentId ?? null);
   return async (url, options = {}) => {
@@ -45,6 +53,16 @@ export function useOpenLink(threadRef: ScopedThreadRef | null | undefined): (
       }
       const failure = squashAtomCommandFailure(result);
       if (isBrowserSettingsReadError(failure)) throw failure;
+      if (isPreviewLinkRefusal(failure)) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: m(msg("Unable to open link in browser")),
+            description: thrownErrorMessage(failure, m) ?? failure.message,
+          }),
+        );
+        return;
+      }
       console.error(result.cause);
     }
     await openInSystemBrowser(url);

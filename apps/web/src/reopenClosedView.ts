@@ -1,4 +1,8 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 
 import type { OpenPreviewMutation } from "./browser/openFileInPreview";
 import type { ClosedView, ClosedViewEntry } from "./closedViewStore";
@@ -93,6 +97,7 @@ export async function reopenClosedView(
   view: ClosedView,
   options: {
     openPreview: OpenPreviewMutation;
+    onPreviewFailure?: (error: unknown) => void;
     workspaceAvailable: boolean;
   },
 ): Promise<boolean> {
@@ -119,7 +124,11 @@ export async function reopenClosedView(
         ? {}
         : { colorScheme: view.snapshot.colorScheme }),
     });
-    if (result._tag === "Failure") return false;
+    if (result._tag === "Failure") {
+      if (!isAtomCommandInterrupted(result))
+        options.onPreviewFailure?.(squashAtomCommandFailure(result));
+      return false;
+    }
     openPanelInPlace(() => panels.openBrowser(ref, result.value.tabId));
     return true;
   }

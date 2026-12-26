@@ -1,7 +1,11 @@
 import type { AssetCreateUrlResult, AssetResource } from "@t3tools/contracts/assets";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { PreviewOpenInput, PreviewSessionSnapshot } from "@t3tools/contracts/preview";
+import {
+  type PreviewOpenInput,
+  PreviewProfileError,
+  type PreviewSessionSnapshot,
+} from "@t3tools/contracts/preview";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
 import {
   type AtomCommandResult,
@@ -52,6 +56,9 @@ export class BrowserSettingsReadError extends Schema.TaggedError<BrowserSettings
 }
 
 export const isBrowserSettingsReadError = Schema.is(BrowserSettingsReadError);
+export const isPreviewLinkRefusal = Schema.is(
+  Schema.Union([BrowserSettingsReadError, PreviewProfileError]),
+);
 
 export type OpenPreviewMutation<E = unknown> = (input: {
   readonly environmentId: EnvironmentId;

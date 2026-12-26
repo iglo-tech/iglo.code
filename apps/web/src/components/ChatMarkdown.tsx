@@ -217,7 +217,7 @@ import {
   openFileInPreview,
   openUrlInPreview,
   BrowserPreviewUnavailableError,
-  isBrowserSettingsReadError,
+  isPreviewLinkRefusal,
 } from "../browser/openFileInPreview";
 import { resolveLinkTarget } from "../browser/browserLinkTarget";
 import { PullRequestLinkPreview } from "./pullRequest/PullRequestLinkPreview";
@@ -1050,34 +1050,35 @@ function useChatMarkdownState(
     if (!readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)) return;
     await pullRequestLinking.changeLink(threadRef, href, linked);
   };
-  const openExternalLinkInPreview = (url: string) => {
-    if (!threadRef || !canOperatePreview) {
-      return Promise.resolve(
-        AsyncResult.failure<void, BrowserPreviewUnavailableError>(
-          Cause.fail(
-            new BrowserPreviewUnavailableError({
-              message: gt`Preview access is unavailable for this client.`,
-            }),
-          ),
-        ),
-      );
-    }
-    return openUrlInPreview({ threadRef, url, openPreview }).then((result) => {
-      if (result._tag === "Success") recordVisitForThread(threadRef, url);
-      else if (!isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        if (isBrowserSettingsReadError(error)) {
-          toastManager.add(
-            stackedThreadToast({
-              type: "error",
-              title: gt`Unable to open link in browser`,
-              description: error.message,
-            }),
+  const openExternalLinkInPreview = async (url: string, fallbackToSystem = false) => {
+    const result =
+      threadRef && canOperatePreview
+        ? await openUrlInPreview({ threadRef, url, openPreview })
+        : AsyncResult.failure(
+            Cause.fail(
+              new BrowserPreviewUnavailableError({
+                message: gt`Preview access is unavailable for this client.`,
+              }),
+            ),
           );
-        }
-      }
-      return result;
-    });
+    if (result._tag === "Success") {
+      if (threadRef) recordVisitForThread(threadRef, url);
+      return;
+    }
+    if (isAtomCommandInterrupted(result)) return;
+    const error = squashAtomCommandFailure(result);
+    if (isPreviewLinkRefusal(error)) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Unable to open link in browser`,
+          description: thrownErrorMessage(error, messages) ?? error.message,
+        }),
+      );
+      return;
+    }
+    reportMarkdownActionFailure({ operation: "open-link-in-preview", target: url }, result.cause);
+    if (fallbackToSystem) await openExternalLink(url);
   };
   const openMarkdownFileInPreview = (path: string) => {
     const preparedConnection = threadRef ? readPreparedConnection(threadRef.environmentId) : null;
@@ -1872,15 +1873,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
             }
             event.preventDefault();
             event.stopPropagation();
-            void openExternalLinkInPreview(href).then((result) => {
-              if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
-              reportMarkdownActionFailure(
-                { operation: "open-link-in-preview", target: href },
-                result.cause,
-              );
-              if (isBrowserSettingsReadError(squashAtomCommandFailure(result))) return;
-              void openExternalLink(href);
-            });
+            void openExternalLinkInPreview(href, true);
           }}
           onAuxClick={(event) => {
             // A middle-click raises no click event, and the desktop popup handler only passes web links.
@@ -1916,15 +1909,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
               threadLinkAction,
               position: { x: event.clientX, y: event.clientY },
               showContextMenu: (items, position) => api.contextMenu.show(items, position, source),
-              openInPreview: async (target) => {
-                const result = await openExternalLinkInPreview(target);
-                if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-                  reportMarkdownActionFailure(
-                    { operation: "open-link-in-preview", target },
-                    result.cause,
-                  );
-                }
-              },
+              openInPreview: (target) => openExternalLinkInPreview(target),
               openExternal: (target) => openExternalLink(target),
               copyLink: (target) =>
                 writeTextToClipboard(target, {

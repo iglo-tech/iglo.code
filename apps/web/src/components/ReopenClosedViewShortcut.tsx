@@ -268,7 +268,16 @@ export function ReopenClosedViewShortcut() {
         ? readProject(scopeProjectRef(ref.environmentId, owner.projectId))
         : null;
       if (
-        !(await reopenClosedView(restore, { openPreview, workspaceAvailable: project !== null }))
+        !(await reopenClosedView(restore, {
+          openPreview,
+          workspaceAvailable: project !== null,
+          onPreviewFailure: (error) =>
+            toastManager.add({
+              type: "error",
+              title: gt`Could not reopen view`,
+              description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
+            }),
+        }))
       ) {
         useClosedViewStore.getState().defer(restore.id);
         return;
