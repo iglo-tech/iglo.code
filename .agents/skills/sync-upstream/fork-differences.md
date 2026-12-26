@@ -343,7 +343,8 @@ current when an authorized change replaces a decision.
   `iglo-tech/iglo.code`, built and published locally per
   [releases](../../../docs/operations/03_release.md). The fork publishes nothing to npm: drop imported npm launcher,
   `npx`/`bunx` install, and npm-based server update paths. Keep explicit mirror
-  overrides and channel matching. Server updates, service updates, install
+  overrides and channel matching. Upstream's `install.sh` block that keeps a desktop app's newer `t3`
+  command stays out, since no desktop app ships here. Server updates, service updates, install
   scripts, onboarding, and manual update commands must agree; none silently
   falls back to upstream. Sources are
   [release naming](../../../packages/shared/src/cliRelease.ts) and
