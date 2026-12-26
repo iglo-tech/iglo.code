@@ -1,10 +1,13 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import * as Schema from "effect/Schema";
 
 import { resolveBrowserDefaults } from "~/browser/browserDefaults";
 import { isWebUrl, resolveBrowserLinkTargetPreference } from "~/browser/browserLinkTarget";
-import type { OpenPreviewMutation } from "~/browser/openFileInPreview";
+import { isPreviewLinkRefusal, type OpenPreviewMutation } from "~/browser/openFileInPreview";
 import { isPreviewAvailableFor, previewRuntimeFor } from "~/browser/previewRuntime";
 import { recordVisitForThread } from "~/browserHistoryStore";
 import { applyPreviewServerSnapshot } from "~/previewStateStore";
@@ -74,6 +77,8 @@ export async function openTerminalLinkInPreview<E>(
     if (isAtomCommandInterrupted(result)) {
       return;
     }
+    const error = squashAtomCommandFailure(result);
+    if (isPreviewLinkRefusal(error)) throw error;
     console.error(
       new TerminalLinkPreviewOpenError({
         ...errorContext,

@@ -1,5 +1,5 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
+import { PreviewProfileError, type PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -26,6 +26,7 @@ import {
 
 import { addBrowserSurface } from "./addBrowserSurface";
 import { openPreviewSession } from "./openPreviewSession";
+import { openTerminalLinkInPreview } from "./openTerminalLinkInPreview";
 
 const threadRef = {
   environmentId: "local" as ScopedThreadRef["environmentId"],
@@ -153,6 +154,27 @@ describe("openPreviewSession", () => {
 });
 
 describe("openUrlInPreview from a link", () => {
+  it("reports a refused terminal link without sending it to the system browser", async () => {
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, browserLinkTarget: "app" });
+    vi.spyOn(previewRuntime, "isPreviewAvailableFor").mockReturnValue(true);
+    vi.spyOn(previewRuntime, "previewRuntimeFor").mockReturnValue("server");
+    const refusal = new PreviewProfileError({ reason: "busy" });
+    const fallbackToBrowser = vi.fn();
+    const input = {
+      threadRef,
+      url: "https://login.example.invalid/",
+      openPreview: async () =>
+        AsyncResult.failure<PreviewSessionSnapshot, PreviewProfileError>(Cause.fail(refusal)),
+      fallbackToBrowser,
+    };
+    await expect(openTerminalLinkInPreview({ ...input, forceBrowser: false })).rejects.toBe(
+      refusal,
+    );
+    expect(fallbackToBrowser).not.toHaveBeenCalled();
+    await openTerminalLinkInPreview({ ...input, forceBrowser: true });
+    expect(fallbackToBrowser).toHaveBeenCalledOnce();
+  });
+
   it.each(["link"] as const)(
     "opens a side chat's %s in the parent's browser panel after the pane unmounts",
     async (entryPoint) => {
