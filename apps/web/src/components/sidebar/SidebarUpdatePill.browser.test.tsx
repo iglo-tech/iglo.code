@@ -1,3 +1,4 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 import { getMessages } from "gt-react";
 import type { CSSProperties } from "react";
@@ -10,6 +11,7 @@ import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import { SidebarChromeFooter } from "./SidebarChrome";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
+import { UpdateEverythingDialog } from "./UpdateEverythingDialog";
 import type { UpdateEverythingRow } from "./updateEverything.logic";
 
 const mocks = vi.hoisted(() => {
@@ -107,6 +109,43 @@ function setup(
 }
 
 describe("SidebarUpdatePill update everything", () => {
+  it("lets supported servers queue while the dialog checks for more updates", async () => {
+    const queue = vi.fn();
+    const update = vi.fn();
+    const dialog = (onUpdateWhenIdle: (() => void) | null) => (
+      <UpdateEverythingDialog
+        open
+        checking
+        onOpenChange={vi.fn()}
+        version="1.4.9"
+        providerCount={0}
+        rows={[
+          {
+            environmentId: EnvironmentId.make("server"),
+            label: "Server",
+            app: "server",
+            skipped: null,
+            providers: [],
+          },
+        ]}
+        restarts={[]}
+        onConfirm={update}
+        onUpdateWhenIdle={onUpdateWhenIdle}
+      />
+    );
+    await using screen = await render(dialog(null));
+    const idle = page.getByRole("button", { name: "Update when idle" });
+    await expect.element(idle).toBeDisabled();
+    await expect.element(page.getByRole("button", { name: "Update", exact: true })).toBeEnabled();
+
+    await screen.rerender(dialog(queue));
+    await expect.element(page.getByText(/Checking for more/)).toBeVisible();
+    expect(idle.element()).toBeEnabled();
+    await userEvent.click(idle);
+    expect(queue).toHaveBeenCalledOnce();
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("checks this app too when it has no update on offer", async () => {
     const upToDate: DesktopUpdateState = {
       ...nightlyUpdate([]),
