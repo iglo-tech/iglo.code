@@ -1,12 +1,12 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   type PeerLinkCreateInput,
-  type PeerLinkCreateResult,
   type PeerLinkFailureKind,
-  type PeerLinkReciprocalOutcome,
   type PeerLinkSummary,
   peerLinkFailureKind,
-} from "@t3tools/contracts";
+  type PeerLinkCreateResult,
+  type PeerLinkReciprocalOutcome,
+} from "@t3tools/contracts/peerLink";
 import * as Result from "effect/Result";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";

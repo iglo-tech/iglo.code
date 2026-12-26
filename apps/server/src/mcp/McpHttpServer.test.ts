@@ -1,20 +1,13 @@
 import { expect, it } from "@effect/vitest";
-import { NodeHttpServer } from "@effect/platform-node";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import {
-  DeviceId,
-  EnvironmentId,
-  EventId,
-  MemoryNotEnabled,
-  OrchestratorMcpFailure,
-  PreviewTabId,
-  ProjectId,
-  ProviderInstanceId,
-  ProviderInteractionMode,
-  RuntimeMode,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, EventId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { DeviceId } from "@t3tools/contracts/device";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { PreviewTabId } from "@t3tools/contracts/preview";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as NetService from "@t3tools/shared/Net";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
@@ -26,15 +19,23 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
-import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
-import * as SynchronizedRef from "effect/SynchronizedRef";
 import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
-import { TestClock } from "effect/testing";
-import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
-import { HttpBody, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/http";
+import * as TestClock from "effect/testing/TestClock";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as McpServer from "effect/ai/McpServer";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
+import * as HttpBody from "effect/http/HttpBody";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServer from "effect/http/HttpServer";
 import * as NetAddress from "effect/net/NetAddress";
+import { MemoryNotEnabled } from "@t3tools/contracts/memory";
+import * as PubSub from "effect/PubSub";
+import * as SynchronizedRef from "effect/SynchronizedRef";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
@@ -55,7 +56,6 @@ import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
 import * as PullRequestFilesViewed from "../persistence/PullRequestFilesViewed.ts";
 import * as PullRequestReviewGuides from "../persistence/PullRequestReviewGuides.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
-import * as MemoryService from "../memory/MemoryService.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
@@ -70,9 +70,9 @@ import * as McpClientInput from "./McpClientInput.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
-import * as McpSessionRegistryTestkit from "./McpSessionRegistry.testkit.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolAccessTestkit from "./McpToolAccess.testkit.ts";
+import * as McpToolExposure from "./McpToolExposure.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
@@ -82,6 +82,8 @@ import { PreviewToolkit } from "./toolkits/preview/tools.ts";
 import { PreviewControlsToolkit } from "./toolkits/previewControls/tools.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import { ThreadToolkit } from "./toolkits/thread/tools.ts";
+import * as MemoryService from "../memory/MemoryService.ts";
+import * as McpSessionRegistryTestkit from "./McpSessionRegistry.testkit.ts";
 
 const environmentId = EnvironmentId.make("environment-mcp-test");
 const environmentDescriptor = descriptorOf(environmentId, "MCP HTTP server test");
@@ -1828,6 +1830,48 @@ it.effect(
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
+
+it.effect("tool_search for pull_request finds the tools that create and merge one", () =>
+  Effect.gen(function* () {
+    // Registration order in PullRequestsToolkit.
+    const registered = [
+      "link_pull_request",
+      "link_pull_requests",
+      "unlink_pull_request",
+      "unlink_pull_requests",
+      "list_thread_pull_requests",
+      "watch_pull_request",
+      "unwatch_pull_request",
+      "write_pull_request_guides",
+      "read_pull_request_guide",
+      "pull_request_read",
+      "pull_request_list",
+      "pull_request_create",
+      "pull_request_update",
+      "pull_request_respond",
+      "pull_request_review",
+      "pull_request_merge",
+    ].map((name) => ({ name, description: name, inputSchema: { type: "object" } }));
+    const exposure = McpToolExposure.make(
+      () => registered,
+      () => Effect.void,
+    );
+    const found = yield* exposure.search("session", "pull_request", { mode: "deferred-proxy" });
+    expect(found.tools.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(["pull_request_create", "pull_request_merge"]),
+    );
+    expect(found.notice).toContain("6 omitted");
+  }),
+);
+
+// regression: #64624 Qwen Code's own tool_search answers for T3's and only finds listed tools.
+it("lists submit_output to a proxying client before any search", () => {
+  const exposure = McpToolExposure.make(
+    () => [],
+    () => Effect.void,
+  );
+  expect(exposure.isListed("session", "submit_output", "deferred-proxy")).toBe(true);
+});
 
 it.effect("lists optional tools to a deferring client only after tool_search loads them", () =>
   Effect.scoped(

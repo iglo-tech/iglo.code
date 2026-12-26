@@ -2,19 +2,19 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthEnvironmentMaintainScope,
-  type AuthSessionState,
   sessionGrantsScope,
-} from "@t3tools/contracts";
+  type AuthSessionState,
+} from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSelfUpdateCapability } from "@t3tools/contracts/environment";
+import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
-import type { AsyncResult } from "effect/reactivity";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import { environmentSession } from "~/state/session";
-import type {
-  DesktopUpdateChannel,
-  EnvironmentId,
-  ServerSelfUpdateCapability,
-} from "@t3tools/contracts";
 import {
+  refusedUpdateReason,
   serverUpdateFailureText,
+  splitMoreInfoLink,
   type ServerUpdateStage,
   type ServerUpdateState,
 } from "@t3tools/client-runtime/state/server";
@@ -96,12 +96,46 @@ function updateFailureMessage(error: unknown, m: M): string {
   return thrownErrorMessage(error, m) ?? m(msg("Server update failed."));
 }
 
+/** Renders a server update error, turning a trailing `More info: https://...` into a link. */
+export function ServerUpdateErrorText({ message }: { readonly message: string }) {
+  const { text, moreInfoUrl } = splitMoreInfoLink(message);
+  return (
+    <>
+      {text}
+      {moreInfoUrl ? (
+        <>
+          {" "}
+          <a
+            href={moreInfoUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-2 hover:text-foreground"
+          >
+            <T>More info</T>
+          </a>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function serverUpdateErrorToast(title: string, message: string) {
+  const { moreInfoUrl } = splitMoreInfoLink(message);
+  return {
+    type: "error" as const,
+    title,
+    description: moreInfoUrl ? <ServerUpdateErrorText message={message} /> : message,
+    ...(moreInfoUrl ? { data: { copyText: message } } : {}),
+  };
+}
+
 export interface ServerUpdateTarget {
   readonly environmentId: EnvironmentId;
   readonly serverLabel: string;
   readonly selfUpdate: ServerSelfUpdateCapability | null;
   readonly desktopAppUpdate?: boolean;
   readonly targetVersion: string;
+  readonly idleFromVersion?: string;
   /** Set only by a track switch; the host's desktop app moves to this track. */
   readonly channel?: DesktopUpdateChannel;
   /** A track switch's checked release migration; the host re-checks its own database. */
@@ -149,6 +183,9 @@ export function useServerUpdate() {
       environmentId,
       input: {
         targetVersion,
+        ...(target.idleFromVersion === undefined
+          ? {}
+          : { idleFromVersion: target.idleFromVersion }),
         ...(target.channel === undefined ? {} : { channel: target.channel }),
         ...(target.targetDatabaseMigration === undefined
           ? {}
@@ -160,11 +197,7 @@ export function useServerUpdate() {
       if (isAtomCommandInterrupted(result)) return { status: "skipped" };
       const message = updateFailureMessage(squashAtomCommandFailure(result), m);
       if (!quiet) {
-        toastManager.add({
-          type: "error",
-          title: m(msg`${{ serverLabel }} update failed`),
-          description: message,
-        });
+        toastManager.add(serverUpdateErrorToast(m(msg`${{ serverLabel }} update failed`), message));
       }
       return { status: "failed", message };
     }
@@ -203,6 +236,7 @@ export function ServerUpdatesAction({
       (target.selfUpdate !== "desktop-managed" || target.desktopAppUpdate) &&
       managedUpdatesDenial(serverConfigs.get(target.environmentId)?.managedPolicy, messages) ===
         undefined &&
+      refusedUpdateReason(serverConfigs.get(target.environmentId), target.targetVersion) === null &&
       !refusedCrossing(target, serverConfigs.get(target.environmentId)?.environment.serverVersion),
   );
   const handleUpdate = async () => {
@@ -254,15 +288,24 @@ export function ServerUpdateProgress({
 }) {
   const messages = useMessages();
   if (state.status === "failed") {
+    const { text, moreInfoUrl } = splitMoreInfoLink(serverUpdateFailureText(state, messages));
     return (
       <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-destructive" role="alert">
         <span className="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
         <SharedTooltipTrigger
-          render={
-            <span className="min-w-0 truncate">{serverUpdateFailureText(state, messages)}</span>
-          }
-          label={serverUpdateFailureText(state, messages)}
+          render={<span className="min-w-0 truncate">{text}</span>}
+          label={text}
         />
+        {moreInfoUrl ? (
+          <a
+            href={moreInfoUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="shrink-0 underline underline-offset-2"
+          >
+            <T>More info</T>
+          </a>
+        ) : null}
       </div>
     );
   }
@@ -291,7 +334,9 @@ export function ServerUpdateAction({
   const gt = useGT();
   const messages = useMessages();
   const isDesktopAppUpdate = selfUpdate === "desktop-managed";
-  const serverVersion = useServerConfigs().get(environmentId)?.environment.serverVersion;
+  const serverConfig = useServerConfigs().get(environmentId);
+  const serverVersion = serverConfig?.environment.serverVersion;
+  const refusal = refusedUpdateReason(serverConfig, targetVersion);
   const sessionStateAtom = environmentSession.sessionStateAtom(environmentId);
   const canUpdate = useAtomValue(sessionStateAtom, canUpdateServer);
   const updatesDenial = managedUpdatesDenial(useManagedPolicy(environmentId), messages);
@@ -354,6 +399,21 @@ export function ServerUpdateAction({
       </ManagedControl>
     ) : (
       <span className="text-muted-foreground text-xs">{updatesDenial}</span>
+    );
+  }
+
+  if (refusal !== null) {
+    const { text } = splitMoreInfoLink(refusal);
+    return appearance === "icon" ? (
+      <ManagedControl reason={text}>
+        <Button size="icon-xs" variant="ghost-muted" aria-label={text} disabled>
+          <CircleArrowUpIcon className="size-3.5" />
+        </Button>
+      </ManagedControl>
+    ) : (
+      <span className="text-muted-foreground text-xs">
+        <ServerUpdateErrorText message={refusal} />
+      </span>
     );
   }
 
@@ -442,11 +502,12 @@ export function OutdatedServerUpdateAction({
     pendingUpdateEnvironmentIds.delete(environmentId);
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) return;
-      toastManager.add({
-        type: "error",
-        title: m(msg`${{ serverLabel }} update failed`),
-        description: updateFailureMessage(squashAtomCommandFailure(result), m),
-      });
+      toastManager.add(
+        serverUpdateErrorToast(
+          m(msg`${{ serverLabel }} update failed`),
+          updateFailureMessage(squashAtomCommandFailure(result), m),
+        ),
+      );
       return;
     }
     toastManager.add({

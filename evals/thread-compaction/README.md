@@ -10,7 +10,9 @@ than one chunk. A third case covers 220 short prompts with UUID-shaped IDs and c
 limited exact references are supplemented by working paging instructions. A delegated task tests
 whether the rendered handoff retains a condition in the middle of the brief, scoped approval
 and all seven command outcomes with their item IDs, timings and uncertainty, even when model
-notes omit those facts.
+notes omit those facts. The six-chunk regression in the grader tests uses 35 automated reports,
+10 human inputs and noisy tool output. It checks a dropped completion, stale notes and a later
+reversal against the rendered handoff.
 
 Run from `evals/` with `vp run thread-compaction --out runs/compaction`. This uses reviewed sample
 replies and makes no network requests. To grade captured output, pass `--model <replies.json>`,

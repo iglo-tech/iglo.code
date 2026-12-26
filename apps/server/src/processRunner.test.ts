@@ -1,5 +1,5 @@
-import { describe, expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -10,12 +10,11 @@ import * as Semaphore from "effect/Semaphore";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
-
-import * as NonBlockingSpawner from "./process/NonBlockingSpawner.ts";
 import * as ProcessRunner from "./processRunner.ts";
+import * as NonBlockingSpawner from "./process/NonBlockingSpawner.ts";
 
 type ChildProcessCommand = {
   readonly command: string;

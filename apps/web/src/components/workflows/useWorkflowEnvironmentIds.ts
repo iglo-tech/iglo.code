@@ -1,17 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 import { leftOutEnvironmentIds } from "@t3tools/client-runtime/state/workspace";
-import { EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMessages } from "gt-react";
 
 import { environmentCatalog } from "../../connection/catalog";
-import {
-  useConnectedEnvironmentIds,
-  useEnvironmentIdentities,
-  useEnvironments,
-  usePrimaryEnvironmentId,
-} from "../../state/environments";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   environmentPresentations,
@@ -19,12 +14,18 @@ import {
   environmentUnreachableAtom,
 } from "../../state/presentation";
 import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
+import { expectsPrimaryEnvironment } from "../../state/shell";
+import { environmentStarting } from "./workflowsStartup.logic";
+import {
+  useConnectedEnvironmentIds,
+  useEnvironmentIdentities,
+  useEnvironments,
+  usePrimaryEnvironmentId,
+} from "../../state/environments";
 import { formatEnvironmentQueryError } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
-import { expectsPrimaryEnvironment } from "../../state/shell";
 import { isolateDirection } from "../../textDirection";
 import type { WorkflowServer } from "./workflowInbox.logic";
-import { environmentStarting } from "./workflowsStartup.logic";
 
 const workflowEnvironmentIdsAtom = Atom.make((get) => {
   const connectedIds = get(environmentSummaries.connectedEnvironmentIdsAtom);

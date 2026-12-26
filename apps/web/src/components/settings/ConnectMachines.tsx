@@ -14,7 +14,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { AuthAccessWriteScope, type EnvironmentId } from "@t3tools/contracts";
+import { AuthAccessWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Result from "effect/Result";
 import { PlusIcon } from "lucide-react";
 import { T, useGT, useMessages, plural, part, n } from "gt-react";
@@ -300,8 +301,8 @@ export function ConnectMachinesDialog({
           <DialogDescription>
             <T>
               Each machine you connect is linked both ways with full access, and every browser that
-              reaches one of them reaches the others too. Each link appears under Authorized clients
-              in that machine's Sharing & access, where it can be revoked.
+              reaches one of them reaches the others too. Each link appears under Clients in that
+              machine's Sharing & access, where it can be revoked.
             </T>
           </DialogDescription>
         </DialogHeader>

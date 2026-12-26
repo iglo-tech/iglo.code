@@ -2,11 +2,34 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath } from "@t3tools/shared/shell";
-
 import { readPosixLauncherTarget } from "../cloud/pinnedRuntime.ts";
+
+const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/iglo\.code$/;
+const MAX_SYMLINK_HOPS = 40;
+
+/** Follows a chain of links to the one that points into a runtime/versions dir, like the kernel would. */
+export const followLauncherSymlinks = Effect.fn("invocation.followLauncherSymlinks")(function* (
+  launchedAs: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  let current = launchedAs;
+  for (let hop = 0; hop < MAX_SYMLINK_HOPS; hop++) {
+    const link = yield* fs.readLink(current).pipe(Effect.option);
+    if (Option.isNone(link)) return undefined;
+    // A relative target resolves from the link's real directory, not the spelling that reached it.
+    const realDir = yield* fs.realPath(path.dirname(current)).pipe(Effect.option);
+    if (Option.isNone(realDir)) return undefined;
+    const target = path.resolve(realDir.value, link.value);
+    if (PINNED_RUNTIME_ENTRY.test(target)) {
+      return { launcher: path.join(realDir.value, path.basename(current)), target };
+    }
+    current = target;
+  }
+  return undefined;
+});
 
 /** Standalone executables report their own path; source runs report the entry script. */
 export const resolveEntryPath = Effect.gen(function* () {

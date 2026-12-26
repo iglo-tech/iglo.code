@@ -1,3 +1,4 @@
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
@@ -12,7 +13,8 @@ import * as Scope from "effect/Scope";
 import { createModelSelection } from "@t3tools/shared/model";
 import { expect } from "vite-plus/test";
 
-import { CodexSettings, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { CodexSettings } from "@t3tools/contracts/settings";
 
 import * as ServerConfig from "../config.ts";
 import { makeProcessProbe, processProbeSource } from "../testUtils/processProbe.ts";
@@ -188,6 +190,55 @@ function withFakeCodexEnv<A, E, R>(
 }
 
 it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
+  it.effect.each([true, false])(
+    "requires confirmed Codex isolation before sending history (ack %s)",
+    (confirmed) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const directory = yield* fs.makeTempDirectoryScoped();
+        const path = yield* Path.Path;
+        const sent = path.join(directory, "sent");
+        const binaryPath = writeFakeCli({
+          directory,
+          name: "codex",
+          source: [
+            'import {createInterface} from "node:readline";',
+            'import {writeFileSync} from "node:fs";',
+            "const emit=value=>console.log(JSON.stringify(value));",
+            "for await(const line of createInterface({input:process.stdin})){",
+            " const {id,method,params}=JSON.parse(line);",
+            ' if(method==="initialize")emit({id,result:{userAgent:"codex/0.180.0",platformFamily:"unix",platformOs:"linux",codexHome:process.cwd()}});',
+            ' if(method==="thread/start"){',
+            '  if(!params.ephemeral||!params.isolatedDynamicTools||params.environments.length||params.dynamicTools.length||line.includes("fixture history"))process.exit(1);',
+            `  emit({id,result:{isolatedDynamicTools:${confirmed},thread:{id:"thread"},model:params.model}});`,
+            " }",
+            ' if(method==="turn/start"){',
+            `  writeFileSync(${JSON.stringify(sent)},params.input[0].text);`,
+            "  if(!params.outputSchema.properties.entries)process.exit(1);",
+            '  const turn={id:"turn",items:[],status:"inProgress"};',
+            "  emit({id,result:{turn}});",
+            '  emit({method:"item/completed",params:{completedAtMs:1,threadId:"thread",turnId:"turn",item:{type:"agentMessage",id:"item",text:JSON.stringify({entries:[]})}}});',
+            '  emit({method:"turn/completed",params:{threadId:"thread",turn:{...turn,status:"completed"}}});',
+            " }",
+            "}",
+          ].join("\n"),
+        });
+        const service = yield* makeCodexTextGeneration(decodeCodexSettings({ binaryPath }));
+        const result = yield* service.generateThreadCheckpoint!({
+          projectId: ProjectId.make("fixture"),
+          cwd: directory,
+          modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+          prompt: "fixture history",
+        }).pipe(Effect.result);
+        expect(yield* fs.exists(sent)).toBe(confirmed);
+        if (confirmed) expect(result).toMatchObject({ _tag: "Success", success: { entries: [] } });
+        else
+          expect(result).toMatchObject({
+            _tag: "Failure",
+            failure: { reason: "isolation-unconfirmed" },
+          });
+      }).pipe(Effect.scoped),
+  );
   it.effect("kills a stalled exec CLI when its request is interrupted", () =>
     Effect.gen(function* () {
       const probe = yield* makeProcessProbe;

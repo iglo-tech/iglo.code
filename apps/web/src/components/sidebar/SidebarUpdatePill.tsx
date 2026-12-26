@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
-import { type DesktopBridge, type DesktopUpdateState } from "@t3tools/contracts";
+import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
 import { desktopDownloadPage } from "@t3tools/shared/cliRelease";
 import * as Schema from "effect/Schema";
 import { ArrowUpCircleIcon, TriangleAlertIcon } from "lucide-react";
@@ -10,6 +10,7 @@ import { type ComponentProps, type ReactNode, useId, useRef, useState } from "re
 import { flushSync } from "react-dom";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { APP_VERSION } from "../../branding";
+import { requestConfirmDialog } from "../../confirmDialog";
 import { isElectron } from "../../env";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -217,9 +218,17 @@ export async function confirmAndInstallLocalUpdate(
   if (!version) return;
   const m = await getMessages();
   try {
-    const confirmed = await ensureLocalApi().dialogs.confirm(
+    const confirmed = await requestConfirmDialog(
       getDesktopUpdateInstallConfirmationMessage(state, m),
-      { initialFocus: "confirm" },
+      {
+        initialFocus: "confirm",
+        details:
+          state.releaseNotes.length > 0 ? (
+            <section aria-label={m(msg("Update release notes"))} className="border-t pt-3">
+              <SidebarUpdateReleaseNotes embedded shell={bridge} state={state} />
+            </section>
+          ) : null,
+      },
     );
     if (!confirmed) return;
   } catch (error) {
@@ -331,7 +340,10 @@ function SidebarUpdateControl() {
   const everything = useUpdateEverything(localUpdateVersion, undefined, release.version);
   const checkProviderUpdates = useCheckProviderUpdates();
   const providerCheckFailed = useAtomValue(providerUpdateCheckFailedAtom);
-  const runsEverything = everything.hasUpdates && !isDownloading;
+  // With nothing else to update, the button still opens the dialog that says why a server is behind.
+  const showsRefusalOnly =
+    everything.hasRefusedServer && !everything.hasUpdates && action === "none";
+  const runsEverything = (everything.hasUpdates || showsRefusalOnly) && !isDownloading;
   // A local update alone still confirms through the dialog when it would leave servers behind.
   const confirmsEverything =
     runsEverything ||
@@ -372,7 +384,9 @@ function SidebarUpdateControl() {
             }
       : null;
   const tooltip = runsEverything
-    ? everything.summary
+    ? showsRefusalOnly
+      ? gt`Update available`
+      : everything.summary
     : showUpdateDetails
       ? state
         ? getDesktopUpdateButtonTooltip(state, messages)
@@ -410,6 +424,8 @@ function SidebarUpdateControl() {
     if (isInteractionDisabled) return;
 
     if (confirmsEverything) {
+      // A screen reader's press can move focus to the dialog without Base UI closing the popover.
+      setReleaseNotesOpen(false);
       setIsConfirmingEverything(true);
       // Machines that still cache an older latest version add their rows while the dialog is open.
       setProviderCheck("dialog");
@@ -464,6 +480,7 @@ function SidebarUpdateControl() {
     }
 
     if (action === "install") {
+      setReleaseNotesOpen(false);
       void confirmAndInstallLocalUpdate(bridge, state).finally(() => setIsActionPending(false));
       return;
     }
@@ -501,13 +518,14 @@ function SidebarUpdateControl() {
     void Promise.allSettled([appCheck, providersChecked]).then(() => setIsActionPending(false));
   };
 
-  const runEverything = async () => {
+  const runEverything = async (whenIdle = false) => {
     if (!everything.hasUpdates && localUpdateVersion === null) return;
     const bridge = window.desktopBridge;
     setIsConfirmingEverything(false);
     setIsActionPending(true);
     const result = await settlePromise(() =>
       everything.run({
+        whenIdle,
         ...(bridge && action === "download"
           ? {
               downloadLocal: (reportError) =>
@@ -567,6 +585,9 @@ function SidebarUpdateControl() {
       restarts={everything.restarts}
       checking={providerCheck === "dialog"}
       onConfirm={() => void runEverything()}
+      {...(!isElectron
+        ? { onUpdateWhenIdle: everything.canWaitForIdle ? () => void runEverything(true) : null }
+        : {})}
     />
   );
 

@@ -1,11 +1,6 @@
-import {
-  NodeId,
-  ProviderDriverKind,
-  RunId,
-  ThreadId,
-  TurnItemId,
-  type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+import { NodeId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 

@@ -10,7 +10,7 @@ the environment selection. On the Browser and Labs pages they are read-only whil
 selected, though browser profiles can still be added, renamed and removed. Everything else is
 stored on a server. Choose one environment to edit its settings, or leave **All environments** to
 edit every connected environment at once. Offline environments keep their current values; this is a
-bulk edit, not a synced global default.
+bulk edit, not a synced global default. A model is saved only on the environments that have it.
 
 Choose a project to override settings for it on the selected environments. A layers icon beside
 each server row's title shows where the value comes from: the built-in default, the environment,
@@ -19,7 +19,9 @@ be reset to inherit again. Settings that cannot be overridden by a project are s
 while a project is selected.
 
 When the selected environments disagree, the control shows **Mixed** in place of a value and the
-layers icon turns amber. Picking a value applies it to every selected environment.
+layers icon turns amber. Picking a value applies it to every selected environment. The layers menu
+groups the environments by value, and **Apply to all** copies a group's value to every other connected
+environment.
 
 Changing an environment value never touches a project's own override. When projects override the
 setting you are editing, the layers icon counts them and the chain lists each one with its value:
@@ -126,7 +128,8 @@ A successful run with no reply (for example, a check that found nothing) moves i
 thread to Settled without a completion alert, even if the thread was active. The
 thread stays if it is pinned, snoozed, has auto-settle turned off, watches a pull
 request, or waits on you or on work. If that changes later, the earlier check does
-not settle it. A reply, a failure, or a question works as usual.
+not settle it. A thread that stays keeps an earlier result you have not opened marked
+**Done**. A reply, a failure, or a question works as usual.
 
 A task can run a prompt or, on environments with Workflows, a saved workflow; see
 [Schedule a workflow](workflows.md#schedule-a-workflow).
@@ -240,10 +243,15 @@ such as another drive, set **Settings → Worktrees → Worktree location** to a
 `D:\worktrees` or `~/worktrees`. The setting is per machine. Existing worktrees stay where they
 are, and cleanup covers both the default folder and the custom one.
 
-## Fast worktree checkout on macOS
+## Fast worktree checkout
 
-Fast worktree checkout is a beta. Turn it on for each Mac in **Settings → Labs → Fast worktree
-checkout**. iglo.code then keeps a few recent checkouts of each repository in the `caches` folder of
+Fast worktree checkout is a beta. Turn it on for each machine in **Settings → Labs → Fast worktree
+checkout**.
+
+On Linux, iglo.code prepares a new thread's worktree while you type the first message, so the thread
+starts sooner. A worktree you don't use is deleted after five minutes.
+
+On a Mac, iglo.code keeps a few recent checkouts of each repository in the `caches` folder of
 the iglo.code home directory. A new worktree is cloned from one of them with APFS copy-on-write, which is
 about twice as fast as writing every file and makes the first `git status` in it fast as well.
 Turning it off deletes the cache.
@@ -298,6 +306,16 @@ Existing prompts for deleting a worktree manually remain available when this pol
 
 Choose **Delete now** to run the enabled rules immediately. The latest results show which
 worktrees were removed or kept and why, plus any failures.
+
+When a worktree is due but stays because of its local changes, cleanup still deletes what can be
+reinstalled or rebuilt: Git-ignored `node_modules` folders, and Git-ignored folders that their
+tool tagged as a cache with `CACHEDIR.TAG` (such as Cargo's `target`). Every other file stays,
+including `.env`. With **Any local files**, only `node_modules` goes. An ignore rule must name the
+folder itself: `node_modules/*` does not count. Folders that contain a Git repository stay, and so
+do installs that would free under 50 MB, such as pnpm packages that share disk space with the pnpm
+store. The thread shows a notice. Your setup script does not run again, so reinstall before you
+continue.
+
 Results also list folders in the worktree folder that no thread uses, with their sizes. A Git
 worktree among them, such as one an agent created itself, is removed once its last Git activity is
 older than its project's inactive retention, under the same local-change rule; one with commits

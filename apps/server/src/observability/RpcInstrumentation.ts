@@ -1,4 +1,5 @@
-import { ORCHESTRATION_V2_WS_METHODS, WS_METHODS, WsRpcGroup } from "@t3tools/contracts";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import { WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -39,6 +40,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.projectsMutate]: "orchestration",
   [WS_METHODS.serverProbe]: "server",
   [WS_METHODS.serverGetConfig]: "server",
+  [WS_METHODS.serverCheckUpdateIdle]: "server",
   [WS_METHODS.serverGetRelease]: "server",
   [WS_METHODS.serverRefreshProviders]: "server",
   [WS_METHODS.toolsList]: "server",
@@ -121,6 +123,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverListTextGeneratorModels]: "server",
   [WS_METHODS.serverPrepareTriage]: "server",
   [WS_METHODS.serverGetUsageSummary]: "server",
+  [WS_METHODS.serverGetWrappedHistory]: "server",
   [WS_METHODS.serverRefreshUsageRates]: "server",
   [WS_METHODS.serverSignalProcess]: "server",
   [WS_METHODS.serverReportClientActivity]: "server",
@@ -352,8 +355,10 @@ export const makeRpcInstrumentationLayer = (client: {
       : {}),
     ...(client.surface === undefined ? {} : { "t3.client.surface": client.surface }),
   };
-  return Layer.succeed(RpcInstrumentation)((effect, { rpc }) => {
+  return Layer.succeed(RpcInstrumentation)((effect, { rpc, payload }) => {
     const method = rpc._tag;
+    // Open for minutes by design, so it would only skew the timings.
+    if ((payload as { ahead?: boolean } | undefined)?.ahead) return effect;
     const measured = effect.pipe(
       withMetrics({ counter: rpcRequestsTotal, timer: rpcRequestDuration, attributes: { method } }),
     );

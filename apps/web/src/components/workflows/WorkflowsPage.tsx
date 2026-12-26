@@ -1,7 +1,8 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { workflowReferenceThreadId } from "@t3tools/client-runtime/workflows";
-import { EnvironmentId, type WorkflowRunSubject } from "@t3tools/contracts";
-import { Navigate, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { WorkflowRunSubject } from "@t3tools/contracts/workflow";
+import { useNavigate, useRouter, useSearch, Navigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { FileCode2Icon } from "lucide-react";
 import { lazy, Suspense, useRef, useState, type MouseEvent } from "react";
@@ -30,14 +31,14 @@ import {
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { WorkflowsEmpty, WorkflowsUnavailable } from "./WorkflowsEmpty";
 import { WorkflowInbox } from "./WorkflowInbox";
-import { WorkflowRunPage } from "./WorkflowRunPage";
-import type { WorkflowRunRef } from "./workflowInbox.logic";
-import { openedWorkflowRunId, type WorkflowsSearch } from "./workflowsSearch";
 import {
   activeWorkflowPaneTab,
   toggleWorkflowPaneTab,
   type WorkflowPaneState,
 } from "./workflowPane.logic";
+import { WorkflowRunPage } from "./WorkflowRunPage";
+import type { WorkflowRunRef } from "./workflowInbox.logic";
+import { openedWorkflowRunId, type WorkflowsSearch } from "./workflowsSearch";
 
 const COPY_PATH = "copy-path";
 const COPY_FILE = "copy-file";

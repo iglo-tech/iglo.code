@@ -8,6 +8,10 @@ answers, the original request, and relevant activity such as command outcomes. S
 keep their full text, order, and user or assistant role, including partial work from failed or
 interrupted turns. Your new request stays separate and is never shortened to make history fit.
 
+Line comments, page annotations, picked elements, and terminal excerpts transfer with the message
+they were attached to, ahead of older tool activity. Your comments come first. The captured diffs,
+terminal output, HTML, and styles follow and may be shortened.
+
 Codex receives historical messages directly when its installed version supports that operation.
 Other providers receive the same selection as attributed conversation context. A handoff does not
 copy the outgoing provider's reasoning, tool-call state, or attachments.
@@ -20,7 +24,7 @@ constraint, you can still repeat it in your next message.
 
 In **Settings → Threads → Text generation**, choose a **Thread compaction model** to summarize long
 conversations during compaction and while a usage-limited turn is waiting to retry. You can choose
-Claude, a configured text generator, or a model available through OpenCode 2's stateless endpoint.
+any [compatible tool-free model](text-generation.md).
 Choosing a model allows iglo.code to send conversation text, activity, and workspace and task
 references to it. Clear the model to use native compaction and retry behavior.
 

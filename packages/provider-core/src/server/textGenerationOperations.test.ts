@@ -1,4 +1,5 @@
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -39,3 +40,26 @@ describe("generateTranscriptionPostProcessing", () => {
     );
   });
 });
+
+it.each([
+  ["", "empty-output"],
+  ["{secret", "malformed-json"],
+  ['{"secret":42}', "schema-entries"],
+  ['{"entries":[{"section":"secret"}]}', "schema-section"],
+  ['{"entries":[{"section":"goal","text":"secret","sources":[42]}]}', "schema-source"],
+] as const)(
+  "classifies checkpoint failures without echoing the reply (%s)",
+  async (text, reason) => {
+    const runner = fromRunner("test", (request) => decodeJsonReply(request, "test", text), {
+      toolFreeCheckpoint: true,
+    });
+    const error = await runner.generateThreadCheckpoint!({
+      cwd: "/",
+      projectId: ProjectId.make("fixture"),
+      prompt: "secret",
+      modelSelection: { instanceId: ProviderInstanceId.make("test"), model: "test" },
+    }).pipe(Effect.flip, Effect.runPromise);
+    expect(error.reason).toBe(reason);
+    expect(JSON.stringify(error)).not.toContain("secret");
+  },
+);

@@ -1,13 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type EnvironmentId, type PeerLinkSummary } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import {
   isAtomCommandInterrupted,
   atomCommandFailureMessage,
 } from "@t3tools/client-runtime/state/runtime";
 import {
-  linkUnusableFromPage,
   peerLinkHealth,
   type PeerLinkHealth,
+  linkUnusableFromPage,
 } from "@t3tools/client-runtime/state/peerLinks";
 import * as DateTime from "effect/DateTime";
 import { getMessages, useGT, useMessages, plural, part } from "gt-react";

@@ -1,15 +1,16 @@
-import { workflowRunState } from "@t3tools/client-runtime/workflows";
-import { EnvironmentId, ProjectId, ThreadId, type WorkflowRunsSnapshot } from "@t3tools/contracts";
+import type { WorkflowRunsSnapshot } from "@t3tools/contracts/workflow";
 import { describe, expect, it } from "vite-plus/test";
+import { workflowRunState } from "@t3tools/client-runtime/workflows";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
-import { sidebarWorkflowAskProjectKeys, sidebarWorkflowEntries } from "../sidebar/sidebarWorkflows";
 import {
-  workflowFleet,
   workflowInboxNext,
-  workflowInboxQueue,
   workflowInboxRows,
+  workflowFleet,
+  workflowInboxQueue,
   type WorkflowServer,
 } from "./workflowInbox.logic";
+import { sidebarWorkflowAskProjectKeys, sidebarWorkflowEntries } from "../sidebar/sidebarWorkflows";
 
 const run = (runId: string, title: string, url: string) => ({
   runId,

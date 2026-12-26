@@ -1,25 +1,26 @@
 import {
-  allWorkflowRunNodes,
-  groupWorkflowRuns,
-  listedWorkflowRuns,
   readWorkflowQuestion,
-  workflowRunLists,
   type WorkflowRunNode,
   workflowReferenceIssue,
   workflowReferenceLabel,
   workflowReferencePullRequest,
   workflowReferenceThreadId,
   type WorkflowQuestionView,
+  allWorkflowRunNodes,
+  groupWorkflowRuns,
+  listedWorkflowRuns,
+  workflowRunLists,
 } from "@t3tools/client-runtime/workflows";
 import {
-  type EnvironmentId,
   workflowQuestionKey,
   type WorkflowQuestion,
   type WorkflowRun,
   type WorkflowRunSubject,
   type WorkflowRunsSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/workflow";
+import { foldSearchText } from "@t3tools/shared/path";
 import { parseUrl } from "@t3tools/shared/url";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 /** A run of any connected server. Run ids are only unique on their own server. */
 export interface WorkflowRunRef {
@@ -183,17 +184,17 @@ export function workflowFleet(servers: ReadonlyArray<WorkflowServer>) {
 type ProjectNameOf = (row: WorkflowInboxRow) => string | undefined;
 
 const matchesText = (row: WorkflowInboxRow, text: string, projectNameOf: ProjectNameOf) => {
-  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const words = foldSearchText(text.trim()).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
-  const haystack = [
-    row.ask?.view.title ?? "",
-    row.run?.title ?? "",
-    row.run?.workflow ?? "",
-    projectNameOf(row) ?? "",
-    ...(row.run?.tags ?? []),
-  ]
-    .join(" ")
-    .toLowerCase();
+  const haystack = foldSearchText(
+    [
+      row.ask?.view.title ?? "",
+      row.run?.title ?? "",
+      row.run?.workflow ?? "",
+      projectNameOf(row) ?? "",
+      ...(row.run?.tags ?? []),
+    ].join(" "),
+  );
   return words.every((word) => haystack.includes(word));
 };
 

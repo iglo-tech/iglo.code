@@ -1,9 +1,5 @@
-import {
-  isListedThreadLineage,
-  type MessageId,
-  type RunId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
+import type { MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
@@ -14,6 +10,12 @@ import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 // compact before expiry, and its context check already ran when its run settled.
 const REARM_WINDOW_MS = 2 * 60 * 60_000;
 const REARM_MAX_THREADS = 100;
+
+type SettledRun = {
+  readonly id: RunId;
+  readonly userMessageId: MessageId;
+  readonly freshContext?: boolean | undefined;
+};
 
 /**
  * Threads whose latest run settled shortly before startup, newest first, so services that
@@ -36,7 +38,6 @@ const recentlySettledThreadRuns = Effect.fn("ForkThreadRearm.recentlySettledThre
         DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
     )
     .slice(0, REARM_MAX_THREADS);
-  type SettledRun = { readonly id: RunId; readonly userMessageId: MessageId };
   const settled: Array<{ readonly threadId: ThreadId; readonly run: SettledRun }> = [];
   for (const thread of threads) {
     const { runs } = yield* projections
@@ -46,7 +47,11 @@ const recentlySettledThreadRuns = Effect.fn("ForkThreadRearm.recentlySettledThre
     if (latest?.status === "completed" || latest?.status === "failed") {
       settled.push({
         threadId: thread.id,
-        run: { id: latest.id, userMessageId: latest.userMessageId },
+        run: {
+          id: latest.id,
+          userMessageId: latest.userMessageId,
+          freshContext: latest.freshContext,
+        },
       });
     }
   }
@@ -59,10 +64,7 @@ const recentlySettledThreadRuns = Effect.fn("ForkThreadRearm.recentlySettledThre
  */
 export const rearmSettledThreads = <R>(
   projections: Pick<ProjectionStoreV2Shape, "listActiveThreads" | "getThreadRecords">,
-  arm: (
-    threadId: ThreadId,
-    run: { readonly id: RunId; readonly userMessageId: MessageId },
-  ) => Effect.Effect<unknown, never, R>,
+  arm: (threadId: ThreadId, run: SettledRun) => Effect.Effect<unknown, never, R>,
 ) =>
   recentlySettledThreadRuns(projections).pipe(
     Effect.flatMap((settled) =>

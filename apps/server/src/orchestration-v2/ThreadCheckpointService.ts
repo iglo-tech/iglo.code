@@ -1,19 +1,23 @@
 import {
   ContextHandoffId,
-  isCompactionCommandMessage,
-  orchestrationV2SubagentDisplayStatus,
-  type OrchestrationV2Subagent,
-  resolveTextGenerationSelectionEnabled,
-  type OrchestrationV2ContextHandoff,
-  type OrchestrationV2Run,
-  type OrchestrationV2ThreadProjection,
   type ProjectId,
   type RunId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import {
+  isCompactionCommandMessage,
+  isDeliveredProviderTurn,
+  orchestrationV2SubagentDisplayStatus,
+  type OrchestrationV2Subagent,
+  type OrchestrationV2ContextHandoff,
+  type OrchestrationV2Run,
+  type OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
+import { resolveTextGenerationSelectionEnabled } from "@t3tools/contracts/settings";
 import { ContextHandoffTaskStatusError } from "@t3tools/provider-core/server/failure";
 import { subagentHoldsCompletion } from "@t3tools/provider-core/server/subagentProjection";
 import { historicalMessage, limitCommandOutput } from "@t3tools/provider-core/server/handoffBudget";
+import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";
@@ -31,13 +35,16 @@ import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import {
-  pastedTextSources,
+  attachedContext,
+  withContextSources,
   readInheritedHandoffItems,
   visibleConversationItems,
 } from "./ContextHandoffService.ts";
 import { contextBoundaryOrdinal, isScheduledFreshRun } from "./contextBoundary.ts";
 import {
   checkpointDigest,
+  checkpointVersion,
+  maxCheckpointInputBytes,
   checkpointPrompt,
   prepareCheckpointInput,
   fitCheckpoint,
@@ -45,6 +52,8 @@ import {
 } from "./threadCheckpoint.ts";
 
 import { quotaRetryTime } from "./usageLimitRecovery.ts";
+
+const CHECKPOINT_EXCERPT_CHARS = 2_000;
 
 type History = NonNullable<OrchestrationV2ContextHandoff["history"]>;
 type Checkpoint = History & { readonly checkpoint: NonNullable<History["checkpoint"]> };
@@ -64,6 +73,9 @@ interface CheckpointRequest {
 
 export const ThreadCheckpoints = Context.Reference<{
   readonly prepareManual: (run: OrchestrationV2Run) => Effect.Effect<Checkpoint | undefined>;
+  readonly rebuildLegacy: (
+    handoff: OrchestrationV2ContextHandoff,
+  ) => Effect.Effect<OrchestrationV2ContextHandoff, ContextHandoffTaskStatusError>;
   readonly refreshDelivery: (
     threadId: ThreadId,
     handoffs: ReadonlyArray<OrchestrationV2ContextHandoff>,
@@ -76,6 +88,7 @@ export const ThreadCheckpoints = Context.Reference<{
   defaultValue: () => ({
     prepareManual: () => Effect.undefined,
     preparePaused: () => Effect.void,
+    rebuildLegacy: Effect.succeed,
     refreshDelivery: (_threadId, handoffs) => Effect.succeed(handoffs),
     forStart: () => Effect.undefined,
   }),
@@ -85,6 +98,16 @@ const serialize = (input: unknown) => JSON.stringify(input);
 
 export const preparedThreadCheckpointId = (threadId: ThreadId) =>
   ContextHandoffId.make(`thread-checkpoint:${threadId}`);
+
+export const canSupersedeManualCheckpoint = (
+  source: OrchestrationV2Run,
+  later: OrchestrationV2Run,
+  compactionIds: ReadonlySet<string>,
+) =>
+  later.providerThreadId === source.providerThreadId &&
+  later.status !== "rolled_back" &&
+  !compactionIds.has(later.userMessageId) &&
+  runRanAfter(later, source);
 
 const applicable = (run: OrchestrationV2Run) =>
   run.status !== "queued" &&
@@ -256,10 +279,14 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
         : [],
     ),
   );
+  const compactionIds = new Set<string>();
   const events: CheckpointEvent[] = eligible.flatMap((item) => {
-    if (item.type === "user_message" && isCompactionCommandMessage({ ...item, role: "user" }))
+    if (item.type === "user_message" && isCompactionCommandMessage({ ...item, role: "user" })) {
+      compactionIds.add(item.messageId);
       return [];
+    }
     const decision = item.type === "approval_request" ? decisions.get(item.requestId) : undefined;
+    const input = withContextSources(item, attachmentsDir);
     const historical =
       item.type === "approval_request" && decision !== undefined
         ? {
@@ -280,14 +307,9 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
               reason: item.reason,
             }),
           }
-        : historicalMessage(
-            limitCommandOutput(
-              item.type === "user_message"
-                ? { ...item, text: item.text + pastedTextSources(item, attachmentsDir) }
-                : item,
-            ),
-          );
+        : historicalMessage(limitCommandOutput(input));
     if (historical === null) return [];
+    const attached = attachedContext(item, CHECKPOINT_EXCERPT_CHARS);
     const run = item.runId === null ? undefined : runById.get(item.runId);
     const automatedRetryPrompt =
       item.type === "user_message" &&
@@ -296,7 +318,21 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     return [
       {
         ordinal: run?.ordinal ?? 0,
-        human: item.type === "user_message" && item.createdBy === "user" && !automatedRetryPrompt,
+        human:
+          item.type === "user_message" &&
+          item.createdBy === "user" &&
+          item.scheduledTaskId === undefined &&
+          !automatedRetryPrompt,
+        ...(input.type === "user_message" && input.text !== historical.text
+          ? { automatedBody: input.text }
+          : {}),
+        ...(attached === undefined
+          ? {}
+          : {
+              attached: [attached.attachedComments, attached.attachedExcerpts].filter(
+                (part) => part !== undefined,
+              ),
+            }),
         updatedAt: item.updatedAt,
         message: {
           ...historical,
@@ -322,6 +358,7 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     }
   }
   const prefix = (through: number) =>
+    checkpointVersion +
     checkpointDigest(
       events
         .filter((event) => event.ordinal <= through)
@@ -334,6 +371,9 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
   return {
     thread,
     source,
+    runById,
+    attempts,
+    compactionIds,
     interveningRuns: runs.filter((run) => run.ordinal > source.ordinal && applicable(run)),
     providerThread,
     events,
@@ -344,7 +384,6 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     prefix,
     range,
     fingerprint: checkpointDigest([
-      "checkpoint-v2",
       providerThread.id,
       providerThread.nativeThreadRef.nativeId,
       thread.modelSelection,
@@ -358,6 +397,21 @@ const sourceRead = Effect.fn("ThreadCheckpoints.sourceRead")(function* (
     ]),
   };
 });
+
+function sourceCopies(
+  input: NonNullable<ReturnType<typeof prepareCheckpointInput>>,
+  threadId: ThreadId,
+) {
+  return {
+    originals: input.originals,
+    originalItemIds: [...input.reserved],
+    retryPositions: input.retryPositions,
+    humanSources: input.humanSources,
+    ...(input.humanSourcesToPage > 0
+      ? { humanSourcesPage: { threadId, count: input.humanSourcesToPage } }
+      : {}),
+  };
+}
 
 export const layer = Layer.effect(
   ThreadCheckpoints,
@@ -434,6 +488,35 @@ export const layer = Layer.effect(
       },
     ) {
       const { contextHandoffs, events, range, stateText, thread, model } = snapshot;
+      // A dropped prompt leaves the pending checkpoint for the next turn.
+      // Turn start would discard another manual or quota checkpoint.
+      for (const handoff of contextHandoffs) {
+        if (
+          handoff.status !== "ready" ||
+          handoff.toProviderThreadId !== snapshot.providerThread.id ||
+          handoff.delivery !== undefined ||
+          !handoff.history?.checkpoint
+        )
+          continue;
+        const source = snapshot.runById.get(handoff.targetRunId);
+        if (!source) continue;
+        if (source.status !== "completed") return;
+        const later = Array.from(snapshot.runById.values()).filter((candidate) =>
+          canSupersedeManualCheckpoint(source, candidate, snapshot.compactionIds),
+        );
+        if (later.some((candidate) => candidate.status === "completed")) continue;
+        const ids = new Set(later.map((candidate) => candidate.id));
+        const providerTurnAttemptIds = snapshot.attempts
+          .filter((attempt) => ids.has(attempt.runId))
+          .map((attempt) => attempt.id);
+        if (providerTurnAttemptIds.length === 0) return;
+        const { providerTurns } = yield* projections.getThreadRecords(
+          thread.id,
+          ["providerTurns"],
+          { providerTurnAttemptIds },
+        );
+        if (!providerTurns.some(isDeliveredProviderTurn)) return;
+      }
       const previous = contextHandoffs.findLast((handoff) => {
         const checkpoint = handoff.history?.checkpoint;
         return (
@@ -458,8 +541,9 @@ export const layer = Layer.effect(
             },
         (snapshot.providerThread.contextUsage?.usedTokens ?? 0) >= 24_000,
       );
-      const log = (reason: string) =>
-        Effect.logInfo("Thread checkpoint skipped", {
+      const log = (reason: string, chunk?: number, retrying?: boolean) =>
+        Effect.logInfo(retrying ? "Thread checkpoint retrying" : "Thread checkpoint skipped", {
+          ...(chunk === undefined ? {} : { chunk: chunk + 1, chunks: input?.chunks.length }),
           threadId: thread.id,
           runId: snapshot.source.id,
           reason,
@@ -475,21 +559,28 @@ export const layer = Layer.effect(
       const previousCheckpoint = previous?.history?.checkpoint;
       let entries = progress?.checkpoint.entries ?? previousCheckpoint?.entries ?? [];
       const eventIds = new Set<string>(events.map(({ message }) => message.itemId));
-      if (eventIds.size !== events.length || (entries.length && !fitCheckpoint(entries, eventIds)))
+      if (eventIds.size !== events.length) {
+        yield* log("duplicate-event-id");
         return;
+      }
+      if (entries.length) {
+        const prior = fitCheckpoint(entries, eventIds);
+        if (typeof prior === "string") {
+          yield* log(`prior-${prior}`);
+          return;
+        }
+      }
       const makeHistory = (nextChunk?: number): Checkpoint => ({
         messages: input.recent.map(({ message }) => message),
         coverage: `Thread ${thread.id}, runs ${range.from}–${range.to}. If available, read referenced items with thread_read using their item IDs. Omitted items count messages without a full verbatim copy in this handoff.`,
         omittedItems: input.omitted + snapshot.unreadInherited,
+        omittedItemIds: input.omittedItemIds,
         checkpoint: {
           fingerprint: snapshot.fingerprint,
           prefix: snapshot.prefix(range.to),
           modelSelection: model,
           selectionKey: snapshot.key,
-          humanSources: input.humanSources,
-          ...(input.humanSourcesToPage > 0
-            ? { humanSourcesPage: { threadId: thread.id, count: input.humanSourcesToPage } }
-            : {}),
+          ...sourceCopies(input, thread.id),
           entries,
           sourceThreads: Object.fromEntries(
             events.flatMap(({ message }) =>
@@ -499,9 +590,7 @@ export const layer = Layer.effect(
                 : [],
             ),
           ),
-          originals: input.originals,
           files: snapshot.files,
-          originalItemIds: [...input.reserved],
           ...(nextChunk === undefined ? {} : { nextChunk }),
           state: stateText,
         },
@@ -515,32 +604,38 @@ export const layer = Layer.effect(
         const activeModel = yield* selection(thread);
         if (activeModel?.key !== snapshot.key) return;
         const chunk = input.chunks[index]!;
-        const allowed = new Set<string>([
-          ...input.reserved,
-          ...input.recent.map(({ message }) => message.itemId),
-          ...entries.flatMap((entry) => entry.sources),
-          ...chunk.map((event) => event.id),
-        ]);
+        const { prompt, sources } = checkpointPrompt({
+          chunk: index,
+          previous: entries,
+          events: chunk.map((event) => event.line),
+          recent: input.recentText,
+          state: stateText,
+        });
+        if (Buffer.byteLength(prompt) > maxCheckpointInputBytes) {
+          yield* log("prompt-over-budget", index);
+          return;
+        }
         const reply = yield* generation
           .generateThreadCheckpoint({
             cwd: NodeOS.tmpdir(),
             projectId: thread.projectId,
             modelSelection: model,
-            prompt: checkpointPrompt({
-              previous: entries,
-              events: chunk.map((event) => event.line),
-              recent: input.recentText,
-              state: stateText,
-            }),
+            prompt,
           })
           .pipe(Effect.timeout("130 seconds"), Effect.result);
         if (reply._tag === "Failure") {
           const timedOut = reply.failure._tag === "TimeoutError";
           const delay = delays.shift();
-          if (delay === undefined || (!timedOut && !reply.failure.retryable)) {
-            yield* log(timedOut ? "generator-timeout" : "generator-unavailable-or-failed");
-            return;
-          }
+          const retrying = delay !== undefined && (timedOut || reply.failure.retryable === true);
+          yield* log(
+            timedOut
+              ? "generator-timeout"
+              : (reply.failure.reason ??
+                  (reply.failure.retryable ? "generator-transient" : "generator-failed")),
+            index,
+            retrying,
+          );
+          if (!retrying) return;
           yield* Effect.sleep(delay);
           if (paused && !(yield* paused.mayPrepare)) return;
           const current = yield* read(thread.id, snapshot.source.id, paused !== undefined);
@@ -555,9 +650,9 @@ export const layer = Layer.effect(
             return;
           continue;
         }
-        const fitted = fitCheckpoint(reply.success.entries, allowed);
-        if (!fitted) {
-          yield* log("invalid-response");
+        const fitted = fitCheckpoint(reply.success.entries, sources);
+        if (typeof fitted === "string") {
+          yield* log(fitted, index);
           return;
         }
         entries = fitted;
@@ -813,6 +908,47 @@ export const layer = Layer.effect(
         ),
     );
 
+    const rebuildLegacy = Effect.fn("ThreadCheckpoints.rebuildLegacy")(function* (
+      handoff: OrchestrationV2ContextHandoff,
+    ) {
+      const { threadId, history } = handoff;
+      if (!history?.checkpoint || history.checkpoint.prefix.startsWith(checkpointVersion))
+        return handoff;
+      // A blocked retry may already own a fresh native session. Restore its
+      // source copies without dropping the pending handoff or its attachments.
+      const source = yield* sourceRead(
+        projections,
+        threadId,
+        handoff.targetRunId,
+        false,
+        attachmentsDir,
+      ).pipe(Effect.orElseSucceed(() => undefined));
+      const input = source && prepareCheckpointInput(source.events, undefined, true);
+      if (
+        !source ||
+        !input ||
+        source.range.from !== handoff.coveredRunOrdinals.from ||
+        source.range.to > handoff.coveredRunOrdinals.to
+      ) {
+        return yield* new ContextHandoffTaskStatusError({ reason: "unavailable" });
+      }
+      const { humanSourcesPage: _oldPage, ...saved } = history.checkpoint;
+      const ids = new Set<string>(source.events.map(({ message }) => message.itemId));
+      const updated = {
+        ...history,
+        messages: input.recent.map(({ message }) => message),
+        omittedItems: input.omitted + source.unreadInherited,
+        omittedItemIds: input.omittedItemIds,
+        checkpoint: {
+          ...saved,
+          ...sourceCopies(input, threadId),
+          entries: saved.entries.filter((entry) => entry.sources.every((id) => ids.has(id))),
+        },
+      };
+
+      return { ...handoff, history: updated };
+    });
+
     const refreshDelivery = Effect.fn("ThreadCheckpoints.refreshDelivery")(
       function* (threadId: ThreadId, handoffs: ReadonlyArray<OrchestrationV2ContextHandoff>) {
         if (!handoffs.some(({ history }) => history?.checkpoint !== undefined)) return handoffs;
@@ -853,6 +989,7 @@ export const layer = Layer.effect(
         ),
     );
     return {
+      rebuildLegacy,
       refreshDelivery,
       preparePaused: Effect.fn("ThreadCheckpoints.schedulePaused")(function* (
         candidates: ReadonlyArray<Candidate>,

@@ -1,13 +1,15 @@
 import {
   HostHealthHistory,
   HostHealthSnapshot,
-  PEER_LINK_HOST_HEALTH_HISTORY_ROUTE,
-  PEER_LINK_HOST_HEALTH_SNAPSHOT_ROUTE,
-  type PeerLinkError,
   type PeerLinkHostHealthHistoryInput,
   type PeerLinkHostHealthInput,
   PeerLinkHostHealthReadError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/hostHealth";
+import {
+  PEER_LINK_HOST_HEALTH_HISTORY_ROUTE,
+  PEER_LINK_HOST_HEALTH_SNAPSHOT_ROUTE,
+  type PeerLinkError,
+} from "@t3tools/contracts/peerLink";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

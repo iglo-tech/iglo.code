@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
+import type { RunAttemptId, RunId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ProviderTurn,
   OrchestrationV2Run,
   OrchestrationV2RunAttempt,
   OrchestrationV2ThreadProjection,
-  RunAttemptId,
-  RunId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 
-import { unsentManualContinuationSource } from "./orchestrationV2ManualContinuation.ts";
+import {
+  manualContinuationInput,
+  unsentManualContinuationSource,
+} from "./orchestrationV2ManualContinuation.ts";
 
-// The source only reads id/manualContinuationOfRunId on runs, runId+attemptOrdinal+reason+id
-// on attempts, and runAttemptId on turns, so the fixtures carry just those fields.
 const run = (id: string, manualContinuationOfRunId?: string) =>
   ({ id, manualContinuationOfRunId }) as unknown as OrchestrationV2Run;
 
@@ -78,6 +78,18 @@ describe("unsentManualContinuationSource", () => {
     expect(
       unsentManualContinuationSource(run("r3", "mid" as RunId), projection([root, mid], [], [])),
     ).toBe(root);
+  });
+
+  it("carries results across a dropped resume and stops at the first accepted retry", () => {
+    const root = { ...run("root"), recoveredCommandWakes: ["build finished"] };
+    const retry = run("retry", root.id);
+    const next = run("next", retry.id);
+    const attempts = [attempt("a1", root.id, 1), attempt("a2", retry.id, 1)];
+    const result = (retryTurn: OrchestrationV2ProviderTurn) =>
+      manualContinuationInput(next, projection([root, retry], attempts, [turn("a1"), retryTurn]))
+        ?.recoveredCommandWakes;
+    expect(result({ ...turn("a2"), promptDropped: true })).toEqual(["build finished"]);
+    expect(result(turn("a2"))).toEqual([]);
   });
 
   it("treats a turn with promptDropped as unsent", () => {

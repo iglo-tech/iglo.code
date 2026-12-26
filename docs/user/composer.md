@@ -132,7 +132,7 @@ Leaving reasoning level or service tier unset uses the provider's own configurat
 
 ## Quote an assistant response
 
-Select text within one assistant response or an expanded proposed plan and choose
+Select text within one assistant response, an HTML preview in the chat, or an expanded proposed plan and choose
 **Cite** in the toolbar next to the selection. You can add a comment about the quote and write instructions
 around it.
 
@@ -219,8 +219,9 @@ your environment isn't reachable over HTTPS or on this computer, OpenRouter show
 back into iglo.code instead.
 
 **Local model** reads replies on your selected environment, so the text never leaves it.
-Download a model once from the same settings page, where you can search models and filter them by
-language. The list starts filtered to your language, so clear the filter to see every model.
+Download a model once from the same settings page. After an iglo.code update, the first playback
+may need an internet connection to update the speech engine. It reuses your downloaded models.
+The list starts filtered to your language, so clear the filter to see every model.
 Kokoro (about 220 MB) is the default, with natural English voices plus Spanish, French, Hindi,
 Italian, and Portuguese. Qwen3-TTS 1.7B (about 2.8 GB) sounds the most natural and reads numbers
 and units best in ten languages, but needs a GPU and about 7 GB of memory; Qwen3-TTS 0.6B (about

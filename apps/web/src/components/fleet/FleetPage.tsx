@@ -1,4 +1,4 @@
-import type { HostHealthRange } from "@t3tools/contracts";
+import type { HostHealthRange } from "@t3tools/contracts/hostHealth";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 

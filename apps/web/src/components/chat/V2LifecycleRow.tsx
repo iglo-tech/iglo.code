@@ -1,10 +1,10 @@
-import { T, Var, msg, useGT, useMessages, plural, part, type Msg } from "gt-react";
+import { T, Var, msg, useGT, useMessages, type Msg, plural, part } from "gt-react";
 import { textDirection } from "~/textDirection";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { AgentElapsed } from "./AgentElapsed";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
-import { use, useState, type ReactNode } from "react";
+import { use, type ReactNode, useState } from "react";
 import { useThreadShell, useProject } from "../../state/entities";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
@@ -13,7 +13,7 @@ import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { BACKGROUND_WORK_TOOLTIP } from "./threadDetailsPanelStyles";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { scopeThreadRef, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { environmentThreadDetails } from "../../state/threads";
 import {
@@ -37,22 +37,19 @@ import {
   formatSubagentDisplayTitle,
   subagentCardDetail,
 } from "@t3tools/client-runtime/state/subagent-display";
-import {
-  ProviderDriverKind,
-  type OrchestrationV2IdleBackgroundWorkStop,
-  type OrchestrationV2ModelSwitch,
-  type OrchestrationV2Notification,
-  type OrchestrationV2ThreadReference,
-  type OrchestrationV2TurnItem,
-  type OrchestrationV2RemoteTaskChild,
-  type OrchestrationV2Subagent,
-  type ProviderInstanceId,
-  type ServerProvider,
-  type ThreadId,
-  type EnvironmentId,
-  type NodeId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { ThreadId, EnvironmentId, NodeId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type {
+  OrchestrationV2ModelSwitch,
+  OrchestrationV2Notification,
+  OrchestrationV2ThreadReference,
+  OrchestrationV2TurnItem,
+  OrchestrationV2RemoteTaskChild,
+  OrchestrationV2Subagent,
+  OrchestrationV2IdleBackgroundWorkStop,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   BotIcon,
@@ -662,7 +659,14 @@ function SubagentTimelineLink(props: {
       {...props}
       threadId={threadId}
       remote={remote}
-      elapsed={agent ? <AgentElapsed agent={projectedSubagentsToRuntime([agent])[0]!} /> : null}
+      elapsed={
+        agent ? (
+          <AgentElapsed
+            environmentId={props.parentRef.environmentId}
+            agent={projectedSubagentsToRuntime([agent])[0]!}
+          />
+        ) : null
+      }
       model={agent?.executedModel ?? agent?.model ?? null}
       modelSelection={agent?.modelSelection}
       status={liveStatus}
@@ -723,7 +727,7 @@ function SubagentTimelineLink(props: {
           </span>
           {timing.startedAt ? (
             <span className="min-w-8 shrink-0 text-end text-xs font-normal text-muted-foreground/70 tabular-nums">
-              <AgentElapsed agent={timing} compact />
+              <AgentElapsed environmentId={props.parentRef.environmentId} agent={timing} compact />
             </span>
           ) : null}
         </TooltipTrigger>
@@ -791,7 +795,7 @@ function SubagentTimelineLink(props: {
           </>
         ) : (
           <>
-            <AgentElapsed agent={timing} />
+            <AgentElapsed environmentId={props.parentRef.environmentId} agent={timing} />
             {failed ? (
               <XIcon aria-hidden className="size-3.5 text-destructive" />
             ) : liveStatus === "completed" ? (

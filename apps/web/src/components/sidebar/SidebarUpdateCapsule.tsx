@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts";
+import { isProviderUpdateActive } from "@t3tools/client-runtime/provider-update";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useSyncExternalStore } from "react";
 
@@ -8,8 +9,7 @@ import { cn } from "~/lib/utils";
 import { useEnvironmentProviders } from "~/state/environments";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentUpdateStatesAtom } from "~/state/server";
-import { isProviderUpdateActive } from "../ProviderUpdateLaunchNotification.logic";
-import { useServerUpdate } from "../ServerUpdateAction";
+import { ServerUpdateErrorText, useServerUpdate } from "../ServerUpdateAction";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import {
@@ -52,7 +52,7 @@ function useUpdateRunMachineViews(
   );
   return run.machines.map((machine, index) => ({
     machine,
-    status: resolveUpdateRunMachineStatus(machine, updateStates[index]!),
+    status: run.idleWait ? "waiting" : resolveUpdateRunMachineStatus(machine, updateStates[index]!),
     restoredRetry: resolveRestoredRetry(machine, current, m),
   }));
 }
@@ -109,10 +109,22 @@ export function SidebarUpdateCapsule({
   const restartSeconds = restartSecondsLeft(run, now);
   const compactCountdown = restartSeconds === null ? null : m(msg`${{ seconds: restartSeconds }}s`);
 
+  const activityLabels = { idle: gt`Idle`, working: gt`Working`, unavailable: gt`Unavailable` };
+  const activityLabel = (machine: UpdateRunMachineView["machine"]) => {
+    const activity = run.idleWait?.activity.get(machine.environmentId);
+    return activity && activityLabels[activity];
+  };
   const actionLabel =
-    view.action === "later" ? gt`Later` : view.action === "retry" ? gt`Retry` : gt`Dismiss`;
+    view.action === "cancel"
+      ? gt`Cancel`
+      : view.action === "later"
+        ? gt`Later`
+        : view.action === "retry"
+          ? gt`Retry`
+          : gt`Dismiss`;
   const runAction = () => {
-    if (view.action === "later") postponeUpdateRestart();
+    if (view.action === "cancel") run.idleWait?.cancel();
+    else if (view.action === "later") postponeUpdateRestart();
     else if (view.action === "retry") {
       retryFailedUpdateRunServers(
         updateServer,
@@ -198,6 +210,11 @@ export function SidebarUpdateCapsule({
       </div>
       <PopoverPopup side="top" align="end" padding="compact" width="sm">
         <div className="flex flex-col gap-1 text-xs">
+          {run.idleWait ? (
+            <p className="mb-1">
+              <T>Keep this tab open. Updates start when all machines are idle.</T>
+            </p>
+          ) : null}
           {run.localVersion !== null ? (
             <div className="flex items-center justify-between gap-3">
               <span>
@@ -233,7 +250,7 @@ export function SidebarUpdateCapsule({
                         : "text-muted-foreground",
                   )}
                 >
-                  {m(RUN_STATUS_LABELS[status])}
+                  {activityLabel(machine) ?? m(RUN_STATUS_LABELS[status])}
                   {isUpdateRunMachineActive(status) && status !== "waiting"
                     ? ` ${formatUpdateElapsed(now - machine.startedAt, m)}`
                     : ""}
@@ -249,7 +266,9 @@ export function SidebarUpdateCapsule({
                   </span>
                 ))}
               {machine.failure !== null ? (
-                <span className="break-words text-muted-foreground">{machine.failure}</span>
+                <span className="break-words text-muted-foreground">
+                  <ServerUpdateErrorText message={machine.failure} />
+                </span>
               ) : null}
             </div>
           ))}

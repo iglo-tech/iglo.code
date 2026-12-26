@@ -10,8 +10,7 @@ import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-vers
 import packageJson from "./package.json" with { type: "json" };
 import { WeightedShardSequencer } from "./src/testUtils/weightedShardSequencer.ts";
 
-// Inline the JavaScript graph while preserving native loaders, SDK chunks,
-// and browser package assets on disk. The archive carries these externals.
+// NSIS install time tracks file count, not bytes.
 import {
   isExternalCliDependency,
   shouldBundleCliDependency,
@@ -81,6 +80,15 @@ export default mergeConfig(
               code: JSON.stringify({ ...packageJson, version: buildVersion }),
               moduleType: "json",
             };
+          },
+        },
+        {
+          // T3 always launches the user's Copilot CLI. The SDK's in-process runtime is unused, and
+          // it imports koffi, which a single executable cannot load.
+          name: "t3code:copilot-in-process-runtime",
+          load: {
+            filter: { id: /copilot-sdk[\\/]dist[\\/]ffiRuntimeHost\.js$/ },
+            handler: () => ({ code: "export const FfiRuntimeHost = undefined;", moduleType: "js" }),
           },
         },
         {

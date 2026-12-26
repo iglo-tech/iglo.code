@@ -1,10 +1,7 @@
 import { withDeviceHubQuery } from "@t3tools/client-runtime/state/deviceHubAccess";
-import {
-  AuthPreviewOperateScope,
-  BrowserControlStatus,
-  sessionGrantsScope,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { AuthPreviewOperateScope, sessionGrantsScope } from "@t3tools/contracts/auth";
+import { BrowserControlStatus } from "@t3tools/contracts/preview";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";

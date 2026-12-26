@@ -4,7 +4,7 @@ import {
   groupWorkflowRuns,
   withWorkflowRun,
 } from "@t3tools/client-runtime/workflows";
-import { WorkflowRequestError, type WorkflowRunsSnapshot } from "@t3tools/contracts";
+import { WorkflowRequestError, type WorkflowRunsSnapshot } from "@t3tools/contracts/workflow";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { ListIcon } from "lucide-react";

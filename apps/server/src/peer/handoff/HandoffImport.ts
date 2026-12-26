@@ -1,29 +1,27 @@
+import { ProjectId, type ThreadId, CommandId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
   OrchestratorMcpFailure,
   type OrchestratorMcpThreadImportInput,
-  ProjectId,
-  repositoryGroupingKeyOf,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import {
   getAddProjectInitialQuery,
   getCloneDirectoryPath,
   getCloneDestinationPath,
 } from "@t3tools/shared/cloneDestination";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { isSameOrInsideProjectPath, newProjectFolderName } from "@t3tools/shared/path";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
-import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 
 import { deletePendingAttachment } from "../../assets/AttachmentUpload.ts";
 import * as PendingUploadOwners from "../../assets/PendingUploadOwners.ts";
@@ -33,14 +31,14 @@ import {
 } from "../../attachmentStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ThreadImportService from "../../orchestration-v2/ThreadImportService.ts";
-import * as Threads from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../../project/ManagedProjectFolders.ts";
-import * as Projects from "../../project/ProjectService.ts";
 import * as ServerSettings from "../../serverSettings.ts";
-import * as Repositories from "../../sourceControl/SourceControlRepositoryService.ts";
 import { resolveWorktreesDirectory } from "../../worktreesDirectory.ts";
 import * as HandoffGit from "./HandoffGit.ts";
 import * as HandoffScratch from "./HandoffScratch.ts";
+import * as Threads from "../../orchestration-v2/ThreadManagementService.ts";
+import * as Projects from "../../project/ProjectService.ts";
+import * as Repositories from "../../sourceControl/SourceControlRepositoryService.ts";
 
 export const REMOTE_CLONE_FAILED_PREFIX = "Could not clone the repository on this machine.";
 export const UPLOAD_OWNER_REFUSAL = "Only the caller that prepared a pending upload can import it.";

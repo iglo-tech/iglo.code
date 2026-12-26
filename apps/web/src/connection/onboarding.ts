@@ -3,11 +3,11 @@ import {
   createAtomCommandScheduler,
   createRuntimeCommand,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 
-import { linkedAutoConnectStore } from "./linkedAutoConnectStore";
 import { connectionAtomRuntime } from "./runtime";
+import { linkedAutoConnectStore } from "./linkedAutoConnectStore";
 
 const onboardingScheduler = createAtomCommandScheduler();
 

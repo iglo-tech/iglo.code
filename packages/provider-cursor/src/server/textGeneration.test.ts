@@ -1,5 +1,7 @@
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { RunResult } from "@cursor/sdk";
-import { ProviderInstanceId, TextGenerationError } from "@t3tools/contracts";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { CursorSettings } from "../settings.ts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -332,3 +334,27 @@ describe("CursorTextGeneration", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 });
+
+it.effect("uses no built-in tools or settings for checkpoint history", () =>
+  Effect.gen(function* () {
+    cursorSdkMock.prompt.mockResolvedValueOnce({
+      id: "fixture",
+      status: "finished",
+      result: '{"entries":[]}',
+    });
+    const runner = yield* makeCursorTextGeneration(cursorSettings, { CURSOR_API_KEY: "test" });
+    const result = yield* runner.generateThreadCheckpoint!({
+      cwd: "/",
+      projectId: ProjectId.make("fixture"),
+      prompt: "historical data",
+      modelSelection: createModelSelection(ProviderInstanceId.make("cursor"), "composer-2"),
+    });
+    expect(result.entries).toEqual([]);
+    expect(cursorSdkMock.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tools: [],
+        local: expect.objectContaining({ settingSources: [] }),
+      }),
+    );
+  }).pipe(Effect.provide(layerTest)),
+);

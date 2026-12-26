@@ -6,16 +6,17 @@ import * as FileSystem from "effect/FileSystem";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
-import { Command, Flag } from "effect/cli";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
-
-import { DEVELOPMENT_ICON_OVERRIDES } from "../../../scripts/lib/brand-assets.ts";
-import { findEsmImportsOfExternalPackages } from "../../../scripts/lib/cli-executable-imports.ts";
-import { cliAotExternalArgs } from "../../../scripts/lib/cli-external-packages.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { BUN_VERSION } from "@t3tools/shared/bunRuntime";
 import { CLI_ARCHIVE_PLATFORM_KEYS, CLI_RELEASE_MANIFEST_FILE } from "@t3tools/shared/cliRelease";
+
+import { DEVELOPMENT_ICON_OVERRIDES } from "../../../scripts/lib/brand-assets.ts";
+import { findEsmImportsOfExternalPackages } from "../../../scripts/lib/cli-executable-imports.ts";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import {
   ServerCliCommandExitError,
@@ -24,6 +25,7 @@ import {
   ServerCliExecutableImportError,
   ServerCliExecutableBuildConfigurationError,
 } from "./cliErrors.ts";
+import { cliAotExternalArgs } from "../../../scripts/lib/cli-external-packages.ts";
 import { ReleaseManifest } from "../src/cloud/releaseLookup.ts";
 import { BUILD_MIGRATION_HEAD } from "../src/persistence/Migrations.ts";
 

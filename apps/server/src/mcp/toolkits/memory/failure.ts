@@ -1,4 +1,5 @@
-import { type MemoryCliError, OrchestratorMcpFailure } from "@t3tools/contracts";
+import type { MemoryCliError } from "@t3tools/contracts/memory";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 
 import type { MemoryServiceError } from "../../../memory/MemoryService.ts";
 import { unavailable } from "../../threadAccess.ts";

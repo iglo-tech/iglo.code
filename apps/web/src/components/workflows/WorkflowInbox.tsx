@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import {
@@ -13,12 +13,12 @@ import {
   type WorkflowRunNode,
   withWorkflowRun,
 } from "@t3tools/client-runtime/workflows";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   type WorkflowRunSubject,
-  WorkflowRequestError,
   type WorkflowStep,
-} from "@t3tools/contracts";
+  WorkflowRequestError,
+} from "@t3tools/contracts/workflow";
 import { useMessages, part, plural, T, useGT, Var } from "gt-react";
 import {
   ArrowLeftIcon,
@@ -33,7 +33,6 @@ import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { observeResize } from "../../lib/observeResize";
 import { resolveShortcutCommand } from "../../keybindings";
 import { latinLetterKey } from "../../lib/surfaceShortcutKey";
 import { cn, isMacPlatform } from "../../lib/utils";
@@ -42,7 +41,7 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useEnvironmentQuery } from "../../state/query";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { isolateDirection, textDirection } from "../../textDirection";
+import { textDirection, isolateDirection } from "../../textDirection";
 import ChatMarkdown from "../ChatMarkdown";
 import { threadShortcutContext } from "../Sidebar.logic";
 import { Button } from "../ui/button";
@@ -56,17 +55,37 @@ import { Textarea } from "../ui/textarea";
 import type { WorkflowPaneTab } from "./workflowPane.logic";
 import { WorkflowReferenceChip } from "./WorkflowReferences";
 import {
-  useWorkflowFleetProjects,
-  type WorkflowRunProject,
-  WorkflowRunProjectName,
-  WorkflowRunServer,
-} from "./WorkflowRunProject";
-import {
   RelativeLabel,
   WorkflowChip,
   WorkflowRunFeed,
   type WorkflowThreadTarget,
 } from "./WorkflowRunFeed";
+import { useWorkflowRunPhase, WORKFLOW_TONE_TEXT, WorkflowRunTrack } from "./WorkflowRunProgress";
+import { WorkflowsEmpty } from "./WorkflowsEmpty";
+import {
+  workflowInboxLinks,
+  workflowInboxNext,
+  workflowInboxPrimaryLink,
+  workflowInboxQueue,
+  workflowInboxRunList,
+  workflowInboxStep,
+  type WorkflowInboxAsk,
+  type WorkflowInboxFilter,
+  type WorkflowInboxLinks,
+  type WorkflowInboxRow,
+  workflowFleet,
+  workflowInboxRunRow,
+  workflowRunKey,
+  type WorkflowRunRef,
+  type WorkflowServer,
+} from "./workflowInbox.logic";
+import { observeResize } from "../../lib/observeResize";
+import {
+  useWorkflowFleetProjects,
+  type WorkflowRunProject,
+  WorkflowRunProjectName,
+  WorkflowRunServer,
+} from "./WorkflowRunProject";
 import {
   isEditable,
   LETTER_WIDGETS,
@@ -74,25 +93,6 @@ import {
   RunLayer,
   showsReference,
 } from "./WorkflowRunLayers";
-import { useWorkflowRunPhase, WORKFLOW_TONE_TEXT, WorkflowRunTrack } from "./WorkflowRunProgress";
-import { WorkflowsEmpty } from "./WorkflowsEmpty";
-import {
-  workflowFleet,
-  workflowInboxLinks,
-  workflowInboxNext,
-  workflowInboxPrimaryLink,
-  workflowInboxQueue,
-  workflowInboxRunList,
-  workflowInboxRunRow,
-  workflowInboxStep,
-  workflowRunKey,
-  type WorkflowInboxAsk,
-  type WorkflowInboxFilter,
-  type WorkflowInboxLinks,
-  type WorkflowInboxRow,
-  type WorkflowRunRef,
-  type WorkflowServer,
-} from "./workflowInbox.logic";
 
 const isWorkflowRequestError = Schema.is(WorkflowRequestError);
 
@@ -102,7 +102,8 @@ const workflowReasonsAtom = Atom.make<ReadonlyMap<string, string>>(new Map()).pi
 const EVERY_KIND = "*";
 const EVERY_WORKFLOW = "";
 const SKELETON_ROWS = Array.from({ length: 14 }, (_, index) => index);
-const WORKFLOWS_GUIDE_URL = "https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md";
+const WORKFLOWS_GUIDE_URL =
+  "https://github.com/iglo-tech/iglo.code/blob/main/docs/user/workflows.md";
 
 /**
  * The keys a page scrolls by, applied to what scrolls inside `region`. The views shown there

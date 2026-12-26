@@ -1,13 +1,11 @@
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  AntigravitySettings,
-  ProviderDriverKind,
-  ProviderSetupError,
-  RuntimeMode,
-  type ServerProvider,
-  settingsSecretLiteral,
-} from "@t3tools/contracts";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { AntigravitySettings } from "@t3tools/contracts/settings";
+import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
 import {
   createProviderVersionAdvisory,
   homebrewOwnershipFromCommandPath,
@@ -19,13 +17,7 @@ import {
 } from "@t3tools/provider-core/server/maintenanceResolver";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveSelfInvocation } from "@t3tools/shared/bunRuntime";
-import {
-  BunRuntimeUnavailableError,
-  bunRuntimeUnavailableMessage,
-} from "@t3tools/shared/bunRuntime";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
-import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
 import * as Digest from "effect/crypto/Digest";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
@@ -50,14 +42,21 @@ import {
 import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import {
+  BunRuntimeUnavailableError,
+  bunRuntimeUnavailableMessage,
+  resolveSelfInvocation,
+} from "@t3tools/shared/bunRuntime";
+import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
+import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
+import {
   antigravityExpandsSkillsConfigHome,
   antigravityModelOptions,
   AntigravityProviderCapabilities,
-  antigravityServesIgloCode,
   antigravitySessionMode,
   isAntigravityTextGenerationAvailable,
   legacyAntigravityFamily,
   OPEN_MODEL_ACCESS_RELEASE,
+  antigravityServesIgloCode,
 } from "../acp/AntigravityConfig.ts";
 import { makeAntigravityAuth, type AntigravityAuth } from "../AntigravityAuth.ts";
 import * as AntigravityInstallation from "../AntigravityInstallation.ts";
@@ -73,15 +72,13 @@ import {
   buildAntigravityAcpSpawnInput,
   isAntigravitySignInRequiredError,
   prepareAntigravityProfile,
-  antigravityProfileDirectory,
   resolveAntigravityInstanceDirectories,
   type AntigravityAuthConfig,
+  antigravityProfileDirectory,
 } from "../antigravityAuthSupport.ts";
 import type { AntigravityAcpRuntimeInput } from "../acp/AntigravityAcpSupport.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import type { ServerProviderDraft } from "@t3tools/provider-core/server/snapshotProbe";
-import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
-import { isAntigravityDeviceProfile } from "../acp/AntigravityProfilePaths.ts";
 import {
   removeAntigravitySessionFiles,
   retireAntigravityRuntimeTempDirs,
@@ -110,6 +107,7 @@ import { DeferringFailedCheck } from "@t3tools/provider-core/server/managedProvi
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
 import { readProviderStatusCache, resolveProviderStatusCachePath } from "../providerStatusCache.ts";
 import { discoverAntigravitySkills, resolveAntigravityUserHome } from "./AntigravitySkills.ts";
+import { isAntigravityDeviceProfile } from "../acp/AntigravityProfilePaths.ts";
 
 const DRIVER = ProviderDriverKind.make("antigravity");
 const decodeSettings = Schema.decodeSync(AntigravitySettings);
@@ -1171,6 +1169,7 @@ export const AntigravityDriver: ProviderDriver<
         return yield* makeAntigravityAdapter({
           instanceId,
           selfInvocation,
+          environment: processEnvironment,
           makeRuntime,
           withProcess: authFlow.withProcess,
           defaultModel,

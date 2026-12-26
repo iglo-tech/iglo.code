@@ -5,7 +5,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 import * as Schema from "effect/Schema";
-import { constVoid } from "effect/Function";
+import * as Function from "effect/Function";
 import { delay, type ArdiaCli } from "./ArdiaCli.ts";
 
 const exec = NodeUtil.promisify(NodeChildProcess.execFile);
@@ -144,7 +144,7 @@ export class ArdiaWindows {
       if (this.retired) throw new Error("Ardia restarted.");
       return f();
     });
-    this.queue = result.then(constVoid, constVoid);
+    this.queue = result.then(Function.constVoid, Function.constVoid);
     return result;
   }
   private async save(state: Owned) {
@@ -198,7 +198,7 @@ export class ArdiaWindows {
     // still inside the original window and profile, never a restored human tab.
     for (const state of saved) {
       for (const tab of state.tabs) {
-        await this.cli.browse(tab.session, ["close"]).catch(constVoid);
+        await this.cli.browse(tab.session, ["close"]).catch(Function.constVoid);
         await this.remove(this.byProfile.get(state.profile) ?? state, tab.id);
       }
       const current = this.byProfile.get(state.profile);
@@ -208,7 +208,7 @@ export class ArdiaWindows {
           (t) => t.profile === current.profile && t.id === current.blank && t.url === "about:blank",
         )
       )
-        await minimize(this.cli, current.id, current.blank).catch(constVoid);
+        await minimize(this.cli, current.id, current.blank).catch(Function.constVoid);
     }
     this.ready = true;
   }
@@ -230,7 +230,7 @@ export class ArdiaWindows {
         if (w.profile !== profile) throw new Error("Ardia opened another profile.");
         state = { profile, id: w.id, tabs: [], blank: w.activeTab };
         await this.save(state);
-        await minimize(this.cli, w.id, w.activeTab).catch(constVoid);
+        await minimize(this.cli, w.id, w.activeTab).catch(Function.constVoid);
       }
       const tabId = await this.add(state.id);
       const next = { ...state, tabs: [...state.tabs, { id: tabId, session }] };
@@ -263,7 +263,7 @@ export class ArdiaWindows {
     this.pending.delete(session);
   }
   private async flush() {
-    for (const session of this.pending) await this.finish(session).catch(constVoid);
+    for (const session of this.pending) await this.finish(session).catch(Function.constVoid);
   }
   retry() {
     return this.serialize(() => this.flush());

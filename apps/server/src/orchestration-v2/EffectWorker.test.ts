@@ -4,7 +4,6 @@ import {
   CheckpointScopeId,
   CommandId,
   MessageId,
-  ProviderInstanceId,
   ProviderSessionId,
   ProviderThreadId,
   ProviderTurnId,
@@ -12,8 +11,9 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-  VcsProcessExitError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { VcsProcessExitError } from "@t3tools/contracts/vcs";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -197,6 +197,59 @@ it.effect(
     ),
 );
 
+it.effect("clears a confirmed quota wait before granting the delegate its startup slot", () =>
+  Effect.gen(function* () {
+    const launches = yield* DelegateLaunches.DelegateLaunches;
+    const instance = ProviderInstanceId.make("claudeAgent");
+    const now = yield* DateTime.now;
+    const reset = DateTime.add(now, { minutes: 1 });
+    yield* launches.observe(instance, {
+      id: TurnItemId.make("quota"),
+      providerThreadId,
+      startedAt: now,
+      updatedAt: now,
+      status: "failed",
+      failure: {
+        class: "usage_limit",
+        message: "Limit reached",
+        code: null,
+        retryable: null,
+        resetAt: DateTime.formatIso(reset),
+      },
+    });
+    const parked = yield* Deferred.make<number>();
+    const clearing = yield* Deferred.make<void>();
+    const cleared = yield* Deferred.make<void>();
+    const attempt = RunAttemptId.make("held");
+    const start = yield* launches
+      .acquire(
+        instance,
+        threadId,
+        attempt,
+        { capacity: 1, release: Effect.void },
+        "model",
+        undefined,
+        (until) =>
+          until
+            ? Deferred.succeed(parked, until).pipe(Effect.asVoid)
+            : Deferred.succeed(clearing, undefined).pipe(Effect.andThen(Deferred.await(cleared))),
+      )
+      .pipe(
+        Effect.flatMap((admission) => admission.valid),
+        Effect.scoped,
+        Effect.forkScoped,
+      );
+    assert.equal(yield* Deferred.await(parked), DateTime.toEpochMillis(reset));
+    yield* TestClock.adjust("1 minute");
+    yield* Deferred.await(clearing);
+    assert.isUndefined(start.pollUnsafe());
+    yield* Deferred.succeed(cleared, undefined);
+    assert.isTrue(yield* Fiber.join(start));
+  }).pipe(
+    Effect.provide(DelegateLaunches.layer.pipe(Layer.provide(ProviderInstanceRegistry.layerEmpty))),
+  ),
+);
+
 const lockedIndexMessage =
   "Git's index is locked. Wait for other Git operations to finish, then try again.";
 const rollbackCheckpointId = CheckpointId.make("checkpoint:effect-worker-rollback");
@@ -377,7 +430,10 @@ it.effect("a steer never reads every run of the thread", () =>
   }),
 );
 
-it.effect("keeps requeueing a failed claim while the database is locked", () =>
+it.effect.each([
+  ["locked", new SqlError.LockTimeoutError({ cause: null })],
+  ["full", SqlError.classifySqliteError({ errcode: 13, errno: 13 })],
+] as const)("keeps requeueing a failed claim while the database is %s", ([state, reason]) =>
   Effect.gen(function* () {
     const outbox = yield* EffectOutbox.EffectOutboxV2;
     const effectId = "effect:worker-requeue-lock-timeout";
@@ -405,9 +461,7 @@ it.effect("keeps requeueing a failed claim while the database is locked", () =>
               return yield* new EffectOutbox.EffectOutboxError({
                 operation: "retry",
                 effectId,
-                cause: new SqlError.SqlError({
-                  reason: new SqlError.LockTimeoutError({ cause: null }),
-                }),
+                cause: new SqlError.SqlError({ reason }),
               });
             }
             const result = yield* outbox.retry(input);
@@ -424,7 +478,7 @@ it.effect("keeps requeueing a failed claim while the database is locked", () =>
             new EffectWorker.OrchestrationEffectExecutionError({
               effectId,
               effectType: "provider-runtime.continue",
-              cause: "simulated database is locked",
+              cause: `simulated database is ${state}`,
             }),
           ),
       }),

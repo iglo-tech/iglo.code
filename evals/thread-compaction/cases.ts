@@ -1,9 +1,9 @@
-import { ThreadId, TurnItemId } from "@t3tools/contracts";
+import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import type { CheckpointEvent } from "../../apps/server/src/orchestration-v2/threadCheckpoint.ts";
 import type { ThreadCheckpointEntry } from "@t3tools/provider-core/server/textGeneration";
 
-const item = (
+export const item = (
   ordinal: number,
   id: string,
   text: string,
@@ -205,3 +205,46 @@ export const cases = [
     ],
   },
 ] as const;
+
+// Synthetic reconstruction of the v1.3.0 six-chunk replay. Both generators
+// noticed the result, then dropped it as later batches rewrote the notes.
+export const reportHistory = Array.from({ length: 45 }, (_, index) => {
+  const run = index + 1;
+  const human = run < 4 || (run >= 15 && run % 5 === 0);
+  const body =
+    run === 4
+      ? "Background. ".repeat(61) + "Parser task in progress. No pull request yet."
+      : run === 8
+        ? "Implementation complete. Parser task merged in https://github.com/acme/app/pull/817. Compatibility tests passed on both targets. The tracking issue is closed. " +
+          "Detail. ".repeat(200)
+        : run === 10
+          ? "Parser task merged. " +
+            "Other checks passed. ".repeat(20) +
+            "See #817. " +
+            "Detail. ".repeat(320)
+          : run === 45
+            ? "Review the docs only. Never publish or deploy."
+            : `Batch ${run}. ` + "Check the generated documentation. ".repeat(35);
+  const sender = human ? "" : "[Automated agent in source thread " + "x".repeat(110) + "]\n";
+  const request = item(run, `report-${run}-${"x".repeat(140)}`, sender + body, "user_message");
+  return [
+    {
+      ...request,
+      human,
+      ...(!human ? { automatedBody: body } : {}),
+      message: {
+        ...request.message,
+        threadId: ThreadId.make("00000000-0000-4000-8000-000000000001"),
+      },
+    },
+    ...Array.from({ length: 4 }, (_, n) =>
+      item(
+        run,
+        `tool-${run}-${n}`,
+        `Command: inspect ${run}\nExit code: 0\n${"unrelated log ".repeat(400)}`,
+        "command_execution",
+      ),
+    ),
+    item(run, `response-${run}`, `Checked batch ${run}. ` + "Generated docs. ".repeat(42)),
+  ];
+}).flat();

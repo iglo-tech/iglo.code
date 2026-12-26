@@ -1,14 +1,16 @@
 import {
   CommandId,
-  IDLE_COMPACTION_TEXT,
   MessageId,
-  resolveProjectProviderInstanceEnabled,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2Run,
   type ProviderThreadId,
   type RunId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import {
+  IDLE_COMPACTION_TEXT,
+  type OrchestrationV2ProviderThread,
+  type OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
+import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

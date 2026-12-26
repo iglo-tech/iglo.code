@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 import { ChevronRightIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, Var } from "gt-react";
 import { Fragment, type ReactNode, type RefObject, useRef } from "react";
@@ -15,6 +15,7 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "../ui/alert-dialog";
+import { ServerUpdateErrorText } from "../ServerUpdateAction";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { MiddleTruncate } from "../ui/middle-truncate";
@@ -33,7 +34,8 @@ const runningThreadCountAtom = Atom.family((environmentIds: string) =>
         (count, id) =>
           count +
           get(environmentThreadShells.environmentThreadsAtom(EnvironmentId.make(id))).filter(
-            (thread) => isRunning(thread.status),
+            (thread) =>
+              isRunning(thread.activityRunStatus ?? thread.status) && !thread.delegateQuotaPaused,
           ).length,
         0,
       ),
@@ -50,6 +52,7 @@ interface UpdateEverythingDialogProps {
   readonly rows: ReadonlyArray<UpdateEverythingRow>;
   readonly restarts: ReadonlyArray<RestartingMachine>;
   readonly onConfirm: () => void;
+  readonly onUpdateWhenIdle?: (() => void) | null;
   /** Overrides the "Update N machines?" title, for an update-track switch. */
   readonly title?: string;
   readonly confirmLabel?: string;
@@ -103,6 +106,7 @@ function UpdateEverythingDialogContent({
   rows,
   restarts,
   onConfirm,
+  onUpdateWhenIdle,
   cancelRef,
   title,
   confirmLabel,
@@ -274,7 +278,9 @@ function UpdateEverythingDialogContent({
                         <span className="max-w-32 min-w-0">
                           <MiddleTruncate value={row.label} />
                         </span>
-                        <span className="wrap-anywhere">{row.skipped}</span>
+                        <span className="wrap-anywhere">
+                          <ServerUpdateErrorText message={row.skipped ?? ""} />
+                        </span>
                       </Fragment>
                     ))}
                   </div>
@@ -290,6 +296,11 @@ function UpdateEverythingDialogContent({
         </ScrollArea>
       ) : null}
       <AlertDialogFooter>
+        {onUpdateWhenIdle === null && !hasNothingToUpdate ? (
+          <p className="basis-full text-muted-foreground text-sm max-sm:order-2">
+            <T>Some machines cannot check for idle agents.</T>
+          </p>
+        ) : null}
         {disabledReason !== null ? (
           <p className="self-center text-sm max-sm:order-1 max-sm:text-center sm:flex-1">
             {disabledReason}
@@ -330,6 +341,15 @@ function UpdateEverythingDialogContent({
         <AlertDialogClose ref={cancelRef} render={<Button variant="outline" disabled={busy} />}>
           <T>Cancel</T>
         </AlertDialogClose>
+        {onUpdateWhenIdle !== undefined && !hasNothingToUpdate ? (
+          <Button
+            variant="outline"
+            disabled={!onUpdateWhenIdle || busy || disabledReason !== null}
+            onClick={onUpdateWhenIdle ?? undefined}
+          >
+            <T>Update when idle</T>
+          </Button>
+        ) : null}
         <Button
           disabled={disabledReason !== null || busy || hasNothingToUpdate}
           onClick={onConfirm}

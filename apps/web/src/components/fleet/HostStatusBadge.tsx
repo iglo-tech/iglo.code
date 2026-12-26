@@ -1,4 +1,4 @@
-import type { HostHealthSnapshot } from "@t3tools/contracts";
+import type { HostHealthSnapshot } from "@t3tools/contracts/hostHealth";
 import { useGT } from "gt-react";
 import { AlertTriangleIcon, CheckIcon } from "lucide-react";
 

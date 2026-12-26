@@ -8,16 +8,16 @@ import {
   EnvironmentAuthInvalidError,
   type EnvironmentAuthInvalidReason,
   EnvironmentHttpApi,
-  EnvironmentHttpForbiddenError,
   PeerLinkAuthenticated,
-  PeerLinkError,
   PeerLinkPrincipal,
   PeerLinkReciprocalError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environmentHttp";
+import { EnvironmentHttpForbiddenError } from "@t3tools/contracts/environmentConnectHttp";
+import { PeerLinkError } from "@t3tools/contracts/peerLink";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-import { HttpServerRequest } from "effect/http";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import { annotateEnvironmentRequest } from "../auth/http.ts";

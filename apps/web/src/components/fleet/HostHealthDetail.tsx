@@ -1,4 +1,8 @@
-import type { HostHealthHistory, HostHealthRange, HostHealthSnapshot } from "@t3tools/contracts";
+import type {
+  HostHealthHistory,
+  HostHealthRange,
+  HostHealthSnapshot,
+} from "@t3tools/contracts/hostHealth";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import type { ReactNode } from "react";
 import {

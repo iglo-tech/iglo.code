@@ -458,8 +458,25 @@ pairing links and revoke client sessions. Revoking an unused link prevents new
 pairings; revoke a device's session to remove its existing access. Command-line
 management is available through `iglo.code auth --help`.
 
-When the app connects to more than one environment, choose one at the top of the
-page.
+With several environments, the page covers all of them at once. **Clients** lists
+each client once, with when it last connected to each environment, followed by
+the pairing links still open. **Pair device** asks which environment the new
+device joins. The switches below, such as **Trust my Tailscale devices**, change
+every connected environment that allows it. A switch shows "Mixed" while
+environments differ; turning it on turns it on everywhere. Pick one environment
+at the top to see only that one, together with what belongs to that machine, such
+as its network access and MCP address.
+
+Open a device to revoke it on every environment shown that lists it and that you
+can manage. **Sign out all other clients**, below the list, signs out every client
+except this one, ends unused pairing links, and breaks the links other machines
+have to these environments. The app names any environment where a client may still
+have access, so you can try again there. Clients that only look alike stay
+separate, because iglo.code can't tell whether they are the same device. If a
+device you revoke is also listed as a separate client, revoke that one too.
+
+A revoked device on your own tailnet can sign back in by itself while **Trust my
+Tailscale devices** is on. For a lost device, also remove it from your tailnet.
 
 A session with an open connection stays listed after its access credential
 expires.

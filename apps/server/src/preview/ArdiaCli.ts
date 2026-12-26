@@ -5,7 +5,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as Schema from "effect/Schema";
-import { constVoid } from "effect/Function";
+import * as Function from "effect/Function";
 import { ArdiaWindows } from "./ArdiaWindow.ts";
 import { XvfbServer } from "./XvfbServer.ts";
 
@@ -183,7 +183,7 @@ export class ArdiaCli {
           else resolve(stdout);
         },
       );
-      child.stdin?.on("error", constVoid).end(input);
+      child.stdin?.on("error", Function.constVoid).end(input);
     });
   }
 
@@ -262,7 +262,7 @@ export class ArdiaCli {
         throw new Error("Ardia changed tabs while opening the window.");
       return { session, tabId, windowId, targetId: selected.targetId, profile };
     } catch (error) {
-      await this.close(session).catch(constVoid);
+      await this.close(session).catch(Function.constVoid);
       throw error;
     }
   }
@@ -274,13 +274,13 @@ export class ArdiaCli {
       await this.browse(session, ["tab", targetId]);
       return { ...opener, session, tabId: null, targetId };
     } catch (error) {
-      await this.browse(session, ["close"]).catch(constVoid);
+      await this.browse(session, ["close"]).catch(Function.constVoid);
       throw error;
     }
   }
 
   async close(session: string) {
-    await this.browse(session, ["close"]).catch(constVoid);
+    await this.browse(session, ["close"]).catch(Function.constVoid);
     await this.windows.release(session);
   }
 

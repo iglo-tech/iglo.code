@@ -2,19 +2,17 @@ import {
   managedNightlyDeniedMessage,
   managedUpdatesDenial,
 } from "@t3tools/client-runtime/contract-labels";
-import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
-import {
-  type DesktopUpdateChannel,
-  type EnvironmentId,
-  PROVIDER_DISPLAY_NAMES,
-  type ProviderDriverKind,
-  type ServerConfig,
-  type ServerProvider,
-  type ServerSelfUpdateCapability,
-} from "@t3tools/contracts";
+import { refusedUpdateReason, type ServerUpdateState } from "@t3tools/client-runtime/state/server";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSelfUpdateCapability } from "@t3tools/contracts/environment";
+import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerConfig, ServerProvider } from "@t3tools/contracts/server";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import { formatConjunctionList } from "@t3tools/client-runtime/list-format";
+import { isProviderUpdateActive } from "@t3tools/client-runtime/provider-update";
 import { getLocale, type M, mSource, msg, plural, part } from "gt-react";
 
 import type { MessageResolver } from "~/i18n/messages";
@@ -25,9 +23,8 @@ import {
 } from "~/versionSkew";
 import {
   countUpdatedProviders,
-  isProviderUpdateActive,
   type ProviderUpdateRunOutcome,
-} from "../ProviderUpdateLaunchNotification.logic";
+} from "@t3tools/client-runtime/provider-update-all";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 
 export interface UpdateEverythingMachine {
@@ -37,6 +34,7 @@ export interface UpdateEverythingMachine {
     readonly environment: ServerConfig["environment"];
     readonly settings: Pick<ServerConfig["settings"], "continueThreadsAfterServerUpdate">;
     readonly managedPolicy?: ServerConfig["managedPolicy"];
+    readonly refusedUpdates?: NonNullable<ServerConfig["refusedUpdates"]>;
   } | null;
   readonly connected: boolean;
   /** Why the connection is down, when it says, in the active language. */
@@ -111,9 +109,12 @@ export function collectServerUpdateTargets(
 ): {
   readonly targets: ServerUpdateTarget[];
   readonly skipped: SkippedMachine[];
+  /** A server refused this release itself, so nothing else tells the user it is behind. */
+  readonly hasRefusal: boolean;
 } {
   const targets: ServerUpdateTarget[] = [];
   const skipped: SkippedMachine[] = [];
+  let hasRefusal = false;
   for (const machine of machines) {
     const config = machine.serverConfig;
     if (machine.hostedByThisApp) continue;
@@ -159,6 +160,12 @@ export function collectServerUpdateTargets(
       skip(resolve(msg`on the ${{ channel: serverChannel }} channel`));
       continue;
     }
+    const refusal = refusedUpdateReason(config, targetVersion);
+    if (refusal !== null) {
+      skip(refusal);
+      hasRefusal = true;
+      continue;
+    }
     const target: ServerUpdateTarget = {
       environmentId: machine.environmentId,
       serverLabel: machine.label,
@@ -168,7 +175,7 @@ export function collectServerUpdateTargets(
     };
     targets.push(target);
   }
-  return { targets, skipped };
+  return { targets, skipped, hasRefusal };
 }
 
 /**
@@ -446,6 +453,11 @@ export function collectChannelSwitchTargets(
       );
       continue;
     }
+    const refusal = refusedUpdateReason(config, release.version);
+    if (refusal !== null) {
+      skip(refusal);
+      continue;
+    }
     targets.push(target(move.selfUpdate, release.version));
   }
   return { targets, skipped };
@@ -597,6 +609,10 @@ export interface UpdateEverythingRun {
   /** Track switches retry through their planner, which re-checks each database. */
   readonly trackSwitch?: boolean;
   readonly localVersion: string | null;
+  readonly idleWait?: {
+    readonly cancel: () => void;
+    readonly activity: ReadonlyMap<EnvironmentId, "idle" | "working" | "unavailable">;
+  };
   readonly phase: "updating" | "countdown" | "installing";
   readonly restartAt: number | null;
   readonly machines: ReadonlyArray<UpdateRunMachine>;
@@ -676,7 +692,7 @@ export interface UpdateCapsuleView {
   readonly tone: "default" | "slow" | "unverified" | "failed";
   readonly label: string;
   readonly slow?: { readonly status: string; readonly elapsed: string };
-  readonly action: "later" | "retry" | "dismiss" | null;
+  readonly action: "cancel" | "later" | "retry" | "dismiss" | null;
 }
 
 export const isUpdateRunMachineActive = (status: UpdateRunMachineStatus) =>
@@ -690,6 +706,9 @@ export function describeUpdateCapsule(
   now: number,
   resolve: MessageResolver = mSource,
 ): UpdateCapsuleView {
+  if (run.idleWait) {
+    return { tone: "default", label: resolve(msg("Waiting for idle")), action: "cancel" };
+  }
   if (run.phase === "countdown" && run.restartAt !== null) {
     const seconds = Math.max(0, Math.ceil((run.restartAt - now) / 1000));
     return {

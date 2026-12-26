@@ -1,4 +1,8 @@
-import type { HostDiskMount, HostHealthAlert, HostSensorReading } from "@t3tools/contracts";
+import type {
+  HostDiskMount,
+  HostHealthAlert,
+  HostSensorReading,
+} from "@t3tools/contracts/hostHealth";
 import * as Schema from "effect/Schema";
 
 import {

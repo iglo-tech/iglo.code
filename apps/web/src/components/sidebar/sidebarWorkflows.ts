@@ -6,7 +6,8 @@ import {
   workflowReferencePullRequest,
   workflowReferenceThreadId,
 } from "@t3tools/client-runtime/workflows";
-import type { EnvironmentId, WorkflowRun } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { WorkflowRun } from "@t3tools/contracts/workflow";
 
 type AgentThread = Pick<
   EnvironmentThreadShell,

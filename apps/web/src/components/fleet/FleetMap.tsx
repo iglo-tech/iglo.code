@@ -1,4 +1,4 @@
-import type { HostHealthSnapshot } from "@t3tools/contracts";
+import type { HostHealthSnapshot } from "@t3tools/contracts/hostHealth";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import { ArrowLeftRightIcon, ChevronRightIcon, NetworkIcon, ServerIcon } from "lucide-react";

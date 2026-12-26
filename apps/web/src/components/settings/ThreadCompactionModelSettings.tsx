@@ -1,4 +1,4 @@
-import type { ServerProvider } from "@t3tools/contracts";
+import { isProviderThreadCheckpointCapable, type ServerProvider } from "@t3tools/contracts/server";
 import { useGT } from "gt-react";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { getTextGenerationModelOptionsByInstance } from "../../modelSelection";
@@ -35,17 +35,14 @@ export function ThreadCompactionModelSettings({
   const compactionTargets = useTextGenerationTargets({
     environmentId,
     settings,
-    providers: serverProviders.filter(
-      (provider) =>
-        provider.supportsThreadCheckpoint === true && provider.supportsTextGeneration !== false,
-    ),
+    providers: serverProviders.filter(isProviderThreadCheckpointCapable),
     projectId: target?.projectId ?? null,
     selections: [compactionSelection],
   });
   const compactionDisabledReason = useScopedModelDisabledReason(
+    "threadCompactionModelSelection",
     settings,
     compactionTargets.entries,
-    true,
   );
   const compactionEntry = compactionTargets.entries.find(
     (entry) => entry.instanceId === compactionSelection?.instanceId,

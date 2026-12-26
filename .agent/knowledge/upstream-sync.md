@@ -18,6 +18,7 @@ Lessons from past imports. The procedure is the
 - In `ThreadLaunchService`, the fork records `createdWorktreePath` only when a worktree is claimed. Do not take back upstream's assignment after `createWorktree`: cancelling a resumed launch would then delete a checkout the launch does not own.
 - Run `bun apps/server/src/bin.ts --version` right after the merge. An import of a Node-only builtin such as `node:sea` stops the CLI at startup while type checks, lint and unit tests still pass.
 - Fork-only tests break without conflicts when upstream adds a service dependency, a required method or a stricter lint rule. List them by comparing `git ls-files` with `git ls-tree -r --name-only <upstream>`, run them, and run the full pre-push `vp run check`. A check of changed files misses a rule that now fails in an unchanged fork file.
+- Upstream dispatches its `__*` worker commands in `binMain.ts`, which `fork-scope.ts` prunes without a notice. Diff that file between the two upstream revisions and port each new command to `apps/server/src/bin.ts`. A missing one fails only when its worker runs.
 - When upstream code requires a service the fork removed, the type error can appear far away, where the server or CLI layers are composed. Look in the import for the new use of that service.
 
 ## Migrations
@@ -30,8 +31,8 @@ Lessons from past imports. The procedure is the
 
 `check-fork-identity.ts` passes these forms, so also search the lines the import added:
 
-- MCP tool names in strings and regexes (`"t3_pending_request"`). Fork tools have no prefix.
-- A bare `"t3-code"` in an array or constant, and `t3code-` in regexes, systemd scope or slice names.
+- MCP tool names in regexes and prose, and quoted names of tool families its rule does not list. Fork tools have no prefix.
+- A bare `"t3-code"` in an array or constant (a new provider package brings its own `T3_MCP_SERVER`, which must be `iglo-code` or its tool approvals stop matching), and `t3code-` in regexes, systemd scope or slice names.
 - `T3_*` variables outside a direct environment read, such as in template strings, shell text and `vi.stubEnv`.
 - A bare `"t3"` file name in path joins, and `[\\/]t3` in regexes.
 - Release URLs, archive names and install commands that point at upstream, other than the `npx` and `bunx` forms.
@@ -44,6 +45,8 @@ A test fixture with the upstream name can hide a real runtime bug, so check the 
 - `agentContextBudget.json`: use the values `AgentContextBudget.test.ts` measures, never either side of the conflict.
 - Eval cases (`*.ndjson`): merge by `id`, then apply the fork's names.
 - Exports whose only users were the removed native apps go into `ignoreIssues` in `knip.jsonc`.
+- `@t3tools/contracts` has no barrel: a fork-only contracts module needs its own entry in the `exports` of `packages/contracts/package.json`.
+- When upstream moves settings code into `packages/client-runtime`, fork edits to the old web file (links, wording) are lost without a conflict. Compare the moved code with the fork's old file.
 - Fork-only tests that break the mock rule go into `oxlint-plugin-t3code/legacy-mock-soup-allowlist.json`.
 
 ## Proving a failure is not from the sync

@@ -6,15 +6,15 @@ import * as NodeNet from "node:net";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import {
-  AuthOrchestrationReadScope,
-  AuthSessionId,
-  PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
-} from "@t3tools/contracts";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import { PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE } from "@t3tools/contracts/preview";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { HttpMiddleware, HttpRouter, HttpServer } from "effect/http";
+import * as HttpMiddleware from "effect/http/HttpMiddleware";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServer from "effect/http/HttpServer";
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../../auth/SessionStore.ts";
 import * as PreviewBrowserHost from "../PreviewBrowserHost.ts";

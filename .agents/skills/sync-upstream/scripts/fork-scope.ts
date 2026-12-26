@@ -87,12 +87,36 @@ export const REMOVED_PATHS = [
   "evals/vite.config.ts",
   "oxlint-plugin-t3code/vite.config.ts",
   "packages/contracts/vite.config.ts",
+  "packages/effect-acp/vite.config.ts",
+  "packages/provider-acp/vite.config.ts",
+  "packages/provider-fx/vite.config.ts",
+  "packages/provider-kiro/vite.config.ts",
+  "packages/provider-muse/vite.config.ts",
+  "packages/provider-pi/vite.config.ts",
+  "packages/provider-testing/vite.config.ts",
+  "packages/source-control-tanstack-source/vite.config.ts",
+  "packages/provider-copilot/vite.config.ts",
   "packages/provider-core/vite.config.ts",
   "packages/provider-cursor/vite.config.ts",
   "packages/provider-opencode/vite.config.ts",
   "packages/shared/vite.config.ts",
   "packages/source-control-github/vite.config.ts",
   "packages/source-control-gitlab/vite.config.ts",
+  "packages/effect-codex-app-server/vite.config.ts",
+  "packages/issue-tracker-jira/vite.config.ts",
+  "packages/issue-tracker-linear/vite.config.ts",
+  "packages/provider-acp-registry/vite.config.ts",
+  "packages/secret-provider-core/vite.config.ts",
+  "packages/secret-provider-onepassword/vite.config.ts",
+  "packages/source-control-azure-devops/vite.config.ts",
+  "packages/source-control-bitbucket-data-center/vite.config.ts",
+  "packages/source-control-bitbucket/vite.config.ts",
+  "packages/source-control-core/vite.config.ts",
+  "packages/source-control-cursor-origin/vite.config.ts",
+  "packages/source-control-forgejo/vite.config.ts",
+  "packages/source-control-gitcafe/vite.config.ts",
+  "packages/ssh/vite.config.ts",
+  "packages/tailscale/vite.config.ts",
   // Tests of the Playwright page helpers; the fork's ServerBrowserPage.ts drives Ardia.
   "apps/server/src/preview/ServerBrowserPage.test.ts",
   // Node SEA CLI packaging (compile cache, embedded chunk assets, linux-arm64 injection); the fork builds with Bun.
@@ -123,6 +147,7 @@ export const REMOVED_PATHS = [
   "apps/server/src/terminal/nodePty*.test.ts",
   // Playwright browser contexts and their page scripts; the fork's pane drives Ardia (ArdiaCli.ts).
   "apps/server/src/preview/ServerBrowserContexts.ts",
+  "apps/server/src/preview/ServerBrowserContexts.test.ts",
   "apps/server/src/preview/PdfDocumentNavigation.ts",
   "apps/server/src/preview/*.raw.html",
   "apps/server/src/preview/*.raw.js",
@@ -158,18 +183,32 @@ export const REMOVED_PATHS = [
   "apps/server/src/cloud/npmRelease.ts",
   "apps/server/src/cloud/npmRelease.test.ts",
   ".cursor/rules/cursor-cloud.mdc",
+  // Upstream's logo; the fork draws IgloCodeIcon.
+  "apps/web/src/components/T3Wordmark.tsx",
+  "apps/web/src/components/t3WordmarkPath.ts",
+  // Wrapped bundled for the native mobile apps' web view.
+  "apps/web/src/components/wrapped/mobileWrapped*",
+  "scripts/generate-mobile-wrapped.*",
   // Old project filter combobox row replaced by Discord project switcher rail.
   "apps/web/src/components/ProjectComboboxRow.tsx",
   "apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx",
   "apps/web/src/components/sidebar/SidebarEnvironmentFilter.tsx",
   // Native markdown autolink parsing for the removed mobile client.
   "packages/shared/src/markdownNativeAutolinks.*",
+  "packages/shared/src/markdownProseFileLinks.*",
+  // Dialog that asks before reading usage; the fork reads it without asking.
+  "apps/web/src/components/usage/UsageAccessDialog.*",
   // Sidebar host-pressure pill dismissals; the fork shows load on the Fleet page.
   "packages/client-runtime/src/hostPressureDismissals.*",
   "apps/web/src/components/sidebar/SidebarHostPressureWarning.*",
-  // Terminal input and thread title helpers shared only by the native mobile apps.
+  // Terminal input, thread title and model option helpers shared only by the native mobile apps.
   "packages/client-runtime/src/mobileTerminalInput.*",
   "packages/client-runtime/src/mobileThreadTitle.*",
+  "packages/client-runtime/src/modelOptionMemory.*",
+  // Row dragging, SF Symbols and link storage shared only by the native mobile apps.
+  "packages/client-runtime/src/groupedRowDrag.*",
+  "packages/client-runtime/src/machineSymbols.*",
+  "packages/client-runtime/src/createdPairingLinks.*",
   // ZIP tree and image cache key helpers shared only by the native mobile apps.
   "packages/client-runtime/src/zip/zipTree.*",
   "packages/client-runtime/src/state/assetImageCacheKey.*",
@@ -178,6 +217,7 @@ export const REMOVED_PATHS = [
   // Upstream GitHub star nag popup removed in iglo.code.
   "apps/web/src/components/GitHubStarPrompt.*",
   "packages/client-runtime/src/githubStarPrompt.*",
+  "packages/client-runtime/src/appStore.*",
   // Fake GitHub dev host built on the removed metrics fixtures and e2e scenarios.
   "scripts/dev-fake-github.*",
   // Typings patch for the mobile app's GB18030 TextDecoder polyfill.
@@ -186,6 +226,8 @@ export const REMOVED_PATHS = [
   "scripts/notify-discord-release.*",
   "scripts/resolve-previous-release-tag.*",
   "scripts/aur-release.*",
+  ".github/scripts/publish-release.*",
+  ".github/scripts/release-version.*",
   // Tests of code that stays dormant here: T3 Connect, relay, Clerk, guest links, and desktop-only
   // paths. The code is still wired in (it is unreachable at runtime), so only its tests are pruned.
   "apps/server/src/cloud/CloudLink.test.ts",
@@ -208,6 +250,7 @@ export const REMOVED_PATHS = [
   "apps/web/src/browser/desktopTabLifetime.test.ts",
   "apps/web/src/browser/hostedBrowserWebviewStyle.test.ts",
   "apps/web/src/cloud/linkEnvironment.test.ts",
+  "packages/client-runtime/src/cloudLink.test.ts",
   "apps/web/src/cloud/managedAuth.test.ts",
   "apps/web/src/cloud/publicConfig.test.ts",
   // Desktop app custom-frontend loader (Vite plugin and its test).

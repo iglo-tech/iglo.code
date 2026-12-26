@@ -30,6 +30,12 @@ const VENDOR_CLI_INSTALL_COMMANDS = {
     windows: null,
     posixDirectory: ".opencode/bin",
   },
+  githubCopilot: {
+    binary: "copilot",
+    posix: "curl -fsSL https://gh.io/copilot-install | bash",
+    windows: null,
+    posixDirectory: ".local/bin",
+  },
   kiro: {
     binary: "kiro-cli",
     posix: "curl -fsSL https://cli.kiro.dev/install | bash",

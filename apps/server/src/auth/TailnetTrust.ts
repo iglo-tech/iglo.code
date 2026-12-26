@@ -13,7 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { allowsRemoteClients } from "../policy/managedLimits.ts";

@@ -167,6 +167,9 @@ export const VcsCreateWorktreeInput = Schema.Struct({
   newRefName: Schema.optional(GitRefName),
   baseRefName: Schema.optional(GitRefName),
   path: Schema.NullOr(NonBlankString),
+  /** Holds it for the next new thread; the request ends once it is used or deleted. */
+  ahead: Schema.optional(Schema.Boolean),
+  startFromOrigin: Schema.optional(Schema.Boolean),
 });
 export type VcsCreateWorktreeInput = typeof VcsCreateWorktreeInput.Type;
 
@@ -427,6 +430,28 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 export class TextGenerationError extends Schema.TaggedError<TextGenerationError>()(
   "TextGenerationError",
   {
+    reason: Schema.optional(
+      Schema.Literals([
+        "output-limit",
+        "empty-output",
+        "malformed-json",
+        "schema-envelope",
+        "schema-entries",
+        "schema-entry",
+        "schema-section",
+        "schema-text",
+        "schema-sources",
+        "schema-source",
+        "generator-timeout",
+        "generator-unavailable",
+        "generator-limited",
+        "generator-auth",
+        "generator-http",
+        "generator-protocol",
+        "generator-transport",
+        "isolation-unconfirmed",
+      ]),
+    ),
     retryable: Schema.optional(Schema.Boolean),
     operation: Schema.String,
     detail: Schema.String,

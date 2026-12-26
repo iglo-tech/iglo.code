@@ -22,6 +22,7 @@ import WorkflowOpenedRunReceiptsMigration from "../persistence/Migrations/125_Wo
 import WorkflowRunTagIndexMigration from "../persistence/Migrations/126_WorkflowRunTagIndex.ts";
 import WorkflowRunResultPreviewsMigration from "../persistence/Migrations/134_WorkflowRunResultPreviews.ts";
 import WorkflowRunOriginProjectMigration from "../persistence/Migrations/177_WorkflowRunOriginProject.ts";
+import WorkflowStepMessageMigration from "../persistence/Migrations/186_WorkflowStepMessage.ts";
 import WorkflowRunsByWorkflowIndexMigration from "../persistence/Migrations/157_WorkflowRunsByWorkflowIndex.ts";
 import WorkflowExpiryIndexesMigration from "../persistence/Migrations/158_WorkflowExpiryIndexes.ts";
 import WorkflowRunsParentWaitIndexMigration from "../persistence/Migrations/161_WorkflowRunsParentWaitIndex.ts";
@@ -53,6 +54,7 @@ const withStore = <A, E>(
         Effect.andThen(WorkflowRunTagIndexMigration),
         Effect.andThen(WorkflowRunResultPreviewsMigration),
         Effect.andThen(WorkflowRunOriginProjectMigration),
+        Effect.andThen(WorkflowStepMessageMigration),
         Effect.andThen(WorkflowRunsByWorkflowIndexMigration),
         Effect.andThen(WorkflowExpiryIndexesMigration),
         Effect.andThen(WorkflowRunsParentWaitIndexMigration),

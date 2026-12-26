@@ -4,17 +4,15 @@ import {
   EventId,
   MessageId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   RunId,
   ScheduledTaskId,
   ThreadId,
-  type OrchestrationV2DomainEvent,
-  type ServerProvider,
-  IssueTrackerKind,
-  type ThreadIssueLink,
-  type ThreadLinkedPullRequest,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { IssueTrackerKind, type ThreadIssueLink } from "@t3tools/contracts/issue";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ThreadLinkedPullRequest } from "@t3tools/contracts/threadPullRequest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -1362,6 +1360,13 @@ it.effect("starts snippets a few words before the match so one line shows it", (
     assert.equal(
       snippet(`\`f(**a, ${"x".repeat(40)} needle **b)\` ok`, "needle"),
       "…needle **b) ok",
+    );
+    assert.equal(
+      ThreadSearch.buildSearchSnippet(
+        '| Write marmot docs | <input type="checkbox" checked disabled> |',
+        0,
+      ),
+      "| Write marmot docs | |",
     );
     // Short text still moves a late match into view.
     assert.equal(snippet(`${"word ".repeat(20)}needle`, "needle"), "…word word word word needle");

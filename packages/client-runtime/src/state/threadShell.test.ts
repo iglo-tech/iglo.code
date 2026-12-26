@@ -4,13 +4,17 @@ import {
   RunId,
   RuntimeRequestId,
   ThreadId,
-  type OrchestrationV2ShellSnapshot,
-  type OrchestrationV2ThreadFamily,
-  type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ShellSnapshot,
+  OrchestrationV2ThreadFamily,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it } from "vite-plus/test";
 
 import { PrimaryConnectionTarget } from "../connection/model.ts";
@@ -760,6 +764,43 @@ describe("v2 thread shell lists", () => {
     expect(isThreadWorking(registry.get(parent)!)).toBe(true);
     disposeInputs();
     disposeParent();
+    registry.dispose();
+  });
+
+  it("discounts paused local and linked children on the badge while keeping the parent task count", () => {
+    const { registry, threads, snapshotAtom } = makeHarness([environmentId, remoteEnvironmentId]);
+    const parent = { ...v2ThreadShell, runningSubagentCount: 3 };
+    const parentRef = { environmentId, threadId: parent.id };
+    const child = {
+      ...v2ThreadShell,
+      id: ThreadId.make("local-held"),
+      status: "starting" as const,
+      activityRunStatus: "starting" as const,
+      delegateQuotaPaused: true,
+      lineage: {
+        ...parent.lineage,
+        parentThreadId: parent.id,
+        relationshipToParent: "subagent" as const,
+      },
+    };
+    const remote = {
+      ...child,
+      id: ThreadId.make("linked-held"),
+      lineage: parent.lineage,
+      delegatedFrom: { ...parentRef, title: parent.title },
+    };
+    registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [parent, child] });
+    registry.set(snapshotAtom(remoteEnvironmentId), { ...v2ShellSnapshot, threads: [remote] });
+    const count = threads.pausedSubagentCountAtom(parentRef);
+    const dispose = registry.mount(count);
+    expect(registry.get(count)).toBe(2);
+    expect(registry.get(threads.threadShellAtom(parentRef))?.runningSubagentCount).toBe(3);
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [parent, { ...child, delegateQuotaPaused: false }],
+    });
+    expect(registry.get(count)).toBe(1);
+    dispose();
     registry.dispose();
   });
 

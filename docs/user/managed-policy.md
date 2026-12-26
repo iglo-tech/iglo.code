@@ -245,6 +245,9 @@ so restart iglo.code after that.
   `iglo.code.json` declares, whether or not a user approved them. Such a project gets no new worktree
   threads; existing thread folders are restored as plain checkouts and removed without the
   project's `remove` command.
+- `mcpGateway: false`: leaves [MCP](tools.md) sign-in to the agents, and starts iglo.code's command servers
+  with every Claude session. Policies that lock the older `mcpGatewayEnabled` setting to `false` keep
+  working and mean the same.
 - `linkedEnvironments: false`: disables [linked environments](./remote-access.md#link-another-environment),
   including existing links: iglo.code stops reading, waiting on, or interrupting threads through
   them and stops checking whether linked machines are reachable. Users can still unlink and revoke
@@ -256,7 +259,7 @@ so restart iglo.code after that.
 ### Providers
 
 `providers.allowedDrivers` lists the providers that may run, by ID: `codex` (Codex),
-`claudeAgent` (Claude), `cursor` (Grok Build), `opencode` (OpenCode), `antigravity`
+`claudeAgent` (Claude), `cursor` (Grok Build), `opencode` (OpenCode), `githubCopilot` (GitHub Copilot), `antigravity`
 (Antigravity), `fx` (fx), `kiro` (Kiro), `pi` (Pi), `muse` (Muse Code), and `acpRegistry` (ACP
 Registry).
 `iglo.code policy check` rejects an ID this version does not know. Threads on other providers stay,

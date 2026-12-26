@@ -164,33 +164,39 @@ describe("sidebar collision detection", () => {
     expect(checked).not.toContain("g1");
   });
 
+  // The shelves sit at the end of the list, where the lifted card stops with its middle nearer to
+  // Snoozed than to Settled. Snoozed takes no drops, so the card could not be settled.
   it.each(["workflows-header", "scheduled-header", "snoozed-header"] as const)(
-    "settles a card dragged to the end of the list below a collapsed %s",
+    "settles by the pointer below %s where the lifted card cannot reach, except over its own place",
     (shelf) => {
       const items = [
         pinnedHeader,
         divider,
         thread("source", "active"),
+        thread("last", "active"),
         marker(shelf),
         settledHeader,
         marker("settled-placeholder"),
       ];
-      const { rects } = layout(items, "source", "source");
+      const { rects, activeIndex, overIndex } = layout(items, "source", "last");
+      const last = rects[overIndex]!;
+      const home = rects[activeIndex]!;
+      const end = rects.at(-1)!.bottom;
+      const atEnd = { ...home, top: end - home.height, bottom: end };
       const detect = createSidebarCollisionDetection(
         (id) => resolveSidebarDropTarget(items, "source", id) !== null,
         { items },
       );
-      const [home, shelfRect, settledRect] = rects.slice(2);
-      const over = (bottom: number) => {
-        const collisionRect = { ...home!, top: bottom - home!.height, bottom };
-        return detect({
+      const over = (y: number, settledTop: number, collisionRect = atEnd) =>
+        detect({
           ...collisionArgs(),
           active: {
             id: "source",
             data: { current: {} },
-            rect: { current: { initial: home!, translated: collisionRect } },
+            rect: { current: { initial: home, translated: collisionRect } },
           },
           collisionRect,
+          pointerCoordinates: { x: 130, y },
           droppableRects: new Map(
             items.map((item, index) => [sidebarListItemId(item), rects[index]!]),
           ),
@@ -199,14 +205,24 @@ describe("sidebar collision detection", () => {
             key: sidebarListItemId(item),
             disabled: false,
             data: { current: {} },
-            node: { current: null },
+            node: {
+              current:
+                item === settledHeader
+                  ? ({
+                      getBoundingClientRect: () => ({ top: settledTop }),
+                    } as unknown as HTMLElement)
+                  : null,
+            },
             rect: { current: rects[index]! },
           })),
         })[0]?.id;
-      };
-      // Resting on the shelf above, it goes nowhere.
-      expect(over(shelfRect!.top + shelfRect!.height / 2 + home!.height / 2)).toBe("source");
-      expect(over(settledRect!.bottom)).toBe(sidebarMarkerId("settled-header"));
+      const settledTop = rects[items.indexOf(settledHeader)]!.top;
+      expect(over(settledTop - 1, settledTop)).toBe("source");
+      expect(over(settledTop, settledTop)).toBe(sidebarListItemId(settledHeader));
+      // While Settled is the target, its heading moves up over the place the row left.
+      expect(over(home.bottom, home.top)).toBe("source");
+      // It also covers the last row's slot, which still takes the card on the way back.
+      expect(over(last.top + 41, last.top, last)).toBe("last");
     },
   );
 

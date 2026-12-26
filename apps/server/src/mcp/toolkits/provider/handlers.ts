@@ -1,15 +1,16 @@
-import {
-  OrchestratorMcpFailure,
-  resolveProviderInstanceEnabled,
-  type ProviderAuthState,
-  type ProviderInstallState,
-  type ProviderInstanceConfig,
-  type ProviderInstanceId,
-  type ProviderMcpSignInResult,
-  type ProviderMcpSummary,
-  type ProviderSetupError,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { resolveProviderInstanceEnabled } from "@t3tools/contracts/settings";
+import type {
+  ProviderAuthState,
+  ProviderInstallState,
+  ProviderSetupError,
+} from "@t3tools/contracts/providerSetup";
+import type {
+  ProviderInstanceConfig,
+  ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
+import type { ProviderMcpSignInResult, ProviderMcpSummary } from "@t3tools/contracts/providerMcp";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
@@ -262,6 +263,8 @@ const signInView = (state: ProviderAuthState): Omit<ProviderMcpSignInResult, "pr
           }
         : { ...base, needs: "settings" as const };
     }
+    // Saving a login unencrypted is the user's decision, not the agent's.
+    case "plaintextStorage":
     case "terminal":
       return { ...base, needs: "settings" as const };
   }

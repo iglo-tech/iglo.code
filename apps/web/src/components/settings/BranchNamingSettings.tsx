@@ -4,7 +4,7 @@ import {
   BranchNamingMode,
   DEFAULT_SERVER_SETTINGS,
   DEFAULT_UNIFIED_SETTINGS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
