@@ -231,7 +231,7 @@ needs you. Use the pen button on a folder, or right-click it, to start a thread 
 Pinned threads stay above the folders, and Snoozed and Settled stay below them. In this mode you
 can drag a thread onto the composer to mention it, but not within the sidebar, and the Working
 section is off. Drop a thread on another project's folder to open **Move to project…** with that
-project chosen. Each device keeps its own choice.
+project first. Each device keeps its own choice.
 
 To reorder the folders, set **Settings → General → Project order** to **Manual**, then drag a
 project heading onto another heading to move the folder and its threads. Pinned projects stay

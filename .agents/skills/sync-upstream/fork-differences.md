@@ -207,6 +207,7 @@ current when an authorized change replaces a decision.
   | `t3.json` project file                                | `iglo.code.json` (`t3.json` is never read)                         |
   | `t3-resource-monitor`, `t3code-server` telemetry name | `iglo-code-resource-monitor`, `iglo-code-server`                   |
   | Linux `/proc/self/comm` `t3` (`bin.ts`)               | `iglo.code`                                                        |
+  | macOS service log folder `~/Library/Logs/T3Code`      | `~/Library/Logs/iglo.code`                                         |
 
   Upstream adds new variables, paths, refs, and agent-facing names with every
   release, and many merge without conflicts. Run the identity check in [SKILL.md](SKILL.md#verify-the-result) after

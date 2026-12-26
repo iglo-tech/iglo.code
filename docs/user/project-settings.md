@@ -128,7 +128,8 @@ A successful run with no reply (for example, a check that found nothing) moves i
 thread to Settled without a completion alert, even if the thread was active. The
 thread stays if it is pinned, snoozed, has auto-settle turned off, watches a pull
 request, or waits on you or on work. If that changes later, the earlier check does
-not settle it. A reply, a failure, or a question works as usual.
+not settle it. A thread that stays keeps an earlier result you have not opened marked
+**Done**. A reply, a failure, or a question works as usual.
 
 A task can run a prompt or, on environments with Workflows, a saved workflow; see
 [Schedule a workflow](workflows.md#schedule-a-workflow).

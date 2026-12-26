@@ -132,6 +132,7 @@ export const REMOVED_PATHS = [
   "apps/server/src/terminal/nodePty*.test.ts",
   // Playwright browser contexts and their page scripts; the fork's pane drives Ardia (ArdiaCli.ts).
   "apps/server/src/preview/ServerBrowserContexts.ts",
+  "apps/server/src/preview/ServerBrowserContexts.test.ts",
   "apps/server/src/preview/PdfDocumentNavigation.ts",
   "apps/server/src/preview/*.raw.html",
   "apps/server/src/preview/*.raw.js",

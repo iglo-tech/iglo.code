@@ -151,7 +151,8 @@ service closes iglo.code's terminals.
 
 4. Update with `iglo.code update --yes --base-dir ~/.iglo.code`. The upgrade has no
    time limit. Follow "Upgrading database (N of M)" in
-   `userdata/logs/boot-service.log` in that home. If it is interrupted, finished
+   `userdata/logs/boot-service.log` in that home, or in
+   `~/Library/Logs/iglo.code/boot-service.log` on macOS. If it is interrupted, finished
    steps are kept.
 5. Check `iglo.code service status --base-dir ~/.iglo.code`. If the service isn't
    running, run `iglo.code service install --base-dir ~/.iglo.code`.
