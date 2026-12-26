@@ -344,7 +344,7 @@ function UpdateEverythingDialogContent({
         {onUpdateWhenIdle !== undefined && !hasNothingToUpdate ? (
           <Button
             variant="outline"
-            disabled={!onUpdateWhenIdle || checking || busy || disabledReason !== null}
+            disabled={!onUpdateWhenIdle || busy || disabledReason !== null}
             onClick={onUpdateWhenIdle ?? undefined}
           >
             <T>Update when idle</T>
