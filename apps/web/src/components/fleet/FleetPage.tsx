@@ -1,5 +1,6 @@
 import type { HostHealthRange } from "@t3tools/contracts/hostHealth";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { useNavigate, useSearch, useRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 
 import { isElectron } from "~/env";
@@ -16,6 +17,7 @@ import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { FleetMap } from "./FleetMap";
 import { HostHealthDetail } from "./HostHealthDetail";
 import { HOST_HEALTH_RANGES } from "./hostHealthFormat";
+import { fleetReload } from "./useHostCheck";
 import { useFleetHosts } from "./useHostHealth";
 
 export interface FleetSearch {
@@ -26,6 +28,15 @@ export interface FleetSearch {
 export function FleetPage() {
   const search = useSearch({ from: "/_chat/fleet" });
   const navigate = useNavigate();
+  const router = useRouter();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a document reload belongs only to the initial Fleet route
+  useEffect(() => {
+    const reload = fleetReload;
+    if (!reload) return;
+    return router.subscribe("onBeforeLoad", ({ fromLocation, toLocation }) => {
+      if (fromLocation?.href !== toLocation.href) reload.close();
+    });
+  }, [router]);
   const gt = useGT();
   const hosts = useFleetHosts();
   const { isReady } = useEnvironments();

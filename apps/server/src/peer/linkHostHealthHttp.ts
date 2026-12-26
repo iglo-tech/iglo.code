@@ -1,5 +1,6 @@
 import { HostHealthRange } from "@t3tools/contracts/hostHealth";
 import {
+  PEER_LINK_HOST_CHECK_ROUTE,
   PEER_LINK_HOST_HEALTH_HISTORY_ROUTE,
   PEER_LINK_HOST_HEALTH_SNAPSHOT_ROUTE,
 } from "@t3tools/contracts/peerLink";
@@ -46,5 +47,19 @@ const historyRoute = HttpRouter.add(
   }),
 );
 
+const checkRoute = HttpRouter.add(
+  "POST",
+  PEER_LINK_HOST_CHECK_ROUTE,
+  Effect.gen(function* () {
+    const admitted = yield* admitLinkSession;
+    if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
+    const hostHealth = yield* HostHealthService.HostHealthService;
+    return withLinkExpiry(
+      HttpServerResponse.jsonUnsafe(yield* hostHealth.check, { headers: NO_STORE }),
+      admitted.linkExpiresAt,
+    );
+  }),
+);
+
 /** What an environment serves of its host health to the environments linked to it. */
-export const layer = Layer.mergeAll(snapshotRoute, historyRoute);
+export const layer = Layer.mergeAll(snapshotRoute, historyRoute, checkRoute);

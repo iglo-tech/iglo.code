@@ -220,12 +220,13 @@ function wireTone(
   host: FleetHost,
   snapshot: HostHealthSnapshot | null,
   network: FleetHostNetwork,
+  problem: string | null,
 ): WireTone {
   if (host.availability === "offline") return "offline";
   if (host.availability !== "live") return "muted";
   const health = snapshot === null ? null : hostHealthStatus(snapshot);
   if (health === "critical" || network.tone === "critical") return "critical";
-  if (health === "warning" || network.tone === "warning") return "warning";
+  if (problem || health === "warning" || network.tone === "warning") return "warning";
   // Still reading, or the read failed: green would claim a health nobody has seen.
   return health === null ? "muted" : "ok";
 }
@@ -240,7 +241,8 @@ function FleetMapCell({
   readonly onOpen: () => void;
 }) {
   const health = useHostHealthSnapshot(host);
-  const tone = wireTone(host, health.data, network);
+  const { stale } = health;
+  const tone = wireTone(host, stale ? null : health.data, network, health.problem);
   return (
     <div className="relative flex min-w-0 flex-col">
       <Wire
@@ -277,7 +279,7 @@ function FleetMapCell({
           transform: `translate(max(-50%, -${STUB_X + PILL_REACH}px), -50%)`,
         }}
       />
-      <FleetHostCard host={host} health={health} network={network} onOpen={onOpen} />
+      <FleetHostCard stale={stale} host={host} health={health} network={network} onOpen={onOpen} />
     </div>
   );
 }
@@ -464,12 +466,14 @@ function FleetProblemRow({ problem }: { readonly problem: FleetLinkProblem }) {
 }
 
 function FleetHostCard({
+  stale,
   host,
   health,
   network,
   onOpen,
 }: {
   readonly host: FleetHost;
+  readonly stale: boolean;
   readonly health: ReturnType<typeof useHostHealthSnapshot>;
   readonly network: FleetHostNetwork;
   readonly onOpen: () => void;
@@ -500,9 +504,9 @@ function FleetHostCard({
       type="button"
       onClick={onOpen}
       disabled={!live}
-      className="group flex min-w-0 flex-1 cursor-pointer flex-col gap-4 rounded-xl border border-border/60 bg-card p-4 text-left shadow-xs transition-colors hover:border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-70 disabled:hover:border-border/60"
+      className="group @container flex min-w-0 flex-1 cursor-pointer flex-col gap-4 rounded-xl border border-border/60 bg-card p-4 text-left shadow-xs transition-colors hover:border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-70 disabled:hover:border-border/60"
     >
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
           <ServerIcon className="size-4" />
         </span>
@@ -512,7 +516,11 @@ function FleetHostCard({
             <p className="truncate text-2xs text-muted-foreground">{subtitle}</p>
           )}
         </div>
-        {snapshot === null ? null : <HostStatusBadge snapshot={snapshot} />}
+        {snapshot === null || (!stale && snapshot.alerts.length === 0) ? null : (
+          <span className="@max-[20rem]:order-last @max-[20rem]:w-full">
+            <HostStatusBadge snapshot={snapshot} stale={stale} />
+          </span>
+        )}
         {live ? (
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-foreground" />
         ) : null}
@@ -531,8 +539,19 @@ function FleetHostCard({
         <p className="text-xs text-muted-foreground" role="status">
           {health.error ?? <T>Reading health…</T>}
         </p>
+      ) : stale ? (
+        <p className="text-xs text-muted-foreground">
+          <T>Current health unknown</T>
+        </p>
       ) : (
-        <FleetHostSummary host={host} snapshot={snapshot} />
+        <>
+          {health.problem ? (
+            <p role="status" className="text-xs text-warning-foreground wrap-anywhere">
+              {health.problem}
+            </p>
+          ) : null}
+          <FleetHostSummary host={host} snapshot={snapshot} />
+        </>
       )}
       {network.problems.length === 0 ? null : (
         <div className="-mt-1 flex flex-col gap-1 text-2xs">

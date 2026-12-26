@@ -1,10 +1,12 @@
 import type {
+  HostCheckResult,
   HostHealthHistory,
   HostHealthHistoryInput,
   HostHealthSnapshot,
 } from "@t3tools/contracts/hostHealth";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -17,6 +19,9 @@ import * as Stream from "effect/Stream";
 
 import { subscribeBeforeSnapshotWithoutMutex } from "../utils/subscribeBeforeSnapshot.ts";
 import * as ResourceMonitorBinary from "../resourceTelemetry/ResourceMonitorBinary.ts";
+import * as HostCheck from "./HostCheck.ts";
+import * as HostIncidents from "./HostIncidents.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import * as HostHealthCollector from "./HostHealthCollector.ts";
 import * as HostHealthStore from "./HostHealthStore.ts";
 
@@ -35,6 +40,7 @@ export interface HostHealthServiceOptions {
 export class HostHealthService extends Context.Service<
   HostHealthService,
   {
+    readonly check: Effect.Effect<HostCheckResult>;
     readonly latest: Effect.Effect<HostHealthSnapshot>;
     /** The latest sample, then every new one. */
     readonly subscribe: Effect.Effect<
@@ -52,14 +58,21 @@ export class HostHealthService extends Context.Service<
 const make = Effect.fn("HostHealthService.make")(function* (
   options: HostHealthServiceOptions = {},
 ) {
+  const check = yield* HostCheck.make();
+  const incidents = Option.getOrUndefined(yield* Effect.serviceOption(HostIncidents.HostIncidents));
   const collector = yield* HostHealthCollector.HostHealthCollector;
   const store = yield* HostHealthStore.HostHealthStore;
   const latestRef = yield* Ref.make<Option.Option<HostHealthSnapshot>>(Option.none());
   const changes = yield* PubSub.sliding<HostHealthSnapshot>(8);
 
+  const first = yield* Deferred.make<HostHealthSnapshot>();
   const sample = Effect.gen(function* () {
-    const snapshot = yield* collector.collect;
+    const [snapshot] = yield* Effect.all(
+      [collector.collect, incidents?.sample.pipe(Effect.timeoutOption("1 second")) ?? Effect.void],
+      { concurrency: 2 },
+    );
     yield* Ref.set(latestRef, Option.some(snapshot));
+    yield* Deferred.succeed(first, snapshot);
     yield* store
       .record(snapshot)
       .pipe(
@@ -90,7 +103,7 @@ const make = Effect.fn("HostHealthService.make")(function* (
   );
 
   const latest = Ref.get(latestRef).pipe(
-    Effect.flatMap(Option.match({ onNone: () => sample, onSome: Effect.succeed })),
+    Effect.flatMap(Option.match({ onNone: () => Deferred.await(first), onSome: Effect.succeed })),
   );
 
   // A sample that lands twice is harmless here, so no ordering lock is needed.
@@ -100,7 +113,7 @@ const make = Effect.fn("HostHealthService.make")(function* (
     input: HostHealthHistoryInput,
   ) {
     const nowMs = yield* Clock.currentTimeMillis;
-    return yield* store.readHistory(input.range, nowMs).pipe(
+    const history = yield* store.readHistory(input.range, nowMs).pipe(
       Effect.catch((error) =>
         Effect.logWarning("Could not read host health history.").pipe(
           Effect.annotateLogs({ operation: error.operation, cause: String(error.cause) }),
@@ -112,14 +125,20 @@ const make = Effect.fn("HostHealthService.make")(function* (
         ),
       ),
     );
+    const entries = yield* store
+      .readIncidents(input.range, nowMs)
+      .pipe(Effect.orElseSucceed(() => undefined));
+    const limits = incidents ? yield* incidents.limits : {};
+    return { ...history, ...limits, ...(entries === undefined ? {} : { incidents: entries }) };
   });
 
-  return HostHealthService.of({ latest, subscribe, readHistory });
+  return HostHealthService.of({ check, latest, subscribe, readHistory });
 });
 
 export const layer = Layer.effect(HostHealthService, make());
 
 export const layerLive = layer.pipe(
+  Layer.provide(ProcessRunner.layer),
   Layer.provide(HostHealthCollector.layer.pipe(Layer.provide(ResourceMonitorBinary.layer))),
   Layer.provide(HostHealthStore.layerConfig),
 );

@@ -237,6 +237,7 @@ export const PEER_LINK_THREAD_ITEM_ROUTE = `${PEER_LINK_THREAD_ROUTE_PREFIX}/ite
 
 const PEER_LINK_HOST_HEALTH_ROUTE_PREFIX = "/api/links/host-health";
 export const PEER_LINK_HOST_HEALTH_SNAPSHOT_ROUTE = `${PEER_LINK_HOST_HEALTH_ROUTE_PREFIX}/snapshot`;
+export const PEER_LINK_HOST_CHECK_ROUTE = `${PEER_LINK_HOST_HEALTH_ROUTE_PREFIX}/check`;
 export const PEER_LINK_HOST_HEALTH_HISTORY_ROUTE = `${PEER_LINK_HOST_HEALTH_ROUTE_PREFIX}/history`;
 
 /** A thread on a linked environment, as a client of this environment names it. */

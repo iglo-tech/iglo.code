@@ -1,5 +1,9 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { expect, it } from "@effect/vitest";
+import * as Ref from "effect/Ref";
+import * as Queue from "effect/Queue";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -13,17 +17,19 @@ import * as PeerLinks from "./PeerLinks.ts";
 import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./PeerLinks.testkit.ts";
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
-const box = descriptorOf("environment-box", "Box", { linkHostHealth: true });
+const box = descriptorOf("environment-box", "Box", { linkHostHealth: true, hostCheck: true });
 
 /** B, whose own health service answers with a fixed sample and history. */
 const serveBox = (descriptor = box) =>
   servePeer(descriptor, Layer.empty, LinkHostHealthHttp.layer).pipe(
     Effect.provide(
       Layer.mock(HostHealthService.HostHealthService)({
+        check: Effect.succeed({ doctor: { state: "unknown-version" }, journal: "read" }),
         latest: Effect.succeed(makeSnapshot(1_000, { cpu: 42, temp: 61 })),
         readHistory: ({ range }) =>
           Effect.succeed({
             range,
+            incidents: [{ kind: "cgroup-oom", at: 1000 }],
             resolutionSeconds: 120,
             points: [
               {
@@ -72,7 +78,28 @@ it.effect("reads a linked machine's health and history over the link, at any acc
 
       const history = yield* a.relay.history({ environmentId: box.environmentId, range: "24h" });
       expect(history).toMatchObject({ range: "24h", resolutionSeconds: 120 });
+      expect(history.incidents).toEqual([{ kind: "cgroup-oom", at: 1000 }]);
+      expect((yield* a.relay.check({ environmentId: box.environmentId })).doctor.state).toBe(
+        "unknown-version",
+      );
       expect(history.points.map((point) => point.cpuPercent)).toEqual([42]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("does not reuse a healthy reading while the peer is asleep", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const b = yield* serveBox();
+      const a = yield* makeLaptop;
+      yield* linkTo(a.links, b);
+      const target = { environmentId: box.environmentId };
+      yield* a.relay.snapshot(target);
+      yield* Ref.set(b.asleep, true);
+      const pending = yield* a.relay.snapshot(target).pipe(Effect.flip, Effect.forkScoped);
+      yield* Queue.take(b.unanswered);
+      yield* TestClock.adjust(PeerLinks.probeTimeout(b.url));
+      expect((yield* Fiber.join(pending)).reason).toBe("unreachable");
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
@@ -92,6 +119,19 @@ it.effect("says a linked machine is too old instead of asking it", () =>
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+it.effect("keeps telemetry working on a peer that predates explicit checks", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const b = yield* serveBox(descriptorOf("environment-box", "Box", { linkHostHealth: true }));
+      const a = yield* makeLaptop;
+      yield* linkTo(a.links, b);
+      const target = { environmentId: box.environmentId };
+      expect((yield* a.relay.check(target).pipe(Effect.flip)).reason).toBe("incompatible");
+      expect((yield* a.relay.snapshot(target)).cpu.utilizationPercent).toBe(42);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.effect("refuses a machine this environment is not linked to", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -100,6 +140,9 @@ it.effect("refuses a machine this environment is not linked to", () =>
         .history({ environmentId: box.environmentId, range: "1h" })
         .pipe(Effect.flip);
       expect(failure.reason).toBe("unknown_link");
+      expect(
+        (yield* a.relay.check({ environmentId: box.environmentId }).pipe(Effect.flip)).reason,
+      ).toBe("unknown_link");
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

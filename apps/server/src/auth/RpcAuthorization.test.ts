@@ -86,6 +86,11 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("requires diagnostics access to check a local or linked host", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.serverCheckHost)).toBe(AuthDiagnosticsReadScope);
+    expect(requiredScopeForRpcMethod(WS_METHODS.peerLinksCheckHost)).toBe(AuthDiagnosticsReadScope);
+  });
+
   it("still lets readers load settings the way installed Swift clients ask", () => {
     expect(requiredScopeForRpcMethod("server.getSettings")).toBe(AuthOrchestrationReadScope);
   });

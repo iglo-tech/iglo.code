@@ -4,6 +4,7 @@ import {
   type AcpRegistryListProvidersInput,
   type AcpRegistrySetProviderInput,
 } from "@t3tools/contracts/acpRegistry";
+import type { HostHealthHistory } from "@t3tools/contracts/hostHealth";
 import { AgentToolsListError } from "@t3tools/contracts/agentTools";
 import type { ApplicationStoredEvent } from "@t3tools/contracts/applicationEvent";
 import {
@@ -14,6 +15,7 @@ import {
 import {
   authScopeResponse,
   AuthAccessStreamError,
+  AuthOrchestrationReadScope,
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
   AuthProvidersManageScope,
@@ -149,6 +151,7 @@ import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as PeerHostHealthRelay from "./peer/PeerHostHealthRelay.ts";
+import { visibleHistory } from "./hostHealth/HostIncidents.ts";
 import * as HostHealthService from "./hostHealth/HostHealthService.ts";
 import * as MemoryInstallation from "./memory/MemoryInstallation.ts";
 import * as MemoryService from "./memory/MemoryService.ts";
@@ -3590,6 +3593,8 @@ const layerWsRpc = (
         const triage = yield* TriageService.TriageService;
         const hostResources = yield* HostResources.HostResources;
         const hostHealth = yield* HostHealthService.HostHealthService;
+        const showHistory = (history: HostHealthHistory) =>
+          visibleHistory(history, currentSession.scopes.includes(AuthOrchestrationReadScope));
         const memory = yield* MemoryService.MemoryService;
         const memoryInstallation = yield* MemoryInstallation.MemoryInstallation;
         const processResourceMonitor = yield* ProcessResourceMonitor.ProcessResourceMonitor;
@@ -4417,7 +4422,9 @@ const layerWsRpc = (
               Effect.andThen(peerThreadRelay.item(input)),
             ),
           [WS_METHODS.peerLinksGetHostHealth]: (input) => peerHostHealthRelay.snapshot(input),
-          [WS_METHODS.peerLinksGetHostHealthHistory]: (input) => peerHostHealthRelay.history(input),
+          [WS_METHODS.peerLinksGetHostHealthHistory]: (input) =>
+            peerHostHealthRelay.history(input).pipe(Effect.map(showHistory)),
+          [WS_METHODS.peerLinksCheckHost]: (input) => peerHostHealthRelay.check(input),
           [WS_METHODS.peerLinksPairClient]: (input) =>
             peerClientPairing.request(input, currentSession),
           [WS_METHODS.peerLinksPairLink]: (input) =>
@@ -4503,7 +4510,9 @@ const layerWsRpc = (
           [WS_METHODS.serverGetProcessDiagnostics]: (_input) => processDiagnostics.read,
           [WS_METHODS.serverGetHostResources]: (_input) => hostResources.read,
           [WS_METHODS.serverGetHostHealth]: (_input) => hostHealth.latest,
-          [WS_METHODS.serverGetHostHealthHistory]: (input) => hostHealth.readHistory(input),
+          [WS_METHODS.serverGetHostHealthHistory]: (input) =>
+            hostHealth.readHistory(input).pipe(Effect.map(showHistory)),
+          [WS_METHODS.serverCheckHost]: () => hostHealth.check,
           [WS_METHODS.serverGetProcessResourceHistory]: (input) =>
             processResourceMonitor.readHistory(input),
           [WS_METHODS.serverGetUsageSummary]: (input) => usage.readSummary(input),

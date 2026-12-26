@@ -1,3 +1,4 @@
+import { HostIncident, HOST_INCIDENT_LIMIT } from "@t3tools/contracts/hostHealth";
 import type {
   HostHealthHistory,
   HostHealthHistoryPoint,
@@ -5,6 +6,7 @@ import type {
   HostHealthSnapshot,
 } from "@t3tools/contracts/hostHealth";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -51,6 +53,13 @@ export class HostHealthStoreError extends Schema.TaggedError<HostHealthStoreErro
 export class HostHealthStore extends Context.Service<
   HostHealthStore,
   {
+    readonly recordIncidents: (
+      entries: ReadonlyArray<{ key: string; incident: HostIncident }>,
+    ) => Effect.Effect<void, HostHealthStoreError>;
+    readonly readIncidents: (
+      range: HostHealthRange,
+      nowMs: number,
+    ) => Effect.Effect<ReadonlyArray<HostIncident>, HostHealthStoreError>;
     readonly record: (snapshot: HostHealthSnapshot) => Effect.Effect<void, HostHealthStoreError>;
     readonly prune: (nowMs: number) => Effect.Effect<void, HostHealthStoreError>;
     readonly readHistory: (
@@ -172,6 +181,10 @@ const initSchema = Effect.fn("HostHealthStore.initSchema")(
         max_temp_c REAL
       )
     `;
+
+    yield* sql`CREATE TABLE IF NOT EXISTS host_incidents (
+      id TEXT PRIMARY KEY, at_ms INTEGER NOT NULL, incident TEXT NOT NULL
+    )`;
 
     const createRollupTable = (table: "host_health_1m" | "host_health_15m") =>
       sql.unsafe(`
@@ -315,6 +328,7 @@ const makeWithClient = Effect.fn("HostHealthStore.make")(function* (sql: SqlClie
     function* (nowMs) {
       yield* sql.withTransaction(
         Effect.gen(function* () {
+          yield* sql`DELETE FROM host_incidents WHERE at_ms < ${nowMs - ROLLUP_15M_RETENTION_MS}`;
           yield* sql`DELETE FROM host_health_raw WHERE bucket_ms < ${nowMs - RAW_RETENTION_MS}`;
           yield* sql`DELETE FROM host_health_1m WHERE bucket_ms < ${nowMs - ROLLUP_1M_RETENTION_MS}`;
           yield* sql`DELETE FROM host_health_15m WHERE bucket_ms < ${nowMs - ROLLUP_15M_RETENTION_MS}`;
@@ -392,7 +406,38 @@ const makeWithClient = Effect.fn("HostHealthStore.make")(function* (sql: SqlClie
     Effect.mapError((cause) => new HostHealthStoreError({ operation: "query", cause })),
   );
 
-  return HostHealthStore.of({ record, prune, readHistory });
+  const recordIncidents: HostHealthStore["Service"]["recordIncidents"] = Effect.fn(
+    "HostHealthStore.recordIncidents",
+  )(
+    function* (entries) {
+      const rows = entries.map(({ key, incident }) => ({
+        id: key,
+        at_ms: incident.at,
+        incident: JSON.stringify(incident),
+      }));
+      if (!Arr.isArrayNonEmpty(rows)) return;
+      yield* sql.withTransaction(
+        Effect.gen(function* () {
+          yield* sql`INSERT OR IGNORE INTO host_incidents ${sql.insert(rows)}`;
+          yield* sql`DELETE FROM host_incidents WHERE rowid NOT IN (SELECT rowid FROM host_incidents ORDER BY at_ms DESC,rowid DESC LIMIT ${HOST_INCIDENT_LIMIT})`;
+        }),
+      );
+    },
+    Effect.mapError((cause) => new HostHealthStoreError({ operation: "record", cause })),
+  );
+  const decodeIncident = Schema.decodeUnknownEffect(Schema.fromJsonString(HostIncident));
+  const readIncidents: HostHealthStore["Service"]["readIncidents"] = Effect.fn(
+    "HostHealthStore.readIncidents",
+  )(
+    function* (range, nowMs) {
+      const rows = yield* sql<{
+        incident: string;
+      }>`SELECT incident FROM host_incidents WHERE at_ms BETWEEN ${nowMs - RANGE_QUERY_CONFIG[range].windowMs} AND ${nowMs} ORDER BY at_ms DESC,rowid DESC LIMIT ${HOST_INCIDENT_LIMIT}`;
+      return yield* Effect.forEach(rows, (row) => decodeIncident(row.incident));
+    },
+    Effect.mapError((cause) => new HostHealthStoreError({ operation: "query", cause })),
+  );
+  return HostHealthStore.of({ record, prune, readHistory, recordIncidents, readIncidents });
 });
 
 const layerFromPath = (dbPath: string) =>

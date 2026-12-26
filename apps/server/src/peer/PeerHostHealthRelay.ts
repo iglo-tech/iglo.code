@@ -1,4 +1,5 @@
 import {
+  HostCheckResult,
   HostHealthHistory,
   HostHealthSnapshot,
   type PeerLinkHostHealthHistoryInput,
@@ -6,10 +7,12 @@ import {
   PeerLinkHostHealthReadError,
 } from "@t3tools/contracts/hostHealth";
 import {
+  PEER_LINK_HOST_CHECK_ROUTE,
   PEER_LINK_HOST_HEALTH_HISTORY_ROUTE,
   PEER_LINK_HOST_HEALTH_SNAPSHOT_ROUTE,
   type PeerLinkError,
 } from "@t3tools/contracts/peerLink";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -29,6 +32,9 @@ import * as PeerLinks from "./PeerLinks.ts";
 export class PeerHostHealthRelay extends Context.Service<
   PeerHostHealthRelay,
   {
+    readonly check: (
+      input: PeerLinkHostHealthInput,
+    ) => Effect.Effect<HostCheckResult, PeerLinkHostHealthReadError>;
     readonly snapshot: (
       input: PeerLinkHostHealthInput,
     ) => Effect.Effect<HostHealthSnapshot, PeerLinkHostHealthReadError>;
@@ -38,16 +44,16 @@ export class PeerHostHealthRelay extends Context.Service<
   }
 >()("t3/peer/PeerHostHealthRelay") {}
 
+const decodeCheck = Schema.decodeUnknownEffect(HostCheckResult);
 const decodeSnapshot = Schema.decodeUnknownEffect(HostHealthSnapshot);
 const decodeHistory = Schema.decodeUnknownEffect(HostHealthHistory);
 const decodeRefusal = Schema.decodeUnknownOption(Schema.Struct({ error: Schema.String }));
 
-const unreachable = (label: string, cause?: unknown) =>
+const unreachable = (label: string) =>
   new PeerLinkHostHealthReadError({
     reason: "unreachable",
     label,
     message: `${label} did not answer.`,
-    ...(cause === undefined ? {} : { cause }),
   });
 
 const incompatible = (label: string) =>
@@ -66,8 +72,7 @@ const fromLinkError = (error: PeerLinkError, label: string) =>
         ? error.reason
         : "unreachable",
     label,
-    message: error.message,
-    cause: error,
+    message: `${label} is unavailable.`,
   });
 
 const fromStatus = (status: number, code: string | undefined, label: string) => {
@@ -82,7 +87,7 @@ const fromStatus = (status: number, code: string | undefined, label: string) => 
           : `${label} refused the read. Its link may have been revoked there; link it again.`,
     });
   }
-  return unreachable(label, `HTTP ${status}`);
+  return unreachable(label);
 };
 
 const make = Effect.gen(function* () {
@@ -103,13 +108,15 @@ const make = Effect.gen(function* () {
       });
     }
     const link = yield* links.get(input.environmentId).pipe(
+      Effect.tapError((error) =>
+        Effect.logWarning("Could not read the host health link.", { reason: error.reason }),
+      ),
       Effect.mapError(
-        (error) =>
+        () =>
           new PeerLinkHostHealthReadError({
             reason: "unreachable",
             label: null,
             message: "This environment could not read its links.",
-            cause: error,
           }),
       ),
     );
@@ -124,18 +131,32 @@ const make = Effect.gen(function* () {
     const resolved = yield* links
       .resolve(input.environmentId)
       .pipe(Effect.mapError((error) => fromLinkError(error, label)));
-    if (resolved.capabilities.linkHostHealth !== true) return yield* incompatible(label);
-    const timeout = PeerLinks.probeTimeout(resolved.url);
+    const checking = route === PEER_LINK_HOST_CHECK_ROUTE;
+    if (
+      resolved.capabilities.linkHostHealth !== true ||
+      (checking && resolved.capabilities.hostCheck !== true)
+    )
+      return yield* incompatible(label);
+    // Never pass a decode error or HTTP request carrying the peer bearer to a client.
+    const readError = (error: unknown) =>
+      checking && Cause.isTimeoutError(error)
+        ? new PeerLinkHostHealthReadError({
+            reason: "timeout",
+            label,
+            message: `${label} did not answer in time.`,
+          })
+        : unreachable(label);
+    const timeout = checking ? "65 seconds" : PeerLinks.probeTimeout(resolved.url);
     const query = new URLSearchParams(params);
     const response = yield* httpClient
       .execute(
-        HttpClientRequest.get(`${resolved.url}${route}?${query}`).pipe(
-          HttpClientRequest.setHeaders({ authorization: `Bearer ${resolved.token}` }),
-        ),
+        (checking ? HttpClientRequest.post : HttpClientRequest.get)(
+          `${resolved.url}${route}?${query}`,
+        ).pipe(HttpClientRequest.setHeaders({ authorization: `Bearer ${resolved.token}` })),
       )
       .pipe(
         Effect.timeout(timeout),
-        Effect.mapError((error) => unreachable(label, error)),
+        Effect.mapError(readError),
         Effect.tapError((error) =>
           links.recordOutcome(input.environmentId, { error: error.message }),
         ),
@@ -160,11 +181,14 @@ const make = Effect.gen(function* () {
     return yield* response.json.pipe(
       Effect.timeout(timeout),
       Effect.flatMap(decode),
-      Effect.mapError((error) => unreachable(label, error)),
+      Effect.mapError(readError),
     );
   });
 
   return PeerHostHealthRelay.of({
+    check: Effect.fn("PeerHostHealthRelay.check")(function* (input) {
+      return yield* read(input, PEER_LINK_HOST_CHECK_ROUTE, {}, decodeCheck);
+    }),
     snapshot: Effect.fn("PeerHostHealthRelay.snapshot")(function* (input) {
       return yield* read(input, PEER_LINK_HOST_HEALTH_SNAPSHOT_ROUTE, {}, decodeSnapshot);
     }),
