@@ -545,7 +545,8 @@ export function createPreviewFramePainter(
   let waiting: ArrayBuffer | null = null;
   const draw = (jpeg: ArrayBuffer) => {
     decoding = true;
-    void createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }))
+    const type = new Uint8Array(jpeg)[0] === 0x89 ? "image/png" : "image/jpeg";
+    void createImageBitmap(new Blob([jpeg], { type }))
       .then((bitmap) => {
         if (stopped || !context) {
           bitmap.close();

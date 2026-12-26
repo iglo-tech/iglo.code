@@ -187,6 +187,7 @@ export const PreviewSessionSnapshot = Schema.Struct({
   runtime: Schema.optional(PreviewRuntime),
   /** The server streams this tab instead of handing it to a desktop app's native window. */
   headless: Schema.optional(Schema.Boolean),
+  nativeDesktop: Schema.optional(Schema.Literal(true)),
   automationOwner: Schema.optional(Schema.String),
   reveal: Schema.optional(Schema.Boolean),
   revealRequest: Schema.optional(Schema.Struct({ id: Schema.String, force: Schema.Boolean })),

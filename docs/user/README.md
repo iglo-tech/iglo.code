@@ -60,7 +60,7 @@ iglo.code is a control plane for coding agents. It gives the coding agents alrea
 
 - [Built-in browser](./browser.md) — Preview tabs, profiles, viewports, element picker, annotations, recordings, and agent browser access.
 - [Devices](./devices.md) — Live iOS Simulators, Android Emulators, physical Android devices, and SSH device hosts.
-- [Private Linux desktops](./linux-desktops.md) — Test native apps and take over a running test through Tailscale.
+- [Private Linux desktops](./linux-desktops.md) — Test native apps and take over a running test in Preview.
 - [Visual replies and MCP apps](./html-renders.md) — Inline HTML charts/diagrams/mockups and interactive MCP Apps.
 - [Voice input](./voice-input.md) — Speech-to-text dictation and transcript cleanup.
 - [Prompt links](./prompt-links.md) — Shareable prefilled draft links and thread links.

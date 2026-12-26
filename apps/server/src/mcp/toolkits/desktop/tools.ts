@@ -9,7 +9,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 export const DesktopToolkit = Toolkit.make(
   Tool.make("thread_desktop", {
     description:
-      "Native Linux GUI tests in this full-access run. Start a private Wayland/XWayland desktop, then launch an app or run commands (e.g. wtype, swaymsg, grim) here with command, args and absolute cwd. Close when done. Only the user can share it. For web use preview_open.",
+      "Native Linux GUI tests in this full-access run. Start a private Wayland/XWayland desktop, then launch an app or run commands (e.g. wtype, swaymsg, grim) here with command, args and absolute cwd. Close when done. Preview streams this desktop. For web use preview_open.",
     parameters: ThreadDesktops.DesktopRequest,
     success: ThreadDesktops.DesktopResult,
     failure: OrchestratorMcpFailure,

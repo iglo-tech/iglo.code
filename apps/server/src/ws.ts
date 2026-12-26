@@ -292,7 +292,6 @@ import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import { remoteSshDeviceHosts } from "./device/localSshDeviceHost.ts";
-import * as ThreadDesktops from "./desktop/ThreadDesktops.ts";
 import * as PreviewManager from "./preview/Manager.ts";
 import { issueAssetUrl } from "./assets/AssetAccess.ts";
 import {
@@ -3445,7 +3444,6 @@ const layerWsRpc = (
   clientAnalyticsProps: Readonly<Record<string, unknown>>,
   serverBrowser: ServerBrowser.ServerBrowser["Service"],
   reportProfiles: ServerBrowser.ProfileReporter,
-  desktops: ThreadDesktops.ThreadDesktops["Service"],
   settingsClient: ServerSettings.SettingsClient,
   /** Set for a socket from this machine or over Tailscale: its uploads may pass the usual cap. */
   directFileAttachments?: ExecutionEnvironmentCapabilities["fileAttachments"],
@@ -5114,8 +5112,6 @@ const layerWsRpc = (
           [WS_METHODS.previewResize]: (input) => previewManager.resize(input),
           [WS_METHODS.previewAdjust]: (input) => previewManager.adjust(input),
           [WS_METHODS.previewClose]: (input) => previewManager.close(input),
-          [WS_METHODS.subscribeThreadDesktop]: ({ threadId }) => desktops.watch(threadId),
-          [WS_METHODS.desktopControl]: (input) => desktops.control(input),
           [WS_METHODS.previewList]: (input) => previewManager.list(input),
           [WS_METHODS.previewClearProfile]: (input) => serverBrowser.clearProfile(input.profileId),
           [WS_METHODS.previewReportProfiles]: (input) => reportProfiles(input),
@@ -5349,7 +5345,6 @@ export const makeWsRoute = <E, R>(
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const serverBrowser = yield* ServerBrowser.ServerBrowser;
-    const desktops = yield* ThreadDesktops.ThreadDesktops;
     const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
     const refusedUpdates = yield* ServerSelfUpdate.RefusedUpdates;
     const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;
@@ -5378,7 +5373,6 @@ export const layer = Layer.unwrap(
                   connection.clientAnalyticsProps,
                   serverBrowser,
                   reportProfiles,
-                  desktops,
                   connection.settingsClient,
                   connection.directFileAttachments,
                 ),

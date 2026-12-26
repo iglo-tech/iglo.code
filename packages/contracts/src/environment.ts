@@ -191,7 +191,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Subscribe to command output only when advertised; older servers never send it. */
   commandOutputStreaming: Schema.optionalKey(Schema.Boolean),
   /** Hosts browser tabs streamed over /api/preview-stream for clients without a local runtime. */
-  threadDesktop: Schema.optionalKey(Schema.Boolean),
   serverBrowser: Schema.optionalKey(Schema.Boolean),
   /** Server links to other environments (`PeerLink`) and its agents can work
       in them. Absent on servers from before linking, which clients must not

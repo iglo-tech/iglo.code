@@ -775,7 +775,8 @@ const make = Effect.gen(function* () {
     if (existing) return existing;
     const { sessions } = yield* manager.list({ threadId: ThreadId.make(threadId) });
     const snapshot = sessions.find(
-      (session) => session.tabId === tabId && session.runtime === "server",
+      (session) =>
+        session.tabId === tabId && session.runtime === "server" && !session.nativeDesktop,
     );
     if (!snapshot) return yield* new ServerBrowserTabNotFoundError({ threadId, tabId });
     return yield* Effect.tryPromise({
@@ -1301,7 +1302,11 @@ const make = Effect.gen(function* () {
 
   const mirrorManagerEvent = (event: PreviewEvent) =>
     Effect.promise(async () => {
-      if (event.type === "opened" && event.snapshot.runtime === "server") {
+      if (
+        event.type === "opened" &&
+        event.snapshot.runtime === "server" &&
+        !event.snapshot.nativeDesktop
+      ) {
         const key = tabKey(event.snapshot.threadId, event.snapshot.tabId);
         if (event.snapshot.automationOwner === undefined || pendingTabs.has(key) || tabs.has(key))
           await ensureTab(event.snapshot).catch(Function.constVoid);

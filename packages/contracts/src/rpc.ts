@@ -650,8 +650,6 @@ export const WS_METHODS = {
   previewResize: "preview.resize",
   previewAdjust: "preview.adjust",
   previewClose: "preview.close",
-  subscribeThreadDesktop: "desktop.subscribe",
-  desktopControl: "desktop.control",
   previewList: "preview.list",
   previewClearProfile: "preview.clearProfile",
   previewReportProfiles: "preview.reportProfiles",
@@ -1099,25 +1097,6 @@ const WsServerGetDatabaseStorageRpc = Rpc.make(WS_METHODS.serverGetDatabaseStora
   stream: true,
   error: EnvironmentAuthorizationError,
 });
-
-const ThreadDesktop = Schema.Struct({
-  sessionId: Schema.String,
-  watchId: Schema.String,
-  sharedX11: Schema.Boolean,
-  viewer: Schema.Literals(["private", "starting", "sharing", "busy", "failed", "disabled"]),
-  url: Schema.NullOr(
-    Schema.String.check(Schema.isPattern(/^https:\/\/[a-z0-9.-]+\.ts\.net:\d+\/$/i)),
-  ),
-});
-export type ThreadDesktop = typeof ThreadDesktop.Type;
-
-const ThreadDesktopControl = Schema.Struct({
-  threadId: ThreadId,
-  sessionId: Schema.String,
-  watchId: Schema.String,
-  action: Schema.Literals(["share", "stop", "close"]),
-});
-export type ThreadDesktopControl = typeof ThreadDesktopControl.Type;
 
 const ThreadHandoffProjectChoice = Schema.Struct({
   id: Project.fields.id,
@@ -3217,17 +3196,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsPreviewResizeRpc,
   WsPreviewAdjustRpc,
   WsPreviewCloseRpc,
-  Rpc.make(WS_METHODS.subscribeThreadDesktop, {
-    payload: Schema.Struct({ threadId: ThreadId }),
-    success: Schema.NullOr(ThreadDesktop),
-    error: EnvironmentAuthorizationError,
-    stream: true,
-  }),
-  Rpc.make(WS_METHODS.desktopControl, {
-    payload: ThreadDesktopControl,
-    success: Schema.Boolean,
-    error: EnvironmentAuthorizationError,
-  }),
   WsPreviewListRpc,
   WsPreviewClearProfileRpc,
   WsPreviewReportProfilesRpc,
