@@ -65,6 +65,7 @@ import {
 } from "./providerInstance.ts";
 import { ContextRotationRatio, DEFAULT_CONTEXT_ROTATION_RATIO } from "./forkContextRotation.ts";
 import { withForkClientDefaults, withForkServerDefaults } from "./forkSettingsDefaults.ts";
+import { LocalJobSettings, LocalJobSettingsPatch } from "./localJobs.ts";
 import { PullRequestMergeMethod } from "./pullRequest.ts";
 import {
   CloudSpeechModelId,
@@ -1792,6 +1793,10 @@ export const ServerSettings = Schema.Struct({
   ),
   sidebarAutoSettleOnMerge: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   backgroundActivity: BackgroundActivitySettings,
+  /** Fork: limits of the local job queue agents send heavy commands to. */
+  localJobs: LocalJobSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed(Schema.decodeSync(LocalJobSettings)({}))),
+  ),
 
   automaticGitFetchInterval: Schema.DurationFromMillis.pipe(
     Schema.withDecodingDefault(
@@ -2470,6 +2475,7 @@ export const ServerSettingsPatch = Schema.Struct({
       ]),
     ),
   ),
+  localJobs: Schema.optionalKey(LocalJobSettingsPatch),
   storageCleanup: Schema.optionalKey(
     Schema.Struct({
       worktreeKeepWhen: Schema.optionalKey(WorktreeKeepWhen),

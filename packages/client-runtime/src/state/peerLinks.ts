@@ -210,6 +210,28 @@ export function createPeerLinkEnvironmentAtoms<R, E>(
       refreshIntervalMs: 30_000,
       idleTtlMs: 0,
     }),
+    /** A linked environment's job queue, read through this one. */
+    localJobs: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:peer-links:local-jobs",
+      tag: WS_METHODS.peerLinksGetLocalJobs,
+      staleTimeMs: 3_000,
+      refreshIntervalMs: 5_000,
+      idleTtlMs: 0,
+    }),
+    localJobLog: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:peer-links:local-job-log",
+      tag: WS_METHODS.peerLinksGetLocalJobLog,
+      staleTimeMs: 3_000,
+      refreshIntervalMs: 5_000,
+      idleTtlMs: 0,
+    }),
+    /** A finished job's log no longer changes, so it is read once. */
+    finishedLocalJobLog: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:peer-links:finished-local-job-log",
+      tag: WS_METHODS.peerLinksGetLocalJobLog,
+      staleTimeMs: 60_000,
+      idleTtlMs: 0,
+    }),
     /** Asks for a one-time pairing with a linked environment. Its answer is a credential: never cached. */
     pairClient: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:peer-links:pair-client",

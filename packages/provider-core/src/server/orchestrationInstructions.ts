@@ -53,6 +53,7 @@ ${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
       ? `Asked by name to change what iglo.code's own sidebar thread rows show: \`theme_set\` does that too`
       : `\`theme_set\` also arranges iglo.code's own sidebar thread rows. Asked by name to change what they show: use it`
   }, never settings.json, and iglo.code's source only when asked to edit it. Any other sidebar is the project's: edit its files.
+- Queue heavy commands (scripts/verify, full tests, builds, typechecks) with job_run. The result wakes this thread. Run quick individual tests in the shell.
 - T3 tools may load late. Try the name once before calling it absent.`,
   `### Visuals and preview
 

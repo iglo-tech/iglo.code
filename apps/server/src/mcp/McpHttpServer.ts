@@ -30,7 +30,7 @@ import * as HttpBody from "effect/http/HttpBody";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import { AuthSessionId, ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
+import { AuthSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { DeviceToolError } from "@t3tools/contracts/device";
 import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
 import { OrchestrationV2LinkedSender } from "@t3tools/contracts/orchestrationV2";
@@ -99,6 +99,9 @@ import { UsageToolkit } from "./toolkits/usage/tools.ts";
 import * as MemoryHandlers from "./toolkits/memory/handlers.ts";
 import { MemoryToolkit } from "./toolkits/memory/tools.ts";
 import * as UsageHandlers from "./toolkits/usage/handlers.ts";
+import { isScheduledRun } from "./threadAccess.ts";
+import { JobsToolkit } from "./toolkits/jobs/tools.ts";
+import * as JobsHandlers from "./toolkits/jobs/handlers.ts";
 import * as ThreadUsageService from "../usage/ThreadUsageService.ts";
 import { ProviderToolkit } from "./toolkits/provider/tools.ts";
 import * as ProviderHandlers from "./toolkits/provider/handlers.ts";
@@ -1308,20 +1311,6 @@ const withToolAnalytics =
         }
         return depth;
       });
-    // Whether the caller's active run was started by a scheduled task.
-    const scheduledRunOf = (threadId: string, runId: RunId | null) =>
-      Option.isNone(threads) || runId === null
-        ? Effect.succeed(false)
-        : Effect.gen(function* () {
-            const id = ThreadId.make(threadId);
-            const { runs } = yield* threads.value.getThreadRecords(id, ["runs"], {
-              runIds: [runId],
-            });
-            const run = runs.find((candidate) => candidate.id === runId);
-            if (run === undefined) return false;
-            const messages = yield* threads.value.getMessagesById(id, [run.userMessageId]);
-            return messages.get(run.userMessageId)?.scheduledTaskId !== undefined;
-          }).pipe(Effect.orElseSucceed(() => false));
     const record =
       /* Request instrumentation already owns the span; keep this helper in that context. */
       Effect.fnUntraced(
@@ -1380,10 +1369,11 @@ const withToolAnalytics =
               ? {}
               : {
                   callerDepth: yield* depthOf(caller),
-                  callerScheduledRun: yield* scheduledRunOf(
-                    invocation.threadId,
-                    caller.activeRunId,
-                  ),
+                  callerScheduledRun:
+                    Option.isSome(threads) &&
+                    (yield* isScheduledRun(threads.value, caller).pipe(
+                      Effect.orElseSucceed(() => false),
+                    )),
                 }),
             targets: targets.filter((thread) => thread !== null),
             outcome,
@@ -1737,6 +1727,7 @@ const layerUsageToolkit = servedToolkitRegistration(UsageToolkit, UsageHandlers.
 );
 
 export const layerMemoryToolkit = servedToolkitRegistration(MemoryToolkit, MemoryHandlers.layer);
+const layerJobsToolkit = servedToolkitRegistration(JobsToolkit, JobsHandlers.layer);
 
 // Only the unreleased Nitro app can place these widgets, so agents see the tools behind a flag.
 const layerHomeWidgetToolkit = Layer.unwrap(
@@ -1837,6 +1828,7 @@ export const layerTools = Layer.mergeAll(
   layerThemeToolkit,
   layerUsageToolkit,
   layerMemoryToolkit,
+  layerJobsToolkit,
   layerProviderToolkit,
   layerHomeWidgetToolkit,
   servedToolkitRegistration(DesktopToolkit, DesktopHandlers.layer),

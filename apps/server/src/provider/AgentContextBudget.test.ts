@@ -113,6 +113,7 @@ import budget from "./agentContextBudget.json" with { type: "json" };
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as MemoryBinaryResolver from "../memory/MemoryBinaryResolver.ts";
 import * as MemoryInstallation from "../memory/MemoryInstallation.ts";
+import { layerJobs } from "../localJobs/LocalJobRunner.testkit.ts";
 import * as MemoryService from "../memory/MemoryService.ts";
 import * as OwnLinkOrigins from "../peer/OwnLinkOrigins.ts";
 import * as ProviderInstallation from "./providerInstallation.ts";
@@ -356,6 +357,7 @@ const layerPeersAndHandoff = Layer.mergeAll(
 ).pipe(Layer.provideMerge(layerPeerForwarding));
 
 const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
+  Layer.provide(layerJobs),
   Layer.provide(ThreadDesktops.layer),
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provide(PullRequestSyncReactor.layer),

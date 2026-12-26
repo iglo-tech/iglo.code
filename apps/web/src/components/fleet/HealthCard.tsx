@@ -113,7 +113,7 @@ function Meter({
 }) {
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(3rem,7rem)_auto] items-center gap-3 text-xs">
-      <span className="truncate text-muted-foreground">{label}</span>
+      <span className="wrap-anywhere text-muted-foreground">{label}</span>
       <span className={cn("h-1.5 overflow-hidden rounded-full", trackClassName)}>
         <span
           className={cn("block h-full rounded-full", fillClassName)}

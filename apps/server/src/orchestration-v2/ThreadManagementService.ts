@@ -68,6 +68,7 @@ import {
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { threadTranscriptHeader } from "@t3tools/shared/threadTranscript";
 import { AgentScope } from "@t3tools/shared/AgentScope";
+import { LocalJobRunner } from "../localJobs/LocalJobRunner.ts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -793,6 +794,7 @@ const make = Effect.gen(function* () {
   const layerScope = yield* Effect.scope;
   const pendingCloses = yield* FiberMap.make<string>();
   const agentScope = yield* AgentScope;
+  const jobs = yield* Effect.serviceOption(LocalJobRunner);
   const legacyImporter = yield* LegacyV1ThreadImporter.LegacyV1ThreadImporter;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
@@ -2281,6 +2283,7 @@ const make = Effect.gen(function* () {
                 })).providerTurns.findLast(
                   (turn) => !isActiveRun(target) || turn.status === "running",
                 );
+          if (Option.isSome(jobs)) yield* jobs.value.cancelThread(input.threadId);
           // Shared scopes are never tracked per thread, so this only kills the thread's own agent.
           const killed = yield* agentScope.kill(input.threadId);
           return { providerThreads: records.providerThreads, providerTurn, target, killed };

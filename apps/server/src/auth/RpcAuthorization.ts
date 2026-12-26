@@ -118,6 +118,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.peerLinksThreadItem]: AuthOrchestrationReadScope,
   [WS_METHODS.peerLinksGetHostHealth]: AuthDiagnosticsReadScope,
   [WS_METHODS.peerLinksGetHostHealthHistory]: AuthDiagnosticsReadScope,
+  [WS_METHODS.peerLinksGetLocalJobs]: AuthDiagnosticsReadScope,
+  [WS_METHODS.peerLinksGetLocalJobLog]: AuthDiagnosticsReadScope,
   // Moving a thread drives the linked environment through this one's link.
   [WS_METHODS.threadHandoffOptions]: AuthOrchestrationReadScope,
   [WS_METHODS.threadHandoffStart]: AuthOrchestrationOperateScope,
@@ -143,6 +145,10 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverGetHostResources]: AuthOrchestrationReadScope,
   [WS_METHODS.serverGetHostHealth]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverGetHostHealthHistory]: AuthDiagnosticsReadScope,
+  [WS_METHODS.localJobsGetLog]: AuthDiagnosticsReadScope,
+  // Cancelling signals the job's processes, as closing a terminal does.
+  [WS_METHODS.localJobsCancel]: AuthTerminalOperateScope,
+  [WS_METHODS.localJobsPromote]: AuthOrchestrationOperateScope,
   [WS_METHODS.serverGetProcessResourceHistory]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverGetResourceTelemetryHistory]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverRetryResourceTelemetry]: AuthDiagnosticsReadScope,
@@ -243,6 +249,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.memoryGetStatus]: AuthOrchestrationReadScope,
   [WS_METHODS.memorySubscribeStatus]: AuthOrchestrationReadScope,
   [WS_METHODS.memoryGetProjectStatus]: AuthOrchestrationReadScope,
+  [WS_METHODS.subscribeLocalJobs]: AuthDiagnosticsReadScope,
   [WS_METHODS.vcsRefreshStatus]: AuthOrchestrationReadScope,
   [WS_METHODS.gitResolvePullRequest]: AuthOrchestrationReadScope,
   [WS_METHODS.vcsListRefs]: AuthOrchestrationReadScope,
@@ -356,7 +363,15 @@ const requiredScopesForRpcCall = (
   if (method === WS_METHODS.serverRetryResourceTelemetry) {
     return [AuthEnvironmentMaintainScope, AuthDiagnosticsReadScope];
   }
-  if (method === WS_METHODS.serverGetWrappedHistory) {
+  if (
+    [
+      WS_METHODS.subscribeLocalJobs,
+      WS_METHODS.localJobsGetLog,
+      WS_METHODS.peerLinksGetLocalJobs,
+      WS_METHODS.peerLinksGetLocalJobLog,
+      WS_METHODS.serverGetWrappedHistory,
+    ].some((tag) => tag === method)
+  ) {
     return [AuthDiagnosticsReadScope, AuthOrchestrationReadScope];
   }
   if (method === WS_METHODS.assetsCreateUrl) {

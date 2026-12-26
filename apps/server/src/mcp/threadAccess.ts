@@ -195,6 +195,20 @@ export interface Caller {
   readonly limits: CallerLimits;
 }
 
+export const isScheduledRun = Effect.fn("mcp.isScheduledRun")(function* (
+  threads: Caller["threads"],
+  thread: OrchestrationV2ThreadShell,
+) {
+  if (thread.activeRunId === null) return false;
+  const { runs } = yield* threads.getThreadRecords(thread.id, ["runs"], {
+    runIds: [thread.activeRunId],
+  });
+  const run = runs.find((candidate) => candidate.id === thread.activeRunId);
+  if (run === undefined) return false;
+  const messages = yield* threads.getMessagesById(thread.id, [run.userMessageId]);
+  return messages.get(run.userMessageId)?.scheduledTaskId !== undefined;
+});
+
 export const readCaller = Effect.fn("mcp.readCaller")(function* () {
   const scope = yield* McpInvocationContext.McpInvocationContext;
   if (!scope.capabilities.has("orchestration")) {
