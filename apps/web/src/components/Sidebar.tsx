@@ -1,3 +1,4 @@
+import { useActiveBots } from "../state/bots";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -273,7 +274,7 @@ import {
   SidebarThreadGroup,
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
-import { SidebarChromeFooter } from "./sidebar/SidebarChrome";
+import { SidebarPanel } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
@@ -1226,6 +1227,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     Schema.Boolean,
   );
   const [botsScope, setBotsScope] = useLocalStorage(BOTS_SCOPE_KEY, false, Schema.Boolean);
+  const bots = useActiveBots();
   const setProjectScopeKeys = (keys: readonly string[]) => {
     clearSelection();
     setAttentionScope(false);
@@ -1240,8 +1242,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const selectBotsScope = () => {
     setProjectScopeKeys([]);
     setBotsScope(true);
+    if (isMobile) setOpenMobile(false);
+    void router.navigate({ to: "/bots" });
   };
-  // Needs you and Bots each list threads from every project.
   const railFilterScope = attentionScope || botsScope;
   // A scope whose project is gone reads as all projects once every snapshot has
   // loaded. The stored keys are left alone, so the scope returns with its project.
@@ -1293,7 +1296,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return attentionThreadKeys.has(key) || key === routeRowThreadKey;
       })
     : botsScope
-      ? listedThreads.filter((thread) => thread.isBot === true)
+      ? []
       : listedThreads;
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
@@ -3916,26 +3919,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   return (
     <SidebarFolderDrop>
       <div className="flex flex-1 min-h-0 w-full flex-row overflow-hidden">
-        {projectGroups.length > 0 || isMobile ? (
-          <SidebarProjectSwitcher
-            projectGroups={scopeGroups}
-            selectedProjectKeys={projectScopeKeys}
-            attentionSelected={attentionScope}
-            attentionCount={attentionThreadKeys.size + workflowAskProjectKeys.length}
-            workflowAskProjectKeys={workflowAskProjectKeys}
-            onSelectAttention={selectAttentionScope}
-            botsSelected={botsScope}
-            onSelectBots={selectBotsScope}
-            onSelectAll={() => setProjectScopeKeys([])}
-            onSelectProject={(key) => setProjectScopeKeys([key])}
-            onToggleProject={toggleProjectScopeKey}
-            onContextMenu={handleProjectFolderContextMenu}
-            threads={threads}
-            delegatedUnderParent={delegatedUnderParent}
-            isThreadWorking={isSidebarThreadWorking}
-          />
-        ) : null}
-        <div className="flex flex-1 min-w-0 h-full flex-col overflow-hidden">
+        <SidebarProjectSwitcher
+          projectGroups={scopeGroups}
+          selectedProjectKeys={projectScopeKeys}
+          attentionSelected={attentionScope}
+          attentionCount={attentionThreadKeys.size + workflowAskProjectKeys.length}
+          workflowAskProjectKeys={workflowAskProjectKeys}
+          onSelectAttention={selectAttentionScope}
+          botsSelected={botsScope}
+          botCount={bots.reduce((sum, bot) => sum + (bot.openCardCount ?? 0), 0)}
+          onSelectBots={selectBotsScope}
+          onSelectAll={() => setProjectScopeKeys([])}
+          onSelectProject={(key) => setProjectScopeKeys([key])}
+          onToggleProject={toggleProjectScopeKey}
+          onContextMenu={handleProjectFolderContextMenu}
+          threads={threads}
+          delegatedUnderParent={delegatedUnderParent}
+          isThreadWorking={isSidebarThreadWorking}
+        />
+        <SidebarPanel bots={botsScope ? bots : null}>
           <SidebarContent
             ref={sidebarContentRef}
             className={cn(
@@ -4097,19 +4099,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           : scopedProjectGroups.length > 1
                             ? gt`No threads in these projects yet`
                             : gt`No threads in ${{ project: scopedProjectGroups[0]!.displayName }} yet`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setProjectScopeKeys([])}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-                      >
-                        <T>Show all projects</T>
-                      </button>
-                    </>
-                  ) : botsScope ? (
-                    <>
-                      <span>
-                        <T>No bots yet. Turn on Bot in a new thread to start one.</T>
                       </span>
                       <button
                         type="button"
@@ -4695,8 +4684,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ) : null}
             </SidebarGroup>
           </SidebarContent>
-          <SidebarChromeFooter />
-        </div>
+        </SidebarPanel>
       </div>
     </SidebarFolderDrop>
   );

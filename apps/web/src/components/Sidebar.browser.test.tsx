@@ -89,9 +89,10 @@ vi.mock("../commandPaletteBus", () => ({
   openCommandPalette: vi.fn(),
   isCommandPaletteOpen: () => false,
 }));
-vi.mock("./sidebar/SidebarChrome", () => ({
-  SidebarChromeFooter: () => null,
-}));
+vi.mock("../state/bots", async () => {
+  const { bot } = await import("../../test/fixtures/botFixtures");
+  return { useActiveBots: () => [{ ...bot, openCardCount: 3 }] };
+});
 
 function project(id: string): Project {
   return {
@@ -1383,7 +1384,7 @@ describe("sidebar bots", () => {
     expect(botItem?.className).toBe(plainItem?.className);
   });
 
-  it("lists only bots from every project under Bots, and everything again under All projects", async () => {
+  it("opens the attention inbox with counts and returns to the legacy thread list", async () => {
     localStorage.removeItem("iglo-code:sidebar:bots-scope");
     await using screen = await renderMixedSidebar();
     await expect.element(screen.getByRole("button", { name: /Plain thread/ })).toBeInTheDocument();
@@ -1392,8 +1393,13 @@ describe("sidebar bots", () => {
     await expect
       .element(screen.getByRole("button", { name: "Bots", exact: true }))
       .toHaveAttribute("aria-pressed", "true");
-    await expect.element(screen.getByRole("button", { name: /Alpha bot/ })).toBeInTheDocument();
-    await expect.element(screen.getByRole("button", { name: /Beta bot/ })).toBeInTheDocument();
+    await expect.poll(() => screen.router?.state.location.pathname).toBe("/bots");
+    await expect
+      .element(screen.getByRole("link", { name: /Release desk/ }))
+      .toHaveAttribute("href", "/bots/release");
+    expect(screen.getByRole("button", { name: "Bots", exact: true }).element().textContent).toBe(
+      "3",
+    );
     await expect
       .element(screen.getByRole("button", { name: /Plain thread/ }))
       .not.toBeInTheDocument();
