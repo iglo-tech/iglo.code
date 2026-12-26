@@ -188,6 +188,7 @@ const makeLayer = (
       Layer.mergeAll(
         layerAdapters,
         Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+        SqlitePersistence.layerMemory,
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),

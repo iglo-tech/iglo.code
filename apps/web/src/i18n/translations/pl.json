@@ -14186,5 +14186,20 @@
   "240fcaef8d453ea4": "Przekroczony czas",
   "d5f689913203fc5a": "Nieudane",
   "896294e495f6fc89": "Wczytywanie logu…",
-  "fc6012fd5e61997a": "Brak danych wyjściowych."
+  "fc6012fd5e61997a": "Brak danych wyjściowych.",
+  "89070b90c828c15d": [["changeRequest"], " #", ["number"], " – już scalono"],
+  "2241e48a05295b69": [["changeRequest"], " #", ["number"], " – już zamknięto"],
+  "c0d96bfefa386713": [
+    [
+      "watching",
+      "plural",
+      {
+        "one": ["Obserwowano ", ["watching"], " pull request, nie obserwowano ", ["unwatched"]],
+        "few": ["Obserwowano ", ["watching"], " pull requesty, nie obserwowano ", ["unwatched"]],
+        "many": ["Obserwowano ", ["watching"], " pull requestów, nie obserwowano ", ["unwatched"]],
+        "other": ["Obserwowano ", ["watching"], " pull requestów, nie obserwowano ", ["unwatched"]]
+      }
+    ]
+  ],
+  "47941cb21442b684": [["count", "plural", { "one": ["Nie obserwowano ", ["count"], " pull requesta"], "few": ["Nie obserwowano ", ["count"], " pull requestów"], "many": ["Nie obserwowano ", ["count"], " pull requestów"], "other": ["Nie obserwowano ", ["count"], " pull requestów"] }]]
 }

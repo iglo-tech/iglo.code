@@ -12850,5 +12850,9 @@
   "240fcaef8d453ea4": "Timed out",
   "d5f689913203fc5a": "Failed",
   "896294e495f6fc89": "Reading log…",
-  "fc6012fd5e61997a": "No output yet."
+  "fc6012fd5e61997a": "No output yet.",
+  "89070b90c828c15d": [["changeRequest"], " #", ["number"], " already merged"],
+  "2241e48a05295b69": [["changeRequest"], " #", ["number"], " already closed"],
+  "c0d96bfefa386713": [["watching", "plural", { "one": ["Watching ", ["watching"], " pull request, ", ["unwatched"], " not watched"], "other": ["Watching ", ["watching"], " pull requests, ", ["unwatched"], " not watched"] }]],
+  "47941cb21442b684": [["count", "plural", { "one": ["Did not watch ", ["count"], " pull request"], "other": ["Did not watch ", ["count"], " pull requests"] }]]
 }

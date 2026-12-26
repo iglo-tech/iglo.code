@@ -12396,5 +12396,9 @@
   "240fcaef8d453ea4": "已超时",
   "d5f689913203fc5a": "失败",
   "896294e495f6fc89": "正在读取日志…",
-  "fc6012fd5e61997a": "暂无输出。"
+  "fc6012fd5e61997a": "暂无输出。",
+  "89070b90c828c15d": [["changeRequest"], " #", ["number"], " 已合并"],
+  "2241e48a05295b69": [["changeRequest"], " #", ["number"], " 已关闭"],
+  "c0d96bfefa386713": [["watching", "plural", { "other": ["正在关注 ", ["watching"], " 个 pull request，", ["unwatched"], " 个未关注"] }]],
+  "47941cb21442b684": [["count", "plural", { "other": ["未关注 ", ["count"], " 个 pull request "] }]]
 }

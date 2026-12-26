@@ -42,11 +42,12 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
 import { projectSubdirectory } from "@t3tools/shared/cloneDestination";
+import { projectsWithRepository } from "@t3tools/shared/repositoryProjects";
 
 import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import type * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
 import { AttachmentToolkit } from "../../mcp/toolkits/attachment/tools.ts";
-import { ProjectToolkit } from "../../mcp/toolkits/project/tools.ts";
+import { type ProjectListRow, ProjectToolkit } from "../../mcp/toolkits/project/tools.ts";
 import * as CommandReceiptStore from "../../orchestration-v2/CommandReceiptStore.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import { importedThreadId } from "../../orchestration-v2/ThreadImportService.ts";
@@ -411,7 +412,7 @@ const make = Effect.gen(function* () {
       } as const;
     }
     const key = repositoryGroupingKeyOf(identity);
-    const matchesById = new Map<ProjectId, ThreadHandoffProjectChoice>();
+    const rowsById = new Map<ProjectId, ThreadHandoffProjectPage["projects"][number]>();
     let cursor: number | null = 0;
     while (cursor !== null) {
       const page: ThreadHandoffProjectPage = yield* forwarding
@@ -420,14 +421,22 @@ const make = Effect.gen(function* () {
           cursor,
         })
         .pipe(Effect.mapError(fromRemote));
-      for (const { id, title, workspaceRoot, repositoryIdentity } of page.projects) {
-        if (repositoryIdentity && repositoryGroupingKeyOf(repositoryIdentity) === key) {
-          matchesById.set(id, { id, title, workspaceRoot });
-        }
-      }
+      for (const row of page.projects) rowsById.set(row.id, row);
       cursor = page.nextCursor;
     }
-    const matches = [...matchesById.values()];
+    const matches = projectsWithRepository(
+      [...rowsById.values()].map((row) => ({
+        ...row,
+        repositoryIdentity: row.repositoryIdentity && {
+          canonicalKey: repositoryGroupingKeyOf(row.repositoryIdentity),
+        },
+      })),
+      key,
+    ).map(({ id, title, workspaceRoot }): ThreadHandoffProjectChoice => ({
+      id,
+      title,
+      workspaceRoot,
+    }));
     if (matches.length === 0 && canAutoProvision) return { projectId: null, reason: null } as const;
     if (matches.length === 1) return { projectId: matches[0]!.id, reason: null } as const;
     return {

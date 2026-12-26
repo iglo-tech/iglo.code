@@ -1143,6 +1143,7 @@ export const ThreadHandoffProjectPage = Schema.Struct({
     Schema.Struct({
       ...ThreadHandoffProjectChoice.fields,
       repositoryIdentity: Schema.optional(Schema.NullOr(HandoffRepositoryIdentity)),
+      archivedAt: Schema.optional(Schema.NullOr(Schema.String)),
     }),
   ),
   nextCursor: Schema.NullOr(NonNegativeInt),

@@ -13139,5 +13139,9 @@
   "240fcaef8d453ea4": "Tidsgräns nådd",
   "d5f689913203fc5a": "Misslyckades",
   "896294e495f6fc89": "Läser logg…",
-  "fc6012fd5e61997a": "Ingen utdata än."
+  "fc6012fd5e61997a": "Ingen utdata än.",
+  "89070b90c828c15d": [["changeRequest"], " #", ["number"], " redan mergad"],
+  "2241e48a05295b69": [["changeRequest"], " #", ["number"], " redan stängd"],
+  "c0d96bfefa386713": [["watching", "plural", { "one": ["Bevakar ", ["watching"], " pull request, ", ["unwatched"], " bevakas inte"], "other": ["Bevakar ", ["watching"], " pull requests, ", ["unwatched"], " bevakas inte"] }]],
+  "47941cb21442b684": [["count", "plural", { "one": ["Bevakade inte ", ["count"], " pull request"], "other": ["Bevakade inte ", ["count"], " pull requests"] }]]
 }

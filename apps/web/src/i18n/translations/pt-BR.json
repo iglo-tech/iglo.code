@@ -13349,5 +13349,9 @@
   "240fcaef8d453ea4": "Tempo esgotado",
   "d5f689913203fc5a": "Falhou",
   "896294e495f6fc89": "Lendo log…",
-  "fc6012fd5e61997a": "Nenhuma saída ainda."
+  "fc6012fd5e61997a": "Nenhuma saída ainda.",
+  "89070b90c828c15d": [["changeRequest"], " #", ["number"], " já foi mesclado"],
+  "2241e48a05295b69": [["changeRequest"], " #", ["number"], " já foi fechado"],
+  "c0d96bfefa386713": [["watching", "plural", { "one": ["Acompanhando ", ["watching"], " pull request, ", ["unwatched"], " sem acompanhar"], "other": ["Acompanhando ", ["watching"], " pull requests, ", ["unwatched"], " sem acompanhar"] }]],
+  "47941cb21442b684": [["count", "plural", { "one": ["Não acompanhou ", ["count"], " pull request"], "other": ["Não acompanhou ", ["count"], " pull requests"] }]]
 }

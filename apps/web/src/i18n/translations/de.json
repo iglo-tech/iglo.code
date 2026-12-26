@@ -13645,5 +13645,9 @@
   "240fcaef8d453ea4": "Zeitüberschreitung",
   "d5f689913203fc5a": "Fehlgeschlagen",
   "896294e495f6fc89": "Log wird gelesen…",
-  "fc6012fd5e61997a": "Noch keine Ausgabe."
+  "fc6012fd5e61997a": "Noch keine Ausgabe.",
+  "89070b90c828c15d": [["changeRequest"], " #", ["number"], " bereits gemergt"],
+  "2241e48a05295b69": [["changeRequest"], " #", ["number"], " bereits geschlossen"],
+  "c0d96bfefa386713": [["watching", "plural", { "one": ["Beobachtet ", ["watching"], " Pull Request, ", ["unwatched"], " nicht beobachtet"], "other": ["Beobachtet ", ["watching"], " Pull Requests, ", ["unwatched"], " nicht beobachtet"] }]],
+  "47941cb21442b684": [["count", "plural", { "one": [["count"], " Pull Request nicht beobachtet"], "other": [["count"], " Pull Requests nicht beobachtet"] }]]
 }

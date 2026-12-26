@@ -13452,5 +13452,9 @@
   "240fcaef8d453ea4": "Délai dépassé",
   "d5f689913203fc5a": "Échec",
   "896294e495f6fc89": "Lecture du journal…",
-  "fc6012fd5e61997a": "Aucune sortie pour l'instant."
+  "fc6012fd5e61997a": "Aucune sortie pour l'instant.",
+  "89070b90c828c15d": [["changeRequest"], " #", ["number"], " déjà fusionnée"],
+  "2241e48a05295b69": [["changeRequest"], " #", ["number"], " déjà fermée"],
+  "c0d96bfefa386713": [["watching", "plural", { "one": ["Surveillance de ", ["watching"], " pull request, ", ["unwatched"], " non surveillée(s)"], "other": ["Surveillance de ", ["watching"], " pull requests, ", ["unwatched"], " non surveillée(s)"] }]],
+  "47941cb21442b684": [["count", "plural", { "one": [["count"], " pull request non surveillée"], "other": [["count"], " pull requests non surveillées"] }]]
 }
