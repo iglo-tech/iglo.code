@@ -12,6 +12,8 @@ import { useState, type KeyboardEvent } from "react";
 import type { BotCommands } from "../../state/bots";
 import ChatMarkdown from "../ChatMarkdown";
 import { HtmlRenderFrame } from "../chat/HtmlRenderFrame";
+import { Radio, RadioGroup } from "../ui/radio-group";
+import { Checkbox } from "../ui/checkbox";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
@@ -99,6 +101,70 @@ export function BotCard({
       if (answer && !locked) send(answer);
     }
   };
+  const items = open && card.items.length > 0 && (
+    <div className="divide-y rounded-lg border">
+      {card.items.map((item) => {
+        const selected = draft.selectedOptionIds.includes(item.id);
+        const comment = Object.hasOwn(draft.itemComments, item.id)
+          ? (draft.itemComments[item.id] ?? "")
+          : "";
+        const active = editing === item.id;
+        return (
+          <div key={item.id} className="space-y-2 px-3 py-2 has-checked:bg-accent/40">
+            <div className="flex items-start gap-1">
+              <label className="flex min-w-0 flex-1 items-start gap-2 py-0.5">
+                {item.kind === "option" && card.selectionMode !== "none" ? (
+                  card.selectionMode === "single" ? (
+                    <Radio value={item.id} disabled={locked} />
+                  ) : (
+                    <Checkbox
+                      checked={selected}
+                      disabled={locked}
+                      onCheckedChange={() => change({ option: item.id, mode: "multi" })}
+                    />
+                  )
+                ) : (
+                  <span className="inline-flex w-4.5 shrink-0 justify-center sm:w-4">•</span>
+                )}
+                <span className="min-w-0 wrap-anywhere">
+                  <span className="font-medium">{item.label}</span>{" "}
+                  {item.recommended && <Badge variant="success" size="sm">{gt`Recommended`}</Badge>}
+                  {item.description && (
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {item.description}
+                    </span>
+                  )}
+                </span>
+              </label>
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={locked}
+                aria-expanded={active}
+                onClick={() => setEditing(active ? null : item.id)}
+              >
+                {comment.trim() ? <MessageSquareTextIcon /> : <PlusIcon />}
+                {gt`Comment`}
+              </Button>
+            </div>
+            {active && (
+              <Textarea
+                size="sm"
+                rows={1}
+                resizable={false}
+                autoFocus
+                aria-label={gt`Comment on ${{ item: item.label }}`}
+                value={comment}
+                disabled={locked}
+                onChange={(e) => change({ item: item.id, text: e.target.value })}
+                onKeyDown={keyDown}
+              />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
   const date = new Date(card.updatedAt).toISOString();
   return (
     <article
@@ -155,68 +221,18 @@ export function BotCard({
         >{gt`Move back to Open`}</Button>
       ) : (
         <>
-          {card.items.length > 0 && (
-            <div className="divide-y rounded-lg border">
-              {card.items.map((item) => {
-                const selected = draft.selectedOptionIds.includes(item.id);
-                const comment = Object.hasOwn(draft.itemComments, item.id)
-                  ? (draft.itemComments[item.id] ?? "")
-                  : "";
-                const active = editing === item.id;
-                return (
-                  <div key={item.id} className="space-y-2 px-3 py-2 has-checked:bg-accent/40">
-                    <div className="flex items-start gap-1">
-                      <label className="flex min-w-0 flex-1 items-baseline gap-2 py-0.5">
-                        {item.kind === "option" && card.selectionMode !== "none" ? (
-                          <input
-                            type={card.selectionMode === "multi" ? "checkbox" : "radio"}
-                            name={card.id}
-                            checked={selected}
-                            disabled={locked}
-                            onChange={() => change({ option: item.id, mode: card.selectionMode })}
-                          />
-                        ) : (
-                          <span>•</span>
-                        )}
-                        <span className="min-w-0 wrap-anywhere">
-                          <span className="font-medium">{item.label}</span>{" "}
-                          {item.recommended && (
-                            <Badge variant="success" size="sm">{gt`Recommended`}</Badge>
-                          )}
-                          {item.description && (
-                            <span className="mt-0.5 block text-xs text-muted-foreground">
-                              {item.description}
-                            </span>
-                          )}
-                        </span>
-                      </label>
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        disabled={locked}
-                        aria-expanded={active}
-                        onClick={() => setEditing(active ? null : item.id)}
-                      >
-                        {comment.trim() ? <MessageSquareTextIcon /> : <PlusIcon />}
-                        {gt`Comment`}
-                      </Button>
-                    </div>
-                    {active && (
-                      <Textarea
-                        size="sm"
-                        rows={1}
-                        autoFocus
-                        aria-label={gt`Comment on ${{ item: item.label }}`}
-                        value={comment}
-                        disabled={locked}
-                        onChange={(e) => change({ item: item.id, text: e.target.value })}
-                        onKeyDown={keyDown}
-                      />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+          {card.selectionMode === "single" && items ? (
+            <RadioGroup
+              aria-label={card.title}
+              value={draft.selectedOptionIds[0] ?? null}
+              onValueChange={(value) => {
+                if (typeof value === "string") change({ option: value, mode: "single" });
+              }}
+            >
+              {items}
+            </RadioGroup>
+          ) : (
+            items
           )}
           <div className="flex flex-wrap gap-1 text-muted-foreground">
             {(["explain", "describe", "recommend", "visualize"] as const).map((action) => (
@@ -255,9 +271,9 @@ export function BotCard({
                 ))}
             </details>
           ))}
-          <footer className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
+          <footer className="space-y-2 border-t pt-3">
             {done && (
-              <>
+              <div className="flex items-center justify-end gap-2">
                 <Button
                   size="sm"
                   variant="ghost"
@@ -269,14 +285,15 @@ export function BotCard({
                   disabled={locked || !!answer}
                   onClick={() => send({ action: "ack" })}
                 >{gt`Ack`}</Button>
-              </>
+              </div>
             )}
-            {(!done || reply || answer) && (
-              <>
+            {(!done || reply) && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <div className="min-w-36 flex-1">
                   <Textarea
                     size="sm"
                     rows={1}
+                    resizable={false}
                     disabled={locked}
                     placeholder={gt`Add a note…`}
                     value={draft.freeText}
@@ -297,7 +314,7 @@ export function BotCard({
                   disabled={locked || !answer}
                   onClick={() => answer && send(answer)}
                 >{gt`Send`}</Button>
-              </>
+              </div>
             )}
           </footer>
         </>

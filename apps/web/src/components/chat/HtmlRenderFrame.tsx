@@ -80,13 +80,16 @@ function InlineFrame(props: { html: string; title: string }) {
     .map(([name, value]) => name + ":" + value.replaceAll("<", "") + ";")
     .join("");
   const css = "<style>:root{color-scheme:" + theme.appearance + ";" + colors + "}</style>";
+  const html = /<\/head\s*>/i.test(props.html)
+    ? props.html.replace(/<\/head\s*>/i, (closing) => css + closing)
+    : css + props.html;
   return (
     <iframe
       sandbox=""
       referrerPolicy="no-referrer"
       title={props.title}
-      srcDoc={props.html + css}
-      className="block h-64 w-full rounded-md border"
+      srcDoc={html}
+      className="block h-64 w-full rounded-md"
     />
   );
 }

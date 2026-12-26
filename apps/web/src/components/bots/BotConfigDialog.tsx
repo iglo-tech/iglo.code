@@ -49,6 +49,7 @@ export function BotConfigDialog({
       setInvalid(true);
       return;
     }
+    setInvalid(false);
     setBusy(true);
     const result = await commands.upsert({
       ...(bot ? { id: bot.id } : {}),
@@ -132,7 +133,12 @@ export function BotConfigDialog({
                   </fieldset>
                 ))}
               </details>
-              {invalid && <p role="alert">{gt`Check the name, environment ID and model pairs.`}</p>}
+              {invalid && (
+                <p
+                  role="alert"
+                  className="text-xs text-destructive"
+                >{gt`Check the name, environment ID and model pairs.`}</p>
+              )}
             </fieldset>
           </form>
         </DialogPanel>

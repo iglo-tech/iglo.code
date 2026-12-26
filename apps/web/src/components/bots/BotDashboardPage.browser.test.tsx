@@ -170,3 +170,40 @@ it("creates a bot from an empty inbox and points unconfigured servers to Fleet",
     models: null,
   });
 });
+
+it("anchors Reply and Ack above the follow-up and preserves a collapsed draft", async () => {
+  const data = fixture([card("done", { kind: "done", items: [] })]);
+  await using screen = await render(<Dashboard data={data} />);
+  const reply = button("Reply"),
+    ack = button("Ack");
+  const left = reply.element().getBoundingClientRect().left;
+  await reply.click();
+  expect(reply.element().getBoundingClientRect().left).toBe(left);
+  expect(button("Send").element().getBoundingClientRect().top).toBeGreaterThan(
+    ack.element().getBoundingClientRect().bottom,
+  );
+  const note = screen.getByPlaceholder("Add a note…");
+  await note.fill("What changed?");
+  await reply.click();
+  await expect.element(reply).toHaveAttribute("aria-pressed", "false");
+  await expect.element(note).not.toBeInTheDocument();
+  await reply.click();
+  await expect.element(reply).toHaveAttribute("aria-pressed", "true");
+  await expect.element(note).toHaveValue("What changed?");
+});
+
+it("shows archived settings without an open count and clears corrected validation errors", async () => {
+  const data = { ...fixture([]), bots: [{ ...bot, archived: true }] };
+  await using screen = await render(<Dashboard data={data} botId={bot.id} />);
+  await expect.element(screen.getByText("This bot is archived.")).toBeVisible();
+  expect(screen.container.textContent).not.toContain("0 open");
+  await button("Bot settings").click();
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  await name.fill(" ");
+  await button("Save").click();
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  await name.fill("Release desk");
+  await button("Save").click();
+  expect(data.commands.upsert).toHaveBeenCalledOnce();
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+});

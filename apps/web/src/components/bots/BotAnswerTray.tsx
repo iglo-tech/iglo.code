@@ -29,29 +29,34 @@ export function BotAnswerTray({
         {rows.map((group) => (
           <div key={group[0]?.card.id} className="space-y-1 border-s-2 ps-2">
             {group.map(({ card, input, summary }) => (
-              <div key={card.id} className="flex flex-wrap items-center gap-1 text-xs">
-                <div className="min-w-28 flex-1">
+              <div
+                key={card.id}
+                className="flex flex-col gap-1.5 text-xs sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0 sm:flex-1">
                   <p className="truncate font-medium">{card.title}</p>
                   <p className="truncate text-muted-foreground">{summary}</p>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  disabled={disabled}
-                  onClick={() => send(input)}
-                >{gt`Send now`}</Button>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  disabled={disabled}
-                  onClick={() => edit(card.id)}
-                >{gt`Edit`}</Button>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  disabled={disabled}
-                  onClick={() => remove(card.id)}
-                >{gt`Remove`}</Button>
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={disabled}
+                    onClick={() => send(input)}
+                  >{gt`Send now`}</Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={disabled}
+                    onClick={() => edit(card.id)}
+                  >{gt`Edit`}</Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={disabled}
+                    onClick={() => remove(card.id)}
+                  >{gt`Remove`}</Button>
+                </div>
               </div>
             ))}
           </div>

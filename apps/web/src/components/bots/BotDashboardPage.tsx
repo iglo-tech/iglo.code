@@ -49,6 +49,7 @@ function Intake({ bot, commands }: { bot: BotRecord; commands: BotCommands }) {
       <div className="min-w-[min(100%,16rem)] flex-1">
         <Textarea
           rows={1}
+          resizable={false}
           placeholder={gt`Ask or assign something to ${{ name: bot.name }}…`}
           value={text}
           disabled={sending}
@@ -150,11 +151,13 @@ export function Dashboard({
           {bot?.name ?? (botId ? gt`Bots` : gt`All Bots`)}
         </h1>
         {bot?.projectRepo && (
-          <div className="min-w-0 truncate text-xs text-muted-foreground" dir="ltr">
+          <div className="hidden min-w-0 truncate text-xs text-muted-foreground sm:block" dir="ltr">
             {bot.projectRepo}
           </div>
         )}
-        {!loading && <Badge variant="secondary">{gt`${{ count: open.length }} open`}</Badge>}
+        {!loading && !bot?.archived && (
+          <Badge variant="secondary">{gt`${{ count: open.length }} open`}</Badge>
+        )}
         <div className="ms-auto">
           {canEdit &&
             !error &&
@@ -196,7 +199,12 @@ export function Dashboard({
           ) : botId && !bot ? (
             <p>{gt`Bot not found`}</p>
           ) : bot?.archived ? (
-            <Button disabled={!canEdit} onClick={() => setConfig(bot)}>{gt`Archived`}</Button>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-muted-foreground">{gt`This bot is archived.`}</p>
+              {canEdit && (
+                <Button variant="outline" onClick={() => setConfig(bot)}>{gt`Bot settings`}</Button>
+              )}
+            </div>
           ) : (
             <>
               {bot ? (
