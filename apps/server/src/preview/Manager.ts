@@ -35,6 +35,7 @@ export class PreviewManager extends Context.Service<
     readonly open: (
       input: PreviewOpenInput & {
         readonly automationOwner?: string;
+        readonly nativeDesktop?: true;
         readonly openerTabId?: string;
         /** Runs before the `opened` event publishes, so subscribers find state keyed by the tab. */
         readonly beforePublish?: (snapshot: PreviewSessionSnapshot) => void;
@@ -182,9 +183,12 @@ export const make = Effect.gen(function* PreviewManagerMake() {
       const snapshot: PreviewSessionSnapshot = {
         threadId: input.threadId,
         tabId,
-        navStatus: input.url
-          ? { _tag: "Loading", url: yield* normalizeUrl(input.url), title: "" }
-          : { _tag: "Idle" },
+        ...(input.nativeDesktop ? { nativeDesktop: true as const, headless: true } : {}),
+        navStatus: input.nativeDesktop
+          ? { _tag: "Success", url: "about:blank", title: "Linux" }
+          : input.url
+            ? { _tag: "Loading", url: yield* normalizeUrl(input.url), title: "" }
+            : { _tag: "Idle" },
         canGoBack: false,
         canGoForward: false,
         viewport: input.viewport ?? FILL_PREVIEW_VIEWPORT,

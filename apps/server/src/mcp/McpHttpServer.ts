@@ -84,6 +84,8 @@ import {
   parseMcpToolExposureMode,
 } from "@t3tools/provider-core/server/mcpSession";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
+import { DesktopToolkit } from "./toolkits/desktop/tools.ts";
+import * as DesktopHandlers from "./toolkits/desktop/handlers.ts";
 import { PreviewControlsToolkit } from "./toolkits/previewControls/tools.ts";
 import * as PreviewControlsHandlers from "./toolkits/previewControls/handlers.ts";
 import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
@@ -1837,6 +1839,7 @@ export const layerTools = Layer.mergeAll(
   layerMemoryToolkit,
   layerProviderToolkit,
   layerHomeWidgetToolkit,
+  servedToolkitRegistration(DesktopToolkit, DesktopHandlers.layer),
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
   layerPullRequestsToolkit,
