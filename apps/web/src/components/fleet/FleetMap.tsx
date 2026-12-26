@@ -504,9 +504,9 @@ function FleetHostCard({
       type="button"
       onClick={onOpen}
       disabled={!live}
-      className="group flex min-w-0 flex-1 cursor-pointer flex-col gap-4 rounded-xl border border-border/60 bg-card p-4 text-left shadow-xs transition-colors hover:border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-70 disabled:hover:border-border/60"
+      className="group @container flex min-w-0 flex-1 cursor-pointer flex-col gap-4 rounded-xl border border-border/60 bg-card p-4 text-left shadow-xs transition-colors hover:border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-70 disabled:hover:border-border/60"
     >
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
           <ServerIcon className="size-4" />
         </span>
@@ -516,7 +516,11 @@ function FleetHostCard({
             <p className="truncate text-2xs text-muted-foreground">{subtitle}</p>
           )}
         </div>
-        {snapshot === null ? null : <HostStatusBadge snapshot={snapshot} stale={stale} />}
+        {snapshot === null ? null : (
+          <span className="@max-[20rem]:order-last @max-[20rem]:w-full">
+            <HostStatusBadge snapshot={snapshot} stale={stale} />
+          </span>
+        )}
         {live ? (
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-foreground" />
         ) : null}
