@@ -1659,15 +1659,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   ) : topStatus ? (
     <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
   ) : null;
-  // iglo.code: a bot's only mark is this badge, leading its title.
-  const botBadge = thread.isBot ? (
-    <span
-      data-thread-bot-badge
-      className="inline-flex h-3.5 shrink-0 items-center rounded-xs bg-foreground/8 px-1 text-4xs font-semibold leading-none tracking-wide text-muted-foreground"
-    >
-      {gt`BOT`}
-    </span>
-  ) : null;
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
@@ -1750,7 +1741,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "title":
         return (
           <>
-            {botBadge}
             {title}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
@@ -2023,7 +2013,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {outline && shows("projectIcon") ? projectFavicon : null}
             {draftIndicator}
-            {botBadge}
             {title}
             {outline ? (
               // The title keeps most of the line: a long machine name truncates first.

@@ -1,12 +1,12 @@
 # Bots
 
-Open **Bots** in the project rail to see what needs your attention. The badge counts open cards across active bots. Choose a bot in the sidebar for its dashboard, or filter **All Bots** by name.
+Bots appear alongside threads in their projects. Bots without a matching project appear above the folders. Select **Bots** on the rail to filter the sidebar without leaving your current page. The badge counts open cards across active bots. Choose a bot to open its dashboard, or choose **All Bots** to see the shared inbox.
 
 Bots share their inbox through Fleet. [Set up workerd and enroll your server with fleet.json](../../infra/fleet-settings/README.md) before creating one.
 
 ## Create a bot and send work
 
-Choose **New bot**. Give the bot a name and a short slug using lowercase letters, digits and hyphens. Use the brief to describe its job. You can set a project repository, default environment and memory path. To override the primary worker or routing model, enter its provider instance ID and model together.
+Choose **Bots** on the rail, then **All Bots** (or **Open Bots** for your first bot). Choose **New bot**. Give the bot a name and a short slug using lowercase letters, digits and hyphens. Use the brief to describe its job. You can set a project repository, default environment and memory path. To override the primary worker or routing model, enter its provider instance ID and model together.
 
 On the dashboard, type a request and press Enter. The router can continue an existing thread or start a new one. Turn on **New thread** to start fresh for this request. The confirmation links to the chosen thread.
 
@@ -25,4 +25,4 @@ Use the card menu to put a card aside for **Later** or **Dismiss** it. Expand **
 
 Use the dashboard gear to edit or archive a bot. To restore it, expand **Archived** in **All Bots**, choose its name and select **Unarchive**.
 
-Existing bot threads remain in their projects with a **BOT** badge. Open one like any other thread to read its history or inspect the threads it started.
+Older bot threads remain in their projects as ordinary threads. Open one to read its history.

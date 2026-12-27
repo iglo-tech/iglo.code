@@ -989,7 +989,8 @@ current when an authorized change replaces a decision.
   history without waking workers. Fleet owns cards and thread summaries.
   Keep the attention-only /bots inbox and /bots/$botId dashboard in apps/web, including per-item
   comments, staged answers, reversible card and archive actions, and sandboxed inline HTML.
-  The Bots rail and SidebarChrome list active bots with open-card counts. Create bots here,
+  The sidebar lists active bots in matching project folders with open-card counts. The Bots rail
+  filters the list in place and exposes All Bots. Create bots on the dashboard,
   with no Bot switch in the thread composer.
 - **Bot threads.** A thread can be a bot: `bot: { brief }` on the thread payload (no
   migration), the brief being its first message cut to `BOT_BRIEF_MAX_LENGTH`, set by
@@ -1011,11 +1012,8 @@ current when an authorized change replaces a decision.
   reads `AGENT_FEEDBACK_INSTRUCTIONS` lazily because `runtimeInstructions.ts` imports it back. `thread_launch`
   and `create_threads` stamp `launchedByThreadId` with their caller (server-only:
   `withCreationProvenance` strips it from clients; forks drop it but stay bots, subagent children
-  drop it and `bot`),
-  which [BotThreadsPanel.tsx](../../../apps/web/src/components/chat/BotThreadsPanel.tsx) lists with
-  the bot's app-owned subagents and shells `delegatedFrom` it. Web hooks in shared files: the
-  BOT badge in `SidebarThreadRow.tsx`, the panel in `ThreadDetailsPanel.tsx`, and
-  `isBot` in `ChatView.logic.ts`. It replaced the C2 message router (#106), whose sidebar
+  drop it and `bot`). Keep legacy `isBot` on the wire and in `ChatView.logic.ts`. Historical threads
+  have no bot badge or bot-specific details panel. The legacy runtime replaced the C2 message router (#106), whose sidebar
   dialog, `router.open` keybinding, `fork.router.*` RPCs, ledger, and `iglo-code_router` tool are
   gone; a stale `forkRouterConfidenceThreshold` in settings.json is ignored, and startup drops the
   backfilled `router.open` default from keybindings.json (`RETIRED_DEFAULT_KEYBINDINGS` in
