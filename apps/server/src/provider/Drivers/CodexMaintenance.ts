@@ -1,11 +1,11 @@
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
+  lookUpLatestVersion,
   makePackageManagedProviderMaintenanceResolver,
   type ProviderMaintenanceCapabilities,
   type ProviderMaintenanceCapabilitiesResolver,
 } from "@t3tools/provider-core/server/maintenanceResolver";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -80,9 +80,7 @@ export function withCodexNativeLatestVersion(
       Effect.flatMap((response) => response.json),
       Effect.flatMap(Schema.decodeUnknownEffect(CodexNativeRelease)),
       Effect.map((release) => /^rust-v(\d+\.\d+\.\d+)$/.exec(release.tag_name)?.[1] ?? null),
-      Effect.timeoutOption("4 seconds"),
-      Effect.map(Option.getOrNull),
-      Effect.orElseSucceed(() => null),
+      lookUpLatestVersion,
     ),
   };
 }

@@ -14201,5 +14201,15 @@
       }
     ]
   ],
-  "47941cb21442b684": [["count", "plural", { "one": ["Nie obserwowano ", ["count"], " pull requesta"], "few": ["Nie obserwowano ", ["count"], " pull requestów"], "many": ["Nie obserwowano ", ["count"], " pull requestów"], "other": ["Nie obserwowano ", ["count"], " pull requestów"] }]]
+  "47941cb21442b684": [["count", "plural", { "one": ["Nie obserwowano ", ["count"], " pull requesta"], "few": ["Nie obserwowano ", ["count"], " pull requestów"], "many": ["Nie obserwowano ", ["count"], " pull requestów"], "other": ["Nie obserwowano ", ["count"], " pull requestów"] }]],
+  "f8f6f073d678ce29": "Pominięto checkpoint: ponad 256 MB nowych danych w folderze projektu. Jego zmian z tej tury nie można wyświetlić jako diff, a cofnięcie może go nie przywrócić. Aby znów zapisywać checkpointy, dodaj duże foldery kompilacji lub pamięci podręcznej do .gitignore.",
+  "850ba6fd38377f70": "Nie udało się przestać udostępniać",
+  "5c77c39ac18de9b7": [["count", "plural", { "few": ["Próbowano zmienić ", ["count"], " pliki"], "many": ["Próbowano zmienić ", ["count"], " plików"], "one": ["Próbowano zmienić ", ["count"], " plik"], "other": ["Próbowano zmienić ", ["count"], " plików"] }]],
+  "8d57cc63381c466a": [["count", "plural", { "few": ["Próbowano wykonać ", ["count"], " polecenia"], "many": ["Próbowano wykonać ", ["count"], " poleceń"], "one": ["Próbowano wykonać ", ["count"], " polecenie"], "other": ["Próbowano wykonać ", ["count"], " poleceń"] }]],
+  "0408f69f10dfe816": "Ta maszyna nie mogła sprawdzić najnowszej wersji. Może być dostępna nowsza.",
+  "4e571ddcd370f1fc": "Zwolnij teraz",
+  "8d657deca274c0d6": "Zwija krótkie aktualizacje subagentów i pull requestów, gdy zastąpi je nowsza odpowiedź. Rozwiń czas pracy, aby zobaczyć je ponownie.",
+  "344b046f45cf423f": "Zwijaj aktualizacje w tle",
+  "d5bb83c5a9dc2b6a": "beta zwiń ukryj subagent recenzja pull request obserwowanie status odpowiedzi czat",
+  "b69a52f49e86a2bd": ["Nie udało się sprawdzić aktualizacji dostawców: ", ["machines"]]
 }

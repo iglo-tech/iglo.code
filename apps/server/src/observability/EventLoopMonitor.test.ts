@@ -39,7 +39,7 @@ const monitor = (
     EventLoopMonitor.layerWith(
       Effect.succeed(Effect.sync(() => samples.shift() ?? quiet)),
       stallLog,
-    ),
+    ).pipe(Layer.provide(NodeServices.layer)),
   );
 
 describe("EventLoopMonitor", () => {
@@ -132,18 +132,21 @@ describe("EventLoopMonitor", () => {
       const fs = yield* FileSystem.FileSystem;
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-event-loop-" });
       const filePath = `${directory}/event-loop-stalls.ndjson`;
-      yield* monitor([stalled, stalled, stalled, { ...stalled, delayMaxNs: ms(7_000) }], {
-        filePath,
-        maxBytes: 300,
-      });
-      yield* TestClock.adjust("120 seconds");
+      const context = yield* monitor(
+        [stalled, stalled, stalled, { ...stalled, delayMaxNs: ms(7_000) }],
+        { filePath, maxBytes: 300 },
+      );
+      const eventLoop = Context.get(context, EventLoopMonitor.EventLoopMonitor);
+      yield* TestClock.adjust("30 seconds");
+      // Each read takes a sample and waits for its line to be written.
+      for (let read = 0; read < 3; read++) yield* eventLoop.latestNoticeableStall;
 
       const lines = (yield* fs.readFileString(filePath)).trim().split("\n");
       assert.deepStrictEqual(
         lines.map((line) => JSON.parse(line)),
         [
           {
-            time: "1970-01-01T00:02:00.000Z",
+            time: "1970-01-01T00:00:30.000Z",
             delayMaxMs: 7_000,
             cpuUserMs: 310,
             cpuSystemMs: 96,
@@ -167,8 +170,10 @@ describe("EventLoopMonitor", () => {
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const filePath = yield* fs.makeTempDirectoryScoped({ prefix: "t3-event-loop-" });
-      yield* monitor([stalled, stalled], { filePath, maxBytes: 1024 * 1024 });
-      yield* TestClock.adjust("60 seconds");
+      const context = yield* monitor([stalled, stalled], { filePath, maxBytes: 1024 * 1024 });
+      yield* TestClock.adjust("30 seconds");
+      // Waits for the failed write.
+      yield* Context.get(context, EventLoopMonitor.EventLoopMonitor).latestNoticeableStall;
       assert.deepStrictEqual(warnings, [
         "event loop stalled for 4950 ms",
         "event loop stall log write failed",

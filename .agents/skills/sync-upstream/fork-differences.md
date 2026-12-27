@@ -228,7 +228,8 @@ current when an authorized change replaces a decision.
   guest-link, and desktop-bridge paths are pruned in `fork-scope.ts` while their code stays;
   when upstream adds a test for such a path, add it there instead of fixing it. `iglo.code app`
   (`apps/server/src/cli/app.*`, which only activates a desktop app) and the Labs guest-links row
-  (`GuestLinksRow` / `guest-links`) stay removed, and so does the desktop-only **Keep running in tray** row. Upstream's
+  (`GuestLinksRow` / `guest-links`) and the Sharing & access list of shared threads
+  (`SharedThreadsSettings` / `shared-threads`) stay removed, and so does the desktop-only **Keep running in tray** row. Upstream's
   release helpers that the local release never runs (`aur-release`, `notify-discord-release`,
   `resolve-previous-release-tag`, and `publish-release` and `release-version` in `.github/scripts`) are pruned the same way.
 - **Web-only access.** `iglo.code mcp url` reports the running server’s own endpoint and never suggests a Connect tunnel. Keep shared Home Screen widget storage and migrations for compatibility, but leave the phone widget tools off by default and omit the native placement guide.
@@ -1157,7 +1158,9 @@ current when an authorized change replaces a decision.
   network-access toggle are removed; strip them again after each sync. Upstream's
   `PrivateNetworkListener`, which serves T3 Connect devices on private addresses while the bind
   stays loopback (`loopbackByDefault`), is pruned in `fork-scope.ts` with its wiring. The wire schema still
-  accepts `lan` endpoints and clients ignore them. `iglo.code up` offers Tailscale
+  accepts `lan` endpoints and clients ignore them. Upstream's plain-http machine links to private LAN
+  addresses (#52416, `isLanAddress` and `preferEncrypted` in `PeerLinks.ts`, their tests and docs) stay
+  out too: a peer address is https, loopback or a Tailscale name. `iglo.code up` offers Tailscale
   (`IGLO_CODE_TAILSCALE_SERVE`) instead of Local network, and `iglo.code pair` defaults to the
   Tailscale Serve URL (`--no-tailscale` for loopback). SSH device hosts stay.
 - **Local job queue.** Fork-only: `apps/server/src/localJobs/` (`LocalJobRunner`,

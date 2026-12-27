@@ -35,6 +35,7 @@ import type { SidebarProjectSortOrder, SidebarThreadSortOrder } from "@t3tools/c
 import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   effectiveSnoozed,
+  hasUnseenPermissionDenial,
   hasUnseenRunFailure,
   type ThreadSnoozeShell,
 } from "@t3tools/client-runtime/state/thread-settled";
@@ -910,7 +911,7 @@ type ThreadStatusInput = Pick<
   source?:
     | Pick<
         SidebarThreadSummary["source"],
-        "pendingRuntimeRequest" | "latestRunQuiet" | "lastResultAt"
+        "pendingRuntimeRequest" | "latestRunQuiet" | "lastResultAt" | "latestRunPermissionDenied"
       >
     | undefined;
   blockedOnThreadWait?: boolean | undefined;
@@ -1399,13 +1400,14 @@ export function resolveThreadStatusPill(input: {
     };
   }
 
+  const needsYou = {
+    label: msg("Needs you"),
+    colorClass: "text-indigo-600 dark:text-indigo-300/90",
+    dotClass: "bg-indigo-500 dark:bg-indigo-300/90",
+    pulse: false,
+  };
   if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
-    return {
-      label: waitsOnlyOnUserAction(thread) ? msg("Needs you") : msg("Awaiting Input"),
-      colorClass: "text-indigo-600 dark:text-indigo-300/90",
-      dotClass: "bg-indigo-500 dark:bg-indigo-300/90",
-      pulse: false,
-    };
+    return waitsOnlyOnUserAction(thread) ? needsYou : { ...needsYou, label: msg("Awaiting Input") };
   }
 
   if ((thread.pendingGuestMessageCount ?? 0) > 0) {
@@ -1475,6 +1477,8 @@ export function resolveThreadStatusPill(input: {
       pulse: false,
     };
   }
+
+  if (hasUnseenPermissionDenial(thread)) return needsYou;
 
   if (backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? [])) return waiting;
 

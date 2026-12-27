@@ -266,6 +266,7 @@ export const REMOVED_PATHS = [
   "apps/web/src/desktopAppActivation.test.ts",
   "packages/client-runtime/src/relay/*.test.ts",
   "packages/client-runtime/src/state/guestShare.*",
+  "apps/web/src/components/settings/SharedThreadsSettings.tsx",
   "packages/contracts/src/guestShare.test.ts",
   "packages/shared/src/relayAuth.test.ts",
   "packages/shared/src/relayJwt.test.ts",

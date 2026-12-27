@@ -72,7 +72,7 @@ export const make = Effect.gen(function* () {
             baseUrl,
             environmentId,
             ...(probeTimeout === undefined ? {} : { timeout: probeTimeout }),
-          }).pipe(Effect.map((reachable) => (reachable ? [baseUrl] : []))),
+          }).pipe(Effect.map((result) => (result === "matched" ? [baseUrl] : []))),
         { concurrency: "unbounded" },
       ).pipe(Effect.map((found) => found.flat()));
     const found =
