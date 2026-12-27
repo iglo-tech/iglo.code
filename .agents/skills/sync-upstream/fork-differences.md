@@ -488,7 +488,7 @@ current when an authorized change replaces a decision.
   Popups and `target=_blank` pages become preview tabs through upstream's `openerTabId` contract
   and `popup` stream message. Ardia's app lists omit popup windows, so these tabs are attached,
   checked and closed by DevTools target, never by app tab id. Actions report `popups`,
-  `blockedPopups` and `tabClosed`. Ardia's permission interceptor needs an app tab id, so popups
+  `blockedPopups` and `tabClosed`. `answerDialog` in `ServerBrowser.ts` ports upstream's `dialogId` check to Ardia. Ardia's permission interceptor needs an app tab id, so popups
   do not get it.
 - **Agents treat the browser as the user's signed-in browser.** The injected
   "Visuals and preview" rules tell agents to open and read a URL behind a login
