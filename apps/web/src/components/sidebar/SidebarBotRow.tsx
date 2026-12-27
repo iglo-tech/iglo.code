@@ -9,7 +9,6 @@ import { useState } from "react";
 import type { BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages, plural, part } from "gt-react";
-import { threadLimitNoticeResetAt } from "@t3tools/client-runtime/state/thread-execution";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings } from "../../hooks/useSettings";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
@@ -30,7 +29,7 @@ function WorkerNotice({ issue, collapsed = false }: { issue: WorkerIssue; collap
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
   const now = Date.parse(useNowMinute() + ":00.000Z");
   const limited = issue.kind === "limited";
-  const reset = limited ? threadLimitNoticeResetAt(issue.thread, now) : null;
+  const reset = issue.resetAt;
   const time =
     reset && Date.parse(reset) > now
       ? formatUpcomingTimestamp(reset, timestampFormat, now, undefined, messages)
@@ -100,7 +99,9 @@ export function SidebarBotRow({
   const [searchExpanded, setSearchExpanded] = useState(true);
   const showChildren = hasChildren && (searching ? searchExpanded : expanded);
   const working = workingThreads.some((row) => row.working);
-  const issue = workingThreads.find((row) => row.issue)?.issue;
+  const issue =
+    workingThreads.find((row) => row.issue?.resetAt)?.issue ??
+    workingThreads.find((row) => row.issue)?.issue;
   const current = selectedCardId ?? openCards[0]?.id;
   if (editing)
     return (

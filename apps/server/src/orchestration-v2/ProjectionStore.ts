@@ -2787,7 +2787,7 @@ export function threadShellFromProjection(
     ...(activeRun?.status === "starting" &&
     activeRun.startedAt === null &&
     activeRun.delegateQuotaResetAt != null
-      ? { delegateQuotaPaused: true }
+      ? { delegateQuotaPaused: true, delegateQuotaResetAt: activeRun.delegateQuotaResetAt }
       : {}),
     // Every run, silent and held ones too, as ThreadHandoff.start checks them.
     ...(projection.runs.some((run) =>
@@ -3004,7 +3004,7 @@ type ShellThreadState = {
   readonly latestRunPermissionDenied: boolean;
   readonly activeRunId: RunId | null;
   readonly blockedOnThreadWait: boolean;
-  readonly delegateQuotaPaused: boolean;
+  readonly delegateQuotaResetAt: string | null;
   readonly handoffBlocked: boolean;
   readonly activityRunStatus: ShellActivityRunStatus | null;
   readonly activityRunStartedAt: DateTime.Utc | null;
@@ -3100,7 +3100,9 @@ function shellFromState(input: {
     latestRunPermissionDenied: input.state.latestRunPermissionDenied,
     activeRunId: input.state.activeRunId,
     blockedOnThreadWait: input.state.blockedOnThreadWait,
-    ...(input.state.delegateQuotaPaused ? { delegateQuotaPaused: true } : {}),
+    ...(input.state.delegateQuotaResetAt != null
+      ? { delegateQuotaPaused: true, delegateQuotaResetAt: input.state.delegateQuotaResetAt }
+      : {}),
     ...(input.state.handoffBlocked ? { handoffBlocked: true as const } : {}),
     activityRunStatus: input.state.activityRunStatus,
     activityRunStartedAt: input.state.activityRunStartedAt,
@@ -14623,7 +14625,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           latestRunQuiet,
           latestRunPermissionDenied,
           activeRunId: row.active_run_id === null ? null : RunId.make(row.active_run_id),
-          delegateQuotaPaused: row.delegate_quota_reset_at != null,
+          delegateQuotaResetAt: row.delegate_quota_reset_at,
           blockedOnThreadWait: deriveBlockedOnThreadWait({
             activeRun:
               row.active_run_id === null || row.active_run_status !== "running"

@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
-import { ProjectId, RunId, ThreadId } from "./baseSchemas.ts";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "./baseSchemas.ts";
 import { OrchestrationProjectShell } from "./orchestrationProject.ts";
 import {
   OrchestrationV2ArchivedShellSnapshot,
@@ -251,7 +251,18 @@ describe("compact shell wire codec", () => {
         schemaVersion: 1,
         snapshotSequence: 12,
         projects: [project],
-        threads: [thread, makeFullThreadShell("thread:stream-2")],
+        threads: [
+          thread,
+          makeFullThreadShell("thread:stream-2", {
+            pendingBackgroundTasks: [
+              {
+                kind: "subagent",
+                taskId: "linked",
+                remoteChild: { environmentId: EnvironmentId.make("peer"), threadId: thread.id },
+              },
+            ],
+          }),
+        ],
         archivedThreads: [],
       },
     } as const satisfies OrchestrationV2ShellStreamItem;
@@ -297,6 +308,8 @@ describe("compact shell wire codec", () => {
       location: "active",
       threadId: thread.id,
       patch: {
+        delegateQuotaPaused: true,
+        delegateQuotaResetAt: DateTime.formatIso(t1),
         itemCount: 5,
         visibleItemCount: 5,
         updatedAt: t1,

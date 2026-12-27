@@ -386,7 +386,7 @@ it("keeps live and paused launches under a settled worker without reviving its o
   ]);
 });
 
-function waitingOnAgent(childThreadId?: ThreadId) {
+function waitingOnAgent(childThreadId?: ThreadId, peer?: EnvironmentId) {
   const latestRun = { id: RunId.make("parent"), status: "completed" as const, ordinal: 1 };
   const input = {
     latestRun,
@@ -398,7 +398,9 @@ function waitingOnAgent(childThreadId?: ThreadId) {
         type: "subagent" as const,
         status: "running" as const,
         origin: childThreadId ? "app_owned" : "provider_native",
-        childThreadId: childThreadId ?? null,
+        childThreadId: peer ? null : (childThreadId ?? null),
+        ...(peer &&
+          childThreadId && { remoteChild: { environmentId: peer, threadId: childThreadId } }),
       },
     ],
   };
@@ -426,9 +428,58 @@ it("keeps a native agent working alongside a failed remote delegate", () => {
   expect(selectWorkingBotThreads([failed, worker], new Set([bot.id]))).toMatchObject([
     { working: true, activeChildCount: 1, issue: { kind: "failed", thread: failed } },
   ]);
+  const parked = presentThreadShell(failed.environmentId, {
+    ...failed.source,
+    status: "starting",
+    delegateQuotaPaused: true,
+  });
+  expect(selectWorkingBotThreads([parked, worker], new Set([bot.id]))).toMatchObject([
+    { working: true, activeChildCount: 1, issue: { kind: "limited", thread: parked } },
+  ]);
 });
 
-it("does not spin for a completed bot waiting only on a quota-held local delegate", () => {
+it("keeps a future reset over a later untimed sibling and clears it on resume", () => {
+  const worker = makeThreadFixture({ botId: bot.id, runtime: null });
+  const ids = new Set([bot.id]);
+  const reset = "2099-01-01T10:00:00Z";
+  const parked = presentThreadShell(EnvironmentId.make("peer"), {
+    ...worker.source,
+    id: ThreadId.make("parked"),
+    latestRunId: RunId.make("newer"),
+    latestRunRequestedAt: DateTime.makeUnsafe("2026-01-01T10:01:00Z"),
+    delegatedFrom: {
+      environmentId: worker.environmentId,
+      threadId: worker.id,
+      title: worker.title,
+    },
+    status: "starting",
+    delegateQuotaPaused: true,
+  });
+  const failed = presentThreadShell(parked.environmentId, {
+    ...parked.source,
+    id: ThreadId.make("failed"),
+    latestRunId: RunId.make("earlier"),
+    latestRunCompletedAt: DateTime.makeUnsafe("2026-01-01T10:00:00Z"),
+    status: "failed",
+    lastErrorClass: "usage_limit",
+    usageLimitResetAt: reset,
+    delegateQuotaPaused: false,
+  });
+  for (const children of [
+    [failed, parked],
+    [parked, failed],
+  ]) {
+    expect(selectWorkingBotThreads([worker, ...children], ids)).toMatchObject([
+      { issue: { thread: failed, resetAt: reset } },
+    ]);
+  }
+  const resumed = presentThreadShell(failed.environmentId, { ...failed.source, status: "running" });
+  expect(selectWorkingBotThreads([worker, parked, resumed], ids)).toMatchObject([
+    { working: true, issue: { thread: parked, resetAt: null } },
+  ]);
+});
+
+it("does not spin for a completed bot waiting only on a quota-held delegate", () => {
   const { environmentId, source } = makeThreadFixture();
   const id = ThreadId.make("held");
   const worker = presentThreadShell(environmentId, {
@@ -485,5 +536,28 @@ it("does not spin for a completed bot waiting only on a quota-held local delegat
       activeChildTitles: [],
       issue: { kind: "limited", thread: nested },
     },
+  ]);
+  const peer = EnvironmentId.make("linked");
+  const waiting = presentThreadShell(environmentId, {
+    ...middle.source,
+    ...waitingOnAgent(id, peer),
+  });
+  const reset = "2099-01-01T10:00:00Z";
+  const parked = presentThreadShell(peer, {
+    ...source,
+    id,
+    latestRunId: runId,
+    status: "starting",
+    delegateQuotaPaused: true,
+    delegateQuotaResetAt: reset,
+    delegatedFrom: { environmentId, threadId: waiting.id, title: waiting.title },
+  });
+  expect(hideBotWorkerThreads([parked, parent, waiting])).toEqual([]);
+  expect(selectWorkingBotThreads([parked, parent, waiting], ids)).toMatchObject([
+    { working: false, activeChildCount: 0, issue: { thread: parked, resetAt: reset } },
+  ]);
+  const unrelated = presentThreadShell(EnvironmentId.make("elsewhere"), parked.source);
+  expect(selectWorkingBotThreads([unrelated, parent, waiting], ids)).toMatchObject([
+    { working: true, activeChildCount: 1 },
   ]);
 });

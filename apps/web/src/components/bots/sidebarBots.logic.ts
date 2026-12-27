@@ -1,5 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
+import { threadLimitNoticeResetAt } from "@t3tools/client-runtime/state/thread-execution";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
@@ -137,7 +138,11 @@ export function hideBotWorkerThreads<T extends WorkerLink>(threads: readonly T[]
   return threads.filter((t) => !roots.has(threadKey(t)));
 }
 
-export type WorkerIssue = { kind: "limited" | "failed"; thread: EnvironmentThreadShell };
+export type WorkerIssue = {
+  kind: "limited" | "failed";
+  thread: EnvironmentThreadShell;
+  resetAt: string | null;
+};
 
 function isRemoved(thread: EnvironmentThreadShell) {
   return thread.archivedAt != null || thread.deletedAt != null;
@@ -146,6 +151,21 @@ function isRemoved(thread: EnvironmentThreadShell) {
 function runTime(thread: EnvironmentThreadShell) {
   const run = thread.latestRun;
   return Date.parse(run?.completedAt ?? run?.startedAt ?? run?.requestedAt ?? "");
+}
+
+function workerResetAt(thread: EnvironmentThreadShell, nowMs: number) {
+  const reset = thread.delegateQuotaPaused
+    ? thread.source.delegateQuotaResetAt
+    : threadLimitNoticeResetAt(thread, nowMs);
+  return reset && Date.parse(reset) > nowMs ? reset : null;
+}
+
+function preferIssue(next: WorkerIssue, current: WorkerIssue | null, root: EnvironmentThreadShell) {
+  if (!current) return true;
+  if (!!next.resetAt !== !!current.resetAt) return next.resetAt !== null;
+  if (next.thread === root || current.thread === root) return next.thread === root;
+  const newer = runTime(next.thread) - runTime(current.thread);
+  return newer ? newer > 0 : threadKey(next.thread) < threadKey(current.thread);
 }
 
 function hasQuotaHold(child: EnvironmentThreadShell, nowMs: number) {
@@ -167,13 +187,18 @@ function supersededFailure(
   return runTime(child) < runTime(root) && !hasPendingChild(root, child);
 }
 
+function pendingChildKey(
+  parent: EnvironmentThreadShell,
+  task: EnvironmentThreadShell["pendingBackgroundTasks"][number],
+) {
+  if (task.kind !== "subagent") return null;
+  if (task.childThreadId) return key(parent.environmentId, task.childThreadId);
+  return task.remoteChild ? key(task.remoteChild.environmentId, task.remoteChild.threadId) : null;
+}
+
 function hasPendingChild(parent: EnvironmentThreadShell, child: EnvironmentThreadShell) {
-  return (
-    parent.environmentId === child.environmentId &&
-    parent.pendingBackgroundTasks.some(
-      (task) => task.kind === "subagent" && task.childThreadId === child.id,
-    )
-  );
+  const id = threadKey(child);
+  return parent.pendingBackgroundTasks.some((task) => pendingChildKey(parent, task) === id);
 }
 
 function includedInAgentCount(
@@ -181,20 +206,18 @@ function includedInAgentCount(
   child: EnvironmentThreadShell,
   liveOrHeld: boolean,
 ) {
-  if (hasPendingChild(root, child)) return true;
+  if (root.pendingBackgroundTasks.some((task) => task.kind === "subagent")) {
+    return hasPendingChild(root, child);
+  }
   if (!liveOrHeld) return false;
-  // Remote tasks have no local child ID. During an active run only the aggregate is sent.
+  // During an active run only the aggregate is sent.
   if (child.delegatedFrom) {
     return (
       child.delegatedFrom.environmentId === root.environmentId &&
       child.delegatedFrom.threadId === root.id
     );
   }
-  return (
-    child.environmentId === root.environmentId &&
-    child.lineage?.parentThreadId === root.id &&
-    !root.pendingBackgroundTasks.some((task) => task.kind === "subagent")
-  );
+  return child.environmentId === root.environmentId && child.lineage?.parentThreadId === root.id;
 }
 
 // An idle delegate can itself be waiting on another delegate. Only propagate a pause
@@ -212,9 +235,10 @@ function activeWorkers(workers: readonly EnvironmentThreadShell[], paused: Set<s
       if (
         agents.length > 0 &&
         agents.length >= (t.runningSubagentCount ?? 0) &&
-        agents.every(
-          (task) => task.childThreadId && paused.has(key(t.environmentId, task.childThreadId)),
-        ) &&
+        agents.every((task) => {
+          const id = pendingChildKey(t, task);
+          return id !== null && paused.has(id);
+        }) &&
         !backgroundWorkHoldsCompletion(tasks.filter((task) => task.kind !== "subagent"))
       ) {
         paused.add(threadKey(t));
@@ -265,12 +289,13 @@ export function selectWorkingBotThreads(
     };
     if (issue === null) {
       group.workers.push(t);
-    } else if (
-      t === root ||
-      !group.issue ||
-      (group.issue.thread !== root && runTime(t) > runTime(group.issue.thread))
-    ) {
-      group.issue = { kind: issue, thread: t };
+    } else {
+      const next = {
+        kind: issue,
+        thread: t,
+        resetAt: issue === "limited" ? workerResetAt(t, nowMs) : null,
+      };
+      if (preferIssue(next, group.issue, root)) group.issue = next;
     }
     const held = issue === "limited" && hasQuotaHold(t, nowMs);
     if (held) group.paused.add(threadKey(t));

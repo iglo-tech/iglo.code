@@ -52,6 +52,7 @@ import {
 import { AuthMcpClientAccess } from "./auth.ts";
 import { AssetImageDimensions } from "./assets.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
+import { ScopedThreadRef } from "./environment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
@@ -1463,6 +1464,7 @@ export const OrchestrationV2PendingBackgroundTask = kindUnionWithFallback(
       /** The owning provider thread's instance, populated in derived pending work. */
       providerInstanceId: Schema.optional(ProviderInstanceId),
       childThreadId: Schema.optional(ThreadId),
+      remoteChild: Schema.optional(ScopedThreadRef),
     }),
     Schema.Struct({
       ...PendingBackgroundTaskFields,
@@ -2976,6 +2978,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   ),
   blockedOnThreadWait: Schema.optional(Schema.Boolean),
   delegateQuotaPaused: Schema.optional(Schema.Boolean),
+  delegateQuotaResetAt: Schema.optional(IsoDateTime),
   /** Set only while some run blocks a user-started move, a queued one held after Stop included. */
   handoffBlocked: Schema.optional(Schema.Literal(true)),
   status: OrchestrationV2ShellThreadStatus,
@@ -3089,6 +3092,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   activityRunStatus: OrchestrationV2ThreadShell.fields.activityRunStatus,
   blockedOnThreadWait: OrchestrationV2ThreadShell.fields.blockedOnThreadWait,
   delegateQuotaPaused: OrchestrationV2ThreadShell.fields.delegateQuotaPaused,
+  delegateQuotaResetAt: OrchestrationV2ThreadShell.fields.delegateQuotaResetAt,
   handoffBlocked: OrchestrationV2ThreadShell.fields.handoffBlocked,
   status: Schema.optionalKey(OrchestrationV2ThreadShell.fields.status),
   lastError: OrchestrationV2ThreadShell.fields.lastError,

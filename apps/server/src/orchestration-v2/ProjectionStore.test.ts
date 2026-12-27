@@ -5005,6 +5005,61 @@ it.effect("keeps settled bot launch ancestry only for retained children in both 
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("projects scoped remote waits and only the current admission reset in both shells", () =>
+  Effect.gen(function* () {
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const now = yield* DateTime.now;
+    const id = ThreadId.make("delegate");
+    const runId = RunId.make("run");
+    const reset = DateTime.formatIso(DateTime.add(now, { hours: 1 }));
+    yield* store.apply(threadCreatedEvent("create", makeThread(id, now)));
+    const parked = makeRun(id, runId, now, { status: "starting", delegateQuotaResetAt: reset });
+    yield* store.apply(runEvent("start", "run.created", parked));
+    const shells = Effect.fnUntraced(function* () {
+      return [
+        ProjectionStore.threadShellFromProjection(yield* store.getThreadProjection(id)),
+        (yield* store.getThreadShell(id))!,
+      ];
+    });
+    for (const shell of yield* shells()) {
+      assert.isTrue(shell.delegateQuotaPaused);
+      assert.equal(shell.delegateQuotaResetAt, reset);
+    }
+    const resumed = { ...parked, status: "running" as const, startedAt: now };
+    yield* store.apply(runEvent("resume", "run.updated", resumed));
+    for (const shell of yield* shells()) {
+      assert.isUndefined(shell.delegateQuotaPaused);
+      assert.isUndefined(shell.delegateQuotaResetAt);
+    }
+    yield* store.apply(
+      runEvent("finish", "run.updated", { ...resumed, status: "completed", completedAt: now }),
+    );
+    const ref = { environmentId: EnvironmentId.make("peer"), threadId: ThreadId.make("linked") };
+    yield* store.apply(
+      turnItemUpdatedEvent(
+        "wait",
+        makeTurnItem(id, TurnItemId.make("wait"), now, {
+          type: "subagent",
+          runId,
+          subagentId: NodeId.make("task"),
+          status: "running",
+          origin: "app_owned",
+          driver,
+          providerInstanceId,
+          childThreadId: null,
+          remoteChild: { ...ref, label: "Peer", title: "Hidden title" },
+          prompt: "Check",
+          result: null,
+        }),
+      ),
+    );
+    for (const shell of yield* shells()) {
+      const task = shell.pendingBackgroundTasks?.[0];
+      assert.deepEqual(task?.kind === "subagent" && task.remoteChild, ref);
+    }
+  }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("keeps a bot's quota-held local delegate on a fresh trimmed shell", () =>
   Effect.gen(function* () {
     const store = yield* ProjectionStore.ProjectionStoreV2;
