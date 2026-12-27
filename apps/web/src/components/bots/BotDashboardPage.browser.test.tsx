@@ -1,3 +1,4 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { makeThreadFixture } from "../../test-fixtures";
 import "../../index.css";
 import type { BotCardRecord, BotCardEnrichment } from "@t3tools/contracts/bots";
@@ -285,7 +286,26 @@ it("pins collapsible read-only worker status below the queue and returns to idle
   await toggle.click();
   await expect.element(panel.getByText(worker.title)).not.toBeInTheDocument();
   await toggle.click();
-  await screen.rerender(<Dashboard data={data} botId={bot.id} workingThreads={[worker]} />);
+  const child = makeThreadFixture({
+    environmentId: EnvironmentId.make("peer"),
+    title: "Check deployment",
+    remoteWorking: true,
+    updatedAt: "2026-03-01T00:00:00Z",
+    delegatedFrom: {
+      environmentId: worker.environmentId,
+      threadId: worker.id,
+      title: worker.title,
+    },
+  });
+  await screen.rerender(
+    <Dashboard
+      data={data}
+      botId={bot.id}
+      workingThreads={[{ ...worker, remoteWorking: false, runtime: null }, child]}
+    />,
+  );
+  expect(panel.element().textContent).toContain(child.title);
+  expect(panel.element().querySelector("time")?.dateTime).toBe(child.updatedAt);
   expect(panel.element().textContent).not.toContain(bot.name);
   await screen.rerender(<Dashboard data={data} botId={bot.id} />);
   await expect.element(panel.getByText("Idle")).toBeVisible();

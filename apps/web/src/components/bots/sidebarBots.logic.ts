@@ -152,17 +152,25 @@ export function selectWorkingBotThreads(
     groups.set(root, group);
   }
   return [...groups]
-    .sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt))
-    .map(([thread, { botId, children }]) => {
-      // Provider totals may already include direct local subagents exposed as shells.
+    .sort(
+      (a, b) =>
+        b[1].updatedAt.localeCompare(a[1].updatedAt) ||
+        threadKey(a[0]).localeCompare(threadKey(b[0])),
+    )
+    .map(([thread, { botId, children, updatedAt }]) => {
+      // Provider totals may already include direct subagents and delegates exposed as shells.
       const direct = children.filter(
         (child) =>
-          child.environmentId === thread.environmentId &&
-          child.lineage?.parentThreadId === thread.id,
+          (child.environmentId === thread.environmentId &&
+            child.lineage?.parentThreadId === thread.id) ||
+          (child.delegatedFrom != null &&
+            (child.delegatedFrom.environmentId ?? child.environmentId) === thread.environmentId &&
+            child.delegatedFrom.threadId === thread.id),
       ).length;
       return {
         thread,
         botId,
+        updatedAt,
         activeChildCount:
           children.length + Math.max(0, (thread.runningSubagentCount ?? 0) - direct),
         activeChildTitles: children.map((child) => child.title),

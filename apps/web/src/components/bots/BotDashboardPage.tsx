@@ -214,7 +214,13 @@ export function Dashboard({
           <div className="min-h-0 overflow-y-auto px-4 pb-3">
             {!working.length && <p className="text-xs text-muted-foreground">{gt`Idle`}</p>}
             {working.map(
-              ({ thread, botId: ownerId, activeChildCount: count, activeChildTitles }) => {
+              ({
+                thread,
+                updatedAt,
+                botId: ownerId,
+                activeChildCount: count,
+                activeChildTitles,
+              }) => {
                 const children =
                   count === 1 && activeChildTitles[0]
                     ? activeChildTitles[0]
@@ -242,8 +248,8 @@ export function Dashboard({
                             .filter(Boolean)
                             .join(" · ")}
                         </span>
-                        <time className="shrink-0" dateTime={thread.updatedAt}>
-                          {formatRelativeTimeLabel(thread.updatedAt, m)}
+                        <time className="shrink-0" dateTime={updatedAt}>
+                          {formatRelativeTimeLabel(updatedAt, m)}
                         </time>
                       </div>
                     </div>

@@ -154,8 +154,20 @@ it("groups working descendants under visible workers in latest activity order", 
   });
   const threads = [ordinary, other, direct, remote, local, idle];
   expect(selectWorkingBotThreads(threads, new Set([bot.id]))).toEqual([
-    { thread: idle, botId: bot.id, activeChildCount: 1, activeChildTitles: ["Run tests"] },
-    { thread: direct, botId: bot.id, activeChildCount: 1, activeChildTitles: [] },
+    {
+      thread: idle,
+      botId: bot.id,
+      updatedAt: remote.updatedAt,
+      activeChildCount: 1,
+      activeChildTitles: ["Run tests"],
+    },
+    {
+      thread: direct,
+      botId: bot.id,
+      updatedAt: direct.updatedAt,
+      activeChildCount: 1,
+      activeChildTitles: [],
+    },
   ]);
   expect(selectWorkingBotThreads([idle, local, ordinary], new Set([bot.id]))).toEqual([]);
 });
@@ -181,9 +193,43 @@ it("counts a direct subagent once and includes its separately launched child", (
   expect(selectWorkingBotThreads([worker, child, grandchild], new Set([bot.id]))).toEqual([
     {
       thread: worker,
+      updatedAt: worker.updatedAt,
       botId: bot.id,
       activeChildCount: 2,
       activeChildTitles: ["Prepare", "Deploy"],
     },
   ]);
+});
+
+it("counts a direct remote delegate only once when included in the worker total", () => {
+  const worker = makeThreadFixture({ botId: bot.id, runtime: null, runningSubagentCount: 1 });
+  const child = makeThreadFixture({
+    environmentId: EnvironmentId.make("peer"),
+    title: "Check deployment",
+    remoteWorking: true,
+    delegatedFrom: {
+      environmentId: worker.environmentId,
+      threadId: worker.id,
+      title: worker.title,
+    },
+  });
+  expect(selectWorkingBotThreads([child, worker], new Set([bot.id]))).toMatchObject([
+    { activeChildCount: 1, activeChildTitles: [child.title] },
+  ]);
+});
+
+it("breaks activity ties by environment and then thread ID", () => {
+  const worker = (env: string, id: string) =>
+    makeThreadFixture({
+      botId: bot.id,
+      remoteWorking: true,
+      environmentId: EnvironmentId.make(env),
+      id: ThreadId.make(id),
+    });
+  const a = worker("local", "a"),
+    b = worker("local", "b"),
+    peer = worker("peer", "a");
+  expect(selectWorkingBotThreads([peer, b, a], new Set([bot.id])).map((row) => row.thread)).toEqual(
+    [a, b, peer],
+  );
 });
