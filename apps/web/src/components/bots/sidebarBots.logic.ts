@@ -1,7 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { threadLimitNoticeResetAt } from "@t3tools/client-runtime/state/thread-execution";
-import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
@@ -147,6 +146,15 @@ export type WorkerIssue = {
   resetAt: string | null;
 };
 
+// A message-mode question can outlive a failed run and take priority in the ordinary thread list.
+function workerStatus(thread: EnvironmentThreadShell): WorkerIssue["kind"] | "working" | null {
+  if (thread.delegateQuotaPaused) return "limited";
+  if (thread.runtime?.status === "failed") {
+    return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
+  }
+  return isThreadWorking(thread) ? "working" : null;
+}
+
 function isRemoved(thread: EnvironmentThreadShell) {
   return thread.archivedAt != null || thread.deletedAt != null;
 }
@@ -238,9 +246,9 @@ function countedChildren(
       thread.settledOverride === "settled"
     )
       continue;
-    const live = isThreadWorking(thread);
-    if (!live && !(hasQuotaHold(thread, nowMs) && resolveThreadListStatus(thread) === "limited"))
-      continue;
+    const status = workerStatus(thread);
+    const live = status === "working";
+    if (!live && !(status === "limited" && hasQuotaHold(thread, nowMs))) continue;
     if (legacyDirectChild(parent.thread, thread, live)) {
       const direct = counts.get(parent.thread) ?? new Set<string>();
       direct.add(id);
@@ -341,9 +349,9 @@ export function selectWorkingBotThreads(
       t.settledOverride === "settled"
     )
       continue;
-    const issue = isThreadWorking(t) ? null : resolveThreadListStatus(t);
-    if (issue !== null && issue !== "limited" && issue !== "failed") continue;
-    const superseded = issue !== null && t !== root && supersededFailure(node, nowMs);
+    const status = workerStatus(t);
+    if (status === null) continue;
+    const superseded = status !== "working" && t !== root && supersededFailure(node, nowMs);
     if (superseded && !t.runningSubagentCount) continue;
     const group = groups.get(root) ?? {
       botId: root.botId,
@@ -353,13 +361,13 @@ export function selectWorkingBotThreads(
       issue: null,
     };
     group.members.set(threadKey(t), t);
-    if (issue === null) {
+    if (status === "working") {
       if (!waitsOnlyForAgents(t)) group.active.push(t);
     } else if (!superseded) {
       const next = {
-        kind: issue,
+        kind: status,
         thread: t,
-        resetAt: issue === "limited" ? workerResetAt(t, nowMs) : null,
+        resetAt: status === "limited" ? workerResetAt(t, nowMs) : null,
       };
       if (preferIssue(next, group.issue, root)) group.issue = next;
     }

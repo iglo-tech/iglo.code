@@ -5,7 +5,13 @@ import {
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import { makeThreadFixture } from "../../test-fixtures";
-import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  EnvironmentId,
+  ProjectId,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 import { bot } from "../../../test/fixtures/botFixtures";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
@@ -257,13 +263,21 @@ it("breaks activity ties by environment and then thread ID", () => {
   );
 });
 
+const question = {
+  id: RuntimeRequestId.make("async-question"),
+  kind: "user_input" as const,
+  blocking: false,
+  createdAt: DateTime.makeUnsafe("2026-01-01T09:00:00Z"),
+};
+
 it("keeps a failed bot and its quota-paused remote work visible only under the bot", () => {
   const { environmentId, source } = makeThreadFixture();
   const reset = "2099-01-01T12:00:00.000Z";
+  const activity = waitingOnAgent();
   const limited = {
     ...source,
     status: "failed" as const,
-    latestRunId: RunId.make("follow-up"),
+    latestRunId: activity.latestRunId,
     lastErrorClass: "usage_limit" as const,
     usageLimitResetAt: reset,
     snoozedAt: source.updatedAt,
@@ -280,9 +294,26 @@ it("keeps a failed bot and its quota-paused remote work visible only under the b
   });
   const ids = new Set([bot.id]);
   expect(hideBotWorkerThreads([child, worker])).toEqual([]);
+  const stopped = {
+    ...limited,
+    botId: bot.id,
+    limitRecovery: { runId: limited.latestRunId, resetAt: reset, autoResume: true },
+  };
+  const asking = presentThreadShell(environmentId, { ...stopped, pendingRuntimeRequest: question });
+  expect(asking.hasPendingUserInput).toBe(true);
+  for (const paused of [
+    asking,
+    presentThreadShell(environmentId, stopped),
+    presentThreadShell(environmentId, stopped, "approval"),
+    { ...presentThreadShell(environmentId, stopped), pendingGuestMessageCount: 1 },
+  ]) {
+    expect(selectWorkingBotThreads([paused], ids)).toMatchObject([
+      { working: false, issue: { kind: "limited", resetAt: reset } },
+    ]);
+  }
   const native = presentThreadShell(environmentId, {
-    ...worker.source,
-    ...waitingOnAgent(),
+    ...asking.source,
+    ...activity,
     status: "failed",
   });
   expect(selectWorkingBotThreads([native], ids)).toMatchObject([
@@ -313,6 +344,11 @@ it("keeps a failed bot and its quota-paused remote work visible only under the b
       activeChildTitles: ["Verify"],
     },
   ]);
+  const waiting = presentThreadShell(environmentId, {
+    ...live.source,
+    pendingRuntimeRequest: question,
+  });
+  expect(selectWorkingBotThreads([waiting], ids)).toEqual([]);
   expect(selectWorkingBotThreads([live], ids)).toMatchObject([{ working: true, issue: null }]);
   const failed = presentThreadShell(environmentId, {
     ...worker.source,
@@ -320,6 +356,7 @@ it("keeps a failed bot and its quota-paused remote work visible only under the b
     snoozedUntil: null,
     usageLimitResetAt: null,
     lastErrorClass: "provider_error",
+    pendingRuntimeRequest: question,
   });
   expect(selectWorkingBotThreads([failed], ids)).toMatchObject([
     { working: false, issue: { kind: "failed" } },
@@ -491,9 +528,15 @@ it("keeps a native agent working alongside a failed remote delegate", () => {
       runningSubagentChildren: undefined,
     });
   const old = legacy([legacyTask]);
-  expect(selectWorkingBotThreads([old, parked], new Set([bot.id]))).toMatchObject([
-    { working: false, activeChildCount: 0, issue: { kind: "limited" } },
-  ]);
+  const asking = presentThreadShell(parked.environmentId, {
+    ...parked.source,
+    pendingRuntimeRequest: question,
+  });
+  for (const child of [parked, asking, { ...parked, connectionPhase: "offline" as const }]) {
+    expect(selectWorkingBotThreads([old, child], new Set([bot.id]))).toMatchObject([
+      { working: false, activeChildCount: 0, issue: { kind: "limited", thread: child } },
+    ]);
+  }
   const oldMixed = legacy([legacyTask, ...worker.pendingBackgroundTasks]);
   for (const other of [
     legacy(worker.pendingBackgroundTasks),
@@ -758,6 +801,7 @@ it("keeps a nested failed delivery only along the current chain of waits", () =>
     ...failed.source,
     ...native,
     status: "failed",
+    pendingRuntimeRequest: question,
   });
   expect(selectWorkingBotThreads([failedWithNative, root, middle], ids)).toMatchObject([
     { working: true, activeChildCount: 1, issue: { thread: failedWithNative, resetAt } },
