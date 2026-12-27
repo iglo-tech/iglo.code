@@ -206,10 +206,11 @@ function includedInAgentCount(
   child: EnvironmentThreadShell,
   liveOrHeld: boolean,
 ) {
+  // Pending tasks include finished deliveries that the running count already excludes.
+  if (!liveOrHeld) return false;
   if (root.pendingBackgroundTasks.some((task) => task.kind === "subagent")) {
     return hasPendingChild(root, child);
   }
-  if (!liveOrHeld) return false;
   // During an active run only the aggregate is sent.
   if (child.delegatedFrom) {
     return (

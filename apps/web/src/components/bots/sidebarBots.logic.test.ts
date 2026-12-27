@@ -393,7 +393,7 @@ function waitingOnAgent(childThreadId?: ThreadId, peer?: EnvironmentId) {
     providerThreads: [],
     turnItems: [
       {
-        id: "agent",
+        id: childThreadId ? "delegate" : "native",
         title: null,
         type: "subagent" as const,
         status: "running" as const,
@@ -428,6 +428,22 @@ it("keeps a native agent working alongside a failed remote delegate", () => {
   expect(selectWorkingBotThreads([failed, worker], new Set([bot.id]))).toMatchObject([
     { working: true, activeChildCount: 1, issue: { kind: "failed", thread: failed } },
   ]);
+  const delegate = waitingOnAgent(failed.id, failed.environmentId);
+  const mixed = presentThreadShell(environmentId, {
+    ...worker.source,
+    pendingBackgroundTasks: [...delegate.pendingBackgroundTasks, ...worker.pendingBackgroundTasks],
+  });
+  expect(selectWorkingBotThreads([failed, mixed], new Set([bot.id]))).toMatchObject([
+    { working: true, activeChildCount: 1, issue: { kind: "failed", thread: failed } },
+  ]);
+  const onlyDelivery = presentThreadShell(environmentId, {
+    ...worker.source,
+    ...delegate,
+    runningSubagentCount: 0,
+  });
+  expect(selectWorkingBotThreads([onlyDelivery, failed], new Set([bot.id]))).toMatchObject([
+    { working: false, activeChildCount: 0, issue: { kind: "failed", thread: failed } },
+  ]);
   const parked = presentThreadShell(failed.environmentId, {
     ...failed.source,
     status: "starting",
@@ -435,6 +451,10 @@ it("keeps a native agent working alongside a failed remote delegate", () => {
   });
   expect(selectWorkingBotThreads([parked, worker], new Set([bot.id]))).toMatchObject([
     { working: true, activeChildCount: 1, issue: { kind: "limited", thread: parked } },
+  ]);
+  const waiting = presentThreadShell(environmentId, { ...worker.source, ...delegate });
+  expect(selectWorkingBotThreads([parked, waiting], new Set([bot.id]))).toMatchObject([
+    { working: false, activeChildCount: 0, issue: { kind: "limited", thread: parked } },
   ]);
 });
 

@@ -152,6 +152,7 @@ import {
   useThreadActions,
 } from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
+import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
@@ -557,6 +558,27 @@ function routeThreadOnly(
   if (routeThreadKey === null) return EMPTY_THREADS;
   const routeThread = threads.find((thread) => threadShellKey(thread) === routeThreadKey);
   return routeThread === undefined ? EMPTY_THREADS : [routeThread];
+}
+
+function useWorkingBotThreads(
+  threads: readonly EnvironmentThreadShell[],
+  botIds: ReadonlySet<string>,
+  snoozeClock: number,
+) {
+  const [resetClock, setResetClock] = useState(0);
+  const workers = botIds.size
+    ? selectWorkingBotThreads(threads, botIds, Math.max(snoozeClock, resetClock))
+    : [];
+  // An unsnoozed reset can expire before a linked worker's reset, with no shell event.
+  let nextReset: number | null = null;
+  for (const { issue } of workers) {
+    if (!issue?.resetAt) continue;
+    const reset = Date.parse(issue.resetAt);
+    if (nextReset === null || reset < nextReset) nextReset = reset;
+  }
+  const passed = useDeadlinePassed(nextReset);
+  if (passed) setResetClock((current) => Math.max(Date.now(), nextReset ?? current));
+  return workers;
 }
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
@@ -1280,7 +1302,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const botCards = useActiveBotCards(bots.length > 0);
   const openByBotId = Map.groupBy(cardsFor(botCards, "open", activeBotIds), (card) => card.botId);
   const workingByBotId = Map.groupBy(
-    bots.length ? selectWorkingBotThreads(rawThreads, activeBotIds, attentionWakeClock) : [],
+    useWorkingBotThreads(rawThreads, activeBotIds, attentionWakeClock),
     (worker) => worker.botId,
   );
   const threads = hideBotWorkerThreads(rawThreads);
