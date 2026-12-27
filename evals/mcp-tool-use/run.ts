@@ -386,6 +386,8 @@ const McpToolUseWorld = Schema.StructWithRest(
      * session. With them, T3's own background_wait handler answers from this world.
      */
     backgroundTasks: Schema.optional(Schema.Array(Schema.String)),
+    /** The Claude session is too busy to answer this many first background_wait calls. */
+    backgroundWaitStalls: Schema.optional(Schema.Number),
     /** The world's `prs`, bottom first, form one native stack with this number. */
     stack: Schema.optional(Schema.Number),
     /**
@@ -1288,7 +1290,10 @@ export const withBackgroundWait = Effect.fn("evaluateMcpToolUse.withBackgroundWa
 ) {
   const running = sample.testCase.setup.world?.backgroundTasks;
   if (running === undefined) return;
-  const backgroundWait = yield* makeBackgroundWait(running);
+  const backgroundWait = yield* makeBackgroundWait(
+    running,
+    sample.testCase.setup.world?.backgroundWaitStalls,
+  );
   sample.backgroundWait = backgroundWait;
   for (const call of (sample.testCase.setup.priorTurns ?? []).flatMap((t) => t.toolCalls ?? [])) {
     if (call.result !== "default" || call.tool !== "background_wait") continue;

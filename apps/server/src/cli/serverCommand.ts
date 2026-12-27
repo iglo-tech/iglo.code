@@ -3,6 +3,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as References from "effect/References";
 import * as Runtime from "effect/Runtime";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
@@ -37,79 +38,82 @@ class IncompatibleDatabaseError extends Schema.TaggedError<IncompatibleDatabaseE
 }
 
 // Untraced: a span that lasts the whole process would parent everything the server does.
-const runServerCommand = Effect.fnUntraced(function* (
-  flags: CliServerFlags,
-  options?: {
-    readonly startupPresentation?: ServerConfig.StartupPresentation;
-    readonly forceAutoBootstrapProjectFromCwd?: boolean;
-    readonly rejectRunningServer?: boolean;
-  },
-) {
-  // First: a supervisor can also stop the server while it is still starting.
-  yield* markServerRunning;
-  const platform = yield* HostProcess.Platform;
-  // Before config resolution, which claims a port and creates directories. serverStartup.ts loads
-  // the application later, while the login shell runs. Windows has no login shell to wait for, and
-  // loading modules beside its registry PATH read can use up that read's timeout.
-  const [DatabaseMaintenance] = yield* Effect.promise(() =>
-    Promise.all([
-      import("../persistence/DatabaseMaintenance.ts"),
-      platform === "win32" ? import("../server.ts") : undefined,
-    ]),
-  );
-  const logLevel = yield* GlobalFlag.LogLevel;
-  const selectAutomaticPort = yield* AutomaticPort.make.pipe(Effect.provide(ProcessRunner.layer));
-  const config = yield* resolveServerConfig(flags, logLevel, { ...options, selectAutomaticPort });
-  // Stored project roots are trimmed, so bootstrapping here could open a sibling instead.
-  if (config.autoBootstrapProjectFromCwd && config.cwd !== config.cwd.trimEnd()) {
-    return yield* new CliError.UserError({
-      cause:
-        "Project paths cannot end in whitespace. Rename the folder or start iglo.code from another directory.",
+const runServerCommand = Effect.fnUntraced(
+  function* (
+    flags: CliServerFlags,
+    options?: {
+      readonly startupPresentation?: ServerConfig.StartupPresentation;
+      readonly forceAutoBootstrapProjectFromCwd?: boolean;
+      readonly rejectRunningServer?: boolean;
+    },
+  ) {
+    // First: a supervisor can also stop the server while it is still starting.
+    yield* markServerRunning;
+    const platform = yield* HostProcess.Platform;
+    // Before config resolution, which claims a port and creates directories. serverStartup.ts loads
+    // the application later, while the login shell runs. Windows has no login shell to wait for, and
+    // loading modules beside its registry PATH read can use up that read's timeout.
+    const [DatabaseMaintenance] = yield* Effect.promise(() =>
+      Promise.all([
+        import("../persistence/DatabaseMaintenance.ts"),
+        platform === "win32" ? import("../server.ts") : undefined,
+      ]),
+    );
+    const logLevel = yield* GlobalFlag.LogLevel;
+    const selectAutomaticPort = yield* AutomaticPort.make.pipe(Effect.provide(ProcessRunner.layer));
+    const config = yield* resolveServerConfig(flags, logLevel, { ...options, selectAutomaticPort });
+    // Stored project roots are trimmed, so bootstrapping here could open a sibling instead.
+    if (config.autoBootstrapProjectFromCwd && config.cwd !== config.cwd.trimEnd()) {
+      return yield* new CliError.UserError({
+        cause:
+          "Project paths cannot end in whitespace. Rename the folder or start iglo.code from another directory.",
+      });
+    }
+    // The destination database appears during boot, so this is the last moment it is clean enough
+    // to offer the one-time T3 Code import. A dev home (devUrl) or a desktop bootstrap start never
+    // offers (throwaway sandbox; one-shot --bootstrap-fd pipe). Headless and non-TTY starts print
+    // the one-line hint instead.
+    const offer = yield* maybeOfferFirstRunImport({
+      destinationHome: config.baseDir,
+      destinationDatabasePath: config.dbPath,
+      presentation:
+        config.devUrl !== undefined || config.desktopBootstrapToken !== undefined
+          ? "dev"
+          : config.startupPresentation === "headless"
+            ? "headless"
+            : "interactive",
     });
-  }
-  // The destination database appears during boot, so this is the last moment it is clean enough
-  // to offer the one-time T3 Code import. A dev home (devUrl) or a desktop bootstrap start never
-  // offers (throwaway sandbox; one-shot --bootstrap-fd pipe). Headless and non-TTY starts print
-  // the one-line hint instead.
-  const offer = yield* maybeOfferFirstRunImport({
-    destinationHome: config.baseDir,
-    destinationDatabasePath: config.dbPath,
-    presentation:
-      config.devUrl !== undefined || config.desktopBootstrapToken !== undefined
-        ? "dev"
-        : config.startupPresentation === "headless"
-          ? "headless"
-          : "interactive",
-  });
-  // Ctrl+C at the prompt exits without booting, so the ask-once offer survives to the next start.
-  if (offer === "quit") return;
-  // A successful import filled the home this config was resolved against; re-resolve so the
-  // chosen port and the loaded settings come from the imported home, not the empty one. A hinted
-  // (headless/non-TTY) start changes nothing on disk: do NOT re-resolve (the one-shot bootstrap fd
-  // is already drained), just skip the cwd auto-bootstrap so the home stays importable.
-  const activeConfig =
-    offer === "imported"
-      ? yield* resolveServerConfig(flags, logLevel, { ...options, selectAutomaticPort })
-      : offer === "hinted"
-        ? { ...config, autoBootstrapProjectFromCwd: false }
-        : config;
-  const run = Effect.raceFirst(
-    DatabaseMaintenance.withReclaimOnExit(
-      activeConfig,
-      runServer.pipe(Effect.provideService(ServerConfig.ServerConfig, activeConfig)),
-    ),
-    awaitServiceLauncherStop().pipe(Effect.andThen(Effect.interrupt)),
-  );
-  if (activeConfig.mode !== "desktop" || activeConfig.desktopBootstrapToken === undefined) {
-    return yield* run;
-  }
-  return yield* stopOnLauncherLoss(run).pipe(
-    Effect.catchTags({
-      MigrationError: (cause) =>
-        Effect.fail(cause.kind === "BadState" ? new IncompatibleDatabaseError({ cause }) : cause),
-    }),
-  );
-});
+    // Ctrl+C at the prompt exits without booting, so the ask-once offer survives to the next start.
+    if (offer === "quit") return;
+    // A successful import filled the home this config was resolved against; re-resolve so the
+    // chosen port and the loaded settings come from the imported home, not the empty one. A hinted
+    // (headless/non-TTY) start changes nothing on disk: do NOT re-resolve (the one-shot bootstrap fd
+    // is already drained), just skip the cwd auto-bootstrap so the home stays importable.
+    const activeConfig =
+      offer === "imported"
+        ? yield* resolveServerConfig(flags, logLevel, { ...options, selectAutomaticPort })
+        : offer === "hinted"
+          ? { ...config, autoBootstrapProjectFromCwd: false }
+          : config;
+    const run = Effect.raceFirst(
+      DatabaseMaintenance.withReclaimOnExit(
+        activeConfig,
+        runServer.pipe(Effect.provideService(ServerConfig.ServerConfig, activeConfig)),
+      ),
+      awaitServiceLauncherStop().pipe(Effect.andThen(Effect.interrupt)),
+    );
+    if (activeConfig.mode !== "desktop" || activeConfig.desktopBootstrapToken === undefined) {
+      return yield* run;
+    }
+    return yield* stopOnLauncherLoss(run).pipe(
+      Effect.catchTags({
+        MigrationError: (cause) =>
+          Effect.fail(cause.kind === "BadState" ? new IncompatibleDatabaseError({ cause }) : cause),
+      }),
+    );
+  },
+  Effect.provideService(References.LogToStderr, false),
+);
 
 export const runDefaultServerCommand = Effect.fnUntraced(function* (flags: CliServerFlags) {
   if (Option.isSome(flags.cwd)) {
