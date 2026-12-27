@@ -228,6 +228,17 @@ it("counts a direct remote delegate only once when included in the worker total"
   expect(selectWorkingBotThreads([child, worker], new Set([bot.id]))).toMatchObject([
     { activeChildCount: 1, activeChildTitles: [child.title] },
   ]);
+  // Older servers omitted both the remote target and the list of counted children.
+  const legacy = presentThreadShell(worker.environmentId, {
+    ...worker.source,
+    botId: bot.id,
+    ...waitingOnAgent(child.id, child.environmentId),
+    runningSubagentChildren: undefined,
+    pendingBackgroundTasks: [{ kind: "subagent", taskId: "delegate" }],
+  });
+  expect(selectWorkingBotThreads([child, legacy], new Set([bot.id]))).toMatchObject([
+    { working: true, activeChildCount: 1, activeChildTitles: [child.title] },
+  ]);
 });
 
 it("breaks activity ties by environment and then thread ID", () => {
@@ -269,6 +280,14 @@ it("keeps a failed bot and its quota-paused remote work visible only under the b
   });
   const ids = new Set([bot.id]);
   expect(hideBotWorkerThreads([child, worker])).toEqual([]);
+  const native = presentThreadShell(environmentId, {
+    ...worker.source,
+    ...waitingOnAgent(),
+    status: "failed",
+  });
+  expect(selectWorkingBotThreads([native], ids)).toMatchObject([
+    { working: true, activeChildCount: 1, issue: { kind: "limited", resetAt: reset } },
+  ]);
   expect(selectWorkingBotThreads([child, worker], ids)).toMatchObject([
     {
       thread: worker,
@@ -297,6 +316,7 @@ it("keeps a failed bot and its quota-paused remote work visible only under the b
   expect(selectWorkingBotThreads([live], ids)).toMatchObject([{ working: true, issue: null }]);
   const failed = presentThreadShell(environmentId, {
     ...worker.source,
+    runningSubagentCount: 0,
     snoozedUntil: null,
     usageLimitResetAt: null,
     lastErrorClass: "provider_error",
@@ -394,6 +414,7 @@ function waitingOnAgent(childThreadId?: ThreadId, peer?: EnvironmentId) {
     turnItems: [
       {
         id: childThreadId ? "delegate" : "native",
+        runId: latestRun.id,
         title: null,
         type: "subagent" as const,
         status: "running" as const,
@@ -613,4 +634,58 @@ it("does not spin for a completed bot waiting only on a quota-held delegate", ()
   expect(selectWorkingBotThreads([unrelated, parent, waiting], ids)).toMatchObject([
     { working: true, activeChildCount: 1 },
   ]);
+});
+
+it("keeps a nested failed delivery only along the current chain of waits", () => {
+  const { environmentId, source } = makeThreadFixture();
+  const peer = EnvironmentId.make("linked");
+  const middleId = ThreadId.make("middle");
+  const leafId = ThreadId.make("leaf");
+  const root = presentThreadShell(environmentId, {
+    ...source,
+    botId: bot.id,
+    ...waitingOnAgent(middleId),
+    latestRunCompletedAt: DateTime.makeUnsafe("2026-01-01T10:00:00Z"),
+  });
+  const middle = presentThreadShell(environmentId, {
+    ...source,
+    id: middleId,
+    lineage: { parentThreadId: root.id, rootThreadId: root.id, relationshipToParent: "subagent" },
+    ...waitingOnAgent(leafId, peer),
+    runningSubagentCount: 0,
+    runningSubagentChildren: undefined,
+  });
+  const resetAt = "2099-01-01T12:00:00Z";
+  const failed = presentThreadShell(peer, {
+    ...source,
+    id: leafId,
+    delegatedFrom: { environmentId, threadId: middle.id, title: middle.title },
+    status: "failed",
+    latestRunId: RunId.make("failed"),
+    latestRunCompletedAt: DateTime.makeUnsafe("2026-01-01T09:00:00Z"),
+    lastErrorClass: "usage_limit",
+    usageLimitResetAt: resetAt,
+  });
+  const ids = new Set([bot.id]);
+  expect(selectWorkingBotThreads([failed, root, middle], ids)).toMatchObject([
+    {
+      working: false,
+      activeChildCount: 0,
+      activeChildTitles: [],
+      issue: { thread: failed, resetAt },
+    },
+  ]);
+  const native = waitingOnAgent();
+  const mixed = presentThreadShell(environmentId, {
+    ...middle.source,
+    ...native,
+    pendingBackgroundTasks: [...middle.pendingBackgroundTasks, ...native.pendingBackgroundTasks],
+  });
+  expect(selectWorkingBotThreads([root, mixed, failed], ids)).toMatchObject([
+    { working: true, activeChildCount: 1, issue: { thread: failed, resetAt } },
+  ]);
+  const newer = (thread: typeof middle) =>
+    presentThreadShell(environmentId, { ...thread.source, latestRunId: RunId.make("newer") });
+  expect(selectWorkingBotThreads([root, newer(middle), failed], ids)).toEqual([]);
+  expect(selectWorkingBotThreads([newer(root), middle, failed], ids)).toEqual([]);
 });
