@@ -2,7 +2,7 @@ import { plainCardText } from "./botCardText";
 import type { BotCardRecord, BotRecord } from "@t3tools/contracts/bots";
 import { useGT } from "gt-react";
 import { ArrowUpIcon, CornerUpLeftIcon, XIcon } from "lucide-react";
-import { useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { BotCommands } from "../../state/bots";
 import {
   ComposerPromptEditorTiptap as ComposerPromptEditor,
@@ -55,6 +55,17 @@ export function BotComposer({
   allowIntake: boolean;
 }) {
   const gt = useGT();
+  const editorHost = useRef<HTMLDivElement>(null);
+  const replyId = card?.id;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A refresh can replace a reply recipient while the user is still typing.
+  useEffect(() => {
+    const host = editorHost.current;
+    if (!replyId || !host) return;
+    return () => {
+      const active = host.ownerDocument.activeElement;
+      if (active instanceof HTMLElement && host.contains(active)) active.blur();
+    };
+  }, [replyId]);
   const [cursor, setCursor] = useState(0);
   const [topics, setTopics] = useState(false);
   const text = draft.freeText;
@@ -152,7 +163,7 @@ export function BotComposer({
                   )}
                 </div>
               )}
-              <div className="px-4 py-3">
+              <div ref={editorHost} className="px-4 py-3">
                 <ComposerPromptEditor
                   editorRef={editorRef}
                   draftKey={draftKey}

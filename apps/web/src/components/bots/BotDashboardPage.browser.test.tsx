@@ -649,3 +649,98 @@ it("accepts a reply immediately after clearing an implicit task with a card open
   });
   expect(data.commands.intake).not.toHaveBeenCalled();
 });
+
+it.each(["replacement", "later", "empty", "still open"])(
+  "guards the reply recipient on refresh (%s)",
+  async (mode) => {
+    const data = fixture();
+    const beta = card("b", { kind: "blocker", title: "Beta" });
+    await using screen = await render(
+      <Dashboard data={{ ...data, cards: [beta, ...data.cards] }} botId={bot.id} />,
+      { router: "/bots/release?card=b" },
+    );
+    const input = screen.getByRole("textbox");
+    await input.click();
+    await userEvent.keyboard("Beta draft");
+    await button("@ Topic").click();
+    await button("Choose a rollout strategy").click();
+    await expect.poll(() => screen.router!.state.location.searchStr).toBe("?card=a");
+    await input.click();
+    await userEvent.keyboard("No, do not ");
+    const cards =
+      mode === "still open"
+        ? [card("b", { ...beta, updatedAt: 2 }), ...data.cards]
+        : mode === "replacement"
+          ? [beta]
+          : mode === "later"
+            ? [card("a", { status: "later" })]
+            : [];
+    await screen.rerender(<Dashboard data={{ ...data, cards }} botId={bot.id} />);
+    await userEvent.keyboard("ship it{Enter}");
+    expect(data.commands.intake).not.toHaveBeenCalled();
+    if (mode === "still open") {
+      expect(data.commands.answer).toHaveBeenCalledWith({
+        cardId: "a",
+        answer: { freeText: "No, do not ship it" },
+      });
+      return;
+    }
+    expect(data.commands.answer).not.toHaveBeenCalled();
+    await expect.element(input).not.toHaveFocus();
+    expect(input.element().textContent).toBe(mode === "replacement" ? "Beta draft" : "");
+    await screen.rerender(<Dashboard data={data} botId={bot.id} />);
+    expect(input.element().textContent).toBe("No, do not ");
+  },
+);
+
+it.each(["completed", "pending", "newer edit", "failed"])(
+  "routes an explicit task across card replacement (%s)",
+  async (mode) => {
+    const data = fixture();
+    const beta = card("b");
+    const result = {
+      routedTo: "new" as const,
+      title: "Ship",
+      threadId: beta.threadId,
+      environmentId: beta.environmentId,
+    };
+    const pending = Promise.withResolvers<typeof result | null>();
+    data.commands.intake.mockReturnValueOnce(pending.promise);
+    await using screen = await render(<Dashboard data={data} botId={bot.id} />, {
+      router: "/bots/release?card=a",
+    });
+    const input = screen.getByRole("textbox");
+    await button("New task").click();
+    await input.click();
+    await userEvent.keyboard("Ship it{Enter}");
+    expect(data.commands.intake).toHaveBeenCalledTimes(1);
+    if (mode === "completed") {
+      pending.resolve(result);
+      await expect.element(button("Send")).toBeDisabled();
+      await expect.poll(() => input.element().textContent).toBe("");
+    }
+    await screen.rerender(<Dashboard data={{ ...data, cards: [beta] }} botId={bot.id} />);
+    await expect.poll(() => screen.router!.state.location.searchStr).toBe("?card=b");
+    if (mode === "newer edit") {
+      const key = Object.keys(localStorage).find((key) => key.includes(data.draftScope))!;
+      const draft = JSON.parse(localStorage.getItem(key)!);
+      localStorage.setItem(key, JSON.stringify({ ...draft, freeText: "New task" }));
+      window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));
+    }
+    pending.resolve(mode === "failed" ? null : result);
+    if (mode === "newer edit" || mode === "failed") {
+      await expect.element(button("Send")).toBeEnabled();
+      await expect.element(input).toHaveTextContent(mode === "failed" ? "Ship it" : "New task");
+      await expect.element(screen.getByRole("switch")).toBeVisible();
+      return;
+    }
+    await expect.element(button("New task")).toBeVisible();
+    await input.click();
+    await userEvent.keyboard("Reply to beta{Enter}");
+    expect(data.commands.answer).toHaveBeenCalledWith({
+      cardId: "b",
+      answer: { freeText: "Reply to beta" },
+    });
+    expect(data.commands.intake).toHaveBeenCalledTimes(1);
+  },
+);

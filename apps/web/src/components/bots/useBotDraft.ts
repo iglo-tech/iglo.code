@@ -22,7 +22,12 @@ function notify() {
   for (const listener of listeners) listener();
 }
 
-export function useBotDraft(scope: string | null, botId?: string, cardId?: string) {
+export function useBotDraft(
+  scope: string | null,
+  botId?: string,
+  cardId?: string,
+  onSent?: () => void,
+) {
   const key = "iglo:bot-draft:v1:" + JSON.stringify([scope, botId, cardId]);
   const [value] = useLocalStorage(key, null, stored);
   const unsaved = useUnsavedLocalStorageValue(key);
@@ -46,7 +51,7 @@ export function useBotDraft(scope: string | null, botId?: string, cardId?: strin
     );
   };
   const submit = <T>(send: (draft: Draft) => Promise<T | null>) =>
-    scope && botId ? submitDraft(key, value, cardId, send) : Promise.resolve(null);
+    scope && botId ? submitDraft(key, value, cardId, send, onSent) : Promise.resolve(null);
   return {
     key,
     unsaved,
@@ -63,6 +68,7 @@ async function submitDraft<T>(
   value: Draft | null,
   cardId: string | undefined,
   send: (draft: Draft) => Promise<T | null>,
+  onSent?: () => void,
 ) {
   const read = () => readLocalStorageValue(key, null, stored);
   if (requests.has(key)) return null;
@@ -75,6 +81,7 @@ async function submitDraft<T>(
     if (result && cardId) requests.set(key, "answered");
     if (result && JSON.stringify(read()) === JSON.stringify(snapshot)) {
       writeLocalStorageValue(key, null, null, stored);
+      onSent?.();
     }
     return result;
   } finally {

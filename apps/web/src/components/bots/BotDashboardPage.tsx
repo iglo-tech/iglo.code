@@ -72,7 +72,9 @@ export function Dashboard({
     lists.open[0];
   const owner = bot ?? active.find((b) => b.id === card?.botId);
   const response = useBotDraft(data.draftScope, card?.botId, card?.id);
-  const task = useBotDraft(data.draftScope, owner?.id);
+  const task = useBotDraft(data.draftScope, owner?.id, undefined, () => {
+    setView((current) => (current.task ? { ...current, task: false } : current));
+  });
   const pin = selectedCardId !== undefined && selectedCardId === view.id;
   const implicitTask =
     !!task.draft.freeText && (!card || (view.implicitTask && (sameRoute || pin)));
