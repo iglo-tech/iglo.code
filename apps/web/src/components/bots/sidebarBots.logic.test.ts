@@ -587,7 +587,7 @@ it("keeps a future reset over a later untimed sibling and clears it on resume", 
   ]);
 });
 
-it("does not spin for a completed bot waiting only on a quota-held delegate", () => {
+it("counts the work behind idle and blocking waits at each level", () => {
   const { environmentId, source } = makeThreadFixture();
   const id = ThreadId.make("held");
   const worker = presentThreadShell(environmentId, {
@@ -664,6 +664,50 @@ it("does not spin for a completed bot waiting only on a quota-held delegate", ()
   expect(selectWorkingBotThreads([parked, parent, waiting], ids)).toMatchObject([
     { working: false, activeChildCount: 0, issue: { thread: parked, resetAt: reset } },
   ]);
+  // delegate_task(mode=wait) keeps its counted children but suppresses the pending list.
+  const blocked = (thread: typeof worker) =>
+    presentThreadShell(environmentId, {
+      ...thread.source,
+      status: "running",
+      activeRunId: thread.source.latestRunId,
+      blockedOnThreadWait: true,
+      pendingBackgroundTasks: [],
+    });
+  const blockedRoot = blocked(worker);
+  expect(selectWorkingBotThreads([blockedRoot, child], ids)).toMatchObject([
+    { working: false, activeChildCount: 0, issue: { thread: child } },
+  ]);
+  const lone = presentThreadShell(environmentId, {
+    ...blockedRoot.source,
+    runningSubagentCount: 0,
+    runningSubagentChildren: undefined,
+  });
+  expect(selectWorkingBotThreads([lone], ids)).toMatchObject([
+    { working: true, activeChildCount: 0 },
+  ]);
+  const blockedMiddle = blocked(waiting);
+  const resumed = presentThreadShell(peer, {
+    ...parked.source,
+    status: "running",
+    delegateQuotaPaused: false,
+    title: "Verify",
+  });
+  expect(selectWorkingBotThreads([parked, blockedMiddle, parent], ids)).toMatchObject([
+    { working: false, activeChildCount: 0, issue: { thread: parked, resetAt: reset } },
+  ]);
+  expect(selectWorkingBotThreads([parent, blockedMiddle, resumed], ids)).toMatchObject([
+    { working: true, activeChildCount: 1, activeChildTitles: ["Verify"], issue: null },
+  ]);
+  const withNative = presentThreadShell(environmentId, {
+    ...blockedMiddle.source,
+    runningSubagentCount: 2,
+  });
+  expect(selectWorkingBotThreads([withNative, parked, parent], ids)).toMatchObject([
+    { working: true, activeChildCount: 1, issue: { thread: parked } },
+  ]);
+  expect(selectWorkingBotThreads([withNative, resumed, parent], ids)).toMatchObject([
+    { working: true, activeChildCount: 2, activeChildTitles: ["Verify"], issue: null },
+  ]);
   const unrelated = presentThreadShell(EnvironmentId.make("elsewhere"), parked.source);
   expect(selectWorkingBotThreads([unrelated, parent, waiting], ids)).toMatchObject([
     { working: true, activeChildCount: 1 },
@@ -710,6 +754,14 @@ it("keeps a nested failed delivery only along the current chain of waits", () =>
     },
   ]);
   const native = waitingOnAgent();
+  const failedWithNative = presentThreadShell(peer, {
+    ...failed.source,
+    ...native,
+    status: "failed",
+  });
+  expect(selectWorkingBotThreads([failedWithNative, root, middle], ids)).toMatchObject([
+    { working: true, activeChildCount: 1, issue: { thread: failedWithNative, resetAt } },
+  ]);
   const mixed = presentThreadShell(environmentId, {
     ...middle.source,
     ...native,
@@ -722,4 +774,7 @@ it("keeps a nested failed delivery only along the current chain of waits", () =>
     presentThreadShell(environmentId, { ...thread.source, latestRunId: RunId.make("newer") });
   expect(selectWorkingBotThreads([root, newer(middle), failed], ids)).toEqual([]);
   expect(selectWorkingBotThreads([newer(root), middle, failed], ids)).toEqual([]);
+  expect(selectWorkingBotThreads([newer(root), middle, failedWithNative], ids)).toMatchObject([
+    { working: true, activeChildCount: 1, issue: null },
+  ]);
 });

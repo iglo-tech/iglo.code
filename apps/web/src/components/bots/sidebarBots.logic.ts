@@ -221,9 +221,6 @@ function runningChildKeys(parent: EnvironmentThreadShell) {
   );
 }
 
-// v1.6.8 dropped the remote target but kept the allocator's paired task and turn-item IDs.
-// Only account for a whole set of linked delegates. An anonymous native slot or an owed
-// delivery mixed into the pending list cannot tell us which child the count includes.
 function countedChildren(
   tree: ReadonlyMap<string, WorkerNode<EnvironmentThreadShell>>,
   nowMs: number,
@@ -235,17 +232,27 @@ function countedChildren(
     if (known) counts.set(thread, new Set(known));
     if (
       !parent ||
-      !thread.delegatedFrom ||
+      !parent.thread.runningSubagentCount ||
       parent.thread.source.runningSubagentChildren ||
       isRemoved(thread) ||
-      thread.settledOverride === "settled" ||
-      !(isThreadWorking(thread) || hasQuotaHold(thread, nowMs))
+      thread.settledOverride === "settled"
     )
       continue;
+    const live = isThreadWorking(thread);
+    if (!live && !(hasQuotaHold(thread, nowMs) && resolveThreadListStatus(thread) === "limited"))
+      continue;
+    if (legacyDirectChild(parent.thread, thread, live)) {
+      const direct = counts.get(parent.thread) ?? new Set<string>();
+      direct.add(id);
+      counts.set(parent.thread, direct);
+    }
+    if (!thread.delegatedFrom) continue;
     const children = linked.get(parent.thread) ?? [];
     children.push(id);
     linked.set(parent.thread, children);
   }
+  // v1.6.8 dropped the remote target but kept the allocator's paired task and turn-item IDs.
+  // Match only a whole set of linked delegates so anonymous native slots stay independent.
   for (const [parent, children] of linked) {
     const agents = parent.pendingBackgroundTasks.filter((task) => task.kind === "subagent");
     if (agents.length !== parent.runningSubagentCount) continue;
@@ -269,61 +276,40 @@ function countedChildren(
 
 // Older shells have only the pending list, or just a count during an active run.
 function legacyDirectChild(
-  root: EnvironmentThreadShell,
+  parent: EnvironmentThreadShell,
   child: EnvironmentThreadShell,
   live: boolean,
 ) {
-  const agents = root.pendingBackgroundTasks.filter((task) => task.kind === "subagent");
+  const agents = parent.pendingBackgroundTasks.filter((task) => task.kind === "subagent");
   if (agents.length) {
-    if (hasPendingChild(root, child)) return true;
-    if (!live || !agents.some((task) => pendingChildKey(root, task) === null)) return false;
+    if (hasPendingChild(parent, child)) return true;
+    if (!live || !agents.some((task) => pendingChildKey(parent, task) === null)) return false;
   }
+  if (!live && parent.blockedOnThreadWait) return false;
   if (child.delegatedFrom) {
     return (
-      (child.delegatedFrom.environmentId ?? child.environmentId) === root.environmentId &&
-      child.delegatedFrom.threadId === root.id
+      (child.delegatedFrom.environmentId ?? child.environmentId) === parent.environmentId &&
+      child.delegatedFrom.threadId === parent.id
     );
   }
-  return child.environmentId === root.environmentId && child.lineage?.parentThreadId === root.id;
+  return (
+    child.environmentId === parent.environmentId && child.lineage?.parentThreadId === parent.id
+  );
 }
 
-// An idle delegate may owe only a finished delivery, or wait on another inactive delegate.
-function activeWorkers(
-  workers: readonly EnvironmentThreadShell[],
-  inactive: Set<string>,
-  counted: ReadonlyMap<EnvironmentThreadShell, Set<string>>,
-) {
-  const waiting = workers.filter(
-    (t) =>
-      t.runtime?.status === "idle" &&
-      t.pendingBackgroundTasks.some((task) => task.kind === "subagent") &&
-      !backgroundWorkHoldsCompletion(
-        t.pendingBackgroundTasks.filter((task) => task.kind !== "subagent"),
-      ),
+// A waiting parent represents its agents. Count their shells or the remaining projected
+// activity instead of adding the parent again. A lone thread_wait still has its own row.
+function waitsOnlyForAgents(thread: EnvironmentThreadShell) {
+  const waiting =
+    (thread.blockedOnThreadWait && (thread.runningSubagentCount ?? 0) > 0) ||
+    (thread.runtime?.status === "idle" &&
+      thread.pendingBackgroundTasks.some((task) => task.kind === "subagent"));
+  return (
+    waiting &&
+    !backgroundWorkHoldsCompletion(
+      thread.pendingBackgroundTasks.filter((task) => task.kind !== "subagent"),
+    )
   );
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const t of waiting) {
-      if (inactive.has(threadKey(t))) continue;
-      const known = counted.get(t);
-      const agents = known
-        ? [...known]
-        : t.pendingBackgroundTasks
-            .filter((task) => task.kind === "subagent")
-            .map((task) => pendingChildKey(t, task));
-      if (
-        t.runningSubagentCount === 0 ||
-        (agents.length > 0 &&
-          agents.length >= (t.runningSubagentCount ?? 0) &&
-          agents.every((id) => id !== null && inactive.has(id)))
-      ) {
-        inactive.add(threadKey(t));
-        changed = true;
-      }
-    }
-  }
-  return workers.filter((t) => !inactive.has(threadKey(t)));
 }
 
 export function selectWorkingBotThreads(
@@ -338,10 +324,9 @@ export function selectWorkingBotThreads(
     {
       botId: string;
       updatedAt: string;
-      workers: EnvironmentThreadShell[];
-      inactive: Set<string>;
+      members: Map<string, EnvironmentThreadShell>;
+      active: EnvironmentThreadShell[];
       issue: WorkerIssue | null;
-      direct: number;
     }
   >();
   for (const t of threads) {
@@ -358,34 +343,25 @@ export function selectWorkingBotThreads(
       continue;
     const issue = isThreadWorking(t) ? null : resolveThreadListStatus(t);
     if (issue !== null && issue !== "limited" && issue !== "failed") continue;
-    if (issue && t !== root && supersededFailure(node, nowMs)) continue;
+    const superseded = issue !== null && t !== root && supersededFailure(node, nowMs);
+    if (superseded && !t.runningSubagentCount) continue;
     const group = groups.get(root) ?? {
       botId: root.botId,
       updatedAt: root.updatedAt,
-      workers: new Array<EnvironmentThreadShell>(),
-      inactive: new Set<string>(),
+      members: new Map<string, EnvironmentThreadShell>(),
+      active: new Array<EnvironmentThreadShell>(),
       issue: null,
-      direct: 0,
     };
+    group.members.set(threadKey(t), t);
     if (issue === null) {
-      group.workers.push(t);
-    } else {
-      group.inactive.add(threadKey(t));
+      if (!waitsOnlyForAgents(t)) group.active.push(t);
+    } else if (!superseded) {
       const next = {
         kind: issue,
         thread: t,
         resetAt: issue === "limited" ? workerResetAt(t, nowMs) : null,
       };
       if (preferIssue(next, group.issue, root)) group.issue = next;
-    }
-    const held = issue === "limited" && hasQuotaHold(t, nowMs);
-    // A finished delivery can still be pending, even for a snoozed child.
-    if (
-      t !== root &&
-      (counted.get(root)?.has(threadKey(t)) ??
-        ((issue === null || held) && legacyDirectChild(root, t, issue === null)))
-    ) {
-      group.direct++;
     }
     if (t.updatedAt > group.updatedAt) group.updatedAt = t.updatedAt;
     groups.set(root, group);
@@ -396,11 +372,17 @@ export function selectWorkingBotThreads(
         b[1].updatedAt.localeCompare(a[1].updatedAt) ||
         threadKey(a[0]).localeCompare(threadKey(b[0])),
     )
-    .map(([thread, { direct, workers, inactive, issue, botId, updatedAt }]) => {
-      const active = activeWorkers(workers, inactive, counted);
+    .map(([thread, { members, active, issue, botId, updatedAt }]) => {
       const activeChildTitles = active.filter((t) => t !== thread).map((t) => t.title);
-      const activeChildCount =
-        activeChildTitles.length + Math.max(0, (thread.runningSubagentCount ?? 0) - direct);
+      let activeChildCount = activeChildTitles.length;
+      for (const parent of members.values()) {
+        if (!parent.runningSubagentCount) continue;
+        let represented = 0;
+        for (const id of counted.get(parent) ?? []) {
+          if (members.has(id)) represented++;
+        }
+        activeChildCount += Math.max(0, parent.runningSubagentCount - represented);
+      }
       return {
         thread,
         issue,
