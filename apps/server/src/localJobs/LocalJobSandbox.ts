@@ -59,7 +59,11 @@ function jobUnit(jobId: string): string {
   return `iglo-code-job-${jobId.replace(/[^a-zA-Z0-9_-]/g, "")}.scope`;
 }
 
-/** Scope properties for one job. Swap stays off so a job over its limit fails fast instead of thrashing. */
+// Allow deliberate page-outs while limiting how much swap a runaway job can consume.
+function swapLimitBytes(memoryBytes: number): number {
+  return Math.min(Math.floor(memoryBytes / 2), 1024 ** 3);
+}
+
 export function scopeProperties(input: {
   readonly memoryBytes: number | null;
   readonly cpuPercent: number | null;
@@ -69,7 +73,10 @@ export function scopeProperties(input: {
     "--property=TimeoutStopSec=5s",
     ...(input.memoryBytes === null
       ? []
-      : [`--property=MemoryMax=${input.memoryBytes}`, "--property=MemorySwapMax=0"]),
+      : [
+          `--property=MemoryMax=${input.memoryBytes}`,
+          `--property=MemorySwapMax=${swapLimitBytes(input.memoryBytes)}`,
+        ]),
     ...(input.cpuPercent === null ? [] : [`--property=CPUQuota=${input.cpuPercent}%`]),
     ...(input.supportsOomPolicy ? ["--property=OOMPolicy=kill"] : []),
   ];

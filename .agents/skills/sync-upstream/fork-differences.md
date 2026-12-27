@@ -1169,9 +1169,11 @@ current when an authorized change replaces a decision.
   `LocalJobSandbox`, `LocalJobWakeReactor`) runs heavy commands that agents hand to
   `job_run` / `job` (`mcp/toolkits/jobs/`), one queue per server.
   On Linux with a working `systemd-run --user` each job gets a transient scope under
-  `app-iglocode-jobs-<hash>.slice` with `MemoryMax`/`CPUQuota`/`OOMPolicy=kill` and the
-  queue admits by memory budget; elsewhere it limits by job count. Finished jobs wake
-  their thread through `message.dispatch` with a command notification. Contracts live
+  `app-iglocode-jobs-<hash>.slice` with `MemoryMax`, `CPUQuota` and `OOMPolicy=kill` where
+  supported. Keep `MemorySwapMax` at half the job's RAM limit, capped at 1 GiB. A zero
+  limit breaks commands that deliberately page out memory. The queue admits by RAM
+  budget on these hosts and by job count elsewhere. Finished jobs wake their thread
+  through `message.dispatch` with a command notification. Contracts live
   in `localJobs.ts`/`localJobsMcp.ts`, settings in `ServerSettings.localJobs`, the
   `localJobs` environment capability gates the peer reads on
   `/api/links/host-health/jobs[/log]`, and the Fleet host card/detail show the queue
