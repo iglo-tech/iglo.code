@@ -12686,7 +12686,6 @@
   "8e6e2974e9d3c771": "Todo listo. Nada requiere tu atención.",
   "cf1217c108d975ed": ["Más tarde (", ["count"], ")"],
   "5faa6bbcf9ef7b3a": ["Descartadas (", ["count"], ")"],
-  "65fa0b1f44aaffa6": "Nada pendiente",
   "eb61a3b5f74c6a29": [["count", "plural", { "one": [["count"], " te necesita"], "other": [["count"], " te necesitan"] }]],
   "8e4718c779c60cce": "Resuelto",
   "ecba0e6271cae759": [["count", "plural", { "one": [["count"], " proyecto resuelto"], "other": [["count"], " proyectos resueltos"] }]],

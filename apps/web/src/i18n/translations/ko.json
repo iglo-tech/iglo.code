@@ -11891,7 +11891,6 @@
   "8e6e2974e9d3c771": "처리할 항목이 없습니다",
   "cf1217c108d975ed": ["나중에 (", ["count"], ")"],
   "5faa6bbcf9ef7b3a": ["무시됨 (", ["count"], ")"],
-  "65fa0b1f44aaffa6": "대기 중인 항목 없음",
   "eb61a3b5f74c6a29": [["count", "plural", { "other": [["count"], "개가 응답을 기다리는 중"] }]],
   "8e4718c779c60cce": "정리됨",
   "ecba0e6271cae759": [["count", "plural", { "other": ["정리된 프로젝트 ", ["count"], "개"] }]],

@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { answerFor, cardsFor, changeDraft, emptyDraft } from "./botCards.logic";
+import { answerFor, hasCardAnswer, cardsFor, changeDraft, emptyDraft } from "./botCards.logic";
 import { bot, card } from "../../../test/fixtures/botFixtures";
 
 it("orders active cards by priority, then most recently updated", () => {
@@ -25,10 +25,30 @@ it("separates selection modes and attaches feedback to each quote", () => {
   const two = changeDraft(one, { option: "all", mode: "multi" });
   expect(changeDraft(one, { option: "all", mode: "single" }).selectedOptionIds).toEqual(["all"]);
   expect(changeDraft(two, { option: "all", mode: "multi" })).toEqual(one);
-  const draft = changeDraft(changeDraft(emptyDraft, { quote: "note" }), { quote: "all" });
-  expect(answerFor(draft, "decision")).toBeNull();
-  expect(answerFor({ ...draft, freeText: " Wait " }, "decision")).toEqual({
-    freeText: "Wait",
-    itemComments: { note: "Wait", all: "Wait" },
+  const draft = changeDraft(changeDraft(emptyDraft, { item: "note", comment: " Wait " }), {
+    item: "all",
+    comment: "No",
   });
+  expect(answerFor(draft, "decision")).toEqual({ itemComments: { note: "Wait", all: "No" } });
+  expect(answerFor(changeDraft(draft, { item: "all", comment: " " }), "done")).toEqual({
+    itemComments: { note: "Wait" },
+  });
+  expect(answerFor(one, "done")).toEqual({ selectedOptionIds: ["pilot"] });
+});
+it("sends citations alone or before a general reply and only acknowledges empty Done cards", () => {
+  const draft = {
+    ...emptyDraft,
+    citations: [
+      { id: "1", text: "First", comment: "Check" },
+      { id: "2", text: "Second", comment: "Disagree" },
+    ],
+  };
+  const quotes = '> "First"\nCheck\n\n> "Second"\nDisagree';
+  expect(hasCardAnswer(draft, "decision")).toBe(true);
+  expect(answerFor(draft, "decision")).toEqual({ freeText: quotes });
+  expect(answerFor({ ...draft, freeText: " Wait " }, "done")).toEqual({
+    freeText: quotes + "\n\nWait",
+  });
+  expect(answerFor(emptyDraft, "done")).toEqual({ action: "ack" });
+  expect(answerFor(emptyDraft, "question")).toBeNull();
 });

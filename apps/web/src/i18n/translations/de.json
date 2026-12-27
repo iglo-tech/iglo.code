@@ -12927,7 +12927,6 @@
   "8e6e2974e9d3c771": "Alles erledigt – nichts erfordert deine Aufmerksamkeit",
   "cf1217c108d975ed": ["Später (", ["count"], ")"],
   "5faa6bbcf9ef7b3a": ["Verworfen (", ["count"], ")"],
-  "65fa0b1f44aaffa6": "Nichts ausstehend",
   "eb61a3b5f74c6a29": [["count", "plural", { "one": [["count"], " braucht dich"], "other": [["count"], " brauchen dich"] }]],
   "8e4718c779c60cce": "Erledigt",
   "ecba0e6271cae759": [["count", "plural", { "one": [["count"], " erledigtes Projekt"], "other": [["count"], " erledigte Projekte"] }]],

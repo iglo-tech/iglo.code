@@ -1,12 +1,11 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { makeThreadFixture } from "../../test-fixtures";
+import { useSearch } from "@tanstack/react-router";
 import "../../index.css";
 import type { BotCardRecord, BotCardEnrichment } from "@t3tools/contracts/bots";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import type { BotCommands } from "../../state/bots";
-import { Dashboard } from "./BotDashboardPage";
+import { Dashboard as DashboardView } from "./BotDashboardPage";
 import { bot, card } from "../../../test/fixtures/botFixtures";
 
 function fixture(cards: BotCardRecord[] = [card("a")]) {
@@ -29,6 +28,10 @@ function fixture(cards: BotCardRecord[] = [card("a")]) {
     canEdit: true,
   };
 }
+function Dashboard(props: React.ComponentProps<typeof DashboardView>) {
+  const { card } = useSearch({ strict: false });
+  return <DashboardView {...props} selectedCardId={card} />;
+}
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 
 it("limits the inbox to open cards and restores Later and Dismissed cards", async () => {
@@ -37,22 +40,20 @@ it("limits the inbox to open cards and restores Later and Dismissed cards", asyn
   await using screen = await render(<Dashboard data={data} />);
   expect(screen.container.textContent).not.toMatch(/Working threads|Idle threads|Past answer/);
   for (const status of ["later", "dismissed"] as const) {
+    data.commands.status.mockResolvedValueOnce({ card: card("a", { status }), version: 1 });
     await button("More actions").click();
     await page
       .getByRole("menuitem", { name: status === "later" ? "Later" : "Dismiss", exact: true })
       .click();
     expect(data.commands.status).toHaveBeenLastCalledWith({ cardId: "a", status });
+    await expect.poll(() => screen.router!.state.location.searchStr).toBe("");
     await screen.rerender(<Dashboard data={{ ...data, cards: [card("a", { status })] }} />);
     expect(screen.container.textContent).not.toContain("Choose a rollout");
     await button(status === "later" ? "Later (1)" : "Dismissed (1)").click();
+    await page.getByRole("menuitem", { name: "Choose a rollout strategy" }).click();
     await button("Move back to Open").click();
     expect(data.commands.status).toHaveBeenLastCalledWith({ cardId: "a", status: "open" });
     await screen.rerender(<Dashboard data={data} />);
-    await screen
-      .getByRole("complementary")
-      .getByRole("button", { name: /Needs you/ })
-      .first()
-      .click();
   }
 });
 it("expands Markdown and sandboxed HTML in the source card", async () => {
@@ -91,7 +92,7 @@ it("archives and reopens bot settings from the archive", async () => {
   await userEvent.keyboard("{Escape}");
   await screen.rerender(<Dashboard data={{ ...data, bots: [{ ...bot, archived: true }] }} />);
   await screen.getByText("Archived").click();
-  await button(bot.name).click();
+  await page.getByRole("menuitem", { name: bot.name }).click();
   await button("Unarchive").click();
   expect(data.commands.archive).toHaveBeenLastCalledWith({ id: bot.id, archived: false });
 });
@@ -164,150 +165,79 @@ it("shows archived settings without an open count and clears corrected validatio
   expect(data.commands.upsert).toHaveBeenCalledOnce();
   await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
 });
-it("keeps the queue at the right and replies from one editor with choices and quotes", async () => {
+it("opens a linked card without a queue and sends independent comments and a citation", async () => {
   await page.viewport(1200, 820);
-  const data = fixture([
-    card("a"),
-    card("b", { title: "Confirm timing", kind: "question", items: [] }),
-  ]);
-  await using screen = await render(<Dashboard data={data} botId={bot.id} />);
-  const article = screen.getByRole("article").element();
-  expect(article.querySelector("textarea")).toBeNull();
-  expect(screen.container.textContent).not.toMatch(/Open thread|Stage/);
-  expect(article.textContent).toMatch(
-    /Assumptions & notes.*rollback.*Choose an option.*Gradual rollout/,
-  );
-  const panel = screen.getByRole("complementary");
-  expect(panel.element().getBoundingClientRect().left).toBeGreaterThan(
-    article.getBoundingClientRect().right,
-  );
-  await screen.getByRole("radio").first().click();
-  await expect.element(button("Send")).toBeEnabled();
-  await button("Comment").first().click();
+  const data = fixture([card("other", { title: "Check timing" }), card("release")]);
+  await using screen = await render(<Dashboard data={data} botId={bot.id} />, {
+    router: "/bots/release?card=release",
+  });
+  expect(screen.container.querySelector("aside")).toBeNull();
+  await expect
+    .element(screen.getByRole("heading", { name: "Choose a rollout strategy" }))
+    .toBeVisible();
+  for (const text of ["Allow 48 hours", "Start with staff"]) {
+    await button("Comment").first().click();
+    await userEvent.keyboard(text + "{Enter}");
+    await expect.element(button("Send")).toBeEnabled();
+  }
   const surface = screen.container.querySelector("[data-chat-composer-main-surface]");
-  expect(surface?.textContent).toMatch(/Replying to.*Gradual rollout.*rollback/);
+  expect(surface?.textContent).toContain("Allow 48 hours");
+  expect(surface?.textContent).toContain("Start with staff");
+  await screen
+    .getByRole("button", { name: /Start with staff/ })
+    .last()
+    .click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByPlaceholder("Add a comment…")).not.toBeInTheDocument();
+  const source = screen.getByText("Studio 2.4", { exact: true }).element();
+  const range = document.createRange();
+  range.selectNodeContents(source);
+  source.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, shiftKey: true }),
+  );
+  window.getSelection()?.removeAllRanges();
+  window.getSelection()?.addRange(range);
+  await button("Cite selection in composer").click();
+  await userEvent.keyboard("Verify build number{Enter}");
+  expect(surface?.textContent).toContain("Verify build number");
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenLastCalledWith({
+    cardId: "release",
+    answer: {
+      itemComments: { note: "Allow 48 hours", pilot: "Start with staff" },
+      freeText: '> "Studio 2.4"\nVerify build number',
+    },
+  });
+  await screen.getByRole("radio").first().click();
   await screen.getByRole("textbox").click();
   await userEvent.keyboard("Monday{Enter}");
-  expect(data.commands.answer).toHaveBeenCalledWith({
-    cardId: "a",
-    answer: { selectedOptionIds: ["pilot"], itemComments: { note: "Monday" }, freeText: "Monday" },
+  expect(data.commands.answer).toHaveBeenLastCalledWith({
+    cardId: "release",
+    answer: expect.objectContaining({
+      selectedOptionIds: ["pilot"],
+      freeText: '> "Studio 2.4"\nVerify build number\n\nMonday',
+    }),
   });
-  await button("New task").click();
-  await screen.getByRole("textbox").click();
-  await userEvent.keyboard("@");
-  await page.getByText("New task for Release desk").click();
-  await expect.element(button("Send")).toBeDisabled();
-  await button("@ Topic").click();
-  await button("Confirm timing").click();
-  expect(surface?.textContent).toContain("Replying to: Confirm timing");
-  for (const cards of [[card("a")], []]) {
-    await screen.rerender(<Dashboard data={{ ...data, cards }} botId={bot.id} />);
-    await expect.element(panel).toBeVisible();
-  }
-  await expect.element(screen.getByText("Nothing waiting")).toBeVisible();
-  expect(surface?.textContent).toContain("Message Release desk…");
-  expect(surface?.textContent).not.toContain("type @");
-});
-it("opens the queue as a sheet on phones", async () => {
-  await page.viewport(390, 844);
-  await using screen = await render(<Dashboard data={fixture()} botId={bot.id} />);
-  await button("Needs you").click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /Choose a rollout/ })
-    .click();
-  await expect.element(screen.getByRole("article")).toBeVisible();
-  await page.viewport(1200, 820);
 });
 
-it("advances from a deferred middle card and restores a draft when switching topics", async () => {
-  await page.viewport(1200, 820);
+it("advances from a deferred middle card and restores a draft when switching topics on phones", async () => {
+  await page.viewport(390, 844);
   const data = fixture([
     card("a"),
     card("b", { title: "Review timing" }),
     card("c", { title: "Review cost" }),
   ]);
   await using screen = await render(<Dashboard data={data} botId={bot.id} />);
-  const queue = screen.getByRole("complementary");
   await screen.getByRole("textbox").click();
   await userEvent.keyboard("Keep Monday");
-  await queue.getByText("Review timing").click();
+  await button("@ Topic").click();
+  await button("Review timing").click();
   data.commands.status.mockResolvedValueOnce({ card: card("b", { status: "later" }), version: 1 });
   await button("More actions").click();
   await page.getByRole("menuitem", { name: "Later" }).click();
   await expect.element(screen.getByRole("heading", { name: "Review cost" })).toBeVisible();
-  await queue.getByText("Choose a rollout strategy").click();
+  await button("@ Topic").click();
+  await button("Choose a rollout strategy").click();
   await expect.element(screen.getByRole("textbox")).toHaveTextContent("Keep Monday");
-});
-
-it("acknowledges only empty Done replies and sends quoted or selected items without text", async () => {
-  const data = fixture([card("finished", { kind: "done" })]);
-  await using screen = await render(<Dashboard data={data} botId={bot.id} />);
-  await button("Send").click();
-  expect(data.commands.answer).toHaveBeenLastCalledWith({
-    cardId: "finished",
-    answer: { action: "ack" },
-  });
-  await button("Comment").first().click();
-  await button("Send").click();
-  expect(data.commands.answer).toHaveBeenLastCalledWith({
-    cardId: "finished",
-    answer: { itemComments: { note: "✓" } },
-  });
-  await button("Comment").first().click();
-  await screen.getByRole("radio").first().click();
-  await button("Send").click();
-  expect(data.commands.answer).toHaveBeenLastCalledWith({
-    cardId: "finished",
-    answer: { selectedOptionIds: ["pilot"] },
-  });
-});
-
-it("pins collapsible read-only worker status below the queue and returns to idle", async () => {
   await page.viewport(1200, 820);
-  const worker = makeThreadFixture({
-    title: "Preparing release",
-    botId: bot.id,
-    remoteWorking: true,
-    runningSubagentCount: 1,
-  });
-  const data = fixture([]);
-  await using screen = await render(<Dashboard data={data} workingThreads={[worker]} />);
-  const panel = screen.getByRole("complementary");
-  const toggle = panel.getByRole("button", { name: /Working/ });
-  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
-  expect(toggle.element().textContent).toContain("1");
-  expect(toggle.element().getBoundingClientRect().top).toBeGreaterThan(
-    panel.element().getBoundingClientRect().bottom - 150,
-  );
-  await expect.element(panel.getByText(worker.title)).toBeVisible();
-  expect(panel.element().textContent).toContain("Release desk · 1 subagent");
-  expect(panel.element().querySelector("a")).toBeNull();
-  await toggle.click();
-  await expect.element(panel.getByText(worker.title)).not.toBeInTheDocument();
-  await toggle.click();
-  const child = makeThreadFixture({
-    environmentId: EnvironmentId.make("peer"),
-    title: "Check deployment",
-    remoteWorking: true,
-    updatedAt: "2026-03-01T00:00:00Z",
-    delegatedFrom: {
-      environmentId: worker.environmentId,
-      threadId: worker.id,
-      title: worker.title,
-    },
-  });
-  await screen.rerender(
-    <Dashboard
-      data={data}
-      botId={bot.id}
-      workingThreads={[{ ...worker, remoteWorking: false, runtime: null }, child]}
-    />,
-  );
-  expect(panel.element().textContent).toContain(child.title);
-  expect(panel.element().querySelector("time")?.dateTime).toBe(child.updatedAt);
-  expect(panel.element().textContent).not.toContain(bot.name);
-  await screen.rerender(<Dashboard data={data} botId={bot.id} />);
-  await expect.element(panel.getByText("Idle")).toBeVisible();
-  expect(toggle.element().textContent).toContain("0");
 });
