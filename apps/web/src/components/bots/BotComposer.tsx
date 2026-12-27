@@ -58,7 +58,6 @@ export function BotComposer({
   const text = draft.freeText;
   const setText = (freeText: string) => {
     change({ freeText });
-    if (!card && freeText) detach();
   };
   const disabled = sending;
   const choices = card ? availableChoices(draft, card) : [];

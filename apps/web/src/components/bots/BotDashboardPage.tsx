@@ -1,9 +1,9 @@
 import { plainCardText } from "./botCardText";
 import type { BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { CheckCircle2Icon, PlusIcon, SettingsIcon } from "lucide-react";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useBots } from "../../state/bots";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { SidebarInset } from "../ui/sidebar";
@@ -37,6 +37,8 @@ export function Dashboard({
 }: DashboardProps & { data: ReturnType<typeof useBots> }) {
   const gt = useGT();
   const navigate = useNavigate();
+  const router = useRouter();
+  const location = useLocation();
   const { bots, cards, commands, canEdit, error, unavailable, loading } = data;
   const active = bots.filter((bot) => !bot.archived);
   const archived = bots.filter((bot) => bot.archived);
@@ -50,10 +52,15 @@ export function Dashboard({
     dismissed: cardsFor(cards, "dismissed", ids),
   };
   const [moving, setMoving] = useState(false);
-  const [view, setView] = useState({ route: selectedCardId, id: lists.open[0]?.id, task: false });
+  const [view, setView] = useState({
+    route: selectedCardId,
+    id: lists.open[0]?.id,
+    task: false,
+    implicitTask: false,
+  });
   const sameRoute = view.route === selectedCardId;
   const setDetached = (task: boolean) => {
-    if (task !== view.task) setView({ ...view, task });
+    if (task !== view.task || view.implicitTask) setView({ ...view, task, implicitTask: false });
   };
   const canvas = useRef<HTMLDivElement>(null);
   const editorRef = useRef<ComposerPromptEditorHandle>(null);
@@ -63,13 +70,58 @@ export function Dashboard({
     lists.dismissed.find((c) => c.id === selectedCardId) ??
     (sameRoute ? lists.open.find((c) => c.id === view.id) : undefined) ??
     lists.open[0];
-  if (!loading && (!sameRoute || view.id !== card?.id)) {
-    setView({ route: selectedCardId, id: card?.id, task: sameRoute && view.task });
-  }
   const owner = bot ?? active.find((b) => b.id === card?.botId);
-  const reply = card?.status === "open" && !view.task ? card : undefined;
   const response = useBotDraft(data.draftScope, card?.botId, card?.id);
   const task = useBotDraft(data.draftScope, owner?.id);
+  const pin = !view.route && selectedCardId === view.id;
+  const implicitTask =
+    !!task.draft.freeText && (!card || (view.implicitTask && (sameRoute || pin)));
+  if (!loading && (!sameRoute || view.id !== card?.id || implicitTask !== view.implicitTask)) {
+    setView({
+      route: selectedCardId,
+      id: card?.id,
+      task: (sameRoute || pin) && view.task,
+      implicitTask,
+    });
+  }
+  const reply = card?.status === "open" && !view.task && !implicitTask ? card : undefined;
+  const leaving = useRef<string | undefined>(undefined);
+  const openId = card?.status === "open" ? card.id : undefined;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the sidebar and reload on the displayed card without adding a history entry.
+  useEffect(() => {
+    if (leaving.current !== openId) leaving.current = undefined;
+    if (
+      loading ||
+      error ||
+      unavailable ||
+      !openId ||
+      openId === selectedCardId ||
+      response.answered
+    )
+      return;
+    if (
+      leaving.current === openId ||
+      router.latestLocation.href !== location.href ||
+      location.search.card !== selectedCardId
+    )
+      return;
+    const target = botId
+      ? { to: "/bots/$botId" as const, params: { botId } }
+      : { to: "/bots" as const };
+    if (router.buildLocation(target).pathname !== location.pathname) return;
+    void navigate({ ...target, search: { card: openId }, replace: true, resetScroll: false });
+  }, [
+    botId,
+    loading,
+    error,
+    unavailable,
+    openId,
+    selectedCardId,
+    response.answered,
+    router,
+    location,
+    navigate,
+  ]);
   const draft = card && canEdit ? draftForCard(response.draft, card) : emptyDraft;
   const sending = moving || response.sending || task.sending;
   const change = (input: Change) => {
@@ -78,6 +130,7 @@ export function Dashboard({
     response.change(input);
   };
   const select = (next?: BotCardRecord, replace = false) => {
+    leaving.current = next ? undefined : card?.id;
     setDetached(false);
     const search = next ? { card: next.id } : {};
     if (botId) void navigate({ to: "/bots/$botId", params: { botId }, search, replace });

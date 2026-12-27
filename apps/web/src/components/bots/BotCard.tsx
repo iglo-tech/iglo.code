@@ -31,7 +31,7 @@ function CardInlineMarkdown({ text }: { text: string }) {
   });
   const [paragraph] = tree.children;
   if (tree.children.length !== 1 || paragraph?.type !== "element" || paragraph.tagName !== "p")
-    return text;
+    return plainCardText(text);
   return (
     <ChatMarkdown
       inline

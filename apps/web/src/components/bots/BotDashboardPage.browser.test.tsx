@@ -1,3 +1,4 @@
+import { SidebarBotRow } from "../sidebar/SidebarBotRow";
 import { randomUUID } from "../../lib/utils";
 import { useSearch } from "@tanstack/react-router";
 import "../../index.css";
@@ -423,13 +424,14 @@ it("keeps feedback as a quote when a refreshed card removes the selected item", 
 
 it("keeps the active comment through background reordering until an explicit topic switch", async () => {
   const data = fixture();
-  await using screen = await render(<Dashboard data={data} />);
+  await using screen = await render(<Dashboard data={data} />, { router: "/bots" });
   await button("Comment").first().click();
   await userEvent.keyboard("Half a sen");
   const blocker = card("b", { kind: "blocker", title: "New blocker" });
   await screen.rerender(<Dashboard data={{ ...data, cards: [blocker, ...data.cards] }} />);
   await userEvent.keyboard("tence");
   await expect.element(page.getByPlaceholder("Add a comment…")).toHaveValue("Half a sentence");
+  expect(screen.router!.state.location.href).toBe("/bots?card=a");
   await button("@ Topic").click();
   await button("New blocker").click();
   await expect.element(screen.getByRole("heading", { name: "New blocker" })).toBeVisible();
@@ -438,7 +440,9 @@ it("keeps the active comment through background reordering until an explicit top
 it("keeps a new task focused when the first card arrives in the background", async () => {
   await page.viewport(390, 844);
   const data = fixture([]);
-  await using screen = await render(<Dashboard data={data} botId={bot.id} />);
+  await using screen = await render(<Dashboard data={data} botId={bot.id} />, {
+    router: "/bots/release",
+  });
   await screen.getByRole("textbox").click();
   await userEvent.keyboard("Ship the ");
   await screen.rerender(<Dashboard data={{ ...data, cards: [card("a")] }} botId={bot.id} />);
@@ -503,3 +507,97 @@ it("warns while comment edits are only in memory and clears the warning on recov
   await expect.element(warning).not.toBeInTheDocument();
   await expect.element(page.getByPlaceholder("Add a comment…")).toHaveValue("AB");
 });
+
+it("keeps the sidebar and reload on the displayed card when a blocker arrives", async () => {
+  const data = fixture();
+  const blocker = card("b", {
+    kind: "blocker",
+    title: "# Urgent",
+    items: [{ id: "x", kind: "point", label: "- **Check** this" }],
+  });
+  function Inbox({ cards }: { cards: BotCardRecord[] }) {
+    const { card: selectedCardId } = useSearch({ strict: false });
+    return (
+      <>
+        <ul>
+          <SidebarBotRow
+            bot={bot}
+            variant="flat"
+            openCards={cards}
+            workingThreads={[]}
+            searching={false}
+            selectedCardId={selectedCardId}
+            isActive
+          />
+        </ul>
+        <Dashboard data={{ ...data, cards }} botId={bot.id} />
+      </>
+    );
+  }
+  const cards = [blocker, ...data.cards];
+  let href: string;
+  {
+    await using screen = await render(<Inbox cards={data.cards} />, { router: "/bots/release" });
+    await button("Comment").first().click();
+    await userEvent.keyboard("Half");
+    await screen.rerender(<Inbox cards={cards} />);
+    await userEvent.keyboard(" done");
+    await expect.element(page.getByPlaceholder("Add a comment…")).toHaveValue("Half done");
+    expect(
+      screen.container
+        .querySelector('[data-sidebar-row="bot-card:a"]')
+        ?.getAttribute("aria-current"),
+    ).toBe("page");
+    href = screen.router!.state.location.href;
+    expect(href).toBe("/bots/release?card=a");
+  }
+  await using screen = await render(<Inbox cards={cards} />, { router: href });
+  await expect.element(screen.getByRole("article")).toHaveAttribute("id", "bot-card-a");
+  await expect.element(page.getByPlaceholder("Add a comment…")).toHaveValue("Half done");
+  await screen.getByRole("link", { name: "Urgent" }).click();
+  await expect.element(screen.getByRole("heading", { name: "Urgent" })).toBeVisible();
+  expect(screen.getByText("Check", { exact: true }).element().tagName).toBe("STRONG");
+});
+
+it.each(["sent", "pending", "cleared"])(
+  "routes replies after an implicit task is %s",
+  async (mode) => {
+    const data = fixture([]);
+    const first = card("first");
+    const result = {
+      routedTo: "new" as const,
+      title: "Ship",
+      threadId: first.threadId,
+      environmentId: first.environmentId,
+    };
+    const pending = Promise.withResolvers<typeof result>();
+    data.commands.intake.mockReturnValueOnce(pending.promise);
+    await using screen = await render(<Dashboard data={data} botId={bot.id} />, {
+      router: "/bots/release",
+    });
+    const input = screen.getByRole("textbox");
+    await input.click();
+    await userEvent.keyboard("Ship it");
+    if (mode === "cleared") {
+      await userEvent.keyboard("{Control>}a{/Control}{Backspace}");
+    } else {
+      await button("Send").click();
+      if (mode === "sent") {
+        pending.resolve(result);
+        await expect.element(input).toHaveTextContent("");
+        await expect.element(screen.getByRole("switch")).toBeEnabled();
+      }
+    }
+    await screen.rerender(<Dashboard data={{ ...data, cards: [first] }} botId={bot.id} />);
+    if (mode === "pending") pending.resolve(result);
+    await expect.element(button("New task")).toBeVisible();
+    await input.click();
+    await userEvent.keyboard("Go gradual");
+    await button("Send").click();
+    expect(data.commands.answer).toHaveBeenCalledWith({
+      cardId: "first",
+      answer: { freeText: "Go gradual" },
+    });
+    expect(data.commands.intake).toHaveBeenCalledTimes(mode === "cleared" ? 0 : 1);
+  },
+);
