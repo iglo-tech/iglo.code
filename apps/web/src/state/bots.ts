@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { useMessages } from "gt-react";
 import { connectionAtomRuntime } from "../connection/runtime";
+import { useEnvironmentSessionId } from "./session";
 import { usePrimaryEnvironmentId } from "./environments";
 import { formatEnvironmentQueryError, useEnvironmentQuery, useEnvironmentQueryData } from "./query";
 import { useAtomCommand } from "./use-atom-command";
@@ -78,6 +79,7 @@ const archive = createEnvironmentRpcCommand(connectionAtomRuntime, {
 
 export function useBots() {
   const environmentId = usePrimaryEnvironmentId();
+  const sessionId = useEnvironmentSessionId(environmentId);
   const bots = useEnvironmentQuery(environmentId ? list(target(environmentId)) : null);
   const inbox = useEnvironmentQuery(
     environmentId && bots.data ? cards(target(environmentId)) : null,
@@ -115,7 +117,8 @@ export function useBots() {
     unavailable: [bots.failure, inbox.failure].some((e) =>
       Predicate.isTagged(e, "BotsUnavailableError"),
     ),
-    canEdit,
+    draftScope: environmentId && sessionId ? JSON.stringify([environmentId, sessionId]) : null,
+    canEdit: canEdit && !!sessionId,
     commands: {
       answer: bind(send),
       batch: bind(sendBatch),

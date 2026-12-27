@@ -1,3 +1,4 @@
+import { plainCardText } from "../bots/botCardText";
 import * as Schema from "effect/Schema";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { ChevronDownIcon } from "lucide-react";
@@ -97,7 +98,7 @@ export function SidebarBotRow({
             <ChevronDownIcon className={cn("size-3.5", !showChildren && "-rotate-90")} />
           </button>
         ) : (
-          <span className="w-6" />
+          <span className="w-6 shrink-0" />
         )}
         <Link
           to="/bots/$botId"
@@ -156,7 +157,7 @@ export function SidebarBotRow({
                   className={cn(sidebarBotLinkClass(active), "h-8 gap-2")}
                 >
                   <span className={cn("size-1.5 shrink-0 rounded-full", kindColor[card.kind])} />
-                  <span className="truncate">{card.title}</span>
+                  <span className="truncate">{plainCardText(card.title)}</span>
                 </Link>
               </li>
             );

@@ -25,12 +25,16 @@ it("separates selection modes and attaches feedback to each quote", () => {
   const two = changeDraft(one, { option: "all", mode: "multi" });
   expect(changeDraft(one, { option: "all", mode: "single" }).selectedOptionIds).toEqual(["all"]);
   expect(changeDraft(two, { option: "all", mode: "multi" })).toEqual(one);
-  const draft = changeDraft(changeDraft(emptyDraft, { item: "note", comment: " Wait " }), {
-    item: "all",
-    comment: "No",
-  });
+  const draft = changeDraft(
+    changeDraft(emptyDraft, {
+      note: { id: "note", item: "note", label: "Note", comment: " Wait " },
+    }),
+    {
+      note: { id: "all", item: "all", label: "All", comment: "No" },
+    },
+  );
   expect(answerFor(draft, "decision")).toEqual({ itemComments: { note: "Wait", all: "No" } });
-  expect(answerFor(changeDraft(draft, { item: "all", comment: " " }), "done")).toEqual({
+  expect(answerFor(changeDraft(draft, { remove: "all" }), "done")).toEqual({
     itemComments: { note: "Wait" },
   });
   expect(answerFor(one, "done")).toEqual({ selectedOptionIds: ["pilot"] });
@@ -38,9 +42,9 @@ it("separates selection modes and attaches feedback to each quote", () => {
 it("sends citations alone or before a general reply and only acknowledges empty Done cards", () => {
   const draft = {
     ...emptyDraft,
-    citations: [
-      { id: "1", text: "First", comment: "Check" },
-      { id: "2", text: "Second", comment: "Disagree" },
+    notes: [
+      { id: "1", source: "body", text: "First", comment: "Check" },
+      { id: "2", source: "body", text: "Second", comment: "Disagree" },
     ],
   };
   const quotes = '> "First"\nCheck\n\n> "Second"\nDisagree';
