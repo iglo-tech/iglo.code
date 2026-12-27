@@ -1,9 +1,11 @@
-import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { makeThreadFixture } from "../../test-fixtures";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 import { bot } from "../../../test/fixtures/botFixtures";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
 import {
   hideBotWorkerThreads,
+  selectWorkingBotThreads,
   matchBotProjectKey,
   partitionSidebarBots,
 } from "./sidebarBots.logic";
@@ -121,4 +123,67 @@ it("hides launches and linked delegations from a local worker subagent", () => {
     { environmentId: "b", id: "subagent", lineage: { parentThreadId: "worker" } },
   ];
   expect(hideBotWorkerThreads(threads)).toEqual(threads.slice(4));
+});
+
+it("groups working descendants under visible workers in latest activity order", () => {
+  const idle = makeThreadFixture({ id: ThreadId.make("idle"), botId: bot.id, runtime: null });
+  const local = makeThreadFixture({
+    id: ThreadId.make("local"),
+    launchedByThreadId: idle.id,
+    runtime: null,
+  });
+  const remote = makeThreadFixture({
+    environmentId: EnvironmentId.make("peer"),
+    title: "Run tests",
+    remoteWorking: true,
+    updatedAt: "2026-03-01T00:00:00Z",
+    delegatedFrom: { environmentId: local.environmentId, threadId: local.id, title: local.title },
+  });
+  const direct = makeThreadFixture({
+    id: ThreadId.make("direct"),
+    botId: bot.id,
+    remoteWorking: true,
+    updatedAt: "2026-02-01T00:00:00Z",
+    runningSubagentCount: 1,
+  });
+  const ordinary = makeThreadFixture({ remoteWorking: true });
+  const other = makeThreadFixture({
+    id: ThreadId.make("other"),
+    botId: "other",
+    remoteWorking: true,
+  });
+  const threads = [ordinary, other, direct, remote, local, idle];
+  expect(selectWorkingBotThreads(threads, new Set([bot.id]))).toEqual([
+    { thread: idle, botId: bot.id, activeChildCount: 1, activeChildTitles: ["Run tests"] },
+    { thread: direct, botId: bot.id, activeChildCount: 1, activeChildTitles: [] },
+  ]);
+  expect(selectWorkingBotThreads([idle, local, ordinary], new Set([bot.id]))).toEqual([]);
+});
+
+it("counts a direct subagent once and includes its separately launched child", () => {
+  const worker = makeThreadFixture({ botId: bot.id, remoteWorking: true, runningSubagentCount: 1 });
+  const child = makeThreadFixture({
+    id: ThreadId.make("subagent"),
+    title: "Prepare",
+    remoteWorking: true,
+    lineage: {
+      parentThreadId: worker.id,
+      rootThreadId: worker.id,
+      relationshipToParent: "subagent",
+    },
+  });
+  const grandchild = makeThreadFixture({
+    id: ThreadId.make("launch"),
+    title: "Deploy",
+    remoteWorking: true,
+    launchedByThreadId: child.id,
+  });
+  expect(selectWorkingBotThreads([worker, child, grandchild], new Set([bot.id]))).toEqual([
+    {
+      thread: worker,
+      botId: bot.id,
+      activeChildCount: 2,
+      activeChildTitles: ["Prepare", "Deploy"],
+    },
+  ]);
 });

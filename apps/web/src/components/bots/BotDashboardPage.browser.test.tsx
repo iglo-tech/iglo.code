@@ -1,3 +1,4 @@
+import { makeThreadFixture } from "../../test-fixtures";
 import "../../index.css";
 import type { BotCardRecord, BotCardEnrichment } from "@t3tools/contracts/bots";
 import { expect, it, vi } from "vite-plus/test";
@@ -259,4 +260,34 @@ it("acknowledges only empty Done replies and sends quoted or selected items with
     cardId: "finished",
     answer: { selectedOptionIds: ["pilot"] },
   });
+});
+
+it("pins collapsible read-only worker status below the queue and returns to idle", async () => {
+  await page.viewport(1200, 820);
+  const worker = makeThreadFixture({
+    title: "Preparing release",
+    botId: bot.id,
+    remoteWorking: true,
+    runningSubagentCount: 1,
+  });
+  const data = fixture([]);
+  await using screen = await render(<Dashboard data={data} workingThreads={[worker]} />);
+  const panel = screen.getByRole("complementary");
+  const toggle = panel.getByRole("button", { name: /Working/ });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(toggle.element().textContent).toContain("1");
+  expect(toggle.element().getBoundingClientRect().top).toBeGreaterThan(
+    panel.element().getBoundingClientRect().bottom - 150,
+  );
+  await expect.element(panel.getByText(worker.title)).toBeVisible();
+  expect(panel.element().textContent).toContain("Release desk · 1 subagent");
+  expect(panel.element().querySelector("a")).toBeNull();
+  await toggle.click();
+  await expect.element(panel.getByText(worker.title)).not.toBeInTheDocument();
+  await toggle.click();
+  await screen.rerender(<Dashboard data={data} botId={bot.id} workingThreads={[worker]} />);
+  expect(panel.element().textContent).not.toContain(bot.name);
+  await screen.rerender(<Dashboard data={data} botId={bot.id} />);
+  await expect.element(panel.getByText("Idle")).toBeVisible();
+  expect(toggle.element().textContent).toContain("0");
 });

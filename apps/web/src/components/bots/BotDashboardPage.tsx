@@ -1,7 +1,17 @@
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { useQuietThreadShells } from "../../state/entities";
+import { selectWorkingBotThreads } from "./sidebarBots.logic";
 import type { BotCardAnswer, BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useGT, useMessages } from "gt-react";
-import { CheckCircle2Icon, PanelRightIcon, PlusIcon, SettingsIcon } from "lucide-react";
+import { useGT, useMessages, part, plural } from "gt-react";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CheckCircle2Icon,
+  PanelRightIcon,
+  PlusIcon,
+  SettingsIcon,
+} from "lucide-react";
 import { useState, useRef } from "react";
 import { useBots } from "../../state/bots";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
@@ -9,6 +19,7 @@ import { SidebarInset } from "../ui/sidebar";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Spinner } from "../ui/spinner";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { BotConfigDialog } from "./BotConfigDialog";
 import { BotCard, CardKind } from "./BotCard";
 import { cardsFor, changeDraft, emptyDraft, type Change, type Draft } from "./botCards.logic";
@@ -19,14 +30,17 @@ import { Sheet, SheetPopup, SheetTitle } from "../ui/sheet";
 
 export function BotDashboardPage({ botId }: { botId?: string }) {
   const data = useBots();
-  return <Dashboard key={botId} data={data} botId={botId} />;
+  const workingThreads = useQuietThreadShells(false);
+  return <Dashboard workingThreads={workingThreads} key={botId} data={data} botId={botId} />;
 }
 export function Dashboard({
   data,
   botId,
+  workingThreads = [],
 }: {
   data: ReturnType<typeof useBots>;
   botId?: string | undefined;
+  workingThreads?: readonly EnvironmentThreadShell[];
 }) {
   const gt = useGT();
   const navigate = useNavigate();
@@ -37,6 +51,8 @@ export function Dashboard({
   const [config, setConfig] = useState<BotRecord | null | undefined>();
   const m = useMessages();
   const ids = new Set(active.filter((b) => !botId || botId === b.id).map((b) => b.id));
+  const working = selectWorkingBotThreads(workingThreads, ids);
+  const [expanded, setExpanded] = useState(true);
   const lists = {
     open: cardsFor(cards, "open", ids),
     later: cardsFor(cards, "later", ids),
@@ -177,6 +193,67 @@ export function Dashboard({
           </details>
         )}
       </div>
+      <section className="mt-auto flex max-h-[45%] shrink-0 flex-col border-t">
+        <button
+          type="button"
+          className="flex items-center gap-2 px-4 py-3 text-xs font-medium hover:bg-muted"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? (
+            <ChevronDownIcon className="size-3.5" />
+          ) : (
+            <ChevronRightIcon className="size-3.5" />
+          )}
+          {gt`Working`}
+          <Badge size="sm" variant="outline">
+            {working.length}
+          </Badge>
+        </button>
+        {expanded && (
+          <div className="min-h-0 overflow-y-auto px-4 pb-3">
+            {!working.length && <p className="text-xs text-muted-foreground">{gt`Idle`}</p>}
+            {working.map(
+              ({ thread, botId: ownerId, activeChildCount: count, activeChildTitles }) => {
+                const children =
+                  count === 1 && activeChildTitles[0]
+                    ? activeChildTitles[0]
+                    : count
+                      ? gt`${plural({ count }, { one: part`${{ count }} subagent`, other: part`${{ count }} subagents` })}`
+                      : null;
+                return (
+                  <div
+                    key={thread.environmentId + ":" + thread.id}
+                    className="flex items-start gap-2 py-1.5"
+                  >
+                    <span className="mt-1 text-primary">
+                      <Spinner size="xs" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <SharedTooltipTrigger
+                        render={<span className="block truncate text-sm font-medium" />}
+                        label={thread.title}
+                      >
+                        {thread.title}
+                      </SharedTooltipTrigger>
+                      <div className="flex gap-2 text-xs text-muted-foreground">
+                        <span className="min-w-0 flex-1 truncate">
+                          {[!botId && active.find((b) => b.id === ownerId)?.name, children]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                        <time className="shrink-0" dateTime={thread.updatedAt}>
+                          {formatRelativeTimeLabel(thread.updatedAt, m)}
+                        </time>
+                      </div>
+                    </div>
+                  </div>
+                );
+              },
+            )}
+          </div>
+        )}
+      </section>
     </>
   );
   return (
