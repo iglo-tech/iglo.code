@@ -1,4 +1,4 @@
-import { useActiveBots, useBotRename } from "../state/bots";
+import { useActiveBots, useActiveBotCards, useBotRename } from "../state/bots";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -281,7 +281,12 @@ import {
   SidebarThreadGroup,
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
-import { partitionSidebarBots, hideBotWorkerThreads } from "./bots/sidebarBots.logic";
+import {
+  partitionSidebarBots,
+  hideBotWorkerThreads,
+  selectWorkingBotThreads,
+} from "./bots/sidebarBots.logic";
+import { cardsFor } from "./bots/botCards.logic";
 import { SidebarBotRow, sidebarBotLinkClass } from "./sidebar/SidebarBotRow";
 import { SidebarChromeFooter } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
@@ -1269,7 +1274,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
-  const threads = hideBotWorkerThreads(useQuietThreadShells(isSearchingThreads));
+  const rawThreads = useQuietThreadShells(isSearchingThreads);
+  const activeBotIds = new Set(bots.map((b) => b.id));
+  const botCards = useActiveBotCards(bots.length > 0);
+  const openByBotId = Map.groupBy(cardsFor(botCards, "open", activeBotIds), (card) => card.botId);
+  const workingByBotId = Map.groupBy(
+    bots.length ? selectWorkingBotThreads(rawThreads, activeBotIds) : [],
+    (worker) => worker.botId,
+  );
+  const threads = hideBotWorkerThreads(rawThreads);
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -1364,8 +1377,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = widenedProjectScopeKeys === null
     ? chosenProjectScope
     : resolveProjectScope(widenedProjectScopeKeys);
-  const activeBotId =
-    useMatch({ from: "/_chat/bots/$botId", shouldThrow: false })?.params.botId ?? null;
+  const botMatch = useMatch({ from: "/_chat/bots/$botId", shouldThrow: false });
+  const activeBotId = botMatch?.params.botId ?? null;
+  const selectedCardId =
+    botMatch?.search.card &&
+    botCards.some(
+      (c) => c.botId === activeBotId && c.id === botMatch.search.card && c.status !== "answered",
+    )
+      ? botMatch.search.card
+      : undefined;
   const isAllBotsRoute =
     useMatch({ from: "/_chat/bots", shouldThrow: false }) !== undefined && activeBotId === null;
   const { visibleBots, botsByProjectKey, unassignedBots, projectDisplayNameByBotId } =
@@ -1379,6 +1399,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       attentionScope,
       botsScope,
       searchQuery: threadSearchQuery,
+      openByBotId,
       activeBotId,
     });
   const projectScopeKey = projectScopeKeys.length === 0 ? null : projectScopeKeys.join("\n");
@@ -3962,6 +3983,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       variant={variant}
       navigationParent={navigationParent}
       isActive={activeBotId === bot.id}
+      selectedCardId={selectedCardId}
+      openCards={openByBotId.get(bot.id) ?? []}
+      workingThreads={workingByBotId.get(bot.id) ?? []}
+      searching={botsScope && isSearchingThreads}
       projectDisplayName={
         scopedProjectGroups.length === 1 ? null : (projectDisplayNameByBotId.get(bot.id) ?? null)
       }

@@ -42,6 +42,11 @@ export function useActiveBots() {
   const data = useEnvironmentQueryData(id ? list(target(id)) : null);
   return data?.bots.filter((bot) => !bot.archived) ?? [];
 }
+export function useActiveBotCards(enabled: boolean) {
+  const id = usePrimaryEnvironmentId();
+  const data = useEnvironmentQueryData(enabled && id ? cards(target(id)) : null);
+  return data?.cards ?? [];
+}
 const answer = createEnvironmentRpcCommand(connectionAtomRuntime, {
   tag: WS_METHODS.botsCardsAnswer,
   label: "bots.cards.answer",

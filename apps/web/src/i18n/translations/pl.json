@@ -13442,7 +13442,6 @@
   "8e6e2974e9d3c771": "Gotowe — nic nie wymaga Twojej uwagi",
   "cf1217c108d975ed": ["Później (", ["count"], ")"],
   "5faa6bbcf9ef7b3a": ["Odrzucone (", ["count"], ")"],
-  "65fa0b1f44aaffa6": "Nic nie czeka",
   "eb61a3b5f74c6a29": [["count", "plural", { "one": [["count"], " wymaga Twojej uwagi"], "few": [["count"], " wymagają Twojej uwagi"], "many": [["count"], " wymaga Twojej uwagi"], "other": [["count"], " wymaga Twojej uwagi"] }]],
   "8e4718c779c60cce": "Dokończony",
   "ecba0e6271cae759": [["count", "plural", { "one": [["count"], " dokończony projekt"], "few": [["count"], " dokończone projekty"], "many": [["count"], " dokończonych projektów"], "other": [["count"], " dokończonego projektu"] }]],

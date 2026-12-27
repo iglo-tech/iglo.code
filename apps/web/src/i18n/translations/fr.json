@@ -12734,7 +12734,6 @@
   "8e6e2974e9d3c771": "Tout est en ordre, rien ne requiert votre attention.",
   "cf1217c108d975ed": ["Plus tard (", ["count"], ")"],
   "5faa6bbcf9ef7b3a": ["Ignorées (", ["count"], ")"],
-  "65fa0b1f44aaffa6": "Rien en attente",
   "eb61a3b5f74c6a29": [["count", "plural", { "one": [["count"], " a besoin de vous"], "other": [["count"], " ont besoin de vous"] }]],
   "8e4718c779c60cce": "Clos",
   "ecba0e6271cae759": [["count", "plural", { "one": [["count"], " projet clos"], "other": [["count"], " projets clos"] }]],

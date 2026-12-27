@@ -1,4 +1,4 @@
-import { bot } from "../../test/fixtures/botFixtures";
+import { bot, card } from "../../test/fixtures/botFixtures";
 import { useActiveBots } from "../state/bots";
 import appCss from "../index.css?inline";
 import {
@@ -92,7 +92,15 @@ vi.mock("../commandPaletteBus", () => ({
   isCommandPaletteOpen: () => false,
 }));
 const renameBot = vi.hoisted(() => vi.fn());
-vi.mock("../state/bots", () => ({ useActiveBots: vi.fn(() => []), useBotRename: () => renameBot }));
+vi.mock("../state/bots", () => ({
+  useActiveBotCards: () => [
+    card("a"),
+    card("b", { title: "Review timing", kind: "question" }),
+    card("c", { title: "Confirm release notes", kind: "done" }),
+  ],
+  useActiveBots: vi.fn(() => []),
+  useBotRename: () => renameBot,
+}));
 
 function project(id: string): Project {
   return {
@@ -1345,6 +1353,7 @@ describe("sidebar bots", () => {
     stack.defer(() => __setClientSettingsForTests(settings));
     stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
     stack.defer(() => localStorage.removeItem("iglo-code:sidebar:bots-scope"));
+    stack.defer(() => localStorage.removeItem("iglo-code:sidebar:bot-expanded:" + bot.id));
     stack.defer(() => void vi.mocked(useActiveBots).mockReset());
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: folders });
     vi.mocked(useActiveBots).mockReturnValue(
@@ -1364,7 +1373,13 @@ describe("sidebar bots", () => {
     const open = { ...threadShell(beta.id, 3), title: "Open thread" };
     const threadRef = scopeThreadRef(alpha.environmentId, open.id);
     vi.mocked(useProjects).mockReturnValue([alpha, beta]);
-    const worker = { ...threadShell(alpha.id, 4), title: "Hidden worker", botId: bot.id };
+    const worker = {
+      ...threadShell(alpha.id, 4),
+      title: "Preparing release",
+      botId: bot.id,
+      remoteWorking: true,
+      runningSubagentCount: 1,
+    };
     const child = {
       ...threadShell(alpha.id, 5),
       title: "Hidden child",
@@ -1402,7 +1417,22 @@ describe("sidebar bots", () => {
   it("isolates workers and delegated children and renames a bot inline", async () => {
     using stack = new DisposableStack();
     await using screen = await renderMixedSidebar(stack);
-    expect(screen.container.textContent).not.toMatch(/Hidden worker|Hidden child/);
+    expect(screen.container.textContent).not.toContain("Hidden child");
+    const toggle = screen.getByRole("button", { name: bot.name, exact: true });
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    const worker = screen.getByText("Preparing release");
+    const group = toggle.element().closest("li");
+    expect(group?.querySelector("ul")?.lastElementChild?.textContent).toContain(
+      "WorkingPreparing release1 subagent",
+    );
+    expect(worker.element().closest("a,button")).toBeNull();
+    const item = screen.getByRole("link", { name: "Review timing" });
+    await toggle.click();
+    await expect.element(item).not.toBeInTheDocument();
+    await expect.element(worker).not.toBeInTheDocument();
+    await toggle.click();
+    await item.click();
+    await expect.poll(() => screen.router!.state.location.href).toBe("/bots/release?card=b");
     await screen.getByRole("link", { name: /Release desk/ }).dblClick();
     const input = screen.getByRole("textbox", { name: "Bot name" });
     await input.fill("Deployment");
@@ -1486,6 +1516,10 @@ describe("sidebar bots", () => {
     await using screen = await renderMixedSidebar(stack);
     await screen.getByRole("button", { name: "Bots", exact: true }).click();
     const search = screen.getByRole("combobox", { name: "Search threads" });
+    await search.fill("rollout");
+    await expect
+      .element(screen.getByRole("link", { name: "Choose a rollout strategy" }))
+      .toBeInTheDocument();
     await search.fill("missing bot");
     await expect.element(screen.getByText("No bots found")).toBeInTheDocument();
     await expect.element(screen.getByText("No bots yet")).not.toBeInTheDocument();

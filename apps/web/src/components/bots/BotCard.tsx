@@ -1,9 +1,13 @@
+import { randomUUID } from "../../lib/utils";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { BotCardRecord, BotCardActionKind, BotCardAnswer } from "@t3tools/contracts/bots";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import { EllipsisIcon, MessageSquareTextIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { BotComment } from "./BotComment";
+import { observeSelectionActions, resolveSelectionToolbarPosition } from "~/lib/selectionActions";
+import { AssistantSelectionMenu } from "../chat/AssistantSelectionMenu";
+import { useRef, useEffect, useState } from "react";
 import type { BotCommands } from "../../state/bots";
 import ChatMarkdown from "../ChatMarkdown";
 import { HtmlRenderFrame } from "../chat/HtmlRenderFrame";
@@ -13,7 +17,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
-import { type Draft, type Change } from "./botCards.logic";
+import { answerFor, type Draft, type Change } from "./botCards.logic";
 
 export function BotCard({
   card,
@@ -47,21 +51,84 @@ export function BotCard({
   const done = card.kind === "done";
   const open = card.status === "open";
   const locked = disabled || busy !== null;
+  const article = useRef<HTMLElement>(null);
+  const toolbar = useRef<HTMLDivElement>(null);
+  const [selection, setSelection] = useState<{
+    range: Range;
+    text: string;
+    editing: boolean;
+  } | null>(null);
+  const selectable = open && !locked && !selection?.editing;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Track native text selections and scroll dismissal while this card can receive citations.
+  useEffect(() => {
+    const element = article.current;
+    if (!element || !selectable) return;
+    const observer = observeSelectionActions({
+      element,
+      getActionElement: () => toolbar.current,
+      onDismiss: () => setSelection(null),
+      onSelection: () => {
+        const selected = window.getSelection();
+        const text = selected?.toString().trim();
+        if (
+          !selected ||
+          !text ||
+          !element.contains(selected.anchorNode) ||
+          !element.contains(selected.focusNode)
+        ) {
+          setSelection(null);
+          return;
+        }
+        setSelection({ range: selected.getRangeAt(0).cloneRange(), text, editing: false });
+      },
+    });
+    document.addEventListener("selectionchange", observer.selectionChanged);
+    const canvas = element.closest("[data-bot-canvas]");
+
+    const dismiss = () => {
+      observer.cancel();
+      setSelection(null);
+    };
+    canvas?.addEventListener("scroll", dismiss);
+    return () => {
+      document.removeEventListener("selectionchange", observer.selectionChanged);
+      canvas?.removeEventListener("scroll", dismiss);
+      observer.dispose();
+    };
+  }, [selectable]);
   const pointItems = card.items.filter((i) => i.kind === "point");
   const optionItems = card.items.filter((i) => i.kind === "option");
   const row = (item: BotCardRecord["items"][number]) => {
     const option = item.kind === "option";
-    const quoted = draft.quoted.includes(item.id);
+    const comment = Object.hasOwn(draft.itemComments, item.id)
+      ? draft.itemComments[item.id]
+      : undefined;
+    const save = (value: string) => change({ item: item.id, comment: value });
+    const editor = {
+      text: item.label,
+      comment,
+      onSave: save,
+      onRemove: comment ? () => save("") : undefined,
+    };
     return (
       <div
         key={item.id}
         className={
           option
-            ? "flex items-start gap-2 px-3 py-3 has-checked:bg-accent/40"
-            : "flex items-start gap-2 rounded-lg bg-muted/50 px-3 py-2"
+            ? "flex flex-wrap items-start gap-2 px-3 py-3 has-checked:bg-accent/40"
+            : "flex flex-wrap items-start gap-2 rounded-lg bg-muted/50 px-3 py-2"
         }
       >
-        <label className="flex min-w-0 flex-1 items-start gap-2 py-0.5">
+        <label
+          className="flex min-w-0 flex-1 items-start gap-2 py-0.5 select-text"
+          onClick={(e) => {
+            if (
+              !window.getSelection()?.isCollapsed &&
+              e.currentTarget.contains(window.getSelection()?.anchorNode ?? null)
+            )
+              e.preventDefault();
+          }}
+        >
           {option &&
             card.selectionMode !== "none" &&
             (card.selectionMode === "single" ? (
@@ -83,16 +150,23 @@ export function BotCard({
             )}
           </span>
         </label>
-        <Button
-          size="xs"
-          variant={quoted ? "secondary" : "ghost"}
-          disabled={locked}
-          aria-pressed={quoted}
-          onClick={() => change({ quote: item.id })}
-        >
-          {quoted ? <MessageSquareTextIcon /> : <PlusIcon />}
-          {gt`Comment`}
-        </Button>
+        <BotComment {...editor}>
+          <Button size="xs" variant={comment ? "secondary" : "ghost"} disabled={locked}>
+            {comment ? <MessageSquareTextIcon /> : <PlusIcon />}
+            {comment ? gt`Edit comment` : gt`Comment`}
+          </Button>
+        </BotComment>
+        {comment && (
+          <BotComment {...editor}>
+            <button
+              type="button"
+              disabled={locked}
+              className="basis-full truncate border-s-2 border-primary/40 ps-2 text-start text-xs text-muted-foreground hover:text-foreground"
+            >
+              “{comment}”
+            </button>
+          </BotComment>
+        )}
       </div>
     );
   };
@@ -108,6 +182,7 @@ export function BotCard({
   };
   return (
     <article
+      ref={article}
       id={"bot-card-" + card.id}
       tabIndex={-1}
       className="min-w-0 space-y-3 rounded-xl border bg-card p-4 text-sm text-card-foreground shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -125,7 +200,7 @@ export function BotCard({
         )}
         <time dateTime={date}>{formatRelativeTimeLabel(date, m)}</time>
         <span className="ms-auto" />
-        {done && open && (
+        {done && open && answerFor(draft, card.kind)?.action === "ack" && (
           <Button
             size="xs"
             disabled={locked}
@@ -219,7 +294,15 @@ export function BotCard({
               </summary>
               {expanded === extra.id &&
                 (extra.format === "html" ? (
-                  <HtmlRenderFrame html={extra.content} title={card.title} />
+                  <>
+                    <HtmlRenderFrame html={extra.content} title={card.title} />
+                    <details>
+                      <summary className="cursor-pointer text-xs text-muted-foreground">{gt`Text`}</summary>
+                      <p className="mt-2 whitespace-pre-wrap wrap-anywhere">
+                        {enrichmentText(extra.content)}
+                      </p>
+                    </details>
+                  </>
                 ) : (
                   <ChatMarkdown text={extra.content} cwd={undefined} />
                 ))}
@@ -227,10 +310,45 @@ export function BotCard({
           ))}
         </>
       )}
+      {selectable && selection && (
+        <AssistantSelectionMenu
+          ref={(node) => {
+            toolbar.current = node;
+            if (!node) return;
+            const rect = selection.range.getBoundingClientRect();
+            const { x, y } = resolveSelectionToolbarPosition({
+              selection: rect,
+              anchorLeft: rect.left,
+              size: node.getBoundingClientRect(),
+              bounds: node.closest("[data-bot-canvas]")?.getBoundingClientRect() ?? rect,
+              viewport: { width: window.innerWidth, height: window.innerHeight },
+            });
+            node.style.left = x + "px";
+            node.style.top = y + "px";
+          }}
+          tooLong={false}
+          onAskInSideChat={undefined}
+          dismiss={() => setSelection(null)}
+          onCite={() => {
+            setSelection({ ...selection, editing: true });
+            window.getSelection()?.removeAllRanges();
+          }}
+        />
+      )}
+      {selection?.editing && (
+        <BotComment
+          anchor={selection.range}
+          text={selection.text}
+          onClose={() => setSelection(null)}
+          onSave={(comment) =>
+            change({ citation: { id: randomUUID(), text: selection.text, comment } })
+          }
+        />
+      )}
     </article>
   );
 }
-export function CardKind({ kind }: { kind: BotCardRecord["kind"] }) {
+function CardKind({ kind }: { kind: BotCardRecord["kind"] }) {
   const gt = useGT();
   const labels = {
     blocker: gt`Blocker`,
@@ -243,4 +361,15 @@ export function CardKind({ kind }: { kind: BotCardRecord["kind"] }) {
       {labels[kind]}
     </Badge>
   );
+}
+
+// The opaque sandbox keeps selections inside the frame. Expose inert text for citations.
+function enrichmentText(html: string) {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  for (const node of template.content.querySelectorAll("script,style,title,noscript"))
+    node.remove();
+  for (const block of template.content.querySelectorAll("p,div,li,br,h1,h2,h3,h4,h5,h6,tr"))
+    block.after("\n");
+  return template.content.textContent?.trim();
 }

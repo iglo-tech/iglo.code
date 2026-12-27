@@ -1,6 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
-import type { BotRecord } from "@t3tools/contracts/bots";
+import type { BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 
 export function matchBotProjectKey(
@@ -37,6 +37,7 @@ export function partitionSidebarBots(input: {
   attentionScope: boolean;
   botsScope: boolean;
   searchQuery: string;
+  openByBotId?: ReadonlyMap<string, readonly BotCardRecord[]>;
   activeBotId: string | null;
 }): {
   visibleBots: readonly BotRecord[];
@@ -62,6 +63,10 @@ export function partitionSidebarBots(input: {
         : input.projectGroups.find((group) => group.projectKey === key)?.displayName;
     if (
       query &&
+      !(
+        input.botsScope &&
+        input.openByBotId?.get(bot.id)?.some((card) => card.title.toLowerCase().includes(query))
+      ) &&
       ![bot.name, bot.slug, bot.projectRepo, name].some((value) =>
         value?.toLowerCase().includes(query),
       )

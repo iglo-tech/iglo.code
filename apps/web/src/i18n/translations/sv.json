@@ -12421,7 +12421,6 @@
   "8e6e2974e9d3c771": "Allt klart – inget kräver din uppmärksamhet",
   "cf1217c108d975ed": ["Senare (", ["count"], ")"],
   "5faa6bbcf9ef7b3a": ["Avvisade (", ["count"], ")"],
-  "65fa0b1f44aaffa6": "Inget väntar",
   "eb61a3b5f74c6a29": [["count", "plural", { "one": [["count"], " behöver dig"], "other": [["count"], " behöver dig"] }]],
   "8e4718c779c60cce": "Klar",
   "ecba0e6271cae759": [["count", "plural", { "one": [["count"], " klart projekt"], "other": [["count"], " klara projekt"] }]],
