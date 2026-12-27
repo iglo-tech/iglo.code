@@ -8902,6 +8902,7 @@
   "3da73251e71a30f9": "Archives",
   "9cc001c00a2866de": ["« ", ["title"], " » démarré"],
   "e51b0cbeb3a47ad6": ["Envoyé à ", ["name"]],
+  "c2511d3151b95c2e": "Ce brouillon existe uniquement dans cet onglet. Si vous le fermez ou le rechargez, vos modifications seront perdues.",
   "9214a93429e1a39b": ["Réponse à : ", ["title"]],
   "74d33c60e770f91b": "Tous les bots",
   "cae1a7e34f4bb4f7": "Masqué dans les sélecteurs de projet. Les fils et les fichiers sont conservés.",

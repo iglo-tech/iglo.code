@@ -244,3 +244,10 @@ export function useLocalStorage<T, E>(
 
   return [storedValue, setValue];
 }
+
+export function useUnsavedLocalStorageValue(key: string) {
+  return useSyncExternalStore(
+    (onChange) => subscribeLocalStorageKey(key, onChange),
+    () => unsavedValues.has(key),
+  );
+}

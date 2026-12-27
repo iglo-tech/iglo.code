@@ -1,11 +1,11 @@
-import { markdownPlainText } from "../chat/timelineMinimapItems";
+import { inlineCardSource, plainCardText } from "./botCardText";
 import { randomUUID } from "../../lib/utils";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { BotCardRecord, BotCardActionKind } from "@t3tools/contracts/bots";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import { EllipsisIcon, PlusIcon } from "lucide-react";
-import { BotComment } from "./BotComment";
+import { BotComment, type CommentFocus } from "./BotComment";
 import { observeSelectionActions } from "~/lib/selectionActions";
 import { Fragment, useId, useRef, useEffect, useState } from "react";
 import type { BotCommands } from "../../state/bots";
@@ -21,7 +21,8 @@ import { Spinner } from "../ui/spinner";
 import { answerFor, type Draft, type Change, type Note } from "./botCards.logic";
 
 function CardInlineMarkdown({ text }: { text: string }) {
-  const tree = wordsHast(text, {
+  const source = inlineCardSource(text);
+  const tree = wordsHast(source, {
     math: false,
     breaks: false,
     escapeHtml: true,
@@ -34,7 +35,7 @@ function CardInlineMarkdown({ text }: { text: string }) {
   return (
     <ChatMarkdown
       inline
-      text={text}
+      text={source}
       cwd={undefined}
       tree={{ type: "root", children: [{ ...paragraph, tagName: "span" }] }}
     />
@@ -75,7 +76,7 @@ export function BotCard({
   const locked = disabled || busy !== null;
   const article = useRef<HTMLElement>(null);
   const cite = useRef<HTMLDivElement>(null);
-  const [focus, setFocus] = useState<string>();
+  const focusRef = useRef<CommentFocus>(null);
   const [selection, setSelection] = useState<{ source: string; text: string } | null>(null);
   const selectable = open && !locked;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Track native text selections while this card can receive citations.
@@ -111,7 +112,7 @@ export function BotCard({
     };
   }, [selectable]);
   const start = (note: Note) => {
-    setFocus(note.id);
+    focusRef.current = { id: note.id, start: note.comment.length, end: note.comment.length };
     change({ note });
   };
   const editor = (note: Note) => (
@@ -120,7 +121,8 @@ export function BotCard({
       note={note}
       change={change}
       disabled={locked}
-      focus={focus === note.id}
+      focusRef={focusRef}
+      onEdit={start}
     />
   );
   const feedback = (source: string) => (
@@ -219,7 +221,7 @@ export function BotCard({
               start({
                 id: randomUUID(),
                 item: item.id,
-                label: markdownPlainText(item.label),
+                label: plainCardText(item.label),
                 comment: "",
                 previous: null,
               })
@@ -373,7 +375,7 @@ export function BotCard({
                 {expanded === extra.id &&
                   (extra.format === "html" ? (
                     <>
-                      <HtmlRenderFrame html={extra.content} title={markdownPlainText(card.title)} />
+                      <HtmlRenderFrame html={extra.content} title={plainCardText(card.title)} />
                       <details>
                         <summary className="cursor-pointer text-xs text-muted-foreground">{gt`Text`}</summary>
                         <p className="mt-2 whitespace-pre-wrap wrap-anywhere">

@@ -281,13 +281,13 @@ it.each(["single", "multi"] as const)(
     await page.viewport(selectionMode === "single" ? 1200 : 390, 844);
     const data = fixture([
       card("a", {
-        title: "Roll out `checkout`?",
+        title: "1. **Ship** `checkout`?",
         selectionMode,
         items: [
           {
             id: "orders",
             kind: "option",
-            label: "Enable `orders`",
+            label: "2) Enable `orders`",
             recommended: true,
             description: "**What's included:** `Confirming` [Details](https://example.com)",
           },
@@ -297,6 +297,9 @@ it.each(["single", "multi"] as const)(
     await using screen = await render(<Dashboard data={data} />);
     const article = screen.getByRole("article");
     expect(article.element().textContent).not.toMatch(/\*\*|`/);
+    expect(article.element().querySelector("h2")?.textContent).toBe("1. Ship checkout?");
+    expect(article.element().querySelector("h2 strong")?.textContent).toBe("Ship");
+    expect(article.element().textContent).toContain("2) Enable orders");
     expect(article.element().querySelector("h2 code")?.textContent).toBe("checkout");
     const label = article.getByText("orders", { exact: true });
     const description = article.getByText("Confirming", { exact: true });
@@ -321,7 +324,7 @@ it.each(["single", "multi"] as const)(
     await description.click();
     await expect.element(control).toBeChecked();
     const composer = screen.container.querySelector("[data-chat-composer-main-surface]");
-    expect(composer?.textContent).toContain("Enable orders");
+    expect(composer?.textContent).toContain("2) Enable orders");
     expect(composer?.textContent).not.toContain("`");
     if (selectionMode === "multi") {
       await label.click();
@@ -404,13 +407,99 @@ it("keeps feedback as a quote when a refreshed card removes the selected item", 
   await expect.element(screen.getByRole("radio").last()).toBeChecked();
   await userEvent.keyboard("{ArrowLeft}");
   await expect.element(screen.getByRole("radio").first()).toBeChecked();
+  await page.getByPlaceholder("Add a comment…").click();
+  await userEvent.keyboard("{Home}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
   await screen.rerender(<Dashboard data={{ ...data, cards: [card("a", { items: [] })] }} />);
   await expect.element(screen.getByText("“Gradual rollout”")).toBeVisible();
+  await userEvent.keyboard(" all");
   await expect.element(button("Send")).toBeDisabled();
   await button("Remove unavailable choices").click();
   await button("Send").click();
   expect(data.commands.answer).toHaveBeenCalledWith({
     cardId: "a",
-    answer: { freeText: '> "Gradual rollout"\nKeep staff first' },
+    answer: { freeText: '> "Gradual rollout"\nKeep all staff first' },
   });
+});
+
+it("keeps the active comment through background reordering until an explicit topic switch", async () => {
+  const data = fixture();
+  await using screen = await render(<Dashboard data={data} />);
+  await button("Comment").first().click();
+  await userEvent.keyboard("Half a sen");
+  const blocker = card("b", { kind: "blocker", title: "New blocker" });
+  await screen.rerender(<Dashboard data={{ ...data, cards: [blocker, ...data.cards] }} />);
+  await userEvent.keyboard("tence");
+  await expect.element(page.getByPlaceholder("Add a comment…")).toHaveValue("Half a sentence");
+  await button("@ Topic").click();
+  await button("New blocker").click();
+  await expect.element(screen.getByRole("heading", { name: "New blocker" })).toBeVisible();
+});
+
+it("keeps a new task focused when the first card arrives in the background", async () => {
+  await page.viewport(390, 844);
+  const data = fixture([]);
+  await using screen = await render(<Dashboard data={data} botId={bot.id} />);
+  await screen.getByRole("textbox").click();
+  await userEvent.keyboard("Ship the ");
+  await screen.rerender(<Dashboard data={{ ...data, cards: [card("a")] }} botId={bot.id} />);
+  await screen.rerender(
+    <Dashboard
+      data={{ ...data, cards: [card("a"), card("b", { kind: "blocker", title: "New blocker" })] }}
+      botId={bot.id}
+    />,
+  );
+  await userEvent.keyboard("release");
+  await button("Send").click();
+  expect(data.commands.intake).toHaveBeenCalledWith({
+    botId: bot.id,
+    text: "Ship the release",
+    forceNewThread: false,
+  });
+  expect(data.commands.answer).not.toHaveBeenCalled();
+  await button("@ Topic").click();
+  await button("New blocker").click();
+  await expect.element(screen.getByRole("heading", { name: "New blocker" })).toBeVisible();
+});
+
+it("appends typing immediately on Edit, including a restored comment", async () => {
+  const data = fixture();
+  {
+    await using screen = await render(<Dashboard data={data} />);
+    await screen.getByRole("button", { name: "Comment", exact: true }).first().click();
+    await userEvent.keyboard("First");
+    await button("Done").click();
+    await button("Edit comment").click();
+    await userEvent.keyboard(" more");
+    await expect.element(page.getByPlaceholder("Add a comment…")).toHaveValue("First more");
+    await button("Done").click();
+  }
+  await using screen = await render(<Dashboard data={data} />);
+  await button("Edit comment").click();
+  await userEvent.keyboard(" again");
+  await expect.element(screen.getByPlaceholder("Add a comment…")).toHaveValue("First more again");
+});
+
+it("warns while comment edits are only in memory and clears the warning on recovery", async () => {
+  const data = fixture();
+  await using screen = await render(<Dashboard data={data} />);
+  await button("Comment").first().click();
+  const warning = screen.getByText(/This draft is only in this tab/);
+  await expect.element(warning).not.toBeInTheDocument();
+  {
+    const setItem = Storage.prototype.setItem;
+    using _quota = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key,
+      value,
+    ) {
+      if (key.includes(data.draftScope))
+        throw new DOMException("Storage is full", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+    await userEvent.keyboard("A");
+    await expect.element(warning).toBeVisible();
+  }
+  await userEvent.keyboard("B");
+  await expect.element(warning).not.toBeInTheDocument();
+  await expect.element(page.getByPlaceholder("Add a comment…")).toHaveValue("AB");
 });

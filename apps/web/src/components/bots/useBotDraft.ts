@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import {
   readLocalStorageValue,
   useLocalStorage,
+  useUnsavedLocalStorageValue,
   writeLocalStorageValue,
 } from "../../hooks/useLocalStorage";
 import { changeDraft, Draft, emptyDraft, type Change } from "./botCards.logic";
@@ -24,6 +25,7 @@ function notify() {
 export function useBotDraft(scope: string | null, botId?: string, cardId?: string) {
   const key = "iglo:bot-draft:v1:" + JSON.stringify([scope, botId, cardId]);
   const [value] = useLocalStorage(key, null, stored);
+  const unsaved = useUnsavedLocalStorageValue(key);
   const status = useSyncExternalStore(subscribe, () => requests.get(key));
   const change = (input: Change) => {
     if (!scope || !botId || requests.has(key)) return;
@@ -47,6 +49,7 @@ export function useBotDraft(scope: string | null, botId?: string, cardId?: strin
     scope && botId ? submitDraft(key, value, cardId, send) : Promise.resolve(null);
   return {
     key,
+    unsaved,
     draft: value ?? emptyDraft,
     change,
     sending: status === "sending",

@@ -8330,6 +8330,7 @@
   "3da73251e71a30f9": "Archive",
   "9cc001c00a2866de": ["Started “", ["title"], "”"],
   "e51b0cbeb3a47ad6": ["Sent to ", ["name"]],
+  "c2511d3151b95c2e": "This draft is only in this tab. Closing or reloading it will lose your changes.",
   "9214a93429e1a39b": ["Replying to: ", ["title"]],
   "74d33c60e770f91b": "All Bots",
   "cae1a7e34f4bb4f7": "Hidden from project pickers. Threads and files are kept.",

@@ -1,4 +1,4 @@
-import { markdownPlainText } from "../chat/timelineMinimapItems";
+import { plainCardText } from "./botCardText";
 import type { BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
@@ -50,27 +50,35 @@ export function Dashboard({
     dismissed: cardsFor(cards, "dismissed", ids),
   };
   const [moving, setMoving] = useState(false);
-  const [detached, setDetached] = useState<string>();
+  const [view, setView] = useState({ route: selectedCardId, id: lists.open[0]?.id, task: false });
+  const sameRoute = view.route === selectedCardId;
+  const setDetached = (task: boolean) => {
+    if (task !== view.task) setView({ ...view, task });
+  };
   const canvas = useRef<HTMLDivElement>(null);
   const editorRef = useRef<ComposerPromptEditorHandle>(null);
   const card =
     lists.open.find((c) => c.id === selectedCardId) ??
     lists.later.find((c) => c.id === selectedCardId) ??
     lists.dismissed.find((c) => c.id === selectedCardId) ??
+    (sameRoute ? lists.open.find((c) => c.id === view.id) : undefined) ??
     lists.open[0];
+  if (!loading && (!sameRoute || view.id !== card?.id)) {
+    setView({ route: selectedCardId, id: card?.id, task: sameRoute && view.task });
+  }
   const owner = bot ?? active.find((b) => b.id === card?.botId);
-  const reply = card?.status === "open" && detached !== card.id ? card : undefined;
+  const reply = card?.status === "open" && !view.task ? card : undefined;
   const response = useBotDraft(data.draftScope, card?.botId, card?.id);
   const task = useBotDraft(data.draftScope, owner?.id);
   const draft = card && canEdit ? draftForCard(response.draft, card) : emptyDraft;
   const sending = moving || response.sending || task.sending;
   const change = (input: Change) => {
     if (!card || sending) return;
-    setDetached(undefined);
+    setDetached(false);
     response.change(input);
   };
   const select = (next?: BotCardRecord, replace = false) => {
-    setDetached(undefined);
+    setDetached(false);
     const search = next ? { card: next.id } : {};
     if (botId) void navigate({ to: "/bots/$botId", params: { botId }, search, replace });
     else void navigate({ to: "/bots", search, replace });
@@ -140,7 +148,7 @@ export function Dashboard({
                   <MenuPopup align="end">
                     {lists[status].map((item) => (
                       <MenuItem key={item.id} disabled={sending} onClick={() => select(item)}>
-                        <span className="truncate">{markdownPlainText(item.title)}</span>
+                        <span className="truncate">{plainCardText(item.title)}</span>
                       </MenuItem>
                     ))}
                   </MenuPopup>
@@ -247,13 +255,14 @@ export function Dashboard({
             open={lists.open.filter((c) => c.botId === owner.id)}
             draft={reply ? draft : task.draft}
             task={task}
+            unsaved={reply ? response.unsaved : task.unsaved}
             change={reply ? change : task.change}
             commands={commands}
             sending={sending}
             answered={!!reply && response.answered}
             send={send}
             select={select}
-            detach={() => setDetached(card?.id)}
+            detach={() => setDetached(true)}
             allowIntake={!!bot}
           />
         )}

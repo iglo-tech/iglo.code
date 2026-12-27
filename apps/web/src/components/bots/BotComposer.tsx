@@ -1,4 +1,4 @@
-import { markdownPlainText } from "../chat/timelineMinimapItems";
+import { plainCardText } from "./botCardText";
 import type { BotCardRecord, BotRecord } from "@t3tools/contracts/bots";
 import { useGT } from "gt-react";
 import { ArrowUpIcon, CornerUpLeftIcon, XIcon } from "lucide-react";
@@ -30,6 +30,7 @@ export function BotComposer({
   commands,
   sending,
   answered,
+  unsaved,
   send,
   select,
   detach,
@@ -45,6 +46,7 @@ export function BotComposer({
   commands: BotCommands;
   sending: boolean;
   answered: boolean;
+  unsaved: boolean;
   send: () => void;
   select: (card: BotCardRecord) => void;
   detach: () => void;
@@ -93,6 +95,12 @@ export function BotComposer({
   };
   return (
     <div className="mx-auto w-full max-w-3xl px-3 pt-2 pb-3 sm:px-5">
+      {unsaved && (
+        <p
+          role="status"
+          className="mb-1 px-2 text-xs text-warning"
+        >{gt`This draft is only in this tab. Closing or reloading it will lose your changes.`}</p>
+      )}
       <ComposerSurface.Shell>
         <ComposerSurface.Host>
           <div data-chat-composer-main-surface="true" className={composerMainSurfaceClassName()}>
@@ -101,7 +109,7 @@ export function BotComposer({
                 <div className="space-y-1 rounded-t-2xl border-b bg-muted/40 px-3 py-2">
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <CornerUpLeftIcon className="size-3.5 shrink-0" />
-                    <span className="flex-1 truncate">{gt`Replying to: ${{ title: markdownPlainText(card.title) }}`}</span>
+                    <span className="flex-1 truncate">{gt`Replying to: ${{ title: plainCardText(card.title) }}`}</span>
                     {allowIntake && (
                       <Button
                         variant="ghost"
@@ -134,7 +142,7 @@ export function BotComposer({
                         >
                           ✓{" "}
                           <span className="truncate">
-                            {markdownPlainText(card.items.find((i) => i.id === id)?.label ?? "")}
+                            {plainCardText(card.items.find((i) => i.id === id)?.label ?? "")}
                           </span>
                           <XIcon className="size-3 shrink-0" />
                         </button>
@@ -216,7 +224,7 @@ export function BotComposer({
                               className="truncate rounded px-2 py-1.5 text-start hover:bg-accent"
                               onClick={() => switchTopic(item)}
                             >
-                              {markdownPlainText(item.title)}
+                              {plainCardText(item.title)}
                             </button>
                           ))}
                         </div>

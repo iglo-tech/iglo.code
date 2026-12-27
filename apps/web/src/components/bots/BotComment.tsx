@@ -1,21 +1,44 @@
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { useGT } from "gt-react";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
 import type { Change, Note } from "./botCards.logic";
 
+export type CommentFocus = { id: string; start: number; end: number } | null;
 export function BotComment({
   note,
   change,
   disabled,
-  focus,
+  focusRef,
+  onEdit,
 }: {
   note: Note;
   change: (change: Change) => void;
   disabled: boolean;
-  focus: boolean;
+  focusRef: RefObject<CommentFocus>;
+  onEdit: (note: Note) => void;
 }) {
   const gt = useGT();
   const { previous, ...current } = note;
+  const input = useRef<HTMLTextAreaElement>(null);
+  const editing = previous !== undefined;
+  const id = note.id;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A refreshed card can move a focused editor from its item to a quote.
+  useLayoutEffect(() => {
+    const node = input.current;
+    if (!editing || !node) return;
+    if (focusRef.current?.id === id) {
+      const { start, end } = focusRef.current;
+      focusRef.current = null;
+      node.focus();
+      node.setSelectionRange(start, end);
+    }
+    return () => {
+      if (node.ownerDocument.activeElement === node) {
+        focusRef.current = { id, start: node.selectionStart, end: node.selectionEnd };
+      }
+    };
+  }, [editing, id, focusRef]);
   const remove = () => change({ remove: note.id });
   const cancel = () =>
     previous === null
@@ -36,7 +59,7 @@ export function BotComment({
         <Textarea
           size="sm"
           rows={2}
-          autoFocus={focus}
+          ref={input}
           disabled={disabled}
           aria-label={gt`Comment`}
           placeholder={gt`Add a comment…`}
@@ -77,7 +100,7 @@ export function BotComment({
             size="xs"
             variant="ghost"
             disabled={disabled}
-            onClick={() => change({ note: { ...note, previous: note.comment } })}
+            onClick={() => onEdit({ ...note, previous: note.comment })}
           >{gt`Edit comment`}</Button>
         )}
         {previous !== null && (

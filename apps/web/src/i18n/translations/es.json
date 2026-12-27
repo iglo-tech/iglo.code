@@ -8855,6 +8855,7 @@
   "3da73251e71a30f9": "Archivados",
   "9cc001c00a2866de": ["Se inició «", ["title"], "»"],
   "e51b0cbeb3a47ad6": ["Enviado a ", ["name"]],
+  "c2511d3151b95c2e": "Este borrador solo está en esta pestaña. Si la cierras o la recargas, perderás los cambios.",
   "9214a93429e1a39b": ["En respuesta a: ", ["title"]],
   "74d33c60e770f91b": "Todos los bots",
   "cae1a7e34f4bb4f7": "Oculto en los selectores de proyectos. Se conservan los hilos y archivos.",
