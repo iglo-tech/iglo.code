@@ -39,7 +39,7 @@ export const post = {
   body: "Details",
   items: [
     { kind: "option", id: "a", label: "One" },
-    { kind: "point", id: "b", label: "Two" },
+    { kind: "option", id: "b", label: "Two" },
   ],
 } as const;
 

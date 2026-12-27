@@ -452,6 +452,10 @@ export class Bots extends DurableObject {
         !["none", "single", "multi"].includes(selectionMode)
       )
         return error("Invalid card");
+      if (items.some((item) => item.kind !== items[0].kind))
+        return error(
+          "Never mix option and point items. Use one option per choice with its details in the description and only shared context in the body. Use points alone for standalone facts or omit items.",
+        );
       if (!this.first("SELECT id FROM bots WHERE id=?", botId)) return error("Unknown bot", 404);
       const thread = this.registerThread(botId, { environmentId, threadId, title }, now, true);
       if (thread instanceof Response) return thread;

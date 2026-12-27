@@ -4,7 +4,7 @@ import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { BotCardRecord, BotCardActionKind } from "@t3tools/contracts/bots";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
-import { EllipsisIcon, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, EllipsisIcon, PlusIcon } from "lucide-react";
 import { BotComment, type CommentFocus } from "./BotComment";
 import { observeSelectionActions } from "~/lib/selectionActions";
 import { Fragment, useId, useRef, useEffect, useState } from "react";
@@ -65,6 +65,7 @@ export function BotCard({
     m = useMessages();
   const [busy, setBusy] = useState<BotCardActionKind | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [showContext, setShowContext] = useState(false);
   const actions = {
     explain: gt`Explain`,
     describe: gt`Describe`,
@@ -145,6 +146,14 @@ export function BotCard({
   );
   const pointItems = card.items.filter((i) => i.kind === "point");
   const optionItems = card.items.filter((i) => i.kind === "option");
+  const pinnedPoints = optionItems.length
+    ? pointItems.filter((point) =>
+        draft.notes.some((note) =>
+          "item" in note ? note.item === point.id : note.source === "item:" + point.id,
+        ),
+      )
+    : pointItems;
+  const contextCount = pointItems.length - pinnedPoints.length;
   const prefix = useId();
   const row = (item: BotCardRecord["items"][number], index: number) => {
     const labelId = prefix + "-option-" + index;
@@ -319,15 +328,23 @@ export function BotCard({
       ) : (
         <>
           {pointItems.length > 0 && (
-            <section className="space-y-2">
-              <h3 className="text-xs font-medium text-muted-foreground">{gt`Assumptions & notes`}</h3>
-              {pointItems.map(row)}
-            </section>
-          )}
-          {pointItems.length > 0 && items && (
-            <h3 className="text-xs font-medium text-muted-foreground">
-              {card.selectionMode === "multi" ? gt`Choose options` : gt`Choose an option`}
-            </h3>
+            <div className="space-y-2">
+              {contextCount > 0 && (
+                <Button
+                  size="xs"
+                  variant="ghost-muted"
+                  aria-expanded={showContext}
+                  aria-controls={prefix + "-context"}
+                  onClick={() => setShowContext(!showContext)}
+                >
+                  {showContext ? <ChevronDownIcon /> : <ChevronRightIcon />}
+                  {gt`Additional context (${{ count: contextCount }})`}
+                </Button>
+              )}
+              <div id={prefix + "-context"} className="space-y-2">
+                {(showContext ? pointItems : pinnedPoints).map(row)}
+              </div>
+            </div>
           )}
           {card.selectionMode === "single" && items ? (
             <RadioGroup

@@ -61,8 +61,12 @@ it.effect(
       const delivery = yield* make(() =>
         Effect.suspend(() => (++attempts === 1 ? Effect.fail(failure("offline")) : Effect.void)),
       );
+      const points = yield* client.post({ ...post, items: [{ ...post.items[1], kind: "point" }] });
+      yield* Effect.flip(
+        delivery.answer({ cardId: points.card.id, answer: { selectedOptionIds: ["b"] } }),
+      );
       for (const answer of [
-        { selectedOptionIds: ["b"] },
+        { selectedOptionIds: ["missing"] },
         { selectedOptionIds: ["a", "a"] },
         { itemComments: { other: "invalid" } },
       ]) {
