@@ -408,8 +408,10 @@ it("keeps feedback as a quote when a refreshed card removes the selected item", 
   await expect.element(screen.getByRole("radio").last()).toBeChecked();
   await userEvent.keyboard("{ArrowLeft}");
   await expect.element(screen.getByRole("radio").first()).toBeChecked();
-  await page.getByPlaceholder("Add a comment…").click();
-  await userEvent.keyboard("{Home}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
+  const comment = page.getByPlaceholder("Add a comment…").element() as HTMLTextAreaElement;
+  comment.focus();
+  comment.setSelectionRange(4, 4);
+  expect([comment.selectionStart, comment.selectionEnd]).toEqual([4, 4]);
   await screen.rerender(<Dashboard data={{ ...data, cards: [card("a", { items: [] })] }} />);
   await expect.element(screen.getByText("“Gradual rollout”")).toBeVisible();
   await userEvent.keyboard(" all");
@@ -579,7 +581,7 @@ it.each(["sent", "pending", "cleared"])(
     await input.click();
     await userEvent.keyboard("Ship it");
     if (mode === "cleared") {
-      await userEvent.keyboard("{Control>}a{/Control}{Backspace}");
+      await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
     } else {
       await button("Send").click();
       if (mode === "sent") {
@@ -640,7 +642,7 @@ it("accepts a reply immediately after clearing an implicit task with a card open
   await userEvent.keyboard("Ship");
   await screen.rerender(<Dashboard data={{ ...data, cards: [card("b")] }} botId={bot.id} />);
   await expect.poll(() => screen.router!.state.location.searchStr).toBe("?card=b");
-  await userEvent.keyboard("{Control>}a{/Control}{Backspace}Deploy");
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}Deploy");
   expect(screen.getByRole("textbox").element().textContent).toBe("Deploy");
   await button("Send").click();
   expect(data.commands.answer).toHaveBeenCalledWith({
