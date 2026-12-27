@@ -522,6 +522,10 @@ describe("compact shell wire codec", () => {
     });
     const active = makeFullThreadShell("thread:subagents-active", {
       runningSubagentCount: 3,
+      runningSubagentChildren: [
+        omitted.id,
+        { environmentId: EnvironmentId.make("peer"), threadId: omitted.id },
+      ],
     });
     const snapshot: OrchestrationV2ShellHttpSnapshot = {
       schemaVersion: 1,
@@ -544,7 +548,8 @@ describe("compact shell wire codec", () => {
     expect(decoded.threads[2]?.runningSubagentCount).toBe(3);
     expect(decoded).toEqual(snapshot);
 
-    expect(decodePatch({ runningSubagentCount: 2 })).toEqual({ runningSubagentCount: 2 });
+    const nativeOnly = { runningSubagentCount: 2, runningSubagentChildren: [] };
+    expect(decodePatch(nativeOnly)).toEqual(nativeOnly);
     expect(decodePatch({ runningSubagentCount: 0 })).toEqual({ runningSubagentCount: 0 });
 
     const patched: OrchestrationV2ShellStreamItem = {

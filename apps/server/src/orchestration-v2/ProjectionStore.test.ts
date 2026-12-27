@@ -2206,14 +2206,11 @@ it.effect(
         status: "running" as const,
         completedAt: null,
       };
-      yield* store.apply(
-        runEvent("event:running-subagent-count:active-run", "run.created", activeRun, at),
-      );
       let seq = 0;
       const emitSubagentItem = (
         id: string,
         status: "running" | "pending" | "idle" | "completed",
-        childThreadId: ThreadId,
+        childThreadId: ThreadId | null,
       ) =>
         store.apply(
           turnItemUpdatedEvent(
@@ -2221,11 +2218,11 @@ it.effect(
             {
               ...itemBase,
               id: TurnItemId.make(`item:running-subagent-count:${id}`),
-              runId: activeRun.id,
+              runId: childThreadId === null ? earlierRun.id : activeRun.id,
               nodeId: NodeId.make(`node:running-subagent-count:${id}`),
               type: "subagent",
               subagentId: NodeId.make(`node:running-subagent-count:${id}`),
-              origin: "app_owned",
+              origin: childThreadId === null ? "provider_native" : "app_owned",
               driver,
               providerInstanceId,
               childThreadId,
@@ -2238,11 +2235,22 @@ it.effect(
           ),
         );
 
-      yield* emitSubagentItem("a", "running", ThreadId.make("thread:running-subagent-count:a"));
-      yield* emitSubagentItem("b", "pending", ThreadId.make("thread:running-subagent-count:b"));
+      yield* emitSubagentItem("native", "running", null);
+      const mixed = yield* store.getThreadShell(threadId);
+      assert.equal(mixed?.runningSubagentCount, 1);
+      assert.deepEqual(mixed?.runningSubagentChildren, []);
+      yield* emitSubagentItem("native", "completed", null);
+
+      yield* store.apply(
+        runEvent("event:running-subagent-count:active-run", "run.created", activeRun, at),
+      );
+      const a = ThreadId.make("thread:running-subagent-count:a");
+      const b = ThreadId.make("thread:running-subagent-count:b");
+      yield* emitSubagentItem("a", "running", a);
+      yield* emitSubagentItem("b", "pending", b);
       yield* emitSubagentItem("idle", "idle", ThreadId.make("thread:running-subagent-count:idle"));
 
-      const assertCount = Effect.fnUntraced(function* (expected: number | undefined) {
+      const assertCount = Effect.fnUntraced(function* (...children: ThreadId[]) {
         const fromGet = yield* store.getThreadShell(threadId);
         const fromSnapshot = (yield* store.getShellSnapshot()).threads.find(
           (row) => row.id === threadId,
@@ -2253,15 +2261,16 @@ it.effect(
         for (const shell of [fromGet, fromSnapshot, fromMemory]) {
           assert.equal(shell?.status, "running");
           assert.deepEqual(shell?.pendingBackgroundTasks, []);
-          assert.equal(shell?.runningSubagentCount, expected);
+          assert.equal(shell?.runningSubagentCount, children.length || undefined);
+          assert.sameMembers([...(shell?.runningSubagentChildren ?? [])], children);
         }
       });
 
-      yield* assertCount(2);
-      yield* emitSubagentItem("a", "completed", ThreadId.make("thread:running-subagent-count:a"));
-      yield* assertCount(1);
-      yield* emitSubagentItem("b", "completed", ThreadId.make("thread:running-subagent-count:b"));
-      yield* assertCount(undefined);
+      yield* assertCount(a, b);
+      yield* emitSubagentItem("a", "completed", a);
+      yield* assertCount(b);
+      yield* emitSubagentItem("b", "completed", b);
+      yield* assertCount();
     }).pipe(Effect.provide(layerTest)),
 );
 
@@ -5056,6 +5065,7 @@ it.effect("projects scoped remote waits and only the current admission reset in 
     for (const shell of yield* shells()) {
       const task = shell.pendingBackgroundTasks?.[0];
       assert.deepEqual(task?.kind === "subagent" && task.remoteChild, ref);
+      assert.deepEqual(shell.runningSubagentChildren, [ref]);
     }
   }).pipe(Effect.provide(layerTest)),
 );

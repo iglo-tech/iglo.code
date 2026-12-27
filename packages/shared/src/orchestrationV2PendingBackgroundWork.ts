@@ -408,19 +408,26 @@ export function derivePendingBackgroundWork(input: {
 }
 
 /** Active subagents currently running on a thread, whether or not the parent run is still active. */
-export function deriveRunningSubagentCount(input: {
+export function deriveRunningSubagents(input: {
   readonly latestRun?: PendingBackgroundWorkRun | null | undefined;
   readonly providerThreads: ReadonlyArray<PendingBackgroundWorkProviderThread>;
   readonly turnItems: ReadonlyArray<PendingBackgroundWorkTurnItem>;
   readonly activeProviderThreadId?: string | null;
   /** Excludes rolled-back runs; optional only when the caller already filtered them, as SQL shell reads do. */
   readonly runs?: ReadonlyArray<PendingBackgroundWorkRun>;
-}): number {
+}) {
+  const children: Array<ThreadId | ScopedThreadRef> = [];
   if (rollbackEndedBackgroundWork(input)) {
-    return 0;
+    return { count: 0, children };
   }
 
-  const byTaskId = new Map<string, string | null>();
+  const byTaskId = new Map<string, SubagentTarget>();
+  const record = (taskId: string, task: SubagentTarget) => {
+    const existing = byTaskId.get(taskId);
+    if (!existing || (existing.childThreadId == null && !existing.remoteChild)) {
+      byTaskId.set(taskId, task);
+    }
+  };
   const providerThreads =
     input.activeProviderThreadId === undefined || input.activeProviderThreadId === null
       ? input.providerThreads
@@ -431,8 +438,7 @@ export function deriveRunningSubagentCount(input: {
       if (task.kind !== "subagent" || task.taskId.length === 0) {
         continue;
       }
-      const existing = byTaskId.get(task.taskId);
-      if (existing == null) byTaskId.set(task.taskId, subagentChildKey(task));
+      record(task.taskId, task);
     }
   }
 
@@ -440,24 +446,23 @@ export function deriveRunningSubagentCount(input: {
     if (item.type !== "subagent") {
       continue;
     }
-    const taskId = nativeTaskIdFromTurnItem(item);
-    const existing = byTaskId.get(taskId);
-    const childKey = subagentChildKey(item);
-    if (existing === undefined || (existing === null && childKey !== null)) {
-      byTaskId.set(taskId, childKey);
-    }
+    record(nativeTaskIdFromTurnItem(item), item);
   }
 
   const childKeys = new Set<string>();
   let count = 0;
-  for (const childKey of byTaskId.values()) {
+  for (const task of byTaskId.values()) {
+    const childKey = subagentChildKey(task);
     if (childKey !== null) {
       if (childKeys.has(childKey)) continue;
       childKeys.add(childKey);
+      const { childThreadId, remoteChild } = subagentTarget(task);
+      if (childThreadId) children.push(childThreadId);
+      else if (remoteChild) children.push(remoteChild);
     }
     count += 1;
   }
-  return count;
+  return { count, children };
 }
 
 export function pullRequestWatchTaskId(

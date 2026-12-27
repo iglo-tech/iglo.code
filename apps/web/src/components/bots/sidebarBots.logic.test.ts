@@ -1,7 +1,7 @@
 import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   derivePendingBackgroundWork,
-  deriveRunningSubagentCount,
+  deriveRunningSubagents,
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import { makeThreadFixture } from "../../test-fixtures";
@@ -404,11 +404,13 @@ function waitingOnAgent(childThreadId?: ThreadId, peer?: EnvironmentId) {
       },
     ],
   };
+  const { count, children } = deriveRunningSubagents(input);
   return {
     latestRunId: latestRun.id,
     status: latestRun.status,
     pendingBackgroundTasks: derivePendingBackgroundWork(input),
-    runningSubagentCount: deriveRunningSubagentCount(input),
+    runningSubagentCount: count,
+    runningSubagentChildren: children,
   };
 }
 
@@ -438,8 +440,9 @@ it("keeps a native agent working alongside a failed remote delegate", () => {
   ]);
   const onlyDelivery = presentThreadShell(environmentId, {
     ...worker.source,
-    ...delegate,
+    pendingBackgroundTasks: delegate.pendingBackgroundTasks,
     runningSubagentCount: 0,
+    runningSubagentChildren: undefined,
   });
   expect(selectWorkingBotThreads([onlyDelivery, failed], new Set([bot.id]))).toMatchObject([
     { working: false, activeChildCount: 0, issue: { kind: "failed", thread: failed } },
@@ -455,6 +458,36 @@ it("keeps a native agent working alongside a failed remote delegate", () => {
   const waiting = presentThreadShell(environmentId, { ...worker.source, ...delegate });
   expect(selectWorkingBotThreads([parked, waiting], new Set([bot.id]))).toMatchObject([
     { working: false, activeChildCount: 0, issue: { kind: "limited", thread: parked } },
+  ]);
+  const both = presentThreadShell(environmentId, {
+    ...mixed.source,
+    runningSubagentCount: 2,
+    runningSubagentChildren: delegate.runningSubagentChildren,
+  });
+  const resetAt = "2099-01-01T10:00:00Z";
+  const ids = new Set([bot.id]);
+  for (const autoResume of [false, true]) {
+    const limited = presentThreadShell(failed.environmentId, {
+      ...failed.source,
+      lastErrorClass: "usage_limit",
+      usageLimitResetAt: resetAt,
+      snoozedUntil: DateTime.makeUnsafe(resetAt),
+      limitRecovery: { runId: failed.latestRun!.runId, autoResume, resetAt },
+    });
+    for (const [parent, count] of [
+      [onlyDelivery, 0],
+      [mixed, 1],
+      [waiting, 0],
+      [both, 1],
+    ] as const) {
+      expect(selectWorkingBotThreads([parent, limited], ids)).toMatchObject([
+        { working: count > 0, activeChildCount: count, issue: { kind: "limited", resetAt } },
+      ]);
+    }
+  }
+  const live = presentThreadShell(failed.environmentId, { ...failed.source, status: "running" });
+  expect(selectWorkingBotThreads([both, live], ids)).toMatchObject([
+    { working: true, activeChildCount: 2, issue: null },
   ]);
 });
 

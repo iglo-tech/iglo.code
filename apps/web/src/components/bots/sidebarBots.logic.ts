@@ -201,17 +201,17 @@ function hasPendingChild(parent: EnvironmentThreadShell, child: EnvironmentThrea
   return parent.pendingBackgroundTasks.some((task) => pendingChildKey(parent, task) === id);
 }
 
-function includedInAgentCount(
-  root: EnvironmentThreadShell,
-  child: EnvironmentThreadShell,
-  liveOrHeld: boolean,
-) {
-  // Pending tasks include finished deliveries that the running count already excludes.
-  if (!liveOrHeld) return false;
+function runningChildKeys(parent: EnvironmentThreadShell) {
+  return parent.source.runningSubagentChildren?.map((ref) =>
+    typeof ref === "string" ? key(parent.environmentId, ref) : key(ref.environmentId, ref.threadId),
+  );
+}
+
+// Older shells have only the pending list, or just a count during an active run.
+function legacyDirectChild(root: EnvironmentThreadShell, child: EnvironmentThreadShell) {
   if (root.pendingBackgroundTasks.some((task) => task.kind === "subagent")) {
     return hasPendingChild(root, child);
   }
-  // During an active run only the aggregate is sent.
   if (child.delegatedFrom) {
     return (
       child.delegatedFrom.environmentId === root.environmentId &&
@@ -232,14 +232,13 @@ function activeWorkers(workers: readonly EnvironmentThreadShell[], paused: Set<s
     for (const t of waiting) {
       if (paused.has(threadKey(t))) continue;
       const tasks = t.pendingBackgroundTasks;
-      const agents = tasks.filter((task) => task.kind === "subagent");
+      const agents =
+        runningChildKeys(t) ??
+        tasks.filter((task) => task.kind === "subagent").map((task) => pendingChildKey(t, task));
       if (
         agents.length > 0 &&
         agents.length >= (t.runningSubagentCount ?? 0) &&
-        agents.every((task) => {
-          const id = pendingChildKey(t, task);
-          return id !== null && paused.has(id);
-        }) &&
+        agents.every((id) => id !== null && paused.has(id)) &&
         !backgroundWorkHoldsCompletion(tasks.filter((task) => task.kind !== "subagent"))
       ) {
         paused.add(threadKey(t));
@@ -264,6 +263,7 @@ export function selectWorkingBotThreads(
       workers: EnvironmentThreadShell[];
       paused: Set<string>;
       issue: WorkerIssue | null;
+      counted: Set<string> | undefined;
       direct: number;
     }
   >();
@@ -286,6 +286,7 @@ export function selectWorkingBotThreads(
       workers: new Array<EnvironmentThreadShell>(),
       paused: new Set<string>(),
       issue: null,
+      counted: root.source.runningSubagentChildren && new Set(runningChildKeys(root)),
       direct: 0,
     };
     if (issue === null) {
@@ -300,7 +301,11 @@ export function selectWorkingBotThreads(
     }
     const held = issue === "limited" && hasQuotaHold(t, nowMs);
     if (held) group.paused.add(threadKey(t));
-    if (t !== root && includedInAgentCount(root, t, issue === null || held)) {
+    // A finished delivery can still be pending, even for a snoozed child.
+    if (
+      t !== root &&
+      (group.counted?.has(threadKey(t)) ?? ((issue === null || held) && legacyDirectChild(root, t)))
+    ) {
       group.direct++;
     }
     if (t.updatedAt > group.updatedAt) group.updatedAt = t.updatedAt;
@@ -312,7 +317,7 @@ export function selectWorkingBotThreads(
         b[1].updatedAt.localeCompare(a[1].updatedAt) ||
         threadKey(a[0]).localeCompare(threadKey(b[0])),
     )
-    .map(([thread, { direct, workers, paused, ...group }]) => {
+    .map(([thread, { direct, workers, paused, issue, botId, updatedAt }]) => {
       const active = activeWorkers(workers, paused);
       const activeChildTitles = active.filter((t) => t !== thread).map((t) => t.title);
       const activeChildCount =
@@ -320,14 +325,16 @@ export function selectWorkingBotThreads(
       // The shell parks a completed parent at idle while it waits on subagents, even paused ones.
       const waitingOnlyOnPaused =
         thread.runtime?.status === "idle" &&
-        group.issue !== null &&
+        issue !== null &&
         activeChildCount === 0 &&
         !backgroundWorkHoldsCompletion(
           thread.pendingBackgroundTasks.filter((task) => task.kind !== "subagent"),
         );
       return {
         thread,
-        ...group,
+        issue,
+        botId,
+        updatedAt,
         activeChildTitles,
         activeChildCount,
         working: active.length > 0 && !waitingOnlyOnPaused,

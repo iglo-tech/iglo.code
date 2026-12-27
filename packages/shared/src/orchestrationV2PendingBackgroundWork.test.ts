@@ -4,7 +4,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   backgroundWorkHoldsCompletion,
   derivePendingBackgroundWork,
-  deriveRunningSubagentCount,
+  deriveRunningSubagents,
   monitorHoldsWakeCompletion,
   recordBackgroundWaits,
 } from "./orchestrationV2PendingBackgroundWork.ts";
@@ -539,7 +539,7 @@ describe("recordBackgroundWaits", () => {
   });
 });
 
-describe("deriveRunningSubagentCount", () => {
+describe("deriveRunningSubagents", () => {
   it("counts active subagent items while the parent run is active", () => {
     const input = {
       latestRun: { id: "run-1" as never, ordinal: 1, status: "running" as const },
@@ -588,12 +588,12 @@ describe("deriveRunningSubagentCount", () => {
     };
 
     expect(derivePendingBackgroundWork(input)).toEqual([]);
-    expect(deriveRunningSubagentCount(input)).toBe(2);
+    expect(deriveRunningSubagents(input).count).toBe(2);
   });
 
   it("dedupes provider-thread roster subagents and follow-ups sharing a child thread", () => {
     expect(
-      deriveRunningSubagentCount({
+      deriveRunningSubagents({
         latestRun: { id: "run-1" as never, ordinal: 1, status: "running" },
         activeProviderThreadId: "pt-active",
         providerThreads: [
@@ -634,7 +634,7 @@ describe("deriveRunningSubagentCount", () => {
             childThreadId: null,
           },
         ],
-      }),
+      }).count,
     ).toBe(3);
   });
 
@@ -662,7 +662,7 @@ describe("deriveRunningSubagentCount", () => {
     expect(derivePendingBackgroundWork(input)).toMatchObject([
       { taskId: "follow-up-1", kind: "subagent", remoteChild },
     ]);
-    expect(deriveRunningSubagentCount(input)).toBe(1);
+    expect(deriveRunningSubagents(input)).toEqual({ count: 1, children: [remoteChild] });
   });
 
   it("lists work the active provider kept running through a rollback", () => {
@@ -679,12 +679,12 @@ describe("deriveRunningSubagentCount", () => {
       turnItems: [],
     };
     expect(derivePendingBackgroundWork(input)).toMatchObject([{ taskId: "kept-bg" }]);
-    expect(deriveRunningSubagentCount(input)).toBe(1);
+    expect(deriveRunningSubagents(input).count).toBe(1);
   });
 
   it("returns 0 when the latest run is rolled back and skips items from rolled-back runs", () => {
     expect(
-      deriveRunningSubagentCount({
+      deriveRunningSubagents({
         latestRun: { id: "run-1" as never, ordinal: 1, status: "rolled_back" },
         providerThreads: [
           {
@@ -701,11 +701,11 @@ describe("deriveRunningSubagentCount", () => {
             runId: "run-1",
           },
         ],
-      }),
+      }).count,
     ).toBe(0);
 
     expect(
-      deriveRunningSubagentCount({
+      deriveRunningSubagents({
         latestRun: { id: "run-2" as never, ordinal: 2, status: "running" },
         runs: [
           { id: "run-1" as never, ordinal: 1, status: "rolled_back" },
@@ -728,7 +728,7 @@ describe("deriveRunningSubagentCount", () => {
             runId: "run-2",
           },
         ],
-      }),
+      }).count,
     ).toBe(1);
   });
 });
