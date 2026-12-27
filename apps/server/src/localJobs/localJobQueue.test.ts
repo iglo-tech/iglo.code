@@ -77,16 +77,32 @@ describe("admission", () => {
     });
   });
 
-  it("limits a job's scope by memory without swap, CPU, and an OOM kill of the whole scope", () => {
+  it("allows up to 1 GiB of swap alongside a job's RAM and CPU limits", () => {
     expect(
-      scopeProperties({ memoryBytes: 2 * GiB, cpuPercent: 100, supportsOomPolicy: true }),
+      scopeProperties({ memoryBytes: 6 * GiB, cpuPercent: 200, supportsOomPolicy: true }),
     ).toEqual([
       "--property=TimeoutStopSec=5s",
-      `--property=MemoryMax=${2 * GiB}`,
-      "--property=MemorySwapMax=0",
-      "--property=CPUQuota=100%",
+      `--property=MemoryMax=${6 * GiB}`,
+      `--property=MemorySwapMax=${GiB}`,
+      "--property=CPUQuota=200%",
       "--property=OOMPolicy=kill",
     ]);
+  });
+
+  it("keeps swap within half the effective RAM limit on a smaller machine", () => {
+    expect(
+      scopeProperties({ memoryBytes: GiB, cpuPercent: null, supportsOomPolicy: false }),
+    ).toEqual([
+      "--property=TimeoutStopSec=5s",
+      `--property=MemoryMax=${GiB}`,
+      `--property=MemorySwapMax=${GiB / 2}`,
+    ]);
+  });
+
+  it("leaves swap alone when there is no RAM limit", () => {
+    expect(
+      scopeProperties({ memoryBytes: null, cpuPercent: 100, supportsOomPolicy: false }),
+    ).toEqual(["--property=TimeoutStopSec=5s", "--property=CPUQuota=100%"]);
   });
 });
 
