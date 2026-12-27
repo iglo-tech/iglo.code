@@ -1425,6 +1425,15 @@ describe("sidebar bots", () => {
     await expect.element(screen.getByRole("link", { name: /Unassigned desk/ })).toBeInTheDocument();
     expect(content?.querySelectorAll('[data-testid="sidebar-project-folder"]')).toHaveLength(2);
     const release = screen.getByRole("link", { name: /Release desk/ });
+    const allBots = screen.getByRole("link", { name: "All Bots" });
+    (allBots.element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(screen.getByRole("link", { name: /Unassigned desk/ })).toHaveFocus();
+    (release.element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(document.activeElement?.getAttribute("data-project-folder")).toBeTruthy();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.element(release).toHaveFocus();
     await release.click();
     await expect.poll(() => screen.router!.state.location.pathname).toBe("/bots/release");
     await screen.getByRole("button", { name: "All projects", exact: true }).click();
@@ -1442,6 +1451,18 @@ describe("sidebar bots", () => {
     await expect.element(screen.getByRole("link", { name: /Idle desk/ })).not.toBeInTheDocument();
     await expect.element(release).toBeInTheDocument();
     await expect.element(screen.getByText("No threads found")).not.toBeInTheDocument();
+  });
+
+  it("distinguishes an unmatched bot search from an empty inbox", async () => {
+    using stack = new DisposableStack();
+    await using screen = await renderMixedSidebar(stack);
+    await screen.getByRole("button", { name: "Bots", exact: true }).click();
+    const search = screen.getByRole("combobox", { name: "Search threads" });
+    await search.fill("missing bot");
+    await expect.element(screen.getByText("No bots found")).toBeInTheDocument();
+    await expect.element(screen.getByText("No bots yet")).not.toBeInTheDocument();
+    await search.fill("");
+    await expect.element(screen.getByRole("link", { name: /Release desk/ })).toBeInTheDocument();
   });
 
   it("links to the dashboard from the empty filter and can show all projects", async () => {

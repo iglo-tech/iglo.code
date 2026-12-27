@@ -105,7 +105,7 @@ import {
   type AnyRouter,
   type HistoryState,
   Link,
-  useLocation,
+  useMatch,
   useMatches,
   useRouter,
 } from "@tanstack/react-router";
@@ -282,7 +282,7 @@ import {
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
 import { partitionSidebarBots } from "./bots/sidebarBots.logic";
-import { SidebarBotRow } from "./sidebar/SidebarBotRow";
+import { SidebarBotRow, sidebarBotLinkClass } from "./sidebar/SidebarBotRow";
 import { SidebarChromeFooter } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -1363,9 +1363,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = widenedProjectScopeKeys === null
     ? chosenProjectScope
     : resolveProjectScope(widenedProjectScopeKeys);
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const activeBotId = /^\/bots\/([^/]+)$/.exec(pathname)?.[1] ?? null;
-  const isAllBotsRoute = pathname === "/bots";
+  const activeBotId =
+    useMatch({ from: "/_chat/bots/$botId", shouldThrow: false })?.params.botId ?? null;
+  const isAllBotsRoute =
+    useMatch({ from: "/_chat/bots", shouldThrow: false }) !== undefined && activeBotId === null;
   const { visibleBots, botsByProjectKey, unassignedBots, projectDisplayNameByBotId } =
     partitionSidebarBots({
       bots,
@@ -2649,7 +2650,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (settledCount === 0 || scopedProjectGroups.length > 0);
   const showEmptyState = useComposerDraftStore(
     (store) =>
-      (botsScope && !showRecentSearches && visibleBots.length === 0) ||
+      (botsScope && showThreadList && visibleBots.length === 0) ||
       (canShowEmptyState &&
         !Object.entries(store.draftThreadsByThreadKey).some(
           ([draftKey, session]) =>
@@ -3949,11 +3950,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const selectBot = () => {
     if (isMobile) setOpenMobile(false);
   };
-  const botRow = (bot: (typeof bots)[number], variant: "flat" | "folder") => (
+  const botRow = (
+    bot: (typeof bots)[number],
+    variant: "flat" | "folder",
+    navigationParent?: string,
+  ) => (
     <SidebarBotRow
       key={`bot:${bot.id}`}
       bot={bot}
       variant={variant}
+      navigationParent={navigationParent}
       isActive={activeBotId === bot.id}
       projectDisplayName={
         scopedProjectGroups.length === 1 ? null : (projectDisplayNameByBotId.get(bot.id) ?? null)
@@ -3966,11 +3972,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       <li className="list-none">
         <Link
           to="/bots"
+          data-sidebar-row="bots:all"
           activeOptions={{ exact: true }}
           onClick={selectBot}
           className={cn(
-            "flex h-8 items-center rounded-md px-2.5 text-xs font-medium text-sidebar-muted-foreground",
-            isAllBotsRoute ? "bg-sidebar-row-active" : "hover:bg-sidebar-row-hover",
+            sidebarBotLinkClass(isAllBotsRoute),
+            "h-8 text-xs font-medium",
+            !isAllBotsRoute && "text-sidebar-muted-foreground",
           )}
         >{gt`All Bots`}</Link>
       </li>
@@ -4097,6 +4105,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   {allBotsLink}
                   {visibleBots.map((bot) => botRow(bot, "flat"))}
                 </ul>
+              ) : null}
+              {isSearchingThreads && botsScope && visibleBots.length === 0 ? (
+                <p
+                  role="status"
+                  className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
+                >{gt`No bots found`}</p>
               ) : null}
               {isSearchingThreads && !botsScope ? (
                 threadSearchResults.length > 0 ? (
@@ -4568,7 +4582,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 botsByProjectKey.get(folder.group.projectKey) ?? [];
                               for (const bot of folderBots) {
                                 if (!folder.collapsed || bot.id === activeBotId)
-                                  items.push(botRow(bot, "folder"));
+                                  items.push(botRow(bot, "folder", folderRow));
                               }
                               for (const thread of folder.threads) {
                                 items.push(renderThreadRow(thread, "active", folderRow));
