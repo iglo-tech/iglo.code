@@ -89,7 +89,7 @@ const card = {
   dedupeKey: "topic",
   items: [
     { id: "a", label: "One", kind: "option", recommended: true },
-    { id: "b", kind: "point", label: "Note", description: "Why" },
+    { id: "b", kind: "option", label: "Two", description: "Why" },
   ],
 };
 const enrich = { action: "explain", itemId: "a", format: "markdown", content: "Because" };
@@ -176,6 +176,16 @@ it("keeps one mapping per environment and thread, including closed threads", asy
   expect((await request(path)).threads).toHaveLength(2);
 });
 
+it("rejects mixed items before registering a thread or replacing a pending card", async () => {
+  await request("bots", bot);
+  const mixed = { ...card, items: [card.items[0], { ...card.items[1], kind: "point" }] };
+  expect((await request("cards", mixed, 400)).error).toMatch(/option.*description.*body/i);
+  expect(await request("bots/one/threads")).toEqual({ version: 1, threads: [] });
+  const { card: first } = await request("cards", card);
+  await request("cards", { ...mixed, selectionMode: "none" }, 400);
+  expect(await request("cards")).toEqual({ version: 2, cards: [first] });
+});
+
 it("deduplicates pending cards across hosts and polls a single committed revision", async () => {
   await request("bots", bot);
   const { card: first, created } = await request("cards", card);
@@ -218,7 +228,14 @@ it("orders by priority then newest update and does not deduplicate without a key
 it("reopens dismissed cards, prevents double answers and frees the key after closing", async () => {
   await request("bots", bot);
   const { card: first } = await request("cards", card);
+  const legacyItems = [card.items[0], { ...card.items[1], kind: "point" }];
+  env.BOTS.getByName("bots").sql.exec(
+    "UPDATE bot_cards SET items_json=? WHERE id=?",
+    JSON.stringify(legacyItems),
+    first.id,
+  );
   const path = "cards/" + first.id;
+  await request(path + "/answer", { answer: { selectedOptionIds: ["b"] } }, 400);
   const answer = {
     selectedOptionIds: ["a"],
     itemComments: { a: "Yes", b: "Skip" },
@@ -304,7 +321,7 @@ it("rejects malformed or oversized bodies and invalid fields without advancing t
   const path = "cards/" + first.id;
   for (const answer of [
     null,
-    { selectedOptionIds: ["b"] },
+    { selectedOptionIds: ["missing"] },
     { itemComments: { missing: "?" } },
     { action: "yes" },
     { freeText: 1 },
