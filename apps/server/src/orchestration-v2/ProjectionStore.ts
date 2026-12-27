@@ -2846,6 +2846,7 @@ export function threadShellFromProjection(
       ? {}
       : { toolOverrides: projection.thread.toolOverrides }),
     ...(projection.thread.bot === undefined ? {} : { isBot: true as const }),
+    ...(projection.thread.bot?.botId && { botId: projection.thread.bot.botId }),
     ...(projection.thread.launchedByThreadId === undefined
       ? {}
       : { launchedByThreadId: projection.thread.launchedByThreadId }),
@@ -3138,6 +3139,7 @@ function shellFromState(input: {
       ? {}
       : { toolOverrides: input.state.thread.toolOverrides }),
     ...(input.state.thread.bot === undefined ? {} : { isBot: true as const }),
+    ...(input.state.thread.bot?.botId && { botId: input.state.thread.bot.botId }),
     ...(input.state.thread.launchedByThreadId === undefined
       ? {}
       : { launchedByThreadId: input.state.thread.launchedByThreadId }),

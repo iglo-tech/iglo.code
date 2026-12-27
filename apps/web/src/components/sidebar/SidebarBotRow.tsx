@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { BotRecord } from "@t3tools/contracts/bots";
 import { Link } from "@tanstack/react-router";
 import { useGT } from "gt-react";
@@ -19,6 +20,7 @@ export function SidebarBotRow({
   navigationParent,
   isActive,
   onSelect,
+  onRename,
 }: {
   bot: BotRecord;
   variant: "flat" | "folder";
@@ -26,8 +28,37 @@ export function SidebarBotRow({
   navigationParent?: string | undefined;
   isActive: boolean;
   onSelect?: () => void;
+  onRename?: ((bot: BotRecord, name: string) => void) | undefined;
 }) {
   const gt = useGT();
+  const [editing, setEditing] = useState(false);
+  if (editing)
+    return (
+      <li className="flex h-9 items-center px-2.5">
+        <input
+          className="w-full rounded border bg-background px-1 text-sm"
+          aria-label={gt`Bot name`}
+          defaultValue={bot.name}
+          autoFocus
+          onFocus={(e) => e.currentTarget.select()}
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onBlur={(e) => {
+            const name = e.currentTarget.value.trim();
+            setEditing(false);
+            if (name && name !== bot.name) onRename?.(bot, name);
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Escape") {
+              e.currentTarget.value = bot.name;
+              e.currentTarget.blur();
+            } else if (e.key === "Enter") e.currentTarget.blur();
+          }}
+        />
+      </li>
+    );
   return (
     <li className="min-w-0 list-none">
       <Link
@@ -36,6 +67,9 @@ export function SidebarBotRow({
         data-sidebar-parent={navigationParent}
         params={{ botId: bot.id }}
         onClick={onSelect}
+        onDoubleClick={() => {
+          if (onRename) setEditing(true);
+        }}
         className={cn(
           sidebarBotLinkClass(isActive),
           "h-9 gap-1.5 py-1 text-sm text-sidebar-foreground",

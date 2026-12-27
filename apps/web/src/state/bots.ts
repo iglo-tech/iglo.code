@@ -123,3 +123,17 @@ export function useBots() {
   };
 }
 export type BotCommands = ReturnType<typeof useBots>["commands"];
+
+export function useBotRename() {
+  const environmentId = usePrimaryEnvironmentId();
+  const bots = useEnvironmentQuery(environmentId ? list(target(environmentId)) : null);
+  const save = useAtomCommand(upsert);
+  const canEdit = useAtomValue(upsert.permissionAtom(environmentId));
+  const m = useMessages();
+  if (!environmentId || !canEdit) return undefined;
+  return async (bot: B.BotRecord, name: string) => {
+    const result = await save({ environmentId, input: { ...bot, name } });
+    if (result._tag === "Success") bots.refresh();
+    else toastManager.add({ type: "error", title: formatEnvironmentQueryError(result.cause, m) });
+  };
+}

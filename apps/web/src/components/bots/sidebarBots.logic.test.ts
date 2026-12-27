@@ -1,8 +1,14 @@
-import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { makeThreadFixture } from "../../test-fixtures";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 import { bot } from "../../../test/fixtures/botFixtures";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
-import { matchBotProjectKey, partitionSidebarBots } from "./sidebarBots.logic";
+import {
+  hideBotWorkerThreads,
+  selectWorkingBotThreads,
+  matchBotProjectKey,
+  partitionSidebarBots,
+} from "./sidebarBots.logic";
 
 const projectGroups = buildSidebarProjectSnapshots({
   projects: [
@@ -76,4 +82,154 @@ describe("sidebar bots", () => {
       bot,
     ]);
   });
+});
+
+it("hides transitive worker descendants in the same environment only", () => {
+  const threads = [
+    { environmentId: "a", id: "grandchild", delegatedFrom: { threadId: "child" } },
+    { environmentId: "a", id: "child", launchedByThreadId: "worker" },
+    { environmentId: "a", id: "worker", botId: "release" },
+    { environmentId: "b", id: "child", launchedByThreadId: "worker" },
+    { environmentId: "a", id: "legacy", isBot: true },
+  ];
+  expect(hideBotWorkerThreads(threads)).toEqual(threads.slice(3));
+});
+
+it("follows linked delegations using the origin environment even when worker IDs collide", () => {
+  const threads = [
+    { environmentId: "b", id: "grandchild", launchedByThreadId: "remote" },
+    { environmentId: "b", id: "remote", delegatedFrom: { environmentId: "a", threadId: "worker" } },
+    { environmentId: "a", id: "worker", botId: "release" },
+    { environmentId: "b", id: "worker" },
+    {
+      environmentId: "a",
+      id: "ordinary",
+      delegatedFrom: { environmentId: "b", threadId: "worker" },
+    },
+  ];
+  expect(hideBotWorkerThreads(threads)).toEqual(threads.slice(3));
+});
+
+it("hides launches and linked delegations from a local worker subagent", () => {
+  const threads = [
+    {
+      environmentId: "b",
+      id: "remote",
+      delegatedFrom: { environmentId: "a", threadId: "subagent" },
+    },
+    { environmentId: "a", id: "launched", launchedByThreadId: "subagent" },
+    { environmentId: "a", id: "subagent", lineage: { parentThreadId: "worker" } },
+    { environmentId: "a", id: "worker", botId: "release" },
+    { environmentId: "b", id: "subagent", lineage: { parentThreadId: "worker" } },
+  ];
+  expect(hideBotWorkerThreads(threads)).toEqual(threads.slice(4));
+});
+
+it("groups working descendants under visible workers in latest activity order", () => {
+  const idle = makeThreadFixture({ id: ThreadId.make("idle"), botId: bot.id, runtime: null });
+  const local = makeThreadFixture({
+    id: ThreadId.make("local"),
+    launchedByThreadId: idle.id,
+    runtime: null,
+  });
+  const remote = makeThreadFixture({
+    environmentId: EnvironmentId.make("peer"),
+    title: "Run tests",
+    remoteWorking: true,
+    updatedAt: "2026-03-01T00:00:00Z",
+    delegatedFrom: { environmentId: local.environmentId, threadId: local.id, title: local.title },
+  });
+  const direct = makeThreadFixture({
+    id: ThreadId.make("direct"),
+    botId: bot.id,
+    remoteWorking: true,
+    updatedAt: "2026-02-01T00:00:00Z",
+    runningSubagentCount: 1,
+  });
+  const ordinary = makeThreadFixture({ remoteWorking: true });
+  const other = makeThreadFixture({
+    id: ThreadId.make("other"),
+    botId: "other",
+    remoteWorking: true,
+  });
+  const threads = [ordinary, other, direct, remote, local, idle];
+  expect(selectWorkingBotThreads(threads, new Set([bot.id]))).toEqual([
+    {
+      thread: idle,
+      botId: bot.id,
+      updatedAt: remote.updatedAt,
+      activeChildCount: 1,
+      activeChildTitles: ["Run tests"],
+    },
+    {
+      thread: direct,
+      botId: bot.id,
+      updatedAt: direct.updatedAt,
+      activeChildCount: 1,
+      activeChildTitles: [],
+    },
+  ]);
+  expect(selectWorkingBotThreads([idle, local, ordinary], new Set([bot.id]))).toEqual([]);
+});
+
+it("counts a direct subagent once and includes its separately launched child", () => {
+  const worker = makeThreadFixture({ botId: bot.id, remoteWorking: true, runningSubagentCount: 1 });
+  const child = makeThreadFixture({
+    id: ThreadId.make("subagent"),
+    title: "Prepare",
+    remoteWorking: true,
+    lineage: {
+      parentThreadId: worker.id,
+      rootThreadId: worker.id,
+      relationshipToParent: "subagent",
+    },
+  });
+  const grandchild = makeThreadFixture({
+    id: ThreadId.make("launch"),
+    title: "Deploy",
+    remoteWorking: true,
+    launchedByThreadId: child.id,
+  });
+  expect(selectWorkingBotThreads([worker, child, grandchild], new Set([bot.id]))).toEqual([
+    {
+      thread: worker,
+      updatedAt: worker.updatedAt,
+      botId: bot.id,
+      activeChildCount: 2,
+      activeChildTitles: ["Prepare", "Deploy"],
+    },
+  ]);
+});
+
+it("counts a direct remote delegate only once when included in the worker total", () => {
+  const worker = makeThreadFixture({ botId: bot.id, runtime: null, runningSubagentCount: 1 });
+  const child = makeThreadFixture({
+    environmentId: EnvironmentId.make("peer"),
+    title: "Check deployment",
+    remoteWorking: true,
+    delegatedFrom: {
+      environmentId: worker.environmentId,
+      threadId: worker.id,
+      title: worker.title,
+    },
+  });
+  expect(selectWorkingBotThreads([child, worker], new Set([bot.id]))).toMatchObject([
+    { activeChildCount: 1, activeChildTitles: [child.title] },
+  ]);
+});
+
+it("breaks activity ties by environment and then thread ID", () => {
+  const worker = (env: string, id: string) =>
+    makeThreadFixture({
+      botId: bot.id,
+      remoteWorking: true,
+      environmentId: EnvironmentId.make(env),
+      id: ThreadId.make(id),
+    });
+  const a = worker("local", "a"),
+    b = worker("local", "b"),
+    peer = worker("peer", "a");
+  expect(selectWorkingBotThreads([peer, b, a], new Set([bot.id])).map((row) => row.thread)).toEqual(
+    [a, b, peer],
+  );
 });

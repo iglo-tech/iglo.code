@@ -69,6 +69,7 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
     const shells = (yield* projections.getShellSnapshot()).threads;
     const shell = (id: string) => shells.find((thread) => thread.id === id);
     assert.isTrue(shell("thread:bot")?.isBot);
+    assert.isUndefined(shell("thread:bot")?.botId);
     assert.isUndefined(shell("thread:not-bot")?.isBot);
     assert.strictEqual(shell("thread:bot-launched")?.launchedByThreadId, botId);
     assert.isUndefined((yield* projections.getThreadShell(botId))?.launchedByThreadId);
@@ -91,6 +92,7 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
     yield* create(workerId, { bot: metadata });
     const worker = (yield* projections.getThreadProjection(workerId)).thread;
     assert.deepStrictEqual(worker.bot, metadata);
+    assert.strictEqual((yield* projections.getThreadShell(workerId))?.botId, "triage");
     const standing = (yield* resolve(worker)).botInstructions ?? "";
     assert.include(standing, "project/inbox");
     assert.include(standing, "bot_card_post");

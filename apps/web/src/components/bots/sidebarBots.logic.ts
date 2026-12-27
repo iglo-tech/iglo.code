@@ -1,3 +1,5 @@
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import type { BotRecord } from "@t3tools/contracts/bots";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 
@@ -85,4 +87,93 @@ export function partitionSidebarBots(input: {
     }
   }
   return { visibleBots, botsByProjectKey, unassignedBots, projectDisplayNameByBotId };
+}
+
+type WorkerLink = {
+  environmentId: string;
+  id: string;
+  botId?: string | undefined;
+  launchedByThreadId?: string | undefined;
+  lineage?: { parentThreadId: string | null } | null | undefined;
+  delegatedFrom?: { environmentId?: string; threadId: string } | null | undefined;
+};
+const key = (env: string, id: string) => env + "\0" + id;
+const threadKey = (thread: WorkerLink) => key(thread.environmentId, thread.id);
+
+function workerRoots<T extends WorkerLink>(threads: readonly T[]) {
+  const roots = new Map<string, T>();
+  for (const t of threads) if (t.botId !== undefined) roots.set(threadKey(t), t);
+  let changed = roots.size > 0;
+  while (changed) {
+    changed = false;
+    for (const t of threads) {
+      const id = threadKey(t);
+      if (roots.has(id)) continue;
+      const root =
+        (t.delegatedFrom &&
+          roots.get(
+            key(t.delegatedFrom.environmentId ?? t.environmentId, t.delegatedFrom.threadId),
+          )) ||
+        (t.launchedByThreadId && roots.get(key(t.environmentId, t.launchedByThreadId))) ||
+        (t.lineage?.parentThreadId && roots.get(key(t.environmentId, t.lineage.parentThreadId)));
+      if (root) {
+        roots.set(id, root);
+        changed = true;
+      }
+    }
+  }
+  return roots;
+}
+
+export function hideBotWorkerThreads<T extends WorkerLink>(threads: readonly T[]): T[] {
+  const roots = workerRoots(threads);
+  return threads.filter((t) => !roots.has(threadKey(t)));
+}
+
+export function selectWorkingBotThreads(
+  threads: readonly EnvironmentThreadShell[],
+  botIds: ReadonlySet<string>,
+) {
+  const roots = workerRoots(threads);
+  const groups = new Map<
+    EnvironmentThreadShell,
+    { botId: string; children: EnvironmentThreadShell[]; updatedAt: string }
+  >();
+  for (const t of threads) {
+    const root = roots.get(threadKey(t));
+    if (!root?.botId || !botIds.has(root.botId) || !isThreadWorking(t)) continue;
+    const group = groups.get(root) ?? {
+      botId: root.botId,
+      children: new Array<EnvironmentThreadShell>(),
+      updatedAt: root.updatedAt,
+    };
+    if (t !== root) group.children.push(t);
+    if (t.updatedAt > group.updatedAt) group.updatedAt = t.updatedAt;
+    groups.set(root, group);
+  }
+  return [...groups]
+    .sort(
+      (a, b) =>
+        b[1].updatedAt.localeCompare(a[1].updatedAt) ||
+        threadKey(a[0]).localeCompare(threadKey(b[0])),
+    )
+    .map(([thread, { botId, children, updatedAt }]) => {
+      // Provider totals may already include direct subagents and delegates exposed as shells.
+      const direct = children.filter(
+        (child) =>
+          (child.environmentId === thread.environmentId &&
+            child.lineage?.parentThreadId === thread.id) ||
+          (child.delegatedFrom != null &&
+            (child.delegatedFrom.environmentId ?? child.environmentId) === thread.environmentId &&
+            child.delegatedFrom.threadId === thread.id),
+      ).length;
+      return {
+        thread,
+        botId,
+        updatedAt,
+        activeChildCount:
+          children.length + Math.max(0, (thread.runningSubagentCount ?? 0) - direct),
+        activeChildTitles: children.map((child) => child.title),
+      };
+    });
 }

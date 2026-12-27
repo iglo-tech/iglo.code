@@ -122,6 +122,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   activeOrderAt: "keep",
   tags: "keep",
   isBot: "keep",
+  botId: "keep",
   launchedByThreadId: "keep",
   group: "keep",
   toolOverrides: "keep",

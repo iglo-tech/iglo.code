@@ -1,4 +1,4 @@
-import { useActiveBots } from "../state/bots";
+import { useActiveBots, useBotRename } from "../state/bots";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -281,7 +281,7 @@ import {
   SidebarThreadGroup,
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
-import { partitionSidebarBots } from "./bots/sidebarBots.logic";
+import { partitionSidebarBots, hideBotWorkerThreads } from "./bots/sidebarBots.logic";
 import { SidebarBotRow, sidebarBotLinkClass } from "./sidebar/SidebarBotRow";
 import { SidebarChromeFooter } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
@@ -1237,6 +1237,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const [botsScope, setBotsScope] = useLocalStorage(BOTS_SCOPE_KEY, false, Schema.Boolean);
   const bots = useActiveBots();
+  const renameBot = useBotRename();
   const setProjectScopeKeys = (keys: readonly string[]) => {
     clearSelection();
     setAttentionScope(false);
@@ -1268,7 +1269,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
-  const threads = useQuietThreadShells(isSearchingThreads);
+  const threads = hideBotWorkerThreads(useQuietThreadShells(isSearchingThreads));
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -1698,7 +1699,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // environment's list does not sit above another's better matches; rows
   // lock in place once multi-environment responses settle or the user navigates.
   const searchCandidates = isSearchingThreads
-    ? filterSearchableThreads(searchableThreads)
+    ? filterSearchableThreads(hideBotWorkerThreads(searchableThreads))
     : searchableThreads;
   const searchProjectTitleOf = (thread: EnvironmentThreadShell) => {
     const key = `${thread.environmentId}:${thread.projectId}` as const;
@@ -3965,6 +3966,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         scopedProjectGroups.length === 1 ? null : (projectDisplayNameByBotId.get(bot.id) ?? null)
       }
       onSelect={selectBot}
+      onRename={renameBot}
     />
   );
   const allBotsLink =
