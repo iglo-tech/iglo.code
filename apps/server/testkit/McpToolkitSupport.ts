@@ -41,6 +41,7 @@ import * as PeerLinks from "../src/peer/PeerLinks.ts";
 import * as PeerMcpClient from "../src/peer/PeerMcpClient.ts";
 import * as OwnLinkOrigins from "../src/peer/OwnLinkOrigins.ts";
 import * as EnvironmentAuth from "../src/auth/EnvironmentAuth.ts";
+import * as LaunchNotices from "../src/mcp/LaunchNotices.ts";
 import * as RemoteDelegation from "../src/peer/RemoteDelegation.ts";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
 import * as ManagedPolicy from "../src/policy/ManagedPolicy.ts";
@@ -149,6 +150,7 @@ const layerProjectOrchestration = Layer.mergeAll(
   ProjectCloneTracker.layer,
   ProjectSetupScriptRunner.layer,
   Layer.fresh(RemoteDelegation.layer),
+  Layer.fresh(LaunchNotices.layer),
   Layer.fresh(ThreadHandoff.layer),
   Layer.fresh(HandoffImport.layer),
 ).pipe(

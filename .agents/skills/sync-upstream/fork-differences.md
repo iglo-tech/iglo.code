@@ -1042,6 +1042,10 @@ current when an authorized change replaces a decision.
   `t3_context`), Codex context keys, metric names, `t3_relay`, `t3_fetch`, `t3_write_pty`.
   Linked environments must run the same names: a peer on an older build answers
   forwarded calls with "tool not found".
+- **Who wrote a handed-off prompt.** Handoff history records `humanInput` (true, false, or missing in
+  older handoffs) where upstream has `automatedPrompt`. Keep the one field: false means upstream's
+  `automatedPrompt: true`, and a missing value may be the user's. `selectHistory` follows upstream's
+  order on top of the fork's human-first picks (`ContextHandoffBudget.test.ts`).
 - **Fields kept in settlement sweeps.** Upstream decodes sweep rows through the trimmed `SweepThread`
   in `ProjectionStore.ts` and drops every other field in SQL. The fork also reads `limitRecovery` and
   `backgroundWaits` there; keep them in that schema.
