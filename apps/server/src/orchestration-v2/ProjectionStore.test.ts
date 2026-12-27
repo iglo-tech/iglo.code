@@ -70,7 +70,7 @@ import {
   THREAD_HISTORY_TURN_SNAPSHOT_ROW_LIMIT,
 } from "./threadHistoryPaging.ts";
 import { buildBoundedThreadStreamSnapshot } from "./ThreadStream.ts";
-import { loadSubscriberShellSnapshot } from "./ShellStream.ts";
+import { loadSubscriberShellSnapshot, omitOlderSettledShells } from "./ShellStream.ts";
 import { PULL_REQUEST_WATCH_CANDIDATE_CONDITION } from "./pullRequestWatch.ts";
 
 import { layerReaderDatabase, traceSqlRouting } from "../persistence/testkit/SqliteRouting.ts";
@@ -4956,6 +4956,50 @@ it.effect("changes a tool's active status without rewriting its position indexes
       assert.deepEqual(
         yield* sql`SELECT status FROM orchestration_v2_projection_turn_items WHERE turn_item_id = ${itemId}`,
         [{ status }],
+      );
+    }
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("keeps settled bot launch ancestry only for retained children in both shell trims", () =>
+  Effect.gen(function* () {
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const now = yield* DateTime.now;
+    const old = {
+      settledAt: DateTime.subtract(now, { days: 1 }),
+      settledOverride: "settled" as const,
+    };
+    const bot = { botId: "reports", brief: "" };
+    const add = (id: string, fields: Parameters<typeof makeThread>[2]) =>
+      store.apply(threadCreatedEvent(id, makeThread(ThreadId.make(id), now, fields)));
+    for (let i = 0; i < 25; ++i) yield* add("new-" + i, { ...old, settledAt: now });
+    yield* add("owner", { ...old, bot });
+    yield* add("middle", { ...old, launchedByThreadId: ThreadId.make("owner") });
+    for (const status of ["running", "failed"] as const) {
+      const id = ThreadId.make(status);
+      yield* add(id, { launchedByThreadId: ThreadId.make("middle") });
+      yield* store.apply(
+        runEvent("run:" + id, "run.created", makeRun(id, RunId.make("run:" + id), now, { status })),
+      );
+    }
+    yield* add("ordinary", old);
+    yield* add("ordinary-launch", { launchedByThreadId: ThreadId.make("ordinary") });
+    yield* add("inactive", { ...old, bot });
+    yield* add("old-launch", { ...old, launchedByThreadId: ThreadId.make("inactive") });
+    const { snapshot } = yield* loadSubscriberShellSnapshot({
+      sql: yield* SqlClient.SqlClient,
+      listShellIndex: store.listActiveShellIndex(),
+      readThreads: (threadIds) =>
+        store.readShellSnapshot({ location: "active", ...(threadIds && { threadIds }) }),
+      listProjects: Effect.succeed([]),
+      latestSequence: Effect.succeed(0),
+      options: { omitIdleSubagents: true, omitOlderSettled: true },
+    });
+    const full = omitOlderSettledShells({ ...(yield* store.getShellSnapshot()), now });
+    for (const result of [snapshot, full]) {
+      assert.sameMembers(
+        result.threads.map((row) => row.id).filter((id) => !id.startsWith("new-")),
+        ["owner", "middle", "running", "failed", "ordinary-launch"],
       );
     }
   }).pipe(Effect.provide(layerTest)),
@@ -15256,6 +15300,15 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const entries = yield* store.listActiveShellIndex().pipe(Effect.withTracer(traced.tracer));
         const entry = entries.find((candidate) => candidate.id === threadId);
         assert.deepEqual(entry?.delegatedFrom, delegatedFrom);
+
+        const owners = traced.statements.find((statement) =>
+          statement.includes("orchestration_v2_projection_threads_launch_owners_idx"),
+        );
+        assert.isDefined(owners);
+        const ownershipOps = yield* sql.unsafe<{ readonly p4: string | null }>(`EXPLAIN ${owners}`);
+        assert.isFalse(
+          ownershipOps.some((op) => typeof op.p4 === "string" && op.p4.includes("json_")),
+        );
 
         const query = traced.statements.find((statement) =>
           statement.includes("FROM orchestration_v2_projection_threads t"),

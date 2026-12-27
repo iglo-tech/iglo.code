@@ -148,24 +148,81 @@ function runTime(thread: EnvironmentThreadShell) {
   return Date.parse(run?.completedAt ?? run?.startedAt ?? run?.requestedAt ?? "");
 }
 
+function hasQuotaHold(child: EnvironmentThreadShell, nowMs: number) {
+  return (
+    child.delegateQuotaPaused ||
+    Date.parse(child.snoozedUntil ?? "") > nowMs ||
+    (child.limitRecovery?.autoResume === true &&
+      child.limitRecovery.runId === child.latestRun?.runId)
+  );
+}
+
 function supersededFailure(
   root: EnvironmentThreadShell,
   child: EnvironmentThreadShell,
   nowMs: number,
 ) {
   if (root.latestRun?.status !== "completed" || child.latestRun?.status !== "failed") return false;
-  if (
-    child.delegateQuotaPaused ||
-    Date.parse(child.snoozedUntil ?? "") > nowMs ||
-    (child.limitRecovery?.autoResume && child.limitRecovery.runId === child.latestRun.runId)
-  )
-    return false;
+  if (hasQuotaHold(child, nowMs)) return false;
+  return runTime(child) < runTime(root) && !hasPendingChild(root, child);
+}
+
+function hasPendingChild(parent: EnvironmentThreadShell, child: EnvironmentThreadShell) {
   return (
-    runTime(child) < runTime(root) &&
-    !root.pendingBackgroundTasks.some(
+    parent.environmentId === child.environmentId &&
+    parent.pendingBackgroundTasks.some(
       (task) => task.kind === "subagent" && task.childThreadId === child.id,
     )
   );
+}
+
+function includedInAgentCount(
+  root: EnvironmentThreadShell,
+  child: EnvironmentThreadShell,
+  liveOrHeld: boolean,
+) {
+  if (hasPendingChild(root, child)) return true;
+  if (!liveOrHeld) return false;
+  // Remote tasks have no local child ID. During an active run only the aggregate is sent.
+  if (child.delegatedFrom) {
+    return (
+      child.delegatedFrom.environmentId === root.environmentId &&
+      child.delegatedFrom.threadId === root.id
+    );
+  }
+  return (
+    child.environmentId === root.environmentId &&
+    child.lineage?.parentThreadId === root.id &&
+    !root.pendingBackgroundTasks.some((task) => task.kind === "subagent")
+  );
+}
+
+// An idle delegate can itself be waiting on another delegate. Only propagate a pause
+// through identified children. A provider-native agent may have no shell at all.
+function activeWorkers(workers: readonly EnvironmentThreadShell[], paused: Set<string>) {
+  if (!paused.size) return workers;
+  const waiting = workers.filter((t) => t.runtime?.status === "idle");
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const t of waiting) {
+      if (paused.has(threadKey(t))) continue;
+      const tasks = t.pendingBackgroundTasks;
+      const agents = tasks.filter((task) => task.kind === "subagent");
+      if (
+        agents.length > 0 &&
+        agents.length >= (t.runningSubagentCount ?? 0) &&
+        agents.every(
+          (task) => task.childThreadId && paused.has(key(t.environmentId, task.childThreadId)),
+        ) &&
+        !backgroundWorkHoldsCompletion(tasks.filter((task) => task.kind !== "subagent"))
+      ) {
+        paused.add(threadKey(t));
+        changed = true;
+      }
+    }
+  }
+  return workers.filter((t) => !paused.has(threadKey(t)));
 }
 
 export function selectWorkingBotThreads(
@@ -179,9 +236,9 @@ export function selectWorkingBotThreads(
     {
       botId: string;
       updatedAt: string;
-      working: boolean;
+      workers: EnvironmentThreadShell[];
+      paused: Set<string>;
       issue: WorkerIssue | null;
-      activeChildTitles: string[];
       direct: number;
     }
   >();
@@ -201,14 +258,13 @@ export function selectWorkingBotThreads(
     const group = groups.get(root) ?? {
       botId: root.botId,
       updatedAt: root.updatedAt,
-      working: false,
+      workers: new Array<EnvironmentThreadShell>(),
+      paused: new Set<string>(),
       issue: null,
-      activeChildTitles: new Array<string>(),
       direct: 0,
     };
     if (issue === null) {
-      group.working = true;
-      if (t !== root) group.activeChildTitles.push(t.title);
+      group.workers.push(t);
     } else if (
       t === root ||
       !group.issue ||
@@ -216,14 +272,9 @@ export function selectWorkingBotThreads(
     ) {
       group.issue = { kind: issue, thread: t };
     }
-    // The provider total can include direct delegates even while parked on quota.
-    if (
-      t !== root &&
-      ((t.environmentId === root.environmentId && t.lineage?.parentThreadId === root.id) ||
-        (t.delegatedFrom != null &&
-          (t.delegatedFrom.environmentId ?? t.environmentId) === root.environmentId &&
-          t.delegatedFrom.threadId === root.id))
-    ) {
+    const held = issue === "limited" && hasQuotaHold(t, nowMs);
+    if (held) group.paused.add(threadKey(t));
+    if (t !== root && includedInAgentCount(root, t, issue === null || held)) {
       group.direct++;
     }
     if (t.updatedAt > group.updatedAt) group.updatedAt = t.updatedAt;
@@ -235,9 +286,11 @@ export function selectWorkingBotThreads(
         b[1].updatedAt.localeCompare(a[1].updatedAt) ||
         threadKey(a[0]).localeCompare(threadKey(b[0])),
     )
-    .map(([thread, { direct, ...group }]) => {
+    .map(([thread, { direct, workers, paused, ...group }]) => {
+      const active = activeWorkers(workers, paused);
+      const activeChildTitles = active.filter((t) => t !== thread).map((t) => t.title);
       const activeChildCount =
-        group.activeChildTitles.length + Math.max(0, (thread.runningSubagentCount ?? 0) - direct);
+        activeChildTitles.length + Math.max(0, (thread.runningSubagentCount ?? 0) - direct);
       // The shell parks a completed parent at idle while it waits on subagents, even paused ones.
       const waitingOnlyOnPaused =
         thread.runtime?.status === "idle" &&
@@ -246,6 +299,12 @@ export function selectWorkingBotThreads(
         !backgroundWorkHoldsCompletion(
           thread.pendingBackgroundTasks.filter((task) => task.kind !== "subagent"),
         );
-      return { thread, ...group, activeChildCount, working: group.working && !waitingOnlyOnPaused };
+      return {
+        thread,
+        ...group,
+        activeChildTitles,
+        activeChildCount,
+        working: active.length > 0 && !waitingOnlyOnPaused,
+      };
     });
 }

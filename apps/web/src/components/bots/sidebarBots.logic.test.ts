@@ -1,4 +1,8 @@
 import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  derivePendingBackgroundWork,
+  deriveRunningSubagentCount,
+} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import { makeThreadFixture } from "../../test-fixtures";
 import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -244,7 +248,7 @@ it("breaks activity ties by environment and then thread ID", () => {
 
 it("keeps a failed bot and its quota-paused remote work visible only under the bot", () => {
   const { environmentId, source } = makeThreadFixture();
-  const reset = "2027-01-01T12:00:00.000Z";
+  const reset = "2099-01-01T12:00:00.000Z";
   const limited = {
     ...source,
     status: "failed" as const,
@@ -382,16 +386,55 @@ it("keeps live and paused launches under a settled worker without reviving its o
   ]);
 });
 
-it("does not spin for a completed bot waiting only on a quota-held local delegate", () => {
+function waitingOnAgent(childThreadId?: ThreadId) {
+  const latestRun = { id: RunId.make("parent"), status: "completed" as const, ordinal: 1 };
+  const input = {
+    latestRun,
+    providerThreads: [],
+    turnItems: [
+      {
+        id: "agent",
+        title: null,
+        type: "subagent" as const,
+        status: "running" as const,
+        origin: childThreadId ? "app_owned" : "provider_native",
+        childThreadId: childThreadId ?? null,
+      },
+    ],
+  };
+  return {
+    latestRunId: latestRun.id,
+    status: latestRun.status,
+    pendingBackgroundTasks: derivePendingBackgroundWork(input),
+    runningSubagentCount: deriveRunningSubagentCount(input),
+  };
+}
+
+it("keeps a native agent working alongside a failed remote delegate", () => {
   const { environmentId, source } = makeThreadFixture();
-  const id = ThreadId.make("held");
-  const task = { kind: "subagent" as const, taskId: "review", childThreadId: id };
   const worker = presentThreadShell(environmentId, {
     ...source,
     botId: bot.id,
-    latestRunId: RunId.make("parent"),
-    status: "completed",
-    pendingBackgroundTasks: [task],
+    ...waitingOnAgent(),
+  });
+  const failed = presentThreadShell(EnvironmentId.make("peer"), {
+    ...source,
+    status: "failed",
+    latestRunId: RunId.make("failed"),
+    delegatedFrom: { environmentId, threadId: worker.id, title: worker.title },
+  });
+  expect(selectWorkingBotThreads([failed, worker], new Set([bot.id]))).toMatchObject([
+    { working: true, activeChildCount: 1, issue: { kind: "failed", thread: failed } },
+  ]);
+});
+
+it("does not spin for a completed bot waiting only on a quota-held local delegate", () => {
+  const { environmentId, source } = makeThreadFixture();
+  const id = ThreadId.make("held");
+  const worker = presentThreadShell(environmentId, {
+    ...source,
+    botId: bot.id,
+    ...waitingOnAgent(id),
   });
   const runId = RunId.make("held-run");
   const child = presentThreadShell(environmentId, {
@@ -413,9 +456,34 @@ it("does not spin for a completed bot waiting only on a quota-held local delegat
   ]);
   const mixed = presentThreadShell(environmentId, {
     ...worker.source,
-    pendingBackgroundTasks: [task, { kind: "command", taskId: "build", awaited: true }],
+    pendingBackgroundTasks: [
+      ...worker.pendingBackgroundTasks,
+      { kind: "command", taskId: "build", awaited: true },
+    ],
   });
   expect(selectWorkingBotThreads([mixed, child], ids)).toMatchObject([
     { working: true, activeChildCount: 0, issue: { kind: "limited", thread: child } },
+  ]);
+  const middle = presentThreadShell(environmentId, {
+    ...source,
+    id: ThreadId.make("middle"),
+    lineage: child.source.lineage,
+    ...waitingOnAgent(id),
+  });
+  const nested = presentThreadShell(environmentId, {
+    ...child.source,
+    lineage: { ...child.source.lineage, parentThreadId: middle.id },
+  });
+  const parent = presentThreadShell(environmentId, {
+    ...worker.source,
+    ...waitingOnAgent(middle.id),
+  });
+  expect(selectWorkingBotThreads([middle, parent, nested], ids)).toMatchObject([
+    {
+      working: false,
+      activeChildCount: 0,
+      activeChildTitles: [],
+      issue: { kind: "limited", thread: nested },
+    },
   ]);
 });

@@ -854,6 +854,8 @@ export interface ShellSnapshotOptions {
 export interface ActiveShellIndexEntry extends Pick<
   OrchestrationV2ThreadShell,
   | "id"
+  | "botId"
+  | "launchedByThreadId"
   | "projectId"
   | "lineage"
   | "delegatedFrom"
@@ -15205,7 +15207,31 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           AND t.archived_at IS NULL
         ORDER BY t.updated_at ASC, t.thread_id ASC
       `;
+      const owners = yield* sql<{
+        readonly thread_id: string;
+        readonly launched_by: string | null;
+        readonly bot_id: string | null;
+      }>`
+        SELECT t.thread_id, ${indexedField("$.launchedByThreadId")} AS launched_by,
+          ${indexedField("$.bot.botId")} AS bot_id
+        FROM orchestration_v2_projection_threads t
+          INDEXED BY orchestration_v2_projection_threads_launch_owners_idx
+        WHERE t.deleted_at IS NULL AND t.archived_at IS NULL AND (
+          ${indexedField("$.launchedByThreadId")} IS NOT NULL OR
+          ${indexedField("$.bot.botId")} IS NOT NULL
+        )
+      `;
+      const ownership = new Map(
+        owners.map((row) => [
+          row.thread_id,
+          {
+            ...(row.launched_by && { launchedByThreadId: ThreadId.make(row.launched_by) }),
+            ...(row.bot_id && { botId: row.bot_id }),
+          },
+        ]),
+      );
       return rows.map((row): ActiveShellIndexEntry => ({
+        ...ownership.get(row.thread_id),
         id: ThreadId.make(row.thread_id),
         projectId: ProjectId.make(row.project_id),
         lineage: shellIndexLineage(row),
