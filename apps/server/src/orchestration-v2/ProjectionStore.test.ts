@@ -70,6 +70,7 @@ import {
   THREAD_HISTORY_TURN_SNAPSHOT_ROW_LIMIT,
 } from "./threadHistoryPaging.ts";
 import { buildBoundedThreadStreamSnapshot } from "./ThreadStream.ts";
+import { loadSubscriberShellSnapshot } from "./ShellStream.ts";
 import { PULL_REQUEST_WATCH_CANDIDATE_CONDITION } from "./pullRequestWatch.ts";
 
 import { layerReaderDatabase, traceSqlRouting } from "../persistence/testkit/SqliteRouting.ts";
@@ -4957,6 +4958,78 @@ it.effect("changes a tool's active status without rewriting its position indexes
         [{ status }],
       );
     }
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("keeps a bot's quota-held local delegate on a fresh trimmed shell", () =>
+  Effect.gen(function* () {
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const now = yield* DateTime.now;
+    const root = ThreadId.make("bot");
+    const lineage = {
+      rootThreadId: root,
+      parentThreadId: root,
+      relationshipToParent: "subagent" as const,
+    };
+    yield* store.apply(
+      threadCreatedEvent("bot", makeThread(root, now, { bot: { botId: "reports", brief: "" } })),
+    );
+    const reset = DateTime.add(now, { hours: 1 });
+    const resetAt = DateTime.formatIso(reset);
+    for (const state of ["armed", "snoozed", "expired", "inactive"] as const) {
+      const id = ThreadId.make(state);
+      const runId = RunId.make("run:" + state);
+      const nodeId = NodeId.make("node:" + state);
+      yield* store.apply(
+        threadCreatedEvent(
+          state,
+          makeThread(id, now, {
+            lineage,
+            limitRecovery: state === "armed" ? { runId, resetAt, autoResume: true } : null,
+            snoozedUntil: state === "snoozed" ? reset : state === "expired" ? now : null,
+          }),
+        ),
+      );
+      yield* store.apply(
+        runEvent(
+          "run:" + state,
+          "run.created",
+          makeRun(id, runId, now, {
+            status: "failed",
+            completedAt: now,
+            rootNodeId: nodeId,
+          }),
+        ),
+      );
+      yield* store.apply(
+        turnItemUpdatedEvent(
+          "error:" + state,
+          makeTurnItem(id, TurnItemId.make("limit:" + state), now, {
+            type: "error",
+            status: "failed",
+            runId,
+            nodeId,
+            failure: {
+              class: "usage_limit",
+              message: "Limit reached",
+              code: null,
+              retryable: null,
+              resetAt,
+            },
+          }),
+        ),
+      );
+    }
+    const { snapshot } = yield* loadSubscriberShellSnapshot({
+      sql: yield* SqlClient.SqlClient,
+      listShellIndex: store.listActiveShellIndex(),
+      readThreads: (threadIds) =>
+        store.readShellSnapshot({ location: "active", ...(threadIds && { threadIds }) }),
+      listProjects: Effect.succeed([]),
+      latestSequence: Effect.succeed(0),
+      options: { omitIdleSubagents: true, omitOlderSettled: true },
+    });
+    assert.deepEqual(snapshot.threads.map((row) => row.id).sort(), ["armed", "bot", "snoozed"]);
   }).pipe(Effect.provide(layerTest)),
 );
 

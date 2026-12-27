@@ -1,6 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 
@@ -138,15 +139,39 @@ export function hideBotWorkerThreads<T extends WorkerLink>(threads: readonly T[]
 
 export type WorkerIssue = { kind: "limited" | "failed"; thread: EnvironmentThreadShell };
 
-function isClosed(thread: EnvironmentThreadShell) {
+function isRemoved(thread: EnvironmentThreadShell) {
+  return thread.archivedAt != null || thread.deletedAt != null;
+}
+
+function runTime(thread: EnvironmentThreadShell) {
+  const run = thread.latestRun;
+  return Date.parse(run?.completedAt ?? run?.startedAt ?? run?.requestedAt ?? "");
+}
+
+function supersededFailure(
+  root: EnvironmentThreadShell,
+  child: EnvironmentThreadShell,
+  nowMs: number,
+) {
+  if (root.latestRun?.status !== "completed" || child.latestRun?.status !== "failed") return false;
+  if (
+    child.delegateQuotaPaused ||
+    Date.parse(child.snoozedUntil ?? "") > nowMs ||
+    (child.limitRecovery?.autoResume && child.limitRecovery.runId === child.latestRun.runId)
+  )
+    return false;
   return (
-    thread.archivedAt != null || thread.deletedAt != null || thread.settledOverride === "settled"
+    runTime(child) < runTime(root) &&
+    !root.pendingBackgroundTasks.some(
+      (task) => task.kind === "subagent" && task.childThreadId === child.id,
+    )
   );
 }
 
 export function selectWorkingBotThreads(
   threads: readonly EnvironmentThreadShell[],
   botIds: ReadonlySet<string>,
+  nowMs = Date.now(),
 ) {
   const roots = workerRoots(threads);
   const groups = new Map<
@@ -162,9 +187,17 @@ export function selectWorkingBotThreads(
   >();
   for (const t of threads) {
     const root = roots.get(threadKey(t));
-    if (!root?.botId || !botIds.has(root.botId) || isClosed(root) || isClosed(t)) continue;
+    if (
+      !root?.botId ||
+      !botIds.has(root.botId) ||
+      isRemoved(root) ||
+      isRemoved(t) ||
+      t.settledOverride === "settled"
+    )
+      continue;
     const issue = isThreadWorking(t) ? null : resolveThreadListStatus(t);
     if (issue !== null && issue !== "limited" && issue !== "failed") continue;
+    if (issue && t !== root && supersededFailure(root, t, nowMs)) continue;
     const group = groups.get(root) ?? {
       botId: root.botId,
       updatedAt: root.updatedAt,
@@ -179,7 +212,7 @@ export function selectWorkingBotThreads(
     } else if (
       t === root ||
       !group.issue ||
-      (group.issue.thread !== root && t.updatedAt > group.issue.thread.updatedAt)
+      (group.issue.thread !== root && runTime(t) > runTime(group.issue.thread))
     ) {
       group.issue = { kind: issue, thread: t };
     }
@@ -202,10 +235,17 @@ export function selectWorkingBotThreads(
         b[1].updatedAt.localeCompare(a[1].updatedAt) ||
         threadKey(a[0]).localeCompare(threadKey(b[0])),
     )
-    .map(([thread, { direct, ...group }]) => ({
-      thread,
-      ...group,
-      activeChildCount:
-        group.activeChildTitles.length + Math.max(0, (thread.runningSubagentCount ?? 0) - direct),
-    }));
+    .map(([thread, { direct, ...group }]) => {
+      const activeChildCount =
+        group.activeChildTitles.length + Math.max(0, (thread.runningSubagentCount ?? 0) - direct);
+      // The shell parks a completed parent at idle while it waits on subagents, even paused ones.
+      const waitingOnlyOnPaused =
+        thread.runtime?.status === "idle" &&
+        group.issue !== null &&
+        activeChildCount === 0 &&
+        !backgroundWorkHoldsCompletion(
+          thread.pendingBackgroundTasks.filter((task) => task.kind !== "subagent"),
+        );
+      return { thread, ...group, activeChildCount, working: group.working && !waitingOnlyOnPaused };
+    });
 }

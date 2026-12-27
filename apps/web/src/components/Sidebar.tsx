@@ -1275,11 +1275,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
   const rawThreads = useQuietThreadShells(isSearchingThreads);
+  const attentionWakeClock = useSnoozeWakeClock(rawThreads);
   const activeBotIds = new Set(bots.map((b) => b.id));
   const botCards = useActiveBotCards(bots.length > 0);
   const openByBotId = Map.groupBy(cardsFor(botCards, "open", activeBotIds), (card) => card.botId);
   const workingByBotId = Map.groupBy(
-    bots.length ? selectWorkingBotThreads(rawThreads, activeBotIds) : [],
+    bots.length ? selectWorkingBotThreads(rawThreads, activeBotIds, attentionWakeClock) : [],
     (worker) => worker.botId,
   );
   const threads = hideBotWorkerThreads(rawThreads);
@@ -1302,7 +1303,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? null
       : scopedThreadKey(resolveListedAncestorThreadRef(routeThreadRef, threads, scopedDelegates));
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const attentionWakeClock = useSnoozeWakeClock(threads);
   const attentionThreadKeys = selectSidebarAttentionThreadKeys({
     threads,
     projectGroups: scopeGroups,

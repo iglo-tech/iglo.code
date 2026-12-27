@@ -15183,7 +15183,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           -- A superset of isLiveSubagentShell: the sources of its run status, pending request,
           -- and pending background work. Each source is one list for the whole read, found
           -- through its partial index, so finished threads cost no lookups.
-          (${mayBeLiveSql}) AS may_be_live,
+          -- A quota-held delegate has no active run. Read armed candidates through the
+          -- recovery index rather than parsing the payload of every active thread.
+          (${mayBeLiveSql} OR t.thread_id IN (
+            SELECT thread_id FROM orchestration_v2_projection_threads
+              INDEXED BY orchestration_v2_projection_threads_limit_recovery_wake_idx
+            WHERE deleted_at IS NULL
+              AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.limitRecovery.autoResume') END = 1
+          )) AS may_be_live,
           -- One list for the whole read, from the partial index alone. Pinned: SQLite otherwise
           -- picks child_thread_idx and parses every remote task's payload.
           t.thread_id IN (
