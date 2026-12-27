@@ -11732,6 +11732,8 @@
   "a294d1740aa48375": "Naciśnij skrót…",
   "9648647691fbd9e4": "Zmień skrót",
   "5d79960ab601b701": "Wybierz skrót",
+  "6a0aaf65253f2690": ["Odnowienie limitu · ", ["time"]],
+  "dcf3ad9b09f9470b": "Błąd · limit użycia",
   "aba2fe3ecdb4e1ed": [["count", "plural", { "few": [["count"], " załączniki"], "many": [["count"], " załączników"], "one": [["count"], " załącznik"], "other": [["count"], " załączników"] }]],
   "edb38fdc9f7c97fa": "Niewysłany szkic",
   "90a349d827d1dcf5": "Odrzuć szkic",

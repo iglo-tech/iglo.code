@@ -1,5 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 
@@ -135,6 +136,14 @@ export function hideBotWorkerThreads<T extends WorkerLink>(threads: readonly T[]
   return threads.filter((t) => !roots.has(threadKey(t)));
 }
 
+export type WorkerIssue = { kind: "limited" | "failed"; thread: EnvironmentThreadShell };
+
+function isClosed(thread: EnvironmentThreadShell) {
+  return (
+    thread.archivedAt != null || thread.deletedAt != null || thread.settledOverride === "settled"
+  );
+}
+
 export function selectWorkingBotThreads(
   threads: readonly EnvironmentThreadShell[],
   botIds: ReadonlySet<string>,
@@ -142,17 +151,48 @@ export function selectWorkingBotThreads(
   const roots = workerRoots(threads);
   const groups = new Map<
     EnvironmentThreadShell,
-    { botId: string; children: EnvironmentThreadShell[]; updatedAt: string }
+    {
+      botId: string;
+      updatedAt: string;
+      working: boolean;
+      issue: WorkerIssue | null;
+      activeChildTitles: string[];
+      direct: number;
+    }
   >();
   for (const t of threads) {
     const root = roots.get(threadKey(t));
-    if (!root?.botId || !botIds.has(root.botId) || !isThreadWorking(t)) continue;
+    if (!root?.botId || !botIds.has(root.botId) || isClosed(root) || isClosed(t)) continue;
+    const issue = isThreadWorking(t) ? null : resolveThreadListStatus(t);
+    if (issue !== null && issue !== "limited" && issue !== "failed") continue;
     const group = groups.get(root) ?? {
       botId: root.botId,
-      children: new Array<EnvironmentThreadShell>(),
       updatedAt: root.updatedAt,
+      working: false,
+      issue: null,
+      activeChildTitles: new Array<string>(),
+      direct: 0,
     };
-    if (t !== root) group.children.push(t);
+    if (issue === null) {
+      group.working = true;
+      if (t !== root) group.activeChildTitles.push(t.title);
+    } else if (
+      t === root ||
+      !group.issue ||
+      (group.issue.thread !== root && t.updatedAt > group.issue.thread.updatedAt)
+    ) {
+      group.issue = { kind: issue, thread: t };
+    }
+    // The provider total can include direct delegates even while parked on quota.
+    if (
+      t !== root &&
+      ((t.environmentId === root.environmentId && t.lineage?.parentThreadId === root.id) ||
+        (t.delegatedFrom != null &&
+          (t.delegatedFrom.environmentId ?? t.environmentId) === root.environmentId &&
+          t.delegatedFrom.threadId === root.id))
+    ) {
+      group.direct++;
+    }
     if (t.updatedAt > group.updatedAt) group.updatedAt = t.updatedAt;
     groups.set(root, group);
   }
@@ -162,23 +202,10 @@ export function selectWorkingBotThreads(
         b[1].updatedAt.localeCompare(a[1].updatedAt) ||
         threadKey(a[0]).localeCompare(threadKey(b[0])),
     )
-    .map(([thread, { botId, children, updatedAt }]) => {
-      // Provider totals may already include direct subagents and delegates exposed as shells.
-      const direct = children.filter(
-        (child) =>
-          (child.environmentId === thread.environmentId &&
-            child.lineage?.parentThreadId === thread.id) ||
-          (child.delegatedFrom != null &&
-            (child.delegatedFrom.environmentId ?? child.environmentId) === thread.environmentId &&
-            child.delegatedFrom.threadId === thread.id),
-      ).length;
-      return {
-        thread,
-        botId,
-        updatedAt,
-        activeChildCount:
-          children.length + Math.max(0, (thread.runningSubagentCount ?? 0) - direct),
-        activeChildTitles: children.map((child) => child.title),
-      };
-    });
+    .map(([thread, { direct, ...group }]) => ({
+      thread,
+      ...group,
+      activeChildCount:
+        group.activeChildTitles.length + Math.max(0, (thread.runningSubagentCount ?? 0) - direct),
+    }));
 }

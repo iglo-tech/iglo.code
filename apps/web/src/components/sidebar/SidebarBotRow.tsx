@@ -1,13 +1,18 @@
 import { plainCardText } from "../bots/botCardText";
 import * as Schema from "effect/Schema";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, CircleAlertIcon, CirclePauseIcon } from "lucide-react";
 import { Spinner } from "../ui/spinner";
-import type { selectWorkingBotThreads } from "../bots/sidebarBots.logic";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import type { selectWorkingBotThreads, WorkerIssue } from "../bots/sidebarBots.logic";
 import { useState } from "react";
 import type { BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
 import { Link } from "@tanstack/react-router";
-import { useGT, plural, part } from "gt-react";
+import { useGT, useMessages, plural, part } from "gt-react";
+import { threadLimitNoticeResetAt } from "@t3tools/client-runtime/state/thread-execution";
+import { useNowMinute } from "../../hooks/useNowMinute";
+import { useClientSettings } from "../../hooks/useSettings";
+import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { cn } from "~/lib/utils";
 
 export function sidebarBotLinkClass(isActive: boolean) {
@@ -16,6 +21,46 @@ export function sidebarBotLinkClass(isActive: boolean) {
     isActive
       ? "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
       : "hover:bg-sidebar-row-hover",
+  );
+}
+
+function WorkerNotice({ issue, collapsed = false }: { issue: WorkerIssue; collapsed?: boolean }) {
+  const gt = useGT();
+  const messages = useMessages();
+  const timestampFormat = useClientSettings((s) => s.timestampFormat);
+  const now = Date.parse(useNowMinute() + ":00.000Z");
+  const limited = issue.kind === "limited";
+  const reset = limited ? threadLimitNoticeResetAt(issue.thread, now) : null;
+  const time =
+    reset && Date.parse(reset) > now
+      ? formatUpcomingTimestamp(reset, timestampFormat, now, undefined, messages)
+      : null;
+  const paused = time !== null || issue.thread.delegateQuotaPaused;
+  const Icon = paused ? CirclePauseIcon : CircleAlertIcon;
+  const label = time
+    ? gt`Usage limit resets ${{ time }}`
+    : !limited
+      ? gt({ context: "thread status" })`Failed`
+      : paused
+        ? gt`Usage limit reached`
+        : gt`Failed · usage limit`;
+  const notice = (
+    <span
+      className={cn(
+        "flex items-center gap-2",
+        paused ? "text-warning-foreground" : "text-error-foreground",
+      )}
+    >
+      <Icon aria-hidden className="size-3 shrink-0" />
+      <span className={collapsed ? "sr-only" : "text-2xs tabular-nums"}>{label}</span>
+    </span>
+  );
+  if (!collapsed) return notice;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={notice} />
+      <TooltipPopup side="right">{label}</TooltipPopup>
+    </Tooltip>
   );
 }
 
@@ -54,6 +99,8 @@ export function SidebarBotRow({
   const hasChildren = openCards.length + workingThreads.length > 0;
   const [searchExpanded, setSearchExpanded] = useState(true);
   const showChildren = hasChildren && (searching ? searchExpanded : expanded);
+  const working = workingThreads.some((row) => row.working);
+  const issue = workingThreads.find((row) => row.issue)?.issue;
   const current = selectedCardId ?? openCards[0]?.id;
   if (editing)
     return (
@@ -127,16 +174,16 @@ export function SidebarBotRow({
               {projectDisplayName}
             </span>
           )}
-          {openCards.length > 0 && (
-            <span className="ms-auto inline-flex h-4 min-w-4 shrink-0 items-center justify-center leading-none rounded-full bg-destructive px-1.5 text-3xs font-semibold text-white tabular-nums">
-              {openCards.length}
-            </span>
-          )}
-          {!openCards.length && workingThreads.length > 0 && (
-            <span className="ms-auto">
-              <Spinner size="xs" />
-            </span>
-          )}
+          <span className="ms-auto flex shrink-0 items-center gap-1.5">
+            {!showChildren && issue && <WorkerNotice issue={issue} collapsed />}
+            {openCards.length > 0 ? (
+              <span className="inline-flex h-4 min-w-4 items-center justify-center leading-none rounded-full bg-destructive px-1.5 text-3xs font-semibold text-white tabular-nums">
+                {openCards.length}
+              </span>
+            ) : (
+              working && <Spinner size="xs" aria-label={gt`Working`} />
+            )}
+          </span>
         </Link>
       </div>
       {showChildren && (
@@ -162,18 +209,25 @@ export function SidebarBotRow({
               </li>
             );
           })}
-          {workingThreads.map(({ thread, activeChildCount: count }) => (
+          {workingThreads.map(({ thread, working, issue, activeChildCount: count }) => (
             <li
               key={thread.environmentId + ":" + thread.id}
-              className="relative flex h-8 items-center gap-2 ps-7 pe-2 text-sidebar-muted-foreground"
+              className="relative flex min-h-8 flex-col justify-center ps-7 pe-2 py-1 text-sidebar-muted-foreground"
             >
               <Branch />
-              <Spinner size="xs" />
-              <span className="sr-only">{gt`Working`}</span>
-              <span className="truncate">{thread.title}</span>
-              {count > 0 && (
-                <span className="ms-auto shrink-0 text-2xs">{gt`${plural({ count }, { one: part`${{ count }} subagent`, other: part`${{ count }} subagents` })}`}</span>
-              )}
+              <span className="flex items-center gap-2">
+                {working && (
+                  <>
+                    <Spinner size="xs" className="shrink-0" aria-hidden />
+                    <span className="sr-only">{gt`Working`}</span>
+                  </>
+                )}
+                <span className="truncate">{thread.title}</span>
+                {count > 0 && (
+                  <span className="ms-auto shrink-0 text-2xs">{gt`${plural({ count }, { one: part`${{ count }} subagent`, other: part`${{ count }} subagents` })}`}</span>
+                )}
+              </span>
+              {issue && <WorkerNotice issue={issue} />}
             </li>
           ))}
         </ul>

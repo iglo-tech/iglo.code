@@ -11321,6 +11321,8 @@
   "a294d1740aa48375": "Tastenkürzel drücken…",
   "9648647691fbd9e4": "Tastenkürzel ändern",
   "5d79960ab601b701": "Tastenkürzel wählen",
+  "6a0aaf65253f2690": ["Nutzungslimit erneuert · ", ["time"]],
+  "dcf3ad9b09f9470b": "Fehlgeschlagen · Nutzungslimit",
   "aba2fe3ecdb4e1ed": [["count", "plural", { "one": [["count"], " Anhang"], "other": [["count"], " Anhänge"] }]],
   "edb38fdc9f7c97fa": "Nicht gesendeter Entwurf",
   "90a349d827d1dcf5": "Entwurf verwerfen",

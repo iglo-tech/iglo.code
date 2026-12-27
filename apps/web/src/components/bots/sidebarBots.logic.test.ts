@@ -1,5 +1,7 @@
+import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
+import * as DateTime from "effect/DateTime";
 import { makeThreadFixture } from "../../test-fixtures";
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 import { bot } from "../../../test/fixtures/botFixtures";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
@@ -159,6 +161,8 @@ it("groups working descendants under visible workers in latest activity order", 
       botId: bot.id,
       updatedAt: remote.updatedAt,
       activeChildCount: 1,
+      working: true,
+      issue: null,
       activeChildTitles: ["Run tests"],
     },
     {
@@ -166,6 +170,8 @@ it("groups working descendants under visible workers in latest activity order", 
       botId: bot.id,
       updatedAt: direct.updatedAt,
       activeChildCount: 1,
+      working: true,
+      issue: null,
       activeChildTitles: [],
     },
   ]);
@@ -196,6 +202,8 @@ it("counts a direct subagent once and includes its separately launched child", (
       updatedAt: worker.updatedAt,
       botId: bot.id,
       activeChildCount: 2,
+      working: true,
+      issue: null,
       activeChildTitles: ["Prepare", "Deploy"],
     },
   ]);
@@ -232,4 +240,71 @@ it("breaks activity ties by environment and then thread ID", () => {
   expect(selectWorkingBotThreads([peer, b, a], new Set([bot.id])).map((row) => row.thread)).toEqual(
     [a, b, peer],
   );
+});
+
+it("keeps a failed bot and its quota-paused remote work visible only under the bot", () => {
+  const { environmentId, source } = makeThreadFixture();
+  const reset = "2027-01-01T12:00:00.000Z";
+  const limited = {
+    ...source,
+    status: "failed" as const,
+    latestRunId: RunId.make("follow-up"),
+    lastErrorClass: "usage_limit" as const,
+    usageLimitResetAt: reset,
+    snoozedAt: source.updatedAt,
+    snoozedUntil: DateTime.makeUnsafe(reset),
+  };
+  const worker = presentThreadShell(environmentId, {
+    ...limited,
+    botId: bot.id,
+    runningSubagentCount: 1,
+  });
+  const child = presentThreadShell(EnvironmentId.make("peer"), {
+    ...limited,
+    delegatedFrom: { environmentId, threadId: worker.id, title: worker.title },
+  });
+  const ids = new Set([bot.id]);
+  expect(hideBotWorkerThreads([child, worker])).toEqual([]);
+  expect(selectWorkingBotThreads([child, worker], ids)).toMatchObject([
+    {
+      thread: worker,
+      working: false,
+      issue: { kind: "limited", thread: worker },
+      activeChildCount: 0,
+    },
+  ]);
+  const live = presentThreadShell(environmentId, { ...worker.source, status: "running" });
+  expect(selectWorkingBotThreads([live, child], ids)).toMatchObject([
+    { working: true, issue: { kind: "limited", thread: child }, activeChildCount: 0 },
+  ]);
+  const sibling = presentThreadShell(EnvironmentId.make("other"), {
+    ...child.source,
+    status: "running",
+    title: "Verify",
+  });
+  expect(selectWorkingBotThreads([worker, child, sibling], ids)).toMatchObject([
+    {
+      working: true,
+      issue: { kind: "limited" },
+      activeChildCount: 1,
+      activeChildTitles: ["Verify"],
+    },
+  ]);
+  expect(selectWorkingBotThreads([live], ids)).toMatchObject([{ working: true, issue: null }]);
+  const failed = presentThreadShell(environmentId, {
+    ...worker.source,
+    snoozedUntil: null,
+    usageLimitResetAt: null,
+    lastErrorClass: "provider_error",
+  });
+  expect(selectWorkingBotThreads([failed], ids)).toMatchObject([
+    { working: false, issue: { kind: "failed" } },
+  ]);
+  for (const inactive of [
+    presentThreadShell(environmentId, { ...worker.source, status: "completed" }),
+    { ...worker, settledOverride: "settled" as const },
+    { ...worker, archivedAt: worker.updatedAt },
+  ]) {
+    expect(selectWorkingBotThreads([inactive], ids)).toEqual([]);
+  }
 });

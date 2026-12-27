@@ -11038,6 +11038,8 @@
   "a294d1740aa48375": "Pressione o atalho…",
   "9648647691fbd9e4": "Alterar atalho",
   "5d79960ab601b701": "Escolher atalho",
+  "6a0aaf65253f2690": ["Redefinição do limite · ", ["time"]],
+  "dcf3ad9b09f9470b": "Falha · limite de uso",
   "aba2fe3ecdb4e1ed": [["count", "plural", { "one": [["count"], " anexo"], "other": [["count"], " anexos"] }]],
   "edb38fdc9f7c97fa": "Rascunho não enviado",
   "90a349d827d1dcf5": "Descartar rascunho",

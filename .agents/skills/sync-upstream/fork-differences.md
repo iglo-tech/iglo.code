@@ -989,7 +989,7 @@ current when an authorized change replaces a decision.
   history without waking workers. Fleet owns cards and thread summaries.
   Keep the attention-only /bots inbox and /bots/$botId dashboard in apps/web, with the displayed open card pinned by ?card across inbox refreshes and reloads, header menus for Later and Dismissed,
   inline Markdown in titles and item labels, full Markdown in descriptions, assumptions above choices, inline item comments and citations, and a single composer for sending replies and new tasks. Preserve browser drafts per environment, session, bot and card, including unfinished edits and separate new tasks. Preserve native project, machine and model pickers, reversible card and archive actions, and sandboxed inline HTML.
-  The sidebar hides v2 workers and their descendants, keeps legacy bot threads, and lists active bots in matching project folders as collapsible groups with inline rename, searchable open cards and read-only working rows including active descendants. The Bots rail
+  The sidebar hides v2 workers and their descendants, keeps legacy bot threads, and lists active bots in matching project folders as collapsible groups with inline rename, searchable open cards and read-only worker groups. Show live activity, quota pauses with local reset times and failures under the bot, including linked descendants. Keep paused workers out of active counts. The Bots rail
   filters the list in place and exposes All Bots. Create bots on the dashboard,
   with no Bot switch in the thread composer.
 - **Bot threads.** A thread can be a bot: `bot: { brief }` on the thread payload (no
