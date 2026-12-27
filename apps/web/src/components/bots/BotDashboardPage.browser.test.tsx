@@ -203,6 +203,8 @@ it("keeps the queue at the right and replies from one editor with choices and qu
     await expect.element(panel).toBeVisible();
   }
   await expect.element(screen.getByText("Nothing waiting")).toBeVisible();
+  expect(surface?.textContent).toContain("Message Release desk…");
+  expect(surface?.textContent).not.toContain("type @");
 });
 it("opens the queue as a sheet on phones", async () => {
   await page.viewport(390, 844);
@@ -234,4 +236,27 @@ it("advances from a deferred middle card and restores a draft when switching top
   await expect.element(screen.getByRole("heading", { name: "Review cost" })).toBeVisible();
   await queue.getByText("Choose a rollout strategy").click();
   await expect.element(screen.getByRole("textbox")).toHaveTextContent("Keep Monday");
+});
+
+it("acknowledges only empty Done replies and sends quoted or selected items without text", async () => {
+  const data = fixture([card("finished", { kind: "done" })]);
+  await using screen = await render(<Dashboard data={data} botId={bot.id} />);
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenLastCalledWith({
+    cardId: "finished",
+    answer: { action: "ack" },
+  });
+  await button("Comment").first().click();
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenLastCalledWith({
+    cardId: "finished",
+    answer: { itemComments: { note: "✓" } },
+  });
+  await button("Comment").first().click();
+  await screen.getByRole("radio").first().click();
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenLastCalledWith({
+    cardId: "finished",
+    answer: { selectedOptionIds: ["pilot"] },
+  });
 });

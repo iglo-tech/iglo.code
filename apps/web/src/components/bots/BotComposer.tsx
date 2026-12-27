@@ -58,8 +58,7 @@ export function BotComposer({
       if (freeText) detach();
     }
   };
-  const answer =
-    card?.kind === "done" && !text.trim() ? { action: "ack" as const } : answerFor(draft);
+  const answer = card ? answerFor(draft, card.kind) : null;
   const disabled = busy || sending;
   const ready = card ? !!answer : !!text.trim();
   const submit = async () => {
@@ -153,7 +152,9 @@ export function BotComposer({
                   placeholder={
                     card
                       ? gt`Reply`
-                      : gt`Message ${{ name: bot.name }}… (type @ to reply to a card)`
+                      : !open.length
+                        ? gt`Message ${{ name: bot.name }}…`
+                        : gt`Message ${{ name: bot.name }}… (type @ to reply to a card)`
                   }
                   className="max-h-40 min-h-10"
                   onPaste={() => {}}

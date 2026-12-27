@@ -10070,6 +10070,7 @@
   "b04636a77e7686a9": "Recommended",
   "30f6db03422ec848": "Comment",
   "9a726dafca1759f6": "Reply",
+  "045907e328e47e16": ["Message ", ["name"], "…"],
   "c87c85f7b4cf4500": ["Message ", ["name"], "… (type @ to reply to a card)"],
   "3944a78a63bb239e": "@ Topic",
   "9314e4017ec3ed80": ["New task for ", ["name"]],

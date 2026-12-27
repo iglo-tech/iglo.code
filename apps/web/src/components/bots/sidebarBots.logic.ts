@@ -93,7 +93,8 @@ export function hideBotWorkerThreads<
     id: string;
     botId?: string | undefined;
     launchedByThreadId?: string | undefined;
-    delegatedFrom?: { threadId: string } | null | undefined;
+    lineage?: { parentThreadId: string | null } | null | undefined;
+    delegatedFrom?: { environmentId?: string; threadId: string } | null | undefined;
   },
 >(threads: readonly T[]): T[] {
   const hidden = new Set<string>();
@@ -107,7 +108,11 @@ export function hideBotWorkerThreads<
       if (hidden.has(id)) continue;
       if (
         (t.launchedByThreadId && hidden.has(key(t.environmentId, t.launchedByThreadId))) ||
-        (t.delegatedFrom && hidden.has(key(t.environmentId, t.delegatedFrom.threadId)))
+        (t.lineage?.parentThreadId && hidden.has(key(t.environmentId, t.lineage.parentThreadId))) ||
+        (t.delegatedFrom &&
+          hidden.has(
+            key(t.delegatedFrom.environmentId ?? t.environmentId, t.delegatedFrom.threadId),
+          ))
       ) {
         hidden.add(id);
         changed = true;

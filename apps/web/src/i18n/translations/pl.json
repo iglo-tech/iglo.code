@@ -11239,6 +11239,7 @@
   "b04636a77e7686a9": "Zalecane",
   "30f6db03422ec848": "Komentarz",
   "9a726dafca1759f6": "Odpowiedz",
+  "045907e328e47e16": ["Napisz do ", ["name"], "…"],
   "c87c85f7b4cf4500": ["Napisz do ", ["name"], "… (wpisz @, aby odpowiedzieć na kartę)"],
   "3944a78a63bb239e": "@ Temat",
   "9314e4017ec3ed80": ["Nowe zadanie dla ", ["name"]],

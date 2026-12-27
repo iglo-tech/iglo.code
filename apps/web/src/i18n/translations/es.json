@@ -10594,6 +10594,7 @@
   "b04636a77e7686a9": "Recomendado",
   "30f6db03422ec848": "Comentar",
   "9a726dafca1759f6": "Responder",
+  "045907e328e47e16": ["Mensaje para ", ["name"], "…"],
   "c87c85f7b4cf4500": ["Mensaje para ", ["name"], "… (escribe @ para responder a una tarjeta)"],
   "3944a78a63bb239e": "@ Tema",
   "9314e4017ec3ed80": ["Nueva tarea para ", ["name"]],

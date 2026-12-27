@@ -38,9 +38,12 @@ export function changeDraft(draft: Draft, change: Change): Draft {
       change.mode === "single" ? [change.option] : toggle(draft.selectedOptionIds, change.option),
   };
 }
-export function answerFor(draft: Draft): BotCardAnswer | null {
+export function answerFor(draft: Draft, kind: BotCardRecord["kind"]): BotCardAnswer | null {
   const freeText = draft.freeText.trim();
-  if (!freeText && !draft.selectedOptionIds.length) return null;
+  if (!freeText && !draft.selectedOptionIds.length) {
+    if (kind !== "done") return null;
+    if (!draft.quoted.length) return { action: "ack" };
+  }
   return {
     ...(draft.selectedOptionIds.length ? { selectedOptionIds: draft.selectedOptionIds } : {}),
     ...(draft.quoted.length

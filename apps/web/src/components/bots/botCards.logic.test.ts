@@ -26,8 +26,8 @@ it("separates selection modes and attaches feedback to each quote", () => {
   expect(changeDraft(one, { option: "all", mode: "single" }).selectedOptionIds).toEqual(["all"]);
   expect(changeDraft(two, { option: "all", mode: "multi" })).toEqual(one);
   const draft = changeDraft(changeDraft(emptyDraft, { quote: "note" }), { quote: "all" });
-  expect(answerFor(draft)).toBeNull();
-  expect(answerFor({ ...draft, freeText: " Wait " })).toEqual({
+  expect(answerFor(draft, "decision")).toBeNull();
+  expect(answerFor({ ...draft, freeText: " Wait " }, "decision")).toEqual({
     freeText: "Wait",
     itemComments: { note: "Wait", all: "Wait" },
   });

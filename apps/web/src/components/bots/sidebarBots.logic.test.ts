@@ -92,3 +92,33 @@ it("hides transitive worker descendants in the same environment only", () => {
   ];
   expect(hideBotWorkerThreads(threads)).toEqual(threads.slice(3));
 });
+
+it("follows linked delegations using the origin environment even when worker IDs collide", () => {
+  const threads = [
+    { environmentId: "b", id: "grandchild", launchedByThreadId: "remote" },
+    { environmentId: "b", id: "remote", delegatedFrom: { environmentId: "a", threadId: "worker" } },
+    { environmentId: "a", id: "worker", botId: "release" },
+    { environmentId: "b", id: "worker" },
+    {
+      environmentId: "a",
+      id: "ordinary",
+      delegatedFrom: { environmentId: "b", threadId: "worker" },
+    },
+  ];
+  expect(hideBotWorkerThreads(threads)).toEqual(threads.slice(3));
+});
+
+it("hides launches and linked delegations from a local worker subagent", () => {
+  const threads = [
+    {
+      environmentId: "b",
+      id: "remote",
+      delegatedFrom: { environmentId: "a", threadId: "subagent" },
+    },
+    { environmentId: "a", id: "launched", launchedByThreadId: "subagent" },
+    { environmentId: "a", id: "subagent", lineage: { parentThreadId: "worker" } },
+    { environmentId: "a", id: "worker", botId: "release" },
+    { environmentId: "b", id: "subagent", lineage: { parentThreadId: "worker" } },
+  ];
+  expect(hideBotWorkerThreads(threads)).toEqual(threads.slice(4));
+});
