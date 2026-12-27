@@ -10826,6 +10826,8 @@
   "a294d1740aa48375": "Tryck på kortkommando…",
   "9648647691fbd9e4": "Ändra kortkommando",
   "5d79960ab601b701": "Välj kortkommando",
+  "6a0aaf65253f2690": ["Gränsen återställs ", ["time"]],
+  "dcf3ad9b09f9470b": "Misslyckades · användningsgräns",
   "aba2fe3ecdb4e1ed": [["count", "plural", { "one": [["count"], " bilaga"], "other": [["count"], " bilagor"] }]],
   "edb38fdc9f7c97fa": "Ej skickat utkast",
   "90a349d827d1dcf5": "Kasta utkast",

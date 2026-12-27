@@ -321,6 +321,24 @@ describe("guardShellChains", () => {
       };
     });
 
+  it.effect("restores a trimmed launch owner before publishing child updates", () =>
+    Effect.gen(function* () {
+      const owner = { ...root, botId: "reports", settledOverride: "settled" as const };
+      for (const status of ["running", "failed"] as const) {
+        const launch = { ...thread("launch", null), status, launchedByThreadId: owner.id };
+        expect(
+          yield* run(
+            [snapshotOf(4, []), updated(launch, 5), updated(launch, 121)],
+            [owner, launch],
+          ),
+        ).toEqual({
+          loads: 1,
+          sent: ["snapshot@4", "snapshot@120", "launch@121"],
+        });
+      }
+    }),
+  );
+
   it.effect("sends a live child only after its chain, or a snapshot in its place", () =>
     Effect.gen(function* () {
       // A resume after filtered events: the completion marker may move the client's cursor to

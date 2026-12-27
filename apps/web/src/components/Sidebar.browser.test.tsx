@@ -16,7 +16,10 @@ import {
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import * as shelfHooks from "../state/olderSettledShelf";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  presentThreadShell,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
 import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { IssueTrackerKind } from "@t3tools/contracts/issue";
@@ -1348,7 +1351,12 @@ describe("sidebar thread card layout", () => {
 });
 
 describe("sidebar bots", () => {
-  const renderMixedSidebar = async (stack: DisposableStack, folders = true, empty = false) => {
+  const renderMixedSidebar = async (
+    stack: DisposableStack,
+    folders = true,
+    empty = false,
+    extraThreads: readonly EnvironmentThreadShell[] = [],
+  ) => {
     const settings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(settings));
     stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
@@ -1396,6 +1404,7 @@ describe("sidebar bots", () => {
       open,
       worker,
       child,
+      ...extraThreads,
     ]);
     vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
     vi.mocked(useHandleNewThread).mockReturnValue({
@@ -1413,6 +1422,52 @@ describe("sidebar bots", () => {
       </SidebarProvider>,
     );
   };
+
+  it("moves to the next bot quota reset without a shell update", async () => {
+    using stack = new DisposableStack();
+    using _clock = fakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T09:00:00Z"));
+    const limited = (index: number, reset: string) => {
+      const { environmentId, source } = threadShell(ProjectId.make("beta"), index);
+      return presentThreadShell(environmentId, {
+        ...source,
+        botId: "idle",
+        status: "failed",
+        latestRunId: RunId.make("failed-" + index),
+        lastErrorClass: "usage_limit",
+        usageLimitResetAt: reset,
+      });
+    };
+    const root = limited(6, "2026-01-01T10:00:00Z");
+    const other = limited(7, "2026-01-01T11:00:00Z");
+    const child = presentThreadShell(EnvironmentId.make("peer"), {
+      ...threadShell(ProjectId.make("beta"), 8).source,
+      delegatedFrom: { environmentId: root.environmentId, threadId: root.id, title: root.title },
+      latestRunId: RunId.make("parked"),
+      status: "starting",
+      delegateQuotaPaused: true,
+      delegateQuotaResetAt: "2026-01-01T12:00:00Z",
+    });
+    await using screen = await renderMixedSidebar(stack, true, false, [root, child, other]);
+    const notice = (title: string) => screen.getByText(title).element().closest("li")?.textContent;
+    const advanceHour = () =>
+      act(() => {
+        vi.advanceTimersByTime(3_600_000);
+      });
+    const first = notice(root.title);
+    const second = notice(other.title);
+    expect(first).toContain("Usage limit resets");
+    expect(second).toContain("Usage limit resets");
+    await advanceHour();
+    expect(notice(root.title)).toContain("Usage limit resets");
+    expect(notice(root.title)).not.toBe(first);
+    expect(notice(other.title)).toBe(second);
+    await advanceHour();
+    expect(notice(other.title)).toContain("Failed · usage limit");
+    expect(notice(root.title)).toContain("Usage limit resets");
+    await advanceHour();
+    expect(notice(root.title)).toContain("Failed · usage limit");
+  });
 
   it("isolates workers and delegated children and renames a bot inline", async () => {
     using stack = new DisposableStack();

@@ -115,7 +115,7 @@ import {
 import {
   deriveBlockedOnThreadWait,
   derivePendingBackgroundWork,
-  deriveRunningSubagentCount,
+  deriveRunningSubagents,
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -854,6 +854,8 @@ export interface ShellSnapshotOptions {
 export interface ActiveShellIndexEntry extends Pick<
   OrchestrationV2ThreadShell,
   | "id"
+  | "botId"
+  | "launchedByThreadId"
   | "projectId"
   | "lineage"
   | "delegatedFrom"
@@ -2712,7 +2714,7 @@ export function threadShellFromProjection(
     pullRequests: projection.thread.pullRequests,
     backgroundWaits: projection.thread.backgroundWaits,
   });
-  const runningSubagentCount = deriveRunningSubagentCount({
+  const runningSubagents = deriveRunningSubagents({
     latestRun,
     providerThreads: projection.providerThreads,
     turnItems: projection.turnItems,
@@ -2785,7 +2787,7 @@ export function threadShellFromProjection(
     ...(activeRun?.status === "starting" &&
     activeRun.startedAt === null &&
     activeRun.delegateQuotaResetAt != null
-      ? { delegateQuotaPaused: true }
+      ? { delegateQuotaPaused: true, delegateQuotaResetAt: activeRun.delegateQuotaResetAt }
       : {}),
     // Every run, silent and held ones too, as ThreadHandoff.start checks them.
     ...(projection.runs.some((run) =>
@@ -2816,9 +2818,7 @@ export function threadShellFromProjection(
       (plan) => plan.kind === "proposed_plan" && plan.status === "active",
     ),
     pendingBackgroundTasks: [...pendingBackgroundTasks],
-    ...(runningSubagentCount > 0 || pendingBackgroundTasks.some((task) => task.kind === "subagent")
-      ? { runningSubagentCount }
-      : {}),
+    ...runningSubagentFields(runningSubagents, pendingBackgroundTasks),
     providerInstanceHistory: providerInstanceHistoryForShell({
       threadId: projection.thread.id,
       providerThreads: projection.providerThreads,
@@ -3002,7 +3002,7 @@ type ShellThreadState = {
   readonly latestRunPermissionDenied: boolean;
   readonly activeRunId: RunId | null;
   readonly blockedOnThreadWait: boolean;
-  readonly delegateQuotaPaused: boolean;
+  readonly delegateQuotaResetAt: string | null;
   readonly handoffBlocked: boolean;
   readonly activityRunStatus: ShellActivityRunStatus | null;
   readonly activityRunStartedAt: DateTime.Utc | null;
@@ -3015,7 +3015,7 @@ type ShellThreadState = {
   readonly latestUserAuthoredMessageAt: DateTime.Utc | null;
   readonly hasActionableProposedPlan: boolean;
   readonly pendingBackgroundTasks: OrchestrationV2ThreadShell["pendingBackgroundTasks"];
-  readonly runningSubagentCount: number;
+  readonly runningSubagents: ReturnType<typeof deriveRunningSubagents>;
   readonly providerInstanceHistory: OrchestrationV2ThreadShell["providerInstanceHistory"];
   readonly goal: OrchestrationV2ThreadShell["goal"];
   readonly itemCount: number;
@@ -3040,6 +3040,14 @@ function shellStatusFromStoredRunStatus(status: string | null): OrchestrationV2S
     default:
       return "failed";
   }
+}
+
+function runningSubagentFields(
+  { count, children }: ReturnType<typeof deriveRunningSubagents>,
+  pending: OrchestrationV2ThreadShell["pendingBackgroundTasks"],
+) {
+  if (count > 0) return { runningSubagentCount: count, runningSubagentChildren: children };
+  return pending?.some((task) => task.kind === "subagent") ? { runningSubagentCount: 0 } : {};
 }
 
 function shellFromState(input: {
@@ -3098,7 +3106,9 @@ function shellFromState(input: {
     latestRunPermissionDenied: input.state.latestRunPermissionDenied,
     activeRunId: input.state.activeRunId,
     blockedOnThreadWait: input.state.blockedOnThreadWait,
-    ...(input.state.delegateQuotaPaused ? { delegateQuotaPaused: true } : {}),
+    ...(input.state.delegateQuotaResetAt != null
+      ? { delegateQuotaPaused: true, delegateQuotaResetAt: input.state.delegateQuotaResetAt }
+      : {}),
     ...(input.state.handoffBlocked ? { handoffBlocked: true as const } : {}),
     activityRunStatus: input.state.activityRunStatus,
     activityRunStartedAt: input.state.activityRunStartedAt,
@@ -3114,10 +3124,7 @@ function shellFromState(input: {
     latestUserAuthoredMessageAt: input.state.latestUserAuthoredMessageAt,
     hasActionableProposedPlan: input.state.hasActionableProposedPlan,
     pendingBackgroundTasks: input.state.pendingBackgroundTasks,
-    ...(input.state.runningSubagentCount > 0 ||
-    (input.state.pendingBackgroundTasks?.some((task) => task.kind === "subagent") ?? false)
-      ? { runningSubagentCount: input.state.runningSubagentCount }
-      : {}),
+    ...runningSubagentFields(input.state.runningSubagents, input.state.pendingBackgroundTasks),
     providerInstanceHistory: input.state.providerInstanceHistory,
     goal: input.state.goal,
     itemCount: input.state.itemCount,
@@ -14603,7 +14610,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             backgroundWaits: thread.backgroundWaits,
           }),
         ];
-        const runningSubagentCount = deriveRunningSubagentCount({
+        const runningSubagents = deriveRunningSubagents({
           latestRun: latestRunForBackground,
           providerThreads,
           turnItems: pendingTurnItems.filter((item) => item.owedDelivery !== true),
@@ -14621,7 +14628,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           latestRunQuiet,
           latestRunPermissionDenied,
           activeRunId: row.active_run_id === null ? null : RunId.make(row.active_run_id),
-          delegateQuotaPaused: row.delegate_quota_reset_at != null,
+          delegateQuotaResetAt: row.delegate_quota_reset_at,
           blockedOnThreadWait: deriveBlockedOnThreadWait({
             activeRun:
               row.active_run_id === null || row.active_run_status !== "running"
@@ -14643,7 +14650,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           latestUserAuthoredMessageAt,
           hasActionableProposedPlan: row.has_actionable_proposed_plan === 1,
           pendingBackgroundTasks,
-          runningSubagentCount,
+          runningSubagents,
           providerInstanceHistory: providerInstanceHistoryForShell({
             threadId: thread.id,
             providerThreads: providerThreadsByThreadId.get(thread.id) ?? [],
@@ -14853,15 +14860,20 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         THEN json_array_length(provider_thread.payload_json, '$.pendingBackgroundTasks') > 0
         ELSE 0 END
     `;
-    const mayBeLiveSql = sql`
-      t.thread_id IN (${liveRunThreadIds})
-      -- Matches migration 079's partial index: an open delegated completion delivery can hold a
-      -- completed parent in running until its wake run starts.
-      OR t.thread_id IN (
-        SELECT r.thread_id FROM orchestration_v2_projection_runs r
-        WHERE CASE WHEN json_valid(r.payload_json)
+    const hasDelegatedDelivery = sql`
+      CASE WHEN json_valid(r.payload_json)
           THEN json_type(r.payload_json, '$.delegatedCompletion.delivery') = 'object'
           ELSE 0 END
+    `;
+    const pendingItem = sql`
+      item.type IN ('command_execution', 'dynamic_tool', 'subagent')
+        AND item.status NOT IN ('completed', 'interrupted', 'failed', 'cancelled')
+    `;
+    const mayBeLiveSql = sql`
+      t.thread_id IN (${liveRunThreadIds})
+      -- A delivery can hold a completed parent until its wake run starts.
+      OR t.thread_id IN (
+        SELECT r.thread_id FROM orchestration_v2_projection_runs r WHERE ${hasDelegatedDelivery}
       )
       OR t.thread_id IN (
         SELECT request.thread_id FROM orchestration_v2_projection_runtime_requests request
@@ -14871,8 +14883,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       OR t.thread_id IN (
         SELECT item.thread_id
         FROM orchestration_v2_projection_turn_items item ${PENDING_ITEMS_INDEX}
-        WHERE item.type IN ('command_execution', 'dynamic_tool', 'subagent')
-          AND item.status NOT IN ('completed', 'interrupted', 'failed', 'cancelled')
+        WHERE ${pendingItem}
       )
       OR t.thread_id IN (
         SELECT link_request.thread_id FROM orchestration_v2_projection_turn_items link_request
@@ -15053,7 +15064,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               latestRunQuiet: state.latestRunQuiet,
               pendingRuntimeRequest: state.pendingRuntimeRequest,
               pendingBackgroundTasks: state.pendingBackgroundTasks,
-              runningSubagentCount: state.runningSubagentCount,
+              runningSubagentCount: state.runningSubagents.count,
             })),
           ),
         );
@@ -15183,7 +15194,34 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           -- A superset of isLiveSubagentShell: the sources of its run status, pending request,
           -- and pending background work. Each source is one list for the whole read, found
           -- through its partial index, so finished threads cost no lookups.
-          (${mayBeLiveSql}) AS may_be_live,
+          -- A quota-held delegate has no active run. Read armed candidates through the
+          -- recovery index rather than parsing the payload of every active thread.
+          (${mayBeLiveSql} OR t.thread_id IN (
+            SELECT thread_id FROM orchestration_v2_projection_threads
+              INDEXED BY orchestration_v2_projection_threads_limit_recovery_wake_idx
+            WHERE deleted_at IS NULL
+              AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.limitRecovery.autoResume') END = 1
+          -- A child can fail before the parent's pending item or reserved delivery clears.
+          -- Start at the sparse parent indexes. The decoded shell decides current ownership.
+          ) OR t.thread_id IN (
+            SELECT task.child_thread_id FROM orchestration_v2_projection_runs r
+              INDEXED BY orchestration_v2_projection_runs_delegated_delivery_idx
+            CROSS JOIN orchestration_v2_projection_subagents task
+              INDEXED BY orchestration_v2_projection_subagents_settled_idx
+              ON task.thread_id = r.thread_id AND task.run_id = r.run_id
+            WHERE ${hasDelegatedDelivery}
+              AND task.status IN ('completed', 'interrupted', 'failed', 'cancelled')
+              AND task.completion_delivery_state IN ('claimed', 'pending')
+            UNION ALL
+            SELECT CASE WHEN item.type = 'subagent' THEN json_extract(item.payload_json, '$.childThreadId') END
+            FROM orchestration_v2_projection_turn_items item ${PENDING_ITEMS_INDEX}
+            WHERE ${pendingItem}
+            UNION ALL
+            SELECT json_extract(task.value, '$.childThreadId')
+            FROM orchestration_v2_projection_provider_threads provider_thread
+            CROSS JOIN json_each(provider_thread.payload_json, '$.pendingBackgroundTasks') task
+            WHERE ${providerThreadHasPendingTasksSql}
+          )) AS may_be_live,
           -- One list for the whole read, from the partial index alone. Pinned: SQLite otherwise
           -- picks child_thread_idx and parses every remote task's payload.
           t.thread_id IN (
@@ -15198,7 +15236,31 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           AND t.archived_at IS NULL
         ORDER BY t.updated_at ASC, t.thread_id ASC
       `;
+      const owners = yield* sql<{
+        readonly thread_id: string;
+        readonly launched_by: string | null;
+        readonly bot_id: string | null;
+      }>`
+        SELECT t.thread_id, ${indexedField("$.launchedByThreadId")} AS launched_by,
+          ${indexedField("$.bot.botId")} AS bot_id
+        FROM orchestration_v2_projection_threads t
+          INDEXED BY orchestration_v2_projection_threads_launch_owners_idx
+        WHERE t.deleted_at IS NULL AND t.archived_at IS NULL AND (
+          ${indexedField("$.launchedByThreadId")} IS NOT NULL OR
+          ${indexedField("$.bot.botId")} IS NOT NULL
+        )
+      `;
+      const ownership = new Map(
+        owners.map((row) => [
+          row.thread_id,
+          {
+            ...(row.launched_by && { launchedByThreadId: ThreadId.make(row.launched_by) }),
+            ...(row.bot_id && { botId: row.bot_id }),
+          },
+        ]),
+      );
       return rows.map((row): ActiveShellIndexEntry => ({
+        ...ownership.get(row.thread_id),
         id: ThreadId.make(row.thread_id),
         projectId: ProjectId.make(row.project_id),
         lineage: shellIndexLineage(row),

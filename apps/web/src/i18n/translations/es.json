@@ -11076,6 +11076,8 @@
   "a294d1740aa48375": "Pulsa el atajo…",
   "9648647691fbd9e4": "Cambiar atajo",
   "5d79960ab601b701": "Elegir atajo",
+  "6a0aaf65253f2690": ["Restablecimiento del límite · ", ["time"]],
+  "dcf3ad9b09f9470b": "Error · límite de uso",
   "aba2fe3ecdb4e1ed": [["count", "plural", { "one": [["count"], " adjunto"], "other": [["count"], " adjuntos"] }]],
   "edb38fdc9f7c97fa": "Borrador sin enviar",
   "90a349d827d1dcf5": "Descartar borrador",

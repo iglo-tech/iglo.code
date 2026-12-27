@@ -10552,6 +10552,8 @@
   "a294d1740aa48375": "Press shortcut…",
   "9648647691fbd9e4": "Change shortcut",
   "5d79960ab601b701": "Choose shortcut",
+  "6a0aaf65253f2690": ["Usage limit resets ", ["time"]],
+  "dcf3ad9b09f9470b": "Failed · usage limit",
   "aba2fe3ecdb4e1ed": [["count", "plural", { "one": [["count"], " attachment"], "other": [["count"], " attachments"] }]],
   "edb38fdc9f7c97fa": "Unsent draft",
   "90a349d827d1dcf5": "Discard draft",
