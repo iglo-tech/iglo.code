@@ -14860,15 +14860,20 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         THEN json_array_length(provider_thread.payload_json, '$.pendingBackgroundTasks') > 0
         ELSE 0 END
     `;
-    const mayBeLiveSql = sql`
-      t.thread_id IN (${liveRunThreadIds})
-      -- Matches migration 079's partial index: an open delegated completion delivery can hold a
-      -- completed parent in running until its wake run starts.
-      OR t.thread_id IN (
-        SELECT r.thread_id FROM orchestration_v2_projection_runs r
-        WHERE CASE WHEN json_valid(r.payload_json)
+    const hasDelegatedDelivery = sql`
+      CASE WHEN json_valid(r.payload_json)
           THEN json_type(r.payload_json, '$.delegatedCompletion.delivery') = 'object'
           ELSE 0 END
+    `;
+    const pendingItem = sql`
+      item.type IN ('command_execution', 'dynamic_tool', 'subagent')
+        AND item.status NOT IN ('completed', 'interrupted', 'failed', 'cancelled')
+    `;
+    const mayBeLiveSql = sql`
+      t.thread_id IN (${liveRunThreadIds})
+      -- A delivery can hold a completed parent until its wake run starts.
+      OR t.thread_id IN (
+        SELECT r.thread_id FROM orchestration_v2_projection_runs r WHERE ${hasDelegatedDelivery}
       )
       OR t.thread_id IN (
         SELECT request.thread_id FROM orchestration_v2_projection_runtime_requests request
@@ -14878,8 +14883,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       OR t.thread_id IN (
         SELECT item.thread_id
         FROM orchestration_v2_projection_turn_items item ${PENDING_ITEMS_INDEX}
-        WHERE item.type IN ('command_execution', 'dynamic_tool', 'subagent')
-          AND item.status NOT IN ('completed', 'interrupted', 'failed', 'cancelled')
+        WHERE ${pendingItem}
       )
       OR t.thread_id IN (
         SELECT link_request.thread_id FROM orchestration_v2_projection_turn_items link_request
@@ -15197,6 +15201,26 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               INDEXED BY orchestration_v2_projection_threads_limit_recovery_wake_idx
             WHERE deleted_at IS NULL
               AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.limitRecovery.autoResume') END = 1
+          -- A child can fail before the parent's pending item or reserved delivery clears.
+          -- Start at the sparse parent indexes. The decoded shell decides current ownership.
+          ) OR t.thread_id IN (
+            SELECT task.child_thread_id FROM orchestration_v2_projection_runs r
+              INDEXED BY orchestration_v2_projection_runs_delegated_delivery_idx
+            CROSS JOIN orchestration_v2_projection_subagents task
+              INDEXED BY orchestration_v2_projection_subagents_settled_idx
+              ON task.thread_id = r.thread_id AND task.run_id = r.run_id
+            WHERE ${hasDelegatedDelivery}
+              AND task.status IN ('completed', 'interrupted', 'failed', 'cancelled')
+              AND task.completion_delivery_state IN ('claimed', 'pending')
+            UNION ALL
+            SELECT CASE WHEN item.type = 'subagent' THEN json_extract(item.payload_json, '$.childThreadId') END
+            FROM orchestration_v2_projection_turn_items item ${PENDING_ITEMS_INDEX}
+            WHERE ${pendingItem}
+            UNION ALL
+            SELECT json_extract(task.value, '$.childThreadId')
+            FROM orchestration_v2_projection_provider_threads provider_thread
+            CROSS JOIN json_each(provider_thread.payload_json, '$.pendingBackgroundTasks') task
+            WHERE ${providerThreadHasPendingTasksSql}
           )) AS may_be_live,
           -- One list for the whole read, from the partial index alone. Pinned: SQLite otherwise
           -- picks child_thread_idx and parses every remote task's payload.

@@ -221,6 +221,52 @@ function runningChildKeys(parent: EnvironmentThreadShell) {
   );
 }
 
+// v1.6.8 dropped the remote target but kept the allocator's paired task and turn-item IDs.
+// Only account for a whole set of linked delegates. An anonymous native slot or an owed
+// delivery mixed into the pending list cannot tell us which child the count includes.
+function countedChildren(
+  tree: ReadonlyMap<string, WorkerNode<EnvironmentThreadShell>>,
+  nowMs: number,
+) {
+  const counts = new Map<EnvironmentThreadShell, Set<string>>();
+  const linked = new Map<EnvironmentThreadShell, string[]>();
+  for (const [id, { parent, thread }] of tree) {
+    const known = runningChildKeys(thread);
+    if (known) counts.set(thread, new Set(known));
+    if (
+      !parent ||
+      !thread.delegatedFrom ||
+      parent.thread.source.runningSubagentChildren ||
+      isRemoved(thread) ||
+      thread.settledOverride === "settled" ||
+      !(isThreadWorking(thread) || hasQuotaHold(thread, nowMs))
+    )
+      continue;
+    const children = linked.get(parent.thread) ?? [];
+    children.push(id);
+    linked.set(parent.thread, children);
+  }
+  for (const [parent, children] of linked) {
+    const agents = parent.pendingBackgroundTasks.filter((task) => task.kind === "subagent");
+    if (agents.length !== parent.runningSubagentCount) continue;
+    const delegates = agents.filter(
+      (task) =>
+        task.runId === parent.latestRun?.runId &&
+        pendingChildKey(parent, task) === null &&
+        task.taskId.startsWith("node:delegated-task:") &&
+        task.nativeItemId === "turn-item:" + task.taskId.slice("node:".length),
+    );
+    if (delegates.length === children.length) {
+      for (const task of agents) {
+        const id = pendingChildKey(parent, task);
+        if (id) children.push(id);
+      }
+      counts.set(parent, new Set(children));
+    }
+  }
+  return counts;
+}
+
 // Older shells have only the pending list, or just a count during an active run.
 function legacyDirectChild(
   root: EnvironmentThreadShell,
@@ -242,7 +288,11 @@ function legacyDirectChild(
 }
 
 // An idle delegate may owe only a finished delivery, or wait on another inactive delegate.
-function activeWorkers(workers: readonly EnvironmentThreadShell[], inactive: Set<string>) {
+function activeWorkers(
+  workers: readonly EnvironmentThreadShell[],
+  inactive: Set<string>,
+  counted: ReadonlyMap<EnvironmentThreadShell, Set<string>>,
+) {
   const waiting = workers.filter(
     (t) =>
       t.runtime?.status === "idle" &&
@@ -256,10 +306,12 @@ function activeWorkers(workers: readonly EnvironmentThreadShell[], inactive: Set
     changed = false;
     for (const t of waiting) {
       if (inactive.has(threadKey(t))) continue;
-      const tasks = t.pendingBackgroundTasks;
-      const agents =
-        runningChildKeys(t) ??
-        tasks.filter((task) => task.kind === "subagent").map((task) => pendingChildKey(t, task));
+      const known = counted.get(t);
+      const agents = known
+        ? [...known]
+        : t.pendingBackgroundTasks
+            .filter((task) => task.kind === "subagent")
+            .map((task) => pendingChildKey(t, task));
       if (
         t.runningSubagentCount === 0 ||
         (agents.length > 0 &&
@@ -280,6 +332,7 @@ export function selectWorkingBotThreads(
   nowMs = Date.now(),
 ) {
   const tree = workerTree(threads);
+  const counted = countedChildren(tree, nowMs);
   const groups = new Map<
     EnvironmentThreadShell,
     {
@@ -288,7 +341,6 @@ export function selectWorkingBotThreads(
       workers: EnvironmentThreadShell[];
       inactive: Set<string>;
       issue: WorkerIssue | null;
-      counted: Set<string> | undefined;
       direct: number;
     }
   >();
@@ -313,7 +365,6 @@ export function selectWorkingBotThreads(
       workers: new Array<EnvironmentThreadShell>(),
       inactive: new Set<string>(),
       issue: null,
-      counted: root.source.runningSubagentChildren && new Set(runningChildKeys(root)),
       direct: 0,
     };
     if (issue === null) {
@@ -331,7 +382,7 @@ export function selectWorkingBotThreads(
     // A finished delivery can still be pending, even for a snoozed child.
     if (
       t !== root &&
-      (group.counted?.has(threadKey(t)) ??
+      (counted.get(root)?.has(threadKey(t)) ??
         ((issue === null || held) && legacyDirectChild(root, t, issue === null)))
     ) {
       group.direct++;
@@ -346,7 +397,7 @@ export function selectWorkingBotThreads(
         threadKey(a[0]).localeCompare(threadKey(b[0])),
     )
     .map(([thread, { direct, workers, inactive, issue, botId, updatedAt }]) => {
-      const active = activeWorkers(workers, inactive);
+      const active = activeWorkers(workers, inactive, counted);
       const activeChildTitles = active.filter((t) => t !== thread).map((t) => t.title);
       const activeChildCount =
         activeChildTitles.length + Math.max(0, (thread.runningSubagentCount ?? 0) - direct);

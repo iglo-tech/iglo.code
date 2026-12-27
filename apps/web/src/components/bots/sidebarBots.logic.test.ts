@@ -476,6 +476,34 @@ it("keeps a native agent working alongside a failed remote delegate", () => {
   expect(selectWorkingBotThreads([parked, worker], new Set([bot.id]))).toMatchObject([
     { working: true, activeChildCount: 1, issue: { kind: "limited", thread: parked } },
   ]);
+  // v1.6.8 pending work kept the task and turn-item IDs but discarded the linked target.
+  const legacyTask = {
+    kind: "subagent" as const,
+    runId: worker.source.latestRunId!,
+    taskId: "node:delegated-task:request",
+    nativeItemId: "turn-item:delegated-task:request",
+  };
+  const legacy = (tasks: typeof worker.pendingBackgroundTasks) =>
+    presentThreadShell(environmentId, {
+      ...worker.source,
+      pendingBackgroundTasks: tasks,
+      runningSubagentCount: tasks.length,
+      runningSubagentChildren: undefined,
+    });
+  const old = legacy([legacyTask]);
+  expect(selectWorkingBotThreads([old, parked], new Set([bot.id]))).toMatchObject([
+    { working: false, activeChildCount: 0, issue: { kind: "limited" } },
+  ]);
+  const oldMixed = legacy([legacyTask, ...worker.pendingBackgroundTasks]);
+  for (const other of [
+    legacy(worker.pendingBackgroundTasks),
+    oldMixed,
+    legacy([{ ...legacyTask, runId: RunId.make("previous") }]),
+  ]) {
+    expect(selectWorkingBotThreads([other, parked], new Set([bot.id]))).toMatchObject([
+      { working: true, activeChildCount: 1, issue: { kind: "limited" } },
+    ]);
+  }
   const waiting = presentThreadShell(environmentId, { ...worker.source, ...delegate });
   expect(selectWorkingBotThreads([parked, waiting], new Set([bot.id]))).toMatchObject([
     { working: false, activeChildCount: 0, issue: { kind: "limited", thread: parked } },
@@ -507,6 +535,12 @@ it("keeps a native agent working alongside a failed remote delegate", () => {
     }
   }
   const live = presentThreadShell(failed.environmentId, { ...failed.source, status: "running" });
+  expect(selectWorkingBotThreads([old, live], ids)).toMatchObject([
+    { working: true, activeChildCount: 1, issue: null },
+  ]);
+  expect(selectWorkingBotThreads([oldMixed, live], ids)).toMatchObject([
+    { working: true, activeChildCount: 2, issue: null },
+  ]);
   expect(selectWorkingBotThreads([both, live], ids)).toMatchObject([
     { working: true, activeChildCount: 2, issue: null },
   ]);

@@ -5070,7 +5070,7 @@ it.effect("projects scoped remote waits and only the current admission reset in 
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("keeps a bot's quota-held local delegate on a fresh trimmed shell", () =>
+it.effect("keeps quota holds and failures still owed to the bot on a fresh trimmed shell", () =>
   Effect.gen(function* () {
     const store = yield* ProjectionStore.ProjectionStoreV2;
     const now = yield* DateTime.now;
@@ -5085,7 +5085,25 @@ it.effect("keeps a bot's quota-held local delegate on a fresh trimmed shell", ()
     );
     const reset = DateTime.add(now, { hours: 1 });
     const resetAt = DateTime.formatIso(reset);
-    for (const state of ["armed", "snoozed", "expired", "inactive"] as const) {
+    const owner = RunId.make("bot:owner");
+    const claimed = NodeId.make("task:claimed");
+    const parentRun = makeRun(root, owner, now, {
+      delegatedCompletion: {
+        disposition: "open",
+        nextGeneration: 2,
+        delivery: { generation: 1, messageId: MessageId.make("delivery"), taskIds: [claimed] },
+      },
+    });
+    yield* store.apply(runEvent(owner, "run.created", parentRun));
+    for (const state of [
+      "armed",
+      "snoozed",
+      "expired",
+      "inactive",
+      "claimed",
+      "delivered",
+      "waiting",
+    ] as const) {
       const id = ThreadId.make(state);
       const runId = RunId.make("run:" + state);
       const nodeId = NodeId.make("node:" + state);
@@ -5110,6 +5128,50 @@ it.effect("keeps a bot's quota-held local delegate on a fresh trimmed shell", ()
           }),
         ),
       );
+      if (state === "claimed" || state === "delivered" || state === "waiting") {
+        const taskId = NodeId.make("task:" + state);
+        const task = {
+          threadId: root,
+          runId: owner,
+          origin: "app_owned" as const,
+          driver,
+          providerInstanceId,
+          childThreadId: id,
+          prompt: "Check",
+          result: null,
+        };
+        const item = makeTurnItem(root, TurnItemId.make(state), now, {
+          ...task,
+          type: "subagent",
+          nodeId: taskId,
+          subagentId: taskId,
+          status: state === "waiting" ? "waiting" : "failed",
+        });
+        yield* store.apply(turnItemUpdatedEvent("item:" + state, item));
+        if (state === "waiting") continue;
+        yield* store.apply({
+          id: EventId.make("agent:" + state),
+          type: "subagent.updated",
+          threadId: root,
+          runId: owner,
+          occurredAt: now,
+          payload: {
+            ...task,
+            id: taskId,
+            status: "failed",
+            parentNodeId: NodeId.make("root"),
+            createdBy: "agent",
+            providerThreadId: null,
+            nativeTaskRef: null,
+            title: null,
+            model: null,
+            completionDelivery: { state, observedByRunId: null },
+            startedAt: now,
+            completedAt: now,
+            updatedAt: now,
+          },
+        });
+      }
       yield* store.apply(
         turnItemUpdatedEvent(
           "error:" + state,
@@ -5129,7 +5191,7 @@ it.effect("keeps a bot's quota-held local delegate on a fresh trimmed shell", ()
         ),
       );
     }
-    const { snapshot } = yield* loadSubscriberShellSnapshot({
+    const reload = loadSubscriberShellSnapshot({
       sql: yield* SqlClient.SqlClient,
       listShellIndex: store.listActiveShellIndex(),
       readThreads: (threadIds) =>
@@ -5138,7 +5200,22 @@ it.effect("keeps a bot's quota-held local delegate on a fresh trimmed shell", ()
       latestSequence: Effect.succeed(0),
       options: { omitIdleSubagents: true, omitOlderSettled: true },
     });
-    assert.deepEqual(snapshot.threads.map((row) => row.id).sort(), ["armed", "bot", "snoozed"]);
+    const { snapshot } = yield* reload;
+    assert.deepEqual(snapshot.threads.map((row) => row.id).sort(), [
+      "armed",
+      "bot",
+      "claimed",
+      "snoozed",
+      "waiting",
+    ]);
+    assert.equal(snapshot.threads.find((row) => row.id === "claimed")?.usageLimitResetAt, resetAt);
+    const newer = makeRun(root, RunId.make("newer"), now, { ordinal: 2 });
+    yield* store.apply(runEvent("newer", "run.created", newer));
+    assert.deepEqual((yield* reload).snapshot.threads.map((row) => row.id).sort(), [
+      "armed",
+      "bot",
+      "snoozed",
+    ]);
   }).pipe(Effect.provide(layerTest)),
 );
 

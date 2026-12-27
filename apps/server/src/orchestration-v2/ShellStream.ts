@@ -403,11 +403,32 @@ function omitIdleSubagentShellsWith(
   facts: Pick<ShellTrimFacts, "remoteTaskParentIds">,
   now?: DateTime.Utc,
 ): ReadonlyArray<OrchestrationV2ThreadShell> {
+  const pendingOwners = new Map<ThreadId, ThreadId>();
+  for (const parent of threads) {
+    // Active runs suppress the pending list but still name the children they count.
+    if (!parent.pendingBackgroundTasks?.length) {
+      for (const child of parent.runningSubagentChildren ?? []) {
+        if (typeof child === "string") pendingOwners.set(child, parent.id);
+      }
+    }
+    for (const task of parent.pendingBackgroundTasks ?? []) {
+      if (
+        task.kind === "subagent" &&
+        task.childThreadId &&
+        (task.runId == null || task.runId === parent.latestRunId)
+      ) {
+        pendingOwners.set(task.childThreadId, parent.id);
+      }
+    }
+  }
   const kept = subagentChainIds(
     threads,
     (thread) =>
       isLiveSubagentShell(thread) ||
       hasQuotaHold(thread, now) ||
+      (thread.status === "failed" &&
+        thread.settledOverride !== "settled" &&
+        pendingOwners.get(thread.id) === thread.lineage.parentThreadId) ||
       facts.remoteTaskParentIds.has(thread.id),
   );
   return threads.filter(
@@ -459,7 +480,7 @@ function omitOlderSettledShellsWith(
 
 /**
  * Idle subagents have no sidebar row; opted-in clients read them from their thread family. A child
- * stays while live, held on quota or hosting a linked task, with every subagent above it, so walks
+ * stays while live, held on quota, owing a failure or hosting a linked task, with its ancestors, so walks
  * over shell rows never meet a gap. `guardShellChains` covers a dormant chain that wakes.
  */
 export function omitIdleSubagentShells(
