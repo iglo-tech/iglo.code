@@ -109,6 +109,11 @@ when nothing has changed. Times are Unix milliseconds.
 | `POST /v1/cards/:id/answer`              | Send an `answer` object with optional `selectedOptionIds`, `itemComments`, `freeText` and `action` (submit, ack or decline).                                                                       |
 | `POST /v1/cards/:id/enrich`              | Append `action` (explain, describe, recommend or visualize), optional `itemId`, `format` (markdown, or html for visualize) and `content`. Keeps the latest 20 entries.                             |
 
+Use one `option` item per choice and put its details in the description. Use
+`point` items for standalone facts or omit items for a simple message. Mixing
+the two kinds on a new or updated card returns 400. Older mixed cards can
+still be read and answered.
+
 Reusing a key for the same bot, environment and thread updates an open or later
 card in place, preserving its status and enrichments. Check `created` in the reply.
 A closed card frees the key. A conflicting reopen, duplicate answer or thread

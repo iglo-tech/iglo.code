@@ -7,6 +7,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Request from "effect/http/HttpClientRequest";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { loadFleetConnection } from "../FleetSettings.ts";
+import { botCardGuidance } from "./BotCardGuidance.ts";
 
 export { BotsUnavailableError } from "@t3tools/contracts/bots";
 
@@ -74,8 +75,12 @@ export const makeClient = (
       request("bots/" + segment(id) + "/threads?status=" + status, B.ThreadsResult),
     register: (id: string, input: B.BotThreadInput) =>
       request("bots/" + segment(id) + "/threads", B.ThreadResult, input),
-    post: (input: typeof B.PostInput.Type & B.BotTarget & { botId: string }) =>
-      request("cards", B.PostResult, input),
+    post: (input: typeof B.PostInput.Type & B.BotTarget & { botId: string }) => {
+      const { items } = input;
+      if (items?.some((item) => item.kind !== items[0]?.kind))
+        return Effect.fail(failure(`Card not posted. ${botCardGuidance}`));
+      return request("cards", B.PostResult, input);
+    },
     answer: ({ cardId, answer }: typeof B.AnswerInput.Type) =>
       request("cards/" + segment(cardId) + "/answer", B.CardResult, { answer }),
     setStatus: ({ cardId, status }: typeof B.StatusInput.Type) =>

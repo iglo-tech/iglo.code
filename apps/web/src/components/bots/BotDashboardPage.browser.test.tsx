@@ -181,6 +181,7 @@ it("opens a linked card without a queue and sends independent comments and a cit
   await expect
     .element(screen.getByRole("heading", { name: "Choose a rollout strategy" }))
     .toBeVisible();
+  await button("Additional context (1)").click();
   for (const text of ["Allow 48 hours", "Start with staff"]) {
     await button("Comment").first().click();
     await userEvent.keyboard(text);
@@ -249,10 +250,12 @@ it("advances from a deferred middle card and restores a draft when switching top
   await screen.getByRole("textbox").click();
   await userEvent.keyboard("Keep Monday");
   await screen.getByRole("radio").first().click();
+  await button("Additional context (1)").click();
   await button("Comment").first().click();
   await userEvent.keyboard("In progress");
   await button("@ Topic").click();
   await button("Review timing").click();
+  await expect.element(button("Additional context (1)")).toHaveAttribute("aria-expanded", "false");
   await expect.element(page.getByPlaceholder("Add a comment…")).not.toBeInTheDocument();
   await expect.element(screen.getByRole("radio").first()).not.toBeChecked();
   data.commands.status.mockResolvedValueOnce({ card: card("b", { status: "later" }), version: 1 });
@@ -274,6 +277,41 @@ it("advances from a deferred middle card and restores a draft when switching top
   });
 
   await page.viewport(1200, 820);
+});
+
+it("keeps cited context visible when other notes collapse and when the draft reopens", async () => {
+  const data = fixture([
+    card("legacy", {
+      selectionMode: "multi",
+      items: [...card("a").items, { id: "region", kind: "point", label: "All regions" }],
+    }),
+  ]);
+  const rollback = page.getByText("The rollback window is 24 hours.", { exact: true });
+  {
+    await using screen = await render(<Dashboard data={data} />);
+    await expect.element(rollback).not.toBeInTheDocument();
+    await screen.getByRole("checkbox").first().click();
+    await button("Additional context (2)").click();
+    await cite(rollback.element());
+    await userEvent.keyboard("Check the window");
+    await button("Done").click();
+    await button("Additional context (1)").click();
+    await expect.element(screen.getByText("All regions")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("Check the window")).toBeVisible();
+  }
+  await using screen = await render(<Dashboard data={data} />);
+  await expect.element(rollback).toBeVisible();
+  await expect.element(screen.getByText("Check the window")).toBeVisible();
+  await button("Edit comment").click();
+  await userEvent.keyboard(" first");
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenCalledWith({
+    cardId: "legacy",
+    answer: {
+      selectedOptionIds: ["pilot"],
+      freeText: '> "The rollback window is 24 hours."\nCheck the window first',
+    },
+  });
 });
 
 it.each(["single", "multi"] as const)(
@@ -339,6 +377,7 @@ it("restores unfinished edits across routes and only clears the submitted card a
   const comment = page.getByPlaceholder("Add a comment…");
   {
     await using screen = await render(<Dashboard data={data} botId={bot.id} />);
+    await button("Additional context (1)").click();
     await button("Comment").first().click();
     await userEvent.keyboard("Keep these words");
     await button("Done").click();
@@ -399,7 +438,7 @@ it("keeps feedback as a quote when a refreshed card removes the selected item", 
   const data = fixture();
   await using screen = await render(<Dashboard data={data} />);
   await screen.getByRole("radio").first().click();
-  await button("Comment").nth(1).click();
+  await button("Comment").first().click();
   await userEvent.keyboard("Keep staff first{ArrowRight}{Home}{End}");
   await expect.element(page.getByPlaceholder("Add a comment…")).toHaveFocus();
   await expect.element(screen.getByRole("radio").first()).toBeChecked();
