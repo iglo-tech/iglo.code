@@ -25,6 +25,7 @@ export function BotComposer({
   card,
   open,
   draft,
+  draftKey,
   task,
   change,
   commands,
@@ -41,6 +42,7 @@ export function BotComposer({
   card: BotCardRecord | undefined;
   open: readonly BotCardRecord[];
   draft: Draft;
+  draftKey: string;
   task: ReturnType<typeof useBotDraft>;
   change: (input: Change) => void;
   commands: BotCommands;
@@ -153,7 +155,7 @@ export function BotComposer({
               <div className="px-4 py-3">
                 <ComposerPromptEditor
                   editorRef={editorRef}
-                  draftKey={card?.id ?? bot.id}
+                  draftKey={draftKey}
                   value={text}
                   cursor={cursor}
                   contextRecords={EMPTY_COMPOSER_CONTEXT_RECORDS}

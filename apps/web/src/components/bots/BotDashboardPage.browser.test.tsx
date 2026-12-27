@@ -601,3 +601,51 @@ it.each(["sent", "pending", "cleared"])(
     expect(data.commands.intake).toHaveBeenCalledTimes(mode === "cleared" ? 0 : 1);
   },
 );
+
+it.each(["implicit", "explicit"])(
+  "keeps an %s task focused when a refresh replaces a stale card URL",
+  async (mode) => {
+    const data = fixture();
+    await using screen = await render(<Dashboard data={data} botId={bot.id} />, {
+      router: "/bots/release",
+    });
+    await expect.poll(() => screen.router!.state.location.searchStr).toBe("?card=a");
+    if (mode === "implicit") {
+      await screen.rerender(<Dashboard data={{ ...data, cards: [] }} botId={bot.id} />);
+    } else {
+      await button("New task").click();
+    }
+    await screen.getByRole("textbox").click();
+    await userEvent.keyboard("Ship the ");
+    await screen.rerender(<Dashboard data={{ ...data, cards: [card("b")] }} botId={bot.id} />);
+    await expect.poll(() => screen.router!.state.location.searchStr).toBe("?card=b");
+    await userEvent.keyboard("release");
+    expect(screen.getByRole("textbox").element().textContent).toBe("Ship the release");
+    await button("Send").click();
+    expect(data.commands.intake).toHaveBeenCalledWith({
+      botId: bot.id,
+      text: "Ship the release",
+      forceNewThread: false,
+    });
+    expect(data.commands.answer).not.toHaveBeenCalled();
+  },
+);
+
+it("accepts a reply immediately after clearing an implicit task with a card open", async () => {
+  const data = fixture([]);
+  await using screen = await render(<Dashboard data={data} botId={bot.id} />, {
+    router: "/bots/release",
+  });
+  await screen.getByRole("textbox").click();
+  await userEvent.keyboard("Ship");
+  await screen.rerender(<Dashboard data={{ ...data, cards: [card("b")] }} botId={bot.id} />);
+  await expect.poll(() => screen.router!.state.location.searchStr).toBe("?card=b");
+  await userEvent.keyboard("{Control>}a{/Control}{Backspace}Deploy");
+  expect(screen.getByRole("textbox").element().textContent).toBe("Deploy");
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenCalledWith({
+    cardId: "b",
+    answer: { freeText: "Deploy" },
+  });
+  expect(data.commands.intake).not.toHaveBeenCalled();
+});

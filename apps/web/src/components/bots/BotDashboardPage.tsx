@@ -73,7 +73,7 @@ export function Dashboard({
   const owner = bot ?? active.find((b) => b.id === card?.botId);
   const response = useBotDraft(data.draftScope, card?.botId, card?.id);
   const task = useBotDraft(data.draftScope, owner?.id);
-  const pin = !view.route && selectedCardId === view.id;
+  const pin = selectedCardId !== undefined && selectedCardId === view.id;
   const implicitTask =
     !!task.draft.freeText && (!card || (view.implicitTask && (sameRoute || pin)));
   if (!loading && (!sameRoute || view.id !== card?.id || implicitTask !== view.implicitTask)) {
@@ -301,7 +301,8 @@ export function Dashboard({
         !error &&
         (bot || reply) && (
           <BotComposer
-            key={reply ? response.key : task.key}
+            key={task.key}
+            draftKey={reply ? response.key : task.key}
             bot={owner}
             editorRef={editorRef}
             card={reply}
