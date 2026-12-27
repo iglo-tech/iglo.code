@@ -241,3 +241,55 @@ it("advances from a deferred middle card and restores a draft when switching top
   await expect.element(screen.getByRole("textbox")).toHaveTextContent("Keep Monday");
   await page.viewport(1200, 820);
 });
+
+it.each(["single", "multi"] as const)(
+  "keeps formatted %s choices clickable and citable",
+  async (selectionMode) => {
+    await page.viewport(selectionMode === "single" ? 1200 : 390, 844);
+    const data = fixture([
+      card("a", {
+        title: "Roll out `checkout`?",
+        selectionMode,
+        items: [
+          {
+            id: "orders",
+            kind: "option",
+            label: "Enable `orders`",
+            recommended: true,
+            description: "**What's included:** `Confirming` [Details](https://example.com)",
+          },
+        ],
+      }),
+    ]);
+    await using screen = await render(<Dashboard data={data} />);
+    const article = screen.getByRole("article");
+    expect(article.element().textContent).not.toMatch(/\*\*|`/);
+    expect(article.element().querySelector("h2 code")?.textContent).toBe("checkout");
+    const label = article.getByText("orders", { exact: true });
+    const description = article.getByText("Confirming", { exact: true });
+    expect(label.element().tagName).toBe("CODE");
+    expect(description.element().tagName).toBe("CODE");
+    expect(description.element().closest("p")?.querySelector("strong")?.textContent).toBe(
+      "What's included:",
+    );
+    const control = article.getByRole(selectionMode === "single" ? "radio" : "checkbox");
+    const link = article.getByRole("link", { name: "Details" });
+    link.element().addEventListener("click", (event) => event.preventDefault(), { once: true });
+    await link.click();
+    await expect.element(control).not.toBeChecked();
+    const source = selectionMode === "single" ? label : description;
+    await userEvent.dragAndDrop(source, source, {
+      sourcePosition: { x: 2, y: 6 },
+      targetPosition: { x: source.element().getBoundingClientRect().width - 2, y: 6 },
+    });
+    await expect.element(button("Cite selection in composer")).toBeVisible();
+    await expect.element(control).not.toBeChecked();
+    window.getSelection()?.removeAllRanges();
+    await description.click();
+    await expect.element(control).toBeChecked();
+    if (selectionMode === "multi") {
+      await label.click();
+      await expect.element(control).not.toBeChecked();
+    }
+  },
+);

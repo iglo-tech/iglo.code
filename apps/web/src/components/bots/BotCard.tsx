@@ -7,8 +7,9 @@ import { EllipsisIcon, MessageSquareTextIcon, PlusIcon } from "lucide-react";
 import { BotComment } from "./BotComment";
 import { observeSelectionActions, resolveSelectionToolbarPosition } from "~/lib/selectionActions";
 import { AssistantSelectionMenu } from "../chat/AssistantSelectionMenu";
-import { useRef, useEffect, useState } from "react";
+import { useId, useRef, useEffect, useState } from "react";
 import type { BotCommands } from "../../state/bots";
+import { wordsHast } from "~/markdown/wordsHast";
 import ChatMarkdown from "../ChatMarkdown";
 import { HtmlRenderFrame } from "../chat/HtmlRenderFrame";
 import { Radio, RadioGroup } from "../ui/radio-group";
@@ -18,6 +19,27 @@ import { Button } from "../ui/button";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { answerFor, type Draft, type Change } from "./botCards.logic";
+
+function CardInlineMarkdown({ text }: { text: string }) {
+  const tree = wordsHast(text, {
+    math: false,
+    breaks: false,
+    escapeHtml: true,
+    insights: false,
+    extensions: {},
+  });
+  const [paragraph] = tree.children;
+  if (tree.children.length !== 1 || paragraph?.type !== "element" || paragraph.tagName !== "p")
+    return text;
+  return (
+    <ChatMarkdown
+      inline
+      text={text}
+      cwd={undefined}
+      tree={{ type: "root", children: [{ ...paragraph, tagName: "span" }] }}
+    />
+  );
+}
 
 export function BotCard({
   card,
@@ -98,7 +120,9 @@ export function BotCard({
   }, [selectable]);
   const pointItems = card.items.filter((i) => i.kind === "point");
   const optionItems = card.items.filter((i) => i.kind === "option");
-  const row = (item: BotCardRecord["items"][number]) => {
+  const prefix = useId();
+  const row = (item: BotCardRecord["items"][number], index: number) => {
+    const labelId = prefix + "-option-" + index;
     const option = item.kind === "option";
     const comment = Object.hasOwn(draft.itemComments, item.id)
       ? draft.itemComments[item.id]
@@ -119,37 +143,55 @@ export function BotCard({
             : "flex flex-wrap items-start gap-2 rounded-lg bg-muted/50 px-3 py-2"
         }
       >
-        <label
-          className="flex min-w-0 flex-1 items-start gap-2 py-0.5 select-text"
-          onClick={(e) => {
-            if (
-              !window.getSelection()?.isCollapsed &&
-              e.currentTarget.contains(window.getSelection()?.anchorNode ?? null)
-            )
-              e.preventDefault();
-          }}
-        >
+        <div className="flex min-w-0 flex-1 items-start gap-2 py-0.5 select-text">
           {option &&
             card.selectionMode !== "none" &&
             (card.selectionMode === "single" ? (
-              <Radio value={item.id} disabled={locked} />
+              <Radio aria-labelledby={labelId} value={item.id} disabled={locked} />
             ) : (
               <Checkbox
+                aria-labelledby={labelId}
                 checked={draft.selectedOptionIds.includes(item.id)}
                 disabled={locked}
                 onCheckedChange={() => change({ option: item.id, mode: "multi" })}
               />
             ))}
-          <span className="min-w-0 wrap-anywhere">
-            <span className="font-medium">{item.label}</span>{" "}
+          <div
+            className="min-w-0 flex-1 wrap-anywhere"
+            onClick={(event) => {
+              if (
+                !option ||
+                locked ||
+                card.selectionMode === "none" ||
+                (event.target instanceof Element &&
+                  event.target.closest("a, button, input, summary, [role=button]"))
+              )
+                return;
+              const selected = window.getSelection();
+              if (
+                selected &&
+                !selected.isCollapsed &&
+                event.currentTarget.contains(selected.anchorNode)
+              )
+                return;
+              change({ option: item.id, mode: card.selectionMode });
+            }}
+          >
+            <span id={option ? labelId : undefined} className="font-medium">
+              <CardInlineMarkdown text={item.label} />
+            </span>{" "}
             {option && item.recommended && (
               <Badge variant="success" size="sm">{gt`Recommended`}</Badge>
             )}
             {item.description && (
-              <span className="mt-0.5 block text-xs text-muted-foreground">{item.description}</span>
+              <ChatMarkdown
+                text={item.description}
+                cwd={undefined}
+                className="mt-1 text-xs text-muted-foreground [&_p]:my-1 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_strong]:text-foreground/90"
+              />
             )}
-          </span>
-        </label>
+          </div>
+        </div>
         <BotComment {...editor}>
           <Button size="xs" variant={comment ? "secondary" : "ghost"} disabled={locked}>
             {comment ? <MessageSquareTextIcon /> : <PlusIcon />}
@@ -226,8 +268,8 @@ export function BotCard({
           </MenuPopup>
         </Menu>
       </header>
-      <h2 className="font-semibold wrap-anywhere" dir="auto">
-        {card.title}
+      <h2 id={prefix} className="font-semibold wrap-anywhere" dir="auto">
+        <CardInlineMarkdown text={card.title} />
       </h2>
       {card.body && <ChatMarkdown text={card.body} cwd={undefined} />}
       {!open ? (
@@ -252,7 +294,7 @@ export function BotCard({
           )}
           {card.selectionMode === "single" && items ? (
             <RadioGroup
-              aria-label={card.title}
+              aria-labelledby={prefix}
               value={draft.selectedOptionIds[0] ?? null}
               onValueChange={(value) => {
                 if (typeof value === "string") change({ option: value, mode: "single" });

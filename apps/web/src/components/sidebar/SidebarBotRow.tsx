@@ -97,7 +97,7 @@ export function SidebarBotRow({
             <ChevronDownIcon className={cn("size-3.5", !showChildren && "-rotate-90")} />
           </button>
         ) : (
-          <span className="w-6" />
+          <span className="w-6 shrink-0" />
         )}
         <Link
           to="/bots/$botId"

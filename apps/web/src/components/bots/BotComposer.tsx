@@ -287,8 +287,10 @@ function CommentChip({
           className="flex min-w-0 items-center gap-1 rounded-s-md px-2 py-1 hover:bg-accent"
         >
           {icon}
-          <span className="max-w-40 truncate">{icon === "❝" ? `“${text}”` : text}</span>
-          {comment && ":"}
+          <span className="max-w-40 truncate">
+            {icon === "❝" ? `“${text}”` : text}
+            {comment && ":"}
+          </span>
           {comment && <span className="max-w-44 truncate text-muted-foreground">“{comment}”</span>}
         </button>
       </BotComment>
