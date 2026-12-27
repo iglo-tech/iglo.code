@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { answerFor, cardsFor, changeDraft, emptyDraft, hasDraftContent } from "./botCards.logic";
+import { answerFor, cardsFor, changeDraft, emptyDraft } from "./botCards.logic";
 import { bot, card } from "../../../test/fixtures/botFixtures";
 
 it("orders active cards by priority, then most recently updated", () => {
@@ -20,13 +20,15 @@ it("orders active cards by priority, then most recently updated", () => {
     "done",
   ]);
 });
-it("separates selection modes and keeps item-only replies", () => {
+it("separates selection modes and attaches feedback to each quote", () => {
   const one = changeDraft(emptyDraft, { option: "pilot", mode: "single" });
   const two = changeDraft(one, { option: "all", mode: "multi" });
   expect(changeDraft(one, { option: "all", mode: "single" }).selectedOptionIds).toEqual(["all"]);
   expect(changeDraft(two, { option: "all", mode: "multi" })).toEqual(one);
-  expect(answerFor(changeDraft(emptyDraft, { item: "all", text: " " }))).toBeNull();
-  const draft = changeDraft(emptyDraft, { item: "note", text: "Keep it open" });
-  expect(hasDraftContent(draft)).toBe(true);
-  expect(answerFor(draft)).toEqual({ itemComments: { note: "Keep it open" } });
+  const draft = changeDraft(changeDraft(emptyDraft, { quote: "note" }), { quote: "all" });
+  expect(answerFor(draft)).toBeNull();
+  expect(answerFor({ ...draft, freeText: " Wait " })).toEqual({
+    freeText: "Wait",
+    itemComments: { note: "Wait", all: "Wait" },
+  });
 });

@@ -2,7 +2,11 @@ import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 import { bot } from "../../../test/fixtures/botFixtures";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
-import { matchBotProjectKey, partitionSidebarBots } from "./sidebarBots.logic";
+import {
+  hideBotWorkerThreads,
+  matchBotProjectKey,
+  partitionSidebarBots,
+} from "./sidebarBots.logic";
 
 const projectGroups = buildSidebarProjectSnapshots({
   projects: [
@@ -76,4 +80,15 @@ describe("sidebar bots", () => {
       bot,
     ]);
   });
+});
+
+it("hides transitive worker descendants in the same environment only", () => {
+  const threads = [
+    { environmentId: "a", id: "grandchild", delegatedFrom: { threadId: "child" } },
+    { environmentId: "a", id: "child", launchedByThreadId: "worker" },
+    { environmentId: "a", id: "worker", botId: "release" },
+    { environmentId: "b", id: "child", launchedByThreadId: "worker" },
+    { environmentId: "a", id: "legacy", isBot: true },
+  ];
+  expect(hideBotWorkerThreads(threads)).toEqual(threads.slice(3));
 });

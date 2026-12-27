@@ -985,11 +985,11 @@ current when an authorized change replaces a decision.
   and access through the machine selector in Settings. Keep Fleet read-only.
 - **Bots v2.** Keep the Fleet-backed bots RPCs and worker tools alongside legacy bots.
   Workers carry botId and memoryPath through local and linked launches. Explicit messages and
-  answers go directly to threads. Only ambiguous intake uses a model, and card actions read
+  answers go directly to threads. First intake names new bots and ambiguous intake uses a router model. Card actions read
   history without waking workers. Fleet owns cards and thread summaries.
-  Keep the attention-only /bots inbox and /bots/$botId dashboard in apps/web, including per-item
-  comments, staged answers, reversible card and archive actions, and sandboxed inline HTML.
-  The sidebar lists active bots in matching project folders with open-card counts. The Bots rail
+  Keep the attention-only /bots inbox and /bots/$botId dashboard in apps/web, with a persistent desktop queue,
+  a mobile queue sheet, assumptions above choices, and one bottom composer for quoted replies and new tasks. Preserve native project, machine and model pickers, reversible card and archive actions, and sandboxed inline HTML.
+  The sidebar hides v2 workers and their descendants, keeps legacy bot threads, and lists active bots in matching project folders with open-card counts and inline rename. The Bots rail
   filters the list in place and exposes All Bots. Create bots on the dashboard,
   with no Bot switch in the thread composer.
 - **Bot threads.** A thread can be a bot: `bot: { brief }` on the thread payload (no

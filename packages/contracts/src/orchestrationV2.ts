@@ -3020,6 +3020,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   tags: Schema.optional(StoredThreadTags),
   /** iglo.code: true on a bot thread; the brief stays on the server. */
   isBot: Schema.optional(Schema.Literal(true)),
+  botId: Schema.optional(TrimmedNonEmptyString),
   launchedByThreadId: Schema.optional(ThreadId),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
@@ -3126,6 +3127,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   activeOrderAt: OrchestrationV2ThreadShell.fields.activeOrderAt,
   tags: OrchestrationV2ThreadShell.fields.tags,
   isBot: OrchestrationV2ThreadShell.fields.isBot,
+  botId: OrchestrationV2ThreadShell.fields.botId,
   launchedByThreadId: OrchestrationV2ThreadShell.fields.launchedByThreadId,
   group: OrchestrationV2ThreadShell.fields.group,
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,

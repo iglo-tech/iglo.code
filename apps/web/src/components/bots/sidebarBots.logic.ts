@@ -86,3 +86,33 @@ export function partitionSidebarBots(input: {
   }
   return { visibleBots, botsByProjectKey, unassignedBots, projectDisplayNameByBotId };
 }
+
+export function hideBotWorkerThreads<
+  T extends {
+    environmentId: string;
+    id: string;
+    botId?: string | undefined;
+    launchedByThreadId?: string | undefined;
+    delegatedFrom?: { threadId: string } | null | undefined;
+  },
+>(threads: readonly T[]): T[] {
+  const hidden = new Set<string>();
+  const key = (env: string, id: string) => env + "\0" + id;
+  for (const t of threads) if (t.botId !== undefined) hidden.add(key(t.environmentId, t.id));
+  let changed = hidden.size > 0;
+  while (changed) {
+    changed = false;
+    for (const t of threads) {
+      const id = key(t.environmentId, t.id);
+      if (hidden.has(id)) continue;
+      if (
+        (t.launchedByThreadId && hidden.has(key(t.environmentId, t.launchedByThreadId))) ||
+        (t.delegatedFrom && hidden.has(key(t.environmentId, t.delegatedFrom.threadId)))
+      ) {
+        hidden.add(id);
+        changed = true;
+      }
+    }
+  }
+  return threads.filter((t) => !hidden.has(key(t.environmentId, t.id)));
+}

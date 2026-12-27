@@ -7,6 +7,7 @@ import type { Generate } from "./BotGeneration.ts";
 import type { BotThreads } from "./BotThreads.ts";
 import { WorkerdBotsClient, failure } from "./WorkerdBotsClient.ts";
 
+const needsName = (name: string) => !name.trim() || name.trim().toLowerCase() === "new bot";
 const decodeDecision = Schema.decodeEffect(Schema.fromJsonString(Decision));
 const encodePrompt = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 export const make = Effect.fn("BotIntakeRouter.make")(function* (
@@ -41,6 +42,34 @@ export const make = Effect.fn("BotIntakeRouter.make")(function* (
     const { environmentId, threadId } = target ?? (yield* threads.launch(bot, title));
     if (!target) yield* client.register(bot.id, { environmentId, threadId, title });
     yield* threads.send({ environmentId, threadId }, input.text);
+    if (needsName(bot.name)) {
+      const generated = yield* generate(
+        bot,
+        "Return only a 2–5 word bot name describing this first task, in its language.\n" +
+          encodePrompt(input.text),
+      ).pipe(Effect.orElseSucceed(() => ""));
+      const words = (text: string) =>
+        text
+          .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 5)
+          .map((word) => word.slice(0, 24));
+      const suggested = words(generated);
+      const fallback = words(input.text);
+      const name = (
+        suggested.length >= 2
+          ? suggested
+          : fallback.length >= 2
+            ? fallback
+            : [fallback[0] ?? "Task", "Assistant"]
+      ).join(" ");
+      yield* Effect.gen(function* () {
+        const latest = yield* client.getBot(bot.id);
+        if (needsName(latest.name)) yield* client.upsert({ ...latest, name });
+      }).pipe(Effect.ignore);
+    }
     return {
       routedTo: target ? ("existing" as const) : ("new" as const),
       environmentId,

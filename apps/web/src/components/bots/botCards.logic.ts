@@ -15,41 +15,37 @@ export function cardsFor(
     .filter((card) => botIds.has(card.botId) && card.status === status)
     .sort((a, b) => priority[a.kind] - priority[b.kind] || b.updatedAt - a.updatedAt);
 }
-export type Draft = Required<Omit<BotCardAnswer, "action">>;
-export const emptyDraft: Draft = { selectedOptionIds: [], itemComments: {}, freeText: "" };
+export type Draft = {
+  selectedOptionIds: readonly string[];
+  quoted: readonly string[];
+  freeText: string;
+};
+export const emptyDraft: Draft = { selectedOptionIds: [], quoted: [], freeText: "" };
 export type Change =
   | { option: string; mode: BotCardSelectionMode }
-  | { item: string; text: string }
+  | { quote: string }
   | { freeText: string };
+function toggle(ids: readonly string[], id: string) {
+  return ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id];
+}
 export function changeDraft(draft: Draft, change: Change): Draft {
   if ("freeText" in change) return { ...draft, ...change };
-  if ("item" in change)
-    return { ...draft, itemComments: { ...draft.itemComments, [change.item]: change.text } };
+  if ("quote" in change) return { ...draft, quoted: toggle(draft.quoted, change.quote) };
   if (change.mode === "none") return draft;
-  const ids = draft.selectedOptionIds;
   return {
     ...draft,
     selectedOptionIds:
-      change.mode === "single"
-        ? [change.option]
-        : ids.includes(change.option)
-          ? ids.filter((id) => id !== change.option)
-          : [...ids, change.option],
+      change.mode === "single" ? [change.option] : toggle(draft.selectedOptionIds, change.option),
   };
 }
-export function hasDraftContent(draft: Draft) {
-  return (
-    draft.selectedOptionIds.length > 0 ||
-    !!draft.freeText.trim() ||
-    Object.values(draft.itemComments).some((x) => x.trim())
-  );
-}
 export function answerFor(draft: Draft): BotCardAnswer | null {
-  if (!hasDraftContent(draft)) return null;
-  const comments = Object.entries(draft.itemComments).filter(([, text]) => text.trim());
+  const freeText = draft.freeText.trim();
+  if (!freeText && !draft.selectedOptionIds.length) return null;
   return {
     ...(draft.selectedOptionIds.length ? { selectedOptionIds: draft.selectedOptionIds } : {}),
-    ...(comments.length ? { itemComments: Object.fromEntries(comments) } : {}),
-    ...(draft.freeText.trim() ? { freeText: draft.freeText.trim() } : {}),
+    ...(draft.quoted.length
+      ? { itemComments: Object.fromEntries(draft.quoted.map((id) => [id, freeText || "✓"])) }
+      : {}),
+    ...(freeText ? { freeText } : {}),
   };
 }

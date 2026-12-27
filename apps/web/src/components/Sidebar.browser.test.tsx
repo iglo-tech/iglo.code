@@ -91,7 +91,8 @@ vi.mock("../commandPaletteBus", () => ({
   openCommandPalette: vi.fn(),
   isCommandPaletteOpen: () => false,
 }));
-vi.mock("../state/bots", () => ({ useActiveBots: vi.fn(() => []) }));
+const renameBot = vi.hoisted(() => vi.fn());
+vi.mock("../state/bots", () => ({ useActiveBots: vi.fn(() => []), useBotRename: () => renameBot }));
 
 function project(id: string): Project {
   return {
@@ -1363,7 +1364,24 @@ describe("sidebar bots", () => {
     const open = { ...threadShell(beta.id, 3), title: "Open thread" };
     const threadRef = scopeThreadRef(alpha.environmentId, open.id);
     vi.mocked(useProjects).mockReturnValue([alpha, beta]);
-    vi.mocked(useQuietThreadShells).mockReturnValue([plain, alphaBot, betaBot, open]);
+    const worker = { ...threadShell(alpha.id, 4), title: "Hidden worker", botId: bot.id };
+    const child = {
+      ...threadShell(alpha.id, 5),
+      title: "Hidden child",
+      delegatedFrom: {
+        environmentId: alpha.environmentId,
+        threadId: worker.id,
+        title: worker.title,
+      },
+    };
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      plain,
+      alphaBot,
+      betaBot,
+      open,
+      worker,
+      child,
+    ]);
     vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
     vi.mocked(useHandleNewThread).mockReturnValue({
       activeDraftThread: null,
@@ -1381,6 +1399,16 @@ describe("sidebar bots", () => {
     );
   };
 
+  it("isolates workers and delegated children and renames a bot inline", async () => {
+    using stack = new DisposableStack();
+    await using screen = await renderMixedSidebar(stack);
+    expect(screen.container.textContent).not.toMatch(/Hidden worker|Hidden child/);
+    await screen.getByRole("link", { name: /Release desk/ }).dblClick();
+    const input = screen.getByRole("textbox", { name: "Bot name" });
+    await input.fill("Deployment");
+    await userEvent.keyboard("{Enter}");
+    expect(renameBot).toHaveBeenCalledWith(expect.objectContaining({ id: bot.id }), "Deployment");
+  });
   it("shows active bots in their folders and leaves historical threads unmarked", async () => {
     using stack = new DisposableStack();
     await using screen = await renderMixedSidebar(stack);
