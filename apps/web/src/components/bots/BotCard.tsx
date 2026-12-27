@@ -1,13 +1,13 @@
+import { markdownPlainText } from "../chat/timelineMinimapItems";
 import { randomUUID } from "../../lib/utils";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
-import type { BotCardRecord, BotCardActionKind, BotCardAnswer } from "@t3tools/contracts/bots";
+import type { BotCardRecord, BotCardActionKind } from "@t3tools/contracts/bots";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
-import { EllipsisIcon, MessageSquareTextIcon, PlusIcon } from "lucide-react";
+import { EllipsisIcon, PlusIcon } from "lucide-react";
 import { BotComment } from "./BotComment";
-import { observeSelectionActions, resolveSelectionToolbarPosition } from "~/lib/selectionActions";
-import { AssistantSelectionMenu } from "../chat/AssistantSelectionMenu";
-import { useId, useRef, useEffect, useState } from "react";
+import { observeSelectionActions } from "~/lib/selectionActions";
+import { Fragment, useId, useRef, useEffect, useState } from "react";
 import type { BotCommands } from "../../state/bots";
 import { wordsHast } from "~/markdown/wordsHast";
 import ChatMarkdown from "../ChatMarkdown";
@@ -18,7 +18,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
-import { answerFor, type Draft, type Change } from "./botCards.logic";
+import { answerFor, type Draft, type Change, type Note } from "./botCards.logic";
 
 function CardInlineMarkdown({ text }: { text: string }) {
   const tree = wordsHast(text, {
@@ -57,7 +57,7 @@ export function BotCard({
   disabled: boolean;
   commands: BotCommands;
   change: (change: Change) => void;
-  send: (answer: BotCardAnswer) => void;
+  send: () => void;
   move: (status: "open" | "later" | "dismissed") => void;
 }) {
   const gt = useGT(),
@@ -74,20 +74,17 @@ export function BotCard({
   const open = card.status === "open";
   const locked = disabled || busy !== null;
   const article = useRef<HTMLElement>(null);
-  const toolbar = useRef<HTMLDivElement>(null);
-  const [selection, setSelection] = useState<{
-    range: Range;
-    text: string;
-    editing: boolean;
-  } | null>(null);
-  const selectable = open && !locked && !selection?.editing;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Track native text selections and scroll dismissal while this card can receive citations.
+  const cite = useRef<HTMLDivElement>(null);
+  const [focus, setFocus] = useState<string>();
+  const [selection, setSelection] = useState<{ source: string; text: string } | null>(null);
+  const selectable = open && !locked;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Track native text selections while this card can receive citations.
   useEffect(() => {
     const element = article.current;
     if (!element || !selectable) return;
     const observer = observeSelectionActions({
       element,
-      getActionElement: () => toolbar.current,
+      getActionElement: () => cite.current,
       onDismiss: () => setSelection(null),
       onSelection: () => {
         const selected = window.getSelection();
@@ -101,39 +98,57 @@ export function BotCard({
           setSelection(null);
           return;
         }
-        setSelection({ range: selected.getRangeAt(0).cloneRange(), text, editing: false });
+        const source =
+          selected.anchorNode?.parentElement?.closest<HTMLElement>("[data-cite-source]")?.dataset
+            .citeSource;
+        setSelection(source ? { source, text } : null);
       },
     });
     document.addEventListener("selectionchange", observer.selectionChanged);
-    const canvas = element.closest("[data-bot-canvas]");
-
-    const dismiss = () => {
-      observer.cancel();
-      setSelection(null);
-    };
-    canvas?.addEventListener("scroll", dismiss);
     return () => {
       document.removeEventListener("selectionchange", observer.selectionChanged);
-      canvas?.removeEventListener("scroll", dismiss);
       observer.dispose();
     };
   }, [selectable]);
+  const start = (note: Note) => {
+    setFocus(note.id);
+    change({ note });
+  };
+  const editor = (note: Note) => (
+    <BotComment
+      key={note.id}
+      note={note}
+      change={change}
+      disabled={locked}
+      focus={focus === note.id}
+    />
+  );
+  const feedback = (source: string) => (
+    <>
+      {selectable && selection?.source === source && (
+        <div ref={cite} className="basis-full">
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => {
+              setSelection(null);
+              window.getSelection()?.removeAllRanges();
+              start({ id: randomUUID(), ...selection, comment: "", previous: null });
+            }}
+          >{gt`Cite`}</Button>
+        </div>
+      )}
+      {draft.notes.filter((n) => "source" in n && n.source === source).map(editor)}
+    </>
+  );
   const pointItems = card.items.filter((i) => i.kind === "point");
   const optionItems = card.items.filter((i) => i.kind === "option");
   const prefix = useId();
   const row = (item: BotCardRecord["items"][number], index: number) => {
     const labelId = prefix + "-option-" + index;
     const option = item.kind === "option";
-    const comment = Object.hasOwn(draft.itemComments, item.id)
-      ? draft.itemComments[item.id]
-      : undefined;
-    const save = (value: string) => change({ item: item.id, comment: value });
-    const editor = {
-      text: item.label,
-      comment,
-      onSave: save,
-      onRemove: comment ? () => save("") : undefined,
-    };
+    const comment = draft.notes.find((n) => "item" in n && n.item === item.id);
+    const source = "item:" + item.id;
     return (
       <div
         key={item.id}
@@ -157,6 +172,7 @@ export function BotCard({
               />
             ))}
           <div
+            data-cite-source={source}
             className="min-w-0 flex-1 wrap-anywhere"
             onClick={(event) => {
               if (
@@ -192,28 +208,45 @@ export function BotCard({
             )}
           </div>
         </div>
-        <BotComment {...editor}>
-          <Button size="xs" variant={comment ? "secondary" : "ghost"} disabled={locked}>
-            {comment ? <MessageSquareTextIcon /> : <PlusIcon />}
-            {comment ? gt`Edit comment` : gt`Comment`}
+        {comment ? (
+          editor(comment)
+        ) : (
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={locked}
+            onClick={() =>
+              start({
+                id: randomUUID(),
+                item: item.id,
+                label: markdownPlainText(item.label),
+                comment: "",
+                previous: null,
+              })
+            }
+          >
+            <PlusIcon />
+            {gt`Comment`}
           </Button>
-        </BotComment>
-        {comment && (
-          <BotComment {...editor}>
-            <button
-              type="button"
-              disabled={locked}
-              className="basis-full truncate border-s-2 border-primary/40 ps-2 text-start text-xs text-muted-foreground hover:text-foreground"
-            >
-              “{comment}”
-            </button>
-          </BotComment>
         )}
+        {feedback(source)}
       </div>
     );
   };
   const items = optionItems.length > 0 && (
-    <div className="divide-y overflow-hidden rounded-lg border">{optionItems.map(row)}</div>
+    <div
+      className="divide-y overflow-hidden rounded-lg border"
+      onKeyDown={(event) => {
+        if (
+          event.key.startsWith("Arrow") &&
+          event.target instanceof Element &&
+          !event.target.closest('[role="radio"]')
+        )
+          event.stopPropagation();
+      }}
+    >
+      {optionItems.map(row)}
+    </div>
   );
   const date = new Date(card.updatedAt).toISOString();
   const run = async (action: BotCardActionKind) => {
@@ -243,11 +276,7 @@ export function BotCard({
         <time dateTime={date}>{formatRelativeTimeLabel(date, m)}</time>
         <span className="ms-auto" />
         {done && open && answerFor(draft, card.kind)?.action === "ack" && (
-          <Button
-            size="xs"
-            disabled={locked}
-            onClick={() => send({ action: "ack" })}
-          >{gt`Ack`}</Button>
+          <Button size="xs" disabled={locked} onClick={send}>{gt`Ack`}</Button>
         )}
         <Menu>
           <MenuTrigger
@@ -268,10 +297,16 @@ export function BotCard({
           </MenuPopup>
         </Menu>
       </header>
-      <h2 id={prefix} className="font-semibold wrap-anywhere" dir="auto">
+      <h2 data-cite-source="title" id={prefix} className="font-semibold wrap-anywhere" dir="auto">
         <CardInlineMarkdown text={card.title} />
       </h2>
-      {card.body && <ChatMarkdown text={card.body} cwd={undefined} />}
+      {open && feedback("title")}
+      {card.body && (
+        <div data-cite-source="body">
+          <ChatMarkdown text={card.body} cwd={undefined} />
+        </div>
+      )}
+      {open && feedback("body")}
       {!open ? (
         <Button
           size="xs"
@@ -320,72 +355,40 @@ export function BotCard({
             ))}
           </div>
           {card.enrichments.map((extra) => (
-            <details
-              key={extra.id}
-              open={expanded === extra.id}
-              className="space-y-2 rounded-lg border p-3"
-            >
-              <summary
-                className="cursor-pointer text-xs font-medium"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setExpanded(expanded === extra.id ? null : extra.id);
-                }}
+            <Fragment key={extra.id}>
+              <details
+                data-cite-source={"extra:" + extra.id}
+                open={expanded === extra.id}
+                className="space-y-2 rounded-lg border p-3"
               >
-                {actions[extra.action]}
-              </summary>
-              {expanded === extra.id &&
-                (extra.format === "html" ? (
-                  <>
-                    <HtmlRenderFrame html={extra.content} title={card.title} />
-                    <details>
-                      <summary className="cursor-pointer text-xs text-muted-foreground">{gt`Text`}</summary>
-                      <p className="mt-2 whitespace-pre-wrap wrap-anywhere">
-                        {enrichmentText(extra.content)}
-                      </p>
-                    </details>
-                  </>
-                ) : (
-                  <ChatMarkdown text={extra.content} cwd={undefined} />
-                ))}
-            </details>
+                <summary
+                  className="cursor-pointer text-xs font-medium"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setExpanded(expanded === extra.id ? null : extra.id);
+                  }}
+                >
+                  {actions[extra.action]}
+                </summary>
+                {expanded === extra.id &&
+                  (extra.format === "html" ? (
+                    <>
+                      <HtmlRenderFrame html={extra.content} title={markdownPlainText(card.title)} />
+                      <details>
+                        <summary className="cursor-pointer text-xs text-muted-foreground">{gt`Text`}</summary>
+                        <p className="mt-2 whitespace-pre-wrap wrap-anywhere">
+                          {enrichmentText(extra.content)}
+                        </p>
+                      </details>
+                    </>
+                  ) : (
+                    <ChatMarkdown text={extra.content} cwd={undefined} />
+                  ))}
+              </details>
+              {feedback("extra:" + extra.id)}
+            </Fragment>
           ))}
         </>
-      )}
-      {selectable && selection && (
-        <AssistantSelectionMenu
-          ref={(node) => {
-            toolbar.current = node;
-            if (!node) return;
-            const rect = selection.range.getBoundingClientRect();
-            const { x, y } = resolveSelectionToolbarPosition({
-              selection: rect,
-              anchorLeft: rect.left,
-              size: node.getBoundingClientRect(),
-              bounds: node.closest("[data-bot-canvas]")?.getBoundingClientRect() ?? rect,
-              viewport: { width: window.innerWidth, height: window.innerHeight },
-            });
-            node.style.left = x + "px";
-            node.style.top = y + "px";
-          }}
-          tooLong={false}
-          onAskInSideChat={undefined}
-          dismiss={() => setSelection(null)}
-          onCite={() => {
-            setSelection({ ...selection, editing: true });
-            window.getSelection()?.removeAllRanges();
-          }}
-        />
-      )}
-      {selection?.editing && (
-        <BotComment
-          anchor={selection.range}
-          text={selection.text}
-          onClose={() => setSelection(null)}
-          onSave={(comment) =>
-            change({ citation: { id: randomUUID(), text: selection.text, comment } })
-          }
-        />
       )}
     </article>
   );

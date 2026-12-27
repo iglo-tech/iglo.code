@@ -1,4 +1,5 @@
-import type { BotCardAnswer, BotCardRecord, BotRecord } from "@t3tools/contracts/bots";
+import { markdownPlainText } from "../chat/timelineMinimapItems";
+import type { BotCardRecord, BotRecord } from "@t3tools/contracts/bots";
 import { useGT } from "gt-react";
 import { ArrowUpIcon, CornerUpLeftIcon, XIcon } from "lucide-react";
 import { useState, type RefObject } from "react";
@@ -15,8 +16,8 @@ import { Switch } from "../ui/switch";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { BotMachinePicker, BotModelPicker } from "./BotPickers";
-import { BotComment } from "./BotComment";
-import { answerFor, hasCardAnswer, type Draft, type Change } from "./botCards.logic";
+import type { useBotDraft } from "./useBotDraft";
+import { availableChoices, hasCardAnswer, type Draft, type Change } from "./botCards.logic";
 
 export function BotComposer({
   bot,
@@ -24,9 +25,11 @@ export function BotComposer({
   card,
   open,
   draft,
+  task,
   change,
   commands,
   sending,
+  answered,
   send,
   select,
   detach,
@@ -37,44 +40,42 @@ export function BotComposer({
   card: BotCardRecord | undefined;
   open: readonly BotCardRecord[];
   draft: Draft;
+  task: ReturnType<typeof useBotDraft>;
   change: (input: Change) => void;
   commands: BotCommands;
   sending: boolean;
-  send: (answer: BotCardAnswer) => void;
+  answered: boolean;
+  send: () => void;
   select: (card: BotCardRecord) => void;
   detach: () => void;
   allowIntake: boolean;
 }) {
   const gt = useGT();
-  const [task, setTask] = useState("");
   const [cursor, setCursor] = useState(0);
   const [topics, setTopics] = useState(false);
-  const [forceNewThread, setNew] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const text = card ? draft.freeText : task;
+  const text = draft.freeText;
   const setText = (freeText: string) => {
-    if (card) change({ freeText });
-    else {
-      setTask(freeText);
-      if (freeText) detach();
-    }
+    change({ freeText });
+    if (!card && freeText) detach();
   };
-
-  const disabled = busy || sending;
-  const ready = card ? hasCardAnswer(draft, card.kind) : !!text.trim();
+  const disabled = sending;
+  const choices = card ? availableChoices(draft, card) : [];
+  const stale = choices.length !== draft.selectedOptionIds.length;
+  const ready = card ? !answered && !stale && hasCardAnswer(draft, card.kind) : !!text.trim();
   const submit = async () => {
     if (!ready || disabled) return;
     if (card) {
-      const answer = answerFor(draft, card.kind);
-      if (answer) send(answer);
+      send();
       return;
     }
-    setBusy(true);
-    const result = await commands.intake({ botId: bot.id, text: text.trim(), forceNewThread });
-    setBusy(false);
+    const result = await task.submit((current) =>
+      commands.intake({
+        botId: bot.id,
+        text: current.freeText.trim(),
+        forceNewThread: current.forceNewThread,
+      }),
+    );
     if (!result) return;
-    setTask("");
-    setNew(false);
     toastManager.add({
       type: "success",
       title:
@@ -90,7 +91,6 @@ export function BotComposer({
     else detach();
     requestAnimationFrame(() => editorRef.current?.focusAtEnd());
   };
-  const comments = card?.items.filter((item) => Object.hasOwn(draft.itemComments, item.id)) ?? [];
   return (
     <div className="mx-auto w-full max-w-3xl px-3 pt-2 pb-3 sm:px-5">
       <ComposerSurface.Shell>
@@ -101,7 +101,7 @@ export function BotComposer({
                 <div className="space-y-1 rounded-t-2xl border-b bg-muted/40 px-3 py-2">
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <CornerUpLeftIcon className="size-3.5 shrink-0" />
-                    <span className="flex-1 truncate">{gt`Replying to: ${{ title: card.title }}`}</span>
+                    <span className="flex-1 truncate">{gt`Replying to: ${{ title: markdownPlainText(card.title) }}`}</span>
                     {allowIntake && (
                       <Button
                         variant="ghost"
@@ -114,10 +114,17 @@ export function BotComposer({
                       </Button>
                     )}
                   </div>
-                  {draft.selectedOptionIds.length + comments.length + draft.citations.length >
-                    0 && (
+                  {stale && (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={disabled}
+                      onClick={() => change({ keepOptions: choices })}
+                    >{gt`Remove unavailable choices`}</Button>
+                  )}
+                  {choices.length > 0 && (
                     <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto">
-                      {draft.selectedOptionIds.map((id) => (
+                      {choices.map((id) => (
                         <button
                           type="button"
                           className="flex max-w-full items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs hover:bg-accent"
@@ -127,32 +134,10 @@ export function BotComposer({
                         >
                           ✓{" "}
                           <span className="truncate">
-                            {card.items.find((i) => i.id === id)?.label}
+                            {markdownPlainText(card.items.find((i) => i.id === id)?.label ?? "")}
                           </span>
                           <XIcon className="size-3 shrink-0" />
                         </button>
-                      ))}
-                      {comments.map((item) => (
-                        <CommentChip
-                          key={item.id}
-                          icon="💬"
-                          text={item.label}
-                          comment={draft.itemComments[item.id] ?? ""}
-                          disabled={disabled}
-                          save={(comment) => change({ item: item.id, comment })}
-                          remove={() => change({ item: item.id, comment: "" })}
-                        />
-                      ))}
-                      {draft.citations.map((c) => (
-                        <CommentChip
-                          key={c.id}
-                          icon="❝"
-                          text={c.text}
-                          comment={c.comment}
-                          disabled={disabled}
-                          save={(comment) => change({ citation: { ...c, comment } })}
-                          remove={() => change({ removeCitation: c.id })}
-                        />
                       ))}
                     </div>
                   )}
@@ -166,7 +151,7 @@ export function BotComposer({
                   cursor={cursor}
                   contextRecords={EMPTY_COMPOSER_CONTEXT_RECORDS}
                   skills={[]}
-                  disabled={disabled}
+                  disabled={disabled || answered}
                   placeholder={
                     card
                       ? gt`Reply`
@@ -231,7 +216,7 @@ export function BotComposer({
                               className="truncate rounded px-2 py-1.5 text-start hover:bg-accent"
                               onClick={() => switchTopic(item)}
                             >
-                              {item.title}
+                              {markdownPlainText(item.title)}
                             </button>
                           ))}
                         </div>
@@ -240,7 +225,11 @@ export function BotComposer({
                   )}
                   {!card && (
                     <label className="flex items-center gap-1.5 text-muted-foreground">
-                      <Switch size="sm" checked={forceNewThread} onCheckedChange={setNew} />
+                      <Switch
+                        size="sm"
+                        checked={draft.forceNewThread}
+                        onCheckedChange={(forceNewThread) => change({ forceNewThread })}
+                      />
                       {gt`New thread`}
                     </label>
                   )}
@@ -260,49 +249,5 @@ export function BotComposer({
         </ComposerSurface.Host>
       </ComposerSurface.Shell>
     </div>
-  );
-}
-function CommentChip({
-  icon,
-  text,
-  comment,
-  disabled,
-  save,
-  remove,
-}: {
-  icon: "💬" | "❝";
-  text: string;
-  comment: string;
-  disabled: boolean;
-  save: (value: string) => void;
-  remove: () => void;
-}) {
-  const gt = useGT();
-  return (
-    <span className="flex max-w-full items-center rounded-md border bg-background text-xs">
-      <BotComment text={text} comment={comment} onSave={save} onRemove={remove}>
-        <button
-          type="button"
-          disabled={disabled}
-          className="flex min-w-0 items-center gap-1 rounded-s-md px-2 py-1 hover:bg-accent"
-        >
-          {icon}
-          <span className="max-w-40 truncate">
-            {icon === "❝" ? `“${text}”` : text}
-            {comment && ":"}
-          </span>
-          {comment && <span className="max-w-44 truncate text-muted-foreground">“{comment}”</span>}
-        </button>
-      </BotComment>
-      <button
-        type="button"
-        disabled={disabled}
-        aria-label={gt`Remove`}
-        onClick={remove}
-        className="rounded-e-md p-1.5 hover:bg-accent"
-      >
-        <XIcon className="size-3" />
-      </button>
-    </span>
   );
 }

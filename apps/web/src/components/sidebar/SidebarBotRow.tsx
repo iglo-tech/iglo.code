@@ -1,3 +1,4 @@
+import { markdownPlainText } from "../chat/timelineMinimapItems";
 import * as Schema from "effect/Schema";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { ChevronDownIcon } from "lucide-react";
@@ -156,7 +157,7 @@ export function SidebarBotRow({
                   className={cn(sidebarBotLinkClass(active), "h-8 gap-2")}
                 >
                   <span className={cn("size-1.5 shrink-0 rounded-full", kindColor[card.kind])} />
-                  <span className="truncate">{card.title}</span>
+                  <span className="truncate">{markdownPlainText(card.title)}</span>
                 </Link>
               </li>
             );

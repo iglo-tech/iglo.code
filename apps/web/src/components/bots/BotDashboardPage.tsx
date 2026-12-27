@@ -1,4 +1,5 @@
-import type { BotCardAnswer, BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
+import { markdownPlainText } from "../chat/timelineMinimapItems";
+import type { BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { CheckCircle2Icon, PlusIcon, SettingsIcon } from "lucide-react";
@@ -11,7 +12,15 @@ import { Badge } from "../ui/badge";
 import { Spinner } from "../ui/spinner";
 import { BotConfigDialog } from "./BotConfigDialog";
 import { BotCard } from "./BotCard";
-import { cardsFor, changeDraft, emptyDraft, type Change, type Draft } from "./botCards.logic";
+import {
+  cardsFor,
+  answerFor,
+  availableChoices,
+  draftForCard,
+  emptyDraft,
+  type Change,
+} from "./botCards.logic";
+import { useBotDraft } from "./useBotDraft";
 import { BotComposer } from "./BotComposer";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import { Menu, MenuTrigger, MenuItem, MenuPopup } from "../ui/menu";
@@ -19,7 +28,7 @@ import { Menu, MenuTrigger, MenuItem, MenuPopup } from "../ui/menu";
 type DashboardProps = { botId?: string; selectedCardId?: string | undefined };
 export function BotDashboardPage(props: DashboardProps) {
   const data = useBots();
-  return <Dashboard key={props.botId} data={data} {...props} />;
+  return <Dashboard key={JSON.stringify([data.draftScope, props.botId])} data={data} {...props} />;
 }
 export function Dashboard({
   data,
@@ -40,9 +49,9 @@ export function Dashboard({
     later: cardsFor(cards, "later", ids),
     dismissed: cardsFor(cards, "dismissed", ids),
   };
-  const [sending, setSending] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [detached, setDetached] = useState<string>();
-  const [drafts, setDrafts] = useState(new Map<string, Draft>());
+  const canvas = useRef<HTMLDivElement>(null);
   const editorRef = useRef<ComposerPromptEditorHandle>(null);
   const card =
     lists.open.find((c) => c.id === selectedCardId) ??
@@ -51,13 +60,14 @@ export function Dashboard({
     lists.open[0];
   const owner = bot ?? active.find((b) => b.id === card?.botId);
   const reply = card?.status === "open" && detached !== card.id ? card : undefined;
-  const draft = drafts.get(card?.id ?? "") ?? emptyDraft;
+  const response = useBotDraft(data.draftScope, card?.botId, card?.id);
+  const task = useBotDraft(data.draftScope, owner?.id);
+  const draft = card && canEdit ? draftForCard(response.draft, card) : emptyDraft;
+  const sending = moving || response.sending || task.sending;
   const change = (input: Change) => {
-    if (!card) return;
+    if (!card || sending) return;
     setDetached(undefined);
-    setDrafts((prev) =>
-      new Map(prev).set(card.id, changeDraft(prev.get(card.id) ?? emptyDraft, input)),
-    );
+    response.change(input);
   };
   const select = (next?: BotCardRecord, replace = false) => {
     setDetached(undefined);
@@ -74,27 +84,31 @@ export function Dashboard({
   };
   const move = async (status: keyof typeof lists) => {
     if (!card || sending) return;
-    setSending(true);
-    const result = await commands.status({ cardId: card.id, status });
-    setSending(false);
-    if (result) {
+    const current = canvas.current;
+    setMoving(true);
+    const result = await commands
+      .status({ cardId: card.id, status })
+      .finally(() => setMoving(false));
+    if (result && current?.isConnected) {
       if (status === "open") select(card, true);
       else advance();
     }
   };
-  const send = async (answer: BotCardAnswer) => {
-    if (!card || sending) return;
-    setSending(true);
-    const result = await commands.answer({ cardId: card.id, answer });
-    setSending(false);
-    if (result) {
-      setDrafts((prev) => {
-        const next = new Map(prev);
-        next.delete(card.id);
-        return next;
-      });
-      advance();
-    }
+  const send = async () => {
+    if (!card || sending || !canEdit) return;
+    const current = canvas.current;
+    const result = await response.submit(async (latest) => {
+      if (availableChoices(latest, card).length !== latest.selectedOptionIds.length) return null;
+      const answer = answerFor(draftForCard(latest, card), card.kind);
+      if (!answer) return null;
+      const saved = await commands.answer({ cardId: card.id, answer });
+      return saved?.card.id === card.id &&
+        saved.card.botId === card.botId &&
+        saved.card.status === "answered"
+        ? saved
+        : null;
+    });
+    if (result && current?.isConnected) advance();
   };
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden">
@@ -126,7 +140,7 @@ export function Dashboard({
                   <MenuPopup align="end">
                     {lists[status].map((item) => (
                       <MenuItem key={item.id} disabled={sending} onClick={() => select(item)}>
-                        <span className="truncate">{item.title}</span>
+                        <span className="truncate">{markdownPlainText(item.title)}</span>
                       </MenuItem>
                     ))}
                   </MenuPopup>
@@ -171,7 +185,8 @@ export function Dashboard({
       </WorkspacePageHeader>
       <div
         data-bot-canvas
-        key={card?.id}
+        ref={canvas}
+        key={"canvas:" + response.key}
         className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both"
       >
         <div className="mx-auto max-w-3xl px-4 py-5 text-sm">
@@ -202,8 +217,8 @@ export function Dashboard({
             <BotCard
               card={card}
               botName={bot ? undefined : owner?.name}
-              draft={reply ? draft : emptyDraft}
-              disabled={!canEdit || sending}
+              draft={draft}
+              disabled={!canEdit || sending || response.answered}
               commands={commands}
               change={change}
               move={move}
@@ -217,23 +232,31 @@ export function Dashboard({
           )}
         </div>
       </div>
-      {owner && !owner.archived && canEdit && !error && (bot || reply) && (
-        <BotComposer
-          key={owner.id}
-          bot={owner}
-          editorRef={editorRef}
-          card={reply}
-          open={lists.open.filter((c) => c.botId === owner.id)}
-          draft={draft}
-          change={change}
-          commands={commands}
-          sending={sending}
-          send={send}
-          select={select}
-          detach={() => setDetached(card?.id)}
-          allowIntake={!!bot}
-        />
-      )}
+      {owner &&
+        !owner.archived &&
+        canEdit &&
+        !loading &&
+        !unavailable &&
+        !error &&
+        (bot || reply) && (
+          <BotComposer
+            key={reply ? response.key : task.key}
+            bot={owner}
+            editorRef={editorRef}
+            card={reply}
+            open={lists.open.filter((c) => c.botId === owner.id)}
+            draft={reply ? draft : task.draft}
+            task={task}
+            change={reply ? change : task.change}
+            commands={commands}
+            sending={sending}
+            answered={!!reply && response.answered}
+            send={send}
+            select={select}
+            detach={() => setDetached(card?.id)}
+            allowIntake={!!bot}
+          />
+        )}
       {config !== undefined && (
         <BotConfigDialog
           bots={bots}

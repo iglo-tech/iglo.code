@@ -1,3 +1,4 @@
+import { randomUUID } from "../../lib/utils";
 import { useSearch } from "@tanstack/react-router";
 import "../../index.css";
 import type { BotCardRecord, BotCardEnrichment } from "@t3tools/contracts/bots";
@@ -26,6 +27,7 @@ function fixture(cards: BotCardRecord[] = [card("a")]) {
     error: null,
     unavailable: false,
     canEdit: true,
+    draftScope: randomUUID(),
   };
 }
 function Dashboard(props: React.ComponentProps<typeof DashboardView>) {
@@ -74,8 +76,11 @@ it("expands Markdown and sandboxed HTML in the source card", async () => {
     await button(action === "explain" ? "Explain" : "Visualize").click();
     expect(data.commands.action).toHaveBeenLastCalledWith({ cardId: "a", action });
     await screen.rerender(<Dashboard data={{ ...data, cards: [updated] }} />);
-    if (action === "explain") await expect.element(screen.getByText("Pilot first")).toBeVisible();
-    else
+    if (action === "explain") {
+      await cite(screen.getByText("Pilot first").element());
+      await userEvent.keyboard("Check the pilot");
+      await button("Done").click();
+    } else
       expect(
         screen.container.querySelector("article iframe[sandbox='']")?.getAttribute("srcdoc"),
       ).toContain(enrichment.content);
@@ -177,19 +182,51 @@ it("opens a linked card without a queue and sends independent comments and a cit
     .toBeVisible();
   for (const text of ["Allow 48 hours", "Start with staff"]) {
     await button("Comment").first().click();
-    await userEvent.keyboard(text + "{Enter}");
+    await userEvent.keyboard(text);
     await expect.element(button("Send")).toBeEnabled();
+    await button("Done").click();
   }
   const surface = screen.container.querySelector("[data-chat-composer-main-surface]");
-  expect(surface?.textContent).toContain("Allow 48 hours");
-  expect(surface?.textContent).toContain("Start with staff");
-  await screen
-    .getByRole("button", { name: /Start with staff/ })
-    .last()
-    .click();
+  expect(surface?.textContent).not.toContain("Allow 48 hours");
+  await button("Edit comment").last().click();
+  const comment = page.getByPlaceholder("Add a comment…");
+  await comment.fill("Discard this change");
   await userEvent.keyboard("{Escape}");
-  await expect.element(page.getByPlaceholder("Add a comment…")).not.toBeInTheDocument();
-  const source = screen.getByText("Studio 2.4", { exact: true }).element();
+  await expect.element(screen.getByText("Start with staff")).toBeVisible();
+  await button("Remove").last().click();
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenLastCalledWith({
+    cardId: "release",
+    answer: { itemComments: { note: "Allow 48 hours" } },
+  });
+  await cite(screen.getByText("Studio 2.4", { exact: true }).element());
+  await userEvent.keyboard("Verify build number");
+  await button("Done").click();
+  await cite(screen.getByText("Gradual rollout", { exact: true }).element());
+  await userEvent.keyboard("Limit to staff");
+  await button("Edit comment").first().click();
+  await comment.first().fill("Check version");
+  expect(surface?.textContent).not.toContain("Verify build number");
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenLastCalledWith({
+    cardId: "release",
+    answer: {
+      itemComments: { note: "Allow 48 hours" },
+      freeText: '> "Studio 2.4"\nCheck version\n\n> "Gradual rollout"\nLimit to staff',
+    },
+  });
+  await button("Remove").first().click();
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenLastCalledWith({
+    cardId: "release",
+    answer: {
+      itemComments: { note: "Allow 48 hours" },
+      freeText: '> "Gradual rollout"\nLimit to staff',
+    },
+  });
+});
+
+async function cite(source: Element) {
   const range = document.createRange();
   range.selectNodeContents(source);
   source.dispatchEvent(
@@ -197,28 +234,8 @@ it("opens a linked card without a queue and sends independent comments and a cit
   );
   window.getSelection()?.removeAllRanges();
   window.getSelection()?.addRange(range);
-  await button("Cite selection in composer").click();
-  await userEvent.keyboard("Verify build number{Enter}");
-  expect(surface?.textContent).toContain("Verify build number");
-  await button("Send").click();
-  expect(data.commands.answer).toHaveBeenLastCalledWith({
-    cardId: "release",
-    answer: {
-      itemComments: { note: "Allow 48 hours", pilot: "Start with staff" },
-      freeText: '> "Studio 2.4"\nVerify build number',
-    },
-  });
-  await screen.getByRole("radio").first().click();
-  await screen.getByRole("textbox").click();
-  await userEvent.keyboard("Monday{Enter}");
-  expect(data.commands.answer).toHaveBeenLastCalledWith({
-    cardId: "release",
-    answer: expect.objectContaining({
-      selectedOptionIds: ["pilot"],
-      freeText: '> "Studio 2.4"\nVerify build number\n\nMonday',
-    }),
-  });
-});
+  await button("Cite").click();
+}
 
 it("advances from a deferred middle card and restores a draft when switching topics on phones", async () => {
   await page.viewport(390, 844);
@@ -230,15 +247,31 @@ it("advances from a deferred middle card and restores a draft when switching top
   await using screen = await render(<Dashboard data={data} botId={bot.id} />);
   await screen.getByRole("textbox").click();
   await userEvent.keyboard("Keep Monday");
+  await screen.getByRole("radio").first().click();
+  await button("Comment").first().click();
+  await userEvent.keyboard("In progress");
   await button("@ Topic").click();
   await button("Review timing").click();
+  await expect.element(page.getByPlaceholder("Add a comment…")).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("radio").first()).not.toBeChecked();
   data.commands.status.mockResolvedValueOnce({ card: card("b", { status: "later" }), version: 1 });
   await button("More actions").click();
   await page.getByRole("menuitem", { name: "Later" }).click();
   await expect.element(screen.getByRole("heading", { name: "Review cost" })).toBeVisible();
   await button("@ Topic").click();
   await button("Choose a rollout strategy").click();
-  await expect.element(screen.getByRole("textbox")).toHaveTextContent("Keep Monday");
+  await expect.element(page.getByPlaceholder("Add a comment…")).toHaveValue("In progress");
+  await expect.element(screen.getByRole("radio").first()).toBeChecked();
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenCalledWith({
+    cardId: "a",
+    answer: {
+      freeText: "Keep Monday",
+      itemComments: { note: "In progress" },
+      selectedOptionIds: ["pilot"],
+    },
+  });
+
   await page.viewport(1200, 820);
 });
 
@@ -282,14 +315,102 @@ it.each(["single", "multi"] as const)(
       sourcePosition: { x: 2, y: 6 },
       targetPosition: { x: source.element().getBoundingClientRect().width - 2, y: 6 },
     });
-    await expect.element(button("Cite selection in composer")).toBeVisible();
+    await expect.element(button("Cite")).toBeVisible();
     await expect.element(control).not.toBeChecked();
     window.getSelection()?.removeAllRanges();
     await description.click();
     await expect.element(control).toBeChecked();
+    const composer = screen.container.querySelector("[data-chat-composer-main-surface]");
+    expect(composer?.textContent).toContain("Enable orders");
+    expect(composer?.textContent).not.toContain("`");
     if (selectionMode === "multi") {
       await label.click();
       await expect.element(control).not.toBeChecked();
     }
   },
 );
+
+it("restores unfinished edits across routes and only clears the submitted card after success", async () => {
+  const data = fixture([card("progress"), card("b", { title: "Review timing" })]);
+  const comment = page.getByPlaceholder("Add a comment…");
+  {
+    await using screen = await render(<Dashboard data={data} botId={bot.id} />);
+    await button("Comment").first().click();
+    await userEvent.keyboard("Keep these words");
+    await button("Done").click();
+    await button("Edit comment").click();
+    await comment.fill("  Edited words ");
+    await cite(screen.getByText("Studio 2.4", { exact: true }).element());
+    await userEvent.keyboard("In progress");
+    await button("New task").click();
+    await screen.getByRole("textbox").last().click();
+    await userEvent.keyboard("Separate task");
+    await screen.getByRole("switch").click();
+  }
+  {
+    await using screen = await render(<Dashboard data={{ ...data, draftScope: randomUUID() }} />);
+    await expect.element(comment).not.toBeInTheDocument();
+    await expect.element(button("Send")).toBeDisabled();
+    const other = { ...bot, id: "other" };
+    await screen.rerender(
+      <Dashboard
+        data={{ ...data, bots: [other], cards: [card("progress", { botId: other.id })] }}
+      />,
+    );
+    await expect.element(comment).not.toBeInTheDocument();
+    await expect.element(button("Send")).toBeDisabled();
+  }
+  await using screen = await render(
+    <Dashboard data={{ ...data, draftScope: null, canEdit: false, loading: true }} />,
+  );
+  await screen.rerender(<Dashboard data={data} />);
+  await expect.element(comment.first()).toHaveValue("In progress");
+  await expect.element(comment.last()).toHaveValue("  Edited words ");
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenCalledWith({
+    cardId: "progress",
+    answer: { itemComments: { note: "Edited words" }, freeText: '> "Studio 2.4"\nIn progress' },
+  });
+  await expect.element(comment.first()).toHaveValue("In progress");
+  await button("Cancel").last().click();
+  await expect.element(screen.getByText("Keep these words")).toBeVisible();
+  data.commands.answer.mockResolvedValueOnce({
+    card: card("progress", { status: "answered" }),
+    version: 1,
+    deliveredTo: null,
+  });
+  await button("Send").click();
+  await expect.element(screen.getByRole("heading", { name: "Review timing" })).toBeVisible();
+  await screen.rerender(<Dashboard data={data} botId={bot.id} />);
+  await button("@ Topic").click();
+  await button("Choose a rollout strategy").click();
+  await expect.element(comment).not.toBeInTheDocument();
+  await expect.element(button("Send")).toBeDisabled();
+  await button("New task").click();
+  await expect.element(screen.getByRole("textbox")).toHaveTextContent("Separate task");
+  await expect.element(screen.getByRole("switch")).toBeChecked();
+});
+
+it("keeps feedback as a quote when a refreshed card removes the selected item", async () => {
+  const data = fixture();
+  await using screen = await render(<Dashboard data={data} />);
+  await screen.getByRole("radio").first().click();
+  await button("Comment").nth(1).click();
+  await userEvent.keyboard("Keep staff first{ArrowRight}{Home}{End}");
+  await expect.element(page.getByPlaceholder("Add a comment…")).toHaveFocus();
+  await expect.element(screen.getByRole("radio").first()).toBeChecked();
+  await screen.getByRole("radio").first().click();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(screen.getByRole("radio").last()).toBeChecked();
+  await userEvent.keyboard("{ArrowLeft}");
+  await expect.element(screen.getByRole("radio").first()).toBeChecked();
+  await screen.rerender(<Dashboard data={{ ...data, cards: [card("a", { items: [] })] }} />);
+  await expect.element(screen.getByText("“Gradual rollout”")).toBeVisible();
+  await expect.element(button("Send")).toBeDisabled();
+  await button("Remove unavailable choices").click();
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenCalledWith({
+    cardId: "a",
+    answer: { freeText: '> "Gradual rollout"\nKeep staff first' },
+  });
+});
