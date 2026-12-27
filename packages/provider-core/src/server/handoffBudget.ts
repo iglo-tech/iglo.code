@@ -433,8 +433,19 @@ export function selectHistory(input: {
       if (isHandoffInstruction(messages[index]!)) tryAdd(index);
     }
   } else tryAdd(messages.findLastIndex(isHandoffInstruction));
-  tryAdd(messages.findLastIndex(isHandoffInput));
+  // Handoffs saved before `humanInput` existed do not say who wrote a prompt, so it may be the user's.
+  const isUserInput = (message: OrchestrationV2HistoricalMessage) =>
+    isHandoffInput(message) && message.humanInput !== false;
+  const latestUser = messages.findLastIndex(isUserInput);
+  const latest = messages.findLastIndex(isHandoffInput);
+  tryAdd(latestUser);
+  // An automated prompt may be the thread's brief: it yields to typed instructions, not to a reply.
+  if (latest !== latestUser) {
+    tryAdd(messages.findIndex(isUserInput));
+    tryAdd(latest);
+  }
   tryAdd(messages.findLastIndex((message) => message.kind === "assistant_message"));
+  tryAdd(messages.findIndex(isUserInput));
   tryAdd(messages.findIndex(isHandoffInput));
   tryAdd(
     messages.findLastIndex((message) => !isTurn(message) && !REFERENCE_KINDS.has(message.kind)),
