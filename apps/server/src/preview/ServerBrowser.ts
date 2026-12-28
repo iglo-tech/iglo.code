@@ -229,7 +229,6 @@ const AGENT_TAB_LIMIT = 8;
 const STATUS_REFRESH_MS = 1500;
 const SERVER_TAB_LIMIT = 32;
 const BLOCKED_POPUP_LIMIT = 5;
-const POPUP_READY_CHECKS = 15;
 const POPUP_CHECK_MS = 5000;
 const AGENT_TAB_IDLE_MS = 30 * 60 * 1000;
 const IDLE_SWEEP_INTERVAL = "1 minute";
@@ -280,14 +279,15 @@ interface ServerTab {
   lastReport?: PreviewReportStatusInput;
   openerTabId: PreviewSessionSnapshot["openerTabId"];
   /** A delayed target can still resolve a request after the agent or viewer saw the failure. */
-  blockedPopups: { readonly url: string; reported: boolean; visible: boolean }[];
-  openingPopups: number;
+  blockedPopups: ServerBrowserPage.PopupRequest[];
+  openingPopups: Set<string>;
 }
 const isPopup = (tab: ServerTab) => tab.page.target.tabId === null;
 const isVisible = (tab: ServerTab) => tab.viewers.size > 0;
 const permissionStatus = (tab: ServerTab | undefined) =>
   tab?.popupPermission ? { popupPermission: tab.popupPermission } : {};
-const openingStatus = (tab: ServerTab) => (tab.openingPopups > 0 ? { popupOpening: true } : {});
+const openingStatus = (tab: ServerTab) =>
+  tab.openingPopups.size > 0 ? { popupOpening: true } : {};
 const blockedStatus = (tab: ServerTab) => {
   const blockedPopups = tab.blockedPopups
     .filter((item) => item.visible || !item.reported)
@@ -730,7 +730,14 @@ const make = Effect.gen(function* () {
     );
   };
   // Keyed by browser target, and kept until the target is gone so it is adopted only once.
-  const popups = new Map<string, { readonly opener: ServerTab; readonly done: Promise<void> }>();
+  const popups = new Map<
+    string,
+    {
+      readonly opener: ServerTab;
+      readonly ready: Promise<string | undefined>;
+      readonly done: Promise<void>;
+    }
+  >();
   const adoptionsOf = (opener: ServerTab) =>
     Promise.all([...popups.values()].filter((p) => p.opener === opener).map((p) => p.done));
   const closing = new Set<Promise<void>>();
@@ -843,7 +850,7 @@ const make = Effect.gen(function* () {
       dialog: null,
       openerTabId: snapshot.openerTabId,
       blockedPopups: [],
-      openingPopups: 0,
+      openingPopups: new Set(),
     };
     const setup = async () => {
       await page.blockBrowserUi().catch((cause: unknown) => {
@@ -1035,22 +1042,29 @@ const make = Effect.gen(function* () {
       throw new Error("This page has too many popups open.");
   };
   const adoptPopup = (opener: ServerTab, targetId: string) => {
-    if (popups.has(targetId)) return;
-    const previousFailures = opener.blockedPopups;
-    opener.openingPopups++;
+    const existing = popups.get(targetId);
+    if (existing) return existing.ready;
+    opener.openingPopups.add(targetId);
     broadcastControl(opener);
     const openerOpen = () => tabs.has(tabKey(opener.threadId, opener.tabId));
     let key: string | undefined;
-    const done = (async () => {
+    const ready = (async () => {
+      const deadline = performance.now() + POPUP_CHECK_MS;
       const find = async () =>
-        (await opener.page.pages(POPUP_CHECK_MS)).find((page) => page.targetId === targetId);
+        (await opener.page.pages(Math.max(1, Math.floor(deadline - performance.now())))).find(
+          (page) => page.targetId === targetId,
+        );
       let target = await find();
       // Ardia attaches to a new window only once it has an address.
-      for (let wait = 0; openerOpen() && target?.url === "" && wait < POPUP_READY_CHECKS; wait++) {
+      while (openerOpen() && target?.url === "" && performance.now() + 150 < deadline) {
         await delay(150);
         target = await find();
       }
-      if (!target) {
+      return target?.url.slice(0, PREVIEW_URL_MAX_LENGTH);
+    })().catch(() => "");
+    const done = (async () => {
+      const url = await ready;
+      if (url === undefined) {
         popups.delete(targetId);
         return;
       }
@@ -1058,15 +1072,10 @@ const make = Effect.gen(function* () {
         await opener.page.send("Target.closeTarget", { targetId }, POPUP_CHECK_MS);
         return;
       }
-      if (target.url === "") {
-        // Still connecting. The next background check tries again.
-        popups.delete(targetId);
-        return;
-      }
+      if (url === "") return;
       try {
         assertPopupCapacity(opener);
         const agentId = opener.control.agentId;
-        const { url } = target;
         const tab = await runPromise(
           openTab(
             {
@@ -1087,13 +1096,6 @@ const make = Effect.gen(function* () {
           await dropTab(tab, true);
           return;
         }
-        // A late target can resolve one earlier request, never a new failure for the same URL.
-        const index = opener.blockedPopups.findIndex(
-          (request) =>
-            previousFailures.includes(request) &&
-            (request.url === target.url.slice(0, 2048) || request.url === tab.url),
-        );
-        if (index >= 0) opener.blockedPopups.splice(index, 1);
         if (!tabs.has(tabKey(tab.threadId, tab.tabId))) return;
         for (const viewer of opener.viewers)
           if (viewer.id === opener.control.controller)
@@ -1102,36 +1104,49 @@ const make = Effect.gen(function* () {
         // A callback that posts its result and closes itself does not need a tab.
         if (isGone(cause)) return;
         runFork(Effect.logWarning("Could not open a popup as a preview tab.", { cause }));
-        noteBlockedPopups(opener, [target.url]);
+        noteBlockedPopups(opener, [url]);
         await opener.page.send("Target.closeTarget", { targetId }, POPUP_CHECK_MS);
       } finally {
         if (key !== undefined) popupTargets.delete(key);
       }
     })()
-      .catch(() => {
-        // A failed target lookup must not permanently suppress adoption on the next sweep.
-        if (key === undefined) popups.delete(targetId);
-      })
-      .finally(() => {
-        opener.openingPopups--;
+      .catch(Function.constVoid)
+      .finally(async () => {
+        // An empty address or failed lookup is still pending until a sweep sees the target or its closure.
+        if ((await ready) === "") popups.delete(targetId);
+        else opener.openingPopups.delete(targetId);
         broadcastControl(opener);
       });
-    popups.set(targetId, { opener, done });
+    popups.set(targetId, { opener, ready, done });
+    return ready;
   };
-  const noteBlockedPopups = (tab: ServerTab, urls: ReadonlyArray<string>) => {
-    if (!urls.length) return;
+  const popupObserver = (tab: ServerTab) => ({
+    get previous() {
+      return tab.blockedPopups;
+    },
+    adopt: (targetId: string) => adoptPopup(tab, targetId),
+  });
+  const noteBlockedPopups = (
+    tab: ServerTab,
+    urls: ReadonlyArray<string>,
+    resolved: ReadonlyArray<ServerBrowserPage.PopupRequest> = [],
+  ) => {
+    if (!urls.length && !resolved.length) return;
     tab.blockedPopups = [
-      ...tab.blockedPopups,
-      ...urls.map((url) => ({ url: url.slice(0, 2048), reported: false, visible: true })),
+      ...tab.blockedPopups.filter((item) => !resolved.includes(item)),
+      ...urls.map((url) => ({
+        url: url.slice(0, PREVIEW_URL_MAX_LENGTH),
+        reported: false,
+        visible: true,
+      })),
     ].slice(-BLOCKED_POPUP_LIMIT);
     broadcastControl(tab);
   };
   /** Adoption continues in the background when the deadline passes first. */
   const adoptOpenedPopups = async (tab: ServerTab, deadlineMs: number) => {
     const work = async () => {
-      const { opened, blocked } = await tab.page.openedWindows(deadlineMs, tab.blockedPopups);
-      for (const targetId of opened) adoptPopup(tab, targetId);
-      noteBlockedPopups(tab, blocked);
+      const { resolved, blocked } = await tab.page.openedWindows(deadlineMs, popupObserver(tab));
+      noteBlockedPopups(tab, blocked, resolved);
       await adoptionsOf(tab);
     };
     await Promise.race([
@@ -1145,14 +1160,15 @@ const make = Effect.gen(function* () {
     const before = new Set([...tabs.values()].map((item) => item.tabId));
     // Watching for popups must never use up the action's own time.
     const now = performance.now();
-    await tab.page
-      .ensureArmed(now + Math.min(POPUP_CHECK_MS, (deadlineMs - now) / 3), tab.blockedPopups)
-      .then((earlier) => {
-        if (!earlier) return;
-        for (const targetId of earlier.opened) adoptPopup(tab, targetId);
-        noteBlockedPopups(tab, earlier.blocked);
-      })
-      .catch(Function.constVoid);
+    const armBudget = Math.min(POPUP_CHECK_MS, (deadlineMs - now) / 3);
+    const earlier = tab.page.ensureArmed(now + armBudget, popupObserver(tab));
+    if (earlier)
+      await Promise.race([
+        earlier
+          .then(({ blocked, resolved }) => noteBlockedPopups(tab, blocked, resolved))
+          .catch(Function.constVoid),
+        delay(armBudget),
+      ]);
     let result: unknown;
     try {
       result = await action();
@@ -1805,11 +1821,24 @@ const make = Effect.gen(function* () {
     const targetIds = pages && new Set(pages.map((page) => page.targetId));
     for (const targetId of adopted)
       if (targetIds && !targetIds.has(targetId)) popups.delete(targetId);
-    for (const { targetId, openerId } of pages ?? []) {
+    for (const { targetId, openerId, url } of pages ?? []) {
       const opener = candidates.find((tab) => tab.page.target.targetId === openerId);
-      if (opener) adoptPopup(opener, targetId);
+      if (!opener || popups.has(targetId)) continue;
+      if (!url && opener.openingPopups.has(targetId)) continue;
+      // An idle opener can miss the creation event when Ardia reconnects.
+      const late = opener.blockedPopups.find(
+        (item) => item.url === url.slice(0, PREVIEW_URL_MAX_LENGTH),
+      );
+      if (late) noteBlockedPopups(opener, [], [late]);
+      void adoptPopup(opener, targetId);
     }
     for (const tab of candidates) {
+      for (const pending of tab.openingPopups) {
+        if (targetIds && !targetIds.has(pending) && !popups.has(pending)) {
+          tab.openingPopups.delete(pending);
+          broadcastControl(tab);
+        }
+      }
       const { tabId, targetId } = tab.page.target;
       const open = tabId === null ? (targetIds?.has(targetId) ?? true) : ids.has(tabId);
       if (tab.page.cli !== current || !open) {

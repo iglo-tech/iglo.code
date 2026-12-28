@@ -260,8 +260,19 @@ const popupPermissions = (late: boolean) => `(() => {
   let waiting = 0;
   const missed = ${late} && location.href !== "about:blank" ? { state: "monitoringStartedLate" } : undefined;
   let last;
-  Object.defineProperty(document, key, {
-    get: () => waiting ? { state: "waiting", name: "geolocation" } : last ?? missed,
+  const page = document;
+  Object.defineProperty(page, key, {
+    get: () => {
+      if (waiting) return { state: "waiting", name: "geolocation" };
+      let outcome = last ?? missed;
+      if (!page.defaultView?.length) return outcome;
+      for (const frame of page.querySelectorAll("iframe,frame")) {
+        const permission = frame.contentDocument?.[key];
+        if (permission?.state === "waiting") return permission;
+        if (permission && (!outcome || permission.state === "notGranted")) outcome = permission;
+      }
+      return outcome;
+    },
   });
   const blocked = (name) => { last = { state: "notGranted", name }; };
   const wrap = (target, name, permissionsOf, deny) => {
@@ -427,7 +438,15 @@ const siteLocation = Schema.decodeUnknownSync(
   Schema.Struct({ location: Schema.Struct({ isDefault: Schema.Boolean }) }),
 );
 
-type EarlierPopup = { readonly url: string; readonly reported: boolean; readonly visible: boolean };
+export interface PopupRequest {
+  readonly url: string;
+  reported: boolean;
+  visible: boolean;
+}
+type PopupObserver = {
+  readonly previous: ReadonlyArray<PopupRequest>;
+  readonly adopt: (targetId: string) => Promise<string | undefined>;
+};
 
 export class ArdiaPage {
   readonly cli: ArdiaCli;
@@ -484,9 +503,9 @@ export class ArdiaPage {
     this.armedSession = (await this.readWindowEvents(deadlineMs)).sessionId;
   }
   /** Costs nothing between actions that follow each other. */
-  async ensureArmed(deadlineMs: number, previous: ReadonlyArray<EarlierPopup>) {
+  ensureArmed(deadlineMs: number, observer: PopupObserver) {
     if (this.armedSession && performance.now() - this.lastReadAt < ARMED_MS) return undefined;
-    return this.openedWindows(deadlineMs, previous);
+    return this.openedWindows(deadlineMs, observer);
   }
   private async readWindowEvents(deadlineMs: number) {
     const read = windowEvents(
@@ -501,49 +520,44 @@ export class ArdiaPage {
     return read;
   }
   /**
-   * Windows this page opened since the last call, and addresses it asked for that got no window.
+   * Adopt new windows and pair them with requests before redirects change their addresses.
    * Reading clears Ardia's buffer, so one read at a time pairs both events of a window.
    */
-  openedWindows(deadlineMs: number, previous: ReadonlyArray<EarlierPopup> = []) {
-    const result = this.windowReads.then(() => this.readOpenedWindows(deadlineMs, previous));
+  openedWindows(deadlineMs: number, observer: PopupObserver) {
+    const result = this.windowReads.then(() => this.readOpenedWindows(deadlineMs, observer));
     this.windowReads = result.then(
       () => undefined,
       () => undefined,
     );
     return result;
   }
-  private async readOpenedWindows(deadlineMs: number, previous: ReadonlyArray<EarlierPopup>) {
-    const opened: string[] = [];
-    const earlier = [...previous];
+  private async readOpenedWindows(deadlineMs: number, observer: PopupObserver) {
+    const earlier = [...observer.previous];
+    const resolved: PopupRequest[] = [];
     const requested: string[] = [];
     const read = async () => {
       const { sessionId, events } = await this.readWindowEvents(deadlineMs);
-      let pages: Awaited<ReturnType<ArdiaPage["pages"]>> | undefined;
       for (const { method, params } of events) {
         if (method === "Page.windowOpen") {
-          requested.push(params.url ?? "");
+          requested.push((params.url ?? "").slice(0, PREVIEW_URL_MAX_LENGTH));
           continue;
         }
         const target = params.targetInfo;
         if (target?.openerId !== this.target.targetId) continue;
-        opened.push(target.targetId);
-        // A target can answer an earlier read but never a future windowOpen. Match once,
-        // even when a blocked request and two delayed targets share the same URL.
-        if (!target.url && earlier.length + requested.length > 1)
-          pages ??= await this.pages(remainingMs(deadlineMs)).catch(() => []);
-        const url = target.url || pages?.find((page) => page.targetId === target.targetId)?.url;
+        const ready = observer.adopt(target.targetId);
+        // A target may have no URL yet. Reuse adoption's first address when a match is ambiguous.
+        const address =
+          target.url || (earlier.length || requested.length > 1 ? await ready : undefined);
+        const url = address?.slice(0, PREVIEW_URL_MAX_LENGTH);
         const current = requested.indexOf(url ?? "");
         // A retry at the same address takes precedence over a reported or dismissed failure.
         const late = url
           ? earlier.findIndex(
-              (item) =>
-                item.url === url.slice(0, 2048) &&
-                (current < 0 || (item.visible && !item.reported)),
+              (item) => item.url === url && (current < 0 || (item.visible && !item.reported)),
             )
           : -1;
-        if (late >= 0) earlier.splice(late, 1);
+        if (late >= 0) resolved.push(...earlier.splice(late, 1));
         else if (requested.length) requested.splice(Math.max(0, current), 1);
-        else earlier.shift();
       }
       if (!sessionId || sessionId !== this.armedSession) await this.arm(deadlineMs);
     };
@@ -554,7 +568,7 @@ export class ArdiaPage {
       await delay(150);
       await read();
     }
-    return { opened, blocked: requested };
+    return { resolved, blocked: requested };
   }
   browse(...args: string[]) {
     return this.cli.browse(this.target.session, args);

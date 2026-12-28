@@ -165,16 +165,18 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     });
     const url = "https://accounts.example.com/signin";
     const otherUrl = "https://accounts.example.com/second";
+    const redirected = "https://accounts.example.com/redirected";
     let popupOpen = false;
     let targetId = "popup-target";
-    const targetUrl = () => (targetId === "retry" ? otherUrl : url);
+    let targetUrl = url;
+    let awaitingUrl = false;
     const activeTargets = () => (targetId === "siblings" ? ["one", "two"] : [targetId]);
     let popupPermission: PreviewAutomationStatus["popupPermission"];
     let question = false;
     const focus = vi.fn();
-    const targetCreated = (id = targetId) => ({
+    const targetCreated = (id = targetId, initial = "") => ({
       method: "Target.targetCreated",
-      params: { targetInfo: { targetId: id, openerId: "opener-target" } },
+      params: { targetInfo: { targetId: id, openerId: "opener-target", url: initial } },
     });
     let events: unknown[] = [];
     // The browser announces the window a few reads after the page asked for it.
@@ -218,7 +220,9 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
         events = [];
         return { sessionId: "devtools", events: read };
       }
-      if (args[1] === "Target.getTargets")
+      if (args[1] === "Target.getTargets") {
+        const address = awaitingUrl ? "" : targetUrl;
+        if (popupOpen) awaitingUrl = false;
         return {
           result: {
             targetInfos: [
@@ -227,13 +231,14 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
                 ? activeTargets().map((id) => ({
                     targetId: id,
                     type: "page",
-                    url: targetUrl(),
+                    url: address,
                     openerId: "opener-target",
                   }))
                 : []),
             ],
           },
         };
+      }
       if (args[1] === "Page.getNavigationHistory")
         return { result: { currentIndex: 0, entries: [{}] } };
       if (args[1] === "Runtime.evaluate" && input?.includes("location.href"))
@@ -241,7 +246,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
           result: {
             result: {
               value: {
-                url: session === "opener" ? "https://app.example.com/" : targetUrl(),
+                url: session === "opener" ? "https://app.example.com/" : targetUrl,
                 ...(session !== "opener" && popupPermission ? { popupPermission } : {}),
                 title: "",
                 loading: false,
@@ -325,8 +330,9 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     expect(yield* click("#blocked", tabId!)).toEqual({ blockedPopups: [url] });
     // The target arrives after the action returned, already showing a modal dialog.
     targetId = "late";
+    targetUrl = redirected;
     popupOpen = question = true;
-    events = [targetCreated()];
+    events = [targetCreated(targetId, url)];
     const late = yield* readOpener();
     const lateTab = late.tabs?.find((item) => item.dialogPending)?.tabId;
     expect(late).not.toHaveProperty("blockedPopups");
@@ -351,12 +357,14 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     expect(focus).toHaveBeenCalledWith("late", false);
     expect(yield* click("#done", lateTab!)).toEqual({ tabClosed: true });
     targetId = "callback";
+    targetUrl = url;
     vi.spyOn(cli, "adopt").mockRejectedValueOnce(new ArdiaGone({ message: "Window closed" }));
     expect(yield* click("#callback", tabId!)).toEqual({});
     expect(yield* click("#plain", tabId!)).not.toHaveProperty("popups");
     // Reporting a failed attempt must not let its delayed target hide the next failure.
     targetId = "delayed";
     expect(yield* click("#blocked", tabId!)).toEqual({ blockedPopups: [url] });
+    awaitingUrl = true;
     const { popups: delayed, ...other } = yield* click("#other", tabId!);
     expect(delayed).toEqual([{ tabId: expect.any(String), url }]);
     expect(other).toEqual({ blockedPopups: [otherUrl] });
@@ -364,6 +372,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     expect((yield* openerControl)?.popupBlocked).toBe(true);
     expect(yield* click("#done", delayed![0]!.tabId)).toEqual({ tabClosed: true });
     targetId = "retry";
+    targetUrl = otherUrl;
     const retry = yield* click("#other", tabId!);
     expect(retry).toEqual({ popups: [{ tabId: expect.any(String), url: otherUrl }] });
     expect(yield* readOpener()).not.toHaveProperty("blockedPopups");
@@ -372,6 +381,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     popupOpen = true;
     // Two late siblings resolve their own requests while a new blocked request stays visible.
     targetId = "siblings";
+    targetUrl = url;
     const request = { method: "Page.windowOpen", params: { url } };
     events = [request, request];
     expect((yield* readOpener()).blockedPopups).toEqual([url, url]);
@@ -444,6 +454,16 @@ it("observes the first popup permission before the page can start a hidden promp
   NodeVM.runInContext(init, context);
   await expect(context.Notification.requestPermission()).resolves.toBe("default");
   expect(nativeRequest).not.toHaveBeenCalled();
+  expect(context.document[Symbol.for("iglo.popupPermission")]).toEqual({
+    state: "notGranted",
+    name: "notifications",
+  });
+  const frame = context.document;
+  context.document = {
+    defaultView: { length: 2 },
+    querySelectorAll: () => [{ contentDocument: null }, { contentDocument: frame }],
+  };
+  NodeVM.runInContext(init, context);
   expect(context.document[Symbol.for("iglo.popupPermission")]).toEqual({
     state: "notGranted",
     name: "notifications",
