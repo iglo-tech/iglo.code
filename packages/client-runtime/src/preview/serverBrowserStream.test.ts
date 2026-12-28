@@ -202,6 +202,16 @@ describe("preview stream control", () => {
     expect(client.send({ type: "dialog", accept: false })).toBe(false);
     client.stop();
   });
+
+  it("reports a waiting popup to the opener and clears it when the popup closes", () => {
+    const { client, socket, onControl } = connect();
+    const popup = { tabId: "popup", dialogPending: true };
+    socket.control({ ...agent, popup });
+    expect(onControl).toHaveBeenLastCalledWith({ ...agent, popup });
+    socket.control(agent);
+    expect(onControl).toHaveBeenLastCalledWith(agent);
+    client.stop();
+  });
 });
 
 describe("preview stream downloads", () => {

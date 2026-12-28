@@ -51,7 +51,7 @@ function setup() {
   }));
 }
 
-async function renderSurface(controller: PreviewStreamControl["controller"]) {
+async function renderSurface(controller: PreviewStreamControl["controller"], onPopup = vi.fn()) {
   const container = document.createElement("div");
   container.style.cssText = "width: 400px; height: 300px; display: flex;";
   await using stack = new AsyncDisposableStack();
@@ -61,6 +61,7 @@ async function renderSurface(controller: PreviewStreamControl["controller"]) {
         environmentId={EnvironmentId.make("environment-copy")}
         threadId="thread-copy"
         tabId="tab-copy"
+        onPopup={onPopup}
         visible
         followSize={false}
         className="flex-1"
@@ -145,6 +146,33 @@ describe("ServerBrowserSurface page copies without the async clipboard", () => {
 });
 
 describe("ServerBrowserSurface frames", () => {
+  it("points a viewer to the exact popup awaiting a response without taking control", async () => {
+    setup();
+    const show = vi.fn();
+    const { screen } = await renderSurface("agent", show);
+    await using _screen = screen;
+    const handlers = mocks.createClient.mock.calls.at(-1)![1];
+    const control = { canOperate: true, controller: "agent", generation: 1, dialog: null } as const;
+    await act(() =>
+      handlers.onControl?.({
+        ...control,
+        popup: { tabId: "sign-in", dialogPending: true },
+      }),
+    );
+    expect(screen.container.textContent).toContain("The popup is waiting for a response.");
+    await screen.getByRole("button", { name: "View popup" }).click();
+    expect(show).toHaveBeenCalledExactlyOnceWith("sign-in");
+    expect(mocks.sent).not.toContainEqual({ type: "takeControl" });
+    await act(() =>
+      handlers.onControl?.({ ...control, popup: { tabId: "live" }, popupBlocked: true }),
+    );
+    expect(screen.container.textContent).toContain("Another popup could not open.");
+    await screen.getByRole("button", { name: "View popup" }).click();
+    expect(show).toHaveBeenLastCalledWith("live");
+    await act(() => handlers.onControl?.(control));
+    expect(screen.container.textContent).not.toContain("View popup");
+  });
+
   it("reports a connected stream that never delivers a frame until one arrives", async () => {
     setup();
     const onNoFrames = vi.fn();

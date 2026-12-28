@@ -7,9 +7,12 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { PreviewAutomationStatus } from "@t3tools/contracts/previewAutomation";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
+import * as TestClock from "effect/testing/TestClock";
 import * as NodeOS from "node:os";
 
 import * as ServerConfig from "../config.ts";
@@ -50,12 +53,14 @@ import { it } from "@effect/vitest";
 import { expect, vi, afterEach } from "vite-plus/test";
 import {
   ArdiaCli,
+  ArdiaGone,
   ArdiaHost,
   desktopExecutable,
   DESKTOP_CLI_DIRECTORY,
   linuxDesktop,
 } from "./ArdiaCli.ts";
 import { ArdiaPage } from "./ServerBrowserPage.ts";
+import { ArdiaStream } from "./ArdiaStream.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -161,19 +166,49 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
       profile: "main",
     });
     const url = "https://accounts.example.com/signin";
+    const otherUrl = "https://accounts.example.com/second";
+    const redirected = "https://accounts.example.com/redirected";
     let popupOpen = false;
+    let targetId = "popup-target";
+    let targetUrl = url;
+    const targetLookups: (string | DOMException)[] = [];
+    let failFollowUp = false;
+    const clicking = Promise.withResolvers<void>();
+    const discovered = Promise.withResolvers<void>();
+    const activeTargets = () => (targetId === "siblings" ? ["one", "two"] : [targetId]);
+    let popupPermission: PreviewAutomationStatus["popupPermission"];
+    let question = false;
+    const focus = vi.fn();
+    const targetCreated = (id = targetId, initial = "") => ({
+      method: "Target.targetCreated",
+      params: { targetInfo: { targetId: id, openerId: "opener-target", url: initial } },
+    });
     let events: unknown[] = [];
     // The browser announces the window a few reads after the page asked for it.
     let created = 0;
     vi.spyOn(cli, "browse").mockImplementation(async (session, args, input) => {
       if (args[0] === "tab") {
-        expect(args).toEqual(["tab", "popup-target"]);
+        expect(activeTargets()).toContain(args[1]);
+        if (args[1] === "swept") discovered.resolve();
         return {};
       }
       if (args[0] === "click") {
+        if (args[1] === "#plain") return {};
         if (args[1] === "#done") {
           popupOpen = false;
           throw new Error("Ardia detached the tab before it answered");
+        }
+        if (args[1] === "#sweep") {
+          popupOpen = true;
+          events = [{ method: "Page.windowOpen", params: { url } }, targetCreated()];
+          clicking.resolve();
+          await discovered.promise;
+          return {};
+        }
+        if (args[1] === "#other") {
+          popupOpen = true;
+          events = [{ method: "Page.windowOpen", params: { url: otherUrl } }, targetCreated()];
+          return {};
         }
         events = [{ method: "Page.windowOpen", params: { url } }];
         if (args[1] === "#blocked") return {};
@@ -181,30 +216,47 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
         created = 3;
         return {};
       }
-      if (args[0] === "dialog") return { hasDialog: false };
+      if (args[0] === "dialog")
+        return session !== "opener" && question
+          ? { hasDialog: true, type: "confirm", message: "Proceed?" }
+          : { hasDialog: false };
       if (args[0] !== "cdp") return {};
+      if (args[1] === "Emulation.setFocusEmulationEnabled") {
+        focus(targetId, question);
+        if (question) throw new DOMException("Waiting for the dialog", "TimeoutError");
+      }
+      if (args[1] === "Page.handleJavaScriptDialog") question = false;
       if (args[1] === "events") {
         if (session !== "opener") return { sessionId: "devtools", events: [] };
-        if (created > 0 && --created === 0)
-          events.push({
-            method: "Target.targetCreated",
-            params: { targetInfo: { targetId: "popup-target", openerId: "opener-target" } },
-          });
+        if (failFollowUp) {
+          failFollowUp = false;
+          throw new DOMException("Event read timed out", "TimeoutError");
+        }
+        if (created > 0 && --created === 0) events.push(targetCreated());
         const read = events;
+        if (targetId === "delayed" && read.length === 2) failFollowUp = true;
         events = [];
         return { sessionId: "devtools", events: read };
       }
-      if (args[1] === "Target.getTargets")
+      if (args[1] === "Target.getTargets") {
+        const address = popupOpen ? (targetLookups.shift() ?? targetUrl) : targetUrl;
+        if (address instanceof DOMException) throw address;
         return {
           result: {
             targetInfos: [
               { targetId: "opener-target", type: "page", url: "https://app.example.com/" },
               ...(popupOpen
-                ? [{ targetId: "popup-target", type: "page", url, openerId: "opener-target" }]
+                ? activeTargets().map((id) => ({
+                    targetId: id,
+                    type: "page",
+                    url: address,
+                    openerId: "opener-target",
+                  }))
                 : []),
             ],
           },
         };
+      }
       if (args[1] === "Page.getNavigationHistory")
         return { result: { currentIndex: 0, entries: [{}] } };
       if (args[1] === "Runtime.evaluate" && input?.includes("location.href"))
@@ -212,7 +264,8 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
           result: {
             result: {
               value: {
-                url: session === "opener" ? "https://app.example.com/" : url,
+                url: session === "opener" ? "https://app.example.com/" : targetUrl,
+                ...(session !== "opener" && popupPermission ? { popupPermission } : {}),
                 title: "",
                 loading: false,
                 visibleText: "",
@@ -238,36 +291,238 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
         input: { selector },
         tabId: target,
       });
+    const readOpener = () =>
+      broker.invoke<PreviewAutomationStatus>({
+        scope,
+        tabId: tabId!,
+        operation: "status",
+        input: {},
+      });
     const [{ popups, ...rest }, during] = yield* Effect.all(
-      [
-        click("#sign-in", tabId!),
-        broker.invoke<PreviewAutomationStatus>({
-          scope,
-          operation: "status",
-          input: {},
-          tabId: tabId!,
-        }),
-      ],
-      { concurrency: 2 },
+      [click("#sign-in", tabId!), readOpener()],
+      {
+        concurrency: 2,
+      },
     );
     expect(rest).toEqual({});
     expect(during).not.toHaveProperty("blockedPopups");
     expect(popups).toEqual([{ tabId: expect.any(String), url }]);
     const popup = popups![0]!.tabId;
-    const status = yield* broker.invoke<PreviewAutomationStatus>({
-      scope,
-      operation: "status",
-      input: {},
-      tabId: tabId!,
-    });
+    popupPermission = { name: "notifications", state: "notGranted" };
+    const status = yield* readOpener();
     expect(status.tabs).toContainEqual(
-      expect.objectContaining({ tabId: popup, openerTabId: tabId, ownedByCaller: true }),
+      expect.objectContaining({
+        tabId: popup,
+        openerTabId: tabId,
+        ownedByCaller: true,
+        popupPermission,
+      }),
     );
+    expect(status.popupPermission).toBeUndefined();
+    popupPermission = undefined;
+    question = true;
+    const pending = yield* readOpener();
+    expect(pending.tabs?.find((tab) => tab.tabId === popup)?.dialogPending).toBe(true);
+    // Ardia cannot start streaming while the renderer waits for this very viewer to answer.
+    const started = Promise.withResolvers<void>();
+    const watch = vi.spyOn(ArdiaStream.prototype, "watch").mockImplementation(async (active) => {
+      if (active) started.resolve();
+    });
+    const browser = yield* ServerBrowser.ServerBrowser;
+    yield* Effect.gen(function* () {
+      const viewer = yield* browser.attachViewer({
+        threadId: scope.thread.threadId,
+        tabId: popup,
+        canOperate: true,
+        maxWidth: 480,
+        maxHeight: 360,
+        quality: 80,
+      });
+      expect(watch).not.toHaveBeenCalledWith(true);
+      yield* viewer.input({ type: "takeControl" });
+      yield* viewer.input({ type: "dialog", accept: false });
+      yield* Effect.promise(() => started.promise);
+      expect(question).toBe(false);
+    }).pipe(Effect.scoped);
     expect(yield* click("#done", popup)).toEqual({ tabClosed: true });
     expect(yield* click("#blocked", tabId!)).toEqual({ blockedPopups: [url] });
+    // The target arrives after the action returned, already showing a modal dialog.
+    targetId = "late";
+    targetUrl = redirected;
+    popupOpen = question = true;
+    events = [targetCreated(targetId, url)];
+    const late = yield* readOpener();
+    const lateTab = late.tabs?.find((item) => item.dialogPending)?.tabId;
+    expect(late).not.toHaveProperty("blockedPopups");
+    expect(lateTab).toBeDefined();
+    expect(focus).not.toHaveBeenCalledWith("late", true);
+    const watchOpener = (active = false) =>
+      browser.attachViewer({
+        threadId: scope.thread.threadId,
+        tabId: tabId!,
+        canOperate: active,
+        paused: !active,
+        maxWidth: 480,
+        maxHeight: 360,
+        quality: 80,
+      });
+    const openerControl = Effect.gen(function* () {
+      const viewer = yield* watchOpener();
+      return (yield* Queue.takeAll(viewer.output)).find((item) => item._tag === "control");
+    }).pipe(Effect.scoped);
+    const state = yield* openerControl;
+    expect(state?.popup).toEqual({ tabId: lateTab, dialogPending: true });
+    expect(state).not.toHaveProperty("popupBlocked");
+    yield* broker.invoke({ scope, tabId: lateTab!, operation: "dialog", input: { accept: false } });
+    expect(focus).toHaveBeenCalledWith("late", false);
+    expect(yield* click("#done", lateTab!)).toEqual({ tabClosed: true });
+    targetId = "callback";
+    targetUrl = url;
+    vi.spyOn(cli, "adopt").mockRejectedValueOnce(new ArdiaGone({ message: "Window closed" }));
+    expect(yield* click("#callback", tabId!)).toEqual({});
     expect(yield* click("#plain", tabId!)).not.toHaveProperty("popups");
+    // Reporting a failed attempt must not let its delayed target hide the next failure.
+    targetId = "delayed";
+    expect(yield* click("#blocked", tabId!)).toEqual({ blockedPopups: [url] });
+    targetLookups.push(new DOMException("Target lookup timed out", "TimeoutError"), "");
+    const { popups: delayed, ...other } = yield* click("#other", tabId!);
+    expect(delayed).toEqual([{ tabId: expect.any(String), url }]);
+    expect(other).toEqual({ blockedPopups: [otherUrl] });
+    expect((yield* readOpener()).blockedPopups).toEqual([otherUrl]);
+    expect((yield* openerControl)?.popupBlocked).toBe(true);
+    expect(yield* click("#done", delayed![0]!.tabId)).toEqual({ tabClosed: true });
+    // The sweep discovers the late target before the click hands back its event buffer.
+    targetId = "swept";
+    targetUrl = otherUrl;
+    const inFlight = yield* click("#sweep", tabId!).pipe(Effect.forkChild);
+    yield* Effect.promise(() => clicking.promise);
+    yield* TestClock.adjust("2 seconds");
+    const swept = yield* Fiber.join(inFlight);
+    expect(swept).toEqual({
+      popups: [{ tabId: expect.any(String), url: otherUrl }],
+      blockedPopups: [url],
+    });
+    expect(yield* click("#done", swept.popups![0]!.tabId)).toEqual({ tabClosed: true });
+    targetId = "retry";
+    targetUrl = url;
+    const retry = yield* click("#sign-in", tabId!);
+    expect(retry).toEqual({ popups: [{ tabId: expect.any(String), url }] });
+    expect(yield* readOpener()).not.toHaveProperty("blockedPopups");
+    expect(yield* openerControl).not.toHaveProperty("popupBlocked");
+    expect(yield* click("#done", retry.popups![0]!.tabId)).toEqual({ tabClosed: true });
+    // A site may wait for a server response before trying to open a second window.
+    yield* Effect.gen(function* () {
+      const viewer = yield* watchOpener();
+      events = [{ method: "Page.windowOpen", params: { url: otherUrl } }];
+      const joining = yield* watchOpener(true);
+      yield* Queue.takeAll(viewer.output);
+      yield* Queue.takeAll(joining.output);
+      yield* TestClock.adjust("2 seconds");
+      expect(yield* Queue.take(viewer.output)).toMatchObject({
+        _tag: "control",
+        popupBlocked: true,
+      });
+      expect(yield* Queue.take(joining.output)).toMatchObject({
+        _tag: "control",
+        popupBlocked: true,
+      });
+    }).pipe(Effect.scoped);
+    expect(yield* click("#plain", tabId!)).toEqual({ blockedPopups: [otherUrl] });
+    popupOpen = true;
+    // Two late siblings resolve their own requests while a new blocked request stays visible.
+    targetId = "siblings";
+    targetUrl = url;
+    const request = { method: "Page.windowOpen", params: { url } };
+    events = [request, request];
+    expect((yield* readOpener()).blockedPopups).toEqual([url, url]);
+    events = [request, targetCreated("one"), targetCreated("two")];
+    const siblings = yield* readOpener();
+    expect(siblings.tabs?.filter((item) => item.openerTabId === tabId)).toHaveLength(2);
+    expect(siblings.blockedPopups).toEqual([url]);
   }).pipe(Effect.provide(layer)),
 );
+
+it("observes the first popup permission before the page can start a hidden prompt", async () => {
+  const cli = new ArdiaCli("unused", {}, ".");
+  const popup = new ArdiaPage(cli, {
+    session: "popup",
+    tabId: null,
+    windowId: "window",
+    targetId: "child",
+    profile: "default",
+  });
+  let init = "";
+  const navigate = vi.fn();
+  const initial = {};
+  const open = vi.fn();
+  const nativeRequest = vi.fn(async () => "granted");
+  const context = NodeVM.createContext({
+    Navigator: { prototype: {} },
+    navigator: {
+      userActivation: { isActive: true },
+      permissions: { query: async () => ({ state: "prompt" }) },
+    },
+    document: { baseURI: "https://example.com/" },
+    location: { href: "about:blank" },
+    URL,
+    open,
+    Notification: { requestPermission: nativeRequest },
+  });
+  NodeVM.runInContext("window = globalThis", context);
+  const child = {
+    document: initial,
+    location: { href: "about:blank", replace: navigate },
+    opener: context.window,
+    setTimeout: vi.fn(),
+    clearTimeout: vi.fn(),
+  };
+  open.mockReturnValue(child);
+  vi.spyOn(cli, "browse").mockImplementation(async (_session, args, input) => {
+    if (args[0] === "addinitscript") init = input!;
+    return {};
+  });
+  vi.spyOn(popup, "evaluate").mockImplementation(async (source) =>
+    NodeVM.runInContext(source, context),
+  );
+  await popup.blockBrowserUi();
+  expect(
+    NodeVM.runInContext(
+      'window.open(new URL("/login", document.baseURI), "signin", "noopener=no, noreferrer=0")',
+      context,
+    ),
+  ).toBe(child);
+  expect(open).toHaveBeenLastCalledWith("", "signin", "noopener=no, noreferrer=0");
+  expect(navigate).not.toHaveBeenCalled();
+  context.document = initial;
+  await popup.startPopup();
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("https://example.com/login");
+  NodeVM.runInContext(init, context);
+  NodeVM.runInContext('window.open("/again", "signin")', context);
+  expect(open).toHaveBeenLastCalledWith("/again", "signin");
+  context.document = {};
+  context.location.href = "https://example.com/login";
+  NodeVM.runInContext(init, context);
+  await expect(context.Notification.requestPermission()).resolves.toBe("default");
+  expect(nativeRequest).not.toHaveBeenCalled();
+  expect(context.document[Symbol.for("iglo.popupPermission")]).toEqual({
+    state: "notGranted",
+    name: "notifications",
+  });
+  const frame = context.document;
+  context.document = {
+    defaultView: { length: 2 },
+    querySelectorAll: () => [{ contentDocument: null }, { contentDocument: frame }],
+  };
+  NodeVM.runInContext(init, context);
+  expect(context.document[Symbol.for("iglo.popupPermission")]).toEqual({
+    state: "notGranted",
+    name: "notifications",
+  });
+  NodeVM.runInContext('window.open("/other", "_blank", "noopener")', context);
+  expect(open).toHaveBeenLastCalledWith("/other", "_blank", "noopener");
+  NodeVM.runInContext('window.open("/other", "_blank", "noopener=no,noreferrer=1")', context);
+  expect(open).toHaveBeenLastCalledWith("/other", "_blank", "noopener=no,noreferrer=1");
+});
 
 it.effect("an answer naming one dialog never reaches the dialog that replaced it", () =>
   Effect.gen(function* () {
@@ -385,9 +640,11 @@ it.effect("shares a window across parallel opens and restarts, closing only owne
     const fs = yield* FileSystem.FileSystem;
     const directory = yield* fs.makeTempDirectoryScoped();
     let failClose = false;
+    let failDiscovery = false;
     let created = 0;
     let serial = 0;
     const tabs = new Map<string, string>();
+    const popups = new Map<string, string | undefined>();
     const add = () => {
       const id = "tab-" + ++serial;
       tabs.set(id, "about:blank");
@@ -425,7 +682,18 @@ it.effect("shares a window across parallel opens and restarts, closing only owne
             throw new Error("Unexpected " + args[1]);
         }
       });
-      vi.spyOn(cli, "browse").mockImplementation(async (_, args) => ({ targetId: args[1] }));
+      vi.spyOn(cli, "browse").mockImplementation(async (_, args, input) => {
+        if (args[1] === "Target.closeTarget") {
+          if (failClose) throw new Error("Control socket closed");
+          popups.delete(JSON.parse(input ?? "").targetId);
+        }
+        if (args[1] !== "Target.getTargets") return { targetId: args[1] };
+        if (failDiscovery) throw new Error("Control socket closed");
+        const pages = [...tabs.keys()].map((id) => ({ targetId: "pinned-tab=" + id }));
+        const windows = [...popups].map(([targetId, openerId]) => ({ targetId, openerId }));
+        const targetInfos = [...pages, ...windows].map((info) => ({ type: "page", ...info }));
+        return { result: { targetInfos } };
+      });
       return cli;
     };
     const first = connect();
@@ -449,11 +717,33 @@ it.effect("shares a window across parallel opens and restarts, closing only owne
     yield* Effect.promise(() => first.windows.retry());
     expect(tabs.has(failed.tabId)).toBe(false);
     const stale = yield* Effect.promise(() => first.open("main"));
+    popups.set("adopted", undefined);
+    yield* Effect.promise(() => first.adopt("adopted", stale));
+    popups.set("not adopted yet", stale.targetId);
+    popups.set("human popup", "human target");
     yield* Effect.promise(() => first.windows.retire());
     tabs.set("human", "https://example.org/");
+    const interrupted = connect();
+    // Closing the opener now would lose the only link to the popup nobody adopted.
+    failDiscovery = true;
+    yield* Effect.promise(() => interrupted.windows.retry());
+    expect(tabs.has(stale.tabId)).toBe(true);
+    const current = yield* Effect.promise(() => interrupted.open("main"));
+    popups.set("current", current.targetId);
+    const popup = yield* Effect.promise(() => interrupted.adopt("current", current));
+    failDiscovery = false;
+    yield* Effect.promise(() => interrupted.windows.retry());
+    expect([...popups.keys()]).toEqual(["human popup", "current"]);
+    failClose = true;
+    yield* Effect.promise(() =>
+      expect(interrupted.close(popup.session)).rejects.toThrow("Control socket closed"),
+    );
+    yield* Effect.promise(() => interrupted.windows.retire());
+    failClose = false;
     const restarted = connect();
     const fresh = yield* Effect.promise(() => restarted.open("main"));
     expect(tabs.has(stale.tabId)).toBe(false);
+    expect([...popups.keys()]).toEqual(["human popup"]);
     expect(created).toBe(1);
     expect([...tabs.keys()]).toEqual(["human", fresh.tabId]);
     yield* Effect.promise(() => restarted.close(fresh.session));

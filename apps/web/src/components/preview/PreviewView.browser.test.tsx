@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   pictureInPicture: false,
   showEmptyState: false,
   idleServerTab: false,
+  popup: false,
   idleDesktopTab: false,
   idleDesktopOverlay: false,
   loading: false,
@@ -135,6 +136,7 @@ vi.mock(import("~/previewStateStore"), async (original) => ({
               threadId: "thread-1",
               tabId: "tab-1",
               runtime: mocks.idleDesktopTab ? "desktop" : "server",
+              ...(mocks.popup ? { openerTabId: "opener" } : {}),
               navStatus: { _tag: "Idle" },
               canGoBack: false,
               canGoForward: false,
@@ -248,6 +250,7 @@ function setup() {
   mocks.pictureInPicture = false;
   mocks.showEmptyState = false;
   mocks.idleServerTab = false;
+  mocks.popup = false;
   mocks.idleDesktopTab = false;
   mocks.idleDesktopOverlay = false;
   mocks.loading = false;
@@ -319,14 +322,20 @@ describe("PreviewView", () => {
     expect(mocks.readArtifact).toHaveBeenCalledOnce();
   });
 
-  it("disables Float preview over chat on an idle server tab until a page loads", async () => {
+  it("keeps an idle server tab empty but shows a popup before its first page loads", async () => {
     setup();
     mocks.idleServerTab = true;
-    await using screen = await render(view());
+    const container = document.createElement("div");
+    container.style.cssText = "width: 480px; height: 480px; display: flex;";
+    await using screen = await render(view(), { container });
     await expect
       .element(page.getByRole("button", { name: "Float preview over chat" }))
       .toBeDisabled();
 
+    mocks.popup = true;
+    await screen.rerender(view());
+    await expect.element(page.getByTestId("server-browser-surface")).toBeVisible();
+    mocks.popup = false;
     mocks.idleServerTab = false;
     mocks.streamedServerTab = true;
     await screen.rerender(view());

@@ -3,6 +3,10 @@ import { type DeviceHubAccess, withDeviceHubQuery } from "../device/hubAccess.ts
 import {
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
   PREVIEW_STREAM_UNAVAILABLE_CLOSE_CODE,
+  isPreviewOpenPopup,
+  isPreviewPopupPermission,
+  type PreviewOpenPopup,
+  type PreviewPopupPermission,
   type PreviewStreamHostSetup,
   type PreviewViewportSetting,
 } from "@t3tools/contracts/preview";
@@ -22,6 +26,10 @@ export interface PreviewStreamControl {
   readonly canOperate: boolean;
   readonly controller: "agent" | "you" | "another-viewer" | "unclaimed";
   readonly generation: number;
+  readonly popup?: PreviewOpenPopup;
+  readonly popupOpening?: boolean;
+  readonly popupPermission?: PreviewPopupPermission;
+  readonly popupBlocked?: boolean;
   readonly dialog: null | {
     readonly dialogId?: string;
     readonly type: string;
@@ -349,6 +357,10 @@ export function createPreviewStreamClient(
         controller,
         generation,
         dialog,
+        popup,
+        popupOpening,
+        popupPermission,
+        popupBlocked,
         text,
         id,
         fileName,
@@ -447,6 +459,10 @@ export function createPreviewStreamClient(
           controller,
           generation,
           dialog,
+          ...(isPreviewOpenPopup(popup) ? { popup } : {}),
+          ...(popupOpening === true ? { popupOpening } : {}),
+          ...(isPreviewPopupPermission(popupPermission) ? { popupPermission } : {}),
+          ...(popupBlocked === true ? { popupBlocked } : {}),
         };
         control = nextControl;
         events.onControl?.(nextControl);

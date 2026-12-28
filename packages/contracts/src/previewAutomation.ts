@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { EnvironmentId, NonBlankString, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import {
   PREVIEW_VIEWPORT_MAX_AREA,
+  PreviewOpenPopup,
   PreviewRenderedViewportSize,
   PreviewTabId,
   PreviewViewportPresetId,
@@ -81,9 +82,14 @@ export const PreviewAutomationLoadError = Schema.Struct({
 });
 export type PreviewAutomationLoadError = typeof PreviewAutomationLoadError.Type;
 
+const { popupPermission, dialogPending } = PreviewOpenPopup.fields;
+const popupOpening = Schema.optional(Schema.Boolean);
 export const PreviewAutomationPopupFields = {
+  popupOpening,
+  popupPermission,
+  dialogPending,
   popups: Schema.optional(
-    Schema.Array(Schema.Struct({ tabId: PreviewTabId, url: Schema.NullOr(Schema.String) })),
+    Schema.Array(Schema.Struct({ ...PreviewOpenPopup.fields, url: Schema.NullOr(Schema.String) })),
   ).annotate({
     description: "Tabs this page opened, such as a sign-in window. Act on their tabId.",
   }),
@@ -125,6 +131,8 @@ export const PreviewAutomationStatus = Schema.Struct({
   viewportSetting: Schema.optional(PreviewViewportSetting),
   viewport: Schema.optional(PreviewRenderedViewportSize),
   blockedPopups: PreviewAutomationPopupFields.blockedPopups,
+  popupOpening,
+  popupPermission,
   fileChooser: Schema.optional(
     Schema.NullOr(Schema.Struct({ multiple: Schema.Boolean, accept: Schema.String })),
   ),
@@ -143,7 +151,7 @@ export const PreviewAutomationStatus = Schema.Struct({
   tabs: Schema.optional(
     Schema.Array(
       Schema.Struct({
-        tabId: PreviewTabId,
+        ...PreviewOpenPopup.fields,
         url: Schema.NullOr(Schema.String),
         openerTabId: Schema.optional(PreviewTabId),
         owner: Schema.optional(PreviewAutomationTabOwner),
@@ -554,6 +562,9 @@ export const PreviewAutomationActionEvent = Schema.Struct({
 export type PreviewAutomationActionEvent = typeof PreviewAutomationActionEvent.Type;
 
 export const PreviewAutomationSnapshot = Schema.Struct({
+  popupOpening,
+  popup: Schema.optional(PreviewOpenPopup),
+  popupPermission,
   url: Schema.String,
   title: Schema.String,
   loading: Schema.Boolean,
