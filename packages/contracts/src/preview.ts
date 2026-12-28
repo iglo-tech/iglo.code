@@ -38,6 +38,33 @@ export type HtmlPreviewTheme = typeof HtmlPreviewTheme.Type;
 export const PreviewTabId = TrimmedNonEmptyString.check(Schema.isMaxLength(128));
 export type PreviewTabId = typeof PreviewTabId.Type;
 
+export const PreviewPopupPermission = Schema.Union([
+  Schema.Struct({ state: Schema.Literal("monitoringStartedLate") }),
+  Schema.Struct({
+    state: Schema.Literals(["waiting", "notGranted"]),
+    name: Schema.Literals([
+      "notifications",
+      "camera",
+      "microphone",
+      "geolocation",
+      "clipboard-read",
+      "midi",
+      "local-fonts",
+      "window-management",
+      "idle-detection",
+    ]),
+  }),
+]);
+export type PreviewPopupPermission = typeof PreviewPopupPermission.Type;
+export const isPreviewPopupPermission = Schema.is(PreviewPopupPermission);
+export const PreviewOpenPopup = Schema.Struct({
+  tabId: PreviewTabId,
+  dialogPending: Schema.optional(Schema.Boolean),
+  popupPermission: Schema.optional(PreviewPopupPermission),
+});
+export type PreviewOpenPopup = typeof PreviewOpenPopup.Type;
+export const isPreviewOpenPopup = Schema.is(PreviewOpenPopup);
+
 export const PREVIEW_VIEWPORT_MIN_DIMENSION = 240;
 export const PREVIEW_VIEWPORT_MAX_DIMENSION = 3840;
 export const PREVIEW_VIEWPORT_MAX_AREA = 3840 * 2160;

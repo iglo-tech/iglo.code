@@ -56,6 +56,7 @@ import {
   linuxDesktop,
 } from "./ArdiaCli.ts";
 import { ArdiaPage } from "./ServerBrowserPage.ts";
+import { ArdiaStream } from "./ArdiaStream.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -162,6 +163,8 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     });
     const url = "https://accounts.example.com/signin";
     let popupOpen = false;
+    let popupPermission: PreviewAutomationStatus["popupPermission"];
+    let question = false;
     let events: unknown[] = [];
     // The browser announces the window a few reads after the page asked for it.
     let created = 0;
@@ -181,8 +184,12 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
         created = 3;
         return {};
       }
-      if (args[0] === "dialog") return { hasDialog: false };
+      if (args[0] === "dialog")
+        return session !== "opener" && question
+          ? { hasDialog: true, type: "confirm", message: "Proceed?" }
+          : { hasDialog: false };
       if (args[0] !== "cdp") return {};
+      if (args[1] === "Page.handleJavaScriptDialog") question = false;
       if (args[1] === "events") {
         if (session !== "opener") return { sessionId: "devtools", events: [] };
         if (created > 0 && --created === 0)
@@ -213,6 +220,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
             result: {
               value: {
                 url: session === "opener" ? "https://app.example.com/" : url,
+                ...(session !== "opener" && popupPermission ? { popupPermission } : {}),
                 title: "",
                 loading: false,
                 visibleText: "",
@@ -254,6 +262,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     expect(during).not.toHaveProperty("blockedPopups");
     expect(popups).toEqual([{ tabId: expect.any(String), url }]);
     const popup = popups![0]!.tabId;
+    popupPermission = { name: "notifications", state: "notGranted" };
     const status = yield* broker.invoke<PreviewAutomationStatus>({
       scope,
       operation: "status",
@@ -261,13 +270,110 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
       tabId: tabId!,
     });
     expect(status.tabs).toContainEqual(
-      expect.objectContaining({ tabId: popup, openerTabId: tabId, ownedByCaller: true }),
+      expect.objectContaining({
+        tabId: popup,
+        openerTabId: tabId,
+        ownedByCaller: true,
+        popupPermission,
+      }),
     );
+    expect(status.popupPermission).toBeUndefined();
+    popupPermission = undefined;
+    question = true;
+    const pending = yield* broker.invoke<PreviewAutomationStatus>({
+      scope,
+      operation: "status",
+      input: {},
+      tabId: tabId!,
+    });
+    expect(pending.tabs?.find((tab) => tab.tabId === popup)?.dialogPending).toBe(true);
+    // Ardia cannot start streaming while the renderer waits for this very viewer to answer.
+    const started = Promise.withResolvers<void>();
+    const watch = vi.spyOn(ArdiaStream.prototype, "watch").mockImplementation(async (active) => {
+      if (active) started.resolve();
+    });
+    const browser = yield* ServerBrowser.ServerBrowser;
+    yield* Effect.gen(function* () {
+      const viewer = yield* browser.attachViewer({
+        threadId: scope.thread.threadId,
+        tabId: popup,
+        canOperate: true,
+        maxWidth: 480,
+        maxHeight: 360,
+        quality: 80,
+      });
+      expect(watch).not.toHaveBeenCalledWith(true);
+      yield* viewer.input({ type: "takeControl" });
+      yield* viewer.input({ type: "dialog", accept: false });
+      yield* Effect.promise(() => started.promise);
+      expect(question).toBe(false);
+    }).pipe(Effect.scoped);
     expect(yield* click("#done", popup)).toEqual({ tabClosed: true });
     expect(yield* click("#blocked", tabId!)).toEqual({ blockedPopups: [url] });
     expect(yield* click("#plain", tabId!)).not.toHaveProperty("popups");
   }).pipe(Effect.provide(layer)),
 );
+
+it("observes the first popup permission before the page can start a hidden prompt", async () => {
+  const cli = new ArdiaCli("unused", {}, ".");
+  const popup = new ArdiaPage(cli, {
+    session: "popup",
+    tabId: null,
+    windowId: "window",
+    targetId: "child",
+    profile: "default",
+  });
+  let init = "";
+  const navigate = vi.fn();
+  const initial = {};
+  const open = vi.fn();
+  const nativeRequest = vi.fn(async () => "granted");
+  const context = NodeVM.createContext({
+    Navigator: { prototype: {} },
+    navigator: {
+      userActivation: { isActive: true },
+      permissions: { query: async () => ({ state: "prompt" }) },
+    },
+    document: { baseURI: "https://example.com/" },
+    location: { href: "about:blank" },
+    URL,
+    open,
+    Notification: { requestPermission: nativeRequest },
+  });
+  NodeVM.runInContext("window = globalThis", context);
+  const child = {
+    document: initial,
+    location: { href: "about:blank", replace: navigate },
+    opener: context.window,
+    setTimeout: vi.fn(),
+    clearTimeout: vi.fn(),
+  };
+  open.mockReturnValue(child);
+  vi.spyOn(cli, "browse").mockImplementation(async (_session, args, input) => {
+    if (args[0] === "addinitscript") init = input!;
+    return {};
+  });
+  vi.spyOn(popup, "evaluate").mockImplementation(async (source) =>
+    NodeVM.runInContext(source, context),
+  );
+  await popup.blockBrowserUi();
+  expect(NodeVM.runInContext('window.open("/login", "signin")', context)).toBe(child);
+  expect(navigate).not.toHaveBeenCalled();
+  context.document = initial;
+  await popup.startPopup();
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("https://example.com/login");
+  context.document = {};
+  context.location.href = "https://example.com/login";
+  NodeVM.runInContext(init, context);
+  await expect(context.Notification.requestPermission()).resolves.toBe("default");
+  expect(nativeRequest).not.toHaveBeenCalled();
+  expect(context.document[Symbol.for("iglo.popupPermission")]).toEqual({
+    state: "notGranted",
+    name: "notifications",
+  });
+  NodeVM.runInContext('window.open("/other", "_blank", "noopener")', context);
+  expect(open).toHaveBeenLastCalledWith("/other", "_blank", "noopener");
+});
 
 it.effect("an answer naming one dialog never reaches the dialog that replaced it", () =>
   Effect.gen(function* () {

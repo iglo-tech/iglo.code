@@ -16,7 +16,11 @@ import {
   previewStreamHostSetupMessage,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { PreviewStreamHostSetup, PreviewViewportSetting } from "@t3tools/contracts/preview";
+import type {
+  PreviewPopupPermission,
+  PreviewStreamHostSetup,
+  PreviewViewportSetting,
+} from "@t3tools/contracts/preview";
 import {
   type ClipboardEvent,
   type FormEvent,
@@ -189,6 +193,30 @@ function offerDownload(download: PreviewStreamDownload, m: M) {
       },
     },
   });
+}
+
+const permissionLabels = {
+  notifications: msg("Notifications"),
+  camera: msg("Camera"),
+  microphone: msg("Microphone"),
+  geolocation: msg("Location"),
+  "clipboard-read": msg("Clipboard"),
+  midi: msg("MIDI devices"),
+  "local-fonts": msg("Local fonts"),
+  "window-management": msg("Screen details"),
+  "idle-detection": msg("Idle detection"),
+};
+
+function PopupPermissionStatus({ permission }: { permission: PreviewPopupPermission }) {
+  const gt = useGT();
+  const m = useMessages();
+  if (permission.state === "monitoringStartedLate") {
+    return <T>Earlier permission requests in this popup may be missing.</T>;
+  }
+  const name = m(permissionLabels[permission.name]);
+  return permission.state === "waiting"
+    ? gt`${{ name }} · Waiting for permission`
+    : gt`${{ name }} · Permission not granted`;
 }
 
 export function ServerBrowserSurface(props: {
@@ -498,7 +526,8 @@ export function ServerBrowserSurface(props: {
       const previous = sizeRef.current;
       if (previous?.width === size.width && previous.height === size.height) return;
       sizeRef.current = size;
-      if (followSize) clientRef.current?.send({ type: "resize", ...size });
+      if (followSize && !controlRef.current?.dialog)
+        clientRef.current?.send({ type: "resize", ...size });
       // Updating the cap restarts the screencast; wait until resizing settles.
       if (capTimer !== null) clearTimeout(capTimer);
       capTimer = setTimeout(updateCap, previous === null ? 0 : RESIZE_THROTTLE_MS * 2);
@@ -614,7 +643,7 @@ export function ServerBrowserSurface(props: {
           if (next.controller !== "you") {
             setSelectMenu(null);
             clearInput();
-          } else if (previous?.controller !== "you") {
+          } else if (!next.dialog && (previous?.controller !== "you" || previous.dialog)) {
             const size = sizeRef.current;
             if (followSize && size) client.send({ type: "resize", ...size });
           }
@@ -969,6 +998,19 @@ export function ServerBrowserSurface(props: {
     resetInput(textarea);
   };
 
+  const popup = control?.popupBlocked && !control.popup?.dialogPending ? undefined : control?.popup;
+  const permission = popup?.popupPermission ?? control?.popupPermission;
+  const notice = popup?.dialogPending ? (
+    <T>The popup is waiting for a response.</T>
+  ) : control?.popupBlocked ? (
+    <T>The popup could not open.</T>
+  ) : control?.popupOpening && !popup ? (
+    <T>Connecting to the popup…</T>
+  ) : permission ? (
+    <PopupPermissionStatus permission={permission} />
+  ) : popup ? (
+    <T>A popup is open.</T>
+  ) : null;
   return (
     <div
       className={cn("relative flex flex-col overflow-hidden", className)}
@@ -978,11 +1020,11 @@ export function ServerBrowserSurface(props: {
       <div
         ref={controlBarRef}
         className={cn(
-          "visible relative z-20 flex shrink-0 items-center justify-between gap-2 border-border bg-background px-2 py-1",
+          "visible relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-border bg-background px-2 py-1",
           controlPosition === "bottom" ? "order-last border-t" : "border-b",
         )}
       >
-        <span role="status" className="text-xs text-muted-foreground">
+        <span role="status" className="me-auto text-xs text-muted-foreground">
           {previewStreamControlLabel(control, resolve)}
         </span>
         {control?.canOperate ? (
@@ -996,6 +1038,22 @@ export function ServerBrowserSurface(props: {
           >
             {control.controller === "you" ? <T>Release control</T> : <T>Take control</T>}
           </Button>
+        ) : null}
+        {notice ? (
+          <div className="flex min-w-0 basis-full items-center justify-between gap-2">
+            <span role="status" className="min-w-0 text-xs wrap-anywhere">
+              {notice}
+            </span>
+            {popup && onPopup ? (
+              <Button
+                size="xs"
+                variant={popup.dialogPending ? "default" : "outline"}
+                onClick={() => onPopup(popup.tabId)}
+              >
+                <T>View popup</T>
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </div>
       <div className="relative min-h-0 flex-1">
@@ -1085,7 +1143,7 @@ export function ServerBrowserSurface(props: {
             </MenuPopup>
           </Menu>
         ) : null}
-        {visible && framesStalled && !pdfUrl && control?.dialog?.type !== "auth" ? (
+        {visible && framesStalled && !pdfUrl && !control?.dialog && !popup?.dialogPending ? (
           <div className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center">
             <p role="alert" className="max-w-sm text-sm text-muted-foreground">
               <T>

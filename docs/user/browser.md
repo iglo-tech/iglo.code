@@ -9,6 +9,12 @@ iglo.code includes a built-in preview browser beside your conversation so you an
 - **Passkeys and browser sign-in prompts**: The built-in browser can't use passkeys, security keys, browser account pickers (FedCM), or digital ID wallets. Sign-in pages that ask for one fall back to their other methods, such as **Try another way** on Google.
 - **Find on page**: Press `mod+f` inside a browser tab (or use its **⋮** menu if the page intercepts `mod+f`).
 
+### When a sign-in opens another window
+
+Choose **View popup** on the original tab to open the sign-in tab. If a dialog is waiting for an answer, the preview points you to that tab first. Choose **Take control** there to respond yourself. You can return to the original tab without reloading the sign-in page.
+
+The preview reports when a popup could not open or a permission such as microphone access was not granted. A site can keep working without that permission. If the preview connected after the popup started loading, it may have missed an earlier request.
+
 ## Profiles, viewports, and settings
 
 Configure defaults in **Settings → Browser**:

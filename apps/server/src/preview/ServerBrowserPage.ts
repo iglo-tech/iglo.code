@@ -1,5 +1,9 @@
 // oxlint-disable effecttsgo/global-date -- Converts Ardia event timestamps to the preview wire format.
-import { PREVIEW_TITLE_MAX_LENGTH } from "@t3tools/contracts/preview";
+import {
+  PREVIEW_TITLE_MAX_LENGTH,
+  PREVIEW_URL_MAX_LENGTH,
+  PreviewPopupPermission,
+} from "@t3tools/contracts/preview";
 import type {
   PreviewAutomationRequest,
   PreviewAutomationActInput,
@@ -8,6 +12,7 @@ import type {
   PreviewAutomationSnapshotInput,
   PreviewAutomationDialogInput,
 } from "@t3tools/contracts/previewAutomation";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { BrowserControlInterrupted } from "./SessionControl.ts";
 import { delay, type ArdiaCli } from "./ArdiaCli.ts";
@@ -79,6 +84,9 @@ const state = Schema.decodeUnknownSync(
     title: Schema.String,
     loading: Schema.Boolean,
     visibleText: Schema.String,
+    popupPermission: Schema.optional(
+      PreviewPopupPermission.pipe(Schema.catchDecoding(() => Effect.succeedNone)),
+    ),
   }),
 );
 const evaluated = Schema.decodeUnknownSync(
@@ -116,6 +124,16 @@ const dialogStatus = Schema.decodeUnknownSync(
     type: Schema.optional(Schema.String),
     message: Schema.optional(Schema.String),
     defaultPrompt: Schema.optional(Schema.String),
+  }),
+);
+const openingEvent = Schema.decodeUnknownSync(
+  Schema.Struct({
+    event: Schema.Struct({
+      params: Schema.Struct({
+        frameId: Schema.optional(Schema.String),
+        url: Schema.optional(Schema.String),
+      }),
+    }),
   }),
 );
 const consoleLog = Schema.decodeUnknownSync(
@@ -193,9 +211,58 @@ const HIDE_BROWSER_UI = `(() => {
     });
   }
 })();`;
-// Ardia's permission interceptor only takes app tabs, which a popup is not. Location never gets
-// here: allowLocation has granted it. A permission the user already decided keeps its answer.
-const DENY_POPUP_PERMISSIONS = `(() => {
+// Ardia cannot see a permission prompt that opened before it attached. Keep the native
+// WindowProxy and opener, but let a new window start its first navigation after the init script.
+const PREPARE_POPUPS = `(() => {
+  const prepared = Symbol.for("iglo.preparePopups");
+  if (document[prepared]) return;
+  document[prepared] = true;
+  const open = window.open;
+  const start = Symbol.for("iglo.startPopup");
+  window.open = function (url, name = "", features = "") {
+    const target = typeof url === "string" && url && URL.parse(url, document.baseURI);
+    if (!target || !["http:", "https:"].includes(target.protocol) ||
+        typeof name !== "string" || (name.startsWith("_") && name.toLowerCase() !== "_blank") ||
+        typeof features !== "string" || /noopener|noreferrer|attributionsrc/i.test(features) ||
+        (this && this !== window) || !navigator.userActivation.isActive) {
+      return open.apply(this, arguments);
+    }
+    const child = open.call(window, "", name, features);
+    if (!child) return child;
+    let initial;
+    try {
+      if (child.opener === window && child.location.href === "about:blank") initial = child.document;
+    } catch {
+      // A named window may already be showing a different origin.
+    }
+    if (!initial) return open.apply(this, arguments);
+    const navigate = () => {
+      if (initial[start] !== navigate) return;
+      delete initial[start];
+      child.clearTimeout(fallback);
+      if (child.document === initial && child.location.href === "about:blank") {
+        child.location.replace(target.href);
+        return true;
+      }
+    };
+    const fallback = child.setTimeout(navigate, 5000);
+    initial[start] = navigate;
+    return child;
+  };
+})();`;
+
+// Ardia's permission interceptor only takes app tabs. Keep existing site decisions and
+// report actual requests separately from windows whose first scripts we could not observe.
+const popupPermissions = (late: boolean) => `(() => {
+  const key = Symbol.for("iglo.popupPermission");
+  if (key in document) return;
+  let waiting = 0;
+  const missed = ${late} && location.href !== "about:blank" ? { state: "monitoringStartedLate" } : undefined;
+  let last;
+  Object.defineProperty(document, key, {
+    get: () => waiting ? { state: "waiting", name: "geolocation" } : last ?? missed,
+  });
+  const blocked = (name) => { last = { state: "notGranted", name }; };
   const wrap = (target, name, permissionsOf, deny) => {
     const original = target?.[name];
     if (typeof original !== "function") return;
@@ -204,15 +271,25 @@ const DENY_POPUP_PERMISSIONS = `(() => {
       writable: true,
       value: {
         async [name](...args) {
+          const names = permissionsOf(...args);
+          if (!names.length) return original.apply(this, args);
           const states = await Promise.all(
-            permissionsOf(...args).map((permission) =>
+            names.map((permission) =>
               navigator.permissions.query({ name: permission }).then(
                 (status) => status.state,
                 () => "prompt",
               ),
             ),
           );
-          return states.includes("prompt") ? deny(...args) : original.apply(this, args);
+          const prompt = states.indexOf("prompt");
+          if (prompt >= 0) {
+            blocked(names[prompt]);
+            return deny(...args);
+          }
+          const denied = states.indexOf("denied");
+          if (denied >= 0) blocked(names[denied]);
+          else if (names.includes(last?.name)) last = undefined;
+          return original.apply(this, args);
         },
       }[name],
     });
@@ -250,6 +327,68 @@ const DENY_POPUP_PERMISSIONS = `(() => {
   wrap(window, "queryLocalFonts", () => ["local-fonts"], refuse);
   wrap(window, "getScreenDetails", () => ["window-management"], refuse);
   wrap(window.IdleDetector, "requestPermission", () => ["idle-detection"], () => "denied");
+  const geo = window.Geolocation?.prototype;
+  if (!geo) return;
+  const ready = async (signal) => {
+    const permission = await navigator.permissions.query({ name: "geolocation" }).catch(() => null);
+    if (signal?.aborted) return false;
+    if (!permission) {
+      blocked("geolocation");
+      return false;
+    }
+    if (permission.state === "prompt") {
+      waiting++;
+      await new Promise(resolve => {
+        const done = () => {
+          permission.removeEventListener("change", done);
+          signal?.removeEventListener("abort", done);
+          clearTimeout(timer);
+          waiting--;
+          resolve();
+        };
+        const timer = setTimeout(done, 5000);
+        signal?.addEventListener("abort", done);
+        permission.addEventListener("change", done);
+      });
+    }
+    if (signal?.aborted) return false;
+    if (permission.state !== "granted") blocked("geolocation");
+    else if (last?.name === "geolocation") last = undefined;
+    return permission.state !== "prompt";
+  };
+  const unavailable = (error) => error?.({ code: 1, PERMISSION_DENIED: 1, message: "Permission denied" });
+  const get = geo.getCurrentPosition;
+  geo.getCurrentPosition = function (success, error, options) {
+    if (typeof success !== "function") return get.apply(this, arguments);
+    ready().then(allowed => allowed ? get.call(this, success, error, options) : unavailable(error));
+  };
+  const watch = geo.watchPosition, clear = geo.clearWatch;
+  const watches = new Map();
+  let next = 0;
+  geo.watchPosition = function (success, error, options) {
+    if (typeof success !== "function") return watch.apply(this, arguments);
+    const id = --next;
+    const controller = new AbortController();
+    watches.set(id, () => controller.abort());
+    ready(controller.signal).then(allowed => {
+      if (controller.signal.aborted) return;
+      if (allowed) {
+        const actual = watch.call(this, success, error, options);
+        watches.set(id, () => clear.call(this, actual));
+      }
+      else {
+        watches.delete(id);
+        unavailable(error);
+      }
+    });
+    return id;
+  };
+  geo.clearWatch = function (id) {
+    const cancel = watches.get(id);
+    if (!cancel) return clear.call(this, id);
+    watches.delete(id);
+    cancel();
+  };
 })();`;
 const targetList = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -402,12 +541,13 @@ export class ArdiaPage {
   // Permission prompts are browser UI too: deny them, except location, which allowLocation grants.
   async blockBrowserUi() {
     const popup = this.target.tabId === null;
-    const script = popup ? HIDE_BROWSER_UI + DENY_POPUP_PERMISSIONS : HIDE_BROWSER_UI;
+    const shared = HIDE_BROWSER_UI + PREPARE_POPUPS;
+    const script = popup ? shared + popupPermissions(false) : shared;
     const results = await Promise.allSettled([
       this.cli.browse(this.target.session, ["addinitscript", "--stdin"], script, 5000),
       // A popup already runs its first page.
       popup
-        ? this.evaluate(script, false, 5000)
+        ? this.evaluate(shared + popupPermissions(true), false, 5000)
         : this.call("tabs.setInterceptors", {
             tab: this.target.tabId,
             permissions: { mode: "deny" },
@@ -418,6 +558,32 @@ export class ArdiaPage {
     ]);
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
+  }
+  async startPopup() {
+    const started = await this.evaluate('document[Symbol.for("iglo.startPopup")]?.()', false, 5000);
+    if (started !== true) return;
+    // Reading the renderer between navigation and a synchronous confirm can block the
+    // action that needs to report the dialog. Either event makes the next status useful.
+    return this.cli
+      .browse(
+        this.target.session,
+        [
+          "cdp",
+          "wait",
+          "Page.domContentEventFired,Page.javascriptDialogOpening",
+          "--since",
+          "0",
+          "--timeout",
+          "1s",
+        ],
+        undefined,
+        1500,
+      )
+      .then((event) => {
+        const { frameId, url } = openingEvent(event).event.params;
+        return frameId === this.target.targetId ? url?.slice(0, PREVIEW_URL_MAX_LENGTH) : undefined;
+      })
+      .catch(() => undefined);
   }
   // Ardia can only grant location per origin in the profile's site settings, so it stays
   // granted there. A site the user set explicitly keeps that setting.
@@ -516,9 +682,15 @@ export class ArdiaPage {
     return { consoleEntries, networkEntries };
   }
   async read(includeText = false, timeoutMs?: number) {
+    const permission =
+      this.target.tabId === null
+        ? `popupPermission: Symbol.for("iglo.popupPermission") in document
+            ? document[Symbol.for("iglo.popupPermission")]
+            : location.href !== "about:blank" ? {state:"monitoringStartedLate"} : undefined,`
+        : "";
     return state(
       await this.evaluate(
-        `({url:location.href.slice(0,2048),title:document.title.slice(0,${PREVIEW_TITLE_MAX_LENGTH}),loading:document.readyState!=="complete",visibleText:${includeText ? '(document.body?.innerText??"").slice(0,15000)' : '""'}})`,
+        `({${permission}url:location.href.slice(0,2048),title:document.title.slice(0,${PREVIEW_TITLE_MAX_LENGTH}),loading:document.readyState!=="complete",visibleText:${includeText ? '(document.body?.innerText??"").slice(0,15000)' : '""'}})`,
         true,
         timeoutMs,
       ),
