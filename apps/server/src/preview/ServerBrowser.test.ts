@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as NodeOS from "node:os";
 
 import * as ServerConfig from "../config.ts";
@@ -50,6 +51,7 @@ import { it } from "@effect/vitest";
 import { expect, vi, afterEach } from "vite-plus/test";
 import {
   ArdiaCli,
+  ArdiaGone,
   ArdiaHost,
   desktopExecutable,
   DESKTOP_CLI_DIRECTORY,
@@ -163,17 +165,24 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     });
     const url = "https://accounts.example.com/signin";
     let popupOpen = false;
+    let targetId = "popup-target";
     let popupPermission: PreviewAutomationStatus["popupPermission"];
     let question = false;
+    const focus = vi.fn();
+    const targetCreated = () => ({
+      method: "Target.targetCreated",
+      params: { targetInfo: { targetId, openerId: "opener-target" } },
+    });
     let events: unknown[] = [];
     // The browser announces the window a few reads after the page asked for it.
     let created = 0;
     vi.spyOn(cli, "browse").mockImplementation(async (session, args, input) => {
       if (args[0] === "tab") {
-        expect(args).toEqual(["tab", "popup-target"]);
+        expect(args).toEqual(["tab", targetId]);
         return {};
       }
       if (args[0] === "click") {
+        if (args[1] === "#plain") return {};
         if (args[1] === "#done") {
           popupOpen = false;
           throw new Error("Ardia detached the tab before it answered");
@@ -189,14 +198,14 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
           ? { hasDialog: true, type: "confirm", message: "Proceed?" }
           : { hasDialog: false };
       if (args[0] !== "cdp") return {};
+      if (args[1] === "Emulation.setFocusEmulationEnabled") {
+        focus(targetId, question);
+        if (question) throw new DOMException("Waiting for the dialog", "TimeoutError");
+      }
       if (args[1] === "Page.handleJavaScriptDialog") question = false;
       if (args[1] === "events") {
         if (session !== "opener") return { sessionId: "devtools", events: [] };
-        if (created > 0 && --created === 0)
-          events.push({
-            method: "Target.targetCreated",
-            params: { targetInfo: { targetId: "popup-target", openerId: "opener-target" } },
-          });
+        if (created > 0 && --created === 0) events.push(targetCreated());
         const read = events;
         events = [];
         return { sessionId: "devtools", events: read };
@@ -206,9 +215,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
           result: {
             targetInfos: [
               { targetId: "opener-target", type: "page", url: "https://app.example.com/" },
-              ...(popupOpen
-                ? [{ targetId: "popup-target", type: "page", url, openerId: "opener-target" }]
-                : []),
+              ...(popupOpen ? [{ targetId, type: "page", url, openerId: "opener-target" }] : []),
             ],
           },
         };
@@ -310,6 +317,39 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     }).pipe(Effect.scoped);
     expect(yield* click("#done", popup)).toEqual({ tabClosed: true });
     expect(yield* click("#blocked", tabId!)).toEqual({ blockedPopups: [url] });
+    // The target arrives after the action returned, already showing a modal dialog.
+    targetId = "late";
+    popupOpen = question = true;
+    events = [targetCreated()];
+    const late = yield* broker.invoke<PreviewAutomationStatus>({
+      scope,
+      operation: "status",
+      input: {},
+      tabId: tabId!,
+    });
+    const lateTab = late.tabs?.find((item) => item.dialogPending)?.tabId;
+    expect(lateTab).toBeDefined();
+    expect(focus).not.toHaveBeenCalledWith("late", true);
+    yield* Effect.gen(function* () {
+      const viewer = yield* browser.attachViewer({
+        threadId: scope.thread.threadId,
+        tabId: tabId!,
+        canOperate: false,
+        paused: true,
+        maxWidth: 480,
+        maxHeight: 360,
+        quality: 80,
+      });
+      const state = (yield* Queue.takeAll(viewer.output)).find((item) => item._tag === "control");
+      expect(state?.popup).toEqual({ tabId: lateTab, dialogPending: true });
+      expect(state).not.toHaveProperty("popupBlocked");
+    }).pipe(Effect.scoped);
+    yield* broker.invoke({ scope, tabId: lateTab!, operation: "dialog", input: { accept: false } });
+    expect(focus).toHaveBeenCalledWith("late", false);
+    expect(yield* click("#done", lateTab!)).toEqual({ tabClosed: true });
+    targetId = "callback";
+    vi.spyOn(cli, "adopt").mockRejectedValueOnce(new ArdiaGone({ message: "Window closed" }));
+    expect(yield* click("#callback", tabId!)).toEqual({});
     expect(yield* click("#plain", tabId!)).not.toHaveProperty("popups");
   }).pipe(Effect.provide(layer)),
 );
@@ -362,6 +402,9 @@ it("observes the first popup permission before the page can start a hidden promp
   context.document = initial;
   await popup.startPopup();
   expect(navigate).toHaveBeenCalledExactlyOnceWith("https://example.com/login");
+  NodeVM.runInContext(init, context);
+  NodeVM.runInContext('window.open("/again", "signin")', context);
+  expect(open).toHaveBeenLastCalledWith("/again", "signin");
   context.document = {};
   context.location.href = "https://example.com/login";
   NodeVM.runInContext(init, context);

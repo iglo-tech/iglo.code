@@ -235,7 +235,7 @@ const PREPARE_POPUPS = `(() => {
     } catch {
       // A named window may already be showing a different origin.
     }
-    if (!initial) return open.apply(this, arguments);
+    if (!initial || initial[prepared]) return open.apply(this, arguments);
     const navigate = () => {
       if (initial[start] !== navigate) return;
       delete initial[start];

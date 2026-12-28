@@ -163,6 +163,12 @@ describe("ServerBrowserSurface frames", () => {
     await screen.getByRole("button", { name: "View popup" }).click();
     expect(show).toHaveBeenCalledExactlyOnceWith("sign-in");
     expect(mocks.sent).not.toContainEqual({ type: "takeControl" });
+    await act(() =>
+      handlers.onControl?.({ ...control, popup: { tabId: "live" }, popupBlocked: true }),
+    );
+    expect(screen.container.textContent).toContain("Another popup could not open.");
+    await screen.getByRole("button", { name: "View popup" }).click();
+    expect(show).toHaveBeenLastCalledWith("live");
     await act(() => handlers.onControl?.(control));
     expect(screen.container.textContent).not.toContain("View popup");
   });

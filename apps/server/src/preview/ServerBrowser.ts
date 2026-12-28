@@ -267,6 +267,7 @@ interface ServerTab {
   viewers: Set<Viewer>;
   stream: ArdiaStream;
   streamDeferred?: boolean;
+  setupAfterDialog?: () => Promise<void>;
   createdAt: number;
   usedAt: number;
   setting: PreviewViewportSetting;
@@ -637,12 +638,10 @@ const make = Effect.gen(function* () {
     // needs the control channel to answer a modal dialog before either can finish.
     tab.streamDeferred = active && !!tab.dialog;
     if (tab.streamDeferred) return;
-    if (
-      active &&
-      attaching &&
-      (isPopup(tab) || [...tab.viewers].some((viewer) => viewer.canOperate))
-    ) {
-      await tab.page.arm();
+    if (active && attaching) {
+      if (isPopup(tab)) await tab.page.arm();
+      else if ([...tab.viewers].some((viewer) => viewer.canOperate))
+        await tab.page.arm().catch(Function.constVoid);
     }
     await tab.stream.watch(active);
   };
@@ -663,6 +662,11 @@ const make = Effect.gen(function* () {
     if (tab.dialog) {
       tab.dialog = null;
       broadcastPopupStatus(tab);
+    }
+    if (tab.setupAfterDialog) {
+      const setup = tab.setupAfterDialog;
+      delete tab.setupAfterDialog;
+      await setup();
     }
     if (tab.streamDeferred) {
       tab.streamDeferred = false;
@@ -690,9 +694,18 @@ const make = Effect.gen(function* () {
   };
   const updateStatus = async (tab: ServerTab, timeoutMs?: number) => {
     if (await refreshDialog(tab, timeoutMs)) {
-      if (isPopup(tab) && !tab.lastReport && /^https?:/.test(tab.url)) {
-        tab.loading = true;
-        await reportNavigation(tab, false, false);
+      if (isPopup(tab) && !tab.lastReport) {
+        if (tab.url === "about:blank") {
+          const targets = await openerOf(tab)
+            ?.page.pages(STATUS_REFRESH_MS)
+            .catch(() => undefined);
+          const page = targets?.find((target) => target.targetId === tab.page.target.targetId);
+          if (page?.url) tab.url = page.url.slice(0, PREVIEW_URL_MAX_LENGTH);
+        }
+        if (/^https?:/.test(tab.url)) {
+          tab.loading = true;
+          await reportNavigation(tab, false, false);
+        }
       }
       return;
     }
@@ -827,9 +840,7 @@ const make = Effect.gen(function* () {
       blockedPopups: [],
       openingPopups: 0,
     };
-    try {
-      // The popup's page is already running and may ask at once.
-      if (popup) void page.allowLocation(popup.url).catch(Function.constVoid);
+    const setup = async () => {
       await page.blockBrowserUi().catch((cause: unknown) => {
         runFork(Effect.logWarning("Could not block browser prompts in the Ardia tab.", { cause }));
       });
@@ -841,6 +852,20 @@ const make = Effect.gen(function* () {
         const dialogUrl = await page.startPopup().catch(Function.constVoid);
         if (dialogUrl) tab.url = dialogUrl;
       }
+    };
+    try {
+      if (popup) {
+        void page.allowLocation(popup.url).catch(Function.constVoid);
+        // A popup can already be modal when Ardia attaches. Even resizing waits for an answer.
+        if (await refreshDialog(tab, STATUS_REFRESH_MS)) {
+          tab.setupAfterDialog = setup;
+        } else {
+          await setup().catch(async (cause: unknown) => {
+            if (isGone(cause) || !(await refreshDialog(tab, STATUS_REFRESH_MS))) throw cause;
+            tab.setupAfterDialog = setup;
+          });
+        }
+      } else await setup();
       const committed =
         snapshot.navStatus._tag === "Idle" ||
         (await page.navigate(normalizePreviewUrl(snapshot.navStatus.url)));
@@ -981,7 +1006,8 @@ const make = Effect.gen(function* () {
             Effect.flatMap((snapshot) =>
               Effect.tryPromise({
                 try: () => ensureTab(snapshot),
-                catch: ServerBrowserPage.toOperationError,
+                catch: (cause) =>
+                  isGone(cause) ? cause : ServerBrowserPage.toOperationError(cause),
               }).pipe(
                 Effect.onError(() =>
                   manager
@@ -1005,6 +1031,7 @@ const make = Effect.gen(function* () {
   };
   const adoptPopup = (opener: ServerTab, targetId: string) => {
     if (popups.has(targetId)) return;
+    const previousFailures = opener.blockedPopups;
     opener.openingPopups++;
     broadcastControl(opener);
     const openerOpen = () => tabs.has(tabKey(opener.threadId, opener.tabId));
@@ -1018,7 +1045,10 @@ const make = Effect.gen(function* () {
         await delay(150);
         target = await find();
       }
-      if (!target) return;
+      if (!target) {
+        popups.delete(targetId);
+        return;
+      }
       if (!openerOpen()) {
         await opener.page.send("Target.closeTarget", { targetId }, POPUP_CHECK_MS);
         return;
@@ -1052,10 +1082,21 @@ const make = Effect.gen(function* () {
           await dropTab(tab, true);
           return;
         }
+        // A target can arrive after the browser's windowOpen event has settled.
+        if (previousFailures === opener.blockedPopups) {
+          const index = previousFailures.findIndex(
+            (requested) => requested === target.url.slice(0, 2048) || requested === tab.url,
+          );
+          if (index >= 0) opener.blockedPopups = previousFailures.toSpliced(index, 1);
+        }
+        if (!opener.blockedPopups.length) clearBlockedNotice(opener);
+        if (!tabs.has(tabKey(tab.threadId, tab.tabId))) return;
         for (const viewer of opener.viewers)
           if (viewer.id === opener.control.controller)
             viewer.push({ _tag: "popup", tabId: tab.tabId });
       } catch (cause) {
+        // A callback that posts its result and closes itself does not need a tab.
+        if (isGone(cause)) return;
         runFork(Effect.logWarning("Could not open a popup as a preview tab.", { cause }));
         noteBlockedPopups(opener, [target.url]);
         await opener.page.send("Target.closeTarget", { targetId }, POPUP_CHECK_MS);
@@ -1063,7 +1104,10 @@ const make = Effect.gen(function* () {
         if (key !== undefined) popupTargets.delete(key);
       }
     })()
-      .catch(Function.constVoid)
+      .catch(() => {
+        // A failed target lookup must not permanently suppress adoption on the next sweep.
+        if (key === undefined) popups.delete(targetId);
+      })
       .finally(() => {
         opener.openingPopups--;
         broadcastControl(opener);
@@ -1082,8 +1126,8 @@ const make = Effect.gen(function* () {
   const adoptOpenedPopups = async (tab: ServerTab, deadlineMs: number) => {
     const work = async () => {
       const { opened, blocked } = await tab.page.openedWindows(deadlineMs);
-      noteBlockedPopups(tab, blocked);
       for (const targetId of opened) adoptPopup(tab, targetId);
+      noteBlockedPopups(tab, blocked);
       await adoptionsOf(tab);
     };
     await Promise.race([
@@ -1101,8 +1145,8 @@ const make = Effect.gen(function* () {
       .ensureArmed(now + Math.min(POPUP_CHECK_MS, (deadlineMs - now) / 3))
       .then((earlier) => {
         if (!earlier) return;
-        noteBlockedPopups(tab, earlier.blocked);
         for (const targetId of earlier.opened) adoptPopup(tab, targetId);
+        noteBlockedPopups(tab, earlier.blocked);
       })
       .catch(Function.constVoid);
     let result: unknown;

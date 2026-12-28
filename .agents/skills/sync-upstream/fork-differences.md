@@ -495,8 +495,8 @@ current when an authorized change replaces a decision.
   first navigation after installing the script. Never replay a sign-in URL. Other openings
   keep their native navigation. Surface the popup on its opener, including a pending dialog,
   observed permission requests and any gap in initial coverage, in the stream and agent tools.
-  `agent-windows.json` also records popup
-  targets, so the server's idle sweep or next tab closes popups left by a crashed server.
+  Answer a modal before resizing or streaming its tab. `agent-windows.json` also records
+  popup targets, so the server's idle sweep or next tab closes popups left by a crashed server.
 - **Agents treat the browser as the user's signed-in browser.** The injected
   "Visuals and preview" rules tell agents to open and read a URL behind a login
   in `preview_*` before claiming no access, and to read a tab the user already

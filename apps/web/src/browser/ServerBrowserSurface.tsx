@@ -998,13 +998,11 @@ export function ServerBrowserSurface(props: {
     resetInput(textarea);
   };
 
-  const popup = control?.popupBlocked && !control.popup?.dialogPending ? undefined : control?.popup;
+  const popup = control?.popup;
   const permission = popup?.popupPermission ?? control?.popupPermission;
   const notice = popup?.dialogPending ? (
     <T>The popup is waiting for a response.</T>
-  ) : control?.popupBlocked ? (
-    <T>The popup could not open.</T>
-  ) : control?.popupOpening && !popup ? (
+  ) : control?.popupOpening && !popup && !control.popupBlocked ? (
     <T>Connecting to the popup…</T>
   ) : permission ? (
     <PopupPermissionStatus permission={permission} />
@@ -1039,10 +1037,15 @@ export function ServerBrowserSurface(props: {
             {control.controller === "you" ? <T>Release control</T> : <T>Take control</T>}
           </Button>
         ) : null}
-        {notice ? (
+        {notice || control?.popupBlocked ? (
           <div className="flex min-w-0 basis-full items-center justify-between gap-2">
-            <span role="status" className="min-w-0 text-xs wrap-anywhere">
+            <span role="status" className="flex min-w-0 flex-col text-xs wrap-anywhere">
               {notice}
+              {control?.popupBlocked ? (
+                <span>
+                  {popup ? <T>Another popup could not open.</T> : <T>The popup could not open.</T>}
+                </span>
+              ) : null}
             </span>
             {popup && onPopup ? (
               <Button
