@@ -171,7 +171,7 @@ it("keeps one mapping per environment and thread, including closed threads", asy
   expect((await request(path + "?status=all")).threads).toHaveLength(2);
   expect(await request(path + "?status=active")).toMatchObject({ threads: [{ id: "other:t" }] });
   expect(await request(path + "?status=closed")).toMatchObject({
-    threads: [{ ...thread, summary: "Finished" }],
+    threads: [{ ...thread, summary: "Finished", lastReportVersion: 7 }],
   });
   await request("cards", card);
   expect((await request(path)).threads).toContainEqual(
@@ -201,6 +201,10 @@ it("deduplicates pending cards across hosts and polls a single committed revisio
   const path = "cards/" + first.id;
   const { enrichment } = await request(path + "/enrich", enrich);
   await request(path + "/status", { status: "later" });
+  expect(await request("bots/one/threads")).toMatchObject({
+    version: 5,
+    threads: [{ lastReportVersion: 3 }],
+  });
   const update = await request("cards", { ...card, title: "Updated" }, 200, other);
   expect(update).toMatchObject({
     version: 6,
@@ -213,6 +217,8 @@ it("deduplicates pending cards across hosts and polls a single committed revisio
     cards: [update.card],
   });
   await request("cards", { ...card, threadId: "other" });
+  const { threads } = await request("bots/one/threads");
+  expect(threads.find((row) => row.threadId === card.threadId).lastReportVersion).toBe(6);
   expect(await request("bots")).toMatchObject({ bots: [{ openCardCount: 1, laterCardCount: 1 }] });
   await request(path + "/status", { status: "open" });
   expect(await request("bots")).toMatchObject({ bots: [{ openCardCount: 2, laterCardCount: 0 }] });

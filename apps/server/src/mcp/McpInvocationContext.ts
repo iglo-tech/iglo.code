@@ -95,8 +95,8 @@ const isBotReplyTo = Schema.is(BotReplyTo);
 export const linkedBotReplyTo = Effect.fnUntraced(function* (scope: McpInvocationScope) {
   if (!scope.client?.linked || scope.client.senderThread || scope.thread) return;
   const client = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpServerClient));
-  const ids = client?.requestMetadata?.[BOT_REPLY_TO_META];
-  return isBotReplyTo(ids) ? ids : undefined;
+  const reply = client?.requestMetadata?.[BOT_REPLY_TO_META];
+  return isBotReplyTo(reply) ? reply : undefined;
 });
 
 /**

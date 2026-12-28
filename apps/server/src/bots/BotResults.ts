@@ -1,9 +1,10 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { BotTarget } from "@t3tools/contracts/bots";
-import type {
-  OrchestrationV2DomainEvent,
-  OrchestrationV2Run,
-  OrchestrationV2TurnItem,
+import {
+  idleCompactionOf,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2Run,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -14,7 +15,11 @@ import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { EventSinkV2 } from "../orchestration-v2/EventSink.ts";
-import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
+import {
+  isBackgroundWakeRunForShell,
+  ProjectionStoreV2,
+} from "../orchestration-v2/ProjectionStore.ts";
+import { continuationSource } from "../orchestration-v2/usageLimitRecovery.ts";
 import { forkParked } from "../serverActivation.ts";
 import { isIndependentTopic } from "./botTopic.ts";
 import { WorkerdBotsClient } from "./WorkerdBotsClient.ts";
@@ -26,14 +31,14 @@ const POLISH_PROGRESS =
 
 function isInterim(text: string) {
   if (text.includes("?")) return false;
-  return text.split(/\n|[.!…,](?:\s|$)/u).every((part) => {
-    const line = part.trim().replace(/^(?:then|next|teraz|potem|następnie|najpierw)\s+/iu, "");
-    return (
-      !line ||
-      ACKNOWLEDGEMENT.test(line) ||
-      POLISH_PROGRESS.test(line) ||
-      looksLikeInterimNarration(line)
-    );
+  return text.split(/\n|[.!…](?:\s|$)/u).every((part) => {
+    const line = part
+      .split(",")
+      .map((clause) =>
+        clause.trim().replace(/^(?:then|next|teraz|potem|następnie|najpierw)\s+/iu, ""),
+      )
+      .find((clause) => clause && !ACKNOWLEDGEMENT.test(clause));
+    return !line || POLISH_PROGRESS.test(line) || looksLikeInterimNarration(line);
   });
 }
 
@@ -108,61 +113,99 @@ export const make = Effect.fn("BotResults.make")(function* (environmentId: Envir
       return;
     const botId = thread.bot.botId;
     const shell = yield* store.getThreadShell(threadId);
+    if (!shell) return;
+    // Registration and earlier deliveries are serialized per thread. The shell can
+    // already describe a different run when this completion reaches the listener.
+    const latest = shell.latestRunId === run.id;
+    if (latest) {
+      if (
+        shell.status !== "completed" ||
+        shell.pendingRuntimeRequest ||
+        shell.runningSubagentCount ||
+        shell.latestRunQuiet
+      )
+        return;
+    } else if ((yield* store.getRun(threadId, run.id))?.status !== "completed") return;
     if (
-      !shell ||
-      shell.latestRunId !== run.id ||
-      shell.status !== "completed" ||
-      shell.pendingRuntimeRequest ||
-      shell.runningSubagentCount ||
-      shell.latestRunQuiet ||
-      backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])
+      backgroundWorkHoldsCompletion(
+        (shell.pendingBackgroundTasks ?? []).filter((task) => latest || task.runId === run.id),
+      )
     )
       return;
+    const attempts = [run];
+    let origin = run;
+    let previousId = continuationSource(origin);
+    while (previousId !== undefined) {
+      const previous = yield* store.getRun(threadId, previousId);
+      if (
+        !previous ||
+        previous.ordinal >= origin.ordinal ||
+        previous.delegatedTaskId ||
+        (previous.status !== "interrupted" &&
+          previous.status !== "failed" &&
+          previous.status !== "cancelled")
+      )
+        break;
+      attempts.push(previous);
+      origin = previous;
+      previousId = continuationSource(previous);
+    }
     const { messages, turnItems } = yield* store.getThreadRecords(
       threadId,
       ["messages", "turnItems"],
       {
-        messageRunIds: [run.id],
+        messageRunIds: attempts.map((attempt) => attempt.id),
         messageRoles: ["user"],
         turnItemRunId: run.id,
         turnItemTypes: ["assistant_message", "proposed_plan"],
         turnItemStatuses: ["completed"],
       },
     );
-    const prompt = messages.find((message) => message.id === run.userMessageId);
-    if (prompt?.idleCompaction || prompt?.scheduledTaskId) return;
+    if (messages.some((message) => idleCompactionOf(message) || message.scheduledTaskId)) return;
     // Delivery must send before committing the Fleet answer. Even a steered reply can
     // finish while its own source cards are still open on the dashboard.
-    const replyingTo = new Map(
-      messages.flatMap(
-        ({ context, createdAt }) =>
-          context?.botReplyTo?.map((id) => [id, DateTime.toEpochMillis(createdAt)] as const) ?? [],
-      ),
-    );
-    if (shell.latestRunBackgroundWake && !replyingTo.size) return;
+    const reply = messages.findLast(({ context }) => context?.botReplyTo);
+    const replyTo = reply?.context?.botReplyTo;
+    if (!replyTo && attempts.some((attempt) => isBackgroundWakeRunForShell(attempt, { messages })))
+      return;
     const body = finalReply(run, turnItems);
     if (!body) return;
     const { cards = [] } = yield* client.cards({ botId, status: "all" });
     const topic = cards.filter(matches);
     const dedupeKey = "result:" + run.id;
-    const started = DateTime.toEpochMillis(run.startedAt ?? run.requestedAt);
-    if (
-      topic.some(
-        (card) =>
-          card.dedupeKey === dedupeKey ||
-          (replyingTo.has(card.id)
-            ? card.status === "dismissed"
-            : card.status === "open" || card.status === "later" || card.updatedAt >= started),
+    if (topic.some((card) => card.dedupeKey === dedupeKey)) return;
+    if (replyTo) {
+      const sources = topic.filter((card) => replyTo.cardIds.includes(card.id));
+      if (
+        !sources.length ||
+        sources.length !== replyTo.cardIds.length ||
+        sources.some((card) => card.status === "dismissed")
       )
-    )
-      return;
+        return;
+    } else {
+      const started = DateTime.toEpochMillis(origin.startedAt ?? origin.requestedAt);
+      if (
+        topic.some(
+          (card) => card.status === "open" || card.status === "later" || card.updatedAt >= started,
+        )
+      )
+        return;
+    }
     const current = (yield* client.threads(botId, "all")).threads.find(matches);
-    // A reply can steer a turn that began before the worker closed its task.
-    if (
-      current?.status === "closed" &&
-      !topic.some((card) => (replyingTo.get(card.id) ?? 0) > current.updatedAt)
-    )
-      return;
+    if (replyTo && current?.lastReportVersion !== undefined) {
+      if (current.lastReportVersion > replyTo.fleetVersion) return;
+    } else {
+      // Older Fleet workers have no revision for explicit posts and closures.
+      const replyAt = reply && DateTime.toEpochMillis(reply.createdAt);
+      if (current?.status === "closed" && (replyAt === undefined || replyAt <= current.updatedAt))
+        return;
+      if (
+        replyTo &&
+        replyAt !== undefined &&
+        topic.some((card) => !replyTo.cardIds.includes(card.id) && card.createdAt >= replyAt)
+      )
+        return;
+    }
     if ((yield* client.getBot(botId)).archived) return;
     yield* client.post({
       ...target,
@@ -170,6 +213,7 @@ export const make = Effect.fn("BotResults.make")(function* (environmentId: Envir
       title: thread.title,
       body,
       kind: "done",
+      automaticResult: true,
       selectionMode: "none",
       dedupeKey,
     });

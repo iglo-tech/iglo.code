@@ -164,6 +164,8 @@ function record(row) {
   return result;
 }
 
+const threadKey = ({ environmentId, threadId }) => `${environmentId}:${threadId}`;
+
 export class Bots extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -282,6 +284,19 @@ export class Bots extends DurableObject {
       const { version } = this.first(
         "UPDATE meta SET value=value+1 WHERE key='version' RETURNING value AS version",
       );
+      if (
+        (resource === "cards" && !id && input.automaticResult !== true) ||
+        (action === "threads" &&
+          input.ensureOnly !== true &&
+          input.preserveStatus !== true &&
+          input.status === "closed")
+      ) {
+        this.sql.exec(
+          "INSERT OR REPLACE INTO meta(key,value) VALUES (?,?)",
+          "report:" + threadKey(input),
+          version,
+        );
+      }
       return Response.json({ version, ...result });
     });
   }
@@ -307,7 +322,9 @@ export class Bots extends DurableObject {
     if (id) {
       if (!["active", "closed", "all"].includes(status)) return error("Invalid thread status");
       const threads = this.sql.exec(
-        `SELECT * FROM bot_threads WHERE bot_id=? AND (?='all' OR status=?)
+        `SELECT bot_threads.*, COALESCE(meta.value,0) AS last_report_version
+        FROM bot_threads LEFT JOIN meta ON meta.key='report:' || bot_threads.id
+        WHERE bot_id=? AND (?='all' OR status=?)
         ORDER BY updated_at DESC`,
         id,
         status,
@@ -414,7 +431,7 @@ export class Bots extends DurableObject {
       !["active", "closed"].includes(status)
     )
       return error("Invalid thread");
-    const id = `${environmentId}:${threadId}`;
+    const id = threadKey(input);
     const existing = this.first("SELECT * FROM bot_threads WHERE id=?", id);
     if (
       existing &&
@@ -435,7 +452,7 @@ export class Bots extends DurableObject {
       threadId,
       title,
       summary,
-      status,
+      input.preserveStatus === true && existing ? existing.status : status,
       now,
       now,
     );

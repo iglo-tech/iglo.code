@@ -202,7 +202,7 @@ it("stamps authoritative provenance on commands that create threads or messages"
       messageId: MessageId.make("message:reply"),
       threadId: command.threadId,
       text: "Continue",
-      context: { version: 1, records: [], botReplyTo: ["forged"] },
+      context: { version: 1, records: [], botReplyTo: { cardIds: ["forged"], fleetVersion: 1 } },
       attachments: [],
       dispatchMode: { type: "start_immediately" },
       createdBy: "user",

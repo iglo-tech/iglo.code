@@ -7,6 +7,7 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
+import type { BotReplyTo } from "@t3tools/contracts/composerContext";
 import { assert, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -64,7 +65,7 @@ it.effect("keeps a split plan and its unreported follow-up replyable only in the
       ordinal: number,
       completedAt: number,
       text?: string,
-      botReplyTo?: ReadonlyArray<string>,
+      botReplyTo?: BotReplyTo,
     ) {
       const now = DateTime.makeUnsafe(completedAt);
       // The reply steers a wake already running when the worker closed its previous task.
@@ -133,7 +134,7 @@ it.effect("keeps a split plan and its unreported follow-up replyable only in the
     const delivery = yield* make((destination, text, botReplyTo) =>
       Effect.gen(function* () {
         assert.deepEqual(destination, target);
-        assert.deepEqual(botReplyTo, [plan.id]);
+        assert.deepEqual(botReplyTo?.cardIds, [plan.id]);
         assert.include(text, "Continue");
         const second = yield* finish(2, previous.updatedAt + 1, text, botReplyTo);
         completions.push(second);
@@ -182,6 +183,143 @@ it.effect("keeps a split plan and its unreported follow-up replyable only in the
   }).pipe(Effect.provide(resultsLayer)),
 );
 
+it.effect.each(["open", "later", "reposted", "dismissed", "closed", "manual", "quota"] as const)(
+  "delivers a fast follow-up independently of an older decision (%s)",
+  (scenario) =>
+    Effect.gen(function* () {
+      const client = yield* WorkerdBotsClient;
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const receive = yield* BotResults.make(target.environmentId);
+      const { threadId } = target;
+      const thread = makeThread(threadId, DateTime.makeUnsafe(0), {
+        bot: { botId: bot.id, brief: "Help ship it" },
+      });
+      yield* store.apply(threadCreatedEvent("launch", thread));
+      const { card: first } = yield* client.post({ ...post, dedupeKey: "campaign" });
+      const other = { ...post, title: "Budget", dedupeKey: "budget" };
+      const { card: sibling } = yield* client.post(other);
+      if (scenario === "later") yield* client.setStatus({ cardId: sibling.id, status: "later" });
+      const resume = scenario === "manual" || scenario === "quota";
+      const closed = resume
+        ? (yield* client.register(bot.id, { ...target, title: "Pilot", status: "closed" })).thread
+        : undefined;
+      const delivery = yield* make((destination, text, botReplyTo) =>
+        Effect.gen(function* () {
+          assert.deepEqual(destination, target);
+          // A linked host's clock can lag Fleet even when the user replied after closure.
+          const now = DateTime.makeUnsafe(closed ? closed.updatedAt - 1 : sibling.createdAt);
+          let run = makeRun(threadId, RunId.make("follow-up"), now);
+          const prompt = makeMessage(threadId, run.userMessageId, now, {
+            runId: run.id,
+            role: "user",
+            text,
+            context: { version: 1, records: [], botReplyTo },
+          });
+          yield* store.apply(messageUpdatedEvent("reply", prompt));
+          if (resume) {
+            yield* store.apply(
+              runEvent("cut", "run.updated", {
+                ...run,
+                status: scenario === "quota" ? "failed" : "interrupted",
+              }),
+            );
+            run = makeRun(threadId, RunId.make("resume"), now, {
+              ordinal: 2,
+              ...(scenario === "quota"
+                ? { usageLimitContinuationOfRunId: run.id }
+                : { manualContinuationOfRunId: run.id }),
+            });
+          }
+          if (scenario === "open")
+            yield* client.enrich({
+              cardId: sibling.id,
+              action: "explain",
+              format: "markdown",
+              content: "Details",
+            });
+          if (scenario === "reposted") yield* client.post({ ...other, body: "Updated" });
+          if (scenario === "dismissed") {
+            const { card } = yield* client.post({ ...post, title: "Start date" });
+            yield* client.setStatus({ cardId: card.id, status: "dismissed" });
+          }
+          if (scenario === "closed")
+            yield* client.register(bot.id, { ...target, title: "Pilot", status: "closed" });
+          const item = makeTurnItem(threadId, TurnItemId.make("plan"), now, {
+            type: "proposed_plan",
+            planId: PlanId.make("pilot"),
+            markdown: "## Launch on Monday",
+            runId: run.id,
+            streaming: false,
+          });
+          yield* store.apply(turnItemUpdatedEvent("plan", item));
+          const event = runEvent("done", "run.updated", run);
+          yield* store.apply(event);
+          yield* receive(event);
+          yield* receive(event);
+          assert.equal((yield* client.getCard(first.id)).status, "open");
+        }).pipe(Effect.orDie),
+      );
+      yield* delivery.answer({ cardId: first.id, answer: { selectedOptionIds: ["a"] } });
+      const { cards = [] } = yield* client.cards({ botId: bot.id, status: "all" });
+      assert.equal(cards.find((card) => card.id === first.id)?.status, "answered");
+      assert.equal(
+        cards.find((card) => card.id === sibling.id)?.status,
+        scenario === "later" ? "later" : "open",
+      );
+      assert.deepEqual(
+        cards.filter((card) => card.kind === "done").map((card) => card.body),
+        scenario === "open" || scenario === "later" || resume ? ["## Launch on Monday"] : [],
+      );
+    }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect("keeps both replies when two answers finish before the listener catches up", () =>
+  Effect.gen(function* () {
+    const client = yield* WorkerdBotsClient;
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const receive = yield* BotResults.make(target.environmentId);
+    const { threadId } = target;
+    const now = DateTime.makeUnsafe(0);
+    const thread = makeThread(threadId, now, { bot: { botId: bot.id, brief: "Help ship it" } });
+    yield* store.apply(threadCreatedEvent("launch", thread));
+    const events: Array<ReturnType<typeof runEvent>> = [];
+    const delivery = yield* make((_target, text, botReplyTo) =>
+      Effect.gen(function* () {
+        const ordinal = events.length + 1;
+        const run = makeRun(threadId, RunId.make("follow-up-" + ordinal), now, { ordinal });
+        const prompt = makeMessage(threadId, run.userMessageId, now, {
+          runId: run.id,
+          role: "user",
+          text,
+          context: { version: 1, records: [], botReplyTo },
+        });
+        yield* store.apply(messageUpdatedEvent("reply-" + ordinal, prompt));
+        const item = makeTurnItem(threadId, TurnItemId.make("item-" + ordinal), now, {
+          type: "assistant_message",
+          runId: run.id,
+          messageId: MessageId.make("answer-" + ordinal),
+          text: ordinal === 1 ? "Launch on Monday." : "Budget approved.",
+          streaming: false,
+        });
+        yield* store.apply(turnItemUpdatedEvent("item-" + ordinal, item));
+        const event = runEvent("done-" + ordinal, "run.updated", run);
+        yield* store.apply(event);
+        events.push(event);
+      }).pipe(Effect.orDie),
+    );
+    const { card: first } = yield* client.post(post);
+    const { card: second } = yield* client.post({ ...post, title: "Budget" });
+    for (const cardId of [first.id, second.id])
+      yield* delivery.answer({ cardId, answer: { selectedOptionIds: ["a"] } });
+    for (const event of events) yield* receive(event);
+    const { cards = [] } = yield* client.cards({ botId: bot.id });
+    assert.deepEqual(cards.map((card) => card.body).sort(), [
+      "Budget approved.",
+      "Launch on Monday.",
+    ]);
+  }).pipe(Effect.provide(resultsLayer)),
+);
+
 it.effect("keeps substantive results after a wake and skips progress and acknowledgements", () =>
   Effect.gen(function* () {
     const client = yield* WorkerdBotsClient;
@@ -192,9 +330,16 @@ it.effect("keeps substantive results after a wake and skips progress and acknowl
     const cases = [
       ["command", "completed", [result, "Got it."]],
       ["command", "updated", [result]],
+      ["compact", "completed", ["Maintenance finished."]],
       ["system", "updated", ["Thanks, noted.", "Dzięki, przyjęte.", "Jasne, sprawdzę."]],
       ["system", "updated", ["I'll check the metrics.\nThen I'll update you."]],
       ["system", "updated", ["Czy zaczynamy w poniedziałek?"]],
+      [
+        "system",
+        "updated",
+        ["Premiera w poniedziałek.", "Sprawdzę, czy wszystko działa.\nDam znać."],
+      ],
+      ["command", "completed", ["I'll check the logs, then report back."]],
     ] as const;
     for (const [index, [kind, outcome, lines]] of cases.entries()) {
       const threadId = ThreadId.make("wake-" + index);
@@ -205,7 +350,9 @@ it.effect("keeps substantive results after a wake and skips progress and acknowl
         role: "user",
         createdBy: "agent",
         runId: run.id,
-        notification: { source: { kind }, outcome, summary: "Task update" },
+        ...(kind === "compact"
+          ? { creationSource: "server" as const, text: "/compact" }
+          : { notification: { source: { kind }, outcome, summary: "Task update" } }),
       });
       yield* store.apply(messageUpdatedEvent("prompt-" + index, prompt));
       for (const [ordinal, text] of lines.entries()) {
@@ -223,11 +370,34 @@ it.effect("keeps substantive results after a wake and skips progress and acknowl
       }
       const event = runEvent("done-" + index, "run.updated", run);
       yield* store.apply(event);
+      if (kind !== "system") {
+        const progress = makeRun(
+          threadId,
+          RunId.make("progress-" + index),
+          DateTime.makeUnsafe(1),
+          {
+            ordinal: 2,
+          },
+        );
+        yield* store.apply(
+          messageUpdatedEvent(
+            "progress-" + index,
+            makeMessage(threadId, progress.userMessageId, now, {
+              role: "user",
+              createdBy: "agent",
+              runId: progress.id,
+              notification: { source: { kind: "command" }, outcome: "updated", summary: "Running" },
+            }),
+          ),
+        );
+        yield* store.apply(runEvent("finished-" + index, "run.updated", progress));
+      }
       yield* receive(event);
     }
     const cards = (yield* client.cards({ botId: bot.id })).cards;
     assert.deepEqual(cards?.map((card) => card.body).sort(), [
       "Czy zaczynamy w poniedziałek?",
+      "Premiera w poniedziałek.",
       result,
     ]);
   }).pipe(Effect.provide(resultsLayer)),

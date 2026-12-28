@@ -793,7 +793,7 @@ it.effect("an agent here works on a linked environment's threads within its own 
       expect(failureOf(planned)).toMatchObject({ code: "interaction_mode_escalation_denied" });
       expect((yield* Ref.get(seen)).sends).toHaveLength(1);
 
-      const botReplyTo = ["decision", "question"];
+      const botReplyTo = { cardIds: ["decision", "question"], fleetVersion: 7 };
       yield* makeRemote(a.peers, {})(
         box.environmentId,
         "thread_send",

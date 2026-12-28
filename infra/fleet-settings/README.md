@@ -118,6 +118,11 @@ still be read and answered.
 
 Reusing a key for the same bot, environment and thread updates an open or later
 card in place, preserving its status and enrichments. Check `created` in the reply.
+A thread listing includes `lastReportVersion`, the Fleet version of the worker's
+last explicit card post, repost or thread closure. It starts at zero for existing
+threads. Answers, card status changes, enrichments and server-generated fallback
+cards (`automaticResult`) leave it unchanged. Use `preserveStatus` for a summary
+edit so a previously closed thread stays closed without recording another closure.
 A closed card frees the key. A conflicting reopen, duplicate answer or thread
 owned by another bot returns 409. Invalid input returns 400, invalid credentials
 401, missing records 404 and oversized bodies 413.

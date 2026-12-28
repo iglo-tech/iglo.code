@@ -116,7 +116,12 @@ export const UpsertInput = Schema.Struct({
 });
 export const ArchiveInput = Schema.Struct({ id: BotId, archived: Schema.Boolean });
 export const BotResult = Schema.Struct({ version, bot: BotRecord });
-export const ThreadsResult = Schema.Struct({ version, threads: Schema.Array(BotThreadRecord) });
+export const ThreadsResult = Schema.Struct({
+  version,
+  threads: Schema.Array(
+    Schema.Struct({ ...BotThreadRecord.fields, lastReportVersion: optional(version) }),
+  ),
+});
 export const ThreadResult = Schema.Struct({ version, thread: BotThreadRecord });
 export const CardsInput = Schema.Struct({
   botId: optional(BotId),

@@ -86,14 +86,17 @@ export const makeClient = (
       request("bots/" + segment(id) + "/archive", B.BotResult, { archived }),
     threads: (id: string, status: B.BotThreadStatus | "all" = "active") =>
       request("bots/" + segment(id) + "/threads?status=" + status, B.ThreadsResult),
-    register: (id: string, input: B.BotThreadInput & { readonly ensureOnly?: boolean }) =>
-      request("bots/" + segment(id) + "/threads", B.ThreadResult, input),
+    register: (
+      id: string,
+      input: B.BotThreadInput & {
+        readonly ensureOnly?: boolean;
+        readonly preserveStatus?: boolean;
+      },
+    ) => request("bots/" + segment(id) + "/threads", B.ThreadResult, input),
     post: (
       input: typeof B.PostInput.Type &
-        B.BotTarget & { botId: string; verifiedFor?: number; expectedVersion?: number },
+        B.BotTarget & { botId: string; readonly automaticResult?: boolean },
     ) => {
-      const invalid = invalidChoices(input);
-      if (invalid) return Effect.fail(invalid);
       const { items } = input;
       if (items?.some((item) => item.kind !== items[0]?.kind))
         return Effect.fail(failure(`Card not posted. ${botCardGuidance}`));

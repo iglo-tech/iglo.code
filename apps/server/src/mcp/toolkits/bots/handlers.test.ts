@@ -36,13 +36,14 @@ it.effect(
       const { card } = yield* worker.post(input);
       assert.equal((yield* worker.post({ ...input, title: "Updated" })).card.id, card.id);
       yield* worker.update({ summary: "Waiting." });
-      yield* Effect.flip(worker.update({ status: "closed" }));
-      const other = operations(
-        client,
-        guard,
-        { ...target, threadId: ThreadId.make("other") },
-        "External",
-      );
+      const closed = yield* worker.update({ status: "closed" });
+      assert.equal(closed.thread.summary, "Waiting.");
+      yield* worker.update({ summary: "Checking a follow-up." });
+      const [updated] = (yield* client.threads(bot.id, "closed")).threads;
+      assert.equal(updated?.summary, "Checking a follow-up.");
+      assert.equal(updated?.lastReportVersion, closed.version);
+      assert.isEmpty((yield* client.threads(bot.id)).threads);
+      const other = operations(client, { ...target, threadId: ThreadId.make("other") }, "External");
       yield* Effect.flip(other.resolve({ cardId: card.id, status: "dismissed" }));
       assert.equal(
         (yield* worker.resolve({ cardId: card.id, status: "answered" })).card.status,

@@ -41,7 +41,8 @@ export function operations(
         ...target,
         title,
         summary: input.summary ?? current?.summary ?? "",
-        status,
+        status: input.status ?? current?.status ?? "active",
+        preserveStatus: input.status === undefined,
       });
     }),
   };

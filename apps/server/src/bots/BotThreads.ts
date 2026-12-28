@@ -1,5 +1,6 @@
 import { CommandId, MessageId, ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { BotRecord, BotTarget } from "@t3tools/contracts/bots";
+import type { BotReplyTo } from "@t3tools/contracts/composerContext";
 import { BOT_BRIEF_MAX_LENGTH } from "@t3tools/contracts/orchestrationV2";
 import {
   OrchestratorMcpThreadReadPage,
@@ -32,7 +33,7 @@ export const makeRemote = (
     tool: string,
     args: Record<string, unknown>,
     success: S,
-    botReplyTo?: ReadonlyArray<string>,
+    botReplyTo?: BotReplyTo,
   ) {
     if (links.disabled !== undefined) return yield* failure(links.disabled);
 
@@ -148,11 +149,7 @@ export const make = Effect.gen(function* () {
     Effect.mapError((error) => failure(error.message)),
   );
   const send = Effect.fn("BotThreads.send")(
-    function* (
-      { environmentId, threadId }: BotTarget,
-      text: string,
-      botReplyTo?: ReadonlyArray<string>,
-    ) {
+    function* ({ environmentId, threadId }: BotTarget, text: string, botReplyTo?: BotReplyTo) {
       if (environmentId !== local) {
         yield* remote(
           environmentId,

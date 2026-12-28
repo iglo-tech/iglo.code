@@ -996,8 +996,10 @@ current when an authorized change replaces a decision.
   Older local launches recover ownership on their next turn. Give workers the memory repository
   and its relative search prefix separately, even for an absolute path saved on an existing bot.
   Keep the live listener that turns an unreported final reply or plan into a replyable Done card
-  for its exact Fleet thread. Carry the answered card IDs with a local or linked reply so a fast
-  completion can recognize its source before Fleet records the answer.
+  for its exact Fleet thread. Carry the answered card IDs and the Fleet version with a local or
+  linked reply through interrupted and quota-limited turns. Compare that version with the worker's
+  latest explicit post or closure so pending decisions, enrichments and other automatic results
+  cannot hide a follow-up. Read the completed run even if a progress wake has since started.
   Register split workers only if absent so a late launch cannot reset an explicit closure or summary.
   Keep results self-contained in the dashboard. Skip progress and acknowledgements. Never replay old
   results at startup. Explicit messages and answers go directly to threads. First intake names new
