@@ -289,7 +289,9 @@ const permissionStatus = (tab: ServerTab | undefined) =>
   tab?.popupPermission ? { popupPermission: tab.popupPermission } : {};
 const openingStatus = (tab: ServerTab) => (tab.openingPopups > 0 ? { popupOpening: true } : {});
 const blockedStatus = (tab: ServerTab) => {
-  const blockedPopups = tab.blockedPopups.filter((item) => !item.reported).map((item) => item.url);
+  const blockedPopups = tab.blockedPopups
+    .filter((item) => item.visible || !item.reported)
+    .map((item) => item.url);
   return blockedPopups.length ? { blockedPopups } : {};
 };
 const popupStatus = (tab: ServerTab) => ({

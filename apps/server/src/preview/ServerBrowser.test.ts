@@ -268,29 +268,25 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
         input: { selector },
         tabId: target,
       });
+    const readOpener = () =>
+      broker.invoke<PreviewAutomationStatus>({
+        scope,
+        tabId: tabId!,
+        operation: "status",
+        input: {},
+      });
     const [{ popups, ...rest }, during] = yield* Effect.all(
-      [
-        click("#sign-in", tabId!),
-        broker.invoke<PreviewAutomationStatus>({
-          scope,
-          operation: "status",
-          input: {},
-          tabId: tabId!,
-        }),
-      ],
-      { concurrency: 2 },
+      [click("#sign-in", tabId!), readOpener()],
+      {
+        concurrency: 2,
+      },
     );
     expect(rest).toEqual({});
     expect(during).not.toHaveProperty("blockedPopups");
     expect(popups).toEqual([{ tabId: expect.any(String), url }]);
     const popup = popups![0]!.tabId;
     popupPermission = { name: "notifications", state: "notGranted" };
-    const status = yield* broker.invoke<PreviewAutomationStatus>({
-      scope,
-      operation: "status",
-      input: {},
-      tabId: tabId!,
-    });
+    const status = yield* readOpener();
     expect(status.tabs).toContainEqual(
       expect.objectContaining({
         tabId: popup,
@@ -302,12 +298,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     expect(status.popupPermission).toBeUndefined();
     popupPermission = undefined;
     question = true;
-    const pending = yield* broker.invoke<PreviewAutomationStatus>({
-      scope,
-      operation: "status",
-      input: {},
-      tabId: tabId!,
-    });
+    const pending = yield* readOpener();
     expect(pending.tabs?.find((tab) => tab.tabId === popup)?.dialogPending).toBe(true);
     // Ardia cannot start streaming while the renderer waits for this very viewer to answer.
     const started = Promise.withResolvers<void>();
@@ -336,13 +327,9 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     targetId = "late";
     popupOpen = question = true;
     events = [targetCreated()];
-    const late = yield* broker.invoke<PreviewAutomationStatus>({
-      scope,
-      operation: "status",
-      input: {},
-      tabId: tabId!,
-    });
+    const late = yield* readOpener();
     const lateTab = late.tabs?.find((item) => item.dialogPending)?.tabId;
+    expect(late).not.toHaveProperty("blockedPopups");
     expect(lateTab).toBeDefined();
     expect(focus).not.toHaveBeenCalledWith("late", true);
     const openerControl = Effect.gen(function* () {
@@ -373,11 +360,13 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     const { popups: delayed, ...other } = yield* click("#other", tabId!);
     expect(delayed).toEqual([{ tabId: expect.any(String), url }]);
     expect(other).toEqual({ blockedPopups: [otherUrl] });
+    expect((yield* readOpener()).blockedPopups).toEqual([otherUrl]);
     expect((yield* openerControl)?.popupBlocked).toBe(true);
     expect(yield* click("#done", delayed![0]!.tabId)).toEqual({ tabClosed: true });
     targetId = "retry";
     const retry = yield* click("#other", tabId!);
     expect(retry).toEqual({ popups: [{ tabId: expect.any(String), url: otherUrl }] });
+    expect(yield* readOpener()).not.toHaveProperty("blockedPopups");
     expect(yield* openerControl).not.toHaveProperty("popupBlocked");
     expect(yield* click("#done", retry.popups![0]!.tabId)).toEqual({ tabClosed: true });
     popupOpen = true;
@@ -385,13 +374,6 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     targetId = "siblings";
     const request = { method: "Page.windowOpen", params: { url } };
     events = [request, request];
-    const readOpener = () =>
-      broker.invoke<PreviewAutomationStatus>({
-        scope,
-        tabId: tabId!,
-        operation: "status",
-        input: {},
-      });
     expect((yield* readOpener()).blockedPopups).toEqual([url, url]);
     events = [request, targetCreated("one"), targetCreated("two")];
     const siblings = yield* readOpener();
