@@ -1126,7 +1126,7 @@ const make = Effect.gen(function* () {
   /** Adoption continues in the background when the deadline passes first. */
   const adoptOpenedPopups = async (tab: ServerTab, deadlineMs: number) => {
     const work = async () => {
-      const { opened, blocked } = await tab.page.openedWindows(deadlineMs);
+      const { opened, blocked } = await tab.page.openedWindows(deadlineMs, tab.blockedPopups);
       for (const targetId of opened) adoptPopup(tab, targetId);
       noteBlockedPopups(tab, blocked);
       await adoptionsOf(tab);
@@ -1143,7 +1143,7 @@ const make = Effect.gen(function* () {
     // Watching for popups must never use up the action's own time.
     const now = performance.now();
     await tab.page
-      .ensureArmed(now + Math.min(POPUP_CHECK_MS, (deadlineMs - now) / 3))
+      .ensureArmed(now + Math.min(POPUP_CHECK_MS, (deadlineMs - now) / 3), tab.blockedPopups)
       .then((earlier) => {
         if (!earlier) return;
         for (const targetId of earlier.opened) adoptPopup(tab, targetId);

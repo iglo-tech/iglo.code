@@ -412,7 +412,11 @@ const windowEvents = Schema.decodeUnknownSync(
         params: Schema.Struct({
           url: Schema.optional(Schema.String),
           targetInfo: Schema.optional(
-            Schema.Struct({ targetId: Schema.String, openerId: Schema.optional(Schema.String) }),
+            Schema.Struct({
+              targetId: Schema.String,
+              openerId: Schema.optional(Schema.String),
+              url: Schema.optional(Schema.String),
+            }),
           ),
         }),
       }),
@@ -478,9 +482,9 @@ export class ArdiaPage {
     this.armedSession = (await this.readWindowEvents(deadlineMs)).sessionId;
   }
   /** Costs nothing between actions that follow each other. */
-  async ensureArmed(deadlineMs: number) {
+  async ensureArmed(deadlineMs: number, previous: ReadonlyArray<{ readonly url: string }>) {
     if (this.armedSession && performance.now() - this.lastReadAt < ARMED_MS) return undefined;
-    return this.openedWindows(deadlineMs);
+    return this.openedWindows(deadlineMs, previous);
   }
   private async readWindowEvents(deadlineMs: number) {
     const read = windowEvents(
@@ -498,43 +502,52 @@ export class ArdiaPage {
    * Windows this page opened since the last call, and addresses it asked for that got no window.
    * Reading clears Ardia's buffer, so one read at a time pairs both events of a window.
    */
-  openedWindows(deadlineMs: number) {
-    const result = this.windowReads.then(() => this.readOpenedWindows(deadlineMs));
+  openedWindows(deadlineMs: number, previous: ReadonlyArray<{ readonly url: string }> = []) {
+    const result = this.windowReads.then(() => this.readOpenedWindows(deadlineMs, previous));
     this.windowReads = result.then(
       () => undefined,
       () => undefined,
     );
     return result;
   }
-  private async readOpenedWindows(deadlineMs: number) {
+  private async readOpenedWindows(
+    deadlineMs: number,
+    previous: ReadonlyArray<{ readonly url: string }>,
+  ) {
     const opened: string[] = [];
-    let requested: string[] = [];
+    const earlier = previous.map(({ url }) => url);
+    const requested: string[] = [];
     const read = async () => {
       const { sessionId, events } = await this.readWindowEvents(deadlineMs);
+      let pages: Awaited<ReturnType<ArdiaPage["pages"]>> | undefined;
       for (const { method, params } of events) {
-        if (method === "Page.windowOpen") requested.push(params.url ?? "");
-        else if (params.targetInfo?.openerId === this.target.targetId)
-          opened.push(params.targetInfo.targetId);
+        if (method === "Page.windowOpen") {
+          requested.push(params.url ?? "");
+          continue;
+        }
+        const target = params.targetInfo;
+        if (target?.openerId !== this.target.targetId) continue;
+        opened.push(target.targetId);
+        // A target can answer an earlier read but never a future windowOpen. Match once,
+        // even when a blocked request and two delayed targets share the same URL.
+        if (!target.url && earlier.length + requested.length > 1)
+          pages ??= await this.pages(remainingMs(deadlineMs)).catch(() => []);
+        const url = target.url || pages?.find((page) => page.targetId === target.targetId)?.url;
+        const late = url ? earlier.indexOf(url.slice(0, 2048)) : -1;
+        if (late >= 0) earlier.splice(late, 1);
+        else if (requested.length) requested.splice(Math.max(0, requested.indexOf(url ?? "")), 1);
+        else earlier.shift();
       }
       if (!sessionId || sessionId !== this.armedSession) await this.arm(deadlineMs);
     };
     await read();
     // The renderer reports the request before the browser process announces the window.
     const settleBy = Math.min(deadlineMs, performance.now() + POPUP_SETTLE_MS);
-    while (requested.length > opened.length && performance.now() < settleBy) {
+    while (requested.length && performance.now() < settleBy) {
       await delay(150);
       await read();
     }
-    if (requested.length <= opened.length) return { opened, blocked: [] };
-    // Some opened and some did not: a window still at its first address names its request.
-    if (opened.length > 0) {
-      const pages = await this.pages(remainingMs(deadlineMs)).catch(() => []);
-      for (const page of pages) {
-        const match = opened.includes(page.targetId) ? requested.indexOf(page.url) : -1;
-        if (match !== -1) requested = [page.url, ...requested.toSpliced(match, 1)];
-      }
-    }
-    return { opened, blocked: requested.slice(opened.length) };
+    return { opened, blocked: requested };
   }
   browse(...args: string[]) {
     return this.cli.browse(this.target.session, args);

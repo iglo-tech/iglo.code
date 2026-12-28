@@ -170,9 +170,9 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     let popupPermission: PreviewAutomationStatus["popupPermission"];
     let question = false;
     const focus = vi.fn();
-    const targetCreated = () => ({
+    const targetCreated = (id = targetId) => ({
       method: "Target.targetCreated",
-      params: { targetInfo: { targetId, openerId: "opener-target" } },
+      params: { targetInfo: { targetId: id, openerId: "opener-target" } },
     });
     let events: unknown[] = [];
     // The browser announces the window a few reads after the page asked for it.
@@ -361,9 +361,8 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     expect(yield* click("#plain", tabId!)).not.toHaveProperty("popups");
     // Two late siblings resolve their own requests while a new blocked request stays visible.
     targetId = "siblings";
-    vi.spyOn(ArdiaPage.prototype, "openedWindows")
-      .mockResolvedValueOnce({ opened: [], blocked: [url, url] })
-      .mockResolvedValueOnce({ opened: activeTargets(), blocked: [url] });
+    const request = { method: "Page.windowOpen", params: { url } };
+    events = [request, request];
     const readOpener = () =>
       broker.invoke<PreviewAutomationStatus>({
         scope,
@@ -372,6 +371,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
         input: {},
       });
     expect((yield* readOpener()).blockedPopups).toEqual([url, url]);
+    events = [request, targetCreated("one"), targetCreated("two")];
     const siblings = yield* readOpener();
     expect(siblings.tabs?.filter((item) => item.openerTabId === tabId)).toHaveLength(2);
     expect(siblings.blockedPopups).toEqual([url]);
