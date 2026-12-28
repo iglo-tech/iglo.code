@@ -7,10 +7,12 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { PreviewAutomationStatus } from "@t3tools/contracts/previewAutomation";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
+import * as TestClock from "effect/testing/TestClock";
 import * as NodeOS from "node:os";
 
 import * as ServerConfig from "../config.ts";
@@ -170,6 +172,9 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     let targetId = "popup-target";
     let targetUrl = url;
     let awaitingUrl = false;
+    let failFollowUp = false;
+    const clicking = Promise.withResolvers<void>();
+    const discovered = Promise.withResolvers<void>();
     const activeTargets = () => (targetId === "siblings" ? ["one", "two"] : [targetId]);
     let popupPermission: PreviewAutomationStatus["popupPermission"];
     let question = false;
@@ -184,6 +189,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     vi.spyOn(cli, "browse").mockImplementation(async (session, args, input) => {
       if (args[0] === "tab") {
         expect(activeTargets()).toContain(args[1]);
+        if (args[1] === "swept") discovered.resolve();
         return {};
       }
       if (args[0] === "click") {
@@ -191,6 +197,13 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
         if (args[1] === "#done") {
           popupOpen = false;
           throw new Error("Ardia detached the tab before it answered");
+        }
+        if (args[1] === "#sweep") {
+          popupOpen = true;
+          events = [{ method: "Page.windowOpen", params: { url } }, targetCreated()];
+          clicking.resolve();
+          await discovered.promise;
+          return {};
         }
         if (args[1] === "#other") {
           popupOpen = true;
@@ -215,8 +228,13 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
       if (args[1] === "Page.handleJavaScriptDialog") question = false;
       if (args[1] === "events") {
         if (session !== "opener") return { sessionId: "devtools", events: [] };
+        if (failFollowUp) {
+          failFollowUp = false;
+          throw new DOMException("Event read timed out", "TimeoutError");
+        }
         if (created > 0 && --created === 0) events.push(targetCreated());
         const read = events;
+        if (targetId === "delayed" && read.length === 2) failFollowUp = true;
         events = [];
         return { sessionId: "devtools", events: read };
       }
@@ -371,10 +389,22 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     expect((yield* readOpener()).blockedPopups).toEqual([otherUrl]);
     expect((yield* openerControl)?.popupBlocked).toBe(true);
     expect(yield* click("#done", delayed![0]!.tabId)).toEqual({ tabClosed: true });
-    targetId = "retry";
+    // The sweep discovers the late target before the click hands back its event buffer.
+    targetId = "swept";
     targetUrl = otherUrl;
-    const retry = yield* click("#other", tabId!);
-    expect(retry).toEqual({ popups: [{ tabId: expect.any(String), url: otherUrl }] });
+    const inFlight = yield* click("#sweep", tabId!).pipe(Effect.forkChild);
+    yield* Effect.promise(() => clicking.promise);
+    yield* TestClock.adjust("2 seconds");
+    const swept = yield* Fiber.join(inFlight);
+    expect(swept).toEqual({
+      popups: [{ tabId: expect.any(String), url: otherUrl }],
+      blockedPopups: [url],
+    });
+    expect(yield* click("#done", swept.popups![0]!.tabId)).toEqual({ tabClosed: true });
+    targetId = "retry";
+    targetUrl = url;
+    const retry = yield* click("#sign-in", tabId!);
+    expect(retry).toEqual({ popups: [{ tabId: expect.any(String), url }] });
     expect(yield* readOpener()).not.toHaveProperty("blockedPopups");
     expect(yield* openerControl).not.toHaveProperty("popupBlocked");
     expect(yield* click("#done", retry.popups![0]!.tabId)).toEqual({ tabClosed: true });

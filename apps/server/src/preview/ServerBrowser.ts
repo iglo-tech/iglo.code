@@ -735,6 +735,7 @@ const make = Effect.gen(function* () {
     {
       readonly opener: ServerTab;
       readonly ready: Promise<string | undefined>;
+      readonly matched: ServerBrowserPage.PopupRequest | undefined;
       readonly done: Promise<void>;
     }
   >();
@@ -1041,9 +1042,13 @@ const make = Effect.gen(function* () {
     if (serverAtTabLimit() || siblings.length >= AGENT_TAB_LIMIT)
       throw new Error("This page has too many popups open.");
   };
-  const adoptPopup = (opener: ServerTab, targetId: string) => {
+  const adoptPopup = (
+    opener: ServerTab,
+    targetId: string,
+    matched?: ServerBrowserPage.PopupRequest,
+  ) => {
     const existing = popups.get(targetId);
-    if (existing) return existing.ready;
+    if (existing) return existing;
     opener.openingPopups.add(targetId);
     broadcastControl(opener);
     const openerOpen = () => tabs.has(tabKey(opener.threadId, opener.tabId));
@@ -1117,8 +1122,9 @@ const make = Effect.gen(function* () {
         else opener.openingPopups.delete(targetId);
         broadcastControl(opener);
       });
-    popups.set(targetId, { opener, ready, done });
-    return ready;
+    const adoption = { opener, ready, matched, done };
+    popups.set(targetId, adoption);
+    return adoption;
   };
   const popupObserver = (tab: ServerTab) => ({
     get previous() {
@@ -1824,13 +1830,19 @@ const make = Effect.gen(function* () {
     for (const { targetId, openerId, url } of pages ?? []) {
       const opener = candidates.find((tab) => tab.page.target.targetId === openerId);
       if (!opener || popups.has(targetId)) continue;
-      if (!url && opener.openingPopups.has(targetId)) continue;
+      if (!url) {
+        if (!opener.openingPopups.has(targetId)) {
+          opener.openingPopups.add(targetId);
+          broadcastControl(opener);
+        }
+        continue;
+      }
       // An idle opener can miss the creation event when Ardia reconnects.
       const late = opener.blockedPopups.find(
         (item) => item.url === url.slice(0, PREVIEW_URL_MAX_LENGTH),
       );
       if (late) noteBlockedPopups(opener, [], [late]);
-      void adoptPopup(opener, targetId);
+      adoptPopup(opener, targetId, late);
     }
     for (const tab of candidates) {
       for (const pending of tab.openingPopups) {

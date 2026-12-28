@@ -445,7 +445,10 @@ export interface PopupRequest {
 }
 type PopupObserver = {
   readonly previous: ReadonlyArray<PopupRequest>;
-  readonly adopt: (targetId: string) => Promise<string | undefined>;
+  readonly adopt: (targetId: string) => {
+    readonly ready: Promise<string | undefined>;
+    readonly matched: PopupRequest | undefined;
+  };
 };
 
 export class ArdiaPage {
@@ -536,7 +539,10 @@ export class ArdiaPage {
     const resolved: PopupRequest[] = [];
     const requested: string[] = [];
     const read = async () => {
-      const { sessionId, events } = await this.readWindowEvents(deadlineMs);
+      // Reading clears the buffer. A later timeout can't undo the events already consumed.
+      const batch = await this.readWindowEvents(deadlineMs).catch(() => undefined);
+      if (!batch) return false;
+      const { sessionId, events } = batch;
       for (const { method, params } of events) {
         if (method === "Page.windowOpen") {
           requested.push((params.url ?? "").slice(0, PREVIEW_URL_MAX_LENGTH));
@@ -544,7 +550,15 @@ export class ArdiaPage {
         }
         const target = params.targetInfo;
         if (target?.openerId !== this.target.targetId) continue;
-        const ready = observer.adopt(target.targetId);
+        const { ready, matched } = observer.adopt(target.targetId);
+        // The background sweep can see a delayed target before its event reaches the opener.
+        if (matched) {
+          const index = earlier.indexOf(matched);
+          if (index >= 0) earlier.splice(index, 1);
+          const retry = requested.indexOf(matched.url);
+          if (retry >= 0 && (matched.reported || !matched.visible)) requested.splice(retry, 1);
+          continue;
+        }
         // A target may have no URL yet. Reuse adoption's first address when a match is ambiguous.
         const address =
           target.url || (earlier.length || requested.length > 1 ? await ready : undefined);
@@ -559,14 +573,18 @@ export class ArdiaPage {
         if (late >= 0) resolved.push(...earlier.splice(late, 1));
         else if (requested.length) requested.splice(Math.max(0, current), 1);
       }
-      if (!sessionId || sessionId !== this.armedSession) await this.arm(deadlineMs);
+      if (!sessionId || sessionId !== this.armedSession) {
+        this.armedSession = undefined;
+        await this.arm(deadlineMs).catch(() => undefined);
+      }
+      return true;
     };
     await read();
     // The renderer reports the request before the browser process announces the window.
     const settleBy = Math.min(deadlineMs, performance.now() + POPUP_SETTLE_MS);
-    while (requested.length && performance.now() < settleBy) {
+    while (requested.length && performance.now() + 150 < settleBy) {
       await delay(150);
-      await read();
+      if (performance.now() >= settleBy || !(await read())) break;
     }
     return { resolved, blocked: requested };
   }
