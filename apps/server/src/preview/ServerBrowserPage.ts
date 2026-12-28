@@ -213,17 +213,18 @@ const HIDE_BROWSER_UI = `(() => {
 })();`;
 // Ardia cannot see a permission prompt that opened before it attached. Keep the native
 // WindowProxy and opener, but let a new window start its first navigation after the init script.
-const PREPARE_POPUPS = `(() => {
+const PREPARE_POPUPS = String.raw`(() => {
   const prepared = Symbol.for("iglo.preparePopups");
   if (document[prepared]) return;
   document[prepared] = true;
   const open = window.open;
   const start = Symbol.for("iglo.startPopup");
+  const disabled = /(?:^|,)\s*(?:noopener|noreferrer)\s*=\s*(?:no|false|0)\s*(?=,|$)/gi;
   window.open = function (url, name = "", features = "") {
-    const target = typeof url === "string" && url && URL.parse(url, document.baseURI);
+    const target = (typeof url === "string" || url instanceof URL) && url && URL.parse(url, document.baseURI);
     if (!target || !["http:", "https:"].includes(target.protocol) ||
         typeof name !== "string" || (name.startsWith("_") && name.toLowerCase() !== "_blank") ||
-        typeof features !== "string" || /noopener|noreferrer|attributionsrc/i.test(features) ||
+        typeof features !== "string" || /noopener|noreferrer|attributionsrc/i.test(features.replace(disabled, "")) ||
         (this && this !== window) || !navigator.userActivation.isActive) {
       return open.apply(this, arguments);
     }

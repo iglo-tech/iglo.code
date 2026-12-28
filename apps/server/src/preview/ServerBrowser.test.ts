@@ -166,6 +166,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     const url = "https://accounts.example.com/signin";
     let popupOpen = false;
     let targetId = "popup-target";
+    const activeTargets = () => (targetId === "siblings" ? ["one", "two"] : [targetId]);
     let popupPermission: PreviewAutomationStatus["popupPermission"];
     let question = false;
     const focus = vi.fn();
@@ -178,7 +179,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     let created = 0;
     vi.spyOn(cli, "browse").mockImplementation(async (session, args, input) => {
       if (args[0] === "tab") {
-        expect(args).toEqual(["tab", targetId]);
+        expect(activeTargets()).toContain(args[1]);
         return {};
       }
       if (args[0] === "click") {
@@ -215,7 +216,14 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
           result: {
             targetInfos: [
               { targetId: "opener-target", type: "page", url: "https://app.example.com/" },
-              ...(popupOpen ? [{ targetId, type: "page", url, openerId: "opener-target" }] : []),
+              ...(popupOpen
+                ? activeTargets().map((id) => ({
+                    targetId: id,
+                    type: "page",
+                    url,
+                    openerId: "opener-target",
+                  }))
+                : []),
             ],
           },
         };
@@ -351,6 +359,22 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     vi.spyOn(cli, "adopt").mockRejectedValueOnce(new ArdiaGone({ message: "Window closed" }));
     expect(yield* click("#callback", tabId!)).toEqual({});
     expect(yield* click("#plain", tabId!)).not.toHaveProperty("popups");
+    // Two late siblings resolve their own requests while a new blocked request stays visible.
+    targetId = "siblings";
+    vi.spyOn(ArdiaPage.prototype, "openedWindows")
+      .mockResolvedValueOnce({ opened: [], blocked: [url, url] })
+      .mockResolvedValueOnce({ opened: activeTargets(), blocked: [url] });
+    const readOpener = () =>
+      broker.invoke<PreviewAutomationStatus>({
+        scope,
+        tabId: tabId!,
+        operation: "status",
+        input: {},
+      });
+    expect((yield* readOpener()).blockedPopups).toEqual([url, url]);
+    const siblings = yield* readOpener();
+    expect(siblings.tabs?.filter((item) => item.openerTabId === tabId)).toHaveLength(2);
+    expect(siblings.blockedPopups).toEqual([url]);
   }).pipe(Effect.provide(layer)),
 );
 
@@ -397,7 +421,13 @@ it("observes the first popup permission before the page can start a hidden promp
     NodeVM.runInContext(source, context),
   );
   await popup.blockBrowserUi();
-  expect(NodeVM.runInContext('window.open("/login", "signin")', context)).toBe(child);
+  expect(
+    NodeVM.runInContext(
+      'window.open(new URL("/login", document.baseURI), "signin", "noopener=no, noreferrer=0")',
+      context,
+    ),
+  ).toBe(child);
+  expect(open).toHaveBeenLastCalledWith("", "signin", "noopener=no, noreferrer=0");
   expect(navigate).not.toHaveBeenCalled();
   context.document = initial;
   await popup.startPopup();
@@ -416,6 +446,8 @@ it("observes the first popup permission before the page can start a hidden promp
   });
   NodeVM.runInContext('window.open("/other", "_blank", "noopener")', context);
   expect(open).toHaveBeenLastCalledWith("/other", "_blank", "noopener");
+  NodeVM.runInContext('window.open("/other", "_blank", "noopener=no,noreferrer=1")', context);
+  expect(open).toHaveBeenLastCalledWith("/other", "_blank", "noopener=no,noreferrer=1");
 });
 
 it.effect("an answer naming one dialog never reaches the dialog that replaced it", () =>

@@ -280,7 +280,7 @@ interface ServerTab {
   lastReport?: PreviewReportStatusInput;
   openerTabId: PreviewSessionSnapshot["openerTabId"];
   /** Popups the page asked for that never became tabs, until an action reports them. */
-  blockedPopups: string[];
+  blockedPopups: { readonly url: string }[];
   openingPopups: number;
   popupBlocked?: boolean;
 }
@@ -1082,13 +1082,13 @@ const make = Effect.gen(function* () {
           await dropTab(tab, true);
           return;
         }
-        // A target can arrive after the browser's windowOpen event has settled.
-        if (previousFailures === opener.blockedPopups) {
-          const index = previousFailures.findIndex(
-            (requested) => requested === target.url.slice(0, 2048) || requested === tab.url,
-          );
-          if (index >= 0) opener.blockedPopups = previousFailures.toSpliced(index, 1);
-        }
+        // A late target can resolve one earlier request, never a new failure for the same URL.
+        const index = opener.blockedPopups.findIndex(
+          (request) =>
+            previousFailures.includes(request) &&
+            (request.url === target.url.slice(0, 2048) || request.url === tab.url),
+        );
+        if (index >= 0) opener.blockedPopups.splice(index, 1);
         if (!opener.blockedPopups.length) clearBlockedNotice(opener);
         if (!tabs.has(tabKey(tab.threadId, tab.tabId))) return;
         for (const viewer of opener.viewers)
@@ -1117,9 +1117,10 @@ const make = Effect.gen(function* () {
   const noteBlockedPopups = (tab: ServerTab, urls: ReadonlyArray<string>) => {
     if (!urls.length) return;
     tab.popupBlocked = true;
-    tab.blockedPopups = [...tab.blockedPopups, ...urls.map((url) => url.slice(0, 2048))].slice(
-      -BLOCKED_POPUP_LIMIT,
-    );
+    tab.blockedPopups = [
+      ...tab.blockedPopups,
+      ...urls.map((url) => ({ url: url.slice(0, 2048) })),
+    ].slice(-BLOCKED_POPUP_LIMIT);
     broadcastControl(tab);
   };
   /** Adoption continues in the background when the deadline passes first. */
@@ -1163,7 +1164,7 @@ const make = Effect.gen(function* () {
       await Promise.race([refresh(tab, budget).catch(Function.constVoid), delay(budget)]);
     }
     const opened = childrenOf(tab).filter((item) => !before.has(item.tabId));
-    const blocked = tab.blockedPopups;
+    const blocked = tab.blockedPopups.map(({ url }) => url);
     tab.blockedPopups = [];
     return {
       ...asRecord(result),
@@ -1297,7 +1298,9 @@ const make = Effect.gen(function* () {
           viewportSetting: tab.setting,
           viewport: tab.size,
           ...openingStatus(tab),
-          ...(tab.blockedPopups.length === 0 ? {} : { blockedPopups: tab.blockedPopups }),
+          ...(tab.blockedPopups.length === 0
+            ? {}
+            : { blockedPopups: tab.blockedPopups.map(({ url }) => url) }),
           tabs: [...tabs.values()]
             .filter((item) => item.threadId === tab.threadId)
             .map((item) => ({
