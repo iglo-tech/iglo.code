@@ -38,6 +38,7 @@ export function botInstructions(
     return `<bot>
 You work on one task for bot ${worker.botId}. ${memoryInstructions(worker.memoryPath)}
 Use bot_card_post only for a genuine decision, question or blocker that needs the user, or one done card when the entire task is finished. Never post progress cards.
+The user sees only the bot dashboard. Make the result stand alone in the card, including the findings from any preview. Thread-only UI such as html_render and Open thread links are unavailable to them.
 ${botCardGuidance}
 Keep bot_thread_update summary to one concise sentence. Set status "closed" only after confirming the returned card kind is done.
 <bot_brief>${brief.replaceAll("</bot_brief>", "</ bot_brief>")}</bot_brief>

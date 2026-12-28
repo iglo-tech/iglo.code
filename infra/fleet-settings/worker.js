@@ -359,7 +359,7 @@ export class Bots extends DurableObject {
           ),
         };
       }
-      return this.registerThread(id, input, now);
+      return this.registerThread(id, input, now, input.ensureOnly === true);
     }
     const {
       id: botId = crypto.randomUUID(),

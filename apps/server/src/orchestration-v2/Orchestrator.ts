@@ -2549,9 +2549,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       .findThread(threadId)
       .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
 
+  // Unlinking a review removes reviewTarget. The retained creation event still identifies
+  // the reviewer, including in an older launch's chain of parents.
+  const wasIndependentTopic = (threadId: ThreadId) =>
+    eventSink
+      .stream({ threadId, eventType: "thread.created", throughSequence: Number.MAX_SAFE_INTEGER })
+      .pipe(
+        Stream.runHead,
+        Effect.map(
+          Option.exists(
+            ({ event }) => event.type === "thread.created" && isIndependentTopic(event.payload),
+          ),
+        ),
+        Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+      );
+
   // Older independent launches kept only the launcher. Repair their ownership on the next
   // message, never by walking completed conversations at startup.
-  const withBotWorker = Effect.fnUntraced(function* (thread: OrchestrationV2AppThread) {
+  const withBotWorker = Effect.fnUntraced(function* (
+    thread: OrchestrationV2AppThread,
+    source: "launch" | "resume",
+  ) {
     if (thread.bot || !thread.launchedByThreadId || !isIndependentTopic(thread)) return thread;
     let current = thread;
     const seen = new Set<ThreadId>();
@@ -2570,7 +2588,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         !isIndependentTopic(owner)
       )
         break;
-      if (owner.bot?.botId) return { ...thread, bot: owner.bot };
+      if (owner.bot?.botId) {
+        for (const threadId of seen) {
+          if (source === "launch" && threadId === thread.id) continue;
+          if (!(yield* wasIndependentTopic(threadId))) return thread;
+        }
+        return { ...thread, bot: owner.bot };
+      }
       if (owner.bot) break;
       current = owner;
     }
@@ -3245,7 +3269,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages">,
     message: Pick<OrchestrationV2ConversationMessage, "scheduledTaskId" | "idleCompaction">,
   ) {
-    const thread = yield* withBotWorker(current);
+    const thread = yield* withBotWorker(current, "resume");
     const previous = runs.findLast((run) => run.status === "completed");
     if (
       (message.scheduledTaskId === undefined && message.idleCompaction === undefined) ||
@@ -5388,7 +5412,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       providerInstanceId: command.modelSelection.instanceId,
       occurredAt: now,
-      payload: yield* withBotWorker(thread),
+      payload: yield* withBotWorker(thread, "launch"),
     });
     if (command.importedNativeThread !== undefined) {
       const providerThreadId = nativeImportProviderThreadId(

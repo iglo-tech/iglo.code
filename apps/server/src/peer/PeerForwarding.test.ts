@@ -18,7 +18,10 @@ import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2Run,
 } from "@t3tools/contracts/orchestrationV2";
-import { OrchestratorMcpThreadListItem } from "@t3tools/contracts/orchestratorMcp";
+import {
+  OrchestratorMcpThreadListItem,
+  OrchestratorMcpThreadSendResult,
+} from "@t3tools/contracts/orchestratorMcp";
 import { Project } from "@t3tools/contracts/project";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { SourceControlCloneRepositoryInput } from "@t3tools/contracts/sourceControl";
@@ -38,6 +41,7 @@ import * as McpServer from "effect/ai/McpServer";
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { makeRemote } from "../bots/BotThreads.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -788,6 +792,18 @@ it.effect("an agent here works on a linked environment's threads within its own 
       });
       expect(failureOf(planned)).toMatchObject({ code: "interaction_mode_escalation_denied" });
       expect((yield* Ref.get(seen)).sends).toHaveLength(1);
+
+      const botReplyTo = ["decision", "question"];
+      yield* makeRemote(a.peers, {})(
+        box.environmentId,
+        "thread_send",
+        { threadId: boxThread, message: "Proceed." },
+        OrchestratorMcpThreadSendResult,
+        botReplyTo,
+      );
+      const [ordinary, reply] = (yield* Ref.get(seen)).sends;
+      expect(ordinary?.botReplyTo).toBeUndefined();
+      expect(reply).toMatchObject({ threadId: boxThread, text: "Proceed.", botReplyTo });
 
       // stop=true stops the thread there as its Stop button does: the whole
       // thread and the tasks it delegated, not just the running turn.

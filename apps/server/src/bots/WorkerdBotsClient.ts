@@ -86,7 +86,7 @@ export const makeClient = (
       request("bots/" + segment(id) + "/archive", B.BotResult, { archived }),
     threads: (id: string, status: B.BotThreadStatus | "all" = "active") =>
       request("bots/" + segment(id) + "/threads?status=" + status, B.ThreadsResult),
-    register: (id: string, input: B.BotThreadInput & { expectedVersion?: number }) =>
+    register: (id: string, input: B.BotThreadInput & { readonly ensureOnly?: boolean }) =>
       request("bots/" + segment(id) + "/threads", B.ThreadResult, input),
     post: (
       input: typeof B.PostInput.Type &

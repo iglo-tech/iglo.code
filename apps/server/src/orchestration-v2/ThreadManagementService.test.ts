@@ -195,6 +195,23 @@ it("stamps authoritative provenance on commands that create threads or messages"
   expect(stamped).not.toHaveProperty("workflowRun");
   expect(stamped).not.toHaveProperty("launchedByThreadId");
   expect(stamped).not.toHaveProperty("bot");
+  const reply = ThreadManagementService.withCreationProvenance(
+    {
+      type: "message.dispatch",
+      commandId: CommandId.make("command:reply"),
+      messageId: MessageId.make("message:reply"),
+      threadId: command.threadId,
+      text: "Continue",
+      context: { version: 1, records: [], botReplyTo: ["forged"] },
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "server",
+    },
+    { createdBy: "user", creationSource: "web" },
+  );
+  expect(reply).toMatchObject({ creationSource: "web", context: { version: 1, records: [] } });
+  expect(reply).not.toHaveProperty("context.botReplyTo");
 });
 
 it.effect(

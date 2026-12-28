@@ -121,6 +121,8 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
     assert.include(standing, "project/inbox");
     assert.include(standing, "bot_card_post");
     assert.include(standing, "bot_thread_update");
+    assert.include(standing, "stand alone");
+    assert.include(standing, "Open thread");
     const launch = {
       createdBy: "agent",
       creationSource: "mcp",
@@ -150,6 +152,32 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
       },
     });
     assert.isUndefined((yield* projections.getThread(review)).bot);
+    const continueTask = (threadId: ThreadId) =>
+      orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("continue-" + threadId),
+        threadId,
+        messageId: MessageId.make("reply-" + threadId),
+        text: "What happens next?",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "server",
+      });
+    yield* orchestrator.dispatch({
+      type: "thread.pull-request.unlink",
+      commandId: CommandId.make("unlink"),
+      threadId: review,
+      host: "github.com",
+      repository: "acme/app",
+      number: 42,
+    });
+    yield* continueTask(review);
+    assert.isUndefined((yield* projections.getThread(review)).bot);
+    const reviewChild = ThreadId.make("thread:review-child");
+    yield* create(reviewChild, { ...launch, launchedByThreadId: review });
+    yield* continueTask(reviewChild);
+    assert.isUndefined((yield* projections.getThread(reviewChild)).bot);
 
     // Older versions recorded only the launcher. Continue that topic without replaying its history.
     const { bot: _metadata, ...old } = plan;
@@ -163,17 +191,7 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
     const nested = ThreadId.make("thread:nested");
     yield* create(nested, { ...launch, launchedByThreadId: topic });
     assert.deepStrictEqual((yield* projections.getThread(nested)).bot, metadata);
-    yield* orchestrator.dispatch({
-      type: "message.dispatch",
-      commandId: CommandId.make("continue-topic"),
-      threadId: topic,
-      messageId: MessageId.make("reply"),
-      text: "What happens next?",
-      attachments: [],
-      dispatchMode: { type: "start_immediately" },
-      createdBy: "user",
-      creationSource: "server",
-    });
+    yield* continueTask(topic);
     assert.deepStrictEqual((yield* projections.getThread(topic)).bot, metadata);
     assert.strictEqual((yield* projections.getThreadShell(topic))?.botId, metadata.botId);
     const { bot: _bot, ...plain } = bot;

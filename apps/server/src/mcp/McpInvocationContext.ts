@@ -1,5 +1,6 @@
 import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BotReplyTo } from "@t3tools/contracts/composerContext";
 import type {
   OrchestrationV2LinkedSender,
   OrchestrationV2ThreadReference,
@@ -16,6 +17,9 @@ import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as McpSchema from "effect/ai/McpSchema";
 import type { McpToolExposureMode } from "@t3tools/provider-core/server/mcpSession";
 import { formatThreadLink, hostedThreadLink } from "@t3tools/shared/threadLinks";
 
@@ -84,6 +88,16 @@ export const SENDER_THREAD_HEADER = "t3-sender-thread";
 
 /** A header because older peers reject unknown tool arguments. */
 export const QUESTION_CURSOR_HEADER = "t3-question-cursor";
+
+export const BOT_REPLY_TO_META = "iglo.code/bot-reply-to";
+const isBotReplyTo = Schema.is(BotReplyTo);
+
+export const linkedBotReplyTo = Effect.fnUntraced(function* (scope: McpInvocationScope) {
+  if (!scope.client?.linked || scope.client.senderThread || scope.thread) return;
+  const client = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpServerClient));
+  const ids = client?.requestMetadata?.[BOT_REPLY_TO_META];
+  return isBotReplyTo(ids) ? ids : undefined;
+});
 
 /**
  * `T3-Link-Label: <URI-encoded name>`: a linked environment's current name. The

@@ -175,6 +175,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import {
   callerThread,
   clientModeCeiling,
+  linkedBotReplyTo,
   type McpInvocationScope,
   type McpThreadInvocationScope,
   requireThreadScope,
@@ -4782,6 +4783,7 @@ const make = Effect.gen(function* () {
         requestKey: key,
         operation: "thread-send",
       });
+      const botReplyTo = yield* linkedBotReplyTo(scope);
       const result = yield* threadManagement
         .sendToThread({
           projectId: target.thread.projectId,
@@ -4797,6 +4799,7 @@ const make = Effect.gen(function* () {
             ? { linkedSender: scope.client.senderThread }
             : {}),
           messageId,
+          ...(botReplyTo && { botReplyTo }),
           text: input.message,
           attachments: [],
           mode,

@@ -154,6 +154,13 @@ export function withCreationProvenance(
   command: OrchestrationV2Command,
   provenance: ThreadManagementProvenance,
 ): OrchestrationV2Command {
+  if (
+    (command.type === "message.dispatch" || command.type === "queued-run.edit") &&
+    command.context?.botReplyTo
+  ) {
+    const { botReplyTo: _botReplyTo, ...context } = command.context;
+    command = { ...command, context };
+  }
   switch (command.type) {
     case "thread.create": {
       // Only the server can supply these fields when launching a thread.
@@ -231,6 +238,7 @@ export interface ThreadManagementSendInput {
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly senderThreadId?: ThreadId;
   readonly linkedSender?: OrchestrationV2LinkedSender;
+  readonly botReplyTo?: ReadonlyArray<string>;
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly modelSelection?: ModelSelection;
@@ -1189,6 +1197,9 @@ const make = Effect.gen(function* () {
       ...(input.scheduledTaskId === undefined ? {} : { scheduledTaskId: input.scheduledTaskId }),
       ...(input.senderThreadId === undefined ? {} : { senderThreadId: input.senderThreadId }),
       ...(input.linkedSender === undefined ? {} : { linkedSender: input.linkedSender }),
+      ...(input.botReplyTo && {
+        context: { version: 1 as const, records: [], botReplyTo: input.botReplyTo },
+      }),
       text: input.text,
       attachments: input.attachments,
       ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),

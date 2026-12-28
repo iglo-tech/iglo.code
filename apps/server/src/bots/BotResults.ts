@@ -19,6 +19,24 @@ import { forkParked } from "../serverActivation.ts";
 import { isIndependentTopic } from "./botTopic.ts";
 import { WorkerdBotsClient } from "./WorkerdBotsClient.ts";
 
+const ACKNOWLEDGEMENT =
+  /^(?:ok(?:ay)?|got it|understood|noted|will do|thanks|thank you|okej|dzięki|dziękuję|jasne|rozumiem|dobrze|przyjąłem|przyjęłam|przyjęte|zanotowane|zrozumiałem|zrozumiałam|w porządku|👍)$/iu;
+const POLISH_PROGRESS =
+  /^(?:sprawdzam|sprawdzę|zerknę|przejrzę|testuję|uruchamiam|czekam|dam znać|biorę się za)(?:\s|$)/iu;
+
+function isInterim(text: string) {
+  if (text.includes("?")) return false;
+  return text.split(/\n|[.!…,](?:\s|$)/u).every((part) => {
+    const line = part.trim().replace(/^(?:then|next|teraz|potem|następnie|najpierw)\s+/iu, "");
+    return (
+      !line ||
+      ACKNOWLEDGEMENT.test(line) ||
+      POLISH_PROGRESS.test(line) ||
+      looksLikeInterimNarration(line)
+    );
+  });
+}
+
 function finalReply(run: OrchestrationV2Run, items: ReadonlyArray<OrchestrationV2TurnItem>) {
   let plan = "";
   let final = "";
@@ -29,12 +47,17 @@ function finalReply(run: OrchestrationV2Run, items: ReadonlyArray<OrchestrationV
       plan = item.markdown.trim();
       unphased = "";
     }
-    if (item.type !== "assistant_message" || item.streaming || item.delivery) continue;
+    if (
+      item.type !== "assistant_message" ||
+      item.streaming ||
+      item.delivery ||
+      (item.phase && item.phase !== "final_answer")
+    )
+      continue;
     const text = item.text.trim();
-    if (!text) continue;
+    if (!text || isInterim(text)) continue;
     if (item.phase === "final_answer") final = text;
-    else if (!item.phase && (/[?\n]/.test(text) || !looksLikeInterimNarration(text)))
-      unphased = text;
+    else unphased = text;
   }
   const answer = final || unphased;
   if (!plan || answer.includes(plan)) return answer;
@@ -58,8 +81,9 @@ export const make = Effect.fn("BotResults.make")(function* (environmentId: Envir
         (!thread.launchedFrom && !thread.launchedByThreadId)
       )
         return;
+      // Older Fleet workers ignore ensureOnly. Avoid overwriting a known summary on those too.
       if (!(yield* client.threads(botId, "all")).threads.some(matches))
-        yield* client.register(botId, { ...target, title: thread.title });
+        yield* client.register(botId, { ...target, title: thread.title, ensureOnly: true });
       return;
     }
     if (event.type !== "run.updated") return;
@@ -90,7 +114,6 @@ export const make = Effect.fn("BotResults.make")(function* (environmentId: Envir
       shell.status !== "completed" ||
       shell.pendingRuntimeRequest ||
       shell.runningSubagentCount ||
-      shell.latestRunBackgroundWake ||
       shell.latestRunQuiet ||
       backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])
     )
@@ -99,44 +122,45 @@ export const make = Effect.fn("BotResults.make")(function* (environmentId: Envir
       threadId,
       ["messages", "turnItems"],
       {
-        messageIds: [run.userMessageId],
+        messageRunIds: [run.id],
+        messageRoles: ["user"],
         turnItemRunId: run.id,
         turnItemTypes: ["assistant_message", "proposed_plan"],
         turnItemStatuses: ["completed"],
       },
     );
-    const prompt = messages[0];
-    if (prompt?.idleCompaction || prompt?.scheduledTaskId || prompt?.notification) return;
+    const prompt = messages.find((message) => message.id === run.userMessageId);
+    if (prompt?.idleCompaction || prompt?.scheduledTaskId) return;
+    // Delivery must send before committing the Fleet answer. Even a steered reply can
+    // finish while its own source cards are still open on the dashboard.
+    const replyingTo = new Map(
+      messages.flatMap(
+        ({ context, createdAt }) =>
+          context?.botReplyTo?.map((id) => [id, DateTime.toEpochMillis(createdAt)] as const) ?? [],
+      ),
+    );
+    if (shell.latestRunBackgroundWake && !replyingTo.size) return;
     const body = finalReply(run, turnItems);
     if (!body) return;
     const { cards = [] } = yield* client.cards({ botId, status: "all" });
     const topic = cards.filter(matches);
     const dedupeKey = "result:" + run.id;
-    // Answer delivery starts the next turn before marking the old card answered. Its
-    // updatedAt may therefore fall inside that turn even though it predates the reply.
     const started = DateTime.toEpochMillis(run.startedAt ?? run.requestedAt);
     if (
       topic.some(
         (card) =>
-          card.status === "open" ||
-          card.status === "later" ||
           card.dedupeKey === dedupeKey ||
-          (card.status === "dismissed" && card.updatedAt >= started) ||
-          card.createdAt >= started,
+          (replyingTo.has(card.id)
+            ? card.status === "dismissed"
+            : card.status === "open" || card.status === "later" || card.updatedAt >= started),
       )
     )
       return;
     const current = (yield* client.threads(botId, "all")).threads.find(matches);
-    // A worker can close its task while the Done card still accepts a follow-up.
+    // A reply can steer a turn that began before the worker closed its task.
     if (
       current?.status === "closed" &&
-      (current.updatedAt >= started ||
-        !topic.some(
-          (card) =>
-            card.status === "answered" &&
-            card.answer?.action !== "ack" &&
-            card.updatedAt >= current.updatedAt,
-        ))
+      !topic.some((card) => (replyingTo.get(card.id) ?? 0) > current.updatedAt)
     )
       return;
     if ((yield* client.getBot(botId)).archived) return;

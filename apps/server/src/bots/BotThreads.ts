@@ -32,6 +32,7 @@ export const makeRemote = (
     tool: string,
     args: Record<string, unknown>,
     success: S,
+    botReplyTo?: ReadonlyArray<string>,
   ) {
     if (links.disabled !== undefined) return yield* failure(links.disabled);
 
@@ -39,6 +40,7 @@ export const makeRemote = (
       environmentId,
       tool,
       arguments: args,
+      ...(botReplyTo && { botReplyTo }),
       limits: { runtimeMode: "full-access", interactionMode: "default" },
       success,
     });
@@ -146,13 +148,18 @@ export const make = Effect.gen(function* () {
     Effect.mapError((error) => failure(error.message)),
   );
   const send = Effect.fn("BotThreads.send")(
-    function* ({ environmentId, threadId }: BotTarget, text: string) {
+    function* (
+      { environmentId, threadId }: BotTarget,
+      text: string,
+      botReplyTo?: ReadonlyArray<string>,
+    ) {
       if (environmentId !== local) {
         yield* remote(
           environmentId,
           "thread_send",
           { threadId, message: text },
           OrchestratorMcpThreadSendResult,
+          botReplyTo,
         );
         return;
       }
@@ -162,6 +169,7 @@ export const make = Effect.gen(function* () {
         threadId,
         commandId: CommandId.make(yield* random.uuidV4()),
         messageId: MessageId.make(yield* random.uuidV4()),
+        ...(botReplyTo && { botReplyTo }),
         text,
         attachments: [],
         mode: "auto",

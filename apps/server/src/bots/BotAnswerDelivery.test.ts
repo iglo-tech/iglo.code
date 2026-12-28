@@ -13,9 +13,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { bot, layer, post, target } from "../../testkit/Bots.ts";
 import {
+  makeMessage,
   makeRun,
   makeThread,
   makeTurnItem,
+  messageUpdatedEvent,
   runEvent,
   threadCreatedEvent,
   turnItemUpdatedEvent,
@@ -25,6 +27,14 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { make } from "./BotAnswerDelivery.ts";
 import * as BotResults from "./BotResults.ts";
 import { WorkerdBotsClient, failure } from "./WorkerdBotsClient.ts";
+
+const resultsLayer = Layer.merge(
+  layer,
+  ProjectionStore.layer.pipe(
+    Layer.provide(NodeCrypto.layerDigest),
+    Layer.provide(SqlitePersistence.layerMemory),
+  ),
+);
 
 it.effect("keeps a split plan and its unreported follow-up replyable only in their own topic", () =>
   Effect.gen(function* () {
@@ -50,9 +60,41 @@ it.effect("keeps a split plan and its unreported follow-up replyable only in the
       .pipe(
         Effect.map(({ cards }) => cards?.filter((c) => c.environmentId === environmentId) ?? []),
       );
-    const finish = Effect.fnUntraced(function* (ordinal: number, start: number) {
-      const now = DateTime.makeUnsafe(start);
-      const run = makeRun(threadId, RunId.make("run-" + ordinal), now, { ordinal });
+    const finish = Effect.fnUntraced(function* (
+      ordinal: number,
+      completedAt: number,
+      text?: string,
+      botReplyTo?: ReadonlyArray<string>,
+    ) {
+      const now = DateTime.makeUnsafe(completedAt);
+      // The reply steers a wake already running when the worker closed its previous task.
+      const start = text ? DateTime.makeUnsafe(1) : now;
+      const run = makeRun(threadId, RunId.make("run-" + ordinal), start, {
+        ordinal,
+        completedAt: now,
+      });
+      if (text) {
+        const prompt = makeMessage(threadId, run.userMessageId, start, {
+          role: "user",
+          createdBy: "agent",
+          runId: run.id,
+          notification: { source: { kind: "command" }, outcome: "updated", summary: "Running" },
+        });
+        yield* store.apply(messageUpdatedEvent("wake-" + ordinal, prompt));
+        yield* store.apply(
+          messageUpdatedEvent(
+            "steer-" + ordinal,
+            makeMessage(threadId, MessageId.make("steer-" + ordinal), now, {
+              role: "user",
+              createdBy: "agent",
+              creationSource: "mcp",
+              context: { version: 1, records: [], botReplyTo },
+              runId: run.id,
+              text,
+            }),
+          ),
+        );
+      }
       const itemId = TurnItemId.make("item-" + ordinal);
       const item =
         ordinal === 1
@@ -72,7 +114,7 @@ it.effect("keeps a split plan and its unreported follow-up replyable only in the
               streaming: false,
             });
       yield* store.apply(turnItemUpdatedEvent("item-" + ordinal, item));
-      const event = runEvent("done-" + ordinal, "run.updated", run);
+      const event = runEvent("done-" + ordinal, "run.updated", run, now);
       yield* store.apply(event);
       return event;
     });
@@ -82,30 +124,38 @@ it.effect("keeps a split plan and its unreported follow-up replyable only in the
     const [plan] = yield* cards;
     assert.isDefined(plan);
     assert.deepInclude(plan, { ...target, kind: "done", title: "Pilot", body: "## Plan" });
-    const sent: string[] = [];
-    const delivery = yield* make((destination, text) =>
-      Effect.sync(() => {
-        assert.deepEqual(destination, target);
-        sent.push(text);
-      }),
-    );
     const { thread: previous } = yield* client.register(bot.id, {
       ...target,
       title: "Pilot",
       status: "closed",
     });
+    const completions: Array<typeof first> = [];
+    const delivery = yield* make((destination, text, botReplyTo) =>
+      Effect.gen(function* () {
+        assert.deepEqual(destination, target);
+        assert.deepEqual(botReplyTo, [plan.id]);
+        assert.include(text, "Continue");
+        const second = yield* finish(2, previous.updatedAt + 1, text, botReplyTo);
+        completions.push(second);
+        yield* receive(second);
+        yield* receive(second);
+        assert.equal((yield* client.getCard(plan.id)).status, "open");
+      }).pipe(Effect.orDie),
+    );
     yield* delivery.answer({ cardId: plan.id, answer: { freeText: "Continue" } });
-    yield* receive(first);
-    assert.lengthOf(yield* cards, 1);
-    const second = yield* finish(2, previous.updatedAt + 1);
-    yield* receive(second);
-    const reply = (yield* cards).find((card) => card.id !== plan.id);
+    const [second] = completions;
+    assert.isDefined(second);
+    const open = (yield* cards).filter((card) => card.status === "open");
+    assert.lengthOf(open, 1);
+    const [reply] = open;
     assert.isDefined(reply);
+    assert.notEqual(reply.id, plan.id);
     assert.equal(reply.body, "Who should join?");
     yield* delivery.answer({ cardId: reply.id, answer: { action: "ack" } });
+    yield* receive(first);
     yield* receive(second);
     assert.lengthOf(yield* cards, 2);
-    assert.lengthOf(sent, 1);
+    assert.lengthOf(completions, 1);
     yield* client.register(bot.id, { ...target, title: "Pilot", status: "active" });
     const { card: decision } = yield* client.post(post);
     const reported = yield* finish(3, decision.createdAt);
@@ -129,17 +179,58 @@ it.effect("keeps a split plan and its unreported follow-up replyable only in the
     yield* receive(closed);
     assert.lengthOf(yield* cards, 4);
     assert.equal((yield* client.threads(bot.id, "closed")).threads[0]?.threadId, threadId);
-  }).pipe(
-    Effect.provide(
-      Layer.merge(
-        layer,
-        ProjectionStore.layer.pipe(
-          Layer.provide(NodeCrypto.layerDigest),
-          Layer.provide(SqlitePersistence.layerMemory),
-        ),
-      ),
-    ),
-  ),
+  }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect("keeps substantive results after a wake and skips progress and acknowledgements", () =>
+  Effect.gen(function* () {
+    const client = yield* WorkerdBotsClient;
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const receive = yield* BotResults.make(target.environmentId);
+    const now = DateTime.makeUnsafe(0);
+    const result = "The pilot starts Monday.";
+    const cases = [
+      ["command", "completed", [result, "Got it."]],
+      ["command", "updated", [result]],
+      ["system", "updated", ["Thanks, noted.", "Dzięki, przyjęte.", "Jasne, sprawdzę."]],
+      ["system", "updated", ["I'll check the metrics.\nThen I'll update you."]],
+      ["system", "updated", ["Czy zaczynamy w poniedziałek?"]],
+    ] as const;
+    for (const [index, [kind, outcome, lines]] of cases.entries()) {
+      const threadId = ThreadId.make("wake-" + index);
+      const run = makeRun(threadId, RunId.make("run-" + index), now);
+      const thread = makeThread(threadId, now, { bot: { botId: bot.id, brief: "Help ship it" } });
+      yield* store.apply(threadCreatedEvent("launch-" + index, thread));
+      const prompt = makeMessage(threadId, run.userMessageId, now, {
+        role: "user",
+        createdBy: "agent",
+        runId: run.id,
+        notification: { source: { kind }, outcome, summary: "Task update" },
+      });
+      yield* store.apply(messageUpdatedEvent("prompt-" + index, prompt));
+      for (const [ordinal, text] of lines.entries()) {
+        const id = index + "-" + ordinal;
+        const item = makeTurnItem(threadId, TurnItemId.make(id), now, {
+          type: "assistant_message",
+          messageId: MessageId.make(id),
+          runId: run.id,
+          ordinal: ordinal + 1,
+          ...(kind === "system" ? { phase: "final_answer" as const } : {}),
+          text,
+          streaming: false,
+        });
+        yield* store.apply(turnItemUpdatedEvent("item-" + id, item));
+      }
+      const event = runEvent("done-" + index, "run.updated", run);
+      yield* store.apply(event);
+      yield* receive(event);
+    }
+    const cards = (yield* client.cards({ botId: bot.id })).cards;
+    assert.deepEqual(cards?.map((card) => card.body).sort(), [
+      "Czy zaczynamy w poniedziałek?",
+      result,
+    ]);
+  }).pipe(Effect.provide(resultsLayer)),
 );
 
 it.effect("coalesces structured replies and silently records empty done acknowledgements", () =>

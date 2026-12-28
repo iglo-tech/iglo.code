@@ -163,6 +163,9 @@ it("keeps one mapping per environment and thread, including closed threads", asy
   expect(await request(path, thread)).toMatchObject({ thread: { id: "host:t", status: "active" } });
   await request(path, { ...thread, environmentId: "other" });
   await request(path, { ...thread, status: "closed", summary: "Finished" });
+  expect(await request(path, { ...thread, ensureOnly: true })).toMatchObject({
+    thread: { status: "closed", summary: "Finished" },
+  });
   await request("bots/two/threads", thread, 409);
   await request("cards", { ...card, botId: "two" }, 409);
   expect((await request(path + "?status=all")).threads).toHaveLength(2);

@@ -81,7 +81,8 @@ export const make = Effect.fn("BotAnswerDelivery.make")(function* (send: BotThre
         .map((item) => item.message)
         .filter(Boolean)
         .join("\n\n");
-      const delivery = text ? yield* Effect.result(send(target, text)) : undefined;
+      const cardIds = pending.map(({ entry }) => entry.cardId);
+      const delivery = text ? yield* Effect.result(send(target, text, cardIds)) : undefined;
       const failed = delivery && Result.isFailure(delivery);
       if (failed) error ??= delivery.failure;
       // Fleet's answer transition is irreversible. Silent acknowledgements need no delivery.
