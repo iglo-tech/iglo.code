@@ -562,6 +562,9 @@ export class ArdiaPage {
         // A target may have no URL yet. Reuse adoption's first address when a match is ambiguous.
         const address =
           target.url || (earlier.length || requested.length > 1 ? await ready : undefined);
+        // A lookup still pending at the deadline cannot settle a different request.
+        // Keep the candidates for the next sweep, which can match the target by its address.
+        if (address === "") continue;
         const url = address?.slice(0, PREVIEW_URL_MAX_LENGTH);
         const current = requested.indexOf(url ?? "");
         // A retry at the same address takes precedence over a reported or dismissed failure.

@@ -1055,18 +1055,19 @@ const make = Effect.gen(function* () {
     let key: string | undefined;
     const ready = (async () => {
       const deadline = performance.now() + POPUP_CHECK_MS;
-      const find = async () =>
-        (await opener.page.pages(Math.max(1, Math.floor(deadline - performance.now())))).find(
-          (page) => page.targetId === targetId,
+      // Only a successful list without this ID establishes that the window closed.
+      const find = () =>
+        opener.page.pages(Math.max(1, Math.floor(deadline - performance.now()))).then(
+          (pages) => pages.find((page) => page.targetId === targetId)?.url,
+          (error: unknown) => (isGone(error) ? undefined : ""),
         );
-      let target = await find();
-      // Ardia attaches to a new window only once it has an address.
-      while (openerOpen() && target?.url === "" && performance.now() + 150 < deadline) {
+      let url = await find();
+      while (openerOpen() && url === "" && performance.now() + 150 < deadline) {
         await delay(150);
-        target = await find();
+        url = await find();
       }
-      return target?.url.slice(0, PREVIEW_URL_MAX_LENGTH);
-    })().catch(() => "");
+      return url?.slice(0, PREVIEW_URL_MAX_LENGTH);
+    })();
     const done = (async () => {
       const url = await ready;
       if (url === undefined) {

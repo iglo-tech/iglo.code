@@ -171,7 +171,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     let popupOpen = false;
     let targetId = "popup-target";
     let targetUrl = url;
-    let awaitingUrl = false;
+    const targetLookups: (string | DOMException)[] = [];
     let failFollowUp = false;
     const clicking = Promise.withResolvers<void>();
     const discovered = Promise.withResolvers<void>();
@@ -239,8 +239,8 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
         return { sessionId: "devtools", events: read };
       }
       if (args[1] === "Target.getTargets") {
-        const address = awaitingUrl ? "" : targetUrl;
-        if (popupOpen) awaitingUrl = false;
+        const address = popupOpen ? (targetLookups.shift() ?? targetUrl) : targetUrl;
+        if (address instanceof DOMException) throw address;
         return {
           result: {
             targetInfos: [
@@ -382,7 +382,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     // Reporting a failed attempt must not let its delayed target hide the next failure.
     targetId = "delayed";
     expect(yield* click("#blocked", tabId!)).toEqual({ blockedPopups: [url] });
-    awaitingUrl = true;
+    targetLookups.push(new DOMException("Target lookup timed out", "TimeoutError"), "");
     const { popups: delayed, ...other } = yield* click("#other", tabId!);
     expect(delayed).toEqual([{ tabId: expect.any(String), url }]);
     expect(other).toEqual({ blockedPopups: [otherUrl] });
