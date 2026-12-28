@@ -184,8 +184,14 @@ const make = Effect.gen(function* () {
     ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
     const { environmentId: _target, ...args } = encoded;
     const botTask =
-      (toolName === "thread_launch" || toolName === "thread_import") && isBotTask(caller);
-    if (botTask) args.interactionMode = "default";
+      (toolName === "thread_launch" ||
+        toolName === "thread_import" ||
+        toolName === "schedule_task") &&
+      isBotTask(caller);
+    if (botTask && toolName === "schedule_task") {
+      if (args.runModes && typeof args.runModes === "object")
+        args.runModes = { ...args.runModes, interactionMode: "default" };
+    } else if (botTask) args.interactionMode = "default";
     yield* assertWithinLinkAccess(environmentId, args.runtimeMode);
     // A pending upload lives here, so it cannot go with the call.
     if (Array.isArray(args.attachments) && args.attachments.length > 0) {

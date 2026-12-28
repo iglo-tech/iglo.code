@@ -32,6 +32,8 @@ it.live("runs one job at a time, best priority first, and wakes the thread with 
     });
     expect(yield* runner.hasWakeForRun(threadId)).toBe(true);
     const queued = yield* runner.snapshot;
+    expect(yield* runner.hasWakeForRun(threadId, RunId.make("origin"))).toBe(true);
+    expect(yield* runner.hasWakeForRun(threadId, RunId.make("other"))).toBe(false);
     expect(queued.queued.map((job) => [job.id, job.queuePosition])).toEqual([
       [failing.id, 1],
       [scheduled.id, 2],
@@ -43,6 +45,7 @@ it.live("runs one job at a time, best priority first, and wakes the thread with 
 
     const woke = yield* Fiber.join(completion);
     expect(Option.getOrThrow(woke).sourceRunId).toBe("origin");
+    expect(yield* runner.hasWakeForRun(threadId, RunId.make("origin"))).toBe(true);
     expect(Option.getOrThrow(woke).job).toMatchObject({
       id: failing.id,
       status: "failed",
@@ -107,9 +110,11 @@ it.live(
         cwd: "/",
         timeoutMinutes: 1,
         threadId,
+        sourceRunId: RunId.make("waited"),
         waitFor: "30 seconds",
       });
       expect(waited.status).toBe("succeeded");
+      expect(yield* runner.hasWakeForRun(threadId, RunId.make("waited"))).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 

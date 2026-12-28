@@ -1,7 +1,8 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { BotTarget } from "@t3tools/contracts/bots";
+import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotCardRecord, BotTarget, ThreadsResult } from "@t3tools/contracts/bots";
 import {
   idleCompactionOf,
+  type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
@@ -14,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
+import { LocalJobRunner } from "../localJobs/LocalJobRunner.ts";
 import { EventSinkV2 } from "../orchestration-v2/EventSink.ts";
 import {
   isBackgroundWakeRunForShell,
@@ -26,8 +28,8 @@ import { WorkerdBotsClient } from "./WorkerdBotsClient.ts";
 
 const ACKNOWLEDGEMENT =
   /^(?:ok(?:ay)?|got it|understood|noted|will do|thanks|thank you|okej|dzięki|dziękuję|jasne|rozumiem|dobrze|przyjąłem|przyjęłam|przyjęte|zanotowane|zrozumiałem|zrozumiałam|w porządku|👍)$/iu;
-const POLISH_PROGRESS =
-  /^(?:sprawdzam|sprawdzę|zerknę|przejrzę|testuję|uruchamiam|czekam|dam znać|biorę się za)(?:\s|$)/iu;
+const PROGRESS =
+  /^(?:i(?:['’]ll| will) report back|wrócę z wynikami|odezwę się|sprawdzam|sprawdzę|zerknę|przejrzę|testuję|uruchamiam|czekam|dam znać|biorę się za)(?:\s|$)/iu;
 
 function isInterim(text: string) {
   if (text.includes("?")) return false;
@@ -38,7 +40,7 @@ function isInterim(text: string) {
         clause.trim().replace(/^(?:then|next|teraz|potem|następnie|najpierw)\s+/iu, ""),
       )
       .find((clause) => clause && !ACKNOWLEDGEMENT.test(clause));
-    return !line || POLISH_PROGRESS.test(line) || looksLikeInterimNarration(line);
+    return !line || PROGRESS.test(line) || looksLikeInterimNarration(line);
   });
 }
 
@@ -69,7 +71,133 @@ function finalReply(run: OrchestrationV2Run, items: ReadonlyArray<OrchestrationV
   return plan.includes(answer) ? plan : plan + "\n\n" + answer;
 }
 
-export const make = Effect.fn("BotResults.make")(function* (environmentId: EnvironmentId) {
+interface ResultSource {
+  readonly origin: OrchestrationV2Run;
+  readonly reply: OrchestrationV2ConversationMessage | undefined;
+  readonly parents: readonly RunId[];
+}
+
+// A wake can finish several requests. Follow only earlier runs in this thread. A steer
+// carrying a fresh dashboard request breaks the chain, even on a reused provider turn.
+const resultSources = Effect.fnUntraced(function* (
+  store: ProjectionStoreV2["Service"],
+  run: OrchestrationV2Run,
+  inputs: readonly OrchestrationV2ConversationMessage[],
+) {
+  const sources: ResultSource[] = [];
+  let wave = [{ origin: run, messages: inputs }];
+  const seen = new Set([run.id]);
+  while (wave.length) {
+    const runIds: RunId[] = [];
+    for (const { origin, messages } of wave) {
+      const reply = messages.findLast(({ context }) => context?.botReplyTo);
+      if (reply) {
+        sources.push({ origin, reply, parents: [] });
+        continue;
+      }
+      if (messages.some((message) => idleCompactionOf(message) || message.scheduledTaskId))
+        continue;
+      const resumed = continuationSource(origin);
+      const parents = resumed
+        ? [resumed]
+        : messages.flatMap(({ creationSource, delegatedCompletion, notification }) => {
+            if (creationSource !== "server" && creationSource !== "provider") return [];
+            if (delegatedCompletion) return [delegatedCompletion.parentRunId];
+            return (
+              notification?.sourceRunIds ??
+              (notification?.sourceRunId ? [notification.sourceRunId] : [])
+            );
+          });
+      sources.push({ origin, reply, parents });
+      for (const id of parents) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        runIds.push(id);
+      }
+    }
+    if (!runIds.length) break;
+    const { runs, messages } = yield* store.getThreadRecords(run.threadId, ["runs", "messages"], {
+      runIds,
+      messageRunIds: runIds,
+      messageRoles: ["user"],
+    });
+    const prompts = Map.groupBy(messages, (message) => message.runId);
+    wave = runs
+      .filter((parent) => !parent.delegatedTaskId && parent.ordinal < run.ordinal)
+      .map((origin) => ({ origin, messages: prompts.get(origin.id) ?? [] }));
+  }
+  return sources.sort((a, b) => a.origin.ordinal - b.origin.ordinal);
+});
+
+function hasUnreportedSource(
+  runId: RunId,
+  botId: string,
+  sources: readonly ResultSource[],
+  topic: readonly BotCardRecord[],
+  current: (typeof ThreadsResult.Type.threads)[number] | undefined,
+) {
+  const reports = current?.runReports;
+  const versions = new Map(reports?.map((row) => [row.runId, row.version]));
+  const explicit = topic.filter((card) => !card.dedupeKey?.startsWith("result:"));
+  const requestVersion = ({ origin, reply }: ResultSource) => {
+    const replyTo = reply?.context?.botReplyTo;
+    if (!replyTo) {
+      if (current?.status === "closed") return;
+      if (reports ? !versions.has(null) : current?.runReportVersion === 0) return 0;
+      // Older senders have no run identity. Moving an old card to Later is not a new report.
+      const started = DateTime.toEpochMillis(origin.startedAt ?? origin.requestedAt);
+      if (current?.untaggedReportAt != null)
+        return current.untaggedReportAt >= started ? undefined : 0;
+      return explicit.some((card) => card.updatedAt >= started) ? undefined : 0;
+    }
+    if (replyTo.intakeBotId) {
+      if (replyTo.intakeBotId !== botId || replyTo.cardIds.length) return;
+    } else {
+      const cards = topic.filter((card) => replyTo.cardIds.includes(card.id));
+      if (
+        !cards.length ||
+        cards.length !== replyTo.cardIds.length ||
+        cards.some((card) => card.status === "dismissed")
+      )
+        return;
+    }
+    const reported = reports
+      ? (versions.get(null) ?? 0)
+      : (current?.runReportVersion ?? current?.lastReportVersion);
+    if (reported !== undefined)
+      return reported <= replyTo.fleetVersion ? replyTo.fleetVersion : undefined;
+    const replyAt = DateTime.toEpochMillis(reply.createdAt);
+    if (current?.status === "closed" && replyAt <= current.updatedAt) return;
+    if (explicit.some((card) => !replyTo.cardIds.includes(card.id) && card.createdAt >= replyAt))
+      return;
+    return replyTo.fleetVersion;
+  };
+  // Process each run once, oldest first. A report covers only the branches that pass
+  // through it. A batch still needs an answer if any branch has an unreported request.
+  const pending = new Map<RunId, { run: OrchestrationV2Run; version: number }>();
+  for (const source of sources) {
+    const { origin, parents } = source;
+    let version = parents.length ? undefined : requestVersion(source);
+    for (const id of parents) {
+      const parent = pending.get(id);
+      if (!parent || parent.run.ordinal >= origin.ordinal) continue;
+      if (
+        continuationSource(origin) &&
+        !["interrupted", "failed", "cancelled"].includes(parent.run.status)
+      )
+        continue;
+      version = Math.max(version ?? 0, parent.version);
+    }
+    if (version !== undefined && (versions.get(origin.id) ?? 0) <= version)
+      pending.set(origin.id, { run: origin, version });
+  }
+  return pending.has(runId);
+}
+
+export const make = Effect.fn("BotResults.make")(function* (
+  environmentId: EnvironmentId,
+  hasJobWake?: LocalJobRunner["Service"]["hasWakeForRun"],
+) {
   const client = yield* WorkerdBotsClient;
   const store = yield* ProjectionStoreV2;
   return Effect.fn("BotResults.receive")(function* (event: OrchestrationV2DomainEvent) {
@@ -134,92 +262,30 @@ export const make = Effect.fn("BotResults.make")(function* (environmentId: Envir
     );
     const body = finalReply(run, turnItems);
     if (!body) return;
-    // A job can finish after unrelated inputs. Follow its owner, never the latest reply
-    // on the thread. A steer carrying a fresh dashboard input starts its own operation.
-    const attempts = [run.id];
-    let origin = run;
-    let messages = inputs;
-    let reply = messages.findLast(({ context }) => context?.botReplyTo);
-    if (!reply && isBackgroundWakeRunForShell(run, { messages })) return;
-    while (!reply) {
-      if (messages.some((message) => idleCompactionOf(message) || message.scheduledTaskId)) return;
-      const prompt = messages.find((message) => message.id === origin.userMessageId);
-      const resumed = continuationSource(origin);
-      const wake =
-        prompt?.creationSource === "server" || prompt?.creationSource === "provider"
-          ? (prompt.delegatedCompletion?.parentRunId ?? prompt.notification?.sourceRunId)
-          : undefined;
-      const previousId = resumed ?? wake;
-      if (!previousId) break;
-      const previous = yield* store.getThreadRecords(threadId, ["runs", "messages"], {
-        runIds: [previousId],
-        messageRunIds: [previousId],
-        messageRoles: ["user"],
-      });
-      const parent = previous.runs.find((candidate) => candidate.id === previousId);
-      if (
-        !parent ||
-        parent.ordinal >= origin.ordinal ||
-        parent.delegatedTaskId ||
-        (resumed &&
-          parent.status !== "interrupted" &&
-          parent.status !== "failed" &&
-          parent.status !== "cancelled")
-      )
-        break;
-      origin = parent;
-      attempts.push(parent.id);
-      messages = previous.messages;
-      reply = messages.findLast(({ context }) => context?.botReplyTo);
-    }
+    if (
+      !inputs.some(({ context }) => context?.botReplyTo) &&
+      isBackgroundWakeRunForShell(run, { messages: inputs })
+    )
+      return;
+    if (hasJobWake && (yield* hasJobWake(threadId, run.id))) return;
     const pending = shell.pendingBackgroundTasks ?? [];
     if (
       (latest && shell.runningSubagentCount && !pending.some((task) => task.kind === "subagent")) ||
       backgroundWorkHoldsCompletion(
-        pending.filter((task) => (task.runId ? attempts.includes(task.runId) : latest)),
+        pending.filter((task) => (task.runId ? task.runId === run.id : latest)),
       )
     )
       return;
-    const replyTo = reply?.context?.botReplyTo;
+    const sources = yield* resultSources(store, run, inputs);
+    if (!sources.some(({ parents }) => !parents.length)) return;
     const { cards = [] } = yield* client.cards({ botId, status: "all" });
     const topic = cards.filter(matches);
-    const dedupeKey = "result:" + origin.id;
-    if (topic.some((card) => attempts.some((id) => card.dedupeKey === "result:" + id))) return;
-    if (replyTo?.intakeBotId) {
-      if (replyTo.intakeBotId !== botId || replyTo.cardIds.length) return;
-    } else if (replyTo) {
-      const sources = topic.filter((card) => replyTo.cardIds.includes(card.id));
-      if (
-        !sources.length ||
-        sources.length !== replyTo.cardIds.length ||
-        sources.some((card) => card.status === "dismissed")
-      )
-        return;
-    } else {
-      const started = DateTime.toEpochMillis(origin.startedAt ?? origin.requestedAt);
-      if (
-        topic.some(
-          (card) => card.status === "open" || card.status === "later" || card.updatedAt >= started,
-        )
-      )
-        return;
-    }
+    // Each terminal wake owns its own answer. Siblings share inputs, not results.
+    const dedupeKey = "result:" + run.id;
+    if (topic.some((card) => card.dedupeKey === dedupeKey)) return;
+    const attempts = sources.map(({ origin }) => origin.id);
     const current = (yield* client.threads(botId, "all", attempts)).threads.find(matches);
-    const reported = current?.runReportVersion ?? current?.lastReportVersion;
-    if (replyTo && reported !== undefined) {
-      if (reported > replyTo.fleetVersion) return;
-    } else {
-      // Older Fleet workers have no revision for explicit posts and closures.
-      const replyAt = reply && DateTime.toEpochMillis(reply.createdAt);
-      if (current?.status === "closed" && (replyAt === undefined || replyAt <= current.updatedAt))
-        return;
-      if (
-        replyTo &&
-        replyAt !== undefined &&
-        topic.some((card) => !replyTo.cardIds.includes(card.id) && card.createdAt >= replyAt)
-      )
-        return;
-    }
+    if (!hasUnreportedSource(run.id, botId, sources, topic, current)) return;
     if ((yield* client.getBot(botId)).archived) return;
     yield* client.post({
       ...target,
@@ -238,7 +304,10 @@ export const start = Effect.fn("BotResults.start")(function* () {
   if (!(yield* WorkerdBotsClient).configured) return;
   const events = yield* EventSinkV2;
   const topics = yield* KeyedLock.makeRunner<ThreadId>();
-  const receive = yield* make(yield* (yield* ServerEnvironment).getEnvironmentId);
+  const receive = yield* make(
+    yield* (yield* ServerEnvironment).getEnvironmentId,
+    (yield* LocalJobRunner).hasWakeForRun,
+  );
   const afterSequence = yield* events.latestSequence().pipe(Effect.orDie);
   yield* forkParked(
     events.stream({ afterSequence, reactor: "lifecycle" }).pipe(

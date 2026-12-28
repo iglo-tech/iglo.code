@@ -1338,9 +1338,9 @@ it.effect(
     }).pipe(Effect.provide(makeLayer())),
 );
 
-it.effect(
-  "waitForThread answers for a finished run while a restart reruns an earlier run's command",
-  () =>
+it.effect.each([false, true])(
+  "waitForThread answers for a finished run while a restart reruns an earlier run's command (batched: %s)",
+  (batched) =>
     Effect.gen(function* () {
       const { threads, sink, recovery, now, thread, providerThreadId, awaiting, later } =
         yield* awaitedCommandBeforeLaterRun;
@@ -1387,7 +1387,7 @@ it.effect(
       });
       expect(runOutcome(waited.resultRun!)).toBe("completed");
 
-      // The rerun command finishes and wakes the agent, which reports for the earlier run.
+      // Older reports leave ownership implicit. A named batch also belongs to the later run.
       const wake = makeRun(thread.id, RunId.make("wake"), now, { ordinal: 4, providerThreadId });
       yield* sink.write({
         events: [
@@ -1407,7 +1407,8 @@ it.effect(
               role: "user",
               runId: wake.id,
               notification: {
-                source: { kind: "command", commandCount: 1 },
+                source: { kind: "command", commandCount: batched ? 2 : 1 },
+                ...(batched && { sourceRunIds: [awaiting.id, later.id] }),
                 outcome: "completed",
                 summary: "Build finished",
               },
@@ -1426,7 +1427,7 @@ it.effect(
           })
           .pipe(Effect.map(({ resultRun }) => resultRun?.id));
       expect([yield* resultFor(later.id), yield* resultFor(awaiting.id)]).toEqual([
-        later.id,
+        batched ? wake.id : later.id,
         wake.id,
       ]);
     }).pipe(Effect.provide(makeLayer())),

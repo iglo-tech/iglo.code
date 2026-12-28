@@ -998,8 +998,9 @@ current when an authorized change replaces a decision.
   Keep the live listener that turns an unreported final reply or plan into a replyable Done card
   for its exact Fleet thread. Carry the dashboard request and Fleet version through local and
   linked sends, interrupted and quota-limited turns, and completions with a known source run.
-  Attribute explicit posts and closures to the run that produced them so another request on
-  the same thread cannot hide a follow-up. Read the completed run even after a later wake.
+  Attribute explicit posts and closures to their own runs, including each known source in a
+  completion batch. Deduplicate automatic cards by the run that answered so independent jobs
+  on the same request can each report a result. Read the completed run even after a later wake.
   Register split workers only if absent so a late launch cannot reset an explicit closure or summary.
   Keep results self-contained in the dashboard. Skip progress and acknowledgements. Never replay old
   results at startup. Explicit messages and answers go directly to threads. First intake names new
@@ -1014,7 +1015,9 @@ current when an authorized change replaces a decision.
   message cut to `BOT_BRIEF_MAX_LENGTH`. Keep both legacy bots and Fleet workers in Default
   interaction mode, including on resume. Carry `botTask` through shells, links, delegation,
   schedules and handoffs so internal children inherit the restriction without acquiring a
-  dashboard or brief. Preserve approval and runtime ceilings. Check the effective mode against
+  dashboard or brief. Persist the restriction with a linked schedule's creator. Repair older
+  scheduled workers only with proof that the schedule created the thread. A binding alone
+  can point to an ordinary conversation. Preserve approval and runtime ceilings. Check the effective mode against
   the caller's access before dispatch. Repair older bot lineages in the projection without
   replaying their runs. Keep provider-native Plan selections and switches disabled for bots.
   [ForkBotRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkBotRuntimePolicy.ts)

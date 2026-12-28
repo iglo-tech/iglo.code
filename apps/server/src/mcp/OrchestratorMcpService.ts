@@ -178,6 +178,7 @@ import {
   callerThread,
   clientModeCeiling,
   linkedBotReplyTo,
+  linkedBotTask,
   type McpInvocationScope,
   type McpThreadInvocationScope,
   requireThreadScope,
@@ -3099,9 +3100,8 @@ const make = Effect.gen(function* () {
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
       const requested = input.runModes ?? limits;
-      const modes = isBotTask(parent?.thread)
-        ? { ...requested, interactionMode: "default" as const }
-        : requested;
+      const botTask = isBotTask(parent?.thread) || (yield* linkedBotTask(scope));
+      const modes = botTask ? { ...requested, interactionMode: "default" as const } : requested;
       if (!withinLimits(limits, modes)) {
         return yield* failure(
           "runtime_mode_escalation_denied",
@@ -3168,7 +3168,9 @@ const make = Effect.gen(function* () {
         ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
         createdBy: "agent",
         creationSource: "mcp",
-        ...(createdFrom === undefined ? {} : { createdFrom }),
+        ...(createdFrom && {
+          createdFrom: { ...createdFrom, ...(botTask && { botTask: true as const }) },
+        }),
         ...(commandId === undefined ? {} : { commandId }),
       };
       // A replayed key rewrites the task it created, which its user may since have raised or

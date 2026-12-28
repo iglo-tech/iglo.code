@@ -11,13 +11,10 @@ import {
   managedPolicyDeniedMessage,
   managedRuntimeModeDenial,
 } from "@t3tools/contracts/managedPolicy";
-import {
-  isBotTask,
-  type OrchestrationV2Run,
-  OrchestrationV2ThreadReference,
-} from "@t3tools/contracts/orchestrationV2";
+import { isBotTask, type OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import {
   ScheduledTask,
+  ScheduledTaskCreator,
   ScheduledTaskError,
   ScheduledTaskWebhookDeliveryId,
   scheduledTaskEffectiveSendMode,
@@ -252,7 +249,7 @@ const decodeWorkspaceStrategyJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ScheduledTask.fields.workspaceStrategy),
 );
 const decodeCreatedFromJson = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(OrchestrationV2ThreadReference),
+  Schema.fromJsonString(ScheduledTaskCreator),
 );
 const decodeModelSelectionJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ScheduledTask.fields.modelSelection),
@@ -608,8 +605,9 @@ export const layer = Layer.effect(
     const scheduledByBot = Effect.fn("ScheduledTaskService.scheduledByBot")(function* (
       task: Pick<ScheduledTask, "createdBy" | "createdFrom">,
     ) {
-      if (task.createdBy !== "agent" || !task.createdFrom || task.createdFrom.environmentId)
-        return false;
+      if (task.createdBy !== "agent" || !task.createdFrom) return false;
+      if (task.createdFrom.botTask) return true;
+      if (task.createdFrom.environmentId) return false;
       const owner = yield* threadManagement
         .getThreadShell(task.createdFrom.threadId)
         .pipe(

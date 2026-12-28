@@ -5,17 +5,32 @@ import * as SqlClient from "effect/sql/SqlClient";
 export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`
-    WITH RECURSIVE threads AS MATERIALIZED (
+    WITH RECURSIVE scheduled AS MATERIALIZED (
+      -- A later binding or even a first scheduled message alone does not establish ownership.
+      SELECT r.aggregate_id AS worker, json_extract(s.created_from_json, '$.threadId') AS owner
+      FROM orchestration_command_receipts r
+      JOIN orchestration_v2_projection_messages m
+        ON m.message_id = 'scheduled-task-message:' || substr(r.command_id, length('scheduled-task:') + 1)
+        AND m.thread_id = r.aggregate_id AND m.role = 'user'
+      JOIN scheduled_tasks s ON s.task_id = CASE WHEN json_valid(m.payload_json)
+        THEN json_extract(m.payload_json, '$.scheduledTaskId') END
+      WHERE r.command_id GLOB 'scheduled-task:*' AND r.command_type = 'thread.create'
+        AND r.aggregate_kind = 'thread' AND r.status = 'accepted'
+        AND s.created_by = 'agent' AND json_valid(s.created_from_json)
+        AND json_extract(s.created_from_json, '$.environmentId') IS NULL
+    ), threads AS MATERIALIZED (
       SELECT thread_id, json_extract(payload_json, '$.linkOrigin.sessionId') AS link,
         json_type(payload_json, '$.bot.brief') = 'text' OR
           json_type(payload_json, '$.botTask') = 'true' AS bot,
         CASE
           WHEN json_extract(payload_json, '$.lineage.relationshipToParent') = 'subagent'
             THEN json_extract(payload_json, '$.lineage.parentThreadId')
+          WHEN scheduled.owner IS NOT NULL THEN scheduled.owner
           WHEN json_extract(payload_json, '$.creationSource') = 'mcp'
             THEN json_extract(payload_json, '$.launchedByThreadId')
         END AS parent
-      FROM orchestration_v2_projection_threads WHERE json_valid(payload_json)
+      FROM orchestration_v2_projection_threads LEFT JOIN scheduled ON scheduled.worker = thread_id
+      WHERE json_valid(payload_json)
     ), managed(id, link) AS (
       SELECT thread_id, link FROM threads WHERE bot
       UNION

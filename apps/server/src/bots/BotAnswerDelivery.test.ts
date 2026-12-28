@@ -9,7 +9,8 @@ import {
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import type { BotReplyTo } from "@t3tools/contracts/composerContext";
-import { assert, it } from "@effect/vitest";
+import { backgroundWorkNotification } from "@t3tools/provider-core/server/notification";
+import { assert, it, vi } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -40,6 +41,284 @@ const resultsLayer = Layer.merge(
     Layer.provide(NodeCrypto.layerDigest),
     Layer.provide(SqlitePersistence.layerMemory),
   ),
+);
+
+function completedJobs(first: RunId, ...others: RunId[]) {
+  const command = (sourceRunId: RunId) =>
+    ({ kind: "command", outcome: "completed", sourceRunId }) as const;
+  return backgroundWorkNotification([command(first), ...others.map(command)]);
+}
+
+const topicResults = Effect.fnUntraced(function* () {
+  const client = yield* WorkerdBotsClient;
+  const store = yield* ProjectionStore.ProjectionStoreV2;
+  const { threadId, environmentId } = target;
+  const receive = yield* BotResults.make(environmentId);
+  const created = threadCreatedEvent(
+    "launch",
+    makeThread(threadId, DateTime.makeUnsafe(0), {
+      bot: { botId: bot.id, brief: "Help ship it" },
+      launchedByThreadId: ThreadId.make("release"),
+    }),
+  );
+  yield* store.apply(created);
+  yield* receive(created);
+  const finish = Effect.fnUntraced(function* (
+    ordinal: number,
+    text: string,
+    input: Parameters<typeof makeMessage>[3] = {},
+  ) {
+    const now = DateTime.makeUnsafe(ordinal);
+    const run = makeRun(threadId, RunId.make("turn-" + ordinal), now, { ordinal });
+    const message = makeMessage(threadId, run.userMessageId, now, {
+      runId: run.id,
+      role: "user",
+      createdBy: "agent",
+      creationSource: "mcp",
+      ...input,
+    });
+    yield* store.apply(messageUpdatedEvent("prompt-" + ordinal, message));
+    const item = makeTurnItem(threadId, TurnItemId.make("result-" + ordinal), now, {
+      type: "assistant_message",
+      phase: "final_answer",
+      runId: run.id,
+      messageId: MessageId.make("answer-" + ordinal),
+      text,
+      streaming: false,
+    });
+    yield* store.apply(turnItemUpdatedEvent("item-" + ordinal, item));
+    const event = runEvent("done-" + ordinal, "run.updated", run);
+    yield* store.apply(event);
+    return event;
+  });
+  const results = client
+    .cards({ botId: bot.id, status: "all" })
+    .pipe(Effect.map(({ cards }) => cards?.filter((card) => card.kind === "done") ?? []));
+  return { client, store, receive, finish, results };
+});
+
+it.effect(
+  "uses the wake owner even when the job has already finished and its sibling still runs",
+  () =>
+    Effect.gen(function* () {
+      const { store, finish, results } = yield* topicResults();
+      const origin = yield* finish(1, "Le calcul est en cours.");
+      const receive = yield* BotResults.make(target.environmentId, (threadId, runId) =>
+        Effect.succeed(threadId === target.threadId && runId === origin.payload.id),
+      );
+      const terminal = yield* finish(2, "Le total est de 35.", {
+        creationSource: "server",
+        notification: completedJobs(origin.payload.id),
+      });
+      yield* store.apply(
+        providerThreadUpdatedEvent(
+          "sibling",
+          makeProviderThread(
+            target.threadId,
+            ProviderThreadId.make("provider"),
+            DateTime.makeUnsafe(2),
+            {
+              pendingBackgroundTasks: [
+                { kind: "command", taskId: "other", awaited: true, runId: origin.payload.id },
+              ],
+            },
+          ),
+        ),
+      );
+      yield* receive(origin);
+      yield* receive(terminal);
+      assert.deepEqual(
+        (yield* results).map((card) => card.body),
+        ["Le total est de 35."],
+      );
+    }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect("separates late launch and MCP answers from another run's explicit card", () =>
+  Effect.gen(function* () {
+    const { client, receive, finish, results } = yield* topicResults();
+    const first = yield* finish(1, "The pilot starts Monday.");
+    const { version } = yield* client.threads(bot.id);
+    const intake = yield* finish(2, "I already asked about the budget.", {
+      context: {
+        version: 1,
+        records: [],
+        botReplyTo: { intakeBotId: bot.id, cardIds: [], fleetVersion: version },
+      },
+    });
+    const owner = operations(client, target, "Campaign", bot.id, intake.payload.id);
+    const { card } = yield* owner.post({ ...post, title: "Budget" });
+    yield* client.setStatus({ cardId: card.id, status: "later" });
+    yield* receive(first);
+    yield* receive(intake);
+    const followup = yield* finish(3, "The test group has ten members.");
+    yield* receive(followup);
+    yield* receive(yield* finish(4, "The venue is booked."));
+    yield* client.setStatus({ cardId: card.id, status: "dismissed" });
+    yield* receive(intake);
+    yield* receive(first);
+    assert.deepEqual((yield* results).map((row) => row.body).sort(), [
+      "The pilot starts Monday.",
+      "The test group has ten members.",
+      "The venue is booked.",
+    ]);
+  }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect("an older sender's prior post does not hide new work during an upgrade", () =>
+  Effect.gen(function* () {
+    const { client, finish, receive, results } = yield* topicResults();
+    using clock = vi.spyOn(Date, "now").mockReturnValue(1);
+    const { card } = yield* client.post(post);
+    const task = yield* finish(2, "The venue is available.");
+    clock.mockReturnValue(3);
+    yield* client.setStatus({ cardId: card.id, status: "later" });
+    const budget = yield* finish(3, "Please confirm the budget.");
+    yield* operations(client, target, "Campaign", bot.id, budget.payload.id).post(post);
+    yield* receive(task);
+    yield* receive(budget);
+    assert.deepEqual(
+      (yield* results).map(({ body }) => body),
+      ["The venue is available."],
+    );
+  }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect.each([
+  "I'll report back when the tests finish.",
+  "Wrócę z wynikami po zakończeniu testów.",
+  "OK",
+])("keeps distinct job completions from one request, skipping %s", (progress) =>
+  Effect.gen(function* () {
+    const { client, receive, finish, results } = yield* topicResults();
+    const { version } = yield* client.threads(bot.id);
+    const origin = yield* finish(1, progress, {
+      context: {
+        version: 1,
+        records: [],
+        botReplyTo: { intakeBotId: bot.id, cardIds: [], fleetVersion: version },
+      },
+    });
+    yield* receive(origin);
+    const wake = {
+      creationSource: "server",
+      notification: completedJobs(origin.payload.id),
+    } as const;
+    const web = yield* finish(2, "The web tests passed.", wake);
+    yield* receive(web);
+    const api = yield* finish(3, "The API tests failed in getUser.", wake);
+    yield* receive(api);
+    const cards = yield* results;
+    assert.deepEqual(cards.map((row) => row.body).sort(), [
+      "The API tests failed in getUser.",
+      "The web tests passed.",
+    ]);
+    yield* client.setStatus({ cardId: cards[0]!.id, status: "dismissed" });
+    yield* receive(origin);
+    yield* receive(web);
+    yield* receive(api);
+    assert.lengthOf(yield* results, 2);
+  }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect("delivers a mixed wake once when only one of its requests was reported", () =>
+  Effect.gen(function* () {
+    const { client, finish, receive, results } = yield* topicResults();
+    const { version } = yield* client.register(bot.id, {
+      ...target,
+      title: "Pilot",
+      status: "closed",
+    });
+    const context = {
+      version: 1,
+      records: [],
+      botReplyTo: { intakeBotId: bot.id, cardIds: [], fleetVersion: version },
+    } as const;
+    const first = yield* finish(1, "OK", { context });
+    const second = yield* finish(2, "OK", { context });
+    const firstOwner = operations(client, target, "Campaign", bot.id, first.payload.id);
+    yield* firstOwner.post(post);
+    const notification = completedJobs(first.payload.id, second.payload.id);
+    const batch = yield* finish(3, "The API tests passed.", {
+      creationSource: "provider",
+      notification,
+    });
+    yield* receive(batch);
+    yield* receive(batch);
+    const other = operations(client, target, "Campaign", bot.id, second.payload.id);
+    yield* other.post({ ...post, title: "Already handled" });
+    yield* receive(
+      yield* finish(4, "Both results are above.", { creationSource: "provider", notification }),
+    );
+    assert.deepEqual(
+      (yield* results).map((card) => card.body),
+      ["The API tests passed."],
+    );
+  }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect("keeps an unreported branch when a batch converges on the same request", () =>
+  Effect.gen(function* () {
+    const { client, finish, receive, results } = yield* topicResults();
+    const origin = yield* finish(1, "OK");
+    const wake = (first: RunId, ...rest: RunId[]) => ({
+      creationSource: "provider" as const,
+      notification: completedJobs(first, ...rest),
+    });
+    const first = yield* finish(2, "OK", wake(origin.payload.id));
+    const second = yield* finish(3, "OK", wake(origin.payload.id));
+    yield* operations(client, target, "Campaign", bot.id, first.payload.id).post(post);
+    const batch = yield* finish(
+      4,
+      "The second test failed.",
+      wake(first.payload.id, second.payload.id),
+    );
+    yield* receive(batch);
+    yield* receive(batch);
+    assert.deepEqual(
+      (yield* results).map(({ body }) => body),
+      ["The second test failed."],
+    );
+  }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect("keeps separate results and respects explicit cards on an older Fleet worker", () =>
+  Effect.gen(function* () {
+    const { client, finish, results } = yield* topicResults();
+    const receive = yield* BotResults.make(target.environmentId).pipe(
+      Effect.provideService(WorkerdBotsClient, {
+        ...client,
+        threads: (id, status) =>
+          client.threads(id, status).pipe(
+            Effect.map(({ version, threads }) => ({
+              version,
+              threads: threads.map(({ lastReportVersion: _, ...thread }) => thread),
+            })),
+          ),
+      }),
+    );
+    const { version } = yield* client.threads(bot.id);
+    const origin = yield* finish(1, "OK", {
+      context: {
+        version: 1,
+        records: [],
+        botReplyTo: { intakeBotId: bot.id, cardIds: [], fleetVersion: version },
+      },
+    });
+    const wake = {
+      creationSource: "server",
+      notification: completedJobs(origin.payload.id),
+    } as const;
+    yield* receive(yield* finish(2, "The first check passed.", wake));
+    yield* receive(yield* finish(3, "The second check passed.", wake));
+    const { card } = yield* client.post(post);
+    yield* client.setStatus({ cardId: card.id, status: "dismissed" });
+    yield* receive(yield* finish(4, "I already asked.", wake));
+    assert.deepEqual((yield* results).map(({ body }) => body).sort(), [
+      "The first check passed.",
+      "The second check passed.",
+    ]);
+  }).pipe(Effect.provide(resultsLayer)),
 );
 
 it.effect("keeps a split plan and its unreported follow-up replyable only in their own topic", () =>

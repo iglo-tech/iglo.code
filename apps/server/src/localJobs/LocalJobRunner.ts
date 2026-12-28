@@ -87,6 +87,7 @@ export class LocalJobRunner extends Context.Service<
     readonly cancelThread: (threadId: ThreadId) => Effect.Effect<void>;
     readonly hasWakeForRun: (threadId: ThreadId) => Effect.Effect<boolean>;
     readonly threadJobs: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<LocalJob>>;
+    readonly hasWakeForRun: (threadId: ThreadId, runId: RunId) => Effect.Effect<boolean>;
     readonly snapshot: Effect.Effect<LocalJobQueueSnapshot>;
     readonly subscribe: Effect.Effect<
       {
@@ -121,6 +122,7 @@ interface JobRecord {
   /** What stopped it, when something did. */
   stoppedBy: { readonly reason: LocalJobEndReason; readonly by?: LocalJobCanceller } | null;
   waiters: number;
+  announced: boolean;
 }
 
 const isFinished = (record: JobRecord) =>
@@ -287,18 +289,23 @@ const make = Effect.gen(function* () {
   );
 
   /** Wakes the job's thread unless someone is waiting on the call or the thread itself stopped it. */
-  const announce = (record: JobRecord, job: LocalJob) =>
-    job.threadId !== null &&
+  const shouldAnnounce = (record: JobRecord) =>
+    record.job.threadId !== null &&
     record.waiters === 0 &&
     record.stoppedBy?.reason !== "shutdown" &&
     record.stoppedBy?.by !== "agent" &&
-    record.stoppedBy?.by !== "thread"
+    record.stoppedBy?.by !== "thread";
+
+  const announce = (record: JobRecord, job: LocalJob) => {
+    record.announced = shouldAnnounce(record);
+    return record.announced
       ? PubSub.publish(completionsHub, {
           job,
           sourceRunId: record.sourceRunId,
           report: jobReport(job, record.log),
         })
       : Effect.void;
+  };
 
   const finish = Effect.fn("LocalJobRunner.finish")(function* (
     record: JobRecord,
@@ -500,6 +507,7 @@ const make = Effect.gen(function* () {
         unit: null,
         stoppedBy: null,
         waiters: input.waitFor === undefined ? 0 : 1,
+        announced: false,
       };
       applyLimits(record, budgetOf(settings));
       yield* lock.withPermits(1)(
@@ -677,6 +685,20 @@ const make = Effect.gen(function* () {
       Effect.sync(() => Array.from(pendingWakes.values()).includes(threadId)),
     ),
     threadJobs,
+    // The listener may reach the originating turn after the job already sent its completion.
+    hasWakeForRun: Effect.fn("LocalJobRunner.hasWakeForRun")((threadId, runId) =>
+      Effect.sync(() => {
+        for (const record of records.values()) {
+          if (
+            record.job.threadId === threadId &&
+            record.sourceRunId === runId &&
+            (record.announced || (!isFinished(record) && shouldAnnounce(record)))
+          )
+            return true;
+        }
+        return false;
+      }),
+    ),
     snapshot,
     subscribe: subscribeBeforeSnapshotWithoutMutex(changes, snapshot),
     completions: Stream.fromPubSub(completionsHub),

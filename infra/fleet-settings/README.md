@@ -127,10 +127,15 @@ edit so a previously closed thread stays closed without recording another closur
 Deploy the Fleet worker before the servers to distinguish concurrent requests on a
 single thread. Servers supply `reportRunId` when posting a card or closing a thread.
 Repeat that query parameter on the thread listing for a run and its continuations.
-`runReportVersion` gives the newest matching report for each environment and thread,
-including untagged reports from older senders. Older workers only have thread-wide
-or timestamp information, so they cannot distinguish overlapping requests reliably.
+`runReports` gives the latest version for each matching run on each environment and
+thread. A null run ID denotes an untagged report from an older sender.
+`untaggedReportAt` tracks its time independently of later card status changes. Check each
+source separately when a completion covers several requests. `runReportVersion` remains
+the maximum of these versions, or zero. Older workers with only thread-wide or
+timestamp information cannot distinguish overlapping requests reliably.
 
-A closed card frees the key. A conflicting reopen, duplicate answer or thread
+A closed card frees the key for an explicit post. Retrying an automatic result
+returns the original card even after dismissal or acknowledgement.
+A conflicting reopen, duplicate answer or thread
 owned by another bot returns 409. Invalid input returns 400, invalid credentials
 401, missing records 404 and oversized bodies 413.

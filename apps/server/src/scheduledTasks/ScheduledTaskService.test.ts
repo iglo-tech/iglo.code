@@ -36,7 +36,12 @@ import {
   type CapturedTurn,
   makeCapturingCodexAdapter,
 } from "../../testkit/CapturingCodexAdapter.ts";
-import { makeRun, makeThread } from "../../testkit/PersistenceFixtures.ts";
+import {
+  makeMessage,
+  makeRun,
+  makeThread,
+  messageUpdatedEvent,
+} from "../../testkit/PersistenceFixtures.ts";
 import {
   makeScheduledTaskServiceLayer,
   makeStubLaunchResult,
@@ -45,6 +50,7 @@ import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import repairBotModes from "../persistence/Migrations/196_DefaultBotInteractionMode.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
 
@@ -814,6 +820,113 @@ it.effect("a bot's schedule starts default-only work without inheriting its dash
       assert.equal((yield* service.runNow({ id: task.id })).threadId, "thread:job");
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect(
+  "upgrades the worker a bot schedule created without taking over a bound conversation",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const projectId = ProjectId.make("project:test");
+      const owner = ThreadId.make("bot-owner");
+      const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+      const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const adapter = makeCapturingCodexAdapter(turns, {
+        response: "Checked",
+        modelSelection,
+        holdTurn: Effect.never,
+      });
+      const layer = makeScheduledTaskServiceLayer({
+        sql,
+        adapters: [adapter],
+        scheduler: { register: () => Effect.void },
+      });
+      yield* Effect.gen(function* () {
+        const tasks = yield* ScheduledTaskService.ScheduledTaskService;
+        const threads = yield* ThreadManagementService.ThreadManagementService;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* seedThread(owner, projectId, { bot: { brief: "Help with releases." } });
+        for (const source of ["bound", "mcp", "web"] as const) {
+          const scheduled = source !== "bound";
+          const creationSource = scheduled ? source : "mcp";
+          const id = ScheduledTaskId.make("release:" + source);
+          const threadId = ThreadId.make("worker:" + source);
+          const key = id + ":123:manual";
+          const modes = { runtimeMode: "approval-required", interactionMode: "plan" } as const;
+          yield* threads.dispatch({
+            type: "thread.create",
+            commandId: CommandId.make((scheduled ? "scheduled-task:" : "manual:") + key),
+            threadId,
+            projectId,
+            modelSelection,
+            ...modes,
+            title: "Check releases",
+            branch: null,
+            worktreePath: null,
+            createdBy: "agent",
+            creationSource,
+          });
+          const prompt = makeMessage(
+            threadId,
+            MessageId.make("scheduled-task-message:" + key),
+            yield* DateTime.now,
+            {
+              role: "user",
+              createdBy: "agent",
+              creationSource,
+              scheduledTaskId: id,
+            },
+          );
+          yield* (yield* EventSink.EventSinkV2).write({
+            events: [messageUpdatedEvent("first:" + key, prompt)],
+          });
+          yield* tasks.upsert({
+            id,
+            projectId,
+            threadId,
+            title: "Check releases",
+            prompt: "Next check",
+            enabled: true,
+            schedule: { type: "interval", everyMs: 60_000 },
+            threadMode: "continue",
+            workspaceStrategy: { type: "root" },
+            modelSelection,
+            ...modes,
+            createdBy: "agent",
+            creationSource,
+            createdFrom: { threadId: owner },
+          });
+          yield* sql`UPDATE scheduled_tasks SET interaction_mode = 'plan' WHERE task_id = ${id}`;
+          yield* repairBotModes;
+          yield* repairBotModes;
+          assert.equal((yield* tasks.find(id))?.interactionMode, "default");
+          const expected = scheduled ? "default" : "plan";
+          const shell = yield* threads.getThreadShell(threadId);
+          assert.equal(shell?.interactionMode, expected);
+          assert.equal(shell?.botTask, scheduled || undefined);
+          assert.isUndefined(shell?.botId);
+          yield* threads.dispatch({
+            type: "thread.interaction-mode.set",
+            commandId: CommandId.make("plan:" + key),
+            threadId,
+            interactionMode: "plan",
+          });
+          yield* tasks.runNow({ id });
+          yield* worker.drain();
+          yield* awaitRunningTurn(threads, threadId);
+          const { attempts } = yield* threads.getThreadRecords(threadId, ["attempts"]);
+          assert.deepEqual(
+            attempts.map((attempt) => attempt.startedModes),
+            [{ ...modes, interactionMode: expected }],
+          );
+          assert.deepEqual((yield* Ref.get(turns)).at(-1)?.modes, {
+            ...modes,
+            interactionMode: expected,
+          });
+        }
+        assert.lengthOf(yield* Ref.get(turns), 3);
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
 it.effect("deleting the thread a run opened ends that run and keeps the task", () =>

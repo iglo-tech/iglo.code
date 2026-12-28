@@ -21,11 +21,15 @@ import * as Stream from "effect/Stream";
 import * as CodexAdapterSupport from "../src/orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
-/** A turn the adapter was asked to run: its thread and the text the provider got. */
+/** The thread, text and modes received by the provider. */
 export interface CapturedTurn {
   readonly threadId: ThreadId;
   readonly providerThreadId: ProviderThreadId;
   readonly text: string;
+  readonly modes: Pick<
+    ProviderAdapter.ProviderAdapterRuntimePolicy,
+    "runtimeMode" | "interactionMode"
+  >;
 }
 
 const driver = ProviderDriverKind.make("codex");
@@ -188,6 +192,10 @@ export const makeCapturingCodexAdapter = (
                   threadId: turnInput.threadId,
                   providerThreadId: turnInput.providerThread.id,
                   text: turnInput.message.text,
+                  modes: {
+                    runtimeMode: turnInput.runtimePolicy.runtimeMode,
+                    interactionMode: turnInput.runtimePolicy.interactionMode,
+                  },
                 },
               ]);
               if (options.holdTurn !== undefined) {
