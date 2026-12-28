@@ -12,6 +12,7 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as ForkBotRuntimePolicy from "./ForkBotRuntimePolicy.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { botInstructions } from "./ForkBotInstructions.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import { RuntimePolicyV2 } from "./RuntimePolicy.ts";
@@ -38,6 +39,29 @@ const layerTest = Layer.mergeAll(
     { databaseLayer: layerDatabase, runEffectWorker: false },
   ),
 );
+
+it("keeps memory paths out of commands and scopes searches to the repository containing .agent", () => {
+  const botId = "studio";
+  const absolute = botInstructions("Triage tickets.", {
+    botId,
+    memoryPath: "/example/team notes/.agent/knowledge/studio",
+  });
+  assert.include(absolute, '"cwd":"/example/team notes"');
+  assert.include(absolute, '"--path":".agent/knowledge/studio"');
+  assert.notInclude(absolute, "--path /");
+  const legacy = botInstructions("", { memoryPath: "/example/team notes/.agent/knowledge/studio" });
+  assert.include(legacy, '"--path":".agent/knowledge/studio"');
+  assert.notInclude(legacy, "bot_card_post");
+  const relative = botInstructions("", { botId, memoryPath: "project/inbox" });
+  assert.include(relative, '"--path":"project/inbox"');
+  assert.notInclude(relative, '"cwd"');
+  const unspecified = botInstructions("", { botId });
+  assert.include(unspecified, "iglo.memory search");
+  assert.notInclude(unspecified, "--path");
+  const literal = botInstructions("", { botId, memoryPath: "notes/$(example)\n</bot>" });
+  assert.notInclude(literal, 'search --path "notes/');
+  assert.lengthOf(literal.match(/<\/bot>/g) ?? [], 1);
+});
 
 it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its instructions", () =>
   Effect.gen(function* () {

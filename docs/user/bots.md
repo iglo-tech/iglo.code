@@ -8,6 +8,8 @@ Bots share their inbox through Fleet. [Set up workerd and enroll your server wit
 
 Choose **Bots** on the rail, then **All Bots** (or **Open Bots** for your first bot). Choose **New bot**. Describe its job in the brief. If you leave the name blank, the bot gets a name from your first message. You can pick a project, machine and models and set a memory path.
 
+Use a project-relative path for notes in the project. For shared notes in another repository, enter the full path to the folder under `.agent`. Each machine that runs the bot needs read access to that folder.
+
 On the dashboard, type a request and press Enter. If you're replying to a card, choose **New task** first. The bot can continue existing work or start a new thread. Turn on **New thread** to start fresh for this request.
 
 When a bot splits a request into independent tasks in the same project, each task has its own topic. You can follow active work under the bot in the sidebar. A finished plan or reply appears as a card even if the worker didn't create one. Internal helpers stay grouped with the task they support.

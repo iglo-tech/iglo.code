@@ -993,8 +993,10 @@ current when an authorized change replaces a decision.
 - **Bots v2.** Keep the Fleet-backed bots RPCs and worker tools alongside legacy bots.
   Independent launches inherit the worker's bot ID, brief and memory path within the same project
   (match the canonical repository across links). Keep delegates, workflow steps and reviews internal.
-  Older local launches recover ownership on their next turn. Keep the live completion listener that
-  turns an unreported final reply or plan into a replyable Done card for its exact Fleet thread.
+  Older local launches recover ownership on their next turn. Give workers the memory repository
+  and its relative search prefix separately, even for an absolute path saved on an existing bot.
+  Keep the live listener that turns an unreported final reply or plan into a replyable Done card
+  for its exact Fleet thread.
   Preserve explicit cards and closures and skip historical results on startup. Explicit messages and
   answers go directly to threads. First intake names new bots and ambiguous intake uses a router model. Card actions read
   history without waking workers. Fleet owns cards and thread summaries. Preserve neutral replies, silent acknowledgements and the transactional card upgrade. Gate done on idle work, pending cards and independent router verification. Fall back to reply on verifier failure. Closing requires a verified completion for the latest request and no pending non-done cards.
