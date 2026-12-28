@@ -3,6 +3,7 @@ import {
   EnvironmentId,
   MessageId,
   PlanId,
+  ProviderThreadId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -15,17 +16,21 @@ import * as Layer from "effect/Layer";
 import { bot, layer, post, target } from "../../testkit/Bots.ts";
 import {
   makeMessage,
+  makeProviderThread,
   makeRun,
   makeThread,
   makeTurnItem,
   messageUpdatedEvent,
+  providerThreadUpdatedEvent,
   runEvent,
   threadCreatedEvent,
   turnItemUpdatedEvent,
 } from "../../testkit/PersistenceFixtures.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import { operations } from "../mcp/toolkits/bots/handlers.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { make } from "./BotAnswerDelivery.ts";
+import * as BotIntakeRouter from "./BotIntakeRouter.ts";
 import * as BotResults from "./BotResults.ts";
 import { WorkerdBotsClient, failure } from "./WorkerdBotsClient.ts";
 
@@ -273,51 +278,187 @@ it.effect.each(["open", "later", "reposted", "dismissed", "closed", "manual", "q
     }).pipe(Effect.provide(resultsLayer)),
 );
 
-it.effect("keeps both replies when two answers finish before the listener catches up", () =>
-  Effect.gen(function* () {
-    const client = yield* WorkerdBotsClient;
-    const store = yield* ProjectionStore.ProjectionStoreV2;
-    const receive = yield* BotResults.make(target.environmentId);
-    const { threadId } = target;
-    const now = DateTime.makeUnsafe(0);
-    const thread = makeThread(threadId, now, { bot: { botId: bot.id, brief: "Help ship it" } });
-    yield* store.apply(threadCreatedEvent("launch", thread));
-    const events: Array<ReturnType<typeof runEvent>> = [];
-    const delivery = yield* make((_target, text, botReplyTo) =>
-      Effect.gen(function* () {
-        const ordinal = events.length + 1;
-        const run = makeRun(threadId, RunId.make("follow-up-" + ordinal), now, { ordinal });
-        const prompt = makeMessage(threadId, run.userMessageId, now, {
-          runId: run.id,
-          role: "user",
-          text,
-          context: { version: 1, records: [], botReplyTo },
+it.effect.each([0, 1, 2])(
+  "keeps queued replies when turn %i reports before the listener catches up",
+  (reported) =>
+    Effect.gen(function* () {
+      const client = yield* WorkerdBotsClient;
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const receive = yield* BotResults.make(target.environmentId);
+      const { threadId } = target;
+      const now = DateTime.makeUnsafe(0);
+      const thread = makeThread(threadId, now, { bot: { botId: bot.id, brief: "Help ship it" } });
+      yield* store.apply(threadCreatedEvent("launch", thread));
+      const events: Array<ReturnType<typeof runEvent>> = [];
+      const delivery = yield* make((_target, text, botReplyTo) =>
+        Effect.gen(function* () {
+          const ordinal = events.length + 1;
+          const run = makeRun(threadId, RunId.make("follow-up-" + ordinal), now, { ordinal });
+          const prompt = makeMessage(threadId, run.userMessageId, now, {
+            runId: run.id,
+            role: "user",
+            text,
+            context: { version: 1, records: [], botReplyTo },
+          });
+          yield* store.apply(messageUpdatedEvent("reply-" + ordinal, prompt));
+          const item = makeTurnItem(threadId, TurnItemId.make("item-" + ordinal), now, {
+            type: "assistant_message",
+            runId: run.id,
+            messageId: MessageId.make("answer-" + ordinal),
+            text: ordinal === 1 ? "Launch on Monday." : "Budget approved.",
+            streaming: false,
+          });
+          yield* store.apply(turnItemUpdatedEvent("item-" + ordinal, item));
+          const event = runEvent("done-" + ordinal, "run.updated", run);
+          yield* store.apply(event);
+          events.push(event);
+        }).pipe(Effect.orDie),
+      );
+      const { card: first } = yield* client.post(post);
+      const { card: second } = yield* client.post({ ...post, title: "Budget" });
+      for (const cardId of [first.id, second.id])
+        yield* delivery.answer({ cardId, answer: { selectedOptionIds: ["a"] } });
+      if (reported) {
+        const owner = operations(
+          client,
+          target,
+          "Campaign",
+          bot.id,
+          RunId.make("follow-up-" + reported),
+        );
+        yield* owner.post({
+          ...post,
+          title: "Next steps",
+          body: reported === 1 ? "Launch on Monday." : "Budget approved.",
         });
-        yield* store.apply(messageUpdatedEvent("reply-" + ordinal, prompt));
-        const item = makeTurnItem(threadId, TurnItemId.make("item-" + ordinal), now, {
-          type: "assistant_message",
-          runId: run.id,
-          messageId: MessageId.make("answer-" + ordinal),
-          text: ordinal === 1 ? "Launch on Monday." : "Budget approved.",
-          streaming: false,
-        });
-        yield* store.apply(turnItemUpdatedEvent("item-" + ordinal, item));
-        const event = runEvent("done-" + ordinal, "run.updated", run);
+        yield* store.apply(
+          providerThreadUpdatedEvent(
+            "ongoing",
+            makeProviderThread(threadId, ProviderThreadId.make("provider"), now, {
+              pendingBackgroundTasks: [
+                { kind: "subagent", taskId: "helper", runId: RunId.make("follow-up-" + reported) },
+              ],
+            }),
+          ),
+        );
+      }
+      for (const event of events) yield* receive(event);
+      const { cards = [] } = yield* client.cards({ botId: bot.id });
+      assert.deepEqual(cards.map((card) => card.body).sort(), [
+        "Budget approved.",
+        "Launch on Monday.",
+      ]);
+    }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect.each(["intake", "job", "delegate", "native", "closed", "reported"] as const)(
+  "links only the originating dashboard operation to a final result (%s)",
+  (scenario) =>
+    Effect.gen(function* () {
+      const client = yield* WorkerdBotsClient;
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const receive = yield* BotResults.make(target.environmentId);
+      const { threadId } = target;
+      const now = DateTime.makeUnsafe(0);
+      const thread = makeThread(threadId, now, { bot: { botId: bot.id, brief: "Help ship it" } });
+      yield* store.apply(threadCreatedEvent("launch", thread));
+      const { card: budget } = yield* client.post({ ...post, title: "Budget" });
+      yield* client.setStatus({ cardId: budget.id, status: "later" });
+      const origin = makeRun(threadId, RunId.make("campaign"), now, { ordinal: 1 });
+      const send = (_target: typeof target, text: string, botReplyTo?: BotReplyTo) =>
+        store
+          .apply(
+            messageUpdatedEvent(
+              "input",
+              makeMessage(threadId, origin.userMessageId, now, {
+                runId: origin.id,
+                role: "user",
+                text,
+                context: { version: 1, records: [], botReplyTo },
+              }),
+            ),
+          )
+          .pipe(Effect.asVoid, Effect.orDie);
+      let run = origin;
+      if (scenario === "intake") {
+        const intake = yield* BotIntakeRouter.make(
+          { launch: () => Effect.die("Expected existing thread"), send },
+          () =>
+            Effect.succeed(JSON.stringify({ decision: "existing", threadId, confidence: "high" })),
+        );
+        yield* intake({ botId: bot.id, text: "Update the campaign plan", forceNewThread: false });
+      } else {
+        const { card } = yield* client.post({ ...post, kind: "done", title: "Campaign" });
+        yield* client.register(bot.id, { ...target, title: "Campaign", status: "closed" });
+        const delivery = yield* make(send);
+        yield* delivery.answer({ cardId: card.id, answer: { freeText: "Check metrics" } });
+        const owner = operations(client, target, "Campaign", bot.id, origin.id);
+        if (scenario === "closed") yield* owner.update({ status: "closed" });
+        if (scenario === "reported") yield* owner.post({ ...post, title: "Already reported" });
+        yield* store.apply(
+          turnItemUpdatedEvent(
+            "progress",
+            makeTurnItem(threadId, TurnItemId.make("progress"), now, {
+              type: "assistant_message",
+              runId: origin.id,
+              messageId: MessageId.make("ack"),
+              text: "I'll check the metrics.",
+              streaming: false,
+            }),
+          ),
+        );
+        const event = runEvent("origin", "run.updated", origin);
         yield* store.apply(event);
-        events.push(event);
-      }).pipe(Effect.orDie),
-    );
-    const { card: first } = yield* client.post(post);
-    const { card: second } = yield* client.post({ ...post, title: "Budget" });
-    for (const cardId of [first.id, second.id])
-      yield* delivery.answer({ cardId, answer: { selectedOptionIds: ["a"] } });
-    for (const event of events) yield* receive(event);
-    const { cards = [] } = yield* client.cards({ botId: bot.id });
-    assert.deepEqual(cards.map((card) => card.body).sort(), [
-      "Budget approved.",
-      "Launch on Monday.",
-    ]);
-  }).pipe(Effect.provide(resultsLayer)),
+        yield* receive(event);
+        run = makeRun(threadId, RunId.make("wake"), now, { ordinal: 2 });
+        yield* store.apply(
+          messageUpdatedEvent(
+            "wake",
+            makeMessage(threadId, run.userMessageId, now, {
+              runId: run.id,
+              role: "user",
+              createdBy: "agent",
+              creationSource: scenario === "native" ? "provider" : "server",
+              text: "Finished",
+              ...(scenario === "delegate"
+                ? { delegatedCompletion: { parentRunId: origin.id, generation: 1, taskIds: [] } }
+                : {
+                    notification: {
+                      source: { kind: "command" as const },
+                      outcome: "completed" as const,
+                      sourceRunId: origin.id,
+                      summary: "Finished",
+                    },
+                  }),
+            }),
+          ),
+        );
+      }
+      yield* store.apply(
+        turnItemUpdatedEvent(
+          "final",
+          makeTurnItem(threadId, TurnItemId.make("final"), now, {
+            type: "assistant_message",
+            runId: run.id,
+            messageId: MessageId.make("answer"),
+            text: "The pilot passed. Launch Monday.",
+            streaming: false,
+          }),
+        ),
+      );
+      const event = runEvent("done", "run.updated", run);
+      yield* store.apply(event);
+      yield* receive(event);
+      yield* receive(event);
+      const { cards = [] } = yield* client.cards({ botId: bot.id });
+      assert.deepEqual(
+        cards.filter((card) => card.kind === "done").map((card) => card.body),
+        scenario === "closed" || scenario === "reported"
+          ? []
+          : ["The pilot passed. Launch Monday."],
+      );
+      assert.equal((yield* client.getCard(budget.id)).status, "later");
+    }).pipe(Effect.provide(resultsLayer)),
 );
 
 it.effect("keeps substantive results after a wake and skips progress and acknowledgements", () =>

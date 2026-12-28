@@ -18,10 +18,20 @@ export const make = Effect.fn("BotIntakeRouter.make")(function* (
   return Effect.fn("BotIntakeRouter.send")(function* (input: typeof B.IntakeInput.Type) {
     const bot = yield* client.getBot(input.botId);
     if (bot.archived) return yield* failure("Bot is archived.");
-    const active =
-      input.forceNewThread || input.targetThread
-        ? []
-        : (yield* client.threads(bot.id)).threads.slice(0, 25);
+    const snapshot =
+      input.forceNewThread && !input.targetThread
+        ? undefined
+        : yield* client.threads(bot.id, input.targetThread ? "all" : "active");
+    const active = snapshot?.threads.slice(0, 25) ?? [];
+    if (
+      input.targetThread &&
+      !snapshot?.threads.some(
+        (row) =>
+          row.threadId === input.targetThread?.threadId &&
+          row.environmentId === input.targetThread.environmentId,
+      )
+    )
+      return yield* failure("Unknown bot thread.");
     let result = route(input, active);
     if (!result) {
       const prompt =
@@ -40,8 +50,15 @@ export const make = Effect.fn("BotIntakeRouter.make")(function* (
     }
     const { target, title } = result;
     const { environmentId, threadId } = target ?? (yield* threads.launch(bot, title));
-    if (!target) yield* client.register(bot.id, { environmentId, threadId, title });
-    yield* threads.send({ environmentId, threadId }, input.text);
+    const { version: fleetVersion } =
+      target && snapshot
+        ? snapshot
+        : yield* client.register(bot.id, { environmentId, threadId, title });
+    yield* threads.send({ environmentId, threadId }, input.text, {
+      intakeBotId: bot.id,
+      cardIds: [],
+      fleetVersion,
+    });
     if (needsName(bot.name)) {
       const generated = yield* generate(
         bot,

@@ -292,8 +292,14 @@ export class Bots extends DurableObject {
           input.status === "closed")
       ) {
         this.sql.exec(
-          "INSERT OR REPLACE INTO meta(key,value) VALUES (?,?)",
+          "INSERT OR REPLACE INTO meta(key,value) VALUES (?,?), (?,?)",
           "report:" + threadKey(input),
+          version,
+          "run-report:" +
+            JSON.stringify([
+              threadKey(input),
+              nonempty(input.reportRunId) ? input.reportRunId : null,
+            ]),
           version,
         );
       }
@@ -321,11 +327,18 @@ export class Bots extends DurableObject {
       return error("Unknown bot", 404);
     if (id) {
       if (!["active", "closed", "all"].includes(status)) return error("Invalid thread status");
+      const runs = params.getAll("reportRunId");
+      // Older senders have no run id. Include their unscoped reports during a rolling update.
+      const reports = runs.length
+        ? `, COALESCE((SELECT MAX(report.value) FROM json_each(?) run
+             JOIN meta report ON report.key='run-report:' || json_array(bot_threads.id,run.value)),0) AS run_report_version`
+        : "";
       const threads = this.sql.exec(
-        `SELECT bot_threads.*, COALESCE(meta.value,0) AS last_report_version
+        `SELECT bot_threads.*, COALESCE(meta.value,0) AS last_report_version${reports}
         FROM bot_threads LEFT JOIN meta ON meta.key='report:' || bot_threads.id
         WHERE bot_id=? AND (?='all' OR status=?)
         ORDER BY updated_at DESC`,
+        ...(runs.length ? [JSON.stringify([...runs, null])] : []),
         id,
         status,
         status,

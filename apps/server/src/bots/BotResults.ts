@@ -118,63 +118,76 @@ export const make = Effect.fn("BotResults.make")(function* (environmentId: Envir
     // already describe a different run when this completion reaches the listener.
     const latest = shell.latestRunId === run.id;
     if (latest) {
-      if (
-        shell.status !== "completed" ||
-        shell.pendingRuntimeRequest ||
-        shell.runningSubagentCount ||
-        shell.latestRunQuiet
-      )
+      if (shell.status !== "completed" || shell.pendingRuntimeRequest || shell.latestRunQuiet)
         return;
     } else if ((yield* store.getRun(threadId, run.id))?.status !== "completed") return;
-    if (
-      backgroundWorkHoldsCompletion(
-        (shell.pendingBackgroundTasks ?? []).filter((task) => latest || task.runId === run.id),
-      )
-    )
-      return;
-    const attempts = [run];
-    let origin = run;
-    let previousId = continuationSource(origin);
-    while (previousId !== undefined) {
-      const previous = yield* store.getRun(threadId, previousId);
-      if (
-        !previous ||
-        previous.ordinal >= origin.ordinal ||
-        previous.delegatedTaskId ||
-        (previous.status !== "interrupted" &&
-          previous.status !== "failed" &&
-          previous.status !== "cancelled")
-      )
-        break;
-      attempts.push(previous);
-      origin = previous;
-      previousId = continuationSource(previous);
-    }
-    const { messages, turnItems } = yield* store.getThreadRecords(
+    const { messages: inputs, turnItems } = yield* store.getThreadRecords(
       threadId,
       ["messages", "turnItems"],
       {
-        messageRunIds: attempts.map((attempt) => attempt.id),
+        messageRunIds: [run.id],
         messageRoles: ["user"],
         turnItemRunId: run.id,
         turnItemTypes: ["assistant_message", "proposed_plan"],
         turnItemStatuses: ["completed"],
       },
     );
-    if (messages.some((message) => idleCompactionOf(message) || message.scheduledTaskId)) return;
-    // Delivery must send before committing the Fleet answer. Even a steered reply can
-    // finish while its own source cards are still open on the dashboard.
-    const reply = messages.findLast(({ context }) => context?.botReplyTo);
-    const replyTo = reply?.context?.botReplyTo;
-    if (!replyTo && attempts.some((attempt) => isBackgroundWakeRunForShell(attempt, { messages })))
-      return;
     const body = finalReply(run, turnItems);
     if (!body) return;
+    // A job can finish after unrelated inputs. Follow its owner, never the latest reply
+    // on the thread. A steer carrying a fresh dashboard input starts its own operation.
+    const attempts = [run.id];
+    let origin = run;
+    let messages = inputs;
+    let reply = messages.findLast(({ context }) => context?.botReplyTo);
+    if (!reply && isBackgroundWakeRunForShell(run, { messages })) return;
+    while (!reply) {
+      if (messages.some((message) => idleCompactionOf(message) || message.scheduledTaskId)) return;
+      const prompt = messages.find((message) => message.id === origin.userMessageId);
+      const resumed = continuationSource(origin);
+      const wake =
+        prompt?.creationSource === "server" || prompt?.creationSource === "provider"
+          ? (prompt.delegatedCompletion?.parentRunId ?? prompt.notification?.sourceRunId)
+          : undefined;
+      const previousId = resumed ?? wake;
+      if (!previousId) break;
+      const previous = yield* store.getThreadRecords(threadId, ["runs", "messages"], {
+        runIds: [previousId],
+        messageRunIds: [previousId],
+        messageRoles: ["user"],
+      });
+      const parent = previous.runs.find((candidate) => candidate.id === previousId);
+      if (
+        !parent ||
+        parent.ordinal >= origin.ordinal ||
+        parent.delegatedTaskId ||
+        (resumed &&
+          parent.status !== "interrupted" &&
+          parent.status !== "failed" &&
+          parent.status !== "cancelled")
+      )
+        break;
+      origin = parent;
+      attempts.push(parent.id);
+      messages = previous.messages;
+      reply = messages.findLast(({ context }) => context?.botReplyTo);
+    }
+    const pending = shell.pendingBackgroundTasks ?? [];
+    if (
+      (latest && shell.runningSubagentCount && !pending.some((task) => task.kind === "subagent")) ||
+      backgroundWorkHoldsCompletion(
+        pending.filter((task) => (task.runId ? attempts.includes(task.runId) : latest)),
+      )
+    )
+      return;
+    const replyTo = reply?.context?.botReplyTo;
     const { cards = [] } = yield* client.cards({ botId, status: "all" });
     const topic = cards.filter(matches);
-    const dedupeKey = "result:" + run.id;
-    if (topic.some((card) => card.dedupeKey === dedupeKey)) return;
-    if (replyTo) {
+    const dedupeKey = "result:" + origin.id;
+    if (topic.some((card) => attempts.some((id) => card.dedupeKey === "result:" + id))) return;
+    if (replyTo?.intakeBotId) {
+      if (replyTo.intakeBotId !== botId || replyTo.cardIds.length) return;
+    } else if (replyTo) {
       const sources = topic.filter((card) => replyTo.cardIds.includes(card.id));
       if (
         !sources.length ||
@@ -191,9 +204,10 @@ export const make = Effect.fn("BotResults.make")(function* (environmentId: Envir
       )
         return;
     }
-    const current = (yield* client.threads(botId, "all")).threads.find(matches);
-    if (replyTo && current?.lastReportVersion !== undefined) {
-      if (current.lastReportVersion > replyTo.fleetVersion) return;
+    const current = (yield* client.threads(botId, "all", attempts)).threads.find(matches);
+    const reported = current?.runReportVersion ?? current?.lastReportVersion;
+    if (replyTo && reported !== undefined) {
+      if (reported > replyTo.fleetVersion) return;
     } else {
       // Older Fleet workers have no revision for explicit posts and closures.
       const replyAt = reply && DateTime.toEpochMillis(reply.createdAt);

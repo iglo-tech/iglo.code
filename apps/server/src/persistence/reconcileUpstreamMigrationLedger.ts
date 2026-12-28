@@ -8,6 +8,8 @@ import Migration0060 from "./Migrations/060_ScheduleDispatchTargets.ts";
 import Migration0105 from "./Migrations/105_PeerLinkSessionBinding.ts";
 import Migration0177 from "./Migrations/177_WorkflowRunOriginProject.ts";
 import Migration0195 from "./Migrations/195_ShellLaunchOwners.ts";
+import Migration0196 from "./Migrations/196_DefaultBotInteractionMode.ts";
+import Migration0197 from "./Migrations/197_LaunchNoticeSourceRun.ts";
 
 // Fork-only migrations interleaved into upstream T3 Code's sequence. Every upstream migration
 // after each insertion sits lower there by the count of preceding fork-only migrations.
@@ -19,6 +21,8 @@ export const FORK_ONLY_MIGRATIONS = [
   [105, "PeerLinkSessionBinding", Migration0105],
   [177, "WorkflowRunOriginProject", Migration0177],
   [195, "ShellLaunchOwners", Migration0195],
+  [196, "DefaultBotInteractionMode", Migration0196],
+  [197, "LaunchNoticeSourceRun", Migration0197],
 ] as const;
 
 export const FORK_ONLY_MIGRATION_IDS: ReadonlySet<number> = new Set<number>(

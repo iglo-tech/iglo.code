@@ -21,6 +21,8 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   isOrchestrationV2WorkActive,
+  isBotTask,
+  threadInteractionMode,
   latestProviderTurnForAttempt,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -75,6 +77,8 @@ export function makeSubagentChildThread(input: {
   } = input.parentThread;
   return {
     ...inherited,
+    ...(isBotTask(input.parentThread) && { botTask: true as const }),
+    interactionMode: threadInteractionMode(input.parentThread),
     createdBy: input.createdBy,
     creationSource: input.creationSource,
     id: input.childThreadId,

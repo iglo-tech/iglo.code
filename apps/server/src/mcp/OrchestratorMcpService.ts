@@ -13,6 +13,8 @@ import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   isMovedThreadId,
+  isBotTask,
+  threadInteractionMode,
   sideChatContextThreadId,
   idleCompactionOf,
   isOrchestrationV2WorkActive,
@@ -1941,7 +1943,7 @@ const make = Effect.gen(function* () {
       parent,
       limits: {
         runtimeMode: parent.thread.runtimeMode,
-        interactionMode: parent.thread.interactionMode,
+        interactionMode: threadInteractionMode(parent.thread),
       },
     } as const;
   });
@@ -3096,7 +3098,10 @@ const make = Effect.gen(function* () {
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
-      const modes = input.runModes ?? limits;
+      const requested = input.runModes ?? limits;
+      const modes = isBotTask(parent?.thread)
+        ? { ...requested, interactionMode: "default" as const }
+        : requested;
       if (!withinLimits(limits, modes)) {
         return yield* failure(
           "runtime_mode_escalation_denied",
@@ -3782,8 +3787,8 @@ const make = Effect.gen(function* () {
         target,
       );
       const interactionMode = yield* resolveInteractionMode(
-        parent.thread.interactionMode,
-        input.interactionMode,
+        threadInteractionMode(parent.thread),
+        isBotTask(parent.thread) ? "default" : input.interactionMode,
       );
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
       const childRepositories = Effect.fn("OrchestratorMcpService.childRepositories")(function* () {
@@ -4221,8 +4226,8 @@ const make = Effect.gen(function* () {
                 target,
               );
               const interactionMode = yield* resolveInteractionMode(
-                parent.thread.interactionMode,
-                request.interactionMode,
+                threadInteractionMode(parent.thread),
+                isBotTask(parent.thread) ? "default" : request.interactionMode,
               );
               if (target !== undefined) {
                 yield* assertTargetEnabledForProject(parent, commandId, target);
@@ -4331,7 +4336,7 @@ const make = Effect.gen(function* () {
                   .pipe(
                     Effect.provideService(DispatchModeLimit, {
                       runtimeMode: currentParent.runtimeMode,
-                      interactionMode: currentParent.interactionMode,
+                      interactionMode: threadInteractionMode(currentParent),
                       refused,
                     }),
                     Effect.mapError((error) =>

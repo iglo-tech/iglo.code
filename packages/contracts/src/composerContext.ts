@@ -330,6 +330,7 @@ export type GuestMessageAttribution = typeof GuestMessageAttribution.Type;
 export const BotReplyTo = Schema.Struct({
   cardIds: Schema.Array(TrimmedNonEmptyString),
   fleetVersion: NonNegativeInt,
+  intakeBotId: Schema.optional(TrimmedNonEmptyString),
 });
 export type BotReplyTo = typeof BotReplyTo.Type;
 

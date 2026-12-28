@@ -982,6 +982,39 @@ describe("AcpAdapter", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("clears native Plan on a resumed bot session and ignores a saved Plan selection", () =>
+    Effect.gen(function* () {
+      const acp = yield* openAcpHarness({
+        runtime: {
+          configOptions: [
+            DEFAULT_CONFIG_OPTIONS()[0]!,
+            selectOpt("mode", "Mode", "mode", "architect", [
+              ["yolo", "Skip approvals"],
+              ["ask", "Ask"],
+              ["architect", "Architect"],
+            ]),
+          ],
+        },
+      });
+      yield* acp.thread.turn("Go ahead.", {
+        runtimePolicy: { botTask: true, runtimeMode: "approval-required" },
+        modelSelection: {
+          instanceId: acp.thread.appThread.providerInstanceId,
+          model: "default",
+          options: [{ id: "mode", value: "architect" }],
+        },
+      });
+      assert.deepEqual(
+        acp
+          .controller()
+          .configWrites()
+          .filter((write) => write.configId === "mode")
+          .map((write) => write.value),
+        ["ask"],
+      );
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect.each([
     {
       modeIds: "plain",

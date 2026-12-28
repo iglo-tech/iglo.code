@@ -1,5 +1,5 @@
 import { graphemePrefix } from "@t3tools/shared/graphemes";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ConversationMessage,
   OrchestrationV2Notification,
@@ -20,7 +20,10 @@ export type BackgroundWork = {
   | { readonly kind: "background_task" }
 );
 
-export type BackgroundWorkReport = BackgroundWork & { readonly outcome: NotificationOutcome };
+export type BackgroundWorkReport = BackgroundWork & {
+  readonly outcome: NotificationOutcome;
+  readonly sourceRunId?: RunId | null | undefined;
+};
 
 const LABEL_MAX_LENGTH = 80;
 
@@ -171,6 +174,9 @@ export function backgroundWorkNotification(
         });
   return {
     source: reportsSource([first, ...rest]),
+    ...(first.sourceRunId && rest.every((report) => report.sourceRunId === first.sourceRunId)
+      ? { sourceRunId: first.sourceRunId }
+      : {}),
     outcome,
     summary: reportsSummary([first, ...rest]),
     ...(threads.length === 0 ? {} : { threads }),

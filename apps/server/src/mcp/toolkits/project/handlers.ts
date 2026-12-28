@@ -299,7 +299,7 @@ const prepareLinkedLaunch = Effect.fn("mcp.prepareLinkedLaunch")(function* (
 
 const launchesThread = McpToolAccess.startsThreads(
   (input: Tool.Parameters<typeof ProjectToolkit.tools.thread_launch>) => input,
-  (input, { runtimeMode, interactionMode, linkOrigin }) =>
+  (input, { runtimeMode, interactionMode, linkOrigin, botTask }) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const context = yield* readCaller();
@@ -644,6 +644,7 @@ const launchesThread = McpToolAccess.startsThreads(
         modelSelection,
         runtimeMode: startedRuntimeMode,
         interactionMode,
+        ...(botTask && { botTask }),
         // A worker gets its caller's tools as they are now; later changes stay with the caller.
         ...(caller?.toolOverrides === undefined ? {} : { toolOverrides: caller.toolOverrides }),
         ...(scope.client?.linked &&
@@ -719,6 +720,7 @@ const launchesThread = McpToolAccess.startsThreads(
       if (input.notifyOnCompletion === true && caller !== undefined && run !== undefined)
         yield* (yield* LaunchNotices.LaunchNotices).watch({
           callerId: caller.id,
+          sourceRunId: caller.activeRunId,
           environmentId: null,
           threadId: thread.id,
           projectId: thread.projectId,
@@ -748,6 +750,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         if (input.notifyOnCompletion === true && caller !== undefined && launched.runId !== null)
           yield* (yield* LaunchNotices.LaunchNotices).watch({
             callerId: caller.id,
+            sourceRunId: caller.activeRunId,
             environmentId,
             threadId: launched.threadId,
             projectId: launched.projectId,
@@ -781,7 +784,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
   ),
   thread_import: McpToolAccess.startsThreads(
     (input) => input,
-    (input, { runtimeMode, interactionMode, linkOrigin }) =>
+    (input, { runtimeMode, interactionMode, linkOrigin, botTask }) =>
       Effect.gen(function* () {
         // The receiving half of a move, which only arrives over a link.
         const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -881,6 +884,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                   ...(worktreePath === undefined ? {} : { worktreePath }),
                   runtimeMode: offeredMode,
                   interactionMode,
+                  ...(botTask && { botTask }),
                   linkOrigin,
                   ...(workspace === undefined ? {} : { workspace }),
                 })

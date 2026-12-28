@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import {
   isMovedThreadId,
+  threadInteractionMode,
   linkOriginIsFenced,
   ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES,
   type OrchestrationV2AppThread,
@@ -965,7 +966,7 @@ const make = Effect.gen(function* () {
         title: thread.title,
         modelSelection: thread.modelSelection,
         runtimeMode: yield* modeWithinLink(handoff.environmentId, thread.runtimeMode),
-        interactionMode: thread.interactionMode,
+        interactionMode: threadInteractionMode(thread),
         messages: yield* conversation(threadId, subagentReports(subagents, extras)),
         continuationPrompt: continuation.slice(0, 120_000 - lfsNotice.length) + lfsNotice,
         ...(subagentBranches.length === 0 ? {} : { subagentBranches }),

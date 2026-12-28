@@ -173,6 +173,7 @@ export function withCreationProvenance(
         reviewPullRequest: _reviewPullRequest,
         workflowRun: _workflowRun,
         launchedByThreadId: _launchedByThreadId,
+        botTask: _botTask,
         bot,
         ...rest
       } = command;

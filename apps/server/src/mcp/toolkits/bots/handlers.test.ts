@@ -1,11 +1,66 @@
 import { assert, it } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
-import * as BotCompletionGuard from "../../../bots/BotCompletionGuard.ts";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import { bot, layer, target } from "../../../../testkit/Bots.ts";
+import { makeMcpTestBaseLayer } from "../../../../testkit/McpToolkitSupport.ts";
+import {
+  makeRun,
+  makeThread,
+  runEvent,
+  threadCreatedEvent,
+} from "../../../../testkit/PersistenceFixtures.ts";
 import { WorkerdBotsClient } from "../../../bots/WorkerdBotsClient.ts";
-import { operations } from "./handlers.ts";
+import { ProjectionStoreV2 } from "../../../orchestration-v2/ProjectionStore.ts";
+import { McpInvocationContext } from "../../McpInvocationContext.ts";
+import { HandlersLayer } from "../../McpToolAccess.ts";
+import { layer as handlers, operations } from "./handlers.ts";
+import { BotsToolkit } from "./tools.ts";
+
+it.effect("uses the authorized worker and active run when the agent omits botId", () =>
+  Effect.gen(function* () {
+    const now = DateTime.makeUnsafe(0);
+    const thread = makeThread(target.threadId, now, { bot: { botId: bot.id, brief: "Help" } });
+    const run = makeRun(thread.id, RunId.make("active"), now, {
+      status: "running",
+      completedAt: null,
+    });
+    const store = yield* ProjectionStoreV2;
+    yield* store.apply(threadCreatedEvent("bot", thread));
+    yield* store.apply(runEvent("start", "run.created", run));
+    const client = yield* WorkerdBotsClient;
+    yield* Effect.gen(function* () {
+      const toolkit = yield* BotsToolkit.pipe(Effect.provide(HandlersLayer.layer(handlers)));
+      yield* toolkit
+        .handle("bot_card_post", { title: "Budget", kind: "done", body: "Approved." })
+        .pipe(Stream.unwrap, Stream.runDrain);
+      const listed = yield* client.threads(bot.id, "all", [run.id]);
+      assert.equal(listed.threads[0]?.runReportVersion, listed.version);
+      yield* toolkit
+        .handle("bot_thread_update", { status: "closed" })
+        .pipe(Stream.unwrap, Stream.runDrain);
+      const closed = yield* client.threads(bot.id, "closed", [run.id]);
+      assert.equal(closed.threads[0]?.runReportVersion, closed.version);
+      const other = yield* client.threads(bot.id, "all", [RunId.make("queued")]);
+      assert.equal(other.threads[0]?.runReportVersion, 0);
+    }).pipe(
+      Effect.provideService(McpInvocationContext, {
+        environmentId: target.environmentId,
+        requestNamespace: "provider:bot",
+        thread: {
+          threadId: thread.id,
+          providerSessionId: "provider:bot",
+          providerInstanceId: thread.providerInstanceId,
+        },
+        client: undefined,
+        capabilities: new Set(["orchestration"] as const),
+        issuedAt: 0,
+      }),
+    );
+  }).pipe(Effect.provide(Layer.merge(layer, makeMcpTestBaseLayer({ name: "bot-card-post" })))),
+);
 
 const idle = { jobPending: false, latestUserMessageAt: DateTime.makeUnsafe(1) };
 const done = {

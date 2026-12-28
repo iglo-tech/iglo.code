@@ -620,6 +620,25 @@ export const OrchestrationV2BotThread = Schema.Struct({
   brief: Schema.String.check(Schema.isMaxLength(BOT_BRIEF_MAX_LENGTH)),
 });
 export type OrchestrationV2BotThread = typeof OrchestrationV2BotThread.Type;
+
+/** Internal bot work inherits the mode restriction without inheriting the dashboard or its tools. */
+interface BotTaskIdentity {
+  readonly bot?: OrchestrationV2BotThread | boolean | undefined;
+  readonly isBot?: true | undefined;
+  readonly botTask?: true | undefined;
+}
+
+export function isBotTask(thread?: BotTaskIdentity) {
+  return Boolean(thread?.bot || thread?.isBot || thread?.botTask);
+}
+
+export function threadInteractionMode(
+  thread: BotTaskIdentity & { readonly interactionMode: ProviderInteractionMode },
+  requested = thread.interactionMode,
+): ProviderInteractionMode {
+  return isBotTask(thread) ? "default" : requested;
+}
+
 // A group is joined across environments by id. A name alone can collide on unrelated machines.
 export const ThreadGroup = Schema.Struct({
   id: TrimmedNonEmptyString.check(Schema.isMaxLength(64), Schema.isPattern(/^[a-zA-Z0-9_-]+$/)),
@@ -702,6 +721,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   tags: Schema.optional(StoredThreadTags),
   /** iglo.code: present on a bot thread. */
   bot: Schema.optional(OrchestrationV2BotThread),
+  botTask: Schema.optional(Schema.Literal(true)),
   /** iglo.code: the thread whose agent launched this one with `thread_launch`. */
   launchedByThreadId: Schema.optional(ThreadId),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
@@ -3025,6 +3045,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   tags: Schema.optional(StoredThreadTags),
   /** iglo.code: true on a bot thread; the brief stays on the server. */
   isBot: Schema.optional(Schema.Literal(true)),
+  botTask: Schema.optional(Schema.Literal(true)),
   botId: Schema.optional(TrimmedNonEmptyString),
   launchedByThreadId: Schema.optional(ThreadId),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
@@ -3134,6 +3155,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   activeOrderAt: OrchestrationV2ThreadShell.fields.activeOrderAt,
   tags: OrchestrationV2ThreadShell.fields.tags,
   isBot: OrchestrationV2ThreadShell.fields.isBot,
+  botTask: OrchestrationV2ThreadShell.fields.botTask,
   botId: OrchestrationV2ThreadShell.fields.botId,
   launchedByThreadId: OrchestrationV2ThreadShell.fields.launchedByThreadId,
   group: OrchestrationV2ThreadShell.fields.group,
@@ -3828,6 +3850,7 @@ export const OrchestrationV2Command = Schema.Union([
     worktreePath: Schema.NullOr(TrimmedNonEmptyString),
     toolOverrides: Schema.optional(ThreadToolOverrides),
     bot: Schema.optional(OrchestrationV2BotThread),
+    botTask: Schema.optional(Schema.Literal(true)),
     /** Only the server sets this, for a thread an agent launched. */
     launchedByThreadId: Schema.optional(ThreadId),
     reviewPullRequest: Schema.optional(

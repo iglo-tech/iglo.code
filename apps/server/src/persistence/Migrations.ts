@@ -551,6 +551,8 @@ export const migrationEntries = [
   ],
   [194, "LaunchNotices", () => import("./Migrations/194_LaunchNotices.ts")],
   [195, "ShellLaunchOwners", () => import("./Migrations/195_ShellLaunchOwners.ts")],
+  [196, "DefaultBotInteractionMode", () => import("./Migrations/196_DefaultBotInteractionMode.ts")],
+  [197, "LaunchNoticeSourceRun", () => import("./Migrations/197_LaunchNoticeSourceRun.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

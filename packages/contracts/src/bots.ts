@@ -119,7 +119,11 @@ export const BotResult = Schema.Struct({ version, bot: BotRecord });
 export const ThreadsResult = Schema.Struct({
   version,
   threads: Schema.Array(
-    Schema.Struct({ ...BotThreadRecord.fields, lastReportVersion: optional(version) }),
+    Schema.Struct({
+      ...BotThreadRecord.fields,
+      lastReportVersion: optional(version),
+      runReportVersion: optional(version),
+    }),
   ),
 });
 export const ThreadResult = Schema.Struct({ version, thread: BotThreadRecord });

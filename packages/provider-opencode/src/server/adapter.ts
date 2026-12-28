@@ -4074,9 +4074,11 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
         // OpenCode runs each step with the agent and system prompt of the latest
         // user message, so every prompt in a turn, steers included, repeats them.
         const turnPromptOptions = (turn: ActiveOpenCodeTurn) => {
+          const selected = getModelSelectionStringOptionValue(turn.modelSelection, "agent");
           const agent =
-            getModelSelectionStringOptionValue(turn.modelSelection, "agent") ??
-            (turn.runtimePolicy.interactionMode === "plan" ? "plan" : undefined);
+            turn.runtimePolicy.botTask && (!selected || selected === "plan")
+              ? "build"
+              : (selected ?? (turn.runtimePolicy.interactionMode === "plan" ? "plan" : undefined));
           const variant = OpenCodeRuntime.openCodeVariant(turn.modelSelection);
           return {
             ...(agent === undefined ? {} : { agent }),

@@ -87,6 +87,8 @@ export const ProviderAdapterRuntimePolicy = Schema.Struct({
    * with its runtime instructions, so it follows their delivery after fresh sessions and compaction.
    */
   botInstructions: Schema.optional(Schema.String),
+  /** Applies also to internal descendants without a bot brief. */
+  botTask: Schema.optional(Schema.Literal(true)),
   /**
    * Variables the workspace adds to the agent's processes, such as `GH_TOKEN` for the GitHub
    * login Settings chose for its repository. Secret until the adapter hands them to a process.

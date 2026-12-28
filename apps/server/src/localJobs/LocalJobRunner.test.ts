@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
@@ -25,6 +25,7 @@ it.live("runs one job at a time, best priority first, and wakes the thread with 
     });
     const failing = yield* runner.submit({
       command: "echo boom; exit 3",
+      sourceRunId: RunId.make("origin"),
       cwd: "/",
       timeoutMinutes: 1,
       threadId,
@@ -41,6 +42,7 @@ it.live("runs one job at a time, best priority first, and wakes the thread with 
     expect(cancelled.status).toBe("cancelled");
 
     const woke = yield* Fiber.join(completion);
+    expect(Option.getOrThrow(woke).sourceRunId).toBe("origin");
     expect(Option.getOrThrow(woke).job).toMatchObject({
       id: failing.id,
       status: "failed",

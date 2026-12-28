@@ -79,6 +79,8 @@ import {
   orchestrationV2RunWorkStartedAt,
   RUN_STOPPED_BY_USER_REASON,
   WORKSPACE_MISSING_ERROR_CODE,
+  isBotTask,
+  threadInteractionMode,
 } from "@t3tools/contracts/orchestrationV2";
 import { orchestratorMcpQuestionBlocksSend } from "@t3tools/contracts/orchestratorMcp";
 import { ProviderInstanceId, type ProviderDriverKind } from "@t3tools/contracts/providerInstance";
@@ -2570,8 +2572,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     thread: OrchestrationV2AppThread,
     source: "launch" | "resume",
   ) {
-    if (thread.bot || !thread.launchedByThreadId || !isIndependentTopic(thread)) return thread;
+    if (thread.bot)
+      return thread.interactionMode === "default"
+        ? thread
+        : { ...thread, interactionMode: "default" as const };
     let current = thread;
+    let restricted = thread.botTask;
+    let independent = isIndependentTopic(thread);
     const seen = new Set<ThreadId>();
     while (
       current.launchedByThreadId &&
@@ -2580,25 +2587,26 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       seen.add(current.id);
       const owner = yield* findThread(current.launchedByThreadId);
-      if (
-        !owner ||
-        owner.deletedAt ||
-        owner.projectId !== thread.projectId ||
-        owner.linkOrigin?.sessionId !== thread.linkOrigin?.sessionId ||
-        !isIndependentTopic(owner)
-      )
-        break;
-      if (owner.bot?.botId) {
+      if (!owner || owner.linkOrigin?.sessionId !== thread.linkOrigin?.sessionId) break;
+      if (isBotTask(owner)) restricted = true;
+      independent &&=
+        !owner.deletedAt && owner.projectId === thread.projectId && isIndependentTopic(owner);
+      if (independent && owner.bot?.botId) {
         for (const threadId of seen) {
           if (source === "launch" && threadId === thread.id) continue;
-          if (!(yield* wasIndependentTopic(threadId))) return thread;
+          if (!(yield* wasIndependentTopic(threadId))) {
+            independent = false;
+            break;
+          }
         }
-        return { ...thread, bot: owner.bot };
+        if (independent) return { ...thread, interactionMode: "default" as const, bot: owner.bot };
       }
-      if (owner.bot) break;
+      if (owner.bot || (!independent && restricted)) break;
       current = owner;
     }
-    return thread;
+    return restricted
+      ? { ...thread, botTask: restricted, interactionMode: "default" as const }
+      : thread;
   });
 
   /** Side chats live inside their parent, so deleting or archiving the parent takes them too. */
@@ -5363,6 +5371,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       worktreePath: command.worktreePath,
       ...(command.toolOverrides === undefined ? {} : { toolOverrides: command.toolOverrides }),
       ...(command.bot === undefined ? {} : { bot: command.bot }),
+      ...(command.botTask && { botTask: true as const }),
       ...(command.launchedByThreadId === undefined
         ? {}
         : { launchedByThreadId: command.launchedByThreadId }),
@@ -5407,12 +5416,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       deletedAt: null,
     };
 
+    const launched = yield* withBotWorker(thread, "launch");
+    if (isBotTask(launched))
+      yield* refuseAboveDispatchModeLimit(command, command.threadId, launched);
     yield* emitEvent({
       type: "thread.created",
       threadId: command.threadId,
       providerInstanceId: command.modelSelection.instanceId,
       occurredAt: now,
-      payload: yield* withBotWorker(thread, "launch"),
+      payload: launched,
     });
     if (command.importedNativeThread !== undefined) {
       const providerThreadId = nativeImportProviderThreadId(
@@ -7213,7 +7225,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         case "thread.runtime-mode.set":
           return { ...thread, runtimeMode: command.runtimeMode, updatedAt: now };
         case "thread.interaction-mode.set":
-          return { ...thread, interactionMode: command.interactionMode, updatedAt: now };
+          return {
+            ...thread,
+            interactionMode: threadInteractionMode(thread, command.interactionMode),
+            updatedAt: now,
+          };
         case "thread.model-selection.set":
         case "provider.switch":
           return {
@@ -12501,7 +12517,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           creationSource: command.creationSource,
         }),
         runtimeMode: command.runtimeMode,
-        interactionMode: command.interactionMode,
+        interactionMode: threadInteractionMode(parentProjection.thread, command.interactionMode),
         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
       };
       const task: OrchestrationV2Subagent = {

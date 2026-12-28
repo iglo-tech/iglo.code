@@ -123,6 +123,14 @@ last explicit card post, repost or thread closure. It starts at zero for existin
 threads. Answers, card status changes, enrichments and server-generated fallback
 cards (`automaticResult`) leave it unchanged. Use `preserveStatus` for a summary
 edit so a previously closed thread stays closed without recording another closure.
+
+Deploy the Fleet worker before the servers to distinguish concurrent requests on a
+single thread. Servers supply `reportRunId` when posting a card or closing a thread.
+Repeat that query parameter on the thread listing for a run and its continuations.
+`runReportVersion` gives the newest matching report for each environment and thread,
+including untagged reports from older senders. Older workers only have thread-wide
+or timestamp information, so they cannot distinguish overlapping requests reliably.
+
 A closed card frees the key. A conflicting reopen, duplicate answer or thread
 owned by another bot returns 409. Invalid input returns 400, invalid credentials
 401, missing records 404 and oversized bodies 413.

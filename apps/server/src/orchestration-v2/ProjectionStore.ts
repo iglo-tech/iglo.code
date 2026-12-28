@@ -79,6 +79,7 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
+  threadInteractionMode,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
@@ -2731,7 +2732,7 @@ export function threadShellFromProjection(
     providerInstanceId: projection.thread.providerInstanceId,
     modelSelection: projection.thread.modelSelection,
     runtimeMode: projection.thread.runtimeMode,
-    interactionMode: projection.thread.interactionMode,
+    interactionMode: threadInteractionMode(projection.thread),
     branch: projection.thread.branch,
     worktreePath: projection.thread.worktreePath,
     pullRequests: threadPullRequestsOf(projection.thread),
@@ -2848,6 +2849,7 @@ export function threadShellFromProjection(
       ? {}
       : { toolOverrides: projection.thread.toolOverrides }),
     ...(projection.thread.bot === undefined ? {} : { isBot: true as const }),
+    ...(projection.thread.botTask && { botTask: true as const }),
     ...(projection.thread.bot?.botId && { botId: projection.thread.bot.botId }),
     ...(projection.thread.launchedByThreadId === undefined
       ? {}
@@ -3064,7 +3066,7 @@ function shellFromState(input: {
     providerInstanceId: input.state.thread.providerInstanceId,
     modelSelection: input.state.thread.modelSelection,
     runtimeMode: input.state.thread.runtimeMode,
-    interactionMode: input.state.thread.interactionMode,
+    interactionMode: threadInteractionMode(input.state.thread),
     branch: input.state.thread.branch,
     worktreePath: input.state.thread.worktreePath,
     pullRequests: threadPullRequestsOf(input.state.thread),
@@ -3148,6 +3150,7 @@ function shellFromState(input: {
       ? {}
       : { toolOverrides: input.state.thread.toolOverrides }),
     ...(input.state.thread.bot === undefined ? {} : { isBot: true as const }),
+    ...(input.state.thread.botTask && { botTask: true as const }),
     ...(input.state.thread.bot?.botId && { botId: input.state.thread.bot.botId }),
     ...(input.state.thread.launchedByThreadId === undefined
       ? {}

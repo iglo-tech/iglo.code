@@ -3,10 +3,14 @@ import { CommandId, EventId, MessageId, ProjectId, ThreadId } from "@t3tools/con
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import repairBotModes from "../persistence/Migrations/196_DefaultBotInteractionMode.ts";
+import { makeThread, threadCreatedEvent } from "../../testkit/PersistenceFixtures.ts";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as ForkBotRuntimePolicy from "./ForkBotRuntimePolicy.ts";
@@ -63,6 +67,75 @@ it("keeps memory paths out of commands and scopes searches to the repository con
   assert.lengthOf(literal.match(/<\/bot>/g) ?? [], 1);
 });
 
+it.effect("upgrades old bot launches and subagents in place without replay or crossing links", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const sql = yield* SqlClient.SqlClient;
+    const at = DateTime.makeUnsafe(1000);
+    const stale = (id: string, parent?: ThreadId) =>
+      makeThread(ThreadId.make(id), at, {
+        projectId,
+        runtimeMode: "approval-required",
+        interactionMode: "plan",
+        ...(parent && {
+          createdBy: "agent" as const,
+          creationSource: "mcp" as const,
+          launchedByThreadId: parent,
+        }),
+      });
+    const root = { ...stale("bot"), bot: { brief: "Help", botId: "studio" } };
+    const standalone = { ...stale("standalone"), bot: { brief: "Help" } };
+    const child = {
+      ...stale("child", root.id),
+      settledOverride: "settled" as const,
+      settledAt: at,
+    };
+    const nested = { ...stale("nested", child.id), archivedAt: at };
+    const delegate = {
+      ...stale("delegate"),
+      lineage: {
+        rootThreadId: nested.id,
+        parentThreadId: nested.id,
+        relationshipToParent: "subagent" as const,
+      },
+    };
+    const ordinary = stale("other");
+    const controls = [
+      ordinary,
+      stale("other-child", ordinary.id),
+      { ...stale("foreign", root.id), linkOrigin: { sessionId: "another", label: "Other" } },
+      { ...stale("web"), launchedByThreadId: root.id },
+    ];
+    const fixtures = [
+      root,
+      child,
+      nested,
+      delegate,
+      standalone,
+      stale("helper", standalone.id),
+      ...controls,
+    ];
+    for (const thread of fixtures)
+      yield* projections.apply(threadCreatedEvent("launch-" + thread.id, thread));
+    yield* repairBotModes;
+    yield* repairBotModes;
+    for (const thread of fixtures) {
+      const { thread: repaired, runs } = yield* projections.getThreadRecords(thread.id, ["runs"]);
+      const managed = !controls.includes(thread);
+      assert.deepEqual(repaired, {
+        ...thread,
+        ...(managed && { interactionMode: "default" }),
+        ...(managed && !thread.bot && { botTask: true }),
+      });
+      assert.isEmpty(runs);
+      const [row] = yield* sql<{
+        interaction_mode: string;
+      }>`SELECT interaction_mode FROM orchestration_v2_projection_threads WHERE thread_id=${thread.id}`;
+      assert.equal(row?.interaction_mode, repaired.interactionMode);
+    }
+  }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its instructions", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -84,11 +157,12 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
         creationSource: "web",
         ...extra,
       });
-    yield* create(botId, { bot: { brief: "Triage my inbox." } });
+    yield* create(botId, { bot: { brief: "Triage my inbox." }, interactionMode: "plan" });
     yield* create(ThreadId.make("thread:bot-launched"), { launchedByThreadId: botId });
     yield* create(ThreadId.make("thread:not-bot"), {});
 
     const bot = (yield* projections.getThreadProjection(botId)).thread;
+    assert.equal(bot.interactionMode, "default");
     assert.deepStrictEqual(bot.bot, { brief: "Triage my inbox." });
     const shells = (yield* projections.getShellSnapshot()).threads;
     const shell = (id: string) => shells.find((thread) => thread.id === id);
@@ -99,8 +173,12 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
     assert.isUndefined((yield* projections.getThreadShell(botId))?.launchedByThreadId);
 
     const base = Layer.succeed(RuntimePolicyV2)({
-      resolve: () =>
-        Effect.succeed({ runtimeMode: "full-access", interactionMode: "default", cwd: "/repo" }),
+      resolve: ({ thread }) =>
+        Effect.succeed({
+          runtimeMode: thread.runtimeMode,
+          interactionMode: thread.interactionMode,
+          cwd: "/repo",
+        }),
     });
     const resolve = (thread: typeof bot) =>
       Effect.gen(function* () {
@@ -113,8 +191,16 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
     assert.include(instructions, "thread_launch");
     const workerId = ThreadId.make("thread:worker");
     const metadata = { brief: "Triage tickets.", botId: "triage", memoryPath: "project/inbox" };
-    yield* create(workerId, { bot: metadata });
+    yield* create(workerId, {
+      bot: metadata,
+      runtimeMode: "approval-required",
+      interactionMode: "plan",
+    });
     const worker = (yield* projections.getThreadProjection(workerId)).thread;
+    assert.equal(worker.interactionMode, "default");
+    const stale = yield* resolve({ ...worker, interactionMode: "plan" });
+    assert.equal(stale.interactionMode, "default");
+    assert.equal(stale.runtimeMode, "approval-required");
     assert.deepStrictEqual(worker.bot, metadata);
     assert.strictEqual((yield* projections.getThreadShell(workerId))?.botId, "triage");
     const standing = (yield* resolve(worker)).botInstructions ?? "";
@@ -132,6 +218,7 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
     const topic = ThreadId.make("thread:plan");
     yield* create(topic, launch);
     const plan = yield* projections.getThread(topic);
+    assert.equal(plan.interactionMode, "default");
     assert.deepStrictEqual(plan.bot, metadata);
     assert.strictEqual((yield* resolve(plan)).botInstructions, standing);
     assert.strictEqual((yield* projections.getThreadShell(topic))?.botId, "triage");
@@ -152,6 +239,20 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
       },
     });
     assert.isUndefined((yield* projections.getThread(review)).bot);
+    const enablePlan = (threadId: ThreadId) =>
+      orchestrator.dispatch({
+        type: "thread.interaction-mode.set",
+        commandId: CommandId.make("plan-" + threadId),
+        threadId,
+        interactionMode: "plan",
+      });
+    for (const id of [botId, workerId, topic, review]) {
+      yield* enablePlan(id);
+      assert.equal((yield* projections.getThreadShell(id))?.interactionMode, "default");
+    }
+    const ordinary = ThreadId.make("thread:not-bot");
+    yield* enablePlan(ordinary);
+    assert.equal((yield* projections.getThread(ordinary)).interactionMode, "plan");
     const continueTask = (threadId: ThreadId) =>
       orchestrator.dispatch({
         type: "message.dispatch",
@@ -185,13 +286,15 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
       type: "thread.metadata-updated",
       id: EventId.make("old-launch"),
       threadId: topic,
-      payload: old,
+      payload: { ...old, interactionMode: "plan" },
       occurredAt: old.createdAt,
     });
     const nested = ThreadId.make("thread:nested");
     yield* create(nested, { ...launch, launchedByThreadId: topic });
     assert.deepStrictEqual((yield* projections.getThread(nested)).bot, metadata);
+    assert.equal((yield* projections.getThread(nested)).interactionMode, "default");
     yield* continueTask(topic);
+    assert.equal((yield* projections.getThread(topic)).interactionMode, "default");
     assert.deepStrictEqual((yield* projections.getThread(topic)).bot, metadata);
     assert.strictEqual((yield* projections.getThreadShell(topic))?.botId, metadata.botId);
     const { bot: _bot, ...plain } = bot;

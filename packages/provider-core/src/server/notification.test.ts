@@ -11,6 +11,16 @@ import { backgroundWorkNotification, notificationTurnItem } from "./notification
 const childThreadId = ThreadId.make("thread:child");
 
 describe("backgroundWorkNotification", () => {
+  it("only attributes a wake when all finished work has the same known owner", () => {
+    const sourceRunId = RunId.make("pilot");
+    const report = { kind: "command", outcome: "completed", sourceRunId } as const;
+    assert.equal(backgroundWorkNotification([report, report]).sourceRunId, sourceRunId);
+    for (const other of [undefined, RunId.make("budget")])
+      assert.isUndefined(
+        backgroundWorkNotification([report, { ...report, sourceRunId: other }]).sourceRunId,
+      );
+  });
+
   it("names one piece of work, the thread of a subagent and the number of commands", () => {
     assert.deepEqual(
       backgroundWorkNotification([

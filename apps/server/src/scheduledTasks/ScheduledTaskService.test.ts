@@ -773,6 +773,49 @@ it.effect("thread cleanup notifies subscribers and a finishing run cannot recrea
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
+it.effect("a bot's schedule starts default-only work without inheriting its dashboard", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const projectId = ProjectId.make("project:test");
+    const owner = ThreadId.make("thread:bot-owner");
+    const layer = makeScheduledTaskServiceLayer({
+      sql,
+      scheduler: { register: () => Effect.void },
+      decorateLaunch: (real) => ({
+        ...real,
+        launch: (input) => {
+          assert.equal(input.bot, undefined);
+          assert.equal(input.botTask, true);
+          assert.equal(input.interactionMode, "default");
+          assert.equal(input.runtimeMode, "approval-required");
+          return Effect.succeed(makeStubLaunchResult(ThreadId.make("thread:job"), input));
+        },
+      }),
+    });
+    yield* Effect.gen(function* () {
+      yield* seedThread(owner, projectId, { bot: { brief: "Help with releases." } });
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const { task } = yield* service.upsert({
+        title: "Check releases",
+        prompt: "Check for updates",
+        enabled: true,
+        projectId,
+        schedule: { type: "interval", everyMs: 60_000 },
+        threadMode: "new_thread",
+        workspaceStrategy: { type: "root" },
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        runtimeMode: "approval-required",
+        interactionMode: "plan",
+        createdBy: "agent",
+        creationSource: "mcp",
+        createdFrom: { threadId: owner },
+      });
+      assert.equal(task.interactionMode, "default");
+      assert.equal((yield* service.runNow({ id: task.id })).threadId, "thread:job");
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
 it.effect("deleting the thread a run opened ends that run and keeps the task", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

@@ -105,6 +105,7 @@ export const make = Effect.gen(function* () {
           {
             title,
             botWorker,
+            interactionMode: "default",
             ...(project
               ? { projectId: project.id, workspaceStrategy: { type: "root" } }
               : { scratch: true }),

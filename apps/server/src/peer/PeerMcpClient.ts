@@ -48,6 +48,7 @@ export class PeerMcpClient extends Context.Service<
       readonly limits: PeerCallLimits;
       readonly questionCursor?: string | undefined;
       readonly botReplyTo?: BotReplyTo;
+      readonly botTask?: true;
       /** The thread here the call is made for, sent as `T3-Sender-Thread`. */
       readonly sender?: OrchestrationV2LinkedSender;
       readonly success: S;
@@ -403,8 +404,13 @@ const make = Effect.gen(function* () {
           params: {
             name: input.tool,
             arguments: input.arguments,
-            ...(input.botReplyTo && {
-              _meta: { [McpInvocationContext.BOT_REPLY_TO_META]: input.botReplyTo },
+            ...((input.botReplyTo || input.botTask) && {
+              _meta: {
+                ...(input.botReplyTo && {
+                  [McpInvocationContext.BOT_REPLY_TO_META]: input.botReplyTo,
+                }),
+                ...(input.botTask && { [McpInvocationContext.BOT_TASK_META]: true }),
+              },
             }),
           },
         },

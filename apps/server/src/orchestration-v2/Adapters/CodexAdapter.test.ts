@@ -74,6 +74,8 @@ import soundWire from "../../provider/testFixtures/codexSoundWire.json" with { t
 import * as ModelManifest from "../../provider/ModelManifest.ts";
 import { resolveProviderCompatibility } from "../../provider/providerCompatibility.ts";
 import * as ProviderReplayHarness from "../../../testkit/ProviderReplayHarness.ts";
+import * as ForkBotRuntimePolicy from "../ForkBotRuntimePolicy.ts";
+import { RuntimePolicyV2 } from "../RuntimePolicy.ts";
 import { CODEX_DEFAULT_INSTANCE_ID, CODEX_DRIVER_KIND } from "./CodexAdapterSupport.ts";
 import * as CodexAdapter from "./CodexAdapter.ts";
 import {
@@ -1428,6 +1430,52 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       assert.isString(params.turnTrigger);
       assert.notEqual(params.turnTrigger, "user");
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect(
+    "sends Default and retains approval requirements on the first bot turn after resuming Plan",
+    () =>
+      Effect.gen(function* () {
+        const { thread, controller } = yield* openCodexHarness({
+          scenario: "bot-resume",
+          runtimePolicy: { interactionMode: "plan", runtimeMode: "approval-required" },
+        });
+        const base = Layer.succeed(RuntimePolicyV2)({
+          resolve: ({ thread }) =>
+            Effect.succeed({
+              runtimeMode: thread.runtimeMode,
+              interactionMode: thread.interactionMode,
+              cwd: "/workspace",
+            }),
+        });
+        const policy = yield* RuntimePolicyV2.pipe(
+          Effect.flatMap((service) =>
+            service.resolve({
+              thread: {
+                ...thread.appThread,
+                interactionMode: "plan",
+                runtimeMode: "approval-required",
+                botTask: true,
+              },
+              modelSelection: CODEX_TEST_MODEL_SELECTION,
+            }),
+          ),
+          Effect.provide(ForkBotRuntimePolicy.layer.pipe(Layer.provide(base))),
+        );
+        yield* thread.resume({ runtimePolicy: policy });
+        yield* thread.turn("Implement the approved plan.", {
+          runtimePolicy: policy,
+          nativeThreadHasTurns: true,
+        });
+        const starts = controller.requests().filter((request) => request.method === "turn/start");
+        assert.lengthOf(starts, 1);
+        const params = starts[0]!.params as {
+          collaborationMode: { mode: string };
+          approvalPolicy: string;
+        };
+        assert.equal(params.collaborationMode.mode, "default");
+        assert.equal(params.approvalPolicy, "untrusted");
+      }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
   it.effect("resumes Codex without a prompt for an existing conversation", () =>

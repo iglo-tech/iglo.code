@@ -90,7 +90,14 @@ export const SENDER_THREAD_HEADER = "t3-sender-thread";
 export const QUESTION_CURSOR_HEADER = "t3-question-cursor";
 
 export const BOT_REPLY_TO_META = "iglo.code/bot-reply-to";
+export const BOT_TASK_META = "iglo.code/bot-task";
 const isBotReplyTo = Schema.is(BotReplyTo);
+
+export const linkedBotTask = Effect.fnUntraced(function* (scope: McpInvocationScope) {
+  if (!scope.client?.linked || !scope.client.senderThread || scope.thread) return false;
+  const client = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpServerClient));
+  return client?.requestMetadata?.[BOT_TASK_META] === true;
+});
 
 export const linkedBotReplyTo = Effect.fnUntraced(function* (scope: McpInvocationScope) {
   if (!scope.client?.linked || scope.client.senderThread || scope.thread) return;
@@ -378,7 +385,7 @@ export const requireThreadMcpCapability = <const C extends "preview" | "device">
     Effect.withSpan("mcp.requireCapability"),
   );
 
-const threadCallerRequired = (operation: string) =>
+export const threadCallerRequired = (operation: string) =>
   new OrchestratorMcpFailure({
     code: "thread_credential_required",
     message: `${operation} acts as the calling iglo.code thread, so it needs an agent running inside iglo.code. This MCP client signed in from outside a thread.`,

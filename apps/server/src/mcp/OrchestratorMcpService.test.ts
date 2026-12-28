@@ -3439,7 +3439,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       }),
   );
 
-  it.effect("replays an accepted delegation after its model leaves the catalog", () => {
+  it.effect("keeps a bot's batch and retried delegation in default", () => {
     const driver = ProviderDriverKind.make("codex");
     const snapshot = (model: string) =>
       providerSnapshot({ instanceId: codexInstanceId, driver, model });
@@ -3456,8 +3456,9 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
         projectId,
         title: "MCP parent",
         modelSelection: { instanceId: codexInstanceId, model: "gpt-5.4" },
+        bot: { brief: "Split work." },
         runtimeMode: "full-access",
-        interactionMode: "default",
+        interactionMode: "plan",
         branch: null,
         worktreePath: null,
       });
@@ -3476,9 +3477,24 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
         task: "Summarize the diff.",
         target: { providerInstanceId: codexInstanceId, model: "gpt-5.5" },
         mode: "async" as const,
+        interactionMode: "plan" as const,
         clientRequestId: "delegate-retry",
       };
+      const batch = yield* service.createThreads(scope, {
+        threads: [
+          { title: "Study", interactionMode: "plan", target: request.target },
+          { title: "Compare", target: request.target },
+        ],
+        clientRequestId: "bot-batch",
+      });
       const first = yield* service.delegateTask(scope, request);
+      assert.isNotNull(first.childThreadId);
+      for (const id of [first.childThreadId!, ...batch.threads.map((item) => item.threadId)]) {
+        const { thread } = yield* orchestrator.getThreadProjection(id);
+        assert.isUndefined(thread.bot);
+        assert.isTrue(thread.botTask);
+        assert.equal(thread.interactionMode, "default");
+      }
       providers[0] = snapshot("gpt-5.6");
 
       const retried = yield* service.delegateTask(scope, request);

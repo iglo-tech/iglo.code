@@ -979,6 +979,10 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       // An escalation past the caller's own modes is refused here.
       const escalated = yield* launch("thread:laptop-plan", { interactionMode: "default" });
       expect(failureOf(escalated)).toMatchObject({ code: "interaction_mode_escalation_denied" });
+      const botEscalation = yield* launch("thread:laptop-plan", { bot: true });
+      expect(failureOf(botEscalation)).toMatchObject({
+        code: "interaction_mode_escalation_denied",
+      });
       // A pending upload lives here, so it cannot go along.
       yield* Ref.set(b.bearers, []);
       const withUpload = yield* launch("thread:laptop-full", {
@@ -992,19 +996,23 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       expect((yield* Ref.get(seen)).launches).toHaveLength(2);
       for (const caller of ["thread:laptop-bot", "thread:laptop-unrelated", "thread:laptop-full"]) {
         const result = yield* launch(caller, {
+          interactionMode: "plan",
           botWorker: { botId: "forged", brief: "Wrong bot" },
         });
         expect(result.isError).toBe(false);
       }
       const [, , same, another, ordinary] = (yield* Ref.get(seen)).launches;
       expect(same?.bot).toEqual(worker);
-      expect(same?.interactionMode).toBe("plan");
+      expect(same?.interactionMode).toBe("default");
       expect(same?.launchedFrom).toMatchObject({
         environmentId: laptop.environmentId,
         threadId: "thread:laptop-bot",
       });
       expect(another?.bot).toBeUndefined();
+      expect(another).toMatchObject({ interactionMode: "default", botTask: true });
       expect(ordinary?.bot).toBeUndefined();
+      expect(ordinary?.botTask).toBeUndefined();
+      expect(ordinary?.interactionMode).toBe("plan");
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
