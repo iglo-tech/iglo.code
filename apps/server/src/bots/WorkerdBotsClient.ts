@@ -78,6 +78,7 @@ export const makeClient = (
   const cards = (input: typeof B.CardsInput.Type & Partial<B.BotTarget>) =>
     request("cards" + query(input), B.CardsResult);
   return {
+    configured: connection !== undefined,
     list,
     cards,
     upsert: (input: typeof B.UpsertInput.Type) => request("bots", B.BotResult, input),

@@ -6,20 +6,20 @@ Bots share their inbox through Fleet. [Set up workerd and enroll your server wit
 
 ## Create a bot and send work
 
-Choose **Bots** on the rail, then **All Bots** (or **Open Bots** for your first bot). Choose **New bot**. Give the bot a name and a short slug using lowercase letters, digits and hyphens. Use the brief to describe its job. You can set a project repository, default environment and memory path. To override the primary worker or routing model, enter its provider instance ID and model together.
+Choose **Bots** on the rail, then **All Bots** (or **Open Bots** for your first bot). Choose **New bot**. Describe its job in the brief. If you leave the name blank, the bot gets a name from your first message. You can pick a project, machine and models and set a memory path.
 
-On the dashboard, type a request and press Enter. The router can continue an existing thread or start a new one. Turn on **New thread** to start fresh for this request. The confirmation links to the chosen thread.
+On the dashboard, type a request and press Enter. If you're replying to a card, choose **New task** first. The bot can continue existing work or start a new thread. Turn on **New thread** to start fresh for this request.
+
+When a bot splits a request into independent tasks in the same project, each task has its own topic. You can follow active work under the bot in the sidebar. A finished plan or reply appears as a card even if the worker didn't create one. Internal helpers stay grouped with the task they support.
 
 ## Answer cards
 
-Blockers come first, followed by decisions, questions, replies and completed work. **Open thread** shows the conversation behind a card.
+Blockers come first, followed by decisions, questions and completed work. Choose a card in the sidebar or use **@ Topic** on the dashboard. The **Replying to** line shows which task will receive your message.
 
 - Select an option, or several when checkboxes appear. Choose **+ Comment** beside any option or point to respond to it. Escape collapses the input and keeps your comment. You can also add a general note.
 - **Explain**, **Describe**, **Recommend** and **Visualize** add context inside the card without waking the thread.
-- **Send** or Command+Enter (Ctrl+Enter on Windows and Linux) sends the whole card response, including collapsed comments. **Stage** holds it in the bottom tray. Review answers there, edit or remove one, send it separately, or send the batch. Send staged answers before leaving the dashboard.
-- **Reply** is an answer, explanation or proposal. **Done** means a separate check accepted the reported outcome for your request. If that check is unavailable, you’ll see **Reply**. On either card, **Ack** closes the card silently. Send a comment or type a follow-up to continue.
-
-Workers can close a topic only after a **Done** card for the latest request, once background work finishes and no other kind of card remains open or set aside for later.
+- **Send** or Enter sends the whole card response, including collapsed comments, to the task that posted it.
+- On completed work, type a follow-up in **Reply** or choose **Ack** to close the card silently.
 
 Use the card menu to put a card aside for **Later** or **Dismiss** it. Expand **Later** or **Dismissed** and choose **Move back to Open** to bring it back.
 

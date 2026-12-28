@@ -991,7 +991,11 @@ current when an authorized change replaces a decision.
   maps and explicit resets. Read-only sessions keep edits in memory. Manage host accounts
   and access through the machine selector in Settings. Keep Fleet read-only.
 - **Bots v2.** Keep the Fleet-backed bots RPCs and worker tools alongside legacy bots.
-  Workers carry botId and memoryPath through local and linked launches. Explicit messages and
+  Independent launches inherit the worker's bot ID, brief and memory path within the same project
+  (match the canonical repository across links). Keep delegates, workflow steps and reviews internal.
+  Older local launches recover ownership on their next turn. Keep the live completion listener that
+  turns an unreported final reply or plan into a replyable Done card for its exact Fleet thread.
+  Preserve explicit cards and closures and skip historical results on startup. Explicit messages and
   answers go directly to threads. First intake names new bots and ambiguous intake uses a router model. Card actions read
   history without waking workers. Fleet owns cards and thread summaries. Preserve neutral replies, silent acknowledgements and the transactional card upgrade. Gate done on idle work, pending cards and independent router verification. Fall back to reply on verifier failure. Closing requires a verified completion for the latest request and no pending non-done cards.
   Keep the attention-only /bots inbox and /bots/$botId dashboard in apps/web, with the displayed open card pinned by ?card across inbox refreshes and reloads, header menus for Later and Dismissed,

@@ -69,12 +69,14 @@ type RemoteCheck<P> = (
 ) => Effect.Effect<unknown, OrchestratorMcpFailure, Effect.Services<typeof writingCaller>>;
 let remoteCheckOf: <Handler>(declaration: Declaration<Handler>) => RemoteCheck<never> | undefined;
 
-/** What a call answered in a linked environment does here before it returns. */
-type Forwarded<P, A, E, R> = (
-  params: P,
-  environmentId: EnvironmentId,
-  result: A,
-) => Effect.Effect<A, E, R>;
+type Forwarded<P, A, E, R> = {
+  readonly prepare?: (
+    params: P,
+    environmentId: EnvironmentId,
+    forwarding: PeerForwarding.PeerForwarding["Service"],
+  ) => Effect.Effect<P, E, R>;
+  readonly after: (params: P, environmentId: EnvironmentId, result: A) => Effect.Effect<A, E, R>;
+};
 let forwardedOf: <Handler>(
   declaration: Declaration<Handler>,
 ) => Forwarded<never, unknown, unknown, unknown> | undefined;
@@ -363,18 +365,16 @@ export const either = <P, A, E, R, A2, E2, R2>(
   );
 };
 
-/**
- * `declaration`, whose result from a linked environment then goes through
- * `forwarded` here, for what this environment records about the call.
- */
+/** Prepare server-owned fields after the local checks, then record the linked result here. */
 export const afterForwarding = <P, A, E, R, E2, R2>(
   declaration: Declaration<(params: P) => Effect.Effect<A, E, R>>,
-  forwarded: Forwarded<P, A, E2, R2>,
+  after: Forwarded<P, A, E2, R2>["after"],
+  prepare?: Forwarded<P, A, E, R>["prepare"],
 ) =>
   declare(
     checkedHandler(declaration) as (params: P) => Effect.Effect<A, E | E2, R | R2>,
     remoteCheckOf(declaration) as RemoteCheck<P> | undefined,
-    forwarded,
+    { after, ...(prepare && { prepare }) },
   );
 
 const fullAccessRequired =
@@ -521,11 +521,14 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
         if (scope.linkedEnvironments === false) return yield* PeerForwarding.linkedEnvironmentsOff;
         yield* (remote as RemoteCheck<typeof params>)(params);
         if (Option.isNone(forwarding)) return yield* linksUnavailable;
+        const args = forwarded?.prepare
+          ? yield* forwarded.prepare(params, target, forwarding.value)
+          : params;
         const result = yield* forwarding.value.call(scope, tool, target, {
-          ...params,
+          ...args,
           environmentId,
         });
-        return forwarded === undefined ? result : yield* forwarded(params, target, result);
+        return forwarded === undefined ? result : yield* forwarded.after(params, target, result);
       });
   }
   // The MCP result of a declared failure is its message, so its code is noted here for analytics.

@@ -174,6 +174,7 @@ it("stamps authoritative provenance on commands that create threads or messages"
     },
     // Nor the agent thread that launched it.
     launchedByThreadId: ThreadId.make("thread:forged-launcher"),
+    bot: { botId: "triage", brief: "Forged owner" },
     workflowRun: {
       environmentId: EnvironmentId.make("environment:elsewhere"),
       runId: "run-1",
@@ -193,6 +194,7 @@ it("stamps authoritative provenance on commands that create threads or messages"
   expect(stamped).not.toHaveProperty("initialMessage");
   expect(stamped).not.toHaveProperty("workflowRun");
   expect(stamped).not.toHaveProperty("launchedByThreadId");
+  expect(stamped).not.toHaveProperty("bot");
 });
 
 it.effect(

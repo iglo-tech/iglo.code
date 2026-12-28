@@ -238,6 +238,7 @@ import {
   isUndeliveredMailboxSteer,
 } from "./NotificationMailbox.ts";
 import { EventSinkV2, type ReactorEventStream } from "./EventSink.ts";
+import { isIndependentTopic } from "../bots/botTopic.ts";
 import {
   decideGuestMessageSend,
   guestShareAfterCancelledSend,
@@ -2548,6 +2549,34 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       .findThread(threadId)
       .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
 
+  // Older independent launches kept only the launcher. Repair their ownership on the next
+  // message, never by walking completed conversations at startup.
+  const withBotWorker = Effect.fnUntraced(function* (thread: OrchestrationV2AppThread) {
+    if (thread.bot || !thread.launchedByThreadId || !isIndependentTopic(thread)) return thread;
+    let current = thread;
+    const seen = new Set<ThreadId>();
+    while (
+      current.launchedByThreadId &&
+      current.creationSource === "mcp" &&
+      !seen.has(current.id)
+    ) {
+      seen.add(current.id);
+      const owner = yield* findThread(current.launchedByThreadId);
+      if (
+        !owner ||
+        owner.deletedAt ||
+        owner.projectId !== thread.projectId ||
+        owner.linkOrigin?.sessionId !== thread.linkOrigin?.sessionId ||
+        !isIndependentTopic(owner)
+      )
+        break;
+      if (owner.bot?.botId) return { ...thread, bot: owner.bot };
+      if (owner.bot) break;
+      current = owner;
+    }
+    return thread;
+  });
+
   /** Side chats live inside their parent, so deleting or archiving the parent takes them too. */
   const liveSideChatIds = Effect.fn("Orchestrator.liveSideChatIds")(
     function* (threadId: ThreadId) {
@@ -3208,14 +3237,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
    * scheduled run or an idle compaction) notes the last result as it starts. Behind an active run
    * the queued start notes it instead, once that run has ended.
    */
-  const threadWithLastResult = Effect.fn("Orchestrator.threadWithLastResult")(function* (
+  const prepareThreadForRun = Effect.fn("Orchestrator.prepareThreadForRun")(function* (
     {
-      thread,
+      thread: current,
       runs,
       messages,
     }: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages">,
     message: Pick<OrchestrationV2ConversationMessage, "scheduledTaskId" | "idleCompaction">,
   ) {
+    const thread = yield* withBotWorker(current);
     const previous = runs.findLast((run) => run.status === "completed");
     if (
       (message.scheduledTaskId === undefined && message.idleCompaction === undefined) ||
@@ -4100,7 +4130,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const detachReason = freshContext
         ? FRESH_CONTEXT_DETACH_REASON
         : "Provider or model selection changed.";
-      const thread = yield* threadWithLastResult(projection, queuedMessage);
+      const thread = yield* prepareThreadForRun(projection, queuedMessage);
       yield* writeSystemEvents(
         [
           ...(thread === projection.thread
@@ -5358,7 +5388,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       providerInstanceId: command.modelSelection.instanceId,
       occurredAt: now,
-      payload: thread,
+      payload: yield* withBotWorker(thread),
     });
     if (command.importedNativeThread !== undefined) {
       const providerThreadId = nativeImportProviderThreadId(
@@ -9509,7 +9539,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
       projection = applyToProjection(projection, event);
     }
-    const threadBeforeRun = yield* threadWithLastResult(projection, command);
+    const threadBeforeRun = yield* prepareThreadForRun(projection, command);
     if (threadBeforeRun !== projection.thread) {
       const event = yield* emit(
         events,

@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, EventId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -97,6 +97,61 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
     assert.include(standing, "project/inbox");
     assert.include(standing, "bot_card_post");
     assert.include(standing, "bot_thread_update");
+    const launch = {
+      createdBy: "agent",
+      creationSource: "mcp",
+      launchedByThreadId: workerId,
+      interactionMode: "plan",
+    };
+    const topic = ThreadId.make("thread:plan");
+    yield* create(topic, launch);
+    const plan = yield* projections.getThread(topic);
+    assert.deepStrictEqual(plan.bot, metadata);
+    assert.strictEqual((yield* resolve(plan)).botInstructions, standing);
+    assert.strictEqual((yield* projections.getThreadShell(topic))?.botId, "triage");
+    const unrelated = ThreadId.make("thread:other-project");
+    yield* create(unrelated, { ...launch, projectId: ProjectId.make("project:other") });
+    assert.isUndefined((yield* projections.getThread(unrelated)).bot);
+    const anotherLink = ThreadId.make("thread:other-link");
+    yield* create(anotherLink, { ...launch, linkOrigin: { sessionId: "peer", label: "Peer" } });
+    assert.isUndefined((yield* projections.getThread(anotherLink)).bot);
+    const review = ThreadId.make("thread:review");
+    yield* create(review, {
+      ...launch,
+      reviewPullRequest: {
+        host: "github.com",
+        repository: "acme/app",
+        number: 42,
+        url: "https://github.com/acme/app/pull/42",
+      },
+    });
+    assert.isUndefined((yield* projections.getThread(review)).bot);
+
+    // Older versions recorded only the launcher. Continue that topic without replaying its history.
+    const { bot: _metadata, ...old } = plan;
+    yield* projections.apply({
+      type: "thread.metadata-updated",
+      id: EventId.make("old-launch"),
+      threadId: topic,
+      payload: old,
+      occurredAt: old.createdAt,
+    });
+    const nested = ThreadId.make("thread:nested");
+    yield* create(nested, { ...launch, launchedByThreadId: topic });
+    assert.deepStrictEqual((yield* projections.getThread(nested)).bot, metadata);
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("continue-topic"),
+      threadId: topic,
+      messageId: MessageId.make("reply"),
+      text: "What happens next?",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "server",
+    });
+    assert.deepStrictEqual((yield* projections.getThread(topic)).bot, metadata);
+    assert.strictEqual((yield* projections.getThreadShell(topic))?.botId, metadata.botId);
     const { bot: _bot, ...plain } = bot;
     assert.isUndefined((yield* resolve(plain)).botInstructions);
   }).pipe(Effect.provide(layerTest)),

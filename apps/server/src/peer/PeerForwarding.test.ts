@@ -68,6 +68,11 @@ import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./Peer
 const laptop = descriptorOf("environment-laptop", "Laptop");
 const box = descriptorOf("environment-box", "Box");
 const boxProject = ProjectId.make("project:box");
+const repositoryIdentity = {
+  canonicalKey: "github.com/acme/app",
+  locator: { source: "git-remote", remoteName: "origin", remoteUrl: "git@github.com:acme/app.git" },
+} as const;
+const worker = { botId: "triage", brief: "Triage issues", memoryPath: "triage/issues" };
 const boxThread = ThreadId.make("thread:box-auto");
 const boxRun = RunId.make("run:box-auto");
 
@@ -335,6 +340,13 @@ const wrapBoxProjects = (seen: Ref.Ref<Seen>) =>
       Effect.map(ProjectService.ProjectService, (real) =>
         ProjectService.ProjectService.of({
           ...real,
+          listPage: (page) =>
+            real.listPage(page).pipe(
+              Effect.map((result) => ({
+                ...result,
+                projects: result.projects.map((project) => ({ ...project, repositoryIdentity })),
+              })),
+            ),
           create: (input) =>
             Ref.update(seen, (current) => ({
               ...current,
@@ -515,6 +527,11 @@ const seedLaptopThreads = Layer.effectDiscard(
   Effect.gen(function* () {
     const eventSink = yield* EventSink.EventSinkV2;
     const shells = [
+      liveThreadShell(ThreadId.make("thread:laptop-bot"), { interactionMode: "plan" }),
+      {
+        ...liveThreadShell(ThreadId.make("thread:laptop-unrelated")),
+        projectId: boxProject,
+      },
       liveThreadShell(ThreadId.make("thread:laptop-full"), { runtimeMode: "full-access" }),
       liveThreadShell(ThreadId.make("thread:laptop-other"), { runtimeMode: "full-access" }),
       liveThreadShell(ThreadId.make("thread:laptop-plan"), {
@@ -538,7 +555,12 @@ const seedLaptopThreads = Layer.effectDiscard(
             type: "thread.created",
             threadId: shell.id,
             occurredAt: DateTime.makeUnsafe(0),
-            payload: idleThreadProjection(shell).thread,
+            payload: {
+              ...idleThreadProjection(shell).thread,
+              ...(shell.id === "thread:laptop-bot" || shell.id === "thread:laptop-unrelated"
+                ? { bot: worker }
+                : {}),
+            },
           },
           {
             id: EventId.make(`seed:laptop:run:${index}`),
@@ -571,6 +593,32 @@ const makeLaptop = Effect.gen(function* () {
     Layer.provide(DocumentText.layer),
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provide(layerNamedProjectsRoot),
+    Layer.provide(
+      Layer.effect(
+        ProjectService.ProjectService,
+        Effect.map(ProjectService.ProjectService, (real) => ({
+          ...real,
+          listPage: () =>
+            Effect.succeed({
+              projects: [ProjectId.make("project:mcp-test"), boxProject].map((id) => ({
+                id,
+                title: "t3code",
+                workspaceRoot: "/laptop/t3code",
+                defaultModelSelection: null,
+                scripts: [],
+                createdAt: "2026-10-18T00:00:00.000Z",
+                updatedAt: "2026-10-18T00:00:00.000Z",
+                deletedAt: null,
+                repositoryIdentity:
+                  id === boxProject
+                    ? { ...repositoryIdentity, canonicalKey: "github.com/other/app" }
+                    : repositoryIdentity,
+              })),
+              nextCursor: null,
+            }),
+        })),
+      ),
+    ),
     Layer.provide(McpToolkitSupport.layerMcpToolkitSupport),
     Layer.provide(seedLaptopThreads),
     Layer.provide(FetchHttpClient.layer),
@@ -684,7 +732,14 @@ it.effect("an agent here works on a linked environment's threads within its own 
         environmentId: box.environmentId,
       });
       expect(projects.structuredContent).toEqual({
-        projects: [{ id: boxProject, title: "t3code", workspaceRoot: "/box/t3code" }],
+        projects: [
+          {
+            id: boxProject,
+            title: "t3code",
+            workspaceRoot: "/box/t3code",
+            repositoryIdentity: { canonicalKey: repositoryIdentity.canonicalKey },
+          },
+        ],
         nextCursor: null,
       });
       expect(JSON.stringify(threads.structuredContent)).not.toMatch(
@@ -919,6 +974,21 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       expect(failureOf(withUpload)).toMatchObject({ code: "invalid_request" });
       expect(yield* Ref.get(b.bearers)).toEqual([]);
       expect((yield* Ref.get(seen)).launches).toHaveLength(2);
+      for (const caller of ["thread:laptop-bot", "thread:laptop-unrelated", "thread:laptop-full"]) {
+        const result = yield* launch(caller, {
+          botWorker: { botId: "forged", brief: "Wrong bot" },
+        });
+        expect(result.isError).toBe(false);
+      }
+      const [, , same, another, ordinary] = (yield* Ref.get(seen)).launches;
+      expect(same?.bot).toEqual(worker);
+      expect(same?.interactionMode).toBe("plan");
+      expect(same?.launchedFrom).toMatchObject({
+        environmentId: laptop.environmentId,
+        threadId: "thread:laptop-bot",
+      });
+      expect(another?.bot).toBeUndefined();
+      expect(ordinary?.bot).toBeUndefined();
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

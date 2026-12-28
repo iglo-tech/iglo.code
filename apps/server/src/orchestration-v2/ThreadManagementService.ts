@@ -165,9 +165,10 @@ export function withCreationProvenance(
         reviewPullRequest: _reviewPullRequest,
         workflowRun: _workflowRun,
         launchedByThreadId: _launchedByThreadId,
+        bot,
         ...rest
       } = command;
-      return { ...rest, ...provenance };
+      return { ...rest, ...(bot && !bot.botId && { bot }), ...provenance };
     }
     case "message.dispatch":
     case "runtime-request.respond":
