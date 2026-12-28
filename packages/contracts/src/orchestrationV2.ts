@@ -52,6 +52,7 @@ import {
 import { AuthMcpClientAccess } from "./auth.ts";
 import { AssetImageDimensions } from "./assets.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
+import { ScopedThreadRef } from "./environment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
@@ -614,7 +615,8 @@ export const BOT_BRIEF_MAX_LENGTH = 4_000;
 
 /** iglo.code: a bot is a long-lived thread that does or hands off each message itself. */
 export const OrchestrationV2BotThread = Schema.Struct({
-  /** The user's first message, which defines the bot's role. */
+  botId: Schema.optionalKey(Schema.NonEmptyString),
+  memoryPath: Schema.optionalKey(Schema.String),
   brief: Schema.String.check(Schema.isMaxLength(BOT_BRIEF_MAX_LENGTH)),
 });
 export type OrchestrationV2BotThread = typeof OrchestrationV2BotThread.Type;
@@ -787,6 +789,10 @@ export const IDLE_COMPACTION_TEXT = "/compact";
  */
 export const RUN_STOPPED_BY_USER_REASON = "Stopped by user";
 export const RUN_STOPPED_BY_PROVIDER_REASON = "Stopped by the provider";
+
+/** The notice of a turn whose start or end was over the checkpoint size limit. Clients show it translated. */
+export const CHECKPOINT_TOO_LARGE_NOTICE =
+  "Checkpoint skipped: over 256 MB of new data in a project folder. Its changes in this turn can't be shown as a diff, and a rewind may not restore it. To save checkpoints again, add large build or cache folders to .gitignore.";
 
 interface CompactionMessageFields {
   readonly role: string;
@@ -1073,6 +1079,8 @@ export const OrchestrationV2Run = Schema.Struct({
    * the turn started, and their updates must not put an unanswered run back.
    */
   output: Schema.optional(OrchestrationV2RunOutput),
+  /** The run ended on tool calls the provider blocked without asking the user. */
+  permissionDenied: Schema.optional(Schema.Literal(true)),
 });
 export type OrchestrationV2Run = typeof OrchestrationV2Run.Type;
 
@@ -1456,6 +1464,7 @@ export const OrchestrationV2PendingBackgroundTask = kindUnionWithFallback(
       /** The owning provider thread's instance, populated in derived pending work. */
       providerInstanceId: Schema.optional(ProviderInstanceId),
       childThreadId: Schema.optional(ThreadId),
+      remoteChild: Schema.optional(ScopedThreadRef),
     }),
     Schema.Struct({
       ...PendingBackgroundTaskFields,
@@ -1706,6 +1715,8 @@ export const OrchestrationV2ProviderTurn = Schema.Struct({
   model: Schema.optional(TrimmedNonEmptyString),
   /** True when the provider dropped this turn's request before persisting it to native history. */
   promptDropped: Schema.optional(Schema.Literal(true)),
+  /** True when the provider ran a command in place of the prompt, so pending history and files are still owed. */
+  contextDeferred: Schema.optional(Schema.Literal(true)),
 });
 export type OrchestrationV2ProviderTurn = typeof OrchestrationV2ProviderTurn.Type;
 
@@ -2958,6 +2969,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   latestRunBackgroundWake: Schema.optional(Schema.Boolean),
   /** The latest run is a completed scheduled task run with no reply. Absent from older servers. */
   latestRunQuiet: Schema.optional(Schema.Boolean),
+  /** The latest run ended on tool calls the provider blocked itself. Absent from older servers. */
+  latestRunPermissionDenied: Schema.optional(Schema.Boolean),
   activeRunId: Schema.NullOr(RunId),
   activityRunStartedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   activityRunStatus: Schema.optional(
@@ -2965,6 +2978,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   ),
   blockedOnThreadWait: Schema.optional(Schema.Boolean),
   delegateQuotaPaused: Schema.optional(Schema.Boolean),
+  delegateQuotaResetAt: Schema.optional(IsoDateTime),
   /** Set only while some run blocks a user-started move, a queued one held after Stop included. */
   handoffBlocked: Schema.optional(Schema.Literal(true)),
   status: OrchestrationV2ShellThreadStatus,
@@ -2985,6 +2999,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   ),
   /** Active subagents currently running on this thread, including during an active run. Absent when 0 with no pending subagent tasks, or from older servers. */
   runningSubagentCount: Schema.optional(NonNegativeInt),
+  /** Child threads included in a positive count. An empty list means no counted task has a child thread. */
+  runningSubagentChildren: Schema.optional(Schema.Array(Schema.Union([ThreadId, ScopedThreadRef]))),
   providerInstanceHistory: Schema.optional(Schema.Array(ProviderInstanceId)).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
@@ -3009,6 +3025,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   tags: Schema.optional(StoredThreadTags),
   /** iglo.code: true on a bot thread; the brief stays on the server. */
   isBot: Schema.optional(Schema.Literal(true)),
+  botId: Schema.optional(TrimmedNonEmptyString),
   launchedByThreadId: Schema.optional(ThreadId),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
@@ -3071,11 +3088,13 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   latestRunStopRequested: OrchestrationV2ThreadShell.fields.latestRunStopRequested,
   latestRunBackgroundWake: OrchestrationV2ThreadShell.fields.latestRunBackgroundWake,
   latestRunQuiet: OrchestrationV2ThreadShell.fields.latestRunQuiet,
+  latestRunPermissionDenied: OrchestrationV2ThreadShell.fields.latestRunPermissionDenied,
   activeRunId: Schema.optionalKey(OrchestrationV2ThreadShell.fields.activeRunId),
   activityRunStartedAt: OrchestrationV2ThreadShell.fields.activityRunStartedAt,
   activityRunStatus: OrchestrationV2ThreadShell.fields.activityRunStatus,
   blockedOnThreadWait: OrchestrationV2ThreadShell.fields.blockedOnThreadWait,
   delegateQuotaPaused: OrchestrationV2ThreadShell.fields.delegateQuotaPaused,
+  delegateQuotaResetAt: OrchestrationV2ThreadShell.fields.delegateQuotaResetAt,
   handoffBlocked: OrchestrationV2ThreadShell.fields.handoffBlocked,
   status: Schema.optionalKey(OrchestrationV2ThreadShell.fields.status),
   lastError: OrchestrationV2ThreadShell.fields.lastError,
@@ -3094,6 +3113,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   ),
   pendingBackgroundTasks: Schema.optionalKey(Schema.Array(OrchestrationV2PendingBackgroundTask)),
   runningSubagentCount: OrchestrationV2ThreadShell.fields.runningSubagentCount,
+  runningSubagentChildren: OrchestrationV2ThreadShell.fields.runningSubagentChildren,
   providerInstanceHistory: Schema.optionalKey(Schema.Array(ProviderInstanceId)),
   goal: OrchestrationV2ThreadShell.fields.goal,
   itemCount: Schema.optionalKey(OrchestrationV2ThreadShell.fields.itemCount),
@@ -3114,6 +3134,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   activeOrderAt: OrchestrationV2ThreadShell.fields.activeOrderAt,
   tags: OrchestrationV2ThreadShell.fields.tags,
   isBot: OrchestrationV2ThreadShell.fields.isBot,
+  botId: OrchestrationV2ThreadShell.fields.botId,
   launchedByThreadId: OrchestrationV2ThreadShell.fields.launchedByThreadId,
   group: OrchestrationV2ThreadShell.fields.group,
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
@@ -3863,6 +3884,8 @@ export const OrchestrationV2Command = Schema.Union([
     type: Schema.Literal("thread.guest-share.close"),
     commandId: CommandId,
     threadId: ThreadId,
+    /** The link the owner saw. A newer one on the thread stays open. */
+    shareId: Schema.optional(GuestShareId),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.guest-message.dismiss"),

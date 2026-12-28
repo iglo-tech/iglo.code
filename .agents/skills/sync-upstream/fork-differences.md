@@ -182,7 +182,7 @@ current when an authorized change replaces a decision.
   `FORK_ONLY_MIGRATIONS` in
   `persistence/reconcileUpstreamMigrationLedger.ts` lists every fork-only
   migration (`59_ScheduledTaskDelivery`, `60_ScheduleDispatchTargets`,
-  `105_PeerLinkSessionBinding`, `177_WorkflowRunOriginProject`) so the upstream id mapping is derived from
+  `105_PeerLinkSessionBinding`, `177_WorkflowRunOriginProject`, `195_ShellLaunchOwners`) so the upstream id mapping is derived from
   `migrationManifest` by name. New upstream migrations need no change there,
   but any new or renumbered fork-only migration must be registered in
   `FORK_ONLY_MIGRATIONS` (prefer avoiding new interleaved fork-only
@@ -228,7 +228,8 @@ current when an authorized change replaces a decision.
   guest-link, and desktop-bridge paths are pruned in `fork-scope.ts` while their code stays;
   when upstream adds a test for such a path, add it there instead of fixing it. `iglo.code app`
   (`apps/server/src/cli/app.*`, which only activates a desktop app) and the Labs guest-links row
-  (`GuestLinksRow` / `guest-links`) stay removed, and so does the desktop-only **Keep running in tray** row. Upstream's
+  (`GuestLinksRow` / `guest-links`) and the Sharing & access list of shared threads
+  (`SharedThreadsSettings` / `shared-threads`) stay removed, and so does the desktop-only **Keep running in tray** row. Upstream's
   release helpers that the local release never runs (`aur-release`, `notify-discord-release`,
   `resolve-previous-release-tag`, and `publish-release` and `release-version` in `.github/scripts`) are pruned the same way.
 - **Web-only access.** `iglo.code mcp url` reports the running server’s own endpoint and never suggests a Connect tunnel. Keep shared Home Screen widget storage and migrations for compatibility, but leave the phone widget tools off by default and omit the native placement guide.
@@ -343,7 +344,8 @@ current when an authorized change replaces a decision.
   `iglo-tech/iglo.code`, built and published locally per
   [releases](../../../docs/operations/03_release.md). The fork publishes nothing to npm: drop imported npm launcher,
   `npx`/`bunx` install, and npm-based server update paths. Keep explicit mirror
-  overrides and channel matching. Server updates, service updates, install
+  overrides and channel matching. Upstream's `install.sh` block that keeps a desktop app's newer `t3`
+  command stays out, since no desktop app ships here. Server updates, service updates, install
   scripts, onboarding, and manual update commands must agree; none silently
   falls back to upstream. Sources are
   [release naming](../../../packages/shared/src/cliRelease.ts) and
@@ -486,7 +488,8 @@ current when an authorized change replaces a decision.
   Popups and `target=_blank` pages become preview tabs through upstream's `openerTabId` contract
   and `popup` stream message. Ardia's app lists omit popup windows, so these tabs are attached,
   checked and closed by DevTools target, never by app tab id. Actions report `popups`,
-  `blockedPopups` and `tabClosed`. Ardia's permission interceptor needs an app tab id, so popups
+  `blockedPopups` and `tabClosed`. `answerDialog` in `ServerBrowser.ts` ports upstream's
+  `dialogId` check to Ardia. Ardia's permission interceptor needs an app tab id, so popups
   answer permission requests from an init script instead, with the same policy: location granted,
   the rest denied without a prompt. A request made before the popup is attached stays pending
   until the page reloads, without blocking the tab. `agent-windows.json` also records popup
@@ -975,6 +978,8 @@ current when an authorized change replaces a decision.
   and managed policy exclusions. New server and client fields stay local until explicitly
   allowed. Keep microphone identifiers scoped to the host.
   Keep Vite sessions isolated from the installed fleet.
+  Preserve the separate `Bots` SQLite Durable Object (v2), its shared version counter,
+  and the host-authenticated `/v1/bots` and `/v1/cards` routes alongside `Fleet` (v1).
 - **Server-backed client preferences.** Preserve `startClientPreferencesSync` in
   [useSettings.ts](../../../apps/web/src/hooks/useSettings.ts), the theme edit hook and
   [appInit.tsx](../../../apps/web/src/appInit.tsx). A server advertises support by sending
@@ -982,11 +987,18 @@ current when an authorized change replaces a decision.
   slots under the server write lock. Replace whole values per preference, including empty
   maps and explicit resets. Read-only sessions keep edits in memory. Manage host accounts
   and access through the machine selector in Settings. Keep Fleet read-only.
+- **Bots v2.** Keep the Fleet-backed bots RPCs and worker tools alongside legacy bots.
+  Workers carry botId and memoryPath through local and linked launches. Explicit messages and
+  answers go directly to threads. First intake names new bots and ambiguous intake uses a router model. Card actions read
+  history without waking workers. Fleet owns cards and thread summaries.
+  Keep the attention-only /bots inbox and /bots/$botId dashboard in apps/web, with the displayed open card pinned by ?card across inbox refreshes and reloads, header menus for Later and Dismissed,
+  inline Markdown in titles and item labels, full Markdown in descriptions, inline item comments and citations, and a single composer for sending replies and new tasks. Worker instructions, MCP and Fleet keep choices separate from standalone facts. Reject mixed posts before writing. Older cards keep their points under Additional context, with commented or cited points always visible. Preserve browser drafts per environment, session, bot and card, including unfinished edits and separate new tasks. Preserve native project, machine and model pickers, reversible card and archive actions, and sandboxed inline HTML.
+  The sidebar hides v2 workers and their descendants, keeps legacy bot threads, and lists active bots in matching project folders as collapsible groups with inline rename, searchable open cards and read-only worker groups. Show live activity, quota pauses with local reset times and failures under the bot, including linked descendants. Match running delegates by the local or linked child references from the projection that counted them. Pending deliveries still carry notices but never displace independent provider activity. Exclude nested quota waits and delivery-only waits from active counts. On older servers, match parked linked work only when paired delegated task and turn-item IDs account for the scoped children. Keep ambiguous native work visible. Keep the admission reset on parked shells and prefer a visible future reset over an untimed interruption, even as earlier resets expire without a shell update. Preserve quota-held delegates, failed children still owed to the current parent run and launch ancestry for retained workers in trimmed shells and live updates. Read launch links and bot ownership from the sparse launch index. Settlement applies per worker, and a later successful run clears old child failures unless the child is still snoozed, recovery is armed or the current runs still await the result along the delegation chain. The Bots rail
+  filters the list in place and exposes All Bots. Create bots on the dashboard,
+  with no Bot switch in the thread composer.
 - **Bot threads.** A thread can be a bot: `bot: { brief }` on the thread payload (no
   migration), the brief being its first message cut to `BOT_BRIEF_MAX_LENGTH`, set by
-  `launchThread`'s `bot` flag from the composer's **Bot** switch or `thread_launch`'s `bot`
-  ([ComposerBotToggle.tsx](../../../apps/web/src/components/chat/ComposerBotToggle.tsx), per-draft
-  atom in [botDraft.ts](../../../apps/web/src/state/botDraft.ts), off on every draft). Shells carry
+  `launchThread` via the legacy `thread_launch` bot flag. Shells carry
   only `isBot`. [ForkBotRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkBotRuntimePolicy.ts)
   decorates `RuntimePolicyV2` with `botInstructions` from
   [ForkBotInstructions.ts](../../../apps/server/src/orchestration-v2/ForkBotInstructions.ts), so
@@ -1004,14 +1016,8 @@ current when an authorized change replaces a decision.
   reads `AGENT_FEEDBACK_INSTRUCTIONS` lazily because `runtimeInstructions.ts` imports it back. `thread_launch`
   and `create_threads` stamp `launchedByThreadId` with their caller (server-only:
   `withCreationProvenance` strips it from clients; forks drop it but stay bots, subagent children
-  drop it and `bot`),
-  which [BotThreadsPanel.tsx](../../../apps/web/src/components/chat/BotThreadsPanel.tsx) lists with
-  the bot's app-owned subagents and shells `delegatedFrom` it. Web hooks in shared files: the
-  BOT badge in `SidebarThreadRow.tsx`, the **Bots** rail button in `SidebarProjectSwitcher.tsx`
-  and its `iglo-code:sidebar:bots-scope` filter in `Sidebar.tsx`, the switch in
-  `ComposerControlsBar.tsx`, the placeholder in `ChatComposer.tsx`, the bootstrap field in
-  `useComposerSend.ts` and `useMultipleModelSend.ts`, the reset in `useHandleNewThread.ts`, the panel in `ThreadDetailsPanel.tsx`, and
-  `isBot` in `ChatView.logic.ts`. It replaced the C2 message router (#106), whose sidebar
+  drop it and `bot`). Keep legacy `isBot` on the wire and in `ChatView.logic.ts`. Historical threads
+  have no bot badge or bot-specific details panel. The legacy runtime replaced the C2 message router (#106), whose sidebar
   dialog, `router.open` keybinding, `fork.router.*` RPCs, ledger, and `iglo-code_router` tool are
   gone; a stale `forkRouterConfidenceThreshold` in settings.json is ignored, and startup drops the
   backfilled `router.open` default from keybindings.json (`RETIRED_DEFAULT_KEYBINDINGS` in
@@ -1040,6 +1046,10 @@ current when an authorized change replaces a decision.
   `t3_context`), Codex context keys, metric names, `t3_relay`, `t3_fetch`, `t3_write_pty`.
   Linked environments must run the same names: a peer on an older build answers
   forwarded calls with "tool not found".
+- **Who wrote a handed-off prompt.** Handoff history records `humanInput` (true, false, or missing in
+  older handoffs) where upstream has `automatedPrompt`. Keep the one field: false means upstream's
+  `automatedPrompt: true`, and a missing value may be the user's. `selectHistory` follows upstream's
+  order on top of the fork's human-first picks (`ContextHandoffBudget.test.ts`).
 - **Fields kept in settlement sweeps.** Upstream decodes sweep rows through the trimmed `SweepThread`
   in `ProjectionStore.ts` and drops every other field in SQL. The fork also reads `limitRecovery` and
   `backgroundWaits` there; keep them in that schema.
@@ -1154,6 +1164,23 @@ current when an authorized change replaces a decision.
   network-access toggle are removed; strip them again after each sync. Upstream's
   `PrivateNetworkListener`, which serves T3 Connect devices on private addresses while the bind
   stays loopback (`loopbackByDefault`), is pruned in `fork-scope.ts` with its wiring. The wire schema still
-  accepts `lan` endpoints and clients ignore them. `iglo.code up` offers Tailscale
+  accepts `lan` endpoints and clients ignore them. Upstream's plain-http machine links to private LAN
+  addresses (#52416, `isLanAddress` and `preferEncrypted` in `PeerLinks.ts`, their tests and docs) stay
+  out too: a peer address is https, loopback or a Tailscale name. `iglo.code up` offers Tailscale
   (`IGLO_CODE_TAILSCALE_SERVE`) instead of Local network, and `iglo.code pair` defaults to the
   Tailscale Serve URL (`--no-tailscale` for loopback). SSH device hosts stay.
+- **Local job queue.** Fork-only: `apps/server/src/localJobs/` (`LocalJobRunner`,
+  `LocalJobSandbox`, `LocalJobWakeReactor`) runs heavy commands that agents hand to
+  `job_run` / `job` (`mcp/toolkits/jobs/`), one queue per server.
+  On Linux with a working `systemd-run --user` each job gets a transient scope under
+  `app-iglocode-jobs-<hash>.slice` with `MemoryMax`, `CPUQuota` and `OOMPolicy=kill` where
+  supported. Keep `MemorySwapMax` at half the job's RAM limit, capped at 1 GiB. A zero
+  limit breaks commands that deliberately page out memory. The queue admits by RAM
+  budget on these hosts and by job count elsewhere. Finished jobs wake their thread
+  through `message.dispatch` with a command notification. Contracts live
+  in `localJobs.ts`/`localJobsMcp.ts`, settings in `ServerSettings.localJobs`, the
+  `localJobs` environment capability gates the peer reads on
+  `/api/links/host-health/jobs[/log]`, and the Fleet host card/detail show the queue
+  (`LocalJobsPanel.tsx`). The orchestration instructions carry one bullet pointing
+  heavy commands at `job_run`, which raised `agentContextBudget.json`.
+  Keep all of it when upstream touches Fleet, host health, settings, or the MCP tool list.

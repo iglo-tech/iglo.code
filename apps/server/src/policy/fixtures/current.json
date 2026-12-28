@@ -64,6 +64,7 @@
     "idleBackgroundWorkStopAfterMinutes": { "value": 60, "locked": true },
     "idleCompaction": { "value": "off", "locked": true },
     "keepAwakeWhileAgentsWork": { "value": true, "locked": true },
+    "localJobs": { "value": { "maxConcurrentJobs": 2, "paused": false }, "locked": true },
     "mcpServers": { "value": {}, "locked": true },
     "memory": { "value": { "enabled": false, "managedInstall": false }, "locked": true },
     "newWorktreesStartFromOrigin": { "value": true, "locked": true },

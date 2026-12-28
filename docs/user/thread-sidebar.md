@@ -19,7 +19,7 @@ and leaves it hidden. The sidebar toggle and shortcut still keep it open.
 **New thread**, the pencil next to the sidebar search, starts in the project you picked in the
 project rail. Under **All projects** it always asks which project to use. **Shift-click** to start in
 the current project, or use a project's own new-thread action. A new thread carries
-your model and mode selections, unless the destination project has its own model default.
+your model and mode selections, unless the destination project or its environment has a default model.
 Its branch and workspace mode come from your configured defaults. To continue in
 an existing worktree, use **New thread in this worktree** from the branch toolbar.
 

@@ -79,6 +79,14 @@ describe("storage cleanup settings", () => {
   });
 });
 
+describe("local job queue settings", () => {
+  it("patches only the limits it names, so toggling pause keeps custom limits", () => {
+    expect(decodeServerSettingsPatch({ localJobs: { paused: true } })).toEqual({
+      localJobs: { paused: true },
+    });
+  });
+});
+
 describe("ServerSettings secret providers", () => {
   it("stores a provider environment secret reference in a layout older builds still decode", () => {
     const providerInstances = (secret: unknown) => ({

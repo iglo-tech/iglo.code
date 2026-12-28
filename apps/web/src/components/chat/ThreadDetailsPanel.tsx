@@ -52,7 +52,6 @@ import {
 } from "./threadDetailsPanelStyles";
 import { Menu, MenuPopup } from "../ui/menu";
 import { GitHubProjectMenu } from "./GitHubProjectMenu";
-import { BotThreadsPanel } from "./BotThreadsPanel";
 
 interface ThreadDetailsPanelProps extends Pick<
   ComponentProps<typeof ThreadDetailsCard>,
@@ -321,17 +320,12 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             ) : null,
           relationships:
             density === "full" && !props.draftId && (visible.lineage || visible.sideChats) ? (
-              <>
-                {visible.lineage ? (
-                  <BotThreadsPanel environmentId={props.environmentId} threadId={props.threadId} />
-                ) : null}
-                <ThreadRelationshipsPanel
-                  environmentId={props.environmentId}
-                  threadId={props.threadId}
-                  showLineage={visible.lineage}
-                  showSideChats={visible.sideChats}
-                />
-              </>
+              <ThreadRelationshipsPanel
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+                showLineage={visible.lineage}
+                showSideChats={visible.sideChats}
+              />
             ) : null,
           tasks:
             visible.tasks && props.taskList ? (

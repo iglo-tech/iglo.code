@@ -152,6 +152,7 @@ import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as PeerHostHealthRelay from "./peer/PeerHostHealthRelay.ts";
 import { visibleHistory } from "./hostHealth/HostIncidents.ts";
+import * as LocalJobRunner from "./localJobs/LocalJobRunner.ts";
 import * as HostHealthService from "./hostHealth/HostHealthService.ts";
 import * as MemoryInstallation from "./memory/MemoryInstallation.ts";
 import * as MemoryService from "./memory/MemoryService.ts";
@@ -188,6 +189,7 @@ import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
+import { Bots } from "./bots/Bots.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
@@ -3496,6 +3498,7 @@ const layerWsRpc = (
         const threadViewers = yield* ThreadViewers.ThreadViewers;
         const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
         const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
+        const bots = yield* Bots;
         const homeWidgets = yield* HomeWidgets.HomeWidgetService;
         const workflows = yield* Workflows.Workflows;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
@@ -3592,6 +3595,7 @@ const layerWsRpc = (
         const processDiagnostics = yield* ProcessDiagnostics.ProcessDiagnostics;
         const triage = yield* TriageService.TriageService;
         const hostResources = yield* HostResources.HostResources;
+        const localJobs = yield* LocalJobRunner.LocalJobRunner;
         const hostHealth = yield* HostHealthService.HostHealthService;
         const showHistory = (history: HostHealthHistory) =>
           visibleHistory(history, currentSession.scopes.includes(AuthOrchestrationReadScope));
@@ -4100,6 +4104,15 @@ const layerWsRpc = (
             Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
               Effect.andThen(scheduledTasks.setEnabled(input)),
             ),
+          [WS_METHODS.botsList]: bots.list,
+          [WS_METHODS.botsUpsert]: bots.upsert,
+          [WS_METHODS.botsArchive]: bots.archive,
+          [WS_METHODS.botsCardsList]: bots.cards,
+          [WS_METHODS.botsCardsAnswer]: bots.answer,
+          [WS_METHODS.botsCardsAnswerBatch]: bots.answerBatch,
+          [WS_METHODS.botsCardsSetStatus]: bots.setStatus,
+          [WS_METHODS.botsCardsRunAction]: bots.runAction,
+          [WS_METHODS.botsIntakeSend]: bots.send,
           [WS_METHODS.homeWidgetsSubscribe]: (_input) => homeWidgets.subscribeList(),
           [WS_METHODS.homeWidgetsApplyEdits]: (input) =>
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
@@ -4124,6 +4137,17 @@ const layerWsRpc = (
           [WS_METHODS.guestShareCreate]: (input) =>
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(guestShares.create(input)),
+            ),
+          [WS_METHODS.guestShareList]: () =>
+            orchestrationEngine.listGuestShares().pipe(
+              Effect.map((shares) => ({ shares })),
+              Effect.mapError(
+                (cause) =>
+                  new OrchestrationV2GetShellSnapshotError({
+                    message: "Failed to load shared threads",
+                    cause,
+                  }),
+              ),
             ),
           [WS_METHODS.secretsAnswerRequest]: (input) =>
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
@@ -4421,6 +4445,8 @@ const layerWsRpc = (
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(peerThreadRelay.item(input)),
             ),
+          [WS_METHODS.peerLinksGetLocalJobs]: (input) => peerHostHealthRelay.localJobs(input),
+          [WS_METHODS.peerLinksGetLocalJobLog]: (input) => peerHostHealthRelay.localJobLog(input),
           [WS_METHODS.peerLinksGetHostHealth]: (input) => peerHostHealthRelay.snapshot(input),
           [WS_METHODS.peerLinksGetHostHealthHistory]: (input) =>
             peerHostHealthRelay.history(input).pipe(Effect.map(showHistory)),
@@ -4509,6 +4535,10 @@ const layerWsRpc = (
             }),
           [WS_METHODS.serverGetProcessDiagnostics]: (_input) => processDiagnostics.read,
           [WS_METHODS.serverGetHostResources]: (_input) => hostResources.read,
+          [WS_METHODS.localJobsGetLog]: (input) => localJobs.log(input),
+          [WS_METHODS.localJobsCancel]: (input) =>
+            Effect.asVoid(localJobs.cancel(input.jobId, "user")),
+          [WS_METHODS.localJobsPromote]: (input) => Effect.asVoid(localJobs.promote(input.jobId)),
           [WS_METHODS.serverGetHostHealth]: (_input) => hostHealth.latest,
           [WS_METHODS.serverGetHostHealthHistory]: (input) =>
             hostHealth.readHistory(input).pipe(Effect.map(showHistory)),
@@ -5179,6 +5209,12 @@ const layerWsRpc = (
                 );
               }),
             ),
+          [WS_METHODS.subscribeLocalJobs]: (_input) =>
+            Stream.unwrap(
+              Effect.map(localJobs.subscribe, ({ latest, changes }) =>
+                Stream.concat(Stream.make(latest), changes),
+              ),
+            ),
           [WS_METHODS.subscribeHostHealth]: (_input) =>
             Stream.unwrap(
               Effect.map(hostHealth.subscribe, ({ latest, changes }) =>
@@ -5369,6 +5405,7 @@ export const layer = Layer.unwrap(
     const peerHostHealthRelay = yield* PeerHostHealthRelay.PeerHostHealthRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
+    const botService = yield* Bots;
     const sql = yield* SqlClient.SqlClient;
     return makeWsRoute((connection) =>
       RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
@@ -5422,7 +5459,12 @@ export const layer = Layer.unwrap(
                 Layer.succeed(PeerHostHealthRelay.PeerHostHealthRelay, peerHostHealthRelay),
               ),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
-              Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
+              Layer.provide(
+                Layer.merge(
+                  Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff),
+                  Layer.succeed(Bots, botService),
+                ),
+              ),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(
                   Layer.provide(

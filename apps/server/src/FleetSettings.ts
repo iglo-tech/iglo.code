@@ -343,7 +343,7 @@ export class FleetSettings extends Context.Service<
   }
 >()("t3/FleetSettings") {}
 
-const make = Effect.gen(function* () {
+export const loadFleetConnection = Effect.gen(function* () {
   const { baseDir, devUrl } = yield* ServerConfig.ServerConfig;
   if (devUrl) return undefined;
   const path = yield* Path.Path;
@@ -366,6 +366,12 @@ const make = Effect.gen(function* () {
     )
   )
     return yield* failure();
+  return { config, failure };
+});
+const make = Effect.gen(function* () {
+  const connection = yield* loadFleetConnection;
+  if (!connection) return undefined;
+  const { config, failure } = connection;
   const client = yield* HttpClient.HttpClient;
   let version: number | undefined;
   const request = Effect.fn("FleetSettings.request")(function* (body: {

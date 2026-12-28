@@ -505,7 +505,10 @@ export function usePullRequestHandoffs({
     });
     const projectRef = scopeProjectRef(environmentId, detail.projectId);
     // Checkout setup requires the thread to exist first.
-    const opened = await newThread(projectRef, { exactEnvironment: true }).then(
+    const opened = await newThread(projectRef, {
+      exactEnvironment: true,
+      environmentSelection: "manual",
+    }).then(
       (session) => session,
       () => null,
     );

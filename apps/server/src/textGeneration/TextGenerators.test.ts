@@ -281,3 +281,22 @@ it.effect.each([
     expect(sentModel).toBe(expected);
   }),
 );
+
+it.effect("passes a bot prompt through unchanged and returns the raw model reply", () =>
+  Effect.gen(function* () {
+    const generators = yield* TextGenerators.TextGenerators.pipe(
+      Effect.provide(layer({ apiKey: "secret" })),
+    );
+    const prompt = "Return a routing decision as JSON.";
+    const reply = '\x60\x60\x60json\n{"decision":"new","title":"Test"}\n\x60\x60\x60';
+    const result = yield* generators.generateText(request.modelSelection, prompt).pipe(
+      Effect.provideService(FetchHttpClient.Fetch, async (_url, init) => {
+        expect(JSON.parse(String(init?.body)).messages).toEqual([
+          { role: "user", content: prompt },
+        ]);
+        return Response.json({ choices: [{ message: { content: reply } }] });
+      }),
+    );
+    expect(result).toBe(reply);
+  }),
+);

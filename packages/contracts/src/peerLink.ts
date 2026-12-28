@@ -239,6 +239,8 @@ const PEER_LINK_HOST_HEALTH_ROUTE_PREFIX = "/api/links/host-health";
 export const PEER_LINK_HOST_HEALTH_SNAPSHOT_ROUTE = `${PEER_LINK_HOST_HEALTH_ROUTE_PREFIX}/snapshot`;
 export const PEER_LINK_HOST_CHECK_ROUTE = `${PEER_LINK_HOST_HEALTH_ROUTE_PREFIX}/check`;
 export const PEER_LINK_HOST_HEALTH_HISTORY_ROUTE = `${PEER_LINK_HOST_HEALTH_ROUTE_PREFIX}/history`;
+export const PEER_LINK_LOCAL_JOBS_ROUTE = `${PEER_LINK_HOST_HEALTH_ROUTE_PREFIX}/jobs`;
+export const PEER_LINK_LOCAL_JOB_LOG_ROUTE = `${PEER_LINK_HOST_HEALTH_ROUTE_PREFIX}/jobs/log`;
 
 /** A thread on a linked environment, as a client of this environment names it. */
 export const PeerLinkThreadInput = Schema.Struct({

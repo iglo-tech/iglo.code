@@ -6,7 +6,6 @@ import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerMachinePicker } from "./ComposerMachinePicker";
-import { ComposerBotToggle } from "./ComposerBotToggle";
 import { ComposerControl } from "./ComposerControl";
 import {
   ComposerFooterModeControls,
@@ -45,8 +44,6 @@ export function ComposerControlsBar(props: {
   routeKind: ChatComposerProps["routeKind"];
   routeThreadRef: ChatComposerProps["routeThreadRef"];
   draftId: ChatComposerProps["draftId"];
-  /** iglo.code: the new-thread draft whose Bot switch shows; null hides it. */
-  botDraftId: ChatComposerProps["draftId"];
   selectedProvider: ProviderDriverKind;
   selectedInstanceId: ProviderInstanceId;
   selectedModel: string;
@@ -270,9 +267,6 @@ export function ComposerControlsBar(props: {
     </ComposerControl>
   ) : (
     <>
-      {props.botDraftId ? (
-        <ComposerBotToggle draftId={props.botDraftId} disabled={isSendBusy} />
-      ) : null}
       {props.machinePicker ? (
         <ComposerMachinePicker
           {...props.machinePicker}

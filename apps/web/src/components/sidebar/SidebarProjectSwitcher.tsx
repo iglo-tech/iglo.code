@@ -40,7 +40,7 @@ export interface SidebarProjectSwitcherProps {
   /** The project of each workflow run that asks something, or null while it is unknown. */
   readonly workflowAskProjectKeys: ReadonlyArray<string | null>;
   readonly onSelectAttention: () => void;
-  /** iglo.code: lists only bot threads, from every project. */
+  readonly botCount: number;
   readonly botsSelected: boolean;
   readonly onSelectBots: () => void;
   readonly onSelectAll: () => void;
@@ -74,6 +74,7 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
   attentionCount,
   workflowAskProjectKeys,
   onSelectAttention,
+  botCount,
   botsSelected,
   onSelectBots,
   onSelectAll,
@@ -270,6 +271,11 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
                 )}
               >
                 <BotIcon className="size-5" />
+                {botCount > 0 ? (
+                  <span className="pointer-events-none absolute -right-1 -bottom-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-3xs font-semibold text-white tabular-nums ring-2 ring-sidebar">
+                    {botCount}
+                  </span>
+                ) : null}
               </button>
             }
           />
@@ -279,7 +285,7 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
                 <T>Bots</T>
               </span>
               <span className="text-2xs text-muted-foreground">
-                <T>Bot threads across all projects</T>
+                <T>All Bots</T>
               </span>
             </div>
           </TooltipPopup>

@@ -1,0 +1,669 @@
+// oxlint-disable effecttsgo/node-builtin-import -- job ids and the machine's RAM size come from the host.
+import * as NodeCrypto from "node:crypto";
+import * as NodeOS from "node:os";
+
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import {
+  type LocalJob,
+  type LocalJobEndReason,
+  LocalJobError,
+  LocalJobId,
+  type LocalJobLog,
+  type LocalJobPriority,
+  type LocalJobProfile,
+  type LocalJobQueueSnapshot,
+  type LocalJobSettings,
+} from "@t3tools/contracts/localJobs";
+import { type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
+import * as Schedule from "effect/Schedule";
+import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+
+import * as HostHealthService from "../hostHealth/HostHealthService.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import { subscribeBeforeSnapshotWithoutMutex } from "../utils/subscribeBeforeSnapshot.ts";
+import * as LocalJobSandbox from "./LocalJobSandbox.ts";
+import { compareQueued, headMayStart, JobLog, jobReport, profileLimits } from "./localJobQueue.ts";
+
+export interface LocalJobSubmission {
+  readonly command: string;
+  readonly cwd: string;
+  readonly label?: string | undefined;
+  readonly profile?: LocalJobProfile | undefined;
+  readonly priority?: LocalJobPriority | undefined;
+  readonly timeoutMinutes: number;
+  readonly threadId?: ThreadId | undefined;
+  readonly projectId?: ProjectId | undefined;
+  /** Holds the call until the job ends or this passes; a job that ends meanwhile wakes no thread. */
+  readonly waitFor?: Duration.Input | undefined;
+}
+
+/** A finished job, for the reactor that wakes its thread. */
+export interface LocalJobCompletion {
+  readonly job: LocalJob;
+  readonly report: string;
+}
+
+export type LocalJobCanceller = "user" | "agent" | "thread";
+
+export class LocalJobRunner extends Context.Service<
+  LocalJobRunner,
+  {
+    readonly submit: (input: LocalJobSubmission) => Effect.Effect<LocalJob>;
+    readonly get: (jobId: LocalJobId) => Effect.Effect<LocalJob, LocalJobError>;
+    /** The job once it ends, or none after `timeout`. A job that ends meanwhile wakes no thread. */
+    readonly awaitEnd: (
+      jobId: LocalJobId,
+      timeout: Duration.Input,
+    ) => Effect.Effect<Option.Option<LocalJob>, LocalJobError>;
+    readonly report: (jobId: LocalJobId) => Effect.Effect<string, LocalJobError>;
+    readonly log: (input: {
+      readonly jobId: LocalJobId;
+      readonly tailLines?: number | undefined;
+      readonly match?: string | undefined;
+    }) => Effect.Effect<LocalJobLog, LocalJobError>;
+    readonly cancel: (
+      jobId: LocalJobId,
+      by: LocalJobCanceller,
+    ) => Effect.Effect<LocalJob, LocalJobError>;
+    /** Moves a queued job to the head of the queue. */
+    readonly promote: (jobId: LocalJobId) => Effect.Effect<LocalJob, LocalJobError>;
+    readonly cancelThread: (threadId: ThreadId) => Effect.Effect<void>;
+    readonly threadJobs: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<LocalJob>>;
+    readonly snapshot: Effect.Effect<LocalJobQueueSnapshot>;
+    readonly subscribe: Effect.Effect<
+      {
+        readonly latest: LocalJobQueueSnapshot;
+        readonly changes: Stream.Stream<LocalJobQueueSnapshot>;
+      },
+      never,
+      Scope.Scope
+    >;
+    /** Jobs that ended for a thread that should hear about it. */
+    readonly completions: Stream.Stream<LocalJobCompletion>;
+  }
+>()("t3/localJobs/LocalJobRunner") {}
+
+const LOG_LIMIT_BYTES = 256 * 1024;
+const FINISHED_KEPT = 30;
+const RECENT_IN_SNAPSHOT = 10;
+const DEFAULT_TAIL_LINES = 200;
+const TICK_INTERVAL = Duration.seconds(5);
+const KILL_GRACE = Duration.seconds(5);
+const MiB = 1024 * 1024;
+
+interface JobRecord {
+  job: Omit<LocalJob, "queuePosition" | "logBytes">;
+  readonly seq: number;
+  promotedSeq: number | null;
+  readonly log: JobLog;
+  readonly ended: Deferred.Deferred<LocalJob>;
+  fiber: Fiber.Fiber<void> | null;
+  unit: string | null;
+  /** What stopped it, when something did. */
+  stoppedBy: { readonly reason: LocalJobEndReason; readonly by?: LocalJobCanceller } | null;
+  waiters: number;
+}
+
+const isFinished = (record: JobRecord) =>
+  record.job.status !== "queued" && record.job.status !== "running";
+
+const make = Effect.gen(function* () {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const sandbox = yield* LocalJobSandbox.LocalJobSandbox;
+  const settingsService = yield* ServerSettings.ServerSettingsService;
+  const hostHealth = yield* HostHealthService.HostHealthService;
+  const layerScope = yield* Effect.scope;
+
+  const records = new Map<string, JobRecord>();
+  const lock = yield* Semaphore.make(1);
+  let seq = 0;
+  let memoryUsedPercent: number | null = null;
+
+  const changes = yield* PubSub.sliding<LocalJobQueueSnapshot>(8);
+  const completionsHub = yield* PubSub.unbounded<LocalJobCompletion>();
+
+  const readSettings = settingsService.getSettings.pipe(
+    Effect.map((settings) => settings.localJobs),
+    Effect.orElseSucceed((): LocalJobSettings => DEFAULT_SERVER_SETTINGS.localJobs),
+  );
+
+  const budgetOf = (settings: LocalJobSettings) =>
+    sandbox.enforcement === "cgroup"
+      ? {
+          memoryBudgetBytes:
+            settings.memoryBudgetMb === null
+              ? Math.floor(NodeOS.totalmem() / 2)
+              : settings.memoryBudgetMb * MiB,
+          cpuBudgetPercent: settings.cpuBudgetPercent,
+        }
+      : { memoryBudgetBytes: null, cpuBudgetPercent: null };
+
+  const guardTripped = (settings: LocalJobSettings) =>
+    settings.memoryGuardPercent !== null &&
+    memoryUsedPercent !== null &&
+    memoryUsedPercent >= settings.memoryGuardPercent;
+
+  const queuedInOrder = () =>
+    [...records.values()]
+      .filter((record) => record.job.status === "queued")
+      .sort((left, right) =>
+        compareQueued(
+          { ...left.job, seq: left.seq, promotedSeq: left.promotedSeq, ...reservation(left) },
+          { ...right.job, seq: right.seq, promotedSeq: right.promotedSeq, ...reservation(right) },
+        ),
+      );
+
+  const reservation = (record: JobRecord) => ({
+    memoryBytes: record.job.memoryLimitBytes,
+    cpuPercent: record.job.cpuLimitPercent,
+  });
+
+  /** Limits follow the current budget until the job starts. */
+  const applyLimits = (record: JobRecord, budget: ReturnType<typeof budgetOf>) => {
+    const limits = profileLimits(record.job.profile, budget);
+    record.job = {
+      ...record.job,
+      memoryLimitBytes: limits.memoryBytes,
+      cpuLimitPercent: sandbox.enforcement === "cgroup" ? limits.cpuPercent : null,
+    };
+  };
+
+  const running = () => [...records.values()].filter((record) => record.job.status === "running");
+
+  const view = (record: JobRecord, queue: ReadonlyArray<JobRecord>): LocalJob => {
+    const index = record.job.status === "queued" ? queue.indexOf(record) : -1;
+    return {
+      ...record.job,
+      queuePosition: index === -1 ? null : index + 1,
+      logBytes: record.log.totalBytes,
+    };
+  };
+
+  const viewOne = (record: JobRecord) => view(record, queuedInOrder());
+
+  const buildSnapshot = (settings: LocalJobSettings): LocalJobQueueSnapshot => {
+    const queue = queuedInOrder();
+    const active = running();
+    const budget = budgetOf(settings);
+    const finished = [...records.values()]
+      .filter(isFinished)
+      .sort((left, right) => right.seq - left.seq)
+      .slice(0, RECENT_IN_SNAPSHOT);
+    return {
+      enforcement: sandbox.enforcement,
+      paused: settings.paused,
+      maxConcurrentJobs: settings.maxConcurrentJobs,
+      memoryBudgetBytes: budget.memoryBudgetBytes,
+      memoryReservedBytes: active.reduce(
+        (sum, record) => sum + (record.job.memoryLimitBytes ?? 0),
+        0,
+      ),
+      cpuBudgetPercent: budget.cpuBudgetPercent,
+      cpuReservedPercent:
+        sandbox.enforcement === "cgroup"
+          ? active.reduce((sum, record) => sum + (record.job.cpuLimitPercent ?? 0), 0)
+          : 0,
+      memoryGuard: {
+        limitPercent: settings.memoryGuardPercent,
+        usedPercent: memoryUsedPercent === null ? null : Math.round(memoryUsedPercent),
+        tripped: guardTripped(settings),
+      },
+      running: active.map((record) => view(record, queue)),
+      queued: queue.map((record) => view(record, queue)),
+      recent: finished.map((record) => view(record, queue)),
+    };
+  };
+
+  const snapshot = Effect.flatMap(readSettings, (settings) =>
+    lock.withPermits(1)(Effect.sync(() => buildSnapshot(settings))),
+  );
+
+  // Memory use and log sizes move all the time; only what the queue does is worth a broadcast.
+  const snapshotKey = (next: LocalJobQueueSnapshot) =>
+    [
+      next.paused,
+      next.maxConcurrentJobs,
+      next.memoryBudgetBytes,
+      next.cpuBudgetPercent,
+      next.memoryGuard.limitPercent,
+      next.memoryGuard.tripped,
+      ...[...next.running, ...next.queued, ...next.recent].map(
+        (job) =>
+          `${job.id}:${job.status}:${job.queuePosition}:${job.promoted}:${job.memoryLimitBytes}:${job.cpuLimitPercent}`,
+      ),
+    ].join("|");
+
+  let lastPublished = "";
+  // Published under the lock so subscribers never see an older snapshot after a newer one.
+  const publish = Effect.flatMap(readSettings, (settings) =>
+    lock.withPermits(1)(
+      Effect.suspend(() => {
+        const next = buildSnapshot(settings);
+        const key = snapshotKey(next);
+        if (key === lastPublished) return Effect.void;
+        lastPublished = key;
+        return PubSub.publish(changes, next);
+      }),
+    ),
+  );
+
+  const nowIso = Effect.map(DateTime.now, DateTime.formatIso);
+
+  const pruneFinished = () => {
+    const finished = [...records.values()].filter(isFinished).sort((a, b) => a.seq - b.seq);
+    for (const record of finished.slice(0, Math.max(0, finished.length - FINISHED_KEPT))) {
+      records.delete(record.job.id);
+    }
+  };
+
+  const sampleMemory = hostHealth.latest.pipe(
+    Effect.map(({ memory }) =>
+      memory.totalBytes > 0
+        ? ((memory.totalBytes - memory.availableBytes) / memory.totalBytes) * 100
+        : null,
+    ),
+    Effect.tap((percent) => Effect.sync(() => (memoryUsedPercent = percent))),
+    Effect.ignore,
+  );
+
+  /** Wakes the job's thread unless someone is waiting on the call or the thread itself stopped it. */
+  const announce = (record: JobRecord, job: LocalJob) =>
+    job.threadId !== null &&
+    record.waiters === 0 &&
+    record.stoppedBy?.reason !== "shutdown" &&
+    record.stoppedBy?.by !== "agent" &&
+    record.stoppedBy?.by !== "thread"
+      ? PubSub.publish(completionsHub, { job, report: jobReport(job, record.log) })
+      : Effect.void;
+
+  const finish = Effect.fn("LocalJobRunner.finish")(function* (
+    record: JobRecord,
+    outcome: {
+      readonly status: LocalJob["status"];
+      readonly endReason: LocalJobEndReason | null;
+      readonly exitCode: number | null;
+      readonly signal: string | null;
+    },
+  ) {
+    const endedAt = yield* nowIso;
+    const job = yield* lock.withPermits(1)(
+      Effect.sync(() => {
+        // A job interrupted before its fiber started is finished by `cancel` instead.
+        if (isFinished(record)) return null;
+        record.job = { ...record.job, ...outcome, endedAt };
+        record.fiber = null;
+        pruneFinished();
+        return viewOne(record);
+      }),
+    );
+    if (job === null) return;
+    yield* Deferred.succeed(record.ended, job);
+    yield* announce(record, job);
+  });
+
+  const runJob = Effect.fn("LocalJobRunner.runJob")(function* (record: JobRecord) {
+    // Cancelled between leaving the queue and this fiber starting.
+    if (record.stoppedBy !== null) {
+      return yield* finish(record, {
+        status: "cancelled",
+        endReason: "cancelled",
+        exitCode: null,
+        signal: null,
+      });
+    }
+    const wrapped = sandbox.wrap({
+      jobId: record.job.id,
+      command: record.job.command,
+      memoryBytes: record.job.memoryLimitBytes,
+      cpuPercent: record.job.cpuLimitPercent,
+    });
+    record.unit = wrapped.unit ?? null;
+    const status = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const handle = yield* spawner.spawn(
+          ChildProcess.make(wrapped.command, wrapped.args, {
+            cwd: record.job.cwd,
+            ...(wrapped.env === undefined ? {} : { env: wrapped.env, extendEnv: true }),
+            stdin: "ignore",
+            forceKillAfter: KILL_GRACE,
+          }),
+        );
+        const drain = yield* handle.all.pipe(
+          Stream.decodeText(),
+          Stream.runForEach((text) => Effect.sync(() => record.log.append(text))),
+          Effect.ignore,
+          Effect.forkScoped,
+        );
+        const exitStatus = yield* handle.exitStatus;
+        yield* Fiber.join(drain).pipe(Effect.timeout("2 seconds"), Effect.ignore);
+        return exitStatus;
+      }),
+    ).pipe(Effect.timeoutOption(Duration.minutes(record.job.timeoutMinutes)), Effect.exit);
+    const exit =
+      Exit.isSuccess(status) && Option.isSome(status.value) ? status.value.value : undefined;
+    const exitCode = exit?._tag === "Exited" ? exit.code : null;
+    const signal = exit?._tag === "Signaled" ? exit.signal : null;
+    // Asked before stopping the scope, which removes its cgroup and its OOM count.
+    const oom =
+      exit !== undefined &&
+      exitCode !== 0 &&
+      record.unit !== null &&
+      (yield* sandbox.oomKilled(record.unit, signal === "SIGKILL" || exitCode === 137));
+    if (record.unit !== null) yield* sandbox.stop(record.unit);
+    if (Exit.isFailure(status)) {
+      record.log.append(`\n[iglo.code] The job could not start.\n`);
+      return yield* finish(record, {
+        status: "failed",
+        endReason: "spawn",
+        exitCode: null,
+        signal: null,
+      });
+    }
+    if (exit === undefined) {
+      record.stoppedBy = { reason: "timeout" };
+      return yield* finish(record, {
+        status: "failed",
+        endReason: "timeout",
+        exitCode: null,
+        signal: null,
+      });
+    }
+    if (exitCode === 0) {
+      return yield* finish(record, { status: "succeeded", endReason: null, exitCode, signal });
+    }
+    return yield* finish(record, {
+      status: "failed",
+      endReason: oom ? "oom" : signal !== null ? "signal" : "exit",
+      exitCode,
+      signal,
+    });
+  });
+
+  const launch = (record: JobRecord) =>
+    runJob(record).pipe(
+      Effect.onInterrupt(() =>
+        Effect.suspend(() => {
+          // Only server shutdown interrupts a job without saying why.
+          record.stoppedBy ??= { reason: "shutdown" };
+          const reason = record.stoppedBy.reason;
+          return finish(record, {
+            status: reason === "cancelled" ? "cancelled" : "failed",
+            endReason: reason,
+            exitCode: null,
+            signal: null,
+          });
+        }).pipe(
+          Effect.andThen(() => (record.unit === null ? Effect.void : sandbox.stop(record.unit))),
+        ),
+      ),
+      Effect.andThen(pumpAndPublish),
+      Effect.forkIn(layerScope),
+    );
+
+  /** Starts every job the limits allow, head of the queue first. */
+  const pump = Effect.gen(function* () {
+    const settings = yield* readSettings;
+    const startedAt = yield* nowIso;
+    // Forked under the lock, so `cancel` never sees a running job without its fiber.
+    yield* lock.withPermits(1)(
+      Effect.gen(function* () {
+        const budget = budgetOf(settings);
+        const limits = {
+          paused: settings.paused,
+          guardTripped: guardTripped(settings),
+          maxConcurrentJobs: settings.maxConcurrentJobs,
+          ...budget,
+        };
+        const queue = queuedInOrder();
+        for (const record of queue) applyLimits(record, budget);
+        for (const head of queue) {
+          if (!headMayStart(reservation(head), running().map(reservation), limits)) break;
+          head.job = { ...head.job, status: "running", startedAt };
+          head.fiber = yield* launch(head);
+        }
+      }),
+    );
+  });
+
+  const pumpAndPublish: Effect.Effect<void> = Effect.suspend(() =>
+    pump.pipe(Effect.andThen(publish)),
+  );
+
+  const find = (jobId: LocalJobId) =>
+    Effect.suspend(() => {
+      const record = records.get(jobId);
+      return record === undefined
+        ? Effect.fail(new LocalJobError({ reason: "not_found", jobId }))
+        : Effect.succeed(record);
+    });
+
+  const submit: LocalJobRunner["Service"]["submit"] = Effect.fn("LocalJobRunner.submit")(
+    function* (input) {
+      const settings = yield* readSettings;
+      const createdAt = yield* nowIso;
+      const profile = input.profile ?? "medium";
+      if (memoryUsedPercent === null) yield* sampleMemory;
+      const id = LocalJobId.make(`job_${NodeCrypto.randomUUID()}`);
+      const ended = yield* Deferred.make<LocalJob>();
+      const record: JobRecord = {
+        job: {
+          id,
+          command: input.command,
+          label: input.label?.trim() || null,
+          cwd: input.cwd,
+          priority: input.priority ?? "interactive",
+          profile,
+          status: "queued",
+          endReason: null,
+          threadId: input.threadId ?? null,
+          projectId: input.projectId ?? null,
+          promoted: false,
+          memoryLimitBytes: null,
+          cpuLimitPercent: null,
+          timeoutMinutes: input.timeoutMinutes,
+          exitCode: null,
+          signal: null,
+          createdAt,
+          startedAt: null,
+          endedAt: null,
+        },
+        seq: ++seq,
+        promotedSeq: null,
+        log: new JobLog(LOG_LIMIT_BYTES),
+        ended,
+        fiber: null,
+        unit: null,
+        stoppedBy: null,
+        waiters: input.waitFor === undefined ? 0 : 1,
+      };
+      applyLimits(record, budgetOf(settings));
+      yield* lock.withPermits(1)(Effect.sync(() => records.set(id, record)));
+      yield* Effect.annotateCurrentSpan({ "job.id": id, "job.profile": profile });
+      yield* pumpAndPublish;
+      if (input.waitFor !== undefined) yield* holdUntilEnd(record, input.waitFor);
+      return yield* lock.withPermits(1)(Effect.sync(() => viewOne(record)));
+    },
+  );
+
+  /** Releases one waiter taken by the caller. */
+  const holdUntilEnd = (record: JobRecord, timeout: Duration.Input) =>
+    Deferred.await(record.ended).pipe(
+      Effect.timeoutOption(timeout),
+      Effect.ensuring(Effect.sync(() => (record.waiters -= 1))),
+      // The job may have ended, sparing the wake for this waiter, just as the timeout fired.
+      Effect.filterOrElse(Option.isSome, () =>
+        Effect.flatMap(Deferred.isDone(record.ended), (done) =>
+          done ? Effect.asSome(Deferred.await(record.ended)) : Effect.succeedNone,
+        ),
+      ),
+    );
+
+  const get: LocalJobRunner["Service"]["get"] = (jobId) =>
+    find(jobId).pipe(
+      Effect.flatMap((record) => lock.withPermits(1)(Effect.sync(() => viewOne(record)))),
+    );
+
+  const awaitEnd: LocalJobRunner["Service"]["awaitEnd"] = Effect.fn("LocalJobRunner.awaitEnd")(
+    function* (jobId, timeout) {
+      const record = yield* find(jobId);
+      record.waiters += 1;
+      return yield* holdUntilEnd(record, timeout);
+    },
+  );
+
+  const stopJobs = Effect.fn("LocalJobRunner.stopJobs")(function* (
+    matches: (record: JobRecord) => boolean,
+    by: LocalJobCanceller,
+  ) {
+    const endedAt = yield* nowIso;
+    // Remove the entire thread's queue before interrupting a process can free a slot.
+    const stopped = yield* lock.withPermits(1)(
+      Effect.sync(() => {
+        const open = [...records.values()].filter(
+          (record) => matches(record) && !isFinished(record) && record.stoppedBy === null,
+        );
+        for (const record of open) {
+          record.stoppedBy = { reason: "cancelled", by };
+          if (record.job.status === "queued")
+            record.job = { ...record.job, status: "cancelled", endReason: "cancelled", endedAt };
+        }
+        pruneFinished();
+        return open;
+      }),
+    );
+    yield* Effect.forEach(
+      stopped,
+      (record) =>
+        Effect.gen(function* () {
+          if (record.job.startedAt === null) {
+            const job = viewOne(record);
+            yield* Deferred.succeed(record.ended, job);
+            yield* announce(record, job);
+          } else if (record.fiber !== null) {
+            yield* Fiber.interrupt(record.fiber);
+            yield* finish(record, {
+              status: "cancelled",
+              endReason: "cancelled",
+              exitCode: null,
+              signal: null,
+            });
+          }
+        }),
+      { discard: true, concurrency: "unbounded" },
+    );
+    if (stopped.length > 0) yield* pumpAndPublish;
+    return stopped;
+  }, Effect.uninterruptible);
+
+  const cancel: LocalJobRunner["Service"]["cancel"] = Effect.fn("LocalJobRunner.cancel")(
+    function* (jobId, by) {
+      const record = yield* find(jobId);
+      const stopped = yield* stopJobs((candidate) => candidate === record, by);
+      if (stopped.length === 0)
+        return yield* new LocalJobError({ reason: "not_cancellable", jobId });
+      return viewOne(record);
+    },
+  );
+
+  const promote: LocalJobRunner["Service"]["promote"] = Effect.fn("LocalJobRunner.promote")(
+    function* (jobId) {
+      const record = yield* find(jobId);
+      const promoted = yield* lock.withPermits(1)(
+        Effect.sync(() => {
+          if (record.job.status !== "queued") return false;
+          record.promotedSeq = ++seq;
+          record.job = { ...record.job, promoted: true };
+          return true;
+        }),
+      );
+      if (!promoted) return yield* new LocalJobError({ reason: "not_queued", jobId });
+      yield* pumpAndPublish;
+      return yield* get(jobId);
+    },
+  );
+
+  const log: LocalJobRunner["Service"]["log"] = Effect.fn("LocalJobRunner.log")(function* (input) {
+    const record = yield* find(input.jobId);
+    return {
+      jobId: record.job.id,
+      status: record.job.status,
+      text: record.log.tail(input.tailLines ?? DEFAULT_TAIL_LINES, input.match),
+      totalBytes: record.log.totalBytes,
+      truncated: record.log.truncated,
+    } satisfies LocalJobLog;
+  });
+
+  const report: LocalJobRunner["Service"]["report"] = Effect.fn("LocalJobRunner.report")(
+    function* (jobId) {
+      const record = yield* find(jobId);
+      return jobReport(yield* get(jobId), record.log);
+    },
+  );
+
+  const threadJobs: LocalJobRunner["Service"]["threadJobs"] = (threadId) =>
+    lock.withPermits(1)(
+      Effect.sync(() => {
+        const queue = queuedInOrder();
+        return [...records.values()]
+          .filter((record) => record.job.threadId === threadId)
+          .sort((left, right) => right.seq - left.seq)
+          .map((record) => view(record, queue));
+      }),
+    );
+
+  const cancelThread: LocalJobRunner["Service"]["cancelThread"] = Effect.fn(
+    "LocalJobRunner.cancelThread",
+  )(function* (threadId) {
+    yield* stopJobs((record) => record.job.threadId === threadId, "thread");
+  });
+
+  // Host memory and settings can let a waiting job start; recheck while any job waits.
+  yield* Effect.gen(function* () {
+    const waiting = yield* lock.withPermits(1)(
+      Effect.sync(() => [...records.values()].some((record) => record.job.status === "queued")),
+    );
+    const settings = yield* readSettings;
+    if (!waiting && settings.memoryGuardPercent === null) return;
+    yield* sampleMemory;
+    // With nothing waiting this only shows the guard tripping or clearing.
+    yield* pumpAndPublish;
+  }).pipe(Effect.repeat(Schedule.spaced(TICK_INTERVAL)), Effect.forkScoped);
+
+  yield* settingsService.streamChanges.pipe(
+    Stream.runForEach(() => pumpAndPublish),
+    Effect.forkScoped,
+  );
+
+  return LocalJobRunner.of({
+    submit,
+    get,
+    awaitEnd,
+    report,
+    log,
+    cancel,
+    promote,
+    cancelThread,
+    threadJobs,
+    snapshot,
+    subscribe: subscribeBeforeSnapshotWithoutMutex(changes, snapshot),
+    completions: Stream.fromPubSub(completionsHub),
+  });
+});
+
+export const layer = Layer.effect(LocalJobRunner, make);
+
+export const layerLive = layer.pipe(Layer.provide(LocalJobSandbox.layer));

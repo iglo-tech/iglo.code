@@ -57,6 +57,10 @@ Choose **Persistent** under **Reasoning** in the model picker to let Codex work
 longer on a task. It can use up your limits faster. Choose another level to turn
 it off. Only models and accounts that offer Persistent show it.
 
+New threads and delegated tasks start at `model_reasoning_effort` from `config.toml` when the
+model offers that level, and otherwise at the model's own default. A level you choose or save as
+a default in iglo.code wins.
+
 ## Generate images
 
 Codex can generate images directly in an iglo.code thread when your Codex version,

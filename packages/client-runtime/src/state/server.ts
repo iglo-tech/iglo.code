@@ -1587,6 +1587,22 @@ export function createServerEnvironmentAtoms<R, E>(
   return {
     configValueAtom,
     skillMentionsAtom,
+    cancelLocalJob: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:local-jobs:cancel",
+      tag: WS_METHODS.localJobsCancel,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => `${environmentId}:${input.jobId}`,
+      },
+    }),
+    promoteLocalJob: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:local-jobs:promote",
+      tag: WS_METHODS.localJobsPromote,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => `${environmentId}:${input.jobId}`,
+      },
+    }),
     runStorageCleanup: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:run-storage-cleanup",
       tag: WS_METHODS.serverRunStorageCleanup,
@@ -1897,26 +1913,34 @@ export function createServerEnvironmentAtoms<R, E>(
       execute: (input, _emit, saved) =>
         Option.isSome(saved) &&
         saved.value.fromThreads !== 1 &&
+        saved.value.namesRetired === 1 &&
         saved.value.spend?.byDay !== undefined &&
         saved.value.spend.items.every(({ d }) => d !== undefined)
           ? Effect.succeed(saved.value)
           : request(WS_METHODS.serverGetWrappedHistory, input).pipe(
               Effect.catchCauseIf(
                 (cause) => isUnknownRequestTag(cause),
-                (cause) =>
-                  Option.isSome(saved)
-                    ? Effect.succeed(saved.value)
-                    : readWrappedThreadHistory().pipe(
-                        Effect.mapError((error) =>
-                          isEnvironmentRpcUnavailable(error)
-                            ? error
-                            : new WrappedReadError({ cause: error }),
-                        ),
-                        Effect.filterOrElse(
-                          (history) => history !== null,
-                          () => Effect.failCause(cause),
-                        ),
-                      ),
+                (cause) => {
+                  const rebuilt = readWrappedThreadHistory().pipe(
+                    Effect.mapError((error) =>
+                      isEnvironmentRpcUnavailable(error)
+                        ? error
+                        : new WrappedReadError({ cause: error }),
+                    ),
+                    Effect.filterOrElse(
+                      (history) => history !== null,
+                      () => Effect.failCause(cause),
+                    ),
+                  );
+                  if (Option.isNone(saved)) return rebuilt;
+                  const old = saved.value;
+                  if (old.fromThreads !== 1 || old.namesRetired === 1) return Effect.succeed(old);
+                  // Threads that cannot be read now may have been when this year was saved.
+                  return rebuilt.pipe(
+                    Effect.map((history) => (history.namesRetired === 1 ? history : old)),
+                    Effect.catchCause(() => Effect.succeed(old)),
+                  );
+                },
               ),
               Effect.timeoutOrElse({
                 duration: "2 minutes",
@@ -1942,6 +1966,26 @@ export function createServerEnvironmentAtoms<R, E>(
         mode: "singleFlight",
         key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
       },
+    }),
+    /** The local job queue, then each change while a view reads it. */
+    localJobsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:local-jobs:live",
+      tag: WS_METHODS.subscribeLocalJobs,
+      idleTtlMs: 0,
+    }),
+    localJobLog: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:local-jobs:log",
+      tag: WS_METHODS.localJobsGetLog,
+      staleTimeMs: 2_000,
+      refreshIntervalMs: 3_000,
+      idleTtlMs: 0,
+    }),
+    /** A finished job's log no longer changes, so it is read once. */
+    finishedLocalJobLog: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:local-jobs:finished-log",
+      tag: WS_METHODS.localJobsGetLog,
+      staleTimeMs: 60_000,
+      idleTtlMs: 0,
     }),
     hostHealthHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:host-health:history",
@@ -2024,7 +2068,8 @@ export function createServerEnvironmentAtoms<R, E>(
           ...(subscription.providerCatalogsOnDemand === true
             ? { providerCatalogsOnDemand: true }
             : {}),
-          ...(options.omitRefreshedProviders === true ? { omitProviders: true } : {}),
+          // A caller that reads the reply can ask for the providers.
+          omitProviders: input.omitProviders ?? options.omitRefreshedProviders === true,
           // The held lists are stale or missing, so the cwd snapshot brings the current ones.
           ...(provider?.catalogDigest !== undefined &&
           provider.loadedCatalogDigest !== provider.catalogDigest
@@ -2054,6 +2099,7 @@ export function createServerEnvironmentAtoms<R, E>(
             input.refreshModels ?? false,
             input.modelCatalogOnly ?? false,
             input.limitsOnly ?? false,
+            input.omitProviders ?? options.omitRefreshedProviders === true,
           ]),
       },
     }),
@@ -2300,6 +2346,14 @@ export function createServerEnvironmentAtoms<R, E>(
     createGuestShare: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:guest-share:create",
       tag: WS_METHODS.guestShareCreate,
+    }),
+    // The host leaves out expired links by its own clock, so an open list only has to ask again.
+    guestShares: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:guest-share:list",
+      tag: WS_METHODS.guestShareList,
+      staleTimeMs: 0,
+      idleTtlMs: 0,
+      refreshIntervalMs: 30_000,
     }),
     // Off the config lane: answering a card must not queue behind settings
     // edits. One answer per card at a time.

@@ -31,6 +31,7 @@ import {
   usedPercent,
 } from "./hostHealthFormat";
 import { HostStatusBadge } from "./HostStatusBadge";
+import { LocalJobsLine } from "./LocalJobsPanel";
 import { useFleetNetwork, useHostHealthHistory, useHostHealthSnapshot } from "./useHostHealth";
 
 /**
@@ -553,6 +554,7 @@ function FleetHostCard({
           <FleetHostSummary host={host} snapshot={snapshot} />
         </>
       )}
+      {live ? <LocalJobsLine host={host} /> : null}
       {network.problems.length === 0 ? null : (
         <div className="-mt-1 flex flex-col gap-1 text-2xs">
           {network.problems.slice(0, 2).map((problem) => (

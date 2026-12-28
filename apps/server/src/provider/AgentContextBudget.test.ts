@@ -1,3 +1,4 @@
+import * as Workerd from "../bots/WorkerdBotsClient.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -35,6 +36,7 @@ import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as IssueService from "../issue/IssueService.ts";
 import * as IssueTrackerConnections from "../issue/IssueTrackerConnections.ts";
 import * as IssueTrackerRegistry from "../issue/IssueTrackerRegistry.ts";
+import * as LaunchNotices from "../mcp/LaunchNotices.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as McpSessionRegistryTestkit from "../mcp/McpSessionRegistry.testkit.ts";
@@ -113,6 +115,7 @@ import budget from "./agentContextBudget.json" with { type: "json" };
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as MemoryBinaryResolver from "../memory/MemoryBinaryResolver.ts";
 import * as MemoryInstallation from "../memory/MemoryInstallation.ts";
+import { layerJobs } from "../localJobs/LocalJobRunner.testkit.ts";
 import * as MemoryService from "../memory/MemoryService.ts";
 import * as OwnLinkOrigins from "../peer/OwnLinkOrigins.ts";
 import * as ProviderInstallation from "./providerInstallation.ts";
@@ -338,6 +341,7 @@ const layerMemory = MemoryService.layer.pipe(
 );
 
 const layerForkProviderServices = Layer.mergeAll(
+  Workerd.layer,
   layerMemory,
   layerProviderInstallation,
   ProviderMaintenanceRunner.layer,
@@ -350,12 +354,14 @@ const layerPeerForwarding = PeerForwarding.layer.pipe(
 const layerPeersAndHandoff = Layer.mergeAll(
   PeerLinkRequests.layer,
   RemoteDelegation.layer,
+  LaunchNotices.layer,
   ThreadHandoff.layer,
   HandoffImport.layer,
   ThreadIssueService.layer,
 ).pipe(Layer.provideMerge(layerPeerForwarding));
 
 const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
+  Layer.provide(layerJobs),
   Layer.provide(ThreadDesktops.layer),
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provide(PullRequestSyncReactor.layer),

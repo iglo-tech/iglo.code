@@ -102,7 +102,9 @@ export type T3McpToolSummaryAction =
   | "send-to-user"
   | "memory"
   | "feedback"
-  | "tool-search";
+  | "tool-search"
+  | "job-run"
+  | "job-read";
 
 export interface T3McpToolDefinition {
   readonly displayName: string;
@@ -449,6 +451,9 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Update", "Updating", "Updated", "environment preferences"],
     "environment-update",
   ),
+  bot_card_post: tool(["Post", "Posting", "Posted", "a bot card"], "thread-update"),
+  bot_card_resolve: tool(["Resolve", "Resolving", "Resolved", "a bot card"], "thread-update"),
+  bot_thread_update: tool(["Update", "Updating", "Updated", "a bot thread"], "thread-update"),
   widget_set: tool(["Set", "Setting", "Set", "a Home Screen widget"], "widget-set"),
   widget_list: tool(["List", "Listing", "Listed", "Home Screen widgets"], "widget-list"),
   widget_delete: tool(["Delete", "Deleting", "Deleted", "a Home Screen widget"], "widget-delete"),
@@ -457,6 +462,8 @@ const T3_MCP_TOOL_DEFINITIONS = {
   theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
   mcp_servers_read: tool(["List", "Listing", "Listed", "MCP servers"], "mcp-server-list"),
   mcp_server_update: tool(["Set up", "Setting up", "Set up", "an MCP server"], "mcp-server-update"),
+  job_run: tool(["Queue", "Queuing", "Queued", "a job"], "job-run"),
+  job: tool(["Check", "Checking", "Checked", "jobs"], "job-read"),
   provider_fleet: tool(
     ["Check", "Checking", "Checked", "providers across environments"],
     "provider-fleet",

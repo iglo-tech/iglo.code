@@ -296,20 +296,20 @@ export const make = Effect.gen(function* () {
     });
     let target = turn.turnId;
     let limitedSource: string | undefined;
-    // A wait that found the turn at work makes a later wait's failure a new drop of the link.
+    // Seeing the turn at work breaks a streak of lost reads, even if the next drop is
+    // while collecting the finished turn's activity, output or reply.
     let reached = false;
+    const withProgress = Effect.mapError((error: WorkflowAgentError) =>
+      reached && error.final !== true
+        ? new WorkflowAgentError({ reason: error.reason, reached })
+        : error,
+    );
     while (true) {
       const waited = yield* call(environment, "thread_wait", OrchestratorMcpThreadWaitResult, {
         threadId: turn.threadId,
         runId: target,
         timeoutMs: Duration.toMillis(WAIT_PIECE),
-      }).pipe(
-        Effect.mapError((error) =>
-          reached && error.final !== true
-            ? new WorkflowAgentError({ reason: error.reason, reached })
-            : error,
-        ),
-      );
+      }).pipe(withProgress);
       if (waited.timedOut) {
         reached = true;
         continue;
@@ -322,18 +322,18 @@ export const make = Effect.gen(function* () {
         view: "activity",
         limit: 10,
         runLimit: 50,
-      });
+      }).pipe(withProgress);
       // The read lists only the newest runs; an older turn's status is the one the wait gave.
       const status = read.recentRuns.find((run) => run.runId === turnId)?.status ?? waited.status;
       if (status === "completed") {
         const output =
           waited.output !== undefined || options?.quiet === undefined
             ? Option.fromUndefinedOr(waited.output)
-            : yield* owed(turnId, options.quiet);
+            : yield* owed(turnId, options.quiet).pipe(withProgress);
         return {
           ending: "completed",
           detail: "",
-          reply: yield* reply({ ...turn, turnId }, environment),
+          reply: yield* reply({ ...turn, turnId }, environment).pipe(withProgress),
           ...(Option.isNone(output) ? {} : { output: output.value }),
         };
       }

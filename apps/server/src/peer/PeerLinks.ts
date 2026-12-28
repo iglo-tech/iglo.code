@@ -1044,7 +1044,8 @@ const make = Effect.gen(function* () {
       `.pipe(Effect.catch(failStorage));
       return previous;
     }).pipe(Effect.onError(() => secrets.remove(secretName).pipe(Effect.ignore)));
-    // Linking again replaces the old token and ends its session there, as unlinking does.
+    // Linking again replaces the old token and ends its session there, through the address that
+    // just signed in: the old ones may be offline, and new alternates are unproven.
     // A racing link may leave its own behind; it is unused either way.
     if (Option.isSome(previous) && previous.value.secret_name !== secretName) {
       const token = yield* secrets
@@ -1054,7 +1055,7 @@ const make = Effect.gen(function* () {
       if (Option.isSome(token)) {
         yield* revokeAtPeer(
           peer.environmentId,
-          previous.value.urls_json,
+          yield* encodeUrls([primary]).pipe(Effect.catch(failStorage)),
           new TextDecoder().decode(token.value),
         );
       }

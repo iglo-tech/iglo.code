@@ -25,6 +25,7 @@ import {
   type PreviewAutomationNavigateInput,
   type PreviewAutomationOpenInput,
   type PreviewAutomationRequest,
+  type PreviewAutomationDialogInput,
   type PreviewAutomationResizeInput,
   type PreviewAutomationSetColorSchemeInput,
   type PreviewAutomationStatus,
@@ -584,7 +585,12 @@ const make = Effect.gen(function* () {
   const updateStatus = async (tab: ServerTab, timeoutMs?: number) => {
     const dialog = await tab.page.dialog(timeoutMs);
     if (dialog) {
-      if (!tab.dialog) {
+      if (
+        !tab.dialog ||
+        tab.dialog.type !== dialog.type ||
+        tab.dialog.message !== dialog.message ||
+        tab.dialog.defaultValue !== dialog.defaultValue
+      ) {
         tab.dialog = { ...dialog, dialogId: NodeCrypto.randomUUID() };
         broadcastControl(tab);
       }
@@ -1089,6 +1095,24 @@ const make = Effect.gen(function* () {
       manager.requestReveal({ threadId: tab.threadId, tabId: tab.tabId, force: reveal === true }),
     );
   };
+  const answerDialog = async (
+    tab: ServerTab,
+    dialogId: string | undefined,
+    answer: () => Promise<unknown>,
+    timeoutMs?: number,
+  ) => {
+    if (dialogId !== undefined) {
+      await updateStatus(tab, timeoutMs);
+      if (tab.dialog?.dialogId !== dialogId)
+        throw new Error(
+          "The browser dialog has changed. Read its current status before responding.",
+        );
+    }
+    await answer();
+    // The answer can open another dialog at once, which must not inherit this one's ID.
+    tab.dialog = null;
+    broadcastControl(tab);
+  };
   const status = (tab: ServerTab | undefined, agentId?: string): PreviewAutomationStatus => ({
     available: true,
     visible: !!tab && isVisible(tab),
@@ -1208,7 +1232,8 @@ const make = Effect.gen(function* () {
     }
     const tab = await requireTab(request);
     if (request.operation === "dialog" && tab.control.agentCanActNow(agent)) {
-      await tab.page.operate(request, deadlineMs);
+      const { dialogId } = request.input as PreviewAutomationDialogInput;
+      await answerDialog(tab, dialogId, () => tab.page.operate(request, deadlineMs));
       await refresh(tab);
       return status(tab, agent);
     }
@@ -1430,10 +1455,15 @@ const make = Effect.gen(function* () {
         await page.send("Page.stopLoading");
         break;
       case "dialog":
-        await page.send("Page.handleJavaScriptDialog", {
-          accept: message.accept === true,
-          promptText: message.promptText,
-        });
+        await answerDialog(
+          tab,
+          typeof message.dialogId === "string" ? message.dialogId : undefined,
+          () =>
+            page.send("Page.handleJavaScriptDialog", {
+              accept: message.accept === true,
+              promptText: message.promptText,
+            }),
+        );
         return;
       case "probe":
         viewer.push({

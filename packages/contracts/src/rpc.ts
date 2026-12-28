@@ -1,3 +1,4 @@
+import * as Bots from "./bots.ts";
 import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
@@ -31,6 +32,15 @@ import {
   PeerLinkHostHealthInput,
   PeerLinkHostHealthReadError,
 } from "./hostHealth.ts";
+import {
+  LocalJobError,
+  LocalJobIdInput,
+  LocalJobLog,
+  LocalJobLogInput,
+  LocalJobQueueSnapshot,
+  PeerLinkLocalJobLogInput,
+  PeerLinkLocalJobsInput,
+} from "./localJobs.ts";
 import {
   PeerLinkClientPairingInput,
   PeerLinkLinkPairingInput,
@@ -263,6 +273,7 @@ import {
   GuestShareCreateError,
   GuestShareCreateInput,
   GuestShareCreateResult,
+  GuestShareListResult,
 } from "./guestShare.ts";
 import { PullRequestReviewGuideResult } from "./pullRequestReviewGuide.ts";
 import {
@@ -701,6 +712,8 @@ export const WS_METHODS = {
   peerLinksThreadItem: "peerLinks.threadItem",
   peerLinksGetHostHealth: "peerLinks.getHostHealth",
   peerLinksGetHostHealthHistory: "peerLinks.getHostHealthHistory",
+  peerLinksGetLocalJobs: "peerLinks.getLocalJobs",
+  peerLinksGetLocalJobLog: "peerLinks.getLocalJobLog",
   peerLinksPairClient: "peerLinks.pairClient",
   peerLinksPairLink: "peerLinks.pairLink",
   serverGetSettings: "server.getSettings",
@@ -725,6 +738,9 @@ export const WS_METHODS = {
   peerLinksCheckHost: "peerLinks.checkHost",
   serverGetHostHealth: "server.getHostHealth",
   serverGetHostHealthHistory: "server.getHostHealthHistory",
+  localJobsGetLog: "localJobs.getLog",
+  localJobsCancel: "localJobs.cancel",
+  localJobsPromote: "localJobs.promote",
   serverGetProcessResourceHistory: "server.getProcessResourceHistory",
   serverGetResourceTelemetryHistory: "server.getResourceTelemetryHistory",
   serverRetryResourceTelemetry: "server.retryResourceTelemetry",
@@ -751,6 +767,15 @@ export const WS_METHODS = {
   workflowsDeleteDefinition: "workflows.deleteDefinition",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
+  botsList: "bots.list",
+  botsUpsert: "bots.upsert",
+  botsArchive: "bots.archive",
+  botsCardsList: "bots.cards.list",
+  botsCardsAnswer: "bots.cards.answer",
+  botsCardsAnswerBatch: "bots.cards.answerBatch",
+  botsCardsSetStatus: "bots.cards.setStatus",
+  botsCardsRunAction: "bots.cards.runAction",
+  botsIntakeSend: "bots.intake.send",
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
@@ -763,6 +788,7 @@ export const WS_METHODS = {
   secretsStorePasted: "secrets.storePasted",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
   guestShareCreate: "guestShare.create",
+  guestShareList: "guestShare.list",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
 
@@ -862,6 +888,7 @@ export const WS_METHODS = {
   memoryUpdate: "memory.update",
   memoryRemove: "memory.remove",
   memoryCancelInstall: "memory.cancelInstall",
+  subscribeLocalJobs: "subscribeLocalJobs",
 } as const;
 
 const WsServerUpsertKeybindingRpc = Rpc.make(WS_METHODS.serverUpsertKeybinding, {
@@ -1118,6 +1145,7 @@ export const ThreadHandoffProjectPage = Schema.Struct({
     Schema.Struct({
       ...ThreadHandoffProjectChoice.fields,
       repositoryIdentity: Schema.optional(Schema.NullOr(HandoffRepositoryIdentity)),
+      archivedAt: Schema.optional(Schema.NullOr(Schema.String)),
     }),
   ),
   nextCursor: Schema.NullOr(NonNegativeInt),
@@ -1408,6 +1436,36 @@ const WsServerGetHostHealthHistoryRpc = Rpc.make(WS_METHODS.serverGetHostHealthH
   payload: HostHealthHistoryInput,
   success: HostHealthHistory,
   error: EnvironmentAuthorizationError,
+});
+
+const WsLocalJobsGetLogRpc = Rpc.make(WS_METHODS.localJobsGetLog, {
+  payload: LocalJobLogInput,
+  success: LocalJobLog,
+  error: Schema.Union([LocalJobError, EnvironmentAuthorizationError]),
+});
+
+const WsLocalJobsCancelRpc = Rpc.make(WS_METHODS.localJobsCancel, {
+  payload: LocalJobIdInput,
+  success: Schema.Void,
+  error: Schema.Union([LocalJobError, EnvironmentAuthorizationError]),
+});
+
+const WsLocalJobsPromoteRpc = Rpc.make(WS_METHODS.localJobsPromote, {
+  payload: LocalJobIdInput,
+  success: Schema.Void,
+  error: Schema.Union([LocalJobError, EnvironmentAuthorizationError]),
+});
+
+const WsPeerLinksGetLocalJobsRpc = Rpc.make(WS_METHODS.peerLinksGetLocalJobs, {
+  payload: PeerLinkLocalJobsInput,
+  success: LocalJobQueueSnapshot,
+  error: Schema.Union([PeerLinkHostHealthReadError, EnvironmentAuthorizationError]),
+});
+
+const WsPeerLinksGetLocalJobLogRpc = Rpc.make(WS_METHODS.peerLinksGetLocalJobLog, {
+  payload: PeerLinkLocalJobLogInput,
+  success: LocalJobLog,
+  error: Schema.Union([PeerLinkHostHealthReadError, EnvironmentAuthorizationError]),
 });
 
 const WsServerGetProcessResourceHistoryRpc = Rpc.make(WS_METHODS.serverGetProcessResourceHistory, {
@@ -2848,6 +2906,12 @@ const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   error: Schema.Union([GuestShareCreateError, EnvironmentAuthorizationError]),
 });
 
+const WsGuestShareListRpc = Rpc.make(WS_METHODS.guestShareList, {
+  payload: Schema.Struct({}),
+  success: GuestShareListResult,
+  error: Schema.Union([OrchestrationV2GetShellSnapshotError, EnvironmentAuthorizationError]),
+});
+
 const WsSecretsAnswerRequestRpc = Rpc.make(WS_METHODS.secretsAnswerRequest, {
   payload: SecretRequestAnswerInput,
   error: Schema.Union([SecretRequestError, EnvironmentAuthorizationError]),
@@ -2961,6 +3025,13 @@ const WsMemoryCancelInstallRpc = Rpc.make(WS_METHODS.memoryCancelInstall, {
   error: MemoryInstallRpcError,
 });
 
+const WsSubscribeLocalJobsRpc = Rpc.make(WS_METHODS.subscribeLocalJobs, {
+  payload: Schema.Struct({}),
+  success: LocalJobQueueSnapshot,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthorization>()(
   "t3/contracts/RpcScopeAuthorization",
   { error: EnvironmentAuthorizationError },
@@ -2983,6 +3054,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsIssueTrackersConnectRpc,
   WsIssueTrackersBindProjectRpc,
   WsGuestShareCreateRpc,
+  WsGuestShareListRpc,
   WsServerProbeRpc,
   WsServerGetConfigRpc,
   WsServerRefreshProvidersRpc,
@@ -3031,6 +3103,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsPeerLinksThreadItemRpc,
   WsPeerLinksGetHostHealthRpc,
   WsPeerLinksGetHostHealthHistoryRpc,
+  WsPeerLinksGetLocalJobsRpc,
+  WsPeerLinksGetLocalJobLogRpc,
   WsPeerLinksPairClientRpc,
   WsPeerLinksPairLinkRpc,
   WsServerDiscoverSourceControlRpc,
@@ -3054,6 +3128,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsPeerLinksCheckHostRpc,
   WsServerGetHostHealthRpc,
   WsServerGetHostHealthHistoryRpc,
+  WsLocalJobsGetLogRpc,
+  WsLocalJobsCancelRpc,
+  WsLocalJobsPromoteRpc,
   WsServerGetProcessResourceHistoryRpc,
   WsServerGetResourceTelemetryHistoryRpc,
   WsServerRetryResourceTelemetryRpc,
@@ -3077,6 +3154,51 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
   WsScheduledTasksSubscribeRpc,
+  Rpc.make(WS_METHODS.botsList, {
+    payload: Bots.ListInput,
+    success: Bots.ListResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsUpsert, {
+    payload: Bots.UpsertInput,
+    success: Bots.BotResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsArchive, {
+    payload: Bots.ArchiveInput,
+    success: Bots.BotResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsCardsList, {
+    payload: Bots.CardsInput,
+    success: Bots.CardsResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsCardsAnswer, {
+    payload: Bots.AnswerInput,
+    success: Bots.AnswerResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsCardsAnswerBatch, {
+    payload: Bots.BatchInput,
+    success: Bots.BatchResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsCardsSetStatus, {
+    payload: Bots.StatusInput,
+    success: Bots.CardResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsCardsRunAction, {
+    payload: Bots.RunActionInput,
+    success: Bots.ActionResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsIntakeSend, {
+    payload: Bots.IntakeInput,
+    success: Bots.IntakeResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,
@@ -3244,6 +3366,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsMemoryUpdateRpc,
   WsMemoryRemoveRpc,
   WsMemoryCancelInstallRpc,
+  WsSubscribeLocalJobsRpc,
   WsOrchestrationV2DispatchCommandRpc,
   WsOrchestrationV2GetWorkflowScriptRpc,
   WsOrchestrationV2GetNativeChildWorkRpc,

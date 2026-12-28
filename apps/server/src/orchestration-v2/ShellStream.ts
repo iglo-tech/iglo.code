@@ -244,8 +244,44 @@ function buildActiveShellSnapshot(input: {
 
 type ShellTrimRow = Pick<
   OrchestrationV2ThreadShell,
-  "id" | "projectId" | "lineage" | "settledOverride" | "settledAt"
+  | "id"
+  | "projectId"
+  | "lineage"
+  | "settledOverride"
+  | "settledAt"
+  | "launchedByThreadId"
+  | "botId"
+  | "delegatedFrom"
 > & { readonly hasRemoteTasks?: boolean };
+
+// A launch is listed in its own right unless the client can trace it to a bot.
+// Only the client knows whether a linked environment's delegate belongs to one.
+function withWorkerAncestors<T extends ShellTrimRow>(all: readonly T[], kept: readonly T[]) {
+  if (all.length === kept.length || !all.some((row) => row.botId || row.delegatedFrom)) return kept;
+  const rows = new Map(all.map((row) => [row.id, row]));
+  const required = new Set<ThreadId>();
+  const visited = new Set<ThreadId>();
+  for (const row of kept) {
+    let parent = row.launchedByThreadId ?? row.lineage.parentThreadId;
+    if (!parent || visited.has(parent)) continue;
+    const path: ThreadId[] = [];
+    while (parent && !visited.has(parent)) {
+      const owner = rows.get(parent);
+      if (!owner) break;
+      visited.add(parent);
+      path.push(parent);
+      if (owner.botId || owner.delegatedFrom) {
+        required.add(parent);
+        break;
+      }
+      parent = owner.launchedByThreadId ?? owner.lineage.parentThreadId;
+    }
+    if (parent && required.has(parent)) for (const id of path) required.add(id);
+  }
+  if (!required.size) return kept;
+  for (const row of kept) required.add(row.id);
+  return all.filter((row) => required.has(row.id));
+}
 
 /**
  * What a subscriber's trims read across every active row. Computed from full shells or from the
@@ -351,13 +387,49 @@ function hiddenChildAncestorIds(
   return ancestorIds;
 }
 
+function hasQuotaHold(thread: OrchestrationV2ThreadShell, now?: DateTime.Utc) {
+  return (
+    thread.status === "failed" &&
+    thread.lastErrorClass === "usage_limit" &&
+    thread.settledOverride !== "settled" &&
+    ((thread.snoozedUntil != null && (!now || DateTime.isGreaterThan(thread.snoozedUntil, now))) ||
+      (thread.limitRecovery?.autoResume === true &&
+        thread.limitRecovery.runId === thread.latestRunId))
+  );
+}
+
 function omitIdleSubagentShellsWith(
   threads: ReadonlyArray<OrchestrationV2ThreadShell>,
   facts: Pick<ShellTrimFacts, "remoteTaskParentIds">,
+  now?: DateTime.Utc,
 ): ReadonlyArray<OrchestrationV2ThreadShell> {
+  const pendingOwners = new Map<ThreadId, ThreadId>();
+  for (const parent of threads) {
+    // Active runs suppress the pending list but still name the children they count.
+    if (!parent.pendingBackgroundTasks?.length) {
+      for (const child of parent.runningSubagentChildren ?? []) {
+        if (typeof child === "string") pendingOwners.set(child, parent.id);
+      }
+    }
+    for (const task of parent.pendingBackgroundTasks ?? []) {
+      if (
+        task.kind === "subagent" &&
+        task.childThreadId &&
+        (task.runId == null || task.runId === parent.latestRunId)
+      ) {
+        pendingOwners.set(task.childThreadId, parent.id);
+      }
+    }
+  }
   const kept = subagentChainIds(
     threads,
-    (thread) => isLiveSubagentShell(thread) || facts.remoteTaskParentIds.has(thread.id),
+    (thread) =>
+      isLiveSubagentShell(thread) ||
+      hasQuotaHold(thread, now) ||
+      (thread.status === "failed" &&
+        thread.settledOverride !== "settled" &&
+        pendingOwners.get(thread.id) === thread.lineage.parentThreadId) ||
+      facts.remoteTaskParentIds.has(thread.id),
   );
   return threads.filter(
     (thread) => thread.lineage.relationshipToParent !== "subagent" || kept.has(thread.id),
@@ -408,13 +480,13 @@ function omitOlderSettledShellsWith(
 
 /**
  * Idle subagents have no sidebar row; opted-in clients read them from their thread family. A child
- * stays while live or the parent of a linked environment's task, with every subagent above it, so
- * walks over shell rows never meet a gap. `guardShellChains` covers a dormant chain that wakes.
+ * stays while live, held on quota, owing a failure or hosting a linked task, with its ancestors, so walks
+ * over shell rows never meet a gap. `guardShellChains` covers a dormant chain that wakes.
  */
 export function omitIdleSubagentShells(
   threads: ReadonlyArray<OrchestrationV2ThreadShell>,
 ): ReadonlyArray<OrchestrationV2ThreadShell> {
-  return omitIdleSubagentShellsWith(threads, shellTrimFacts(threads));
+  return withWorkerAncestors(threads, omitIdleSubagentShellsWith(threads, shellTrimFacts(threads)));
 }
 
 /**
@@ -431,7 +503,8 @@ export function omitOlderSettledShells(input: {
   readonly threads: ReadonlyArray<OrchestrationV2ThreadShell>;
   readonly olderSettled: OrchestrationV2OlderSettledThreads;
 } {
-  return omitOlderSettledShellsWith(input, shellTrimFacts(input.threads));
+  const result = omitOlderSettledShellsWith(input, shellTrimFacts(input.threads));
+  return { ...result, threads: withWorkerAncestors(input.threads, result.threads) };
 }
 
 interface ShellSubscriberOptions {
@@ -445,14 +518,19 @@ function trimShellSnapshot(
   options: ShellSubscriberOptions & { readonly now: DateTime.Utc },
 ): OrchestrationV2ShellSnapshot {
   const threads = options.omitIdleSubagents
-    ? omitIdleSubagentShellsWith(base.threads, facts)
+    ? omitIdleSubagentShellsWith(base.threads, facts, options.now)
     : base.threads;
-  if (!options.omitOlderSettled) return { ...base, threads };
+  if (!options.omitOlderSettled)
+    return { ...base, threads: withWorkerAncestors(base.threads, threads) };
   const older = omitOlderSettledShellsWith(
     { threads, snapshotSequence: base.snapshotSequence, now: options.now },
     facts,
   );
-  return { ...base, threads: older.threads, olderSettled: older.olderSettled };
+  return {
+    ...base,
+    threads: withWorkerAncestors(base.threads, older.threads),
+    olderSettled: older.olderSettled,
+  };
 }
 
 /**
@@ -466,7 +544,11 @@ function selectSubscriberThreads(
   const facts = shellTrimFacts(index);
   const keptSubagentIds = subagentChainIds(
     index,
-    (entry) => !options.omitIdleSubagents || entry.mayBeLive || entry.hasRemoteTasks,
+    (entry) =>
+      !options.omitIdleSubagents ||
+      entry.mayBeLive ||
+      entry.snoozedUntil != null ||
+      entry.hasRemoteTasks,
   );
   const ancestorIds = hiddenChildAncestorIds(
     index.filter((entry) => keptSubagentIds.has(entry.id) || entry.lineage.sideChat === true),
@@ -483,23 +565,20 @@ function selectSubscriberThreads(
     const cutMs = entry.lineage.workflowStep === true ? stepBeforeMs : beforeMs;
     return cutMs !== undefined && isOlderSettledThreadShell(asListed(entry), cutMs);
   };
-  const ids = index.flatMap((entry) =>
+  const kept = index.filter((entry) =>
     entry.lineage.relationshipToParent === "subagent"
       ? keptSubagentIds.has(entry.id)
-        ? [entry.id]
-        : []
       : !options.omitOlderSettled ||
-          !isOlderSettled(entry) ||
-          entry.pinnedAt != null ||
-          isMovedThreadId(entry.id) ||
-          entry.snoozedUntil != null ||
-          entry.mayBeLive ||
-          entry.hasRemoteTasks ||
-          ancestorIds.has(entry.id) ||
-          facts.nestedSubagentAncestorIds.has(entry.id)
-        ? [entry.id]
-        : [],
+        !isOlderSettled(entry) ||
+        entry.pinnedAt != null ||
+        isMovedThreadId(entry.id) ||
+        entry.snoozedUntil != null ||
+        entry.mayBeLive ||
+        entry.hasRemoteTasks ||
+        ancestorIds.has(entry.id) ||
+        facts.nestedSubagentAncestorIds.has(entry.id),
   );
+  const ids = withWorkerAncestors(index, kept).map((entry) => entry.id);
   return { facts, ids };
 }
 
@@ -1211,13 +1290,15 @@ export function shellStreamItemFromThreadShell(input: {
   };
 }
 
-/** Where a client's walk from a row goes next: its parent, or nowhere once the row is listed. */
+/** A listed launch still needs its caller to resolve bot ownership. */
 const nextInWalk = (thread: OrchestrationV2ThreadShell) =>
-  isListedThreadLineage(thread.lineage) ? null : thread.lineage.parentThreadId;
+  thread.launchedByThreadId ??
+  (isListedThreadLineage(thread.lineage) ? null : thread.lineage.parentThreadId);
 
 /** A live child row's walk must reach its listed ancestor to show what it is doing there. */
 const needsChain = (thread: OrchestrationV2ThreadShell) =>
-  !isListedThreadLineage(thread.lineage) && isLiveSubagentShell(thread);
+  thread.launchedByThreadId != null ||
+  (!isListedThreadLineage(thread.lineage) && (isLiveSubagentShell(thread) || hasQuotaHold(thread)));
 
 function firstMissingAncestor(
   thread: OrchestrationV2ThreadShell,

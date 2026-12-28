@@ -1,3 +1,4 @@
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { TextGenerationError } from "@t3tools/contracts/git";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
@@ -31,6 +32,10 @@ import {
 export class TextGenerators extends Context.Service<
   TextGenerators,
   {
+    readonly generateText: (
+      selection: ModelSelection,
+      prompt: string,
+    ) => Effect.Effect<string | undefined, TextGeneratorRequestError>;
     /** The runner for a text generator id, or undefined when the id names no text generator. */
     readonly runner: (
       id: ProviderInstanceId,
@@ -90,16 +95,32 @@ export const make = Effect.gen(function* () {
     return { baseUrl: config.baseUrl, apiKey, label } satisfies TextGeneratorConnection;
   });
 
+  const generate = Effect.fn("TextGenerators.generate")(function* (
+    config: TextGeneratorConfig,
+    model: string,
+    prompt: string,
+  ) {
+    const connection = yield* connect(config);
+    return yield* TEXT_GENERATOR_DRIVERS[config.kind]
+      .generate(connection, model, prompt)
+      .pipe(Effect.provideService(HttpClient.HttpClient, http));
+  });
+  const generateText = Effect.fn("TextGenerators.generateText")(function* (
+    selection: ModelSelection,
+    prompt: string,
+  ) {
+    const config = yield* readConfig(selection.instanceId);
+    if (!config) return undefined;
+    if (!config.enabled)
+      return yield* new TextGeneratorRequestError({ detail: generatorLabel(config) + " is off." });
+    return yield* generate(config, selection.model, prompt);
+  });
+
   const runnerFor =
     (config: TextGeneratorConfig): TextGenerationOperations.Runner =>
     (request) => {
-      const driver = TEXT_GENERATOR_DRIVERS[config.kind];
       const label = generatorLabel(config);
-      return connect(config).pipe(
-        Effect.flatMap((connection) =>
-          driver.generate(connection, request.modelSelection.model, request.prompt),
-        ),
-        Effect.provideService(HttpClient.HttpClient, http),
+      return generate(config, request.modelSelection.model, request.prompt).pipe(
         Effect.mapError(
           (error) =>
             new TextGenerationError({
@@ -198,7 +219,7 @@ export const make = Effect.gen(function* () {
     Effect.mapError((error) => new TextGeneratorError({ detail: error.detail })),
   );
 
-  return TextGenerators.of({ runner, listModels });
+  return TextGenerators.of({ runner, listModels, generateText });
 });
 
 export const layer = Layer.effect(TextGenerators, make).pipe(

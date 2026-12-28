@@ -20,7 +20,6 @@ import type { ComposerHandleRef } from "../../composerHandleContext";
 import { releaseDraftAttachments } from "../../lib/attachmentUploadQueue";
 import type { buildMessageContext } from "../../lib/composerContextRecords";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { draftBotField, resetDraftBot } from "../../state/botDraft";
 import { threadEnvironment } from "../../state/threads";
 import { draftSendGroup } from "../../lib/draftThreadGroup";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
@@ -204,7 +203,6 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
                       branch,
                       worktreePath: null,
                       createdAt: createdAt,
-                      ...draftBotField(draftId),
                       ...(group ? { group } : {}),
                     },
                     prepareWorktree: {
@@ -234,7 +232,6 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
       resetLocalDispatch();
       releasedComposer = true;
       await starts;
-      if (startedCount > 0) resetDraftBot(draftId);
       if (startedCount > 0) {
         toastManager.add(
           stackedThreadToast({

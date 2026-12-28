@@ -1,0 +1,120 @@
+import { expect, it } from "@effect/vitest";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
+
+import * as LocalJobRunner from "./LocalJobRunner.ts";
+import { layerJobs as layer } from "./LocalJobRunner.testkit.ts";
+
+const threadId = ThreadId.make("thread:jobs");
+
+it.live("runs one job at a time, best priority first, and wakes the thread with the outcome", () =>
+  Effect.gen(function* () {
+    const runner = yield* LocalJobRunner.LocalJobRunner;
+    const completion = yield* runner.completions.pipe(Stream.runHead, Effect.forkScoped);
+    const blocker = yield* runner.submit({ command: "sleep 30", cwd: "/", timeoutMinutes: 1 });
+    expect(blocker.status).toBe("running");
+
+    const scheduled = yield* runner.submit({
+      command: "echo later",
+      cwd: "/",
+      priority: "scheduled",
+      timeoutMinutes: 1,
+    });
+    const failing = yield* runner.submit({
+      command: "echo boom; exit 3",
+      cwd: "/",
+      timeoutMinutes: 1,
+      threadId,
+    });
+    const queued = yield* runner.snapshot;
+    expect(queued.queued.map((job) => [job.id, job.queuePosition])).toEqual([
+      [failing.id, 1],
+      [scheduled.id, 2],
+    ]);
+
+    // Cancelling the running job frees its slot; the queue moves on in order.
+    const cancelled = yield* runner.cancel(blocker.id, "user");
+    expect(cancelled.status).toBe("cancelled");
+
+    const woke = yield* Fiber.join(completion);
+    expect(Option.getOrThrow(woke).job).toMatchObject({
+      id: failing.id,
+      status: "failed",
+      endReason: "exit",
+      exitCode: 3,
+    });
+    expect(Option.getOrThrow(woke).report).toContain("failed with exit code 3");
+    expect(Option.getOrThrow(woke).report).toContain("boom");
+
+    const last = yield* runner.awaitEnd(scheduled.id, "30 seconds");
+    expect(Option.getOrThrow(last).status).toBe("succeeded");
+    const log = yield* runner.log({ jobId: scheduled.id });
+    expect(log.text).toBe("later");
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.live(
+  "promotes a waiting job, cancels a thread's jobs quietly, and wakes it for a user cancel",
+  () =>
+    Effect.gen(function* () {
+      const runner = yield* LocalJobRunner.LocalJobRunner;
+      const completion = yield* runner.completions.pipe(Stream.runHead, Effect.forkScoped);
+      // Nothing below waits on anything, so let the subscriber start before the job ends.
+      yield* Effect.yieldNow;
+      const blocker = yield* runner.submit({ command: "sleep 30", cwd: "/", timeoutMinutes: 1 });
+      const first = yield* runner.submit({ command: "true", cwd: "/", timeoutMinutes: 1 });
+      const second = yield* runner.submit({
+        command: "true",
+        cwd: "/",
+        timeoutMinutes: 1,
+        threadId,
+      });
+      const promoted = yield* runner.promote(second.id);
+      expect(promoted.queuePosition).toBe(1);
+      expect((yield* runner.get(first.id)).queuePosition).toBe(2);
+
+      yield* runner.cancelThread(threadId);
+      expect((yield* runner.get(second.id)).status).toBe("cancelled");
+
+      // The thread was told its job would wake it, so a waiting job cancelled by a person does.
+      const third = yield* runner.submit({
+        command: "true",
+        cwd: "/",
+        timeoutMinutes: 1,
+        threadId,
+      });
+      yield* runner.cancel(third.id, "user");
+      expect(Option.getOrThrow(yield* Fiber.join(completion)).job).toMatchObject({
+        id: third.id,
+        status: "cancelled",
+      });
+
+      yield* runner.cancel(blocker.id, "user");
+      expect(Option.getOrThrow(yield* runner.awaitEnd(first.id, "30 seconds")).status).toBe(
+        "succeeded",
+      );
+      const waited = yield* runner.submit({
+        command: "true",
+        cwd: "/",
+        timeoutMinutes: 1,
+        threadId,
+        waitFor: "30 seconds",
+      });
+      expect(waited.status).toBe("succeeded");
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.live("stops a thread before its waiting command can take the released slot", () =>
+  Effect.gen(function* () {
+    const runner = yield* LocalJobRunner.LocalJobRunner;
+    const input = { threadId, cwd: "/", timeoutMinutes: 1 };
+    const first = yield* runner.submit({ ...input, command: "sleep 30" });
+    const second = yield* runner.submit({ ...input, command: "echo should-not-run" });
+    yield* runner.cancelThread(threadId);
+    expect((yield* runner.get(first.id)).status).toBe("cancelled");
+    expect(yield* runner.get(second.id)).toMatchObject({ status: "cancelled", startedAt: null });
+  }).pipe(Effect.provide(layer)),
+);

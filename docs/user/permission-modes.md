@@ -65,6 +65,12 @@ including some personal Google accounts, do not. Without it, an Antigravity thre
 
 In **Auto**, Claude asks about the actions its review leaves open. Where Claude's settings (`disableAutoMode` in managed, user, or project settings) turn its Auto mode off, the permissions menu shows **Auto** as unavailable for that project, with whose settings do it. A Claude thread set to Auto anyway, or whose model has no Auto mode, asks like **Supervised** and says so once in the thread.
 
+If Claude's review or a command rule blocks an action without asking, the thread shows what was
+blocked and why. When Claude stops there instead of finding another way, the thread is marked
+**Needs you** and does not settle automatically until you open it. A delegated thread still
+settles, and its parent gets the reason. An action refused by your own hook or a file path rule
+shows only as a failed tool call.
+
 iglo.code offers no **Auto-accept edits** for Muse Code. A Muse thread set to it runs in
 **Supervised**.
 

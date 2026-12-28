@@ -1,3 +1,5 @@
+import { bot, card } from "../../test/fixtures/botFixtures";
+import { useActiveBots } from "../state/bots";
 import appCss from "../index.css?inline";
 import {
   createMemoryHistory,
@@ -14,7 +16,10 @@ import {
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import * as shelfHooks from "../state/olderSettledShelf";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  presentThreadShell,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
 import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { IssueTrackerKind } from "@t3tools/contracts/issue";
@@ -89,8 +94,15 @@ vi.mock("../commandPaletteBus", () => ({
   openCommandPalette: vi.fn(),
   isCommandPaletteOpen: () => false,
 }));
-vi.mock("./sidebar/SidebarChrome", () => ({
-  SidebarChromeFooter: () => null,
+const renameBot = vi.hoisted(() => vi.fn());
+vi.mock("../state/bots", () => ({
+  useActiveBotCards: () => [
+    card("a"),
+    card("b", { title: "Review timing", kind: "question" }),
+    card("c", { title: "Confirm release notes", kind: "done" }),
+  ],
+  useActiveBots: vi.fn(() => []),
+  useBotRename: () => renameBot,
 }));
 
 function project(id: string): Project {
@@ -1339,8 +1351,29 @@ describe("sidebar thread card layout", () => {
 });
 
 describe("sidebar bots", () => {
-  const renderMixedSidebar = async () => {
-    const alpha = project("alpha");
+  const renderMixedSidebar = async (
+    stack: DisposableStack,
+    folders = true,
+    empty = false,
+    extraThreads: readonly EnvironmentThreadShell[] = [],
+  ) => {
+    const settings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(settings));
+    stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
+    stack.defer(() => localStorage.removeItem("iglo-code:sidebar:bots-scope"));
+    stack.defer(() => localStorage.removeItem("iglo-code:sidebar:bot-expanded:" + bot.id));
+    stack.defer(() => void vi.mocked(useActiveBots).mockReset());
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: folders });
+    vi.mocked(useActiveBots).mockReturnValue(
+      empty
+        ? []
+        : [
+            { ...bot, projectRepo: "alpha", openCardCount: 3 },
+            { ...bot, id: "idle", name: "Idle desk", projectRepo: "beta", openCardCount: 0 },
+            { ...bot, id: "free", name: "Unassigned desk", projectRepo: null },
+          ],
+    );
+    const alpha = { ...project("alpha"), pinnedAt: "2026-01-01T00:00:00.000Z" };
     const beta = project("beta");
     const plain = { ...threadShell(alpha.id, 0), title: "Plain thread" };
     const alphaBot = { ...threadShell(alpha.id, 1), title: "Alpha bot", isBot: true as const };
@@ -1348,7 +1381,31 @@ describe("sidebar bots", () => {
     const open = { ...threadShell(beta.id, 3), title: "Open thread" };
     const threadRef = scopeThreadRef(alpha.environmentId, open.id);
     vi.mocked(useProjects).mockReturnValue([alpha, beta]);
-    vi.mocked(useQuietThreadShells).mockReturnValue([plain, alphaBot, betaBot, open]);
+    const worker = {
+      ...threadShell(alpha.id, 4),
+      title: "Preparing release",
+      botId: bot.id,
+      remoteWorking: true,
+      runningSubagentCount: 1,
+    };
+    const child = {
+      ...threadShell(alpha.id, 5),
+      title: "Hidden child",
+      delegatedFrom: {
+        environmentId: alpha.environmentId,
+        threadId: worker.id,
+        title: worker.title,
+      },
+    };
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      plain,
+      alphaBot,
+      betaBot,
+      open,
+      worker,
+      child,
+      ...extraThreads,
+    ]);
     vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
     vi.mocked(useHandleNewThread).mockReturnValue({
       activeDraftThread: null,
@@ -1366,43 +1423,175 @@ describe("sidebar bots", () => {
     );
   };
 
-  it("marks a bot only with a BOT badge leading its title", async () => {
-    localStorage.removeItem("iglo-code:sidebar:bots-scope");
-    await using screen = await renderMixedSidebar();
-    const botRow = screen.getByRole("button", { name: /Alpha bot/ });
-    const plainRow = screen.getByRole("button", { name: /Plain thread/ });
-    await expect.element(botRow).toBeInTheDocument();
-    const badge = botRow.element().querySelector("[data-thread-bot-badge]");
-    expect(badge?.textContent).toBe("BOT");
-    expect(badge?.nextElementSibling?.textContent).toBe("Alpha bot");
-    expect(plainRow.element().querySelector("[data-thread-bot-badge]")).toBeNull();
-    // Same row surface: no tint, border or accent marks a bot.
-    expect(botRow.element().className).toBe(plainRow.element().className);
-    const botItem = botRow.element().closest("li");
-    const plainItem = plainRow.element().closest("li");
-    expect(botItem?.className).toBe(plainItem?.className);
+  it("moves to the next bot quota reset without a shell update", async () => {
+    using stack = new DisposableStack();
+    using _clock = fakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T09:00:00Z"));
+    const limited = (index: number, reset: string) => {
+      const { environmentId, source } = threadShell(ProjectId.make("beta"), index);
+      return presentThreadShell(environmentId, {
+        ...source,
+        botId: "idle",
+        status: "failed",
+        latestRunId: RunId.make("failed-" + index),
+        lastErrorClass: "usage_limit",
+        usageLimitResetAt: reset,
+      });
+    };
+    const root = limited(6, "2026-01-01T10:00:00Z");
+    const other = limited(7, "2026-01-01T11:00:00Z");
+    const child = presentThreadShell(EnvironmentId.make("peer"), {
+      ...threadShell(ProjectId.make("beta"), 8).source,
+      delegatedFrom: { environmentId: root.environmentId, threadId: root.id, title: root.title },
+      latestRunId: RunId.make("parked"),
+      status: "starting",
+      delegateQuotaPaused: true,
+      delegateQuotaResetAt: "2026-01-01T12:00:00Z",
+    });
+    await using screen = await renderMixedSidebar(stack, true, false, [root, child, other]);
+    const notice = (title: string) => screen.getByText(title).element().closest("li")?.textContent;
+    const advanceHour = () =>
+      act(() => {
+        vi.advanceTimersByTime(3_600_000);
+      });
+    const first = notice(root.title);
+    const second = notice(other.title);
+    expect(first).toContain("Usage limit resets");
+    expect(second).toContain("Usage limit resets");
+    await advanceHour();
+    expect(notice(root.title)).toContain("Usage limit resets");
+    expect(notice(root.title)).not.toBe(first);
+    expect(notice(other.title)).toBe(second);
+    await advanceHour();
+    expect(notice(other.title)).toContain("Failed · usage limit");
+    expect(notice(root.title)).toContain("Usage limit resets");
+    await advanceHour();
+    expect(notice(root.title)).toContain("Failed · usage limit");
   });
 
-  it("lists only bots from every project under Bots, and everything again under All projects", async () => {
-    localStorage.removeItem("iglo-code:sidebar:bots-scope");
-    await using screen = await renderMixedSidebar();
-    await expect.element(screen.getByRole("button", { name: /Plain thread/ })).toBeInTheDocument();
-
-    await screen.getByRole("button", { name: "Bots", exact: true }).click();
+  it("isolates workers and delegated children and renames a bot inline", async () => {
+    using stack = new DisposableStack();
+    await using screen = await renderMixedSidebar(stack);
+    expect(screen.container.textContent).not.toContain("Hidden child");
+    const toggle = screen.getByRole("button", { name: bot.name, exact: true });
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    const worker = screen.getByText("Preparing release");
+    const group = toggle.element().closest("li");
+    expect(group?.querySelector("ul")?.lastElementChild?.textContent).toContain(
+      "WorkingPreparing release1 subagent",
+    );
+    expect(worker.element().closest("a,button")).toBeNull();
+    const item = screen.getByRole("link", { name: "Review timing" });
+    await toggle.click();
+    await expect.element(item).not.toBeInTheDocument();
+    await expect.element(worker).not.toBeInTheDocument();
+    await toggle.click();
+    await item.click();
+    await expect.poll(() => screen.router!.state.location.href).toBe("/bots/release?card=b");
+    await screen.getByRole("link", { name: /Release desk/ }).dblClick();
+    const input = screen.getByRole("textbox", { name: "Bot name" });
+    await input.fill("Deployment");
+    await userEvent.keyboard("{Enter}");
+    expect(renameBot).toHaveBeenCalledWith(expect.objectContaining({ id: bot.id }), "Deployment");
+  });
+  it("shows active bots in their folders and leaves historical threads unmarked", async () => {
+    using stack = new DisposableStack();
+    await using screen = await renderMixedSidebar(stack);
+    const legacy = screen.getByRole("button", { name: /Alpha bot/ });
+    await expect.element(legacy).toBeInTheDocument();
+    expect(legacy.element().querySelector("[data-thread-bot-badge]")).toBeNull();
+    const release = screen.getByRole("link", { name: /Release desk/ });
+    await expect.element(release).toHaveTextContent("BOTRelease desk3");
+    expect(release.element().querySelector("[data-bot-row-badge]")?.textContent).toBe("BOT");
+    const folder = () => release.element().closest("li")?.previousElementSibling;
+    expect(folder()?.getAttribute("data-testid")).toBe("sidebar-project-folder");
+    expect(folder()?.textContent).toContain("alpha");
+    expect(screen.getByRole("link", { name: /Idle desk/ }).element().textContent).toBe(
+      "BOTIdle desk",
+    );
+    await screen.getByRole("button", { name: "alpha", exact: true }).click();
+    await expect.element(screen.getByRole("link", { name: /Idle desk/ })).not.toBeInTheDocument();
     await expect
-      .element(screen.getByRole("button", { name: "Bots", exact: true }))
-      .toHaveAttribute("aria-pressed", "true");
-    await expect.element(screen.getByRole("button", { name: /Alpha bot/ })).toBeInTheDocument();
-    await expect.element(screen.getByRole("button", { name: /Beta bot/ })).toBeInTheDocument();
-    await expect
-      .element(screen.getByRole("button", { name: /Plain thread/ }))
+      .element(screen.getByRole("link", { name: /Unassigned desk/ }))
       .not.toBeInTheDocument();
+    expect(folder()?.textContent).toContain("alpha");
+    await expect.element(legacy).toBeInTheDocument();
+  });
 
-    await screen.getByRole("button", { name: "All projects", exact: true }).click();
-    await expect.element(screen.getByRole("button", { name: /Plain thread/ })).toBeInTheDocument();
+  it("filters in place until a bot is opened and restores threads from the rail", async () => {
+    await using _viewport = await useDesktopViewport();
+    using stack = new DisposableStack();
+    await using screen = await renderMixedSidebar(stack);
+    const plain = screen.getByRole("button", { name: /Plain thread/ });
+    await expect.element(plain).toBeInTheDocument();
+    const content = plain.element().closest('[data-slot="sidebar-content"]');
+    const initial = screen.router!.state.location.pathname;
+    const rail = screen.getByRole("button", { name: "Bots", exact: true });
+    await rail.click();
+    await expect.element(rail).toHaveAttribute("aria-pressed", "true");
+    expect(rail.element().textContent).toBe("3");
+    expect(screen.router!.state.location.pathname).toBe(initial);
+    await expect.element(plain).not.toBeInTheDocument();
     await expect
-      .element(screen.getByRole("button", { name: "Bots", exact: true }))
-      .toHaveAttribute("aria-pressed", "false");
+      .element(screen.getByRole("link", { name: "All Bots" }))
+      .toHaveAttribute("href", "/bots");
+    await expect.element(screen.getByRole("link", { name: /Unassigned desk/ })).toBeInTheDocument();
+    expect(content?.querySelectorAll('[data-testid="sidebar-project-folder"]')).toHaveLength(2);
+    const release = screen.getByRole("link", { name: /Release desk/ });
+    const allBots = screen.getByRole("link", { name: "All Bots" });
+    (allBots.element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(screen.getByRole("link", { name: /Unassigned desk/ })).toHaveFocus();
+    (release.element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(document.activeElement?.getAttribute("data-project-folder")).toBeTruthy();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.element(release).toHaveFocus();
+    await release.click();
+    await expect.poll(() => screen.router!.state.location.pathname).toBe("/bots/release");
+    await screen.getByRole("button", { name: "All projects", exact: true }).click();
+    await expect.element(plain).toBeInTheDocument();
+    await expect.element(release).toBeInTheDocument();
+    await expect.element(rail).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("searches flat bot rows without an empty thread message", async () => {
+    using stack = new DisposableStack();
+    await using screen = await renderMixedSidebar(stack, false);
+    const release = screen.getByRole("link", { name: /Release desk/ });
+    expect(release.element().textContent).toContain("alpha");
+    await screen.getByRole("combobox", { name: "Search threads" }).fill("Release desk");
+    await expect.element(screen.getByRole("link", { name: /Idle desk/ })).not.toBeInTheDocument();
+    await expect.element(release).toBeInTheDocument();
+    await expect.element(screen.getByText("No threads found")).not.toBeInTheDocument();
+  });
+
+  it("distinguishes an unmatched bot search from an empty inbox", async () => {
+    using stack = new DisposableStack();
+    await using screen = await renderMixedSidebar(stack);
+    await screen.getByRole("button", { name: "Bots", exact: true }).click();
+    const search = screen.getByRole("combobox", { name: "Search threads" });
+    await search.fill("rollout");
+    await expect
+      .element(screen.getByRole("link", { name: "Choose a rollout strategy" }))
+      .toBeInTheDocument();
+    await search.fill("missing bot");
+    await expect.element(screen.getByText("No bots found")).toBeInTheDocument();
+    await expect.element(screen.getByText("No bots yet")).not.toBeInTheDocument();
+    await search.fill("");
+    await expect.element(screen.getByRole("link", { name: /Release desk/ })).toBeInTheDocument();
+  });
+
+  it("links to the dashboard from the empty filter and can show all projects", async () => {
+    using stack = new DisposableStack();
+    await using screen = await renderMixedSidebar(stack, false, true);
+    await screen.getByRole("button", { name: "Bots", exact: true }).click();
+    await expect.element(screen.getByText("No bots yet")).toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("link", { name: "Open Bots" }))
+      .toHaveAttribute("href", "/bots");
+    await screen.getByRole("button", { name: "Show all projects" }).click();
+    await expect.element(screen.getByRole("button", { name: /Plain thread/ })).toBeInTheDocument();
   });
 });
 

@@ -269,6 +269,59 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
   }).pipe(Effect.provide(layer)),
 );
 
+it.effect("an answer naming one dialog never reaches the dialog that replaced it", () =>
+  Effect.gen(function* () {
+    const cli = new ArdiaCli("unused", {}, ".");
+    vi.spyOn(ArdiaHost.prototype, "acquire").mockResolvedValue(cli);
+    vi.spyOn(cli, "profiles").mockResolvedValue([{ id: "main", name: "Main", default: true }]);
+    vi.spyOn(cli, "hasTab").mockResolvedValue(true);
+    vi.spyOn(cli, "open").mockResolvedValue({
+      session: "1",
+      tabId: "tab",
+      windowId: "window",
+      targetId: "target",
+      profile: "main",
+    });
+    vi.spyOn(ArdiaPage.prototype, "blockBrowserUi").mockResolvedValue(undefined);
+    vi.spyOn(ArdiaPage.prototype, "diagnostics").mockResolvedValue({
+      consoleEntries: [],
+      networkEntries: [],
+    });
+    vi.spyOn(ArdiaPage.prototype, "read").mockResolvedValue({
+      url: "about:blank",
+      title: "",
+      loading: false,
+      visibleText: "",
+    });
+    const dialog = vi.spyOn(ArdiaPage.prototype, "dialog").mockResolvedValue(null);
+    const send = vi.spyOn(ArdiaPage.prototype, "send").mockResolvedValue({});
+    const answers = () =>
+      send.mock.calls.filter(([method]) => method === "Page.handleJavaScriptDialog").length;
+    const broker = yield* Broker.PreviewAutomationBroker;
+    yield* Effect.yieldNow;
+    const { tabId } = yield* broker.invoke<PreviewAutomationStatus>({
+      scope,
+      operation: "open",
+      input: { open: false },
+    });
+    const invoke = (operation: "status" | "dialog", input: object) =>
+      broker.invoke<PreviewAutomationStatus>({ scope, operation, input, tabId: tabId! });
+
+    // The page asks the same question again as soon as it is answered.
+    dialog.mockResolvedValue({ type: "confirm", message: "Delete it?", defaultValue: "" });
+    const first = (yield* invoke("status", {})).dialog!.dialogId;
+    const second = (yield* invoke("dialog", { accept: true, dialogId: first })).dialog!.dialogId;
+    expect(first).toBeTypeOf("string");
+    expect(second).not.toBe(first);
+    expect(answers()).toBe(1);
+
+    yield* Effect.flip(invoke("dialog", { accept: true, dialogId: first }));
+    expect(answers()).toBe(1);
+    yield* invoke("dialog", { accept: true, dialogId: second });
+    expect(answers()).toBe(2);
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("reports disabled control in Settings and preview tools without a tab", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;

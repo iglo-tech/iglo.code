@@ -1,3 +1,4 @@
+import { useActiveBots, useActiveBotCards, useBotRename } from "../state/bots";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -100,7 +101,14 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useStore } from "zustand";
-import { type AnyRouter, type HistoryState, useMatches, useRouter } from "@tanstack/react-router";
+import {
+  type AnyRouter,
+  type HistoryState,
+  Link,
+  useMatch,
+  useMatches,
+  useRouter,
+} from "@tanstack/react-router";
 
 import {
   isAtomCommandInterrupted,
@@ -144,6 +152,7 @@ import {
   useThreadActions,
 } from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
+import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
@@ -273,6 +282,13 @@ import {
   SidebarThreadGroup,
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
+import {
+  partitionSidebarBots,
+  hideBotWorkerThreads,
+  selectWorkingBotThreads,
+} from "./bots/sidebarBots.logic";
+import { cardsFor } from "./bots/botCards.logic";
+import { SidebarBotRow, sidebarBotLinkClass } from "./sidebar/SidebarBotRow";
 import { SidebarChromeFooter } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -542,6 +558,27 @@ function routeThreadOnly(
   if (routeThreadKey === null) return EMPTY_THREADS;
   const routeThread = threads.find((thread) => threadShellKey(thread) === routeThreadKey);
   return routeThread === undefined ? EMPTY_THREADS : [routeThread];
+}
+
+function useWorkingBotThreads(
+  threads: readonly EnvironmentThreadShell[],
+  botIds: ReadonlySet<string>,
+  snoozeClock: number,
+) {
+  const [resetClock, setResetClock] = useState(0);
+  const workers = botIds.size
+    ? selectWorkingBotThreads(threads, botIds, Math.max(snoozeClock, resetClock))
+    : [];
+  // An unsnoozed reset can expire before a linked worker's reset, with no shell event.
+  let nextReset: number | null = null;
+  for (const { issue } of workers) {
+    if (!issue?.resetAt) continue;
+    const reset = Date.parse(issue.resetAt);
+    if (nextReset === null || reset < nextReset) nextReset = reset;
+  }
+  const passed = useDeadlinePassed(nextReset);
+  if (passed) setResetClock((current) => Math.max(Date.now(), nextReset ?? current));
+  return workers;
 }
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
@@ -1226,6 +1263,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     Schema.Boolean,
   );
   const [botsScope, setBotsScope] = useLocalStorage(BOTS_SCOPE_KEY, false, Schema.Boolean);
+  const bots = useActiveBots();
+  const renameBot = useBotRename();
   const setProjectScopeKeys = (keys: readonly string[]) => {
     clearSelection();
     setAttentionScope(false);
@@ -1241,7 +1280,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setProjectScopeKeys([]);
     setBotsScope(true);
   };
-  // Needs you and Bots each list threads from every project.
   const railFilterScope = attentionScope || botsScope;
   // A scope whose project is gone reads as all projects once every snapshot has
   // loaded. The stored keys are left alone, so the scope returns with its project.
@@ -1258,7 +1296,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
-  const threads = useQuietThreadShells(isSearchingThreads);
+  const rawThreads = useQuietThreadShells(isSearchingThreads);
+  const attentionWakeClock = useSnoozeWakeClock(rawThreads);
+  const activeBotIds = new Set(bots.map((b) => b.id));
+  const botCards = useActiveBotCards(bots.length > 0);
+  const openByBotId = Map.groupBy(cardsFor(botCards, "open", activeBotIds), (card) => card.botId);
+  const workingByBotId = Map.groupBy(
+    useWorkingBotThreads(rawThreads, activeBotIds, attentionWakeClock),
+    (worker) => worker.botId,
+  );
+  const threads = hideBotWorkerThreads(rawThreads);
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -1278,7 +1325,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? null
       : scopedThreadKey(resolveListedAncestorThreadRef(routeThreadRef, threads, scopedDelegates));
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const attentionWakeClock = useSnoozeWakeClock(threads);
   const attentionThreadKeys = selectSidebarAttentionThreadKeys({
     threads,
     projectGroups: scopeGroups,
@@ -1293,7 +1339,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return attentionThreadKeys.has(key) || key === routeRowThreadKey;
       })
     : botsScope
-      ? listedThreads.filter((thread) => thread.isBot === true)
+      ? []
       : listedThreads;
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
@@ -1353,6 +1399,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = widenedProjectScopeKeys === null
     ? chosenProjectScope
     : resolveProjectScope(widenedProjectScopeKeys);
+  const botMatch = useMatch({ from: "/_chat/bots/$botId", shouldThrow: false });
+  const activeBotId = botMatch?.params.botId ?? null;
+  const selectedCardId =
+    botMatch?.search.card &&
+    botCards.some(
+      (c) => c.botId === activeBotId && c.id === botMatch.search.card && c.status !== "answered",
+    )
+      ? botMatch.search.card
+      : undefined;
+  const isAllBotsRoute =
+    useMatch({ from: "/_chat/bots", shouldThrow: false }) !== undefined && activeBotId === null;
+  const { visibleBots, botsByProjectKey, unassignedBots, projectDisplayNameByBotId } =
+    partitionSidebarBots({
+      bots,
+      projectGroups,
+      scopedProjectGroupKeys:
+        scopedProjectGroups.length > 0
+          ? new Set(scopedProjectGroups.map((group) => group.projectKey))
+          : null,
+      attentionScope,
+      botsScope,
+      searchQuery: threadSearchQuery,
+      openByBotId,
+      activeBotId,
+    });
   const projectScopeKey = projectScopeKeys.length === 0 ? null : projectScopeKeys.join("\n");
   const toggleProjectScopeKey = useStableCallback((key: string) =>
     setProjectScopeKeys(
@@ -1398,26 +1469,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const workflowIds = useKnownWorkflowEnvironmentIds();
   // Stays with nothing running, like Settled: it is the way to the page of all runs.
-  const showWorkflowsShelf = workflowIds.length > 0;
+  const showWorkflowsShelf = !botsScope && workflowIds.length > 0;
   const workflowLists = useAtomValue(
     serverEnvironment.workflowSidebarAcross(JSON.stringify(workflowIds)),
   );
   const scheduledTaskLists = useAtomValue(
     scheduledTasksListAtom(environmentIdsKey(connectedEnvironmentIds)),
   );
-  const scheduledEntries = orderSidebarScheduledTasks(
-    scheduledTaskLists.flatMap((list, index): SidebarScheduledEntry[] => {
-      const environmentId = connectedEnvironmentIds[index]!;
-      const tasks = AsyncResult.getOrElse(list, () => null)?.tasks ?? [];
-      return tasks
-        .filter(
-          (task) =>
-            scopedProjectKeys === null ||
-            scopedProjectKeys.has(`${environmentId}:${task.projectId}`),
-        )
-        .map((task) => ({ environmentId, task }));
-    }),
-  );
+  const scheduledEntries = botsScope
+    ? []
+    : orderSidebarScheduledTasks(
+        scheduledTaskLists.flatMap((list, index): SidebarScheduledEntry[] => {
+          const environmentId = connectedEnvironmentIds[index]!;
+          const tasks = AsyncResult.getOrElse(list, () => null)?.tasks ?? [];
+          return tasks
+            .filter(
+              (task) =>
+                scopedProjectKeys === null ||
+                scopedProjectKeys.has(`${environmentId}:${task.projectId}`),
+            )
+            .map((task) => ({ environmentId, task }));
+        }),
+      );
   const openScheduledTask = useStableCallback(
     (environmentId: EnvironmentId, taskId: ScheduledTaskId) => {
       if (isMobile) setOpenMobile(false);
@@ -1436,14 +1509,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           }),
         )
       : undefined;
-  const threadSearch = useThreadSearch(connectedEnvironmentIds, threadSearchQuery, {
-    ...(scopedProjectGroups.length === 0
-      ? {}
-      : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
-    ...(searchEnvironmentLabels === undefined
-      ? {}
-      : { environmentLabels: searchEnvironmentLabels }),
-  });
+  const threadSearch = useThreadSearch(
+    connectedEnvironmentIds,
+    botsScope ? "" : threadSearchQuery,
+    {
+      ...(scopedProjectGroups.length === 0
+        ? {}
+        : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
+      ...(searchEnvironmentLabels === undefined
+        ? {}
+        : { environmentLabels: searchEnvironmentLabels }),
+    },
+  );
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const draftTerminalLabels = useDraftTerminalLabels();
 
@@ -1616,7 +1693,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : scopedProjectGroups
       : null,
     keepEmptyFolders: (group) =>
-      scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+      botsByProjectKey.has(group.projectKey) ||
+      (!botsScope && (scopedProjectGroups.length > 0 || (group.pinned && !group.archived))),
   });
 
   const workflowSources = workflowLists.map(({ environmentId, result }) => ({
@@ -1664,7 +1742,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // environment's list does not sit above another's better matches; rows
   // lock in place once multi-environment responses settle or the user navigates.
   const searchCandidates = isSearchingThreads
-    ? filterSearchableThreads(searchableThreads)
+    ? filterSearchableThreads(hideBotWorkerThreads(searchableThreads))
     : searchableThreads;
   const searchProjectTitleOf = (thread: EnvironmentThreadShell) => {
     const key = `${thread.environmentId}:${thread.projectId}` as const;
@@ -1798,7 +1876,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   // Draft rows sit above the threads, so jumps and traversal reach them first.
   // Search hides them, so they drop out while it is open.
-  const listedDraftIds = showThreadList ? draftIds : EMPTY_DRAFT_IDS;
+  const listedDraftIds = showThreadList && !botsScope ? draftIds : EMPTY_DRAFT_IDS;
   const draftIdByRowKey = new Map<string, DraftId>(listedDraftIds.map((id) => [`draft:${id}`, id]));
   const orderedRowKeys = [...draftIdByRowKey.keys(), ...orderedThreadKeys];
   const routeDraftRowKey = `draft:${routeDraftIdForRows}`;
@@ -2606,6 +2684,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Subscribe to draft content only when an otherwise empty sidebar could toggle its empty state.
   const canShowEmptyState =
     showThreadList &&
+    !botsScope &&
+    visibleBots.length === 0 &&
     draftIds.length === 0 &&
     !hasProjectFolders &&
     !(attentionScope && workflowEntries.length > 0) &&
@@ -2614,15 +2694,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (settledCount === 0 || scopedProjectGroups.length > 0);
   const showEmptyState = useComposerDraftStore(
     (store) =>
-      canShowEmptyState &&
-      !Object.entries(store.draftThreadsByThreadKey).some(
-        ([draftKey, session]) =>
-          session.promotedTo == null &&
-          (scopedProjectKeys === null ||
-            scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
-          (draftTerminalLabel(session, draftTerminalLabels) !== null ||
-            composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
-      ),
+      (botsScope && showThreadList && visibleBots.length === 0) ||
+      (canShowEmptyState &&
+        !Object.entries(store.draftThreadsByThreadKey).some(
+          ([draftKey, session]) =>
+            session.promotedTo == null &&
+            (scopedProjectKeys === null ||
+              scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
+            (draftTerminalLabel(session, draftTerminalLabels) !== null ||
+              composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
+        )),
   );
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     const rowsOf = (
@@ -2656,8 +2737,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           },
         ];
       });
+    if (botsScope)
+      return visibleBots.length ? [{ kind: "marker", marker: "active-placeholder" }] : [];
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
+      visibleBots.length === 0 &&
       !hasProjectFolders &&
       !showWorkflowsShelf &&
       pinnedThreads.length +
@@ -3907,6 +3991,47 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     openCommandPalette({ open: "new-thread-in" });
   };
 
+  const selectBot = () => {
+    if (isMobile) setOpenMobile(false);
+  };
+  const botRow = (
+    bot: (typeof bots)[number],
+    variant: "flat" | "folder",
+    navigationParent?: string,
+  ) => (
+    <SidebarBotRow
+      key={`bot:${bot.id}`}
+      bot={bot}
+      variant={variant}
+      navigationParent={navigationParent}
+      isActive={activeBotId === bot.id}
+      selectedCardId={selectedCardId}
+      openCards={openByBotId.get(bot.id) ?? []}
+      workingThreads={workingByBotId.get(bot.id) ?? []}
+      searching={botsScope && isSearchingThreads}
+      projectDisplayName={
+        scopedProjectGroups.length === 1 ? null : (projectDisplayNameByBotId.get(bot.id) ?? null)
+      }
+      onSelect={selectBot}
+      onRename={renameBot}
+    />
+  );
+  const allBotsLink =
+    botsScope && visibleBots.length > 0 ? (
+      <li className="list-none">
+        <Link
+          to="/bots"
+          data-sidebar-row="bots:all"
+          activeOptions={{ exact: true }}
+          onClick={selectBot}
+          className={cn(
+            sidebarBotLinkClass(isAllBotsRoute),
+            "h-8 text-xs font-medium",
+            !isAllBotsRoute && "text-sidebar-muted-foreground",
+          )}
+        >{gt`All Bots`}</Link>
+      </li>
+    ) : null;
   const newThreadShortcutLabel =
     shortcutLabelForCommand(keybindings, "chat.new") ??
     (shouldCreateNewThreadInCurrentProject(false, scopeGroups.length, projectGroups.length)
@@ -3916,25 +4041,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   return (
     <SidebarFolderDrop>
       <div className="flex flex-1 min-h-0 w-full flex-row overflow-hidden">
-        {projectGroups.length > 0 || isMobile ? (
-          <SidebarProjectSwitcher
-            projectGroups={scopeGroups}
-            selectedProjectKeys={projectScopeKeys}
-            attentionSelected={attentionScope}
-            attentionCount={attentionThreadKeys.size + workflowAskProjectKeys.length}
-            workflowAskProjectKeys={workflowAskProjectKeys}
-            onSelectAttention={selectAttentionScope}
-            botsSelected={botsScope}
-            onSelectBots={selectBotsScope}
-            onSelectAll={() => setProjectScopeKeys([])}
-            onSelectProject={(key) => setProjectScopeKeys([key])}
-            onToggleProject={toggleProjectScopeKey}
-            onContextMenu={handleProjectFolderContextMenu}
-            threads={threads}
-            delegatedUnderParent={delegatedUnderParent}
-            isThreadWorking={isSidebarThreadWorking}
-          />
-        ) : null}
+        <SidebarProjectSwitcher
+          projectGroups={scopeGroups}
+          selectedProjectKeys={projectScopeKeys}
+          attentionSelected={attentionScope}
+          attentionCount={attentionThreadKeys.size + workflowAskProjectKeys.length}
+          workflowAskProjectKeys={workflowAskProjectKeys}
+          onSelectAttention={selectAttentionScope}
+          botsSelected={botsScope}
+          botCount={bots.reduce((sum, bot) => sum + (bot.openCardCount ?? 0), 0)}
+          onSelectBots={selectBotsScope}
+          onSelectAll={() => setProjectScopeKeys([])}
+          onSelectProject={(key) => setProjectScopeKeys([key])}
+          onToggleProject={toggleProjectScopeKey}
+          onContextMenu={handleProjectFolderContextMenu}
+          threads={threads}
+          delegatedUnderParent={delegatedUnderParent}
+          isThreadWorking={isSidebarThreadWorking}
+        />
         <div className="flex flex-1 min-w-0 h-full flex-col overflow-hidden">
           <SidebarContent
             ref={sidebarContentRef}
@@ -4025,7 +4149,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   </div>
                 </>
               ) : null}
-              {isSearchingThreads ? (
+              {isSearchingThreads && visibleBots.length > 0 ? (
+                <ul className="flex flex-col gap-px">
+                  {allBotsLink}
+                  {visibleBots.map((bot) => botRow(bot, "flat"))}
+                </ul>
+              ) : null}
+              {isSearchingThreads && botsScope && visibleBots.length === 0 ? (
+                <p
+                  role="status"
+                  className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
+                >{gt`No bots found`}</p>
+              ) : null}
+              {isSearchingThreads && !botsScope ? (
                 threadSearchResults.length > 0 ? (
                   <DndContext
                     sensors={dndSensors}
@@ -4057,7 +4193,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       onFileDropThreads={handleFileDrop}
                     />
                   </DndContext>
-                ) : (
+                ) : visibleBots.length === 0 ? (
                   <p
                     role="status"
                     className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
@@ -4068,12 +4204,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         ? gt`Couldn't search thread messages`
                         : gt`No threads found`}
                   </p>
-                )
+                ) : null
               ) : null}
               {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
               {showEmptyState ? (
                 <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
-                  {projects.length === 0 ? (
+                  {botsScope ? (
+                    <>
+                      <span>{gt`No bots yet`}</span>
+                      <Link
+                        to="/bots"
+                        onClick={selectBot}
+                        className="rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover"
+                      >{gt`Open Bots`}</Link>
+                      <button
+                        type="button"
+                        onClick={() => setProjectScopeKeys([])}
+                        className="cursor-pointer rounded-md px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover"
+                      >
+                        <T>Show all projects</T>
+                      </button>
+                    </>
+                  ) : projects.length === 0 ? (
                     <>
                       <span>
                         <T>No projects yet</T>
@@ -4097,19 +4249,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           : scopedProjectGroups.length > 1
                             ? gt`No threads in these projects yet`
                             : gt`No threads in ${{ project: scopedProjectGroups[0]!.displayName }} yet`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setProjectScopeKeys([])}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-                      >
-                        <T>Show all projects</T>
-                      </button>
-                    </>
-                  ) : botsScope ? (
-                    <>
-                      <span>
-                        <T>No bots yet. Turn on Bot in a new thread to start one.</T>
                       </span>
                       <button
                         type="button"
@@ -4180,6 +4319,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           : ({ "--sidebar-drag-reach": `${dragState.reach}px` } as CSSProperties)
                       }
                     >
+                      {allBotsLink}
                       {(() => {
                         const draggedOutline =
                           dragState === null || isContextDrag
@@ -4334,21 +4474,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             ? null
                             : (dragState?.activeSection ?? null);
                         const items: ReactNode[] = [
-                          <SidebarDraftBlock
-                            key="draft-sessions"
-                            draftIds={draftIds}
-                            routeDraftComposer={routeDraftComposer}
-                            terminalLabels={draftTerminalLabels}
-                            jumpLabelByDraftId={draftJumpLabelById}
-                            projectByKey={projectByKey}
-                            projectIconFallbacksByKey={projectIconFallbacksByKey}
-                            projectDisplayNameByKey={projectDisplayNameByKey}
-                            routeDraftId={routeDraftIdForRows}
-                            layout={rowLayout}
-                            onNavigateToDraft={navigateToDraft}
-                            onDraftContextMenu={handleDraftContextMenu}
-                            onFileDropDraft={handleFileDrop}
-                          />,
+                          !botsScope && (
+                            <SidebarDraftBlock
+                              key="draft-sessions"
+                              draftIds={draftIds}
+                              routeDraftComposer={routeDraftComposer}
+                              terminalLabels={draftTerminalLabels}
+                              jumpLabelByDraftId={draftJumpLabelById}
+                              projectByKey={projectByKey}
+                              projectIconFallbacksByKey={projectIconFallbacksByKey}
+                              projectDisplayNameByKey={projectDisplayNameByKey}
+                              routeDraftId={routeDraftIdForRows}
+                              layout={rowLayout}
+                              onNavigateToDraft={navigateToDraft}
+                              onDraftContextMenu={handleDraftContextMenu}
+                              onFileDropDraft={handleFileDrop}
+                            />
+                          ),
                         ];
                         for (const item of sidebarListItems) {
                           if (item.kind === "group") {
@@ -4457,6 +4599,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
                             continue;
                           }
+                          if (item.marker === "active-placeholder") {
+                            for (const bot of projectFolders === null
+                              ? visibleBots
+                              : unassignedBots)
+                              items.push(botRow(bot, "flat"));
+                            if (botsScope && projectFolders === null) continue;
+                          }
                           if (projectFolders !== null && item.marker === "active-placeholder") {
                             for (const folder of projectFolders) {
                               const folderRow = sidebarFolderRowId(folder.group.projectKey);
@@ -4478,6 +4627,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   onContextMenu={handleProjectFolderContextMenu}
                                 />,
                               );
+                              const folderBots =
+                                botsByProjectKey.get(folder.group.projectKey) ?? [];
+                              for (const bot of folderBots) {
+                                if (!folder.collapsed || bot.id === activeBotId)
+                                  items.push(botRow(bot, "folder", folderRow));
+                              }
                               for (const thread of folder.threads) {
                                 items.push(renderThreadRow(thread, "active", folderRow));
                               }
@@ -4664,7 +4819,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         }
                         return items;
                       })()}
-                      {settledShelfExpanded && hiddenSettledCount > 0 ? (
+                      {!botsScope && settledShelfExpanded && hiddenSettledCount > 0 ? (
                         <li className="list-none">
                           <button
                             type="button"
