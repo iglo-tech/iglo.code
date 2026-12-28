@@ -427,6 +427,8 @@ const siteLocation = Schema.decodeUnknownSync(
   Schema.Struct({ location: Schema.Struct({ isDefault: Schema.Boolean }) }),
 );
 
+type EarlierPopup = { readonly url: string; readonly reported: boolean; readonly visible: boolean };
+
 export class ArdiaPage {
   readonly cli: ArdiaCli;
   readonly target: Awaited<ReturnType<ArdiaCli["open"] | ArdiaCli["adopt"]>>;
@@ -482,7 +484,7 @@ export class ArdiaPage {
     this.armedSession = (await this.readWindowEvents(deadlineMs)).sessionId;
   }
   /** Costs nothing between actions that follow each other. */
-  async ensureArmed(deadlineMs: number, previous: ReadonlyArray<{ readonly url: string }>) {
+  async ensureArmed(deadlineMs: number, previous: ReadonlyArray<EarlierPopup>) {
     if (this.armedSession && performance.now() - this.lastReadAt < ARMED_MS) return undefined;
     return this.openedWindows(deadlineMs, previous);
   }
@@ -502,7 +504,7 @@ export class ArdiaPage {
    * Windows this page opened since the last call, and addresses it asked for that got no window.
    * Reading clears Ardia's buffer, so one read at a time pairs both events of a window.
    */
-  openedWindows(deadlineMs: number, previous: ReadonlyArray<{ readonly url: string }> = []) {
+  openedWindows(deadlineMs: number, previous: ReadonlyArray<EarlierPopup> = []) {
     const result = this.windowReads.then(() => this.readOpenedWindows(deadlineMs, previous));
     this.windowReads = result.then(
       () => undefined,
@@ -510,12 +512,9 @@ export class ArdiaPage {
     );
     return result;
   }
-  private async readOpenedWindows(
-    deadlineMs: number,
-    previous: ReadonlyArray<{ readonly url: string }>,
-  ) {
+  private async readOpenedWindows(deadlineMs: number, previous: ReadonlyArray<EarlierPopup>) {
     const opened: string[] = [];
-    const earlier = previous.map(({ url }) => url);
+    const earlier = [...previous];
     const requested: string[] = [];
     const read = async () => {
       const { sessionId, events } = await this.readWindowEvents(deadlineMs);
@@ -533,9 +532,17 @@ export class ArdiaPage {
         if (!target.url && earlier.length + requested.length > 1)
           pages ??= await this.pages(remainingMs(deadlineMs)).catch(() => []);
         const url = target.url || pages?.find((page) => page.targetId === target.targetId)?.url;
-        const late = url ? earlier.indexOf(url.slice(0, 2048)) : -1;
+        const current = requested.indexOf(url ?? "");
+        // A retry at the same address takes precedence over a reported or dismissed failure.
+        const late = url
+          ? earlier.findIndex(
+              (item) =>
+                item.url === url.slice(0, 2048) &&
+                (current < 0 || (item.visible && !item.reported)),
+            )
+          : -1;
         if (late >= 0) earlier.splice(late, 1);
-        else if (requested.length) requested.splice(Math.max(0, requested.indexOf(url ?? "")), 1);
+        else if (requested.length) requested.splice(Math.max(0, current), 1);
         else earlier.shift();
       }
       if (!sessionId || sessionId !== this.armedSession) await this.arm(deadlineMs);

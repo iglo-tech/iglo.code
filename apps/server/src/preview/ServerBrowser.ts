@@ -279,16 +279,19 @@ interface ServerTab {
   popupPermission?: PreviewPopupPermission | undefined;
   lastReport?: PreviewReportStatusInput;
   openerTabId: PreviewSessionSnapshot["openerTabId"];
-  /** Popups the page asked for that never became tabs, until an action reports them. */
-  blockedPopups: { readonly url: string }[];
+  /** A delayed target can still resolve a request after the agent or viewer saw the failure. */
+  blockedPopups: { readonly url: string; reported: boolean; visible: boolean }[];
   openingPopups: number;
-  popupBlocked?: boolean;
 }
 const isPopup = (tab: ServerTab) => tab.page.target.tabId === null;
 const isVisible = (tab: ServerTab) => tab.viewers.size > 0;
 const permissionStatus = (tab: ServerTab | undefined) =>
   tab?.popupPermission ? { popupPermission: tab.popupPermission } : {};
 const openingStatus = (tab: ServerTab) => (tab.openingPopups > 0 ? { popupOpening: true } : {});
+const blockedStatus = (tab: ServerTab) => {
+  const blockedPopups = tab.blockedPopups.filter((item) => !item.reported).map((item) => item.url);
+  return blockedPopups.length ? { blockedPopups } : {};
+};
 const popupStatus = (tab: ServerTab) => ({
   ...permissionStatus(tab),
   ...(tab.dialog ? { dialogPending: true } : {}),
@@ -304,7 +307,7 @@ const sendControl = (tab: ServerTab, popup?: PreviewOpenPopup) => {
       ...openingStatus(tab),
       ...(popup ? { popup } : {}),
       ...permissionStatus(tab),
-      ...(tab.popupBlocked ? { popupBlocked: true } : {}),
+      ...(tab.blockedPopups.some((item) => item.visible) ? { popupBlocked: true } : {}),
       controller:
         owner === viewer.id
           ? "you"
@@ -628,8 +631,8 @@ const make = Effect.gen(function* () {
     return lookup;
   };
   const clearBlockedNotice = (tab: ServerTab) => {
-    if (!tab.popupBlocked) return;
-    tab.popupBlocked = false;
+    if (!tab.blockedPopups.some((item) => item.visible)) return;
+    for (const item of tab.blockedPopups) item.visible = false;
     broadcastControl(tab);
   };
   const updateStream = async (tab: ServerTab, attaching = false) => {
@@ -1089,7 +1092,6 @@ const make = Effect.gen(function* () {
             (request.url === target.url.slice(0, 2048) || request.url === tab.url),
         );
         if (index >= 0) opener.blockedPopups.splice(index, 1);
-        if (!opener.blockedPopups.length) clearBlockedNotice(opener);
         if (!tabs.has(tabKey(tab.threadId, tab.tabId))) return;
         for (const viewer of opener.viewers)
           if (viewer.id === opener.control.controller)
@@ -1116,10 +1118,9 @@ const make = Effect.gen(function* () {
   };
   const noteBlockedPopups = (tab: ServerTab, urls: ReadonlyArray<string>) => {
     if (!urls.length) return;
-    tab.popupBlocked = true;
     tab.blockedPopups = [
       ...tab.blockedPopups,
-      ...urls.map((url) => ({ url: url.slice(0, 2048) })),
+      ...urls.map((url) => ({ url: url.slice(0, 2048), reported: false, visible: true })),
     ].slice(-BLOCKED_POPUP_LIMIT);
     broadcastControl(tab);
   };
@@ -1164,8 +1165,8 @@ const make = Effect.gen(function* () {
       await Promise.race([refresh(tab, budget).catch(Function.constVoid), delay(budget)]);
     }
     const opened = childrenOf(tab).filter((item) => !before.has(item.tabId));
-    const blocked = tab.blockedPopups.map(({ url }) => url);
-    tab.blockedPopups = [];
+    const blocked = blockedStatus(tab);
+    for (const item of tab.blockedPopups) item.reported = true;
     return {
       ...asRecord(result),
       ...openingStatus(tab),
@@ -1179,7 +1180,7 @@ const make = Effect.gen(function* () {
               ...popupStatus(item),
             })),
           }),
-      ...(blocked.length === 0 ? {} : { blockedPopups: blocked }),
+      ...blocked,
     };
   };
   const closeIdleAgentTabs = async () => {
@@ -1298,9 +1299,7 @@ const make = Effect.gen(function* () {
           viewportSetting: tab.setting,
           viewport: tab.size,
           ...openingStatus(tab),
-          ...(tab.blockedPopups.length === 0
-            ? {}
-            : { blockedPopups: tab.blockedPopups.map(({ url }) => url) }),
+          ...blockedStatus(tab),
           tabs: [...tabs.values()]
             .filter((item) => item.threadId === tab.threadId)
             .map((item) => ({

@@ -164,8 +164,10 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
       profile: "main",
     });
     const url = "https://accounts.example.com/signin";
+    const otherUrl = "https://accounts.example.com/second";
     let popupOpen = false;
     let targetId = "popup-target";
+    const targetUrl = () => (targetId === "retry" ? otherUrl : url);
     const activeTargets = () => (targetId === "siblings" ? ["one", "two"] : [targetId]);
     let popupPermission: PreviewAutomationStatus["popupPermission"];
     let question = false;
@@ -187,6 +189,11 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
         if (args[1] === "#done") {
           popupOpen = false;
           throw new Error("Ardia detached the tab before it answered");
+        }
+        if (args[1] === "#other") {
+          popupOpen = true;
+          events = [{ method: "Page.windowOpen", params: { url: otherUrl } }, targetCreated()];
+          return {};
         }
         events = [{ method: "Page.windowOpen", params: { url } }];
         if (args[1] === "#blocked") return {};
@@ -220,7 +227,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
                 ? activeTargets().map((id) => ({
                     targetId: id,
                     type: "page",
-                    url,
+                    url: targetUrl(),
                     openerId: "opener-target",
                   }))
                 : []),
@@ -234,7 +241,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
           result: {
             result: {
               value: {
-                url: session === "opener" ? "https://app.example.com/" : url,
+                url: session === "opener" ? "https://app.example.com/" : targetUrl(),
                 ...(session !== "opener" && popupPermission ? { popupPermission } : {}),
                 title: "",
                 loading: false,
@@ -338,7 +345,7 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     const lateTab = late.tabs?.find((item) => item.dialogPending)?.tabId;
     expect(lateTab).toBeDefined();
     expect(focus).not.toHaveBeenCalledWith("late", true);
-    yield* Effect.gen(function* () {
+    const openerControl = Effect.gen(function* () {
       const viewer = yield* browser.attachViewer({
         threadId: scope.thread.threadId,
         tabId: tabId!,
@@ -348,10 +355,11 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
         maxHeight: 360,
         quality: 80,
       });
-      const state = (yield* Queue.takeAll(viewer.output)).find((item) => item._tag === "control");
-      expect(state?.popup).toEqual({ tabId: lateTab, dialogPending: true });
-      expect(state).not.toHaveProperty("popupBlocked");
+      return (yield* Queue.takeAll(viewer.output)).find((item) => item._tag === "control");
     }).pipe(Effect.scoped);
+    const state = yield* openerControl;
+    expect(state?.popup).toEqual({ tabId: lateTab, dialogPending: true });
+    expect(state).not.toHaveProperty("popupBlocked");
     yield* broker.invoke({ scope, tabId: lateTab!, operation: "dialog", input: { accept: false } });
     expect(focus).toHaveBeenCalledWith("late", false);
     expect(yield* click("#done", lateTab!)).toEqual({ tabClosed: true });
@@ -359,6 +367,20 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     vi.spyOn(cli, "adopt").mockRejectedValueOnce(new ArdiaGone({ message: "Window closed" }));
     expect(yield* click("#callback", tabId!)).toEqual({});
     expect(yield* click("#plain", tabId!)).not.toHaveProperty("popups");
+    // Reporting a failed attempt must not let its delayed target hide the next failure.
+    targetId = "delayed";
+    expect(yield* click("#blocked", tabId!)).toEqual({ blockedPopups: [url] });
+    const { popups: delayed, ...other } = yield* click("#other", tabId!);
+    expect(delayed).toEqual([{ tabId: expect.any(String), url }]);
+    expect(other).toEqual({ blockedPopups: [otherUrl] });
+    expect((yield* openerControl)?.popupBlocked).toBe(true);
+    expect(yield* click("#done", delayed![0]!.tabId)).toEqual({ tabClosed: true });
+    targetId = "retry";
+    const retry = yield* click("#other", tabId!);
+    expect(retry).toEqual({ popups: [{ tabId: expect.any(String), url: otherUrl }] });
+    expect(yield* openerControl).not.toHaveProperty("popupBlocked");
+    expect(yield* click("#done", retry.popups![0]!.tabId)).toEqual({ tabClosed: true });
+    popupOpen = true;
     // Two late siblings resolve their own requests while a new blocked request stays visible.
     targetId = "siblings";
     const request = { method: "Page.windowOpen", params: { url } };
