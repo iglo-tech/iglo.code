@@ -503,7 +503,8 @@ export class ArdiaPage {
       { discover: true, filter: [{ type: "page" }] },
       remainingMs(deadlineMs),
     );
-    this.armedSession = (await this.readWindowEvents(deadlineMs)).sessionId;
+    // Reattaching a viewer must not clear requests made while it was viewing another tab.
+    this.armedSession ??= (await this.readWindowEvents(deadlineMs)).sessionId;
   }
   /** Costs nothing between actions that follow each other. */
   ensureArmed(deadlineMs: number, observer: PopupObserver) {

@@ -356,16 +356,18 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     expect(late).not.toHaveProperty("blockedPopups");
     expect(lateTab).toBeDefined();
     expect(focus).not.toHaveBeenCalledWith("late", true);
-    const openerControl = Effect.gen(function* () {
-      const viewer = yield* browser.attachViewer({
+    const watchOpener = (active = false) =>
+      browser.attachViewer({
         threadId: scope.thread.threadId,
         tabId: tabId!,
-        canOperate: false,
-        paused: true,
+        canOperate: active,
+        paused: !active,
         maxWidth: 480,
         maxHeight: 360,
         quality: 80,
       });
+    const openerControl = Effect.gen(function* () {
+      const viewer = yield* watchOpener();
       return (yield* Queue.takeAll(viewer.output)).find((item) => item._tag === "control");
     }).pipe(Effect.scoped);
     const state = yield* openerControl;
@@ -408,6 +410,24 @@ it.effect("a popup becomes the agent's tab with its opener, and a blocked one is
     expect(yield* readOpener()).not.toHaveProperty("blockedPopups");
     expect(yield* openerControl).not.toHaveProperty("popupBlocked");
     expect(yield* click("#done", retry.popups![0]!.tabId)).toEqual({ tabClosed: true });
+    // A site may wait for a server response before trying to open a second window.
+    yield* Effect.gen(function* () {
+      const viewer = yield* watchOpener();
+      events = [{ method: "Page.windowOpen", params: { url: otherUrl } }];
+      const joining = yield* watchOpener(true);
+      yield* Queue.takeAll(viewer.output);
+      yield* Queue.takeAll(joining.output);
+      yield* TestClock.adjust("2 seconds");
+      expect(yield* Queue.take(viewer.output)).toMatchObject({
+        _tag: "control",
+        popupBlocked: true,
+      });
+      expect(yield* Queue.take(joining.output)).toMatchObject({
+        _tag: "control",
+        popupBlocked: true,
+      });
+    }).pipe(Effect.scoped);
+    expect(yield* click("#plain", tabId!)).toEqual({ blockedPopups: [otherUrl] });
     popupOpen = true;
     // Two late siblings resolve their own requests while a new blocked request stays visible.
     targetId = "siblings";

@@ -1869,6 +1869,9 @@ const make = Effect.gen(function* () {
         clearBlockedNotice(tab);
         void tab.page.allowLocation(url).catch(Function.constVoid);
       }
+      // A delayed window.open can be blocked after the input handler finishes. Such a
+      // request leaves an event on the opener but no target for the sweep to discover.
+      if (isVisible(tab)) void adoptOpenedPopups(tab, performance.now() + STATUS_REFRESH_MS);
       if (isVisible(tab) || (opener && isVisible(opener)) || navigated)
         await refresh(tab, STATUS_REFRESH_MS).catch(Function.constVoid);
     }
