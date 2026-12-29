@@ -1,13 +1,10 @@
 import { useMessages, msg } from "gt-react";
 
-import { getFormattingLocale } from "~/i18n/runtime";
 import type { ChatComposerProps } from "./ChatComposer";
 import {
   type ChatFileAttachment,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
 } from "@t3tools/contracts/chatAttachment";
 import {
   type ComposerContextReference,
@@ -33,16 +30,19 @@ import {
   composerFileAttachmentMimeType,
   composerFilesHaveSameBytes,
   composerImageSourceKey,
-  readComposerImageBytes,
   normalizeComposerImageFileMimeType,
-  rememberComposerImageSource,
 } from "./composerAttachmentFiles";
+import {
+  createComposerFileAttachment,
+  decideFoldPastedComposerText,
+  notifyLargePasteAttached,
+  prepareComposerImageFile,
+} from "./composerAttachmentStaging";
 import {
   type AttachmentAddition,
   beginAttachmentAddition,
   endAttachmentAddition,
   fileAttachmentTooLargeMessage,
-  formatAttachmentSize,
   uploadTooLargeMessage,
 } from "@t3tools/client-runtime/state/attachments";
 import {
@@ -50,19 +50,9 @@ import {
   toKindScopedComposerContextId,
 } from "@t3tools/shared/composerContextReferences";
 import { fileContextReference, imageContextReference } from "~/lib/composerContextRecords";
-import { isMacPlatform, randomUUID } from "~/lib/utils";
+import { randomUUID } from "~/lib/utils";
 import type { IndirectUploadRoute } from "@t3tools/client-runtime/connection";
-import {
-  nextPastedTextFileName,
-  pastedTextDisposition,
-  wouldTextPasteExceedLimit,
-} from "@t3tools/client-runtime/text-paste";
-import { readResizeImageAttachments } from "../../hooks/useResizeImageAttachments";
-import {
-  inheritComposerImageThumbnail,
-  MAX_COMPRESSIBLE_SOURCE_BYTES,
-  prepareImageForAttachment,
-} from "../../lib/imageCompression";
+import { MAX_COMPRESSIBLE_SOURCE_BYTES } from "../../lib/imageCompression";
 import { toastManager } from "../ui/toast";
 import type { RefObject } from "react";
 import { serializeComposerImages } from "./composerImagePersistence";
@@ -242,22 +232,9 @@ export function useComposerAttachmentIntake(input: {
     // Where each attachment sat in the selection, by id.
     const selectionIndexes = new Map<string, number>();
     const fileAttachment = (file: File): ComposerFileAttachment => {
-      const mimeType = composerFileAttachmentMimeType(file);
-      const attachmentFile =
-        file.type === mimeType
-          ? file
-          : new File([file], file.name, { type: mimeType, lastModified: file.lastModified });
-      const id = randomUUID();
-      selectionIndexes.set(id, files.indexOf(file));
-      return {
-        type: "file",
-        id,
-        name: attachmentFile.name.trim() ? attachmentFile.name : "file",
-        mimeType,
-        sizeBytes: attachmentFile.size,
-        file: attachmentFile,
-        ...(options?.source ? { source: options.source } : {}),
-      };
+      const attachment = createComposerFileAttachment(file, options?.source);
+      selectionIndexes.set(attachment.id, files.indexOf(file));
+      return attachment;
     };
     for (const file of files) {
       const attachmentKind = classifyComposerAttachmentFile(file);
@@ -435,15 +412,7 @@ export function useComposerAttachmentIntake(input: {
       const storedFiles = storeFiles(acceptedFiles, { addition });
       insertFileReferences(storedFiles, addition.later, options?.selection);
       if (options?.source?._tag === "pasted-text" && storedFiles.length > 0) {
-        const attached = storedFiles[0]!;
-        toastManager.add({
-          type: "info",
-          title: m(msg`Large paste attached as ${{ name: attached.name }}`),
-          description: m(
-            msg`${{ size: formatAttachmentSize(attached.sizeBytes, m, getFormattingLocale()) }} · Use ${{ shortcut: isMacPlatform(navigator.platform) ? "⌘⇧V" : "Ctrl+Shift+V" }} to keep a large paste inline.`,
-          ),
-          data: { hideCopyButton: true },
-        });
+        notifyLargePasteAttached(storedFiles[0]!, m);
       }
     }
     // The draft drops a file whose name, type and size match one it holds. Only those files are
@@ -599,21 +568,11 @@ export function useComposerAttachmentIntake(input: {
         continue;
       // A rejection must still reach the cleanup below: a leaked
       // placeholder would block sending from this draft for good.
-      const result = await prepareImageForAttachment(file, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES, {
-        resize: readResizeImageAttachments(),
-      }).catch(() => ({ ok: false, reason: "unreadable" }) as const);
+      const result = await prepareComposerImageFile(file, m);
       if (!result.ok) {
-        compressionErrors.set(
-          id,
-          result.reason === "unreadable"
-            ? m(msg`'${{ name: file.name }}' could not be read as an image.`)
-            : m(msg`'${{ name: file.name }}' is too large to attach, even after compression.`),
-        );
+        compressionErrors.set(id, result.error);
         continue;
       }
-      await inheritComposerImageThumbnail(file, result.file);
-      await readComposerImageBytes(result.file);
-      rememberComposerImageSource(file, result.file);
       compressed.push({ id, file: result.file });
     }
     // Inserting into an open composition duplicates its text. The limit is for Android, which can keep
@@ -752,62 +711,40 @@ export function useComposerAttachmentIntake(input: {
         !activePendingIsResponding);
     const hasAttachmentSlot = countReservedAttachments() < PROVIDER_SEND_TURN_MAX_ATTACHMENTS;
     const selection = selectionOverride ?? composerEditorRef.current?.readSelectionRange();
-    const wouldExceedInputLimit = wouldTextPasteExceedLimit({
-      valueLength: promptRef.current.length,
-      selection: selection ?? { start: 0, end: 0 },
-      textLength: plainText.length,
-      maxLength: PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
-    });
-    const shouldFold =
-      pastedTextDisposition({
-        text: plainText,
-        bypassAutoAttachment,
-        wouldExceedInputLimit,
-        canAttach: true,
-      }) === "attachment";
-    if (!shouldFold) {
-      return false;
-    }
-
     const canStageAttachment =
       Boolean(activeThreadId) &&
       !isRevertingCheckpointRef.current &&
       questionCanAttach &&
       hasAttachmentSlot;
-    if (!canStageAttachment || fileStagingLimit === null) {
-      if (!wouldExceedInputLimit) {
-        return false;
-      }
-      toastManager.add({
-        type: "error",
-        title: m(msg("Pasted text is too large for this message")),
-        description: m(msg("Remove some text or an attachment, then paste again.")),
-        data: { hideCopyButton: true },
-      });
-      return true;
-    }
-
     // The store, unlike composerFilesRef, already holds a paste folded earlier in this tick.
     const draftFiles = getComposerDraft(attachmentDraftTarget)?.files ?? [];
-    const foldedFileName = nextPastedTextFileName([
-      ...(existingAttachmentNames ?? []),
-      ...draftFiles.map((file) => file.name),
-    ]);
-    const foldedFile = new File([plainText], foldedFileName, {
-      type: "text/plain;charset=utf-8",
+    const decision = decideFoldPastedComposerText({
+      plainText,
+      bypassAutoAttachment,
+      promptLength: promptRef.current.length,
+      selection: selection ?? { start: 0, end: 0 },
+      canStageAttachment,
+      fileStagingLimit,
+      existingFileNames: [
+        ...(existingAttachmentNames ?? []),
+        ...draftFiles.map((file) => file.name),
+      ],
+      resolve: m,
     });
-    if (foldedFile.size > fileStagingLimit) {
-      if (!wouldExceedInputLimit) return false;
+    if (decision.action === "inline") {
+      return false;
+    }
+    if (decision.action === "error") {
       toastManager.add({
         type: "error",
-        title: m(msg("Pasted text is too large to attach")),
-        description: m(msg("Reduce the clipboard contents or save a smaller excerpt as a file.")),
+        title: decision.title,
+        description: decision.description,
         data: { hideCopyButton: true },
       });
       return true;
     }
 
-    void addComposerAttachments([foldedFile], {
+    void addComposerAttachments([decision.file], {
       source: { _tag: "pasted-text" },
       ...(selection ? { selection } : {}),
     });

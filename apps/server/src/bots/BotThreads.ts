@@ -1,13 +1,13 @@
 import { CommandId, MessageId, ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { BotRecord, BotTarget } from "@t3tools/contracts/bots";
-import type { ChatImageAttachment } from "@t3tools/contracts/chatAttachment";
+import type { BotAttachment, BotRecord, BotTarget } from "@t3tools/contracts/bots";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
 import type { BotReplyTo } from "@t3tools/contracts/composerContext";
 import { BOT_BRIEF_MAX_LENGTH } from "@t3tools/contracts/orchestrationV2";
 import {
   OrchestratorMcpThreadReadPage,
   OrchestratorMcpThreadSendResult,
 } from "@t3tools/contracts/orchestratorMcp";
-import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
+import { imageMimeTypeFromBytes, isSvgAttachment } from "@t3tools/shared/image";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import * as Clock from "effect/Clock";
@@ -77,18 +77,28 @@ export const makeSend = Effect.fn("BotThreads.makeSend")(function* (
   const http = yield* HttpClient.HttpClient;
   const upload = Effect.fn("BotThreads.upload")(function* (
     environmentId: EnvironmentId,
-    image: ChatImageAttachment,
+    attachment: BotAttachment,
   ) {
-    const path = resolveAttachmentPath({ attachmentsDir, attachment: image });
-    if (!path) return yield* failure("Invalid image attachment.");
-    const missing = () => failure("Image upload not found. Attach it again.");
+    const normalized: BotAttachment =
+      attachment.type === "file" && isSvgAttachment(attachment) && !/\.svg$/i.test(attachment.name)
+        ? {
+            ...attachment,
+            name: `${attachment.name}.svg`,
+            mimeType: attachment.mimeType.toLowerCase(),
+          }
+        : { ...attachment, mimeType: attachment.mimeType.toLowerCase() };
+    if (normalized.type === "file" && normalized.sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES)
+      return yield* failure("Linked environments accept files up to 50 MiB.");
+    const path = resolveAttachmentPath({ attachmentsDir, attachment: normalized });
+    if (!path) return yield* failure("Invalid attachment.");
+    const missing = () => failure("Attachment upload not found. Attach it again.");
     const info = yield* fs.stat(path).pipe(Effect.mapError(missing));
-    if (Number(info.size) !== image.sizeBytes)
-      return yield* failure("Image size does not match the upload.");
+    if (Number(info.size) !== normalized.sizeBytes)
+      return yield* failure("Attachment size does not match the upload.");
     const bytes = yield* fs.readFile(path).pipe(Effect.mapError(missing));
-    if (imageMimeTypeFromBytes(bytes) !== image.mimeType.toLowerCase())
+    if (normalized.type === "image" && imageMimeTypeFromBytes(bytes) !== normalized.mimeType)
       return yield* failure("Invalid image type.");
-    const { type, name, mimeType, sizeBytes } = image;
+    const { type, name, mimeType, sizeBytes } = normalized;
     const prepared = yield* remote(
       environmentId,
       "attachment_prepare_upload",
@@ -97,30 +107,37 @@ export const makeSend = Effect.fn("BotThreads.makeSend")(function* (
     );
     const { url } = yield* links.resolve(environmentId);
     yield* uploadPeerAttachment(http, url, prepared.relativeUrl, bytes, mimeType);
-    return { type, name, mimeType, sizeBytes, id: prepared.attachmentId };
+    return {
+      type,
+      name,
+      mimeType,
+      sizeBytes,
+      id: prepared.attachmentId,
+      ...(normalized.type === "file" && normalized.source ? { source: normalized.source } : {}),
+    };
   });
   return Effect.fn("BotThreads.send")(
     function* (
       { environmentId, threadId }: BotTarget,
       text: string,
       botReplyTo?: BotReplyTo,
-      attachments: readonly ChatImageAttachment[] = [],
+      attachments: readonly BotAttachment[] = [],
     ) {
       yield* validateAttachmentLimits(attachments);
       if (!attachments.every(attachmentIsPendingUpload))
-        return yield* failure("Attach images from pending uploads only.");
+        return yield* failure("Attach files from pending uploads only.");
       if (environmentId !== local && attachments.length) {
         if (attachments.length > MAX_MCP_ATTACHMENTS)
           return yield* failure(
-            `Linked environments accept up to ${MAX_MCP_ATTACHMENTS} images per message.`,
+            `Linked environments accept up to ${MAX_MCP_ATTACHMENTS} attachments per message.`,
           );
-        const images = yield* Effect.forEach(attachments, (attachment) =>
+        const uploaded = yield* Effect.forEach(attachments, (attachment) =>
           upload(environmentId, attachment),
         );
         yield* remote(
           environmentId,
           "thread_send_attachments",
-          { threadId, message: text, attachments: images },
+          { threadId, message: text, attachments: uploaded },
           AttachmentToolkit.tools.thread_send_attachments.successSchema,
           botReplyTo,
         );

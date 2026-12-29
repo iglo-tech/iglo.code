@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import {
+  ChatFileAttachment,
   ChatImageAttachment,
   getProviderAttachmentLimitError,
   isProviderSendTurnSupportedImageMimeType,
@@ -166,18 +167,18 @@ export const CardsResult = Schema.Struct({
   unchanged: optional(Schema.Boolean),
   cards: optional(ForwardCompatibleArray(BotCardRecord)),
 });
+const BotImageAttachment = Schema.Struct({
+  ...ChatImageAttachment.fields,
+  mimeType: ChatImageAttachment.fields.mimeType.check(
+    Schema.makeFilter(isProviderSendTurnSupportedImageMimeType),
+  ),
+  sizeBytes: ChatImageAttachment.fields.sizeBytes.check(Schema.isGreaterThan(0)),
+});
+export const BotAttachment = Schema.Union([BotImageAttachment, ChatFileAttachment]);
 const attachments = optional(
-  Schema.Array(
-    Schema.Struct({
-      type: ChatImageAttachment.fields.type,
-      id: ChatImageAttachment.fields.id,
-      name: ChatImageAttachment.fields.name,
-      mimeType: ChatImageAttachment.fields.mimeType.check(
-        Schema.makeFilter(isProviderSendTurnSupportedImageMimeType),
-      ),
-      sizeBytes: ChatImageAttachment.fields.sizeBytes.check(Schema.isGreaterThan(0)),
-    }),
-  ).check(Schema.makeFilter((images) => getProviderAttachmentLimitError(images) ?? true)),
+  Schema.Array(BotAttachment).check(
+    Schema.makeFilter((items) => getProviderAttachmentLimitError(items) ?? true),
+  ),
 );
 export const AnswerInput = Schema.Struct({ cardId: BotCardId, answer: BotCardAnswer, attachments });
 export const CardResult = Schema.Struct({ version, card: BotCardRecord });
@@ -230,3 +231,4 @@ export type BotCardItem = typeof BotCardItem.Type;
 export type BotCardAnswer = typeof BotCardAnswer.Type;
 export type BotCardEnrichment = typeof BotCardEnrichment.Type;
 export type BotCardRecord = typeof BotCardRecord.Type;
+export type BotAttachment = typeof BotAttachment.Type;

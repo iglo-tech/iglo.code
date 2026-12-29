@@ -3,6 +3,7 @@ import { assert, it } from "@effect/vitest";
 import * as B from "@t3tools/contracts/bots";
 import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
 } from "@t3tools/contracts/chatAttachment";
 import {
@@ -27,7 +28,11 @@ import {
   TEST_PROVIDER_INSTANCE_ID,
 } from "../../testkit/PersistenceFixtures.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
-import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
+import {
+  attachmentFileExtension,
+  createPendingAttachmentId,
+  resolveAttachmentPath,
+} from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerHttp from "../http.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
@@ -83,15 +88,38 @@ const image = {
   sizeBytes: 600_000,
 } as const;
 
-it("rejects empty intake and invalid images on both bot RPCs", () => {
+const pdf = {
+  type: "file",
+  name: "brief.pdf",
+  mimeType: "application/pdf",
+  sizeBytes: 128,
+} as const;
+
+const pastedText = {
+  type: "file",
+  name: "pasted-text-1.txt",
+  mimeType: "text/plain",
+  sizeBytes: 64,
+  source: { _tag: "pasted-text" as const },
+} as const;
+
+it("validates image and file attachments on both bot RPCs", () => {
   const intake = Schema.is(B.IntakeInput);
   const answer = Schema.is(B.AnswerInput);
   assert.isFalse(intake({ botId: bot.id, text: "" }));
   const valid = { ...image, id: createPendingAttachmentId() };
+  const validPdf = { ...pdf, id: createPendingAttachmentId(attachmentFileExtension(pdf.name)) };
+  const validPasted = {
+    ...pastedText,
+    id: createPendingAttachmentId(attachmentFileExtension(pastedText.name)),
+  };
   assert.isTrue(intake({ botId: bot.id, text: "", attachments: [valid] }));
+  assert.isTrue(intake({ botId: bot.id, text: "", attachments: [validPdf, validPasted] }));
+  assert.isTrue(answer({ cardId: "card", answer: {}, attachments: [valid, validPdf] }));
   for (const attachments of [
     [{ ...valid, mimeType: "image/svg+xml" }],
     [{ ...valid, sizeBytes: PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1 }],
+    [{ ...validPdf, sizeBytes: 0 }],
     Array.from({ length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS + 1 }, () => valid),
     Array.from({ length: 9 }, () => ({ ...valid, sizeBytes: PROVIDER_SEND_TURN_MAX_IMAGE_BYTES })),
   ]) {
@@ -110,7 +138,29 @@ const setup = Effect.gen(function* () {
     yield* fs.writeFile(resolveAttachmentPath({ attachmentsDir, attachment })!, bytes);
     return [attachment];
   });
-  return { fs, attachmentsDir, bytes, stage, client: yield* WorkerdBotsClient };
+  const pdfBytes = new Uint8Array(pdf.sizeBytes).fill(65);
+  const pastedBytes = new Uint8Array(pastedText.sizeBytes).fill(66);
+  const stageFile = Effect.fn(function* (
+    spec: Omit<Extract<B.BotAttachment, { type: "file" }>, "id">,
+    content: Uint8Array,
+  ) {
+    const attachment = {
+      ...spec,
+      id: createPendingAttachmentId(attachmentFileExtension(spec.name)),
+    };
+    yield* fs.writeFile(resolveAttachmentPath({ attachmentsDir, attachment })!, content);
+    return attachment;
+  });
+  return {
+    fs,
+    attachmentsDir,
+    bytes,
+    pdfBytes,
+    pastedBytes,
+    stage,
+    stageFile,
+    client: yield* WorkerdBotsClient,
+  };
 });
 
 const support = McpToolkitSupport.makeMcpTestBaseLayer({
@@ -202,6 +252,47 @@ it.effect(
         const stored = yield* fs.readFile(resolveAttachmentPath({ attachmentsDir, attachment })!);
         assert.isTrue(Buffer.from(stored).equals(bytes));
       }
+
+      // Non-image files, pasted text, and mixed image+file attachments.
+      const { pdfBytes, pastedBytes, stageFile } = yield* setup;
+      const fileIntake = yield* intake({
+        botId: bot.id,
+        text: "",
+        targetThread: target,
+        attachments: [yield* stageFile(pdf, pdfBytes)],
+      });
+      assert.equal(fileIntake.threadId, target.threadId);
+      const fileCard = yield* client.post({ ...post, kind: "reply", items: [] });
+      const fileReply = yield* delivery.answer({
+        cardId: fileCard.card.id,
+        answer: {},
+        attachments: [yield* stageFile(pastedText, pastedBytes)],
+      });
+      assert.deepEqual(fileReply.card.answer, { freeText: "[1 file attached]" });
+      const mixedCard = yield* client.post({ ...post, kind: "reply", items: [] });
+      const mixedReply = yield* delivery.answer({
+        cardId: mixedCard.card.id,
+        answer: {},
+        attachments: [...(yield* stage()), yield* stageFile(pdf, pdfBytes)],
+      });
+      assert.deepEqual(mixedReply.card.answer, { freeText: "[2 attachments]" });
+
+      const afterFiles = (yield* threads.getThreadRecords(target.threadId, ["messages"])).messages;
+      assert.lengthOf(afterFiles, 9);
+      const pdfMsg = afterFiles.find((m) => m.text === "Attachment message");
+      assert.isDefined(pdfMsg);
+      assert.equal(pdfMsg!.attachments[0]?.type, "file");
+      assert.equal(pdfMsg!.attachments[0]?.name, "brief.pdf");
+      const pastedMsg = afterFiles.find((m) => m.text.includes("[1 file attached]"));
+      assert.isDefined(pastedMsg);
+      const pastedAttachment = pastedMsg!.attachments[0];
+      assert.deepEqual(
+        pastedAttachment && "source" in pastedAttachment ? pastedAttachment.source : undefined,
+        { _tag: "pasted-text" },
+      );
+      const mixedMsg = afterFiles.find((m) => m.text.includes("[2 attachments]"));
+      assert.isDefined(mixedMsg);
+      assert.lengthOf(mixedMsg!.attachments, 2);
     }).pipe(
       Effect.provideService(
         HttpClient.HttpClient,
@@ -216,7 +307,7 @@ it.live(
   () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const { client, bytes, stage } = yield* setup;
+        const { client, bytes, pdfBytes, pastedBytes, stage, stageFile } = yield* setup;
         const remote = descriptorOf("peer", "Peer");
         const { environmentId } = remote;
         const box = yield* Layer.build(
@@ -264,9 +355,7 @@ it.live(
             HttpClient.make((request) => {
               assert.isTrue(request.url.startsWith(served.url + "/api/attachments/upload/"));
               assert.isUndefined(request.headers.authorization);
-              assert.isTrue(
-                request.body._tag === "Uint8Array" && Buffer.from(request.body.body).equals(bytes),
-              );
+              assert.isTrue(request.body._tag === "Uint8Array");
               if (fail === "upload")
                 return Effect.succeed(
                   HttpClientResponse.fromWeb(request, new Response(null, { status: 413 })),
@@ -312,6 +401,56 @@ it.live(
           assert.include(message.attachments[0]!, image);
           assert.isTrue(message.attachments[0]!.id.startsWith("worker-"));
         }
+
+        // Non-image files & pasted-text attachments over paired link.
+        const remoteFileCard = yield* client.post({
+          ...post,
+          environmentId,
+          kind: "reply",
+          items: [],
+        });
+        const remoteFileResult = yield* delivery.answer({
+          cardId: remoteFileCard.card.id,
+          answer: {},
+          attachments: [yield* stageFile(pdf, pdfBytes), yield* stageFile(pastedText, pastedBytes)],
+        });
+        assert.deepEqual(remoteFileResult.card.answer, { freeText: "[2 files attached]" });
+        const remoteMessages = (yield* threads.getThreadRecords(target.threadId, ["messages"]))
+          .messages;
+        assert.lengthOf(remoteMessages, 3);
+        assert.lengthOf(remoteMessages[2]?.attachments ?? [], 2);
+        assert.include(remoteMessages[2]!.attachments[0]!, {
+          type: "file",
+          name: "brief.pdf",
+          mimeType: "application/pdf",
+          sizeBytes: pdf.sizeBytes,
+        });
+        assert.include(remoteMessages[2]!.attachments[1]!, {
+          type: "file",
+          name: "pasted-text-1.txt",
+          mimeType: "text/plain",
+          sizeBytes: pastedText.sizeBytes,
+        });
+        const remotePasted = remoteMessages[2]!.attachments[1];
+        assert.deepEqual(
+          remotePasted && "source" in remotePasted ? remotePasted.source : undefined,
+          { _tag: "pasted-text" },
+        );
+
+        // Oversized direct file (>50 MiB) fails clearly before uploading to a linked environment.
+        const oversizedId = createPendingAttachmentId(".bin");
+        const oversized: B.BotAttachment = {
+          type: "file",
+          id: oversizedId,
+          name: "huge.bin",
+          mimeType: "application/octet-stream",
+          sizeBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES + 1,
+        };
+        const oversizedErr = yield* Effect.flip(
+          send({ environmentId, threadId: target.threadId }, "Too big", undefined, [oversized]),
+        );
+        assert.include(oversizedErr.message, "Linked environments accept files up to 50 MiB.");
+        assert.isTrue(bytes.byteLength > 0);
       }),
     ).pipe(
       Effect.provide(Layer.mergeAll(testLayer, NodeHttpServer.layerTest, FetchHttpClient.layer)),

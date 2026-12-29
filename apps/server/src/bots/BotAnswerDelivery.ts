@@ -50,6 +50,17 @@ function formatAnswer(card: B.BotCardRecord, answer: B.BotCardAnswer) {
     .join("\n");
 }
 
+function attachmentFallbackText(attachments: readonly B.BotAttachment[]) {
+  const count = attachments.length;
+  if (attachments.every((attachment) => attachment.type === "image")) {
+    return count === 1 ? "[1 image attached]" : `[${count} images attached]`;
+  }
+  if (attachments.every((attachment) => attachment.type === "file")) {
+    return count === 1 ? "[1 file attached]" : `[${count} files attached]`;
+  }
+  return `[${count} attachments]`;
+}
+
 export const make = Effect.fn("BotAnswerDelivery.make")(function* (send: BotThreads["send"]) {
   const client = yield* WorkerdBotsClient;
   const answerBatch = Effect.fn("BotAnswerDelivery.answerBatch")(function* ({
@@ -71,12 +82,12 @@ export const make = Effect.fn("BotAnswerDelivery.make")(function* (send: BotThre
       const { environmentId, threadId } = card;
       const key = environmentId.length + "-" + environmentId + threadId;
       const group = groups.get(key) ?? { target: { environmentId, threadId }, pending: [] };
-      const count = entry.attachments?.length ?? 0;
+      const entryAttachments = entry.attachments ?? [];
       const answer =
-        count && !entry.answer.freeText?.trim()
+        entryAttachments.length && !entry.answer.freeText?.trim()
           ? {
               ...entry.answer,
-              freeText: count === 1 ? "[1 image attached]" : `[${count} images attached]`,
+              freeText: attachmentFallbackText(entryAttachments),
             }
           : entry.answer;
       group.pending.push({
@@ -95,9 +106,9 @@ export const make = Effect.fn("BotAnswerDelivery.make")(function* (send: BotThre
         .filter(Boolean)
         .join("\n\n");
       const cardIds = pending.map(({ entry }) => entry.cardId);
-      const images = pending.flatMap(({ entry }) => entry.attachments ?? []);
+      const attachments = pending.flatMap(({ entry }) => entry.attachments ?? []);
       const delivery = text
-        ? yield* Effect.result(send(target, text, { cardIds, fleetVersion }, images))
+        ? yield* Effect.result(send(target, text, { cardIds, fleetVersion }, attachments))
         : undefined;
       const failed = delivery && Result.isFailure(delivery);
       if (failed) error ??= delivery.failure;
