@@ -116,7 +116,7 @@ export const makeClient = (
     ) {
       const invalid = invalidChoices(input);
       if (invalid) return yield* invalid;
-      const field = botCardReferenceField(input);
+      const field = input.automaticResult ? undefined : botCardReferenceField(input);
       if (field) return yield* failure(`Card not posted. Rewrite ${field}. ${botWritingGuidance}`);
       const { items } = input;
       if (items?.some((item) => item.kind !== items[0]?.kind))

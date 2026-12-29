@@ -14,11 +14,16 @@ it.effect("rejects work references in visible card text before writing to Fleet"
     for (const reference of [
       "#123 + #234 + #345",
       "Merge PR #417?",
+      "PR #417",
+      "PR: #417",
+      "Issue #1",
+      "Issue: #1",
       "Issue #298",
       "Fix #4",
       "Background: Fix #123",
       "PR 123",
       "PR 417",
+      "PR 417 merged",
       "PR-417",
       "pr-417",
       "PR: 417",
@@ -36,9 +41,18 @@ it.effect("rejects work references in visible card text before writing to Fleet"
       "merge request 417",
       "issues 10 and 11",
       "issues 417 and 418",
+      "Issues: 417 and 418",
+      "Issues: 417, 418",
+      "Open issues: 417, 418",
+      "Open issues: 417 and 418",
+      "Open issues: #3",
       "issues #123",
+      "Issues: #123",
       "issue 123",
       "issue 417",
+      "Issue 417 fixed",
+      "Fixed issue 417. Next step...",
+      "Fixed issue 1. Next step...",
       "issue-417",
       "Issue: 417",
       "zgłoszenie 417",
@@ -91,6 +105,19 @@ it.effect("accepts technical details, Markdown and CSS colors without scanning i
         "# Summary\n## 1. Title\n### Known issues\n\n1. Checkout retries double-charge",
         "Remaining issues\n1. Tax rounding",
         "Known issues:\n1. Duplicate webhooks",
+        "Known issues: 1. Checkout retries double-charge",
+        "Remaining issues: 1. Tax rounding, 2. Duplicate webhooks",
+        "Remaining issues 1. Tax rounding",
+        "Known issues: 1) Checkout retries",
+        "Brak zgłoszeń: 1. Logowanie",
+        "Known issues: 100% resolved",
+        "Issues: 24 hours without errors",
+        "Issues: 3 times today",
+        "No issues: 5 minutes after deploy",
+        "Issues: 1.5x faster",
+        "Issues: 2 open, 1 resolved",
+        "Open issues: 3",
+        "Zgłoszenia: 3 otwarte",
         "No issues 24 hours after rollout. We saw connection issues 3 times today.",
         "Fixes sync issues 100% of the time. There were issues 5 minutes after deploy.",
         "Brak zgłoszeń 3 dni po wdrożeniu; wykryto issues 2 razy.",
@@ -108,6 +135,28 @@ it.effect("accepts technical details, Markdown and CSS colors without scanning i
     assert.equal(card.body, input.body);
     assert.deepEqual(card.items, input.items);
   }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "bypasses reference validation for automaticResult cards while keeping interactive posts rejected",
+  () =>
+    Effect.gen(function* () {
+      const client = yield* Workerd.WorkerdBotsClient;
+      const interactive = {
+        ...post,
+        kind: "reply" as const,
+        title: "Investigate PR #417",
+        body: "Checkout retries double-charge.",
+        items: [],
+      };
+      const error = yield* Effect.flip(client.post(interactive));
+      assert.equal(error._tag, "BotsError");
+      assert.match(error.message, /rewrite title.*PR or issue numbers/i);
+
+      const { card } = yield* client.post({ ...interactive, automaticResult: true });
+      assert.equal(card.title, "Investigate PR #417");
+      assert.equal(card.body, interactive.body);
+    }).pipe(Effect.provide(layer)),
 );
 
 it.effect("uses the worker's routes, revisions, filters and conflict status", () =>
