@@ -1,20 +1,46 @@
-import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import {
+  EnvironmentId,
+  MessageId,
+  PlanId,
+  RunId,
+  ScheduledTaskId,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
 import type { BotReplyTo } from "@t3tools/contracts/composerContext";
+import { backgroundWorkNotification } from "@t3tools/provider-core/server/notification";
 import { assert, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { bot, layer, post, target } from "../../testkit/Bots.ts";
 import {
+  makeMessage,
   makeRun,
   makeThread,
+  makeTurnItem,
+  messageUpdatedEvent,
   runEvent,
   threadCreatedEvent,
+  turnItemUpdatedEvent,
 } from "../../testkit/PersistenceFixtures.ts";
-import * as BotCompletionGuard from "./BotCompletionGuard.ts";
 import { operations } from "../mcp/toolkits/bots/handlers.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { make } from "./BotAnswerDelivery.ts";
+import * as BotCompletionGuard from "./BotCompletionGuard.ts";
+import * as BotIntakeRouter from "./BotIntakeRouter.ts";
 import * as BotResults from "./BotResults.ts";
 import { WorkerdBotsClient, failure } from "./WorkerdBotsClient.ts";
+
+const resultsLayer = Layer.merge(
+  layer,
+  ProjectionStore.layer.pipe(
+    Layer.provide(NodeCrypto.layerDigest),
+    Layer.provide(SqlitePersistence.layerMemory),
+  ),
+);
 
 it.effect("registers independent split bot topics once without overwriting existing state", () =>
   Effect.gen(function* () {
@@ -30,10 +56,30 @@ it.effect("registers independent split bot topics once without overwriting exist
       }),
     );
     yield* receive(split);
+    const remoteSplitId = ThreadId.make("remote-split");
+    yield* receive(
+      threadCreatedEvent(
+        "launch-remote-split",
+        makeThread(remoteSplitId, now, {
+          title: "Remote split task",
+          bot: { botId: bot.id, brief: "Help ship it" },
+          launchedFrom: {
+            environmentId: EnvironmentId.make("peer"),
+            threadId: ThreadId.make("remote-parent"),
+            title: "Remote parent",
+          },
+        }),
+      ),
+    );
     const registered = (yield* client.threads(bot.id, "all")).threads;
     assert.deepEqual(
-      registered.map(({ threadId, title, status }) => ({ threadId, title, status })),
-      [{ threadId: target.threadId, title: "Split task", status: "active" }],
+      registered
+        .map(({ threadId, title, status }) => ({ threadId, title, status }))
+        .sort((a, b) => a.threadId.localeCompare(b.threadId)),
+      [
+        { threadId: remoteSplitId, title: "Remote split task", status: "active" },
+        { threadId: target.threadId, title: "Split task", status: "active" },
+      ],
     );
 
     // Replay of thread.created must preserve an explicit summary and closed status.
@@ -44,9 +90,11 @@ it.effect("registers independent split bot topics once without overwriting exist
       status: "closed",
     });
     yield* receive(split);
-    const afterReplay = (yield* client.threads(bot.id, "all")).threads;
-    assert.equal(afterReplay[0]?.status, "closed");
-    assert.equal(afterReplay[0]?.summary, "Verified and closed.");
+    const afterReplay = (yield* client.threads(bot.id, "all")).threads.find(
+      (row) => row.threadId === target.threadId,
+    );
+    assert.equal(afterReplay?.status, "closed");
+    assert.equal(afterReplay?.summary, "Verified and closed.");
 
     // Non-independent, non-launched, or non-bot threads must not register topics.
     const ignored = [
@@ -96,17 +144,18 @@ it.effect("registers independent split bot topics once without overwriting exist
       yield* receive(threadCreatedEvent("ignored-" + index, thread));
     }
     assert.deepEqual(
-      (yield* client.threads(bot.id, "all")).threads.map((row) => row.threadId),
-      [target.threadId],
+      (yield* client.threads(bot.id, "all")).threads.map((row) => row.threadId).sort(),
+      [remoteSplitId, target.threadId],
     );
   }).pipe(Effect.provide(layer)),
 );
 
 it.effect(
-  "keeps dashboard cards explicit-only across coordination turns and feedback acknowledgements",
+  "keeps dashboard cards explicit-only across coordination, feedback acknowledgements, intake, and wakes",
   () =>
     Effect.gen(function* () {
       const client = yield* WorkerdBotsClient;
+      const store = yield* ProjectionStore.ProjectionStoreV2;
       const receive = yield* BotResults.make(target.environmentId);
       const guard = yield* BotCompletionGuard.make(
         () => Effect.succeed({ jobPending: false, latestUserMessageAt: DateTime.makeUnsafe(1) }),
@@ -118,16 +167,79 @@ it.effect(
       const topicTitle = "Usunięcie etykiety projektu z listy wiadomości Inbox";
       const worker = operations(client, guard, target, topicTitle, bot.id);
       const now = DateTime.makeUnsafe(1);
-      yield* receive(
-        threadCreatedEvent(
-          "launch",
-          makeThread(threadId, now, {
-            title: topicTitle,
-            bot: { botId: bot.id, brief: "Operate iglo.email" },
-            launchedByThreadId: ThreadId.make("coordinator"),
-          }),
-        ),
+      const created = threadCreatedEvent(
+        "launch",
+        makeThread(threadId, now, {
+          title: topicTitle,
+          bot: { botId: bot.id, brief: "Operate iglo.email" },
+          launchedByThreadId: ThreadId.make("coordinator"),
+        }),
       );
+      yield* store.apply(created);
+      yield* receive(created);
+
+      const finishTurn = Effect.fnUntraced(function* (
+        ordinal: number,
+        promptText: string,
+        replyText: string,
+        options: {
+          readonly botReplyTo?: BotReplyTo | undefined;
+          readonly scheduledTaskId?: ScheduledTaskId | undefined;
+          readonly notification?: NonNullable<Parameters<typeof makeMessage>[3]>["notification"];
+          readonly proposedPlan?: string | undefined;
+        } = {},
+      ) {
+        const at = DateTime.makeUnsafe(ordinal);
+        const run = makeRun(threadId, RunId.make("turn-" + ordinal), at, { ordinal });
+        yield* store.apply(
+          messageUpdatedEvent(
+            "prompt-" + ordinal,
+            makeMessage(threadId, run.userMessageId, at, {
+              runId: run.id,
+              role: "user",
+              createdBy: "agent",
+              creationSource: "mcp",
+              text: promptText,
+              ...(options.botReplyTo && {
+                context: { version: 1, records: [], botReplyTo: options.botReplyTo },
+              }),
+              ...(options.scheduledTaskId && { scheduledTaskId: options.scheduledTaskId }),
+              ...(options.notification && { notification: options.notification }),
+            }),
+          ),
+        );
+        if (options.proposedPlan) {
+          yield* store.apply(
+            turnItemUpdatedEvent(
+              "plan-" + ordinal,
+              makeTurnItem(threadId, TurnItemId.make("plan-" + ordinal), at, {
+                type: "proposed_plan",
+                planId: PlanId.make("plan-" + ordinal),
+                markdown: options.proposedPlan,
+                runId: run.id,
+                streaming: false,
+              }),
+            ),
+          );
+        }
+        yield* store.apply(
+          turnItemUpdatedEvent(
+            "item-" + ordinal,
+            makeTurnItem(threadId, TurnItemId.make("answer-" + ordinal), at, {
+              type: "assistant_message",
+              phase: "final_answer",
+              runId: run.id,
+              messageId: MessageId.make("msg-" + ordinal),
+              text: replyText,
+              streaming: false,
+            }),
+          ),
+        );
+        const done = runEvent("done-" + ordinal, "run.updated", run);
+        yield* store.apply(done);
+        yield* receive(done);
+        return run;
+      });
 
       // User replies to an existing decision card ("dzialaj, dowiez to do konca").
       const { card: initial } = yield* worker.post({
@@ -149,21 +261,60 @@ it.effect(
       assert.equal(delivered.length, 1);
       assert.include(delivered[0]!.text, "dzialaj, dowiez to do konca");
 
-      // Coordination turn: bot updates thread summary without calling bot_card_post, then finishes.
+      // Coordination turn (WH1 Run 86): bot coordinates via thread_send + bot_thread_update
+      // without calling bot_card_post and ends with a plain-text status summary.
       yield* worker.update({
         status: "active",
         summary: "Wydanie 2.9.0 kończy bramkę; czekam na sygnał po weryfikacji na żywo.",
       });
-      const run86 = makeRun(threadId, RunId.make("turn-86"), DateTime.makeUnsafe(86), {
-        ordinal: 86,
-      });
-      yield* receive(runEvent("done-86", "run.updated", run86));
+      const run86 = yield* finishTurn(
+        86,
+        delivered[0]!.text,
+        "Wszystko jest już spięte bez dublowania równoległych wydań — bramka kończy ostatnie kroki.",
+        { botReplyTo: delivered[0]!.botReplyTo },
+      );
 
-      // Feedback acknowledgement turn: bot calls zero tools and ends with plain text.
-      const run87 = makeRun(threadId, RunId.make("turn-87"), DateTime.makeUnsafe(87), {
-        ordinal: 87,
+      // Feedback acknowledgement turn (WH1 Run 87): user pushes back on FYI spam, bot calls zero
+      // tools and writes a 1-sentence Polish acknowledgement without bot_card_post.
+      yield* finishTurn(
+        87,
+        "## Release decision (reply)\nNote: nie rozumiem po co mi piszesz takie FYI ktore nie jest ani pytaniem ani koncem pracy",
+        "Racja — nie wystawiam już żadnych kart pośrednich; odezwę się dopiero z gotowym wynikiem końcowym.",
+        { botReplyTo: delivered[0]!.botReplyTo },
+      );
+
+      // Direct dashboard intake message routed to the existing topic finishing without bot_card_post.
+      const intakePayloads: Array<{ text: string; botReplyTo: BotReplyTo | undefined }> = [];
+      const intake = yield* BotIntakeRouter.make(
+        {
+          launch: () => Effect.die("Expected routing to existing thread"),
+          send: (_dest, text, botReplyTo) =>
+            Effect.sync(() => {
+              intakePayloads.push({ text, botReplyTo });
+            }),
+        },
+        () =>
+          Effect.succeed(JSON.stringify({ decision: "existing", threadId, confidence: "high" })),
+      );
+      yield* intake({ botId: bot.id, text: "Check release gate progress", forceNewThread: false });
+      assert.equal(intakePayloads.length, 1);
+      yield* finishTurn(
+        88,
+        intakePayloads[0]!.text,
+        "Should I keep monitoring the release gate silently?",
+        {
+          botReplyTo: intakePayloads[0]!.botReplyTo,
+          proposedPlan: "## Monitoring plan\n\n1. Watch release gate.\n2. Report once live.",
+        },
+      );
+
+      // Scheduled task and completed background wake finishing in plain text without bot_card_post.
+      yield* finishTurn(89, "Wake", "The background check finished cleanly.", {
+        scheduledTaskId: ScheduledTaskId.make("watch"),
+        notification: backgroundWorkNotification([
+          { kind: "command", outcome: "completed", sourceRunId: run86.id },
+        ]),
       });
-      yield* receive(runEvent("done-87", "run.updated", run87));
 
       // Zero automatic reply cards were created; only the explicit initial card exists.
       const { cards = [] } = yield* client.cards({ botId: bot.id, status: "all" });
@@ -187,7 +338,7 @@ it.effect(
         afterExplicit.map(({ id, kind, body }) => ({ id, kind, body })),
         [{ id: explicit.id, kind: "reply", body: "Release 2.9.0 is live and verified." }],
       );
-    }).pipe(Effect.provide(layer)),
+    }).pipe(Effect.provide(resultsLayer)),
 );
 
 it.effect("coalesces structured replies and silently records empty done acknowledgements", () =>
