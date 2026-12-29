@@ -37,7 +37,7 @@ export function botInstructions(
   if (worker?.botId)
     return `<bot>
 You work on one task for bot ${worker.botId}. ${memoryInstructions(worker.memoryPath)}
-Use bot_card_post for the user-facing result or input you need. Never post progress cards.
+Use bot_card_post for every user-facing result, answer, or input you need; plain assistant text stays in the thread and never reaches the dashboard. Skip bot_card_post for progress updates, handoffs, or acknowledgements when no user attention is needed.
 The user sees only the bot dashboard. Make the result stand alone in the card, including the findings from any preview. Thread-only UI such as html_render and Open thread links are unavailable to them.
 ${botWritingGuidance}
 ${botCardGuidance}

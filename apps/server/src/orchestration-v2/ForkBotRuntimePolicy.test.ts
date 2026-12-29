@@ -208,6 +208,8 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
     const standing = (yield* resolve(worker)).botInstructions ?? "";
     assert.include(standing, "project/inbox");
     assert.include(standing, "bot_card_post");
+    assert.include(standing, "never reaches the dashboard");
+    assert.include(standing, "Skip bot_card_post");
     assert.include(standing, "bot_thread_update");
     assert.include(standing, "stand alone");
     assert.include(standing, "Open thread");

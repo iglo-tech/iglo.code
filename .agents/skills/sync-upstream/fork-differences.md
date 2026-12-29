@@ -1012,27 +1012,14 @@ current when an authorized change replaces a decision.
   Preserve neutral replies, silent acknowledgements and the transactional card upgrade. Gate done
   on idle work, pending cards and independent router verification. Fall back to reply on verifier
   failure. Closing requires a verified completion for the latest request and no pending non-done
-  cards other than open automatic result replies (snoozed and explicit cards still block). Explicit
-  `done` and `reply` posts dismiss open automatic `result:*` reply cards on the same topic.
-  Keep the live listener that turns an unreported final reply or plan into a Reply card
-  for its exact Fleet thread. Carry the dashboard request and Fleet version through local and
-  linked sends, interrupted and quota-limited turns, and completions with a known source run, while
-  ignoring internal peer-agent MCP `thread_send` coordination pings (`ordinal > 1` without
-  `botReplyTo`, schedule, or wake metadata).
-  Attribute explicit posts and closures to their own runs, including each known source in a
-  completion batch. Deduplicate automatic cards by the run that answered for replay idempotency, and
-  dismiss prior open non-question automatic replies on the same topic when a newer automatic reply
-  is posted. Read the completed run even after a later wake, taking the latest non-interim eligible
-  assistant message in item order.
-  Check which local jobs were pending when the reply was written. A finished job with a
-  queued notification must not hide that answer. Deliver questions, proposed plans, and headed
-  ordered multi-step plans (never plain unordered bullet lists) while helpers or jobs are running;
-  suppress `updated` background progress wakes unless there is an explicit question or proposed
-  plan. Keep nonquiet scheduled
-  replies on bound workers. A later closure must not hide a different run's result.
-  Register split workers only if absent so a late launch cannot reset an explicit closure or summary.
-  Keep results self-contained in the dashboard. Skip progress and acknowledgements. Never replay old
-  results at startup. Explicit messages and answers go directly to threads. Preserve image-only and
+  cards other than legacy open automatic result replies (snoozed and explicit cards still block). Explicit
+  `done` and `reply` posts dismiss legacy open automatic `result:*` reply cards on the same topic.
+  Dashboard cards are explicit-only via `bot_card_post`: plain assistant text, progress updates,
+  coordination turns, and acknowledgements stay inside the worker thread and never auto-post
+  `result:*` reply cards. Keep the live `thread.created` listener in `BotResults.ts` that registers
+  independent split workers only if absent so a late launch cannot reset an explicit closure or
+  summary.
+  Keep results self-contained in the dashboard. Explicit messages and answers go directly to threads. Preserve image-only and
   mixed messages in task and reply drafts. Claim chat uploads locally or relay images through signed
   peer uploads before closing a card. Keep image data out of Fleet. First intake names new
   bots and ambiguous intake uses a router model. Card actions read

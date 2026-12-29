@@ -63,6 +63,7 @@ The most common defect in this repo is a change that works on the path you teste
 - **Contracts.** Anything crossing the wire is typed in `packages/contracts`. Change the schema and the server and web client follow.
 - **Reverse states.** If you added a way in, add the way out and the way to see it. Snooze needs unsnooze. Close needs reopen. A one-way door is a bug.
 - **Bot completion.** Acknowledgements, status changes and enrichments advance Fleet card `updatedAt`. Only the request timestamp recorded by the completion verifier ties a done card to the current request.
+- **Bot dashboard cards.** Dashboard cards are explicit-only via `bot_card_post`. Never auto-create `result:*` or `reply` cards from plain assistant turn text; keep silent acknowledgements, handoffs, and coordination inside the worker thread.
 - **Thread visibility.** A linked task can belong to a different project than its parent. Keep sidebar filtering and active-row resolution on the same project scope.
 - **Bot images.** Fleet caps request bodies at 512 KiB. Keep uploads out of Fleet answers. Deliver the images to the worker before closing the card, using the signed upload path on the resolved peer origin for linked workers.
 - **Fleet evidence.** Browser Refresh on Fleet is a document reload. A later route change can still see the previous navigation type. A cgroup kill can be a deliberately limited job. Keep it separate from system OOM and current alerts. Thread attribution needs run or scope evidence and orchestration read access, even through a peer.
