@@ -137,6 +137,18 @@ it("routes intake automatically unless New thread is checked, and acknowledges w
     text: "Ship the release",
     forceNewThread: true,
   });
+  await button("@ Topic").click();
+  await button("Choose a rollout strategy").click();
+  await userEvent.upload(
+    screen.container.querySelector<HTMLInputElement>('input[type="file"]')!,
+    await imageFile("done.png"),
+  );
+  await expect.element(button("Remove done.png")).toBeVisible();
+  await button("New task").click();
+  await expect.element(button("Ack")).not.toBeInTheDocument();
+  await button("@ Topic").click();
+  await button("Choose a rollout strategy").click();
+  await button("Remove done.png").click();
   await button("Ack").click();
   expect(data.commands.answer).toHaveBeenCalledWith({ cardId: "done", answer: { action: "ack" } });
 });
@@ -148,6 +160,18 @@ it("acknowledges an informational reply unless the user writes a follow-up", asy
     cardId: "reply",
     answer: { action: "ack" },
   });
+  await userEvent.upload(
+    screen.container.querySelector<HTMLInputElement>('input[type="file"]')!,
+    await imageFile("reply.png"),
+  );
+  await expect.element(button("Ack")).not.toBeInTheDocument();
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenLastCalledWith({
+    cardId: "reply",
+    answer: {},
+    images: [expect.objectContaining({ name: "reply.png" })],
+  });
+  await button("Remove reply.png").click();
   await screen.getByRole("textbox").click();
   await userEvent.keyboard("Check the rollout");
   await expect.element(button("Ack")).not.toBeInTheDocument();
@@ -817,3 +841,84 @@ it.each(["completed", "pending", "newer edit", "failed"])(
     expect(data.commands.intake).toHaveBeenCalledTimes(1);
   },
 );
+
+async function imageFile(name: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 96;
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#e0e7ff";
+  context.fillRect(0, 0, 96, 96);
+  context.fillStyle = "#4f46e5";
+  for (const [index, height] of [15, 33, 24, 48, 65].entries()) {
+    context.fillRect(12 + index * 15, 82 - height, 10, height);
+  }
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
+  return new File([blob!], name, { type: "image/png" });
+}
+
+it("keeps image replies scoped to the card through a failed send and a separate image-only task", async () => {
+  await page.viewport(390, 844);
+  const data = fixture();
+  await using screen = await render(<Dashboard data={data} botId={bot.id} />);
+  const input = screen.getByRole("textbox");
+  const clipboardData = new DataTransfer();
+  clipboardData.items.add(await imageFile("rollout.png"));
+  input
+    .element()
+    .dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+  await expect.element(screen.getByAltText("rollout.png")).toBeVisible();
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenCalledWith({
+    cardId: "a",
+    answer: {},
+    images: [expect.objectContaining({ name: "rollout.png" })],
+  });
+  await expect.element(button("Remove rollout.png")).toBeVisible();
+  await button("New task").click();
+  await expect.element(button("Remove rollout.png")).not.toBeInTheDocument();
+  await expect.element(button("Send")).toBeDisabled();
+  const dataTransfer = new DataTransfer();
+  dataTransfer.items.add(await imageFile("drop.png"));
+  input
+    .element()
+    .dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+  await button("Remove drop.png").click();
+  await expect.element(button("Send")).toBeDisabled();
+  const picker = screen.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const open = vi.fn((event: Event) => event.preventDefault());
+  picker.addEventListener("click", open);
+  await button("Attach files").click();
+  expect(open).toHaveBeenCalledOnce();
+  picker.removeEventListener("click", open);
+  await userEvent.upload(picker, await imageFile("task.png"));
+  await expect.element(screen.getByAltText("task.png")).toBeVisible();
+  const { threadId, environmentId } = card("a");
+  data.commands.intake.mockResolvedValueOnce({
+    threadId,
+    environmentId,
+    title: "Image message",
+    routedTo: "new",
+  });
+  await button("Send").click();
+  expect(data.commands.intake).toHaveBeenCalledWith({
+    botId: bot.id,
+    text: "",
+    forceNewThread: false,
+    images: [expect.objectContaining({ name: "task.png" })],
+  });
+  await expect.element(button("Remove rollout.png")).toBeVisible();
+  await button("New task").click();
+  await expect.element(button("Remove task.png")).not.toBeInTheDocument();
+  await button("@ Topic").click();
+  await button("Choose a rollout strategy").click();
+  await screen.getByRole("radio").first().click();
+  await input.click();
+  await userEvent.keyboard("Please review");
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenLastCalledWith({
+    cardId: "a",
+    answer: { selectedOptionIds: ["pilot"], freeText: "Please review" },
+    images: [expect.objectContaining({ name: "rollout.png" })],
+  });
+  await button("Remove rollout.png").click();
+});

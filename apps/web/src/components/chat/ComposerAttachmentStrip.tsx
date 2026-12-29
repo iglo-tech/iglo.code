@@ -834,15 +834,18 @@ export function ComposerQueuedAttachmentRow({
 // footer unmounts, and a detached input never delivers its change event.
 export function ComposerAttachInput({
   ref,
+  accept,
   onPickFiles,
 }: {
   readonly ref: Ref<HTMLInputElement>;
+  readonly accept?: string;
   readonly onPickFiles: (files: File[]) => void;
 }) {
   return (
     <input
       ref={ref}
       type="file"
+      accept={accept}
       multiple
       className="hidden"
       onChange={(event) => {

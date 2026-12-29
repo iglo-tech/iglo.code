@@ -56,7 +56,9 @@ it("sends citations alone or before a general reply and only acknowledges empty 
     freeText: quotes + "\n\nWait",
   });
   expect(answerFor(emptyDraft, "done")).toEqual({ action: "ack" });
+  expect(answerFor(emptyDraft, "done", true)).toEqual({});
   expect(hasCardAnswer(emptyDraft, "reply")).toBe(true);
   expect(answerFor(emptyDraft, "reply")).toEqual({ action: "ack" });
+  expect(answerFor(emptyDraft, "reply", true)).toEqual({});
   expect(answerFor(emptyDraft, "question")).toBeNull();
 });

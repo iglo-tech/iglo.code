@@ -57,7 +57,7 @@ export function BotCard({
   disabled,
   commands,
   change,
-  send,
+  acknowledge,
   move,
 }: {
   card: BotCardRecord;
@@ -66,7 +66,7 @@ export function BotCard({
   disabled: boolean;
   commands: BotCommands;
   change: (change: Change) => void;
-  send: () => void;
+  acknowledge: (() => void) | undefined;
   move: (status: "open" | "later" | "dismissed") => void;
 }) {
   const gt = useGT(),
@@ -302,8 +302,8 @@ export function BotCard({
         >
           <MessagesSquareIcon className="size-3.5" />
         </Link>
-        {canAck && open && answerFor(draft, card.kind)?.action === "ack" && (
-          <Button size="xs" disabled={locked} onClick={send}>{gt`Ack`}</Button>
+        {canAck && open && acknowledge && answerFor(draft, card.kind)?.action === "ack" && (
+          <Button size="xs" disabled={locked} onClick={acknowledge}>{gt`Ack`}</Button>
         )}
         <Menu>
           <MenuTrigger

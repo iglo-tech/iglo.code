@@ -64,6 +64,7 @@ The most common defect in this repo is a change that works on the path you teste
 - **Reverse states.** If you added a way in, add the way out and the way to see it. Snooze needs unsnooze. Close needs reopen. A one-way door is a bug.
 - **Bot completion.** Acknowledgements, status changes and enrichments advance Fleet card `updatedAt`. Only the request timestamp recorded by the completion verifier ties a done card to the current request.
 - **Thread visibility.** A linked task can belong to a different project than its parent. Keep sidebar filtering and active-row resolution on the same project scope.
+- **Bot images.** Fleet caps request bodies at 512 KiB. Keep uploads out of Fleet answers. Deliver the images to the worker before closing the card, using the signed upload path on the resolved peer origin for linked workers.
 - **Fleet evidence.** Browser Refresh on Fleet is a document reload. A later route change can still see the previous navigation type. A cgroup kill can be a deliberately limited job. Keep it separate from system OOM and current alerts. Thread attribution needs run or scope evidence and orchestration read access, even through a peer.
 - **Connection modes.** Local (loopback) and Tailscale Serve behave differently. Multi-device and multi-environment cases are real.
 - **Languages.** User-facing text ships in every locale: translate new keys in `apps/web/src/i18n/translations` after `vp run i18n:generate` (`vp run i18n:check` gates it). See [14_i18n.md](docs/internals/14_i18n.md).

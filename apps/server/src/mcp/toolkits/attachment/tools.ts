@@ -50,6 +50,7 @@ const AttachmentDiscardTool = Tool.make("attachment_discard", {
   parameters: AttachmentDeleteInput,
   success: Schema.Struct({}),
 }).annotate(Tool.Destructive, true);
+export const MAX_MCP_ATTACHMENTS = 8;
 const AttachmentSendTool = Tool.make("thread_send_attachments", {
   ...shared,
   dependencies: [...shared.dependencies, DocumentText.DocumentText, Digest.Digest],
@@ -61,7 +62,7 @@ const AttachmentSendTool = Tool.make("thread_send_attachments", {
     message: Schema.optional(Schema.String.check(Schema.isMaxLength(120000))),
     attachments: Schema.Array(McpAttachmentInput).check(
       Schema.isMinLength(1),
-      Schema.isMaxLength(8),
+      Schema.isMaxLength(MAX_MCP_ATTACHMENTS),
     ),
   }),
   success: Schema.Struct({

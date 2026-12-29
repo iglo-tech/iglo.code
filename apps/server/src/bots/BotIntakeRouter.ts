@@ -18,8 +18,9 @@ export const make = Effect.fn("BotIntakeRouter.make")(function* (
   return Effect.fn("BotIntakeRouter.send")(function* (input: typeof B.IntakeInput.Type) {
     const bot = yield* client.getBot(input.botId);
     if (bot.archived) return yield* failure("Bot is archived.");
+    const message = input.text.trim() ? input.text : "Image message";
     const snapshot =
-      input.forceNewThread && !input.targetThread
+      (!input.text.trim() || input.forceNewThread) && !input.targetThread
         ? undefined
         : yield* client.threads(bot.id, input.targetThread ? "all" : "active");
     const active = snapshot?.threads.slice(0, 25) ?? [];
@@ -32,7 +33,7 @@ export const make = Effect.fn("BotIntakeRouter.make")(function* (
       )
     )
       return yield* failure("Unknown bot thread.");
-    let result = route(input, active);
+    let result = route({ ...input, text: message }, active);
     if (!result) {
       const prompt =
         'Choose a clear continuation only. Return JSON {"decision":"existing","threadId":"...","confidence":"high"|"low"} or {"decision":"new","title":"short title"}.\n' +
@@ -54,16 +55,21 @@ export const make = Effect.fn("BotIntakeRouter.make")(function* (
       target && snapshot
         ? snapshot
         : yield* client.register(bot.id, { environmentId, threadId, title });
-    yield* threads.send({ environmentId, threadId }, input.text, {
-      intakeBotId: bot.id,
-      cardIds: [],
-      fleetVersion,
-    });
+    yield* threads.send(
+      { environmentId, threadId },
+      message,
+      {
+        intakeBotId: bot.id,
+        cardIds: [],
+        fleetVersion,
+      },
+      input.attachments,
+    );
     if (needsName(bot.name)) {
       const generated = yield* generate(
         bot,
         "Return only a 2–5 word bot name describing this first task, in its language.\n" +
-          encodePrompt(input.text),
+          encodePrompt(message),
       ).pipe(Effect.orElseSucceed(() => ""));
       const words = (text: string) =>
         text
@@ -74,7 +80,7 @@ export const make = Effect.fn("BotIntakeRouter.make")(function* (
           .slice(0, 5)
           .map((word) => word.slice(0, 24));
       const suggested = words(generated);
-      const fallback = words(input.text);
+      const fallback = words(message);
       const name = (
         suggested.length >= 2
           ? suggested

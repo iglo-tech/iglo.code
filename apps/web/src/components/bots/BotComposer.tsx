@@ -1,23 +1,26 @@
-import { plainCardText } from "./botCardText";
 import type { BotCardRecord, BotRecord } from "@t3tools/contracts/bots";
 import { useGT } from "gt-react";
-import { ArrowUpIcon, CornerUpLeftIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, CornerUpLeftIcon, ImageIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { BotCommands } from "../../state/bots";
 import {
   ComposerPromptEditorTiptap as ComposerPromptEditor,
   type ComposerPromptEditorHandle,
 } from "../ComposerPromptEditorTiptap";
-import { EMPTY_COMPOSER_CONTEXT_RECORDS } from "../composerContextPresentation";
+import { ComposerAttachButton, ComposerAttachInput } from "../chat/ComposerAttachmentStrip";
+import { ComposerImageThumbnail } from "../chat/ComposerImageThumbnail";
 import { ComposerSurface, composerMainSurfaceClassName } from "../chat/ComposerSurface";
+import { makeWorkspaceFileDropHandlers, splitTransferredFiles } from "../chat/workspaceFileDrop";
+import { EMPTY_COMPOSER_CONTEXT_RECORDS } from "../composerContextPresentation";
 import { Button } from "../ui/button";
 import { Popover, PopoverTrigger, PopoverPopup } from "../ui/popover";
-import { Switch } from "../ui/switch";
 import { Spinner } from "../ui/spinner";
+import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { BotMachinePicker, BotModelPicker } from "./BotPickers";
-import type { useBotDraft } from "./useBotDraft";
+import { plainCardText } from "./botCardText";
 import { availableChoices, hasCardAnswer, type Draft, type Change } from "./botCards.logic";
+import type { useBotDraft } from "./useBotDraft";
 
 export function BotComposer({
   bot,
@@ -25,13 +28,11 @@ export function BotComposer({
   card,
   open,
   draft,
-  draftKey,
-  task,
+  recipient,
   change,
   commands,
   sending,
   answered,
-  unsaved,
   send,
   select,
   detach,
@@ -42,13 +43,11 @@ export function BotComposer({
   card: BotCardRecord | undefined;
   open: readonly BotCardRecord[];
   draft: Draft;
-  draftKey: string;
-  task: ReturnType<typeof useBotDraft>;
+  recipient: ReturnType<typeof useBotDraft>;
   change: (input: Change) => void;
   commands: BotCommands;
   sending: boolean;
   answered: boolean;
-  unsaved: boolean;
   send: () => void;
   select: (card: BotCardRecord) => void;
   detach: () => void;
@@ -72,21 +71,37 @@ export function BotComposer({
   const setText = (freeText: string) => {
     change({ freeText });
   };
+  const { images, unsaved, key: draftKey } = recipient;
   const disabled = sending;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const addFiles = (files: File[]) => {
+    if (!disabled && !answered) void recipient.addImages(files);
+  };
+  const drop = makeWorkspaceFileDropHandlers({
+    setDragActive: setDragging,
+    addFiles,
+    addFolders: addFiles,
+  });
   const choices = card ? availableChoices(draft, card) : [];
   const stale = choices.length !== draft.selectedOptionIds.length;
-  const ready = card ? !answered && !stale && hasCardAnswer(draft, card.kind) : !!text.trim();
+  const ready =
+    !recipient.preparing &&
+    (card
+      ? !answered && !stale && hasCardAnswer(draft, card.kind, !!images.length)
+      : !!text.trim() || !!images.length);
   const submit = async () => {
     if (!ready || disabled) return;
     if (card) {
       send();
       return;
     }
-    const result = await task.submit((current) =>
+    const result = await recipient.submit((current) =>
       commands.intake({
         botId: bot.id,
         text: current.freeText.trim(),
         forceNewThread: current.forceNewThread,
+        ...(images.length ? { images } : {}),
       }),
     );
     if (!result) return;
@@ -113,7 +128,13 @@ export function BotComposer({
           className="mb-1 px-2 text-xs text-warning"
         >{gt`This draft is only in this tab. Closing or reloading it will lose your changes.`}</p>
       )}
-      <ComposerSurface.Shell>
+      <ComposerSurface.Shell
+        onDragEnter={drop.onDragEnter}
+        onDragOver={drop.onDragOver}
+        onDragLeave={drop.onDragLeave}
+        onDropCapture={drop.onDrop}
+        className={dragging ? "rounded-2xl ring-2 ring-primary" : undefined}
+      >
         <ComposerSurface.Host>
           <div data-chat-composer-main-surface="true" className={composerMainSurfaceClassName()}>
             <div data-chat-composer-surface="true">
@@ -164,6 +185,34 @@ export function BotComposer({
                 </div>
               )}
               <div ref={editorHost} className="px-4 py-3">
+                {images.length > 0 && (
+                  <div className="mb-3 flex max-w-full gap-2 overflow-x-auto">
+                    {images.map((image) => (
+                      <div
+                        key={image.id}
+                        className="relative size-16 shrink-0 overflow-hidden rounded-lg border border-border/80 bg-background"
+                      >
+                        <ComposerImageThumbnail
+                          file={image.file}
+                          alt={image.name}
+                          className="size-full object-cover"
+                          fallback={<ImageIcon className="size-4" />}
+                        />
+                        <span className="absolute right-1 top-1 flex">
+                          <Button
+                            variant="media-close"
+                            size="icon-xs"
+                            disabled={disabled || answered || recipient.preparing}
+                            onClick={() => recipient.removeImage(image)}
+                            aria-label={gt`Remove ${{ name: image.name }}`}
+                          >
+                            <XIcon />
+                          </Button>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <ComposerPromptEditor
                   editorRef={editorRef}
                   draftKey={draftKey}
@@ -180,7 +229,12 @@ export function BotComposer({
                         : gt`Message ${{ name: bot.name }}… (type @ to reply to a card)`
                   }
                   className="max-h-40 min-h-10"
-                  onPaste={() => {}}
+                  onPaste={(event) => {
+                    const { files } = splitTransferredFiles(event.clipboardData);
+                    if (!files.length) return;
+                    event.preventDefault();
+                    addFiles(files);
+                  }}
                   onChange={(value, pos, _expanded, _adjacent, _ids, changed) => {
                     setCursor(pos);
                     if (changed) {
@@ -197,9 +251,16 @@ export function BotComposer({
               </div>
               <div data-chat-composer-footer="true" className="flex items-end gap-1 px-2 pb-2">
                 <fieldset
-                  disabled={disabled}
+                  disabled={disabled || answered}
                   className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-xs"
                 >
+                  <ComposerAttachInput
+                    key={draftKey}
+                    ref={fileInput}
+                    accept="image/gif,image/heic,image/heif,image/jpeg,image/png,image/webp"
+                    onPickFiles={addFiles}
+                  />
+                  <ComposerAttachButton onOpenPicker={() => fileInput.current?.click()} />
                   <BotModelPicker
                     role="worker"
                     machine={bot.defaultEnvironmentId}
@@ -261,7 +322,11 @@ export function BotComposer({
                   onClick={() => void submit()}
                   className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground hover:bg-message-action-hover disabled:opacity-64"
                 >
-                  {disabled ? <Spinner /> : <ArrowUpIcon className="size-5" />}
+                  {disabled || recipient.preparing ? (
+                    <Spinner />
+                  ) : (
+                    <ArrowUpIcon className="size-5" />
+                  )}
                 </button>
               </div>
             </div>

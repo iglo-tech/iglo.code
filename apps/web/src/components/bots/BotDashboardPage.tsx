@@ -136,7 +136,8 @@ export function Dashboard({
   });
   const pin = selectedCardId !== undefined && selectedCardId === view.id;
   const implicitTask =
-    !!task.draft.freeText && (!card || (view.implicitTask && (sameRoute || pin)));
+    (!!task.draft.freeText || !!task.images.length || task.preparing) &&
+    (!card || (view.implicitTask && (sameRoute || pin)));
   if (!loading && (!sameRoute || view.id !== card?.id || implicitTask !== view.implicitTask)) {
     setView({
       route: selectedCardId,
@@ -221,9 +222,13 @@ export function Dashboard({
     const current = canvas.current;
     const result = await response.submit(async (latest) => {
       if (availableChoices(latest, card).length !== latest.selectedOptionIds.length) return null;
-      const answer = answerFor(draftForCard(latest, card), card.kind);
+      const answer = answerFor(draftForCard(latest, card), card.kind, !!response.images.length);
       if (!answer) return null;
-      const saved = await commands.answer({ cardId: card.id, answer });
+      const saved = await commands.answer({
+        cardId: card.id,
+        answer,
+        ...(response.images.length ? { images: response.images } : {}),
+      });
       return saved?.card.id === card.id &&
         saved.card.botId === card.botId &&
         saved.card.status === "answered"
@@ -345,7 +350,7 @@ export function Dashboard({
               commands={commands}
               change={change}
               move={move}
-              send={send}
+              acknowledge={response.images.length || response.preparing ? undefined : send}
             />
           ) : (
             <p className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
@@ -364,14 +369,12 @@ export function Dashboard({
         (bot || reply) && (
           <BotComposer
             key={task.key}
-            draftKey={reply ? response.key : task.key}
             bot={owner}
             editorRef={editorRef}
             card={reply}
             open={lists.open.filter((c) => c.botId === owner.id)}
             draft={reply ? draft : task.draft}
-            task={task}
-            unsaved={reply ? response.unsaved : task.unsaved}
+            recipient={reply ? response : task}
             change={reply ? change : task.change}
             commands={commands}
             sending={sending}

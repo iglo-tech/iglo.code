@@ -142,6 +142,7 @@ export const layer = McpToolAccess.toLayer(
               projection.thread.id,
               input,
             );
+            const botReplyTo = yield* McpInvocationContext.linkedBotReplyTo(scope);
             const result = yield* sendToThread({
               retryable: input.clientRequestId !== undefined,
               projectId: projection.thread.projectId,
@@ -153,6 +154,7 @@ export const layer = McpToolAccess.toLayer(
               ...(caller === undefined && scope.client?.senderThread !== undefined
                 ? { linkedSender: scope.client.senderThread }
                 : {}),
+              ...(botReplyTo && { botReplyTo }),
               text: input.message ?? "",
               attachments,
               mode: "auto",

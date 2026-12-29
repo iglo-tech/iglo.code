@@ -70,7 +70,19 @@ export const make = Effect.fn("BotAnswerDelivery.make")(function* (send: BotThre
       const { environmentId, threadId } = card;
       const key = environmentId.length + "-" + environmentId + threadId;
       const group = groups.get(key) ?? { target: { environmentId, threadId }, pending: [] };
-      group.pending.push({ entry, index, message: formatAnswer(card, entry.answer) });
+      const count = entry.attachments?.length ?? 0;
+      const answer =
+        count && !entry.answer.freeText?.trim()
+          ? {
+              ...entry.answer,
+              freeText: count === 1 ? "[1 image attached]" : `[${count} images attached]`,
+            }
+          : entry.answer;
+      group.pending.push({
+        entry: { ...entry, answer },
+        index,
+        message: formatAnswer(card, answer),
+      });
       groups.set(key, group);
     }
     const results: Array<typeof B.AnswerResult.Type> = [];
@@ -82,15 +94,18 @@ export const make = Effect.fn("BotAnswerDelivery.make")(function* (send: BotThre
         .filter(Boolean)
         .join("\n\n");
       const cardIds = pending.map(({ entry }) => entry.cardId);
+      const images = pending.flatMap(({ entry }) => entry.attachments ?? []);
       const delivery = text
-        ? yield* Effect.result(send(target, text, { cardIds, fleetVersion }))
+        ? yield* Effect.result(send(target, text, { cardIds, fleetVersion }, images))
         : undefined;
       const failed = delivery && Result.isFailure(delivery);
       if (failed) error ??= delivery.failure;
       // Fleet's answer transition is irreversible. Silent acknowledgements need no delivery.
       for (const { entry, index, message } of pending) {
         if (failed && message !== null) continue;
-        const result = yield* Effect.result(client.answer(entry));
+        const result = yield* Effect.result(
+          client.answer({ cardId: entry.cardId, answer: entry.answer }),
+        );
         if (Result.isFailure(result)) {
           error ??= result.failure;
           continue;

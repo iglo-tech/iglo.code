@@ -1,25 +1,39 @@
 import { CommandId, MessageId, ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { BotRecord, BotTarget } from "@t3tools/contracts/bots";
+import type { ChatImageAttachment } from "@t3tools/contracts/chatAttachment";
 import type { BotReplyTo } from "@t3tools/contracts/composerContext";
 import { BOT_BRIEF_MAX_LENGTH } from "@t3tools/contracts/orchestrationV2";
 import {
   OrchestratorMcpThreadReadPage,
   OrchestratorMcpThreadSendResult,
 } from "@t3tools/contracts/orchestratorMcp";
+import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import * as Clock from "effect/Clock";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as HttpClient from "effect/http/HttpClient";
+import { resolveAttachmentPath } from "../attachmentStore.ts";
+import { ServerConfig } from "../config.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
+import { AttachmentToolkit, MAX_MCP_ATTACHMENTS } from "../mcp/toolkits/attachment/tools.ts";
 import { ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
-import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
+import {
+  attachmentIsPendingUpload,
+  validateAttachmentLimits,
+} from "../orchestration-v2/AttachmentClaims.ts";
 import { ThreadLaunchService } from "../orchestration-v2/ThreadLaunchService.ts";
+import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
+import { makeAttachmentSender } from "../orchestration-v2/ThreadMessageIntake.ts";
 import { PeerLinks } from "../peer/PeerLinks.ts";
 import { PeerMcpClient } from "../peer/PeerMcpClient.ts";
+import { uploadPeerAttachment } from "../peer/uploadPeerAttachment.ts";
 import { ManagedProjectFolders } from "../project/ManagedProjectFolders.ts";
 import { ProjectService } from "../project/ProjectService.ts";
+import type { DocumentText } from "../provider/DocumentText.ts";
 import { ProviderRegistry } from "../provider/ProviderRegistry.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { failure } from "./WorkerdBotsClient.ts";
@@ -46,6 +60,101 @@ export const makeRemote = (
       success,
     });
   });
+
+export const makeSend = Effect.fn("BotThreads.makeSend")(function* (
+  local: EnvironmentId,
+  remote: ReturnType<typeof makeRemote>,
+) {
+  const links = yield* PeerLinks;
+  const threads = yield* ThreadManagementService;
+  const random = yield* SecureRandom.SecureRandom;
+  const sendToThread = yield* makeAttachmentSender;
+  const intakeContext = yield* Effect.context<
+    ThreadManagementService | FileSystem.FileSystem | ServerConfig | DocumentText
+  >();
+  const { attachmentsDir } = yield* ServerConfig;
+  const fs = yield* FileSystem.FileSystem;
+  const http = yield* HttpClient.HttpClient;
+  const upload = Effect.fn("BotThreads.upload")(function* (
+    environmentId: EnvironmentId,
+    image: ChatImageAttachment,
+  ) {
+    const path = resolveAttachmentPath({ attachmentsDir, attachment: image });
+    if (!path) return yield* failure("Invalid image attachment.");
+    const missing = () => failure("Image upload not found. Attach it again.");
+    const info = yield* fs.stat(path).pipe(Effect.mapError(missing));
+    if (Number(info.size) !== image.sizeBytes)
+      return yield* failure("Image size does not match the upload.");
+    const bytes = yield* fs.readFile(path).pipe(Effect.mapError(missing));
+    if (imageMimeTypeFromBytes(bytes) !== image.mimeType.toLowerCase())
+      return yield* failure("Invalid image type.");
+    const { type, name, mimeType, sizeBytes } = image;
+    const prepared = yield* remote(
+      environmentId,
+      "attachment_prepare_upload",
+      { upload: { type, name, mimeType, sizeBytes } },
+      AttachmentToolkit.tools.attachment_prepare_upload.successSchema,
+    );
+    const { url } = yield* links.resolve(environmentId);
+    yield* uploadPeerAttachment(http, url, prepared.relativeUrl, bytes, mimeType);
+    return { type, name, mimeType, sizeBytes, id: prepared.attachmentId };
+  });
+  return Effect.fn("BotThreads.send")(
+    function* (
+      { environmentId, threadId }: BotTarget,
+      text: string,
+      botReplyTo?: BotReplyTo,
+      attachments: readonly ChatImageAttachment[] = [],
+    ) {
+      yield* validateAttachmentLimits(attachments);
+      if (!attachments.every(attachmentIsPendingUpload))
+        return yield* failure("Attach images from pending uploads only.");
+      if (environmentId !== local && attachments.length) {
+        if (attachments.length > MAX_MCP_ATTACHMENTS)
+          return yield* failure(
+            `Linked environments accept up to ${MAX_MCP_ATTACHMENTS} images per message.`,
+          );
+        const images = yield* Effect.forEach(attachments, (attachment) =>
+          upload(environmentId, attachment),
+        );
+        yield* remote(
+          environmentId,
+          "thread_send_attachments",
+          { threadId, message: text, attachments: images },
+          AttachmentToolkit.tools.thread_send_attachments.successSchema,
+          botReplyTo,
+        );
+        return;
+      }
+      if (environmentId !== local) {
+        yield* remote(
+          environmentId,
+          "thread_send",
+          { threadId, message: text },
+          OrchestratorMcpThreadSendResult,
+          botReplyTo,
+        );
+        return;
+      }
+      const { thread } = yield* threads.getThreadRecords(threadId, []);
+      yield* sendToThread({
+        retryable: false,
+        projectId: thread.projectId,
+        threadId,
+        commandId: CommandId.make(yield* random.uuidV4()),
+        messageId: MessageId.make(yield* random.uuidV4()),
+        ...(botReplyTo && { botReplyTo }),
+        text,
+        attachments,
+        mode: "auto",
+        createdBy: "user",
+        creationSource: "server",
+      }).pipe(Effect.provide(intakeContext));
+    },
+    Effect.asVoid,
+    Effect.mapError((error) => failure(error.message)),
+  );
+});
 
 export const make = Effect.gen(function* () {
   const local = yield* (yield* ServerEnvironment).getEnvironmentId;
@@ -149,34 +258,7 @@ export const make = Effect.gen(function* () {
     },
     Effect.mapError((error) => failure(error.message)),
   );
-  const send = Effect.fn("BotThreads.send")(
-    function* ({ environmentId, threadId }: BotTarget, text: string, botReplyTo?: BotReplyTo) {
-      if (environmentId !== local) {
-        yield* remote(
-          environmentId,
-          "thread_send",
-          { threadId, message: text },
-          OrchestratorMcpThreadSendResult,
-          botReplyTo,
-        );
-        return;
-      }
-      const { thread } = yield* threads.getThreadRecords(threadId, []);
-      yield* threads.sendToThread({
-        projectId: thread.projectId,
-        threadId,
-        commandId: CommandId.make(yield* random.uuidV4()),
-        messageId: MessageId.make(yield* random.uuidV4()),
-        ...(botReplyTo && { botReplyTo }),
-        text,
-        attachments: [],
-        mode: "auto",
-        createdBy: "user",
-        creationSource: "server",
-      });
-    },
-    Effect.mapError((error) => failure(error.message)),
-  );
+  const send = yield* makeSend(local, remote);
   const recent = Effect.fn("BotThreads.recent")(
     function* ({ environmentId, threadId }: BotTarget) {
       if (environmentId !== local) {
