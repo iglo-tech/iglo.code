@@ -453,6 +453,7 @@ interface PromptBaseline {
   readonly sessionId: string;
   readonly identity: { readonly dev: number; readonly ino: number } | undefined;
   readonly startIndex: number | undefined;
+  wakeStartIndex: number | undefined;
 }
 
 // Where each check's prompt started, so a prompt-steer can read the whole turn.
@@ -538,7 +539,10 @@ const readWarningFailure = Effect.fn("AntigravityTurnOutcome.readWarning")(funct
     { type: ERROR_STEP_TYPE, payload, reachedModel: false },
     now,
   );
-  return outcome?.failure.class === "usage_limit" ? outcome.failure : undefined;
+  if (outcome?.failure.class !== "usage_limit") return undefined;
+  if (baseline !== undefined)
+    baseline.wakeStartIndex = Math.max(baseline.wakeStartIndex ?? -1, index);
+  return outcome.failure;
 });
 
 /**
@@ -586,15 +590,20 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
       Effect.map((index) => index ?? -1),
       Effect.orElseSucceed(() => undefined),
     ));
-  const baseline = { root: before.root, sessionId, identity: before.identity, startIndex };
+  const baseline = {
+    root: before.root,
+    sessionId,
+    identity: before.identity,
+    startIndex,
+    wakeStartIndex: startIndex,
+  };
   if (startIndex === undefined) {
-    promptBaselines.set(typedOnly, baseline);
     yield* Effect.logWarning("Could not read the Antigravity session log before the prompt.");
-    return typedOnly;
   }
   // A turn baseline from an earlier copy of this session's log has no bearing on this one.
   const turnBaseline = turnStart === undefined ? undefined : promptBaselines.get(turnStart);
   const turnStartIndex =
+    startIndex !== undefined &&
     turnBaseline?.startIndex !== undefined &&
     turnBaseline.root === before.root &&
     turnBaseline.sessionId === sessionId &&
@@ -605,23 +614,19 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
         turnBaseline.identity.ino === before.identity.ino))
       ? turnBaseline.startIndex
       : startIndex;
-  let wakeStartIndex = startIndex;
   const check: PromptOutcomeCheck = Effect.fn("AntigravityTurnOutcome.check")(function* (
     result: EffectAcpSchema.PromptResponse,
     options?: CheckOptions,
   ) {
     const wake = options?.wake === true;
+    const index = wake ? baseline.wakeStartIndex : startIndex;
+    if (index === undefined) return yield* typedOnly(result);
     const file = yield* currentSessionFile(profileDirectory, sessionId, baseline);
     const step =
       file !== undefined
         ? yield* readSteps(
             file,
-            lastStepAfter(
-              wake ? wakeStartIndex : startIndex,
-              turnStartIndex,
-              turnStart !== undefined,
-              wake,
-            ),
+            lastStepAfter(index, turnStartIndex ?? index, turnStart !== undefined, wake),
           ).pipe(
             Effect.tapError(() =>
               Effect.logWarning("Could not read the Antigravity session log after the prompt."),
@@ -632,10 +637,11 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
     // A delayed check has no anchor for relative resets. Live warnings capture them at receipt.
     const retired = options?.retired === true;
     const now = retired || wake ? undefined : yield* DateTime.now;
+    // Never attribute the foreground prompt's own steps to a later buffered wake.
+    if (step !== undefined)
+      baseline.wakeStartIndex = Math.max(baseline.wakeStartIndex ?? -1, step.index);
     const failure = turnFailure(result.stopReason, step, now);
     if (failure !== undefined) return failure;
-    // Never attribute the foreground prompt's own steps to a later buffered wake.
-    if (step !== undefined) wakeStartIndex = Math.max(wakeStartIndex, step.index);
     // The reply finished but session/prompt never answered.
     if (retired) return step?.plannerFinal === true ? ("completed" as const) : undefined;
     return step?.blankReply === true && result.stopReason === "end_turn" ? BLANK_REPLY : undefined;

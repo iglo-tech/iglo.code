@@ -2301,31 +2301,53 @@ describe("AntigravityAdapter work after the prompt ends", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 
-  it.effect("fails a buffered wake whose native quota error is followed by a task notice", () =>
-    Effect.gen(function* () {
-      const profile = yield* makeAgyProfile();
-      const agy = yield* openAgyHarness({
-        profileDirectory: profile.dir,
-        flavorOverrides: { hasPendingReply: () => Effect.succeed(false) },
-      });
-      assert.equal((yield* agy.thread.turn("start")).terminal.status, "completed");
-      yield* profile.appendStep(
-        17,
-        3,
-        'RESOURCE_EXHAUSTED (code 429): {"reason":"QUOTA_EXHAUSTED","quotaResetTimeStamp":"2031-02-03T04:05:06Z"}',
-      );
-      yield* profile.appendStep(101, 3, "task finished");
-      yield* agy.send(u.msg("Background activity updated."));
-      yield* agy.offers[0]!.dispatchIfCurrent!(Effect.void);
-      const wake = yield* agy.thread.startTurn("continue", agy.continuation);
-      yield* TestClock.adjust("2 minutes");
-      const terminal = yield* wake.awaitTerminal();
-      assert.equal(terminal.status, "failed");
-      assert.deepInclude(terminal.failure, {
-        class: "usage_limit",
-        resetAt: "2031-02-03T04:05:06.000Z",
-      });
-    }).pipe(Effect.provide(layerSession)),
+  it.effect.each([true, false])(
+    "a buffered wake counts only its own quota error before a task notice (new=%s)",
+    (newError) =>
+      Effect.gen(function* () {
+        const profile = yield* makeAgyProfile();
+        const release = yield* Deferred.make<void>();
+        const agy = yield* openRunningCommand(
+          { WaitMsBeforeAsync: 500 },
+          {
+            profileDirectory: profile.dir,
+            agentVersion: "1.6.1",
+            beforeFirstPromptEnds: Deferred.await(release),
+            hasPendingReply: () => Effect.succeed(false),
+          },
+        );
+        const first = yield* agy.thread.startTurn("start");
+        yield* agy.harness.awaitEventOf(
+          "turn_item.updated",
+          (e) => e.turnItem.type === "assistant_message",
+        );
+        yield* quotaStep(profile, "30m");
+        yield* agy.send(quotaChunk(1, "30m"));
+        yield* Deferred.succeed(release, undefined);
+        assert.equal((yield* first.awaitTerminal()).failure?.class, "usage_limit");
+        if (newError)
+          yield* profile.appendStep(
+            17,
+            3,
+            'RESOURCE_EXHAUSTED (code 429): {"reason":"QUOTA_EXHAUSTED","quotaResetTimeStamp":"2031-02-03T04:05:06Z"}',
+          );
+        yield* profile.appendStep(101, 3, "task finished");
+        yield* agy.send(u.cmdDone(agy.command));
+        yield* agy.send(u.msg("Background activity updated."));
+        yield* agy.offers[0]!.dispatchIfCurrent!(Effect.void);
+        const wake = yield* agy.thread.startTurn("continue", agy.continuation);
+        yield* TestClock.adjust("2 minutes");
+        const terminal = yield* wake.awaitTerminal();
+        if (!newError) {
+          assert.equal(terminal.status, "completed");
+          return;
+        }
+        assert.equal(terminal.status, "failed");
+        assert.deepInclude(terminal.failure, {
+          class: "usage_limit",
+          resetAt: "2031-02-03T04:05:06.000Z",
+        });
+      }).pipe(Effect.provide(layerSession)),
   );
 
   it.effect("steers a continuation run that keeps working after its wake", () =>

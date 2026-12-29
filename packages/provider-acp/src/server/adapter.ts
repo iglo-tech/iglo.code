@@ -13028,7 +13028,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               const previous = yield* Ref.get(lastPromptedTurn);
               if (
                 previous?.nativeThreadId === requestedSessionId &&
-                previous.finalizedStatus === "completed"
+                (previous.finalizedStatus === "completed" || previous.finalizedStatus === "failed")
               ) {
                 context.inactivityOutcomeCheck = previous.inactivityOutcomeCheck;
               }
