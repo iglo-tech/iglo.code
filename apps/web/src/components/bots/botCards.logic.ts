@@ -6,7 +6,7 @@ import type {
   BotCardAnswer,
 } from "@t3tools/contracts/bots";
 
-const priority = { blocker: 0, decision: 1, question: 2, done: 3 };
+const priority = { blocker: 0, decision: 1, question: 2, reply: 3, done: 4 };
 export function cardsFor(
   cards: readonly BotCardRecord[],
   status: BotCardStatus,
@@ -106,6 +106,7 @@ export function availableChoices(draft: Draft, card: BotCardRecord) {
 export function hasCardAnswer(draft: Draft, kind: BotCardRecord["kind"]) {
   return (
     kind === "done" ||
+    kind === "reply" ||
     draft.selectedOptionIds.length > 0 ||
     !!draft.freeText.trim() ||
     draft.notes.some((note) => "text" in note || !!note.comment.trim())
@@ -130,7 +131,7 @@ export function answerFor(draft: Draft, kind: BotCardRecord["kind"]): BotCardAns
     .filter(Boolean)
     .join("\n\n");
   if (!freeText && !draft.selectedOptionIds.length && !Object.keys(itemComments).length)
-    return kind === "done" ? { action: "ack" } : null;
+    return kind === "done" || kind === "reply" ? { action: "ack" } : null;
   return {
     ...(draft.selectedOptionIds.length ? { selectedOptionIds: draft.selectedOptionIds } : {}),
     ...(Object.keys(itemComments).length ? { itemComments } : {}),

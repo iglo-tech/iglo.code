@@ -104,7 +104,7 @@ it("archives and reopens bot settings from the archive", async () => {
 });
 
 it("routes intake automatically unless New thread is checked, and acknowledges without a reply", async () => {
-  const data = fixture([card("done", { kind: "done", items: [] })]);
+  const data = fixture([card("done", { kind: "done", selectionMode: "none", items: [] })]);
   await using screen = await render(<Dashboard data={data} botId={bot.id} />);
   await button("New task").click();
   await screen.getByRole("textbox").click();
@@ -124,6 +124,23 @@ it("routes intake automatically unless New thread is checked, and acknowledges w
   });
   await button("Ack").click();
   expect(data.commands.answer).toHaveBeenCalledWith({ cardId: "done", answer: { action: "ack" } });
+});
+it("acknowledges an informational reply unless the user writes a follow-up", async () => {
+  const data = fixture([card("reply", { kind: "reply", selectionMode: "none", items: [] })]);
+  await using screen = await render(<Dashboard data={data} botId={bot.id} />);
+  await button("Ack").click();
+  expect(data.commands.answer).toHaveBeenLastCalledWith({
+    cardId: "reply",
+    answer: { action: "ack" },
+  });
+  await screen.getByRole("textbox").click();
+  await userEvent.keyboard("Check the rollout");
+  await expect.element(button("Ack")).not.toBeInTheDocument();
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenLastCalledWith({
+    cardId: "reply",
+    answer: { freeText: "Check the rollout" },
+  });
 });
 
 it("creates a bot from an empty inbox and points unconfigured servers to Fleet", async () => {

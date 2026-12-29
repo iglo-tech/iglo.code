@@ -28,7 +28,11 @@ it.effect("coalesces structured replies and silently records empty done acknowle
     assert.deepEqual(sent, [
       "## Choose (question)\nSelected: One\n- [Two]: Minimal\nNote: Please\n\n## Next (question)\nAction: decline",
     ]);
-    const done = yield* client.post({ ...post, kind: "done" });
+    const done = yield* client.post({
+      ...post,
+      kind: "done",
+      items: [{ ...post.items[0], kind: "point" }],
+    });
     const result = yield* delivery.answer({
       cardId: done.card.id,
       answer: { action: "ack", itemComments: { a: " " } },
@@ -36,6 +40,10 @@ it.effect("coalesces structured replies and silently records empty done acknowle
     assert.isNull(result.deliveredTo);
     assert.equal((yield* client.getCard(done.card.id)).status, "answered");
     assert.lengthOf(sent, 1);
+    const reply = yield* client.post({ ...post, kind: "reply", items: [] });
+    assert.isNull(
+      (yield* delivery.answer({ cardId: reply.card.id, answer: { action: "ack" } })).deliveredTo,
+    );
     const pending = yield* client.post(post);
     yield* Effect.flip(
       delivery.answerBatch({
@@ -47,6 +55,21 @@ it.effect("coalesces structured replies and silently records empty done acknowle
     );
     assert.lengthOf(sent, 1);
     assert.equal((yield* client.getCard(pending.card.id)).status, "open");
+    for (const kind of ["reply", "done"] as const) {
+      const result = yield* client.post({
+        ...post,
+        kind,
+        items: [{ ...post.items[0], kind: "point" }],
+      });
+      yield* delivery.answer({
+        cardId: result.card.id,
+        answer: {
+          action: "ack",
+          ...(kind === "reply" ? { freeText: "Follow up" } : { itemComments: { a: "Follow up" } }),
+        },
+      });
+      assert.include(sent.at(-1)!, "Follow up");
+    }
   }).pipe(Effect.provide(layer)),
 );
 
@@ -86,7 +109,11 @@ it.effect("only commits successful groups and silent acknowledgements across hos
     const client = yield* WorkerdBotsClient;
     const local = yield* client.post(post);
     const remote = yield* client.post({ ...post, environmentId: EnvironmentId.make("peer") });
-    const done = yield* client.post({ ...post, kind: "done" });
+    const done = yield* client.post({
+      ...post,
+      kind: "done",
+      items: [{ ...post.items[0], kind: "point" }],
+    });
     const delivery = yield* make((target) =>
       target.environmentId === post.environmentId ? Effect.fail(failure("offline")) : Effect.void,
     );

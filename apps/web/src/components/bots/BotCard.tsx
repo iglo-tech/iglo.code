@@ -72,7 +72,7 @@ export function BotCard({
     recommend: gt`Recommend`,
     visualize: gt`Visualize`,
   };
-  const done = card.kind === "done";
+  const canAck = card.kind === "done" || card.kind === "reply";
   const open = card.status === "open";
   const locked = disabled || busy !== null;
   const article = useRef<HTMLElement>(null);
@@ -286,7 +286,7 @@ export function BotCard({
         )}
         <time dateTime={date}>{formatRelativeTimeLabel(date, m)}</time>
         <span className="ms-auto" />
-        {done && open && answerFor(draft, card.kind)?.action === "ack" && (
+        {canAck && open && answerFor(draft, card.kind)?.action === "ack" && (
           <Button size="xs" disabled={locked} onClick={send}>{gt`Ack`}</Button>
         )}
         <Menu>
@@ -418,10 +418,21 @@ function CardKind({ kind }: { kind: BotCardRecord["kind"] }) {
     blocker: gt`Blocker`,
     decision: gt`Decision`,
     question: gt`Question`,
+    reply: gt({ context: "noun, informational bot response" })`Reply`,
     done: gt`Done`,
   };
   return (
-    <Badge variant={kind === "done" ? "success" : kind === "blocker" ? "warning" : "info"}>
+    <Badge
+      variant={
+        kind === "done"
+          ? "success"
+          : kind === "blocker"
+            ? "warning"
+            : kind === "reply"
+              ? "secondary"
+              : "info"
+      }
+    >
       {labels[kind]}
     </Badge>
   );

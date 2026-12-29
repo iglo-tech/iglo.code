@@ -55,6 +55,7 @@ export interface LocalJobSubmission {
 export interface LocalJobCompletion {
   readonly job: LocalJob;
   readonly report: string;
+  readonly delivered: Effect.Effect<void>;
 }
 
 export type LocalJobCanceller = "user" | "agent" | "thread";
@@ -82,6 +83,7 @@ export class LocalJobRunner extends Context.Service<
     /** Moves a queued job to the head of the queue. */
     readonly promote: (jobId: LocalJobId) => Effect.Effect<LocalJob, LocalJobError>;
     readonly cancelThread: (threadId: ThreadId) => Effect.Effect<void>;
+    readonly hasWakeForRun: (threadId: ThreadId) => Effect.Effect<boolean>;
     readonly threadJobs: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<LocalJob>>;
     readonly snapshot: Effect.Effect<LocalJobQueueSnapshot>;
     readonly subscribe: Effect.Effect<
@@ -129,6 +131,7 @@ const make = Effect.gen(function* () {
   const layerScope = yield* Effect.scope;
 
   const records = new Map<string, JobRecord>();
+  const pendingWakes = new Map<LocalJobId, ThreadId>();
   const lock = yield* Semaphore.make(1);
   let seq = 0;
   let memoryUsedPercent: number | null = null;
@@ -281,14 +284,18 @@ const make = Effect.gen(function* () {
   );
 
   /** Wakes the job's thread unless someone is waiting on the call or the thread itself stopped it. */
-  const announce = (record: JobRecord, job: LocalJob) =>
-    job.threadId !== null &&
-    record.waiters === 0 &&
-    record.stoppedBy?.reason !== "shutdown" &&
-    record.stoppedBy?.by !== "agent" &&
-    record.stoppedBy?.by !== "thread"
-      ? PubSub.publish(completionsHub, { job, report: jobReport(job, record.log) })
-      : Effect.void;
+  const announce = (record: JobRecord, job: LocalJob) => {
+    const delivered = Effect.sync(() => {
+      pendingWakes.delete(job.id);
+    });
+    return job.threadId !== null &&
+      record.waiters === 0 &&
+      record.stoppedBy?.reason !== "shutdown" &&
+      record.stoppedBy?.by !== "agent" &&
+      record.stoppedBy?.by !== "thread"
+      ? PubSub.publish(completionsHub, { job, report: jobReport(job, record.log), delivered })
+      : delivered;
+  };
 
   const finish = Effect.fn("LocalJobRunner.finish")(function* (
     record: JobRecord,
@@ -491,7 +498,12 @@ const make = Effect.gen(function* () {
         waiters: input.waitFor === undefined ? 0 : 1,
       };
       applyLimits(record, budgetOf(settings));
-      yield* lock.withPermits(1)(Effect.sync(() => records.set(id, record)));
+      yield* lock.withPermits(1)(
+        Effect.sync(() => {
+          records.set(id, record);
+          if (input.threadId) pendingWakes.set(id, input.threadId);
+        }),
+      );
       yield* Effect.annotateCurrentSpan({ "job.id": id, "job.profile": profile });
       yield* pumpAndPublish;
       if (input.waitFor !== undefined) yield* holdUntilEnd(record, input.waitFor);
@@ -657,6 +669,9 @@ const make = Effect.gen(function* () {
     cancel,
     promote,
     cancelThread,
+    hasWakeForRun: Effect.fn("LocalJobRunner.hasWakeForRun")((threadId: ThreadId) =>
+      Effect.sync(() => Array.from(pendingWakes.values()).includes(threadId)),
+    ),
     threadJobs,
     snapshot,
     subscribe: subscribeBeforeSnapshotWithoutMutex(changes, snapshot),

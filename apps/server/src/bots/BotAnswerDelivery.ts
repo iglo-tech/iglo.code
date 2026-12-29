@@ -28,7 +28,13 @@ function formatAnswer(card: B.BotCardRecord, answer: B.BotCardAnswer) {
     return note ? ["- [" + label + "]: " + note] : [];
   });
   const note = answer.freeText?.trim();
-  if (card.kind === "done" && answer.action === "ack" && !comments.length && !note) return null;
+  if (
+    (card.kind === "done" || card.kind === "reply") &&
+    answer.action === "ack" &&
+    !comments.length &&
+    !note
+  )
+    return null;
   const selected = card.items
     .filter((item) => answer.selectedOptionIds?.includes(item.id))
     .map((item) => item.label);

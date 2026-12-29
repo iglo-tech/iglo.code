@@ -103,11 +103,13 @@ when nothing has changed. Times are Unix milliseconds.
 | `POST /v1/bots/:id/archive`              | Set `archived` to true or false.                                                                                                                                                                   |
 | `GET /v1/bots/:id/threads?status=active` | List newest updates first. Also accepts `closed` or `all`.                                                                                                                                         |
 | `POST /v1/bots/:id/threads`              | Register or update `environmentId`, `threadId`, `title`, optional `summary` and `status` (defaults to active).                                                                                     |
-| `GET /v1/cards?status=open`              | Filter by optional `botId` and `sinceVersion`. Status also accepts `later`, `answered`, `dismissed` or `all`. Blockers come first, then decisions, questions and done cards.                       |
+| `GET /v1/cards?status=open`              | Filter by optional `botId` and `sinceVersion`. Status also accepts `later`, `answered`, `dismissed` or `all`. Blockers come first, then decisions, questions, replies and done cards.              |
 | `POST /v1/cards`                         | Supply `botId`, `environmentId`, `threadId`, `kind`, `title` and `body`. Optionally include `dedupeKey`, up to 30 `items` and `selectionMode` (single, multi or none). Registers missing threads.  |
 | `POST /v1/cards/:id/status`              | Set `status` to open, later or dismissed. Reopen deferred or dismissed cards with open.                                                                                                            |
 | `POST /v1/cards/:id/answer`              | Send an `answer` object with optional `selectedOptionIds`, `itemComments`, `freeText` and `action` (submit, ack or decline).                                                                       |
 | `POST /v1/cards/:id/enrich`              | Append `action` (explain, describe, recommend or visualize), optional `itemId`, `format` (markdown, or html for visualize) and `content`. Keeps the latest 20 entries.                             |
+
+Deploy the updated worker before enabling replies on servers. The Bots object upgrades older card tables transactionally without changing the inbox version. Informational `reply` and completed `done` cards require `selectionMode: "none"` (the default for both) and reject options. The server records the request timestamp in `verifiedFor` only after a successful completion check. A guarded post or close with a stale `expectedVersion` returns 409.
 
 Use one `option` item per choice and put its details in the description. Use
 `point` items for standalone facts or omit items for a simple message. Mixing

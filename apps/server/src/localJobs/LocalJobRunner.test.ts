@@ -29,6 +29,7 @@ it.live("runs one job at a time, best priority first, and wakes the thread with 
       timeoutMinutes: 1,
       threadId,
     });
+    expect(yield* runner.hasWakeForRun(threadId)).toBe(true);
     const queued = yield* runner.snapshot;
     expect(queued.queued.map((job) => [job.id, job.queuePosition])).toEqual([
       [failing.id, 1],
@@ -49,6 +50,9 @@ it.live("runs one job at a time, best priority first, and wakes the thread with 
     expect(Option.getOrThrow(woke).report).toContain("failed with exit code 3");
     expect(Option.getOrThrow(woke).report).toContain("boom");
 
+    expect(yield* runner.hasWakeForRun(threadId)).toBe(true);
+    yield* Option.getOrThrow(woke).delivered;
+    expect(yield* runner.hasWakeForRun(threadId)).toBe(false);
     const last = yield* runner.awaitEnd(scheduled.id, "30 seconds");
     expect(Option.getOrThrow(last).status).toBe("succeeded");
     const log = yield* runner.log({ jobId: scheduled.id });

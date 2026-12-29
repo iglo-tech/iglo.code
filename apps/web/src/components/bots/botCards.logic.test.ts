@@ -5,6 +5,7 @@ import { bot, card } from "../../../test/fixtures/botFixtures";
 it("orders active cards by priority, then most recently updated", () => {
   const cards = [
     card("done", { kind: "done" }),
+    card("reply", { kind: "reply" }),
     card("older"),
     card("question", { kind: "question" }),
     card("newer", { updatedAt: 4 }),
@@ -17,6 +18,7 @@ it("orders active cards by priority, then most recently updated", () => {
     "newer",
     "older",
     "question",
+    "reply",
     "done",
   ]);
 });
@@ -39,7 +41,7 @@ it("separates selection modes and attaches feedback to each quote", () => {
   });
   expect(answerFor(one, "done")).toEqual({ selectedOptionIds: ["pilot"] });
 });
-it("sends citations alone or before a general reply and only acknowledges empty Done cards", () => {
+it("sends citations alone or before a general reply and only acknowledges empty Done and Reply cards", () => {
   const draft = {
     ...emptyDraft,
     notes: [
@@ -54,5 +56,7 @@ it("sends citations alone or before a general reply and only acknowledges empty 
     freeText: quotes + "\n\nWait",
   });
   expect(answerFor(emptyDraft, "done")).toEqual({ action: "ack" });
+  expect(hasCardAnswer(emptyDraft, "reply")).toBe(true);
+  expect(answerFor(emptyDraft, "reply")).toEqual({ action: "ack" });
   expect(answerFor(emptyDraft, "question")).toBeNull();
 });

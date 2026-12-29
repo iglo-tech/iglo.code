@@ -24,6 +24,17 @@ const query = (input: Record<string, string | number | undefined>) => {
   return params.size ? "?" + params.toString() : "";
 };
 
+export function invalidChoices({ kind, items, selectionMode }: typeof B.PostInput.Type) {
+  if (
+    (kind === "reply" || kind === "done") &&
+    ((selectionMode ?? "none") !== "none" || items?.some((item) => item.kind === "option"))
+  )
+    return failure(
+      'Use kind "decision" or "question" for choices. Reply and done require selectionMode "none" and no options.',
+    );
+  return undefined;
+}
+
 export const makeClient = (
   client: HttpClient.HttpClient,
   connection: { url: string; token: string } | undefined,
@@ -64,7 +75,8 @@ export const makeClient = (
   );
   const list = (input: typeof B.ListInput.Type) =>
     request("bots?includeArchived=" + (input.includeArchived ? "1" : "0"), B.ListResult);
-  const cards = (input: typeof B.CardsInput.Type) => request("cards" + query(input), B.CardsResult);
+  const cards = (input: typeof B.CardsInput.Type & Partial<B.BotTarget>) =>
+    request("cards" + query(input), B.CardsResult);
   return {
     list,
     cards,
@@ -73,13 +85,24 @@ export const makeClient = (
       request("bots/" + segment(id) + "/archive", B.BotResult, { archived }),
     threads: (id: string, status: B.BotThreadStatus | "all" = "active") =>
       request("bots/" + segment(id) + "/threads?status=" + status, B.ThreadsResult),
-    register: (id: string, input: B.BotThreadInput) =>
+    register: (id: string, input: B.BotThreadInput & { expectedVersion?: number }) =>
       request("bots/" + segment(id) + "/threads", B.ThreadResult, input),
-    post: (input: typeof B.PostInput.Type & B.BotTarget & { botId: string }) => {
+    post: (
+      input: typeof B.PostInput.Type &
+        B.BotTarget & { botId: string; verifiedFor?: number; expectedVersion?: number },
+    ) => {
+      const invalid = invalidChoices(input);
+      if (invalid) return Effect.fail(invalid);
       const { items } = input;
       if (items?.some((item) => item.kind !== items[0]?.kind))
         return Effect.fail(failure(`Card not posted. ${botCardGuidance}`));
-      return request("cards", B.PostResult, input);
+      return request(
+        "cards",
+        B.PostResult,
+        input.kind === "done" || input.kind === "reply"
+          ? { ...input, selectionMode: "none" }
+          : input,
+      );
     },
     answer: ({ cardId, answer }: typeof B.AnswerInput.Type) =>
       request("cards/" + segment(cardId) + "/answer", B.CardResult, { answer }),

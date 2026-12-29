@@ -1,6 +1,7 @@
 import * as B from "@t3tools/contracts/bots";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
+import * as BotCompletionGuard from "../../../bots/BotCompletionGuard.ts";
 import { WorkerdBotsClient, failure } from "../../../bots/WorkerdBotsClient.ts";
 import { ThreadManagementService } from "../../../orchestration-v2/ThreadManagementService.ts";
 import { McpInvocationContext, requireThreadScope } from "../../McpInvocationContext.ts";
@@ -9,6 +10,7 @@ import { BotsToolkit, type ResolveInput, type UpdateInput } from "./tools.ts";
 
 export function operations(
   client: WorkerdBotsClient["Service"],
+  guard: BotCompletionGuard.BotCompletionGuard["Service"],
   target: B.BotTarget,
   title: string,
   botId?: string,
@@ -20,7 +22,7 @@ export function operations(
       const id = botId ?? input.botId;
       if (!id || (input.botId && input.botId !== id))
         return yield* failure("Use the worker's bot or specify botId outside a bot thread.");
-      return yield* client.post({ ...input, ...target, botId: id });
+      return yield* guard.post({ ...input, ...target, botId: id });
     }),
     resolve: Effect.fn("Bots.resolve")(function* (input: typeof ResolveInput.Type) {
       if (!owns(yield* client.getCard(input.cardId)))
@@ -32,11 +34,14 @@ export function operations(
     update: Effect.fn("Bots.update")(function* (input: typeof UpdateInput.Type) {
       if (!botId) return yield* failure("This thread has no bot.");
       const current = (yield* client.threads(botId, "all")).threads.find(owns);
+      const status = input.status ?? current?.status ?? "active";
+      const check = status === "closed" ? yield* guard.close({ ...target, botId }) : {};
       return yield* client.register(botId, {
+        ...check,
         ...target,
         title,
         summary: input.summary ?? current?.summary ?? "",
-        status: input.status ?? current?.status ?? "active",
+        status,
       });
     }),
   };
@@ -47,6 +52,7 @@ const caller = Effect.gen(function* () {
   const { thread } = yield* (yield* ThreadManagementService).getThreadRecords(threadId, []);
   return operations(
     yield* WorkerdBotsClient,
+    yield* BotCompletionGuard.BotCompletionGuard,
     { environmentId: scope.environmentId, threadId },
     thread.title,
     thread.bot?.botId,
