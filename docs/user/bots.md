@@ -14,7 +14,7 @@ On the dashboard, type a request and press Enter. If you're replying to a card, 
 
 Bots and the work they start use Default mode. You can still ask for a written plan. Updating the server switches older bot conversations to Default without restarting their work, changing approval settings or moving cards out of Later. If you attach a schedule to an existing conversation, that conversation keeps its own mode.
 
-When a bot splits a request into independent tasks in the same project, each task has its own topic. You can follow active work under the bot in the sidebar. A finished plan or reply appears as a card even if the worker didn't create one, and a newer automatic reply replaces an earlier open one on the same topic (unanswered questions and snoozed cards stay open). Internal helpers stay grouped with the task they support.
+When a bot splits a request into independent tasks in the same project, each task has its own topic. You can follow active work under the bot in the sidebar. Only cards explicitly posted by a worker appear on the dashboard; plain assistant replies, progress updates, and internal coordination stay in the worker thread. Internal helpers stay grouped with the task they support.
 
 ## Answer cards
 

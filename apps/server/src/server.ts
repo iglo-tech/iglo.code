@@ -1055,9 +1055,7 @@ const layerMakeRoutes = Layer.mergeAll(
     PreviewTunnel.routeLayer,
     ServerHttp.layerStaticAndDevRoute,
     Ws.layer.pipe(Layer.provide(Bots.layer)),
-    Layer.effectDiscard(BotResults.start()).pipe(
-      Layer.provide(Layer.merge(ProjectionStoreV2.layer, RuntimeLayer.layerEventSink)),
-    ),
+    Layer.effectDiscard(BotResults.start()).pipe(Layer.provide(RuntimeLayer.layerEventSink)),
     speechStreamRouteLayer,
     SpeechSynthesisStreams.speechSynthesisAudioRouteLayer,
   ),
