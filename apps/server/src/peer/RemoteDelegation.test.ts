@@ -256,14 +256,25 @@ const boxProjects: ReadonlyArray<Project> = [
 interface BoxOptions {
   readonly defaultThreadEnvMode?: "local" | "worktree";
   readonly workspaceRoot?: string;
+  readonly providers?: ReadonlyArray<ServerProvider>;
+  readonly usageLimitResetGraceMinutes?: number | null;
 }
 
 const serveBox = (thread: BoxThread, options?: BoxOptions) =>
   servePeer(box, boxToolkitLayer(thread, options)).pipe(
     Effect.tap((peer) =>
-      options?.defaultThreadEnvMode === undefined
-        ? Effect.void
-        : peer.settings.updateSettings({ defaultThreadEnvMode: options.defaultThreadEnvMode }),
+      Effect.gen(function* () {
+        if (options?.defaultThreadEnvMode !== undefined) {
+          yield* peer.settings.updateSettings({
+            defaultThreadEnvMode: options.defaultThreadEnvMode,
+          });
+        }
+        if (options?.usageLimitResetGraceMinutes !== undefined) {
+          yield* peer.settings.updateSettings({
+            usageLimitResetGraceMinutes: options.usageLimitResetGraceMinutes,
+          });
+        }
+      }),
     ),
   );
 
@@ -782,13 +793,16 @@ const boxToolkitLayer = (thread: BoxThread, options?: BoxOptions) => {
       }),
     ),
   );
-  const boxClaudeAdapter: ProviderAdapter.ProviderAdapter["Service"] = {
-    instanceId: boxClaude.instanceId,
-    driver: boxClaude.driver,
-    getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
-    planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
-    openSession: () => Effect.die("No provider process needed"),
-  };
+  const boxProviders = options?.providers ?? [boxClaude];
+  const boxAdapters: ReadonlyArray<ProviderAdapter.ProviderAdapter["Service"]> = boxProviders.map(
+    (provider) => ({
+      instanceId: provider.instanceId,
+      driver: provider.driver,
+      getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
+      planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
+      openSession: () => Effect.die("No provider process needed"),
+    }),
+  );
   const layerBoxEnv = Layer.succeed(ServerEnvironment.ServerEnvironment, {
     getEnvironmentId: Effect.succeed(box.environmentId),
     getDescriptor: Effect.succeed(box),
@@ -819,8 +833,8 @@ const boxToolkitLayer = (thread: BoxThread, options?: BoxOptions) => {
         ),
       ),
     ),
-    Layer.provide(ProviderRegistryMock.layer([boxClaude])),
-    Layer.provide(ProviderAdapterRegistry.layerFromAdapters([boxClaudeAdapter])),
+    Layer.provide(ProviderRegistryMock.layer(boxProviders)),
+    Layer.provide(ProviderAdapterRegistry.layerFromAdapters(boxAdapters)),
     Layer.provide(
       Layer.effect(
         ProjectService.ProjectService,
@@ -2824,4 +2838,155 @@ it.effect("delegations stay in the peer project root unless worktree isolation i
       });
     }),
   ).pipe(Effect.provide(Layer.merge(NodeHttpServer.layerTest, NodeServices.layer))),
+);
+
+it.effect(
+  "remote orchestrator_capabilities and delegate_task respect the peer's live quota and grace window",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const agPrivate = ProviderInstanceId.make("antigravity");
+        const agBusiness = ProviderInstanceId.make("antigravity_firmowy");
+        const agDriver = ProviderDriverKind.make("antigravity");
+        const resetAt = "2099-12-31T07:00:00.000Z";
+        const boxProviders: ReadonlyArray<ServerProvider> = [
+          {
+            instanceId: agPrivate,
+            driver: agDriver,
+            displayName: "Private",
+            enabled: true,
+            installed: true,
+            status: "ready",
+            version: null,
+            auth: { status: "authenticated" },
+            checkedAt: "2026-12-29T15:50:00.000Z",
+            models: [
+              { slug: "gemini-4-neon", name: "Gemini Neon", isCustom: false, capabilities: null },
+              { slug: "claude-opus-5-5", name: "Claude Opus", isCustom: false, capabilities: null },
+            ],
+            slashCommands: [],
+            skills: [],
+            usageLimits: {
+              checkedAt: "2026-12-29T15:50:00.000Z",
+              windows: [
+                {
+                  id: "gemini-5h",
+                  kind: "session",
+                  label: "Gemini",
+                  usedPercent: 100,
+                  resetsAt: resetAt,
+                },
+                {
+                  id: "3p-5h",
+                  kind: "session",
+                  label: "Claude and GPT",
+                  usedPercent: 0,
+                  resetsAt: resetAt,
+                },
+              ],
+            },
+          },
+          {
+            instanceId: agBusiness,
+            driver: agDriver,
+            displayName: "Business",
+            enabled: true,
+            installed: true,
+            status: "ready",
+            version: null,
+            auth: { status: "authenticated" },
+            checkedAt: "2026-12-29T15:50:00.000Z",
+            models: [
+              { slug: "gemini-4-neon", name: "Gemini Neon", isCustom: false, capabilities: null },
+              { slug: "claude-opus-5-5", name: "Claude Opus", isCustom: false, capabilities: null },
+            ],
+            slashCommands: [],
+            skills: [],
+            usageLimits: {
+              checkedAt: "2026-12-29T15:50:00.000Z",
+              windows: [
+                {
+                  id: "gemini-5h",
+                  kind: "session",
+                  label: "Gemini",
+                  usedPercent: 34.5,
+                  resetsAt: resetAt,
+                },
+              ],
+            },
+          },
+        ];
+        const { thread, b, a } = yield* setupDelegation({
+          box: { providers: boxProviders, usageLimitResetGraceMinutes: 60 },
+        });
+
+        // Remote capabilities hides Private's Gemini pool while keeping 3p and Business intact.
+        const capsResult = yield* a.call("orchestrator_capabilities", {
+          environmentId: box.environmentId,
+        });
+        expect(capsResult.isError, JSON.stringify(capsResult.content)).toBe(false);
+        const caps = JSON.parse((capsResult.content[0] as { readonly text: string }).text) as {
+          readonly providers: ReadonlyArray<{
+            readonly providerInstanceId: string;
+            readonly canRunChildTask: boolean;
+            readonly models: ReadonlyArray<{ readonly id: string }>;
+            readonly constraints: ReadonlyArray<string>;
+          }>;
+        };
+        const privateCap = caps.providers.find((p) => p.providerInstanceId === agPrivate);
+        expect(privateCap?.canRunChildTask).toBe(true);
+        expect(privateCap?.models.map((m) => m.id)).toEqual(["claude-opus-5-5"]);
+        expect(privateCap?.constraints.join(" ")).toContain(resetAt);
+
+        const businessCap = caps.providers.find((p) => p.providerInstanceId === agBusiness);
+        expect(businessCap?.canRunChildTask).toBe(true);
+        expect(businessCap?.models.map((m) => m.id)).toEqual(["gemini-4-neon", "claude-opus-5-5"]);
+
+        // Explicit target on Private's exhausted Gemini pool fails fast on the peer.
+        const blocked = yield* a.call("delegate_task", {
+          task: "Use exhausted gemini",
+          target: {
+            environmentId: box.environmentId,
+            providerInstanceId: agPrivate,
+            model: "gemini-4-neon",
+          },
+          clientRequestId: "remote-quota-blocked",
+        });
+        expect(blocked.isError).toBe(true);
+        expect(JSON.stringify(blocked.content)).toContain(resetAt);
+
+        // Driver-level target for gemini-4-neon routes to the healthy sibling instance on the peer.
+        const routed = yield* a.call("delegate_task", {
+          task: "Use healthy gemini",
+          target: {
+            environmentId: box.environmentId,
+            driverKind: agDriver,
+            model: "gemini-4-neon",
+          },
+          clientRequestId: "remote-quota-routed",
+        });
+        expect(routed.isError, JSON.stringify(routed.content)).toBe(false);
+        expect((yield* Ref.get(thread.launchedWith))?.modelSelection).toEqual({
+          instanceId: agBusiness,
+          model: "gemini-4-neon",
+        });
+
+        // Disabling automatic hiding on the peer immediately restores Private's Gemini pool.
+        yield* b.settings.updateSettings({ usageLimitResetGraceMinutes: null });
+        const restored = yield* a.call("delegate_task", {
+          task: "Use gemini with hiding disabled",
+          target: {
+            environmentId: box.environmentId,
+            providerInstanceId: agPrivate,
+            model: "gemini-4-neon",
+          },
+          clientRequestId: "remote-quota-disabled",
+        });
+        expect(restored.isError, JSON.stringify(restored.content)).toBe(false);
+        expect((yield* Ref.get(thread.launchedWith))?.modelSelection).toEqual({
+          instanceId: agPrivate,
+          model: "gemini-4-neon",
+        });
+      }),
+    ).pipe(Effect.provide(Layer.merge(NodeHttpServer.layerTest, NodeServices.layer))),
 );

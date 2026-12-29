@@ -33,6 +33,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
   providerBadgeText?: string | undefined;
   showNewBadge?: boolean;
   unavailable?: boolean;
+  quotaUnavailable?: boolean;
   notice?: string | undefined;
   jumpLabel?: string | null;
   disabledReason?: string | null;
@@ -103,6 +104,10 @@ export const ModelListRow = memo(function ModelListRow(props: {
           {props.unavailable ? (
             <Badge variant="outline" size="sm">
               <T context="badge on a model that cannot be selected">Unavailable</T>
+            </Badge>
+          ) : props.quotaUnavailable ? (
+            <Badge variant="outline" size="sm">
+              <T context="badge on a model whose usage limit is reached">Limit reached</T>
             </Badge>
           ) : null}
         </div>

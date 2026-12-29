@@ -447,10 +447,11 @@ function visibleModels(provider: ServerProvider, preferences: ModelPreferences) 
 function listCapabilityModels(input: {
   readonly provider: ServerProvider;
   readonly preferences: ModelPreferences;
+  readonly visible?: ReadonlyArray<ServerProviderModel> | undefined;
   readonly isPinned: (model: ServerProviderModel) => boolean;
   readonly searchTerms: ReadonlyArray<string>;
 }) {
-  const visible = visibleModels(input.provider, input.preferences);
+  const visible = input.visible ?? visibleModels(input.provider, input.preferences);
   const { instanceId, driver, displayName } = input.provider;
   const providerText = foldSearchText(`${instanceId} ${driver} ${displayName ?? ""}`);
   // Whole ids like "codex-work" and their parts both name the provider.
@@ -2251,6 +2252,11 @@ const make = Effect.gen(function* () {
    */
   const instanceDefaultModel = Effect.fn("OrchestratorMcpService.instanceDefaultModel")(function* (
     provider: ServerProvider,
+    options?: {
+      readonly preferAvailableQuota?: boolean;
+      readonly nowMs?: number;
+      readonly graceMinutes?: number | null;
+    },
   ) {
     const settings = yield* serverSettings.getSettings.pipe(
       Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
@@ -2264,8 +2270,35 @@ const make = Effect.gen(function* () {
       provider,
       settings.providerModelPreferences?.[provider.instanceId],
     );
-    return (models.find((model) => starred.has(model.slug)) ?? models[0] ?? provider.models[0])
-      ?.slug;
+    const ordered = [
+      ...models.filter((model) => starred.has(model.slug)),
+      ...models.filter((model) => !starred.has(model.slug)),
+    ];
+    if (options?.preferAvailableQuota === true && ordered.length > 0) {
+      const nowMs = options.nowMs ?? DateTime.toEpochMillis(yield* DateTime.now);
+      const graceMinutes =
+        options.graceMinutes !== undefined
+          ? options.graceMinutes
+          : settings.usageLimitResetGraceMinutes;
+      const sources = usageLimitSources ? yield* usageLimitSources.current : [];
+      let withinGraceModel: string | undefined;
+      for (const candidate of ordered) {
+        const limit = yield* DelegateLaunches.activeProviderQuotaLimit({
+          provider,
+          model: candidate.slug,
+          nowMs,
+          graceMinutes,
+          launches: delegateLaunches,
+          sources,
+        });
+        if (limit === null) return candidate.slug;
+        if (!limit.unavailable && withinGraceModel === undefined) {
+          withinGraceModel = candidate.slug;
+        }
+      }
+      if (withinGraceModel !== undefined) return withinGraceModel;
+    }
+    return (ordered[0] ?? provider.models[0])?.slug;
   });
 
   const resolveTarget = Effect.fn("OrchestratorMcpService.resolveTarget")(function* (input: {
@@ -2318,6 +2351,20 @@ const make = Effect.gen(function* () {
         ...healthyCandidates.filter((candidate) => candidate !== inheritedCandidate),
       ];
       const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+      const settings =
+        input.preferAvailableQuota === true
+          ? yield* serverSettings.getSettings.pipe(
+              Effect.mapError(() =>
+                failure("orchestration_error", "Unable to read server settings."),
+              ),
+            )
+          : undefined;
+      const graceMinutes = settings?.usageLimitResetGraceMinutes ?? null;
+      const sources =
+        input.preferAvailableQuota === true && usageLimitSources
+          ? yield* usageLimitSources.current
+          : [];
+      let firstWithinGraceEnabled: ProviderInstanceId | undefined;
       let firstQuotaExhaustedEnabled: ProviderInstanceId | undefined;
       for (const candidate of orderedCandidates) {
         const enabledForProject =
@@ -2340,23 +2387,32 @@ const make = Effect.gen(function* () {
               ? input.parent.thread.modelSelection.model
               : input.skipProjectEnablementFilter === true
                 ? candidate.models[0]?.slug
-                : yield* instanceDefaultModel(candidate));
+                : yield* instanceDefaultModel(candidate, {
+                    preferAvailableQuota: true,
+                    nowMs,
+                    graceMinutes,
+                  }));
           const limit = yield* DelegateLaunches.activeProviderQuotaLimit({
             provider: candidate,
             model: candidateModel ?? null,
             nowMs,
+            graceMinutes,
             launches: delegateLaunches,
-            usageSources: usageLimitSources,
+            sources,
           });
           if (limit !== null) {
-            firstQuotaExhaustedEnabled ??= candidate.instanceId;
+            if (!limit.unavailable) {
+              firstWithinGraceEnabled ??= candidate.instanceId;
+            } else {
+              firstQuotaExhaustedEnabled ??= candidate.instanceId;
+            }
             continue;
           }
         }
         instanceId = candidate.instanceId;
         break;
       }
-      instanceId ??= firstQuotaExhaustedEnabled;
+      instanceId ??= firstWithinGraceEnabled ?? firstQuotaExhaustedEnabled;
       if (instanceId === undefined) {
         return yield* failure(
           "provider_unavailable",
@@ -2404,7 +2460,10 @@ const make = Effect.gen(function* () {
         : input.skipProjectEnablementFilter === true
           ? // A retry only replays its accepted command, so it resolves as before preferences.
             provider.models[0]?.slug
-          : yield* instanceDefaultModel(provider));
+          : yield* instanceDefaultModel(
+              provider,
+              input.preferAvailableQuota === true ? { preferAvailableQuota: true } : {},
+            ));
     if (model === undefined) {
       return yield* failure(
         "model_unavailable",
@@ -3736,6 +3795,8 @@ const make = Effect.gen(function* () {
         .split(/\s+/)
         .filter(Boolean);
       const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+      const graceMinutes = settings.usageLimitResetGraceMinutes;
+      const usageSources = usageLimitSources ? yield* usageLimitSources.current : [];
       const capabilityProviders = yield* Effect.forEach(providers, (provider) =>
         Effect.gen(function* () {
           // Snapshots list instances any project enables; delegate_task checks the caller's project.
@@ -3749,56 +3810,139 @@ const make = Effect.gen(function* () {
                   provider,
                   model: null,
                   nowMs,
+                  graceMinutes,
                   launches: delegateLaunches,
-                  usageSources: usageLimitSources,
+                  sources: usageSources,
                 })
               : null;
-          const constraints =
-            accountQuota === null
-              ? baseConstraints
-              : [
-                  ...baseConstraints,
-                  DelegateLaunches.formatQuotaLimitConstraint(accountQuota.resetAt),
-                ];
           const isFavorite = (model: ServerProviderModel) =>
             (settings.favorites ?? []).some(
               (favorite) =>
                 favorite.provider === provider.instanceId &&
                 resolveModelFavoriteSlug([provider], favorite) === model.slug,
             );
+          const preferences = settings.providerModelPreferences?.[provider.instanceId];
+          const allVisible = visibleModels(provider, preferences);
+          if (baseConstraints.length > 0 || accountQuota?.unavailable === true) {
+            const constraints =
+              accountQuota?.unavailable === true
+                ? [
+                    ...baseConstraints,
+                    DelegateLaunches.formatQuotaLimitConstraint(accountQuota.resetAt),
+                  ]
+                : baseConstraints;
+            const { listed, omitted } =
+              accountQuota?.unavailable === true
+                ? { listed: [] as ReadonlyArray<ServerProviderModel>, omitted: 0 }
+                : listCapabilityModels({
+                    provider,
+                    preferences,
+                    visible: allVisible,
+                    searchTerms,
+                    isPinned: (model) =>
+                      model.isCustom ||
+                      (inherited?.instanceId === provider.instanceId &&
+                        inherited.model === model.slug) ||
+                      isFavorite(model),
+                  });
+            return {
+              providerInstanceId: provider.instanceId,
+              driverKind: provider.driver,
+              displayName: provider.displayName ?? null,
+              models: listed.map((model) => {
+                const options = model.capabilities?.optionDescriptors ?? [];
+                return {
+                  id: model.slug,
+                  ...(model.name.toLowerCase() === model.slug.toLowerCase()
+                    ? {}
+                    : { label: model.name }),
+                  ...(options.length === 0 ? {} : { options: options.map(capabilityModelOption) }),
+                  ...(isFavorite(model) ? { favorite: true as const } : {}),
+                };
+              }),
+              ...(omitted === 0 ? {} : { omittedModels: omitted }),
+              ...(provider.supportedRuntimeModes === undefined ||
+              provider.supportedRuntimeModes.length === 0
+                ? {}
+                : { runtimeModes: [...provider.supportedRuntimeModes] }),
+              canRunChildTask: false,
+              canRunCrossProviderChildTask: false,
+              constraints: [...constraints],
+            };
+          }
+          const modelQuotas = new Map<string, DelegateLaunches.ActiveProviderQuotaLimit>();
+          const availableVisible: Array<ServerProviderModel> = [];
+          const hiddenResetAts: Array<string | null> = [];
+          for (const model of allVisible) {
+            const modelQuota = yield* DelegateLaunches.activeProviderQuotaLimit({
+              provider,
+              model: model.slug,
+              nowMs,
+              graceMinutes,
+              launches: delegateLaunches,
+              sources: usageSources,
+            });
+            if (modelQuota?.unavailable === true) {
+              hiddenResetAts.push(modelQuota.resetAt);
+              continue;
+            }
+            if (modelQuota !== null) {
+              modelQuotas.set(model.slug, modelQuota);
+            }
+            availableVisible.push(model);
+          }
+          if (allVisible.length > 0 && availableVisible.length === 0) {
+            const earliestReset = hiddenResetAts
+              .filter((value): value is string => value !== null)
+              .map((iso) => ({ iso, ms: Date.parse(iso) }))
+              .filter((entry) => Number.isFinite(entry.ms))
+              .toSorted((left, right) => left.ms - right.ms)[0]?.iso;
+            return {
+              providerInstanceId: provider.instanceId,
+              driverKind: provider.driver,
+              displayName: provider.displayName ?? null,
+              models: [],
+              ...(provider.supportedRuntimeModes === undefined ||
+              provider.supportedRuntimeModes.length === 0
+                ? {}
+                : { runtimeModes: [...provider.supportedRuntimeModes] }),
+              canRunChildTask: false,
+              canRunCrossProviderChildTask: false,
+              constraints: [DelegateLaunches.formatQuotaLimitConstraint(earliestReset ?? null)],
+            };
+          }
           const { listed, omitted } = listCapabilityModels({
             provider,
-            preferences: settings.providerModelPreferences?.[provider.instanceId],
+            preferences,
+            visible: availableVisible,
             searchTerms,
             isPinned: (model) =>
               model.isCustom ||
               (inherited?.instanceId === provider.instanceId && inherited.model === model.slug) ||
               isFavorite(model),
           });
-          const models = yield* Effect.forEach(listed, (model) =>
-            Effect.gen(function* () {
-              const options = model.capabilities?.optionDescriptors ?? [];
-              const modelQuota =
-                baseConstraints.length === 0 && accountQuota === null
-                  ? yield* DelegateLaunches.activeProviderQuotaLimit({
-                      provider,
-                      model: model.slug,
-                      nowMs,
-                      launches: delegateLaunches,
-                      usageSources: usageLimitSources,
-                    })
-                  : null;
-              return {
-                id: model.slug,
-                ...(model.name.toLowerCase() === model.slug.toLowerCase()
-                  ? {}
-                  : { label: model.name }),
-                ...(options.length === 0 ? {} : { options: options.map(capabilityModelOption) }),
-                ...(isFavorite(model) ? { favorite: true as const } : {}),
-                ...(modelQuota === null ? {} : { usageLimitResetAt: modelQuota.resetAt }),
-              };
-            }),
-          );
+          const models = listed.map((model) => {
+            const options = model.capabilities?.optionDescriptors ?? [];
+            const modelQuota = modelQuotas.get(model.slug) ?? null;
+            return {
+              id: model.slug,
+              ...(model.name.toLowerCase() === model.slug.toLowerCase()
+                ? {}
+                : { label: model.name }),
+              ...(options.length === 0 ? {} : { options: options.map(capabilityModelOption) }),
+              ...(isFavorite(model) ? { favorite: true as const } : {}),
+              ...(modelQuota === null ? {} : { usageLimitResetAt: modelQuota.resetAt }),
+            };
+          });
+          const constraints =
+            hiddenResetAts.length > 0
+              ? [
+                  DelegateLaunches.formatHiddenQuotaModelsConstraint(
+                    hiddenResetAts.length,
+                    hiddenResetAts,
+                  ),
+                ]
+              : [];
           return {
             providerInstanceId: provider.instanceId,
             driverKind: provider.driver,
@@ -3809,9 +3953,9 @@ const make = Effect.gen(function* () {
             provider.supportedRuntimeModes.length === 0
               ? {}
               : { runtimeModes: [...provider.supportedRuntimeModes] }),
-            canRunChildTask: constraints.length === 0,
-            canRunCrossProviderChildTask: constraints.length === 0,
-            constraints: [...constraints],
+            canRunChildTask: true,
+            canRunCrossProviderChildTask: true,
+            constraints,
           };
         }),
       );
@@ -3903,20 +4047,29 @@ const make = Effect.gen(function* () {
         preferAvailableQuota: !isRetryOfAcceptedDelegation,
       });
       if (!isRetryOfAcceptedDelegation) {
+        const settings = yield* serverSettings.getSettings.pipe(
+          Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+        );
         const quotaLimit = yield* DelegateLaunches.activeProviderQuotaLimit({
           provider: target.provider,
           model: target.modelSelection.model,
           nowMs: DateTime.toEpochMillis(yield* DateTime.now),
+          graceMinutes: settings.usageLimitResetGraceMinutes,
           launches: delegateLaunches,
           usageSources: usageLimitSources,
         });
-        if (quotaLimit !== null) {
+        if (quotaLimit?.unavailable === true) {
+          const inherited =
+            input.target?.providerInstanceId === undefined &&
+            input.target?.driverKind === undefined &&
+            input.target?.model === undefined;
           return yield* failure(
             "provider_unavailable",
             DelegateLaunches.formatQuotaLimitFailure(
               target.modelSelection.instanceId,
               target.modelSelection.model,
               quotaLimit.resetAt,
+              { inherited },
             ),
           );
         }
@@ -4335,6 +4488,11 @@ const make = Effect.gen(function* () {
         const providers = yield* loadProviders;
         const cwd = yield* parentWorkspaceCwd(parent);
         const key = yield* requestKey(input.clientRequestId);
+        const settings = yield* serverSettings.getSettings.pipe(
+          Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+        );
+        const graceMinutes = settings.usageLimitResetGraceMinutes;
+        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
         const created = yield* Effect.forEach(
           input.threads,
           (request, index) =>
@@ -4359,7 +4517,37 @@ const make = Effect.gen(function* () {
                     target: request.target,
                     providers,
                     cwd,
+                    preferAvailableQuota: request.prompt !== undefined,
                   });
+              if (
+                !isRetryOfAcceptedCreation &&
+                request.prompt !== undefined &&
+                target !== undefined
+              ) {
+                const quotaLimit = yield* DelegateLaunches.activeProviderQuotaLimit({
+                  provider: target.provider,
+                  model: target.modelSelection.model,
+                  nowMs,
+                  graceMinutes,
+                  launches: delegateLaunches,
+                  usageSources: usageLimitSources,
+                });
+                if (quotaLimit?.unavailable === true) {
+                  const inherited =
+                    request.target?.providerInstanceId === undefined &&
+                    request.target?.driverKind === undefined &&
+                    request.target?.model === undefined;
+                  return yield* failure(
+                    "provider_unavailable",
+                    DelegateLaunches.formatQuotaLimitFailure(
+                      target.modelSelection.instanceId,
+                      target.modelSelection.model,
+                      quotaLimit.resetAt,
+                      { inherited },
+                    ),
+                  );
+                }
+              }
               const runtimeMode = yield* resolveRuntimeMode(
                 parent.thread.runtimeMode,
                 request.runtimeMode,

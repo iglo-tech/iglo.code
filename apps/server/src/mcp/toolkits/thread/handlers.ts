@@ -12,7 +12,11 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
-import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_USAGE_LIMIT_RESET_GRACE_MINUTES,
+  INDEFINITE_SNOOZE_UNTIL,
+} from "@t3tools/contracts/settings";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -31,6 +35,9 @@ import {
 import { providerOptionDescriptors, refuseAgentModePick } from "../../delegatedTaskModes.ts";
 import { firstLineTitle } from "../../firstLineTitle.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as DelegateLaunches from "../../../orchestration-v2/DelegateLaunches.ts";
+import * as ServerSettings from "../../../serverSettings.ts";
+import * as UsageLimitSources from "../../../usage/UsageLimitSources.ts";
 import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
@@ -322,17 +329,55 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           projection: { thread },
         } = yield* readThread(input.threadId);
         const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+        const targetProvider = providers.find(
+          (provider) => provider.instanceId === modelSelection.instanceId,
+        );
         yield* refuseAgentModePick({
           callerRuntimeMode: (yield* readCaller()).limits.runtimeMode,
           picked: modelSelection.options,
-          descriptors: providerOptionDescriptors(
-            providers.find((provider) => provider.instanceId === modelSelection.instanceId),
-          ),
+          descriptors: providerOptionDescriptors(targetProvider),
           held:
             thread.modelSelection.instanceId === modelSelection.instanceId
               ? thread.modelSelection.options
               : undefined,
         });
+        if (
+          targetProvider !== undefined &&
+          (modelSelection.instanceId !== thread.modelSelection.instanceId ||
+            modelSelection.model !== thread.modelSelection.model)
+        ) {
+          const launches = Option.getOrUndefined(
+            yield* Effect.serviceOption(DelegateLaunches.DelegateLaunches),
+          );
+          const usageSources = Option.getOrUndefined(
+            yield* Effect.serviceOption(UsageLimitSources.UsageLimitSources),
+          );
+          const settingsService = Option.getOrUndefined(
+            yield* Effect.serviceOption(ServerSettings.ServerSettingsService),
+          );
+          const graceMinutes = settingsService
+            ? (yield* settingsService.getSettings.pipe(Effect.mapError(unavailable)))
+                .usageLimitResetGraceMinutes
+            : DEFAULT_USAGE_LIMIT_RESET_GRACE_MINUTES;
+          const quotaLimit = yield* DelegateLaunches.activeProviderQuotaLimit({
+            provider: targetProvider,
+            model: modelSelection.model,
+            nowMs: DateTime.toEpochMillis(yield* DateTime.now),
+            graceMinutes,
+            launches,
+            usageSources,
+          });
+          if (quotaLimit?.unavailable === true) {
+            return yield* new OrchestratorMcpFailure({
+              code: "provider_unavailable",
+              message: DelegateLaunches.formatQuotaLimitFailure(
+                modelSelection.instanceId,
+                modelSelection.model,
+                quotaLimit.resetAt,
+              ),
+            });
+          }
+        }
         const type = modelSelectionCommandType(thread.providerInstanceId, modelSelection);
         const result = yield* threads
           .dispatch({ type, threadId: thread.id, commandId: yield* newCommandId(), modelSelection })

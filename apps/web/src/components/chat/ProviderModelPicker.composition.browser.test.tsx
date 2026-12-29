@@ -139,3 +139,53 @@ it("locks background scroll on the owning pop-out window instead of the main win
   expect(wheel(popout.document.body)).toBe(false);
   expect(popout.document.body.style.overflow).toBe("");
 });
+
+it("shows the Limit reached badge and notice for quota-unavailable models while keeping them inspectable", async () => {
+  const onSelect = vi.fn();
+  await using _screen = await render(
+    <ProviderModelPicker
+      environmentId={null}
+      activeInstanceId={instanceId}
+      model="limited"
+      lockedProvider={null}
+      instanceEntries={deriveProviderInstanceEntries([
+        {
+          instanceId,
+          driver: ProviderDriverKind.make("codex"),
+          enabled: true,
+          installed: true,
+          version: null,
+          status: "ready",
+          auth: { status: "authenticated" },
+          checkedAt: "2026-01-01T00:00:00.000Z",
+          models: [],
+          slashCommands: [],
+          skills: [],
+        },
+      ])}
+      modelOptionsByInstance={
+        new Map([
+          [
+            instanceId,
+            [
+              {
+                slug: "limited",
+                name: "Limited model",
+                isQuotaUnavailable: true,
+                notice: "Usage limit reached · resets in 2h 0m",
+              },
+              { slug: "healthy", name: "Healthy model" },
+            ],
+          ],
+        ])
+      }
+      triggerAriaLabel="Choose model"
+      onInstanceModelChange={onSelect}
+    />,
+  );
+  await page.getByRole("button", { name: "Choose model" }).click();
+  await expect.element(page.getByText("Limit reached")).toBeVisible();
+  await expect.element(page.getByText("Usage limit reached · resets in 2h 0m")).toBeVisible();
+  await page.getByRole("option", { name: /Healthy model/ }).click();
+  expect(onSelect).toHaveBeenCalledWith(instanceId, "healthy");
+});

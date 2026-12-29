@@ -1,7 +1,10 @@
 import type { RunAttemptId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
+import type {
+  ServerProviderUsageWindow,
+  UsageLimitSourceSnapshots,
+} from "@t3tools/contracts/providerUsageLimits";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import {
@@ -11,7 +14,13 @@ import {
 } from "@t3tools/provider-core/server/usageLimits";
 import { checkedAt, loginChanged } from "./usageLimitRecovery.ts";
 import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
-import { exhaustedUsageWindow, windowLimitsModel, instanceHubs } from "@t3tools/shared/usageLimits";
+import {
+  exhaustedUsageWindow,
+  instanceHubs,
+  isQuotaResetBeyondGraceWindow,
+  providerModelQuotaAvailability,
+  windowLimitsModel,
+} from "@t3tools/shared/usageLimits";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -151,6 +160,7 @@ interface Job {
   readonly instanceId: ProviderInstanceId;
   readonly model: string | undefined;
   readonly allowQuotaWait: boolean;
+  readonly quotaWaitGraceMs: number | undefined;
   account: Account;
   readonly attemptId: RunAttemptId;
   readonly slot: LaunchSlot;
@@ -347,6 +357,11 @@ export class DelegateLaunches extends Context.Service<
       model?: string | null,
       provider?: ServerProvider,
     ) => Effect.Effect<string | null>;
+    readonly quotaState: (
+      instanceId: ProviderInstanceId,
+      model?: string | null,
+      provider?: ServerProvider,
+    ) => Effect.Effect<{ readonly exhausted: boolean; readonly resetAt: string | null }>;
     readonly acquire: (
       instanceId: ProviderInstanceId,
       parent: ThreadId,
@@ -355,7 +370,10 @@ export class DelegateLaunches extends Context.Service<
       model?: string,
       checkout?: string,
       setQuotaReset?: (reset: number) => Effect.Effect<void, ProviderTurnStartError>,
-      options?: { readonly allowQuotaWait?: boolean },
+      options?: {
+        readonly allowQuotaWait?: boolean;
+        readonly quotaWaitGraceMs?: number | undefined;
+      },
     ) => Effect.Effect<
       {
         readonly quotaBlocked?: { readonly resetAt: string } | undefined;
@@ -723,7 +741,9 @@ const make = Effect.gen(function* () {
       for (const job of pending) {
         const until = Math.max(account.quota?.reset ?? 0, modelReset(account, job.model));
         const reset = until > now ? until : 0;
-        if (reset > 0 && !job.allowQuotaWait) {
+        const withinGrace =
+          job.quotaWaitGraceMs !== undefined && reset - now <= job.quotaWaitGraceMs;
+        if (reset > 0 && !job.allowQuotaWait && !withinGrace) {
           pending.delete(job);
           job.quotaReset = reset;
           yield* Deferred.succeed(job.changed, undefined);
@@ -798,6 +818,58 @@ const make = Effect.gen(function* () {
   });
   yield* dispatch.pipe(Effect.forever, Effect.forkScoped);
 
+  const readQuotaState = Effect.fn("DelegateLaunches.readQuotaState")(function* (
+    instanceId: ProviderInstanceId,
+    model?: string | null,
+    cachedProvider?: ServerProvider,
+  ) {
+    const now = yield* Clock.currentTimeMillis;
+    const { key, provider } = yield* accountKey(instanceId, cachedProvider);
+    if (model == null && key.startsWith("opencode:")) {
+      return { exhausted: false, resetAt: null };
+    }
+    const account = accounts.get(launchKey(key, model ?? undefined));
+    if (!account) return { exhausted: false, resetAt: null };
+    const hold = account.quota;
+    const unknownAccountHold =
+      hold !== undefined && hold.candidateUntil === undefined && hold.reset === 0;
+    if (model == null) {
+      const reset = hold?.reset ?? 0;
+      if (reset > now) {
+        return { exhausted: true, resetAt: DateTime.formatIso(DateTime.makeUnsafe(reset)) };
+      }
+      return unknownAccountHold
+        ? { exhausted: true, resetAt: null }
+        : { exhausted: false, resetAt: null };
+    }
+    let reset = hold?.reset ?? 0;
+    const snapshot =
+      provider ??
+      cachedProvider ??
+      (yield* instances
+        .getInstance(instanceId)
+        .pipe(
+          Effect.flatMap((instance) =>
+            instance ? instance.snapshot.getSnapshot : Effect.undefined,
+          ),
+        ));
+    const matched = snapshot?.models.find(
+      (entry) => entry.slug === model || entry.aliases?.includes(model),
+    );
+    const names = matched
+      ? new Set([model, matched.slug, ...(matched.aliases ?? [])])
+      : new Set([model]);
+    for (const name of names) {
+      reset = Math.max(reset, modelReset(account, name));
+    }
+    if (reset > now) {
+      return { exhausted: true, resetAt: DateTime.formatIso(DateTime.makeUnsafe(reset)) };
+    }
+    return unknownAccountHold
+      ? { exhausted: true, resetAt: null }
+      : { exhausted: false, resetAt: null };
+  });
+
   return DelegateLaunches.of({
     waitingInstances: Effect.sync(
       () =>
@@ -835,41 +907,18 @@ const make = Effect.gen(function* () {
     }),
     quotaResetAt: Effect.fn("DelegateLaunches.quotaResetAt")(
       function* (instanceId, model, cachedProvider) {
-        const now = yield* Clock.currentTimeMillis;
-        const { key, provider } = yield* accountKey(instanceId, cachedProvider);
-        if (model == null && key.startsWith("opencode:")) return null;
-        const account = accounts.get(launchKey(key, model ?? undefined));
-        if (!account) return null;
-        if (model == null) {
-          const reset = account.quota?.reset ?? 0;
-          return reset > now ? DateTime.formatIso(DateTime.makeUnsafe(reset)) : null;
-        }
-        let reset = account.quota?.reset ?? 0;
-        const snapshot =
-          provider ??
-          cachedProvider ??
-          (yield* instances
-            .getInstance(instanceId)
-            .pipe(
-              Effect.flatMap((instance) =>
-                instance ? instance.snapshot.getSnapshot : Effect.undefined,
-              ),
-            ));
-        const matched = snapshot?.models.find(
-          (entry) => entry.slug === model || entry.aliases?.includes(model),
-        );
-        const names = matched
-          ? new Set([model, matched.slug, ...(matched.aliases ?? [])])
-          : new Set([model]);
-        for (const name of names) {
-          reset = Math.max(reset, modelReset(account, name));
-        }
-        return reset > now ? DateTime.formatIso(DateTime.makeUnsafe(reset)) : null;
+        return (yield* readQuotaState(instanceId, model, cachedProvider)).resetAt;
+      },
+    ),
+    quotaState: Effect.fn("DelegateLaunches.quotaState")(
+      function* (instanceId, model, cachedProvider) {
+        return yield* readQuotaState(instanceId, model, cachedProvider);
       },
     ),
     acquire: Effect.fn("DelegateLaunches.acquire")(
       function* (instanceId, parent, attemptId, slot, model, checkout, setQuotaReset, options) {
         const allowQuotaWait = options?.allowQuotaWait ?? true;
+        const quotaWaitGraceMs = options?.quotaWaitGraceMs;
         const changed = yield* Deferred.make<void>();
         const { key, provider } = yield* accountKey(instanceId);
         const job = yield* Effect.acquireRelease(
@@ -884,6 +933,7 @@ const make = Effect.gen(function* () {
               instanceId,
               model,
               allowQuotaWait,
+              quotaWaitGraceMs,
               account,
               attemptId,
               slot,
@@ -1094,32 +1144,35 @@ export const layer = Layer.effect(DelegateLaunches, make);
 
 export interface ActiveProviderQuotaLimit {
   readonly resetAt: string | null;
+  readonly unavailable: boolean;
 }
 
 /**
  * Checks whether a provider account (`model === null`) or specific model is currently known to be
  * at a confirmed usage limit, combining in-memory `DelegateLaunches` holds with live non-stale
- * usage snapshots and hub usage sources.
+ * usage snapshots and hub usage sources, and evaluates whether the reset exceeds `graceMinutes`.
  */
 export const activeProviderQuotaLimit = Effect.fn("DelegateLaunches.activeProviderQuotaLimit")(
   function* (input: {
     readonly provider: ServerProvider;
     readonly model: string | null;
     readonly nowMs: number;
+    readonly graceMinutes: number | null;
     readonly launches?: DelegateLaunches["Service"] | undefined;
     readonly usageSources?: UsageLimitSources.UsageLimitSources["Service"] | undefined;
+    readonly sources?: UsageLimitSourceSnapshots | undefined;
   }): Effect.fn.Return<ActiveProviderQuotaLimit | null> {
-    const { provider, model, nowMs, launches, usageSources } = input;
+    const { provider, model, nowMs, graceMinutes, launches, usageSources } = input;
     // OpenCode routes each upstream (`opencode-go/`, `opencode/`, `anthropic/`, etc.) to its own
     // pool/credentials, so no single pool blocks the entire instance.
     if (model === null && provider.driver === "opencode") return null;
-    const launchResetAt = launches
-      ? yield* launches.quotaResetAt(provider.instanceId, model, provider)
-      : null;
+    const launchQuota = launches
+      ? yield* launches.quotaState(provider.instanceId, model, provider)
+      : { exhausted: false, resetAt: null };
 
     let liveExhausted = false;
     let liveResetAt: string | null = null;
-    const sources = usageSources ? yield* usageSources.current : [];
+    const sources = input.sources ?? (usageSources ? yield* usageSources.current : []);
     const hubs = instanceHubs(provider, sources);
     if (hubs.length > 0) {
       const deadline = UsageLimitSources.hubPoolDeadline(hubs, provider.driver, model, nowMs);
@@ -1129,25 +1182,19 @@ export const activeProviderQuotaLimit = Effect.fn("DelegateLaunches.activeProvid
           ? DateTime.formatIso(DateTime.makeUnsafe(deadline))
           : null;
       }
-    } else if (
-      provider.usageLimits !== undefined &&
-      !provider.usageLimits.stale &&
-      !provider.usageLimits.unavailable &&
-      provider.usageLimits.windows.length > 0
-    ) {
-      const window = exhaustedUsageWindow(provider, nowMs, model);
-      if (window !== undefined) {
-        liveExhausted = true;
-        const parsed = Date.parse(window.resetsAt ?? "");
-        liveResetAt =
-          Number.isFinite(parsed) && parsed > nowMs
-            ? DateTime.formatIso(DateTime.makeUnsafe(parsed))
-            : null;
-      }
+    } else {
+      const availability = providerModelQuotaAvailability({
+        provider,
+        model,
+        nowMs,
+        graceMinutes,
+      });
+      liveExhausted = availability.exhausted;
+      liveResetAt = availability.resetAt;
     }
 
-    if (launchResetAt === null && !liveExhausted) return null;
-    const candidates = [launchResetAt, liveResetAt].filter(
+    if (!launchQuota.exhausted && !liveExhausted) return null;
+    const candidates = [launchQuota.resetAt, liveResetAt].filter(
       (value): value is string => value !== null,
     );
     let resetAt: string | null = null;
@@ -1159,7 +1206,10 @@ export const activeProviderQuotaLimit = Effect.fn("DelegateLaunches.activeProvid
         resetAt = candidate;
       }
     }
-    return { resetAt };
+    return {
+      resetAt,
+      unavailable: isQuotaResetBeyondGraceWindow(resetAt, nowMs, graceMinutes),
+    };
   },
 );
 
@@ -1167,12 +1217,39 @@ export function formatQuotaLimitConstraint(resetAt: string | null): string {
   return resetAt === null ? "Usage limit reached." : `Usage limit reached until ${resetAt}.`;
 }
 
+export function formatHiddenQuotaModelsConstraint(
+  hiddenCount: number,
+  resetAts: ReadonlyArray<string | null>,
+): string {
+  const noun = hiddenCount === 1 ? "model" : "models";
+  const parsed = resetAts
+    .filter((value): value is string => value !== null)
+    .map((iso) => ({ iso, ms: Date.parse(iso) }))
+    .filter((entry) => Number.isFinite(entry.ms))
+    .toSorted((left, right) => left.ms - right.ms);
+  if (parsed.length === 0) {
+    return `${hiddenCount} ${noun} hidden due to usage limit.`;
+  }
+  const unique = new Set(parsed.map((entry) => entry.iso));
+  const earliest = parsed[0]!.iso;
+  return unique.size === 1 && parsed.length === resetAts.length
+    ? `${hiddenCount} ${noun} hidden due to usage limit (resets at ${earliest}).`
+    : `${hiddenCount} ${noun} hidden due to usage limit (next reset at ${earliest}).`;
+}
+
 export function formatQuotaLimitFailure(
   instanceId: ProviderInstanceId,
   model: string,
   resetAt: string | null,
+  options?: { readonly inherited?: boolean },
 ): string {
+  const subject = options?.inherited
+    ? `Inherited model ${model} on provider ${instanceId}`
+    : `Provider ${instanceId} (${model})`;
+  const action = options?.inherited
+    ? "Pass an explicit model selection from orchestrator_capabilities, or try again after the limit resets."
+    : "Choose another provider or model from orchestrator_capabilities, or try again after the limit resets.";
   return resetAt === null
-    ? `Provider ${instanceId} (${model}) has reached its usage limit. Choose another provider or model, or try again after the limit resets.`
-    : `Provider ${instanceId} (${model}) has reached its usage limit (resets at ${resetAt}). Choose another provider or model, or try again after the limit resets.`;
+    ? `${subject} is unavailable because its usage limit has been reached. ${action}`
+    : `${subject} is unavailable because its usage limit has been reached (resets at ${resetAt}). ${action}`;
 }

@@ -13382,5 +13382,14 @@
   "8d657deca274c0d6": "Recolhe atualizações curtas de subagentes e pull requests quando uma resposta mais recente as substitui. Expanda o tempo de trabalho para vê-las de novo.",
   "344b046f45cf423f": "Recolher atualizações em segundo plano",
   "d5bb83c5a9dc2b6a": "beta recolher ocultar subagente revisão pull request acompanhar status respostas chat",
-  "b69a52f49e86a2bd": ["Não foi possível verificar atualizações dos provedores: ", ["machines"]]
+  "b69a52f49e86a2bd": ["Não foi possível verificar atualizações dos provedores: ", ["machines"]],
+  "6daea26ebab9cb89": ["Limite de uso atingido · reinicia em ", ["duration"]],
+  "0d35bc82e93bc0ec": "Limite atingido",
+  "820a4ddbdccd12e3": "Ocultar modelos com cota esgotada",
+  "c41a79f5965852ab": "Janela de tolerância para reinício (minutos)",
+  "ded221d9d1b092c3": "Trata modelos esgotados como indisponíveis para agentes quando o reinício do limite de uso excede a janela de tolerância.",
+  "a3465e1a52e056e9": "Redefinir ocultar modelos com cota esgotada para o padrão",
+  "6158976851be8f9a": "Mantém modelos esgotados disponíveis quando a cota reinicia dentro deste número de minutos. Defina como 0 para ocultar imediatamente.",
+  "ca68e4b8fc4b9eed": "uso cota limite taxa reinício indisponível tolerância ocultar modelos agentes",
+  "d46261c01d354c94": "cota tolerância minutos reinício indisponível ocultar modelos"
 }

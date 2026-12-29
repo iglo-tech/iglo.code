@@ -274,6 +274,31 @@ it.effect("returns quotaBlocked immediately instead of parking when allowQuotaWa
     assert.equal(yield* launches.quotaResetAt(instance, null), resetIso);
     assert.equal(yield* launches.quotaResetAt(instance, "claude-opus-5-6"), resetIso);
 
+    // An undated live usage_limit failure still marks the account exhausted with unknown resetAt.
+    const undatedInstance = ProviderInstanceId.make("claude-undated");
+    yield* launches.observe(undatedInstance, {
+      id: TurnItemId.make("quota-undated"),
+      providerThreadId,
+      startedAt: now,
+      updatedAt: now,
+      status: "failed",
+      failure: {
+        class: "usage_limit",
+        message: "Claude usage limit reached without reset time.",
+        code: null,
+        retryable: null,
+        resetAt: null,
+      },
+    });
+    assert.deepEqual(yield* launches.quotaState(undatedInstance, null), {
+      exhausted: true,
+      resetAt: null,
+    });
+    assert.deepEqual(yield* launches.quotaState(undatedInstance, "claude-opus-5-6"), {
+      exhausted: true,
+      resetAt: null,
+    });
+
     // Model cooldown aliases match canonical slugs via the provider snapshot.
     const aliasInstance = ProviderInstanceId.make("antigravity_alias");
     yield* launches.observe(
@@ -337,12 +362,35 @@ it.effect("returns quotaBlocked immediately instead of parking when allowQuotaWa
         "claude-opus-5-6",
         undefined,
         undefined,
-        { allowQuotaWait: false },
+        { allowQuotaWait: false, quotaWaitGraceMs: 60 * 60_000 },
       )
       .pipe(Effect.scoped);
     assert.deepEqual(admission.quotaBlocked, { resetAt: resetIso });
 
-    yield* TestClock.adjust("12 hours");
+    // Within quotaWaitGraceMs, even with allowQuotaWait: false, the job parks until reset instead of failing fast.
+    yield* TestClock.adjust("690 minutes");
+    const waitingFiber = yield* launches
+      .acquire(
+        instance,
+        threadId,
+        RunAttemptId.make("within-grace-wait"),
+        { capacity: 1, release: Effect.void },
+        "claude-opus-5-6",
+        undefined,
+        undefined,
+        { allowQuotaWait: false, quotaWaitGraceMs: 60 * 60_000 },
+      )
+      .pipe(
+        Effect.flatMap((result) =>
+          result.quotaBlocked !== undefined ? Effect.succeed(false) : result.valid,
+        ),
+        Effect.scoped,
+        Effect.forkChild,
+      );
+    yield* TestClock.adjust("30 minutes");
+    assert.isTrue(yield* Fiber.join(waitingFiber));
+    yield* launches.finish(RunAttemptId.make("within-grace-wait"), true);
+    yield* TestClock.adjust("5 seconds");
     assert.isNull(yield* launches.quotaResetAt(instance, "claude-opus-5-6"));
     const afterReset = yield* launches
       .acquire(

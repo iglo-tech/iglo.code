@@ -141,6 +141,7 @@
     "threadTitleInstructions": { "value": "", "locked": true },
     "trustTailnetDevices": { "value": false, "locked": true },
     "usageHistoryRetentionDays": { "value": 92, "locked": true },
+    "usageLimitResetGraceMinutes": { "value": 60, "locked": true },
     "usageLimitSources": { "value": {}, "locked": true },
     "usageModelAliases": { "value": {}, "locked": true },
     "usageModelFilter": {

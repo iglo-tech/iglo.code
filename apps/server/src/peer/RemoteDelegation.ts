@@ -255,6 +255,7 @@ const make = Effect.gen(function* () {
       readonly driverKind: ProviderDriverKind;
       readonly providerInstanceId: ProviderInstanceId | undefined;
       readonly inheritedInstanceId: ProviderInstanceId;
+      readonly model: string | undefined;
     },
   ) {
     const { providers } = yield* forwarding.call(scope, RemoteCapabilitiesTool, environmentId, {});
@@ -273,10 +274,16 @@ const make = Effect.gen(function* () {
     const candidates = providers.filter(
       (provider) => provider.driverKind === requested.driverKind && provider.canRunChildTask,
     );
+    const matchingModel =
+      requested.model === undefined
+        ? []
+        : candidates.filter((provider) =>
+            provider.models.some((model) => model.id === requested.model),
+          );
+    const preferred = matchingModel.length > 0 ? matchingModel : candidates;
     const chosen =
-      candidates.find(
-        (provider) => provider.providerInstanceId === requested.inheritedInstanceId,
-      ) ?? candidates[0];
+      preferred.find((provider) => provider.providerInstanceId === requested.inheritedInstanceId) ??
+      preferred[0];
     if (chosen === undefined) {
       return yield* new OrchestratorMcpFailure({
         code: "provider_unavailable",
@@ -327,6 +334,7 @@ const make = Effect.gen(function* () {
               driverKind: target.driverKind,
               providerInstanceId: target.providerInstanceId,
               inheritedInstanceId: inherited.instanceId,
+              model: target.model,
             });
       const model =
         target.model ?? (instanceId === inherited.instanceId ? inherited.model : undefined);

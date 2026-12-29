@@ -220,6 +220,11 @@ checks keep failing, its limit cards are dimmed and say since when the reading i
 the failure reason when the provider reported one; a window whose reset time has already passed
 reads as reset rather than exhausted.
 
+By default, models whose active usage limit is exhausted for longer than the configured grace
+window (60 minutes in **Settings → Threads → Usage limits**) are hidden from agent model lists,
+blocked for new agent runs, and badged **Limit reached** in the composer model picker. They become
+available again automatically as soon as their reset enters the grace window or quota refills.
+
 Pick `/usage-limits` from the composer's command menu, or send it as a message, to check the
 current model's limits without leaving the conversation. The result opens above the composer and
 closes when you dismiss it or send your next message. It uses the same snapshot as **Usage → Limits**, so it does not run the agent or refresh

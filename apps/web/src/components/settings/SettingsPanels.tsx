@@ -22,8 +22,11 @@ import {
   IDLE_COMPACTION_MODES,
   globalIdleCompaction,
   DEFAULT_UNIFIED_SETTINGS,
+  DEFAULT_USAGE_LIMIT_RESET_GRACE_MINUTES,
   MAX_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
+  MAX_USAGE_LIMIT_RESET_GRACE_MINUTES,
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
+  MIN_USAGE_LIMIT_RESET_GRACE_MINUTES,
   SidebarProjectSortOrder,
   ScreenReaderAnnouncements,
   ToolCallVisibility,
@@ -111,6 +114,7 @@ import {
   autoSettleDaysField,
   cancelAutoSettleDaysField,
   commitAutoSettleDaysField,
+  commitUsageLimitGraceMinutesField,
   editAutoSettleDaysField,
   failAutoSettleDaysField,
   getChangedBrowserSettingLabels,
@@ -575,6 +579,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.snoozeLimitedThreads !== DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads
       ? [gt`Snooze until limits reset`]
       : []),
+    ...(settings.usageLimitResetGraceMinutes !==
+    DEFAULT_UNIFIED_SETTINGS.usageLimitResetGraceMinutes
+      ? [gt`Hide quota-exhausted models`]
+      : []),
     ...(!sameSnoozePresets(settings.snoozePresets, DEFAULT_UNIFIED_SETTINGS.snoozePresets)
       ? [gt`Snooze options`]
       : []),
@@ -786,6 +794,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
       autoResumeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads,
       snoozeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads,
+      usageLimitResetGraceMinutes: DEFAULT_UNIFIED_SETTINGS.usageLimitResetGraceMinutes,
       snoozePresets: DEFAULT_UNIFIED_SETTINGS.snoozePresets,
       responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
       enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
@@ -916,6 +925,55 @@ function AutoSettleDaysInput({
         }
       }}
       aria-label={gt`Days of inactivity before auto-settle`}
+    />
+  );
+}
+
+function UsageLimitGraceMinutesInput({
+  value,
+  onCommit,
+}: {
+  value: number;
+  onCommit: (minutes: number, options: { onFailed: () => void }) => void;
+}) {
+  const gt = useGT();
+  const [stored, setField] = useState(() => autoSettleDaysField(value));
+  const field = syncAutoSettleDaysField(stored, value);
+  if (field !== stored) setField(field);
+
+  const commit = () => {
+    const next = commitUsageLimitGraceMinutesField(field);
+    setField(next.field);
+    if (next.submit === null) return;
+    const { revision } = next.field;
+    onCommit(next.submit, {
+      onFailed: () => setField((current) => failAutoSettleDaysField(current, revision)),
+    });
+  };
+
+  return (
+    <Input
+      size="sm"
+      type="number"
+      min={MIN_USAGE_LIMIT_RESET_GRACE_MINUTES}
+      max={MAX_USAGE_LIMIT_RESET_GRACE_MINUTES}
+      className="w-full sm:w-24"
+      value={field.draft}
+      onChange={(event) => setField(editAutoSettleDaysField(field, event.target.value))}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) {
+          if (event.key === "Escape") event.stopPropagation();
+          return;
+        }
+        if (event.key === "Enter") commit();
+        if (event.key === "Escape" && field.dirty) {
+          event.preventDefault();
+          event.stopPropagation();
+          setField(cancelAutoSettleDaysField(field));
+        }
+      }}
+      aria-label={gt`Reset grace window (minutes)`}
     />
   );
 }
@@ -2442,6 +2500,56 @@ export function ThreadsSettingsPanel() {
             />
           }
         />
+        <SettingsRow
+          serverScoped
+          settingKeys={["usageLimitResetGraceMinutes"]}
+          {...setting("hide-quota-exhausted-models")}
+          description={gt`Treat exhausted models as unavailable to agents when their usage limit reset exceeds the grace window.`}
+          resetAction={
+            settings.usageLimitResetGraceMinutes !==
+            DEFAULT_UNIFIED_SETTINGS.usageLimitResetGraceMinutes ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset hide quota-exhausted models to default`}
+                onClick={() =>
+                  updateSettings({
+                    usageLimitResetGraceMinutes:
+                      DEFAULT_UNIFIED_SETTINGS.usageLimitResetGraceMinutes,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <ScopedSwitch
+              settingKeys={["usageLimitResetGraceMinutes"]}
+              checked={settings.usageLimitResetGraceMinutes !== null}
+              onCheckedChange={(checked) =>
+                updateSettings({
+                  usageLimitResetGraceMinutes: checked
+                    ? DEFAULT_USAGE_LIMIT_RESET_GRACE_MINUTES
+                    : null,
+                })
+              }
+              aria-label={gt`Hide quota-exhausted models`}
+            />
+          }
+        />
+        {settings.usageLimitResetGraceMinutes !== null ? (
+          <SettingsRow
+            serverScoped
+            settingKeys={["usageLimitResetGraceMinutes"]}
+            title={setting("usage-limit-reset-grace-minutes").title}
+            description={gt`Keep exhausted models available when their quota resets within this many minutes. Set to 0 to hide immediately.`}
+            control={
+              <UsageLimitGraceMinutesInput
+                value={settings.usageLimitResetGraceMinutes}
+                onCommit={(minutes, options) =>
+                  updateSettings({ usageLimitResetGraceMinutes: minutes }, options)
+                }
+              />
+            }
+          />
+        ) : null}
       </SettingsSection>
 
       {hasServerTargets ? (

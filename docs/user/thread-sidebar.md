@@ -380,6 +380,17 @@ the snooze. Enable **Snooze until limits reset** in thread behavior settings to
 snooze limit stops by default. Providers without a reset time offer manual
 retry and the normal snooze choices.
 
+**Hide quota-exhausted models** in **Settings → Threads** treats models whose
+usage limit is exhausted as unavailable to agents whenever the time until reset
+exceeds **Reset grace window (minutes)** (60 minutes by default, or unknown).
+Affected models are removed from agent capability lists and blocked for new
+agent launches, while models whose quota resets within the grace window or
+belongs to a separate healthy pool stay available. Once the reset enters the
+grace window or fresh usage limits show available quota, the models return
+automatically. Set the grace window to `0` to hide exhausted models immediately,
+or turn the setting off to disable automatic hiding. Scheduled tasks for future
+runs can still be created or updated with any configured model.
+
 Use **Agents**, **Lineage**, or the right panel's **Subagents** tab to follow
 work delegated to subagents. With proactive panels on, the **Subagents** tab opens
 when a subagent starts; after you close it, it stays closed until another one

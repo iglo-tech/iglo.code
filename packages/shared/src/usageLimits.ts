@@ -165,6 +165,66 @@ export function exhaustedUsageWindow(
   }
 }
 
+/**
+ * Whether an exhausted quota with `resetAt` marks a model unavailable at `nowMs` under `graceMinutes`.
+ * `null` disables hiding; missing/invalid `resetAt` counts as unavailable; resets `<= nowMs` are clear.
+ */
+export function isQuotaResetBeyondGraceWindow(
+  resetAt: string | null | undefined,
+  nowMs: number,
+  graceMinutes: number | null,
+): boolean {
+  if (graceMinutes === null) return false;
+  if (resetAt == null) return true;
+  const resetAtMs = Date.parse(resetAt);
+  if (!Number.isFinite(resetAtMs)) return true;
+  if (resetAtMs <= nowMs) return false;
+  return resetAtMs - nowMs > graceMinutes * MINUTE;
+}
+
+export interface ProviderModelQuotaAvailability {
+  readonly exhausted: boolean;
+  readonly resetAt: string | null;
+  readonly unavailable: boolean;
+}
+
+/**
+ * Evaluates live (non-stale) quota availability for a provider account (`model === null`) or
+ * specific model under `graceMinutes`.
+ */
+export function providerModelQuotaAvailability(input: {
+  readonly provider: Pick<ServerProvider, "driver" | "models" | "usageLimits"> | undefined;
+  readonly model: string | null;
+  readonly nowMs: number;
+  readonly graceMinutes: number | null;
+}): ProviderModelQuotaAvailability {
+  const { provider, model, nowMs, graceMinutes } = input;
+  const limits = provider?.usageLimits;
+  if (
+    provider === undefined ||
+    limits === undefined ||
+    limits.stale !== undefined ||
+    limits.unavailable !== undefined ||
+    limits.windows.length === 0
+  ) {
+    return { exhausted: false, resetAt: null, unavailable: false };
+  }
+  const window = exhaustedUsageWindow(provider, nowMs, model);
+  if (window === undefined) {
+    return { exhausted: false, resetAt: null, unavailable: false };
+  }
+  const parsed = Date.parse(window.resetsAt ?? "");
+  const resetAt =
+    Number.isFinite(parsed) && parsed > nowMs
+      ? DateTime.formatIso(DateTime.makeUnsafe(parsed))
+      : null;
+  return {
+    exhausted: true,
+    resetAt,
+    unavailable: isQuotaResetBeyondGraceWindow(resetAt, nowMs, graceMinutes),
+  };
+}
+
 export function resolveNewThreadModelSelection(input: {
   readonly defaultSelection: ModelSelection | null;
   readonly explicitSelection?: ModelSelection | null;

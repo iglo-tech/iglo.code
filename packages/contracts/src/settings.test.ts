@@ -87,6 +87,31 @@ describe("local job queue settings", () => {
   });
 });
 
+describe("usageLimitResetGraceMinutes settings", () => {
+  it("defaults to 60 minutes, accepts 0, null, and valid bounds, and rejects invalid values", () => {
+    expect(decodeServerSettings({}).usageLimitResetGraceMinutes).toBe(60);
+    expect(
+      decodeServerSettings({ usageLimitResetGraceMinutes: 0 }).usageLimitResetGraceMinutes,
+    ).toBe(0);
+    expect(
+      decodeServerSettings({ usageLimitResetGraceMinutes: null }).usageLimitResetGraceMinutes,
+    ).toBeNull();
+    expect(
+      decodeServerSettingsPatch({ usageLimitResetGraceMinutes: 120 }).usageLimitResetGraceMinutes,
+    ).toBe(120);
+    expect(
+      decodeServerSettingsPatch({ usageLimitResetGraceMinutes: 43_200 })
+        .usageLimitResetGraceMinutes,
+    ).toBe(43_200);
+    expect(
+      decodeServerSettingsPatch({ usageLimitResetGraceMinutes: null }).usageLimitResetGraceMinutes,
+    ).toBeNull();
+    expect(() => decodeServerSettingsPatch({ usageLimitResetGraceMinutes: -1 })).toThrow();
+    expect(() => decodeServerSettingsPatch({ usageLimitResetGraceMinutes: 43_201 })).toThrow();
+    expect(() => decodeServerSettingsPatch({ usageLimitResetGraceMinutes: 1.5 })).toThrow();
+  });
+});
+
 describe("ServerSettings secret providers", () => {
   it("stores a provider environment secret reference in a layout older builds still decode", () => {
     const providerInstances = (secret: unknown) => ({

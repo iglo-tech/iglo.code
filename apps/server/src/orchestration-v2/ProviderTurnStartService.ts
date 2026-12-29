@@ -4728,6 +4728,9 @@ export const layer: Layer.Layer<
                 canParkVisibly &&
                 (run.usageLimitContinuationOfRunId !== undefined ||
                   currentSettings?.autoResumeLimitedThreads === true);
+              const graceMinutes = currentSettings?.usageLimitResetGraceMinutes ?? null;
+              const quotaWaitGraceMs =
+                canParkVisibly && graceMinutes !== null ? graceMinutes * 60_000 : undefined;
               if (run.delegateQuotaResetAt) yield* setDelegateQuotaReset(run, 0);
               admission = yield* launches.acquire(
                 run.providerInstanceId,
@@ -4754,7 +4757,7 @@ export const layer: Layer.Layer<
                     }
                     yield* setDelegateQuotaReset(run, reset);
                   }),
-                { allowQuotaWait },
+                { allowQuotaWait, quotaWaitGraceMs },
               );
               if (admission.quotaBlocked !== undefined) {
                 yield* failQuotaBlockedStart(run, admission.quotaBlocked.resetAt);

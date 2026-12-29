@@ -93,6 +93,7 @@ type ModelPickerItem = {
   isLegacy?: boolean | undefined;
   notice?: string;
   isUnavailable?: boolean | undefined;
+  isQuotaUnavailable?: boolean | undefined;
 };
 
 export function resolveModelPickerSelectedModel(input: {
@@ -624,6 +625,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           ...(model.isLegacy ? { isLegacy: true } : {}),
           ...(model.notice ? { notice: model.notice } : {}),
           ...(model.isUnavailable ? { isUnavailable: true } : {}),
+          ...(model.isQuotaUnavailable ? { isQuotaUnavailable: true } : {}),
           instanceId,
           driverKind: entry.driverKind,
           instanceDisplayName: entry.displayName,
@@ -1255,6 +1257,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     providerBadgeText={badgeTextByInstanceId.get(model.instanceId)}
                     showNewBadge={model.badge === "new"}
                     unavailable={model.isUnavailable === true}
+                    quotaUnavailable={model.isQuotaUnavailable === true}
                     notice={model.notice}
                     jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}
                     disabledReason={disabledReason}

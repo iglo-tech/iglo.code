@@ -12883,5 +12883,14 @@
   "8d657deca274c0d6": "Fold short subagent and pull request updates once a newer reply replaces them. Expand the work duration to see them again.",
   "344b046f45cf423f": "Fold background updates",
   "d5bb83c5a9dc2b6a": "beta collapse hide subagent review pull request watch status replies chat",
-  "b69a52f49e86a2bd": ["Could not check for provider updates: ", ["machines"]]
+  "b69a52f49e86a2bd": ["Could not check for provider updates: ", ["machines"]],
+  "6daea26ebab9cb89": ["Usage limit reached · resets in ", ["duration"]],
+  "0d35bc82e93bc0ec": "Limit reached",
+  "820a4ddbdccd12e3": "Hide quota-exhausted models",
+  "c41a79f5965852ab": "Reset grace window (minutes)",
+  "ded221d9d1b092c3": "Treat exhausted models as unavailable to agents when their usage limit reset exceeds the grace window.",
+  "a3465e1a52e056e9": "Reset hide quota-exhausted models to default",
+  "6158976851be8f9a": "Keep exhausted models available when their quota resets within this many minutes. Set to 0 to hide immediately.",
+  "ca68e4b8fc4b9eed": "usage quota rate limit reset unavailable grace window hide models agents",
+  "d46261c01d354c94": "quota grace window minutes reset unavailable hide models"
 }

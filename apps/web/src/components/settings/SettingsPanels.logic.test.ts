@@ -3,6 +3,7 @@ import {
   autoSettleDaysField,
   type AutoSettleDaysField,
   commitAutoSettleDaysField,
+  commitUsageLimitGraceMinutesField,
   editAutoSettleDaysField,
   syncAutoSettleDaysField,
 } from "./SettingsPanels.logic";
@@ -27,5 +28,26 @@ describe("auto-settle days field", () => {
     const committed = commitAutoSettleDaysField(type(autoSettleDaysField(14), draft));
     expect(committed.submit).toBeNull();
     expect(committed.field.draft).toBe("14");
+  });
+});
+
+describe("usage limit reset grace minutes field", () => {
+  const type = (field: AutoSettleDaysField, ...drafts: string[]) =>
+    drafts.reduce(editAutoSettleDaysField, field);
+
+  it("accepts 0 (immediate hide), custom minutes, and max bound", () => {
+    expect(commitUsageLimitGraceMinutesField(type(autoSettleDaysField(60), "0")).submit).toBe(0);
+    expect(commitUsageLimitGraceMinutesField(type(autoSettleDaysField(60), "120")).submit).toBe(
+      120,
+    );
+    expect(commitUsageLimitGraceMinutesField(type(autoSettleDaysField(60), "43200")).submit).toBe(
+      43_200,
+    );
+  });
+
+  it.each(["-1", "43201", "1.5", ""])("restores the saved value for %j", (draft) => {
+    const committed = commitUsageLimitGraceMinutesField(type(autoSettleDaysField(60), draft));
+    expect(committed.submit).toBeNull();
+    expect(committed.field.draft).toBe("60");
   });
 });

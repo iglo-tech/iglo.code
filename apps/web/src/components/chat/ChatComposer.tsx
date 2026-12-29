@@ -105,7 +105,8 @@ import {
   resolveLocalFilePath,
 } from "./folderDrop";
 import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
-import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
+import { providerModelQuotaAvailability, USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
+import { formatQuotaUnavailableNotice } from "@t3tools/shared/usageLimitsCopy";
 import {
   lazy,
   memo,
@@ -1365,17 +1366,38 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   );
   const selectedModelForPicker = selectedModel;
   const modelOptionsByInstance = new Map<ProviderInstanceId, ReadonlyArray<AppModelOption>>();
+  const quotaCheckNowMs = Date.now();
   for (const entry of providerInstanceEntries) {
-    modelOptionsByInstance.set(
-      entry.instanceId,
-      getAppModelOptionsForInstance(
-        settings,
-        entry,
-        entry.instanceId === selectedInstanceId ? selectedModelForPicker : null,
-        // The composer only resolves to a hidden model when a started thread keeps its own.
-        { keepHiddenSelection: true },
-      ),
+    const baseOptions = getAppModelOptionsForInstance(
+      settings,
+      entry,
+      entry.instanceId === selectedInstanceId ? selectedModelForPicker : null,
+      // The composer only resolves to a hidden model when a started thread keeps its own.
+      { keepHiddenSelection: true },
     );
+    const optionsWithQuota =
+      settings.usageLimitResetGraceMinutes === null || entry.snapshot.usageLimits === undefined
+        ? baseOptions
+        : baseOptions.map((option) => {
+            const availability = providerModelQuotaAvailability({
+              provider: entry.snapshot,
+              model: option.slug,
+              nowMs: quotaCheckNowMs,
+              graceMinutes: settings.usageLimitResetGraceMinutes,
+            });
+            if (!availability.unavailable) return option;
+            const quotaNotice = formatQuotaUnavailableNotice(
+              availability.resetAt,
+              quotaCheckNowMs,
+              m,
+            );
+            return {
+              ...option,
+              isQuotaUnavailable: true,
+              notice: option.notice ? `${option.notice} · ${quotaNotice}` : quotaNotice,
+            };
+          });
+    modelOptionsByInstance.set(entry.instanceId, optionsWithQuota);
   }
 
   const selectedModelForPickerWithCustomFallback = (() => {
