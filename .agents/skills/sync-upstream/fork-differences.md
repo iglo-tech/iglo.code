@@ -111,6 +111,10 @@ current when an authorized change replaces a decision.
   profile copies its conversation (`prepareAntigravityResume`), and `NativeChildWorkQuery` still
   reads the old profile first. Do not restore eager `authenticate`, `SSH_CONNECTION`, or unconditional
   file storage for the device profile on Linux. See 03_providers.md.
+- **Antigravity quota warnings stay out of chat.** Keep the ACP `messageFailure` hook and
+  `AntigravityTurnOutcome`'s check of the live warning's exact native step. Bun on macOS
+  can refuse a read-only baseline on a closed WAL database. The last error alone can
+  belong to an earlier prompt, and a planner can quote the same warning.
 - **Antigravity limits pool by account.** `agy usage` reports no account, so a successful quota read sets
   `credentialFingerprint` to a SHA-256 of the e-mail in the session's stored sign-in (Linux: the
   profile's `antigravity-oauth-token`; macOS: the `gemini`/`antigravity` Keychain item read with

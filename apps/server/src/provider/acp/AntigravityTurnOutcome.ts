@@ -304,7 +304,7 @@ function isInvalidMedia(text: string, httpStatus: string, message: string, statu
 
 function turnFailure(
   stopReason: EffectAcpSchema.StopReason,
-  step: LastStep | undefined,
+  step: Pick<LastStep, "type" | "payload" | "reachedModel"> | undefined,
   now: DateTime.Utc | undefined,
 ):
   | {
@@ -446,11 +446,90 @@ interface PromptBaseline {
   readonly root: string;
   readonly sessionId: string;
   readonly identity: { readonly dev: number; readonly ino: number } | undefined;
-  readonly startIndex: number;
+  readonly startIndex: number | undefined;
 }
 
 // Where each check's prompt started, so a prompt-steer can read the whole turn.
 const promptBaselines = new WeakMap<PromptOutcomeCheck, PromptBaseline>();
+
+// The same file as before the prompt, or one this prompt created, still unlinked.
+const currentSessionFile = Effect.fn("AntigravityTurnOutcome.currentSessionFile")(function* (
+  profileDirectory: string,
+  sessionId: string,
+  baseline: PromptBaseline | undefined,
+) {
+  const file = yield* Effect.tryPromise({
+    try: async () => {
+      const root = baseline?.root ?? (await antigravityProfileRoot(profileDirectory));
+      if (root === undefined) return undefined;
+      return antigravityManagedPath(root, [...conversationSegments, `${sessionId}.db`], "file");
+    },
+    catch: sessionLogError,
+  }).pipe(Effect.orElseSucceed(() => undefined));
+  if (
+    file === undefined ||
+    (baseline?.identity !== undefined &&
+      (baseline.identity.dev !== file.info.dev || baseline.identity.ino !== file.info.ino))
+  )
+    return undefined;
+  return file.path;
+});
+
+// agy emits a whole warning in one step-N chunk. The same text in a planner step is
+// an answer. Only the live chunk's own error row can stand in for a missing baseline.
+export function antigravityMessageFailure(
+  profileDirectory: string,
+  sessionId: string,
+  update: EffectAcpSchema.SessionUpdate,
+  check: PromptOutcomeCheck | undefined,
+) {
+  if (
+    update.sessionUpdate !== "agent_message_chunk" ||
+    update.content.type !== "text" ||
+    !update.content.text.startsWith("\n⚠ ") ||
+    !update.content.text.endsWith("\n") ||
+    !NATIVE_SESSION_ID.test(sessionId)
+  )
+    return undefined;
+  const message = /^step-(\d+)$/.exec(update.messageId ?? "");
+  if (message === null) return undefined;
+  const index = Number(message[1]);
+  const baseline = check === undefined ? undefined : promptBaselines.get(check);
+  if (
+    !Number.isSafeInteger(index) ||
+    (check !== undefined && baseline?.sessionId !== sessionId) ||
+    (baseline?.startIndex !== undefined && index <= baseline.startIndex)
+  )
+    return undefined;
+  return readWarningFailure(profileDirectory, sessionId, index, baseline);
+}
+
+const readWarningFailure = Effect.fn("AntigravityTurnOutcome.readWarning")(function* (
+  profileDirectory: string,
+  sessionId: string,
+  index: number,
+  baseline: PromptBaseline | undefined,
+) {
+  const now = yield* DateTime.now;
+  const file = yield* currentSessionFile(profileDirectory, sessionId, baseline);
+  if (file === undefined) return undefined;
+  const payload = yield* readSteps(
+    file,
+    (database) =>
+      database
+        .prepare(
+          "SELECT substr(step_payload, 1, ?) AS payload FROM steps WHERE idx = ? AND step_type = ? AND status = ?",
+        )
+        .get(MAX_ERROR_PAYLOAD_BYTES, index, ERROR_STEP_TYPE, DONE_STEP_STATUS)?.payload,
+  ).pipe(Effect.orElseSucceed(() => undefined));
+  if (!(payload instanceof Uint8Array)) return undefined;
+  const outcome = turnFailure(
+    "end_turn",
+    { type: ERROR_STEP_TYPE, payload, reachedModel: false },
+    now,
+  );
+  return outcome?.failure.class === "usage_limit" ? outcome.failure : undefined;
+});
 
 /**
  * Antigravity reports an upstream API failure as a chat message and `end_turn`. Its
@@ -497,14 +576,16 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
       Effect.map((index) => index ?? -1),
       Effect.orElseSucceed(() => undefined),
     ));
+  const baseline = { root: before.root, sessionId, identity: before.identity, startIndex };
   if (startIndex === undefined) {
+    promptBaselines.set(typedOnly, baseline);
     yield* Effect.logWarning("Could not read the Antigravity session log before the prompt.");
     return typedOnly;
   }
   // A turn baseline from an earlier copy of this session's log has no bearing on this one.
   const turnBaseline = turnStart === undefined ? undefined : promptBaselines.get(turnStart);
   const turnStartIndex =
-    turnBaseline !== undefined &&
+    turnBaseline?.startIndex !== undefined &&
     turnBaseline.root === before.root &&
     turnBaseline.sessionId === sessionId &&
     turnBaseline.startIndex <= startIndex &&
@@ -518,26 +599,19 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
     result: EffectAcpSchema.PromptResponse,
     options?: { readonly retired?: boolean },
   ) {
-    // The same file as before the prompt, or one this prompt created, still unlinked.
-    const after = yield* Effect.tryPromise({
-      try: () => antigravityManagedPath(before.root, segments, "file"),
-      catch: sessionLogError,
-    }).pipe(Effect.orElseSucceed(() => undefined));
-    const sameFile =
-      after !== undefined &&
-      (before.identity === undefined ||
-        (after.info.dev === before.identity.dev && after.info.ino === before.identity.ino));
-    const step = sameFile
-      ? yield* readSteps(
-          after.path,
-          lastStepAfter(startIndex, turnStartIndex, turnStart !== undefined),
-        ).pipe(
-          Effect.tapError(() =>
-            Effect.logWarning("Could not read the Antigravity session log after the prompt."),
-          ),
-          Effect.orElseSucceed(() => undefined),
-        )
-      : undefined;
+    const file = yield* currentSessionFile(profileDirectory, sessionId, baseline);
+    const step =
+      file !== undefined
+        ? yield* readSteps(
+            file,
+            lastStepAfter(startIndex, turnStartIndex, turnStart !== undefined),
+          ).pipe(
+            Effect.tapError(() =>
+              Effect.logWarning("Could not read the Antigravity session log after the prompt."),
+            ),
+            Effect.orElseSucceed(() => undefined),
+          )
+        : undefined;
     // A retired prompt's check runs long after the error, so a relative delay has no anchor.
     const retired = options?.retired === true;
     const now = retired ? undefined : yield* DateTime.now;
@@ -547,11 +621,6 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
     if (retired) return step?.plannerFinal === true ? ("completed" as const) : undefined;
     return step?.blankReply === true && result.stopReason === "end_turn" ? BLANK_REPLY : undefined;
   });
-  promptBaselines.set(check, {
-    root: before.root,
-    sessionId,
-    identity: before.identity,
-    startIndex,
-  });
+  promptBaselines.set(check, baseline);
   return check;
 });

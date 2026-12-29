@@ -509,6 +509,12 @@ export interface AcpAdapterFlavor {
     sessionId: string,
     turnStart?: AcpPromptOutcomeCheck,
   ) => Effect.Effect<AcpPromptOutcomeCheck>;
+  /** A live root message that reports a provider failure instead of assistant output. */
+  readonly messageFailure?: (
+    sessionId: string,
+    update: EffectAcpSchema.SessionUpdate,
+    check: AcpPromptOutcomeCheck | undefined,
+  ) => Effect.Effect<OrchestrationV2ProviderFailure | undefined> | undefined;
   readonly requiresSignIn?: (cause: unknown) => boolean;
   /**
    * Runs before attachment paths, T3 instructions and native slash-command detection,
@@ -2182,6 +2188,7 @@ interface ActiveAcpTurn {
   lastBackgroundProgressTokens: ReadonlyArray<string> | undefined;
   inactivityWatchdog: Fiber.Fiber<void> | undefined;
   inactivityOutcomeCheck: AcpPromptOutcomeCheck | undefined;
+  messageFailure?: OrchestrationV2ProviderFailure | undefined;
   /** The outcome check of the turn's first prompt, which later prompt-steers build on. */
   turnOutcomeCheck: AcpPromptOutcomeCheck | undefined;
   /** Per-turn steer boundary classifier supplied by `flavor.promptSteerBoundary`. */
@@ -8227,6 +8234,32 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const context = yield* Ref.get(activeTurn);
           const update = notification.update;
           if (
+            flavor.messageFailure !== undefined &&
+            context !== null &&
+            !context.finalized &&
+            context.nativeThreadId === notification.sessionId
+          ) {
+            const probe = flavor.messageFailure(
+              notification.sessionId,
+              update,
+              context.inactivityOutcomeCheck,
+            );
+            const failure = probe === undefined ? undefined : yield* probe;
+            if (failure !== undefined) {
+              context.messageFailure = failure;
+              context.replyOpen = false;
+              yield* rearmDeferredFinalize(context);
+              return;
+            }
+            if (
+              context.messageFailure !== undefined &&
+              update.sessionUpdate !== "tool_call_update" &&
+              acpRootSessionUpdateIngestsOutput(notification)
+            ) {
+              context.messageFailure = undefined;
+            }
+          }
+          if (
             followsAgentWorkState &&
             flavor.extractSubagentSessionEvent !== undefined &&
             notification.sessionId !== (yield* Ref.get(activeSessionId)) &&
@@ -11136,12 +11169,20 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 toolStatus(tool.status) === "running" && flavor.toolOutlivesPrompt?.(tool) === true,
             );
           }
-          const settledStatus = context.interrupted ? "interrupted" : status;
+          // A background wake can answer without a session/prompt response.
+          const wakeFailure =
+            status === "completed" && !context.interrupted ? context.messageFailure : undefined;
+          const settledStatus = context.interrupted
+            ? "interrupted"
+            : wakeFailure
+              ? "failed"
+              : status;
           // Some agents answer the prompt only after the turn settles; a completed turn read it.
           if (settledStatus === "completed") confirmInstructions(context.openingInstructions);
           const threadDisposition = options?.threadDisposition ?? "reusable";
           context.finalizedStatus = settledStatus;
           context.finalized = true;
+          if (wakeFailure !== undefined) yield* terminalizeOpenForegroundTools(context, "failed");
           yield* cancelUnsettledReplyVerification(context);
           const watchdog = context.inactivityWatchdog;
           context.inactivityWatchdog = undefined;
@@ -11373,7 +11414,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   ),
                   status: settledStatus,
                   ...(childTurnsContinue ? { childTurnsContinue: true } : {}),
-                  failure: failure ?? makeProviderFailure({ class: "provider_error" }),
+                  failure:
+                    failure ?? wakeFailure ?? makeProviderFailure({ class: "provider_error" }),
                   ...(context.providerRetry === undefined
                     ? {}
                     : {
@@ -11896,7 +11938,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               yield* finalizeTurn(
                 context,
                 "failed",
-                failed?.failure ??
+                context.messageFailure ??
+                  failed?.failure ??
                   makeProviderFailure({
                     class: "provider_error",
                     message: `${flavor.runtimeHarness ?? driver} sent nothing for ${minutes} ${minutes === 1 ? "minute" : "minutes"}, so iglo.code stopped the turn and restarted the agent. Send a message to continue.`,
@@ -12399,13 +12442,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   if (context.finalized || followsAgentWorkState || superseded()) return;
                   yield* cancelUnsettledReplyVerification(context);
                   // ACP v2 reports a failed prompt through its idle stop reason, not an RPC error.
-                  const outcome =
-                    settle.checkPromptOutcome === undefined ||
+                  const outcome: AcpPromptOutcomeFailure | "completed" | undefined =
                     context.interrupted ||
                     result.stopReason === "error" ||
                     result.stopReason === "cancelled"
                       ? undefined
-                      : yield* settle.checkPromptOutcome(result);
+                      : context.messageFailure !== undefined
+                        ? { failure: context.messageFailure, threadDisposition: "reusable" }
+                        : yield* settle.checkPromptOutcome?.(result) ?? Effect.undefined;
                   const hiddenFailure =
                     outcome === "completed" ||
                     (outcome?.blankReply === true &&
@@ -13357,6 +13401,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     context.promptDispatched = yield* Deferred.make<void, never>();
                   }
                   context.inactivityOutcomeCheck = checkPromptOutcome;
+                  context.messageFailure = undefined;
                   if (promptInactivityTimeoutMillis !== undefined) {
                     const watchdog = context.inactivityWatchdog;
                     // Replacing an unsettled prompt does not record provider progress.
