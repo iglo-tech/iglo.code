@@ -131,6 +131,8 @@ See [00_development.md](docs/operations/00_development.md) for setup, state and 
 
 `evals/` checks how real models behave with T3 Code's model-facing text: agent instructions, MCP tool descriptions and schemas, and generated titles. Before changing that text, read [evals/README.md](evals/README.md) and run the evals it names. When fixing a model behavior bug, add a case that fails before the fix.
 
+Keep both root and worker bot instructions under `BOT_INSTRUCTIONS_MAX_BYTES` including the brief. The brief limit counts UTF-16 code units, so check the UTF-8 size with a full multibyte brief in [ForkBotRuntimePolicy.test.ts](apps/server/src/orchestration-v2/ForkBotRuntimePolicy.test.ts).
+
 ## Pull requests
 
 - Unless the user sets a narrower scope, the primary agent owns each requested change through delivery. Implement it, test it, push the branch and open a PR without waiting for a separate request. Have another agent review the final diff against the request. Resolve findings, rerun affected checks and get the updated diff reviewed.

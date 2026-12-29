@@ -997,6 +997,7 @@ current when an authorized change replaces a decision.
   maps and explicit resets. Read-only sessions keep edits in memory. Manage host accounts
   and access through the machine selector in Settings. Keep Fleet read-only.
 - **Bots v2.** Keep the Fleet-backed bots RPCs and worker tools alongside legacy bots.
+  Keep cards, replies and card actions self-contained. Reject PR and issue references in visible card text before posting to Fleet, including for linked callers.
   Independent launches inherit the worker's bot ID, brief and memory path within the same project
   (match the canonical repository across links). Keep delegates, workflow steps and reviews internal.
   Older local launches recover ownership on their next turn. Give workers the memory repository
