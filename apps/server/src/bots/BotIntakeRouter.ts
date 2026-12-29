@@ -18,7 +18,11 @@ export const make = Effect.fn("BotIntakeRouter.make")(function* (
   return Effect.fn("BotIntakeRouter.send")(function* (input: typeof B.IntakeInput.Type) {
     const bot = yield* client.getBot(input.botId);
     if (bot.archived) return yield* failure("Bot is archived.");
-    const message = input.text.trim() ? input.text : "Image message";
+    const message = input.text.trim()
+      ? input.text
+      : input.attachments?.every((attachment) => attachment.type === "image")
+        ? "Image message"
+        : "Attachment message";
     const snapshot =
       (!input.text.trim() || input.forceNewThread) && !input.targetThread
         ? undefined

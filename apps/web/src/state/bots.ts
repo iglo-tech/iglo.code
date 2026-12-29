@@ -7,14 +7,14 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type * as B from "@t3tools/contracts/bots";
-import type { ChatImageAttachment } from "@t3tools/contracts/chatAttachment";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import { msg, useMessages } from "gt-react";
 import { toastManager } from "../components/ui/toast";
-import type { ComposerImageAttachment } from "../composerDraftStore";
+import type { ComposerFileAttachment, ComposerImageAttachment } from "../composerDraftStore";
 import { connectionAtomRuntime } from "../connection/runtime";
 import {
   startAttachmentUpload,
@@ -24,7 +24,6 @@ import {
   getUploadedAttachments,
 } from "../lib/attachmentUploadQueue";
 import { attachmentUploadFailureText } from "../lib/attachmentUploadState";
-import { isImageAttachment } from "../types";
 import { usePageBehindServer } from "./appRelease";
 import { usePrimaryEnvironmentId } from "./environments";
 import {
@@ -36,7 +35,12 @@ import {
 import { useEnvironmentSessionId } from "./session";
 import { useAtomCommand } from "./use-atom-command";
 
-type ImageDraft<I> = Omit<I, "attachments"> & { images?: readonly ComposerImageAttachment[] };
+export type BotComposerAttachment = ComposerImageAttachment | ComposerFileAttachment;
+type AttachmentDraft<I> = Omit<I, "attachments"> & {
+  attachments?: readonly BotComposerAttachment[];
+};
+const isBotAttachment = (attachment: ChatAttachment): attachment is B.BotAttachment =>
+  attachment.type === "image" || attachment.type === "file";
 const list = createEnvironmentQueryAtomFamily(connectionAtomRuntime, {
   label: "bots.list",
   refreshIntervalMs: 30000,
@@ -161,23 +165,23 @@ export function useBots() {
       return null;
     };
   }
-  async function withImages<A>(
-    images: readonly ComposerImageAttachment[] | undefined,
-    command: (uploads: { attachments?: readonly ChatImageAttachment[] }) => Promise<A | null>,
+  async function withAttachments<A>(
+    staged: readonly BotComposerAttachment[] | undefined,
+    command: (uploads: { attachments?: readonly B.BotAttachment[] }) => Promise<A | null>,
   ) {
     if (!environmentId) return null;
-    if (!images?.length) return command({});
-    for (const image of images) {
+    if (!staged?.length) return command({});
+    for (const attachment of staged) {
       const start =
-        readAttachmentUpload(image.id)?.status === "failed"
+        readAttachmentUpload(attachment.id)?.status === "failed"
           ? retryAttachmentUpload
           : startAttachmentUpload;
-      start({ environmentId, image });
+      start({ environmentId, image: attachment });
     }
-    await refreshExpiredAttachmentUploads({ environmentId, images });
-    const attachments = getUploadedAttachments({ environmentId, images });
-    if (!attachments?.every(isImageAttachment)) {
-      const failed = images
+    await refreshExpiredAttachmentUploads({ environmentId, images: staged });
+    const attachments = getUploadedAttachments({ environmentId, images: staged });
+    if (!attachments?.every(isBotAttachment)) {
+      const failed = staged
         .map(({ id }) => readAttachmentUpload(id))
         .find((upload) => upload?.status === "failed");
       toastManager.add({
@@ -210,13 +214,13 @@ export function useBots() {
     draftScope: environmentId && sessionId ? JSON.stringify([environmentId, sessionId]) : null,
     canEdit: canEdit && !!sessionId,
     commands: {
-      answer: ({ images, ...input }: ImageDraft<typeof B.AnswerInput.Type>) =>
-        withImages(images, (uploads) => bind(send)({ ...input, ...uploads })),
+      answer: ({ attachments, ...input }: AttachmentDraft<typeof B.AnswerInput.Type>) =>
+        withAttachments(attachments, (uploads) => bind(send)({ ...input, ...uploads })),
       batch: bind(sendBatch),
       status: bind(move),
       action: bind(run),
-      intake: ({ images, ...input }: ImageDraft<typeof B.IntakeInput.Type>) =>
-        withImages(images, (uploads) => bind(ask)({ ...input, ...uploads })),
+      intake: ({ attachments, ...input }: AttachmentDraft<typeof B.IntakeInput.Type>) =>
+        withAttachments(attachments, (uploads) => bind(ask)({ ...input, ...uploads })),
       upsert: bind(save),
       archive: bind(setArchived),
     },

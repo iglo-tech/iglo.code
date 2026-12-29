@@ -1,5 +1,6 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { useProject, useQuietThreadShell } from "../../state/entities";
 import { BotCardSnooze, BotCardWakeTime, type CardMove } from "./BotCardSnooze";
 import { inlineCardSource, plainCardText } from "./botCardText";
 import { randomUUID } from "../../lib/utils";
@@ -29,7 +30,15 @@ import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { answerFor, canAckCard, type Draft, type Change, type Note } from "./botCards.logic";
 
-function CardInlineMarkdown({ text }: { text: string }) {
+function CardInlineMarkdown({
+  text,
+  threadRef,
+  cwd,
+}: {
+  text: string;
+  threadRef: ReturnType<typeof scopeThreadRef>;
+  cwd: string | undefined;
+}) {
   const source = inlineCardSource(text);
   const tree = wordsHast(source, {
     math: false,
@@ -45,7 +54,8 @@ function CardInlineMarkdown({ text }: { text: string }) {
     <ChatMarkdown
       inline
       text={source}
-      cwd={undefined}
+      threadRef={threadRef}
+      cwd={cwd}
       tree={{ type: "root", children: [{ ...paragraph, tagName: "span" }] }}
     />
   );
@@ -72,6 +82,12 @@ export function BotCard({
 }) {
   const gt = useGT(),
     m = useMessages();
+  const threadRef = scopeThreadRef(card.environmentId, card.threadId);
+  const threadShell = useQuietThreadShell(threadRef);
+  const project = useProject(
+    threadShell ? scopeProjectRef(threadShell.environmentId, threadShell.projectId) : null,
+  );
+  const cwd = threadShell?.worktreePath ?? project?.workspaceRoot;
   const [busy, setBusy] = useState<BotCardActionKind | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showContext, setShowContext] = useState(false);
@@ -214,7 +230,7 @@ export function BotCard({
             }}
           >
             <span id={option ? labelId : undefined} className="font-medium">
-              <CardInlineMarkdown text={item.label} />
+              <CardInlineMarkdown text={item.label} threadRef={threadRef} cwd={cwd} />
             </span>{" "}
             {option && item.recommended && (
               <Badge variant="success" size="sm">{gt`Recommended`}</Badge>
@@ -222,7 +238,8 @@ export function BotCard({
             {item.description && (
               <ChatMarkdown
                 text={item.description}
-                cwd={undefined}
+                threadRef={threadRef}
+                cwd={cwd}
                 className="mt-1 text-xs text-muted-foreground [&_p]:my-1 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_strong]:text-foreground/90"
               />
             )}
@@ -330,12 +347,12 @@ export function BotCard({
         </Menu>
       </header>
       <h2 data-cite-source="title" id={prefix} className="font-semibold wrap-anywhere" dir="auto">
-        <CardInlineMarkdown text={card.title} />
+        <CardInlineMarkdown text={card.title} threadRef={threadRef} cwd={cwd} />
       </h2>
       {open && feedback("title")}
       {card.body && (
         <div data-cite-source="body">
-          <ChatMarkdown text={card.body} cwd={undefined} />
+          <ChatMarkdown text={card.body} threadRef={threadRef} cwd={cwd} />
         </div>
       )}
       {open && feedback("body")}
@@ -426,7 +443,7 @@ export function BotCard({
                       </details>
                     </>
                   ) : (
-                    <ChatMarkdown text={extra.content} cwd={undefined} />
+                    <ChatMarkdown text={extra.content} threadRef={threadRef} cwd={cwd} />
                   ))}
               </details>
               {feedback("extra:" + extra.id)}

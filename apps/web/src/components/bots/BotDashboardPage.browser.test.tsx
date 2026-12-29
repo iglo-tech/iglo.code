@@ -3,11 +3,21 @@ import { SidebarBotRow } from "../sidebar/SidebarBotRow";
 import { randomUUID } from "../../lib/utils";
 import { useSearch } from "@tanstack/react-router";
 import "../../index.css";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { BotCardRecord, BotCardEnrichment } from "@t3tools/contracts/bots";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { fakeTimers, render } from "../../../test/render";
+import { updateClientSettings } from "../../hooks/useSettings";
+import {
+  applyPreviewServerEvent,
+  reconcilePreviewServerSessions,
+  resetPreviewStateForTests,
+} from "../../previewStateStore";
+import { useRightPanelStore } from "../../rightPanelStore";
+import { AppAtomRegistryProvider } from "../../rpc/atomRegistry";
 import type { BotCommands } from "../../state/bots";
+import { startAgentOpenedPreviews } from "../preview/agentOpenedPreviews";
 import { Dashboard as DashboardView } from "./BotDashboardPage";
 import { bot, card } from "../../../test/fixtures/botFixtures";
 
@@ -207,7 +217,7 @@ it("acknowledges an informational reply unless the user writes a follow-up", asy
   expect(data.commands.answer).toHaveBeenLastCalledWith({
     cardId: "reply",
     answer: {},
-    images: [expect.objectContaining({ name: "reply.png" })],
+    attachments: [expect.objectContaining({ name: "reply.png" })],
   });
   await button("Remove reply.png").click();
   await screen.getByRole("textbox").click();
@@ -915,7 +925,7 @@ it("keeps image replies scoped to the card through a failed send and a separate 
   expect(data.commands.answer).toHaveBeenCalledWith({
     cardId: "a",
     answer: {},
-    images: [expect.objectContaining({ name: "rollout.png" })],
+    attachments: [expect.objectContaining({ name: "rollout.png" })],
   });
   await expect.element(button("Remove rollout.png")).toBeVisible();
   await button("New task").click();
@@ -948,7 +958,7 @@ it("keeps image replies scoped to the card through a failed send and a separate 
     botId: bot.id,
     text: "",
     forceNewThread: false,
-    images: [expect.objectContaining({ name: "task.png" })],
+    attachments: [expect.objectContaining({ name: "task.png" })],
   });
   await expect.element(button("Remove rollout.png")).toBeVisible();
   await button("New task").click();
@@ -962,7 +972,7 @@ it("keeps image replies scoped to the card through a failed send and a separate 
   expect(data.commands.answer).toHaveBeenLastCalledWith({
     cardId: "a",
     answer: { selectedOptionIds: ["pilot"], freeText: "Please review" },
-    images: [expect.objectContaining({ name: "rollout.png" })],
+    attachments: [expect.objectContaining({ name: "rollout.png" })],
   });
   await button("Remove rollout.png").click();
 });
@@ -1008,4 +1018,177 @@ it("offers Reload on schema decode errors and omits Ack when a reply card has ch
   await expect.element(button("Send")).toBeDisabled();
   await screen.getByRole("radio").first().click();
   await expect.element(button("Send")).toBeEnabled();
+});
+
+it("inserts a newline on mobile touch Enter and honors sendShortcut in Bots", async () => {
+  await page.viewport(390, 844);
+  const originalMatchMedia = window.matchMedia.bind(window);
+  using _coarse = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
+    const result = originalMatchMedia(query);
+    if (query === "(pointer: coarse)") {
+      return {
+        ...result,
+        matches: true,
+        media: query,
+        addEventListener: result.addEventListener.bind(result),
+        removeEventListener: result.removeEventListener.bind(result),
+      };
+    }
+    return result;
+  });
+
+  const data = fixture();
+  await using screen = await render(<Dashboard data={data} botId={bot.id} />);
+  const input = screen.getByRole("textbox");
+  await input.click();
+  await userEvent.keyboard("First line @{Enter}Second line");
+  expect(data.commands.answer).not.toHaveBeenCalled();
+  expect(data.commands.intake).not.toHaveBeenCalled();
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenCalledWith({
+    cardId: "a",
+    answer: { freeText: "First line @\nSecond line" },
+  });
+
+  _coarse[Symbol.dispose]();
+  await page.viewport(1200, 820);
+  updateClientSettings({ sendShortcut: "mod-enter" });
+  try {
+    const desktopData = fixture();
+    await using desktop = await render(<Dashboard data={desktopData} botId={bot.id} />);
+    const desktopInput = desktop.getByRole("textbox");
+    await desktopInput.click();
+    await userEvent.keyboard("Alpha{Enter}Beta");
+    expect(desktopData.commands.answer).not.toHaveBeenCalled();
+    await userEvent.keyboard("{ControlOrMeta>}{Enter}{/ControlOrMeta}");
+    expect(desktopData.commands.answer).toHaveBeenCalledWith({
+      cardId: "a",
+      answer: { freeText: "Alpha\nBeta" },
+    });
+  } finally {
+    updateClientSettings({ sendShortcut: "enter" });
+  }
+});
+
+it("attaches arbitrary files, mixed media, and large pasted text in Bots", async () => {
+  await page.viewport(1200, 820);
+  const data = fixture();
+  await using screen = await render(<Dashboard data={data} botId={bot.id} />);
+  const picker = screen.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  expect(picker.getAttribute("accept")).toBeNull();
+
+  const pdfFile = new File(["%PDF-1.4\n%test"], "release-plan.pdf", { type: "application/pdf" });
+  const pngFile = await imageFile("diagram.png");
+  await userEvent.upload(picker, [pdfFile, pngFile]);
+  await expect.element(screen.getByAltText("diagram.png")).toBeVisible();
+  await expect.element(screen.getByText("release-plan.pdf")).toBeVisible();
+
+  // Clicking an attached file opens the shared preview dialog.
+  await screen.getByRole("button", { name: "release-plan.pdf" }).click();
+  await expect.element(page.getByRole("dialog")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+
+  // Large pasted text (> 32 KiB) folds into a pasted-text attachment.
+  const input = screen.getByRole("textbox");
+  await input.click();
+  const largePaste = Array.from(
+    { length: 1200 },
+    (_, i) => `log line ${i + 1}: payload content`,
+  ).join("\n");
+  const clipboardData = new DataTransfer();
+  clipboardData.setData("text/plain", largePaste);
+  input
+    .element()
+    .dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+  await expect.element(screen.getByText("pasted-text.txt")).toBeVisible();
+
+  await button("Send").click();
+  expect(data.commands.answer).toHaveBeenCalledWith({
+    cardId: "a",
+    answer: {},
+    attachments: [
+      expect.objectContaining({ type: "image", name: "diagram.png" }),
+      expect.objectContaining({
+        type: "file",
+        name: "release-plan.pdf",
+        mimeType: "application/pdf",
+      }),
+      expect.objectContaining({
+        type: "file",
+        name: "pasted-text.txt",
+        source: { _tag: "pasted-text" },
+      }),
+    ],
+  });
+
+  await button("Remove diagram.png").click();
+  await button("Remove release-plan.pdf").click();
+  await button("Remove pasted-text.txt").click();
+});
+
+it("integrates ChatRightPanel and Browser Preview on desktop and mobile in Bots", async () => {
+  resetPreviewStateForTests();
+  useRightPanelStore.setState({ byThreadKey: {} });
+  using _following = { [Symbol.dispose]: startAgentOpenedPreviews() };
+
+  const activeCard = card("a");
+  const threadRef = scopeThreadRef(activeCard.environmentId, activeCard.threadId);
+  reconcilePreviewServerSessions(threadRef, {
+    sessions: [],
+    serverEpoch: "epoch-bot",
+    revision: 1,
+  });
+
+  await page.viewport(1280, 800);
+  const data = fixture([activeCard]);
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <Dashboard data={data} botId={bot.id} />
+    </AppAtomRegistryProvider>,
+    {
+      router: "/bots/release",
+    },
+  );
+
+  // Panel is closed initially; header toggle is present.
+  expect(screen.container.querySelector("[data-preview-panel-mode]")).toBeNull();
+  await expect.element(page.getByRole("button", { name: "Toggle right panel" })).toBeVisible();
+
+  // Bot worker calls preview_open -> panel reconciles browser surface and opens on reveal.
+  applyPreviewServerEvent(threadRef, {
+    type: "opened",
+    threadId: activeCard.threadId,
+    tabId: "tab-bot-1",
+    createdAt: "2026-01-01T00:00:01.000Z",
+    serverEpoch: "epoch-bot",
+    revision: 2,
+    snapshot: {
+      threadId: activeCard.threadId,
+      tabId: "tab-bot-1",
+      navStatus: { _tag: "Success", url: "https://example.com/deploy", title: "Deploy Dashboard" },
+      canGoBack: false,
+      canGoForward: false,
+      updatedAt: "2026-01-01T00:00:01.000Z",
+      runtime: "server",
+      reveal: true,
+    },
+  });
+
+  // Opening the right panel shows the inline desktop panel with the bot's browser tab and titlebar controls.
+  await page.getByRole("button", { name: "Toggle right panel" }).click();
+  await expect
+    .poll(() => document.querySelector('[data-preview-panel-mode="inline"]')?.textContent ?? "")
+    .toContain("Deploy Dashboard");
+  await expect.element(page.getByRole("button", { name: "Maximize panel" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Toggle right panel" })).toBeVisible();
+
+  // Mobile viewport switches the same panel to sheet layout.
+  await page.viewport(390, 844);
+  await expect
+    .poll(() => document.querySelector('[data-preview-panel-mode="sheet"]'))
+    .not.toBeNull();
+
+  // Clean up right panel store for subsequent tests.
+  useRightPanelStore.getState().close(threadRef);
+  resetPreviewStateForTests();
 });

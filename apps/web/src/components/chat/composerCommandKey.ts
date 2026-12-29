@@ -23,6 +23,9 @@ import type {
   EnvironmentContextRecord,
   ThreadContextRecord,
 } from "@t3tools/contracts/composerContext";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { ShortcutMatchContext } from "../../keybindings";
 import { composerTargetKey } from "../../composerDraftStore";
 import {
   type ComposerListEdit,
@@ -34,6 +37,112 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 
 const continueListForEnter = (value: string, start: number, end: number) =>
   start === end ? listContinuationForEnter(value, start) : null;
+
+export interface ComposerEditorCommandKeyInput {
+  readonly keybindings: ResolvedKeybindingsConfig;
+  readonly getShortcutContext: (eventTarget: EventTarget | null) => ShortcutMatchContext;
+  readonly sendShortcut: ClientSettings["sendShortcut"];
+  readonly composerRichTextEnabled: boolean;
+  readonly isDraftThread: boolean;
+  readonly isRunning: boolean;
+  readonly isSoftwareKeyboardOpen: boolean;
+  readonly hasSoftwareKeyboard: boolean;
+  readonly isLiteralPendingAnswer: boolean;
+  readonly promptRef: RefObject<string>;
+  readonly composerEditorRef: RefObject<ComposerPromptEditorHandle | null>;
+  readonly readComposerSnapshot: () => { value: string };
+  readonly applyPromptReplacement: (
+    rangeStart: number,
+    rangeEnd: number,
+    replacement: string,
+    options?: { expandedCursorAfterReplace?: number },
+  ) => boolean;
+  readonly onBeforeSubmit?: (
+    key: string,
+    event: KeyboardEvent,
+    submissionIntent: ComposerSubmissionIntent | null,
+  ) => boolean;
+  readonly onSubmit: (submissionIntent: ComposerSubmissionIntent, event: KeyboardEvent) => void;
+}
+
+/**
+ * Shared command-key handling for composer editors (normal threads and bots):
+ * submission shortcuts, software-keyboard newline safety, and rich-text list edits.
+ */
+export function composerEditorCommandKeyHandler(input: ComposerEditorCommandKeyInput) {
+  const {
+    keybindings,
+    getShortcutContext,
+    sendShortcut,
+    composerRichTextEnabled,
+    isDraftThread,
+    isRunning,
+    isSoftwareKeyboardOpen,
+    hasSoftwareKeyboard,
+    isLiteralPendingAnswer,
+    promptRef,
+    composerEditorRef,
+    readComposerSnapshot,
+    applyPromptReplacement,
+    onBeforeSubmit,
+    onSubmit,
+  } = input;
+
+  const applyListEdit = (
+    event: KeyboardEvent,
+    listEdit: (value: string, start: number, end: number) => ComposerListEdit | null,
+  ): boolean => {
+    if (!composerRichTextEnabled || isLiteralPendingAnswer || event.isComposing) return false;
+    const selection = composerEditorRef.current?.readSelectionRange();
+    const snapshot = readComposerSnapshot();
+    if (!selection || snapshot.value !== promptRef.current) {
+      return false;
+    }
+    const edit = listEdit(snapshot.value, selection.start, selection.end);
+    return (
+      edit !== null &&
+      applyPromptReplacement(edit.start, edit.end, edit.replacement, {
+        expandedCursorAfterReplace: edit.cursorAfter,
+      })
+    );
+  };
+
+  return (key: string, event: KeyboardEvent, isTaskItem = false): boolean => {
+    const submissionIntent = composerSubmissionIntentForKey({
+      event,
+      keybindings,
+      context: () => getShortcutContext(event.target),
+      isSoftwareKeyboardOpen,
+      hasSoftwareKeyboard,
+      isDraftThread,
+      isRunning,
+      sendShortcut,
+      prompt: promptRef.current,
+    });
+    if (
+      key === "Tab" &&
+      submissionIntent === null &&
+      (event.ctrlKey || event.metaKey || event.altKey)
+    ) {
+      return false;
+    }
+    if (key === "Tab" && event.shiftKey && submissionIntent === null) {
+      return applyListEdit(event, listOutdentForTab);
+    }
+    if (onBeforeSubmit?.(key, event, submissionIntent)) {
+      return true;
+    }
+    if (submissionIntent) {
+      onSubmit(submissionIntent, event);
+      return true;
+    }
+    if (key === "Enter" && isTaskItem) return false;
+    if (key === "Enter" || (key === "Tab" && !event.shiftKey)) {
+      return applyListEdit(event, key === "Enter" ? continueListForEnter : listIndentForTab);
+    }
+    return false;
+  };
+}
 
 /**
  * The composer's key handling inside the editor: send shortcuts, the slash/mention menu,
@@ -218,111 +327,87 @@ export function composerCommandKeyHandler(input: {
     return true;
   };
 
-  const applyListEdit = (
-    event: KeyboardEvent,
-    listEdit: (value: string, start: number, end: number) => ComposerListEdit | null,
-  ): boolean => {
-    if (!composerRichTextEnabled || isLiteralPendingAnswer || event.isComposing) return false;
-    const selection = composerEditorRef.current?.readSelectionRange();
-    const snapshot = readComposerSnapshot();
-    if (!selection || snapshot.value !== promptRef.current) {
-      return false;
-    }
-    const edit = listEdit(snapshot.value, selection.start, selection.end);
-    return (
-      edit !== null &&
-      applyPromptReplacement(edit.start, edit.end, edit.replacement, {
-        expandedCursorAfterReplace: edit.cursorAfter,
-      })
-    );
-  };
-
-  const onComposerCommandKey = (key: string, event: KeyboardEvent, isTaskItem = false) => {
-    const submissionIntent = composerSubmissionIntentForKey({
-      event,
-      keybindings,
-      context: () => getShortcutContext(event.target),
-      isSoftwareKeyboardOpen,
-      hasSoftwareKeyboard,
-      isDraftThread: routeKind === "draft",
-      isRunning: phase === "running" || phase === "connecting",
-      sendShortcut,
-      prompt: promptRef.current,
-    });
-    if (
-      key === "Tab" &&
-      submissionIntent === null &&
-      (event.ctrlKey || event.metaKey || event.altKey)
-    ) {
-      return false;
-    }
-    if (key === "Tab" && event.shiftKey && submissionIntent === null) {
-      return applyListEdit(event, listOutdentForTab);
-    }
-    // Only menu-navigation keys need the pre-edit trigger; ordinary typing updates suggestions post-edit.
-    const trigger =
-      !isLiteralPendingAnswer &&
-      (key === "Escape" ||
-        key === "ArrowDown" ||
-        key === "ArrowUp" ||
-        key === "Enter" ||
-        key === "Tab" ||
-        key === "ArrowRight")
-        ? resolveActiveComposerTrigger().trigger
-        : null;
-    const menuIsActive = isComposerMenuShown(trigger, composerMenuItemsRef.current.length);
-    if (key === "Escape") {
-      if (event.isComposing || event.keyCode === 229) return false;
-      if (!menuIsActive && promptSuggestion !== null && promptRef.current.length === 0) {
-        dismissPromptSuggestion();
+  return composerEditorCommandKeyHandler({
+    keybindings,
+    getShortcutContext,
+    sendShortcut,
+    composerRichTextEnabled,
+    isDraftThread: routeKind === "draft",
+    isRunning: phase === "running" || phase === "connecting",
+    isSoftwareKeyboardOpen,
+    hasSoftwareKeyboard,
+    isLiteralPendingAnswer,
+    promptRef,
+    composerEditorRef,
+    readComposerSnapshot,
+    applyPromptReplacement,
+    onBeforeSubmit: (key, event, submissionIntent) => {
+      // Only menu-navigation keys need the pre-edit trigger; ordinary typing updates suggestions post-edit.
+      const trigger =
+        !isLiteralPendingAnswer &&
+        (key === "Escape" ||
+          key === "ArrowDown" ||
+          key === "ArrowUp" ||
+          key === "Enter" ||
+          key === "Tab" ||
+          key === "ArrowRight")
+          ? resolveActiveComposerTrigger().trigger
+          : null;
+      const menuIsActive = isComposerMenuShown(trigger, composerMenuItemsRef.current.length);
+      if (key === "Escape") {
+        if (event.isComposing || event.keyCode === 229) return false;
+        if (!menuIsActive && promptSuggestion !== null && promptRef.current.length === 0) {
+          dismissPromptSuggestion();
+          return true;
+        }
+        if (!menuIsActive) return false;
+        dismissComposerTrigger(trigger);
         return true;
       }
-      if (!menuIsActive) return false;
-      dismissComposerTrigger(trigger);
-      return true;
-    }
-    if (
-      menuIsActive &&
-      !event.shiftKey &&
-      (submissionIntent === null ||
-        (submissionIntent === "foreground" && !event.metaKey && !event.ctrlKey))
-    ) {
-      const currentItems = composerMenuItemsRef.current;
-      const selectedItem = activeComposerMenuItemRef.current ?? currentItems[0];
       if (
-        (key === "ArrowDown" || key === "ArrowUp") &&
-        currentItems.length > 0 &&
+        menuIsActive &&
+        !event.shiftKey &&
+        (submissionIntent === null ||
+          (submissionIntent === "foreground" && !event.metaKey && !event.ctrlKey))
+      ) {
+        const currentItems = composerMenuItemsRef.current;
+        const selectedItem = activeComposerMenuItemRef.current ?? currentItems[0];
+        if (
+          (key === "ArrowDown" || key === "ArrowUp") &&
+          currentItems.length > 0 &&
+          !event.altKey &&
+          !event.metaKey &&
+          !event.ctrlKey
+        ) {
+          nudgeComposerMenuHighlight(key);
+          return true;
+        }
+        if ((key === "Enter" || key === "Tab") && selectedItem) {
+          onSelectComposerItem(selectedItem);
+          return true;
+        }
+      }
+      const acceptedSuggestion = promptSuggestionToAccept(promptSuggestion, promptRef.current);
+      if (
+        (key === "Tab" || key === "ArrowRight") &&
+        acceptedSuggestion !== null &&
+        !menuIsActive &&
+        !event.shiftKey &&
         !event.altKey &&
         !event.metaKey &&
-        !event.ctrlKey
+        !event.ctrlKey &&
+        !event.isComposing &&
+        event.keyCode !== 229
       ) {
-        nudgeComposerMenuHighlight(key);
-        return true;
+        // The typing guard must see this draft, so an approval that lands next is not answered with it.
+        return applyPromptReplacement(0, 0, acceptedSuggestion);
       }
-      if ((key === "Enter" || key === "Tab") && selectedItem) {
-        onSelectComposerItem(selectedItem);
-        return true;
+      if ((key === "ArrowUp" || key === "ArrowDown") && submissionIntent === null) {
+        return navigatePromptHistory(key === "ArrowUp" ? "backward" : "forward", event);
       }
-    }
-    const acceptedSuggestion = promptSuggestionToAccept(promptSuggestion, promptRef.current);
-    if (
-      (key === "Tab" || key === "ArrowRight") &&
-      acceptedSuggestion !== null &&
-      !menuIsActive &&
-      !event.shiftKey &&
-      !event.altKey &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      !event.isComposing &&
-      event.keyCode !== 229
-    ) {
-      // The typing guard must see this draft, so an approval that lands next is not answered with it.
-      return applyPromptReplacement(0, 0, acceptedSuggestion);
-    }
-    if ((key === "ArrowUp" || key === "ArrowDown") && submissionIntent === null) {
-      return navigatePromptHistory(key === "ArrowUp" ? "backward" : "forward", event);
-    }
-    if (submissionIntent) {
+      return false;
+    },
+    onSubmit: (submissionIntent) => {
       submitComposer(
         undefined,
         resolveComposerDispatchMode({
@@ -333,14 +418,6 @@ export function composerCommandKeyHandler(input: {
         }),
         submissionIntent,
       );
-      return true;
-    }
-    if (key === "Enter" && isTaskItem) return false;
-    if (key === "Enter" || (key === "Tab" && !event.shiftKey)) {
-      return applyListEdit(event, key === "Enter" ? continueListForEnter : listIndentForTab);
-    }
-    return false;
-  };
-
-  return onComposerCommandKey;
+    },
+  });
 }

@@ -104,7 +104,6 @@ import {
   folderDropTarget,
   resolveLocalFilePath,
 } from "./folderDrop";
-import { splitTransferredFiles } from "./workspaceFileDrop";
 import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import {
@@ -184,26 +183,21 @@ import { composerMainSurfaceClassName } from "./ComposerSurface";
 import { CollapsedComposerPromptPreview } from "./CollapsedComposerPromptPreview";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./ComposerBannerStack";
 import {
-  attachmentsToReleaseOnUploadCapabilityLoss,
   classifyComposerAttachmentFile,
   composerOtherFilesForPresentation,
   fileAttachmentCapabilityBlockReason,
   fileAttachmentStagingLimit,
-  fileFitsUploadLimit,
   isPreviewableComposerVideo,
-  clipboardHtmlImageContent,
-  imagesToAttachBesidePastedText,
-  shouldHandleComposerAttachmentPaste,
   readComposerImageBytes,
-  clipboardImageNotReady,
 } from "./composerAttachmentFiles";
+import { decideComposerClipboardPaste } from "./composerAttachmentStaging";
+import { useComposerDraftUploadSync } from "./useComposerDraftUploadSync";
 import { readResizeImageAttachments } from "../../hooks/useResizeImageAttachments";
 import { prepareImageForAttachment } from "../../lib/imageCompression";
 import {
   releaseAttachmentUpload,
   releaseDraftAttachment,
   retryAttachmentUpload,
-  startAttachmentUpload,
   useAttachmentUploadStore,
 } from "../../lib/attachmentUploadQueue";
 import { attachmentUploadBlockReason } from "../../lib/attachmentUploadState";
@@ -1234,64 +1228,30 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const setComposerDraftReplyTo = useComposerDraftStore((store) => store.setReplyTo);
   const navigate = useNavigate();
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores saved voice recordings from IndexedDB and starts or releases server attachment uploads as upload capability, limits and draft attachments change
-  useEffect(() => {
-    let cancelled = false;
-    const cancel = () => {
-      cancelled = true;
-    };
-    // In-app recordings keep their bytes in IndexedDB, so a reload restores them instead of asking to reattach.
-    for (const file of composerFiles.filter(composerFileNeedsReattach)) {
-      void readVoiceRecording(file).then((recovered) => {
-        if (!cancelled && recovered) {
-          restoreComposerDraftFileBytes(attachmentDraftTarget, file.id, recovered);
-        }
-      });
-    }
-    if (!attachmentUploadsCapabilityKnown) {
-      return cancel;
-    }
-    if (!supportsAttachmentUploads) {
-      // Reconnect or version skew can hide upload support; retain hydrated uploads.
-      for (const attachment of attachmentsToReleaseOnUploadCapabilityLoss([
-        ...composerImages,
-        ...composerFiles,
-      ])) {
-        releaseAttachmentUpload(attachment.id);
-      }
-      return cancel;
-    }
-    if (!canOperateThread) return cancel;
-    const fitsLimit = (file: ComposerFileAttachment) =>
-      fileFitsUploadLimit(file, maxFileAttachmentBytes, environmentId);
-    const invalidFiles = composerFiles.filter((file) => !fitsLimit(file));
-    for (const attachment of attachmentsToReleaseOnUploadCapabilityLoss(invalidFiles)) {
-      releaseAttachmentUpload(attachment.id);
-    }
-    const uploadableFiles = composerFiles.filter(fitsLimit);
-    const uploadableAttachments = [...composerImages, ...uploadableFiles];
-    for (const attachment of uploadableAttachments) {
-      if (attachment.type === "file" && composerFileNeedsReattach(attachment)) {
-        continue;
-      }
-      startAttachmentUpload({
-        environmentId,
-        image: attachment,
-        draftTarget: attachmentDraftTarget,
-      });
-    }
-    return cancel;
-  }, [
-    attachmentUploadsCapabilityKnown,
-    attachmentDraftTarget,
-    canOperateThread,
-    composerFiles,
-    composerImages,
+  useComposerDraftUploadSync({
     environmentId,
-    maxFileAttachmentBytes,
-    restoreComposerDraftFileBytes,
+    attachmentUploadsCapabilityKnown,
     supportsAttachmentUploads,
-  ]);
+    canOperateThread,
+    maxFileAttachmentBytes,
+    images: composerImages,
+    files: composerFiles,
+    draftTarget: attachmentDraftTarget,
+    onBeforeSync: () => {
+      let cancelled = false;
+      // In-app recordings keep their bytes in IndexedDB, so a reload restores them instead of asking to reattach.
+      for (const file of composerFiles.filter(composerFileNeedsReattach)) {
+        void readVoiceRecording(file).then((recovered) => {
+          if (!cancelled && recovered) {
+            restoreComposerDraftFileBytes(attachmentDraftTarget, file.id, recovered);
+          }
+        });
+      }
+      return () => {
+        cancelled = true;
+      };
+    },
+  });
 
   const {
     providerInstanceEntries,
@@ -4277,8 +4237,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     options?: { readonly appendAtEnd?: boolean },
   ): { handled: true } | { handled: false; paste: PastedComposerClipboard } => {
     const appendAtEnd = options?.appendAtEnd ?? false;
-    const { files, folders, unreadyImages } = splitTransferredFiles(clipboardData);
-    if (clipboardImageNotReady({ types: clipboardData.types, files, folders, unreadyImages })) {
+    const paste = readClipboard(bypassAutoAttachment);
+    const pastedContext = Boolean(paste.context?.records.length);
+    // A copied draft brings its pictures and files as records; the clipboard's copies would repeat them.
+    const pastedContextHasFiles = Boolean(
+      paste.context?.records.some((record) => record.kind === "image" || record.kind === "file"),
+    );
+    const decision = decideComposerClipboardPaste({
+      clipboardData,
+      bypassAutoAttachment,
+      canAttachFiles: activeThreadId !== null,
+      hasPastedContext: pastedContext,
+      pastedContextHasFiles,
+    });
+    if (decision.kind === "unready-image") {
       setThreadError(
         activeThreadId,
         m(msg("The pasted image has not finished copying. Paste again in a moment.")),
@@ -4286,34 +4258,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       if (appendAtEnd) focusComposer();
       return { handled: true };
     }
-    const plainText = clipboardData.getData("text/plain");
-    const paste = readClipboard(bypassAutoAttachment);
-    const pastedContext = Boolean(paste.context?.records.length);
-    // A copied draft brings its pictures and files as records; the clipboard's copies would repeat them.
-    const pastedContextHasFiles = Boolean(
-      paste.context?.records.some((record) => record.kind === "image" || record.kind === "file"),
-    );
-    const canAttachFiles = !pastedContextHasFiles && activeThreadId !== null && files.length > 0;
-    const htmlImageContent =
-      canAttachFiles && plainText.length > 0
-        ? clipboardHtmlImageContent(clipboardData.getData("text/html"))
-        : "none";
-    if (
-      folders.length > 0 ||
-      (canAttachFiles &&
-        !pastedContext &&
-        shouldHandleComposerAttachmentPaste({
-          files,
-          plainText,
-          bypassAutoAttachment,
-          htmlIsOnlyImage: htmlImageContent === "only-image",
-        }))
-    ) {
+    if (decision.kind === "attachments") {
       if (appendAtEnd) composerEditorRef.current?.focusAtEnd();
-      if (folders.length > 0) addComposerFoldersStable(folders);
-      if (files.length > 0) {
+      if (decision.folders.length > 0) addComposerFoldersStable(decision.folders);
+      if (decision.files.length > 0) {
         const draftKey = attachmentTargetKeyRef.current;
-        void addComposerAttachments(files, {
+        void addComposerAttachments(decision.files, {
           skipImageInlineChip: bypassAutoAttachment,
         }).then((inserted) => {
           if (!appendAtEnd || inserted) return;
@@ -4331,20 +4281,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         clipboardData,
         appendAtEnd ? null : readLiveComposerSelection(),
       );
-    if (!pastedContextHasFiles) {
-      const imagesBesideText = imagesToAttachBesidePastedText({
-        files,
-        plainText,
-        bypassAutoAttachment,
-        // Text that resolved to chips is the message, not the URL a Copy Image puts beside its <img>.
-        htmlHasImageAndText:
-          htmlImageContent === "image-and-text" ||
-          (pastedContext && htmlImageContent === "only-image"),
-      });
-      if (imagesBesideText.length > 0) {
-        if (appendAtEnd) composerEditorRef.current?.focusAtEnd();
-        void addComposerAttachments(imagesBesideText);
-      }
+    if (decision.imagesBesideText.length > 0) {
+      if (appendAtEnd) composerEditorRef.current?.focusAtEnd();
+      void addComposerAttachments(decision.imagesBesideText);
     }
     return handledKeys ? { handled: true } : { handled: false, paste };
   };
