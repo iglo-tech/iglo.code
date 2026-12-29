@@ -4621,6 +4621,60 @@ export const layer: Layer.Layer<
         ),
     );
 
+    const failQuotaBlockedStart = Effect.fn("ProviderTurnStartService.failQuotaBlockedStart")(
+      function* (run: OrchestrationV2Run, resetAt: string) {
+        const projection = yield* projectionStore.getTurnStartContext(run.threadId, run.id);
+        const currentRun = projection.runs.find((candidate) => candidate.id === run.id);
+        if (
+          currentRun === undefined ||
+          currentRun.status !== "starting" ||
+          currentRun.startedAt !== null ||
+          currentRun.activeAttemptId === null ||
+          (run.activeAttemptId !== null && currentRun.activeAttemptId !== run.activeAttemptId) ||
+          currentRun.rootNodeId === null
+        )
+          return;
+        const attempt = projection.attempts.find(
+          (candidate) => candidate.id === currentRun.activeAttemptId,
+        );
+        const rootNode = projection.nodes.find(
+          (candidate) => candidate.id === currentRun.rootNodeId,
+        );
+        if (attempt === undefined || rootNode === undefined) return;
+        const now = yield* DateTime.now;
+        yield* writeBeforeStart({
+          run: Struct.omit(currentRun, ["delegateQuotaResetAt"]),
+          rootNode,
+          attempt,
+          turnItems: projection.turnItems,
+          signal: "usage-limit",
+          status: "failed",
+          now,
+          providerInstanceId: currentRun.providerInstanceId,
+          itemProviderThreadId: currentRun.providerThreadId,
+          item: {
+            type: "error",
+            title: "Usage limit reached",
+            failure: {
+              class: "usage_limit",
+              message: DelegateLaunches.formatQuotaLimitFailure(
+                currentRun.providerInstanceId,
+                currentRun.modelSelection.model,
+                resetAt,
+              ),
+              code: "usage_limit",
+              retryable: true,
+              resetAt,
+            },
+          },
+        });
+      },
+      (effect, run) =>
+        effect.pipe(
+          Effect.mapError((cause) => new ProviderTurnStartError({ runId: run.id, cause })),
+        ),
+    );
+
     const startWithWorkspaceLease: ProviderTurnStartServiceV2Shape["start"] = Effect.fn(
       "ProviderTurnStartService.start",
     )(
@@ -4634,6 +4688,7 @@ export const layer: Layer.Layer<
           // holds it; the provider turn runs after it is released.
           let { thread } = yield* projectionStore.getThreadRecords(input.threadId, []);
           let admission;
+          let acquiredRun: OrchestrationV2Run | undefined;
           if (input.launchSlot && isDelegatedAppThread(thread)) {
             const { runs, messages } = yield* projectionStore.getThreadRecords(
               input.threadId,
@@ -4653,11 +4708,26 @@ export const layer: Layer.Layer<
               prompt?.createdBy === "agent" &&
               !isBufferedProviderNotification(prompt)
             ) {
+              acquiredRun = run;
               const canResend =
                 prompt.creationSource === "mcp" &&
                 prompt.notification === undefined &&
                 prompt.delegatedCompletion === undefined &&
                 run.restartContinuationOfRunId === undefined;
+              const currentSettings = yield* serverSettings.getSettings.pipe(
+                Effect.orElseSucceed(() => null),
+              );
+              const canParkVisibly =
+                run.usageLimitContinuationOfRunId !== undefined
+                  ? thread.limitRecovery?.autoResume === true
+                  : canResend &&
+                    currentSettings !== null &&
+                    resolveProjectSettings(currentSettings, thread.projectId).settings
+                      .continueThreadsAfterServerUpdate;
+              const allowQuotaWait =
+                canParkVisibly &&
+                (run.usageLimitContinuationOfRunId !== undefined ||
+                  currentSettings?.autoResumeLimitedThreads === true);
               if (run.delegateQuotaResetAt) yield* setDelegateQuotaReset(run, 0);
               admission = yield* launches.acquire(
                 run.providerInstanceId,
@@ -4684,7 +4754,12 @@ export const layer: Layer.Layer<
                     }
                     yield* setDelegateQuotaReset(run, reset);
                   }),
+                { allowQuotaWait },
               );
+              if (admission.quotaBlocked !== undefined) {
+                yield* failQuotaBlockedStart(run, admission.quotaBlocked.resetAt);
+                return;
+              }
             }
           }
           const admissionValid = admission?.valid;
@@ -4757,7 +4832,14 @@ export const layer: Layer.Layer<
           ) {
             if (providerTurn === RETRY_ADMISSION) {
               if (!admission) return;
-              yield* admission.retry;
+              const retryBlocked = yield* admission.retry;
+              if (retryBlocked !== undefined) {
+                const blockedRun = startingRun ?? acquiredRun;
+                if (blockedRun !== undefined) {
+                  yield* failQuotaBlockedStart(blockedRun, retryBlocked.resetAt);
+                }
+                return;
+              }
             } else if (providerTurn.retryCheckout !== undefined) {
               thread = providerTurn.retryCheckout.thread;
               // A policy override can name a cwd outside the project. Lease it on retry, but

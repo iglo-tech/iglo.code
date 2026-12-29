@@ -16,6 +16,7 @@ import {
   RunId,
   RuntimeRequestId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
 import { GitCommandError } from "@t3tools/contracts/git";
@@ -65,6 +66,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
+import * as DelegateLaunches from "../orchestration-v2/DelegateLaunches.ts";
 import { makeThread, runEvent, threadCreatedEvent } from "../../testkit/PersistenceFixtures.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -2638,6 +2640,273 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                       return {
                         sequence: 1,
                         storedEvents: [subagentUpdatedEvent(1, task)],
+                      };
+                    }),
+                }),
+            }),
+          ),
+        );
+      }),
+  );
+
+  it.effect(
+    "orchestrator_capabilities surfaces active usage limits and delegate_task fails fast instead of parking",
+    () =>
+      Effect.gen(function* () {
+        const claudeExhaustedId = ProviderInstanceId.make("claudeAgent");
+        const claudeHealthyId = ProviderInstanceId.make("claude_backup");
+        const claudeScopedId = ProviderInstanceId.make("claude_scoped");
+        const opencodeId = ProviderInstanceId.make("opencode");
+        const resetAt = "2099-12-31T07:00:00.000Z";
+        const commands: Array<OrchestrationV2ServerCommand> = [];
+        const providers: ReadonlyArray<ServerProvider> = [
+          {
+            ...providerSnapshot({
+              instanceId: claudeExhaustedId,
+              driver: ProviderDriverKind.make("claudeAgent"),
+              model: "claude-opus-5-6",
+            }),
+            usageLimits: {
+              checkedAt: "2026-12-29T15:50:00.000Z",
+              windows: [
+                {
+                  id: "seven_day",
+                  kind: "weekly",
+                  label: "Weekly",
+                  usedPercent: 100,
+                  resetsAt: resetAt,
+                },
+              ],
+            },
+          },
+          {
+            ...providerSnapshot({
+              instanceId: claudeScopedId,
+              driver: ProviderDriverKind.make("claudeAgent"),
+              model: "claude-opus-5-6",
+            }),
+            models: ["claude-opus-5-6", "claude-sonnet-5"].map((slug) => ({
+              slug,
+              name: slug,
+              isCustom: false,
+              capabilities: null,
+            })),
+            usageLimits: {
+              checkedAt: "2026-12-29T15:50:00.000Z",
+              windows: [
+                {
+                  id: "seven_day_opus",
+                  kind: "weekly",
+                  label: "Opus",
+                  usedPercent: 100,
+                  resetsAt: resetAt,
+                },
+              ],
+            },
+          },
+          providerSnapshot({
+            instanceId: claudeHealthyId,
+            driver: ProviderDriverKind.make("claudeAgent"),
+            model: "claude-opus-5-6",
+          }),
+          {
+            ...providerSnapshot({
+              instanceId: opencodeId,
+              driver: ProviderDriverKind.make("opencode"),
+              model: "opencode-go/big-pickle",
+            }),
+            models: ["opencode-go/big-pickle", "anthropic/claude-sonnet"].map((slug) => ({
+              slug,
+              name: slug,
+              isCustom: false,
+              capabilities: null,
+            })),
+            usageLimits: {
+              checkedAt: "2026-12-29T15:50:00.000Z",
+              windows: [
+                {
+                  id: "go_weekly",
+                  kind: "weekly",
+                  label: "Go Weekly",
+                  usedPercent: 100,
+                  resetsAt: resetAt,
+                },
+              ],
+            },
+          },
+        ];
+        const task = makeSubagent({
+          id: taskId,
+          threadId: parentThreadId,
+          childThreadId,
+          providerInstanceId: claudeHealthyId,
+          driver: ProviderDriverKind.make("claudeAgent"),
+          model: "claude-opus-5-6",
+          status: "running",
+        });
+
+        yield* Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          const capabilities = yield* service.capabilities(scope, {});
+          const exhaustedCap = capabilities.providers.find(
+            (provider) => provider.providerInstanceId === claudeExhaustedId,
+          );
+          assert.isFalse(exhaustedCap?.canRunChildTask);
+          assert.include(exhaustedCap?.constraints.join(" ") ?? "", resetAt);
+
+          const scopedCap = capabilities.providers.find(
+            (provider) => provider.providerInstanceId === claudeScopedId,
+          );
+          assert.isTrue(scopedCap?.canRunChildTask);
+          assert.equal(
+            scopedCap?.models.find((model) => model.id === "claude-opus-5-6")?.usageLimitResetAt,
+            resetAt,
+          );
+          assert.isUndefined(
+            scopedCap?.models.find((model) => model.id === "claude-sonnet-5")?.usageLimitResetAt,
+          );
+
+          // OpenCode Go exhaustion marks only opencode-go/* models, not the whole instance.
+          const opencodeCap = capabilities.providers.find(
+            (provider) => provider.providerInstanceId === opencodeId,
+          );
+          assert.isTrue(opencodeCap?.canRunChildTask);
+          assert.equal(
+            opencodeCap?.models.find((model) => model.id === "opencode-go/big-pickle")
+              ?.usageLimitResetAt,
+            resetAt,
+          );
+          assert.isUndefined(
+            opencodeCap?.models.find((model) => model.id === "anthropic/claude-sonnet")
+              ?.usageLimitResetAt,
+          );
+          const openCodeGoError = yield* service
+            .delegateTask(scope, {
+              task: "Review PR",
+              target: { providerInstanceId: opencodeId, model: "opencode-go/big-pickle" },
+              mode: "async",
+              clientRequestId: "opencode-go-exhausted",
+            })
+            .pipe(Effect.flip);
+          assert.equal(openCodeGoError.code, "provider_unavailable");
+          assert.include(openCodeGoError.message, resetAt);
+          assert.deepEqual(commands, []);
+
+          // Explicit exhausted provider fails fast before creating a child thread.
+          const exhaustedError = yield* service
+            .delegateTask(scope, {
+              task: "Review PR",
+              target: { providerInstanceId: claudeExhaustedId, model: "claude-opus-5-6" },
+              mode: "async",
+              clientRequestId: "exhausted-account",
+            })
+            .pipe(Effect.flip);
+          assert.equal(exhaustedError.code, "provider_unavailable");
+          assert.include(exhaustedError.message, resetAt);
+          assert.deepEqual(commands, []);
+
+          // Model-scoped exhaustion rejects only the exhausted model.
+          const scopedError = yield* service
+            .delegateTask(scope, {
+              task: "Review PR",
+              target: { providerInstanceId: claudeScopedId, model: "claude-opus-5-6" },
+              mode: "async",
+              clientRequestId: "exhausted-model",
+            })
+            .pipe(Effect.flip);
+          assert.equal(scopedError.code, "provider_unavailable");
+          assert.include(scopedError.message, resetAt);
+          assert.deepEqual(commands, []);
+
+          // Requesting only driverKind (even with target.model omitted) skips candidates whose
+          // effective model is quota-exhausted and picks the healthy sibling instance.
+          const routed = yield* service.delegateTask(scope, {
+            task: "Review PR",
+            target: {
+              driverKind: ProviderDriverKind.make("claudeAgent"),
+            },
+            mode: "async",
+            clientRequestId: "driver-fallback",
+          });
+          assert.equal(routed.providerInstanceId, claudeHealthyId);
+          assert.lengthOf(commands, 1);
+
+          // An in-memory DelegateLaunches hold blocks even when provider.usageLimits is absent.
+          const launches = yield* DelegateLaunches.DelegateLaunches;
+          const now = yield* DateTime.now;
+          yield* launches.observe(claudeHealthyId, {
+            id: TurnItemId.make("live-quota-failure"),
+            providerThreadId: ProviderThreadId.make("provider-thread:live-quota"),
+            startedAt: now,
+            updatedAt: now,
+            status: "failed",
+            failure: {
+              class: "usage_limit",
+              message: "Claude API rate limit reached.",
+              code: "api_error_429",
+              retryable: true,
+              resetAt,
+            },
+          });
+          const heldError = yield* service
+            .delegateTask(scope, {
+              task: "Review PR",
+              target: { providerInstanceId: claudeHealthyId, model: "claude-opus-5-6" },
+              mode: "async",
+              clientRequestId: "delegate-launches-hold",
+            })
+            .pipe(Effect.flip);
+          assert.equal(heldError.code, "provider_unavailable");
+          assert.include(heldError.message, resetAt);
+          assert.lengthOf(commands, 1);
+        }).pipe(
+          Effect.provide(
+            layerOrchestratorMcp({
+              settings: {
+                providerInstances: {
+                  [claudeHealthyId]: {
+                    driver: ProviderDriverKind.make("claudeAgent"),
+                    enabled: true,
+                  },
+                  [claudeScopedId]: {
+                    driver: ProviderDriverKind.make("claudeAgent"),
+                    enabled: true,
+                  },
+                  [opencodeId]: {
+                    driver: ProviderDriverKind.make("opencode"),
+                    enabled: true,
+                  },
+                },
+              },
+              providers,
+              adapterInstanceIds: [claudeExhaustedId, claudeScopedId, claudeHealthyId, opencodeId],
+              wrapThreads: (real) =>
+                ThreadManagementService.ThreadManagementService.of({
+                  ...real,
+                  hasReceipt: () => Effect.succeed(false),
+                  isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+                  getThreadRecords: (threadId) =>
+                    Effect.succeed(
+                      threadId === parentThreadId
+                        ? parentProjection(commands.length > 0 ? [task] : [])
+                        : {
+                            ...childProjection,
+                            thread: {
+                              ...childProjection.thread,
+                              providerInstanceId: claudeHealthyId,
+                              modelSelection: {
+                                instanceId: claudeHealthyId,
+                                model: "claude-opus-5-6",
+                              },
+                            },
+                          },
+                    ),
+                  dispatch: (command) =>
+                    Effect.sync(() => {
+                      commands.push(command);
+                      return {
+                        sequence: commands.length,
+                        storedEvents: [subagentUpdatedEvent(commands.length, task)],
                       };
                     }),
                 }),

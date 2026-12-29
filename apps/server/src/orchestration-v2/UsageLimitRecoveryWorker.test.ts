@@ -4,6 +4,7 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
+  ProviderThreadId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -42,6 +43,7 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
+import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -1235,6 +1237,27 @@ describe("limitRecoveryCommand arming", () => {
             const shell = yield* orchestrator.getThreadShell(siblingThreadId);
             assert.isTrue(shell?.delegateQuotaPaused);
             assert.isNotNull(shell?.activeRunId);
+            const siblingTaskId = siblings.find((item) => item.id !== task.id)!.id;
+            const pausedTask = yield* service.taskStatus(scope, siblingTaskId);
+            assert.isTrue(pausedTask.delegateQuotaPaused);
+            assert.equal(pausedTask.delegateQuotaResetAt, shell?.delegateQuotaResetAt);
+            assert.include(pausedTask.next ?? "", "Paused on provider usage limit until");
+            const pausedRead = yield* service.readThread(scope, { threadId: siblingThreadId });
+            assert.isTrue(pausedRead.thread.delegateQuotaPaused);
+            assert.equal(pausedRead.thread.delegateQuotaResetAt, shell?.delegateQuotaResetAt);
+            assert.equal(
+              pausedRead.recentRuns[0]?.delegateQuotaResetAt,
+              shell?.delegateQuotaResetAt,
+            );
+            const pausedList = yield* service.listThreads(scope, {
+              allProjects: true,
+              includeSubagents: true,
+            });
+            const pausedRow = pausedList.threads.find(
+              (entry) => entry.threadId === siblingThreadId,
+            );
+            assert.isTrue(pausedRow?.delegateQuotaPaused);
+            assert.equal(pausedRow?.delegateQuotaResetAt, shell?.delegateQuotaResetAt);
             yield* TestClock.adjust("59 seconds");
             yield* orchestrator.dispatch(sibling);
             assert.deepEqual(
@@ -1299,6 +1322,151 @@ describe("limitRecoveryCommand arming", () => {
               : ["Review the change"],
           );
         }).pipe(Effect.provide(layerTest));
+      }),
+  );
+
+  it.effect(
+    "a delegated run fails fast with usage_limit and wakes its parent when autoResumeLimitedThreads is off",
+    () =>
+      Effect.gen(function* () {
+        const driver = ProviderDriverKind.make("claudeAgent");
+        const instanceId = ProviderInstanceId.make("claudeAgent");
+        const modelSelection = { instanceId, model: "claude-opus-5-6" };
+        const cwd = yield* checkpointWorkspace("delegate-quota-fail-fast");
+        const turns: Array<McpToolkitSupport.ScriptedStartedTurn> = [];
+        const adapter = McpToolkitSupport.makeScriptedProviderAdapter({
+          instanceId,
+          driver,
+          model: modelSelection.model,
+          cwd,
+          capabilities: ClaudeProviderCapabilities,
+          turns,
+        });
+        const base = McpToolkitSupport.makeMcpTestBaseLayer({
+          prefix: "t3-delegate-quota-fail-fast-",
+          name: "delegate-quota-fail-fast",
+          adapterRegistry: ProviderAdapterRegistry.layerSingle(adapter),
+          settings: { autoResumeLimitedThreads: false },
+          environmentDescriptor: descriptorOf(
+            EnvironmentId.make("environment:delegate-quota-fail-fast"),
+            "Delegate Quota Fail Fast",
+          ),
+        });
+
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          const launches = yield* DelegateLaunches.DelegateLaunches;
+          const eventSink = yield* EventSink.EventSinkV2;
+          const watch = (predicate: (event: OrchestrationV2DomainEvent) => boolean) =>
+            eventSink
+              .latestSequence()
+              .pipe(
+                Effect.flatMap((afterSequence) =>
+                  orchestrator
+                    .streamDomainEventsFrom(afterSequence)
+                    .pipe(
+                      Stream.filter(predicate),
+                      Stream.take(1),
+                      Stream.runDrain,
+                      Effect.forkScoped,
+                    ),
+                ),
+              );
+
+          const parentThreadId = ThreadId.make("thread:delegate-quota-fail-fast-parent");
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            commandId: CommandId.make("create-parent"),
+            threadId: parentThreadId,
+            projectId: ProjectId.make("project:delegate-quota-fail-fast"),
+            title: "Parent",
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: cwd,
+            createdBy: "user",
+            creationSource: "web",
+          });
+          const parentRunning = yield* watch(
+            (event) =>
+              event.type === "provider-turn.updated" &&
+              event.threadId === parentThreadId &&
+              event.payload.status === "running",
+          );
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make("start-parent"),
+            threadId: parentThreadId,
+            messageId: MessageId.make("message:start-parent"),
+            text: "Delegate review",
+            attachments: [],
+            dispatchMode: { type: "start_immediately" },
+            createdBy: "user",
+            creationSource: "web",
+          });
+          yield* worker.drain();
+          yield* Fiber.join(parentRunning);
+
+          const parentRun = (yield* orchestrator.getThreadProjection(parentThreadId)).runs[0]!;
+          const now = yield* DateTime.now;
+          const resetAt = DateTime.formatIso(DateTime.add(now, { hours: 39 }));
+          yield* launches.observe(instanceId, {
+            id: TurnItemId.make("known-quota-limit"),
+            providerThreadId: ProviderThreadId.make("provider-thread:prior"),
+            startedAt: now,
+            updatedAt: now,
+            status: "failed",
+            failure: {
+              class: "usage_limit",
+              message: "Claude API rate limit reached.",
+              code: "api_error_429",
+              retryable: true,
+              resetAt,
+            },
+          });
+
+          yield* orchestrator.dispatch({
+            type: "delegated_task.request",
+            commandId: CommandId.make("delegate-under-quota"),
+            parentThreadId,
+            parentRunId: parentRun.id,
+            parentNodeId: parentRun.rootNodeId!,
+            task: "Review PR",
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            completionWake: "always",
+            createdBy: "agent",
+            creationSource: "mcp",
+          });
+          const task = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]!;
+          const childThreadId = task.childThreadId!;
+
+          const taskFailed = yield* watch(
+            (event) =>
+              event.type === "subagent.updated" &&
+              event.threadId === parentThreadId &&
+              event.payload.id === task.id &&
+              event.payload.status === "failed",
+          );
+          yield* worker.runOnce({
+            launchSlot: { capacity: 1, release: Effect.void },
+          });
+          yield* Fiber.join(taskFailed);
+
+          const childShell = yield* orchestrator.getThreadShell(childThreadId);
+          assert.equal(childShell?.status, "failed");
+          assert.equal(childShell?.lastErrorClass, "usage_limit");
+          assert.equal(childShell?.usageLimitResetAt, resetAt);
+          assert.isUndefined(childShell?.delegateQuotaPaused);
+          const parentSubagent = (yield* orchestrator.getThreadProjection(parentThreadId))
+            .subagents[0]!;
+          assert.equal(parentSubagent.status, "failed");
+          assert.include(parentSubagent.result ?? "", resetAt);
+          assert.lengthOf(turns, 1);
+        }).pipe(Effect.provide(base));
       }),
   );
 });

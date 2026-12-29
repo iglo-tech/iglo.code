@@ -157,6 +157,22 @@ describe("new thread model fallback", () => {
       ),
     ).toBeUndefined();
   });
+  it("requires every detailed Antigravity pool to be exhausted before treating the account as exhausted", () => {
+    const antigravity = (carbonUsed: number) =>
+      provider({
+        driver: ProviderDriverKind.make("antigravity"),
+        usageLimits: {
+          checkedAt: limited.checkedAt,
+          windows: [
+            { ...window, id: "gemini-argon-5h", usedPercent: 100 },
+            { ...window, id: "gemini-carbon-5h", usedPercent: carbonUsed },
+            { ...window, id: "3p-5h", usedPercent: 100 },
+          ],
+        },
+      });
+    expect(exhaustedUsageWindow(antigravity(20), now, null)).toBeUndefined();
+    expect(exhaustedUsageWindow(antigravity(100), now, null)).toBeDefined();
+  });
   it.each([undefined])("treats an unknown reset as exhausted: %s", (resetsAt) => {
     expect(
       exhaustedUsageWindow(

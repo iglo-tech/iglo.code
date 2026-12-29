@@ -12,7 +12,7 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { VcsProcessExitError } from "@t3tools/contracts/vcs";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -245,6 +245,123 @@ it.effect("clears a confirmed quota wait before granting the delegate its startu
     assert.isUndefined(start.pollUnsafe());
     yield* Deferred.succeed(cleared, undefined);
     assert.isTrue(yield* Fiber.join(start));
+  }).pipe(
+    Effect.provide(DelegateLaunches.layer.pipe(Layer.provide(ProviderInstanceRegistry.layerEmpty))),
+  ),
+);
+
+it.effect("returns quotaBlocked immediately instead of parking when allowQuotaWait is false", () =>
+  Effect.gen(function* () {
+    const launches = yield* DelegateLaunches.DelegateLaunches;
+    const instance = ProviderInstanceId.make("claudeAgent");
+    const now = yield* DateTime.now;
+    const reset = DateTime.add(now, { hours: 12 });
+    const resetIso = DateTime.formatIso(reset);
+    yield* launches.observe(instance, {
+      id: TurnItemId.make("quota-fail-fast"),
+      providerThreadId,
+      startedAt: now,
+      updatedAt: now,
+      status: "failed",
+      failure: {
+        class: "usage_limit",
+        message: "Claude usage limit reached.",
+        code: null,
+        retryable: null,
+        resetAt: resetIso,
+      },
+    });
+    assert.equal(yield* launches.quotaResetAt(instance, null), resetIso);
+    assert.equal(yield* launches.quotaResetAt(instance, "claude-opus-5-6"), resetIso);
+
+    // Model cooldown aliases match canonical slugs via the provider snapshot.
+    const aliasInstance = ProviderInstanceId.make("antigravity_alias");
+    yield* launches.observe(
+      aliasInstance,
+      {
+        id: TurnItemId.make("alias-cooldown"),
+        providerThreadId,
+        startedAt: now,
+        updatedAt: now,
+        status: "failed",
+        failure: {
+          class: "usage_limit",
+          message: "Model cooldown",
+          code: null,
+          retryable: null,
+          resetAt: null,
+        },
+      },
+      {
+        timedRetries: new Map(),
+        model: "antigravity-default",
+        modelCooldown: {
+          model: "antigravity-default",
+          resetAt: resetIso,
+        },
+      },
+    );
+    const aliasSnapshot = {
+      instanceId: aliasInstance,
+      driver: ProviderDriverKind.make("antigravity"),
+      enabled: true,
+      installed: true,
+      status: "ready" as const,
+      version: null,
+      auth: { status: "authenticated" as const },
+      checkedAt: DateTime.formatIso(now),
+      models: [
+        {
+          slug: "gemini-4-neon",
+          name: "Gemini Neon",
+          isCustom: false,
+          aliases: ["antigravity-default"],
+          capabilities: null,
+        },
+      ],
+      slashCommands: [],
+      skills: [],
+    };
+    assert.equal(
+      yield* launches.quotaResetAt(aliasInstance, "gemini-4-neon", aliasSnapshot),
+      resetIso,
+    );
+    assert.equal(yield* launches.quotaResetAt(aliasInstance, null, aliasSnapshot), null);
+
+    const admission = yield* launches
+      .acquire(
+        instance,
+        threadId,
+        RunAttemptId.make("fail-fast"),
+        { capacity: 1, release: Effect.void },
+        "claude-opus-5-6",
+        undefined,
+        undefined,
+        { allowQuotaWait: false },
+      )
+      .pipe(Effect.scoped);
+    assert.deepEqual(admission.quotaBlocked, { resetAt: resetIso });
+
+    yield* TestClock.adjust("12 hours");
+    assert.isNull(yield* launches.quotaResetAt(instance, "claude-opus-5-6"));
+    const afterReset = yield* launches
+      .acquire(
+        instance,
+        threadId,
+        RunAttemptId.make("after-reset"),
+        { capacity: 1, release: Effect.void },
+        "claude-opus-5-6",
+        undefined,
+        undefined,
+        { allowQuotaWait: false },
+      )
+      .pipe(
+        Effect.flatMap((result) =>
+          result.quotaBlocked !== undefined ? Effect.succeed(false) : result.valid,
+        ),
+        Effect.scoped,
+      );
+    assert.isTrue(afterReset);
   }).pipe(
     Effect.provide(DelegateLaunches.layer.pipe(Layer.provide(ProviderInstanceRegistry.layerEmpty))),
   ),
