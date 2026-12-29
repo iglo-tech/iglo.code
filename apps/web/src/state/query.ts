@@ -3,6 +3,7 @@ import { RegistryContext, useAtomRefresh, useAtomValue } from "@effect/atom-reac
 import * as Cause from "effect/Cause";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useMessages, msg } from "gt-react";
@@ -19,9 +20,14 @@ export interface EnvironmentQueryView<A, E = unknown> {
   readonly dataUpdatedAt: number;
   readonly error: string | null;
   readonly failure: E | null;
+  readonly isSchemaError: boolean;
   readonly isPending: boolean;
   readonly isSuccess: boolean;
   readonly refresh: () => void;
+}
+
+export function isEnvironmentQuerySchemaError(cause: Cause.Cause<unknown>): boolean {
+  return Schema.isSchemaError(Cause.squash(cause));
 }
 
 export function formatEnvironmentQueryError(
@@ -29,6 +35,9 @@ export function formatEnvironmentQueryError(
   resolve: MessageResolver,
 ): string {
   const error = Cause.squash(cause);
+  if (Schema.isSchemaError(error)) {
+    return resolve(msg("This page could not read the server's response. Reload to update."));
+  }
   return (
     (error instanceof Error ? errorDisplayMessage(error, resolve) : null) ??
     resolve(msg("The environment request failed."))
@@ -58,6 +67,7 @@ export function useEnvironmentQuery<A, E>(
     error: result._tag === "Failure" ? formatEnvironmentQueryError(result.cause, resolve) : null,
     failure:
       result._tag === "Failure" ? Option.getOrNull(Cause.findErrorOption(result.cause)) : null,
+    isSchemaError: result._tag === "Failure" && isEnvironmentQuerySchemaError(result.cause),
     isPending: atom !== null && result.waiting,
     isSuccess: result._tag === "Success",
     refresh,

@@ -1570,3 +1570,27 @@ it.effect(
       );
     }).pipe(Effect.provide(resultsLayer)),
 );
+
+it.effect("delivers an ack on a degraded reply card that still has selectionMode choices", () =>
+  Effect.gen(function* () {
+    const client = yield* WorkerdBotsClient;
+    const { card } = yield* client.post(post);
+    const degraded = { ...card, kind: "reply" as const };
+    const sent: string[] = [];
+    const delivery = yield* make((_target, text) =>
+      Effect.sync(() => {
+        sent.push(text);
+      }),
+    ).pipe(
+      Effect.provideService(WorkerdBotsClient, {
+        ...client,
+        cards: () => Effect.succeed({ version: 1, cards: [degraded] }),
+        answer: () => Effect.succeed({ version: 2, card: { ...degraded, status: "answered" } }),
+      }),
+    );
+    const result = yield* delivery.answer({ cardId: card.id, answer: { action: "ack" } });
+    assert.deepEqual(result.deliveredTo, target);
+    assert.lengthOf(sent, 1);
+    assert.include(sent[0]!, "Action: ack");
+  }).pipe(Effect.provide(layer)),
+);

@@ -4568,6 +4568,7 @@
   "e08b80d1dd34d864": "Nie udało się wczytać refów.",
   "ee22957b5fbb641a": "To połączenie nie może przeszukiwać plików hosta.",
   "41641060bcd240e1": ["Wyszukiwanie jest ograniczone do ", ["count"], " znaków."],
+  "d3dfe059e7cad6b2": "Ta strona nie mogła odczytać odpowiedzi serwera. Odśwież, aby zaktualizować.",
   "78d84dfb70888176": "Żądanie środowiska nie powiodło się.",
   "aaef714545c093db": "Inicjalizowanie repozytorium",
   "19002185afc9bed1": "Publikowanie repozytorium",

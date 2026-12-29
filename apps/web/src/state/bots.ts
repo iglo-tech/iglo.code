@@ -25,6 +25,7 @@ import {
 } from "../lib/attachmentUploadQueue";
 import { attachmentUploadFailureText } from "../lib/attachmentUploadState";
 import { isImageAttachment } from "../types";
+import { usePageBehindServer } from "./appRelease";
 import { usePrimaryEnvironmentId } from "./environments";
 import {
   formatEnvironmentQueryError,
@@ -130,6 +131,7 @@ const archive = createEnvironmentRpcCommand(connectionAtomRuntime, {
 export function useBots() {
   const environmentId = usePrimaryEnvironmentId();
   const sessionId = useEnvironmentSessionId(environmentId);
+  const pageBehindVersion = usePageBehindServer();
   const bots = useEnvironmentQuery(environmentId ? list(target(environmentId)) : null);
   const inbox = useEnvironmentQuery(
     environmentId && bots.data ? cards(target(environmentId)) : null,
@@ -189,11 +191,19 @@ export function useBots() {
     }
     return command({ attachments });
   }
+  const schemaError = bots.isSchemaError || inbox.isSchemaError;
+  const error = bots.isSchemaError
+    ? bots.error
+    : inbox.isSchemaError
+      ? inbox.error
+      : (bots.error ?? inbox.error);
   return {
     bots: bots.data?.bots ?? [],
     cards: inbox.data?.cards ?? [],
     loading: !bots.data || !inbox.data,
-    error: bots.error ?? inbox.error,
+    error,
+    schemaError,
+    pageBehindVersion,
     unavailable: [bots.failure, inbox.failure].some((e) =>
       Predicate.isTagged(e, "BotsUnavailableError"),
     ),

@@ -67,5 +67,7 @@ it("sends citations alone or before a general reply and only acknowledges empty 
   expect(hasCardAnswer(emptyDraft, "reply")).toBe(true);
   expect(answerFor(emptyDraft, "reply")).toEqual({ action: "ack" });
   expect(answerFor(emptyDraft, "reply", true)).toEqual({});
+  expect(hasCardAnswer(emptyDraft, "reply", false, "single")).toBe(false);
+  expect(answerFor(emptyDraft, "reply", false, "single")).toBeNull();
   expect(answerFor(emptyDraft, "question")).toBeNull();
 });

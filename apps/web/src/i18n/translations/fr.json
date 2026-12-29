@@ -4096,6 +4096,7 @@
   "e08b80d1dd34d864": "Échec du chargement des refs.",
   "ee22957b5fbb641a": "Cette connexion ne peut pas rechercher dans les fichiers de l’hôte.",
   "41641060bcd240e1": ["La recherche est limitée à ", ["count"], " caractères."],
+  "d3dfe059e7cad6b2": "Cette page n’a pas pu lire la réponse du serveur. Rechargez pour mettre à jour.",
   "78d84dfb70888176": "La requête à l’environnement a échoué.",
   "aaef714545c093db": "Initialisation du dépôt",
   "19002185afc9bed1": "Publication du dépôt",

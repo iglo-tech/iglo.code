@@ -1,14 +1,26 @@
+import { it as effectIt } from "@effect/vitest";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { mSource } from "gt-react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { environmentQueryDataAtom } from "./query";
+import {
+  environmentQueryDataAtom,
+  formatEnvironmentQueryError,
+  isEnvironmentQuerySchemaError,
+} from "./query";
 
 interface Metadata {
   readonly kind: "file" | "directory";
   readonly byteLength?: number;
 }
+
+const decodeLegacyKind = Schema.decodeUnknownEffect(Schema.Literals(["decision", "question"]));
 
 describe("environmentQueryDataAtom", () => {
   it("holds through a refetch that brings the same data back, and passes a change on", () => {
@@ -37,4 +49,24 @@ describe("environmentQueryDataAtom", () => {
     unsubscribe();
     registry.dispose();
   });
+});
+
+describe("formatEnvironmentQueryError", () => {
+  effectIt.effect("replaces raw RPC schema decode defects with a reload prompt", () =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(decodeLegacyKind("reply"));
+      expect(Exit.isFailure(exit)).toBe(true);
+      if (Exit.isFailure(exit)) {
+        const defectCause = Cause.die(Cause.squash(exit.cause));
+        expect(isEnvironmentQuerySchemaError(defectCause)).toBe(true);
+        expect(formatEnvironmentQueryError(defectCause, mSource)).toBe(
+          "This page could not read the server's response. Reload to update.",
+        );
+      }
+
+      const regularCause = Cause.fail(new Error("Cannot reach Fleet."));
+      expect(isEnvironmentQuerySchemaError(regularCause)).toBe(false);
+      expect(formatEnvironmentQueryError(regularCause, mSource)).toBe("Cannot reach Fleet.");
+    }),
+  );
 });

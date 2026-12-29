@@ -30,6 +30,7 @@ function formatAnswer(card: B.BotCardRecord, answer: B.BotCardAnswer) {
   const note = answer.freeText?.trim();
   if (
     (card.kind === "done" || card.kind === "reply") &&
+    card.selectionMode === "none" &&
     answer.action === "ack" &&
     !comments.length &&
     !note
