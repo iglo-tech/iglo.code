@@ -19,6 +19,7 @@ import {
   ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE,
   type AntigravityAuthConfig,
   type AntigravityProfile,
+  antigravityUsageEnvironment,
   buildAntigravityAcpSpawnInput,
   isAntigravitySignInRequiredError,
   makeAntigravityStderrHandler,
@@ -158,6 +159,53 @@ describe("Antigravity process environment", () => {
     });
     expect(personal.SSH_CONNECTION).toBe("127.0.0.1 0 127.0.0.1 0");
     expect(personal.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
+  });
+
+  it("forces file token storage for extra instances on macOS while keeping Keychain for the default instance", () => {
+    const darwinExtra: AntigravityProfile = {
+      ...profile,
+      platform: "darwin",
+    };
+    const extraSpawn = buildAntigravityAcpSpawnInput({
+      installation: { executablePath: "/usr/local/bin/agy" },
+      profile: darwinExtra,
+      cwd: "/project",
+      baseEnv: { HOME: "/Users/developer", PATH: "/usr/bin" },
+    }).env;
+    expect(extraSpawn?.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
+    expect(extraSpawn?.AGY_ACP_FORCE_FILE_STORAGE).toBe("1");
+    expect(extraSpawn?.GEMINI_HOME).toBe(darwinExtra.geminiHome);
+    expect(extraSpawn?.SSH_CONNECTION).toBe("127.0.0.1 0 127.0.0.1 0");
+
+    const extraUsage: NodeJS.ProcessEnv = antigravityUsageEnvironment({
+      platform: "darwin",
+      baseEnv: { HOME: "/Users/developer", PATH: "/usr/bin" },
+      geminiHome: darwinExtra.geminiHome,
+      home: `${darwinExtra.geminiHome}/usage-home`,
+      deviceFileStorage: false,
+      authMethod: "oauth-personal",
+      caBundlePath: undefined,
+    });
+    expect(extraUsage.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
+    expect(extraUsage.GEMINI_HOME).toBe(darwinExtra.geminiHome);
+    expect(extraUsage.HOME).toBe(`${darwinExtra.geminiHome}/usage-home`);
+
+    const darwinDevice: AntigravityProfile = {
+      platform: "darwin",
+      geminiHome: "/Users/developer/.gemini",
+      acpDirectory: "/Users/developer/.gemini/antigravity-cli",
+      tokenPath: "/Users/developer/.gemini/antigravity-cli/acp_token.json",
+      browserCommand: "managed-browser-helper",
+    };
+    const deviceSpawn = buildAntigravityAcpSpawnInput({
+      installation: { executablePath: "/usr/local/bin/agy" },
+      profile: darwinDevice,
+      cwd: "/project",
+      baseEnv: { HOME: "/Users/developer", PATH: "/usr/bin" },
+    }).env;
+    expect(deviceSpawn?.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBeUndefined();
+    expect(deviceSpawn?.GEMINI_HOME).toBeUndefined();
+    expect(deviceSpawn?.SSH_CONNECTION).toBe("127.0.0.1 0 127.0.0.1 0");
   });
 });
 

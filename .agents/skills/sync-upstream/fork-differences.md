@@ -87,8 +87,9 @@ current when an authorized change replaces a decision.
   `~/.local/bin`, Homebrew) after the shell PATH, and the maintenance resolver follows a mise
   shim to a mise Node's npm global. ACP Registry agents keep upstream's registry downloads.
   Quota reads run `agy usage --json` with the session's sign-in environment instead of
-  upstream's token copy in `usage-home`. For extra instances on Linux, `usage-home/.gemini/antigravity-cli` links to the
-  profile's `antigravity-acp`; on macOS the read keeps the real home for the login Keychain. The
+  upstream's token copy in `usage-home`. For extra instances on Linux and macOS,
+  `usage-home/.gemini/antigravity-cli` links to the profile's `antigravity-acp`; the default macOS
+  instance keeps the real home for the login Keychain. The
   driver deletes upstream-era `usage-home` copies at startup. See 03_providers.md.
   `ProviderSetupSection.tsx` and the runtime text in `CodexSetupSection.tsx` keep the fork's own
   install state, shown as an "Installation" row with the vendor command and its output in upstream's
@@ -98,9 +99,9 @@ current when an authorized change replaces a decision.
   Upstream's Node.js precheck in the driver's health check (`resolveNodeExecutable`, "requires
   Node.js") stays out: the browser helper runs on the server's own Bun interpreter.
   Upstream forces `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` for Google sign-in (#55951); the fork sets it
-  for private profiles outside macOS and for the default Linux profile when the user bus lacks
-  Secret Service. On macOS the login stays in the Keychain that the quota read and the
-  account fingerprint use. Upstream's mise-shim directories (`miseDirectories`) apply to the usage read.
+  for private profiles (including macOS, so extra instances do not collide on one Keychain entry)
+  and for the default Linux profile when the user bus lacks Secret Service. On macOS the default
+  instance stays in the Keychain. Upstream's mise-shim directories (`miseDirectories`) apply to the usage read.
 - **The default Antigravity instance uses the device's own sign-in.** With a Google account it runs
   on `~/.gemini` with app folder `antigravity-cli` (`antigravityProfileDirectory`,
   `AntigravityProfilePaths.ts`), like the default Claude and Codex instances. Upstream always uses a
@@ -117,9 +118,10 @@ current when an authorized change replaces a decision.
   post-prompt index only to identify newer steps on buffered wakes. The last error alone
   can belong to an earlier prompt, and a planner can quote the same warning.
 - **Antigravity limits pool by account.** `agy usage` reports no account, so a successful quota read sets
-  `credentialFingerprint` to a SHA-256 of the e-mail in the session's stored sign-in (Linux: the
-  profile's `antigravity-oauth-token`; macOS: the `gemini`/`antigravity` Keychain item read with
-  `security`). The device profile takes the e-mail from `agy login --status` instead. Only that field is read, nothing is copied or sent. Upstream pools by an
+  `credentialFingerprint` to a SHA-256 of the e-mail in the session's stored sign-in (extra
+  instances on Linux and macOS: the profile's `antigravity-oauth-token`, never falling back to the
+  Keychain; default macOS instance: `agy login --status` with fallback to the `gemini`/`antigravity`
+  Keychain item read with `security`). The device profile takes the e-mail from `agy login --status` first. Only that field is read, nothing is copied or sent. Upstream pools by an
   `auth.email` read from its `usage-home` token copy (`readAccountEmail`, `clearUsage`,
   `pendingAccountClears` in `AntigravityProvider.ts`, #53053); that stays out, so keep the fork's
   `AntigravityProvider.ts`, `antigravityUsageLimits.ts`, and their tests on conflict.

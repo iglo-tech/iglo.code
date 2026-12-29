@@ -5,6 +5,9 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { antigravitySignInEmail, makeAntigravityUsageProbe } from "./antigravityUsageLimits.ts";
@@ -63,21 +66,29 @@ const probeWith = Effect.fn("probeWith")(
     readonly platform?: NodeJS.Platform;
     /** A token copy left in the profile by an earlier release. */
     readonly legacyCopy?: boolean;
-    /** The session's stored sign-in; defaults to a record with no e-mail. */
-    readonly token?: string;
+    /** The session's stored sign-in; `null` omits the file, `undefined` writes a record with no e-mail. */
+    readonly token?: string | null;
     /** Reads the device's own `~/.gemini` instead of a private profile. */
     readonly device?: boolean;
+    /** Intercepts `/usr/bin/security` and records calls for macOS Keychain assertions. */
+    readonly keychain?: {
+      readonly stdout: string;
+      readonly calls: string[];
+    };
   }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const home = yield* HostProcess.HomeDirectory;
+    const realSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "iglo-code-agy-usage-" });
     const profile = path.join(root, input.device ? ".gemini" : "profile");
     yield* fs.makeDirectory(path.join(profile, "antigravity-acp"), { recursive: true });
-    yield* fs.writeFileString(
-      path.join(profile, "antigravity-acp", "antigravity-oauth-token"),
-      input.token ?? "instance-token",
-    );
+    if (input.token !== null) {
+      yield* fs.writeFileString(
+        path.join(profile, "antigravity-acp", "antigravity-oauth-token"),
+        input.token ?? "instance-token",
+      );
+    }
     if (input.legacyCopy) {
       const copy = path.join(profile, "usage-home", ".gemini", "antigravity-cli");
       yield* fs.makeDirectory(copy, { recursive: true });
@@ -88,6 +99,32 @@ const probeWith = Effect.fn("probeWith")(
       typeof input.script === "string" ? input.script : input.script({ home, profile });
     yield* fs.writeFileString(executablePath, `#!/bin/sh\n${script}\n`);
     yield* fs.chmod(executablePath, 0o755);
+    const spawner =
+      input.keychain === undefined
+        ? realSpawner
+        : ChildProcessSpawner.make((command) => {
+            if (command._tag === "StandardCommand" && command.command === "/usr/bin/security") {
+              input.keychain!.calls.push(command.args.join(" "));
+              const exitCode = Effect.succeed(ChildProcessSpawner.ExitCode(0));
+              return Effect.succeed(
+                ChildProcessSpawner.makeHandle({
+                  pid: ChildProcessSpawner.ProcessId(1),
+                  exitCode,
+                  exitStatus: Effect.map(exitCode, (code) => ({ _tag: "Exited", code })),
+                  isRunning: Effect.succeed(false),
+                  kill: () => Effect.void,
+                  unref: Effect.succeed(Effect.void),
+                  stdin: Sink.drain,
+                  stdout: Stream.make(new TextEncoder().encode(input.keychain!.stdout)),
+                  stderr: Stream.empty,
+                  all: Stream.empty,
+                  getInputFd: () => Sink.drain,
+                  getOutputFd: () => Stream.empty,
+                }),
+              );
+            }
+            return realSpawner.spawn(command);
+          });
     const usage = yield* makeAntigravityUsageProbe({
       profileDirectory: profile,
       authMethod: "oauth-personal",
@@ -100,7 +137,7 @@ const probeWith = Effect.fn("probeWith")(
         executablePath,
         version: input.version === undefined ? "1.5.22" : input.version,
       }),
-    });
+    }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
     return yield* usage.probe;
   },
   (effect, input) =>
@@ -266,20 +303,99 @@ describe("Antigravity usage limits", () => {
       }).pipe(Effect.scoped),
     );
 
-    it.effect("reads the Keychain sign-in from the real home on macOS", () =>
+    it.effect(
+      "isolates extra instances on macOS with file storage, usage-home symlink, and no Keychain fallback",
+      () =>
+        Effect.gen(function* () {
+          if (yield* HostProcess.isWindows) return;
+          const payload = shellQuote(JSON.stringify(USAGE_OUTPUT));
+          const keychainCalls: string[] = [];
+          const keychain = {
+            stdout: `go-keyring-base64:${Buffer.from(
+              JSON.stringify({ id_token_email: "private@example.com" }),
+            ).toString("base64")}`,
+            calls: keychainCalls,
+          };
+          const businessToken = JSON.stringify({ id_token_email: "business@example.com" });
+          const darwinExtra = yield* probeWith({
+            platform: "darwin",
+            legacyCopy: true,
+            token: businessToken,
+            keychain,
+            script: ({ profile }) =>
+              [
+                `[ "$1 $2" = "usage --json" ] || exit 9`,
+                `[ "$HOME" = ${shellQuote(`${profile}/usage-home`)} ] || exit 8`,
+                `[ "$GEMINI_HOME" = ${shellQuote(profile)} ] || exit 7`,
+                `[ "$AGY_CLI_FORCE_FILE_TOKEN_STORAGE" = 1 ] && [ "$AGY_ACP_FORCE_FILE_STORAGE" = 1 ] || exit 6`,
+                `[ -L "$HOME/.gemini/antigravity-cli" ] || exit 5`,
+                `[ "$(cat "$HOME/.gemini/antigravity-cli/antigravity-oauth-token")" = ${shellQuote(businessToken)} ] || exit 4`,
+                `printf '%s' ${payload}`,
+              ].join("\n"),
+          });
+          const linuxExtra = yield* probeWith({
+            platform: "linux",
+            token: businessToken,
+            script: `printf '%s' ${payload}`,
+          });
+          expect(darwinExtra.unavailable).toBeUndefined();
+          expect(darwinExtra.credentialFingerprint).toBe(linuxExtra.credentialFingerprint);
+          expect(keychainCalls).toEqual([]);
+
+          const missingToken = yield* probeWith({
+            platform: "darwin",
+            token: null,
+            keychain,
+            script: `printf '%s' ${payload}`,
+          });
+          expect(missingToken.unavailable).toBeUndefined();
+          expect(missingToken.credentialFingerprint).toBeUndefined();
+          expect(keychainCalls).toEqual([]);
+        }).pipe(Effect.scoped),
+    );
+
+    it.effect("preserves Keychain sign-in from the real home for the default macOS instance", () =>
       Effect.gen(function* () {
         if (yield* HostProcess.isWindows) return;
-        const limits = yield* probeWith({
+        const payload = shellQuote(JSON.stringify(USAGE_OUTPUT));
+        const privateEmail = "private@example.com";
+        const keychainCalls: string[] = [];
+        const keychain = {
+          stdout: `go-keyring-base64:${Buffer.from(
+            JSON.stringify({ id_token_email: privateEmail }),
+          ).toString("base64")}`,
+          calls: keychainCalls,
+        };
+        const viaStatus = yield* probeWith({
           platform: "darwin",
-          script: ({ home, profile }) =>
+          device: true,
+          keychain,
+          script: ({ profile }) =>
             [
-              `[ "$HOME" = ${shellQuote(home)} ] || exit 8`,
-              `[ "$GEMINI_HOME" = ${shellQuote(profile)} ] || exit 7`,
+              `[ "$HOME/.gemini" = ${shellQuote(profile)} ] || exit 9`,
+              `[ -z "$AGY_CLI_FORCE_FILE_TOKEN_STORAGE$GEMINI_HOME" ] || exit 8`,
+              `[ -n "$SSH_CONNECTION" ] || exit 7`,
               `[ ! -e ${shellQuote(profile)}/usage-home ] || exit 6`,
-              `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
+              `if [ "$1 $2" = "login --status" ]; then echo "Signed in as ${privateEmail} (Google OAuth)."; exit 0; fi`,
+              `printf '%s' ${payload}`,
             ].join("\n"),
         });
-        expect(limits.unavailable).toBeUndefined();
+        expect(viaStatus.unavailable).toBeUndefined();
+        expect(viaStatus.credentialFingerprint).toMatch(/^[0-9a-f]{64}$/);
+        expect(keychainCalls).toEqual([]);
+
+        const viaKeychainFallback = yield* probeWith({
+          platform: "darwin",
+          device: true,
+          keychain,
+          script: [
+            `if [ "$1 $2" = "login --status" ]; then exit 1; fi`,
+            `printf '%s' ${payload}`,
+          ].join("\n"),
+        });
+        expect(viaKeychainFallback.unavailable).toBeUndefined();
+        expect(viaKeychainFallback.credentialFingerprint).toBe(viaStatus.credentialFingerprint);
+        expect(keychainCalls).toEqual(["find-generic-password -s gemini -a antigravity -w"]);
       }).pipe(Effect.scoped),
     );
 

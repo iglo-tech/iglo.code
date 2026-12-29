@@ -197,10 +197,10 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   const usageHome = path.join(geminiHome, "usage-home");
   const cliDirectory = path.join(usageHome, ".gemini", "antigravity-cli");
 
-  // Only extra Linux instances need a separate HOME to redirect `agy usage` to their file.
+  // Extra POSIX instances need a separate HOME to redirect `agy usage` to their file.
   const usageHomeFor = Effect.fn("AntigravityUsage.home")(function* () {
     if (device) return path.dirname(geminiHome);
-    if (platform !== "linux") return userHome;
+    if (platform !== "linux" && platform !== "darwin") return userHome;
     const acpDirectory = antigravityAppDirectory(geminiHome);
     const linked = yield* fs.readLink(cliDirectory).pipe(Effect.option);
     if (Option.isNone(linked) || linked.value !== acpDirectory) {
@@ -226,7 +226,8 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   // agy reports no account, so readings pool across machines by a hash of the e-mail in the
   // session's stored sign-in; only that field is read, and nothing leaves this process.
   const storedSignIn = Effect.gen(function* () {
-    if (platform === "linux") {
+    if (!device) {
+      if (platform !== "linux" && platform !== "darwin") return undefined;
       return yield* fs.readFileString(
         path.join(antigravityAppDirectory(geminiHome), "antigravity-oauth-token"),
       );
@@ -244,7 +245,9 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   });
   const accountFingerprint = Effect.fn("AntigravityUsage.accountFingerprint")(
     function* (deviceEmail: string | undefined) {
-      const email = device ? deviceEmail : antigravitySignInEmail((yield* storedSignIn) ?? "");
+      const email = device
+        ? (deviceEmail ?? antigravitySignInEmail((yield* storedSignIn) ?? ""))
+        : antigravitySignInEmail((yield* storedSignIn) ?? "");
       if (!email) return undefined;
       const digest = yield* crypto.digest(
         Digest.sha256,
