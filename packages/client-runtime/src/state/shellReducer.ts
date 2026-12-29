@@ -199,22 +199,30 @@ function applyActiveThreadPatch(
   if (existingIndex === -1) return null;
   const existing = snapshot.threads[existingIndex]!;
   const patched = applyShellStreamThreadPatch(existing, event.patch);
+  const nextSequence = Math.max(snapshot.snapshotSequence, event.sequence);
   if (patched === existing) {
-    return { ...snapshot, snapshotSequence: event.sequence };
+    return nextSequence === snapshot.snapshotSequence
+      ? snapshot
+      : { ...snapshot, snapshotSequence: nextSequence };
   }
   return {
     ...snapshot,
     threads: replaceShellArrayAt(snapshot.threads, existingIndex, patched),
     archivedThreads: removeById(snapshot.archivedThreads, event.threadId),
-    snapshotSequence: event.sequence,
+    snapshotSequence: nextSequence,
   };
 }
+
+const isRefreshEvent = (event: ShellStreamEvent): boolean =>
+  (event.kind === "thread.updated" || event.kind === "thread.patched") && event.refresh === true;
 
 export function applyShellStreamEvent(
   snapshot: OrchestrationV2ShellSnapshot,
   event: ShellStreamEvent,
 ): OrchestrationV2ShellSnapshot {
-  if (event.sequence <= snapshot.snapshotSequence) return snapshot;
+  const isRefresh = isRefreshEvent(event);
+  if (!isRefresh && event.sequence <= snapshot.snapshotSequence) return snapshot;
+  const nextSequence = Math.max(snapshot.snapshotSequence, event.sequence);
 
   switch (event.kind) {
     case "cursor":
@@ -250,7 +258,9 @@ export function applyShellStreamEvent(
         event.location === "active" ? findIndexById(snapshot.threads, event.thread.id) : -1;
       const existing = existingIndex === -1 ? undefined : snapshot.threads[existingIndex];
       if (existing !== undefined && sameData(existing, event.thread)) {
-        return { ...snapshot, snapshotSequence: event.sequence };
+        return nextSequence === snapshot.snapshotSequence
+          ? snapshot
+          : { ...snapshot, snapshotSequence: nextSequence };
       }
       return {
         ...snapshot,
@@ -264,7 +274,7 @@ export function applyShellStreamEvent(
         // still send archive-located deltas here; remove them from the normal
         // shell instead of growing its persisted cache again.
         archivedThreads: removeById(snapshot.archivedThreads, event.thread.id),
-        snapshotSequence: event.sequence,
+        snapshotSequence: nextSequence,
       };
     }
     case "thread.patched": {
@@ -273,7 +283,7 @@ export function applyShellStreamEvent(
           ...snapshot,
           threads: removeById(snapshot.threads, event.threadId),
           archivedThreads: removeById(snapshot.archivedThreads, event.threadId),
-          snapshotSequence: event.sequence,
+          snapshotSequence: nextSequence,
         };
       }
       return applyActiveThreadPatch(snapshot, event) ?? snapshot;
@@ -339,7 +349,7 @@ export function applyShellStreamEventsWithStatus(
       if (
         event.kind === "thread.patched" &&
         event.location === "active" &&
-        event.sequence > current.snapshotSequence
+        (event.sequence > current.snapshotSequence || event.refresh === true)
       ) {
         const next = applyActiveThreadPatch(current, event);
         if (next === null) return { snapshot: current, missingPatchTarget: true };
@@ -354,9 +364,10 @@ export function applyShellStreamEventsWithStatus(
   const threads = batchRows(snapshot.threads);
   const archivedThreads = batchRows(snapshot.archivedThreads);
   let sequence = snapshot.snapshotSequence;
+  let applied = false;
   let missingPatchTarget = false;
   for (const event of events) {
-    if (event.sequence <= sequence) continue;
+    if (!isRefreshEvent(event) && event.sequence <= sequence) continue;
     switch (event.kind) {
       case "cursor":
         break;
@@ -403,9 +414,10 @@ export function applyShellStreamEventsWithStatus(
         continue;
     }
     if (missingPatchTarget) break;
-    sequence = event.sequence;
+    applied = true;
+    sequence = Math.max(sequence, event.sequence);
   }
-  if (sequence === snapshot.snapshotSequence) {
+  if (!applied) {
     return { snapshot, missingPatchTarget };
   }
   return {

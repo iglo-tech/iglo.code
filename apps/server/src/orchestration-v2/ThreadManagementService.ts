@@ -2874,6 +2874,9 @@ const make = Effect.gen(function* () {
         ? yield* orchestrator.listIdleAppOwnedChildThreadIds(input.threadId)
         : [],
     );
+    const pendingLocalJobs = Option.isSome(jobs)
+      ? yield* jobs.value.pendingThreadJobs()
+      : new Map<ThreadId, ReadonlyArray<unknown>>();
     const stoppedChildThreadIds = new Set<ThreadId>();
     for (const task of subagents) {
       if (task.origin !== "app_owned") continue;
@@ -2910,9 +2913,12 @@ const make = Effect.gen(function* () {
       // Follow-up tasks reuse a child thread; walk its subtree only once.
       if (stoppedChildThreadIds.has(threadId)) continue;
       stoppedChildThreadIds.add(threadId);
-      if (idleChildThreadIds.has(threadId) && !activeChildThreadIds.has(threadId)) continue;
+      const hasLocalJob = pendingLocalJobs.has(threadId);
+      if (idleChildThreadIds.has(threadId) && !activeChildThreadIds.has(threadId) && !hasLocalJob) {
+        continue;
+      }
       yield* Effect.gen(function* () {
-        let shouldStop = activeChildThreadIds.has(threadId);
+        let shouldStop = activeChildThreadIds.has(threadId) || hasLocalJob;
         let hasAppOwnedChildren = true;
         if (!shouldStop) {
           const child = yield* orchestrator.getThreadRecords(
@@ -2937,6 +2943,9 @@ const make = Effect.gen(function* () {
           hasAppOwnedChildren = child.subagents.some(
             (childTask) => childTask.origin === "app_owned",
           );
+        }
+        if (hasLocalJob && Option.isSome(jobs)) {
+          yield* jobs.value.cancelThread(threadId);
         }
         if (shouldStop) {
           yield* dispatch({

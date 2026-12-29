@@ -153,6 +153,15 @@ export function monitorHoldsWakeCompletion(
 
 type PendingBackgroundWorkRun = Pick<OrchestrationV2Run, "id" | "ordinal" | "status">;
 
+export interface PendingBackgroundWorkLocalJob {
+  readonly id: string;
+  readonly command: string;
+  readonly label?: string | null | undefined;
+  readonly status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  readonly queuePosition?: number | null | undefined;
+  readonly sourceRunId?: OrchestrationV2Run["id"] | string | null | undefined;
+}
+
 type PendingBackgroundWorkPullRequest = Pick<
   ThreadPullRequestLink,
   "host" | "repository" | "number" | "url" | "source" | "watch"
@@ -311,6 +320,7 @@ interface BackgroundWorkInput {
   /** Excludes rolled-back runs; optional only when the caller already filtered them, as SQL shell reads do. */
   readonly runs?: ReadonlyArray<PendingBackgroundWorkRun>;
   readonly pullRequests?: ReadonlyArray<PendingBackgroundWorkPullRequest> | undefined;
+  readonly localJobs?: ReadonlyArray<PendingBackgroundWorkLocalJob> | undefined;
   readonly backgroundWaits?: ReadonlyArray<OrchestrationV2BackgroundWait> | undefined;
 }
 
@@ -329,9 +339,9 @@ export function derivePendingBackgroundWork(
   if (hasActiveRun) {
     return [];
   }
-  // A rewind leaves the thread's pull request watches in place.
+  // A rewind leaves the thread's pull request watches and local jobs in place.
   if (input.latestRun == null || rollbackEndedBackgroundWork(input)) {
-    return pullRequestWatchTasks(input.pullRequests);
+    return [...pullRequestWatchTasks(input.pullRequests), ...localJobTasks(input.localJobs)];
   }
   if (!SETTLED_FOR_BACKGROUND_WAIT_RUN_STATUSES.has(input.latestRun.status)) {
     return [];
@@ -405,6 +415,7 @@ export function deriveBackgroundWork(
   }
 
   for (const task of pullRequestWatchTasks(input.pullRequests)) byTaskId.set(task.taskId, task);
+  for (const task of localJobTasks(input.localJobs)) byTaskId.set(task.taskId, task);
 
   // Follow-up tasks can share a child thread; the pending list counts agents, not messages.
   const childKeys = new Set<string>();
@@ -506,6 +517,35 @@ function pullRequestWatchTasks(
           },
         ],
   );
+}
+
+function localJobDescription(job: PendingBackgroundWorkLocalJob): string {
+  const name = job.label?.trim() || job.command.trim();
+  const state =
+    job.status === "queued"
+      ? job.queuePosition != null
+        ? `Queued (#${job.queuePosition})`
+        : "Queued"
+      : job.status === "running"
+        ? "Running"
+        : "Finishing";
+  return name.length > 0 ? `${state}: ${name}` : state;
+}
+
+function localJobTasks(
+  localJobs: ReadonlyArray<PendingBackgroundWorkLocalJob> | undefined,
+): Array<PendingBackgroundWorkTask> {
+  return (localJobs ?? []).map((job) => {
+    const command = job.command.trim();
+    return {
+      taskId: job.id,
+      ...(job.sourceRunId == null ? {} : { runId: RunId.make(job.sourceRunId) }),
+      description: localJobDescription(job),
+      ...(command.length === 0 ? {} : { command }),
+      kind: "background_task" as const,
+      awaited: true as const,
+    };
+  });
 }
 
 const MAX_BACKGROUND_WAITS = 32;

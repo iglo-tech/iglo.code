@@ -117,7 +117,9 @@ import {
   deriveBlockedOnThreadWait,
   derivePendingBackgroundWork,
   deriveRunningSubagents,
+  type PendingBackgroundWorkLocalJob,
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import { LocalJobRunner } from "../localJobs/LocalJobRunner.ts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -3277,6 +3279,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const digests = yield* Digest.Digest;
+    const localJobs = yield* Effect.serviceOption(LocalJobRunner);
 
     // SQLite uses the partial conversation index of migration 082 only for this exact predicate.
     const CONVERSATION_INDEX_EXCLUDED_TYPES = sql.literal(
@@ -14089,11 +14092,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       return counts;
     });
 
+    const EMPTY_LOCAL_JOBS_BY_THREAD_ID: ReadonlyMap<
+      ThreadId,
+      ReadonlyArray<PendingBackgroundWorkLocalJob>
+    > = new Map();
+
     const pendingBackgroundDataByThreadId = Effect.fn(
       "ProjectionStore.pendingBackgroundDataByThreadId",
     )(function* (input: {
       readonly providerThreadRows: ReadonlyArray<PayloadRow & { readonly thread_id: string }>;
       readonly pendingTurnItemRows: ReadonlyArray<ShellPendingTurnItemRow>;
+      readonly threadId?: ThreadId | undefined;
     }) {
       const providerThreadsByThreadId = new Map<
         ThreadId,
@@ -14128,7 +14137,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         pendingTurnItemsByThreadId.set(threadId, existing);
       }
 
-      return { providerThreadsByThreadId, pendingTurnItemsByThreadId };
+      const localJobsByThreadId = Option.isSome(localJobs)
+        ? yield* localJobs.value.pendingThreadJobs(input.threadId)
+        : EMPTY_LOCAL_JOBS_BY_THREAD_ID;
+
+      return { providerThreadsByThreadId, pendingTurnItemsByThreadId, localJobsByThreadId };
     });
 
     // Settlement and PR sweeps hold all matching rows. Drop unused fields before the
@@ -14312,7 +14325,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           `;
             if (rows.length === 0) return [];
             const threadIds = rows.map((row) => ThreadId.make(row.thread_id));
-            const { providerThreadsByThreadId, pendingTurnItemsByThreadId } =
+            const { providerThreadsByThreadId, pendingTurnItemsByThreadId, localJobsByThreadId } =
               yield* pendingBackgroundDataByThreadId({
                 providerThreadRows: yield* selectShellProviderThreadRows(threadIds),
                 pendingTurnItemRows: yield* selectShellPendingTurnItemRows(threadIds),
@@ -14373,6 +14386,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     activeProviderThreadId: thread.activeProviderThreadId,
                     hasActiveRun: false,
                     pullRequests: thread.pullRequests,
+                    localJobs: localJobsByThreadId.get(thread.id),
                     backgroundWaits: thread.backgroundWaits,
                   }),
                 } satisfies ProjectionSettlementCandidate;
@@ -14518,8 +14532,18 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ThreadId,
           ReadonlyArray<ShellPendingTurnItem>
         >;
+        readonly localJobsByThreadId: ReadonlyMap<
+          ThreadId,
+          ReadonlyArray<PendingBackgroundWorkLocalJob>
+        >;
       }) {
-        const { row, itemCount, providerThreadsByThreadId, pendingTurnItemsByThreadId } = input;
+        const {
+          row,
+          itemCount,
+          providerThreadsByThreadId,
+          pendingTurnItemsByThreadId,
+          localJobsByThreadId,
+        } = input;
         const thread = yield* decodeThreadRow(row);
         const latestUserAuthoredMessageAt =
           row.latest_user_authored_message_at === null
@@ -14634,6 +14658,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             activeProviderThreadId: thread.activeProviderThreadId,
             hasActiveRun: row.active_run_id !== null,
             pullRequests: thread.pullRequests,
+            localJobs: localJobsByThreadId.get(thread.id),
             backgroundWaits: thread.backgroundWaits,
           }),
         ];
@@ -14938,6 +14963,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       )
     `;
 
+    const pendingLocalJobThreadIds = Effect.fnUntraced(function* () {
+      if (Option.isNone(localJobs)) return [] as ReadonlyArray<ThreadId>;
+      return Array.from((yield* localJobs.value.pendingThreadJobs()).keys());
+    });
+
+    const mayBeLiveSqlWithLocalJobs = (localJobThreadIds: ReadonlyArray<ThreadId>) =>
+      localJobThreadIds.length === 0
+        ? mayBeLiveSql
+        : sql`(${mayBeLiveSql} OR t.thread_id IN (SELECT value FROM json_each(${encodeIdList(localJobThreadIds)})))`;
+
     const activeListedShellSql = sql`
       t.deleted_at IS NULL
       AND t.archived_at IS NULL
@@ -14953,6 +14988,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           readonly completedAfter?: string;
         },
       ) {
+        const localJobThreadIds = yield* pendingLocalJobThreadIds();
+        const mayBeLive = mayBeLiveSqlWithLocalJobs(localJobThreadIds);
         const { threadRows, providerThreadRows, pendingTurnItemRows } = yield* sql.withTransaction(
           Effect.gen(function* () {
             let threadRows: ReadonlyArray<ShellThreadRow>;
@@ -14975,7 +15012,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                         ${indexedField("$.lineage.relationshipToParent")} IS 'subagent'
                         OR ${indexedField("$.lineage.sideChat")} IS NOT 1
                       )
-                      AND (${mayBeLiveSql})
+                      AND (${mayBeLive})
                     )
                     OR (
                       ${indexedField("$.lineage.relationshipToParent")} IS NOT 'subagent'
@@ -15054,8 +15091,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             return { threadRows, providerThreadRows, pendingTurnItemRows };
           }),
         );
-        const { providerThreadsByThreadId, pendingTurnItemsByThreadId } =
-          yield* pendingBackgroundDataByThreadId({ providerThreadRows, pendingTurnItemRows });
+        const { providerThreadsByThreadId, pendingTurnItemsByThreadId, localJobsByThreadId } =
+          yield* pendingBackgroundDataByThreadId({
+            providerThreadRows,
+            pendingTurnItemRows,
+            threadId,
+          });
         const threads = yield* Effect.forEach(threadRows, (row) =>
           shellThreadStateFromRow({
             row,
@@ -15063,6 +15104,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             itemCount: 0,
             providerThreadsByThreadId,
             pendingTurnItemsByThreadId,
+            localJobsByThreadId,
           }).pipe(
             Effect.map((state): AgentAwarenessThread => ({
               id: state.thread.id,
@@ -15183,6 +15225,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     }, Effect.mapError(shellSnapshotReadError));
 
     const listActiveShellIndex = Effect.fn("ProjectionStore.listActiveShellIndex")(function* () {
+      const localJobThreadIds = yield* pendingLocalJobThreadIds();
+      const mayBeLive = mayBeLiveSqlWithLocalJobs(localJobThreadIds);
       const rows = yield* sql<{
         readonly thread_id: string;
         readonly project_id: string;
@@ -15223,7 +15267,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           -- through its partial index, so finished threads cost no lookups.
           -- A quota-held delegate has no active run. Read armed candidates through the
           -- recovery index rather than parsing the payload of every active thread.
-          (${mayBeLiveSql} OR t.thread_id IN (
+          (${mayBeLive} OR t.thread_id IN (
             SELECT thread_id FROM orchestration_v2_projection_threads
               INDEXED BY orchestration_v2_projection_threads_limit_recovery_wake_idx
             WHERE deleted_at IS NULL
@@ -15366,8 +15410,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     }, Effect.mapError(shellSnapshotReadError));
 
     // The watch index behind mayBeLiveSql leaves archived threads out, so they check their payload.
-    const knownStatusColumns = (archived: boolean) => sql`,
-      (${mayBeLiveSql} ${
+    const knownStatusColumns = (archived: boolean, mayBeLive: Statement.Fragment) => sql`,
+      (${mayBeLive} ${
         archived
           ? sql`OR instr(t.payload_json, '"watch"') > 0
               OR instr(t.payload_json, char(92) || 'u00') > 0`
@@ -15389,6 +15433,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       archived?: boolean,
       statuses?: ReadonlyArray<OrchestrationV2ShellThreadStatus>,
     ) {
+      const localJobThreadIds =
+        liveCandidatesOnly || statuses !== undefined ? yield* pendingLocalJobThreadIds() : [];
+      const mayBeLive = mayBeLiveSqlWithLocalJobs(localJobThreadIds);
       // After ANALYZE SQLite can scan the table and parse every payload for PR links.
       // The active shell index stores whether a thread has links.
       const index =
@@ -15431,13 +15478,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ${indexedField("$.settledOverride")} AS settled_override,
           ${indexedField("$.settledAt")} AS settled_at,
           ${indexedField("$.snoozedUntil")} AS snoozed_until
-          ${statuses === undefined ? sql`` : knownStatusColumns(archived === true)}
+          ${statuses === undefined ? sql`` : knownStatusColumns(archived === true, mayBeLive)}
         FROM orchestration_v2_projection_threads t ${index}
         WHERE t.deleted_at IS NULL
           ${archived ? sql`AND t.archived_at IS NOT NULL` : sql`AND t.archived_at IS NULL`}
           ${projectId === undefined ? sql`` : sql`AND t.project_id = ${projectId}`}
           ${threadId === undefined ? sql`` : sql`AND t.thread_id = ${threadId}`}
-          ${liveCandidatesOnly ? sql`AND (${mayBeLiveSql})` : sql``}
+          ${liveCandidatesOnly ? sql`AND (${mayBeLive})` : sql``}
           ${
             statuses === undefined
               ? sql``

@@ -399,6 +399,21 @@ describe("guardShellChains", () => {
       expect(sent).toEqual([]);
     }),
   );
+
+  it.effect("forwards refresh updates at covered sequences with the refresh flag intact", () =>
+    Effect.gen(function* () {
+      const refresh = {
+        ...updated(root, 4),
+        refresh: true as const,
+      };
+      const sent = yield* Stream.make(snapshotOf(4, [root]), refresh).pipe(
+        guardShellChains(Effect.fail("unexpected snapshot load")),
+        Stream.runCollect,
+      );
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toEqual(refresh);
+    }),
+  );
 });
 
 describe("omitOlderSettledShells", () => {

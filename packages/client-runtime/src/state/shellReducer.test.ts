@@ -338,6 +338,59 @@ describe("applyShellStreamEvents", () => {
     expect(stale.missingPatchTarget).toBe(false);
     expect(stale.snapshot).toBe(seed);
 
+    const jobTask = {
+      taskId: "job_1",
+      kind: "background_task" as const,
+      description: "Running: pnpm test",
+      awaited: true as const,
+    };
+    const refreshedPatch = applyShellStreamEventsWithStatus(seed, [
+      {
+        kind: "thread.patched",
+        sequence: 4,
+        location: "active",
+        threadId: a.id,
+        patch: { pendingBackgroundTasks: [jobTask] },
+        refresh: true,
+      },
+    ]);
+    expect(refreshedPatch.missingPatchTarget).toBe(false);
+    expect(refreshedPatch.snapshot.snapshotSequence).toBe(4);
+    expect(refreshedPatch.snapshot.threads[0]?.pendingBackgroundTasks).toEqual([jobTask]);
+
+    const noopOlderRefresh = applyShellStreamEventsWithStatus(refreshedPatch.snapshot, [
+      {
+        kind: "thread.patched",
+        sequence: 2,
+        location: "active",
+        threadId: a.id,
+        patch: { title: a.title },
+        refresh: true,
+      },
+    ]);
+    expect(noopOlderRefresh.snapshot).toBe(refreshedPatch.snapshot);
+
+    const refreshedBatch = applyShellStreamEventsWithStatus(refreshedPatch.snapshot, [
+      {
+        kind: "thread.updated",
+        sequence: 4,
+        location: "active",
+        thread: { ...a, pendingBackgroundTasks: [] },
+        refresh: true,
+      },
+      {
+        kind: "thread.patched",
+        sequence: 4,
+        location: "active",
+        threadId: a.id,
+        patch: { pendingBackgroundTasks: [jobTask] },
+        refresh: true,
+      },
+    ]);
+    expect(refreshedBatch.missingPatchTarget).toBe(false);
+    expect(refreshedBatch.snapshot.snapshotSequence).toBe(4);
+    expect(refreshedBatch.snapshot.threads[0]?.pendingBackgroundTasks).toEqual([jobTask]);
+
     const multi = applyShellStreamEventsWithStatus(seed, [
       update(5, { ...a, title: "Applied before gap" }),
       {

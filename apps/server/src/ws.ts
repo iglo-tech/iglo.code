@@ -1861,11 +1861,21 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
     const projects = yield* ProjectStore.ProjectStoreV2;
     const projectService = yield* ProjectService.ProjectService;
     const projectEnrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
+    const localJobs = yield* Effect.serviceOption(LocalJobRunner.LocalJobRunner);
+    const needsGuard = input.omitIdleSubagents === true || input.omitOlderSettled === true;
+    let lastSequence = 0;
     let subagentThreadIds = new Set<string>();
     const filterSubagentTranscript = (stored: ApplicationStoredEvent) =>
       shouldPublishShellApplicationEvent(stored, subagentThreadIds);
 
     const enrichmentChanges = yield* projectEnrichment.subscribeChanges;
+    const localJobSubscription = Option.isSome(localJobs)
+      ? {
+          runner: localJobs.value,
+          subscription: yield* localJobs.value.subscribe,
+          initialStates: yield* localJobs.value.pendingThreadJobs(),
+        }
+      : null;
     const loadProjectMetadataSnapshot = Effect.fn("ws.orchestrationV2.loadProjectMetadataSnapshot")(
       function* (snapshotSequence: number) {
         const enriched = yield* enrichProjectShells(yield* projects.listShells());
@@ -1898,6 +1908,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
         },
       });
       subagentThreadIds = forSubscriber.subagentThreadIds;
+      lastSequence = Math.max(lastSequence, forSubscriber.snapshot.snapshotSequence);
       const enriched = yield* enrichProjectShells(forSubscriber.snapshot.projects);
       return {
         snapshot: {
@@ -1977,6 +1988,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
         coalesced,
         (stored) =>
           Effect.gen(function* () {
+            lastSequence = Math.max(lastSequence, stored.sequence);
             if ("aggregateKind" in stored) {
               return yield* projectItem(stored);
             }
@@ -2037,6 +2049,69 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
       ),
     );
 
+    const localJobThreadStates = (
+      byThread: ReadonlyMap<
+        ThreadId,
+        ReadonlyArray<{
+          readonly id: string;
+          readonly status: string;
+          readonly queuePosition?: number | null | undefined;
+          readonly label?: string | null | undefined;
+        }>
+      >,
+    ) =>
+      new Map(
+        Array.from(byThread, ([threadId, jobs]) => [
+          threadId,
+          jobs
+            .map((job) => `${job.id}:${job.status}:${job.queuePosition ?? ""}:${job.label ?? ""}`)
+            .join("|"),
+        ]),
+      );
+
+    const localJobRefreshes: Stream.Stream<OrchestrationV2ShellStreamItem> =
+      localJobSubscription === null
+        ? Stream.empty
+        : Stream.suspend(() => {
+            let previous = localJobThreadStates(localJobSubscription.initialStates);
+            return localJobSubscription.subscription.changes.pipe(
+              Stream.mapEffect(() =>
+                Effect.gen(function* () {
+                  const next = localJobThreadStates(
+                    yield* localJobSubscription.runner.pendingThreadJobs(),
+                  );
+                  const changedThreadIds = new Set<ThreadId>();
+                  for (const [threadId, signature] of next) {
+                    if (previous.get(threadId) !== signature) changedThreadIds.add(threadId);
+                  }
+                  for (const threadId of previous.keys()) {
+                    if (!next.has(threadId)) changedThreadIds.add(threadId);
+                  }
+                  previous = next;
+                  if (changedThreadIds.size === 0) return [];
+                  const items: Array<OrchestrationV2ShellStreamItem> = [];
+                  for (const threadId of changedThreadIds) {
+                    const shell = yield* threadManagement
+                      .getThreadShell(threadId)
+                      .pipe(Effect.orElseSucceed(() => null));
+                    if (shell === null) continue;
+                    items.push({
+                      kind: "thread.updated",
+                      sequence: lastSequence,
+                      location: shell.archivedAt === null ? "active" : "archive",
+                      thread: shell,
+                      refresh: true,
+                    });
+                  }
+                  return items;
+                }),
+              ),
+              Stream.flatMap(Stream.fromIterable),
+            );
+          });
+
+    const shellRefreshes = Stream.merge(enrichmentRefreshes, localJobRefreshes);
+
     // Subscribe before loading for racing enrichments; initial refresh covers pre-subscription completions and cold HTTP snapshots.
     const completionMarker = (throughSequence?: number) =>
       input.requestCompletionMarker === true
@@ -2094,7 +2169,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
         return composeShellStreamWithEnrichment({
           initial: initialSnapshotItems(loaded),
           tail: completionThenLive(loaded.snapshot.snapshotSequence),
-          enrichment: enrichmentRefreshes,
+          enrichment: shellRefreshes,
         });
       }
 
@@ -2109,7 +2184,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
               return composeShellStreamWithEnrichment({
                 initial: initialSnapshotItems(loaded),
                 tail: completionThenLive(loaded.snapshot.snapshotSequence),
-                enrichment: enrichmentRefreshes,
+                enrichment: shellRefreshes,
               });
             });
       const resume = yield* planShellResume(
@@ -2130,6 +2205,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
       }
 
       const highWater = resume.throughSequence;
+      lastSequence = Math.max(lastSequence, highWater);
       const projectMetadata = yield* Effect.forkChild(loadProjectMetadataSnapshot(highWater), {
         startImmediately: true,
       });
@@ -2168,7 +2244,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
           }),
         }),
         tail: completionThenLive(highWater, replayed),
-        enrichment: enrichmentRefreshes,
+        enrichment: shellRefreshes,
       });
     }).pipe(
       Effect.mapError(
@@ -2181,20 +2257,19 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
     );
 
     // Trimmed snapshots leave out chains that a child waking later needs again.
-    const guarded =
-      input.omitIdleSubagents === true || input.omitOlderSettled === true
-        ? stream.pipe(
-            guardShellChains(
-              loadSnapshot().pipe(
-                Effect.map((loaded) => loaded.snapshot),
-                Effect.provideService(
-                  ProjectEnrichmentService.ProjectEnrichmentService,
-                  projectEnrichment,
-                ),
+    const guarded = needsGuard
+      ? stream.pipe(
+          guardShellChains(
+            loadSnapshot().pipe(
+              Effect.map((loaded) => loaded.snapshot),
+              Effect.provideService(
+                ProjectEnrichmentService.ProjectEnrichmentService,
+                projectEnrichment,
               ),
             ),
-          )
-        : stream;
+          ),
+        )
+      : stream;
     const deduped = (
       input.acceptShellDeltas === true ? guarded : skipUnchangedThreadShells(guarded)
     ).pipe(dedupeShellEnrichment);

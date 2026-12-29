@@ -1148,6 +1148,7 @@ export function applyShellStreamWireOptions<E, R>(
                   location: item.location,
                   thread: item.thread,
                   ...(compactShell ? { compactShell: true as const } : {}),
+                  ...(item.refresh === true ? { refresh: true as const } : {}),
                 };
                 if (item.location !== "active") {
                   lastSent.delete(item.thread.id);
@@ -1172,17 +1173,20 @@ export function applyShellStreamWireOptions<E, R>(
                       break;
                     }
                     rememberSentThread(lastSent, item.thread, now);
-                    sent.push(
-                      patchKeys.length === 0
-                        ? { kind: "cursor" as const, sequence: item.sequence }
-                        : {
-                            kind: "thread.patched" as const,
-                            sequence: item.sequence,
-                            location: item.location,
-                            threadId: item.thread.id,
-                            patch,
-                          },
-                    );
+                    if (patchKeys.length === 0) {
+                      if (item.refresh !== true) {
+                        sent.push({ kind: "cursor" as const, sequence: item.sequence });
+                      }
+                    } else {
+                      sent.push({
+                        kind: "thread.patched" as const,
+                        sequence: item.sequence,
+                        location: item.location,
+                        threadId: item.thread.id,
+                        patch,
+                        ...(item.refresh === true ? { refresh: true as const } : {}),
+                      });
+                    }
                     break;
                   }
                 }
@@ -1375,7 +1379,12 @@ export const guardShellChains =
                 sent.push(item);
                 continue;
               }
-              if ("sequence" in item && item.sequence <= state.coveredThrough) continue;
+              const isRefresh =
+                (item.kind === "thread.updated" || item.kind === "thread.patched") &&
+                item.refresh === true;
+              if (!isRefresh && "sequence" in item && item.sequence <= state.coveredThrough) {
+                continue;
+              }
               if (item.kind === "thread.removed") state.held.delete(item.threadId);
               if (item.kind === "thread.updated") {
                 const thread = item.thread;
