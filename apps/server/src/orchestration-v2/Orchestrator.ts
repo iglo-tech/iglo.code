@@ -321,7 +321,9 @@ import { canShareGroup, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
-import { limitRecoveryCommand, continuationSource } from "./usageLimitRecovery.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
+import { limitRecoveryCommand, continuationSource, resolveLimit } from "./usageLimitRecovery.ts";
 import { idleStoppedCommands } from "./IdleBackgroundWork.ts";
 import {
   contextLimitCompactionMessageId,
@@ -659,6 +661,7 @@ export interface OrchestratorV2Shape {
     readonly commandId: CommandId;
     readonly threadId: ThreadId;
     readonly limitRecovery: OrchestrationV2LimitRecoveryUpdate;
+    readonly expected?: OrchestrationV2AppThread["limitRecovery"];
   }) => Effect.Effect<void, OrchestratorV2Error>;
   /** Recheck explicit unsettle and new PR watches under the thread lock before settling or archiving. */
   readonly closeThreadIfUnchanged: (input: {
@@ -2179,6 +2182,44 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const taskFolderStore = yield* TaskFolderStore.TaskFolderStore;
   const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
   const projectionStore = yield* ProjectionStoreV2;
+  const limitProviders = Option.getOrUndefined(
+    yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry),
+  );
+  const usageSources = Option.getOrUndefined(
+    yield* Effect.serviceOption(UsageLimitSources.UsageLimitSources),
+  );
+  const pendingRecovery = Effect.fn("OrchestratorV2.readLimitRecovery")(function* (
+    threadId: ThreadId,
+    now: DateTime.Utc,
+    autoResume: boolean,
+    snooze: boolean,
+  ) {
+    const [row] = yield* projectionStore.getLimitRecoveryCandidates({
+      threadId,
+      now,
+      autoResume,
+      snooze,
+      includePendingResumes: true,
+      trackLive: true,
+    });
+    if (!row) return;
+    const recovery = row.limitRecovery;
+    if (recovery?.live && recovery.runId === row.latestRunId)
+      return {
+        ...row,
+        live: recovery.live,
+        usageLimitResetAt: recovery.live === "waiting" ? null : recovery.resetAt,
+      };
+    const provider = limitProviders
+      ? (yield* limitProviders.getProviders).find((p) => p.instanceId === row.providerInstanceId)
+      : undefined;
+    return resolveLimit(
+      row,
+      provider,
+      usageSources ? yield* usageSources.current : [],
+      DateTime.toEpochMillis(now),
+    );
+  });
   const effectOutbox = yield* EffectOutbox.EffectOutboxV2;
   const nextTurnItemOrdinal = (
     projection: Pick<OrchestrationV2ThreadProjection, "thread"> &
@@ -6470,9 +6511,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         { turnItemTypes: ["error"] },
       );
       const run = usageLimitBlockedRun(projection.runs, projection.turnItems, null);
-      const resetAt = usageLimitRecoveryResetAt(run, projection.runs, projection.turnItems);
-      const resetMs = Date.parse(command.limitRecovery.resetAt);
-      if (command.limitRecovery.snooze === true && resetMs <= DateTime.toEpochMillis(now)) {
+      const latest =
+        thread.limitRecovery?.runId === command.limitRecovery.runId ? thread.limitRecovery : null;
+      const sync = "live" in command.limitRecovery;
+      const resetMs = Date.parse((!sync && latest?.resetAt) || command.limitRecovery.resetAt);
+      if (
+        command.limitRecovery.snooze === true &&
+        resetMs <= DateTime.toEpochMillis(now) &&
+        !(sync && command.limitRecovery.live === "waiting")
+      ) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
@@ -6492,7 +6539,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         !Number.isFinite(resetMs) ||
         thread.archivedAt !== null ||
         run?.id !== command.limitRecovery.runId ||
-        resetAt !== command.limitRecovery.resetAt ||
         (!revoking && projection.runtimeRequests.some((request) => request.status === "pending"))
       ) {
         return yield* new OrchestratorDispatchError({
@@ -6683,6 +6729,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           const alreadyAwake = thread.snoozedUntil == null;
           return {
             ...thread,
+            ...(thread.limitRecovery?.snooze && {
+              limitRecovery: { ...thread.limitRecovery, snooze: false },
+            }),
             snoozedUntil: null,
             snoozedAt: null,
             lastSnoozeWakeAt: alreadyAwake ? thread.lastSnoozeWakeAt : now,
@@ -6699,7 +6748,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         case "thread.pin": {
           const alreadyPinned = thread.pinnedAt != null;
-          const promotes = thread.settledOverride === "settled" || thread.snoozedUntil != null;
+          const promotes =
+            thread.settledOverride === "settled" ||
+            thread.snoozedUntil != null ||
+            Boolean(thread.limitRecovery?.snooze);
           return {
             ...thread,
             pinnedAt: alreadyPinned ? thread.pinnedAt : now,
@@ -6710,6 +6762,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               thread.settledOverride === "settled" ? "active" : thread.settledOverride,
             settledAt: thread.settledOverride === "settled" ? null : thread.settledAt,
             ...(thread.settledOverride === "settled" ? { unsettledAt: now } : {}),
+            ...(thread.limitRecovery?.snooze && {
+              limitRecovery: { ...thread.limitRecovery, snooze: false },
+            }),
             snoozedUntil: null,
             snoozedAt: null,
             lastSnoozeWakeAt: thread.snoozedUntil == null ? thread.lastSnoozeWakeAt : now,
@@ -6799,8 +6854,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           };
         case "thread.metadata.update": {
           const previousRecovery =
-            thread.limitRecovery?.runId === command.limitRecovery?.runId &&
-            thread.limitRecovery?.resetAt === command.limitRecovery?.resetAt
+            thread.limitRecovery?.runId === command.limitRecovery?.runId
               ? thread.limitRecovery
               : null;
           const limitRecovery =
@@ -6813,6 +6867,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                       ? { manual: true as const }
                       : {}),
                     ...command.limitRecovery,
+                    ...(previousRecovery && !("live" in command.limitRecovery)
+                      ? { resetAt: previousRecovery.resetAt, live: previousRecovery.live }
+                      : {}),
                     autoResume:
                       command.limitRecovery.autoResume ?? previousRecovery?.autoResume ?? false,
                     snooze: command.limitRecovery.snooze ?? previousRecovery?.snooze ?? false,
@@ -9420,8 +9477,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         !recovery?.autoResume ||
         recovery.requestId !== command.usageLimitRecoveryRequestId ||
         recovery.runId !== run.id ||
-        recovery.resetAt !==
-          usageLimitRecoveryResetAt(run, projection.runs, projection.turnItems) ||
+        recovery.live === "waiting" ||
         Date.parse(recovery.resetAt) > DateTime.toEpochMillis(now) ||
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
@@ -16855,11 +16911,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const failure = latestRootProviderFailure(latest, turnItems);
       const resetAt =
         usageLimitRecoveryResetAt(latest, runs, turnItems) ??
-        (failure?.class === "usage_limit" ? failure.resetAt : null);
+        (failure?.class === "usage_limit"
+          ? (failure.resetAt ?? DateTime.formatIso(latest.completedAt ?? latest.requestedAt))
+          : null);
       if (
         resetAt != null &&
         Number.isFinite(Date.parse(resetAt)) &&
-        (recovery?.runId !== latest.id || recovery.resetAt !== resetAt)
+        recovery?.runId !== latest.id
       ) {
         recovery = {
           runId: latest.id,
@@ -19448,12 +19506,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     );
     if (summary.lastErrorClass !== "usage_limit") return false;
     const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
+    const now = yield* DateTime.now;
+    if (
+      settings.autoResumeLimitedThreads &&
+      thread.limitRecovery?.runId !== run.id &&
+      !summary.usageLimitResetAt
+    ) {
+      const candidate = yield* pendingRecovery(thread.id, now, true, false);
+      if (candidate?.latestRunId === run.id)
+        return limitRecoveryCommand(candidate, true, DateTime.toEpochMillis(now)) !== null;
+    }
     return awaitsUsageLimitResume({
       run,
       resetAt: summary.usageLimitResetAt,
       limitRecovery: thread.limitRecovery,
       autoResumeEnabled: settings.autoResumeLimitedThreads,
-      nowMs: DateTime.toEpochMillis(yield* DateTime.now),
+      nowMs: DateTime.toEpochMillis(now),
     });
   });
 
@@ -20171,16 +20239,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             // Arming and settlement share this lock, including commits at the snapshot's timestamp.
             const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
             const now = yield* DateTime.now;
-            const recoveries = yield* projectionStore
-              .getLimitRecoveryCandidates({
-                threadId: thread.id,
-                now,
-                autoResume: settings.autoResumeLimitedThreads,
-                snooze: settings.snoozeLimitedThreads,
-                includePendingResumes: true,
-              })
-              .pipe(mapDispatchError(command));
-            const recovery = recoveries[0];
+            const recovery = yield* pendingRecovery(
+              thread.id,
+              now,
+              settings.autoResumeLimitedThreads,
+              settings.snoozeLimitedThreads,
+            ).pipe(mapDispatchError(command));
             const arm =
               recovery &&
               limitRecoveryCommand(
@@ -20191,8 +20255,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               );
             const armed =
               recovery?.limitRecovery?.autoResume &&
-              recovery.limitRecovery.runId === recovery.latestRunId &&
-              recovery.limitRecovery.resetAt === recovery.usageLimitResetAt;
+              recovery.limitRecovery.runId === recovery.latestRunId;
             if (
               armed ||
               (arm?.type === "thread.metadata.update" &&
@@ -21445,7 +21508,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 turnItemRunIds: usageLimitContinuationChain(run, allRuns).map((item) => item.id),
               })
               .pipe(mapDispatchError(command));
-            const resetAt = usageLimitRecoveryResetAt(run, allRuns, turnItems);
+            const resetAt =
+              usageLimitRecoveryResetAt(run, allRuns, turnItems) ??
+              (latestRootProviderFailure(run, turnItems)?.class === "usage_limit"
+                ? DateTime.formatIso(run.completedAt ?? run.requestedAt)
+                : null);
             if (
               !resetAt ||
               projection.thread.archivedAt !== null ||
@@ -22376,18 +22443,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     dispatch: dispatchWithReceipt,
     pendingLimitRecovery: Effect.fn("OrchestratorV2.pendingLimitRecovery")(
       function (threadId, now, autoResume, snooze) {
-        return projectionStore
-          .getLimitRecoveryCandidates({
-            threadId,
-            now,
-            autoResume,
-            snooze,
-            includePendingResumes: true,
-          })
-          .pipe(
-            Effect.map((rows) => rows[0]),
-            Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
-          );
+        return pendingRecovery(threadId, now, autoResume, snooze).pipe(
+          Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+        );
       },
     ),
     autoArmLimitRecovery: Effect.fn("OrchestratorV2.autoArmLimitRecovery")(function (input) {
@@ -22402,21 +22460,33 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ),
             );
           // Stop or an explicit recovery choice can commit after the sweep reads its candidate.
+          const current = thread.limitRecovery;
           if (
-            thread.limitRecovery?.runId === input.limitRecovery.runId &&
-            thread.limitRecovery.resetAt === input.limitRecovery.resetAt
+            input.expected !== undefined
+              ? current?.runId !== input.expected?.runId ||
+                current?.requestId !== input.expected?.requestId ||
+                current?.autoResume !== input.expected?.autoResume ||
+                current?.snooze !== input.expected?.snooze
+              : current?.runId === input.limitRecovery.runId
           )
             return;
-          // An automatic arm never shortens a snooze the user chose.
-          const keepsSnooze =
+          const ownsSnooze =
+            current?.snooze &&
             thread.snoozedUntil != null &&
-            DateTime.toEpochMillis(thread.snoozedUntil) > Date.parse(input.limitRecovery.resetAt);
+            DateTime.toEpochMillis(thread.snoozedUntil) === Date.parse(current.resetAt);
+          const keepsSnooze =
+            !ownsSnooze &&
+            thread.snoozedUntil != null &&
+            DateTime.isGreaterThan(thread.snoozedUntil, yield* DateTime.now);
           let command = {
             type: "thread.metadata.update",
-            ...input,
-            limitRecovery: keepsSnooze
-              ? { ...input.limitRecovery, snooze: false }
-              : input.limitRecovery,
+            commandId: input.commandId,
+            threadId: input.threadId,
+            limitRecovery: {
+              ...input.limitRecovery,
+              ...(!("live" in input.limitRecovery) && { live: undefined }),
+              ...(keepsSnooze && { snooze: false }),
+            },
           } as const;
           const receipt = yield* commandReceipts
             .getByCommandId(input.commandId)

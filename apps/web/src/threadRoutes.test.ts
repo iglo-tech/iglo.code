@@ -165,7 +165,7 @@ describe("threadRoutes", () => {
   });
 
   it.each(["missing", "deleted", "archived"] as const)(
-    "redirects an unlisted thread only after detail confirms it is %s",
+    "opens an unlisted archive and redirects a confirmed deletion (%s)",
     (outcome) => {
       const route = {
         bootstrapComplete: isThreadRouteSnapshotAuthoritative("live"),
@@ -204,7 +204,7 @@ describe("threadRoutes", () => {
                   }),
                 },
         }),
-      ).toBe("missing");
+      ).toBe(outcome === "archived" ? "ready" : "missing");
     },
   );
 
@@ -229,8 +229,8 @@ describe("threadRoutes", () => {
     expect(show(saved)).toBe("ready");
     // A listed thread of a switched-off environment opens too.
     expect(show(saved, true)).toBe("ready");
-    expect(show(savedArchived)).toBe("loading");
-    expect(show(savedArchived, true)).toBe("unreachable");
+    expect(show(savedArchived)).toBe("ready");
+    expect(show(savedArchived, true)).toBe("ready");
   });
 
   it("waits for the live shell before redirecting a deleted thread", () => {

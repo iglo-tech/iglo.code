@@ -84,6 +84,7 @@ import {
   dispatchedCommands,
   installFakeEnvironment,
   pushThreadEvent,
+  replaceThreads,
   rejectPendingCommand,
   threadWithHistory,
   type FakeDriver,
@@ -680,6 +681,132 @@ it("a draft opened with a pull request chip starts with the caret after the chip
   await insertText("/");
   // Typed text belongs after the chip; before it, `/` touches the chip's link and reads as a path.
   await vi.waitFor(() => expect(editor.element().textContent?.trimEnd().endsWith("/")).toBe(true));
+});
+
+it("updates a paused bot on its own route and resumes the same run after a live refill", async () => {
+  const thread = threadWithHistory("limited-worker", 1);
+  const runId = thread.runs[0]!.id;
+  const stopped = DateTime.toEpochMillis(thread.runs[0]!.completedAt!);
+  const question = thread.items.find((item) => item.type === "user_message")!;
+  const snapshot = (live: "blocked" | "cleared", days: number) => ({
+    ...thread,
+    runs: [
+      { ...thread.runs[0]!, status: "failed" as const, completedAt: DateTime.makeUnsafe(stopped) },
+    ],
+    items: [
+      ...thread.items,
+      {
+        ...question,
+        type: "error" as const,
+        id: TurnItemId.make("limit"),
+        ordinal: 2,
+        status: "failed" as const,
+        failure: {
+          class: "usage_limit" as const,
+          code: null,
+          message: "Usage limit reached",
+          retryable: null,
+          resetAt: "2099-01-07T10:00:00.000Z",
+        },
+      },
+    ],
+    shell: {
+      botId: "release",
+      status: "failed" as const,
+      latestRunCompletedAt: DateTime.makeUnsafe(stopped),
+      lastErrorClass: "usage_limit" as const,
+      lastError: "Usage limit reached",
+      usageLimitResetAt: "2099-01-07T10:00:00.000Z",
+      limitRecovery: {
+        runId,
+        resetAt:
+          live === "cleared"
+            ? new Date(stopped + 1).toISOString()
+            : new Date(Date.UTC(2099, 0, days)).toISOString(),
+        live,
+        autoResume: false,
+      },
+    },
+  });
+  using _environment = installFakeEnvironment([snapshot("blocked", 4)], { acceptCommands: true });
+  await using app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  const description = page.getByText(/^Resets /).first();
+  await expect.element(description).toBeVisible();
+  const previous = description.element().textContent;
+  replaceThreads([snapshot("blocked", 2)]);
+  await expect.poll(() => description.element().textContent).not.toBe(previous);
+  replaceThreads([snapshot("cleared", 0)]);
+  await expect.element(page.getByText("Usage available again").first()).toBeVisible();
+  await page.getByRole("button", { name: "Resume now", exact: true }).click();
+  await expect
+    .poll(() => dispatchedCommands())
+    .toContainEqual(
+      expect.objectContaining({
+        type: "thread.metadata.update",
+        threadId: thread.id,
+        limitRecovery: expect.objectContaining({ runId, autoResume: true }),
+      }),
+    );
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${thread.id}`);
+});
+
+it.each([
+  "idle",
+  "starting",
+  "failed",
+  "running",
+  "queued",
+  "snoozed",
+  "older settled",
+  "delegated",
+  "archived",
+  "subagent",
+] as const)("opens a %s worker from a direct route", async (state) => {
+  const history = threadWithHistory(`worker-${state.replace(" ", "-")}`, state === "idle" ? 0 : 1);
+  const parent = threadWithHistory("parent", 1);
+  const thread = {
+    ...history,
+    ...(state === "older settled" && { olderSettled: true as const }),
+    ...(state === "subagent" && { providerSubagentOf: parent.id }),
+    ...(state === "delegated" && {
+      delegatedFrom: { environmentId: ENVIRONMENT_ID, threadId: parent.id, title: parent.title },
+    }),
+    shell: {
+      botId: "release",
+      ...(state === "starting" && {
+        status: state,
+        delegateQuotaPaused: true,
+        delegateQuotaResetAt: "2099-01-07T10:00:00.000Z",
+      }),
+      ...((state === "running" || state === "queued" || state === "failed") && { status: state }),
+      ...(state === "snoozed" && { snoozedUntil: DateTime.makeUnsafe("2099-01-07T10:00:00.000Z") }),
+      ...(state === "archived" && { archivedAt: history.runs[0]!.completedAt }),
+    },
+  };
+  using _environment = installFakeEnvironment([parent, thread], { acceptCommands: true });
+  const path = `/${ENVIRONMENT_ID}/${thread.id}`;
+  await using app = await openApp(path);
+  if (state !== "idle")
+    await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  expect(app.router.state.location.pathname).toBe(path);
+  if (state === "archived") {
+    await page.getByRole("button", { name: "Unarchive thread", exact: true }).click();
+    await expect.poll(() => dispatchedCommands().map((c) => c.type)).toContain("thread.unarchive");
+    return;
+  }
+  if (state === "subagent") {
+    await expect.element(page.getByTestId("composer-editor")).not.toBeInTheDocument();
+    return;
+  }
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  await userEvent.click(editor);
+  await insertText("What is left?");
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .poll(() => dispatchedCommands())
+    .toContainEqual(expect.objectContaining({ threadId: thread.id, type: "message.dispatch" }));
 });
 
 it("a message sends in browsers without Promise.withResolvers, such as Safari before 17.4", async () => {

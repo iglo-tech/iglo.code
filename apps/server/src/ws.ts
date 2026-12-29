@@ -3822,7 +3822,9 @@ const layerWsRpc = (
               searchOlderSettled: threadSearch.searchOlderSettled,
               sql,
               readThreads: (threadIds) =>
-                threadManagement.readShellSnapshot({ location: "active", threadIds }),
+                threadManagement.readShellSnapshot(
+                  input.includeUnlisted ? { threadIds } : { location: "active", threadIds },
+                ),
               latestSequence: applicationEvents.latestApplicationSequence,
             }).pipe(
               Effect.mapError(
@@ -4107,6 +4109,7 @@ const layerWsRpc = (
           [WS_METHODS.botsList]: bots.list,
           [WS_METHODS.botsUpsert]: bots.upsert,
           [WS_METHODS.botsArchive]: bots.archive,
+          [WS_METHODS.botsThreadsList]: bots.listThreads,
           [WS_METHODS.botsCardsList]: bots.cards,
           [WS_METHODS.botsCardsAnswer]: bots.answer,
           [WS_METHODS.botsCardsAnswerBatch]: bots.answerBatch,

@@ -180,7 +180,7 @@ describe("buildThreadActionItems", () => {
     expect(build()).toBe(build());
   });
 
-  it("hides subagent threads and delegated tasks but keeps forks", () => {
+  it("opens subagent threads, delegated tasks and forks", () => {
     const parentId = ThreadId.make("parent");
     const delegatedId = ThreadId.make("delegated");
     const items = buildThreadActionItems({
@@ -220,8 +220,10 @@ describe("buildThreadActionItems", () => {
     });
 
     expect(items.map((item) => item.value).toSorted()).toEqual([
+      "thread:environment-local:delegated",
       "thread:environment-local:fork",
       "thread:environment-local:parent",
+      "thread:environment-local:subagent",
     ]);
   });
 
@@ -265,7 +267,7 @@ describe("buildThreadActionItems", () => {
     ]);
   });
 
-  it("excludes orphan remote delegates and departed handoff copies even outside delegatedUnderParent", () => {
+  it("keeps orphan remote delegates and excludes departed handoff copies", () => {
     const items = buildThreadActionItems({
       threads: [
         makeThread({ id: ThreadId.make("listed"), title: "Deploy fix" }),
@@ -295,7 +297,10 @@ describe("buildThreadActionItems", () => {
       runThread: async () => undefined,
     });
 
-    expect(items.map((item) => item.value)).toEqual(["thread:environment-local:listed"]);
+    expect(items.map((item) => item.value)).toEqual([
+      "thread:environment-local:listed",
+      "thread:environment-local:orphan-delegate",
+    ]);
   });
 
   it("strips home-directory prefixes from project search terms while preserving description", () => {

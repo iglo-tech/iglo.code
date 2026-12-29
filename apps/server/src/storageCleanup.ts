@@ -269,11 +269,13 @@ function heldForLimitRecovery(
     snoozedUntilMs: thread.snoozedUntil ? DateTime.toEpochMillis(thread.snoozedUntil) : null,
     nowMs: now,
   });
-  if (!resetAt) return false;
-  const resetMs = Date.parse(resetAt);
-  if (recovery?.runId === thread.latestRunId && recovery.resetAt === resetAt)
+  const resetMs = Date.parse(resetAt ?? "");
+  if (recovery?.runId === thread.latestRunId && recovery && !recovery.passive)
     // An auto-resume holds until its continuation replaces the failed run.
-    return recovery.autoResume || (recovery.snooze === true && resetMs > now);
+    return (
+      recovery.autoResume ||
+      (recovery.snooze === true && (recovery.live === "waiting" || resetMs > now))
+    );
   // The recovery worker arms this failure on a later tick; hold it until then.
   // Like the worker, skip a reset that had already passed when the run ended
   // or that is too overdue to arm.

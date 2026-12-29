@@ -146,6 +146,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.botsList]: "bots",
   [WS_METHODS.botsUpsert]: "bots",
   [WS_METHODS.botsArchive]: "bots",
+  [WS_METHODS.botsThreadsList]: "bots",
   [WS_METHODS.botsCardsList]: "bots",
   [WS_METHODS.botsCardsAnswer]: "bots",
   [WS_METHODS.botsCardsAnswerBatch]: "bots",

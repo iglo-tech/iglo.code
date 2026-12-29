@@ -629,6 +629,20 @@ it("keeps a future reset over a later untimed sibling and clears it on resume", 
       { issue: { thread: failed, resetAt: reset } },
     ]);
   }
+  for (const [live, at] of [
+    ["blocked", "2099-01-02T01:00:00Z"],
+    ["blocked", "2099-01-01T04:00:00Z"],
+    ["cleared", "2026-01-01T10:01:00Z"],
+  ] as const) {
+    const changed = presentThreadShell(failed.environmentId, {
+      ...failed.source,
+      limitRecovery: { runId: failed.source.latestRunId!, resetAt: at, autoResume: false, live },
+    });
+    expect(
+      selectWorkingBotThreads([worker, changed], ids, Date.parse("2026-01-01T11:00:00Z"))[0]?.issue
+        ?.resetAt,
+    ).toBe(live === "cleared" ? null : at);
+  }
   const resumed = presentThreadShell(failed.environmentId, { ...failed.source, status: "running" });
   expect(selectWorkingBotThreads([worker, parked, resumed], ids)).toMatchObject([
     { working: true, issue: { thread: parked, resetAt: null } },

@@ -26,6 +26,17 @@ const list = createEnvironmentQueryAtomFamily(connectionAtomRuntime, {
   execute: (id: EnvironmentId) =>
     runEnvironmentRpcCommand(id, WS_METHODS.botsList, { includeArchived: true }),
 });
+const threads = createEnvironmentQueryAtomFamily(connectionAtomRuntime, {
+  label: "bots.threads.list",
+  execute: ({ environmentId, botId }: { environmentId: EnvironmentId; botId: string }) =>
+    runEnvironmentRpcCommand(environmentId, WS_METHODS.botsThreadsList, { botId }),
+});
+export function useBotThreads(botId: string, open: boolean) {
+  const environmentId = usePrimaryEnvironmentId();
+  return useEnvironmentQuery(
+    open && environmentId ? threads({ environmentId, input: { environmentId, botId } }) : null,
+  );
+}
 const cards = createEnvironmentQueryAtomFamily(connectionAtomRuntime, {
   label: "bots.cards.list",
   refreshIntervalMs: 10000,

@@ -27,7 +27,8 @@ export const backgroundWork = (sql: SqlClient.SqlClient) => sql`(
               AND json_extract(task.value, '$.wakeRejectedByQuota.status') IN ('completed','failed','stopped')
               AND owner.thread_id = provider_thread.thread_id
               AND json_extract(owner.payload_json, '$.limitRecovery.autoResume') = 1
-              AND unixepoch(json_extract(owner.payload_json, '$.limitRecovery.resetAt'), 'subsec') > unixepoch('subsec')
+              AND (json_extract(owner.payload_json, '$.limitRecovery.live') = 'waiting'
+                OR unixepoch(json_extract(owner.payload_json, '$.limitRecovery.resetAt'), 'subsec') > unixepoch('subsec'))
               AND json_extract(owner.payload_json, '$.limitRecovery.runId') = (
                 SELECT CASE WHEN r.status = 'failed'
                   AND r.provider_thread_id = provider_thread.provider_thread_id

@@ -1,3 +1,6 @@
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { buildThreadRouteParams } from "../../threadRoutes";
+import { textDirection } from "~/textDirection";
 import { plainCardText } from "../bots/botCardText";
 import * as Schema from "effect/Schema";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
@@ -34,20 +37,30 @@ function WorkerNotice({ issue, collapsed = false }: { issue: WorkerIssue; collap
     reset && Date.parse(reset) > now
       ? formatUpcomingTimestamp(reset, timestampFormat, now, undefined, messages)
       : null;
+  const available =
+    limited &&
+    issue.thread.limitRecovery?.live === "cleared" &&
+    issue.thread.limitRecovery.runId === issue.thread.latestRun?.runId;
   const paused = time !== null || issue.thread.delegateQuotaPaused;
   const Icon = paused ? CirclePauseIcon : CircleAlertIcon;
-  const label = time
-    ? gt`Usage limit resets ${{ time }}`
-    : !limited
-      ? gt({ context: "thread status" })`Failed`
-      : paused
-        ? gt`Usage limit reached`
-        : gt`Failed · usage limit`;
+  const label = available
+    ? gt`Usage available again`
+    : time
+      ? gt`Usage limit resets ${{ time }}`
+      : !limited
+        ? gt({ context: "thread status" })`Failed`
+        : paused
+          ? gt`Usage limit reached`
+          : gt`Failed · usage limit`;
   const notice = (
     <span
       className={cn(
         "flex items-center gap-2",
-        paused ? "text-warning-foreground" : "text-error-foreground",
+        available
+          ? "text-sidebar-muted-foreground"
+          : paused
+            ? "text-warning-foreground"
+            : "text-error-foreground",
       )}
     >
       <Icon aria-hidden className="size-3 shrink-0" />
@@ -67,6 +80,7 @@ export function SidebarBotRow({
   bot,
   openCards,
   workingThreads,
+  activeThreadKey,
   selectedCardId,
   searching,
   variant,
@@ -79,6 +93,7 @@ export function SidebarBotRow({
   bot: BotRecord;
   openCards: readonly BotCardRecord[];
   workingThreads: ReturnType<typeof selectWorkingBotThreads>;
+  activeThreadKey?: string | null;
   selectedCardId: string | undefined;
   searching: boolean;
   variant: "flat" | "folder";
@@ -210,27 +225,65 @@ export function SidebarBotRow({
               </li>
             );
           })}
-          {workingThreads.map(({ thread, working, issue, activeChildCount: count }) => (
-            <li
-              key={thread.environmentId + ":" + thread.id}
-              className="relative flex min-h-8 flex-col justify-center ps-7 pe-2 py-1 text-sidebar-muted-foreground"
-            >
-              <Branch />
-              <span className="flex items-center gap-2">
-                {working && (
-                  <>
-                    <Spinner size="xs" className="shrink-0" aria-hidden />
-                    <span className="sr-only">{gt`Working`}</span>
-                  </>
+          {workingThreads.map(({ thread, working, issue, activeChildCount: count }) => {
+            const ref = scopeThreadRef(thread.environmentId, thread.id);
+            const key = scopedThreadKey(ref);
+            const child =
+              issue &&
+              (issue.thread.environmentId !== thread.environmentId || issue.thread.id !== thread.id)
+                ? scopeThreadRef(issue.thread.environmentId, issue.thread.id)
+                : null;
+            const active = key === activeThreadKey;
+            const childActive = child !== null && scopedThreadKey(child) === activeThreadKey;
+            return (
+              <li key={key} className="relative min-w-0 ps-5 text-sidebar-muted-foreground">
+                <Branch />
+                <Link
+                  to="/$environmentId/$threadId"
+                  params={buildThreadRouteParams(ref)}
+                  data-sidebar-row={"bot-worker:" + key}
+                  data-sidebar-parent={"bot:" + bot.id}
+                  aria-current={active ? "page" : undefined}
+                  onClick={onSelect}
+                  className={cn(
+                    sidebarBotLinkClass(active),
+                    "min-h-8 flex-col items-stretch justify-center py-1",
+                    child && "min-h-6",
+                  )}
+                >
+                  <span className="flex items-center gap-2">
+                    {working && (
+                      <>
+                        <Spinner size="xs" className="shrink-0" aria-hidden />
+                        <span className="sr-only">{gt`Working`}</span>
+                      </>
+                    )}
+                    <span className="truncate" dir={textDirection(thread.title)}>
+                      {thread.title}
+                    </span>
+                    {count > 0 && (
+                      <span className="ms-auto shrink-0 text-2xs">{gt`${plural({ count }, { one: part`${{ count }} subagent`, other: part`${{ count }} subagents` })}`}</span>
+                    )}
+                  </span>
+                  {issue && !child && <WorkerNotice issue={issue} />}
+                </Link>
+                {issue && child && (
+                  <Link
+                    to="/$environmentId/$threadId"
+                    params={buildThreadRouteParams(child)}
+                    data-sidebar-row={"bot-worker:" + scopedThreadKey(child)}
+                    data-sidebar-parent={"bot-worker:" + key}
+                    aria-current={childActive ? "page" : undefined}
+                    title={issue.thread.title}
+                    onClick={onSelect}
+                    className={cn(sidebarBotLinkClass(childActive), "min-h-6")}
+                  >
+                    <WorkerNotice issue={issue} />
+                  </Link>
                 )}
-                <span className="truncate">{thread.title}</span>
-                {count > 0 && (
-                  <span className="ms-auto shrink-0 text-2xs">{gt`${plural({ count }, { one: part`${{ count }} subagent`, other: part`${{ count }} subagents` })}`}</span>
-                )}
-              </span>
-              {issue && <WorkerNotice issue={issue} />}
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
     </li>

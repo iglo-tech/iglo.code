@@ -525,6 +525,10 @@ export const OrchestrationV2ProviderCapabilities = Schema.Struct({
 export type OrchestrationV2ProviderCapabilities = typeof OrchestrationV2ProviderCapabilities.Type;
 
 export const OrchestrationV2LimitRecovery = Schema.Struct({
+  /** The owning server projects changes for this run. While waiting, resetAt is only a legacy fallback. */
+  live: Schema.optional(Schema.Literals(["blocked", "cleared", "waiting", "retry"])),
+  /** A notice without a per-thread choice still follows the global preferences. */
+  passive: Schema.optional(Schema.Literal(true)),
   /** Explicitly requested by a person. Older arms have no reliable origin. */
   manual: Schema.optional(Schema.Literal(true)),
   requestId: Schema.optional(CommandId),
@@ -5003,6 +5007,8 @@ export type OrchestrationV2GetWorktreeThreadIdsInput =
 export const OrchestrationV2SearchThreadsInput = Schema.Struct({
   ...OrchestrationSearchThreadsInput.fields,
   olderSettledBefore: Schema.optionalKey(IsoDateTime),
+  /** Include title matches from archives and children omitted by the active shell. */
+  includeUnlisted: Schema.optionalKey(Schema.Boolean),
   projectIds: Schema.optionalKey(Schema.Array(ProjectId)),
   /** The client's name for this environment, which its own ranking also matches. */
   environmentLabel: Schema.optionalKey(Schema.String),

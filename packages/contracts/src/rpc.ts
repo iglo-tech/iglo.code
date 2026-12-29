@@ -770,6 +770,7 @@ export const WS_METHODS = {
   botsList: "bots.list",
   botsUpsert: "bots.upsert",
   botsArchive: "bots.archive",
+  botsThreadsList: "bots.threads.list",
   botsCardsList: "bots.cards.list",
   botsCardsAnswer: "bots.cards.answer",
   botsCardsAnswerBatch: "bots.cards.answerBatch",
@@ -3167,6 +3168,11 @@ export const WsRpcGroup = RpcGroup.make(
   Rpc.make(WS_METHODS.botsArchive, {
     payload: Bots.ArchiveInput,
     success: Bots.BotResult,
+    error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsThreadsList, {
+    payload: Schema.Struct({ botId: Bots.BotId }),
+    success: Bots.ThreadsResult,
     error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
   }),
   Rpc.make(WS_METHODS.botsCardsList, {

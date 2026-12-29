@@ -14,11 +14,7 @@ import {
 import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
 import type { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
-import {
-  antigravityWindowLimitsModel,
-  hubRoutes,
-  windowLimitsModel,
-} from "@t3tools/shared/usageLimits";
+import { exhaustedUsageWindow, hubRoutes } from "@t3tools/shared/usageLimits";
 import { resolveUsageLimitsAfterProbe } from "@t3tools/provider-core/server/usageLimits";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -77,6 +73,7 @@ export class UsageLimitSources extends Context.Service<
     readonly current: Effect.Effect<ReadonlyArray<UsageLimitSourceSnapshot>>;
     readonly streamChanges: Stream.Stream<ReadonlyArray<UsageLimitSourceSnapshot>>;
     readonly refresh: Effect.Effect<void>;
+    readonly refreshHubs?: (origins: ReadonlySet<string>) => Effect.Effect<void>;
     readonly consumeResetCredit: (
       input: UsageLimitSourceConsumeResetCreditInput,
     ) => Effect.Effect<ProviderConsumeResetCreditResult, UsageLimitSourceError>;
@@ -292,7 +289,7 @@ export const make = Effect.gen(function* () {
   // Serialize refreshes so slow old-settings reads cannot resurrect removed sources after newer refreshes.
   const refreshLock = yield* Semaphore.make(1);
   const refreshSources = Effect.fn("UsageLimitSources.refresh")(
-    function* (automatic: boolean) {
+    function* (automatic: boolean, origins?: ReadonlySet<string>) {
       const settings = yield* settingsService.getSettings.pipe(
         Effect.orElseSucceed((): ServerSettings | null => null),
       );
@@ -304,17 +301,21 @@ export const make = Effect.gen(function* () {
       const snapshots = yield* Effect.forEach(
         entries,
         ([id, config]) => {
-          const last =
-            automatic && config.kind === "cliproxy"
-              ? previous.find((source) => source.id === id)
-              : undefined;
+          const cached = previous.find((source) => source.id === id);
+          if (origins && !origins.has(cached?.origin ?? "")) return Effect.succeed(cached);
+          const last = automatic && config.kind === "cliproxy" ? cached : undefined;
           return last && now - Date.parse(last.checkedAt) < HUB_AUTOMATIC_READ_INTERVAL_MS
             ? Effect.succeed(last)
             : readSource(id as UsageLimitSourceId, config);
         },
         { concurrency: "unbounded" },
       );
-      yield* publish(keepLastGoodReadings(yield* Ref.get(stateRef), snapshots));
+      yield* publish(
+        keepLastGoodReadings(
+          yield* Ref.get(stateRef),
+          snapshots.filter((s) => s !== undefined),
+        ),
+      );
     },
     refreshLock.withPermits(1),
     Effect.ignoreCause({ log: true }),
@@ -420,6 +421,7 @@ export const make = Effect.gen(function* () {
     current: Ref.get(stateRef),
     consumeResetCredit,
     refresh,
+    refreshHubs: (origins: ReadonlySet<string>) => refreshSources(true, origins),
     get streamChanges() {
       return Stream.unwrap(
         Effect.gen(function* () {
@@ -445,25 +447,49 @@ export function hubPoolResetAt(
   model: string | null,
   now: number,
 ): string | null {
-  let earliest: number | null = null;
+  const deadline = hubPoolDeadline(sources, driver, model, now);
+  return deadline && Number.isFinite(deadline)
+    ? DateTime.formatIso(DateTime.makeUnsafe(deadline))
+    : null;
+}
+
+/** Zero means a usable route, undefined means no confirmed reading. */
+export function hubPoolDeadline(
+  sources: readonly UsageLimitSourceSnapshot[],
+  driver: ProviderDriverKind,
+  model: string | null,
+  now: number,
+  failedAt = -Infinity,
+) {
+  if (
+    !sources.length ||
+    sources.some(
+      (source) =>
+        source.error ||
+        source.unreadProviders?.length ||
+        !(Date.parse(source.checkedAt) > failedAt),
+    )
+  )
+    return;
+  let earliest: number | undefined;
   const routes = hubRoutes(sources, driver, model);
   for (const account of sources.flatMap((source) => source.accounts).filter(routes)) {
     // An unread account may be the one still blocked, so its refill is unknown.
-    if (account.usageLimits.unavailable) return null;
-    const spent = account.usageLimits.windows.filter(
-      (window) =>
-        window.usedPercent >= 100 &&
-        windowLimitsModel(window, model) &&
-        (account.driver !== "antigravity" || antigravityWindowLimitsModel(window, model)),
+    if (
+      account.usageLimits.unavailable ||
+      account.usageLimits.stale ||
+      !(Date.parse(account.usageLimits.checkedAt) > failedAt)
+    )
+      return;
+    const spent = exhaustedUsageWindow(
+      { driver: account.driver, usageLimits: account.usageLimits, models: [] },
+      now,
+      model,
     );
-    if (spent.length === 0) return null;
-    const resets = spent.map((window) => Date.parse(window.resetsAt ?? ""));
-    if (resets.some((reset) => !Number.isFinite(reset))) return null;
-    const recoversAt = Math.max(...resets);
-    if (recoversAt <= now) return null;
-    earliest = earliest === null ? recoversAt : Math.min(earliest, recoversAt);
+    const recoversAt = spent ? Date.parse(spent.resetsAt ?? "") || Infinity : 0;
+    earliest = Math.min(earliest ?? Infinity, recoversAt);
   }
-  return earliest === null ? null : DateTime.formatIso(DateTime.makeUnsafe(earliest));
+  return earliest;
 }
 
 export class UsageLimitResetFallback extends Context.Reference<{

@@ -1,3 +1,4 @@
+import { linkedThreadRouteParams } from "../../linkedThreadSurface";
 import { useAtomValue } from "@effect/atom-react";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import {
@@ -426,12 +427,23 @@ function JobRow({
             ]
               .filter((part) => part !== null && part !== "")
               .join(" · ")}
-            {job.threadId !== null && direct ? (
+            {job.threadId !== null ? (
               <>
                 {" · "}
                 <Link
-                  to="/$environmentId/$threadId"
-                  params={{ environmentId: host.environmentId, threadId: job.threadId }}
+                  {...(host.viaEnvironmentId === null
+                    ? {
+                        to: "/$environmentId/$threadId" as const,
+                        params: { environmentId: host.environmentId, threadId: job.threadId },
+                      }
+                    : {
+                        to: "/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId" as const,
+                        params: linkedThreadRouteParams({
+                          viaEnvironmentId: host.viaEnvironmentId,
+                          environmentId: host.environmentId,
+                          threadId: job.threadId,
+                        }),
+                      })}
                   className="underline-offset-2 hover:underline"
                 >
                   <T>thread</T>

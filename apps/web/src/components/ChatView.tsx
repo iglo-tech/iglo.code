@@ -1,3 +1,5 @@
+import { Button } from "./ui/button";
+import { refreshArchivedThreadsForEnvironment } from "../lib/archivedThreadsState";
 import {
   composerRequiresModifier,
   composerShortcutEmpty,
@@ -659,6 +661,7 @@ export default function ChatView(props: ChatViewProps) {
       currentRouteThreadKeyRef.current = null;
     };
   }, [routeThreadKey]);
+  const unarchiveThread = useOrchestrationCommand(threadEnvironment.unarchive);
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
@@ -3213,7 +3216,10 @@ export default function ChatView(props: ChatViewProps) {
           runId: limitRecoveryRun.runId,
           errorCode: serverRuntime?.lastErrorCode ?? null,
           resetAt: limitRecoveryResetAt,
-          isRetry: limitRecoveryResetAt !== (activeThreadShell.runtime?.usageLimitResetAt ?? null),
+          isRetry:
+            activeThreadShell.limitRecovery?.live === "retry" ||
+            (!activeThreadShell.limitRecovery?.live &&
+              limitRecoveryResetAt !== (activeThreadShell.runtime?.usageLimitResetAt ?? null)),
           stoppedAt:
             limitRecoveryRun.completedAt ??
             limitRecoveryRun.requestedAt ??
@@ -4563,7 +4569,22 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                               />
                             ) : null}
-                            {!composerMounted ? null : (
+                            {activeThreadShell?.archivedAt != null ? (
+                              <div className="flex items-center justify-center p-3">
+                                <Button
+                                  variant="outline"
+                                  disabled={!canOperateThread}
+                                  onClick={async () => {
+                                    const result = await unarchiveThread({
+                                      environmentId,
+                                      input: { threadId },
+                                    });
+                                    if (result._tag === "Success")
+                                      refreshArchivedThreadsForEnvironment(environmentId);
+                                  }}
+                                >{gt`Unarchive thread`}</Button>
+                              </div>
+                            ) : !composerMounted ? null : (
                               <ChatComposer
                                 onPromptEdit={prepareWorktreeOnEdit}
                                 canOperateThread={canOperateThread}

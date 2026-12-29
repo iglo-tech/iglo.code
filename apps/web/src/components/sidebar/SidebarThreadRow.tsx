@@ -91,7 +91,9 @@ import {
   useEnvironmentScopeDenied,
 } from "../../state/session";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
-import { parseTimestampDate } from "../../timestampFormat";
+import { threadLimitNoticeResetAt } from "@t3tools/client-runtime/state/thread-execution";
+import { useClientSettings } from "../../hooks/useSettings";
+import { formatUpcomingTimestamp, parseTimestampDate } from "../../timestampFormat";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
@@ -315,6 +317,34 @@ export function SidebarProviderStack(props: {
   );
 }
 
+function LimitLabel({
+  thread,
+  compact = false,
+}: {
+  thread: SidebarThreadSummary;
+  compact?: boolean;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const timestampFormat = useClientSettings((s) => s.timestampFormat);
+  const now = Date.parse(useNowMinute() + ":00.000Z");
+  const reset = thread.delegateQuotaPaused
+    ? thread.source.delegateQuotaResetAt
+    : threadLimitNoticeResetAt(thread, now);
+  if (
+    thread.limitRecovery?.live === "cleared" &&
+    thread.limitRecovery.runId === thread.latestRun?.runId
+  )
+    return gt`Usage available again`;
+  if (reset && Date.parse(reset) > now) {
+    const time = formatUpcomingTimestamp(reset, timestampFormat, now, undefined, m);
+    return compact ? <SnoozeWakeLabel snoozedUntil={reset} /> : gt`Usage limit resets ${{ time }}`;
+  }
+  return compact
+    ? gt({ context: "thread status: usage limited" })`Limited`
+    : gt`Usage limit reached`;
+}
+
 function SidebarThreadTooltip({
   thread,
   project,
@@ -477,9 +507,11 @@ function SidebarThreadTooltip({
           >
             <CircleAlertIcon className="size-3 shrink-0 stroke-current" />
             <div className="min-w-0 truncate">
-              {thread.runtime.lastErrorClass === "usage_limit"
-                ? gt`Usage limit reached`
-                : gt`Error occurred`}
+              {thread.runtime.lastErrorClass === "usage_limit" ? (
+                <LimitLabel thread={thread} />
+              ) : (
+                gt`Error occurred`
+              )}
             </div>
           </div>
         ) : null}
@@ -846,7 +878,7 @@ export function resolveSidebarThreadStatus(
 export function ThreadTopStatusLabel(props: {
   topStatus: NonNullable<ReturnType<typeof resolveSidebarThreadStatus>["topStatus"]>;
   status: ThreadListStatus;
-  thread: Pick<SidebarThreadSummary, "environmentId" | "latestRun" | "runtime">;
+  thread: SidebarThreadSummary;
 }) {
   const { topStatus, status, thread } = props;
   const durationStart =
@@ -861,7 +893,7 @@ export function ThreadTopStatusLabel(props: {
       {/* Not a live region: a collapsed sidebar is inert, so
           BackgroundThreadAnnouncer and the open thread's
           timeline speak status changes instead. */}
-      {topStatus.label}
+      {status === "limited" ? <LimitLabel thread={thread} compact /> : topStatus.label}
       {durationStart !== null ? (
         <span aria-hidden>
           <WorkingDuration environmentId={thread.environmentId} startedAt={durationStart} />

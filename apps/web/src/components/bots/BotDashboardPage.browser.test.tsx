@@ -42,6 +42,9 @@ it("limits the inbox to open cards and restores Later and Dismissed cards", asyn
   const data = fixture([card("a"), card("history", { status: "answered", title: "Past answer" })]);
   await using screen = await render(<Dashboard data={data} />);
   expect(screen.container.textContent).not.toMatch(/Working threads|Idle threads|Past answer/);
+  await expect
+    .element(screen.getByRole("link", { name: "Open thread" }))
+    .toHaveAttribute("href", "/local/thread");
   for (const status of ["later", "dismissed"] as const) {
     data.commands.status.mockResolvedValueOnce({ card: card("a", { status }), version: 1 });
     await button("More actions").click();
@@ -86,6 +89,18 @@ it("expands Markdown and sandboxed HTML in the source card", async () => {
         screen.container.querySelector("article iframe[sandbox='']")?.getAttribute("srcdoc"),
       ).toContain(enrichment.content);
   }
+});
+
+it.each(["card", "menu"])("opens the underlying worker from its %s", async (entry) => {
+  await page.viewport(390, 840);
+  await using screen = await render(<Dashboard data={fixture()} botId={bot.id} />, {
+    router: "/bots/release",
+  });
+  if (entry === "menu") {
+    await button("Threads").click();
+    await page.getByRole("menuitem", { name: "Choose a rollout strategy" }).click();
+  } else await screen.getByRole("link", { name: "Open thread" }).click();
+  await expect.poll(() => screen.router!.state.location.pathname).toBe("/local/thread");
 });
 
 it("archives and reopens bot settings from the archive", async () => {

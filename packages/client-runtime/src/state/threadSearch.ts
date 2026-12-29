@@ -187,13 +187,14 @@ export function filterSearchableThreads<
     readonly delegatedFrom?: EnvironmentThreadShell["delegatedFrom"] | undefined;
     readonly handoff?: EnvironmentThreadShell["handoff"] | undefined;
   },
->(threads: ReadonlyArray<T>): T[] {
+>(threads: ReadonlyArray<T>, includeUnlisted = false): T[] {
   return threads.filter(
     (thread) =>
-      thread.archivedAt === null &&
       thread.handoff?.state !== "departed" &&
-      thread.delegatedFrom == null &&
-      isListedThreadLineage(thread.lineage),
+      (includeUnlisted ||
+        (thread.archivedAt === null &&
+          thread.delegatedFrom == null &&
+          isListedThreadLineage(thread.lineage))),
   );
 }
 
@@ -209,6 +210,7 @@ export const ThreadSearchScope = Schema.Struct({
   ),
   environmentLabels: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   titlesOnly: Schema.optionalKey(Schema.Boolean),
+  includeUnlisted: Schema.optionalKey(Schema.Boolean),
 });
 export type ThreadSearchScope = typeof ThreadSearchScope.Type;
 
@@ -300,7 +302,7 @@ export function createThreadSearchResultsAtomFamily<E>(options: {
         const before = options.olderSettledBefore
           ? get(options.olderSettledBefore(environmentId))
           : null;
-        if (!searchMessages && before === null) continue;
+        if (!searchMessages && before === null && !scope.includeUnlisted) continue;
         const label = scope.environmentLabels?.[environmentId];
         const envProjectIds = scope.projectIdsByEnvironment?.[environmentId];
         if (scope.projectIdsByEnvironment !== undefined && (envProjectIds?.length ?? 0) === 0) {
@@ -310,10 +312,11 @@ export function createThreadSearchResultsAtomFamily<E>(options: {
           options.getSearchAtom(environmentId, {
             query,
             ...(envProjectIds === undefined ? {} : { projectIds: envProjectIds }),
-            ...(before === null
+            ...(before === null && !scope.includeUnlisted
               ? {}
               : {
-                  olderSettledBefore: before,
+                  ...(before === null ? {} : { olderSettledBefore: before }),
+                  ...(scope.includeUnlisted ? { includeUnlisted: true } : {}),
                   ...(label === undefined ? {} : { environmentLabel: label }),
                   ...(searchMessages ? {} : { titlesOnly: true }),
                 }),
