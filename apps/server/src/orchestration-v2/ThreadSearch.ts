@@ -450,7 +450,15 @@ export function buildSearchSnippet(text: string, matchStart: number): string {
 // JSON array, in decodeOlderSettledFields order, so each row's payload is parsed once.
 export const olderSettledTitleCandidatesQuery = (
   sql: SqlClient.SqlClient,
-  { before, projectIds }: { readonly before: string; readonly projectIds: string | null },
+  {
+    before,
+    projectIds,
+    includeUnlisted,
+  }: {
+    readonly before: string;
+    readonly projectIds: string | null;
+    readonly includeUnlisted?: boolean;
+  },
 ) => sql`
   SELECT
     threads.thread_id AS id,
@@ -463,9 +471,25 @@ export const olderSettledTitleCandidatesQuery = (
   FROM orchestration_v2_projection_threads AS threads
   INNER JOIN projection_projects AS projects
     ON projects.project_id = threads.project_id
-  WHERE (CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledOverride') END) = 'settled'
+  WHERE ${
+    includeUnlisted
+      ? sql`threads.deleted_at IS NULL AND (
+      threads.archived_at IS NOT NULL OR threads.thread_id IN (
+        SELECT thread_id FROM orchestration_v2_projection_threads INDEXED BY orchestration_v2_projection_threads_active_shell_idx
+        WHERE deleted_at IS NULL AND archived_at IS NULL AND (
+          (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.lineage.relationshipToParent') END) = 'subagent'
+          OR (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.lineage.sideChat') END) = 1
+          OR (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.lineage.workflowStep') END) = 1
+          OR (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.delegatedFrom.threadId') END) IS NOT NULL
+          OR ((CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.settledOverride') END) = 'settled'
+            AND (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.settledAt') END) < ${before})
+        )
+      )
+    ) AND json_valid(threads.payload_json) AND json_extract(threads.payload_json,'$.handoff.state') IS NOT 'departed'`
+      : sql`(CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledOverride') END) = 'settled'
     AND (CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledAt') END) < ${before}
-    AND ${searchableThreadCondition(sql, "threads")}
+    AND ${searchableThreadCondition(sql, "threads")}`
+  }
     AND projects.deleted_at IS NULL
     ${projectIds === null ? sql`` : sql`AND threads.project_id IN (SELECT value FROM json_each(${projectIds}))`}
 `;
@@ -705,6 +729,7 @@ export class ThreadSearch extends Context.Service<
     readonly searchOlderSettled: (input: {
       readonly query: string;
       readonly before: string;
+      readonly includeUnlisted?: boolean | undefined;
       readonly projectIds?: ReadonlyArray<ProjectId> | undefined;
       /** The caller's name for this environment, which its palette also matches. */
       readonly environmentLabel?: string | undefined;
@@ -935,6 +960,7 @@ export const make = Effect.gen(function* () {
 
   const olderSettledTitleCandidates = SqlSchema.findAll({
     Request: Schema.Struct({
+      includeUnlisted: Schema.Boolean,
       before: Schema.String,
       projectIds: Schema.NullOr(TokenList),
     }),
@@ -1259,6 +1285,7 @@ export const make = Effect.gen(function* () {
     readonly connection: unknown;
     readonly dataVersion: number;
     readonly writes: number;
+    readonly includeUnlisted: boolean;
     readonly before: string;
     readonly projectIds: ReadonlyArray<ProjectId> | undefined;
     readonly environmentLabel: string | null;
@@ -1315,13 +1342,24 @@ export const make = Effect.gen(function* () {
 
   const searchOlderSettled: ThreadSearch["Service"]["searchOlderSettled"] = Effect.fn(
     "ThreadSearch.searchOlderSettled",
-  )(function* ({ query, before, projectIds, environmentLabel, messageThreadIds }) {
+  )(function* ({
+    query,
+    before,
+    projectIds,
+    environmentLabel,
+    messageThreadIds,
+    includeUnlisted = false,
+  }) {
     const normalizedQuery = foldSearchQuery(query);
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     const label = environmentLabel ?? null;
     const found = yield* read(
       Effect.gen(function* () {
-        const readRows = olderSettledTitleCandidates({ before, projectIds: projectIds ?? null });
+        const readRows = olderSettledTitleCandidates({
+          before,
+          includeUnlisted,
+          projectIds: projectIds ?? null,
+        });
         const [connection, depth] = Option.getOrThrow(
           yield* Effect.serviceOption(sql.transactionService),
         );
@@ -1338,6 +1376,7 @@ export const make = Effect.gen(function* () {
           cached.dataVersion === version.dataVersion &&
           cached.writes === version.writes &&
           cached.before === before &&
+          cached.includeUnlisted === includeUnlisted &&
           sameScope(cached.projectIds, projectIds) &&
           cached.environmentLabel === label
         ) {
@@ -1365,6 +1404,7 @@ export const make = Effect.gen(function* () {
             ? {
                 ...found.version,
                 before,
+                includeUnlisted,
                 projectIds: projectIds && [...projectIds],
                 environmentLabel: label,
                 subjects: candidates,
@@ -1421,20 +1461,23 @@ export const searchThreadsWithOlderSettledRows = Effect.fn(
   ) => Effect.Effect<Effect.Effect<OrchestrationV2ThreadShellSnapshot, E4>, E3>;
   readonly latestSequence: Effect.Effect<number, E5>;
 }) {
-  const { olderSettledBefore, environmentLabel, titlesOnly, ...request } = input.request;
+  const { olderSettledBefore, environmentLabel, titlesOnly, includeUnlisted, ...request } =
+    input.request;
   const messages: OrchestrationV2SearchThreadsResult =
     titlesOnly === true ? { matches: [] } : yield* input.search(request);
-  if (olderSettledBefore === undefined) return messages;
+  if (olderSettledBefore === undefined && !includeUnlisted) return messages;
   // Ranked before the rows' transaction, so scoring never holds the shared reader.
   const threadIds = yield* input.searchOlderSettled({
     query: request.query,
-    before: olderSettledBefore,
+    before: olderSettledBefore ?? "",
+    includeUnlisted,
     projectIds: request.projectIds,
     environmentLabel,
     messageThreadIds: messages.matches.map((match) => match.threadId),
   });
   const older = yield* loadOlderSettledThreadsPage({
     sql: input.sql,
+    includeArchived: includeUnlisted,
     listThreads: Effect.succeed({ threadIds, counts: [] }),
     readThreads: input.readThreads,
     latestSequence: input.latestSequence,

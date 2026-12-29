@@ -6,11 +6,12 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import {
   type UsageReport,
-  usageProbeTime,
   usageReports,
   workspaceUsage,
 } from "@t3tools/provider-core/server/usageLimits";
-import { exhaustedUsageWindow, windowLimitsModel } from "@t3tools/shared/usageLimits";
+import { checkedAt, loginChanged } from "./usageLimitRecovery.ts";
+import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
+import { exhaustedUsageWindow, windowLimitsModel, instanceHubs } from "@t3tools/shared/usageLimits";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -161,6 +162,7 @@ interface Job {
 }
 interface QuotaHold {
   readonly model?: string | Pick<ServerProviderUsageWindow, "id" | "modelIds">;
+  readonly hubModel?: string | null;
   readonly probeUntil?: number;
   readonly candidateUntil?: number;
   readonly auth: ServerProvider["auth"] | undefined;
@@ -170,24 +172,6 @@ interface QuotaHold {
 
 function quotaDeadline(hold: QuotaHold | undefined) {
   return Math.max(hold?.probeUntil ?? 0, hold?.reset ?? 0);
-}
-
-function loginChanged(previous: ServerProvider["auth"], auth: ServerProvider["auth"]) {
-  return (
-    auth.status === "authenticated" &&
-    ((auth.type && previous.type && auth.type !== previous.type) ||
-      auth.endpoint !== previous.endpoint ||
-      (auth.email && previous.email && auth.email !== previous.email) ||
-      (auth.profileId && previous.profileId && auth.profileId !== previous.profileId) ||
-      (auth.workspaceId && previous.workspaceId && auth.workspaceId !== previous.workspaceId))
-  );
-}
-
-function checkedAt(provider: UsageReport) {
-  const probe = provider.partial ? 0 : Date.parse(usageProbeTime(provider, "workspace") ?? "") || 0;
-  if (provider.driver === "codex" && provider.auth.workspaceId && provider.usageLimits)
-    return probe;
-  return Math.max(Date.parse(provider.checkedAt), probe);
 }
 
 function updateLogin(account: Account, report: UsageReport) {
@@ -240,6 +224,7 @@ function reconcileQuota(
     if (!workspace && !usageLimits.windows.length) continue;
     const confirmed =
       !provider.partial &&
+      !usageLimits.stale &&
       (!usageLimits.unavailable || (workspace && usageLimits.unavailable.reason === "unsupported"));
     const window =
       model === undefined
@@ -354,6 +339,7 @@ function nextJob(account: Account, waiting: ReadonlySet<string>) {
 export class DelegateLaunches extends Context.Service<
   DelegateLaunches,
   {
+    readonly waitingInstances: Effect.Effect<ReadonlySet<ProviderInstanceId>>;
     readonly quotaBlocks: Effect.Effect<readonly [ProviderInstanceId, string | null][]>;
     readonly acquire: (
       instanceId: ProviderInstanceId,
@@ -400,6 +386,9 @@ const make = Effect.gen(function* () {
   const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
   const providers = Option.getOrUndefined(
     yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry),
+  );
+  const usageSources = Option.getOrUndefined(
+    yield* Effect.serviceOption(UsageLimitSources.UsageLimitSources),
   );
   const accounts = new Map<string, Account>();
   const knownAccounts = new WeakMap<ProviderInstance, string>();
@@ -615,10 +604,44 @@ const make = Effect.gen(function* () {
     }
   };
 
+  const reconcileAccount = Effect.fn("DelegateLaunches.reconcileAccount")(function* (
+    hold: QuotaHold,
+    reports: readonly UsageReport[],
+    now: number,
+  ) {
+    if (usageSources && hold.hubModel !== undefined) {
+      const sources = yield* usageSources.current;
+      for (const report of reports) {
+        if (hold.auth && checkedAt(report) > hold.at && loginChanged(hold.auth, report.auth))
+          return;
+        const hubs = instanceHubs(report, sources);
+        if (!hubs.length) continue;
+        const deadline = UsageLimitSources.hubPoolDeadline(
+          hubs,
+          report.driver,
+          hold.hubModel,
+          now,
+          hold.at,
+        );
+        if (deadline === 0) return;
+        if (!deadline || !Number.isFinite(deadline)) return hold;
+        return { ...hold, reset: deadline };
+      }
+    }
+    return reconcileQuota(hold, reports, now);
+  });
+
   // A credit redemption or new sign-in can release a quota hold early. The
   // provider's retry delay remains independent of its quota window.
   if (providers)
-    yield* providers.streamChanges.pipe(
+    yield* (
+      usageSources
+        ? Stream.merge(
+            providers.streamChanges,
+            usageSources.streamChanges.pipe(Stream.mapEffect(() => providers.getProviders)),
+          )
+        : providers.streamChanges
+    ).pipe(
       Stream.runForEach((snapshots) =>
         Effect.gen(function* () {
           if (!accounts.size) return;
@@ -632,7 +655,7 @@ const make = Effect.gen(function* () {
             const hold = account.quota;
             reconcileModels(account, reports, now, hold?.at ?? Infinity);
             if (!hold) continue;
-            const quota = reconcileQuota(hold, reports, now);
+            const quota = yield* reconcileAccount(hold, reports, now);
             if (quota === hold) continue;
             if (quota) {
               account.quota = quota;
@@ -759,6 +782,17 @@ const make = Effect.gen(function* () {
   yield* dispatch.pipe(Effect.forever, Effect.forkScoped);
 
   return DelegateLaunches.of({
+    waitingInstances: Effect.sync(
+      () =>
+        new Set(
+          accounts.values().flatMap((account) =>
+            account.pending
+              .values()
+              .filter((job) => job.quotaReset > 0)
+              .map((job) => job.instanceId),
+          ),
+        ),
+    ),
     quotaBlocks: Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       const blocked: [ProviderInstanceId, string | null][] = [];
@@ -945,6 +979,9 @@ const make = Effect.gen(function* () {
       const awaitingProbe =
         restoring && (yield* instance?.snapshot.isAwaitingFirstCheck ?? Effect.succeed(false));
       const hold: QuotaHold = {
+        ...(source.provider?.auth.endpoint && {
+          hubModel: restoring ? item.model : (context?.model ?? null),
+        }),
         ...(restoring && { candidateUntil: reset }),
         ...(awaitingProbe && { probeUntil: Math.min(reset || Infinity, now + OBSERVATION_MS) }),
         auth: restoring ? undefined : auth,
@@ -960,7 +997,7 @@ const make = Effect.gen(function* () {
       }
       if (current) reconcileModels(account, current, now, at);
       if (!checkQuota) return yield* signal;
-      const quota = current ? reconcileQuota(hold, current, now) : hold;
+      const quota = current ? yield* reconcileAccount(hold, current, now) : hold;
       if (quota) {
         const previous = account.quota;
         if (!previous || quota.reset > previous.reset) account.quota = quota;

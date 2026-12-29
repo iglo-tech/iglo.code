@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+import { buildThreadRouteParams } from "../../threadRoutes";
 import { foldSearchText } from "@t3tools/shared/path";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
@@ -344,7 +346,16 @@ export function ArchivedThreadsPanel() {
             contextMenuSourceOf(event),
           );
         }}
-        title={<span dir={textDirection(thread.title)}>{thread.title}</span>}
+        title={
+          <Link
+            className="hover:underline"
+            to="/$environmentId/$threadId"
+            params={buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id))}
+            dir={textDirection(thread.title)}
+          >
+            {thread.title}
+          </Link>
+        }
         description={
           <span className={hasMultipleEnvironments ? "block truncate" : undefined}>
             {hasMultipleEnvironments ? `${thread.environmentLabel} · ` : null}

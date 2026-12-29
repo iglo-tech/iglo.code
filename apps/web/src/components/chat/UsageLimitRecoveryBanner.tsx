@@ -56,13 +56,9 @@ function limitRecoveryScheduleState(
   const canSchedule =
     !props.settled &&
     !props.requestPending &&
-    props.resetAt !== null &&
-    Date.parse(props.resetAt) > Date.parse(props.stoppedAt);
-  const resumes =
-    canSchedule &&
-    props.recovery?.runId === props.runId &&
-    props.recovery.resetAt === props.resetAt &&
-    props.recovery.autoResume;
+    ((props.resetAt !== null && Date.parse(props.resetAt) > Date.parse(props.stoppedAt)) ||
+      (props.recovery?.runId === props.runId && props.recovery.live === "waiting"));
+  const resumes = canSchedule && props.recovery?.runId === props.runId && props.recovery.autoResume;
   const displayAt =
     resumes &&
     props.resetAt &&
@@ -107,15 +103,27 @@ function usageLimitRecoveryBannerItem(
     ? formatUpcomingTimestamp(shownAt, timestampFormat, undefined, undefined, resolve)
     : null;
   const resetDescription =
-    props.isRetry && displayPassed
-      ? resolve(msg("Waiting to retry"))
-      : formattedTime !== null
-        ? resumesUpcoming
-          ? resolve(msg`Resumes ${{ time: formattedTime }}`)
-          : resetPassed
-            ? resolve(msg`Reset ${{ time: formattedTime }}`)
-            : resolve(msg`Resets ${{ time: formattedTime }}`)
-        : resolve(msg("Reset time unavailable; retry manually"));
+    props.recovery?.runId === runId && props.recovery.live === "waiting"
+      ? resolve(msg("Waiting for updated usage limits"))
+      : props.isRetry && displayPassed
+        ? resolve(msg("Waiting to retry"))
+        : formattedTime !== null
+          ? resumesUpcoming
+            ? resolve(msg`Resumes ${{ time: formattedTime }}`)
+            : resetPassed
+              ? resolve(msg`Reset ${{ time: formattedTime }}`)
+              : resolve(msg`Resets ${{ time: formattedTime }}`)
+          : resolve(msg("Reset time unavailable; retry manually"));
+  if (props.recovery?.runId === runId && props.recovery.live === "cleared" && !resumesUpcoming) {
+    return {
+      id: `usage-limit-recovery:${runId}`,
+      variant: "info",
+      group: "environment",
+      icon: <GaugeIcon />,
+      title: resolve(msg("Usage available again")),
+      actions: recoveryActions,
+    };
+  }
   if (!chatGptLimit) {
     return {
       id: `usage-limit-recovery:${runId}`,
@@ -163,30 +171,30 @@ function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: R
   const [pendingAction, setPendingAction] = useState<"resume" | "snooze" | null>(null);
   const pending = pendingAction !== null;
 
-  const scheduled =
-    recovery?.runId === runId && recovery.resetAt === resetAt && recovery.autoResume;
+  const scheduled = recovery?.runId === runId && recovery.autoResume;
   // The server leaves snoozedUntil in place after the timer wakes the thread,
   // so a snooze whose reset has passed is no longer active.
   const resetPassed = useDeadlinePassed(resetAt === null ? null : Date.parse(resetAt));
   const snoozed =
     limitRecoveryOwnsSnooze({ runId, resetAt, recovery, snoozedUntil }) && !resetPassed;
   async function toggle(action: "resume" | "snooze") {
-    if (resetAt === null) return;
-    if (action === "snooze" && !snoozed && Date.parse(resetAt) <= Date.now()) {
+    const target = resetAt ?? recovery?.resetAt;
+    if (!target) return;
+    if (action === "snooze" && !snoozed && Date.parse(target) <= Date.now()) {
       toastManager.add({
         type: "error",
         title: m(msg("Could not snooze thread")),
         description: m(msg("The reset time has passed. Retry the thread manually.")),
       });
       // The deadline timer can lag after a throttled tab or sleep; disable now.
-      deadlineStore(Date.parse(resetAt)).refresh();
+      deadlineStore(Date.parse(target)).refresh();
       return;
     }
     setPendingAction(action);
     try {
       await onChange({
         runId,
-        resetAt,
+        resetAt: target,
         ...(action === "resume" ? { autoResume: !scheduled } : { snooze: !snoozed }),
       });
     } catch (cause) {
@@ -213,17 +221,19 @@ function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: R
               ? gt`Resume now`
               : gt`Resume at reset`}
       </InlineButton>
-      <InlineButton
-        touchTarget="padded"
-        disabled={pending || (!snoozed && resetPassed)}
-        onClick={() => void toggle("snooze")}
-      >
-        {pendingAction === "snooze"
-          ? gt`Saving...`
-          : snoozed
-            ? gt`Wake now`
-            : gt`Snooze until reset`}
-      </InlineButton>
+      {resetAt && !resetPassed && (
+        <InlineButton
+          touchTarget="padded"
+          disabled={pending || (!snoozed && resetPassed)}
+          onClick={() => void toggle("snooze")}
+        >
+          {pendingAction === "snooze"
+            ? gt`Saving...`
+            : snoozed
+              ? gt`Wake now`
+              : gt`Snooze until reset`}
+        </InlineButton>
+      )}
     </span>
   );
 }

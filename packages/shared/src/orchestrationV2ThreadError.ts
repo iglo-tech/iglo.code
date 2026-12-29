@@ -129,6 +129,8 @@ export function awaitsUsageLimitResume(input: {
   readonly autoResumeEnabled: boolean;
   readonly nowMs: number;
 }): boolean {
+  const recovery = input.limitRecovery;
+  if (recovery?.runId === input.run.id && !recovery.passive) return recovery.autoResume;
   if (input.resetAt == null) return false;
   const resetMs = Date.parse(input.resetAt);
   if (
@@ -138,10 +140,6 @@ export function awaitsUsageLimitResume(input: {
     return false;
   // Past this, a resume that never ran is not coming.
   if (input.nowMs - resetMs > USAGE_LIMIT_MAX_OVERDUE_ARM_MS) return false;
-  const recovery = input.limitRecovery;
-  if (recovery?.runId === input.run.id && recovery.resetAt === input.resetAt) {
-    return recovery.autoResume;
-  }
   return input.autoResumeEnabled;
 }
 
@@ -225,6 +223,8 @@ export function usageLimitNoticeResetAt(input: {
   readonly nowMs: number;
 }): string | null {
   const { runId, resetAt, stoppedAtMs, recovery, snoozedUntilMs, nowMs } = input;
+  if (runId != null && recovery?.runId === runId && recovery.live)
+    return recovery.live === "waiting" ? null : recovery.resetAt;
   if (resetAt != null && Date.parse(resetAt) > stoppedAtMs) return resetAt;
   if (runId == null || recovery?.runId !== runId) return resetAt ?? null;
   const retryMs = Date.parse(recovery.resetAt);

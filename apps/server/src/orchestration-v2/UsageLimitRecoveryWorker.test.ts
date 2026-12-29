@@ -57,7 +57,13 @@ import {
   makeDynamicToolItem,
 } from "../../testkit/PersistenceFixtures.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
-import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
+import type { UsageLimitSourceSnapshot } from "@t3tools/contracts/providerUsageLimits";
+import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
+import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
+import { resolveLimit, limitRecoveryCommand } from "./usageLimitRecovery.ts";
 import * as ServerConfig from "../config.ts";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
@@ -460,6 +466,290 @@ const failedThread = (failedAgoMs: number, resetAgoMs: number) => {
   return candidate;
 };
 
+function reading(
+  time: number,
+  usedPercent: number,
+  weekly: number,
+  short = weekly,
+): ServerProvider {
+  const checkedAt = DateTime.formatIso(DateTime.makeUnsafe(time));
+  return {
+    instanceId: ProviderInstanceId.make("codex"),
+    driver: ProviderDriverKind.make("codex"),
+    enabled: true,
+    installed: true,
+    version: "1",
+    status: "ready",
+    auth: {
+      status: "authenticated",
+      email: "first@example.com",
+      endpoint: "https://hub.example.com",
+    },
+    checkedAt,
+    models: [],
+    slashCommands: [],
+    skills: [],
+    usageLimits: {
+      checkedAt,
+      windows: [
+        {
+          id: "weekly",
+          kind: "weekly",
+          label: "Weekly",
+          usedPercent,
+          resetsAt: DateTime.formatIso(DateTime.makeUnsafe(weekly)),
+        },
+        {
+          id: "session",
+          kind: "session",
+          label: "Session",
+          usedPercent,
+          resetsAt: DateTime.formatIso(DateTime.makeUnsafe(short)),
+        },
+      ],
+    },
+  };
+}
+
+it.effect(
+  "tracks both live windows headlessly and lifts only the limit snooze on early refill",
+  () =>
+    Effect.gen(function* () {
+      const sink = yield* EventSink.EventSinkV2;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const now = yield* DateTime.now;
+      const start = DateTime.toEpochMillis(now);
+      const resetAt = DateTime.formatIso(DateTime.add(now, { days: 6 }));
+      const manualUntil = DateTime.add(now, { days: 8 });
+      const seed = (key: string) =>
+        Effect.gen(function* () {
+          const threadId = ThreadId.make(key);
+          const runId = RunId.make("run:" + key);
+          const thread = makeThread(threadId, now, {
+            snoozedUntil:
+              key === "manual"
+                ? manualUntil
+                : key === "owned"
+                  ? DateTime.makeUnsafe(resetAt)
+                  : null,
+            limitRecovery:
+              key === "undated"
+                ? null
+                : { runId, resetAt, autoResume: key !== "cancelled", snooze: key === "owned" },
+          });
+          const run = makeRun(threadId, runId, now, {
+            ordinal: 2,
+            status: "failed",
+            completedAt: now,
+            userMessageId: MessageId.make("message:" + key),
+          });
+          yield* sink.write({
+            events: [
+              threadCreatedEvent("create:" + key, thread),
+              runEvent("run:" + key, "run.created", run, now),
+              turnItemUpdatedEvent("error:" + key, {
+                ...makeDynamicToolItem(threadId, TurnItemId.make("item:" + key), now, {
+                  runId,
+                  status: "failed",
+                }),
+                type: "error",
+                failure: {
+                  class: "usage_limit",
+                  message: "Quota exhausted",
+                  code: null,
+                  retryable: null,
+                  resetAt: key === "undated" ? null : resetAt,
+                },
+              }),
+            ],
+          });
+          return { threadId, runId, resume: true };
+        });
+
+      const owned = yield* seed("owned");
+      const manual = yield* seed("manual");
+      const undated = yield* seed("undated");
+      const cancelled = yield* seed("cancelled");
+      const registry = yield* ProviderRegistry.ProviderRegistry.pipe(
+        Effect.provide(ProviderRegistry.layerEmpty),
+      );
+      let provider = reading(start, 0, start + HOUR_MS);
+      const updates = yield* Queue.unbounded<readonly ServerProvider[]>();
+      const hubUpdates = yield* Queue.unbounded<readonly UsageLimitSourceSnapshot[]>();
+      let hubs: readonly UsageLimitSourceSnapshot[] = [];
+      const origin = "https://hub.example.com";
+      const hubPolls = yield* Queue.unbounded<ReadonlySet<string>>();
+      const polls = yield* Queue.unbounded<ProviderInstanceId | undefined>();
+      let sweep: Effect.Effect<void> = Effect.die("worker did not register");
+      yield* Layer.build(
+        UsageLimitRecoveryWorker.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.succeed(UsageLimitSources.UsageLimitSources, {
+                current: Effect.sync(() => hubs),
+                streamChanges: Stream.fromQueue(hubUpdates),
+                refresh: Effect.die("unrelated sources"),
+                refreshHubs: (origins) => Queue.offer(hubPolls, origins).pipe(Effect.asVoid),
+                consumeResetCredit: () => Effect.die("unused"),
+              }),
+              Layer.succeed(BackgroundPolicy.BackgroundPolicy, {
+                shouldRunHostWork: Effect.succeed(true),
+                shouldRunScopeWork: () => Effect.succeed(false),
+                shouldRunOpportunisticWork: Effect.succeed(false),
+                snapshot: Effect.die("unused"),
+                reportClientActivity: () => Effect.void,
+                removeRpcClient: () => Effect.void,
+              }),
+              Layer.succeed(ProviderRegistry.ProviderRegistry, {
+                ...registry,
+                getProviders: Effect.sync(() => [provider]),
+                streamChanges: Stream.fromQueue(updates),
+                refreshUsageLimits: (id) => Queue.offer(polls, id).pipe(Effect.asVoid),
+              }),
+              Layer.succeed(Scheduler.Scheduler, {
+                register: <E, R>(_name: string, work: Effect.Effect<void, E, R>) =>
+                  Effect.gen(function* () {
+                    const context = yield* Effect.context<R>();
+                    sweep = work.pipe(Effect.provideContext(context), Effect.orDie);
+                  }),
+              }),
+            ),
+          ),
+        ),
+      );
+
+      const shell = (target: typeof owned) => threads.getThreadShell(target.threadId);
+      const runs = (target: typeof owned) =>
+        threads.getThreadRecords(target.threadId, ["runs"]).pipe(Effect.map((p) => p.runs));
+      const publish = (next: ServerProvider) =>
+        Effect.gen(function* () {
+          provider = next;
+          yield* Queue.offer(updates, [provider]);
+          yield* TestClock.adjust(1);
+          yield* sweep;
+        });
+      yield* sweep;
+      assert.equal(yield* Queue.take(polls), provider.instanceId);
+      assert.equal((yield* shell(owned))?.limitRecovery?.resetAt, resetAt);
+      assert.equal((yield* shell(undated))?.limitRecovery?.live, "waiting");
+      yield* TestClock.adjust("5 minutes");
+      yield* sweep;
+      assert.equal(yield* Queue.take(polls), provider.instanceId);
+      assert.lengthOf(yield* runs(owned), 1);
+      for (const hours of [48, 96]) {
+        const at = start + hours * HOUR_MS;
+        yield* publish(reading(yield* Clock.currentTimeMillis, 100, at, start + HOUR_MS));
+        const projected = yield* shell(owned);
+        assert.equal(
+          projected?.limitRecovery?.resetAt,
+          DateTime.formatIso(DateTime.makeUnsafe(at)),
+        );
+        assert.equal(projected?.usageLimitResetAt, DateTime.formatIso(DateTime.makeUnsafe(at)));
+        assert.deepEqual(projected?.snoozedUntil, DateTime.makeUnsafe(at));
+        assert.deepEqual((yield* shell(manual))?.snoozedUntil, manualUntil);
+        assert.isFalse((yield* shell(cancelled))?.limitRecovery?.autoResume);
+      }
+      const hubReading = (used: number) => {
+        const snapshot = reading(start + 1000, used, start + 96 * HOUR_MS);
+        return [
+          {
+            id: UsageLimitSourceId.make("hub"),
+            kind: "cliproxy" as const,
+            origin,
+            label: "Hub",
+            checkedAt: snapshot.checkedAt,
+            accounts: [{ id: "one", driver: provider.driver, usageLimits: snapshot.usageLimits! }],
+          },
+        ];
+      };
+      hubs = hubReading(100);
+      yield* publish(provider);
+      yield* TestClock.adjust("5 minutes");
+      yield* sweep;
+      assert.deepEqual(yield* Queue.take(hubPolls), new Set([origin]));
+      hubs = hubReading(0);
+      yield* Queue.offer(hubUpdates, hubs);
+      yield* TestClock.adjust(1);
+      yield* sweep;
+      assert.isNull((yield* shell(owned))?.snoozedUntil);
+      assert.deepEqual((yield* shell(manual))?.snoozedUntil, manualUntil);
+      assert.equal((yield* shell(cancelled))?.limitRecovery?.live, "cleared");
+      yield* sweep;
+      assert.lengthOf(yield* runs(owned), 2);
+      assert.lengthOf(yield* runs(undated), 2);
+      assert.lengthOf(yield* runs(cancelled), 1);
+      assert.lengthOf(yield* runs(manual), 1);
+    }).pipe(
+      Effect.provide(
+        McpToolkitSupport.makeMcpTestBaseLayer({
+          settings: { autoResumeLimitedThreads: true },
+          adapterRegistry: ProviderAdapterRegistry.layerSingle(
+            McpToolkitSupport.makeScriptedProviderAdapter({
+              instanceId: ProviderInstanceId.make("codex"),
+              driver: ProviderDriverKind.make("codex"),
+              model: "gpt-5.4",
+              capabilities: CodexProviderCapabilities,
+              cwd: process.cwd(),
+              turns: [],
+            }),
+          ),
+        }),
+      ),
+    ),
+);
+
+it("requires a fresh full reading, and caps refused continuations until the limit or login changes", () => {
+  const thread = {
+    ...failedThread(HOUR_MS, -3 * HOUR_MS),
+    latestRunModel: "gpt-5.4",
+    failedProvider: "codex",
+  };
+  const fresh = reading(nowMs, 0, nowMs + HOUR_MS);
+  assert.equal(
+    resolveLimit(thread, undefined, [], nowMs).usageLimitResetAt,
+    thread.usageLimitResetAt,
+  );
+  assert.equal(
+    resolveLimit(
+      thread,
+      { ...fresh, usageLimits: { ...fresh.usageLimits!, stale: { since: fresh.checkedAt } } },
+      [],
+      nowMs,
+    ).live,
+    undefined,
+  );
+  const old = {
+    ...thread,
+    latestRunCompletedAt: DateTime.makeUnsafe(nowMs - 49 * HOUR_MS),
+    limitRecovery: {
+      runId: thread.latestRunId!,
+      resetAt: thread.usageLimitResetAt!,
+      autoResume: true,
+    },
+  };
+  assert.equal(resolveLimit(old, fresh, [], nowMs).live, "cleared");
+  const refused = { ...thread, refusals: 4 };
+  assert.equal(resolveLimit({ ...thread, refusals: 1 }, fresh, [], nowMs).live, "retry");
+  assert.equal(resolveLimit(refused, fresh, [], nowMs).live, "waiting");
+  assert.equal(resolveLimit(refused, fresh, [], nowMs, nowMs).live, "cleared");
+  assert.equal(
+    resolveLimit(
+      {
+        ...refused,
+        limitRecovery: {
+          runId: thread.latestRunId!,
+          autoResume: true,
+          resetAt: thread.usageLimitResetAt!,
+          live: "blocked",
+        },
+      },
+      fresh,
+      [],
+      nowMs,
+    ).live,
+    "cleared",
+  );
+});
 describe("limitRecoveryCommand arming", () => {
   it("does not freshly arm a failure whose reset passed days ago", () => {
     const thread = failedThread(5 * 24 * HOUR_MS, 4 * 24 * HOUR_MS);

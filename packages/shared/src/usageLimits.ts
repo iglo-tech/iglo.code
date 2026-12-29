@@ -55,7 +55,7 @@ export function windowLimitsModel(
 }
 
 export function exhaustedUsageWindow(
-  provider: ServerProvider | undefined,
+  provider: Pick<ServerProvider, "driver" | "models" | "usageLimits"> | undefined,
   now: number,
   model?: string | null,
 ) {
@@ -117,6 +117,10 @@ export function exhaustedUsageWindow(
         return limits[0];
     }
   }
+  // A model must wait for every applicable window. An undated hold has no known wake.
+  const deadline = (window: ServerProviderUsageWindow) =>
+    Date.parse(window.resetsAt ?? "") || Infinity;
+  exhausted.sort((a, b) => deadline(b) - deadline(a));
   switch (provider?.driver) {
     case "claudeAgent":
       return exhausted.find((window) => windowLimitsModel(window, model));
@@ -128,14 +132,20 @@ export function exhaustedUsageWindow(
         !windows.some(({ id }) => id === "autoPercentUsed")
           ? exhausted.find((window) => window.id === "totalPercentUsed")
           : undefined;
-      return total ?? (/^(auto|default|grok|composer)/.test(model) ? auto && api : api);
+      if (total) return total;
+      if (!/^(auto|default|grok|composer)/.test(model)) return api;
+      return auto && api && (deadline(auto) < deadline(api) ? auto : api);
     }
     case "antigravity": {
       // `agy usage` meters Gemini and Claude/GPT ("3p-") models in separate buckets.
       // A saved default is an alias of the model the instance advertises as its default.
-      const slug = provider.models.find((entry) => entry.aliases?.includes(model))?.slug ?? model;
+      const slug =
+        provider.models.find((entry) => entry.aliases?.includes(model))?.slug ??
+        model.slice(model.lastIndexOf("/") + 1);
       const family = slug.match(/^(gemini|claude|gpt)-/)?.[1];
+      const detailed = windows.some((w) => w.id.includes("argon") || w.id.includes("carbon"));
       return exhausted.find((window) => {
+        if (detailed) return antigravityWindowLimitsModel(window, slug);
         const pool = window.id.match(/^(gemini|3p)-/)?.[1];
         return (
           pool === undefined ||

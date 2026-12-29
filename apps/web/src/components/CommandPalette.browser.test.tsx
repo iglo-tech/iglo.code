@@ -226,6 +226,19 @@ describe("CommandPalette open intents", () => {
     expect([element.selectionStart, element.selectionEnd]).toEqual([0, 4]);
   });
 
+  it("opens a remote archived bot worker from search", async () => {
+    const worker = makeThreadFixture({
+      id: ThreadId.make("worker"),
+      environmentId: EnvironmentId.make("peer"),
+      title: "Scan release backlog",
+    });
+    setup({ threads: [{ ...worker, botId: "release", archivedAt: worker.updatedAt }] });
+    await using screen = await render(<CommandPalette>{null}</CommandPalette>);
+    openCommandPalette({ query: "backlog" });
+    await page.getByRole("option", { name: /Scan release backlog/ }).click();
+    await expect.poll(() => screen.router!.state.location.pathname).toBe("/peer/worker");
+  });
+
   it("shows the environment label on scratch threads without a project", async () => {
     const environmentId = EnvironmentId.make("remote");
     setup({

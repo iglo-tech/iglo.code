@@ -49,8 +49,7 @@ export function resolveThreadRouteRenderState(input: {
     !input.bootstrapComplete &&
     !input.serverThreadExists &&
     input.unlistedThreadDetail.status !== "deleted" &&
-    saved?.deletedAt === null &&
-    saved.archivedAt === null
+    saved?.deletedAt === null
   ) {
     return "ready";
   }
@@ -68,9 +67,7 @@ export function resolveThreadRouteRenderState(input: {
   if (projection === null) {
     return Option.isSome(input.unlistedThreadDetail.error) ? "failed" : "loading";
   }
-  return projection.thread.deletedAt !== null || projection.thread.archivedAt !== null
-    ? "missing"
-    : "ready";
+  return projection.thread.deletedAt !== null ? "missing" : "ready";
 }
 
 export function buildThreadRouteParams(ref: ScopedThreadRef): {

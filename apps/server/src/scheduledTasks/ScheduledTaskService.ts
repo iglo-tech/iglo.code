@@ -1392,7 +1392,10 @@ export const layer = Layer.effect(
                   turnItemTypes: ["error"],
                   turnItemStatuses: ["failed"],
                 })).turnItems;
-          const resetAt = usageLimitRecoveryResetAt(run, chain, chainItems);
+          const resetAt =
+            latestShell.limitRecovery?.runId === run.id && latestShell.limitRecovery.live
+              ? (latestShell.usageLimitResetAt ?? null)
+              : usageLimitRecoveryResetAt(run, chain, chainItems);
           const armed =
             latestShell.limitRecovery?.runId === run.id &&
             latestShell.limitRecovery.autoResume === true;
@@ -1409,6 +1412,7 @@ export const layer = Layer.effect(
                 Stream.filter(
                   ({ event }) =>
                     event.type === "thread.deleted" ||
+                    event.type === "thread.metadata-updated" ||
                     (event.type === "run.created" && event.payload.id !== run.id) ||
                     (event.type === "run.updated" &&
                       event.payload.id !== run.id &&

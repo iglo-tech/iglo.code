@@ -59,6 +59,7 @@ import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
+import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
 import { SidebarProvider } from "./ui/sidebar";
 import { useUiStateStore } from "../uiStateStore";
 import { useKnownWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
@@ -1454,6 +1455,12 @@ describe("sidebar bots", () => {
       act(() => {
         vi.advanceTimersByTime(3_600_000);
       });
+    expect(screen.getByText(root.title).element().closest("a")?.getAttribute("href")).toBe(
+      "/local/thread-6",
+    );
+    expect(
+      screen.getByText(root.title).element().closest("li")?.querySelectorAll("a"),
+    ).toHaveLength(1);
     const first = notice(root.title);
     const second = notice(other.title);
     expect(first).toContain("Usage limit resets");
@@ -1461,6 +1468,13 @@ describe("sidebar bots", () => {
     await advanceHour();
     expect(notice(root.title)).toContain("Usage limit resets");
     expect(notice(root.title)).not.toBe(first);
+    const links = screen.getByText(root.title).element().closest("li")!.querySelectorAll("a");
+    expect(Array.from(links, (link) => link.getAttribute("href"))).toEqual([
+      "/local/thread-6",
+      "/peer/thread-8",
+    ]);
+    act(() => links[1]!.click());
+    await expect.poll(() => screen.router!.state.location.pathname).toBe("/peer/thread-8");
     expect(notice(other.title)).toBe(second);
     await advanceHour();
     expect(notice(other.title)).toContain("Failed · usage limit");
@@ -1480,7 +1494,8 @@ describe("sidebar bots", () => {
     expect(group?.querySelector("ul")?.lastElementChild?.textContent).toContain(
       "WorkingPreparing release1 subagent",
     );
-    expect(worker.element().closest("a,button")).toBeNull();
+    await worker.click();
+    await expect.poll(() => screen.router!.state.location.pathname).toBe("/local/thread-4");
     const item = screen.getByRole("link", { name: "Review timing" });
     await toggle.click();
     await expect.element(item).not.toBeInTheDocument();
@@ -1564,6 +1579,13 @@ describe("sidebar bots", () => {
     await expect.element(screen.getByRole("link", { name: /Idle desk/ })).not.toBeInTheDocument();
     await expect.element(release).toBeInTheDocument();
     await expect.element(screen.getByText("No threads found")).not.toBeInTheDocument();
+    const search = screen.getByRole("combobox", { name: "Search threads" });
+    await search.fill("Preparing release");
+    await expect.element(screen.getByText("Preparing release")).toBeVisible();
+    stack.defer(() => useSearchQueryHistoryStore.getState().clear());
+    await search.fill("Hidden child");
+    await screen.getByText("Hidden child").click();
+    await expect.poll(() => screen.router!.state.location.pathname).toBe("/local/thread-5");
   });
 
   it("distinguishes an unmatched bot search from an empty inbox", async () => {

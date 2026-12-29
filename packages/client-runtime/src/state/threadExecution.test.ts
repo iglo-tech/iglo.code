@@ -648,6 +648,30 @@ describe("usageLimitNoticeResetAt", () => {
   const snoozed = { ...cancelled, snooze: true };
   const otherRun = { ...recovery, runId: RunId.make("earlier-run") };
   it.each([
+    [
+      "the new live reset over a later failure",
+      later,
+      { ...recovery, live: "blocked" },
+      null,
+      stoppedAt,
+      retryAt,
+    ],
+    [
+      "a later live reset after cancellation",
+      retryAt,
+      { ...cancelled, live: "blocked", resetAt: later },
+      null,
+      stoppedAt,
+      later,
+    ],
+    [
+      "no deadline while confirming a refusal",
+      later,
+      { ...recovery, live: "waiting" },
+      null,
+      stoppedAt,
+      null,
+    ],
     ["the provider's later reset", later, recovery, null, stoppedAt, later],
     [
       "a retry armed for the run when the provider gave no reset",

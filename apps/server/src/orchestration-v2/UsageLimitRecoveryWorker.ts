@@ -1,6 +1,14 @@
 import { historicalMessage } from "@t3tools/provider-core/server/handoffBudget";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { instanceHubs } from "@t3tools/shared/usageLimits";
+import * as Option from "effect/Option";
+import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
+import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
@@ -14,6 +22,11 @@ import { ThreadCheckpoints } from "./ThreadCheckpointService.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 import {
+  checkedAt,
+  loginChanged,
+  resolveLimit,
+  failedAt,
+  MAX_OVERDUE_ARM_MS,
   limitRecoveryCommand,
   continuationSource,
   quotaRetryTime,
@@ -55,6 +68,45 @@ const makeSweep = Effect.gen(function* () {
     return false;
   });
   const due = DueHint.make();
+  const scope = yield* Effect.scope;
+  const providers = Option.getOrUndefined(
+    yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry),
+  );
+  const sources = Option.getOrUndefined(
+    yield* Effect.serviceOption(UsageLimitSources.UsageLimitSources),
+  );
+  const policy = Option.getOrUndefined(
+    yield* Effect.serviceOption(BackgroundPolicy.BackgroundPolicy),
+  );
+  const launches = Option.getOrUndefined(
+    yield* Effect.serviceOption(DelegateLaunches.DelegateLaunches),
+  );
+  const nextPoll = new Map<ProviderInstanceId, number>();
+  const logins = new Map<ProviderInstanceId, { auth: ServerProvider["auth"]; at: number }>();
+  const switchedAt = new Map<ProviderInstanceId, number>();
+  if (providers) {
+    for (const provider of yield* providers.getProviders)
+      if (provider.auth.status === "authenticated")
+        logins.set(provider.instanceId, { auth: provider.auth, at: checkedAt(provider) });
+    yield* forkParked(
+      Stream.runForEach(providers.streamChanges, (snapshots) => {
+        for (const provider of snapshots) {
+          if (provider.auth.status !== "authenticated") continue;
+          const previous = logins.get(provider.instanceId);
+          const at = checkedAt(provider);
+          if (previous && !(at > previous.at)) continue;
+          const switched = previous && loginChanged(previous.auth, provider.auth);
+          if (switched) switchedAt.set(provider.instanceId, at);
+          logins.set(provider.instanceId, {
+            at,
+            auth: switched ? provider.auth : { ...previous?.auth, ...provider.auth },
+          });
+        }
+        return due.invalidate;
+      }),
+    );
+  }
+  if (sources) yield* forkParked(Stream.runForEach(sources.streamChanges, () => due.invalidate));
   let checkpointRevisions = new Map<string, number>();
   yield* forkParked(
     Stream.runForEach(orchestrator.streamReactorEvents("withTurnItems"), (event) => {
@@ -83,26 +135,61 @@ const makeSweep = Effect.gen(function* () {
     if (yield* due.isIdle(nowMs)) return;
     const readVersion = yield* due.version;
     const preferences = yield* settings.getSettings;
-    const candidates = yield* projections.getLimitRecoveryCandidates({
+    const rows = yield* projections.getLimitRecoveryCandidates({
+      trackLive: true,
       now,
       autoResume: preferences.autoResumeLimitedThreads,
       snooze: preferences.snoozeLimitedThreads,
     });
+    const snapshots = new Map(
+      (providers ? yield* providers.getProviders : []).map((provider) => [
+        provider.instanceId,
+        provider,
+      ]),
+    );
+    const hubs = sources ? yield* sources.current : [];
+    const candidates = rows.map((row) =>
+      resolveLimit(
+        row,
+        snapshots.get(row.providerInstanceId),
+        hubs,
+        nowMs,
+        switchedAt.get(row.providerInstanceId),
+      ),
+    );
+    const waiting = new Set(launches ? yield* launches.waitingInstances : []);
+    let nextWake = Infinity;
     let acted = false;
     for (const thread of candidates) {
+      const reset = Date.parse(thread.usageLimitResetAt ?? "");
+      if (reset > nowMs) nextWake = Math.min(nextWake, reset);
+      if (
+        thread.live === "waiting" ||
+        reset > nowMs ||
+        (thread.usageLimitResetAt == null &&
+          nowMs - DateTime.toEpochMillis(failedAt(thread)) < MAX_OVERDUE_ARM_MS)
+      )
+        waiting.add(thread.providerInstanceId);
       const command = limitRecoveryCommand(
         thread,
         preferences.autoResumeLimitedThreads,
         nowMs,
         preferences.snoozeLimitedThreads,
       );
-      if (command === null || (yield* workflowOwns(thread))) continue;
+      if (command === null) continue;
+      if (
+        (command.type !== "thread.metadata.update" ||
+          thread.limitRecovery?.runId !== thread.latestRunId) &&
+        (yield* workflowOwns(thread))
+      )
+        continue;
       acted = true;
       yield* Effect.gen(function* () {
         if (command.type === "thread.metadata.update" && command.limitRecovery != null) {
           yield* orchestrator.autoArmLimitRecovery({
             commandId: command.commandId,
             threadId: command.threadId,
+            expected: thread.limitRecovery,
             limitRecovery: command.limitRecovery,
           });
         } else {
@@ -117,6 +204,32 @@ const makeSweep = Effect.gen(function* () {
         ),
       );
     }
+    for (const id of nextPoll.keys()) if (!waiting.has(id)) nextPoll.delete(id);
+    const refreshOrigins = new Set<string>();
+    const allowed = waiting.size > 0 && policy && (yield* policy.shouldRunHostWork);
+    for (const id of waiting) {
+      const provider = snapshots.get(id);
+      if (!provider || !providers) continue;
+      const matching = instanceHubs(provider, hubs);
+      if (
+        !matching.length &&
+        (provider.usageLimits?.unavailable?.reason === "unsupported" ||
+          provider.usageLimits?.needsUsageAccess)
+      )
+        continue;
+      let poll = nextPoll.get(id) ?? 0;
+      if (poll <= nowMs) {
+        poll = nowMs + 5 * 60_000;
+        nextPoll.set(id, poll);
+        if (allowed) {
+          if (matching.length && provider.auth.endpoint) refreshOrigins.add(provider.auth.endpoint);
+          else yield* providers.refreshUsageLimits(id).pipe(Effect.forkIn(scope));
+        }
+      }
+      nextWake = Math.min(nextWake, poll);
+    }
+    if (sources && refreshOrigins.size)
+      yield* (sources.refreshHubs?.(refreshOrigins) ?? sources.refresh).pipe(Effect.forkIn(scope));
     const compactConfigured =
       preferences.threadCompactionModelSelection !== null ||
       Object.values(preferences.projectSettingsOverrides).some(
@@ -135,6 +248,7 @@ const makeSweep = Effect.gen(function* () {
       if (
         candidate.latestRunId === null ||
         !(candidate.limitRecovery?.autoResume || candidate.workflowRun !== undefined) ||
+        !Number.isFinite(resumeAtMs) ||
         !(resumeAtMs > nowMs)
       )
         return [];
@@ -152,7 +266,7 @@ const makeSweep = Effect.gen(function* () {
     // A sweep that acted, or failed to, re-checks on the next tick.
     if (acted) return;
     const wakeAt = yield* projections.getLimitRecoveryWakeAt(now);
-    yield* due.record(readVersion, wakeAt ?? Infinity, nowMs);
+    yield* due.record(readVersion, Math.min(nextWake, wakeAt ?? Infinity), nowMs);
   });
 });
 

@@ -1419,6 +1419,7 @@ const make = Effect.gen(function* () {
         .autoArmLimitRecovery({
           threadId,
           commandId: command.commandId,
+          expected: candidate.limitRecovery,
           limitRecovery: command.limitRecovery,
         })
         .pipe(
@@ -1436,7 +1437,7 @@ const make = Effect.gen(function* () {
       const arm = candidate.limitRecovery;
       if (!arm?.autoResume || arm.runId !== runId) return { status: "limited" } as const;
       const due = Math.max(
-        Date.parse(arm.resetAt),
+        arm.live === "waiting" ? Infinity : Date.parse(arm.resetAt),
         candidate.snoozedUntil ? DateTime.toEpochMillis(candidate.snoozedUntil) : 0,
       );
       // A bounded read also serves linked peers. Never deliver after waiting here:

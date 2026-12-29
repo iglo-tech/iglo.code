@@ -1,10 +1,14 @@
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { buildThreadRouteParams } from "../../threadRoutes";
+import { textDirection } from "~/textDirection";
+import { useDestinationThreadShells } from "../../state/entities";
 import { plainCardText } from "./botCardText";
 import type { BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { CheckCircle2Icon, PlusIcon, SettingsIcon } from "lucide-react";
+import { CheckCircle2Icon, MessagesSquareIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
-import { useBots } from "../../state/bots";
+import { useBots, useBotThreads } from "../../state/bots";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { SidebarInset } from "../ui/sidebar";
 import { Button } from "../ui/button";
@@ -24,6 +28,61 @@ import { useBotDraft } from "./useBotDraft";
 import { BotComposer } from "./BotComposer";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import { Menu, MenuTrigger, MenuItem, MenuPopup } from "../ui/menu";
+
+function BotThreadsMenu({ botId, cards }: { botId: string; cards: readonly BotCardRecord[] }) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const fleet = useBotThreads(botId, open);
+  const shells = useDestinationThreadShells(open);
+  const rows = new Map<string, Pick<BotCardRecord, "title" | "environmentId" | "threadId">>();
+  if (open) {
+    for (const thread of fleet.data?.threads ?? [])
+      rows.set(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.threadId)), thread);
+    for (const thread of shells)
+      if (thread.botId === botId && thread.handoff?.state !== "departed")
+        rows.set(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)), {
+          ...thread,
+          threadId: thread.id,
+        });
+    for (const card of cards)
+      if (card.botId === botId) {
+        const key = scopedThreadKey(scopeThreadRef(card.environmentId, card.threadId));
+        if (!rows.has(key)) rows.set(key, card);
+      }
+  }
+  return (
+    <Menu open={open} onOpenChange={setOpen}>
+      <MenuTrigger render={<Button size="xs" variant="ghost" aria-label={gt`Threads`} />}>
+        <MessagesSquareIcon />
+        <span className="hidden sm:inline">{gt`Threads`}</span>
+      </MenuTrigger>
+      <MenuPopup align="end">
+        {Array.from(rows, ([key, thread]) => (
+          <MenuItem
+            key={key}
+            render={
+              <Link
+                to="/$environmentId/$threadId"
+                params={buildThreadRouteParams(
+                  scopeThreadRef(thread.environmentId, thread.threadId),
+                )}
+              />
+            }
+          >
+            <span className="truncate" dir={textDirection(thread.title)}>
+              {thread.title}
+            </span>
+          </MenuItem>
+        ))}
+        {rows.size === 0 && (
+          <MenuItem disabled>
+            {fleet.error ?? (fleet.isPending ? <Spinner size="xs" /> : gt`No threads found`)}
+          </MenuItem>
+        )}
+      </MenuPopup>
+    </Menu>
+  );
+}
 
 type DashboardProps = { botId?: string; selectedCardId?: string | undefined };
 export function BotDashboardPage(props: DashboardProps) {
@@ -192,6 +251,7 @@ export function Dashboard({
         )}
         <Badge variant="outline">{lists.open.length}</Badge>
         <div className="ms-auto flex min-w-0 items-center gap-1 overflow-x-auto">
+          {bot && <BotThreadsMenu botId={bot.id} cards={cards} />}
           {(["later", "dismissed"] as const).map((status) => {
             const count = lists[status].length;
             return (

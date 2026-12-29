@@ -1306,6 +1306,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (worker) => worker.botId,
   );
   const threads = hideBotWorkerThreads(rawThreads);
+  const nonWorkers = botsScope && isSearchingThreads ? new Set(threads) : null;
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -1509,18 +1510,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           }),
         )
       : undefined;
-  const threadSearch = useThreadSearch(
-    connectedEnvironmentIds,
-    botsScope ? "" : threadSearchQuery,
-    {
-      ...(scopedProjectGroups.length === 0
-        ? {}
-        : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
-      ...(searchEnvironmentLabels === undefined
-        ? {}
-        : { environmentLabels: searchEnvironmentLabels }),
-    },
-  );
+  const threadSearch = useThreadSearch(connectedEnvironmentIds, threadSearchQuery, {
+    includeUnlisted: true,
+    ...(scopedProjectGroups.length === 0
+      ? {}
+      : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
+    ...(searchEnvironmentLabels === undefined
+      ? {}
+      : { environmentLabels: searchEnvironmentLabels }),
+  });
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const draftTerminalLabels = useDraftTerminalLabels();
 
@@ -1742,7 +1740,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // environment's list does not sit above another's better matches; rows
   // lock in place once multi-environment responses settle or the user navigates.
   const searchCandidates = isSearchingThreads
-    ? filterSearchableThreads(hideBotWorkerThreads(searchableThreads))
+    ? filterSearchableThreads(
+        rawThreads.filter(
+          (thread) =>
+            (scopedProjectKeys === null ||
+              scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)) &&
+            !nonWorkers?.has(thread) &&
+            (!attentionScope || attentionThreadKeys.has(threadShellKey(thread))),
+        ),
+        true,
+      )
     : searchableThreads;
   const searchProjectTitleOf = (thread: EnvironmentThreadShell) => {
     const key = `${thread.environmentId}:${thread.projectId}` as const;
@@ -4004,6 +4011,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       bot={bot}
       variant={variant}
       navigationParent={navigationParent}
+      activeThreadKey={routeThreadKey}
       isActive={activeBotId === bot.id}
       selectedCardId={selectedCardId}
       openCards={openByBotId.get(bot.id) ?? []}
@@ -4155,13 +4163,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   {visibleBots.map((bot) => botRow(bot, "flat"))}
                 </ul>
               ) : null}
-              {isSearchingThreads && botsScope && visibleBots.length === 0 ? (
+              {isSearchingThreads &&
+              botsScope &&
+              visibleBots.length === 0 &&
+              threadSearchResults.length === 0 ? (
                 <p
                   role="status"
                   className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
                 >{gt`No bots found`}</p>
               ) : null}
-              {isSearchingThreads && !botsScope ? (
+              {isSearchingThreads ? (
                 threadSearchResults.length > 0 ? (
                   <DndContext
                     sensors={dndSensors}
@@ -4193,7 +4204,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       onFileDropThreads={handleFileDrop}
                     />
                   </DndContext>
-                ) : visibleBots.length === 0 ? (
+                ) : !botsScope && visibleBots.length === 0 ? (
                   <p
                     role="status"
                     className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"

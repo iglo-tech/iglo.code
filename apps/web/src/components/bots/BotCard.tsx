@@ -1,10 +1,18 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { buildThreadRouteParams } from "../../threadRoutes";
 import { inlineCardSource, plainCardText } from "./botCardText";
 import { randomUUID } from "../../lib/utils";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { BotCardRecord, BotCardActionKind } from "@t3tools/contracts/bots";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, ChevronRightIcon, EllipsisIcon, PlusIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  EllipsisIcon,
+  PlusIcon,
+  MessagesSquareIcon,
+} from "lucide-react";
 import { BotComment, type CommentFocus } from "./BotComment";
 import { observeSelectionActions } from "~/lib/selectionActions";
 import { Fragment, useId, useRef, useEffect, useState } from "react";
@@ -285,7 +293,15 @@ export function BotCard({
           </Link>
         )}
         <time dateTime={date}>{formatRelativeTimeLabel(date, m)}</time>
-        <span className="ms-auto" />
+        <Link
+          to="/$environmentId/$threadId"
+          params={buildThreadRouteParams(scopeThreadRef(card.environmentId, card.threadId))}
+          className="ms-auto grid size-6 place-items-center rounded-md hover:bg-muted hover:text-foreground"
+          aria-label={gt`Open thread`}
+          title={gt`Open thread`}
+        >
+          <MessagesSquareIcon className="size-3.5" />
+        </Link>
         {canAck && open && answerFor(draft, card.kind)?.action === "ack" && (
           <Button size="xs" disabled={locked} onClick={send}>{gt`Ack`}</Button>
         )}

@@ -878,6 +878,18 @@ it.layer(layerTest)("ThreadSearch.searchOlderSettled", (it) => {
         [...(yield* search.searchOlderSettled({ query: "kestrel", before, messageThreadIds }))],
         [id("old"), id("elsewhere"), id("note")],
       );
+      assert.sameMembers(
+        [
+          ...(yield* search.searchOlderSettled({
+            query: "nest",
+            before,
+            includeUnlisted: true,
+            projectIds: [project],
+            messageThreadIds: [],
+          })),
+        ],
+        [id("old"), id("child"), id("archived")],
+      );
       // The scope applies to titles and message hits; message hits follow the titles in order.
       assert.deepEqual(
         yield* search.searchOlderSettled({
@@ -1063,16 +1075,27 @@ it.layer(layerTest)("ThreadSearch.searchThreadsWithOlderSettledRows", (it) => {
         projections.apply,
         { discard: true },
       );
-      const run = (request: { readonly titlesOnly?: boolean }) =>
+      const archived = ThreadId.make("thread:plover-archived");
+      yield* projections.apply(
+        thread(archived, project, { title: "Plover nest", archivedAt: at(12) }),
+      );
+      const run = (request: {
+        readonly titlesOnly?: boolean;
+        readonly includeUnlisted?: boolean;
+      }) =>
         ThreadSearch.searchThreadsWithOlderSettledRows({
           request: { query: "plover", olderSettledBefore: DateTime.formatIso(at(30)), ...request },
           search: search.search,
           searchOlderSettled: search.searchOlderSettled,
           sql,
           readThreads: (threadIds) =>
-            projections.readShellSnapshot({ location: "active", threadIds }),
+            projections.readShellSnapshot(
+              request.includeUnlisted ? { threadIds } : { location: "active", threadIds },
+            ),
           latestSequence: Effect.succeed(7),
         });
+      const unlisted = yield* run({ includeUnlisted: true, titlesOnly: true });
+      assert.sameMembers(unlisted.threads?.map((row) => row.id) ?? [], [old, archived]);
       const withMessages = yield* run({});
       assert.deepEqual(
         withMessages.matches.map((match) => match.threadId),
