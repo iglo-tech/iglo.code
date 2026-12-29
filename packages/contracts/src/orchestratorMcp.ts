@@ -336,6 +336,8 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   waitTimedOut: Schema.Boolean.annotate({
     description: "True only on the timed-out wait call. The child keeps running.",
   }),
+  delegateQuotaPaused: Schema.optional(Schema.Boolean),
+  delegateQuotaResetAt: Schema.optional(IsoDateTime),
   next: Schema.optional(OrchestratorMcpRunningTaskNext),
 });
 export type OrchestratorMcpDelegateTaskResult = typeof OrchestratorMcpDelegateTaskResult.Type;
@@ -517,6 +519,8 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   pendingBackgroundTasks: Schema.optional(Schema.Array(OrchestratorMcpThreadBackgroundTask)),
   /** A question or approval waits on an answer. Absent from linked environments that predate it. */
   waitingForInput: Schema.optional(Schema.Boolean),
+  delegateQuotaPaused: OrchestrationV2ThreadShell.fields.delegateQuotaPaused,
+  delegateQuotaResetAt: OrchestrationV2ThreadShell.fields.delegateQuotaResetAt,
   parentThreadId: Schema.NullOr(ThreadId),
   relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
   readOnly: OrchestratorMcpThreadReadOnly,
@@ -593,6 +597,8 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   latestRunId: Schema.NullOr(RunId),
   lastErrorClass: OrchestrationV2ThreadShell.fields.lastErrorClass,
   usageLimitResetAt: OrchestrationV2ThreadShell.fields.usageLimitResetAt,
+  delegateQuotaPaused: OrchestrationV2ThreadShell.fields.delegateQuotaPaused,
+  delegateQuotaResetAt: OrchestrationV2ThreadShell.fields.delegateQuotaResetAt,
   activeRunId: Schema.NullOr(RunId),
   providerInstanceId: ProviderInstanceId,
   model: Schema.String,
@@ -642,6 +648,7 @@ export const OrchestratorMcpThreadRun = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
   model: Schema.String,
   executedModel: Schema.optional(OrchestratorMcpExecutedModel),
+  delegateQuotaResetAt: Schema.optional(IsoDateTime),
   requestedAt: IsoDateTime,
   startedAt: Schema.NullOr(IsoDateTime),
   completedAt: Schema.NullOr(IsoDateTime),
@@ -891,6 +898,8 @@ export const OrchestratorMcpProviderCapability = Schema.Struct({
       options: Schema.optional(Schema.Array(OrchestratorMcpModelOption)),
       /** Set only on the user's favorite models. */
       favorite: Schema.optional(Schema.Literal(true)),
+      /** Set when this model is currently blocked by an active usage limit. */
+      usageLimitResetAt: Schema.optional(Schema.NullOr(IsoDateTime)),
     }),
   ),
   /** Models left out of `models`: unlisted visible models, or matches past the cap with `search`. */

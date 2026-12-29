@@ -1124,6 +1124,73 @@ it.effect("a client's launch passes over a hidden environment default", () =>
   ),
 );
 
+it.effect(
+  "a remote delegated thread_launch fails fast when the target provider is quota-exhausted",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const launched: ThreadLaunch.ThreadLaunchInput[] = [];
+        const instanceId = ProviderInstanceId.make("claudeAgent");
+        const resetAt = "2099-12-31T07:00:00.000Z";
+        const { projectId, call } = yield* clientLaunchHarness({
+          runtimeModeCeiling: "full-access",
+          launched,
+          providers: [
+            {
+              instanceId,
+              driver: ProviderDriverKind.make("claudeAgent"),
+              enabled: true,
+              installed: true,
+              status: "ready",
+              version: null,
+              auth: { status: "authenticated" },
+              checkedAt: "2026-12-29T15:50:00Z",
+              models: [
+                {
+                  slug: "claude-opus-5-6",
+                  name: "Claude Opus 5.6",
+                  isCustom: false,
+                  capabilities: null,
+                },
+              ],
+              slashCommands: [],
+              skills: [],
+              usageLimits: {
+                checkedAt: "2026-12-29T15:50:00Z",
+                windows: [
+                  {
+                    id: "seven_day",
+                    kind: "weekly",
+                    label: "Weekly",
+                    usedPercent: 100,
+                    resetsAt: resetAt,
+                  },
+                ],
+              },
+            },
+          ],
+        });
+        const result = yield* call("thread_launch", {
+          projectId,
+          title: "Remote delegated review",
+          modelSelection: { instanceId, model: "claude-opus-5-6" },
+          message: "Review PR",
+          delegatedFrom: {
+            environmentId: EnvironmentId.make("env:peer-parent"),
+            threadId: ThreadId.make("thread:peer-parent"),
+            title: "Parent on Mac mini",
+          },
+        });
+        expect(result.at(-1)?.isFailure).toBe(true);
+        expect(result.at(-1)?.result).toMatchObject({
+          code: "provider_unavailable",
+          message: expect.stringContaining(resetAt),
+        });
+        expect(launched).toHaveLength(0);
+      }),
+    ),
+);
+
 it.effect("an agent cannot delete the built-in scratch project, even with force", () =>
   Effect.scoped(
     Effect.gen(function* () {

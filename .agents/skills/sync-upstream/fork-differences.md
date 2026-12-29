@@ -16,6 +16,11 @@ current when an authorized change replaces a decision.
   commands awaiting a quota-rejected wake. Preserve a parked prompt across a settings
   change and carry finished command outcomes into the single quota resume after restart.
   The parent badge discounts parked children while Stop and archive still see them.
+  Surface confirmed active quota limits on `orchestrator_capabilities`, fail new local and
+  remote `delegate_task` launches fast when the target provider or model is already
+  quota-exhausted, fail quota-blocked delegate starts immediately with `usage_limit` when
+  `autoResumeLimitedThreads` is off, and expose `delegateQuotaPaused` /
+  `delegateQuotaResetAt` on MCP `task_status`, `thread_read`, and `thread_list` results.
 - **Workflow usage limits.** Only a step's open wait may resume its limited turn, including
   on a peer or a borrowed thread. Preserve the persisted workflow message keys and the
   continuation links. The general recovery worker must also skip old arms whose step

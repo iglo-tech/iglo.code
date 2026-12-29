@@ -100,14 +100,16 @@ export function exhaustedUsageWindow(
           return limits.find(({ id }) => id === "totalPercentUsed");
         return limits.filter(({ id }) => id === "apiPercentUsed" || id === "autoPercentUsed")[1];
       case "antigravity": {
-        const requiredPools =
-          windows.some(({ id }) => id.startsWith("gemini-")) &&
-          windows.some(({ id }) => id.startsWith("3p-"))
-            ? 2
-            : 1;
+        const detailed = windows.some((w) => w.id.includes("argon") || w.id.includes("carbon"));
+        const poolOf = (id: string) =>
+          detailed ? antigravityQuotaFamily(id) : /^(gemini|3p)-/.exec(id)?.[1];
+        const requiredPools = Math.max(
+          1,
+          new Set(windows.map((w) => poolOf(w.id)).filter(Boolean)).size,
+        );
         const pools = new Set<string>();
         return limits.find(({ id }) => {
-          const pool = /^(gemini|3p)-/.exec(id)?.[1];
+          const pool = poolOf(id);
           if (!pool) return true;
           pools.add(pool);
           return pools.size === requiredPools;

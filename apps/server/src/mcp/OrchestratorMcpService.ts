@@ -76,7 +76,7 @@ import {
   type WorkflowRecovery,
   orchestratorMcpQueueSendNext,
 } from "@t3tools/contracts/orchestratorMcp";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   type ProviderInteractionMode,
   type RuntimeMode,
@@ -172,6 +172,8 @@ import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingEr
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as DelegateLaunches from "../orchestration-v2/DelegateLaunches.ts";
+import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
@@ -838,6 +840,7 @@ function endsTaskWait(result: OrchestratorMcpDelegateTaskResult): boolean {
   return (
     result.hasPendingQuestion ||
     result.pendingApproval !== null ||
+    result.delegateQuotaPaused === true ||
     isTerminalTaskStatus(result.status)
   );
 }
@@ -1256,6 +1259,10 @@ function listItemFromShell(
     ...(scope.threadGroups === true && shell.group ? { group: shell.group } : {}),
     ...threadBackgroundWork(shell),
     waitingForInput: shell.pendingRuntimeRequest !== null,
+    ...(shell.delegateQuotaPaused === true ? { delegateQuotaPaused: true } : {}),
+    ...(shell.delegateQuotaResetAt == null
+      ? {}
+      : { delegateQuotaResetAt: shell.delegateQuotaResetAt }),
     parentThreadId: shell.lineage.parentThreadId,
     relationshipToParent: shell.lineage.relationshipToParent,
     ...orchestratorMcpThreadReadOnly(shell),
@@ -1424,6 +1431,10 @@ function threadDetail(
     latestRunId: shell.latestRunId,
     ...(shell.lastErrorClass == null ? {} : { lastErrorClass: shell.lastErrorClass }),
     ...(shell.usageLimitResetAt == null ? {} : { usageLimitResetAt: shell.usageLimitResetAt }),
+    ...(shell.delegateQuotaPaused === true ? { delegateQuotaPaused: true } : {}),
+    ...(shell.delegateQuotaResetAt == null
+      ? {}
+      : { delegateQuotaResetAt: shell.delegateQuotaResetAt }),
     activeRunId: detailActiveRunId(shell, projection),
     providerInstanceId: projection.thread.modelSelection.instanceId,
     model: projection.thread.modelSelection.model,
@@ -1495,6 +1506,7 @@ function threadRun(
     providerInstanceId: run.modelSelection.instanceId,
     model: run.modelSelection.model,
     ...(executedModel === null ? {} : { executedModel }),
+    ...(run.delegateQuotaResetAt == null ? {} : { delegateQuotaResetAt: run.delegateQuotaResetAt }),
     requestedAt: DateTime.formatIso(run.requestedAt),
     startedAt: run.startedAt === null ? null : DateTime.formatIso(run.startedAt),
     completedAt: run.completedAt === null ? null : DateTime.formatIso(run.completedAt),
@@ -1844,6 +1856,12 @@ const make = Effect.gen(function* () {
   const digest = yield* Digest.Digest;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
+  const delegateLaunches = Option.getOrUndefined(
+    yield* Effect.serviceOption(DelegateLaunches.DelegateLaunches),
+  );
+  const usageLimitSources = Option.getOrUndefined(
+    yield* Effect.serviceOption(UsageLimitSources.UsageLimitSources),
+  );
   const providerAdapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
   const projects = yield* ProjectService.ProjectService;
@@ -2266,7 +2284,12 @@ const make = Effect.gen(function* () {
     readonly inheritOptions?: boolean;
     /** The model can leave the catalog after its command was accepted. Only for a retry that starts no run. */
     readonly skipAdvertisedModelCheck?: boolean;
-  }): Effect.fn.Return<ResolvedTarget, OrchestratorMcpFailure> {
+    /** Prefer non-quota-exhausted instances when picking among a driver's instances. */
+    readonly preferAvailableQuota?: boolean;
+  }): Effect.fn.Return<
+    ResolvedTarget & { readonly provider: ServerProvider },
+    OrchestratorMcpFailure
+  > {
     const requestedInstanceId = input.target?.providerInstanceId;
     const requestedDriver = input.target?.driverKind;
     const orchestrationCapableInstanceIds = yield* loadOrchestrationCapableInstanceIds();
@@ -2294,6 +2317,8 @@ const make = Effect.gen(function* () {
         ...(inheritedCandidate === undefined ? [] : [inheritedCandidate]),
         ...healthyCandidates.filter((candidate) => candidate !== inheritedCandidate),
       ];
+      const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+      let firstQuotaExhaustedEnabled: ProviderInstanceId | undefined;
       for (const candidate of orderedCandidates) {
         const enabledForProject =
           input.skipProjectEnablementFilter === true ||
@@ -2301,11 +2326,37 @@ const make = Effect.gen(function* () {
             projectId: input.parent.thread.projectId,
             instanceId: candidate.instanceId,
           }));
-        if (enabledForProject) {
-          instanceId = candidate.instanceId;
-          break;
+        if (!enabledForProject) continue;
+        if (input.preferAvailableQuota === true) {
+          const requestedModel = input.target?.model;
+          const candidateAntigravity =
+            requestedModel === undefined
+              ? undefined
+              : antigravitySuffixedModel(candidate, requestedModel);
+          const candidateModel =
+            candidateAntigravity?.model ??
+            requestedModel ??
+            (candidate.instanceId === input.parent.thread.modelSelection.instanceId
+              ? input.parent.thread.modelSelection.model
+              : input.skipProjectEnablementFilter === true
+                ? candidate.models[0]?.slug
+                : yield* instanceDefaultModel(candidate));
+          const limit = yield* DelegateLaunches.activeProviderQuotaLimit({
+            provider: candidate,
+            model: candidateModel ?? null,
+            nowMs,
+            launches: delegateLaunches,
+            usageSources: usageLimitSources,
+          });
+          if (limit !== null) {
+            firstQuotaExhaustedEnabled ??= candidate.instanceId;
+            continue;
+          }
         }
+        instanceId = candidate.instanceId;
+        break;
       }
+      instanceId ??= firstQuotaExhaustedEnabled;
       if (instanceId === undefined) {
         return yield* failure(
           "provider_unavailable",
@@ -2427,6 +2478,7 @@ const make = Effect.gen(function* () {
       options = [...selections.values()];
     }
     return {
+      provider,
       modelSelection: { instanceId, model, ...(options === undefined ? {} : { options }) },
       supportedRuntimeModes: provider.supportedRuntimeModes,
     };
@@ -2668,13 +2720,33 @@ const make = Effect.gen(function* () {
           ? null
           : pendingTaskApproval(childControls, task.id, childRun),
       waitTimedOut,
+      ...(() => {
+        const activeRun = taskResultRun ?? childRun;
+        return !isTerminalTaskStatus(status) &&
+          activeRun?.status === "starting" &&
+          activeRun.startedAt === null &&
+          activeRun.delegateQuotaResetAt != null
+          ? {
+              delegateQuotaPaused: true,
+              delegateQuotaResetAt: activeRun.delegateQuotaResetAt,
+            }
+          : {};
+      })(),
     } satisfies OrchestratorMcpDelegateTaskResult;
+    const wakesParent =
+      task.completionDelivery?.state !== "disposed" &&
+      !(isQuietFollowup(task, childControls.thread) && !followupWakesParent(childControls, task));
     const response: OrchestratorMcpDelegateTaskResult =
-      endsTaskWait(result) ||
-      task.completionDelivery?.state === "disposed" ||
-      (isQuietFollowup(task, childControls.thread) && !followupWakesParent(childControls, task))
-        ? result
-        : { ...result, next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT };
+      result.delegateQuotaPaused === true && result.delegateQuotaResetAt !== undefined
+        ? wakesParent
+          ? {
+              ...result,
+              next: `Paused on provider usage limit until ${result.delegateQuotaResetAt}. Completion wakes this thread after reset, or call task_cancel to stop it and choose another provider or model.`,
+            }
+          : result
+        : endsTaskWait(result) || !wakesParent
+          ? result
+          : { ...result, next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT };
     if (
       acknowledgeTerminal &&
       isTerminalTaskStatus(status) &&
@@ -2784,12 +2856,10 @@ const make = Effect.gen(function* () {
     waitTimedOut: boolean,
     acknowledgeTerminal: boolean,
   ): Effect.fn.Return<OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure> {
+    const remoteRun = task.result === null ? yield* remoteDelegation.runStatus(scope, task) : null;
     const status: OrchestratorMcpDelegateTaskResult["status"] =
       task.result === null
-        ? workingTaskStatus(
-            (yield* remoteDelegation.runStatus(scope, task)) ??
-              (task.status === "pending" ? "queued" : "running"),
-          )
+        ? workingTaskStatus(remoteRun?.status ?? (task.status === "pending" ? "queued" : "running"))
         : task.status === "completed" ||
             task.status === "failed" ||
             task.status === "cancelled" ||
@@ -2797,6 +2867,8 @@ const make = Effect.gen(function* () {
           ? task.status
           : "completed";
     const terminal = isTerminalTaskStatus(status);
+    const remoteQuotaResetAt =
+      !terminal && status === "starting" ? remoteRun?.delegateQuotaResetAt : undefined;
     if (
       acknowledgeTerminal &&
       terminal &&
@@ -2860,6 +2932,17 @@ const make = Effect.gen(function* () {
       hasPendingQuestion: false,
       pendingApproval: null,
       waitTimedOut,
+      ...(remoteQuotaResetAt === undefined
+        ? {}
+        : {
+            delegateQuotaPaused: true,
+            delegateQuotaResetAt: remoteQuotaResetAt,
+            ...(task.completionDelivery?.state === "disposed"
+              ? {}
+              : {
+                  next: `Paused on provider usage limit until ${remoteQuotaResetAt}. Completion wakes this thread after reset, or call task_cancel to stop it and choose another provider or model.`,
+                }),
+          }),
     } satisfies OrchestratorMcpDelegateTaskResult;
   });
 
@@ -3652,26 +3735,31 @@ const make = Effect.gen(function* () {
       const searchTerms = foldSearchText(input.search ?? "")
         .split(/\s+/)
         .filter(Boolean);
-      return {
-        parentThreadId: parent?.thread.id ?? null,
-        inheritedProviderInstanceId: inherited?.instanceId ?? null,
-        inheritedModel: inherited?.model ?? null,
-        inheritedOptions:
-          knownOptions(
-            inherited?.options,
-            providers
-              .find((provider) => provider.instanceId === inherited?.instanceId)
-              ?.models.find((model) => model.slug === inherited?.model)?.capabilities
-              ?.optionDescriptors,
-          ) ?? [],
-        runtimeMode: limits.runtimeMode,
-        interactionMode: limits.interactionMode,
-        providers: providers.map((provider) => {
+      const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+      const capabilityProviders = yield* Effect.forEach(providers, (provider) =>
+        Effect.gen(function* () {
           // Snapshots list instances any project enables; delegate_task checks the caller's project.
-          const constraints = providerConstraints(
+          const baseConstraints = providerConstraints(
             enabledForCaller(provider) ? provider : { ...provider, enabled: false },
             orchestrationCapableInstanceIds.has(provider.instanceId),
           );
+          const accountQuota =
+            baseConstraints.length === 0
+              ? yield* DelegateLaunches.activeProviderQuotaLimit({
+                  provider,
+                  model: null,
+                  nowMs,
+                  launches: delegateLaunches,
+                  usageSources: usageLimitSources,
+                })
+              : null;
+          const constraints =
+            accountQuota === null
+              ? baseConstraints
+              : [
+                  ...baseConstraints,
+                  DelegateLaunches.formatQuotaLimitConstraint(accountQuota.resetAt),
+                ];
           const isFavorite = (model: ServerProviderModel) =>
             (settings.favorites ?? []).some(
               (favorite) =>
@@ -3687,12 +3775,19 @@ const make = Effect.gen(function* () {
               (inherited?.instanceId === provider.instanceId && inherited.model === model.slug) ||
               isFavorite(model),
           });
-          return {
-            providerInstanceId: provider.instanceId,
-            driverKind: provider.driver,
-            displayName: provider.displayName ?? null,
-            models: listed.map((model) => {
+          const models = yield* Effect.forEach(listed, (model) =>
+            Effect.gen(function* () {
               const options = model.capabilities?.optionDescriptors ?? [];
+              const modelQuota =
+                baseConstraints.length === 0 && accountQuota === null
+                  ? yield* DelegateLaunches.activeProviderQuotaLimit({
+                      provider,
+                      model: model.slug,
+                      nowMs,
+                      launches: delegateLaunches,
+                      usageSources: usageLimitSources,
+                    })
+                  : null;
               return {
                 id: model.slug,
                 ...(model.name.toLowerCase() === model.slug.toLowerCase()
@@ -3700,8 +3795,15 @@ const make = Effect.gen(function* () {
                   : { label: model.name }),
                 ...(options.length === 0 ? {} : { options: options.map(capabilityModelOption) }),
                 ...(isFavorite(model) ? { favorite: true as const } : {}),
+                ...(modelQuota === null ? {} : { usageLimitResetAt: modelQuota.resetAt }),
               };
             }),
+          );
+          return {
+            providerInstanceId: provider.instanceId,
+            driverKind: provider.driver,
+            displayName: provider.displayName ?? null,
+            models,
             ...(omitted === 0 ? {} : { omittedModels: omitted }),
             ...(provider.supportedRuntimeModes === undefined ||
             provider.supportedRuntimeModes.length === 0
@@ -3712,6 +3814,22 @@ const make = Effect.gen(function* () {
             constraints: [...constraints],
           };
         }),
+      );
+      return {
+        parentThreadId: parent?.thread.id ?? null,
+        inheritedProviderInstanceId: inherited?.instanceId ?? null,
+        inheritedModel: inherited?.model ?? null,
+        inheritedOptions:
+          knownOptions(
+            inherited?.options,
+            providers
+              .find((provider) => provider.instanceId === inherited?.instanceId)
+              ?.models.find((model) => model.slug === inherited?.model)?.capabilities
+              ?.optionDescriptors,
+          ) ?? [],
+        runtimeMode: limits.runtimeMode,
+        interactionMode: limits.interactionMode,
+        providers: capabilityProviders,
         features: {
           appOwnedSubagents: true,
           asyncPolling: true,
@@ -3782,7 +3900,27 @@ const make = Effect.gen(function* () {
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
         skipAdvertisedModelCheck: isRetryOfAcceptedDelegation,
+        preferAvailableQuota: !isRetryOfAcceptedDelegation,
       });
+      if (!isRetryOfAcceptedDelegation) {
+        const quotaLimit = yield* DelegateLaunches.activeProviderQuotaLimit({
+          provider: target.provider,
+          model: target.modelSelection.model,
+          nowMs: DateTime.toEpochMillis(yield* DateTime.now),
+          launches: delegateLaunches,
+          usageSources: usageLimitSources,
+        });
+        if (quotaLimit !== null) {
+          return yield* failure(
+            "provider_unavailable",
+            DelegateLaunches.formatQuotaLimitFailure(
+              target.modelSelection.instanceId,
+              target.modelSelection.model,
+              quotaLimit.resetAt,
+            ),
+          );
+        }
+      }
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
         input.runtimeMode,

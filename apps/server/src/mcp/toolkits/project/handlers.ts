@@ -37,6 +37,8 @@ import * as Repositories from "../../../sourceControl/SourceControlRepositorySer
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as DelegateLaunches from "../../../orchestration-v2/DelegateLaunches.ts";
+import * as UsageLimitSources from "../../../usage/UsageLimitSources.ts";
 import * as DateTime from "effect/DateTime";
 import { replaceHiddenModel } from "@t3tools/shared/listedModels";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -625,11 +627,37 @@ const launchesThread = McpToolAccess.startsThreads(
           : runtimeMode;
       if (!replaying) {
         const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+        const provider = providers.find(
+          (candidate) => candidate.instanceId === modelSelection.instanceId,
+        );
+        if (input.delegatedFrom !== undefined && provider !== undefined) {
+          const launches = Option.getOrUndefined(
+            yield* Effect.serviceOption(DelegateLaunches.DelegateLaunches),
+          );
+          const usageSources = Option.getOrUndefined(
+            yield* Effect.serviceOption(UsageLimitSources.UsageLimitSources),
+          );
+          const quotaLimit = yield* DelegateLaunches.activeProviderQuotaLimit({
+            provider,
+            model: modelSelection.model,
+            nowMs: DateTime.toEpochMillis(yield* DateTime.now),
+            launches,
+            usageSources,
+          });
+          if (quotaLimit !== null) {
+            return yield* new OrchestratorMcpFailure({
+              code: "provider_unavailable",
+              message: DelegateLaunches.formatQuotaLimitFailure(
+                modelSelection.instanceId,
+                modelSelection.model,
+                quotaLimit.resetAt,
+              ),
+            });
+          }
+        }
         startedRuntimeMode = yield* resolveRuntimeMode(startedRuntimeMode, input.runtimeMode, {
           modelSelection,
-          supportedRuntimeModes: providers.find(
-            (provider) => provider.instanceId === modelSelection.instanceId,
-          )?.supportedRuntimeModes,
+          supportedRuntimeModes: provider?.supportedRuntimeModes,
         });
       }
       const launchedFrom = McpInvocationContext.callerThread(scope);
