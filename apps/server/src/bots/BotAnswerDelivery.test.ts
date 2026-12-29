@@ -271,7 +271,7 @@ it.effect("keeps findings after progress clauses and ignores progress with links
       "Sprawdzam `https://example.org/logs?query=1`. Dam znać.",
     ];
     for (const [index, text] of [...findings, ...progress].entries())
-      yield* receive(yield* finish(index + 1, text));
+      yield* receive(yield* finish(index + 1, text, { createdBy: "user", creationSource: "web" }));
     assert.deepEqual((yield* results).map(({ body }) => body).sort(), findings.sort());
   }).pipe(Effect.provide(resultsLayer)),
 );
@@ -362,7 +362,7 @@ it.effect(
     }).pipe(Effect.provide(resultsLayer)),
 );
 
-it.effect("separates late launch and MCP answers from another run's explicit card", () =>
+it.effect("separates late launch and user follow-up answers from another run's explicit card", () =>
   Effect.gen(function* () {
     const { client, receive, finish, results } = yield* topicResults();
     const first = yield* finish(1, "The pilot starts Monday.");
@@ -382,9 +382,14 @@ it.effect("separates late launch and MCP answers from another run's explicit car
     yield* client.setStatus({ cardId: card.id, status: "later" });
     yield* receive(first);
     yield* receive(intake);
-    const followup = yield* finish(3, "The test group has ten members.");
+    const followup = yield* finish(3, "The test group has ten members.", {
+      createdBy: "user",
+      creationSource: "web",
+    });
     yield* receive(followup);
-    yield* receive(yield* finish(4, "The venue is booked."));
+    yield* receive(
+      yield* finish(4, "The venue is booked.", { createdBy: "user", creationSource: "web" }),
+    );
     yield* client.setStatus({ cardId: card.id, status: "dismissed" });
     yield* receive(intake);
     yield* receive(first);
@@ -401,10 +406,16 @@ it.effect("an older sender's prior post does not hide new work during an upgrade
     const { client, finish, receive, results } = yield* topicResults();
     using clock = vi.spyOn(Date, "now").mockReturnValue(1);
     const { card } = yield* client.post(post);
-    const task = yield* finish(2, "The venue is available.");
+    const task = yield* finish(2, "The venue is available.", {
+      createdBy: "user",
+      creationSource: "web",
+    });
     clock.mockReturnValue(3);
     yield* client.setStatus({ cardId: card.id, status: "later" });
-    const budget = yield* finish(3, "Please confirm the budget.");
+    const budget = yield* finish(3, "Please confirm the budget.", {
+      createdBy: "user",
+      creationSource: "web",
+    });
     yield* client.post({ ...post, reportRunId: budget.payload.id });
     yield* receive(task);
     yield* receive(budget);
@@ -846,11 +857,19 @@ it.effect.each([0, 1, 2])(
         );
       }
       for (const event of events) yield* receive(event);
-      const { cards = [] } = yield* client.cards({ botId: bot.id });
-      assert.deepEqual(cards.map((card) => card.body).sort(), [
-        "Budget approved.",
-        "Launch on Monday.",
-      ]);
+      const { cards: all = [] } = yield* client.cards({ botId: bot.id, status: "all" });
+      assert.deepEqual(
+        all
+          .filter((card) => card.id !== first.id && card.id !== second.id)
+          .map((card) => card.body)
+          .sort(),
+        ["Budget approved.", "Launch on Monday."],
+      );
+      const { cards: open = [] } = yield* client.cards({ botId: bot.id });
+      assert.deepEqual(
+        open.map((card) => card.body).sort(),
+        reported === 0 ? ["Budget approved."] : ["Budget approved.", "Launch on Monday."],
+      );
     }).pipe(Effect.provide(resultsLayer)),
 );
 
@@ -1242,4 +1261,312 @@ it.effect("delivers automatic result cards even when the thread title mentions a
       ],
     );
   }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect("ignores internal peer-agent MCP thread_send pings and their wakes", () =>
+  Effect.gen(function* () {
+    const { client, store, finish, receive, results } = yield* topicResults();
+    yield* receive(yield* finish(1, "Initial launch result."));
+    const peer = yield* finish(2, "Ack from peer coordination.");
+    yield* receive(peer);
+    yield* receive(
+      yield* finish(3, "Peer background check finished.", {
+        creationSource: "server",
+        notification: completedJobs(peer.payload.id),
+      }),
+    );
+    const resumedNow = DateTime.makeUnsafe(4);
+    const resumed = makeRun(target.threadId, RunId.make("turn-4"), resumedNow, {
+      ordinal: 4,
+      manualContinuationOfRunId: peer.payload.id,
+    });
+    yield* store.apply(
+      turnItemUpdatedEvent(
+        "item-4",
+        makeTurnItem(target.threadId, TurnItemId.make("result-4"), resumedNow, {
+          type: "assistant_message",
+          phase: "final_answer",
+          runId: resumed.id,
+          messageId: MessageId.make("answer-4"),
+          text: "Resumed peer coordination.",
+          streaming: false,
+        }),
+      ),
+    );
+    const resumedEvent = runEvent("done-4", "run.updated", resumed);
+    yield* store.apply(resumedEvent);
+    yield* receive(resumedEvent);
+    assert.deepEqual(
+      (yield* results).map(({ body }) => body),
+      ["Initial launch result."],
+    );
+    yield* receive(
+      yield* finish(5, "Direct user answer.", { createdBy: "user", creationSource: "web" }),
+    );
+    const { version } = yield* client.threads(bot.id);
+    yield* receive(
+      yield* finish(6, "Linked dashboard answer.", {
+        context: {
+          version: 1,
+          records: [],
+          botReplyTo: { intakeBotId: bot.id, cardIds: [], fleetVersion: version },
+        },
+      }),
+    );
+    const all = yield* results;
+    assert.deepEqual(all.map(({ body }) => body).sort(), [
+      "Direct user answer.",
+      "Initial launch result.",
+      "Linked dashboard answer.",
+    ]);
+    assert.deepEqual(
+      all.filter((card) => card.status === "open").map(({ body }) => body),
+      ["Linked dashboard answer."],
+    );
+  }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect(
+  "supersedes prior open non-question automatic replies while keeping snoozed, explicit and question cards",
+  () =>
+    Effect.gen(function* () {
+      const { client, finish, receive, results } = yield* topicResults();
+      const { card: explicit } = yield* client.post({
+        ...post,
+        kind: "reply",
+        items: [],
+        title: "Explicit",
+        body: "Worker explicit reply.",
+        reportRunId: RunId.make("explicit-run"),
+      });
+      const first = yield* finish(1, "First status update.");
+      yield* receive(first);
+      const second = yield* finish(2, "Snoozed status update.", {
+        createdBy: "user",
+        creationSource: "web",
+      });
+      yield* receive(second);
+      const snoozed = (yield* results).find((c) => c.body === "Snoozed status update.")!;
+      yield* client.setStatus({ cardId: snoozed.id, status: "later" });
+      const third = yield* finish(3, "Should we deploy tonight?", {
+        createdBy: "user",
+        creationSource: "web",
+      });
+      yield* receive(third);
+      const fourth = yield* finish(
+        4,
+        "Checked `foo?.bar` at https://example.org/logs?v=1 with no errors.",
+        { createdBy: "user", creationSource: "web" },
+      );
+      yield* receive(fourth);
+      const fifth = yield* finish(5, "Final status update.", {
+        createdBy: "user",
+        creationSource: "web",
+      });
+      yield* receive(fifth);
+      // Replay of already-dismissed runs must stay idempotent.
+      yield* receive(first);
+      yield* receive(fourth);
+      const all = yield* results;
+      const byBody = new Map(all.map((card) => [card.body, card.status]));
+      assert.equal(byBody.get(explicit.body), "open");
+      assert.equal(byBody.get("First status update."), "dismissed");
+      assert.equal(byBody.get("Snoozed status update."), "later");
+      assert.equal(byBody.get("Should we deploy tonight?"), "open");
+      assert.equal(
+        byBody.get("Checked `foo?.bar` at https://example.org/logs?v=1 with no errors."),
+        "dismissed",
+      );
+      assert.equal(byBody.get("Final status update."), "open");
+      assert.equal(all.length, 6);
+      // A failed post must not dismiss the previous open automatic reply card.
+      const failingReceive = yield* BotResults.make(target.environmentId).pipe(
+        Effect.provideService(WorkerdBotsClient, {
+          ...client,
+          post: () => Effect.fail(failure("Fleet unavailable.")),
+        }),
+      );
+      const sixth = yield* finish(6, "Unposted update.", {
+        createdBy: "user",
+        creationSource: "web",
+      });
+      yield* Effect.flip(failingReceive(sixth));
+      assert.equal(
+        (yield* results).find((card) => card.body === "Final status update.")?.status,
+        "open",
+      );
+    }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect(
+  "holds unordered bullet lists behind background work and suppresses progress wakes without a question or plan",
+  () =>
+    Effect.gen(function* () {
+      const { store, finish, results } = yield* topicResults();
+      const receive = yield* BotResults.make(target.environmentId);
+      const provider = makeProviderThread(
+        target.threadId,
+        ProviderThreadId.make("provider"),
+        DateTime.makeUnsafe(1),
+      );
+      yield* store.apply(
+        providerThreadUpdatedEvent("pending", {
+          ...provider,
+          pendingBackgroundTasks: [
+            { kind: "command", taskId: "build", awaited: true, runId: RunId.make("turn-1") },
+          ],
+        }),
+      );
+      yield* receive(yield* finish(1, "- x64: building\n- arm64: building"));
+      yield* store.apply(
+        providerThreadUpdatedEvent("pending-2", {
+          ...provider,
+          pendingBackgroundTasks: [
+            { kind: "command", taskId: "build-2", awaited: true, runId: RunId.make("turn-2") },
+          ],
+        }),
+      );
+      yield* receive(
+        yield* finish(2, "## Build matrix\n\n- x64: building\n- arm64: building", {
+          createdBy: "user",
+          creationSource: "web",
+        }),
+      );
+      yield* store.apply(
+        providerThreadUpdatedEvent("pending-3", {
+          ...provider,
+          pendingBackgroundTasks: [
+            { kind: "command", taskId: "build-3", awaited: true, runId: RunId.make("turn-3") },
+          ],
+        }),
+      );
+      yield* receive(
+        yield* finish(3, "1. Building x64\n2. Building arm64", {
+          createdBy: "user",
+          creationSource: "web",
+        }),
+      );
+      assert.isEmpty(yield* results);
+      yield* store.apply(providerThreadUpdatedEvent("idle", provider));
+      for (const [offset, [kind, body]] of (
+        [
+          ["background_task", "- x64: running\n- arm64: running"],
+          ["command", "## Progress\n\n1. Step one done\n2. Waiting for step two"],
+          ["monitor", "Build still running."],
+        ] as const
+      ).entries()) {
+        yield* receive(
+          yield* finish(4 + offset, body, {
+            creationSource: "server",
+            notification: {
+              source: { kind },
+              outcome: "updated",
+              sourceRunId: RunId.make("turn-1"),
+              summary: "Still running",
+            },
+          }),
+        );
+      }
+      assert.isEmpty(yield* results);
+      yield* receive(
+        yield* finish(7, "Should I cancel the slow build?", {
+          creationSource: "server",
+          notification: {
+            source: { kind: "background_task" },
+            outcome: "updated",
+            sourceRunId: RunId.make("turn-1"),
+            summary: "Still running",
+          },
+        }),
+      );
+      const planNow = DateTime.makeUnsafe(8);
+      const planRun = makeRun(target.threadId, RunId.make("turn-8"), planNow, { ordinal: 8 });
+      yield* store.apply(
+        messageUpdatedEvent(
+          "prompt-8",
+          makeMessage(target.threadId, planRun.userMessageId, planNow, {
+            runId: planRun.id,
+            role: "user",
+            createdBy: "agent",
+            creationSource: "server",
+            notification: {
+              source: { kind: "monitor" },
+              outcome: "updated",
+              sourceRunId: RunId.make("turn-1"),
+              summary: "Still running",
+            },
+          }),
+        ),
+      );
+      yield* store.apply(
+        turnItemUpdatedEvent(
+          "plan-8",
+          makeTurnItem(target.threadId, TurnItemId.make("plan-8"), planNow, {
+            type: "proposed_plan",
+            planId: PlanId.make("fallback"),
+            markdown: "## Fallback plan",
+            runId: planRun.id,
+            streaming: false,
+          }),
+        ),
+      );
+      const planEvent = runEvent("done-8", "run.updated", planRun);
+      yield* store.apply(planEvent);
+      yield* receive(planEvent);
+      assert.deepEqual((yield* results).map(({ body }) => body).sort(), [
+        "## Fallback plan",
+        "Should I cancel the slow build?",
+      ]);
+    }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect(
+  "prefers a later unphased assistant message over an earlier final_answer in the same run",
+  () =>
+    Effect.gen(function* () {
+      const { store, receive, results } = yield* topicResults();
+      const now = DateTime.makeUnsafe(1);
+      const run = makeRun(target.threadId, RunId.make("turn-1"), now, { ordinal: 1 });
+      yield* store.apply(
+        messageUpdatedEvent(
+          "prompt-1",
+          makeMessage(target.threadId, run.userMessageId, now, {
+            runId: run.id,
+            role: "user",
+            createdBy: "agent",
+            creationSource: "mcp",
+          }),
+        ),
+      );
+      const items = [
+        { phase: "final_answer" as const, text: "Earlier mid-run summary." },
+        { phase: undefined, text: "Actual final result after background timer." },
+        { phase: "commentary" as const, text: "Internal commentary." },
+        { phase: undefined, text: "OK" },
+      ];
+      for (const [index, entry] of items.entries()) {
+        const id = "multi-" + index;
+        yield* store.apply(
+          turnItemUpdatedEvent(
+            id,
+            makeTurnItem(target.threadId, TurnItemId.make(id), now, {
+              type: "assistant_message",
+              runId: run.id,
+              ordinal: index + 1,
+              messageId: MessageId.make(id),
+              ...(entry.phase ? { phase: entry.phase } : {}),
+              text: entry.text,
+              streaming: false,
+            }),
+          ),
+        );
+      }
+      const done = runEvent("done-1", "run.updated", run);
+      yield* store.apply(done);
+      yield* receive(done);
+      assert.deepEqual(
+        (yield* results).map(({ body }) => body),
+        ["Actual final result after background timer."],
+      );
+    }).pipe(Effect.provide(resultsLayer)),
 );

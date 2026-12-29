@@ -26,7 +26,7 @@ import {
 } from "../orchestration-v2/ProjectionStore.ts";
 import { continuationSource } from "../orchestration-v2/usageLimitRecovery.ts";
 import { forkParked } from "../serverActivation.ts";
-import { isIndependentTopic } from "./botTopic.ts";
+import { isAutomaticReplyCard, isIndependentTopic } from "./botTopic.ts";
 import { WorkerdBotsClient } from "./WorkerdBotsClient.ts";
 
 const ACKNOWLEDGEMENT =
@@ -49,18 +49,24 @@ function isProgressClause(part: string) {
   );
 }
 
+const QUESTION_MARK = /[?？؟﹖⁇⁈⁉]/u;
+
 // Keep link labels but ignore destinations, bare URLs and code when reading the prose.
-function classifyReply(text: string) {
+function parseReplyProse(text: string) {
   let tree;
   try {
     tree = parseMarkdownWithMath(text);
   } catch {
     // Deeply nested Markdown can exceed the parser's stack. Keep the original reply.
-    return "result";
+    return undefined;
   }
+  let hasHeading = false;
+  let hasOrderedMultiStepList = false;
   const parts: string[] = [];
-  const visit = (node: (typeof tree.children)[number]): boolean => {
-    if (node.type === "list" && node.children.length > 1) return true;
+  const visit = (node: (typeof tree.children)[number]) => {
+    if (node.type === "heading") hasHeading = true;
+    if (node.type === "list" && node.ordered === true && node.children.length > 1)
+      hasOrderedMultiStepList = true;
     if (node.type === "text") parts.push(node.value);
     if (node.type === "link" && node.children.length === 1) {
       const label = node.children[0];
@@ -70,17 +76,33 @@ function classifyReply(text: string) {
       ) {
         const end = scriptPunctuationAfterAscii(label.value);
         if (end > 0) parts.push(label.value.slice(end));
-        return false;
+        return;
       }
     }
-    if ("children" in node && node.children.some(visit)) return true;
+    if ("children" in node) {
+      for (const child of node.children) visit(child);
+    }
     if (node.type === "paragraph" || node.type === "heading" || node.type === "break")
       parts.push("\n");
-    return false;
   };
-  if (tree.children.some(visit)) return "actionable";
-  const prose = parts.join("").trim();
-  if (/[?？؟﹖⁇⁈⁉]/u.test(prose)) return "actionable";
+  for (const child of tree.children) visit(child);
+  return {
+    prose: parts.join("").trim(),
+    isWrittenPlan: hasHeading && hasOrderedMultiStepList,
+  };
+}
+
+function hasQuestion(text: string) {
+  const parsed = parseReplyProse(text);
+  return QUESTION_MARK.test(parsed ? parsed.prose : text);
+}
+
+function classifyReply(text: string): "interim" | "question" | "plan" | "result" {
+  const parsed = parseReplyProse(text);
+  if (!parsed) return QUESTION_MARK.test(text) ? "question" : "result";
+  const { prose, isWrittenPlan } = parsed;
+  if (QUESTION_MARK.test(prose)) return "question";
+  if (isWrittenPlan) return "plan";
   // A Polish indirect question ("sprawdzę, czy …") belongs to the preceding verb.
   const clauses = prose
     .replace(/,(?=\s+czy\s)/giu, "")
@@ -90,13 +112,18 @@ function classifyReply(text: string) {
 
 function finalReply(run: OrchestrationV2Run, items: ReadonlyArray<OrchestrationV2TurnItem>) {
   let plan = "";
-  let final: { text: string; checkWorkAt: DateTime.Utc | undefined } | undefined;
-  let unphased: typeof final;
+  let message:
+    | {
+        text: string;
+        checkWorkAt: DateTime.Utc | undefined;
+        bypassProgressWake: boolean;
+      }
+    | undefined;
   for (const item of items) {
     if (item.parentItemId || item.providerThreadId !== run.providerThreadId) continue;
     if (item.type === "proposed_plan" && !item.streaming && item.markdown.trim()) {
       plan = item.markdown.trim();
-      unphased = undefined;
+      message = undefined;
     }
     if (
       item.type !== "assistant_message" ||
@@ -109,18 +136,40 @@ function finalReply(run: OrchestrationV2Run, items: ReadonlyArray<OrchestrationV
     if (!text) continue;
     const kind = classifyReply(text);
     if (kind === "interim") continue;
-    const message = {
+    message = {
       text,
-      checkWorkAt: kind === "actionable" ? undefined : (item.completedAt ?? item.updatedAt),
+      checkWorkAt:
+        kind === "question" || kind === "plan" ? undefined : (item.completedAt ?? item.updatedAt),
+      bypassProgressWake: kind === "question",
     };
-    if (item.phase === "final_answer") final = message;
-    else unphased = message;
   }
-  const message = final ?? unphased;
   let body = message?.text ?? "";
   if (plan && !body.includes(plan)) body = plan.includes(body) ? plan : plan + "\n\n" + body;
   // A plan or a question is actionable even while the worker waits on another job.
-  return { body, checkWorkAt: plan ? undefined : message?.checkWorkAt };
+  return {
+    body,
+    checkWorkAt: plan ? undefined : message?.checkWorkAt,
+    bypassProgressWake: Boolean(plan) || Boolean(message?.bypassProgressWake),
+  };
+}
+
+function isPeerAgentMcpSend(
+  origin: OrchestrationV2Run,
+  messages: readonly OrchestrationV2ConversationMessage[],
+) {
+  return (
+    origin.ordinal > 1 &&
+    messages.length > 0 &&
+    messages.every(
+      (message) =>
+        message.createdBy === "agent" &&
+        message.creationSource === "mcp" &&
+        message.context?.botReplyTo === undefined &&
+        message.scheduledTaskId === undefined &&
+        message.delegatedCompletion === undefined &&
+        message.notification === undefined,
+    )
+  );
 }
 
 interface ResultSource {
@@ -159,6 +208,7 @@ const resultSources = Effect.fnUntraced(function* (
               (notification?.sourceRunId ? [notification.sourceRunId] : [])
             );
           });
+      if (!parents.length && isPeerAgentMcpSend(origin, messages)) continue;
       sources.push({ origin, reply, parents });
       for (const id of parents) {
         if (seen.has(id)) continue;
@@ -324,7 +374,7 @@ export const make = Effect.fn("BotResults.make")(function* (
         turnItemStatuses: ["completed"],
       },
     );
-    const { body, checkWorkAt } = finalReply(run, turnItems);
+    const { body, checkWorkAt, bypassProgressWake } = finalReply(run, turnItems);
     if (!body) return;
     if (
       !latest &&
@@ -338,12 +388,13 @@ export const make = Effect.fn("BotResults.make")(function* (
       });
       if (isQuietRunForShell(run, records)) return;
     }
+    if (
+      !bypassProgressWake &&
+      !inputs.some(({ context }) => context?.botReplyTo) &&
+      isBackgroundWakeRunForShell(run, { messages: inputs })
+    )
+      return;
     if (checkWorkAt) {
-      if (
-        !inputs.some(({ context }) => context?.botReplyTo) &&
-        isBackgroundWakeRunForShell(run, { messages: inputs })
-      )
-        return;
       if (hasJobWake && (yield* hasJobWake(threadId, run.id, checkWorkAt))) return;
       const pending = shell.pendingBackgroundTasks ?? [];
       if (
@@ -370,7 +421,7 @@ export const make = Effect.fn("BotResults.make")(function* (
     )
       return;
     if ((yield* client.getBot(botId)).archived) return;
-    yield* client.post({
+    const posted = yield* client.post({
       ...target,
       botId,
       title: thread.title,
@@ -380,6 +431,30 @@ export const make = Effect.fn("BotResults.make")(function* (
       selectionMode: "none",
       dedupeKey,
     });
+    if (!posted.created) return;
+    const answeringCardIds = new Set(
+      sources.flatMap(({ reply }) => reply?.context?.botReplyTo?.cardIds ?? []),
+    );
+    const superseded = topic.filter(
+      (card) =>
+        card.botId === botId &&
+        card.id !== posted.card.id &&
+        !answeringCardIds.has(card.id) &&
+        card.status === "open" &&
+        isAutomaticReplyCard(card) &&
+        !hasQuestion(card.body),
+    );
+    for (const card of superseded) {
+      yield* client.setStatus({ cardId: card.id, status: "dismissed" }).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("Could not dismiss superseded automatic bot reply card", {
+            threadId,
+            cardId: card.id,
+            error,
+          }),
+        ),
+      );
+    }
   });
 });
 

@@ -199,3 +199,57 @@ it.effect(
       assert.equal((yield* client.threads(bot.id)).threads[0]?.status, "active");
     }).pipe(Effect.provide(layer)),
 );
+
+it.effect(
+  "dismisses open automatic result replies on explicit reply/done posts and allows closing",
+  () =>
+    Effect.gen(function* () {
+      const client = yield* WorkerdBotsClient;
+      const guard = yield* BotCompletionGuard.make(
+        () => Effect.succeed(idle),
+        () => Effect.succeed(["Add a health check"]),
+        () => Effect.succeed(accepted),
+      );
+      const worker = operations(client, guard, target, "Worker", bot.id);
+      const postAuto = (run: string, body: string) =>
+        client.post({
+          ...target,
+          botId: bot.id,
+          kind: "reply",
+          title: "Worker",
+          body,
+          automaticResult: true,
+          selectionMode: "none",
+          dedupeKey: "result:" + run,
+        });
+      const { card: auto1 } = yield* postAuto("run-1", "First automatic summary.");
+      const { card: auto2 } = yield* postAuto("run-2", "Need anything else?");
+      const { card: snoozedAuto } = yield* postAuto("run-3", "Snoozed automatic summary.");
+      yield* client.setStatus({ cardId: snoozedAuto.id, status: "later" });
+      // Cannot close without an accepted done card even when only automatic replies exist.
+      yield* Effect.flip(worker.update({ status: "closed" }));
+      // Explicit reply dismisses open automatic result:* cards, leaving snoozed ones untouched.
+      const { card: explicitReply } = yield* worker.post({
+        kind: "reply",
+        title: "Progress",
+        body: "Explicit reply from worker.",
+      });
+      assert.equal((yield* client.getCard(auto1.id)).status, "dismissed");
+      assert.equal((yield* client.getCard(auto2.id)).status, "dismissed");
+      assert.equal((yield* client.getCard(snoozedAuto.id)).status, "later");
+      assert.equal((yield* client.getCard(explicitReply.id)).status, "open");
+      // Explicit done dismisses any new open automatic result:* cards.
+      const { card: auto4 } = yield* postAuto("run-4", "Another automatic summary.");
+      yield* worker.post(done);
+      assert.equal((yield* client.getCard(auto4.id)).status, "dismissed");
+      // Explicit open reply and snoozed automatic reply still block closing.
+      yield* Effect.flip(worker.update({ status: "closed" }));
+      yield* client.setStatus({ cardId: explicitReply.id, status: "dismissed" });
+      yield* Effect.flip(worker.update({ status: "closed" }));
+      yield* client.setStatus({ cardId: snoozedAuto.id, status: "dismissed" });
+      // Even a racing open automatic result:* card does not block closing once done is verified.
+      const { card: racingAuto } = yield* postAuto("run-5", "Late automatic summary.");
+      assert.equal((yield* client.getCard(racingAuto.id)).status, "open");
+      assert.equal((yield* worker.update({ status: "closed" })).thread.status, "closed");
+    }).pipe(Effect.provide(layer)),
+);
