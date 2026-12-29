@@ -27,6 +27,8 @@ function fixture(cards: BotCardRecord[] = [card("a")]) {
     commands,
     loading: false,
     error: null,
+    schemaError: false,
+    pageBehindVersion: null as string | null,
     unavailable: false,
     canEdit: true,
     draftScope: randomUUID(),
@@ -963,4 +965,47 @@ it("keeps image replies scoped to the card through a failed send and a separate 
     images: [expect.objectContaining({ name: "rollout.png" })],
   });
   await button("Remove rollout.png").click();
+});
+
+it("offers Reload on schema decode errors and omits Ack when a reply card has choices", async () => {
+  await page.viewport(1200, 820);
+  const data = fixture([card("choice-reply", { kind: "reply", selectionMode: "single" })]);
+  await using screen = await render(
+    <Dashboard
+      botId={bot.id}
+      data={{
+        ...data,
+        cards: [],
+        error: "This page could not read the server's response. Reload to update.",
+        schemaError: true,
+        pageBehindVersion: "1.9.0",
+      }}
+    />,
+    { router: "/bots/release" },
+  );
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("iglo.code 1.9.0 is installed. Reload to use it.");
+  await expect.element(button("Reload")).toBeVisible();
+
+  await screen.rerender(
+    <Dashboard
+      botId={bot.id}
+      data={{
+        ...data,
+        cards: [],
+        error: "Cannot reach Fleet.",
+        schemaError: false,
+        pageBehindVersion: null,
+      }}
+    />,
+  );
+  await expect.element(screen.getByRole("alert")).toHaveTextContent("Cannot reach Fleet.");
+  await expect.element(button("Reload")).not.toBeInTheDocument();
+
+  await screen.rerender(<Dashboard botId={bot.id} data={data} />);
+  await expect.element(button("Ack")).not.toBeInTheDocument();
+  await expect.element(button("Send")).toBeDisabled();
+  await screen.getByRole("radio").first().click();
+  await expect.element(button("Send")).toBeEnabled();
 });

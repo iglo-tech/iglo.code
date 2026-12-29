@@ -1,10 +1,17 @@
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import {
   ChatImageAttachment,
   getProviderAttachmentLimitError,
   isProviderSendTurnSupportedImageMimeType,
 } from "./chatAttachment.ts";
-import { EnvironmentId, RunId, ThreadId } from "./baseSchemas.ts";
+import {
+  EnvironmentId,
+  ForwardCompatibleArray,
+  ForwardCompatibleNullable,
+  RunId,
+  ThreadId,
+} from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
 
 const optional = Schema.optionalKey;
@@ -12,6 +19,16 @@ const text = Schema.NonEmptyString;
 export const BotId = text;
 export const BotCardId = text;
 export const BotCardKind = Schema.Literals(["decision", "question", "blocker", "reply", "done"]);
+const isBotCardKind = Schema.is(BotCardKind);
+export const ReceivedBotCardKind = text.pipe(
+  Schema.decodeTo(
+    BotCardKind,
+    SchemaTransformation.transform({
+      decode: (value): BotCardKind => (isBotCardKind(value) ? value : "reply"),
+      encode: (value) => value,
+    }),
+  ),
+);
 export const BotCardStatus = Schema.Literals(["open", "later", "answered", "dismissed"]);
 export const BotCardSelectionMode = Schema.Literals(["none", "single", "multi"]);
 export const BotCardActionKind = Schema.Literals(["explain", "describe", "recommend", "visualize"]);
@@ -30,7 +47,7 @@ export const BotRecord = Schema.Struct({
   defaultEnvironmentId: Schema.NullOr(EnvironmentId),
   memoryPath: nullable,
   brief: Schema.String,
-  models: Schema.NullOr(BotModelOverrides),
+  models: ForwardCompatibleNullable(BotModelOverrides),
   archived: Schema.Boolean,
   ...dates,
   openCardCount: optional(Schema.Int),
@@ -98,19 +115,20 @@ export const BotCardRecord = Schema.Struct({
   ...BotTarget.fields,
   id: BotCardId,
   botId: BotId,
+  kind: ReceivedBotCardKind,
   dedupeKey: nullable,
   verifiedFor: optional(Schema.NullOr(Schema.Int)),
-  items,
+  items: ForwardCompatibleArray(BotCardItem),
   selectionMode: BotCardSelectionMode,
   status: BotCardStatus,
   snoozedAt: optional(Schema.NullOr(Schema.Int)),
   snoozedUntil: optional(Schema.NullOr(Schema.Int)),
-  answer: Schema.NullOr(BotCardAnswer),
-  enrichments: Schema.Array(BotCardEnrichment),
+  answer: ForwardCompatibleNullable(BotCardAnswer),
+  enrichments: ForwardCompatibleArray(BotCardEnrichment),
   ...dates,
 });
 export const ListInput = Schema.Struct({ includeArchived: optional(Schema.Boolean) });
-export const ListResult = Schema.Struct({ version, bots: Schema.Array(BotRecord) });
+export const ListResult = Schema.Struct({ version, bots: ForwardCompatibleArray(BotRecord) });
 export const UpsertInput = Schema.Struct({
   id: optional(BotId),
   slug: text,
@@ -125,13 +143,15 @@ export const ArchiveInput = Schema.Struct({ id: BotId, archived: Schema.Boolean 
 export const BotResult = Schema.Struct({ version, bot: BotRecord });
 export const ThreadsResult = Schema.Struct({
   version,
-  threads: Schema.Array(
+  threads: ForwardCompatibleArray(
     Schema.Struct({
       ...BotThreadRecord.fields,
       lastReportVersion: optional(version),
       runReportVersion: optional(version),
       untaggedReportAt: optional(Schema.NullOr(Schema.Int)),
-      runReports: optional(Schema.Array(Schema.Struct({ runId: Schema.NullOr(RunId), version }))),
+      runReports: optional(
+        ForwardCompatibleArray(Schema.Struct({ runId: Schema.NullOr(RunId), version })),
+      ),
     }),
   ),
 });
@@ -144,7 +164,7 @@ export const CardsInput = Schema.Struct({
 export const CardsResult = Schema.Struct({
   version,
   unchanged: optional(Schema.Boolean),
-  cards: optional(Schema.Array(BotCardRecord)),
+  cards: optional(ForwardCompatibleArray(BotCardRecord)),
 });
 const attachments = optional(
   Schema.Array(

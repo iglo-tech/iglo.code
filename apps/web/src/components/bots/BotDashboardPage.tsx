@@ -99,7 +99,17 @@ export function Dashboard({
   const navigate = useNavigate();
   const router = useRouter();
   const location = useLocation();
-  const { bots, cards, commands, canEdit, error, unavailable, loading } = data;
+  const {
+    bots,
+    cards,
+    commands,
+    canEdit,
+    error,
+    schemaError,
+    pageBehindVersion,
+    unavailable,
+    loading,
+  } = data;
   const active = bots.filter((bot) => !bot.archived);
   const archived = bots.filter((bot) => bot.archived);
   const bot = bots.find((b) => b.id === botId);
@@ -224,7 +234,12 @@ export function Dashboard({
     const current = canvas.current;
     const result = await response.submit(async (latest) => {
       if (availableChoices(latest, card).length !== latest.selectedOptionIds.length) return null;
-      const answer = answerFor(draftForCard(latest, card), card.kind, !!response.images.length);
+      const answer = answerFor(
+        draftForCard(latest, card),
+        card.kind,
+        !!response.images.length,
+        card.selectionMode,
+      );
       if (!answer) return null;
       const saved = await commands.answer({
         cardId: card.id,
@@ -326,7 +341,18 @@ export function Dashboard({
               >{gt`Fleet setup`}</a>
             </p>
           ) : error ? (
-            <p role="alert">{error}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p role="alert">
+                {schemaError && pageBehindVersion !== null
+                  ? gt`iglo.code ${{ version: pageBehindVersion }} is installed. Reload to use it.`
+                  : error}
+              </p>
+              {(schemaError || pageBehindVersion !== null) && (
+                <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
+                  {gt`Reload`}
+                </Button>
+              )}
+            </div>
           ) : loading ? (
             <Spinner />
           ) : botId && !bot ? (

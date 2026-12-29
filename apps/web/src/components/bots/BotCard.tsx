@@ -27,7 +27,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
-import { answerFor, type Draft, type Change, type Note } from "./botCards.logic";
+import { answerFor, canAckCard, type Draft, type Change, type Note } from "./botCards.logic";
 
 function CardInlineMarkdown({ text }: { text: string }) {
   const source = inlineCardSource(text);
@@ -81,7 +81,7 @@ export function BotCard({
     recommend: gt`Recommend`,
     visualize: gt`Visualize`,
   };
-  const canAck = card.kind === "done" || card.kind === "reply";
+  const canAck = canAckCard(card.kind, card.selectionMode);
   const open = card.status === "open";
   const locked = disabled || busy !== null;
   const article = useRef<HTMLElement>(null);
@@ -304,9 +304,12 @@ export function BotCard({
         >
           <MessagesSquareIcon className="size-3.5" />
         </Link>
-        {canAck && open && acknowledge && answerFor(draft, card.kind)?.action === "ack" && (
-          <Button size="xs" disabled={locked} onClick={acknowledge}>{gt`Ack`}</Button>
-        )}
+        {canAck &&
+          open &&
+          acknowledge &&
+          answerFor(draft, card.kind, false, card.selectionMode)?.action === "ack" && (
+            <Button size="xs" disabled={locked} onClick={acknowledge}>{gt`Ack`}</Button>
+          )}
         <Menu>
           <MenuTrigger
             disabled={locked}

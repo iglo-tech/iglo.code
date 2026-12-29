@@ -88,7 +88,7 @@ export function BotComposer({
   const ready =
     !recipient.preparing &&
     (card
-      ? !answered && !stale && hasCardAnswer(draft, card.kind, !!images.length)
+      ? !answered && !stale && hasCardAnswer(draft, card.kind, !!images.length, card.selectionMode)
       : !!text.trim() || !!images.length);
   const submit = async () => {
     if (!ready || disabled) return;
