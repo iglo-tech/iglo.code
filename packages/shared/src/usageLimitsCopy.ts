@@ -186,3 +186,22 @@ export function formatResetsIn(
   if (style === "refill") return resolve(msg`↻ ${{ duration }}`);
   return resolve(msg`resets in ${{ duration }}`);
 }
+
+/**
+ * Short subtitle shown under a quota-unavailable model in the composer model picker.
+ * @public
+ */
+export function formatQuotaUnavailableNotice(
+  resetAt: string | null,
+  nowMs: number,
+  resolve: M = mSource,
+): string {
+  if (resetAt !== null) {
+    const resetAtMs = Date.parse(resetAt);
+    if (Number.isFinite(resetAtMs) && resetAtMs > nowMs) {
+      const duration = formatDuration(resetAtMs - nowMs, resolve);
+      return resolve(msg`Usage limit reached · resets in ${{ duration }}`);
+    }
+  }
+  return resolve(msg("Usage limit reached"));
+}

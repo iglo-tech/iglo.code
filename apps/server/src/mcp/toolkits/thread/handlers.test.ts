@@ -178,3 +178,103 @@ it.effect("queue edit keeps the context a person attached to the waiting message
     ),
   );
 });
+
+it.effect(
+  "thread_configure rejects switching to a quota-unavailable model beyond grace window",
+  () => {
+    const codexId = ProviderInstanceId.make("codex");
+    const claudeId = ProviderInstanceId.make("claudeAgent");
+    const resetAt = "2099-12-31T07:00:00.000Z";
+    const adapter = {
+      instanceId: codexId,
+      driver: ProviderDriverKind.make("codex"),
+      getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
+      planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
+      openSession: () => Effect.die("unused"),
+    };
+    const layerDependencies = Layer.mergeAll(
+      McpToolkitSupport.makeMcpTestBaseLayer({
+        name: "mcp-thread-configure-quota",
+        adapterRegistry: ProviderAdapterRegistry.layerSingle(adapter),
+      }),
+      ProviderRegistryMock.layer([
+        {
+          instanceId: claudeId,
+          driver: ProviderDriverKind.make("claudeAgent"),
+          enabled: true,
+          installed: true,
+          status: "ready",
+          version: null,
+          auth: { status: "authenticated" },
+          checkedAt: "2026-12-29T15:50:00.000Z",
+          models: [
+            {
+              slug: "claude-opus-5-6",
+              name: "Claude Opus",
+              isCustom: false,
+              capabilities: null,
+            },
+          ],
+          slashCommands: [],
+          skills: [],
+          usageLimits: {
+            checkedAt: "2026-12-29T15:50:00.000Z",
+            windows: [
+              {
+                id: "seven_day",
+                kind: "weekly",
+                label: "Weekly",
+                usedPercent: 100,
+                resetsAt: resetAt,
+              },
+            ],
+          },
+        },
+      ]),
+      Layer.succeed(McpInvocationContext.McpInvocationContext, {
+        environmentId: EnvironmentId.make("env-local"),
+        requestNamespace: "client:configure-quota",
+        thread: undefined,
+        client: { sessionId: "configure-quota", label: "Test", access: "full-access" as const },
+        issuedAt: 0,
+        capabilities: new Set(["orchestration" as const]),
+      }),
+    );
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const toolkit = yield* ThreadToolkit;
+      const threadId = ThreadId.make("thread:configure-quota");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create-configure"),
+        threadId,
+        projectId: ProjectId.make("project:configure-quota"),
+        title: "Configure quota",
+        modelSelection: { instanceId: codexId, model: "gpt-6-luna" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      const results = yield* toolkit
+        .handle("thread_configure", {
+          threadId,
+          modelSelection: { instanceId: claudeId, model: "claude-opus-5-6" },
+        })
+        .pipe(Stream.unwrap, Stream.runCollect);
+      expect(results.at(-1)?.isFailure).toBe(true);
+      expect(results.at(-1)?.result).toMatchObject({
+        code: "provider_unavailable",
+        message: expect.stringContaining(resetAt),
+      });
+    }).pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(layerHandlers).pipe(
+          Layer.provideMerge(layerDependencies),
+        ),
+      ),
+    );
+  },
+);

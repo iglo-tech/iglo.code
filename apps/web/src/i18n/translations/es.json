@@ -13437,5 +13437,14 @@
   "8d657deca274c0d6": "Contrae las actualizaciones breves de subagentes y pull requests cuando una respuesta más reciente las reemplaza. Expande el tiempo de trabajo para volver a verlas.",
   "344b046f45cf423f": "Contraer actualizaciones en segundo plano",
   "d5bb83c5a9dc2b6a": "beta contraer ocultar subagente revisión pull request seguimiento estado respuestas chat",
-  "b69a52f49e86a2bd": ["No se pudieron comprobar las actualizaciones de proveedores: ", ["machines"]]
+  "b69a52f49e86a2bd": ["No se pudieron comprobar las actualizaciones de proveedores: ", ["machines"]],
+  "6daea26ebab9cb89": ["Límite de uso alcanzado · se restablece en ", ["duration"]],
+  "0d35bc82e93bc0ec": "Límite alcanzado",
+  "820a4ddbdccd12e3": "Ocultar modelos con cuota agotada",
+  "c41a79f5965852ab": "Margen de restablecimiento (minutos)",
+  "ded221d9d1b092c3": "Trata los modelos agotados como no disponibles para los agentes cuando el restablecimiento del límite supera el margen.",
+  "a3465e1a52e056e9": "Restablecer ocultar modelos con cuota agotada al valor predeterminado",
+  "6158976851be8f9a": "Mantiene disponibles los modelos agotados si su cuota se restablece dentro de estos minutos. Establécelo en 0 para ocultarlos de inmediato.",
+  "ca68e4b8fc4b9eed": "uso cuota límite velocidad restablecer no disponible margen ocultar modelos agentes",
+  "d46261c01d354c94": "cuota margen minutos restablecer no disponible ocultar modelos"
 }

@@ -14230,5 +14230,14 @@
   "8d657deca274c0d6": "Zwija krótkie aktualizacje subagentów i pull requestów, gdy zastąpi je nowsza odpowiedź. Rozwiń czas pracy, aby zobaczyć je ponownie.",
   "344b046f45cf423f": "Zwijaj aktualizacje w tle",
   "d5bb83c5a9dc2b6a": "beta zwiń ukryj subagent recenzja pull request obserwowanie status odpowiedzi czat",
-  "b69a52f49e86a2bd": ["Nie udało się sprawdzić aktualizacji dostawców: ", ["machines"]]
+  "b69a52f49e86a2bd": ["Nie udało się sprawdzić aktualizacji dostawców: ", ["machines"]],
+  "6daea26ebab9cb89": ["Osiągnięto limit użycia · reset za ", ["duration"]],
+  "0d35bc82e93bc0ec": "Limit osiągnięty",
+  "820a4ddbdccd12e3": "Ukrywaj modele bez limitu",
+  "c41a79f5965852ab": "Okno karencji przed resetem (minuty)",
+  "ded221d9d1b092c3": "Traktuje wyczerpane modele jako niedostępne dla agentów, gdy reset limitu użycia przekracza okno karencji.",
+  "a3465e1a52e056e9": "Przywróć domyślne ukrywanie modeli bez limitu",
+  "6158976851be8f9a": "Pozostawia wyczerpane modele dostępne, jeśli ich limit zresetuje się w ciągu tylu minut. Ustaw 0, aby ukrywać natychmiast.",
+  "ca68e4b8fc4b9eed": "użycie limit kwota reset niedostępne okno karencji ukrywaj modele agenci",
+  "d46261c01d354c94": "limit kwota okno karencji minuty reset niedostępne ukrywaj modele"
 }

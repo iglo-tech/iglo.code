@@ -16,10 +16,16 @@ current when an authorized change replaces a decision.
   commands awaiting a quota-rejected wake. Preserve a parked prompt across a settings
   change and carry finished command outcomes into the single quota resume after restart.
   The parent badge discounts parked children while Stop and archive still see them.
-  Surface confirmed active quota limits on `orchestrator_capabilities`, fail new local and
-  remote `delegate_task` launches fast when the target provider or model is already
-  quota-exhausted, fail quota-blocked delegate starts immediately with `usage_limit` when
-  `autoResumeLimitedThreads` is off, and expose `delegateQuotaPaused` /
+  Surface confirmed active quota limits on `orchestrator_capabilities`, filter out models
+  whose exhaustion reset exceeds `usageLimitResetGraceMinutes` (default 60 minutes, `0` to
+  hide immediately, `null` to disable; unknown reset counts as unavailable), block new local
+  and remote agent launches (`delegate_task`, `thread_launch` with a run, `create_threads`
+  with a prompt, and `thread_configure` switching to an unavailable model) while leaving
+  future `schedule_task` edits and durable workflow step launches intact, keep models within
+  the grace window available and eligible for visible quota waits in `DelegateLaunches`,
+  fail quota-blocked delegate starts immediately with `usage_limit` when
+  `autoResumeLimitedThreads` is off and the reset exceeds the grace window, badge
+  quota-unavailable models in the composer model picker, and expose `delegateQuotaPaused` /
   `delegateQuotaResetAt` on MCP `task_status`, `thread_read`, and `thread_list` results.
 - **Workflow usage limits.** Only a step's open wait may resume its limited turn, including
   on a peer or a borrowed thread. Preserve the persisted workflow message keys and the

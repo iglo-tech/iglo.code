@@ -2752,34 +2752,36 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             (provider) => provider.providerInstanceId === claudeExhaustedId,
           );
           assert.isFalse(exhaustedCap?.canRunChildTask);
+          assert.deepEqual(exhaustedCap?.models, []);
           assert.include(exhaustedCap?.constraints.join(" ") ?? "", resetAt);
 
           const scopedCap = capabilities.providers.find(
             (provider) => provider.providerInstanceId === claudeScopedId,
           );
           assert.isTrue(scopedCap?.canRunChildTask);
-          assert.equal(
-            scopedCap?.models.find((model) => model.id === "claude-opus-5-6")?.usageLimitResetAt,
-            resetAt,
-          );
+          assert.isUndefined(scopedCap?.models.find((model) => model.id === "claude-opus-5-6"));
+          assert.isDefined(scopedCap?.models.find((model) => model.id === "claude-sonnet-5"));
           assert.isUndefined(
             scopedCap?.models.find((model) => model.id === "claude-sonnet-5")?.usageLimitResetAt,
           );
+          assert.include(scopedCap?.constraints.join(" ") ?? "", resetAt);
 
-          // OpenCode Go exhaustion marks only opencode-go/* models, not the whole instance.
+          // OpenCode Go exhaustion hides only opencode-go/* models, not the whole instance.
           const opencodeCap = capabilities.providers.find(
             (provider) => provider.providerInstanceId === opencodeId,
           );
           assert.isTrue(opencodeCap?.canRunChildTask);
-          assert.equal(
-            opencodeCap?.models.find((model) => model.id === "opencode-go/big-pickle")
-              ?.usageLimitResetAt,
-            resetAt,
+          assert.isUndefined(
+            opencodeCap?.models.find((model) => model.id === "opencode-go/big-pickle"),
+          );
+          assert.isDefined(
+            opencodeCap?.models.find((model) => model.id === "anthropic/claude-sonnet"),
           );
           assert.isUndefined(
             opencodeCap?.models.find((model) => model.id === "anthropic/claude-sonnet")
               ?.usageLimitResetAt,
           );
+          assert.include(opencodeCap?.constraints.join(" ") ?? "", resetAt);
           const openCodeGoError = yield* service
             .delegateTask(scope, {
               task: "Review PR",
@@ -2911,6 +2913,475 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                     }),
                 }),
             }),
+          ),
+        );
+      }),
+  );
+
+  it.effect(
+    "respects usageLimitResetGraceMinutes across capabilities, delegate_task, create_threads, schedule_task, and automatic restoration",
+    () =>
+      Effect.gen(function* () {
+        const antigravityPrivate = ProviderInstanceId.make("antigravity");
+        const antigravityBusiness = ProviderInstanceId.make("antigravity_firmowy");
+        const claudeUnknownReset = ProviderInstanceId.make("claude-unknown");
+        const codexSoon = ProviderInstanceId.make("codex-soon");
+        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+        const in30m = DateTime.formatIso(DateTime.makeUnsafe(nowMs + 30 * 60_000));
+        const in110m = DateTime.formatIso(DateTime.makeUnsafe(nowMs + 110 * 60_000));
+        const commands: Array<OrchestrationV2ServerCommand> = [];
+        const createdThreads: Array<ThreadId> = [];
+        let providers: ReadonlyArray<ServerProvider> = [
+          {
+            ...providerSnapshot({
+              instanceId: antigravityPrivate,
+              driver: ProviderDriverKind.make("antigravity"),
+              model: "gemini-4-neon",
+            }),
+            models: [
+              "gemini-4-neon",
+              "gemini-4-carbon",
+              "claude-opus-5-5",
+              "claude-sonnet-5-5",
+            ].map((slug) => ({
+              slug,
+              name: slug,
+              isCustom: false,
+              capabilities: null,
+            })),
+            usageLimits: {
+              checkedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs - 60_000)),
+              windows: [
+                {
+                  id: "gemini-5h",
+                  kind: "session",
+                  label: "Gemini",
+                  usedPercent: 100,
+                  resetsAt: in110m,
+                },
+                {
+                  id: "3p-5h",
+                  kind: "session",
+                  label: "Claude and GPT",
+                  usedPercent: 0,
+                  resetsAt: in110m,
+                },
+              ],
+            },
+          },
+          {
+            ...providerSnapshot({
+              instanceId: antigravityBusiness,
+              driver: ProviderDriverKind.make("antigravity"),
+              model: "gemini-4-neon",
+            }),
+            models: ["gemini-4-neon", "claude-opus-5-5"].map((slug) => ({
+              slug,
+              name: slug,
+              isCustom: false,
+              capabilities: null,
+            })),
+            usageLimits: {
+              checkedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs - 60_000)),
+              windows: [
+                {
+                  id: "gemini-5h",
+                  kind: "session",
+                  label: "Gemini",
+                  usedPercent: 34.5,
+                  resetsAt: in110m,
+                },
+              ],
+            },
+          },
+          {
+            ...providerSnapshot({
+              instanceId: claudeUnknownReset,
+              driver: ProviderDriverKind.make("claudeAgent"),
+              model: "claude-opus-5-6",
+            }),
+            usageLimits: {
+              checkedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs - 60_000)),
+              windows: [
+                {
+                  id: "seven_day",
+                  kind: "weekly",
+                  label: "Weekly",
+                  usedPercent: 100,
+                },
+              ],
+            },
+          },
+          {
+            ...providerSnapshot({
+              instanceId: codexSoon,
+              driver: ProviderDriverKind.make("codex"),
+              model: "gpt-6-luna",
+            }),
+            usageLimits: {
+              checkedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs - 60_000)),
+              windows: [
+                {
+                  id: "primary",
+                  kind: "session",
+                  label: "5-hour",
+                  usedPercent: 100,
+                  resetsAt: in30m,
+                },
+              ],
+            },
+          },
+        ];
+        const task = makeSubagent({
+          id: taskId,
+          threadId: parentThreadId,
+          childThreadId,
+          providerInstanceId: codexSoon,
+          driver: ProviderDriverKind.make("codex"),
+          model: "gpt-6-luna",
+          status: "running",
+        });
+
+        yield* Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          const settings = yield* ServerSettings.ServerSettingsService;
+
+          // Default 60m grace window: Gemini (1h50m) hidden, 3p kept, unknown hidden, 30m kept.
+          const capsDefault = yield* service.capabilities(scope, {});
+          const agPrivate = capsDefault.providers.find(
+            (provider) => provider.providerInstanceId === antigravityPrivate,
+          );
+          assert.isTrue(agPrivate?.canRunChildTask);
+          assert.deepEqual(
+            agPrivate?.models.map((model) => model.id),
+            ["claude-opus-5-5", "claude-sonnet-5-5"],
+          );
+          assert.include(agPrivate?.constraints.join(" ") ?? "", "2 models hidden");
+          assert.include(agPrivate?.constraints.join(" ") ?? "", in110m);
+
+          const agBusiness = capsDefault.providers.find(
+            (provider) => provider.providerInstanceId === antigravityBusiness,
+          );
+          assert.isTrue(agBusiness?.canRunChildTask);
+          assert.deepEqual(
+            agBusiness?.models.map((model) => model.id),
+            ["gemini-4-neon", "claude-opus-5-5"],
+          );
+          assert.deepEqual(agBusiness?.constraints, []);
+
+          const unknownCap = capsDefault.providers.find(
+            (provider) => provider.providerInstanceId === claudeUnknownReset,
+          );
+          assert.isFalse(unknownCap?.canRunChildTask);
+          assert.deepEqual(unknownCap?.models, []);
+
+          const soonCap = capsDefault.providers.find(
+            (provider) => provider.providerInstanceId === codexSoon,
+          );
+          assert.isTrue(soonCap?.canRunChildTask);
+          assert.equal(
+            soonCap?.models.find((model) => model.id === "gpt-6-luna")?.usageLimitResetAt,
+            in30m,
+          );
+
+          // Launching on exhausted model within grace window succeeds (not hard-rejected).
+          const withinGraceDelegate = yield* service.delegateTask(scope, {
+            task: "Short wait ok",
+            target: { providerInstanceId: codexSoon, model: "gpt-6-luna" },
+            mode: "async",
+            clientRequestId: "within-grace",
+          });
+          assert.equal(withinGraceDelegate.providerInstanceId, codexSoon);
+
+          // Launching on Gemini pool of antigravityPrivate fails fast; 3p pool succeeds.
+          const geminiBlocked = yield* service
+            .delegateTask(scope, {
+              task: "Use gemini",
+              target: { providerInstanceId: antigravityPrivate, model: "gemini-4-neon" },
+              mode: "async",
+              clientRequestId: "gemini-blocked",
+            })
+            .pipe(Effect.flip);
+          assert.equal(geminiBlocked.code, "provider_unavailable");
+          assert.include(geminiBlocked.message, in110m);
+
+          // Unknown resetsAt is blocked under 60m default.
+          const unknownBlocked = yield* service
+            .delegateTask(scope, {
+              task: "Use unknown reset",
+              target: { providerInstanceId: claudeUnknownReset, model: "claude-opus-5-6" },
+              mode: "async",
+              clientRequestId: "unknown-blocked",
+            })
+            .pipe(Effect.flip);
+          assert.equal(unknownBlocked.code, "provider_unavailable");
+
+          // create_threads with a prompt blocks unavailable models; without a prompt creates idle thread.
+          const createWithPromptBlocked = yield* service
+            .createThreads(scope, {
+              threads: [
+                {
+                  title: "Prompted",
+                  prompt: "Run now",
+                  target: { providerInstanceId: antigravityPrivate, model: "gemini-4-neon" },
+                },
+              ],
+              clientRequestId: "create-prompt-blocked",
+            })
+            .pipe(Effect.flip);
+          assert.equal(createWithPromptBlocked.code, "provider_unavailable");
+
+          const createIdle = yield* service.createThreads(scope, {
+            threads: [
+              {
+                title: "Idle draft",
+                target: { providerInstanceId: antigravityPrivate, model: "gemini-4-neon" },
+              },
+            ],
+            clientRequestId: "create-idle",
+          });
+          assert.lengthOf(createIdle.threads, 1);
+
+          // schedule_task still allows scheduling future runs on a currently exhausted model.
+          const scheduled = yield* service.scheduleTask(scope, {
+            projectId,
+            title: "Future run",
+            prompt: "Run tomorrow",
+            schedule: { type: "interval", everyMs: 60 * 60_000 },
+            bindToCurrentThread: false,
+            modelSelection: { instanceId: claudeUnknownReset, model: "claude-opus-5-6" },
+          });
+          assert.equal(scheduled.modelSelection?.instanceId, claudeUnknownReset);
+
+          // 2. Setting grace window to 0m hides even the 30m-reset model immediately.
+          yield* settings.updateSettings({ usageLimitResetGraceMinutes: 0 });
+          const capsZero = yield* service.capabilities(scope, {});
+          const soonAtZero = capsZero.providers.find(
+            (provider) => provider.providerInstanceId === codexSoon,
+          );
+          assert.isFalse(soonAtZero?.canRunChildTask);
+          assert.deepEqual(soonAtZero?.models, []);
+          const zeroBlocked = yield* service
+            .delegateTask(scope, {
+              task: "Blocked at 0m",
+              target: { providerInstanceId: codexSoon, model: "gpt-6-luna" },
+              mode: "async",
+              clientRequestId: "blocked-at-0m",
+            })
+            .pipe(Effect.flip);
+          assert.equal(zeroBlocked.code, "provider_unavailable");
+
+          // 3. Setting grace window to null disables automatic hiding completely.
+          yield* settings.updateSettings({ usageLimitResetGraceMinutes: null });
+          const capsDisabled = yield* service.capabilities(scope, {});
+          const agDisabled = capsDisabled.providers.find(
+            (provider) => provider.providerInstanceId === antigravityPrivate,
+          );
+          assert.isTrue(agDisabled?.canRunChildTask);
+          assert.lengthOf(agDisabled?.models ?? [], 4);
+          assert.deepEqual(agDisabled?.constraints, []);
+          const unknownDisabled = capsDisabled.providers.find(
+            (provider) => provider.providerInstanceId === claudeUnknownReset,
+          );
+          assert.isTrue(unknownDisabled?.canRunChildTask);
+          assert.lengthOf(unknownDisabled?.models ?? [], 1);
+
+          // 4. Setting grace window back to 60m and advancing clock by 55m (110m -> 55m remaining <= 60m)
+          // automatically restores Antigravity Private Gemini models with no manual action.
+          yield* settings.updateSettings({ usageLimitResetGraceMinutes: 60 });
+          yield* TestClock.adjust("55 minutes");
+          const capsRestoredByTime = yield* service.capabilities(scope, {});
+          const agRestored = capsRestoredByTime.providers.find(
+            (provider) => provider.providerInstanceId === antigravityPrivate,
+          );
+          assert.isTrue(agRestored?.canRunChildTask);
+          assert.deepEqual(
+            agRestored?.models.map((model) => model.id),
+            ["gemini-4-neon", "gemini-4-carbon", "claude-opus-5-5", "claude-sonnet-5-5"],
+          );
+          assert.deepEqual(agRestored?.constraints, []);
+          assert.equal(
+            agRestored?.models.find((model) => model.id === "gemini-4-neon")?.usageLimitResetAt,
+            in110m,
+          );
+
+          // 5. Fresh usage limits showing available quota also restores immediately.
+          providers = providers.map((entry) =>
+            entry.instanceId === claudeUnknownReset
+              ? {
+                  ...entry,
+                  usageLimits: {
+                    checkedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs + 55 * 60_000)),
+                    windows: [
+                      {
+                        id: "seven_day",
+                        kind: "weekly",
+                        label: "Weekly",
+                        usedPercent: 20,
+                      },
+                    ],
+                  },
+                }
+              : entry,
+          );
+          const capsRestoredByProbe = yield* service.capabilities(scope, {});
+          const claudeRestored = capsRestoredByProbe.providers.find(
+            (provider) => provider.providerInstanceId === claudeUnknownReset,
+          );
+          assert.isTrue(claudeRestored?.canRunChildTask);
+          assert.lengthOf(claudeRestored?.models ?? [], 1);
+          assert.isUndefined(claudeRestored?.models[0]?.usageLimitResetAt);
+
+          // 6. An undated live DelegateLaunches usage_limit hold (resetAt: null, no usage snapshot)
+          // still marks the provider unavailable under the grace window and clears when disabled.
+          providers = providers.map((entry) =>
+            entry.instanceId === antigravityBusiness ? { ...entry, usageLimits: undefined } : entry,
+          );
+          const launches = yield* DelegateLaunches.DelegateLaunches;
+          const observedAt = yield* DateTime.now;
+          yield* launches.observe(antigravityBusiness, {
+            id: TurnItemId.make("live-undated-quota"),
+            providerThreadId: ProviderThreadId.make("provider-thread:live-undated"),
+            startedAt: observedAt,
+            updatedAt: observedAt,
+            status: "failed",
+            failure: {
+              class: "usage_limit",
+              message: "Usage limit reached.",
+              code: "api_error_429",
+              retryable: true,
+              resetAt: null,
+            },
+          });
+          const capsUndated = yield* service.capabilities(scope, {});
+          const agBizUndated = capsUndated.providers.find(
+            (provider) => provider.providerInstanceId === antigravityBusiness,
+          );
+          assert.isFalse(agBizUndated?.canRunChildTask);
+          assert.deepEqual(agBizUndated?.models, []);
+          const undatedBlocked = yield* service
+            .delegateTask(scope, {
+              task: "Use undated exhausted instance",
+              target: { providerInstanceId: antigravityBusiness, model: "gemini-4-neon" },
+              mode: "async",
+              clientRequestId: "live-undated-blocked",
+            })
+            .pipe(Effect.flip);
+          assert.equal(undatedBlocked.code, "provider_unavailable");
+
+          yield* settings.updateSettings({ usageLimitResetGraceMinutes: null });
+          const capsUndatedDisabled = yield* service.capabilities(scope, {});
+          const agBizUndatedDisabled = capsUndatedDisabled.providers.find(
+            (provider) => provider.providerInstanceId === antigravityBusiness,
+          );
+          assert.isTrue(agBizUndatedDisabled?.canRunChildTask);
+          assert.equal(
+            agBizUndatedDisabled?.models.find((model) => model.id === "gemini-4-neon")
+              ?.usageLimitResetAt,
+            null,
+          );
+        }).pipe(
+          Effect.provide(
+            layerOrchestratorMcp({
+              providers,
+              adapterInstanceIds: [
+                antigravityPrivate,
+                antigravityBusiness,
+                claudeUnknownReset,
+                codexSoon,
+              ],
+              wrapProjects: (real) =>
+                ProjectService.ProjectService.of({
+                  ...real,
+                  getById: (id) =>
+                    Effect.succeed(
+                      id === projectId
+                        ? Option.some(makeProject({ id: projectId, workspaceRoot: "/repo" }))
+                        : Option.none(),
+                    ),
+                }),
+              wrapProviderRegistry: (real) =>
+                ProviderRegistry.ProviderRegistry.of({
+                  ...real,
+                  getProviders: Effect.sync(() => providers),
+                }),
+              wrapThreads: (real) =>
+                ThreadManagementService.ThreadManagementService.of({
+                  ...real,
+                  hasReceipt: () => Effect.succeed(false),
+                  hasAcceptedReceipt: () => Effect.succeed(false),
+                  isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+                  assertProviderInstanceEnabled: () => Effect.void,
+                  getThreadRecords: (threadId) =>
+                    Effect.succeed(
+                      threadId === parentThreadId
+                        ? parentProjection(commands.length > 0 ? [task] : [])
+                        : createdThreads.includes(threadId)
+                          ? {
+                              ...childProjection,
+                              thread: {
+                                ...childProjection.thread,
+                                id: threadId,
+                                providerInstanceId: antigravityPrivate,
+                                modelSelection: {
+                                  instanceId: antigravityPrivate,
+                                  model: "gemini-4-neon",
+                                },
+                              },
+                              runs: [],
+                            }
+                          : {
+                              ...childProjection,
+                              thread: {
+                                ...childProjection.thread,
+                                providerInstanceId: codexSoon,
+                                modelSelection: {
+                                  instanceId: codexSoon,
+                                  model: "gpt-6-luna",
+                                },
+                              },
+                            },
+                    ),
+                  dispatch: (command) =>
+                    Effect.sync(() => {
+                      commands.push(command);
+                      if (command.type === "thread.create") {
+                        createdThreads.push(command.threadId);
+                        return { sequence: commands.length, storedEvents: [] };
+                      }
+                      if (command.type === "thread.created.record") {
+                        return { sequence: commands.length, storedEvents: [] };
+                      }
+                      return {
+                        sequence: commands.length,
+                        storedEvents: [subagentUpdatedEvent(commands.length, task)],
+                      };
+                    }),
+                }),
+            }).pipe(
+              Layer.provideMerge(
+                ServerSettings.layerTest({
+                  providerInstances: {
+                    [antigravityPrivate]: {
+                      driver: ProviderDriverKind.make("antigravity"),
+                      enabled: true,
+                    },
+                    [antigravityBusiness]: {
+                      driver: ProviderDriverKind.make("antigravity"),
+                      enabled: true,
+                    },
+                    [claudeUnknownReset]: {
+                      driver: ProviderDriverKind.make("claudeAgent"),
+                      enabled: true,
+                    },
+                    [codexSoon]: {
+                      driver: ProviderDriverKind.make("codex"),
+                      enabled: true,
+                    },
+                  },
+                }).pipe(Layer.orDie),
+              ),
+            ),
           ),
         );
       }),

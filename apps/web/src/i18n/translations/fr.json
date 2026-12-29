@@ -13485,5 +13485,14 @@
   "8d657deca274c0d6": "Replie les courtes mises à jour des sous-agents et des pull requests dès qu’une réponse plus récente les remplace. Déplie la durée de travail pour les revoir.",
   "344b046f45cf423f": "Replier les mises à jour en arrière-plan",
   "d5bb83c5a9dc2b6a": "bêta replier masquer sous-agent revue pull request suivi statut réponses chat",
-  "b69a52f49e86a2bd": ["Impossible de vérifier les mises à jour des fournisseurs : ", ["machines"]]
+  "b69a52f49e86a2bd": ["Impossible de vérifier les mises à jour des fournisseurs : ", ["machines"]],
+  "6daea26ebab9cb89": ["Limite d’utilisation atteinte · réinitialisation dans ", ["duration"]],
+  "0d35bc82e93bc0ec": "Limite atteinte",
+  "820a4ddbdccd12e3": "Masquer les modèles à quota épuisé",
+  "c41a79f5965852ab": "Délai de grâce avant réinitialisation (minutes)",
+  "ded221d9d1b092c3": "Considère les modèles épuisés comme indisponibles pour les agents lorsque la réinitialisation de la limite dépasse ce délai.",
+  "a3465e1a52e056e9": "Réinitialiser le masquage des modèles à quota épuisé par défaut",
+  "6158976851be8f9a": "Garde les modèles épuisés disponibles lorsque leur quota se réinitialise dans ce délai. Définissez 0 pour masquer immédiatement.",
+  "ca68e4b8fc4b9eed": "utilisation quota limite réinitialisation indisponible délai grâce masquer modèles agents",
+  "d46261c01d354c94": "quota délai grâce minutes réinitialisation indisponible masquer modèles"
 }

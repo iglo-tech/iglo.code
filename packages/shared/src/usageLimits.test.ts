@@ -3,6 +3,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -17,9 +18,11 @@ import {
   effectiveUsageWindow,
   elapsedShare,
   exhaustedUsageWindow,
+  isQuotaResetBeyondGraceWindow,
   isStaleUsageLimits,
   paceOf,
   paceRemainingPercent,
+  providerModelQuotaAvailability,
   usageLimitDisplayPercent,
   windowHasReset,
   resolveNewThreadModelSelection,
@@ -249,6 +252,89 @@ describe("new thread model fallback", () => {
       ).toEqual(usesFallback ? fallback : defaultSelection);
     },
   );
+});
+
+describe("quota grace-window model availability", () => {
+  const isoAt = (offsetMinutes: number) =>
+    DateTime.formatIso(DateTime.makeUnsafe(now + offsetMinutes * 60_000));
+
+  it("evaluates grace window boundaries, 0m immediate hiding, null disabled, and unknown resets", () => {
+    expect(isQuotaResetBeyondGraceWindow(isoAt(61), now, 60)).toBe(true);
+    expect(isQuotaResetBeyondGraceWindow(isoAt(60), now, 60)).toBe(false);
+    expect(isQuotaResetBeyondGraceWindow(isoAt(30), now, 60)).toBe(false);
+    expect(isQuotaResetBeyondGraceWindow(isoAt(-1), now, 60)).toBe(false);
+    expect(isQuotaResetBeyondGraceWindow(null, now, 60)).toBe(true);
+    expect(isQuotaResetBeyondGraceWindow(undefined, now, 60)).toBe(true);
+    expect(isQuotaResetBeyondGraceWindow("not-a-date", now, 60)).toBe(true);
+
+    // 0m hides immediately for any future reset or unknown reset
+    expect(
+      isQuotaResetBeyondGraceWindow(DateTime.formatIso(DateTime.makeUnsafe(now + 1_000)), now, 0),
+    ).toBe(true);
+    expect(isQuotaResetBeyondGraceWindow(null, now, 0)).toBe(true);
+    expect(isQuotaResetBeyondGraceWindow(isoAt(0), now, 0)).toBe(false);
+
+    // null disables automatic hiding even for distant or unknown resets
+    expect(isQuotaResetBeyondGraceWindow(isoAt(34 * 60), now, null)).toBe(false);
+    expect(isQuotaResetBeyondGraceWindow(null, now, null)).toBe(false);
+  });
+
+  it("isolates Antigravity Gemini vs 3p pools and restores availability as time advances", () => {
+    const resetIso = isoAt(110); // 1h50m away
+    const antigravity = provider({
+      instanceId: ProviderInstanceId.make("antigravity"),
+      driver: ProviderDriverKind.make("antigravity"),
+      models: [
+        { slug: "gemini-4-neon", name: "Gemini Neon", isCustom: false, capabilities: null },
+        { slug: "claude-opus-5-5", name: "Claude Opus", isCustom: false, capabilities: null },
+      ],
+      usageLimits: {
+        checkedAt: "2026-09-03T11:55:00.000Z",
+        windows: [
+          { ...window, id: "gemini-5h", usedPercent: 100, resetsAt: resetIso },
+          { ...window, id: "3p-5h", usedPercent: 0, resetsAt: resetIso },
+        ],
+      },
+    });
+
+    // At T+0 (1h50m left, grace 60m): Gemini is unavailable, 3p Claude is healthy
+    expect(
+      providerModelQuotaAvailability({
+        provider: antigravity,
+        model: "gemini-4-neon",
+        nowMs: now,
+        graceMinutes: 60,
+      }),
+    ).toEqual({ exhausted: true, resetAt: resetIso, unavailable: true });
+    expect(
+      providerModelQuotaAvailability({
+        provider: antigravity,
+        model: "claude-opus-5-5",
+        nowMs: now,
+        graceMinutes: 60,
+      }),
+    ).toEqual({ exhausted: false, resetAt: null, unavailable: false });
+
+    // At T+50m (60m left, grace 60m): Gemini automatically becomes available within grace window
+    expect(
+      providerModelQuotaAvailability({
+        provider: antigravity,
+        model: "gemini-4-neon",
+        nowMs: now + 50 * 60_000,
+        graceMinutes: 60,
+      }),
+    ).toEqual({ exhausted: true, resetAt: resetIso, unavailable: false });
+
+    // At T+111m (reset passed): Gemini is no longer exhausted at all
+    expect(
+      providerModelQuotaAvailability({
+        provider: antigravity,
+        model: "gemini-4-neon",
+        nowMs: now + 111 * 60_000,
+        graceMinutes: 60,
+      }),
+    ).toEqual({ exhausted: false, resetAt: null, unavailable: false });
+  });
 });
 
 describe("pace", () => {

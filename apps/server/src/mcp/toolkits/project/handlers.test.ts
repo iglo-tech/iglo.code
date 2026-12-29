@@ -77,6 +77,7 @@ const clientLaunchHarness = (input: {
   readonly isScratchProject?: (projectId: ProjectId) => boolean;
   readonly onDeleteProject?: (projectId: ProjectId) => void;
   readonly importThread?: ThreadImportService.ThreadImportService["Service"]["importThread"];
+  readonly usageLimitResetGraceMinutes?: number | null;
 }) => {
   const projectId = ProjectId.make("project:client-target");
   const modelSelection = {
@@ -101,6 +102,9 @@ const clientLaunchHarness = (input: {
     },
     settings: {
       fallbackModelSelection: input.fallbackModel ?? null,
+      ...(input.usageLimitResetGraceMinutes === undefined
+        ? {}
+        : { usageLimitResetGraceMinutes: input.usageLimitResetGraceMinutes }),
       ...(input.hiddenEnvironmentModel === undefined
         ? {}
         : {
@@ -1187,6 +1191,84 @@ it.effect(
           message: expect.stringContaining(resetAt),
         });
         expect(launched).toHaveLength(0);
+
+        // Non-delegated thread_launch with a message is also blocked beyond the grace window.
+        const directBlocked = yield* call("thread_launch", {
+          projectId,
+          title: "Direct agent run",
+          modelSelection: { instanceId, model: "claude-opus-5-6" },
+          message: "Start work",
+        });
+        expect(directBlocked.at(-1)?.isFailure).toBe(true);
+        expect(directBlocked.at(-1)?.result).toMatchObject({
+          code: "provider_unavailable",
+          message: expect.stringContaining(resetAt),
+        });
+        expect(launched).toHaveLength(0);
+
+        // Creating an idle thread without a message still succeeds.
+        const idleLaunch = yield* call("thread_launch", {
+          projectId,
+          title: "Empty thread",
+          modelSelection: { instanceId, model: "claude-opus-5-6" },
+        });
+        expect(idleLaunch.at(-1)?.isFailure).toBe(false);
+        expect(launched).toHaveLength(1);
+      }),
+    ),
+);
+
+it.effect(
+  "thread_launch allows exhausted models within the target environment grace window or when disabled",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const launched: ThreadLaunch.ThreadLaunchInput[] = [];
+        const instanceId = ProviderInstanceId.make("codex");
+        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+        const soonReset = DateTime.formatIso(DateTime.makeUnsafe(nowMs + 30 * 60_000));
+        const { projectId, call } = yield* clientLaunchHarness({
+          runtimeModeCeiling: "full-access",
+          launched,
+          usageLimitResetGraceMinutes: 60,
+          providers: [
+            {
+              instanceId,
+              driver: ProviderDriverKind.make("codex"),
+              enabled: true,
+              installed: true,
+              status: "ready",
+              version: null,
+              auth: { status: "authenticated" },
+              checkedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs - 60_000)),
+              models: [
+                { slug: "gpt-6-luna", name: "GPT-6 Luna", isCustom: false, capabilities: null },
+              ],
+              slashCommands: [],
+              skills: [],
+              usageLimits: {
+                checkedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs - 60_000)),
+                windows: [
+                  {
+                    id: "primary",
+                    kind: "session",
+                    label: "5-hour",
+                    usedPercent: 100,
+                    resetsAt: soonReset,
+                  },
+                ],
+              },
+            },
+          ],
+        });
+        const allowed = yield* call("thread_launch", {
+          projectId,
+          title: "Within grace",
+          modelSelection: { instanceId, model: "gpt-6-luna" },
+          message: "Go",
+        });
+        expect(allowed.at(-1)?.isFailure).toBe(false);
+        expect(launched).toHaveLength(1);
       }),
     ),
 );

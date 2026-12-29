@@ -561,6 +561,25 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("Usage limits"), msg("usage quota rate limit reset recover continue")],
   },
   {
+    id: "hide-quota-exhausted-models",
+    title: msg("Hide quota-exhausted models"),
+    to: "/settings/threads",
+    searchTerms: [
+      msg("Usage limits"),
+      msg("usage quota rate limit reset unavailable grace window hide models agents"),
+    ],
+  },
+  {
+    id: "usage-limit-reset-grace-minutes",
+    title: msg("Reset grace window (minutes)"),
+    to: "/settings/threads",
+    targetId: "hide-quota-exhausted-models",
+    searchTerms: [
+      msg("Usage limits"),
+      msg("quota grace window minutes reset unavailable hide models"),
+    ],
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",

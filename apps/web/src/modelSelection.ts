@@ -79,6 +79,7 @@ export interface AppModelOption {
   isLegacy?: boolean;
   notice?: string;
   isUnavailable?: boolean;
+  isQuotaUnavailable?: boolean;
 }
 
 function appendUnavailableDynamicModelSelection(

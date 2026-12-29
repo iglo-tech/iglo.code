@@ -13678,5 +13678,14 @@
   "8d657deca274c0d6": "Klappt kurze Updates von Subagenten und zu Pull Requests ein, sobald eine neuere Antwort sie ersetzt. Klappe die Arbeitszeit auf, um sie wieder zu sehen.",
   "344b046f45cf423f": "Hintergrund-Updates einklappen",
   "d5bb83c5a9dc2b6a": "beta einklappen ausblenden Subagent Review Pull Request beobachten Status Antworten Chat",
-  "b69a52f49e86a2bd": ["Anbieter-Updates konnten nicht geprüft werden: ", ["machines"]]
+  "b69a52f49e86a2bd": ["Anbieter-Updates konnten nicht geprüft werden: ", ["machines"]],
+  "6daea26ebab9cb89": ["Nutzungslimit erreicht · Reset in ", ["duration"]],
+  "0d35bc82e93bc0ec": "Limit erreicht",
+  "820a4ddbdccd12e3": "Modelle mit erschöpftem Kontingent ausblenden",
+  "c41a79f5965852ab": "Kulanzzeit bis zum Reset (Minuten)",
+  "ded221d9d1b092c3": "Behandelt erschöpfte Modelle für Agenten als nicht verfügbar, wenn der Reset des Nutzungslimits die Kulanzzeit überschreitet.",
+  "a3465e1a52e056e9": "Ausblenden erschöpfter Modelle auf Standard zurücksetzen",
+  "6158976851be8f9a": "Behält erschöpfte Modelle verfügbar, wenn ihr Kontingent innerhalb dieser Minuten zurückgesetzt wird. Auf 0 setzen, um sofort auszublenden.",
+  "ca68e4b8fc4b9eed": "Nutzung Kontingent Rate Limit Reset nicht verfügbar Kulanzzeit Modelle Agenten ausblenden",
+  "d46261c01d354c94": "Kontingent Kulanzzeit Minuten Reset nicht verfügbar Modelle ausblenden"
 }

@@ -630,27 +630,38 @@ const launchesThread = McpToolAccess.startsThreads(
         const provider = providers.find(
           (candidate) => candidate.instanceId === modelSelection.instanceId,
         );
-        if (input.delegatedFrom !== undefined && provider !== undefined) {
+        const startsRun = Boolean(input.message?.trim() || attachments.length > 0);
+        if (
+          input.workflowRun === undefined &&
+          (input.delegatedFrom !== undefined || startsRun) &&
+          provider !== undefined
+        ) {
           const launches = Option.getOrUndefined(
             yield* Effect.serviceOption(DelegateLaunches.DelegateLaunches),
           );
           const usageSources = Option.getOrUndefined(
             yield* Effect.serviceOption(UsageLimitSources.UsageLimitSources),
           );
+          const settings = yield* ServerSettings.ServerSettingsService.pipe(
+            Effect.flatMap((service) => service.getSettings),
+            Effect.mapError(unavailable),
+          );
           const quotaLimit = yield* DelegateLaunches.activeProviderQuotaLimit({
             provider,
             model: modelSelection.model,
             nowMs: DateTime.toEpochMillis(yield* DateTime.now),
+            graceMinutes: settings.usageLimitResetGraceMinutes,
             launches,
             usageSources,
           });
-          if (quotaLimit !== null) {
+          if (quotaLimit?.unavailable === true) {
             return yield* new OrchestratorMcpFailure({
               code: "provider_unavailable",
               message: DelegateLaunches.formatQuotaLimitFailure(
                 modelSelection.instanceId,
                 modelSelection.model,
                 quotaLimit.resetAt,
+                { inherited: input.modelSelection === undefined },
               ),
             });
           }

@@ -49,6 +49,7 @@ const shared = [
   "contextRotationRatio",
   "snoozeLimitedThreads",
   "autoResumeLimitedThreads",
+  "usageLimitResetGraceMinutes",
   "snoozePresets",
   "hiddenThreadTags",
   "hideTaggedThreads",

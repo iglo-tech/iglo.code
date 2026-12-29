@@ -135,6 +135,17 @@ export const IdleBackgroundWorkStopAfterMinutes = Schema.Literals(
 export type IdleBackgroundWorkStopAfterMinutes = typeof IdleBackgroundWorkStopAfterMinutes.Type;
 const DEFAULT_IDLE_BACKGROUND_WORK_STOP_AFTER_MINUTES: IdleBackgroundWorkStopAfterMinutes = 60;
 
+export const MIN_USAGE_LIMIT_RESET_GRACE_MINUTES = 0;
+export const MAX_USAGE_LIMIT_RESET_GRACE_MINUTES = 30 * 24 * 60;
+export const UsageLimitResetGraceMinutes = Schema.Int.check(
+  Schema.isBetween({
+    minimum: MIN_USAGE_LIMIT_RESET_GRACE_MINUTES,
+    maximum: MAX_USAGE_LIMIT_RESET_GRACE_MINUTES,
+  }),
+);
+export type UsageLimitResetGraceMinutes = typeof UsageLimitResetGraceMinutes.Type;
+export const DEFAULT_USAGE_LIMIT_RESET_GRACE_MINUTES: UsageLimitResetGraceMinutes = 60;
+
 export const MAX_SNOOZE_PRESET_MINUTES = 30 * 24 * 60;
 export const MAX_SNOOZE_PRESETS = 8;
 export const SnoozePresetDay = Schema.Literals([
@@ -1746,6 +1757,14 @@ export const ServerSettings = Schema.Struct({
   ),
   snoozeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /**
+   * Fork: keep exhausted models available when their quota resets within this many minutes.
+   * Exhausted models resetting further out (or with unknown reset time) are marked unavailable.
+   * 0 hides immediately on any exhaustion; null disables automatic hiding.
+   */
+  usageLimitResetGraceMinutes: Schema.NullOr(UsageLimitResetGraceMinutes).pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_USAGE_LIMIT_RESET_GRACE_MINUTES)),
+  ),
   snoozePresets: SnoozePresetSettings.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SNOOZE_PRESETS)),
   ),
@@ -2573,6 +2592,7 @@ export const ServerSettingsPatch = Schema.Struct({
   sidebarAutoSettleOnMerge: Schema.optionalKey(Schema.Boolean),
   autoResumeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),
+  usageLimitResetGraceMinutes: Schema.optionalKey(Schema.NullOr(UsageLimitResetGraceMinutes)),
   snoozePresets: Schema.optionalKey(SnoozePresetSettings),
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),
   hideTaggedThreads: Schema.optionalKey(Schema.Boolean),

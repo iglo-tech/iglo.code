@@ -13172,5 +13172,14 @@
   "8d657deca274c0d6": "Fäller ihop korta uppdateringar från subagenter och pull requests när ett nyare svar ersätter dem. Fäll ut arbetstiden för att se dem igen.",
   "344b046f45cf423f": "Fäll ihop bakgrundsuppdateringar",
   "d5bb83c5a9dc2b6a": "beta fäll ihop dölj subagent granskning pull request bevaka status svar chatt",
-  "b69a52f49e86a2bd": ["Kunde inte söka efter leverantörsuppdateringar: ", ["machines"]]
+  "b69a52f49e86a2bd": ["Kunde inte söka efter leverantörsuppdateringar: ", ["machines"]],
+  "6daea26ebab9cb89": ["Användningsgräns uppnådd · återställs om ", ["duration"]],
+  "0d35bc82e93bc0ec": "Gräns uppnådd",
+  "820a4ddbdccd12e3": "Dölj modeller med slut kvot",
+  "c41a79f5965852ab": "Marginal före återställning (minuter)",
+  "ded221d9d1b092c3": "Behandlar förbrukade modeller som otillgängliga för agenter när återställningen av användningsgränsen överskrider marginalen.",
+  "a3465e1a52e056e9": "Återställ dölj modeller med slut kvot till standard",
+  "6158976851be8f9a": "Behåll förbrukade modeller tillgängliga när kvoten återställs inom så här många minuter. Ange 0 för att dölja direkt.",
+  "ca68e4b8fc4b9eed": "användning kvot gräns återställ otillgänglig marginal dölj modeller agenter",
+  "d46261c01d354c94": "kvot marginal minuter återställ otillgänglig dölj modeller"
 }
