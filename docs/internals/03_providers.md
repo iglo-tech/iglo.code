@@ -82,10 +82,10 @@ and permission claims match what the protocol can enforce.
 - **Antigravity quota reads use the session's sign-in.** ACP has no quota method (a `/usage`
   prompt reaches the model), so limits come from `agy usage --json` run by the same
   executable with the session's environment. Never copy credentials or fall back to another
-  install's sign-in. `agy usage` ignores GEMINI_HOME: on Linux an extra instance's sign-in is the
-  profile's file, so the read points HOME at a folder whose `.gemini/antigravity-cli` links to the
-  profile's `antigravity-acp`; on macOS agy 1.5.24+ keeps every profile's sign-in in the login
-  Keychain, found from the real home.
+  install's sign-in. `agy usage` ignores GEMINI_HOME: on Linux and macOS an extra instance's
+  sign-in is the profile's file (`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`), so the read points HOME at
+  a folder whose `.gemini/antigravity-cli` links to the profile's `antigravity-acp`; the default
+  macOS instance keeps its sign-in in the login Keychain, found from the real home.
   The same stored sign-in carries the only account identity: readings pool across environments
   by a hash of its e-mail, read in place and never copied.
 - **Updates run only through a provably owning installer.** Prove ownership from the resolved
