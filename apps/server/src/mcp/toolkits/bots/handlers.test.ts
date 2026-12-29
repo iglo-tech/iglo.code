@@ -12,6 +12,7 @@ import {
   runEvent,
   threadCreatedEvent,
 } from "../../../../testkit/PersistenceFixtures.ts";
+import * as BotCompletionGuard from "../../../bots/BotCompletionGuard.ts";
 import { WorkerdBotsClient } from "../../../bots/WorkerdBotsClient.ts";
 import { ProjectionStoreV2 } from "../../../orchestration-v2/ProjectionStore.ts";
 import { McpInvocationContext } from "../../McpInvocationContext.ts";
@@ -31,6 +32,11 @@ it.effect("uses the authorized worker and active run when the agent omits botId"
     yield* store.apply(threadCreatedEvent("bot", thread));
     yield* store.apply(runEvent("start", "run.created", run));
     const client = yield* WorkerdBotsClient;
+    const guard = yield* BotCompletionGuard.make(
+      () => Effect.succeed(idle),
+      () => Effect.succeed(["Approve the budget"]),
+      () => Effect.succeed(accepted),
+    );
     yield* Effect.gen(function* () {
       const toolkit = yield* BotsToolkit.pipe(Effect.provide(HandlersLayer.layer(handlers)));
       yield* toolkit
@@ -46,6 +52,7 @@ it.effect("uses the authorized worker and active run when the agent omits botId"
       const other = yield* client.threads(bot.id, "all", [RunId.make("queued")]);
       assert.equal(other.threads[0]?.runReportVersion, 0);
     }).pipe(
+      Effect.provideService(BotCompletionGuard.BotCompletionGuard, guard),
       Effect.provideService(McpInvocationContext, {
         environmentId: target.environmentId,
         requestNamespace: "provider:bot",
@@ -91,14 +98,13 @@ it.effect(
       const { card } = yield* worker.post(input);
       assert.equal((yield* worker.post({ ...input, title: "Updated" })).card.id, card.id);
       yield* worker.update({ summary: "Waiting." });
-      const closed = yield* worker.update({ status: "closed" });
-      assert.equal(closed.thread.summary, "Waiting.");
-      yield* worker.update({ summary: "Checking a follow-up." });
-      const [updated] = (yield* client.threads(bot.id, "closed")).threads;
-      assert.equal(updated?.summary, "Checking a follow-up.");
-      assert.equal(updated?.lastReportVersion, closed.version);
-      assert.isEmpty((yield* client.threads(bot.id)).threads);
-      const other = operations(client, { ...target, threadId: ThreadId.make("other") }, "External");
+      yield* Effect.flip(worker.update({ status: "closed" }));
+      const other = operations(
+        client,
+        guard,
+        { ...target, threadId: ThreadId.make("other") },
+        "External",
+      );
       yield* Effect.flip(other.resolve({ cardId: card.id, status: "dismissed" }));
       assert.equal(
         (yield* worker.resolve({ cardId: card.id, status: "answered" })).card.status,
@@ -112,7 +118,12 @@ it.effect(
       });
       yield* Effect.flip(worker.update({ status: "closed" }));
       yield* worker.post(done);
-      assert.equal((yield* worker.update({ status: "closed" })).thread.summary, "Waiting.");
+      const closed = yield* worker.update({ status: "closed" });
+      assert.equal(closed.thread.summary, "Waiting.");
+      yield* worker.update({ summary: "Checking a follow-up." });
+      const [updated] = (yield* client.threads(bot.id, "closed")).threads;
+      assert.equal(updated?.summary, "Checking a follow-up.");
+      assert.equal(updated?.lastReportVersion, closed.version);
       assert.deepEqual(
         (yield* client.threads(bot.id)).threads.map((t) => t.threadId),
         ["other"],

@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
@@ -23,16 +24,18 @@ it.live("runs one job at a time, best priority first, and wakes the thread with 
       priority: "scheduled",
       timeoutMinutes: 1,
     });
+    const origin = RunId.make("origin");
     const failing = yield* runner.submit({
       command: "echo boom; exit 3",
-      sourceRunId: RunId.make("origin"),
+      sourceRunId: origin,
       cwd: "/",
       timeoutMinutes: 1,
       threadId,
     });
     expect(yield* runner.hasWakeForRun(threadId)).toBe(true);
     const queued = yield* runner.snapshot;
-    expect(yield* runner.hasWakeForRun(threadId, RunId.make("origin"))).toBe(true);
+    expect(yield* runner.hasWakeForRun(threadId, origin)).toBe(true);
+    expect(yield* runner.hasWakeForRun(threadId, origin, DateTime.makeUnsafe(0))).toBe(false);
     expect(yield* runner.hasWakeForRun(threadId, RunId.make("other"))).toBe(false);
     expect(queued.queued.map((job) => [job.id, job.queuePosition])).toEqual([
       [failing.id, 1],
@@ -43,20 +46,24 @@ it.live("runs one job at a time, best priority first, and wakes the thread with 
     const cancelled = yield* runner.cancel(blocker.id, "user");
     expect(cancelled.status).toBe("cancelled");
 
-    const woke = yield* Fiber.join(completion);
-    expect(Option.getOrThrow(woke).sourceRunId).toBe("origin");
-    expect(yield* runner.hasWakeForRun(threadId, RunId.make("origin"))).toBe(true);
-    expect(Option.getOrThrow(woke).job).toMatchObject({
+    const woke = Option.getOrThrow(yield* Fiber.join(completion));
+    expect(woke.sourceRunId).toBe(origin);
+    expect(yield* runner.hasWakeForRun(threadId, origin)).toBe(false);
+    const queuedAt = DateTime.makeUnsafe(failing.createdAt);
+    const doneAt = DateTime.makeUnsafe(woke.job.endedAt!);
+    expect(yield* runner.hasWakeForRun(threadId, origin, queuedAt)).toBe(true);
+    expect(yield* runner.hasWakeForRun(threadId, origin, doneAt)).toBe(false);
+    expect(woke.job).toMatchObject({
       id: failing.id,
       status: "failed",
       endReason: "exit",
       exitCode: 3,
     });
-    expect(Option.getOrThrow(woke).report).toContain("failed with exit code 3");
-    expect(Option.getOrThrow(woke).report).toContain("boom");
+    expect(woke.report).toContain("failed with exit code 3");
+    expect(woke.report).toContain("boom");
 
     expect(yield* runner.hasWakeForRun(threadId)).toBe(true);
-    yield* Option.getOrThrow(woke).delivered;
+    yield* woke.delivered;
     expect(yield* runner.hasWakeForRun(threadId)).toBe(false);
     const last = yield* runner.awaitEnd(scheduled.id, "30 seconds");
     expect(Option.getOrThrow(last).status).toBe("succeeded");

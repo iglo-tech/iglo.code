@@ -85,9 +85,13 @@ export class LocalJobRunner extends Context.Service<
     /** Moves a queued job to the head of the queue. */
     readonly promote: (jobId: LocalJobId) => Effect.Effect<LocalJob, LocalJobError>;
     readonly cancelThread: (threadId: ThreadId) => Effect.Effect<void>;
-    readonly hasWakeForRun: (threadId: ThreadId) => Effect.Effect<boolean>;
     readonly threadJobs: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<LocalJob>>;
-    readonly hasWakeForRun: (threadId: ThreadId, runId: RunId) => Effect.Effect<boolean>;
+    /** A thread waits through delivery. A run waits only for jobs still executing at reply time. */
+    readonly hasWakeForRun: (
+      threadId: ThreadId,
+      runId?: RunId,
+      at?: DateTime.Utc,
+    ) => Effect.Effect<boolean>;
     readonly snapshot: Effect.Effect<LocalJobQueueSnapshot>;
     readonly subscribe: Effect.Effect<
       {
@@ -122,7 +126,7 @@ interface JobRecord {
   /** What stopped it, when something did. */
   stoppedBy: { readonly reason: LocalJobEndReason; readonly by?: LocalJobCanceller } | null;
   waiters: number;
-  announced: boolean;
+  announced?: boolean;
 }
 
 const isFinished = (record: JobRecord) =>
@@ -297,14 +301,18 @@ const make = Effect.gen(function* () {
     record.stoppedBy?.by !== "thread";
 
   const announce = (record: JobRecord, job: LocalJob) => {
+    const delivered = Effect.sync(() => {
+      pendingWakes.delete(job.id);
+    });
     record.announced = shouldAnnounce(record);
     return record.announced
       ? PubSub.publish(completionsHub, {
           job,
           sourceRunId: record.sourceRunId,
           report: jobReport(job, record.log),
+          delivered,
         })
-      : Effect.void;
+      : delivered;
   };
 
   const finish = Effect.fn("LocalJobRunner.finish")(function* (
@@ -507,7 +515,6 @@ const make = Effect.gen(function* () {
         unit: null,
         stoppedBy: null,
         waiters: input.waitFor === undefined ? 0 : 1,
-        announced: false,
       };
       applyLimits(record, budgetOf(settings));
       yield* lock.withPermits(1)(
@@ -681,20 +688,17 @@ const make = Effect.gen(function* () {
     cancel,
     promote,
     cancelThread,
-    hasWakeForRun: Effect.fn("LocalJobRunner.hasWakeForRun")((threadId: ThreadId) =>
-      Effect.sync(() => Array.from(pendingWakes.values()).includes(threadId)),
-    ),
     threadJobs,
-    // The listener may reach the originating turn after the job already sent its completion.
-    hasWakeForRun: Effect.fn("LocalJobRunner.hasWakeForRun")((threadId, runId) =>
+    hasWakeForRun: Effect.fn("LocalJobRunner.hasWakeForRun")((threadId, runId, at) =>
       Effect.sync(() => {
+        if (runId === undefined) return Array.from(pendingWakes.values()).includes(threadId);
+        const asOf = at && DateTime.formatIso(at);
         for (const record of records.values()) {
-          if (
-            record.job.threadId === threadId &&
-            record.sourceRunId === runId &&
-            (record.announced || (!isFinished(record) && shouldAnnounce(record)))
-          )
-            return true;
+          const { job } = record;
+          if (job.threadId !== threadId || record.sourceRunId !== runId) continue;
+          if (asOf && job.createdAt > asOf) continue;
+          if (job.endedAt !== null && (!asOf || job.endedAt <= asOf)) continue;
+          if (record.announced ?? shouldAnnounce(record)) return true;
         }
         return false;
       }),

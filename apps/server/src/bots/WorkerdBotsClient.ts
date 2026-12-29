@@ -97,6 +97,7 @@ export const makeClient = (
     register: (
       id: string,
       input: B.BotThreadInput & {
+        readonly expectedVersion?: number;
         readonly ensureOnly?: boolean;
         readonly preserveStatus?: boolean;
         readonly reportRunId?: RunId | undefined;
@@ -106,10 +107,14 @@ export const makeClient = (
       input: typeof B.PostInput.Type &
         B.BotTarget & {
           botId: string;
+          readonly verifiedFor?: number;
+          readonly expectedVersion?: number;
           readonly automaticResult?: boolean;
           readonly reportRunId?: RunId | undefined;
         },
     ) => {
+      const invalid = invalidChoices(input);
+      if (invalid) return Effect.fail(invalid);
       const { items } = input;
       if (items?.some((item) => item.kind !== items[0]?.kind))
         return Effect.fail(failure(`Card not posted. ${botCardGuidance}`));

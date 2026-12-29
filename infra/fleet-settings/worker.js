@@ -541,6 +541,12 @@ export class Bots extends DurableObject {
       const existing = this.matchingCard(input);
       if (existing && input.automaticResult === true)
         return { card: record(existing), created: false };
+      if (kind !== "done" && input.automaticResult !== true && thread.thread.status === "closed")
+        this.sql.exec(
+          "UPDATE bot_threads SET status='active', updated_at=? WHERE id=?",
+          now,
+          thread.thread.id,
+        );
       const row = this.first(
         `INSERT INTO bot_cards
         (id,bot_id,environment_id,thread_id,dedupe_key,kind,title,body,items_json,selection_mode,status,created_at,updated_at,verified_for)

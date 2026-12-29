@@ -995,12 +995,17 @@ current when an authorized change replaces a decision.
   (match the canonical repository across links). Keep delegates, workflow steps and reviews internal.
   Older local launches recover ownership on their next turn. Give workers the memory repository
   and its relative search prefix separately, even for an absolute path saved on an existing bot.
-  Keep the live listener that turns an unreported final reply or plan into a replyable Done card
+  Preserve neutral replies, silent acknowledgements and the transactional card upgrade. Gate done
+  on idle work, pending cards and independent router verification. Fall back to reply on verifier
+  failure. Closing requires a verified completion for the latest request and no pending non-done cards.
+  Keep the live listener that turns an unreported final reply or plan into a Reply card
   for its exact Fleet thread. Carry the dashboard request and Fleet version through local and
   linked sends, interrupted and quota-limited turns, and completions with a known source run.
   Attribute explicit posts and closures to their own runs, including each known source in a
   completion batch. Deduplicate automatic cards by the run that answered so independent jobs
   on the same request can each report a result. Read the completed run even after a later wake.
+  Check which local jobs were pending when the reply was written. A finished job with a
+  queued notification must not hide that answer. Keep questions and written plans actionable.
   Register split workers only if absent so a late launch cannot reset an explicit closure or summary.
   Keep results self-contained in the dashboard. Skip progress and acknowledgements. Never replay old
   results at startup. Explicit messages and answers go directly to threads. First intake names new

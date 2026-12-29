@@ -29,7 +29,7 @@ import { WorkerdBotsClient } from "./WorkerdBotsClient.ts";
 const ACKNOWLEDGEMENT =
   /^(?:ok(?:ay)?|got it|understood|noted|will do|thanks|thank you|okej|dzięki|dziękuję|jasne|rozumiem|dobrze|przyjąłem|przyjęłam|przyjęte|zanotowane|zrozumiałem|zrozumiałam|w porządku|👍)$/iu;
 const PROGRESS =
-  /^(?:i(?:['’]ll| will) report back|wrócę z wynikami|odezwę się|sprawdzam|sprawdzę|zerknę|przejrzę|testuję|uruchamiam|czekam|dam znać|biorę się za)(?:\s|$)/iu;
+  /^(?:i(?:['’]ll| will) report back|wrócę z wynik(?:iem|ami)|odezwę się|sprawdzam|sprawdzę|zerknę|przejrzę|testuję|uruchamiam|czekam|dam znać|biorę się za)(?:\s|$)/iu;
 
 function isInterim(text: string) {
   if (text.includes("?")) return false;
@@ -46,13 +46,13 @@ function isInterim(text: string) {
 
 function finalReply(run: OrchestrationV2Run, items: ReadonlyArray<OrchestrationV2TurnItem>) {
   let plan = "";
-  let final = "";
-  let unphased = "";
+  let final: { text: string; at: DateTime.Utc } | undefined;
+  let unphased: typeof final;
   for (const item of items) {
     if (item.parentItemId || item.providerThreadId !== run.providerThreadId) continue;
     if (item.type === "proposed_plan" && !item.streaming && item.markdown.trim()) {
       plan = item.markdown.trim();
-      unphased = "";
+      unphased = undefined;
     }
     if (
       item.type !== "assistant_message" ||
@@ -63,12 +63,15 @@ function finalReply(run: OrchestrationV2Run, items: ReadonlyArray<OrchestrationV
       continue;
     const text = item.text.trim();
     if (!text || isInterim(text)) continue;
-    if (item.phase === "final_answer") final = text;
-    else unphased = text;
+    const message = { text, at: item.completedAt ?? item.updatedAt };
+    if (item.phase === "final_answer") final = message;
+    else unphased = message;
   }
-  const answer = final || unphased;
-  if (!plan || answer.includes(plan)) return answer;
-  return plan.includes(answer) ? plan : plan + "\n\n" + answer;
+  const message = final ?? unphased;
+  let body = message?.text ?? "";
+  if (plan && !body.includes(plan)) body = plan.includes(body) ? plan : plan + "\n\n" + body;
+  // A plan or a question is actionable even while the worker waits on another job.
+  return { body, checkJobsAt: plan || body.includes("?") ? undefined : message?.at };
 }
 
 interface ResultSource {
@@ -260,14 +263,14 @@ export const make = Effect.fn("BotResults.make")(function* (
         turnItemStatuses: ["completed"],
       },
     );
-    const body = finalReply(run, turnItems);
+    const { body, checkJobsAt } = finalReply(run, turnItems);
     if (!body) return;
     if (
       !inputs.some(({ context }) => context?.botReplyTo) &&
       isBackgroundWakeRunForShell(run, { messages: inputs })
     )
       return;
-    if (hasJobWake && (yield* hasJobWake(threadId, run.id))) return;
+    if (checkJobsAt && hasJobWake && (yield* hasJobWake(threadId, run.id, checkJobsAt))) return;
     const pending = shell.pendingBackgroundTasks ?? [];
     if (
       (latest && shell.runningSubagentCount && !pending.some((task) => task.kind === "subagent")) ||
@@ -278,7 +281,7 @@ export const make = Effect.fn("BotResults.make")(function* (
       return;
     const sources = yield* resultSources(store, run, inputs);
     if (!sources.some(({ parents }) => !parents.length)) return;
-    const { cards = [] } = yield* client.cards({ botId, status: "all" });
+    const { cards = [] } = yield* client.cards({ botId, ...target, status: "all" });
     const topic = cards.filter(matches);
     // Each terminal wake owns its own answer. Siblings share inputs, not results.
     const dedupeKey = "result:" + run.id;
@@ -292,7 +295,7 @@ export const make = Effect.fn("BotResults.make")(function* (
       botId,
       title: thread.title,
       body,
-      kind: "done",
+      kind: "reply",
       automaticResult: true,
       selectionMode: "none",
       dedupeKey,

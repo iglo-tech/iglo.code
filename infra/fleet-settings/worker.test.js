@@ -162,7 +162,7 @@ it("keeps one mapping per environment and thread, including closed threads", asy
   const path = "bots/one/threads";
   expect(await request(path, thread)).toMatchObject({ thread: { id: "host:t", status: "active" } });
   await request(path, { ...thread, environmentId: "other" });
-  await request(path, { ...thread, status: "closed", summary: "Finished" });
+  const closed = await request(path, { ...thread, status: "closed", summary: "Finished" });
   expect(await request(path, { ...thread, ensureOnly: true })).toMatchObject({
     thread: { status: "closed", summary: "Finished" },
   });
@@ -171,7 +171,7 @@ it("keeps one mapping per environment and thread, including closed threads", asy
   expect((await request(path + "?status=all")).threads).toHaveLength(2);
   expect(await request(path + "?status=active")).toMatchObject({ threads: [{ id: "other:t" }] });
   expect(await request(path + "?status=closed")).toMatchObject({
-    threads: [{ ...thread, summary: "Finished", lastReportVersion: 7 }],
+    threads: [{ ...thread, summary: "Finished", lastReportVersion: closed.version }],
   });
   await request("cards", card);
   expect((await request(path)).threads).toContainEqual(
@@ -227,7 +227,13 @@ it("deduplicates pending cards across hosts and polls a single committed revisio
 it("keeps automatic delivery idempotent after a dismissal or acknowledgement", async () => {
   await request("bots", bot);
   for (const status of ["dismissed", "answered"]) {
-    const result = { ...card, dedupeKey: "result:" + status, kind: "done", automaticResult: true };
+    const result = {
+      ...card,
+      dedupeKey: "result:" + status,
+      kind: "reply",
+      items: [],
+      automaticResult: true,
+    };
     const { card: first } = await request("cards", result);
     const path = "cards/" + first.id;
     if (status === "answered") await request(path + "/answer", { answer: { action: "ack" } });

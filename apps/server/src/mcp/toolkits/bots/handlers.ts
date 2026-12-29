@@ -24,7 +24,7 @@ export function operations(
       const id = botId ?? input.botId;
       if (!id || (input.botId && input.botId !== id))
         return yield* failure("Use the worker's bot or specify botId outside a bot thread.");
-      return yield* client.post({ ...input, ...target, botId: id, reportRunId });
+      return yield* guard.post({ ...input, ...target, botId: id, reportRunId });
     }),
     resolve: Effect.fn("Bots.resolve")(function* (input: typeof ResolveInput.Type) {
       if (!owns(yield* client.getCard(input.cardId)))
@@ -36,8 +36,7 @@ export function operations(
     update: Effect.fn("Bots.update")(function* (input: typeof UpdateInput.Type) {
       if (!botId) return yield* failure("This thread has no bot.");
       const current = (yield* client.threads(botId, "all")).threads.find(owns);
-      const status = input.status ?? current?.status ?? "active";
-      const check = status === "closed" ? yield* guard.close({ ...target, botId }) : {};
+      const check = input.status === "closed" ? yield* guard.close({ ...target, botId }) : {};
       return yield* client.register(botId, {
         ...check,
         ...target,
@@ -59,6 +58,7 @@ const run = Effect.fn("Bots.run")(function* <A>(
   if (!caller) return yield* threadCallerRequired("manage bot cards");
   const worker = operations(
     yield* WorkerdBotsClient,
+    yield* BotCompletionGuard.BotCompletionGuard,
     { environmentId: scope.environmentId, threadId: caller.id },
     caller.title,
     caller.botId,

@@ -1,4 +1,5 @@
 import type * as B from "@t3tools/contracts/bots";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import {
@@ -34,7 +35,7 @@ Plans, proposals and recommendations ("I would", "Poprawiłbym", "Wbudowałbym",
 Any open question or request for confirmation (question), choice or approval (decision), or obstacle (blocker) is not_done, even alongside completed work.
 `;
 
-type Target = B.BotTarget & { botId: string };
+type Target = B.BotTarget & { botId: string; reportRunId?: RunId | undefined };
 export type State = Pick<
   OrchestrationV2ThreadShell,
   "runningSubagentCount" | "pendingBackgroundTasks" | "latestUserMessageAt"
