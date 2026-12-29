@@ -1016,7 +1016,9 @@ current when an authorized change replaces a decision.
   replies on bound workers. A later closure must not hide a different run's result.
   Register split workers only if absent so a late launch cannot reset an explicit closure or summary.
   Keep results self-contained in the dashboard. Skip progress and acknowledgements. Never replay old
-  results at startup. Explicit messages and answers go directly to threads. First intake names new
+  results at startup. Explicit messages and answers go directly to threads. Preserve image-only and
+  mixed messages in task and reply drafts. Claim chat uploads locally or relay images through signed
+  peer uploads before closing a card. Keep image data out of Fleet. First intake names new
   bots and ambiguous intake uses a router model. Card actions read
   history without waking workers. Fleet owns cards and thread summaries.
   Keep the attention-only /bots inbox and /bots/$botId dashboard in apps/web, with the displayed open card pinned by ?card across inbox refreshes and reloads, header menus for Later and Dismissed,

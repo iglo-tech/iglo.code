@@ -1,4 +1,3 @@
-import * as Predicate from "effect/Predicate";
 import { useAtomValue } from "@effect/atom-react";
 import {
   type AtomCommandResult,
@@ -8,17 +7,30 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type * as B from "@t3tools/contracts/bots";
+import type { ChatImageAttachment } from "@t3tools/contracts/chatAttachment";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { useMessages } from "gt-react";
+import * as Predicate from "effect/Predicate";
+import { msg, useMessages } from "gt-react";
+import { toastManager } from "../components/ui/toast";
+import type { ComposerImageAttachment } from "../composerDraftStore";
 import { connectionAtomRuntime } from "../connection/runtime";
-import { useEnvironmentSessionId } from "./session";
+import {
+  startAttachmentUpload,
+  readAttachmentUpload,
+  retryAttachmentUpload,
+  refreshExpiredAttachmentUploads,
+  getUploadedAttachments,
+} from "../lib/attachmentUploadQueue";
+import { attachmentUploadFailureText } from "../lib/attachmentUploadState";
+import { isImageAttachment } from "../types";
 import { usePrimaryEnvironmentId } from "./environments";
 import { formatEnvironmentQueryError, useEnvironmentQuery, useEnvironmentQueryData } from "./query";
+import { useEnvironmentSessionId } from "./session";
 import { useAtomCommand } from "./use-atom-command";
-import { toastManager } from "../components/ui/toast";
 
+type ImageDraft<I> = Omit<I, "attachments"> & { images?: readonly ComposerImageAttachment[] };
 const list = createEnvironmentQueryAtomFamily(connectionAtomRuntime, {
   label: "bots.list",
   refreshIntervalMs: 30000,
@@ -120,6 +132,36 @@ export function useBots() {
       return null;
     };
   }
+  async function withImages<A>(
+    images: readonly ComposerImageAttachment[] | undefined,
+    command: (uploads: { attachments?: readonly ChatImageAttachment[] }) => Promise<A | null>,
+  ) {
+    if (!environmentId) return null;
+    if (!images?.length) return command({});
+    for (const image of images) {
+      const start =
+        readAttachmentUpload(image.id)?.status === "failed"
+          ? retryAttachmentUpload
+          : startAttachmentUpload;
+      start({ environmentId, image });
+    }
+    await refreshExpiredAttachmentUploads({ environmentId, images });
+    const attachments = getUploadedAttachments({ environmentId, images });
+    if (!attachments?.every(isImageAttachment)) {
+      const failed = images
+        .map(({ id }) => readAttachmentUpload(id))
+        .find((upload) => upload?.status === "failed");
+      toastManager.add({
+        type: "error",
+        title:
+          failed?.status === "failed"
+            ? attachmentUploadFailureText(failed, m)
+            : m(msg("This connection cannot upload attachments.")),
+      });
+      return null;
+    }
+    return command({ attachments });
+  }
   return {
     bots: bots.data?.bots ?? [],
     cards: inbox.data?.cards ?? [],
@@ -131,11 +173,13 @@ export function useBots() {
     draftScope: environmentId && sessionId ? JSON.stringify([environmentId, sessionId]) : null,
     canEdit: canEdit && !!sessionId,
     commands: {
-      answer: bind(send),
+      answer: ({ images, ...input }: ImageDraft<typeof B.AnswerInput.Type>) =>
+        withImages(images, (uploads) => bind(send)({ ...input, ...uploads })),
       batch: bind(sendBatch),
       status: bind(move),
       action: bind(run),
-      intake: bind(ask),
+      intake: ({ images, ...input }: ImageDraft<typeof B.IntakeInput.Type>) =>
+        withImages(images, (uploads) => bind(ask)({ ...input, ...uploads })),
       upsert: bind(save),
       archive: bind(setArchived),
     },

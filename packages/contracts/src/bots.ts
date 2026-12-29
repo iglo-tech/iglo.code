@@ -1,4 +1,9 @@
 import * as Schema from "effect/Schema";
+import {
+  ChatImageAttachment,
+  getProviderAttachmentLimitError,
+  isProviderSendTurnSupportedImageMimeType,
+} from "./chatAttachment.ts";
 import { EnvironmentId, RunId, ThreadId } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
 
@@ -139,7 +144,20 @@ export const CardsResult = Schema.Struct({
   unchanged: optional(Schema.Boolean),
   cards: optional(Schema.Array(BotCardRecord)),
 });
-export const AnswerInput = Schema.Struct({ cardId: BotCardId, answer: BotCardAnswer });
+const attachments = optional(
+  Schema.Array(
+    Schema.Struct({
+      type: ChatImageAttachment.fields.type,
+      id: ChatImageAttachment.fields.id,
+      name: ChatImageAttachment.fields.name,
+      mimeType: ChatImageAttachment.fields.mimeType.check(
+        Schema.makeFilter(isProviderSendTurnSupportedImageMimeType),
+      ),
+      sizeBytes: ChatImageAttachment.fields.sizeBytes.check(Schema.isGreaterThan(0)),
+    }),
+  ).check(Schema.makeFilter((images) => getProviderAttachmentLimitError(images) ?? true)),
+);
+export const AnswerInput = Schema.Struct({ cardId: BotCardId, answer: BotCardAnswer, attachments });
 export const CardResult = Schema.Struct({ version, card: BotCardRecord });
 export const PostResult = Schema.Struct({ ...CardResult.fields, created: Schema.Boolean });
 export const AnswerResult = Schema.Struct({
@@ -155,10 +173,11 @@ export const StatusInput = Schema.Struct({
 export const ActionResult = Schema.Struct({ ...CardResult.fields, enrichment: BotCardEnrichment });
 export const IntakeInput = Schema.Struct({
   botId: BotId,
-  text,
+  text: Schema.String,
+  attachments,
   forceNewThread: optional(Schema.Boolean),
   targetThread: optional(BotTarget),
-});
+}).check(Schema.makeFilter((input) => !!input.text.trim() || !!input.attachments?.length));
 export const IntakeResult = Schema.Struct({
   routedTo: Schema.Literals(["existing", "new"]),
   ...BotTarget.fields,

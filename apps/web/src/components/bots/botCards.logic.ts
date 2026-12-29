@@ -103,8 +103,9 @@ export function availableChoices(draft: Draft, card: BotCardRecord) {
     card.items.some((item) => item.kind === "option" && item.id === id),
   );
 }
-export function hasCardAnswer(draft: Draft, kind: BotCardRecord["kind"]) {
+export function hasCardAnswer(draft: Draft, kind: BotCardRecord["kind"], hasImages = false) {
   return (
+    hasImages ||
     kind === "done" ||
     kind === "reply" ||
     draft.selectedOptionIds.length > 0 ||
@@ -112,7 +113,11 @@ export function hasCardAnswer(draft: Draft, kind: BotCardRecord["kind"]) {
     draft.notes.some((note) => "text" in note || !!note.comment.trim())
   );
 }
-export function answerFor(draft: Draft, kind: BotCardRecord["kind"]): BotCardAnswer | null {
+export function answerFor(
+  draft: Draft,
+  kind: BotCardRecord["kind"],
+  hasImages = false,
+): BotCardAnswer | null {
   const itemComments = Object.fromEntries(
     draft.notes.flatMap((n) =>
       "item" in n && n.comment.trim() ? [[n.item, n.comment.trim()]] : [],
@@ -130,7 +135,12 @@ export function answerFor(draft: Draft, kind: BotCardRecord["kind"]): BotCardAns
   ]
     .filter(Boolean)
     .join("\n\n");
-  if (!freeText && !draft.selectedOptionIds.length && !Object.keys(itemComments).length)
+  if (
+    !hasImages &&
+    !freeText &&
+    !draft.selectedOptionIds.length &&
+    !Object.keys(itemComments).length
+  )
     return kind === "done" || kind === "reply" ? { action: "ack" } : null;
   return {
     ...(draft.selectedOptionIds.length ? { selectedOptionIds: draft.selectedOptionIds } : {}),

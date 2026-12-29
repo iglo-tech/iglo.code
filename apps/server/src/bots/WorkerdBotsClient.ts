@@ -126,7 +126,7 @@ export const makeClient = (
           : input,
       );
     },
-    answer: ({ cardId, answer }: typeof B.AnswerInput.Type) =>
+    answer: ({ cardId, answer }: Pick<typeof B.AnswerInput.Type, "cardId" | "answer">) =>
       request("cards/" + segment(cardId) + "/answer", B.CardResult, { answer }),
     setStatus: ({ cardId, status }: typeof B.StatusInput.Type) =>
       request("cards/" + segment(cardId) + "/status", B.CardResult, { status }),
