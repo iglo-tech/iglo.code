@@ -716,6 +716,7 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
           else if (observedChildren.delete(item.itemId) && active !== turn)
             finishedBackground.push({
               kind: item.kind === "subagent" ? "subagent" : "background_task",
+              sourceRunId: turn.input.runId,
               label: item.objective ?? item.entryId ?? item.fallbackText,
               outcome:
                 status === "completed"

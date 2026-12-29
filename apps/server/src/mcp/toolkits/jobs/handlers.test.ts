@@ -194,7 +194,13 @@ const run = (runtimeMode: RuntimeMode, { scheduled = false, forceStop = false } 
       expect(event).toMatchObject({
         value: {
           threadId,
-          payload: { notification: { outcome: "completed", summary: "Job passed: echo done" } },
+          payload: {
+            notification: {
+              sourceRunId: runId,
+              outcome: "completed",
+              summary: "Job passed: echo done",
+            },
+          },
         },
       });
     } else {

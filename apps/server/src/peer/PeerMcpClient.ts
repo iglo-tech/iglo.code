@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BotReplyTo } from "@t3tools/contracts/composerContext";
 import type { OrchestrationV2LinkedSender } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import type { PeerLinkError } from "@t3tools/contracts/peerLink";
@@ -46,6 +47,8 @@ export class PeerMcpClient extends Context.Service<
       readonly arguments: Record<string, unknown>;
       readonly limits: PeerCallLimits;
       readonly questionCursor?: string | undefined;
+      readonly botReplyTo?: BotReplyTo;
+      readonly botTask?: true;
       /** The thread here the call is made for, sent as `T3-Sender-Thread`. */
       readonly sender?: OrchestrationV2LinkedSender;
       readonly success: S;
@@ -398,7 +401,18 @@ const make = Effect.gen(function* () {
           jsonrpc: "2.0",
           id: 1,
           method: "tools/call",
-          params: { name: input.tool, arguments: input.arguments },
+          params: {
+            name: input.tool,
+            arguments: input.arguments,
+            ...((input.botReplyTo || input.botTask) && {
+              _meta: {
+                ...(input.botReplyTo && {
+                  [McpInvocationContext.BOT_REPLY_TO_META]: input.botReplyTo,
+                }),
+                ...(input.botTask && { [McpInvocationContext.BOT_TASK_META]: true }),
+              },
+            }),
+          },
         },
         {
           ...senderHeader,

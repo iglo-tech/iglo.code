@@ -174,6 +174,8 @@ it("stamps authoritative provenance on commands that create threads or messages"
     },
     // Nor the agent thread that launched it.
     launchedByThreadId: ThreadId.make("thread:forged-launcher"),
+    botTask: true,
+    bot: { botId: "triage", brief: "Forged owner" },
     workflowRun: {
       environmentId: EnvironmentId.make("environment:elsewhere"),
       runId: "run-1",
@@ -193,6 +195,25 @@ it("stamps authoritative provenance on commands that create threads or messages"
   expect(stamped).not.toHaveProperty("initialMessage");
   expect(stamped).not.toHaveProperty("workflowRun");
   expect(stamped).not.toHaveProperty("launchedByThreadId");
+  expect(stamped).not.toHaveProperty("botTask");
+  expect(stamped).not.toHaveProperty("bot");
+  const reply = ThreadManagementService.withCreationProvenance(
+    {
+      type: "message.dispatch",
+      commandId: CommandId.make("command:reply"),
+      messageId: MessageId.make("message:reply"),
+      threadId: command.threadId,
+      text: "Continue",
+      context: { version: 1, records: [], botReplyTo: { cardIds: ["forged"], fleetVersion: 1 } },
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "server",
+    },
+    { createdBy: "user", creationSource: "web" },
+  );
+  expect(reply).toMatchObject({ creationSource: "web", context: { version: 1, records: [] } });
+  expect(reply).not.toHaveProperty("context.botReplyTo");
 });
 
 it.effect(
@@ -1317,9 +1338,9 @@ it.effect(
     }).pipe(Effect.provide(makeLayer())),
 );
 
-it.effect(
-  "waitForThread answers for a finished run while a restart reruns an earlier run's command",
-  () =>
+it.effect.each([false, true])(
+  "waitForThread answers for a finished run while a restart reruns an earlier run's command (batched: %s)",
+  (batched) =>
     Effect.gen(function* () {
       const { threads, sink, recovery, now, thread, providerThreadId, awaiting, later } =
         yield* awaitedCommandBeforeLaterRun;
@@ -1366,7 +1387,7 @@ it.effect(
       });
       expect(runOutcome(waited.resultRun!)).toBe("completed");
 
-      // The rerun command finishes and wakes the agent, which reports for the earlier run.
+      // Older reports leave ownership implicit. A named batch also belongs to the later run.
       const wake = makeRun(thread.id, RunId.make("wake"), now, { ordinal: 4, providerThreadId });
       yield* sink.write({
         events: [
@@ -1386,7 +1407,8 @@ it.effect(
               role: "user",
               runId: wake.id,
               notification: {
-                source: { kind: "command", commandCount: 1 },
+                source: { kind: "command", commandCount: batched ? 2 : 1 },
+                ...(batched && { sourceRunIds: [awaiting.id, later.id] }),
                 outcome: "completed",
                 summary: "Build finished",
               },
@@ -1405,7 +1427,7 @@ it.effect(
           })
           .pipe(Effect.map(({ resultRun }) => resultRun?.id));
       expect([yield* resultFor(later.id), yield* resultFor(awaiting.id)]).toEqual([
-        later.id,
+        batched ? wake.id : later.id,
         wake.id,
       ]);
     }).pipe(Effect.provide(makeLayer())),

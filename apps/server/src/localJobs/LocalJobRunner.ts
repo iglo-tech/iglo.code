@@ -14,7 +14,7 @@ import {
   type LocalJobQueueSnapshot,
   type LocalJobSettings,
 } from "@t3tools/contracts/localJobs";
-import { type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ProjectId, type ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -46,6 +46,7 @@ export interface LocalJobSubmission {
   readonly priority?: LocalJobPriority | undefined;
   readonly timeoutMinutes: number;
   readonly threadId?: ThreadId | undefined;
+  readonly sourceRunId?: RunId | undefined;
   readonly projectId?: ProjectId | undefined;
   /** Holds the call until the job ends or this passes; a job that ends meanwhile wakes no thread. */
   readonly waitFor?: Duration.Input | undefined;
@@ -54,6 +55,7 @@ export interface LocalJobSubmission {
 /** A finished job, for the reactor that wakes its thread. */
 export interface LocalJobCompletion {
   readonly job: LocalJob;
+  readonly sourceRunId?: RunId | undefined;
   readonly report: string;
   readonly delivered: Effect.Effect<void>;
 }
@@ -83,8 +85,13 @@ export class LocalJobRunner extends Context.Service<
     /** Moves a queued job to the head of the queue. */
     readonly promote: (jobId: LocalJobId) => Effect.Effect<LocalJob, LocalJobError>;
     readonly cancelThread: (threadId: ThreadId) => Effect.Effect<void>;
-    readonly hasWakeForRun: (threadId: ThreadId) => Effect.Effect<boolean>;
     readonly threadJobs: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<LocalJob>>;
+    /** A thread waits through delivery. A run waits only for jobs still executing at reply time. */
+    readonly hasWakeForRun: (
+      threadId: ThreadId,
+      runId?: RunId,
+      at?: DateTime.Utc,
+    ) => Effect.Effect<boolean>;
     readonly snapshot: Effect.Effect<LocalJobQueueSnapshot>;
     readonly subscribe: Effect.Effect<
       {
@@ -109,6 +116,7 @@ const MiB = 1024 * 1024;
 
 interface JobRecord {
   job: Omit<LocalJob, "queuePosition" | "logBytes">;
+  readonly sourceRunId?: RunId | undefined;
   readonly seq: number;
   promotedSeq: number | null;
   readonly log: JobLog;
@@ -118,6 +126,7 @@ interface JobRecord {
   /** What stopped it, when something did. */
   stoppedBy: { readonly reason: LocalJobEndReason; readonly by?: LocalJobCanceller } | null;
   waiters: number;
+  announced?: boolean;
 }
 
 const isFinished = (record: JobRecord) =>
@@ -284,16 +293,25 @@ const make = Effect.gen(function* () {
   );
 
   /** Wakes the job's thread unless someone is waiting on the call or the thread itself stopped it. */
+  const shouldAnnounce = (record: JobRecord) =>
+    record.job.threadId !== null &&
+    record.waiters === 0 &&
+    record.stoppedBy?.reason !== "shutdown" &&
+    record.stoppedBy?.by !== "agent" &&
+    record.stoppedBy?.by !== "thread";
+
   const announce = (record: JobRecord, job: LocalJob) => {
     const delivered = Effect.sync(() => {
       pendingWakes.delete(job.id);
     });
-    return job.threadId !== null &&
-      record.waiters === 0 &&
-      record.stoppedBy?.reason !== "shutdown" &&
-      record.stoppedBy?.by !== "agent" &&
-      record.stoppedBy?.by !== "thread"
-      ? PubSub.publish(completionsHub, { job, report: jobReport(job, record.log), delivered })
+    record.announced = shouldAnnounce(record);
+    return record.announced
+      ? PubSub.publish(completionsHub, {
+          job,
+          sourceRunId: record.sourceRunId,
+          report: jobReport(job, record.log),
+          delivered,
+        })
       : delivered;
   };
 
@@ -467,6 +485,7 @@ const make = Effect.gen(function* () {
       const id = LocalJobId.make(`job_${NodeCrypto.randomUUID()}`);
       const ended = yield* Deferred.make<LocalJob>();
       const record: JobRecord = {
+        sourceRunId: input.sourceRunId,
         job: {
           id,
           command: input.command,
@@ -669,10 +688,21 @@ const make = Effect.gen(function* () {
     cancel,
     promote,
     cancelThread,
-    hasWakeForRun: Effect.fn("LocalJobRunner.hasWakeForRun")((threadId: ThreadId) =>
-      Effect.sync(() => Array.from(pendingWakes.values()).includes(threadId)),
-    ),
     threadJobs,
+    hasWakeForRun: Effect.fn("LocalJobRunner.hasWakeForRun")((threadId, runId, at) =>
+      Effect.sync(() => {
+        if (runId === undefined) return Array.from(pendingWakes.values()).includes(threadId);
+        const asOf = at && DateTime.formatIso(at);
+        for (const record of records.values()) {
+          const { job } = record;
+          if (job.threadId !== threadId || record.sourceRunId !== runId) continue;
+          if (asOf && job.createdAt > asOf) continue;
+          if (job.endedAt !== null && (!asOf || job.endedAt <= asOf)) continue;
+          if (record.announced ?? shouldAnnounce(record)) return true;
+        }
+        return false;
+      }),
+    ),
     snapshot,
     subscribe: subscribeBeforeSnapshotWithoutMutex(changes, snapshot),
     completions: Stream.fromPubSub(completionsHub),

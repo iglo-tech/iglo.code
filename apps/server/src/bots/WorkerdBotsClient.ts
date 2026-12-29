@@ -1,4 +1,5 @@
 import * as B from "@t3tools/contracts/bots";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -78,18 +79,39 @@ export const makeClient = (
   const cards = (input: typeof B.CardsInput.Type & Partial<B.BotTarget>) =>
     request("cards" + query(input), B.CardsResult);
   return {
+    configured: connection !== undefined,
     list,
     cards,
     upsert: (input: typeof B.UpsertInput.Type) => request("bots", B.BotResult, input),
     archive: ({ id, archived }: typeof B.ArchiveInput.Type) =>
       request("bots/" + segment(id) + "/archive", B.BotResult, { archived }),
-    threads: (id: string, status: B.BotThreadStatus | "all" = "active") =>
-      request("bots/" + segment(id) + "/threads?status=" + status, B.ThreadsResult),
-    register: (id: string, input: B.BotThreadInput & { expectedVersion?: number }) =>
-      request("bots/" + segment(id) + "/threads", B.ThreadResult, input),
+    threads: (
+      id: string,
+      status: B.BotThreadStatus | "all" = "active",
+      reportRunIds?: readonly RunId[],
+    ) => {
+      const params = new URLSearchParams({ status });
+      for (const runId of reportRunIds ?? []) params.append("reportRunId", runId);
+      return request("bots/" + segment(id) + "/threads?" + params.toString(), B.ThreadsResult);
+    },
+    register: (
+      id: string,
+      input: B.BotThreadInput & {
+        readonly expectedVersion?: number;
+        readonly ensureOnly?: boolean;
+        readonly preserveStatus?: boolean;
+        readonly reportRunId?: RunId | undefined;
+      },
+    ) => request("bots/" + segment(id) + "/threads", B.ThreadResult, input),
     post: (
       input: typeof B.PostInput.Type &
-        B.BotTarget & { botId: string; verifiedFor?: number; expectedVersion?: number },
+        B.BotTarget & {
+          botId: string;
+          readonly verifiedFor?: number;
+          readonly expectedVersion?: number;
+          readonly automaticResult?: boolean;
+          readonly reportRunId?: RunId | undefined;
+        },
     ) => {
       const invalid = invalidChoices(input);
       if (invalid) return Effect.fail(invalid);

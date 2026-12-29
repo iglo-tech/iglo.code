@@ -5,10 +5,11 @@ import {
   ThreadId,
   type RunId,
 } from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2AppThread,
-  OrchestrationV2DomainEvent,
-  OrchestrationV2LinkOrigin,
+import {
+  threadInteractionMode,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2LinkOrigin,
 } from "@t3tools/contracts/orchestrationV2";
 import {
   threadMoveMessageId,
@@ -89,6 +90,7 @@ export class ThreadImportService extends Context.Service<
         readonly projectId: ProjectId;
         readonly runtimeMode: RuntimeMode;
         readonly interactionMode: ProviderInteractionMode;
+        readonly botTask?: true;
         readonly linkOrigin: OrchestrationV2LinkOrigin | undefined;
         /** Prepares the thread's checkout, only when this import creates the thread. */
         readonly workspace?: (threadId: ThreadId) => Effect.Effect<ImportedWorkspace, E>;
@@ -156,7 +158,8 @@ const make = Effect.gen(function* () {
             providerInstanceId: input.modelSelection.instanceId,
             modelSelection: input.modelSelection,
             runtimeMode: input.runtimeMode,
-            interactionMode: input.interactionMode,
+            interactionMode: threadInteractionMode(input),
+            ...(input.botTask && { botTask: input.botTask }),
             branch: workspace === undefined ? (input.branch ?? null) : workspace.branch,
             worktreePath:
               workspace === undefined ? (input.worktreePath ?? null) : workspace.worktreePath,
@@ -279,7 +282,7 @@ const make = Effect.gen(function* () {
             // The user there may have raised the thread's modes since it was imported.
             Effect.provideService(DispatchModeLimit, {
               runtimeMode: input.runtimeMode,
-              interactionMode: input.interactionMode,
+              interactionMode: threadInteractionMode(input),
             }),
             Effect.flatMap(() => threads.getThreadRecords(threadId, ["runs"])),
             Effect.map(

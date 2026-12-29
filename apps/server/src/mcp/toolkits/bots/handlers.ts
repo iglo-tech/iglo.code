@@ -1,11 +1,12 @@
 import * as B from "@t3tools/contracts/bots";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 import * as BotCompletionGuard from "../../../bots/BotCompletionGuard.ts";
 import { WorkerdBotsClient, failure } from "../../../bots/WorkerdBotsClient.ts";
-import { ThreadManagementService } from "../../../orchestration-v2/ThreadManagementService.ts";
-import { McpInvocationContext, requireThreadScope } from "../../McpInvocationContext.ts";
+import { threadCallerRequired } from "../../McpInvocationContext.ts";
 import * as Access from "../../McpToolAccess.ts";
+import type { Caller } from "../../threadAccess.ts";
 import { BotsToolkit, type ResolveInput, type UpdateInput } from "./tools.ts";
 
 export function operations(
@@ -14,6 +15,7 @@ export function operations(
   target: B.BotTarget,
   title: string,
   botId?: string,
+  reportRunId?: RunId,
 ) {
   const owns = (row: B.BotTarget) =>
     row.environmentId === target.environmentId && row.threadId === target.threadId;
@@ -22,7 +24,7 @@ export function operations(
       const id = botId ?? input.botId;
       if (!id || (input.botId && input.botId !== id))
         return yield* failure("Use the worker's bot or specify botId outside a bot thread.");
-      return yield* guard.post({ ...input, ...target, botId: id });
+      return yield* guard.post({ ...input, ...target, botId: id, reportRunId });
     }),
     resolve: Effect.fn("Bots.resolve")(function* (input: typeof ResolveInput.Type) {
       if (!owns(yield* client.getCard(input.cardId)))
@@ -34,44 +36,49 @@ export function operations(
     update: Effect.fn("Bots.update")(function* (input: typeof UpdateInput.Type) {
       if (!botId) return yield* failure("This thread has no bot.");
       const current = (yield* client.threads(botId, "all")).threads.find(owns);
-      const status = input.status ?? current?.status ?? "active";
-      const check = status === "closed" ? yield* guard.close({ ...target, botId }) : {};
+      const check = input.status === "closed" ? yield* guard.close({ ...target, botId }) : {};
       return yield* client.register(botId, {
         ...check,
         ...target,
         title,
         summary: input.summary ?? current?.summary ?? "",
-        status,
+        status: input.status ?? current?.status ?? "active",
+        preserveStatus: input.status === undefined,
+        reportRunId,
       });
     }),
   };
 }
-const caller = Effect.gen(function* () {
-  const scope = yield* requireThreadScope(yield* McpInvocationContext, "manage bot cards");
-  const threadId = scope.thread.threadId;
-  const { thread } = yield* (yield* ThreadManagementService).getThreadRecords(threadId, []);
-  return operations(
-    yield* WorkerdBotsClient,
-    yield* BotCompletionGuard.BotCompletionGuard,
-    { environmentId: scope.environmentId, threadId },
-    thread.title,
-    thread.bot?.botId,
-  );
-});
-const run = <A>(
+const run = Effect.fn("Bots.run")(function* <A>(
+  { scope, caller }: Caller,
   op: (
     ops: ReturnType<typeof operations>,
   ) => Effect.Effect<A, B.BotsError | B.BotsUnavailableError>,
-) =>
-  caller.pipe(
-    Effect.flatMap(op),
+) {
+  if (!caller) return yield* threadCallerRequired("manage bot cards");
+  const worker = operations(
+    yield* WorkerdBotsClient,
+    yield* BotCompletionGuard.BotCompletionGuard,
+    { environmentId: scope.environmentId, threadId: caller.id },
+    caller.title,
+    caller.botId,
+    caller.activeRunId ?? undefined,
+  );
+  return yield* op(worker).pipe(
     Effect.mapError(
       (error) => new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
     ),
   );
+});
 const linked = { linkedCallers: "allowed" } as const;
 export const layer = Access.toLayer(BotsToolkit, {
-  bot_card_post: Access.writes((input) => run((ops) => ops.post(input)), linked),
-  bot_card_resolve: Access.writes((input) => run((ops) => ops.resolve(input)), linked),
-  bot_thread_update: Access.writes((input) => run((ops) => ops.update(input)), linked),
+  bot_card_post: Access.writes((input, caller) => run(caller, (ops) => ops.post(input)), linked),
+  bot_card_resolve: Access.writes(
+    (input, caller) => run(caller, (ops) => ops.resolve(input)),
+    linked,
+  ),
+  bot_thread_update: Access.writes(
+    (input, caller) => run(caller, (ops) => ops.update(input)),
+    linked,
+  ),
 });

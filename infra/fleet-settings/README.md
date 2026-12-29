@@ -102,7 +102,7 @@ when nothing has changed. Times are Unix milliseconds.
 | `POST /v1/bots`                          | Save by `id` or generate a UUID. Supply a unique lowercase `slug` and `name`. Optional fields are `projectRepo`, `defaultEnvironmentId`, `memoryPath`, `brief` and `models` (object up to 16 KiB). |
 | `POST /v1/bots/:id/archive`              | Set `archived` to true or false.                                                                                                                                                                   |
 | `GET /v1/bots/:id/threads?status=active` | List newest updates first. Also accepts `closed` or `all`.                                                                                                                                         |
-| `POST /v1/bots/:id/threads`              | Register or update `environmentId`, `threadId`, `title`, optional `summary` and `status` (defaults to active).                                                                                     |
+| `POST /v1/bots/:id/threads`              | Register or update `environmentId`, `threadId`, `title`, optional `summary` and `status` (defaults to active). Set `ensureOnly` to true to leave an existing thread unchanged.                     |
 | `GET /v1/cards?status=open`              | Filter by optional `botId` and `sinceVersion`. Status also accepts `later`, `answered`, `dismissed` or `all`. Blockers come first, then decisions, questions, replies and done cards.              |
 | `POST /v1/cards`                         | Supply `botId`, `environmentId`, `threadId`, `kind`, `title` and `body`. Optionally include `dedupeKey`, up to 30 `items` and `selectionMode` (single, multi or none). Registers missing threads.  |
 | `POST /v1/cards/:id/status`              | Set `status` to open, later or dismissed. Reopen deferred or dismissed cards with open.                                                                                                            |
@@ -118,6 +118,24 @@ still be read and answered.
 
 Reusing a key for the same bot, environment and thread updates an open or later
 card in place, preserving its status and enrichments. Check `created` in the reply.
-A closed card frees the key. A conflicting reopen, duplicate answer or thread
+A thread listing includes `lastReportVersion`, the Fleet version of the worker's
+last explicit card post, repost or thread closure. It starts at zero for existing
+threads. Answers, card status changes, enrichments and server-generated fallback
+cards (`automaticResult`) leave it unchanged. Use `preserveStatus` for a summary
+edit so a previously closed thread stays closed without recording another closure.
+
+Deploy the Fleet worker before the servers to distinguish concurrent requests on a
+single thread. Servers supply `reportRunId` when posting a card or closing a thread.
+Repeat that query parameter on the thread listing for a run and its continuations.
+`runReports` gives the latest version for each matching run on each environment and
+thread. A null run ID denotes an untagged report from an older sender.
+`untaggedReportAt` tracks its time independently of later card status changes. Check each
+source separately when a completion covers several requests. `runReportVersion` remains
+the maximum of these versions, or zero. Older workers with only thread-wide or
+timestamp information cannot distinguish overlapping requests reliably.
+
+A closed card frees the key for an explicit post. Retrying an automatic result
+returns the original card even after dismissal or acknowledgement.
+A conflicting reopen, duplicate answer or thread
 owned by another bot returns 409. Invalid input returns 400, invalid credentials
 401, missing records 404 and oversized bodies 413.

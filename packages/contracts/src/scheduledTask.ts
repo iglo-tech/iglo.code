@@ -284,6 +284,12 @@ export function scheduledTaskEffectiveSendMode(
 export const ScheduledTaskModelSource = Schema.Literals(["task", "thread"]);
 export type ScheduledTaskModelSource = typeof ScheduledTaskModelSource.Type;
 
+export const ScheduledTaskCreator = Schema.Struct({
+  ...OrchestrationV2ThreadReference.fields,
+  /** A linked scheduler cannot read its creator's thread when the schedule fires. */
+  botTask: Schema.optionalKey(Schema.Literal(true)),
+});
+
 export const ScheduledTask = Schema.Struct({
   id: ScheduledTaskId,
   title: TrimmedNonEmptyString,
@@ -307,7 +313,7 @@ export const ScheduledTask = Schema.Struct({
   createdBy: OrchestrationV2Actor,
   creationSource: OrchestrationV2CreationSource,
   /** The thread whose agent scheduled it, when a person did not. */
-  createdFrom: Schema.optional(OrchestrationV2ThreadReference),
+  createdFrom: Schema.optional(ScheduledTaskCreator),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   nextRunAt: Schema.NullOr(IsoDateTime),

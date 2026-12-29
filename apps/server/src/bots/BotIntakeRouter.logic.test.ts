@@ -36,6 +36,8 @@ it.effect(
       );
       const input = { botId: bot.id, text: "Help" };
       yield* send(input);
+      yield* Effect.flip(send({ ...input, targetThread: target }));
+      yield* client.register(bot.id, { ...target, title: "Explicit" });
       yield* send({ ...input, targetThread: target, forceNewThread: true });
       yield* send({ ...input, forceNewThread: true });
       assert.deepEqual(sent, ["t1", "worker", "t2"]);

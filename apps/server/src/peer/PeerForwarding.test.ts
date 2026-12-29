@@ -18,7 +18,10 @@ import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2Run,
 } from "@t3tools/contracts/orchestrationV2";
-import { OrchestratorMcpThreadListItem } from "@t3tools/contracts/orchestratorMcp";
+import {
+  OrchestratorMcpThreadListItem,
+  OrchestratorMcpThreadSendResult,
+} from "@t3tools/contracts/orchestratorMcp";
 import { Project } from "@t3tools/contracts/project";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { SourceControlCloneRepositoryInput } from "@t3tools/contracts/sourceControl";
@@ -26,18 +29,25 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Schema from "effect/Schema";
 import * as McpServer from "effect/ai/McpServer";
 
+import {
+  makeCapturingCodexAdapter,
+  type CapturedTurn,
+} from "../../testkit/CapturingCodexAdapter.ts";
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { makeRemote } from "../bots/BotThreads.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -45,6 +55,7 @@ import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { idleThreadProjection, liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
+import { OrchestrationEffectWorkerV2 } from "../orchestration-v2/EffectWorker.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
@@ -57,6 +68,7 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import { ScheduledTaskService } from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
@@ -68,6 +80,11 @@ import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./Peer
 const laptop = descriptorOf("environment-laptop", "Laptop");
 const box = descriptorOf("environment-box", "Box");
 const boxProject = ProjectId.make("project:box");
+const repositoryIdentity = {
+  canonicalKey: "github.com/acme/app",
+  locator: { source: "git-remote", remoteName: "origin", remoteUrl: "git@github.com:acme/app.git" },
+} as const;
+const worker = { botId: "triage", brief: "Triage issues", memoryPath: "triage/issues" };
 const boxThread = ThreadId.make("thread:box-auto");
 const boxRun = RunId.make("run:box-auto");
 
@@ -111,7 +128,10 @@ const makeRun = (threadId: ThreadId, status: OrchestrationV2Run["status"]): Orch
 });
 
 /** Real OrchestrationV2 + SQLite core for either the box or the laptop. */
-const layerOrchestrationCore = (name: string) => {
+const layerOrchestrationCore = (
+  name: string,
+  adapters: Parameters<typeof ProviderAdapterRegistry.layerFromAdapters>[0] = [],
+) => {
   const layerDatabase = SqlitePersistence.layerMemory.pipe(Layer.provide(NodeServices.layer));
   const layerStores = Layer.mergeAll(
     layerDatabase,
@@ -120,7 +140,7 @@ const layerOrchestrationCore = (name: string) => {
   );
   const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
     { name },
-    ProviderAdapterRegistry.layerFromAdapters([]),
+    ProviderAdapterRegistry.layerFromAdapters(adapters),
     {
       databaseLayer: layerDatabase,
       runEffectWorker: false,
@@ -335,6 +355,13 @@ const wrapBoxProjects = (seen: Ref.Ref<Seen>) =>
       Effect.map(ProjectService.ProjectService, (real) =>
         ProjectService.ProjectService.of({
           ...real,
+          listPage: (page) =>
+            real.listPage(page).pipe(
+              Effect.map((result) => ({
+                ...result,
+                projects: result.projects.map((project) => ({ ...project, repositoryIdentity })),
+              })),
+            ),
           create: (input) =>
             Ref.update(seen, (current) => ({
               ...current,
@@ -393,7 +420,7 @@ const seedBoxState = Layer.effectDiscard(
         projectId: boxProject,
         title: "t3code",
         workspaceRoot: "/box/t3code",
-        defaultModelSelection: null,
+        defaultModelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
         scripts: [],
         createdAt: "2026-10-18T00:00:00.000Z",
         updatedAt: "2026-10-18T00:00:00.000Z",
@@ -449,7 +476,12 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provideMerge(layerConfig),
       Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     );
-    const layerBoxCore = layerOrchestrationCore("peer-forwarding-box").pipe(
+    const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+    const adapter = makeCapturingCodexAdapter(turns, {
+      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+      response: "Checked",
+    });
+    const layerBoxCore = layerOrchestrationCore("peer-forwarding-box", [adapter]).pipe(
       Layer.provideMerge(layerBoxSecrets),
       Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     );
@@ -481,7 +513,21 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(layerBoxEnv),
       Layer.provide(FetchHttpClient.layer),
     );
+    const jobs = yield* Deferred.make<{
+      tasks: ScheduledTaskService["Service"];
+      threads: ThreadManagement.ThreadManagementService["Service"];
+      worker: OrchestrationEffectWorkerV2["Service"];
+    }>();
     const tools = Layer.mergeAll(
+      Layer.effectDiscard(
+        Effect.gen(function* () {
+          yield* Deferred.succeed(jobs, {
+            tasks: yield* ScheduledTaskService,
+            threads: yield* ThreadManagement.ThreadManagementService,
+            worker: yield* OrchestrationEffectWorkerV2,
+          });
+        }),
+      ),
       McpHttpServer.layerOrchestratorToolkit,
       McpHttpServer.layerProjectRegistration,
       McpHttpServer.layerThreadToolkit,
@@ -495,7 +541,7 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(layerBoxCore),
       Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     );
-    return yield* servePeer(box, tools);
+    return { ...(yield* servePeer(box, tools)), jobs: Deferred.await(jobs), turns };
   });
 
 const mcpClient = McpSchema.McpServerClient.of({
@@ -515,6 +561,14 @@ const seedLaptopThreads = Layer.effectDiscard(
   Effect.gen(function* () {
     const eventSink = yield* EventSink.EventSinkV2;
     const shells = [
+      liveThreadShell(ThreadId.make("thread:laptop-bot"), {
+        interactionMode: "plan",
+        runtimeMode: "auto",
+      }),
+      {
+        ...liveThreadShell(ThreadId.make("thread:laptop-unrelated")),
+        projectId: boxProject,
+      },
       liveThreadShell(ThreadId.make("thread:laptop-full"), { runtimeMode: "full-access" }),
       liveThreadShell(ThreadId.make("thread:laptop-other"), { runtimeMode: "full-access" }),
       liveThreadShell(ThreadId.make("thread:laptop-plan"), {
@@ -538,7 +592,12 @@ const seedLaptopThreads = Layer.effectDiscard(
             type: "thread.created",
             threadId: shell.id,
             occurredAt: DateTime.makeUnsafe(0),
-            payload: idleThreadProjection(shell).thread,
+            payload: {
+              ...idleThreadProjection(shell).thread,
+              ...(shell.id === "thread:laptop-bot" || shell.id === "thread:laptop-unrelated"
+                ? { bot: worker }
+                : {}),
+            },
           },
           {
             id: EventId.make(`seed:laptop:run:${index}`),
@@ -571,6 +630,32 @@ const makeLaptop = Effect.gen(function* () {
     Layer.provide(DocumentText.layer),
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provide(layerNamedProjectsRoot),
+    Layer.provide(
+      Layer.effect(
+        ProjectService.ProjectService,
+        Effect.map(ProjectService.ProjectService, (real) => ({
+          ...real,
+          listPage: () =>
+            Effect.succeed({
+              projects: [ProjectId.make("project:mcp-test"), boxProject].map((id) => ({
+                id,
+                title: "t3code",
+                workspaceRoot: "/laptop/t3code",
+                defaultModelSelection: null,
+                scripts: [],
+                createdAt: "2026-10-18T00:00:00.000Z",
+                updatedAt: "2026-10-18T00:00:00.000Z",
+                deletedAt: null,
+                repositoryIdentity:
+                  id === boxProject
+                    ? { ...repositoryIdentity, canonicalKey: "github.com/other/app" }
+                    : repositoryIdentity,
+              })),
+              nextCursor: null,
+            }),
+        })),
+      ),
+    ),
     Layer.provide(McpToolkitSupport.layerMcpToolkitSupport),
     Layer.provide(seedLaptopThreads),
     Layer.provide(FetchHttpClient.layer),
@@ -684,7 +769,14 @@ it.effect("an agent here works on a linked environment's threads within its own 
         environmentId: box.environmentId,
       });
       expect(projects.structuredContent).toEqual({
-        projects: [{ id: boxProject, title: "t3code", workspaceRoot: "/box/t3code" }],
+        projects: [
+          {
+            id: boxProject,
+            title: "t3code",
+            workspaceRoot: "/box/t3code",
+            repositoryIdentity: { canonicalKey: repositoryIdentity.canonicalKey },
+          },
+        ],
         nextCursor: null,
       });
       expect(JSON.stringify(threads.structuredContent)).not.toMatch(
@@ -733,6 +825,18 @@ it.effect("an agent here works on a linked environment's threads within its own 
       });
       expect(failureOf(planned)).toMatchObject({ code: "interaction_mode_escalation_denied" });
       expect((yield* Ref.get(seen)).sends).toHaveLength(1);
+
+      const botReplyTo = { cardIds: ["decision", "question"], fleetVersion: 7 };
+      yield* makeRemote(a.peers, {})(
+        box.environmentId,
+        "thread_send",
+        { threadId: boxThread, message: "Proceed." },
+        OrchestratorMcpThreadSendResult,
+        botReplyTo,
+      );
+      const [ordinary, reply] = (yield* Ref.get(seen)).sends;
+      expect(ordinary?.botReplyTo).toBeUndefined();
+      expect(reply).toMatchObject({ threadId: boxThread, text: "Proceed.", botReplyTo });
 
       // stop=true stops the thread there as its Stop button does: the whole
       // thread and the tasks it delegated, not just the running turn.
@@ -875,6 +979,91 @@ it.effect("keeps a forwarded wait short and its retries scoped to the caller", (
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+it.effect(
+  "keeps the scheduling bot's restriction across the link without raising caller limits",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { a, b } = yield* setupLinked("full-access");
+        const schedule = (
+          caller: string,
+          interactionMode = "plan",
+          runtimeMode = "approval-required",
+        ) =>
+          a.call(caller, "schedule_task", {
+            environmentId: box.environmentId,
+            projectId: boxProject,
+            prompt: "Check the build",
+            schedule: { type: "interval", everyMs: 60_000 },
+            enabled: false,
+            runModes: { runtimeMode, interactionMode, threadMode: "new_thread" },
+          });
+        const bot = yield* schedule("thread:laptop-bot");
+        expect(failureOf(bot)).toBeUndefined();
+        expect(bot.structuredContent).toMatchObject({
+          moveSettings: {
+            runModes: { runtimeMode: "approval-required", interactionMode: "default" },
+          },
+        });
+        const { tasks, threads, worker } = yield* b.jobs;
+        const [saved] = (yield* tasks.list()).tasks;
+        expect(saved?.createdFrom).toMatchObject({
+          environmentId: laptop.environmentId,
+          threadId: "thread:laptop-bot",
+          botTask: true,
+        });
+        const edited = yield* tasks.upsert({
+          ...saved!,
+          interactionMode: "plan",
+          workspaceStrategy: { type: "root" },
+        });
+        expect(edited.task.interactionMode).toBe("default");
+        const started = yield* tasks.runNow({ id: edited.task.id });
+        expect(started.task.lastRunError).toBeNull();
+        const shell = yield* threads.getThreadShell(started.threadId!);
+        expect(shell).toMatchObject({
+          interactionMode: "default",
+          runtimeMode: "approval-required",
+          botTask: true,
+        });
+        expect(shell?.botId).toBeUndefined();
+        yield* threads
+          .streamStoredEventsFrom({
+            threadId: started.threadId!,
+            afterSequence: 0,
+            eventType: "run.updated",
+          })
+          .pipe(
+            Stream.filter(
+              ({ event }) => event.type === "run.updated" && event.payload.status !== "preparing",
+            ),
+            Stream.runHead,
+          );
+        yield* worker.drain();
+        expect((yield* Ref.get(b.turns)).map(({ modes }) => modes)).toEqual([
+          { interactionMode: "default", runtimeMode: "approval-required" },
+        ]);
+        const ordinary = yield* schedule("thread:laptop-full");
+        expect(ordinary.structuredContent).toMatchObject({
+          moveSettings: { runModes: { interactionMode: "plan" } },
+        });
+        expect(failureOf(yield* schedule("thread:laptop-plan", "default"))).toMatchObject({
+          code: "runtime_mode_escalation_denied",
+        });
+        expect(
+          failureOf(yield* schedule("thread:laptop-bot", "plan", "full-access")),
+        ).toMatchObject({
+          code: "runtime_mode_escalation_denied",
+        });
+        yield* linkTo(a.links, b, "auto");
+        expect(failureOf(yield* schedule("thread:laptop-bot"))).toMatchObject({
+          code: "capability_denied",
+        });
+        expect((yield* tasks.list()).tasks).toHaveLength(2);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.effect("launches in a linked environment with the caller's modes, retry-safe", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -908,6 +1097,10 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       // An escalation past the caller's own modes is refused here.
       const escalated = yield* launch("thread:laptop-plan", { interactionMode: "default" });
       expect(failureOf(escalated)).toMatchObject({ code: "interaction_mode_escalation_denied" });
+      const botEscalation = yield* launch("thread:laptop-plan", { bot: true });
+      expect(failureOf(botEscalation)).toMatchObject({
+        code: "interaction_mode_escalation_denied",
+      });
       // A pending upload lives here, so it cannot go along.
       yield* Ref.set(b.bearers, []);
       const withUpload = yield* launch("thread:laptop-full", {
@@ -919,6 +1112,25 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       expect(failureOf(withUpload)).toMatchObject({ code: "invalid_request" });
       expect(yield* Ref.get(b.bearers)).toEqual([]);
       expect((yield* Ref.get(seen)).launches).toHaveLength(2);
+      for (const caller of ["thread:laptop-bot", "thread:laptop-unrelated", "thread:laptop-full"]) {
+        const result = yield* launch(caller, {
+          interactionMode: "plan",
+          botWorker: { botId: "forged", brief: "Wrong bot" },
+        });
+        expect(result.isError).toBe(false);
+      }
+      const [, , same, another, ordinary] = (yield* Ref.get(seen)).launches;
+      expect(same?.bot).toEqual(worker);
+      expect(same?.interactionMode).toBe("default");
+      expect(same?.launchedFrom).toMatchObject({
+        environmentId: laptop.environmentId,
+        threadId: "thread:laptop-bot",
+      });
+      expect(another?.bot).toBeUndefined();
+      expect(another).toMatchObject({ interactionMode: "default", botTask: true });
+      expect(ordinary?.bot).toBeUndefined();
+      expect(ordinary?.botTask).toBeUndefined();
+      expect(ordinary?.interactionMode).toBe("plan");
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

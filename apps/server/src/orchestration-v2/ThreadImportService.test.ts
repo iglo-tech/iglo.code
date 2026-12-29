@@ -163,6 +163,23 @@ it.effect("an import writes the conversation as imported history, once", () =>
       assert.notEqual(again.threadId, first.threadId);
       assert.isNull(again.runId);
       assert.equal((yield* Ref.get(dispatched)).length, 2);
+
+      const botImport = {
+        ...request,
+        source: { ...source, handoffId: "bot-move" },
+        botTask: true as const,
+        runtimeMode: "approval-required" as const,
+        interactionMode: "plan" as const,
+      };
+      const bot = yield* imports.importThread(botImport);
+      const retry = yield* imports.importThread(botImport);
+      assert.equal(retry.runId, bot.runId);
+      const movedBot = yield* projections.getThreadProjection(bot.threadId);
+      assert.equal(movedBot.runs.length, 1);
+      assert.equal(movedBot.thread.interactionMode, "default");
+      assert.equal(movedBot.thread.runtimeMode, "approval-required");
+      assert.isTrue(movedBot.thread.botTask);
+      assert.isUndefined(movedBot.thread.bot);
     }).pipe(Effect.provide(layerFor(dispatched)));
   }),
 );

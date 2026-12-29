@@ -1,5 +1,5 @@
 import { graphemePrefix } from "@t3tools/shared/graphemes";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ConversationMessage,
   OrchestrationV2Notification,
@@ -20,7 +20,10 @@ export type BackgroundWork = {
   | { readonly kind: "background_task" }
 );
 
-export type BackgroundWorkReport = BackgroundWork & { readonly outcome: NotificationOutcome };
+export type BackgroundWorkReport = BackgroundWork & {
+  readonly outcome: NotificationOutcome;
+  readonly sourceRunId?: RunId | null | undefined;
+};
 
 const LABEL_MAX_LENGTH = 80;
 
@@ -159,6 +162,8 @@ export function backgroundWorkNotification(
   const [first, ...rest] = reports;
   if (first === undefined) return null;
   const outcome = combinedOutcome(reports.map((report) => report.outcome));
+  const owners = new Set(reports.map((report) => report.sourceRunId));
+  const sourceRunIds = [...owners].filter((id) => id != null);
   const command = rest.length === 0 && first.kind === "command" ? first.label?.trim() : undefined;
   // A lone subagent's thread is the source's own.
   const threads =
@@ -171,6 +176,11 @@ export function backgroundWorkNotification(
         });
   return {
     source: reportsSource([first, ...rest]),
+    ...(sourceRunIds.length !== owners.size
+      ? {}
+      : sourceRunIds.length === 1
+        ? { sourceRunId: sourceRunIds[0] }
+        : { sourceRunIds }),
     outcome,
     summary: reportsSummary([first, ...rest]),
     ...(threads.length === 0 ? {} : { threads }),

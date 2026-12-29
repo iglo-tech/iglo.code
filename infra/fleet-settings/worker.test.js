@@ -162,13 +162,16 @@ it("keeps one mapping per environment and thread, including closed threads", asy
   const path = "bots/one/threads";
   expect(await request(path, thread)).toMatchObject({ thread: { id: "host:t", status: "active" } });
   await request(path, { ...thread, environmentId: "other" });
-  await request(path, { ...thread, status: "closed", summary: "Finished" });
+  const closed = await request(path, { ...thread, status: "closed", summary: "Finished" });
+  expect(await request(path, { ...thread, ensureOnly: true })).toMatchObject({
+    thread: { status: "closed", summary: "Finished" },
+  });
   await request("bots/two/threads", thread, 409);
   await request("cards", { ...card, botId: "two" }, 409);
   expect((await request(path + "?status=all")).threads).toHaveLength(2);
   expect(await request(path + "?status=active")).toMatchObject({ threads: [{ id: "other:t" }] });
   expect(await request(path + "?status=closed")).toMatchObject({
-    threads: [{ ...thread, summary: "Finished" }],
+    threads: [{ ...thread, summary: "Finished", lastReportVersion: closed.version }],
   });
   await request("cards", card);
   expect((await request(path)).threads).toContainEqual(
@@ -198,6 +201,10 @@ it("deduplicates pending cards across hosts and polls a single committed revisio
   const path = "cards/" + first.id;
   const { enrichment } = await request(path + "/enrich", enrich);
   await request(path + "/status", { status: "later" });
+  expect(await request("bots/one/threads")).toMatchObject({
+    version: 5,
+    threads: [{ lastReportVersion: 3 }],
+  });
   const update = await request("cards", { ...card, title: "Updated" }, 200, other);
   expect(update).toMatchObject({
     version: 6,
@@ -210,9 +217,64 @@ it("deduplicates pending cards across hosts and polls a single committed revisio
     cards: [update.card],
   });
   await request("cards", { ...card, threadId: "other" });
+  const { threads } = await request("bots/one/threads");
+  expect(threads.find((row) => row.threadId === card.threadId).lastReportVersion).toBe(6);
   expect(await request("bots")).toMatchObject({ bots: [{ openCardCount: 1, laterCardCount: 1 }] });
   await request(path + "/status", { status: "open" });
   expect(await request("bots")).toMatchObject({ bots: [{ openCardCount: 2, laterCardCount: 0 }] });
+});
+
+it("keeps automatic delivery idempotent after a dismissal or acknowledgement", async () => {
+  await request("bots", bot);
+  for (const status of ["dismissed", "answered"]) {
+    const result = {
+      ...card,
+      dedupeKey: "result:" + status,
+      kind: "reply",
+      items: [],
+      automaticResult: true,
+    };
+    const { card: first } = await request("cards", result);
+    const path = "cards/" + first.id;
+    if (status === "answered") await request(path + "/answer", { answer: { action: "ack" } });
+    else await request(path + "/status", { status });
+    expect(await request("cards", result)).toMatchObject({
+      created: false,
+      card: { id: first.id, status },
+    });
+  }
+  expect((await request("cards?status=all")).cards).toHaveLength(2);
+});
+
+it("attributes reports to the exact thread and originating runs across retries and closures", async () => {
+  await request("bots", bot);
+  const path = "bots/one/threads";
+  const reports = async (...runs) => {
+    const query = new URLSearchParams({ status: "all" });
+    for (const run of runs) query.append("reportRunId", run);
+    const { threads } = await request(path + "?" + query);
+    return threads.find((row) => row.environmentId === thread.environmentId).runReportVersion;
+  };
+  const { version } = await request("cards", { ...card, reportRunId: "schedule" });
+  await request("cards", { ...card, environmentId: "remote", reportRunId: "budget" });
+  await request("cards", { ...card, dedupeKey: "auto", automaticResult: true });
+  expect(await reports("budget")).toBe(0);
+  expect(await reports("schedule", "resume")).toBe(version);
+  const repost = await request("cards", { ...card, reportRunId: "resume" });
+  expect(await reports("schedule", "resume")).toBe(repost.version);
+  const closure = await request(path, { ...thread, status: "closed", reportRunId: "budget" });
+  expect(await reports("budget")).toBe(closure.version);
+  expect(await reports("schedule")).toBe(version);
+  expect(await reports()).toBeUndefined();
+  const legacy = await request("cards", card);
+  expect(await reports("budget")).toBe(legacy.version);
+  const { threads } = await request(path + "?status=all&reportRunId=budget&reportRunId=schedule");
+  const row = threads.find((item) => item.environmentId === thread.environmentId);
+  expect(row.runReports).toEqual([
+    { runId: "budget", version: closure.version },
+    { runId: "schedule", version },
+    { runId: null, version: legacy.version },
+  ]);
 });
 
 it("orders by priority then newest update and does not deduplicate without a key", async () => {

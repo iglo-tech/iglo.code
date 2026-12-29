@@ -9,9 +9,10 @@ import {
   type ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
-import type {
-  OrchestrationV2RemoteTaskChild,
-  OrchestrationV2Subagent,
+import {
+  isBotTask,
+  type OrchestrationV2RemoteTaskChild,
+  type OrchestrationV2Subagent,
 } from "@t3tools/contracts/orchestrationV2";
 import {
   OrchestratorMcpCapabilitiesInput,
@@ -363,8 +364,9 @@ const make = Effect.gen(function* () {
         input.runtimeMode === undefined || input.runtimeMode === "inherit"
           ? undefined
           : yield* resolveRuntimeMode(parent.thread.runtimeMode, input.runtimeMode);
-      const interactionMode =
-        input.interactionMode === undefined || input.interactionMode === "inherit"
+      const interactionMode = isBotTask(parent.thread)
+        ? "default"
+        : input.interactionMode === undefined || input.interactionMode === "inherit"
           ? undefined
           : yield* resolveInteractionMode(parent.thread.interactionMode, input.interactionMode);
       const projectId = yield* resolveRemoteProject(

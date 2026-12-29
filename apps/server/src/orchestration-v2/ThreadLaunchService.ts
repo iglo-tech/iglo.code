@@ -30,6 +30,7 @@ import {
   type ThreadGroup,
   type OrchestrationV2BotThread,
   BOT_BRIEF_MAX_LENGTH,
+  threadInteractionMode,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
@@ -138,6 +139,7 @@ export interface ThreadLaunchInput {
   readonly toolOverrides?: ThreadToolOverrides;
   /** iglo.code: start a bot; its first message becomes the bot's brief. */
   readonly bot?: boolean | OrchestrationV2BotThread;
+  readonly botTask?: true;
   /** iglo.code: the thread whose agent launched this one. */
   readonly launchedByThreadId?: ThreadId;
   /** The group a new thread starts in. */
@@ -1878,7 +1880,8 @@ const make = Effect.gen(function* () {
               ...(input.titleRenamed === true ? { titleRenamed: true } : {}),
               modelSelection: input.modelSelection,
               runtimeMode: input.runtimeMode,
-              interactionMode: input.interactionMode,
+              interactionMode: threadInteractionMode(input),
+              ...(input.botTask && { botTask: input.botTask }),
               branch: initialBranch,
               worktreePath: initialWorktreePath,
               ...(input.reviewPullRequest === undefined
@@ -1971,7 +1974,7 @@ const make = Effect.gen(function* () {
               input.createdBy === "agent"
                 ? Effect.provideService(DispatchModeLimit, {
                     runtimeMode: input.runtimeMode,
-                    interactionMode: input.interactionMode,
+                    interactionMode: threadInteractionMode(input),
                   })
                 : (effect) => effect,
               Effect.mapError(mapError(input, "dispatch-message", threadId)),

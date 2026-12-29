@@ -56,7 +56,7 @@ export const make = Effect.fn("BotAnswerDelivery.make")(function* (send: BotThre
   }: typeof B.BatchInput.Type) {
     if (new Set(entries.map((e) => e.cardId)).size !== entries.length)
       return yield* failure("Duplicate card in batch.");
-    const { cards } = yield* client.cards({ status: "all" });
+    const { cards, version: fleetVersion } = yield* client.cards({ status: "all" });
     const byId = new Map(cards?.map((card) => [card.id, card]));
     type Pending = { entry: typeof B.AnswerInput.Type; index: number; message: string | null };
     const groups = new Map<string, { target: B.BotTarget; pending: Pending[] }>();
@@ -81,7 +81,10 @@ export const make = Effect.fn("BotAnswerDelivery.make")(function* (send: BotThre
         .map((item) => item.message)
         .filter(Boolean)
         .join("\n\n");
-      const delivery = text ? yield* Effect.result(send(target, text)) : undefined;
+      const cardIds = pending.map(({ entry }) => entry.cardId);
+      const delivery = text
+        ? yield* Effect.result(send(target, text, { cardIds, fleetVersion }))
+        : undefined;
       const failed = delivery && Result.isFailure(delivery);
       if (failed) error ??= delivery.failure;
       // Fleet's answer transition is irreversible. Silent acknowledgements need no delivery.

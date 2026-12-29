@@ -13,6 +13,8 @@ import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   isMovedThreadId,
+  isBotTask,
+  threadInteractionMode,
   sideChatContextThreadId,
   idleCompactionOf,
   isOrchestrationV2WorkActive,
@@ -175,6 +177,8 @@ import * as ServerSettings from "../serverSettings.ts";
 import {
   callerThread,
   clientModeCeiling,
+  linkedBotReplyTo,
+  linkedBotTask,
   type McpInvocationScope,
   type McpThreadInvocationScope,
   requireThreadScope,
@@ -1940,7 +1944,7 @@ const make = Effect.gen(function* () {
       parent,
       limits: {
         runtimeMode: parent.thread.runtimeMode,
-        interactionMode: parent.thread.interactionMode,
+        interactionMode: threadInteractionMode(parent.thread),
       },
     } as const;
   });
@@ -3095,7 +3099,9 @@ const make = Effect.gen(function* () {
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
-      const modes = input.runModes ?? limits;
+      const requested = input.runModes ?? limits;
+      const botTask = isBotTask(parent?.thread) || (yield* linkedBotTask(scope));
+      const modes = botTask ? { ...requested, interactionMode: "default" as const } : requested;
       if (!withinLimits(limits, modes)) {
         return yield* failure(
           "runtime_mode_escalation_denied",
@@ -3162,7 +3168,9 @@ const make = Effect.gen(function* () {
         ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
         createdBy: "agent",
         creationSource: "mcp",
-        ...(createdFrom === undefined ? {} : { createdFrom }),
+        ...(createdFrom && {
+          createdFrom: { ...createdFrom, ...(botTask && { botTask: true as const }) },
+        }),
         ...(commandId === undefined ? {} : { commandId }),
       };
       // A replayed key rewrites the task it created, which its user may since have raised or
@@ -3781,8 +3789,8 @@ const make = Effect.gen(function* () {
         target,
       );
       const interactionMode = yield* resolveInteractionMode(
-        parent.thread.interactionMode,
-        input.interactionMode,
+        threadInteractionMode(parent.thread),
+        isBotTask(parent.thread) ? "default" : input.interactionMode,
       );
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
       const childRepositories = Effect.fn("OrchestratorMcpService.childRepositories")(function* () {
@@ -4220,8 +4228,8 @@ const make = Effect.gen(function* () {
                 target,
               );
               const interactionMode = yield* resolveInteractionMode(
-                parent.thread.interactionMode,
-                request.interactionMode,
+                threadInteractionMode(parent.thread),
+                isBotTask(parent.thread) ? "default" : request.interactionMode,
               );
               if (target !== undefined) {
                 yield* assertTargetEnabledForProject(parent, commandId, target);
@@ -4330,7 +4338,7 @@ const make = Effect.gen(function* () {
                   .pipe(
                     Effect.provideService(DispatchModeLimit, {
                       runtimeMode: currentParent.runtimeMode,
-                      interactionMode: currentParent.interactionMode,
+                      interactionMode: threadInteractionMode(currentParent),
                       refused,
                     }),
                     Effect.mapError((error) =>
@@ -4782,6 +4790,7 @@ const make = Effect.gen(function* () {
         requestKey: key,
         operation: "thread-send",
       });
+      const botReplyTo = yield* linkedBotReplyTo(scope);
       const result = yield* threadManagement
         .sendToThread({
           projectId: target.thread.projectId,
@@ -4797,6 +4806,7 @@ const make = Effect.gen(function* () {
             ? { linkedSender: scope.client.senderThread }
             : {}),
           messageId,
+          ...(botReplyTo && { botReplyTo }),
           text: input.message,
           attachments: [],
           mode,

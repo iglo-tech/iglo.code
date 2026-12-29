@@ -1874,6 +1874,25 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
     ]);
   });
 
+  it.effect(
+    "resumes bot work without Claude's native plan switch or a saved plan launch flag",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeClaudeHarness({
+          settings: { ...DEFAULT_CLAUDE_SETTINGS, launchArgs: "--permission-mode plan" },
+          runtimePolicy: { runtimeMode: "approval-required", botTask: true },
+        });
+        yield* h.startTurn("Implement the approved plan.", {
+          nativeThreadHasTurns: true,
+          appThread: { botTask: true },
+        });
+        const options = h.claude.latestOptions()!;
+        assert.equal(options.permissionMode, "default");
+        assert.include(options.disallowedTools ?? [], "EnterPlanMode");
+        assert.isUndefined(options.allowDangerouslySkipPermissions);
+      }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("Auto-accept edits asks before a Bash command instead of allowing it", () =>
     Effect.gen(function* () {
       const h = yield* makeClaudeHarness({ runtimePolicy: { runtimeMode: "auto-accept-edits" } });

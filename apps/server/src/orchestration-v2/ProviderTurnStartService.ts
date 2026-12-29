@@ -30,6 +30,7 @@ import {
   type OrchestrationV2RunAttempt,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
+  threadInteractionMode,
 } from "@t3tools/contracts/orchestrationV2";
 import {
   classifyCodexManagedError,
@@ -3670,7 +3671,7 @@ export const layer: Layer.Layer<
         startedAt: now,
         startedModes: {
           runtimeMode: projection.thread.runtimeMode,
-          interactionMode: projection.thread.interactionMode,
+          interactionMode: threadInteractionMode(projection.thread),
         },
       };
       const runningRootNode: OrchestrationV2ExecutionNode = {

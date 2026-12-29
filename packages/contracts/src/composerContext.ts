@@ -327,10 +327,18 @@ export const GuestMessageAttribution = Schema.Struct({
 });
 export type GuestMessageAttribution = typeof GuestMessageAttribution.Type;
 
+export const BotReplyTo = Schema.Struct({
+  cardIds: Schema.Array(TrimmedNonEmptyString),
+  fleetVersion: NonNegativeInt,
+  intakeBotId: Schema.optional(TrimmedNonEmptyString),
+});
+export type BotReplyTo = typeof BotReplyTo.Type;
+
 /** Structured context riding on a user message. Undecodable records are dropped, not fatal. */
 export const OrchestrationMessageContext = Schema.Struct({
   version: Schema.Literal(1),
   guest: Schema.optional(GuestMessageAttribution),
+  botReplyTo: Schema.optional(BotReplyTo),
   records: Schema.Array(Schema.Unknown)
     .check(
       Schema.isMaxLength(COMPOSER_CONTEXT_MAX_RECORDS),

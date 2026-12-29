@@ -69,6 +69,7 @@ const make = Effect.gen(function* () {
       text: report,
       notification: {
         source: { kind: "command" },
+        ...(completion.sourceRunId && { sourceRunId: completion.sourceRunId }),
         outcome:
           job.status === "succeeded"
             ? "completed"

@@ -996,18 +996,43 @@ current when an authorized change replaces a decision.
   maps and explicit resets. Read-only sessions keep edits in memory. Manage host accounts
   and access through the machine selector in Settings. Keep Fleet read-only.
 - **Bots v2.** Keep the Fleet-backed bots RPCs and worker tools alongside legacy bots.
-  Workers carry botId and memoryPath through local and linked launches. Explicit messages and
-  answers go directly to threads. First intake names new bots and ambiguous intake uses a router model. Card actions read
-  history without waking workers. Fleet owns cards and thread summaries. Preserve neutral replies, silent acknowledgements and the transactional card upgrade. Gate done on idle work, pending cards and independent router verification. Fall back to reply on verifier failure. Closing requires a verified completion for the latest request and no pending non-done cards.
+  Independent launches inherit the worker's bot ID, brief and memory path within the same project
+  (match the canonical repository across links). Keep delegates, workflow steps and reviews internal.
+  Older local launches recover ownership on their next turn. Give workers the memory repository
+  and its relative search prefix separately, even for an absolute path saved on an existing bot.
+  Preserve neutral replies, silent acknowledgements and the transactional card upgrade. Gate done
+  on idle work, pending cards and independent router verification. Fall back to reply on verifier
+  failure. Closing requires a verified completion for the latest request and no pending non-done cards.
+  Keep the live listener that turns an unreported final reply or plan into a Reply card
+  for its exact Fleet thread. Carry the dashboard request and Fleet version through local and
+  linked sends, interrupted and quota-limited turns, and completions with a known source run.
+  Attribute explicit posts and closures to their own runs, including each known source in a
+  completion batch. Deduplicate automatic cards by the run that answered so independent jobs
+  on the same request can each report a result. Read the completed run even after a later wake.
+  Check which local jobs were pending when the reply was written. A finished job with a
+  queued notification must not hide that answer. Deliver questions and written plans (including
+  Markdown steps) immediately, even while helpers or jobs are running. Keep nonquiet scheduled
+  replies on bound workers. A later closure must not hide a different run's result.
+  Register split workers only if absent so a late launch cannot reset an explicit closure or summary.
+  Keep results self-contained in the dashboard. Skip progress and acknowledgements. Never replay old
+  results at startup. Explicit messages and answers go directly to threads. First intake names new
+  bots and ambiguous intake uses a router model. Card actions read
+  history without waking workers. Fleet owns cards and thread summaries.
   Keep the attention-only /bots inbox and /bots/$botId dashboard in apps/web, with the displayed open card pinned by ?card across inbox refreshes and reloads, header menus for Later and Dismissed,
   inline Markdown in titles and item labels, full Markdown in descriptions, inline item comments and citations, and a single composer for sending replies and new tasks. Worker instructions, MCP and Fleet keep choices separate from standalone facts. Reject mixed posts before writing. Older cards keep their points under Additional context, with commented or cited points always visible. Preserve browser drafts per environment, session, bot and card, including unfinished edits and separate new tasks. Preserve native project, machine and model pickers, reversible card and archive actions, and sandboxed inline HTML.
   The sidebar hides v2 workers and their descendants, keeps legacy bot threads, and lists active bots in matching project folders as collapsible groups with inline rename, searchable open cards and read-only worker groups. Show live activity, quota pauses with local reset times and failures under the bot, including linked descendants. Match running delegates by the local or linked child references from the projection that counted them. Pending deliveries still carry notices but never displace independent provider activity. Exclude nested quota waits and delivery-only waits from active counts. On older servers, match parked linked work only when paired delegated task and turn-item IDs account for the scoped children. Keep ambiguous native work visible. Keep the admission reset on parked shells and prefer a visible future reset over an untimed interruption, even as earlier resets expire without a shell update. Preserve quota-held delegates, failed children still owed to the current parent run and launch ancestry for retained workers in trimmed shells and live updates. Read launch links and bot ownership from the sparse launch index. Settlement applies per worker, and a later successful run clears old child failures unless the child is still snoozed, recovery is armed or the current runs still await the result along the delegation chain. The Bots rail
   filters the list in place and exposes All Bots. Create bots on the dashboard,
   with no Bot switch in the thread composer.
-- **Bot threads.** A thread can be a bot: `bot: { brief }` on the thread payload (no
-  migration), the brief being its first message cut to `BOT_BRIEF_MAX_LENGTH`, set by
-  `launchThread` via the legacy `thread_launch` bot flag. Shells carry
-  only `isBot`. [ForkBotRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkBotRuntimePolicy.ts)
+- **Bot threads.** The legacy `thread_launch` bot flag sets `bot: { brief }` from the first
+  message cut to `BOT_BRIEF_MAX_LENGTH`. Keep both legacy bots and Fleet workers in Default
+  interaction mode, including on resume. Carry `botTask` through shells, links, delegation,
+  schedules and handoffs so internal children inherit the restriction without acquiring a
+  dashboard or brief. Persist the restriction with a linked schedule's creator. Repair older
+  scheduled workers only with proof that the schedule created the thread. A binding alone
+  can point to an ordinary conversation. Preserve approval and runtime ceilings. Check the effective mode against
+  the caller's access before dispatch. Repair older bot lineages in the projection without
+  replaying their runs. Keep provider-native Plan selections and switches disabled for bots.
+  [ForkBotRuntimePolicy.ts](../../../apps/server/src/orchestration-v2/ForkBotRuntimePolicy.ts)
   decorates `RuntimePolicyV2` with `botInstructions` from
   [ForkBotInstructions.ts](../../../apps/server/src/orchestration-v2/ForkBotInstructions.ts), so
   every session of a bot, fresh, resumed, or compacted, carries them:

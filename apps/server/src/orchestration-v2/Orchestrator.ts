@@ -79,6 +79,8 @@ import {
   orchestrationV2RunWorkStartedAt,
   RUN_STOPPED_BY_USER_REASON,
   WORKSPACE_MISSING_ERROR_CODE,
+  isBotTask,
+  threadInteractionMode,
 } from "@t3tools/contracts/orchestrationV2";
 import { orchestratorMcpQuestionBlocksSend } from "@t3tools/contracts/orchestratorMcp";
 import { ProviderInstanceId, type ProviderDriverKind } from "@t3tools/contracts/providerInstance";
@@ -238,6 +240,7 @@ import {
   isUndeliveredMailboxSteer,
 } from "./NotificationMailbox.ts";
 import { EventSinkV2, type ReactorEventStream } from "./EventSink.ts";
+import { isIndependentTopic } from "../bots/botTopic.ts";
 import {
   decideGuestMessageSend,
   guestShareAfterCancelledSend,
@@ -2548,6 +2551,64 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       .findThread(threadId)
       .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
 
+  // Unlinking a review removes reviewTarget. The retained creation event still identifies
+  // the reviewer, including in an older launch's chain of parents.
+  const wasIndependentTopic = (threadId: ThreadId) =>
+    eventSink
+      .stream({ threadId, eventType: "thread.created", throughSequence: Number.MAX_SAFE_INTEGER })
+      .pipe(
+        Stream.runHead,
+        Effect.map(
+          Option.exists(
+            ({ event }) => event.type === "thread.created" && isIndependentTopic(event.payload),
+          ),
+        ),
+        Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+      );
+
+  // Older independent launches kept only the launcher. Repair their ownership on the next
+  // message, never by walking completed conversations at startup.
+  const withBotWorker = Effect.fnUntraced(function* (
+    thread: OrchestrationV2AppThread,
+    source: "launch" | "resume",
+  ) {
+    if (thread.bot)
+      return thread.interactionMode === "default"
+        ? thread
+        : { ...thread, interactionMode: "default" as const };
+    let current = thread;
+    let restricted = thread.botTask;
+    let independent = isIndependentTopic(thread);
+    const seen = new Set<ThreadId>();
+    while (
+      current.launchedByThreadId &&
+      current.creationSource === "mcp" &&
+      !seen.has(current.id)
+    ) {
+      seen.add(current.id);
+      const owner = yield* findThread(current.launchedByThreadId);
+      if (!owner || owner.linkOrigin?.sessionId !== thread.linkOrigin?.sessionId) break;
+      if (isBotTask(owner)) restricted = true;
+      independent &&=
+        !owner.deletedAt && owner.projectId === thread.projectId && isIndependentTopic(owner);
+      if (independent && owner.bot?.botId) {
+        for (const threadId of seen) {
+          if (source === "launch" && threadId === thread.id) continue;
+          if (!(yield* wasIndependentTopic(threadId))) {
+            independent = false;
+            break;
+          }
+        }
+        if (independent) return { ...thread, interactionMode: "default" as const, bot: owner.bot };
+      }
+      if (owner.bot || (!independent && restricted)) break;
+      current = owner;
+    }
+    return restricted
+      ? { ...thread, botTask: restricted, interactionMode: "default" as const }
+      : thread;
+  });
+
   /** Side chats live inside their parent, so deleting or archiving the parent takes them too. */
   const liveSideChatIds = Effect.fn("Orchestrator.liveSideChatIds")(
     function* (threadId: ThreadId) {
@@ -3208,14 +3269,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
    * scheduled run or an idle compaction) notes the last result as it starts. Behind an active run
    * the queued start notes it instead, once that run has ended.
    */
-  const threadWithLastResult = Effect.fn("Orchestrator.threadWithLastResult")(function* (
+  const prepareThreadForRun = Effect.fn("Orchestrator.prepareThreadForRun")(function* (
     {
-      thread,
+      thread: current,
       runs,
       messages,
     }: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages">,
     message: Pick<OrchestrationV2ConversationMessage, "scheduledTaskId" | "idleCompaction">,
   ) {
+    const thread = yield* withBotWorker(current, "resume");
     const previous = runs.findLast((run) => run.status === "completed");
     if (
       (message.scheduledTaskId === undefined && message.idleCompaction === undefined) ||
@@ -4100,7 +4162,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const detachReason = freshContext
         ? FRESH_CONTEXT_DETACH_REASON
         : "Provider or model selection changed.";
-      const thread = yield* threadWithLastResult(projection, queuedMessage);
+      const thread = yield* prepareThreadForRun(projection, queuedMessage);
       yield* writeSystemEvents(
         [
           ...(thread === projection.thread
@@ -5309,6 +5371,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       worktreePath: command.worktreePath,
       ...(command.toolOverrides === undefined ? {} : { toolOverrides: command.toolOverrides }),
       ...(command.bot === undefined ? {} : { bot: command.bot }),
+      ...(command.botTask && { botTask: true as const }),
       ...(command.launchedByThreadId === undefined
         ? {}
         : { launchedByThreadId: command.launchedByThreadId }),
@@ -5353,12 +5416,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       deletedAt: null,
     };
 
+    const launched = yield* withBotWorker(thread, "launch");
+    if (isBotTask(launched))
+      yield* refuseAboveDispatchModeLimit(command, command.threadId, launched);
     yield* emitEvent({
       type: "thread.created",
       threadId: command.threadId,
       providerInstanceId: command.modelSelection.instanceId,
       occurredAt: now,
-      payload: thread,
+      payload: launched,
     });
     if (command.importedNativeThread !== undefined) {
       const providerThreadId = nativeImportProviderThreadId(
@@ -7159,7 +7225,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         case "thread.runtime-mode.set":
           return { ...thread, runtimeMode: command.runtimeMode, updatedAt: now };
         case "thread.interaction-mode.set":
-          return { ...thread, interactionMode: command.interactionMode, updatedAt: now };
+          return {
+            ...thread,
+            interactionMode: threadInteractionMode(thread, command.interactionMode),
+            updatedAt: now,
+          };
         case "thread.model-selection.set":
         case "provider.switch":
           return {
@@ -9509,7 +9579,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
       projection = applyToProjection(projection, event);
     }
-    const threadBeforeRun = yield* threadWithLastResult(projection, command);
+    const threadBeforeRun = yield* prepareThreadForRun(projection, command);
     if (threadBeforeRun !== projection.thread) {
       const event = yield* emit(
         events,
@@ -12447,7 +12517,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           creationSource: command.creationSource,
         }),
         runtimeMode: command.runtimeMode,
-        interactionMode: command.interactionMode,
+        interactionMode: threadInteractionMode(parentProjection.thread, command.interactionMode),
         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
       };
       const task: OrchestrationV2Subagent = {

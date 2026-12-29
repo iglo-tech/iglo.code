@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { EnvironmentId, ThreadId } from "./baseSchemas.ts";
+import { EnvironmentId, RunId, ThreadId } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
 
 const optional = Schema.optionalKey;
@@ -116,7 +116,18 @@ export const UpsertInput = Schema.Struct({
 });
 export const ArchiveInput = Schema.Struct({ id: BotId, archived: Schema.Boolean });
 export const BotResult = Schema.Struct({ version, bot: BotRecord });
-export const ThreadsResult = Schema.Struct({ version, threads: Schema.Array(BotThreadRecord) });
+export const ThreadsResult = Schema.Struct({
+  version,
+  threads: Schema.Array(
+    Schema.Struct({
+      ...BotThreadRecord.fields,
+      lastReportVersion: optional(version),
+      runReportVersion: optional(version),
+      untaggedReportAt: optional(Schema.NullOr(Schema.Int)),
+      runReports: optional(Schema.Array(Schema.Struct({ runId: Schema.NullOr(RunId), version }))),
+    }),
+  ),
+});
 export const ThreadResult = Schema.Struct({ version, thread: BotThreadRecord });
 export const CardsInput = Schema.Struct({
   botId: optional(BotId),

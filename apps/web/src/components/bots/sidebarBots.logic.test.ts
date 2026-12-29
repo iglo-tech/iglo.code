@@ -154,6 +154,7 @@ it("groups working descendants under visible workers in latest activity order", 
   const direct = makeThreadFixture({
     id: ThreadId.make("direct"),
     botId: bot.id,
+    launchedByThreadId: idle.id,
     remoteWorking: true,
     updatedAt: "2026-02-01T00:00:00Z",
     runningSubagentCount: 1,
@@ -398,6 +399,10 @@ it("drops a remote failure resolved by a later successful bot run, even after a 
     launchedByThreadId: worker.id,
   });
   expect(selectWorkingBotThreads([worker, launched], ids)).toEqual([]);
+  const topic = presentThreadShell(environmentId, { ...launched.source, botId: bot.id });
+  expect(selectWorkingBotThreads([worker, topic], ids)).toMatchObject([
+    { thread: topic, issue: { kind: "failed", thread: topic } },
+  ]);
   const newer = presentThreadShell(peer, {
     ...failed.source,
     id: ThreadId.make("new"),

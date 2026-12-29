@@ -65,9 +65,11 @@ it.effect(
       });
 
       const waiting = yield* Deferred.make<void>();
+      const sourceRunId = RunId.make("run:caller");
       yield* Effect.gen(function* () {
         yield* (yield* LaunchNotices.LaunchNotices).watch({
           callerId,
+          sourceRunId,
           environmentId: EnvironmentId.make("env-linked"),
           threadId,
           projectId: ProjectId.make("project:linked"),
@@ -96,6 +98,7 @@ it.effect(
         expect(messages.map(({ text }) => text)).toEqual([
           expect.stringContaining("ended: completed"),
         ]);
+        expect(messages[0]?.notification?.sourceRunId).toBe(sourceRunId);
       }).pipe(
         Effect.provide(
           server(

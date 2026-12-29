@@ -97,6 +97,7 @@ export const layer = McpToolAccess.toLayer(JobsToolkit, {
           : priorityOf(thread),
         timeoutMinutes: input.timeoutMinutes ?? LOCAL_JOB_DEFAULT_TIMEOUT_MINUTES,
         threadId: thread.id,
+        sourceRunId: thread.activeRunId ?? undefined,
         projectId: thread.projectId,
         waitFor: input.wait === true ? WAIT_LIMIT : undefined,
       });

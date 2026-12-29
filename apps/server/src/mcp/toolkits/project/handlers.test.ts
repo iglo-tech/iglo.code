@@ -334,6 +334,7 @@ it.effect(
           readonly title: string;
           readonly generateTitle?: boolean;
           readonly bot?: boolean;
+          readonly interactionMode?: "plan" | "default";
           readonly message?: string;
           readonly outputSchema?: { readonly type: "object" };
           readonly runtimeMode?: RuntimeMode;
@@ -383,8 +384,10 @@ it.effect(
         title: "Triage",
         message: "Triage new issues",
         bot: true,
+        interactionMode: "plan",
       });
       expect(bot.launched[0]?.bot).toBe(true);
+      expect(bot.launched[0]?.interactionMode).toBe("default");
       expect(belowCeiling.launched[0]?.generateTitle).toBeUndefined();
       expect(belowCeiling.launched[0]?.titleRenamed).toBe(true);
 

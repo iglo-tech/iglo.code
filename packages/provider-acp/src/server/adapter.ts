@@ -9269,6 +9269,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           if (known !== undefined && acpSubagentStatusBlocksTurnSettlement(known.task.status)) {
             yield* recordWakeReport(notice.childSessionId, {
               kind: "subagent",
+              sourceRunId: known.task.runId,
               label: known.task.title ?? known.task.prompt,
               outcome: notice.status,
               childThreadId: known.childThreadId,
@@ -10663,6 +10664,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 (option.category === "mode" || option.category === "collaboration_mode"),
             );
           const withinCeiling = (selection: { readonly id: string; readonly value: unknown }) => {
+            if (
+              runtimePolicy.botTask &&
+              isModeChoice(selection.id) &&
+              typeof selection.value === "string" &&
+              isAcpPlanModeId(selection.value)
+            )
+              return false;
             if (ceiling === undefined || ceiling === "full-access" || !isModeChoice(selection.id)) {
               return true;
             }
@@ -10782,7 +10790,37 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               option.type === "select" &&
               (option.category === "mode" || option.category === "collaboration_mode"),
           );
-          if (runtimePolicy.interactionMode === "plan") {
+          if (runtimePolicy.botTask) {
+            // After a restart there is no saved pre-Plan selection. Use an advertised normal
+            // mode under the same ceiling, never an arbitrary first entry (which can skip approvals).
+            const normalMode = (id: string, choices: readonly string[]) => {
+              for (const name of ["ask", "default", "build", "agent", "code"]) {
+                const mode = choices.find(
+                  (value) =>
+                    value.slice(value.lastIndexOf("#") + 1) === name &&
+                    withinCeiling({ id, value }),
+                );
+                if (mode) return mode;
+              }
+              return undefined;
+            };
+            if (effectiveModeState && isAcpPlanModeId(effectiveModeState.currentModeId)) {
+              const mode = normalMode(
+                ACP_SESSION_MODE_OPTION_ID,
+                effectiveModeState.availableModes.map(({ id }) => id),
+              );
+              if (mode) yield* runtime.setMode(mode);
+            }
+            for (const option of planSensitiveOptions) {
+              if (!isAcpPlanModeId(option.currentValue)) continue;
+              const mode = normalMode(
+                option.id,
+                flattenSelectChoices(option.options).map(({ value }) => value),
+              );
+              if (mode) yield* runtime.setConfigOption(option.id, mode);
+            }
+            nativeBuildConfigurationBySessionId.delete(startResult.sessionId);
+          } else if (runtimePolicy.interactionMode === "plan") {
             if (!nativeBuildConfigurationBySessionId.has(startResult.sessionId)) {
               nativeBuildConfigurationBySessionId.set(startResult.sessionId, {
                 ...(effectiveModeState === undefined
@@ -10843,7 +10881,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             }
           }
           yield* validateModelSelection(modelSelection);
-          yield* Ref.set(configuredModes, yield* readModes);
+          const modes = yield* readModes;
+          if (runtimePolicy.botTask && modes.values().some(isAcpPlanModeId)) {
+            return yield* EffectAcpErrors.AcpRequestError.invalidParams(
+              "The bot requires a non-Plan mode within its access limits.",
+            );
+          }
+          yield* Ref.set(configuredModes, modes);
           yield* Ref.set(configuredRuntimeMode, runtimePolicy.runtimeMode);
           yield* publishSessionConfiguration(runtime);
         });
@@ -12752,6 +12796,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 configuredSelection === null ||
                 !modelSelectionsEqual(configuredSelection, turnInput.modelSelection) ||
                 configuredInteractionMode !== turnInput.runtimePolicy.interactionMode ||
+                (turnInput.runtimePolicy.botTask &&
+                  (yield* readModes).values().some(isAcpPlanModeId)) ||
                 (yield* Ref.get(configuredRuntimeMode)) !== turnInput.runtimePolicy.runtimeMode
               ) {
                 const currentSessionSetup = yield* Ref.get(activeSessionSetup);

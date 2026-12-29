@@ -11,12 +11,10 @@ import {
   managedPolicyDeniedMessage,
   managedRuntimeModeDenial,
 } from "@t3tools/contracts/managedPolicy";
-import {
-  type OrchestrationV2Run,
-  OrchestrationV2ThreadReference,
-} from "@t3tools/contracts/orchestrationV2";
+import { isBotTask, type OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import {
   ScheduledTask,
+  ScheduledTaskCreator,
   ScheduledTaskError,
   ScheduledTaskWebhookDeliveryId,
   scheduledTaskEffectiveSendMode,
@@ -251,7 +249,7 @@ const decodeWorkspaceStrategyJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ScheduledTask.fields.workspaceStrategy),
 );
 const decodeCreatedFromJson = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(OrchestrationV2ThreadReference),
+  Schema.fromJsonString(ScheduledTaskCreator),
 );
 const decodeModelSelectionJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ScheduledTask.fields.modelSelection),
@@ -604,6 +602,19 @@ export const layer = Layer.effect(
     const mac = yield* Mac.Mac;
     const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
+    const scheduledByBot = Effect.fn("ScheduledTaskService.scheduledByBot")(function* (
+      task: Pick<ScheduledTask, "createdBy" | "createdFrom">,
+    ) {
+      if (task.createdBy !== "agent" || !task.createdFrom) return false;
+      if (task.createdFrom.botTask) return true;
+      if (task.createdFrom.environmentId) return false;
+      const owner = yield* threadManagement
+        .getThreadShell(task.createdFrom.threadId)
+        .pipe(
+          Effect.mapError((cause) => taskError("Could not read the scheduling thread.", { cause })),
+        );
+      return isBotTask(owner ?? undefined);
+    });
     const serviceScope = yield* Effect.scope;
     // Every outcome write names its own run, so a newer run's watch replaces the task's last one.
     // A steering task would otherwise leave one watch per occurrence on a turn that never ends.
@@ -1788,6 +1799,7 @@ export const layer = Layer.effect(
             if (pendingPrompt._tag === "Failure")
               return yield* Effect.failCause(pendingPrompt.cause);
             if (active.threadId === null) {
+              const botTask = yield* scheduledByBot(active);
               const launched = yield* threadLaunch.launch({
                 commandId,
                 projectId: active.projectId,
@@ -1795,7 +1807,8 @@ export const layer = Layer.effect(
                 titleRenamed: true,
                 modelSelection: active.modelSelection,
                 runtimeMode: active.runtimeMode,
-                interactionMode: active.interactionMode,
+                interactionMode: botTask ? "default" : active.interactionMode,
+                ...(botTask && { botTask }),
                 workspaceStrategy: yield* resolveWorkspaceStrategy(
                   active.projectId,
                   active.workspaceStrategy,
@@ -2644,6 +2657,8 @@ export const layer = Layer.effect(
       const gateScript =
         input.gateScript === undefined ? existingTask?.gateScript : input.gateScript;
       const { createdFrom } = existingTask ?? initial ?? input;
+      const createdBy = existingTask?.createdBy ?? initial?.createdBy ?? input.createdBy ?? "user";
+      const botTask = createdFrom && (yield* scheduledByBot({ createdBy, createdFrom }));
       const task: ScheduledTask = {
         id,
         title: input.title,
@@ -2658,8 +2673,8 @@ export const layer = Layer.effect(
         workspaceStrategy: input.workspaceStrategy,
         modelSelection: input.modelSelection,
         runtimeMode: input.runtimeMode,
-        interactionMode: input.interactionMode,
-        createdBy: existingTask?.createdBy ?? initial?.createdBy ?? input.createdBy ?? "user",
+        interactionMode: botTask ? "default" : input.interactionMode,
+        createdBy,
         creationSource: input.creationSource ?? "web",
         ...(createdFrom === undefined ? {} : { createdFrom }),
         createdAt: existingTask?.createdAt ?? iso(now),

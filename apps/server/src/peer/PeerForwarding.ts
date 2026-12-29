@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isBotTask } from "@t3tools/contracts/orchestrationV2";
 import {
   OrchestratorMcpFailure,
   OrchestratorMcpThreadInterruptInput,
@@ -182,6 +183,15 @@ const make = Effect.gen(function* () {
       params,
     ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
     const { environmentId: _target, ...args } = encoded;
+    const botTask =
+      (toolName === "thread_launch" ||
+        toolName === "thread_import" ||
+        toolName === "schedule_task") &&
+      isBotTask(caller);
+    if (botTask && toolName === "schedule_task") {
+      if (args.runModes && typeof args.runModes === "object")
+        args.runModes = { ...args.runModes, interactionMode: "default" };
+    } else if (botTask) args.interactionMode = "default";
     yield* assertWithinLinkAccess(environmentId, args.runtimeMode);
     // A pending upload lives here, so it cannot go with the call.
     if (Array.isArray(args.attachments) && args.attachments.length > 0) {
@@ -207,6 +217,7 @@ const make = Effect.gen(function* () {
       tool: toolName,
       questionCursor,
       arguments: args,
+      ...(botTask && { botTask: true as const }),
       limits,
       ...(sender === undefined ? {} : { sender }),
       success: success as Schema.Decoder<A>,

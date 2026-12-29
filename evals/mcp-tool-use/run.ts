@@ -19,6 +19,7 @@ import { ComposerContextRecord } from "@t3tools/contracts/composerContext";
 import { DeviceOperationError, DeviceSummary } from "@t3tools/contracts/device";
 import {
   OrchestrationV2AppThreadLineage,
+  OrchestrationV2BotThread,
   OrchestrationV2CreationSource,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
@@ -434,7 +435,7 @@ export const McpToolUseCase = Schema.Struct({
   privacy: Schema.optional(Schema.Literals(["commit-safe", "private"])),
   setup: Schema.Struct({
     role: Schema.Literals(["top", "delegated-child", "native-subagent"]),
-    botWorker: Schema.optional(Schema.Struct({ botId: Schema.String, brief: Schema.String })),
+    botWorker: Schema.optional(OrchestrationV2BotThread),
     /** Runs only on this harness, for cases whose right answer depends on it. */
     harness: Schema.optional(Schema.Literals(["claude", "codex"])),
     /** false: the project is on no forge T3 reads, so T3 hides its forge tools. */

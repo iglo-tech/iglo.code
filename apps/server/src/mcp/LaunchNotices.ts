@@ -35,6 +35,7 @@ const remoteRetry = Schedule.exponential(Duration.seconds(2)).pipe(
 
 export interface LaunchNotice {
   readonly callerId: ThreadId;
+  readonly sourceRunId?: RunId | null;
   /** The linked environment the thread runs in; null when it runs here. */
   readonly environmentId: EnvironmentId | null;
   readonly threadId: ThreadId;
@@ -157,6 +158,7 @@ const make = Effect.gen(function* () {
       text: `The thread you launched, ${notice.link ?? threadId}, ended: ${status}. Read it with thread_read threadId ${threadId}${where}.`,
       notification: {
         source: { kind: "system", launchedThreadId: threadId },
+        ...(notice.sourceRunId && { sourceRunId: notice.sourceRunId }),
         threads: [{ threadId, ...(environmentId === null ? {} : { environmentId }) }],
         outcome:
           status === "completed" || status === "failed"
@@ -196,10 +198,10 @@ const make = Effect.gen(function* () {
       yield* sql`
         INSERT INTO launch_notices (
           notice_key, caller_thread_id, environment_id, thread_id, project_id, run_id, link,
-          expires_at
+          expires_at, source_run_id
         ) VALUES (
           ${noticeKey(notice)}, ${notice.callerId}, ${notice.environmentId}, ${notice.threadId},
-          ${notice.projectId}, ${notice.runId}, ${notice.link}, ${expiresAt}
+          ${notice.projectId}, ${notice.runId}, ${notice.link}, ${expiresAt}, ${notice.sourceRunId ?? null}
         )
         ON CONFLICT (notice_key) DO NOTHING
       `.pipe(
@@ -214,7 +216,7 @@ const make = Effect.gen(function* () {
     sql<StoredNotice>`
       SELECT caller_thread_id AS "callerId", environment_id AS "environmentId",
         thread_id AS "threadId", project_id AS "projectId", run_id AS "runId", link,
-        expires_at AS "expiresAt"
+        expires_at AS "expiresAt", source_run_id AS "sourceRunId"
       FROM launch_notices
     `.pipe(
       Effect.flatMap((pending) => Effect.forEach(pending, follow, { discard: true })),

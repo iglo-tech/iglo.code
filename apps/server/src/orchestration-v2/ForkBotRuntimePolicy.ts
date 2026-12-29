@@ -1,4 +1,5 @@
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { isBotTask } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -16,10 +17,14 @@ export const layer: Layer.Layer<RuntimePolicyV2, never, RuntimePolicyV2> = Layer
     return RuntimePolicyV2.of({
       resolve: Effect.fn("RuntimePolicyV2.resolveWithBot")(function* (input) {
         const policy = yield* base.resolve(input);
-        if (input.thread.bot === undefined) return policy;
+        if (!isBotTask(input.thread)) return policy;
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
-          botInstructions: botInstructions(input.thread.bot.brief, input.thread.bot),
+          interactionMode: "default",
+          botTask: true,
+          ...(input.thread.bot && {
+            botInstructions: botInstructions(input.thread.bot.brief, input.thread.bot),
+          }),
         });
       }),
     });

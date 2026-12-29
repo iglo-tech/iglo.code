@@ -239,6 +239,7 @@ describe("compact shell wire codec", () => {
 
   it("round-trips shell stream items and keeps thread.patched sparse without array defaults", () => {
     const thread = makeFullThreadShell("thread:stream-1", {
+      botTask: true,
       itemCount: 4,
       visibleItemCount: 4,
       updatedAt: t1,

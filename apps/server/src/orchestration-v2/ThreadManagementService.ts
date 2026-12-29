@@ -15,6 +15,7 @@ import {
   type ChatAttachment,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
 } from "@t3tools/contracts/chatAttachment";
+import type { BotReplyTo } from "@t3tools/contracts/composerContext";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   type OrchestrationV2ShellThreadStatus,
@@ -154,6 +155,13 @@ export function withCreationProvenance(
   command: OrchestrationV2Command,
   provenance: ThreadManagementProvenance,
 ): OrchestrationV2Command {
+  if (
+    (command.type === "message.dispatch" || command.type === "queued-run.edit") &&
+    command.context?.botReplyTo
+  ) {
+    const { botReplyTo: _botReplyTo, ...context } = command.context;
+    command = { ...command, context };
+  }
   switch (command.type) {
     case "thread.create": {
       // Only the server can supply these fields when launching a thread.
@@ -165,9 +173,11 @@ export function withCreationProvenance(
         reviewPullRequest: _reviewPullRequest,
         workflowRun: _workflowRun,
         launchedByThreadId: _launchedByThreadId,
+        botTask: _botTask,
+        bot,
         ...rest
       } = command;
-      return { ...rest, ...provenance };
+      return { ...rest, ...(bot && !bot.botId && { bot }), ...provenance };
     }
     case "message.dispatch":
     case "runtime-request.respond":
@@ -230,6 +240,7 @@ export interface ThreadManagementSendInput {
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly senderThreadId?: ThreadId;
   readonly linkedSender?: OrchestrationV2LinkedSender;
+  readonly botReplyTo?: BotReplyTo;
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly modelSelection?: ModelSelection;
@@ -1188,6 +1199,9 @@ const make = Effect.gen(function* () {
       ...(input.scheduledTaskId === undefined ? {} : { scheduledTaskId: input.scheduledTaskId }),
       ...(input.senderThreadId === undefined ? {} : { senderThreadId: input.senderThreadId }),
       ...(input.linkedSender === undefined ? {} : { linkedSender: input.linkedSender }),
+      ...(input.botReplyTo && {
+        context: { version: 1 as const, records: [], botReplyTo: input.botReplyTo },
+      }),
       text: input.text,
       attachments: input.attachments,
       ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
@@ -1810,8 +1824,7 @@ const make = Effect.gen(function* () {
           if (run.ordinal < anchorRun.ordinal && !continued.has(run.id)) dropped.add(run.id);
         }
       }
-      // Background wakes name no source run. After a restart reran only other runs' work, they
-      // report that work until a run of this wait starts more.
+      // Wakes without a source still need the restart heuristic below.
       let wakesAreOthers = false;
       for (const run of laterRuns) {
         if (run.restartContinuationOfRunId !== undefined) {
@@ -1828,6 +1841,7 @@ const make = Effect.gen(function* () {
           if (message.delegatedCompletion !== undefined) {
             return [message.delegatedCompletion.parentRunId];
           }
+          if (message.notification?.sourceRunIds?.length) return message.notification.sourceRunIds;
           const sourceRunId = message.notification?.sourceRunId;
           if (sourceRunId !== undefined) return [sourceRunId];
           const answeredRunId = answeredRunByMessageId.get(message.id);

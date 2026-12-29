@@ -731,6 +731,28 @@ const openWakeFixture = Effect.fn("openWakeFixture")(function* (
 });
 
 it.layer(testLayer)("OpenCodeAdapter", (it) => {
+  it.effect("overrides a saved Plan agent when resuming bot work", () =>
+    Effect.gen(function* () {
+      const prompts: Array<{ agent?: string }> = [];
+      const { thread } = yield* openHarness({
+        suffix: "bot-mode",
+        model: "opencode/big-pickle",
+        options: [{ id: "agent", value: "plan" }],
+        session: {
+          promptAsync: async (input: { agent?: string }) => (prompts.push(input), ok(true)),
+        },
+      });
+      yield* thread.startTurn("Ship the approved plan.", {
+        runtimePolicy: { botTask: true },
+        nativeThreadHasTurns: true,
+      });
+      assert.deepEqual(
+        prompts.map((prompt) => prompt.agent),
+        ["build"],
+      );
+    }),
+  );
+
   it.effect.each([
     ["empty", "prompt"],
     ["unsupported", "command"],

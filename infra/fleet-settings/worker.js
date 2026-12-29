@@ -164,6 +164,8 @@ function record(row) {
   return result;
 }
 
+const threadKey = ({ environmentId, threadId }) => `${environmentId}:${threadId}`;
+
 export class Bots extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -282,6 +284,29 @@ export class Bots extends DurableObject {
       const { version } = this.first(
         "UPDATE meta SET value=value+1 WHERE key='version' RETURNING value AS version",
       );
+      if (
+        (resource === "cards" && !id && input.automaticResult !== true) ||
+        (action === "threads" &&
+          input.ensureOnly !== true &&
+          input.preserveStatus !== true &&
+          input.status === "closed")
+      ) {
+        const key = threadKey(input);
+        const runId = nonempty(input.reportRunId) ? input.reportRunId : null;
+        this.sql.exec(
+          "INSERT OR REPLACE INTO meta(key,value) VALUES (?,?), (?,?)",
+          "report:" + key,
+          version,
+          "run-report:" + JSON.stringify([key, runId]),
+          version,
+        );
+        if (runId === null)
+          this.sql.exec(
+            "INSERT OR REPLACE INTO meta(key,value) VALUES (?,?)",
+            "untagged-at:" + key,
+            (result.card ?? result.thread).updatedAt,
+          );
+      }
       return Response.json({ version, ...result });
     });
   }
@@ -306,14 +331,35 @@ export class Bots extends DurableObject {
       return error("Unknown bot", 404);
     if (id) {
       if (!["active", "closed", "all"].includes(status)) return error("Invalid thread status");
+      const runs = params.getAll("reportRunId");
+      // Older senders have no run id. Include their unscoped reports during a rolling update.
+      const reports = runs.length
+        ? `, (SELECT value FROM meta WHERE key='untagged-at:' || bot_threads.id) AS untagged_report_at,
+             (SELECT json_group_array(json_object('runId',run.value,'version',report.value))
+             FROM json_each(?) run
+             JOIN meta report ON report.key='run-report:' || json_array(bot_threads.id,run.value)) AS run_reports_json`
+        : "";
       const threads = this.sql.exec(
-        `SELECT * FROM bot_threads WHERE bot_id=? AND (?='all' OR status=?)
+        `SELECT bot_threads.*, COALESCE(meta.value,0) AS last_report_version${reports}
+        FROM bot_threads LEFT JOIN meta ON meta.key='report:' || bot_threads.id
+        WHERE bot_id=? AND (?='all' OR status=?)
         ORDER BY updated_at DESC`,
+        ...(runs.length ? [JSON.stringify([...runs, null])] : []),
         id,
         status,
         status,
       );
-      return { threads: threads.toArray().map(record) };
+      return {
+        threads: threads.toArray().map((row) => {
+          const thread = record(row);
+          if (thread.runReports)
+            thread.runReportVersion = thread.runReports.reduce(
+              (last, report) => Math.max(last, report.version),
+              0,
+            );
+          return thread;
+        }),
+      };
     }
     if (!["open", "later", "answered", "dismissed", "all"].includes(status))
       return error("Invalid card status");
@@ -359,7 +405,7 @@ export class Bots extends DurableObject {
           ),
         };
       }
-      return this.registerThread(id, input, now);
+      return this.registerThread(id, input, now, input.ensureOnly === true);
     }
     const {
       id: botId = crypto.randomUUID(),
@@ -414,7 +460,7 @@ export class Bots extends DurableObject {
       !["active", "closed"].includes(status)
     )
       return error("Invalid thread");
-    const id = `${environmentId}:${threadId}`;
+    const id = threadKey(input);
     const existing = this.first("SELECT * FROM bot_threads WHERE id=?", id);
     if (
       existing &&
@@ -435,18 +481,19 @@ export class Bots extends DurableObject {
       threadId,
       title,
       summary,
-      status,
+      input.preserveStatus === true && existing ? existing.status : status,
       now,
       now,
     );
     return { thread: record(row) };
   }
 
-  pendingCard({ botId, environmentId, threadId, dedupeKey }) {
+  matchingCard({ botId, environmentId, threadId, dedupeKey, automaticResult }) {
     if (dedupeKey == null) return undefined;
+    const pending = automaticResult === true ? "" : " AND status IN ('open','later')";
     return this.first(
-      `SELECT id FROM bot_cards WHERE bot_id=? AND environment_id=? AND thread_id=?
-      AND dedupe_key=? AND status IN ('open','later')`,
+      `SELECT * FROM bot_cards WHERE bot_id=? AND environment_id=? AND thread_id=?
+      AND dedupe_key=?${pending} LIMIT 1`,
       botId,
       environmentId,
       threadId,
@@ -491,13 +538,15 @@ export class Bots extends DurableObject {
       if (!this.first("SELECT id FROM bots WHERE id=?", botId)) return error("Unknown bot", 404);
       const thread = this.registerThread(botId, { environmentId, threadId, title }, now, true);
       if (thread instanceof Response) return thread;
-      if (kind !== "done" && thread.thread.status === "closed")
+      const existing = this.matchingCard(input);
+      if (existing && input.automaticResult === true)
+        return { card: record(existing), created: false };
+      if (kind !== "done" && input.automaticResult !== true && thread.thread.status === "closed")
         this.sql.exec(
           "UPDATE bot_threads SET status='active', updated_at=? WHERE id=?",
           now,
           thread.thread.id,
         );
-      const existing = this.pendingCard(input);
       const row = this.first(
         `INSERT INTO bot_cards
         (id,bot_id,environment_id,thread_id,dedupe_key,kind,title,body,items_json,selection_mode,status,created_at,updated_at,verified_for)
@@ -539,7 +588,7 @@ export class Bots extends DurableObject {
       const { status } = input;
       if (!["open", "later", "dismissed"].includes(status)) return error("Invalid status");
       if (card.status === "answered") return error("Card already answered", 409);
-      if (status !== "dismissed" && card.status === "dismissed" && this.pendingCard(card))
+      if (status !== "dismissed" && card.status === "dismissed" && this.matchingCard(card))
         return error("Duplicate pending card", 409);
       this.sql.exec("UPDATE bot_cards SET status=?,updated_at=? WHERE id=?", status, now, id);
       return { card: { ...card, status, updatedAt: now } };

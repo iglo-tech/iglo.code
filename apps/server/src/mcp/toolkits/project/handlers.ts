@@ -1,4 +1,10 @@
-import { GitRefName, MessageId, ThreadId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import {
+  type EnvironmentId,
+  GitRefName,
+  MessageId,
+  ThreadId,
+  ProjectId,
+} from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   linkOriginIsFenced,
@@ -14,6 +20,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { isIndependentTopic } from "../../../bots/botTopic.ts";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
@@ -241,9 +248,58 @@ const agentProjectRow = ({
   ...(archivedAt == null ? {} : { archivedAt }),
 });
 
+type ProjectPage = Tool.Success<typeof ProjectToolkit.tools.project_list>;
+const repositoryKey = Effect.fn("mcp.launchRepositoryKey")(function* (
+  id: ProjectId,
+  list: (input: {
+    cursor: number;
+    limit: number;
+  }) => Effect.Effect<ProjectPage, OrchestratorMcpFailure>,
+) {
+  let cursor: number | null = 0;
+  while (cursor !== null) {
+    const page: ProjectPage = yield* list({ cursor, limit: 100 });
+    const project = page.projects.find((row) => row.id === id);
+    if (project) return project.repositoryIdentity?.canonicalKey;
+    cursor = page.nextCursor;
+  }
+});
+
+// botWorker is a server-to-server field. Project IDs are local to each environment.
+const prepareLinkedLaunch = Effect.fn("mcp.prepareLinkedLaunch")(function* (
+  { botWorker: _ignored, ...input }: Tool.Parameters<typeof ProjectToolkit.tools.thread_launch>,
+  environmentId: EnvironmentId,
+  forwarding: PeerForwarding.PeerForwarding["Service"],
+) {
+  if (
+    !input.projectId ||
+    input.scratch ||
+    input.bot ||
+    input.delegatedFrom ||
+    input.workflowRun ||
+    input.reviewPullRequest
+  )
+    return input;
+  const { scope, threads, caller } = yield* readCaller();
+  if (!caller?.botId) return input;
+  const { thread } = yield* threads
+    .getThreadRecords(caller.id, [])
+    .pipe(Effect.mapError(unavailable));
+  if (!thread.bot?.botId || !isIndependentTopic(thread)) return input;
+  const projects = yield* Project.ProjectService;
+  const here = yield* repositoryKey(thread.projectId, (page) =>
+    projects.listPage(page).pipe(Effect.mapError(unavailable)),
+  );
+  if (!here) return input;
+  const there = yield* repositoryKey(input.projectId, (page) =>
+    forwarding.call(scope, ProjectToolkit.tools.project_list, environmentId, page),
+  );
+  return here === there ? { ...input, botWorker: thread.bot } : input;
+});
+
 const launchesThread = McpToolAccess.startsThreads(
   (input: Tool.Parameters<typeof ProjectToolkit.tools.thread_launch>) => input,
-  (input, { runtimeMode, interactionMode, linkOrigin }) =>
+  (input, { runtimeMode, interactionMode, linkOrigin, botTask }) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const context = yield* readCaller();
@@ -588,9 +644,14 @@ const launchesThread = McpToolAccess.startsThreads(
         modelSelection,
         runtimeMode: startedRuntimeMode,
         interactionMode,
+        ...(botTask && { botTask }),
         // A worker gets its caller's tools as they are now; later changes stay with the caller.
         ...(caller?.toolOverrides === undefined ? {} : { toolOverrides: caller.toolOverrides }),
-        ...(scope.client?.linked && input.botWorker?.botId
+        ...(scope.client?.linked &&
+        input.botWorker?.botId &&
+        !input.delegatedFrom &&
+        !input.workflowRun &&
+        !reviewPullRequest
           ? { bot: input.botWorker }
           : input.bot === true
             ? { bot: true }
@@ -659,6 +720,7 @@ const launchesThread = McpToolAccess.startsThreads(
       if (input.notifyOnCompletion === true && caller !== undefined && run !== undefined)
         yield* (yield* LaunchNotices.LaunchNotices).watch({
           callerId: caller.id,
+          sourceRunId: caller.activeRunId,
           environmentId: null,
           threadId: thread.id,
           projectId: thread.projectId,
@@ -679,46 +741,50 @@ const launchesThread = McpToolAccess.startsThreads(
 );
 
 export const layer = McpToolAccess.toLayer(ProjectToolkit, {
-  thread_launch: McpToolAccess.afterForwarding(launchesThread, (input, environmentId, launched) =>
-    Effect.gen(function* () {
-      const { scope, threads, caller } = yield* loadCaller();
-      const forwarding = yield* Effect.serviceOption(PeerForwarding.PeerForwarding);
-      if (input.notifyOnCompletion === true && caller !== undefined && launched.runId !== null)
-        yield* (yield* LaunchNotices.LaunchNotices).watch({
-          callerId: caller.id,
-          environmentId,
-          threadId: launched.threadId,
-          projectId: launched.projectId,
-          runId: launched.runId,
-          link: launched.link ?? null,
-        });
-      // A task or a workflow step there belongs to its run here, not to a group.
-      if (
-        caller === undefined ||
-        Option.isNone(forwarding) ||
-        input.delegatedFrom !== undefined ||
-        input.workflowRun !== undefined
-      )
-        return launched;
-      // The machine there refuses while its Thread groups is off, and an older one has no such tool.
-      yield* SpawnGroup.groupSpawnedThread(
-        scope,
-        threads,
-        caller.id,
-        (group) =>
-          forwarding.value.call(scope, ThreadToolkit.tools.thread_group, environmentId, {
+  thread_launch: McpToolAccess.afterForwarding(
+    launchesThread,
+    (input, environmentId, launched) =>
+      Effect.gen(function* () {
+        const { scope, threads, caller } = yield* loadCaller();
+        const forwarding = yield* Effect.serviceOption(PeerForwarding.PeerForwarding);
+        if (input.notifyOnCompletion === true && caller !== undefined && launched.runId !== null)
+          yield* (yield* LaunchNotices.LaunchNotices).watch({
+            callerId: caller.id,
+            sourceRunId: caller.activeRunId,
+            environmentId,
             threadId: launched.threadId,
-            action: "group",
-            group,
-          }),
-        `${environmentId}:${launched.threadId}`,
-      );
-      return launched;
-    }).pipe(Effect.orElseSucceed(() => launched)),
+            projectId: launched.projectId,
+            runId: launched.runId,
+            link: launched.link ?? null,
+          });
+        // A task or a workflow step there belongs to its run here, not to a group.
+        if (
+          caller === undefined ||
+          Option.isNone(forwarding) ||
+          input.delegatedFrom !== undefined ||
+          input.workflowRun !== undefined
+        )
+          return launched;
+        // The machine there refuses while its Thread groups is off, and an older one has no such tool.
+        yield* SpawnGroup.groupSpawnedThread(
+          scope,
+          threads,
+          caller.id,
+          (group) =>
+            forwarding.value.call(scope, ThreadToolkit.tools.thread_group, environmentId, {
+              threadId: launched.threadId,
+              action: "group",
+              group,
+            }),
+          `${environmentId}:${launched.threadId}`,
+        );
+        return launched;
+      }).pipe(Effect.orElseSucceed(() => launched)),
+    prepareLinkedLaunch,
   ),
   thread_import: McpToolAccess.startsThreads(
     (input) => input,
-    (input, { runtimeMode, interactionMode, linkOrigin }) =>
+    (input, { runtimeMode, interactionMode, linkOrigin, botTask }) =>
       Effect.gen(function* () {
         // The receiving half of a move, which only arrives over a link.
         const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -818,6 +884,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                   ...(worktreePath === undefined ? {} : { worktreePath }),
                   runtimeMode: offeredMode,
                   interactionMode,
+                  ...(botTask && { botTask }),
                   linkOrigin,
                   ...(workspace === undefined ? {} : { workspace }),
                 })
