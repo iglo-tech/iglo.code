@@ -15,6 +15,7 @@ import {
   type LocalJobSettings,
 } from "@t3tools/contracts/localJobs";
 import { type ProjectId, type ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
+import type { PendingBackgroundWorkLocalJob } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -86,6 +87,10 @@ export class LocalJobRunner extends Context.Service<
     readonly promote: (jobId: LocalJobId) => Effect.Effect<LocalJob, LocalJobError>;
     readonly cancelThread: (threadId: ThreadId) => Effect.Effect<void>;
     readonly threadJobs: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<LocalJob>>;
+    /** Active, queued, or wake-pending jobs by thread, read without acquiring the runner lock. */
+    readonly pendingThreadJobs: (
+      threadId?: ThreadId,
+    ) => Effect.Effect<ReadonlyMap<ThreadId, ReadonlyArray<PendingBackgroundWorkLocalJob>>>;
     /** A thread waits through delivery. A run waits only for jobs still executing at reply time. */
     readonly hasWakeForRun: (
       threadId: ThreadId,
@@ -257,6 +262,9 @@ const make = Effect.gen(function* () {
         (job) =>
           `${job.id}:${job.status}:${job.queuePosition}:${job.promoted}:${job.memoryLimitBytes}:${job.cpuLimitPercent}`,
       ),
+      ...Array.from(pendingWakes.keys())
+        .sort()
+        .map((id) => `wake:${id}`),
     ].join("|");
 
   let lastPublished = "";
@@ -301,9 +309,9 @@ const make = Effect.gen(function* () {
     record.stoppedBy?.by !== "thread";
 
   const announce = (record: JobRecord, job: LocalJob) => {
-    const delivered = Effect.sync(() => {
-      pendingWakes.delete(job.id);
-    });
+    const delivered = Effect.sync(() => pendingWakes.delete(job.id)).pipe(
+      Effect.flatMap((removed) => (removed ? publish : Effect.void)),
+    );
     record.announced = shouldAnnounce(record);
     return record.announced
       ? PubSub.publish(completionsHub, {
@@ -679,6 +687,57 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
+  const pendingThreadJobs: LocalJobRunner["Service"]["pendingThreadJobs"] = (threadId) =>
+    Effect.sync(() => {
+      const matched: Array<JobRecord> = [];
+      let hasQueued = false;
+      for (const record of records.values()) {
+        const owner = record.job.threadId;
+        if (owner === null) continue;
+        if (threadId !== undefined && owner !== threadId) continue;
+        if (isFinished(record) && !pendingWakes.has(record.job.id)) continue;
+        if (record.job.status === "queued") hasQueued = true;
+        matched.push(record);
+      }
+      if (matched.length === 0) return new Map();
+      const queue = hasQueued ? queuedInOrder() : [];
+      const rank = (record: JobRecord) =>
+        record.job.status === "running" ? 0 : record.job.status === "queued" ? 1 : 2;
+      const byThread = new Map<ThreadId, Array<JobRecord>>();
+      for (const record of matched) {
+        const owner = record.job.threadId!;
+        const list = byThread.get(owner) ?? [];
+        list.push(record);
+        byThread.set(owner, list);
+      }
+      const result = new Map<ThreadId, ReadonlyArray<PendingBackgroundWorkLocalJob>>();
+      for (const [owner, list] of byThread) {
+        list.sort((left, right) => {
+          const rankDiff = rank(left) - rank(right);
+          if (rankDiff !== 0) return rankDiff;
+          if (left.job.status === "queued" && right.job.status === "queued") {
+            return queue.indexOf(left) - queue.indexOf(right);
+          }
+          return left.seq - right.seq;
+        });
+        result.set(
+          owner,
+          list.map((record) => {
+            const index = record.job.status === "queued" ? queue.indexOf(record) : -1;
+            return {
+              id: record.job.id,
+              command: record.job.command,
+              label: record.job.label,
+              status: record.job.status,
+              queuePosition: index === -1 ? null : index + 1,
+              sourceRunId: record.sourceRunId,
+            };
+          }),
+        );
+      }
+      return result;
+    });
+
   return LocalJobRunner.of({
     submit,
     get,
@@ -689,6 +748,7 @@ const make = Effect.gen(function* () {
     promote,
     cancelThread,
     threadJobs,
+    pendingThreadJobs,
     hasWakeForRun: Effect.fn("LocalJobRunner.hasWakeForRun")((threadId, runId, at) =>
       Effect.sync(() => {
         if (runId === undefined) return Array.from(pendingWakes.values()).includes(threadId);

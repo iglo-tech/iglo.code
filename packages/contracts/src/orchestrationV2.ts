@@ -3338,6 +3338,8 @@ export const OrchestrationV2ShellStreamItemBase = Schema.Union([
     location: Schema.Literals(["active", "archive"]),
     thread: OrchestrationV2ThreadShell,
     compactShell: CompactShellMarker,
+    /** Out-of-band shell refresh (e.g. local job state) that does not advance the event cursor. */
+    refresh: Schema.optionalKey(Schema.Literal(true)),
   }),
   Schema.Struct({
     kind: Schema.Literal("thread.patched"),
@@ -3345,6 +3347,8 @@ export const OrchestrationV2ShellStreamItemBase = Schema.Union([
     location: Schema.Literals(["active", "archive"]),
     threadId: ThreadId,
     patch: OrchestrationV2ThreadShellPatch,
+    /** Out-of-band shell refresh (e.g. local job state) that does not advance the event cursor. */
+    refresh: Schema.optionalKey(Schema.Literal(true)),
   }),
   Schema.Struct({
     kind: Schema.Literal("thread.removed"),

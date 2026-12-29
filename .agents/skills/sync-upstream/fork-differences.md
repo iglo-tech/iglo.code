@@ -1223,7 +1223,11 @@ current when an authorized change replaces a decision.
   supported. Keep `MemorySwapMax` at half the job's RAM limit, capped at 1 GiB. A zero
   limit breaks commands that deliberately page out memory. The queue admits by RAM
   budget on these hosts and by job count elsewhere. Finished jobs wake their thread
-  through `message.dispatch` with a command notification. Contracts live
+  through `message.dispatch` with a command notification. Active, queued, and
+  wake-pending jobs also surface in `pendingBackgroundTasks`
+  (`orchestrationV2PendingBackgroundWork.ts`, `ProjectionStore.ts`, `ShellStream.ts`,
+  `ws.ts`) as awaited `background_task` entries so threads stay `waiting` in the UI,
+  `thread_list`, and auto-settlement until the job wakes or is cancelled. Contracts live
   in `localJobs.ts`/`localJobsMcp.ts`, settings in `ServerSettings.localJobs`, the
   `localJobs` environment capability gates the peer reads on
   `/api/links/host-health/jobs[/log]`, and the Fleet host card/detail show the queue

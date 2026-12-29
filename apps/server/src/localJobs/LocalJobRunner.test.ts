@@ -33,6 +33,15 @@ it.live("runs one job at a time, best priority first, and wakes the thread with 
       threadId,
     });
     expect(yield* runner.hasWakeForRun(threadId)).toBe(true);
+    expect((yield* runner.pendingThreadJobs(threadId)).get(threadId)).toMatchObject([
+      {
+        id: failing.id,
+        command: "echo boom; exit 3",
+        status: "queued",
+        queuePosition: 1,
+        sourceRunId: origin,
+      },
+    ]);
     const queued = yield* runner.snapshot;
     expect(yield* runner.hasWakeForRun(threadId, origin)).toBe(true);
     expect(yield* runner.hasWakeForRun(threadId, origin, DateTime.makeUnsafe(0))).toBe(false);
@@ -63,8 +72,12 @@ it.live("runs one job at a time, best priority first, and wakes the thread with 
     expect(woke.report).toContain("boom");
 
     expect(yield* runner.hasWakeForRun(threadId)).toBe(true);
+    expect((yield* runner.pendingThreadJobs(threadId)).get(threadId)).toMatchObject([
+      { id: failing.id, status: "failed", sourceRunId: origin },
+    ]);
     yield* woke.delivered;
     expect(yield* runner.hasWakeForRun(threadId)).toBe(false);
+    expect((yield* runner.pendingThreadJobs(threadId)).get(threadId)).toBeUndefined();
     const last = yield* runner.awaitEnd(scheduled.id, "30 seconds");
     expect(Option.getOrThrow(last).status).toBe("succeeded");
     const log = yield* runner.log({ jobId: scheduled.id });

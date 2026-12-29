@@ -162,12 +162,38 @@ const run = (runtimeMode: RuntimeMode, { scheduled = false, forceStop = false } 
       const runner = yield* LocalJobRunner.LocalJobRunner;
       const job = yield* runner.submit({
         command: "sleep 30",
+        label: "Docker e2e",
         cwd: project,
         threadId,
+        sourceRunId: runId,
         timeoutMinutes: 1,
       });
+      const orchestrator = yield* OrchestratorV2;
+      const waitingShell = yield* orchestrator.getThreadShell(threadId);
+      expect(waitingShell?.pendingBackgroundTasks).toEqual([
+        {
+          taskId: job.id,
+          runId,
+          description: "Running: Docker e2e",
+          command: "sleep 30",
+          kind: "background_task",
+          awaited: true,
+        },
+      ]);
+      const waitingEntries = yield* orchestrator.listActiveThreads(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        ["waiting"],
+      );
+      expect(waitingEntries.map((entry) => entry.id)).toContain(threadId);
+      const liveIndex = yield* (yield* ThreadManagementService).listActiveShellIndex();
+      expect(liveIndex.find((entry) => entry.id === threadId)?.mayBeLive).toBe(true);
       yield* (yield* ThreadManagementService).forceStopThread({ threadId, runId });
       expect((yield* runner.get(job.id)).status).toBe("cancelled");
+      const stoppedShell = yield* orchestrator.getThreadShell(threadId);
+      expect(stoppedShell?.pendingBackgroundTasks).toEqual([]);
       return;
     }
     const toolkit = yield* JobsToolkit.pipe(

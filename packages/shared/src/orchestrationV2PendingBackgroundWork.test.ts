@@ -518,6 +518,100 @@ describe("derivePendingBackgroundWork kinds", () => {
       expect(backgroundWorkHoldsCompletion(untilMerged)).toBe(true);
     });
   });
+
+  describe("local jobs", () => {
+    it("surfaces running and queued local jobs as awaited background tasks that hold completion", () => {
+      const tasks = derivePendingBackgroundWork({
+        latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
+        providerThreads: [],
+        turnItems: [],
+        localJobs: [
+          {
+            id: "job_running",
+            command: "pnpm test:e2e",
+            label: "Docker HA + Playwright e2e",
+            status: "running",
+            queuePosition: null,
+            sourceRunId: "run-1",
+          },
+          {
+            id: "job_queued",
+            command: "scripts/verify",
+            label: null,
+            status: "queued",
+            queuePosition: 2,
+            sourceRunId: "run-1",
+          },
+        ],
+      });
+      expect(tasks).toEqual([
+        {
+          taskId: "job_running",
+          runId: "run-1",
+          description: "Running: Docker HA + Playwright e2e",
+          command: "pnpm test:e2e",
+          kind: "background_task",
+          awaited: true,
+        },
+        {
+          taskId: "job_queued",
+          runId: "run-1",
+          description: "Queued (#2): scripts/verify",
+          command: "scripts/verify",
+          kind: "background_task",
+          awaited: true,
+        },
+      ]);
+      expect(backgroundWorkHoldsCompletion(tasks)).toBe(true);
+    });
+
+    it("holds completion when paired with a pull request watch whose checks already finished", () => {
+      const tasks = derivePendingBackgroundWork({
+        latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
+        providerThreads: [],
+        turnItems: [],
+        pullRequests: [
+          {
+            host: "github.com",
+            repository: "acme/app",
+            number: 260,
+            url: "https://github.com/acme/app/pull/260",
+            source: "created" as const,
+            snapshot: { state: "open" as const },
+            watch: {
+              startedAt: "2026-04-01T00:00:00.000Z" as never,
+              headSha: "abc123",
+              failedChecks: [],
+              passed: true,
+              passedChecks: ["Build"],
+              owedChecks: [],
+              awaitingApproval: [],
+              remarksThrough: "2026-04-01T00:00:00.000Z" as never,
+              remarkIds: [],
+              conflicting: false,
+              mergeQueueRemovalId: null,
+              wakes: 0,
+              checksPending: false,
+            },
+          },
+        ],
+        localJobs: [
+          {
+            id: "job_queued",
+            command: "pnpm test",
+            label: "Playwright",
+            status: "queued",
+            queuePosition: 1,
+          },
+        ],
+      });
+      expect(tasks.map((task) => task.taskId)).toEqual([
+        "pull-request-watch:github.com/acme/app#260",
+        "job_queued",
+      ]);
+      expect(backgroundWorkHoldsCompletion(tasks)).toBe(true);
+    });
+  });
 });
 
 describe("recordBackgroundWaits", () => {
