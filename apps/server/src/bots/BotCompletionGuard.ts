@@ -16,6 +16,7 @@ import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import * as BotGeneration from "./BotGeneration.ts";
 import { botWritingGuidance } from "./BotCardGuidance.ts";
 import { botCardReferenceField } from "./BotCardValidation.ts";
+import { isAutomaticReplyCard } from "./botTopic.ts";
 import { WorkerdBotsClient, failure, invalidChoices } from "./WorkerdBotsClient.ts";
 
 const decode = Schema.decodeEffect(
@@ -86,7 +87,9 @@ export const make = Effect.fn("BotCompletionGuard.make")(function* (
       (c) =>
         (c.status === "open" || c.status === "later") &&
         c.kind !== "done" &&
-        (!post || (c.kind !== "reply" && c.dedupeKey !== post.dedupeKey)),
+        (post
+          ? c.kind !== "reply" && c.dedupeKey !== post.dedupeKey
+          : !(c.status === "open" && isAutomaticReplyCard(c))),
     );
     if (pending)
       return yield* failure(`Resolve the pending ${pending.kind} card first. ${closeGuidance}`);
@@ -127,10 +130,51 @@ export const make = Effect.fn("BotCompletionGuard.make")(function* (
     return yield* generate(yield* client.getBot(botId), prompt).pipe(Effect.flatMap(decode));
   });
 
+  const dismissOpenAutomaticReplies = Effect.fn("BotCompletionGuard.dismissOpenAutomaticReplies")(
+    function* (target: Target, posted: typeof B.PostResult.Type) {
+      const { botId, environmentId, threadId } = target;
+      const listed = yield* client.cards({ botId, environmentId, threadId, status: "open" }).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("Could not list automatic bot reply cards to dismiss", {
+            threadId,
+            error,
+          }).pipe(Effect.as(undefined)),
+        ),
+      );
+      const stale = (listed?.cards ?? []).filter(
+        (c) =>
+          c.botId === botId &&
+          c.environmentId === environmentId &&
+          c.threadId === threadId &&
+          c.id !== posted.card.id &&
+          c.status === "open" &&
+          isAutomaticReplyCard(c),
+      );
+      let version = posted.version;
+      for (const card of stale) {
+        const dismissed = yield* client.setStatus({ cardId: card.id, status: "dismissed" }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("Could not dismiss superseded automatic bot reply card", {
+              threadId,
+              cardId: card.id,
+              error,
+            }).pipe(Effect.as(undefined)),
+          ),
+        );
+        if (dismissed) version = dismissed.version;
+      }
+      return { ...posted, version };
+    },
+  );
+
   const post = Effect.fn("BotCompletionGuard.post")(function* (
     input: Target & typeof B.PostInput.Type,
   ) {
-    if (input.kind !== "done") return yield* client.post(input);
+    if (input.kind !== "done") {
+      const posted = yield* client.post(input);
+      if (input.kind === "reply") return yield* dismissOpenAutomaticReplies(input, posted);
+      return posted;
+    }
     const invalid = invalidChoices(input);
     if (invalid) return yield* invalid;
     const field = botCardReferenceField(input);
@@ -144,7 +188,10 @@ export const make = Effect.fn("BotCompletionGuard.make")(function* (
         }).pipe(Effect.as(null)),
       ),
     );
-    if (!verdict) return yield* client.post({ ...input, kind: "reply", selectionMode: "none" });
+    if (!verdict) {
+      const posted = yield* client.post({ ...input, kind: "reply", selectionMode: "none" });
+      return yield* dismissOpenAutomaticReplies(input, posted);
+    }
     if (verdict.verdict === "not_done")
       return yield* failure(
         `${verdict.reason} Never mark unfinished work, proposals or explanations done. Finish and verify the requested work first or post kind "${verdict.suggestedKind}" and keep the thread active.`,
@@ -153,7 +200,8 @@ export const make = Effect.fn("BotCompletionGuard.make")(function* (
       return yield* failure(
         "The request changed during verification. Review the latest message before reporting done.",
       );
-    return yield* client.post({ ...input, ...check });
+    const posted = yield* client.post({ ...input, ...check });
+    return yield* dismissOpenAutomaticReplies(input, posted);
   });
   const close = Effect.fn("BotCompletionGuard.close")(function* (target: Target) {
     const { expectedVersion } = yield* inspect(target);

@@ -1006,16 +1006,24 @@ current when an authorized change replaces a decision.
   and its relative search prefix separately, even for an absolute path saved on an existing bot.
   Preserve neutral replies, silent acknowledgements and the transactional card upgrade. Gate done
   on idle work, pending cards and independent router verification. Fall back to reply on verifier
-  failure. Closing requires a verified completion for the latest request and no pending non-done cards.
+  failure. Closing requires a verified completion for the latest request and no pending non-done
+  cards other than open automatic result replies (snoozed and explicit cards still block). Explicit
+  `done` and `reply` posts dismiss open automatic `result:*` reply cards on the same topic.
   Keep the live listener that turns an unreported final reply or plan into a Reply card
   for its exact Fleet thread. Carry the dashboard request and Fleet version through local and
-  linked sends, interrupted and quota-limited turns, and completions with a known source run.
+  linked sends, interrupted and quota-limited turns, and completions with a known source run, while
+  ignoring internal peer-agent MCP `thread_send` coordination pings (`ordinal > 1` without
+  `botReplyTo`, schedule, or wake metadata).
   Attribute explicit posts and closures to their own runs, including each known source in a
-  completion batch. Deduplicate automatic cards by the run that answered so independent jobs
-  on the same request can each report a result. Read the completed run even after a later wake.
+  completion batch. Deduplicate automatic cards by the run that answered for replay idempotency, and
+  dismiss prior open non-question automatic replies on the same topic when a newer automatic reply
+  is posted. Read the completed run even after a later wake, taking the latest non-interim eligible
+  assistant message in item order.
   Check which local jobs were pending when the reply was written. A finished job with a
-  queued notification must not hide that answer. Deliver questions and written plans (including
-  Markdown steps) immediately, even while helpers or jobs are running. Keep nonquiet scheduled
+  queued notification must not hide that answer. Deliver questions, proposed plans, and headed
+  ordered multi-step plans (never plain unordered bullet lists) while helpers or jobs are running;
+  suppress `updated` background progress wakes unless there is an explicit question or proposed
+  plan. Keep nonquiet scheduled
   replies on bound workers. A later closure must not hide a different run's result.
   Register split workers only if absent so a late launch cannot reset an explicit closure or summary.
   Keep results self-contained in the dashboard. Skip progress and acknowledgements. Never replay old
