@@ -163,16 +163,25 @@ const lastStepIndex = (database: NodeSqlite.DatabaseSync) => {
   return typeof index === "number" ? index : -1;
 };
 
+const readStepIndex = (file: string) =>
+  readSteps(file, lastStepIndex).pipe(
+    Effect.map((index) => index ?? -1),
+    Effect.orElseSucceed(() => undefined),
+  );
+
+const stepColumns = (database: NodeSqlite.DatabaseSync) =>
+  new Set(
+    database
+      .prepare("SELECT name FROM pragma_table_info('steps')")
+      .all()
+      .flatMap((column) => (typeof column.name === "string" ? [column.name] : [])),
+  );
+
 // The final step is the current prompt's own; whether the model answered spans the whole turn.
 const lastStepAfter =
   (index: number, turnStartIndex: number, steered: boolean, wake: boolean) =>
   (database: NodeSqlite.DatabaseSync): LastStep | undefined => {
-    const columns = new Set(
-      database
-        .prepare("SELECT name FROM pragma_table_info('steps')")
-        .all()
-        .flatMap((column) => (typeof column.name === "string" ? [column.name] : [])),
-    );
+    const columns = stepColumns(database);
     const hasStatus = columns.has("status");
     const hasFormat = columns.has("step_format");
     const row = database
@@ -523,15 +532,14 @@ const readWarningFailure = Effect.fn("AntigravityTurnOutcome.readWarning")(funct
   const now = yield* DateTime.now;
   const file = yield* currentSessionFile(profileDirectory, sessionId, baseline);
   if (file === undefined) return undefined;
-  const payload = yield* readSteps(
-    file,
-    (database) =>
-      database
-        .prepare(
-          "SELECT substr(step_payload, 1, ?) AS payload FROM steps WHERE idx = ? AND step_type = ? AND status = ?",
-        )
-        .get(MAX_ERROR_PAYLOAD_BYTES, index, ERROR_STEP_TYPE, DONE_STEP_STATUS)?.payload,
-  ).pipe(Effect.orElseSucceed(() => undefined));
+  const payload = yield* readSteps(file, (database) => {
+    const done = stepColumns(database).has("status") ? `AND status = ${DONE_STEP_STATUS}` : "";
+    return database
+      .prepare(
+        `SELECT substr(step_payload, 1, ?) AS payload FROM steps WHERE idx = ? AND step_type = ? ${done}`,
+      )
+      .get(MAX_ERROR_PAYLOAD_BYTES, index, ERROR_STEP_TYPE)?.payload;
+  }).pipe(Effect.orElseSucceed(() => undefined));
   if (!(payload instanceof Uint8Array) || !new TextDecoder().decode(payload).includes(warning))
     return undefined;
   const outcome = turnFailure(
@@ -585,11 +593,7 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
     return typedOnly;
   }
   const startIndex =
-    before.startIndex ??
-    (yield* readSteps(NodePath.join(before.root, ...segments), lastStepIndex).pipe(
-      Effect.map((index) => index ?? -1),
-      Effect.orElseSucceed(() => undefined),
-    ));
+    before.startIndex ?? (yield* readStepIndex(NodePath.join(before.root, ...segments)));
   const baseline = {
     root: before.root,
     sessionId,
@@ -620,8 +624,13 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
   ) {
     const wake = options?.wake === true;
     const index = wake ? baseline.wakeStartIndex : startIndex;
-    if (index === undefined) return yield* typedOnly(result);
     const file = yield* currentSessionFile(profileDirectory, sessionId, baseline);
+    if (index === undefined) {
+      // A reopened log can anchor future wakes, but cannot date this prompt's last error.
+      if (!wake && !options?.retired && file !== undefined)
+        baseline.wakeStartIndex ??= yield* readStepIndex(file);
+      return yield* typedOnly(result);
+    }
     const step =
       file !== undefined
         ? yield* readSteps(

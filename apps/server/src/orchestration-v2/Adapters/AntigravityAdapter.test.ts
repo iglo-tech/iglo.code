@@ -2301,14 +2301,27 @@ describe("AntigravityAdapter work after the prompt ends", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 
-  it.effect.each([true, false])(
-    "a buffered wake counts only its own quota error before a task notice (new=%s)",
-    (newError) =>
+  it.effect.each([
+    { unreadable: false, newError: true },
+    { unreadable: false, newError: false },
+    { unreadable: true, newError: true },
+    { unreadable: true, newError: false },
+  ])(
+    "a buffered wake counts only its own quota error (unreadable=$unreadable, new=$newError)",
+    ({ unreadable, newError }) =>
       Effect.gen(function* () {
         const profile = yield* makeAgyProfile();
         const release = yield* Deferred.make<void>();
+        if (unreadable) yield* quotaStep(profile, "1h");
+        const db = unreadable
+          ? yield* Effect.acquireRelease(
+              Effect.sync(() => new NodeSqlite.DatabaseSync(profile.dbPath)),
+              (database) => Effect.sync(() => database.close()),
+            )
+          : undefined;
+        db?.exec("BEGIN EXCLUSIVE");
         const agy = yield* openRunningCommand(
-          { WaitMsBeforeAsync: 500 },
+          { IsDaemon: unreadable, WaitMsBeforeAsync: 500 },
           {
             profileDirectory: profile.dir,
             agentVersion: "1.6.1",
@@ -2321,10 +2334,16 @@ describe("AntigravityAdapter work after the prompt ends", () => {
           "turn_item.updated",
           (e) => e.turnItem.type === "assistant_message",
         );
-        yield* quotaStep(profile, "30m");
-        yield* agy.send(quotaChunk(1, "30m"));
+        if (db) {
+          db.exec("ROLLBACK");
+        } else {
+          yield* quotaStep(profile, "30m");
+          yield* agy.send(quotaChunk(1, "30m"));
+        }
         yield* Deferred.succeed(release, undefined);
-        assert.equal((yield* first.awaitTerminal()).failure?.class, "usage_limit");
+        const initial = yield* first.awaitTerminal();
+        if (unreadable) assert.equal(initial.status, "completed");
+        else assert.equal(initial.failure?.class, "usage_limit");
         if (newError)
           yield* profile.appendStep(
             17,
