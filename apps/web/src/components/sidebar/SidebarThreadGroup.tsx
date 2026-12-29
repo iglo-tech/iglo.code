@@ -1,3 +1,4 @@
+import { SnoozeWakeLabel } from "../SnoozeMenu";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
@@ -58,7 +59,6 @@ import {
   SIDEBAR_GROUP_DRAG_OFFSET,
   SIDEBAR_SORTABLE_DRAG_DISABLED,
   SIDEBAR_SORTABLE_DRAG_ENABLED,
-  SnoozeWakeLabel,
   TopStatusIcon,
   resolveThreadStatusPresentation,
 } from "./SidebarThreadRow";

@@ -27,7 +27,9 @@ Blockers come first, followed by decisions, questions, replies and completed wor
 
 Workers can close a topic only after a **Done** card for the latest request, once background work finishes and no other kind of card remains open or set aside for later.
 
-Use the card menu to put a card aside for **Later** or **Dismiss** it. Expand **Later** or **Dismissed** and choose **Move back to Open** to bring it back.
+Choose **Snooze** in the card menu and pick a time, **Indefinitely** or **Custom…**. The card appears alongside threads in **Snoozed** in the sidebar. Open its menu to change the time or **Unsnooze** it early. Cards previously marked **Later** stay there until you bring them back.
+
+Choose **Dismiss** to remove a card from the inbox. To restore it, open **Dismissed**, select the card and choose **Move back to Open**.
 
 ## Manage bots
 

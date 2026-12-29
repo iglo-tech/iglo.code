@@ -128,8 +128,8 @@ export const makeClient = (
     },
     answer: ({ cardId, answer }: Pick<typeof B.AnswerInput.Type, "cardId" | "answer">) =>
       request("cards/" + segment(cardId) + "/answer", B.CardResult, { answer }),
-    setStatus: ({ cardId, status }: typeof B.StatusInput.Type) =>
-      request("cards/" + segment(cardId) + "/status", B.CardResult, { status }),
+    setStatus: ({ cardId, ...body }: typeof B.StatusInput.Type) =>
+      request("cards/" + segment(cardId) + "/status", B.CardResult, body),
     enrich: ({ cardId, ...body }: typeof B.EnrichInput.Type) =>
       request("cards/" + segment(cardId) + "/enrich", B.ActionResult, body),
     getBot: Effect.fn("WorkerdBotsClient.getBot")(function* (id: string) {

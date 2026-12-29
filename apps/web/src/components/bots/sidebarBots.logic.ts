@@ -1,3 +1,4 @@
+import { plainCardText } from "./botCardText";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { threadLimitNoticeResetAt } from "@t3tools/client-runtime/state/thread-execution";
@@ -41,13 +42,18 @@ export function partitionSidebarBots(input: {
   searchQuery: string;
   openByBotId?: ReadonlyMap<string, readonly BotCardRecord[]>;
   activeBotId: string | null;
+  snoozedCards?: readonly BotCardRecord[];
+  selectedCardId?: string | undefined;
 }): {
   visibleBots: readonly BotRecord[];
+  snoozedBotCards: readonly BotCardRecord[];
   botsByProjectKey: ReadonlyMap<string, readonly BotRecord[]>;
   unassignedBots: readonly BotRecord[];
   projectDisplayNameByBotId: ReadonlyMap<string, string>;
 } {
   const visibleBots: BotRecord[] = [];
+  const scopedBots = new Set<string>();
+  const matchingBots = new Set<string>();
   const botsByProjectKey = new Map<string, BotRecord[]>();
   const unassignedBots: BotRecord[] = [];
   const projectDisplayNameByBotId = new Map<string, string>();
@@ -63,17 +69,6 @@ export function partitionSidebarBots(input: {
       key === null
         ? undefined
         : input.projectGroups.find((group) => group.projectKey === key)?.displayName;
-    if (
-      query &&
-      !(
-        input.botsScope &&
-        input.openByBotId?.get(bot.id)?.some((card) => card.title.toLowerCase().includes(query))
-      ) &&
-      ![bot.name, bot.slug, bot.projectRepo, name].some((value) =>
-        value?.toLowerCase().includes(query),
-      )
-    )
-      continue;
     if (!input.botsScope) {
       if (input.attentionScope) {
         if ((bot.openCardCount ?? 0) <= 0 && bot.id !== input.activeBotId) continue;
@@ -83,6 +78,19 @@ export function partitionSidebarBots(input: {
       )
         continue;
     }
+    scopedBots.add(bot.id);
+    if (
+      !query ||
+      [bot.name, bot.slug, bot.projectRepo, name].some((value) =>
+        value?.toLowerCase().includes(query),
+      )
+    )
+      matchingBots.add(bot.id);
+    else if (
+      !input.botsScope ||
+      !input.openByBotId?.get(bot.id)?.some((card) => card.title.toLowerCase().includes(query))
+    )
+      continue;
     visibleBots.push(bot);
     if (key === null) {
       unassignedBots.push(bot);
@@ -93,7 +101,19 @@ export function partitionSidebarBots(input: {
       if (name !== undefined) projectDisplayNameByBotId.set(bot.id, name);
     }
   }
-  return { visibleBots, botsByProjectKey, unassignedBots, projectDisplayNameByBotId };
+  const snoozedBotCards = (input.snoozedCards ?? []).filter(
+    (card) =>
+      scopedBots.has(card.botId) &&
+      (input.botsScope || !input.attentionScope || card.id === input.selectedCardId) &&
+      (matchingBots.has(card.botId) || plainCardText(card.title).toLowerCase().includes(query)),
+  );
+  return {
+    visibleBots,
+    snoozedBotCards,
+    botsByProjectKey,
+    unassignedBots,
+    projectDisplayNameByBotId,
+  };
 }
 
 type WorkerLink = {

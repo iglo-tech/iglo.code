@@ -240,11 +240,35 @@ export class Bots extends DurableObject {
         WHERE dedupe_key IS NOT NULL AND status IN ('open', 'later');
       INSERT OR IGNORE INTO meta(key,value) VALUES ('version',0);
     `);
+      const columns = this.sql.exec("PRAGMA table_info(bot_cards)").toArray();
+      for (const name of ["snoozed_at", "snoozed_until"]) {
+        if (!columns.some((column) => column.name === name))
+          this.sql.exec(`ALTER TABLE bot_cards ADD COLUMN ${name} INTEGER`);
+      }
+      this.sql.exec(`CREATE INDEX IF NOT EXISTS idx_bot_cards_wake ON bot_cards(snoozed_until)
+      WHERE status='later' AND snoozed_until IS NOT NULL`);
     });
   }
 
   first(query, ...args) {
     return this.sql.exec(query, ...args).toArray()[0];
+  }
+
+  bumpVersion() {
+    return this.first(
+      "UPDATE meta SET value=value+1 WHERE key='version' RETURNING value AS version",
+    ).version;
+  }
+
+  wakeCards() {
+    const now = Date.now();
+    const expired = this.first(
+      `UPDATE bot_cards SET status='open',snoozed_at=NULL,snoozed_until=NULL,updated_at=?
+       WHERE status='later' AND snoozed_until IS NOT NULL AND snoozed_until<=? RETURNING id`,
+      now,
+      now,
+    );
+    if (expired) this.bumpVersion();
   }
 
   async fetch(request) {
@@ -265,6 +289,7 @@ export class Bots extends DurableObject {
     if (action && (resource === "bots") !== ["archive", "threads"].includes(action))
       return error("Unknown route", 404);
     if (request.method === "GET" && (!action || action === "threads")) {
+      this.ctx.storage.transactionSync(() => this.wakeCards());
       const { version } = this.first("SELECT value AS version FROM meta WHERE key='version'");
       const result = this.list(resource, id, searchParams, version);
       return result instanceof Response ? result : Response.json({ version, ...result });
@@ -273,6 +298,7 @@ export class Bots extends DurableObject {
     const input = await readBody(request);
     if (input instanceof Response) return input;
     return this.ctx.storage.transactionSync(() => {
+      this.wakeCards();
       if (
         input.expectedVersion !== undefined &&
         input.expectedVersion !== this.first("SELECT value FROM meta WHERE key='version'").value
@@ -281,9 +307,7 @@ export class Bots extends DurableObject {
       const result =
         resource === "bots" ? this.writeBot(id, action, input) : this.writeCard(id, action, input);
       if (result instanceof Response) return result;
-      const { version } = this.first(
-        "UPDATE meta SET value=value+1 WHERE key='version' RETURNING value AS version",
-      );
+      const version = this.bumpVersion();
       if (
         (resource === "cards" && !id && input.automaticResult !== true) ||
         (action === "threads" &&
@@ -576,13 +600,14 @@ export class Bots extends DurableObject {
     if (action === "answer") {
       if (["answered", "dismissed"].includes(card.status)) return error("Card is closed", 409);
       if (!validAnswer(input.answer, card)) return error("Invalid answer");
-      this.sql.exec(
-        "UPDATE bot_cards SET status='answered',answer_json=?,updated_at=? WHERE id=?",
+      const answered = this.first(
+        `UPDATE bot_cards SET status='answered',answer_json=?,snoozed_at=NULL,snoozed_until=NULL,
+         updated_at=? WHERE id=? RETURNING *`,
         JSON.stringify(input.answer),
         now,
         id,
       );
-      return { card: { ...card, status: "answered", answer: input.answer, updatedAt: now } };
+      return { card: record(answered) };
     }
     if (action === "status") {
       const { status } = input;
@@ -590,8 +615,23 @@ export class Bots extends DurableObject {
       if (card.status === "answered") return error("Card already answered", 409);
       if (status !== "dismissed" && card.status === "dismissed" && this.matchingCard(card))
         return error("Duplicate pending card", 409);
-      this.sql.exec("UPDATE bot_cards SET status=?,updated_at=? WHERE id=?", status, now, id);
-      return { card: { ...card, status, updatedAt: now } };
+      const until = status === "later" ? (input.snoozedUntil ?? null) : null;
+      if (
+        until !== null &&
+        (!Number.isSafeInteger(until) ||
+          until <= now ||
+          !Number.isFinite(new Date(until).getTime()))
+      )
+        return error("Expected snoozedUntil to be a future Unix timestamp in milliseconds");
+      const updated = this.first(
+        "UPDATE bot_cards SET status=?,snoozed_at=?,snoozed_until=?,updated_at=? WHERE id=? RETURNING *",
+        status,
+        status === "later" ? now : null,
+        until,
+        now,
+        id,
+      );
+      return { card: record(updated) };
     }
     const { action: kind, itemId, format, content } = input;
     if (

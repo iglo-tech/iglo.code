@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { BotCardSnooze, BotCardWakeTime, type CardMove } from "./BotCardSnooze";
 import { inlineCardSource, plainCardText } from "./botCardText";
 import { randomUUID } from "../../lib/utils";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
@@ -67,7 +68,7 @@ export function BotCard({
   commands: BotCommands;
   change: (change: Change) => void;
   acknowledge: (() => void) | undefined;
-  move: (status: "open" | "later" | "dismissed") => void;
+  move: CardMove;
 }) {
   const gt = useGT(),
     m = useMessages();
@@ -293,6 +294,7 @@ export function BotCard({
           </Link>
         )}
         <time dateTime={date}>{formatRelativeTimeLabel(date, m)}</time>
+        {card.status === "later" && <BotCardWakeTime card={card} />}
         <Link
           to="/$environmentId/$threadId"
           params={buildThreadRouteParams(scopeThreadRef(card.environmentId, card.threadId))}
@@ -313,13 +315,13 @@ export function BotCard({
             <EllipsisIcon />
           </MenuTrigger>
           <MenuPopup align="end">
-            {open ? (
-              <MenuItem onClick={() => void move("later")}>{gt`Later`}</MenuItem>
+            {open || card.status === "later" ? (
+              <BotCardSnooze card={card} move={move} />
             ) : (
-              <MenuItem onClick={() => void move("open")}>{gt`Move back to Open`}</MenuItem>
+              <MenuItem onClick={() => move({ status: "open" })}>{gt`Move back to Open`}</MenuItem>
             )}
             {card.status !== "dismissed" && (
-              <MenuItem onClick={() => void move("dismissed")}>{gt`Dismiss`}</MenuItem>
+              <MenuItem onClick={() => move({ status: "dismissed" })}>{gt`Dismiss`}</MenuItem>
             )}
           </MenuPopup>
         </Menu>
@@ -339,8 +341,12 @@ export function BotCard({
           size="xs"
           variant="outline"
           disabled={locked}
-          onClick={() => void move("open")}
-        >{gt`Move back to Open`}</Button>
+          onClick={() => move({ status: "open" })}
+        >
+          {card.status === "later"
+            ? gt({ context: "verb, thread action" })`Unsnooze`
+            : gt`Move back to Open`}
+        </Button>
       ) : (
         <>
           {pointItems.length > 0 && (

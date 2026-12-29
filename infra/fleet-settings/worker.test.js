@@ -1,6 +1,6 @@
 import * as NodeModule from "node:module";
 import * as NodeSqlite from "node:sqlite";
-import { afterEach, beforeEach, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 // Only workerd supplies this built-in. Limit the Node adapter to loading the worker.
 const hooks = NodeModule.registerHooks({
@@ -58,6 +58,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const db of databases.splice(0)) db.close();
 });
 
@@ -209,7 +210,13 @@ it("deduplicates pending cards across hosts and polls a single committed revisio
   expect(update).toMatchObject({
     version: 6,
     created: false,
-    card: { id: first.id, status: "later", title: "Updated", enrichments: [enrichment] },
+    card: {
+      id: first.id,
+      status: "later",
+      snoozedUntil: null,
+      title: "Updated",
+      enrichments: [enrichment],
+    },
   });
   expect(await request("cards?sinceVersion=6")).toEqual({ version: 6, unchanged: true });
   expect(await request("cards?sinceVersion=5&botId=one&status=later")).toEqual({
@@ -275,6 +282,80 @@ it("attributes reports to the exact thread and originating runs across retries a
     { runId: "schedule", version },
     { runId: null, version: legacy.version },
   ]);
+});
+
+it("keeps legacy later cards indefinitely snoozed across upgrades and restarts", async () => {
+  await request("bots", bot);
+  const { card: first } = await request("cards", card);
+  const { db } = env.BOTS;
+  db.exec("DROP INDEX idx_bot_cards_wake");
+  db.exec("ALTER TABLE bot_cards DROP COLUMN snoozed_at");
+  db.exec("ALTER TABLE bot_cards DROP COLUMN snoozed_until");
+  db.exec("UPDATE bot_cards SET status='later'");
+  for (let restart = 0; restart < 2; restart++) {
+    env.BOTS = binding(Bots, db);
+    expect(await request("cards?status=later")).toEqual({
+      version: 2,
+      cards: [{ ...first, status: "later", snoozedAt: null, snoozedUntil: null }],
+    });
+  }
+});
+
+it("reschedules across hosts and wakes before comparing the poll version", async () => {
+  const now = Date.parse("2026-01-01T10:00:00Z");
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  await request("bots", bot);
+  const { card: first } = await request("cards", card);
+  const path = "cards/" + first.id + "/status";
+  const snooze = (snoozedUntil) => ({ status: "later", snoozedUntil });
+  for (const invalid of [-1, now, now + 0.1, String(now + 1), Number.MAX_SAFE_INTEGER])
+    await request(path, snooze(invalid), 400);
+  expect(await request(path, snooze(now + 60000))).toMatchObject({
+    card: { snoozedAt: now, snoozedUntil: now + 60000 },
+  });
+  clock.mockReturnValue(now + 1);
+  const wake = now + 90123;
+  const { version, card: moved } = await request(path, snooze(wake), 200, other);
+  expect(moved).toMatchObject({ snoozedAt: now + 1, snoozedUntil: wake });
+  const poll = "cards?sinceVersion=" + version;
+  clock.mockReturnValue(wake - 1);
+  expect(await request(poll)).toEqual({ version, unchanged: true });
+  clock.mockReturnValue(wake);
+  expect(await request(poll, undefined, 200, other)).toEqual({
+    version: version + 1,
+    cards: [{ ...first, updatedAt: wake }],
+  });
+  expect(await request("bots")).toMatchObject({
+    version: version + 1,
+    bots: [{ openCardCount: 1, laterCardCount: 0 }],
+  });
+  await request(path, snooze(wake + 10));
+  expect(await request(path, snooze(null))).toMatchObject({
+    card: { status: "later", snoozedAt: wake, snoozedUntil: null },
+  });
+  const { version: beforeWake } = await request(path, snooze(wake + 10));
+  clock.mockReturnValue(wake + 10);
+  await request("cards", { ...card, expectedVersion: beforeWake }, 409);
+  expect(await request("cards", card)).toMatchObject({
+    created: false,
+    card: { ...first, updatedAt: wake + 10 },
+  });
+});
+
+it("clears snooze metadata on reopen, dismissal and answer", async () => {
+  await request("bots", bot);
+  const { card: first } = await request("cards", card);
+  const path = "cards/" + first.id;
+  for (const status of ["open", "dismissed", "answered"]) {
+    const until = Date.parse("2099-01-01T10:00:00Z");
+    await request(path + "/status", { status: "later", snoozedUntil: until });
+    const result =
+      status === "answered"
+        ? await request(path + "/answer", { answer: { freeText: "OK" } })
+        : await request(path + "/status", { status });
+    expect(result.card).toMatchObject({ status, snoozedAt: null, snoozedUntil: null });
+    expect(await request("cards?status=" + status)).toMatchObject({ cards: [result.card] });
+  }
 });
 
 it("orders by priority then newest update and does not deduplicate without a key", async () => {
@@ -415,34 +496,35 @@ it("reports missing bots and cards without creating orphan rows", async () => {
 });
 
 it("upgrades four-kind cards without changing answers, enrichments, pending keys or version", async () => {
+  await request("bots", bot);
   const { db } = env.BOTS;
   const schema = db.prepare("SELECT sql FROM sqlite_master WHERE name='bot_cards'").get().sql;
   db.exec("DROP TABLE bot_cards");
-  db.exec(schema.replace("'reply', ", "").replace(/,\s*verified_for INTEGER/, ""));
+  db.exec(schema.replace("'reply', ", "").replace(/,\s*verified_for INTEGER[^)]*/, ""));
   db.exec(`CREATE INDEX idx_bot_cards_bot_status ON bot_cards(bot_id,status,updated_at DESC);
     CREATE UNIQUE INDEX idx_bot_cards_open_dedupe ON bot_cards(bot_id,environment_id,thread_id,dedupe_key)
     WHERE dedupe_key IS NOT NULL AND status IN ('open','later')`);
-  await request("bots", bot);
+  const answer = { selectedOptionIds: ["a"] };
   db.prepare(
-    `INSERT INTO bot_cards VALUES ('a','one','host','t','k','question','Title','Body',?,'single','open',NULL,'[]',1,2)`,
-  ).run(JSON.stringify(card.items));
-  await request("cards/a/enrich", enrich);
-  await request("cards/a/answer", { answer: { selectedOptionIds: ["a"] } });
+    `INSERT INTO bot_cards VALUES ('a','one','host','t','k','question','Title','Body',?,'single','answered',?,?,1,2)`,
+  ).run(JSON.stringify(card.items), JSON.stringify(answer), JSON.stringify([enrich]));
   db.exec(
     `INSERT INTO bot_cards VALUES ('b','one','host','t','k','blocker','Help','Body','[]','none','later',NULL,'[]',3,4)`,
   );
-  const before = await request("cards?status=all");
   env.BOTS = binding(Bots, db);
-  expect(await request("cards?status=all")).toEqual({
-    ...before,
-    cards: before.cards.map((c) => ({ ...c, verifiedFor: null })),
+  expect(await request("cards?status=all")).toMatchObject({
+    version: 1,
+    cards: [
+      { id: "b", status: "later", verifiedFor: null, snoozedAt: null, snoozedUntil: null },
+      { id: "a", status: "answered", items: card.items, answer, enrichments: [enrich] },
+    ],
   });
   expect(
     db
       .prepare("SELECT name FROM sqlite_master WHERE name LIKE 'idx_bot_cards_%' ORDER BY name")
       .all()
       .map((row) => row.name),
-  ).toEqual(["idx_bot_cards_bot_status", "idx_bot_cards_open_dedupe"]);
+  ).toEqual(["idx_bot_cards_bot_status", "idx_bot_cards_open_dedupe", "idx_bot_cards_wake"]);
   expect(
     await request("cards", { ...card, dedupeKey: "k", kind: "reply", items: [] }),
   ).toMatchObject({ created: false, card: { id: "b", kind: "reply", selectionMode: "none" } });

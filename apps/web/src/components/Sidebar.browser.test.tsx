@@ -1,5 +1,5 @@
 import { bot, card } from "../../test/fixtures/botFixtures";
-import { useActiveBots } from "../state/bots";
+import { useActiveBots, useActiveBotCards } from "../state/bots";
 import appCss from "../index.css?inline";
 import {
   createMemoryHistory,
@@ -97,11 +97,15 @@ vi.mock("../commandPaletteBus", () => ({
 }));
 const renameBot = vi.hoisted(() => vi.fn());
 vi.mock("../state/bots", () => ({
-  useActiveBotCards: () => [
-    card("a"),
-    card("b", { title: "Review timing", kind: "question" }),
-    card("c", { title: "Confirm release notes", kind: "done" }),
-  ],
+  useActiveBotCards: vi.fn(() => ({
+    refresh: vi.fn(),
+    setStatus: vi.fn(),
+    cards: [
+      card("a"),
+      card("b", { title: "Review timing", kind: "question" }),
+      card("c", { title: "Confirm release notes", kind: "done" }),
+    ],
+  })),
   useActiveBots: vi.fn(() => []),
   useBotRename: () => renameBot,
 }));
@@ -1352,7 +1356,7 @@ describe("sidebar thread card layout", () => {
 });
 
 describe("sidebar bots", () => {
-  const renderMixedSidebar = async (
+  const mixedSidebar = (
     stack: DisposableStack,
     folders = true,
     empty = false,
@@ -1417,12 +1421,97 @@ describe("sidebar bots", () => {
       routeDraftId: null,
       routeThreadRef: threadRef,
     });
-    return render(
+    return (
       <SidebarProvider>
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>,
+      </SidebarProvider>
     );
   };
+
+  const renderMixedSidebar = (...args: Parameters<typeof mixedSidebar>) =>
+    render(mixedSidebar(...args));
+
+  it("shares the snoozed shelf with threads, keeps the parked card visible and refreshes Fleet on wake", async () => {
+    using stack = new DisposableStack();
+    await using _viewport = await useDesktopViewport();
+    const key = "t3code:sidebar:snoozed-expanded";
+    localStorage.setItem(key, "true");
+    stack.defer(() => localStorage.removeItem(key));
+    stack.defer(() => void vi.mocked(useActiveBotCards).mockReset());
+    const refresh = vi.fn();
+    const initial = card("pilot", { title: "Review **pilot** feedback", status: "later" });
+    vi.mocked(useActiveBotCards).mockImplementation(function useCards() {
+      const [current, update] = useState(initial);
+      return {
+        cards: [current],
+        refresh: () => {
+          refresh();
+          update({ ...initial, status: "open" });
+        },
+        setStatus: async ({ status, snoozedUntil }) =>
+          update({ ...current, status, snoozedUntil: snoozedUntil ?? null }),
+      };
+    });
+    const ui = mixedSidebar(stack, false, false, [
+      {
+        ...threadShell(ProjectId.make("alpha"), 9),
+        title: "Check deployment logs",
+        snoozedAt: "2026-01-01T00:00:00.000Z",
+        snoozedUntil: "2099-01-01T00:00:00.000Z",
+      },
+    ]);
+    const root = createRootRoute({ component: () => ui });
+    const chat = createRoute({ getParentRoute: () => root, id: "_chat" });
+    const bots = createRoute({ getParentRoute: () => chat, path: "bots" });
+    const router = createRouter({
+      routeTree: root.addChildren([
+        chat.addChildren([
+          bots.addChildren([createRoute({ getParentRoute: () => bots, path: "$botId" })]),
+        ]),
+      ]),
+      history: createMemoryHistory({ initialEntries: ["/bots"] }),
+    });
+    // The parked card follows the matched bot route even after the shelf closes.
+    await using screen = await render(<RouterProvider router={router} />, { router: false });
+    const shelf = screen.getByTestId("sidebar-snoozed-shelf-toggle");
+    const link = screen.getByRole("link", { name: /Review pilot feedback/ });
+    const actions = () => userEvent.click(link.element().closest("li")!.querySelector("button")!);
+    const snooze = async () => {
+      await actions();
+      await page.getByRole("menuitem", { name: "Snooze", exact: true }).click();
+    };
+    await expect.element(shelf).toBeInTheDocument();
+    expect(shelf.element().textContent).toContain("2");
+    await expect.element(screen.getByText("Check deployment logs")).toBeVisible();
+    await expect.element(link).toHaveAttribute("data-sidebar-parent", "shelf:snoozed");
+    await screen.getByRole("button", { name: "Bots", exact: true }).click();
+    await expect.element(screen.getByText("Check deployment logs")).not.toBeInTheDocument();
+    expect(shelf.element().textContent).toContain("1");
+    await link.click();
+    await expect.poll(() => router.state.location.href).toBe("/bots/release?card=pilot");
+    await screen.getByRole("button", { name: "All projects", exact: true }).click();
+    await expect.element(screen.getByText("Check deployment logs")).toBeVisible();
+    await shelf.click();
+    await expect.element(screen.getByText("Check deployment logs")).not.toBeInTheDocument();
+    await expect.element(link).toHaveAttribute("aria-current", "page");
+    await actions();
+    await page.getByRole("menuitem", { name: "Unsnooze" }).click();
+    await expect.element(link).toHaveAttribute("data-sidebar-parent", "bot:release");
+    await snooze();
+    await page.getByRole("menuitem", { name: "Indefinitely" }).click();
+    await expect.element(link).toHaveAttribute("data-sidebar-parent", "shelf:snoozed");
+    await snooze();
+    using _clock = fakeTimers();
+    await page.getByRole("menuitem", { name: /In 1 hour/ }).click();
+    await expect.element(link.getByText("1h")).toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+    await act(() => {
+      vi.advanceTimersByTime(3_600_000);
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+    await expect.element(link).toHaveAttribute("data-sidebar-parent", "bot:release");
+    expect(shelf.element().textContent).toContain("1");
+  });
 
   it("moves to the next bot quota reset without a shell update", async () => {
     using stack = new DisposableStack();

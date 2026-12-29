@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 import { answerFor, hasCardAnswer, cardsFor, changeDraft, emptyDraft } from "./botCards.logic";
 import { bot, card } from "../../../test/fixtures/botFixtures";
 
-it("orders active cards by priority, then most recently updated", () => {
+it("orders open cards by priority and recency, snoozed cards by wake time", () => {
   const cards = [
     card("done", { kind: "done" }),
     card("reply", { kind: "reply" }),
@@ -11,8 +11,15 @@ it("orders active cards by priority, then most recently updated", () => {
     card("newer", { updatedAt: 4 }),
     card("other", { botId: "other" }),
     card("later", { status: "later" }),
+    card("late", { status: "later", kind: "blocker", snoozedUntil: 200 }),
+    card("early", { status: "later", snoozedUntil: 100 }),
     card("stop", { kind: "blocker" }),
   ];
+  expect(cardsFor(cards, "later", new Set([bot.id])).map((c) => c.id)).toEqual([
+    "early",
+    "late",
+    "later",
+  ]);
   expect(cardsFor(cards, "open", new Set([bot.id])).map((c) => c.id)).toEqual([
     "stop",
     "newer",

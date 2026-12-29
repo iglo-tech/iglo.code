@@ -2,6 +2,7 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { textDirection } from "~/textDirection";
 import { useDestinationThreadShells } from "../../state/entities";
+import type { CardMove } from "./BotCardSnooze";
 import { plainCardText } from "./botCardText";
 import type { BotRecord, BotCardRecord } from "@t3tools/contracts/bots";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
@@ -205,15 +206,16 @@ export function Dashboard({
       true,
     );
   };
-  const move = async (status: keyof typeof lists) => {
+  const move: CardMove = async (input) => {
     if (!card || sending) return;
     const current = canvas.current;
     setMoving(true);
     const result = await commands
-      .status({ cardId: card.id, status })
+      .status({ cardId: card.id, ...input })
       .finally(() => setMoving(false));
     if (result && current?.isConnected) {
-      if (status === "open") select(card, true);
+      if (input.status === "open" || (input.status === "later" && card.status === "later"))
+        select(card, true);
       else advance();
     }
   };
@@ -257,25 +259,20 @@ export function Dashboard({
         <Badge variant="outline">{lists.open.length}</Badge>
         <div className="ms-auto flex min-w-0 items-center gap-1 overflow-x-auto">
           {bot && <BotThreadsMenu botId={bot.id} cards={cards} />}
-          {(["later", "dismissed"] as const).map((status) => {
-            const count = lists[status].length;
-            return (
-              count > 0 && (
-                <Menu key={status}>
-                  <MenuTrigger render={<Button size="xs" variant="ghost" />}>
-                    {status === "later" ? gt`Later (${{ count }})` : gt`Dismissed (${{ count }})`}
-                  </MenuTrigger>
-                  <MenuPopup align="end">
-                    {lists[status].map((item) => (
-                      <MenuItem key={item.id} disabled={sending} onClick={() => select(item)}>
-                        <span className="truncate">{plainCardText(item.title)}</span>
-                      </MenuItem>
-                    ))}
-                  </MenuPopup>
-                </Menu>
-              )
-            );
-          })}
+          {lists.dismissed.length > 0 && (
+            <Menu>
+              <MenuTrigger render={<Button size="xs" variant="ghost" />}>
+                {gt`Dismissed (${{ count: lists.dismissed.length }})`}
+              </MenuTrigger>
+              <MenuPopup align="end">
+                {lists.dismissed.map((item) => (
+                  <MenuItem key={item.id} disabled={sending} onClick={() => select(item)}>
+                    <span className="truncate">{plainCardText(item.title)}</span>
+                  </MenuItem>
+                ))}
+              </MenuPopup>
+            </Menu>
+          )}
           {!botId && archived.length > 0 && (
             <Menu>
               <MenuTrigger

@@ -1,3 +1,4 @@
+import { CustomSnoozeDialogHost } from "../LazyRootDialogs";
 import { SidebarBotRow } from "../sidebar/SidebarBotRow";
 import { randomUUID } from "../../lib/utils";
 import { useSearch } from "@tanstack/react-router";
@@ -5,7 +6,7 @@ import "../../index.css";
 import type { BotCardRecord, BotCardEnrichment } from "@t3tools/contracts/bots";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-import { render } from "../../../test/render";
+import { fakeTimers, render } from "../../../test/render";
 import type { BotCommands } from "../../state/bots";
 import { Dashboard as DashboardView } from "./BotDashboardPage";
 import { bot, card } from "../../../test/fixtures/botFixtures";
@@ -37,7 +38,7 @@ function Dashboard(props: React.ComponentProps<typeof DashboardView>) {
 }
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 
-it("limits the inbox to open cards and restores Later and Dismissed cards", async () => {
+it("limits the inbox to open cards and restores dismissed cards", async () => {
   await page.viewport(1200, 820);
   const data = fixture([card("a"), card("history", { status: "answered", title: "Past answer" })]);
   await using screen = await render(<Dashboard data={data} />);
@@ -45,22 +46,57 @@ it("limits the inbox to open cards and restores Later and Dismissed cards", asyn
   await expect
     .element(screen.getByRole("link", { name: "Open thread" }))
     .toHaveAttribute("href", "/local/thread");
-  for (const status of ["later", "dismissed"] as const) {
-    data.commands.status.mockResolvedValueOnce({ card: card("a", { status }), version: 1 });
+  const dismissed = card("a", { status: "dismissed" });
+  data.commands.status.mockResolvedValueOnce({ card: dismissed, version: 1 });
+  await button("More actions").click();
+  await page.getByRole("menuitem", { name: "Dismiss", exact: true }).click();
+  expect(data.commands.status).toHaveBeenLastCalledWith({ cardId: "a", status: "dismissed" });
+  await expect.poll(() => screen.router!.state.location.searchStr).toBe("");
+  await screen.rerender(<Dashboard data={{ ...data, cards: [dismissed] }} />);
+  expect(screen.container.textContent).not.toContain("Choose a rollout");
+  await button("Dismissed (1)").click();
+  await page.getByRole("menuitem", { name: "Choose a rollout strategy" }).click();
+  await button("Move back to Open").click();
+  expect(data.commands.status).toHaveBeenLastCalledWith({ cardId: "a", status: "open" });
+});
+
+it("resnoozes a legacy card with a preset or custom duration and wakes it in place", async () => {
+  using _clock = fakeTimers();
+  vi.setSystemTime(new Date("2026-01-15T10:00:00Z"));
+  const data = fixture([card("a", { status: "later" }), card("b", { title: "Next card" })]);
+  const view = (cards: BotCardRecord[]) => (
+    <>
+      <Dashboard data={{ ...data, cards }} />
+      <CustomSnoozeDialogHost />
+    </>
+  );
+  await using screen = await render(view(data.cards), { router: "/bots?card=a" });
+  await expect.element(button("Later (1)")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Snoozed")).toBeVisible();
+  const snooze = async () => {
     await button("More actions").click();
-    await page
-      .getByRole("menuitem", { name: status === "later" ? "Later" : "Dismiss", exact: true })
-      .click();
-    expect(data.commands.status).toHaveBeenLastCalledWith({ cardId: "a", status });
-    await expect.poll(() => screen.router!.state.location.searchStr).toBe("");
-    await screen.rerender(<Dashboard data={{ ...data, cards: [card("a", { status })] }} />);
-    expect(screen.container.textContent).not.toContain("Choose a rollout");
-    await button(status === "later" ? "Later (1)" : "Dismissed (1)").click();
-    await page.getByRole("menuitem", { name: "Choose a rollout strategy" }).click();
-    await button("Move back to Open").click();
-    expect(data.commands.status).toHaveBeenLastCalledWith({ cardId: "a", status: "open" });
-    await screen.rerender(<Dashboard data={data} />);
-  }
+    await page.getByRole("menuitem", { name: "Snooze", exact: true }).click();
+  };
+  await snooze();
+  await page.getByRole("menuitem", { name: /In 1 hour/ }).click();
+  const first = data.commands.status.mock.calls[0]![0];
+  expect(first).toMatchObject({ cardId: "a", status: "later" });
+  const wakeMinute = (ms: number | null | undefined) => new Date(ms!).toISOString().slice(0, 16);
+  expect(wakeMinute(first.snoozedUntil)).toBe("2026-01-15T11:00");
+  const timed = card("a", first);
+  await screen.rerender(view([timed, ...data.cards.slice(1)]));
+  await expect.element(screen.getByText("1h", { exact: true })).toBeVisible();
+  data.commands.status.mockResolvedValueOnce({ card: timed, version: 2 });
+  await snooze();
+  await page.getByRole("menuitem", { name: "Custom…" }).click();
+  await expect.element(page.getByRole("dialog", { name: "Custom snooze" })).toBeVisible();
+  await button("Duration").click();
+  await button("Snooze").click();
+  await expect.poll(() => data.commands.status.mock.calls.length).toBe(2);
+  expect(wakeMinute(data.commands.status.mock.calls[1]?.[0].snoozedUntil)).toBe("2026-01-15T12:00");
+  await button("Unsnooze").click();
+  expect(data.commands.status).toHaveBeenLastCalledWith({ cardId: "a", status: "open" });
+  expect(screen.router!.state.location.searchStr).toBe("?card=a");
 });
 it("expands Markdown and sandboxed HTML in the source card", async () => {
   const data = fixture();
@@ -316,7 +352,13 @@ it("advances from a deferred middle card and restores a draft when switching top
   await expect.element(screen.getByRole("radio").first()).not.toBeChecked();
   data.commands.status.mockResolvedValueOnce({ card: card("b", { status: "later" }), version: 1 });
   await button("More actions").click();
-  await page.getByRole("menuitem", { name: "Later" }).click();
+  await page.getByRole("menuitem", { name: "Snooze", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Indefinitely" }).click();
+  expect(data.commands.status).toHaveBeenCalledWith({
+    cardId: "b",
+    status: "later",
+    snoozedUntil: null,
+  });
   await expect.element(screen.getByRole("heading", { name: "Review cost" })).toBeVisible();
   await button("@ Topic").click();
   await button("Choose a rollout strategy").click();

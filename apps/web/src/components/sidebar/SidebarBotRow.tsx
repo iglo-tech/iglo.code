@@ -1,10 +1,14 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { textDirection } from "~/textDirection";
+import { BotCardSnooze, BotCardWakeTime } from "../bots/BotCardSnooze";
+import type { useActiveBotCards } from "../../state/bots";
+import { Menu, MenuTrigger, MenuPopup } from "../ui/menu";
+import { Button } from "../ui/button";
 import { plainCardText } from "../bots/botCardText";
 import * as Schema from "effect/Schema";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { ChevronDownIcon, CircleAlertIcon, CirclePauseIcon } from "lucide-react";
+import { ChevronDownIcon, EllipsisIcon, CircleAlertIcon, CirclePauseIcon } from "lucide-react";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { selectWorkingBotThreads, WorkerIssue } from "../bots/sidebarBots.logic";
@@ -89,6 +93,7 @@ export function SidebarBotRow({
   isActive,
   onSelect,
   onRename,
+  setStatus,
 }: {
   bot: BotRecord;
   openCards: readonly BotCardRecord[];
@@ -101,6 +106,7 @@ export function SidebarBotRow({
   navigationParent?: string | undefined;
   isActive: boolean;
   onSelect?: () => void;
+  setStatus?: ReturnType<typeof useActiveBotCards>["setStatus"];
   onRename?: ((bot: BotRecord, name: string) => void) | undefined;
 }) {
   const gt = useGT();
@@ -180,10 +186,7 @@ export function SidebarBotRow({
             "min-w-0 flex-1 ps-1",
           )}
         >
-          <span
-            data-bot-row-badge
-            className="inline-flex h-3.5 shrink-0 items-center rounded-xs bg-foreground/8 px-1 text-4xs font-semibold leading-none tracking-wide text-muted-foreground"
-          >{gt`BOT`}</span>
+          <BotBadge />
           <span className="truncate">{bot.name}</span>
           {variant === "flat" && projectDisplayName && (
             <span className="max-w-1/3 truncate text-2xs text-sidebar-muted-foreground">
@@ -204,27 +207,15 @@ export function SidebarBotRow({
       </div>
       {showChildren && (
         <ul className={cn("text-xs", variant === "folder" && "ps-6")}>
-          {openCards.map((card) => {
-            const active = isActive && current === card.id;
-            return (
-              <li key={card.id} className="relative ps-5">
-                <Branch />
-                <Link
-                  to="/bots/$botId"
-                  params={{ botId: bot.id }}
-                  search={{ card: card.id }}
-                  onClick={onSelect}
-                  data-sidebar-row={"bot-card:" + card.id}
-                  data-sidebar-parent={"bot:" + bot.id}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(sidebarBotLinkClass(active), "h-8 gap-2")}
-                >
-                  <span className={cn("size-1.5 shrink-0 rounded-full", kindColor[card.kind])} />
-                  <span className="truncate">{plainCardText(card.title)}</span>
-                </Link>
-              </li>
-            );
-          })}
+          {openCards.map((card) => (
+            <SidebarBotCardRow
+              key={card.id}
+              card={card}
+              active={isActive && current === card.id}
+              onSelect={onSelect}
+              setStatus={setStatus}
+            />
+          ))}
           {workingThreads.map(({ thread, working, issue, activeChildCount: count }) => {
             const ref = scopeThreadRef(thread.environmentId, thread.id);
             const key = scopedThreadKey(ref);
@@ -289,6 +280,95 @@ export function SidebarBotRow({
     </li>
   );
 }
+function BotBadge() {
+  const gt = useGT();
+  return (
+    <span
+      data-bot-row-badge
+      className="inline-flex h-3.5 shrink-0 items-center rounded-xs bg-foreground/8 px-1 text-4xs font-semibold leading-none tracking-wide text-muted-foreground"
+    >{gt`BOT`}</span>
+  );
+}
+
+export function SidebarBotCardRow({
+  card,
+  active,
+  onSelect,
+  setStatus,
+}: {
+  card: BotCardRecord;
+  active: boolean;
+  onSelect: (() => void) | undefined;
+  setStatus: ReturnType<typeof useActiveBotCards>["setStatus"];
+}) {
+  const gt = useGT();
+  const snoozed = card.status === "later";
+  const rowId = "bot-card:" + card.id;
+  const [busy, setBusy] = useState(false);
+  return (
+    <li className={cn("group/bot-card relative flex items-center", !snoozed && "ps-5")}>
+      {!snoozed && <Branch />}
+      <Link
+        to="/bots/$botId"
+        params={{ botId: card.botId }}
+        search={{ card: card.id }}
+        onClick={onSelect}
+        data-sidebar-row={rowId}
+        data-sidebar-parent={snoozed ? "shelf:snoozed" : "bot:" + card.botId}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          sidebarBotLinkClass(active),
+          "min-w-0 flex-1 gap-2",
+          snoozed ? "h-9 text-sm" : "h-8",
+          snoozed && !active && "text-sidebar-muted-foreground",
+          setStatus && (snoozed ? "[@media(hover:none)]:pe-8" : "pe-8"),
+        )}
+      >
+        {snoozed ? (
+          <BotBadge />
+        ) : (
+          <span className={cn("size-1.5 shrink-0 rounded-full", kindColor[card.kind])} />
+        )}
+        <span className="truncate">{plainCardText(card.title)}</span>
+        {snoozed && (
+          <span
+            className={cn(
+              "ms-auto flex",
+              setStatus &&
+                "group-hover/bot-card:opacity-0 group-has-[button:focus-visible]/bot-card:opacity-0 group-has-[[data-popup-open]]/bot-card:opacity-0",
+            )}
+          >
+            <BotCardWakeTime card={card} />
+          </span>
+        )}
+      </Link>
+      {setStatus && (
+        <div className="absolute end-1 [@media(hover:hover)]:opacity-0 group-hover/bot-card:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100">
+          <Menu>
+            <MenuTrigger
+              disabled={busy}
+              data-sidebar-action-for={rowId}
+              render={<Button size="icon-xs" variant="ghost" aria-label={gt`More actions`} />}
+            >
+              <EllipsisIcon />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <BotCardSnooze
+                card={card}
+                move={async (input) => {
+                  setBusy(true);
+                  await setStatus({ cardId: card.id, ...input });
+                  setBusy(false);
+                }}
+              />
+            </MenuPopup>
+          </Menu>
+        </div>
+      )}
+    </li>
+  );
+}
+
 const kindColor = {
   decision: "bg-blue-500",
   question: "bg-violet-500",
