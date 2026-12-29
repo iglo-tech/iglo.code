@@ -18,6 +18,8 @@ import { antigravityManagedPath, antigravityProfileRoot } from "./AntigravityPro
 const USER_INPUT_STEP_TYPE = 14;
 // CORTEX_STEP_TYPE_ERROR_MESSAGE in the native trajectory.
 const ERROR_STEP_TYPE = 17;
+// A background task can finish after the wake's model call has already failed.
+const TASK_NOTICE_STEP_TYPE = 101;
 // CORTEX_STEP_TYPE_PLANNER_RESPONSE: the model answered within this turn.
 const PLANNER_RESPONSE_STEP_TYPE = 15;
 // CORTEX_STEP_STATUS_DONE.
@@ -118,6 +120,7 @@ const TRANSPORT_ERROR_LINE =
 const NATIVE_SESSION_ID = /^[\w-]+$/;
 
 interface LastStep {
+  readonly index: number;
   readonly type: number;
   readonly status: number | null;
   readonly payload: Uint8Array | null;
@@ -162,7 +165,7 @@ const lastStepIndex = (database: NodeSqlite.DatabaseSync) => {
 
 // The final step is the current prompt's own; whether the model answered spans the whole turn.
 const lastStepAfter =
-  (index: number, turnStartIndex: number, steered: boolean) =>
+  (index: number, turnStartIndex: number, steered: boolean, wake: boolean) =>
   (database: NodeSqlite.DatabaseSync): LastStep | undefined => {
     const columns = new Set(
       database
@@ -177,24 +180,25 @@ const lastStepAfter =
         `SELECT idx, step_type AS type, ${hasStatus ? "status" : "NULL"} AS status,
            ${hasFormat ? "step_format" : "NULL"} AS format,
            substr(step_payload, 1, ?) AS payload
-         FROM steps WHERE idx > ? ORDER BY idx DESC LIMIT 1`,
+         FROM steps WHERE idx > ? ${wake ? `AND step_type != ${TASK_NOTICE_STEP_TYPE}` : ""}
+         ORDER BY idx DESC LIMIT 1`,
       )
       .get(MAX_ERROR_PAYLOAD_BYTES, index);
-    if (typeof row?.type !== "number") return undefined;
+    if (typeof row?.type !== "number" || typeof row.idx !== "number") return undefined;
     const status = typeof row.status === "number" ? row.status : null;
     // A DONE planner step with tool calls still expects tool execution, not turn completion.
-    let plannerFinal = row.type === PLANNER_RESPONSE_STEP_TYPE && status === DONE_STEP_STATUS;
+    let plannerFinal =
+      !wake && row.type === PLANNER_RESPONSE_STEP_TYPE && status === DONE_STEP_STATUS;
     // A steer's reply only counts once agy has read the steer.
     if (plannerFinal && steered) {
       plannerFinal =
-        typeof row.idx === "number" &&
         database
           .prepare("SELECT 1 FROM steps WHERE idx > ? AND idx < ? AND step_type = ? LIMIT 1")
           .get(index, row.idx, USER_INPUT_STEP_TYPE) !== undefined;
     }
     let blankReply = false;
     if (plannerFinal && hasFormat) {
-      if (row.format !== 0 || typeof row.idx !== "number") {
+      if (row.format !== 0) {
         plannerFinal = false;
       } else {
         const full = database
@@ -215,6 +219,7 @@ const lastStepAfter =
         .prepare("SELECT 1 FROM steps WHERE idx > ? AND step_type = ? LIMIT 1")
         .get(turnStartIndex, PLANNER_RESPONSE_STEP_TYPE) !== undefined;
     return {
+      index: row.idx,
       type: row.type,
       status,
       payload: row.payload instanceof Uint8Array ? row.payload : null,
@@ -437,9 +442,10 @@ const BLANK_REPLY = {
 
 const conversationSegments = ["conversations"];
 
+type CheckOptions = { readonly retired?: boolean; readonly wake?: boolean };
 type PromptOutcomeCheck = (
   result: EffectAcpSchema.PromptResponse,
-  options?: { readonly retired?: boolean },
+  options?: CheckOptions,
 ) => Effect.Effect<ReturnType<typeof turnFailure> | typeof BLANK_REPLY | "completed">;
 
 interface PromptBaseline {
@@ -501,7 +507,9 @@ export function antigravityMessageFailure(
     (baseline?.startIndex !== undefined && index <= baseline.startIndex)
   )
     return undefined;
-  return readWarningFailure(profileDirectory, sessionId, index, baseline);
+  const warning = update.content.text.slice("\n⚠ ".length, -1);
+  if (!warning.trim()) return undefined;
+  return readWarningFailure(profileDirectory, sessionId, index, baseline, warning);
 }
 
 const readWarningFailure = Effect.fn("AntigravityTurnOutcome.readWarning")(function* (
@@ -509,6 +517,7 @@ const readWarningFailure = Effect.fn("AntigravityTurnOutcome.readWarning")(funct
   sessionId: string,
   index: number,
   baseline: PromptBaseline | undefined,
+  warning: string,
 ) {
   const now = yield* DateTime.now;
   const file = yield* currentSessionFile(profileDirectory, sessionId, baseline);
@@ -522,7 +531,8 @@ const readWarningFailure = Effect.fn("AntigravityTurnOutcome.readWarning")(funct
         )
         .get(MAX_ERROR_PAYLOAD_BYTES, index, ERROR_STEP_TYPE, DONE_STEP_STATUS)?.payload,
   ).pipe(Effect.orElseSucceed(() => undefined));
-  if (!(payload instanceof Uint8Array)) return undefined;
+  if (!(payload instanceof Uint8Array) || !new TextDecoder().decode(payload).includes(warning))
+    return undefined;
   const outcome = turnFailure(
     "end_turn",
     { type: ERROR_STEP_TYPE, payload, reachedModel: false },
@@ -595,16 +605,23 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
         turnBaseline.identity.ino === before.identity.ino))
       ? turnBaseline.startIndex
       : startIndex;
+  let wakeStartIndex = startIndex;
   const check: PromptOutcomeCheck = Effect.fn("AntigravityTurnOutcome.check")(function* (
     result: EffectAcpSchema.PromptResponse,
-    options?: { readonly retired?: boolean },
+    options?: CheckOptions,
   ) {
+    const wake = options?.wake === true;
     const file = yield* currentSessionFile(profileDirectory, sessionId, baseline);
     const step =
       file !== undefined
         ? yield* readSteps(
             file,
-            lastStepAfter(startIndex, turnStartIndex, turnStart !== undefined),
+            lastStepAfter(
+              wake ? wakeStartIndex : startIndex,
+              turnStartIndex,
+              turnStart !== undefined,
+              wake,
+            ),
           ).pipe(
             Effect.tapError(() =>
               Effect.logWarning("Could not read the Antigravity session log after the prompt."),
@@ -612,11 +629,13 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
             Effect.orElseSucceed(() => undefined),
           )
         : undefined;
-    // A retired prompt's check runs long after the error, so a relative delay has no anchor.
+    // A delayed check has no anchor for relative resets. Live warnings capture them at receipt.
     const retired = options?.retired === true;
-    const now = retired ? undefined : yield* DateTime.now;
+    const now = retired || wake ? undefined : yield* DateTime.now;
     const failure = turnFailure(result.stopReason, step, now);
     if (failure !== undefined) return failure;
+    // Never attribute the foreground prompt's own steps to a later buffered wake.
+    if (step !== undefined) wakeStartIndex = Math.max(wakeStartIndex, step.index);
     // The reply finished but session/prompt never answered.
     if (retired) return step?.plannerFinal === true ? ("completed" as const) : undefined;
     return step?.blankReply === true && result.stopReason === "end_turn" ? BLANK_REPLY : undefined;

@@ -475,7 +475,7 @@ interface AcpPromptOutcomeFailure {
 
 type AcpPromptOutcomeCheck = (
   result: EffectAcpSchema.PromptResponse,
-  options?: { readonly retired?: boolean },
+  options?: { readonly retired?: boolean; readonly wake?: boolean },
 ) => Effect.Effect<AcpPromptOutcomeFailure | "completed" | undefined>;
 
 export interface AcpApprovalPresentation {
@@ -3122,7 +3122,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         // Late prompt suggestions need the input. Force stop can still need a failed or interrupted turn.
         const lastPromptedTurn = yield* Ref.make<
           | ActiveAcpTurn
-          | (Pick<ActiveAcpTurn, "input" | "nativeThreadId"> & {
+          | (Pick<ActiveAcpTurn, "input" | "nativeThreadId" | "inactivityOutcomeCheck"> & {
               readonly finalizedStatus: "completed";
             })
           | null
@@ -11451,6 +11451,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 ? {
                     input: context.input,
                     nativeThreadId: context.nativeThreadId,
+                    inactivityOutcomeCheck: context.inactivityOutcomeCheck,
                     finalizedStatus: "completed" as const,
                   }
                 : last,
@@ -11510,6 +11511,24 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               return;
             }
             const status = context.promptSettledStatus ?? "completed";
+            // Buffered wakes have no session/prompt response to check. Some agents
+            // record the failure only in the session log, after the last update.
+            if (
+              status === "completed" &&
+              context.messageFailure === undefined &&
+              context.inactivityOutcomeCheck !== undefined
+            ) {
+              const outcome = yield* context
+                .inactivityOutcomeCheck({ stopReason: "end_turn" }, { wake: true })
+                .pipe(
+                  Effect.timeout(PROMPT_OUTCOME_CHECK_TIMEOUT),
+                  Effect.catchCause(() => Effect.undefined),
+                );
+              if (!stillCurrent()) return;
+              if (outcome !== "completed" && outcome?.failure.class === "usage_limit") {
+                context.messageFailure = outcome.failure;
+              }
+            }
             yield* finalizeTurn(context, status);
           }).pipe(Effect.forkIn(sessionScope), Effect.asVoid);
           yield* options.testHooks?.onDeferredFinalizeScheduled?.(debounce) ?? Effect.void;
@@ -13004,6 +13023,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               yield* Effect.forEach(carryover.subagents, stopSubagentTranscriptFollower, {
                 discard: true,
               });
+            }
+            if (isContinuationTurn) {
+              const previous = yield* Ref.get(lastPromptedTurn);
+              if (
+                previous?.nativeThreadId === requestedSessionId &&
+                previous.finalizedStatus === "completed"
+              ) {
+                context.inactivityOutcomeCheck = previous.inactivityOutcomeCheck;
+              }
             }
             yield* Ref.set(activeTurn, context);
             yield* Ref.set(lastPromptedTurn, context);

@@ -2301,6 +2301,33 @@ describe("AntigravityAdapter work after the prompt ends", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 
+  it.effect("fails a buffered wake whose native quota error is followed by a task notice", () =>
+    Effect.gen(function* () {
+      const profile = yield* makeAgyProfile();
+      const agy = yield* openAgyHarness({
+        profileDirectory: profile.dir,
+        flavorOverrides: { hasPendingReply: () => Effect.succeed(false) },
+      });
+      assert.equal((yield* agy.thread.turn("start")).terminal.status, "completed");
+      yield* profile.appendStep(
+        17,
+        3,
+        'RESOURCE_EXHAUSTED (code 429): {"reason":"QUOTA_EXHAUSTED","quotaResetTimeStamp":"2031-02-03T04:05:06Z"}',
+      );
+      yield* profile.appendStep(101, 3, "task finished");
+      yield* agy.send(u.msg("Background activity updated."));
+      yield* agy.offers[0]!.dispatchIfCurrent!(Effect.void);
+      const wake = yield* agy.thread.startTurn("continue", agy.continuation);
+      yield* TestClock.adjust("2 minutes");
+      const terminal = yield* wake.awaitTerminal();
+      assert.equal(terminal.status, "failed");
+      assert.deepInclude(terminal.failure, {
+        class: "usage_limit",
+        resetAt: "2031-02-03T04:05:06.000Z",
+      });
+    }).pipe(Effect.provide(layerSession)),
+  );
+
   it.effect("steers a continuation run that keeps working after its wake", () =>
     Effect.gen(function* () {
       const agy = yield* openRunningCommand(
