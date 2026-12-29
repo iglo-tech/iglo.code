@@ -17,7 +17,7 @@ import { toastManager } from "./ui/toast";
 
 export { snoozeWakeLabel, type SnoozePreset };
 
-/** The snooze menu for a thread, from its environment's presets, read when the menu opens. */
+/** Read the environment's presets when the menu opens. */
 export function resolveSnoozePresets(
   now: Date,
   timestampFormat: TimestampFormat,
@@ -45,7 +45,7 @@ export function pickSnoozePreset(
   if (!picked) {
     toastManager.add({
       type: "warning",
-      title: resolve(msg("Could not snooze thread")),
+      title: resolve(msg("Could not snooze")),
       description: resolve(msg("That snooze time has passed. Choose another time.")),
     });
   }

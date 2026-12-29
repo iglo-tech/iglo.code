@@ -103,6 +103,8 @@ export const BotCardRecord = Schema.Struct({
   items,
   selectionMode: BotCardSelectionMode,
   status: BotCardStatus,
+  snoozedAt: optional(Schema.NullOr(Schema.Int)),
+  snoozedUntil: optional(Schema.NullOr(Schema.Int)),
   answer: Schema.NullOr(BotCardAnswer),
   enrichments: Schema.Array(BotCardEnrichment),
   ...dates,
@@ -169,6 +171,7 @@ export const BatchResult = Schema.Struct({ version, results: Schema.Array(Answer
 export const StatusInput = Schema.Struct({
   cardId: BotCardId,
   status: Schema.Literals(["open", "later", "dismissed"]),
+  snoozedUntil: optional(Schema.NullOr(Schema.Int)),
 });
 export const ActionResult = Schema.Struct({ ...CardResult.fields, enrichment: BotCardEnrichment });
 export const IntakeInput = Schema.Struct({

@@ -13,7 +13,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
-import { bot } from "../../../test/fixtures/botFixtures";
+import { bot, card } from "../../../test/fixtures/botFixtures";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
 import {
   hideBotWorkerThreads,
@@ -74,6 +74,29 @@ describe("sidebar bots", () => {
     expect(result.botsByProjectKey.get(key)).toEqual([bot]);
     expect(result.projectDisplayNameByBotId.get(bot.id)).toBe("Production");
     expect(partitionSidebarBots({ ...input, searchQuery: " PRODu " }).visibleBots).toEqual([bot]);
+  });
+  it("scopes snoozed cards by project, attention, active route and plain title", () => {
+    const pilot = card("pilot", { status: "later", title: "Check **pilot** rollout" });
+    const alert = card("notice", { status: "later", botId: loose.id });
+    const cards = {
+      ...input,
+      snoozedCards: [pilot, alert, card("old", { status: "later", botId: "old" })],
+    };
+    const scoped = { ...cards, scopedProjectGroupKeys: new Set([key]) };
+    expect(partitionSidebarBots(scoped).snoozedBotCards).toEqual([pilot]);
+    expect(partitionSidebarBots({ ...scoped, botsScope: true }).snoozedBotCards).toEqual([
+      pilot,
+      alert,
+    ]);
+    expect(
+      partitionSidebarBots({ ...cards, searchQuery: "Pilot rollout" }).snoozedBotCards,
+    ).toEqual([pilot]);
+    const attention = { ...cards, attentionScope: true };
+    expect(partitionSidebarBots(attention).snoozedBotCards).toEqual([]);
+    expect(
+      partitionSidebarBots({ ...attention, activeBotId: bot.id, selectedCardId: pilot.id })
+        .snoozedBotCards,
+    ).toEqual([pilot]);
   });
   it("keeps an open bot in attention but never in another project", () => {
     const attention = { ...input, attentionScope: true };

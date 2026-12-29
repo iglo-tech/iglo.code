@@ -17,8 +17,12 @@ it.effect("uses the worker's routes, revisions, filters and conflict status", ()
     assert.equal((yield* client.threads(bot.id)).threads[0]?.threadId, target.threadId);
     const { card, version } = yield* client.post(post);
     assert.isTrue((yield* client.cards({ sinceVersion: version })).unchanged);
-    yield* client.setStatus({ cardId: card.id, status: "later" });
-    assert.equal((yield* client.cards({ botId: bot.id, status: "later" })).cards?.[0]?.id, card.id);
+    const snoozedUntil = Date.parse("2099-01-01T10:00:00Z");
+    yield* client.setStatus({ cardId: card.id, status: "later", snoozedUntil });
+    const snoozed = (yield* client.cards({ botId: bot.id, status: "later" })).cards?.[0];
+    assert.equal(snoozed?.id, card.id);
+    assert.equal(snoozed?.snoozedUntil, snoozedUntil);
+    assert.isNumber(snoozed?.snoozedAt);
     const result = yield* client.enrich({
       cardId: card.id,
       action: "explain",

@@ -26,7 +26,12 @@ import {
 import { attachmentUploadFailureText } from "../lib/attachmentUploadState";
 import { isImageAttachment } from "../types";
 import { usePrimaryEnvironmentId } from "./environments";
-import { formatEnvironmentQueryError, useEnvironmentQuery, useEnvironmentQueryData } from "./query";
+import {
+  formatEnvironmentQueryError,
+  useEnvironmentQuery,
+  useEnvironmentQueryData,
+  useEnvironmentQueryRefresh,
+} from "./query";
 import { useEnvironmentSessionId } from "./session";
 import { useAtomCommand } from "./use-atom-command";
 
@@ -68,8 +73,30 @@ export function useActiveBots() {
 }
 export function useActiveBotCards(enabled: boolean) {
   const id = usePrimaryEnvironmentId();
-  const data = useEnvironmentQueryData(enabled && id ? cards(target(id)) : null);
-  return data?.cards ?? [];
+  const query = enabled && id ? cards(target(id)) : null;
+  const data = useEnvironmentQueryData(query);
+  const inbox = useEnvironmentQueryRefresh(query);
+  const bots = useEnvironmentQueryRefresh(id ? list(target(id)) : null);
+  const sessionId = useEnvironmentSessionId(id);
+  const canEdit = useAtomValue(status.permissionAtom(id));
+  const move = useAtomCommand(status);
+  const m = useMessages();
+  const refresh = () => {
+    inbox.refresh();
+    bots.refresh();
+  };
+  const setStatus = async (input: typeof B.StatusInput.Type) => {
+    if (!id) return;
+    const result = await move({ environmentId: id, input });
+    refresh();
+    if (result._tag === "Failure")
+      toastManager.add({ type: "error", title: formatEnvironmentQueryError(result.cause, m) });
+  };
+  return {
+    cards: data?.cards ?? [],
+    refresh,
+    setStatus: canEdit && sessionId ? setStatus : undefined,
+  };
 }
 const answer = createEnvironmentRpcCommand(connectionAtomRuntime, {
   tag: WS_METHODS.botsCardsAnswer,

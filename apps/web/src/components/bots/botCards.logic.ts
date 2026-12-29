@@ -14,7 +14,11 @@ export function cardsFor(
 ) {
   return cards
     .filter((card) => botIds.has(card.botId) && card.status === status)
-    .sort((a, b) => priority[a.kind] - priority[b.kind] || b.updatedAt - a.updatedAt);
+    .sort(
+      status === "later"
+        ? (a, b) => (a.snoozedUntil ?? Infinity) - (b.snoozedUntil ?? Infinity)
+        : (a, b) => priority[a.kind] - priority[b.kind] || b.updatedAt - a.updatedAt,
+    );
 }
 
 const commentFields = {

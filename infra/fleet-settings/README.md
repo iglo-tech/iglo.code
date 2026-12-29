@@ -116,6 +116,12 @@ Use one `option` item per choice and put its details in the description. Use
 the two kinds on a new or updated card returns 400. Older mixed cards can
 still be read and answered.
 
+Cards with status `later` are snoozed. Send an optional future `snoozedUntil`
+(Unix milliseconds) with that status. Null or omitted means indefinitely,
+including existing cards. Responses include nullable `snoozedAt` and
+`snoozedUntil` in the same units. The next read or write reopens due cards
+and advances the version before checking `sinceVersion`.
+
 Reusing a key for the same bot, environment and thread updates an open or later
 card in place, preserving its status and enrichments. Check `created` in the reply.
 A thread listing includes `lastReportVersion`, the Fleet version of the worker's

@@ -288,7 +288,7 @@ import {
   selectWorkingBotThreads,
 } from "./bots/sidebarBots.logic";
 import { cardsFor } from "./bots/botCards.logic";
-import { SidebarBotRow, sidebarBotLinkClass } from "./sidebar/SidebarBotRow";
+import { SidebarBotRow, SidebarBotCardRow, sidebarBotLinkClass } from "./sidebar/SidebarBotRow";
 import { SidebarChromeFooter } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -1299,7 +1299,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const rawThreads = useQuietThreadShells(isSearchingThreads);
   const attentionWakeClock = useSnoozeWakeClock(rawThreads);
   const activeBotIds = new Set(bots.map((b) => b.id));
-  const botCards = useActiveBotCards(bots.length > 0);
+  const { cards: botCards, refresh, setStatus } = useActiveBotCards(bots.length > 0);
+  const snoozedCards = cardsFor(botCards, "later", activeBotIds);
+  const nextCardWake = snoozedCards[0]?.snoozedUntil ?? null;
+  const cardWakeDue = useDeadlinePassed(nextCardWake);
+  const refreshBotCards = useStableCallback(refresh);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Fleet wakes due cards on read, before checking the poll version.
+  useEffect(() => {
+    if (nextCardWake !== null && cardWakeDue) refreshBotCards();
+  }, [cardWakeDue, nextCardWake, refreshBotCards]);
   const openByBotId = Map.groupBy(cardsFor(botCards, "open", activeBotIds), (card) => card.botId);
   const workingByBotId = Map.groupBy(
     useWorkingBotThreads(rawThreads, activeBotIds, attentionWakeClock),
@@ -1401,30 +1409,41 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ? chosenProjectScope
     : resolveProjectScope(widenedProjectScopeKeys);
   const botMatch = useMatch({ from: "/_chat/bots/$botId", shouldThrow: false });
+  const allBotsMatch = useMatch({ from: "/_chat/bots", shouldThrow: false });
   const activeBotId = botMatch?.params.botId ?? null;
-  const selectedCardId =
-    botMatch?.search.card &&
-    botCards.some(
-      (c) => c.botId === activeBotId && c.id === botMatch.search.card && c.status !== "answered",
-    )
-      ? botMatch.search.card
-      : undefined;
+  const routeCard = botMatch?.search.card ?? allBotsMatch?.search.card;
+  const selectedCard = routeCard
+    ? botCards.find(
+        (c) =>
+          (activeBotId === null || c.botId === activeBotId) &&
+          c.id === routeCard &&
+          c.status !== "answered",
+      )
+    : undefined;
+  const selectedCardId = selectedCard?.id;
   const isAllBotsRoute =
-    useMatch({ from: "/_chat/bots", shouldThrow: false }) !== undefined && activeBotId === null;
-  const { visibleBots, botsByProjectKey, unassignedBots, projectDisplayNameByBotId } =
-    partitionSidebarBots({
-      bots,
-      projectGroups,
-      scopedProjectGroupKeys:
-        scopedProjectGroups.length > 0
-          ? new Set(scopedProjectGroups.map((group) => group.projectKey))
-          : null,
-      attentionScope,
-      botsScope,
-      searchQuery: threadSearchQuery,
-      openByBotId,
-      activeBotId,
-    });
+    allBotsMatch !== undefined && activeBotId === null && selectedCard?.status !== "later";
+  const {
+    visibleBots,
+    snoozedBotCards,
+    botsByProjectKey,
+    unassignedBots,
+    projectDisplayNameByBotId,
+  } = partitionSidebarBots({
+    bots,
+    projectGroups,
+    scopedProjectGroupKeys:
+      scopedProjectGroups.length > 0
+        ? new Set(scopedProjectGroups.map((group) => group.projectKey))
+        : null,
+    attentionScope,
+    botsScope,
+    searchQuery: threadSearchQuery,
+    openByBotId,
+    snoozedCards,
+    selectedCardId,
+    activeBotId: activeBotId ?? selectedCard?.botId ?? null,
+  });
   const projectScopeKey = projectScopeKeys.length === 0 ? null : projectScopeKeys.join("\n");
   const toggleProjectScopeKey = useStableCallback((key: string) =>
     setProjectScopeKeys(
@@ -2687,6 +2706,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         event.activatorEvent instanceof PointerEvent ? event.activatorEvent.clientY : null,
     });
   };
+  const snoozedCount = snoozedThreads.length + snoozedBotCards.length;
+  const visibleSnoozedCards =
+    snoozedShelfExpanded || isSearchingThreads
+      ? snoozedBotCards
+      : snoozedBotCards.filter((card) => card.id === selectedCardId);
   const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
   // Subscribe to draft content only when an otherwise empty sidebar could toggle its empty state.
   const canShowEmptyState =
@@ -2744,8 +2768,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           },
         ];
       });
-    if (botsScope)
-      return visibleBots.length ? [{ kind: "marker", marker: "active-placeholder" }] : [];
+    if (botsScope) {
+      if (!visibleBots.length) return [];
+      const items: SidebarListItem[] = [{ kind: "marker", marker: "active-placeholder" }];
+      if (snoozedCount > 0) items.push({ kind: "marker", marker: "snoozed-header" });
+      return items;
+    }
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
       visibleBots.length === 0 &&
@@ -2778,7 +2806,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (scheduledEntries.length > 0) {
       items.push({ kind: "marker", marker: "scheduled-header" });
     }
-    if (snoozedThreads.length > 0) {
+    if (snoozedCount > 0) {
       items.push({ kind: "marker", marker: "snoozed-header" });
       items.push(...rowsOf(visibleSnoozedThreads, "snoozed"));
     }
@@ -4012,7 +4040,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       variant={variant}
       navigationParent={navigationParent}
       activeThreadKey={routeThreadKey}
-      isActive={activeBotId === bot.id}
+      isActive={activeBotId === bot.id && selectedCard?.status !== "later"}
+      setStatus={setStatus}
       selectedCardId={selectedCardId}
       openCards={openByBotId.get(bot.id) ?? []}
       workingThreads={workingByBotId.get(bot.id) ?? []}
@@ -4024,6 +4053,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       onRename={renameBot}
     />
   );
+  const snoozedCardRow = (card: (typeof botCards)[number]) => (
+    <SidebarBotCardRow
+      key={"snoozed-card:" + card.id}
+      card={card}
+      active={card.id === selectedCardId}
+      onSelect={selectBot}
+      setStatus={setStatus}
+    />
+  );
+  const hasBotResults = visibleBots.length > 0 || snoozedBotCards.length > 0;
   const allBotsLink =
     botsScope && visibleBots.length > 0 ? (
       <li className="list-none">
@@ -4157,15 +4196,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   </div>
                 </>
               ) : null}
-              {isSearchingThreads && visibleBots.length > 0 ? (
+              {isSearchingThreads && hasBotResults ? (
                 <ul className="flex flex-col gap-px">
                   {allBotsLink}
                   {visibleBots.map((bot) => botRow(bot, "flat"))}
+                  {visibleSnoozedCards.map(snoozedCardRow)}
                 </ul>
               ) : null}
               {isSearchingThreads &&
               botsScope &&
-              visibleBots.length === 0 &&
+              !hasBotResults &&
               threadSearchResults.length === 0 ? (
                 <p
                   role="status"
@@ -4204,7 +4244,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       onFileDropThreads={handleFileDrop}
                     />
                   </DndContext>
-                ) : !botsScope && visibleBots.length === 0 ? (
+                ) : !botsScope && !hasBotResults ? (
                   <p
                     role="status"
                     className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
@@ -4305,7 +4345,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     settledExpanded={settledShelfExpanded}
                     settledVisibleCount={settledVisibleCount}
                     routeThreadKey={routeRowThreadKey}
-                    snoozedThreadCount={snoozedThreads.length}
+                    snoozedThreadCount={snoozedCount}
                   >
                     <ul
                       ref={attachTreeRef}
@@ -4503,7 +4543,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             />
                           ),
                         ];
+                        let nextCard = 0;
+                        const insertCardsThrough = (wake: number) => {
+                          let card = visibleSnoozedCards[nextCard];
+                          while (card && (card.snoozedUntil ?? Infinity) <= wake) {
+                            items.push(snoozedCardRow(card));
+                            card = visibleSnoozedCards[++nextCard];
+                          }
+                        };
                         for (const item of sidebarListItems) {
+                          if (
+                            item.kind !== "marker" &&
+                            item.section === "snoozed" &&
+                            (item.kind === "group" || !item.group)
+                          ) {
+                            const first =
+                              item.kind === "group"
+                                ? groupOutlines.get(item.key)?.members[0]
+                                : threadByKey.get(item.key);
+                            if (first?.snoozedUntil)
+                              insertCardsThrough(Date.parse(first.snoozedUntil));
+                          }
                           if (item.kind === "group") {
                             const outline = groupOutlines.get(item.key);
                             if (!outline) continue;
@@ -4776,15 +4836,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                       "mt-auto",
                                   )}
                                   label={gt({ context: "sidebar section" })`Snoozed`}
-                                  count={snoozedThreads.length}
+                                  count={snoozedCount}
                                   toggle={{
                                     expanded: snoozedShelfExpanded,
                                     onToggle: toggleSnoozedShelf,
                                   }}
                                 />,
                               );
+                              if (botsScope) insertCardsThrough(Infinity);
                               break;
                             case "settled-header":
+                              insertCardsThrough(Infinity);
                               items.push(
                                 <SidebarSectionHeader
                                   key="settled-shelf-header"
@@ -4792,7 +4854,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   className={cn(
                                     workingThreads.length +
                                       scheduledEntries.length +
-                                      snoozedThreads.length ===
+                                      snoozedCount ===
                                       0 &&
                                       !showWorkflowsShelf &&
                                       "mt-auto",
