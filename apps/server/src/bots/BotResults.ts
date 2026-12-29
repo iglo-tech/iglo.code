@@ -8,6 +8,8 @@ import {
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import { scriptPunctuationAfterAscii } from "@t3tools/shared/markdownLinks";
+import { parseMarkdownWithMath } from "@t3tools/shared/markdownMath";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { looksLikeInterimNarration } from "@t3tools/shared/orchestrationV2Timeline";
 import * as DateTime from "effect/DateTime";
@@ -19,6 +21,7 @@ import { LocalJobRunner } from "../localJobs/LocalJobRunner.ts";
 import { EventSinkV2 } from "../orchestration-v2/EventSink.ts";
 import {
   isBackgroundWakeRunForShell,
+  isQuietRunForShell,
   ProjectionStoreV2,
 } from "../orchestration-v2/ProjectionStore.ts";
 import { continuationSource } from "../orchestration-v2/usageLimitRecovery.ts";
@@ -28,25 +31,66 @@ import { WorkerdBotsClient } from "./WorkerdBotsClient.ts";
 
 const ACKNOWLEDGEMENT =
   /^(?:ok(?:ay)?|got it|understood|noted|will do|thanks|thank you|okej|dzięki|dziękuję|jasne|rozumiem|dobrze|przyjąłem|przyjęłam|przyjęte|zanotowane|zrozumiałem|zrozumiałam|w porządku|👍)$/iu;
-const PROGRESS =
-  /^(?:i(?:['’]ll| will) report back|wrócę z wynik(?:iem|ami)|odezwę się|sprawdzam|sprawdzę|zerknę|przejrzę|testuję|uruchamiam|czekam|dam znać|biorę się za)(?:\s|$)/iu;
+const PROGRESS = [
+  /^(?:i(?:['’]ll| will) )?report back(?:\s|$)/iu,
+  /^(?:wrócę z wynik(?:iem|ami)|odezwę się|sprawdzam|sprawdzę|zerknę|przejrzę|testuję|uruchamiam|czekam|dam znać|biorę się za)(?:\s|$)/iu,
+  /^(?:je (?:vérifie|regarde|lance|teste|reviens|vous tiens au courant|(?:vais|suis en train de) (?:vérifier|regarder|lancer|tester))|j['’]attends|(?:le calcul|les tests|la vérification) (?:est|sont) en cours)(?:\s|$)/iu,
+];
 
-function isInterim(text: string) {
-  if (text.includes("?")) return false;
-  return text.split(/\n|[.!…](?:\s|$)/u).every((part) => {
-    const line = part
-      .split(",")
-      .map((clause) =>
-        clause.trim().replace(/^(?:then|next|teraz|potem|następnie|najpierw)\s+/iu, ""),
-      )
-      .find((clause) => clause && !ACKNOWLEDGEMENT.test(clause));
-    return !line || PROGRESS.test(line) || looksLikeInterimNarration(line);
-  });
+function isProgressClause(part: string) {
+  const clause = part
+    .trim()
+    .replace(/^(?:and |et )?(?:then|next|teraz|potem|następnie|najpierw|puis|ensuite)\s+/iu, "");
+  return (
+    !clause ||
+    ACKNOWLEDGEMENT.test(clause) ||
+    looksLikeInterimNarration(clause) ||
+    PROGRESS.some((pattern) => pattern.test(clause))
+  );
+}
+
+// Keep link labels but ignore destinations, bare URLs and code when reading the prose.
+function classifyReply(text: string) {
+  let tree;
+  try {
+    tree = parseMarkdownWithMath(text);
+  } catch {
+    // Deeply nested Markdown can exceed the parser's stack. Keep the original reply.
+    return "result";
+  }
+  const parts: string[] = [];
+  const visit = (node: (typeof tree.children)[number]): boolean => {
+    if (node.type === "list" && node.children.length > 1) return true;
+    if (node.type === "text") parts.push(node.value);
+    if (node.type === "link" && node.children.length === 1) {
+      const label = node.children[0];
+      if (
+        label?.type === "text" &&
+        (label.value === node.url || "http://" + label.value === node.url)
+      ) {
+        const end = scriptPunctuationAfterAscii(label.value);
+        if (end > 0) parts.push(label.value.slice(end));
+        return false;
+      }
+    }
+    if ("children" in node && node.children.some(visit)) return true;
+    if (node.type === "paragraph" || node.type === "heading" || node.type === "break")
+      parts.push("\n");
+    return false;
+  };
+  if (tree.children.some(visit)) return "actionable";
+  const prose = parts.join("").trim();
+  if (/[?？؟﹖⁇⁈⁉]/u.test(prose)) return "actionable";
+  // A Polish indirect question ("sprawdzę, czy …") belongs to the preceding verb.
+  const clauses = prose
+    .replace(/,(?=\s+czy\s)/giu, "")
+    .split(/[\n,;:…]|[.!](?=\s|$)|\s(?:but|ale|mais|—)\s/iu);
+  return prose && clauses.every(isProgressClause) ? "interim" : "result";
 }
 
 function finalReply(run: OrchestrationV2Run, items: ReadonlyArray<OrchestrationV2TurnItem>) {
   let plan = "";
-  let final: { text: string; at: DateTime.Utc } | undefined;
+  let final: { text: string; checkWorkAt: DateTime.Utc | undefined } | undefined;
   let unphased: typeof final;
   for (const item of items) {
     if (item.parentItemId || item.providerThreadId !== run.providerThreadId) continue;
@@ -62,8 +106,13 @@ function finalReply(run: OrchestrationV2Run, items: ReadonlyArray<OrchestrationV
     )
       continue;
     const text = item.text.trim();
-    if (!text || isInterim(text)) continue;
-    const message = { text, at: item.completedAt ?? item.updatedAt };
+    if (!text) continue;
+    const kind = classifyReply(text);
+    if (kind === "interim") continue;
+    const message = {
+      text,
+      checkWorkAt: kind === "actionable" ? undefined : (item.completedAt ?? item.updatedAt),
+    };
     if (item.phase === "final_answer") final = message;
     else unphased = message;
   }
@@ -71,7 +120,7 @@ function finalReply(run: OrchestrationV2Run, items: ReadonlyArray<OrchestrationV
   let body = message?.text ?? "";
   if (plan && !body.includes(plan)) body = plan.includes(body) ? plan : plan + "\n\n" + body;
   // A plan or a question is actionable even while the worker waits on another job.
-  return { body, checkJobsAt: plan || body.includes("?") ? undefined : message?.at };
+  return { body, checkWorkAt: plan ? undefined : message?.checkWorkAt };
 }
 
 interface ResultSource {
@@ -98,8 +147,7 @@ const resultSources = Effect.fnUntraced(function* (
         sources.push({ origin, reply, parents: [] });
         continue;
       }
-      if (messages.some((message) => idleCompactionOf(message) || message.scheduledTaskId))
-        continue;
+      if (messages.some((message) => idleCompactionOf(message))) continue;
       const resumed = continuationSource(origin);
       const parents = resumed
         ? [resumed]
@@ -138,14 +186,26 @@ function hasUnreportedSource(
   sources: readonly ResultSource[],
   topic: readonly BotCardRecord[],
   current: (typeof ThreadsResult.Type.threads)[number] | undefined,
+  actionableBody: string | undefined,
 ) {
   const reports = current?.runReports;
   const versions = new Map(reports?.map((row) => [row.runId, row.version]));
-  const explicit = topic.filter((card) => !card.dedupeKey?.startsWith("result:"));
+  const explicit: BotCardRecord[] = [];
+  const delivered = new Set<string>();
+  for (const card of topic) {
+    if (!card.dedupeKey?.startsWith("result:")) explicit.push(card);
+    else if (card.body === actionableBody) delivered.add(card.dedupeKey);
+  }
   const requestVersion = ({ origin, reply }: ResultSource) => {
     const replyTo = reply?.context?.botReplyTo;
     if (!replyTo) {
-      if (current?.status === "closed") return;
+      // Only a legacy or untagged closure applies to the whole topic. Tagged reports
+      // are checked against each run in the request chain below.
+      if (
+        current?.status === "closed" &&
+        (!reports || (versions.get(null) ?? 0) === current.lastReportVersion)
+      )
+        return;
       if (reports ? !versions.has(null) : current?.runReportVersion === 0) return 0;
       // Older senders have no run identity. Moving an old card to Later is not a new report.
       const started = DateTime.toEpochMillis(origin.startedAt ?? origin.requestedAt);
@@ -180,6 +240,7 @@ function hasUnreportedSource(
   const pending = new Map<RunId, { run: OrchestrationV2Run; version: number }>();
   for (const source of sources) {
     const { origin, parents } = source;
+    if (delivered.has("result:" + origin.id)) continue;
     let version = parents.length ? undefined : requestVersion(source);
     for (const id of parents) {
       const parent = pending.get(id);
@@ -263,22 +324,38 @@ export const make = Effect.fn("BotResults.make")(function* (
         turnItemStatuses: ["completed"],
       },
     );
-    const { body, checkJobsAt } = finalReply(run, turnItems);
+    const { body, checkWorkAt } = finalReply(run, turnItems);
     if (!body) return;
     if (
-      !inputs.some(({ context }) => context?.botReplyTo) &&
-      isBackgroundWakeRunForShell(run, { messages: inputs })
-    )
-      return;
-    if (checkJobsAt && hasJobWake && (yield* hasJobWake(threadId, run.id, checkJobsAt))) return;
-    const pending = shell.pendingBackgroundTasks ?? [];
-    if (
-      (latest && shell.runningSubagentCount && !pending.some((task) => task.kind === "subagent")) ||
-      backgroundWorkHoldsCompletion(
-        pending.filter((task) => (task.runId ? task.runId === run.id : latest)),
+      !latest &&
+      inputs.some((message) => message.id === run.userMessageId && message.scheduledTaskId)
+    ) {
+      const records = yield* store.getThreadRecords(threadId, ["messages", "turnItems"], {
+        messageRunIds: [run.id],
+        turnItemRunId: run.id,
+        turnItemTypes: ["dynamic_tool"],
+        turnItemStatuses: ["completed"],
+      });
+      if (isQuietRunForShell(run, records)) return;
+    }
+    if (checkWorkAt) {
+      if (
+        !inputs.some(({ context }) => context?.botReplyTo) &&
+        isBackgroundWakeRunForShell(run, { messages: inputs })
       )
-    )
-      return;
+        return;
+      if (hasJobWake && (yield* hasJobWake(threadId, run.id, checkWorkAt))) return;
+      const pending = shell.pendingBackgroundTasks ?? [];
+      if (
+        (latest &&
+          shell.runningSubagentCount &&
+          !pending.some((task) => task.kind === "subagent")) ||
+        backgroundWorkHoldsCompletion(
+          pending.filter((task) => (task.runId ? task.runId === run.id : latest)),
+        )
+      )
+        return;
+    }
     const sources = yield* resultSources(store, run, inputs);
     if (!sources.some(({ parents }) => !parents.length)) return;
     const { cards = [] } = yield* client.cards({ botId, ...target, status: "all" });
@@ -288,7 +365,10 @@ export const make = Effect.fn("BotResults.make")(function* (
     if (topic.some((card) => card.dedupeKey === dedupeKey)) return;
     const attempts = sources.map(({ origin }) => origin.id);
     const current = (yield* client.threads(botId, "all", attempts)).threads.find(matches);
-    if (!hasUnreportedSource(run.id, botId, sources, topic, current)) return;
+    if (
+      !hasUnreportedSource(run.id, botId, sources, topic, current, checkWorkAt ? undefined : body)
+    )
+      return;
     if ((yield* client.getBot(botId)).archived) return;
     yield* client.post({
       ...target,

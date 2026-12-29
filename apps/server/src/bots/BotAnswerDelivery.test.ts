@@ -5,6 +5,7 @@ import {
   PlanId,
   ProviderThreadId,
   RunId,
+  ScheduledTaskId,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
@@ -100,6 +101,180 @@ const topicResults = Effect.fnUntraced(function* () {
     .pipe(Effect.map(({ cards }) => cards?.filter((card) => card.kind === "reply") ?? []));
   return { client, store, receive, finish, results };
 });
+
+it.effect("delivers a question while a helper runs and keeps its later result separate", () =>
+  Effect.gen(function* () {
+    const { store, finish, receive, results } = yield* topicResults();
+    const question = "Which team should join the pilot?";
+    const first = yield* finish(1, question);
+    const runId = first.payload.id;
+    const provider = makeProviderThread(
+      target.threadId,
+      ProviderThreadId.make("provider"),
+      first.occurredAt,
+    );
+    yield* store.apply(
+      providerThreadUpdatedEvent("pending", {
+        ...provider,
+        pendingBackgroundTasks: [{ kind: "subagent", taskId: "helper", runId }],
+      }),
+    );
+    assert.equal((yield* store.getThreadShell(target.threadId))?.runningSubagentCount, 1);
+    yield* receive(first);
+    assert.deepEqual(
+      (yield* results).map(({ body }) => body),
+      [question],
+    );
+    yield* store.apply(providerThreadUpdatedEvent("finished", provider));
+    const wake = {
+      creationSource: "server",
+      notification: backgroundWorkNotification([
+        { kind: "subagent", outcome: "completed", sourceRunId: runId },
+      ]),
+    } as const;
+    const result = "The tests passed.";
+    yield* receive(yield* finish(2, result, wake));
+    yield* receive(yield* finish(3, question, wake));
+    yield* receive(first);
+    assert.deepEqual((yield* results).map(({ body }) => body).sort(), [result, question]);
+  }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.live.each([
+  "## Pilot plan\n\n1. Choose a team.\n2. Compare the results.",
+  "どのチームが参加しますか？",
+])("delivers a dashboard reply before a local job finishes (%s)", (reply) =>
+  Effect.gen(function* () {
+    const { client, finish, results } = yield* topicResults();
+    const runner = yield* LocalJobRunner;
+    const { threadId, environmentId } = target;
+    const receive = yield* BotResults.make(environmentId, runner.hasWakeForRun);
+    const { card } = yield* client.post(post);
+    const sourceRunId = RunId.make("turn-1");
+    const blocker = yield* runner.submit({ command: "sleep 30", cwd: "/", timeoutMinutes: 1 });
+    const completion = yield* runner.completions.pipe(
+      Stream.runHead,
+      Effect.forkScoped({ startImmediately: true }),
+    );
+    yield* runner.submit({
+      command: "echo checked",
+      sourceRunId,
+      threadId,
+      cwd: "/",
+      timeoutMinutes: 1,
+    });
+    const prompts: Parameters<typeof finish>[2][] = [];
+    const delivery = yield* make((_target, text, botReplyTo) =>
+      Effect.sync(() => {
+        prompts.push({ text, context: { version: 1, records: [], botReplyTo } });
+      }),
+    );
+    yield* delivery.answer({ cardId: card.id, answer: { freeText: "Plan the pilot" } });
+    assert.equal((yield* client.getCard(card.id)).status, "answered");
+    const original = yield* finish(1, reply, prompts[0], yield* DateTime.now);
+    assert.isTrue(yield* runner.hasWakeForRun(threadId, sourceRunId, original.occurredAt));
+    yield* receive(original);
+    assert.deepEqual(
+      (yield* results).map(({ body }) => body),
+      [reply],
+    );
+    yield* runner.cancel(blocker.id, "user");
+    const done = Option.getOrThrow(yield* Fiber.join(completion));
+    assert.equal(done.job.status, "succeeded");
+    assert.isDefined(done.sourceRunId);
+    const wake = {
+      creationSource: "server",
+      notification: completedJobs(done.sourceRunId),
+    } as const;
+    yield* receive(yield* finish(2, "OK", wake, yield* DateTime.now));
+    yield* receive(original);
+    assert.deepEqual(
+      (yield* results).map(({ body }) => body),
+      [reply],
+    );
+  }).pipe(Effect.scoped, Effect.provide(Layer.merge(resultsLayer, layerJobs))),
+);
+
+it.effect("keeps an independent launch result when a later follow-up closes the topic", () =>
+  Effect.gen(function* () {
+    const { client, receive, finish, results } = yield* topicResults();
+    const answer = "The pilot starts Monday.";
+    const launch = yield* finish(1, answer);
+    const { version } = yield* client.threads(bot.id);
+    const followup = yield* finish(2, "I closed the topic.", {
+      context: {
+        version: 1,
+        records: [],
+        botReplyTo: { intakeBotId: bot.id, cardIds: [], fleetVersion: version },
+      },
+    });
+    yield* client.register(bot.id, {
+      ...target,
+      title: "Campaign",
+      reportRunId: followup.payload.id,
+      status: "closed",
+    });
+    yield* receive(launch);
+    yield* receive(followup);
+    assert.deepEqual(
+      (yield* results).map(({ body }) => body),
+      [answer],
+    );
+    assert.equal((yield* client.threads(bot.id, "closed")).threads[0]?.threadId, target.threadId);
+  }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect("delivers only nonquiet scheduled replies even when the shell has moved on", () =>
+  Effect.gen(function* () {
+    const { store, receive, finish, results } = yield* topicResults();
+    const { threadId } = target;
+    const schedule = { scheduledTaskId: ScheduledTaskId.make("pilot") };
+    const quiet = yield* finish(1, "No changes.", schedule);
+    assert.isTrue((yield* store.getThreadShell(threadId))?.latestRunQuiet);
+    yield* receive(quiet);
+    const text = "The pilot failed on build 42.";
+    yield* store.apply(
+      messageUpdatedEvent(
+        "visible",
+        makeMessage(threadId, MessageId.make("answer-2"), DateTime.makeUnsafe(2), {
+          runId: RunId.make("turn-2"),
+          text,
+        }),
+      ),
+    );
+    const report = yield* finish(2, text, schedule);
+    const shell = yield* store.getThreadShell(threadId);
+    assert.equal(shell?.status, "completed");
+    assert.isFalse(shell?.latestRunQuiet);
+    yield* receive(report);
+    yield* receive(quiet);
+    assert.deepEqual(
+      (yield* results).map(({ body }) => body),
+      [text],
+    );
+  }).pipe(Effect.provide(resultsLayer)),
+);
+
+it.effect("keeps findings after progress clauses and ignores progress with links", () =>
+  Effect.gen(function* () {
+    const { finish, receive, results } = yield* topicResults();
+    const findings = [
+      "I'll check the logs, but the release is blocked by a missing signing key.",
+      "I'll check the logs. The release is blocked by a missing signing key.",
+      "Sprawdzę logi, ale brak klucza do podpisu blokuje wydanie.",
+      "Sprawdzę logi. Brak klucza do podpisu blokuje wydanie.",
+    ];
+    const progress = [
+      "Je vérifie les journaux, puis je vous tiens au courant.",
+      "Le calcul est en cours.",
+      "I'll check https://example.org/logs?query=1, then report back.",
+      "Sprawdzam `https://example.org/logs?query=1`. Dam znać.",
+    ];
+    for (const [index, text] of [...findings, ...progress].entries())
+      yield* receive(yield* finish(index + 1, text));
+    assert.deepEqual((yield* results).map(({ body }) => body).sort(), findings.sort());
+  }).pipe(Effect.provide(resultsLayer)),
+);
 
 it.live("keeps the original answer when local jobs finished before it", () =>
   Effect.gen(function* () {
