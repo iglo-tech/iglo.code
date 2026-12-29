@@ -18,6 +18,8 @@ import { antigravityManagedPath, antigravityProfileRoot } from "./AntigravityPro
 const USER_INPUT_STEP_TYPE = 14;
 // CORTEX_STEP_TYPE_ERROR_MESSAGE in the native trajectory.
 const ERROR_STEP_TYPE = 17;
+// A background task can finish after the wake's model call has already failed.
+const TASK_NOTICE_STEP_TYPE = 101;
 // CORTEX_STEP_TYPE_PLANNER_RESPONSE: the model answered within this turn.
 const PLANNER_RESPONSE_STEP_TYPE = 15;
 // CORTEX_STEP_STATUS_DONE.
@@ -118,6 +120,7 @@ const TRANSPORT_ERROR_LINE =
 const NATIVE_SESSION_ID = /^[\w-]+$/;
 
 interface LastStep {
+  readonly index: number;
   readonly type: number;
   readonly status: number | null;
   readonly payload: Uint8Array | null;
@@ -160,16 +163,25 @@ const lastStepIndex = (database: NodeSqlite.DatabaseSync) => {
   return typeof index === "number" ? index : -1;
 };
 
+const readStepIndex = (file: string) =>
+  readSteps(file, lastStepIndex).pipe(
+    Effect.map((index) => index ?? -1),
+    Effect.orElseSucceed(() => undefined),
+  );
+
+const stepColumns = (database: NodeSqlite.DatabaseSync) =>
+  new Set(
+    database
+      .prepare("SELECT name FROM pragma_table_info('steps')")
+      .all()
+      .flatMap((column) => (typeof column.name === "string" ? [column.name] : [])),
+  );
+
 // The final step is the current prompt's own; whether the model answered spans the whole turn.
 const lastStepAfter =
-  (index: number, turnStartIndex: number, steered: boolean) =>
+  (index: number, turnStartIndex: number, steered: boolean, wake: boolean) =>
   (database: NodeSqlite.DatabaseSync): LastStep | undefined => {
-    const columns = new Set(
-      database
-        .prepare("SELECT name FROM pragma_table_info('steps')")
-        .all()
-        .flatMap((column) => (typeof column.name === "string" ? [column.name] : [])),
-    );
+    const columns = stepColumns(database);
     const hasStatus = columns.has("status");
     const hasFormat = columns.has("step_format");
     const row = database
@@ -177,24 +189,25 @@ const lastStepAfter =
         `SELECT idx, step_type AS type, ${hasStatus ? "status" : "NULL"} AS status,
            ${hasFormat ? "step_format" : "NULL"} AS format,
            substr(step_payload, 1, ?) AS payload
-         FROM steps WHERE idx > ? ORDER BY idx DESC LIMIT 1`,
+         FROM steps WHERE idx > ? ${wake ? `AND step_type != ${TASK_NOTICE_STEP_TYPE}` : ""}
+         ORDER BY idx DESC LIMIT 1`,
       )
       .get(MAX_ERROR_PAYLOAD_BYTES, index);
-    if (typeof row?.type !== "number") return undefined;
+    if (typeof row?.type !== "number" || typeof row.idx !== "number") return undefined;
     const status = typeof row.status === "number" ? row.status : null;
     // A DONE planner step with tool calls still expects tool execution, not turn completion.
-    let plannerFinal = row.type === PLANNER_RESPONSE_STEP_TYPE && status === DONE_STEP_STATUS;
+    let plannerFinal =
+      !wake && row.type === PLANNER_RESPONSE_STEP_TYPE && status === DONE_STEP_STATUS;
     // A steer's reply only counts once agy has read the steer.
     if (plannerFinal && steered) {
       plannerFinal =
-        typeof row.idx === "number" &&
         database
           .prepare("SELECT 1 FROM steps WHERE idx > ? AND idx < ? AND step_type = ? LIMIT 1")
           .get(index, row.idx, USER_INPUT_STEP_TYPE) !== undefined;
     }
     let blankReply = false;
     if (plannerFinal && hasFormat) {
-      if (row.format !== 0 || typeof row.idx !== "number") {
+      if (row.format !== 0) {
         plannerFinal = false;
       } else {
         const full = database
@@ -215,6 +228,7 @@ const lastStepAfter =
         .prepare("SELECT 1 FROM steps WHERE idx > ? AND step_type = ? LIMIT 1")
         .get(turnStartIndex, PLANNER_RESPONSE_STEP_TYPE) !== undefined;
     return {
+      index: row.idx,
       type: row.type,
       status,
       payload: row.payload instanceof Uint8Array ? row.payload : null,
@@ -304,7 +318,7 @@ function isInvalidMedia(text: string, httpStatus: string, message: string, statu
 
 function turnFailure(
   stopReason: EffectAcpSchema.StopReason,
-  step: LastStep | undefined,
+  step: Pick<LastStep, "type" | "payload" | "reachedModel"> | undefined,
   now: DateTime.Utc | undefined,
 ):
   | {
@@ -437,20 +451,107 @@ const BLANK_REPLY = {
 
 const conversationSegments = ["conversations"];
 
+type CheckOptions = { readonly retired?: boolean; readonly wake?: boolean };
 type PromptOutcomeCheck = (
   result: EffectAcpSchema.PromptResponse,
-  options?: { readonly retired?: boolean },
+  options?: CheckOptions,
 ) => Effect.Effect<ReturnType<typeof turnFailure> | typeof BLANK_REPLY | "completed">;
 
 interface PromptBaseline {
   readonly root: string;
   readonly sessionId: string;
   readonly identity: { readonly dev: number; readonly ino: number } | undefined;
-  readonly startIndex: number;
+  readonly startIndex: number | undefined;
+  wakeStartIndex: number | undefined;
 }
 
 // Where each check's prompt started, so a prompt-steer can read the whole turn.
 const promptBaselines = new WeakMap<PromptOutcomeCheck, PromptBaseline>();
+
+// The same file as before the prompt, or one this prompt created, still unlinked.
+const currentSessionFile = Effect.fn("AntigravityTurnOutcome.currentSessionFile")(function* (
+  profileDirectory: string,
+  sessionId: string,
+  baseline: PromptBaseline | undefined,
+) {
+  const file = yield* Effect.tryPromise({
+    try: async () => {
+      const root = baseline?.root ?? (await antigravityProfileRoot(profileDirectory));
+      if (root === undefined) return undefined;
+      return antigravityManagedPath(root, [...conversationSegments, `${sessionId}.db`], "file");
+    },
+    catch: sessionLogError,
+  }).pipe(Effect.orElseSucceed(() => undefined));
+  if (
+    file === undefined ||
+    (baseline?.identity !== undefined &&
+      (baseline.identity.dev !== file.info.dev || baseline.identity.ino !== file.info.ino))
+  )
+    return undefined;
+  return file.path;
+});
+
+// agy emits a whole warning in one step-N chunk. The same text in a planner step is
+// an answer. Only the live chunk's own error row can stand in for a missing baseline.
+export function antigravityMessageFailure(
+  profileDirectory: string,
+  sessionId: string,
+  update: EffectAcpSchema.SessionUpdate,
+  check: PromptOutcomeCheck | undefined,
+) {
+  if (
+    update.sessionUpdate !== "agent_message_chunk" ||
+    update.content.type !== "text" ||
+    !update.content.text.startsWith("\n⚠ ") ||
+    !update.content.text.endsWith("\n") ||
+    !NATIVE_SESSION_ID.test(sessionId)
+  )
+    return undefined;
+  const message = /^step-(\d+)$/.exec(update.messageId ?? "");
+  if (message === null) return undefined;
+  const index = Number(message[1]);
+  const baseline = check === undefined ? undefined : promptBaselines.get(check);
+  if (
+    !Number.isSafeInteger(index) ||
+    (check !== undefined && baseline?.sessionId !== sessionId) ||
+    (baseline?.startIndex !== undefined && index <= baseline.startIndex)
+  )
+    return undefined;
+  const warning = update.content.text.slice("\n⚠ ".length, -1);
+  if (!warning.trim()) return undefined;
+  return readWarningFailure(profileDirectory, sessionId, index, baseline, warning);
+}
+
+const readWarningFailure = Effect.fn("AntigravityTurnOutcome.readWarning")(function* (
+  profileDirectory: string,
+  sessionId: string,
+  index: number,
+  baseline: PromptBaseline | undefined,
+  warning: string,
+) {
+  const now = yield* DateTime.now;
+  const file = yield* currentSessionFile(profileDirectory, sessionId, baseline);
+  if (file === undefined) return undefined;
+  const payload = yield* readSteps(file, (database) => {
+    const done = stepColumns(database).has("status") ? `AND status = ${DONE_STEP_STATUS}` : "";
+    return database
+      .prepare(
+        `SELECT substr(step_payload, 1, ?) AS payload FROM steps WHERE idx = ? AND step_type = ? ${done}`,
+      )
+      .get(MAX_ERROR_PAYLOAD_BYTES, index, ERROR_STEP_TYPE)?.payload;
+  }).pipe(Effect.orElseSucceed(() => undefined));
+  if (!(payload instanceof Uint8Array) || !new TextDecoder().decode(payload).includes(warning))
+    return undefined;
+  const outcome = turnFailure(
+    "end_turn",
+    { type: ERROR_STEP_TYPE, payload, reachedModel: false },
+    now,
+  );
+  if (outcome?.failure.class !== "usage_limit") return undefined;
+  if (baseline !== undefined)
+    baseline.wakeStartIndex = Math.max(baseline.wakeStartIndex ?? -1, index);
+  return outcome.failure;
+});
 
 /**
  * Antigravity reports an upstream API failure as a chat message and `end_turn`. Its
@@ -492,19 +593,22 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
     return typedOnly;
   }
   const startIndex =
-    before.startIndex ??
-    (yield* readSteps(NodePath.join(before.root, ...segments), lastStepIndex).pipe(
-      Effect.map((index) => index ?? -1),
-      Effect.orElseSucceed(() => undefined),
-    ));
+    before.startIndex ?? (yield* readStepIndex(NodePath.join(before.root, ...segments)));
+  const baseline = {
+    root: before.root,
+    sessionId,
+    identity: before.identity,
+    startIndex,
+    wakeStartIndex: startIndex,
+  };
   if (startIndex === undefined) {
     yield* Effect.logWarning("Could not read the Antigravity session log before the prompt.");
-    return typedOnly;
   }
   // A turn baseline from an earlier copy of this session's log has no bearing on this one.
   const turnBaseline = turnStart === undefined ? undefined : promptBaselines.get(turnStart);
   const turnStartIndex =
-    turnBaseline !== undefined &&
+    startIndex !== undefined &&
+    turnBaseline?.startIndex !== undefined &&
     turnBaseline.root === before.root &&
     turnBaseline.sessionId === sessionId &&
     turnBaseline.startIndex <= startIndex &&
@@ -516,42 +620,41 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
       : startIndex;
   const check: PromptOutcomeCheck = Effect.fn("AntigravityTurnOutcome.check")(function* (
     result: EffectAcpSchema.PromptResponse,
-    options?: { readonly retired?: boolean },
+    options?: CheckOptions,
   ) {
-    // The same file as before the prompt, or one this prompt created, still unlinked.
-    const after = yield* Effect.tryPromise({
-      try: () => antigravityManagedPath(before.root, segments, "file"),
-      catch: sessionLogError,
-    }).pipe(Effect.orElseSucceed(() => undefined));
-    const sameFile =
-      after !== undefined &&
-      (before.identity === undefined ||
-        (after.info.dev === before.identity.dev && after.info.ino === before.identity.ino));
-    const step = sameFile
-      ? yield* readSteps(
-          after.path,
-          lastStepAfter(startIndex, turnStartIndex, turnStart !== undefined),
-        ).pipe(
-          Effect.tapError(() =>
-            Effect.logWarning("Could not read the Antigravity session log after the prompt."),
-          ),
-          Effect.orElseSucceed(() => undefined),
-        )
-      : undefined;
-    // A retired prompt's check runs long after the error, so a relative delay has no anchor.
+    const wake = options?.wake === true;
+    const index = wake ? baseline.wakeStartIndex : startIndex;
+    const file = yield* currentSessionFile(profileDirectory, sessionId, baseline);
+    if (index === undefined) {
+      // A reopened log can anchor future wakes, but cannot date this prompt's last error.
+      if (!wake && !options?.retired && file !== undefined)
+        baseline.wakeStartIndex ??= yield* readStepIndex(file);
+      return yield* typedOnly(result);
+    }
+    const step =
+      file !== undefined
+        ? yield* readSteps(
+            file,
+            lastStepAfter(index, turnStartIndex ?? index, turnStart !== undefined, wake),
+          ).pipe(
+            Effect.tapError(() =>
+              Effect.logWarning("Could not read the Antigravity session log after the prompt."),
+            ),
+            Effect.orElseSucceed(() => undefined),
+          )
+        : undefined;
+    // A delayed check has no anchor for relative resets. Live warnings capture them at receipt.
     const retired = options?.retired === true;
-    const now = retired ? undefined : yield* DateTime.now;
+    const now = retired || wake ? undefined : yield* DateTime.now;
+    // Never attribute the foreground prompt's own steps to a later buffered wake.
+    if (step !== undefined)
+      baseline.wakeStartIndex = Math.max(baseline.wakeStartIndex ?? -1, step.index);
     const failure = turnFailure(result.stopReason, step, now);
     if (failure !== undefined) return failure;
     // The reply finished but session/prompt never answered.
     if (retired) return step?.plannerFinal === true ? ("completed" as const) : undefined;
     return step?.blankReply === true && result.stopReason === "end_turn" ? BLANK_REPLY : undefined;
   });
-  promptBaselines.set(check, {
-    root: before.root,
-    sessionId,
-    identity: before.identity,
-    startIndex,
-  });
+  promptBaselines.set(check, baseline);
   return check;
 });

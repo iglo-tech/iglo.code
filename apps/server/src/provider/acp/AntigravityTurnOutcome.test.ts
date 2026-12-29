@@ -8,7 +8,10 @@ import * as Path from "effect/Path";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import type { OrchestrationV2ProviderFailure } from "@t3tools/contracts/orchestrationV2";
 
-import { watchAntigravityPromptOutcome } from "./AntigravityTurnOutcome.ts";
+import {
+  antigravityMessageFailure,
+  watchAntigravityPromptOutcome,
+} from "./AntigravityTurnOutcome.ts";
 
 const USER_INPUT = 14;
 const PLANNER_RESPONSE = 15;
@@ -218,11 +221,25 @@ describe("watchAntigravityPromptOutcome", () => {
           [PLANNER_RESPONSE, reply],
         ]),
       );
+      const checkQuota = yield* watchAntigravityPromptOutcome(profileDirectory, sessionId);
+      appendSteps([
+        [USER_INPUT, input],
+        [ERROR_MESSAGE, QUOTA_ERROR],
+      ]);
+      const warning = antigravityMessageFailure(
+        profileDirectory,
+        sessionId,
+        {
+          sessionUpdate: "agent_message_chunk",
+          messageId: `step-${nextIndex - 1}`,
+          content: { type: "text", text: "\n⚠ Quota exhausted for test model.\n" },
+        },
+        checkQuota,
+      );
+      assert.isDefined(warning);
+      assert.equal((yield* warning)?.class, "usage_limit");
       assert.deepEqual(
-        yield* turn([
-          [USER_INPUT, input],
-          [ERROR_MESSAGE, QUOTA_ERROR],
-        ]),
+        yield* checkQuota({ stopReason: "end_turn" }),
         reusable({
           class: "usage_limit",
           message: "You have reached your Antigravity quota for this period.",

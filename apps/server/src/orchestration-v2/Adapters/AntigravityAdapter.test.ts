@@ -2194,6 +2194,181 @@ describe("AntigravityAdapter work after the prompt ends", () => {
       }).pipe(Effect.provide(layerSession)),
   );
 
+  const quotaText = (delay: string) =>
+    `Individual quota reached. Please upgrade your subscription to increase your limits. Resets in ${delay}.`;
+  const quotaChunk = (index: number, delay: string): EffectAcpSchema.SessionUpdate => ({
+    sessionUpdate: "agent_message_chunk",
+    messageId: `step-${index}`,
+    content: { type: "text", text: `\n⚠ ${quotaText(delay)}\n` },
+  });
+  const quotaStep = (profile: Effect.Success<ReturnType<typeof makeAgyProfile>>, delay: string) =>
+    profile.appendStep(
+      17,
+      3,
+      `RESOURCE_EXHAUSTED (code 429): ${quotaText(delay)}\u001aHTTP 429 Too Many Requests`,
+    );
+
+  it.effect(
+    "recognizes repeated quota steps without a readable baseline and preserves planner quotes",
+    () =>
+      Effect.gen(function* () {
+        const profile = yield* makeAgyProfile();
+        yield* quotaStep(profile, "1h");
+        const db = new NodeSqlite.DatabaseSync(profile.dbPath);
+        db.exec("BEGIN EXCLUSIVE");
+        try {
+          const agy = yield* openAgyHarness({
+            profileDirectory: profile.dir,
+            runtime: (index) => ({
+              onPrompt: Effect.fn("quota.onPrompt")(function* (_payload, _options, ctrl) {
+                if (index === 0) {
+                  db.exec("ROLLBACK");
+                  yield* quotaStep(profile, "6m");
+                  yield* ctrl.emitSessionUpdate(quotaChunk(2, "6m"));
+                  yield* profile.appendStep(101, 3, "wake");
+                  yield* quotaStep(profile, "2h4m6s");
+                  yield* ctrl.emitSessionUpdate(quotaChunk(4, "2h4m6s"));
+                } else {
+                  yield* profile.appendStep(15, 3, quotaText("2h4m6s"));
+                  yield* ctrl.emitSessionUpdate(quotaChunk(5, "2h4m6s"));
+                }
+                return END_TURN;
+              }),
+            }),
+          });
+          const failed = yield* agy.thread.turn("check");
+          assert.equal(failed.terminal.status, "failed");
+          assert.deepInclude(failed.terminal.failure, {
+            class: "usage_limit",
+            retryable: true,
+            resetAt: "1970-01-01T02:04:06.000Z",
+          });
+          assert.isFalse(
+            agy.harness
+              .eventsOf("turn_item.updated")
+              .some((e) => e.turnItem.type === "assistant_message"),
+          );
+          const quoted = yield* agy.thread.turn("quote the warning");
+          assert.equal(quoted.terminal.status, "completed");
+          assert.isTrue(
+            agy.harness
+              .turnItems()
+              .some(
+                (i) => i.type === "assistant_message" && i.text === `\n⚠ ${quotaText("2h4m6s")}\n`,
+              ),
+          );
+        } finally {
+          db.close();
+        }
+      }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect.each([true, false])("handles a quota warning after a command (steered=%s)", (steered) =>
+    Effect.gen(function* () {
+      const profile = yield* makeAgyProfile();
+      const agy = yield* openRunningCommand(
+        { WaitMsBeforeAsync: 500 },
+        {
+          profileDirectory: profile.dir,
+          holdsFirstPrompt: steered,
+          hasPendingReply: () => Effect.succeed(false),
+        },
+      );
+      const turn = yield* agy.thread.startTurn("check");
+      if (steered) {
+        yield* agy.harness.awaitEventOf(
+          "turn_item.updated",
+          (e) => e.turnItem.type === "assistant_message",
+        );
+        yield* quotaStep(profile, "1h");
+        yield* agy.send(quotaChunk(1, "1h"));
+        yield* turn.steer("check again");
+      } else {
+        yield* Queue.take(agy.promptSettledWithBackgroundWork);
+      }
+      yield* agy.send(u.cmdDone(agy.command));
+      yield* quotaStep(profile, "3m");
+      yield* agy.send(quotaChunk(steered ? 2 : 1, "3m"));
+      if (steered) yield* agy.releaseSteer;
+      else yield* TestClock.adjust("3 seconds");
+      const terminal = yield* turn.awaitTerminal();
+      assert.equal(terminal.status, "failed");
+      assert.deepInclude(terminal.failure, {
+        class: "usage_limit",
+        resetAt: "1970-01-01T00:03:00.000Z",
+      });
+      assert.notInclude(agy.harness.assistantText(turn), "⚠");
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect.each([
+    { unreadable: false, newError: true },
+    { unreadable: false, newError: false },
+    { unreadable: true, newError: true },
+    { unreadable: true, newError: false },
+  ])(
+    "a buffered wake counts only its own quota error (unreadable=$unreadable, new=$newError)",
+    ({ unreadable, newError }) =>
+      Effect.gen(function* () {
+        const profile = yield* makeAgyProfile();
+        const release = yield* Deferred.make<void>();
+        if (unreadable) yield* quotaStep(profile, "1h");
+        const db = unreadable
+          ? yield* Effect.acquireRelease(
+              Effect.sync(() => new NodeSqlite.DatabaseSync(profile.dbPath)),
+              (database) => Effect.sync(() => database.close()),
+            )
+          : undefined;
+        db?.exec("BEGIN EXCLUSIVE");
+        const agy = yield* openRunningCommand(
+          { IsDaemon: unreadable, WaitMsBeforeAsync: 500 },
+          {
+            profileDirectory: profile.dir,
+            agentVersion: "1.6.1",
+            beforeFirstPromptEnds: Deferred.await(release),
+            hasPendingReply: () => Effect.succeed(false),
+          },
+        );
+        const first = yield* agy.thread.startTurn("start");
+        yield* agy.harness.awaitEventOf(
+          "turn_item.updated",
+          (e) => e.turnItem.type === "assistant_message",
+        );
+        if (db) {
+          db.exec("ROLLBACK");
+        } else {
+          yield* quotaStep(profile, "30m");
+          yield* agy.send(quotaChunk(1, "30m"));
+        }
+        yield* Deferred.succeed(release, undefined);
+        const initial = yield* first.awaitTerminal();
+        if (unreadable) assert.equal(initial.status, "completed");
+        else assert.equal(initial.failure?.class, "usage_limit");
+        if (newError)
+          yield* profile.appendStep(
+            17,
+            3,
+            'RESOURCE_EXHAUSTED (code 429): {"reason":"QUOTA_EXHAUSTED","quotaResetTimeStamp":"2031-02-03T04:05:06Z"}',
+          );
+        yield* profile.appendStep(101, 3, "task finished");
+        yield* agy.send(u.cmdDone(agy.command));
+        yield* agy.send(u.msg("Background activity updated."));
+        yield* agy.offers[0]!.dispatchIfCurrent!(Effect.void);
+        const wake = yield* agy.thread.startTurn("continue", agy.continuation);
+        yield* TestClock.adjust("2 minutes");
+        const terminal = yield* wake.awaitTerminal();
+        if (!newError) {
+          assert.equal(terminal.status, "completed");
+          return;
+        }
+        assert.equal(terminal.status, "failed");
+        assert.deepInclude(terminal.failure, {
+          class: "usage_limit",
+          resetAt: "2031-02-03T04:05:06.000Z",
+        });
+      }).pipe(Effect.provide(layerSession)),
+  );
+
   it.effect("steers a continuation run that keeps working after its wake", () =>
     Effect.gen(function* () {
       const agy = yield* openRunningCommand(
