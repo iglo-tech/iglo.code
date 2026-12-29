@@ -1184,3 +1184,62 @@ it.effect("only commits successful groups and silent acknowledgements across hos
     assert.equal((yield* client.getCard(done.card.id)).status, "answered");
   }).pipe(Effect.provide(layer)),
 );
+
+it.effect("delivers automatic result cards even when the thread title mentions a PR number", () =>
+  Effect.gen(function* () {
+    const client = yield* WorkerdBotsClient;
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const { threadId, environmentId } = target;
+    const receive = yield* BotResults.make(environmentId);
+    const created = threadCreatedEvent(
+      "launch",
+      makeThread(threadId, DateTime.makeUnsafe(0), {
+        title: "Investigate PR #417",
+        bot: { botId: bot.id, brief: "Help ship it" },
+        launchedByThreadId: ThreadId.make("release"),
+      }),
+    );
+    yield* store.apply(created);
+    yield* receive(created);
+    const now = DateTime.makeUnsafe(1);
+    const run = makeRun(threadId, RunId.make("turn-1"), now, { ordinal: 1 });
+    yield* store.apply(
+      messageUpdatedEvent(
+        "prompt-1",
+        makeMessage(threadId, run.userMessageId, now, {
+          runId: run.id,
+          role: "user",
+          createdBy: "agent",
+          creationSource: "mcp",
+        }),
+      ),
+    );
+    yield* store.apply(
+      turnItemUpdatedEvent(
+        "item-1",
+        makeTurnItem(threadId, TurnItemId.make("result-1"), now, {
+          type: "assistant_message",
+          phase: "final_answer",
+          runId: run.id,
+          messageId: MessageId.make("answer-1"),
+          text: "Checkout retries double-charge when the webhook times out.",
+          streaming: false,
+        }),
+      ),
+    );
+    const done = runEvent("done-1", "run.updated", run);
+    yield* store.apply(done);
+    yield* receive(done);
+    const { cards = [] } = yield* client.cards({ botId: bot.id, status: "all" });
+    assert.deepEqual(
+      cards.map(({ kind, title, body }) => ({ kind, title, body })),
+      [
+        {
+          kind: "reply",
+          title: "Investigate PR #417",
+          body: "Checkout retries double-charge when the webhook times out.",
+        },
+      ],
+    );
+  }).pipe(Effect.provide(resultsLayer)),
+);

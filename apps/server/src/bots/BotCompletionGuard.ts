@@ -14,6 +14,8 @@ import * as Schema from "effect/Schema";
 import * as LocalJobRunner from "../localJobs/LocalJobRunner.ts";
 import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import * as BotGeneration from "./BotGeneration.ts";
+import { botWritingGuidance } from "./BotCardGuidance.ts";
+import { botCardReferenceField } from "./BotCardValidation.ts";
 import { WorkerdBotsClient, failure, invalidChoices } from "./WorkerdBotsClient.ts";
 
 const decode = Schema.decodeEffect(
@@ -131,6 +133,8 @@ export const make = Effect.fn("BotCompletionGuard.make")(function* (
     if (input.kind !== "done") return yield* client.post(input);
     const invalid = invalidChoices(input);
     if (invalid) return yield* invalid;
+    const field = botCardReferenceField(input);
+    if (field) return yield* failure(`Card not posted. Rewrite ${field}. ${botWritingGuidance}`);
     const check = yield* inspect(input, input);
     const verdict = yield* verify(input).pipe(
       Effect.timeout("35 seconds"),

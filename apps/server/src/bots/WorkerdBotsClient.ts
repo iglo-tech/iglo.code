@@ -8,7 +8,8 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Request from "effect/http/HttpClientRequest";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { loadFleetConnection } from "../FleetSettings.ts";
-import { botCardGuidance } from "./BotCardGuidance.ts";
+import { botCardGuidance, botWritingGuidance } from "./BotCardGuidance.ts";
+import { botCardReferenceField } from "./BotCardValidation.ts";
 
 export { BotsUnavailableError } from "@t3tools/contracts/bots";
 
@@ -103,7 +104,7 @@ export const makeClient = (
         readonly reportRunId?: RunId | undefined;
       },
     ) => request("bots/" + segment(id) + "/threads", B.ThreadResult, input),
-    post: (
+    post: Effect.fn("WorkerdBotsClient.post")(function* (
       input: typeof B.PostInput.Type &
         B.BotTarget & {
           botId: string;
@@ -112,20 +113,22 @@ export const makeClient = (
           readonly automaticResult?: boolean;
           readonly reportRunId?: RunId | undefined;
         },
-    ) => {
+    ) {
       const invalid = invalidChoices(input);
-      if (invalid) return Effect.fail(invalid);
+      if (invalid) return yield* invalid;
+      const field = input.automaticResult ? undefined : botCardReferenceField(input);
+      if (field) return yield* failure(`Card not posted. Rewrite ${field}. ${botWritingGuidance}`);
       const { items } = input;
       if (items?.some((item) => item.kind !== items[0]?.kind))
-        return Effect.fail(failure(`Card not posted. ${botCardGuidance}`));
-      return request(
+        return yield* failure(`Card not posted. ${botCardGuidance}`);
+      return yield* request(
         "cards",
         B.PostResult,
         input.kind === "done" || input.kind === "reply"
           ? { ...input, selectionMode: "none" }
           : input,
       );
-    },
+    }),
     answer: ({ cardId, answer }: Pick<typeof B.AnswerInput.Type, "cardId" | "answer">) =>
       request("cards/" + segment(cardId) + "/answer", B.CardResult, { answer }),
     setStatus: ({ cardId, ...body }: typeof B.StatusInput.Type) =>

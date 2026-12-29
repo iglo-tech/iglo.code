@@ -31,6 +31,22 @@ const input = {
 } as const;
 const recent = () => Effect.succeed(["Add a health check to acme/app."]);
 
+it.effect("rejects done cards with PR or issue references before LLM verification", () =>
+  Effect.gen(function* () {
+    const client = yield* WorkerdBotsClient;
+    let calls = 0;
+    const guard = yield* make(state, recent, () => {
+      calls++;
+      return Effect.succeed('{"verdict":"done","suggestedKind":"reply","reason":"Verified."}');
+    });
+    const error = yield* Effect.flip(guard.post({ ...input, body: "Merged PR-417." }));
+    assert.equal(error._tag, "BotsError");
+    assert.match(error.message, /rewrite body.*PR or issue numbers/i);
+    assert.equal(calls, 0);
+    assert.deepEqual(yield* client.cards({ status: "all" }), { version: 1, cards: [] });
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect(
   "rejects negative verdicts for proposals, non-execution and open questions without writing",
   () =>

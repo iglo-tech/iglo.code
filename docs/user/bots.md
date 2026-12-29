@@ -20,6 +20,8 @@ When a bot splits a request into independent tasks in the same project, each tas
 
 Blockers come first, followed by decisions, questions, replies and completed work. Choose a card in the sidebar or use **@ Topic** on the dashboard. The **Replying to** line shows which task will receive your message.
 
+Bots should explain each change and its trade-offs in plain language so you can decide without opening GitHub. This applies to every title, message, option, point and reply. If a bot posts a card with a pull request or issue number, the server asks it to rewrite the card before it reaches your inbox.
+
 - Select an option, or several when checkboxes appear. Choose **+ Comment** beside any option or point to respond to it. Escape collapses the input and keeps your comment. You can also add a general note.
 - **Explain**, **Describe**, **Recommend** and **Visualize** add context inside the card without waking the thread.
 - **Send** or Enter sends the whole card response, including collapsed comments, to the task that posted it.

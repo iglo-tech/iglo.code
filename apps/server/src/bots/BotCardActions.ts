@@ -3,6 +3,7 @@ import type * as B from "@t3tools/contracts/bots";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { rejectViewportHeight } from "../htmlRender/HtmlRender.ts";
+import { botWritingGuidance } from "./BotCardGuidance.ts";
 import type { Generate } from "./BotGeneration.ts";
 import type { BotThreads } from "./BotThreads.ts";
 import { WorkerdBotsClient, failure } from "./WorkerdBotsClient.ts";
@@ -50,10 +51,7 @@ export const make = Effect.fn("BotCardActions.make")(function* (
       : "Write concise Markdown for the user.";
     const result = yield* generate(
       bot,
-      input.action +
-        " the card or specified item. " +
-        instructions +
-        "\n" +
+      `${input.action} the card or specified item. ${botWritingGuidance} ${instructions}\n` +
         encodePrompt({
           title: card.title,
           body: card.body,

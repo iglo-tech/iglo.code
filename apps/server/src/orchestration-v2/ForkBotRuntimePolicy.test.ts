@@ -1,7 +1,9 @@
 import { assert, it } from "@effect/vitest";
 import { CommandId, EventId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BOT_BRIEF_MAX_LENGTH } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { BOT_INSTRUCTIONS_MAX_BYTES } from "@t3tools/provider-core/server/botInstructions";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -209,6 +211,14 @@ it.effect("a bot keeps its brief, shows as a bot in the shell, and carries its i
     assert.include(standing, "bot_thread_update");
     assert.include(standing, "stand alone");
     assert.include(standing, "Open thread");
+    for (const thread of [bot, worker]) {
+      const brief = "界".repeat(BOT_BRIEF_MAX_LENGTH);
+      const policy = yield* resolve({ ...thread, bot: { ...thread.bot, brief } });
+      const text = policy.botInstructions ?? "";
+      assert.include(text, "Never use PR or issue numbers");
+      assert.include(text, brief);
+      assert.isBelow(new TextEncoder().encode(text).length, BOT_INSTRUCTIONS_MAX_BYTES);
+    }
     const launch = {
       createdBy: "agent",
       creationSource: "mcp",

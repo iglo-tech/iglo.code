@@ -1,3 +1,6 @@
+export const botWritingGuidance =
+  "Never use PR or issue numbers or link to those pages. Make every card title, body, option, point and reply self-contained. Explain the feature, bug, change or trade-off in plain language so the user can decide without opening GitHub.";
+
 export const botCardGuidance =
   "Use blocker for an obstacle, decision for a choice, question for missing input, reply for explanations or proposals. Reserve done for fully executed and verified requests. Never mark plans, answers or unfinished work done. Keep replies active. Close only after an accepted done card. " +
   "Never mix option and point items. Post separate cards for independent questions or decisions. " +

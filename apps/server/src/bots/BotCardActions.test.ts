@@ -13,6 +13,7 @@ it.effect("reads context without appending and stores escaped themed visualizati
       () => Effect.succeed(messages),
       (_bot, prompt) => {
         assert.include(prompt, "Prior turn");
+        assert.include(prompt, "Never use PR or issue numbers");
         return Effect.succeed(
           prompt.includes("visualize")
             ? "```json\n" +
