@@ -750,6 +750,175 @@ it("requires a fresh full reading, and caps refused continuations until the limi
     "cleared",
   );
 });
+
+it("probes undated usage_limit failures when externalUsage coexists with live windows, but not when external-only", () => {
+  const undated = {
+    ...failedThread(HOUR_MS, -3 * HOUR_MS),
+    usageLimitResetAt: null,
+    latestRunModel: "gpt-5.4",
+    failedProvider: "codex",
+  };
+  const preFailure = reading(nowMs - 2 * HOUR_MS, 0, nowMs + HOUR_MS);
+  const externalUsage = {
+    label: "OpenCode Console",
+    url: "https://console.example.com/usage",
+  };
+  const withWindows: ServerProvider = {
+    ...preFailure,
+    usageLimits: {
+      ...preFailure.usageLimits!,
+      externalUsage,
+    },
+  };
+  const externalOnly: ServerProvider = {
+    ...preFailure,
+    usageLimits: {
+      ...preFailure.usageLimits!,
+      windows: [],
+      externalUsage,
+    },
+  };
+  assert.equal(resolveLimit(undated, withWindows, [], nowMs).live, "waiting");
+  assert.equal(resolveLimit(undated, externalOnly, [], nowMs).live, undefined);
+});
+
+it.effect(
+  "pinning a limit-snoozed thread clears limitRecovery.snooze so a live reset shift does not re-snooze it",
+  () =>
+    Effect.gen(function* () {
+      const sink = yield* EventSink.EventSinkV2;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const now = yield* DateTime.now;
+      const start = DateTime.toEpochMillis(now);
+      const resetAt = DateTime.formatIso(DateTime.add(now, { days: 6 }));
+      const threadId = ThreadId.make("pinned-limit-snooze");
+      const runId = RunId.make("run:pinned-limit-snooze");
+
+      yield* sink.write({
+        events: [
+          threadCreatedEvent(
+            "create:pinned-limit-snooze",
+            makeThread(threadId, now, {
+              snoozedUntil: DateTime.makeUnsafe(resetAt),
+              limitRecovery: { runId, resetAt, autoResume: true, snooze: true },
+            }),
+          ),
+          runEvent(
+            "run:pinned-limit-snooze",
+            "run.created",
+            makeRun(threadId, runId, now, {
+              ordinal: 2,
+              status: "failed",
+              completedAt: now,
+              userMessageId: MessageId.make("message:pinned-limit-snooze"),
+            }),
+            now,
+          ),
+          turnItemUpdatedEvent("error:pinned-limit-snooze", {
+            ...makeDynamicToolItem(threadId, TurnItemId.make("item:pinned-limit-snooze"), now, {
+              runId,
+              status: "failed",
+            }),
+            type: "error",
+            failure: {
+              class: "usage_limit",
+              message: "Quota exhausted",
+              code: null,
+              retryable: null,
+              resetAt,
+            },
+          }),
+        ],
+      });
+
+      const registry = yield* ProviderRegistry.ProviderRegistry.pipe(
+        Effect.provide(ProviderRegistry.layerEmpty),
+      );
+      let provider = reading(start, 0, start + HOUR_MS);
+      const updates = yield* Queue.unbounded<readonly ServerProvider[]>();
+      const hubUpdates = yield* Queue.unbounded<readonly UsageLimitSourceSnapshot[]>();
+      let sweep: Effect.Effect<void> = Effect.die("worker did not register");
+      yield* Layer.build(
+        UsageLimitRecoveryWorker.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.succeed(UsageLimitSources.UsageLimitSources, {
+                current: Effect.succeed([]),
+                streamChanges: Stream.fromQueue(hubUpdates),
+                refresh: Effect.die("unrelated sources"),
+                refreshHubs: () => Effect.void,
+                consumeResetCredit: () => Effect.die("unused"),
+              }),
+              Layer.succeed(BackgroundPolicy.BackgroundPolicy, {
+                shouldRunHostWork: Effect.succeed(true),
+                shouldRunScopeWork: () => Effect.succeed(false),
+                shouldRunOpportunisticWork: Effect.succeed(false),
+                snapshot: Effect.die("unused"),
+                reportClientActivity: () => Effect.void,
+                removeRpcClient: () => Effect.void,
+              }),
+              Layer.succeed(ProviderRegistry.ProviderRegistry, {
+                ...registry,
+                getProviders: Effect.sync(() => [provider]),
+                streamChanges: Stream.fromQueue(updates),
+                refreshUsageLimits: () => Effect.void,
+              }),
+              Layer.succeed(Scheduler.Scheduler, {
+                register: <E, R>(_name: string, work: Effect.Effect<void, E, R>) =>
+                  Effect.gen(function* () {
+                    const context = yield* Effect.context<R>();
+                    sweep = work.pipe(Effect.provideContext(context), Effect.orDie);
+                  }),
+              }),
+            ),
+          ),
+        ),
+      );
+
+      yield* orchestrator.dispatch({
+        type: "thread.pin",
+        commandId: CommandId.make("pin:pinned-limit-snooze"),
+        threadId,
+      });
+
+      const afterPin = yield* threads.getThreadShell(threadId);
+      assert.isNotNull(afterPin?.pinnedAt);
+      assert.isNull(afterPin?.snoozedUntil);
+      assert.isFalse(afterPin?.limitRecovery?.snooze);
+
+      const shiftedAt = start + 48 * HOUR_MS;
+      yield* TestClock.adjust(1);
+      provider = reading(yield* Clock.currentTimeMillis, 100, shiftedAt, start + HOUR_MS);
+      yield* Queue.offer(updates, [provider]);
+      yield* TestClock.adjust(1);
+      yield* sweep;
+
+      const afterShift = yield* threads.getThreadShell(threadId);
+      assert.equal(
+        afterShift?.limitRecovery?.resetAt,
+        DateTime.formatIso(DateTime.makeUnsafe(shiftedAt)),
+      );
+      assert.isFalse(afterShift?.limitRecovery?.snooze);
+      assert.isNull(afterShift?.snoozedUntil);
+    }).pipe(
+      Effect.provide(
+        McpToolkitSupport.makeMcpTestBaseLayer({
+          settings: { autoResumeLimitedThreads: true, snoozeLimitedThreads: true },
+          adapterRegistry: ProviderAdapterRegistry.layerSingle(
+            McpToolkitSupport.makeScriptedProviderAdapter({
+              instanceId: ProviderInstanceId.make("codex"),
+              driver: ProviderDriverKind.make("codex"),
+              model: "gpt-5.4",
+              capabilities: CodexProviderCapabilities,
+              cwd: process.cwd(),
+              turns: [],
+            }),
+          ),
+        }),
+      ),
+    ),
+);
 describe("limitRecoveryCommand arming", () => {
   it("does not freshly arm a failure whose reset passed days ago", () => {
     const thread = failedThread(5 * 24 * HOUR_MS, 4 * 24 * HOUR_MS);

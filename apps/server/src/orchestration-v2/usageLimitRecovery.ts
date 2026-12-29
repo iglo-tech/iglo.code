@@ -102,7 +102,7 @@ export function resolveLimit(
     (provider.usageLimits &&
       provider.usageLimits.unavailable?.reason !== "unsupported" &&
       !provider.usageLimits.needsUsageAccess &&
-      !provider.usageLimits.externalUsage);
+      (!provider.usageLimits.externalUsage || provider.usageLimits.windows.length > 0));
   if (deadline === undefined && (fallback > stopped || !canProbe)) return thread;
   const at = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
   if (deadline === 0) {
