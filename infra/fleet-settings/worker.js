@@ -168,7 +168,13 @@ export class Bots extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec(`
+    ctx.storage.transactionSync(() => {
+      const previous = this.first(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='bot_cards'",
+      );
+      const migrate = previous && !previous.sql.includes("'reply'");
+      if (migrate) this.sql.exec("ALTER TABLE bot_cards RENAME TO bot_cards_old");
+      this.sql.exec(`
       CREATE TABLE IF NOT EXISTS meta (
         key TEXT PRIMARY KEY,
         value INTEGER NOT NULL
@@ -207,7 +213,7 @@ export class Bots extends DurableObject {
         environment_id TEXT NOT NULL,
         thread_id TEXT NOT NULL,
         dedupe_key TEXT,
-        kind TEXT NOT NULL CHECK(kind IN ('decision', 'question', 'blocker', 'done')),
+        kind TEXT NOT NULL CHECK(kind IN ('decision', 'question', 'blocker', 'reply', 'done')),
         title TEXT NOT NULL,
         body TEXT NOT NULL,
         items_json TEXT NOT NULL DEFAULT '[]',
@@ -216,9 +222,15 @@ export class Bots extends DurableObject {
         answer_json TEXT,
         enrichments_json TEXT NOT NULL DEFAULT '[]',
         created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        verified_for INTEGER
       );
-
+    `);
+      if (migrate) {
+        this.sql.exec("INSERT INTO bot_cards SELECT *, NULL FROM bot_cards_old");
+        this.sql.exec("DROP TABLE bot_cards_old");
+      }
+      this.sql.exec(`
       CREATE INDEX IF NOT EXISTS idx_bot_threads_bot_status ON bot_threads(bot_id, status, updated_at DESC);
       CREATE INDEX IF NOT EXISTS idx_bot_cards_bot_status ON bot_cards(bot_id, status, updated_at DESC);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_bot_cards_open_dedupe
@@ -226,6 +238,7 @@ export class Bots extends DurableObject {
         WHERE dedupe_key IS NOT NULL AND status IN ('open', 'later');
       INSERT OR IGNORE INTO meta(key,value) VALUES ('version',0);
     `);
+    });
   }
 
   first(query, ...args) {
@@ -258,6 +271,11 @@ export class Bots extends DurableObject {
     const input = await readBody(request);
     if (input instanceof Response) return input;
     return this.ctx.storage.transactionSync(() => {
+      if (
+        input.expectedVersion !== undefined &&
+        input.expectedVersion !== this.first("SELECT value FROM meta WHERE key='version'").value
+      )
+        return error("Bot cards changed. Check pending work and retry.", 409);
       const result =
         resource === "bots" ? this.writeBot(id, action, input) : this.writeCard(id, action, input);
       if (result instanceof Response) return result;
@@ -305,14 +323,21 @@ export class Bots extends DurableObject {
         return error("Invalid sinceVersion");
       if (Number(since) === version) return { unchanged: true };
     }
+    const environmentId = params.get("environmentId");
+    const threadId = params.get("threadId");
     const cards = this.sql.exec(
       `SELECT * FROM bot_cards WHERE (? IS NULL OR bot_id=?) AND (?='all' OR status=?)
-      ORDER BY CASE kind WHEN 'blocker' THEN 0 WHEN 'decision' THEN 1 WHEN 'question' THEN 2 ELSE 3 END,
+      AND (? IS NULL OR environment_id=?) AND (? IS NULL OR thread_id=?)
+      ORDER BY CASE kind WHEN 'blocker' THEN 0 WHEN 'decision' THEN 1 WHEN 'question' THEN 2 WHEN 'reply' THEN 3 ELSE 4 END,
       updated_at DESC`,
       botId,
       botId,
       status,
       status,
+      environmentId,
+      environmentId,
+      threadId,
+      threadId,
     );
     return { cards: cards.toArray().map(record) };
   }
@@ -441,17 +466,24 @@ export class Bots extends DurableObject {
         title,
         body,
         items = [],
-        selectionMode = "single",
+        selectionMode = kind === "reply" || kind === "done" ? "none" : "single",
       } = input;
       if (
         ![botId, environmentId, threadId, title].every(nonempty) ||
         typeof body !== "string" ||
         !optionalString(input.dedupeKey) ||
-        !["decision", "question", "blocker", "done"].includes(kind) ||
+        !["decision", "question", "blocker", "reply", "done"].includes(kind) ||
         !validItems(items) ||
         !["none", "single", "multi"].includes(selectionMode)
       )
         return error("Invalid card");
+      if (
+        (kind === "reply" || kind === "done") &&
+        (selectionMode !== "none" || items.some((item) => item.kind === "option"))
+      )
+        return error(
+          'Use kind "decision" or "question" for choices. Reply and done require selectionMode "none" and no options.',
+        );
       if (items.some((item) => item.kind !== items[0].kind))
         return error(
           "Never mix option and point items. Use one option per choice with its details in the description and only shared context in the body. Use points alone for standalone facts or omit items.",
@@ -459,11 +491,17 @@ export class Bots extends DurableObject {
       if (!this.first("SELECT id FROM bots WHERE id=?", botId)) return error("Unknown bot", 404);
       const thread = this.registerThread(botId, { environmentId, threadId, title }, now, true);
       if (thread instanceof Response) return thread;
+      if (kind !== "done" && thread.thread.status === "closed")
+        this.sql.exec(
+          "UPDATE bot_threads SET status='active', updated_at=? WHERE id=?",
+          now,
+          thread.thread.id,
+        );
       const existing = this.pendingCard(input);
       const row = this.first(
         `INSERT INTO bot_cards
-        (id,bot_id,environment_id,thread_id,dedupe_key,kind,title,body,items_json,selection_mode,status,created_at,updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,'open',?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,
+        (id,bot_id,environment_id,thread_id,dedupe_key,kind,title,body,items_json,selection_mode,status,created_at,updated_at,verified_for)
+        VALUES (?,?,?,?,?,?,?,?,?,?,'open',?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,verified_for=excluded.verified_for,
         title=excluded.title,body=excluded.body,items_json=excluded.items_json,selection_mode=excluded.selection_mode,
         updated_at=excluded.updated_at RETURNING *`,
         existing?.id ?? crypto.randomUUID(),
@@ -478,6 +516,7 @@ export class Bots extends DurableObject {
         selectionMode,
         now,
         now,
+        kind === "done" && Number.isSafeInteger(input.verifiedFor) ? input.verifiedFor : null,
       );
       return { card: record(row), created: !existing };
     }

@@ -20,9 +20,8 @@ const other = "b".repeat(32);
 let env;
 const databases = [];
 
-function binding(Type) {
-  const db = new NodeSqlite.DatabaseSync(":memory:");
-  databases.push(db);
+function binding(Type, db = new NodeSqlite.DatabaseSync(":memory:")) {
+  if (!databases.includes(db)) databases.push(db);
   const storage = {
     sql: {
       exec(query, ...args) {
@@ -47,7 +46,7 @@ function binding(Type) {
     },
   };
   const instance = new Type({ storage }, {});
-  return { getByName: () => instance };
+  return { db, getByName: () => instance };
 }
 
 beforeEach(() => {
@@ -166,14 +165,15 @@ it("keeps one mapping per environment and thread, including closed threads", asy
   await request(path, { ...thread, status: "closed", summary: "Finished" });
   await request("bots/two/threads", thread, 409);
   await request("cards", { ...card, botId: "two" }, 409);
-  await request("cards", card);
   expect((await request(path + "?status=all")).threads).toHaveLength(2);
   expect(await request(path + "?status=active")).toMatchObject({ threads: [{ id: "other:t" }] });
   expect(await request(path + "?status=closed")).toMatchObject({
     threads: [{ ...thread, summary: "Finished" }],
   });
-  await request(path, thread);
-  expect((await request(path)).threads).toHaveLength(2);
+  await request("cards", card);
+  expect((await request(path)).threads).toContainEqual(
+    expect.objectContaining({ ...thread, summary: "Finished", status: "active" }),
+  );
 });
 
 it("rejects mixed items before registering a thread or replacing a pending card", async () => {
@@ -217,11 +217,18 @@ it("deduplicates pending cards across hosts and polls a single committed revisio
 
 it("orders by priority then newest update and does not deduplicate without a key", async () => {
   await request("bots", bot);
-  for (const kind of ["done", "question", "decision", "blocker", "question"]) {
-    await request("cards", { ...card, kind, dedupeKey: undefined });
+  for (const kind of ["done", "reply", "question", "decision", "blocker", "question"]) {
+    await request("cards", { ...card, kind, items: [], dedupeKey: undefined });
   }
   const { cards } = await request("cards");
-  expect(cards.map((c) => c.kind)).toEqual(["blocker", "decision", "question", "question", "done"]);
+  expect(cards.map((c) => c.kind)).toEqual([
+    "blocker",
+    "decision",
+    "question",
+    "question",
+    "reply",
+    "done",
+  ]);
   expect(cards[2].updatedAt).toBeGreaterThanOrEqual(cards[3].updatedAt);
 });
 
@@ -343,4 +350,53 @@ it("reports missing bots and cards without creating orphan rows", async () => {
   await request("cards", card, 404);
   for (const action of ["answer", "status", "enrich"]) await request("cards/x/" + action, {}, 404);
   expect(await request("cards")).toEqual({ version: 0, cards: [] });
+});
+
+it("upgrades four-kind cards without changing answers, enrichments, pending keys or version", async () => {
+  const { db } = env.BOTS;
+  const schema = db.prepare("SELECT sql FROM sqlite_master WHERE name='bot_cards'").get().sql;
+  db.exec("DROP TABLE bot_cards");
+  db.exec(schema.replace("'reply', ", "").replace(/,\s*verified_for INTEGER/, ""));
+  db.exec(`CREATE INDEX idx_bot_cards_bot_status ON bot_cards(bot_id,status,updated_at DESC);
+    CREATE UNIQUE INDEX idx_bot_cards_open_dedupe ON bot_cards(bot_id,environment_id,thread_id,dedupe_key)
+    WHERE dedupe_key IS NOT NULL AND status IN ('open','later')`);
+  await request("bots", bot);
+  db.prepare(
+    `INSERT INTO bot_cards VALUES ('a','one','host','t','k','question','Title','Body',?,'single','open',NULL,'[]',1,2)`,
+  ).run(JSON.stringify(card.items));
+  await request("cards/a/enrich", enrich);
+  await request("cards/a/answer", { answer: { selectedOptionIds: ["a"] } });
+  db.exec(
+    `INSERT INTO bot_cards VALUES ('b','one','host','t','k','blocker','Help','Body','[]','none','later',NULL,'[]',3,4)`,
+  );
+  const before = await request("cards?status=all");
+  env.BOTS = binding(Bots, db);
+  expect(await request("cards?status=all")).toEqual({
+    ...before,
+    cards: before.cards.map((c) => ({ ...c, verifiedFor: null })),
+  });
+  expect(
+    db
+      .prepare("SELECT name FROM sqlite_master WHERE name LIKE 'idx_bot_cards_%' ORDER BY name")
+      .all()
+      .map((row) => row.name),
+  ).toEqual(["idx_bot_cards_bot_status", "idx_bot_cards_open_dedupe"]);
+  expect(
+    await request("cards", { ...card, dedupeKey: "k", kind: "reply", items: [] }),
+  ).toMatchObject({ created: false, card: { id: "b", kind: "reply", selectionMode: "none" } });
+});
+
+it("rejects choices on replies and completions before registering a thread", async () => {
+  await request("bots", bot);
+  for (const kind of ["reply", "done"]) {
+    for (const input of [
+      { items: card.items },
+      { items: [], selectionMode: "single" },
+      { items: [], selectionMode: "multi" },
+    ])
+      expect((await request("cards", { ...card, kind, ...input }, 400)).error).toMatch(
+        /decision.*question/,
+      );
+  }
+  expect(await request("bots/one/threads")).toEqual({ version: 1, threads: [] });
 });

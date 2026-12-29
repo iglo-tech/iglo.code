@@ -6,7 +6,7 @@ const optional = Schema.optionalKey;
 const text = Schema.NonEmptyString;
 export const BotId = text;
 export const BotCardId = text;
-export const BotCardKind = Schema.Literals(["decision", "question", "blocker", "done"]);
+export const BotCardKind = Schema.Literals(["decision", "question", "blocker", "reply", "done"]);
 export const BotCardStatus = Schema.Literals(["open", "later", "answered", "dismissed"]);
 export const BotCardSelectionMode = Schema.Literals(["none", "single", "multi"]);
 export const BotCardActionKind = Schema.Literals(["explain", "describe", "recommend", "visualize"]);
@@ -94,6 +94,7 @@ export const BotCardRecord = Schema.Struct({
   id: BotCardId,
   botId: BotId,
   dedupeKey: nullable,
+  verifiedFor: optional(Schema.NullOr(Schema.Int)),
   items,
   selectionMode: BotCardSelectionMode,
   status: BotCardStatus,

@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
+import * as BotCompletionGuard from "../../../bots/BotCompletionGuard.ts";
 import { botCardGuidance } from "../../../bots/BotCardGuidance.ts";
 import { WorkerdBotsClient } from "../../../bots/WorkerdBotsClient.ts";
 import { ThreadManagementService } from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -12,7 +13,12 @@ import { McpInvocationContext, hiddenFromOutsideClients } from "../../McpInvocat
 const shared = {
   failure: OrchestratorMcpFailure,
   failureMode: "return" as const,
-  dependencies: [McpInvocationContext, ThreadManagementService, WorkerdBotsClient],
+  dependencies: [
+    McpInvocationContext,
+    ThreadManagementService,
+    WorkerdBotsClient,
+    BotCompletionGuard.BotCompletionGuard,
+  ],
 };
 export const ResolveInput = Schema.Struct({
   cardId: B.BotCardId,
@@ -25,7 +31,7 @@ export const UpdateInput = Schema.Struct({
 export const BotsToolkit = Toolkit.make(
   Tool.make("bot_card_post", {
     ...shared,
-    description: `Ask for a decision, question or blocker, or report a finished task. No progress cards. ${botCardGuidance} Reuse dedupeKey to update a pending card. Outside a bot thread pass botId to escalate.`,
+    description: `No progress cards. ${botCardGuidance} Reuse dedupeKey to update a pending card. Outside a bot thread pass botId to escalate.`,
     parameters: B.PostInput,
     success: B.PostResult,
   }).annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),
@@ -37,7 +43,8 @@ export const BotsToolkit = Toolkit.make(
   }).annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),
   Tool.make("bot_thread_update", {
     ...shared,
-    description: "Update this bot thread’s one-sentence routing summary. Close when finished.",
+    description:
+      "Update this bot thread’s one-sentence routing summary. Use closed only after verified completion reported in an accepted done card. Keep replies, questions, decisions and blockers active.",
     parameters: UpdateInput,
     success: B.ThreadResult,
   }).annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),

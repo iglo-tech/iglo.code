@@ -304,17 +304,22 @@ function rollbackEndedBackgroundWork(input: {
   );
 }
 
-export function derivePendingBackgroundWork(input: {
-  readonly latestRun: PendingBackgroundWorkRun | null | undefined;
+interface BackgroundWorkInput {
   readonly providerThreads: ReadonlyArray<PendingBackgroundWorkProviderThread>;
   readonly turnItems: ReadonlyArray<PendingBackgroundWorkTurnItem>;
   readonly activeProviderThreadId?: string | null;
-  readonly hasActiveRun?: boolean;
   /** Excludes rolled-back runs; optional only when the caller already filtered them, as SQL shell reads do. */
   readonly runs?: ReadonlyArray<PendingBackgroundWorkRun>;
   readonly pullRequests?: ReadonlyArray<PendingBackgroundWorkPullRequest> | undefined;
   readonly backgroundWaits?: ReadonlyArray<OrchestrationV2BackgroundWait> | undefined;
-}): ReadonlyArray<PendingBackgroundWorkTask> {
+}
+
+export function derivePendingBackgroundWork(
+  input: BackgroundWorkInput & {
+    readonly latestRun: PendingBackgroundWorkRun | null | undefined;
+    readonly hasActiveRun?: boolean;
+  },
+): ReadonlyArray<PendingBackgroundWorkTask> {
   const hasActiveRun =
     input.hasActiveRun ??
     input.runs?.some(
@@ -331,7 +336,13 @@ export function derivePendingBackgroundWork(input: {
   if (!SETTLED_FOR_BACKGROUND_WAIT_RUN_STATUSES.has(input.latestRun.status)) {
     return [];
   }
+  return deriveBackgroundWork(input);
+}
 
+/** Completion checks inside a running turn cannot wait for the shell's settled-run gate. */
+export function deriveBackgroundWork(
+  input: BackgroundWorkInput,
+): ReadonlyArray<PendingBackgroundWorkTask> {
   const byTaskId = new Map<string, PendingBackgroundWorkTask>();
 
   const providerThreads =

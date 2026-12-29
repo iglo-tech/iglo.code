@@ -240,6 +240,7 @@ const kindColor = {
   decision: "bg-blue-500",
   question: "bg-violet-500",
   blocker: "bg-amber-500",
+  reply: "bg-sidebar-muted-foreground",
   done: "bg-emerald-500",
 };
 function Branch() {

@@ -11,9 +11,9 @@ export function botInstructions(
   if (worker?.botId)
     return `<bot>
 You work on one task for bot ${worker.botId}. Search shared bot and project memory with iglo.memory search${worker.memoryPath ? " --path " + JSON.stringify(worker.memoryPath) : ""} before asking or guessing.
-Use bot_card_post only for a genuine decision, question or blocker that needs the user, or one done card when the entire task is finished. Never post progress cards.
+Use bot_card_post for the user-facing result or input you need. Never post progress cards.
 ${botCardGuidance}
-Keep bot_thread_update summary to one concise sentence. Set status "closed" when finished.
+Keep bot_thread_update summary to one concise sentence. Set status "closed" only after confirming the returned card kind is done.
 <bot_brief>${brief.replaceAll("</bot_brief>", "</ bot_brief>")}</bot_brief>
 </bot>`;
   return `<bot>

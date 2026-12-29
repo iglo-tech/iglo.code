@@ -12,12 +12,14 @@ On the dashboard, type a request and press Enter. The router can continue an exi
 
 ## Answer cards
 
-Blockers come first, followed by decisions, questions and completed work. **Open thread** shows the conversation behind a card.
+Blockers come first, followed by decisions, questions, replies and completed work. **Open thread** shows the conversation behind a card.
 
 - Select an option, or several when checkboxes appear. Choose **+ Comment** beside any option or point to respond to it. Escape collapses the input and keeps your comment. You can also add a general note.
 - **Explain**, **Describe**, **Recommend** and **Visualize** add context inside the card without waking the thread.
 - **Send** or Command+Enter (Ctrl+Enter on Windows and Linux) sends the whole card response, including collapsed comments. **Stage** holds it in the bottom tray. Review answers there, edit or remove one, send it separately, or send the batch. Send staged answers before leaving the dashboard.
-- On completed work, **Ack** closes the card silently. Use **Reply** for a follow-up.
+- **Reply** is an answer, explanation or proposal. **Done** means a separate check accepted the reported outcome for your request. If that check is unavailable, you’ll see **Reply**. On either card, **Ack** closes the card silently. Send a comment or type a follow-up to continue.
+
+Workers can close a topic only after a **Done** card for the latest request, once background work finishes and no other kind of card remains open or set aside for later.
 
 Use the card menu to put a card aside for **Later** or **Dismiss** it. Expand **Later** or **Dismissed** and choose **Move back to Open** to bring it back.
 

@@ -89,6 +89,7 @@ const make = Effect.gen(function* () {
       yield* forkParked(
         Stream.runForEach(runner.completions, (completion) =>
           wake(completion).pipe(
+            Effect.ensuring(completion.delivered),
             Effect.catchCause((cause) =>
               Effect.logWarning("waking a thread for a finished local job failed", {
                 jobId: completion.job.id,
