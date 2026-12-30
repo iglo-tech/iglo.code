@@ -7,7 +7,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import * as LocalJobRunner from "./LocalJobRunner.ts";
-import { layerJobs as layer } from "./LocalJobRunner.testkit.ts";
+import { layerJobs as layer, layerJobsAuto } from "./LocalJobRunner.testkit.ts";
 
 const threadId = ThreadId.make("thread:jobs");
 
@@ -148,4 +148,49 @@ it.live("stops a thread before its waiting command can take the released slot", 
     expect((yield* runner.get(first.id)).status).toBe("cancelled");
     expect(yield* runner.get(second.id)).toMatchObject({ status: "cancelled", startedAt: null });
   }).pipe(Effect.provide(layer)),
+);
+
+it.live(
+  "scales default concurrency to host hardware and backfills small jobs past a waiting large job",
+  () =>
+    Effect.gen(function* () {
+      const runner = yield* LocalJobRunner.LocalJobRunner;
+      // 32 GiB / 16 CPU mock host -> 24 GiB RAM budget, 16 CPU budget, 16 auto slots.
+      const blocker = yield* runner.submit({
+        command: "sleep 30",
+        cwd: "/",
+        memoryGb: 16,
+        cpuCores: 8,
+        timeoutMinutes: 1,
+      });
+      expect(blocker.status).toBe("running");
+
+      const largeWaiting = yield* runner.submit({
+        command: "sleep 30",
+        cwd: "/",
+        memoryGb: 16,
+        cpuCores: 8,
+        timeoutMinutes: 1,
+      });
+      expect(largeWaiting.status).toBe("queued");
+
+      // A 2 GB / 2 CPU job fits the remaining 8 GiB / 8 CPU and backfills past the waiting large job.
+      const backfilled = yield* runner.submit({
+        command: "echo fast",
+        cwd: "/",
+        memoryGb: 2,
+        cpuCores: 2,
+        timeoutMinutes: 1,
+        waitFor: "30 seconds",
+      });
+      expect(backfilled.status).toBe("succeeded");
+
+      const snap = yield* runner.snapshot;
+      expect(snap.maxConcurrentJobs).toBe(16);
+      expect(snap.memoryBudgetBytes).toBe(24 * 1024 ** 3);
+      expect(snap.cpuBudgetPercent).toBe(1600);
+
+      yield* runner.cancel(largeWaiting.id, "user");
+      yield* runner.cancel(blocker.id, "user");
+    }).pipe(Effect.scoped, Effect.provide(layerJobsAuto)),
 );

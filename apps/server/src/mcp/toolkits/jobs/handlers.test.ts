@@ -199,19 +199,40 @@ const run = (runtimeMode: RuntimeMode, { scheduled = false, forceStop = false } 
     const toolkit = yield* JobsToolkit.pipe(
       Effect.provide(McpToolAccess.HandlersLayer.layer(JobsHandlers.layer)),
     );
-    const output = yield* toolkit.handle("job_run", { command: "echo done" }).pipe(
-      Stream.unwrap,
-      Stream.runCollect,
-      Effect.map((parts) => parts.at(-1)?.result),
-    );
+    const output = yield* toolkit
+      .handle("job_run", { command: "echo done", memoryGb: 1.5, cpuCores: 3 })
+      .pipe(
+        Stream.unwrap,
+        Stream.runCollect,
+        Effect.map((parts) => parts.at(-1)?.result),
+      );
     const jobs = yield* (yield* LocalJobRunner.LocalJobRunner).threadJobs(threadId);
     if (runtimeMode === "full-access") {
       expect(jobs).toMatchObject([
-        { cwd: project, threadId, priority: scheduled ? "scheduled" : "interactive" },
+        {
+          cwd: project,
+          threadId,
+          priority: scheduled ? "scheduled" : "interactive",
+          profile: "small",
+          memoryLimitBytes: 1536 * 1024 * 1024,
+          cpuLimitPercent: 300,
+        },
       ]);
       expect(output).toMatchObject({
         job: { jobId: jobs[0]?.id },
         message: expect.stringContaining("wakes this thread"),
+      });
+      const listOutput = yield* toolkit.handle("job", { action: "list" }).pipe(
+        Stream.unwrap,
+        Stream.runCollect,
+        Effect.map((parts) => parts.at(-1)?.result),
+      );
+      expect(listOutput).toMatchObject({
+        queue: {
+          maxConcurrentJobs: 1,
+          memoryBudgetGb: expect.any(Number),
+          cpuBudgetCores: expect.any(Number),
+        },
       });
       const event = yield* (yield* OrchestratorV2).streamDomainEventsFrom(0).pipe(
         Stream.filter((e) => e.type === "message.updated" && e.payload.notification !== undefined),

@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/node-builtin-import -- job ids and the machine's RAM size come from the host.
+// oxlint-disable effecttsgo/node-builtin-import -- job ids and the machine's RAM/CPU size come from the host.
 import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
 
@@ -16,6 +16,7 @@ import {
 } from "@t3tools/contracts/localJobs";
 import { type ProjectId, type ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
 import type { PendingBackgroundWorkLocalJob } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -37,12 +38,23 @@ import * as HostHealthService from "../hostHealth/HostHealthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { subscribeBeforeSnapshotWithoutMutex } from "../utils/subscribeBeforeSnapshot.ts";
 import * as LocalJobSandbox from "./LocalJobSandbox.ts";
-import { compareQueued, headMayStart, JobLog, jobReport, profileLimits } from "./localJobQueue.ts";
+import {
+  capJobResources,
+  compareQueued,
+  effectiveHostLimits,
+  JobLog,
+  jobReport,
+  type LiveHostResources,
+  resolveRequestedResources,
+  selectJobsToStart,
+} from "./localJobQueue.ts";
 
 export interface LocalJobSubmission {
   readonly command: string;
   readonly cwd: string;
   readonly label?: string | undefined;
+  readonly memoryGb?: number | undefined;
+  readonly cpuCores?: number | undefined;
   readonly profile?: LocalJobProfile | undefined;
   readonly priority?: LocalJobPriority | undefined;
   readonly timeoutMinutes: number;
@@ -98,6 +110,7 @@ export class LocalJobRunner extends Context.Service<
       at?: DateTime.Utc,
     ) => Effect.Effect<boolean>;
     readonly snapshot: Effect.Effect<LocalJobQueueSnapshot>;
+    readonly hostResources: Effect.Effect<LiveHostResources>;
     readonly subscribe: Effect.Effect<
       {
         readonly latest: LocalJobQueueSnapshot;
@@ -117,13 +130,16 @@ const RECENT_IN_SNAPSHOT = 10;
 const DEFAULT_TAIL_LINES = 200;
 const TICK_INTERVAL = Duration.seconds(5);
 const KILL_GRACE = Duration.seconds(5);
-const MiB = 1024 * 1024;
 
 interface JobRecord {
   job: Omit<LocalJob, "queuePosition" | "logBytes">;
+  readonly requestedMemoryMb: number;
+  readonly requestedCpuPercent: number;
   readonly sourceRunId?: RunId | undefined;
   readonly seq: number;
   promotedSeq: number | null;
+  backfillSkips: number;
+  startedAtMs?: number | undefined;
   readonly log: JobLog;
   readonly ended: Deferred.Deferred<LocalJob>;
   fiber: Fiber.Fiber<void> | null;
@@ -149,6 +165,13 @@ const make = Effect.gen(function* () {
   const lock = yield* Semaphore.make(1);
   let seq = 0;
   let memoryUsedPercent: number | null = null;
+  let liveHost: LiveHostResources = {
+    totalMemoryBytes: NodeOS.totalmem(),
+    availableMemoryBytes: null,
+    cpuCores: Math.max(1, NodeOS.cpus().length),
+    cpuUtilizationPercent: null,
+    sampledAtMs: null,
+  };
 
   const changes = yield* PubSub.sliding<LocalJobQueueSnapshot>(8);
   const completionsHub = yield* PubSub.unbounded<LocalJobCompletion>();
@@ -158,21 +181,22 @@ const make = Effect.gen(function* () {
     Effect.orElseSucceed((): LocalJobSettings => DEFAULT_SERVER_SETTINGS.localJobs),
   );
 
-  const budgetOf = (settings: LocalJobSettings) =>
-    sandbox.enforcement === "cgroup"
-      ? {
-          memoryBudgetBytes:
-            settings.memoryBudgetMb === null
-              ? Math.floor(NodeOS.totalmem() / 2)
-              : settings.memoryBudgetMb * MiB,
-          cpuBudgetPercent: settings.cpuBudgetPercent,
-        }
-      : { memoryBudgetBytes: null, cpuBudgetPercent: null };
+  const limitsOf = (settings: LocalJobSettings) =>
+    effectiveHostLimits(settings, {
+      totalMemoryBytes:
+        liveHost.totalMemoryBytes > 0 ? liveHost.totalMemoryBytes : NodeOS.totalmem(),
+      cpuCores: liveHost.cpuCores > 0 ? liveHost.cpuCores : Math.max(1, NodeOS.cpus().length),
+    });
 
   const guardTripped = (settings: LocalJobSettings) =>
     settings.memoryGuardPercent !== null &&
     memoryUsedPercent !== null &&
     memoryUsedPercent >= settings.memoryGuardPercent;
+
+  const reservation = (record: JobRecord) => ({
+    memoryBytes: record.job.memoryLimitBytes,
+    cpuPercent: record.job.cpuLimitPercent,
+  });
 
   const queuedInOrder = () =>
     [...records.values()]
@@ -184,18 +208,16 @@ const make = Effect.gen(function* () {
         ),
       );
 
-  const reservation = (record: JobRecord) => ({
-    memoryBytes: record.job.memoryLimitBytes,
-    cpuPercent: record.job.cpuLimitPercent,
-  });
-
   /** Limits follow the current budget until the job starts. */
-  const applyLimits = (record: JobRecord, budget: ReturnType<typeof budgetOf>) => {
-    const limits = profileLimits(record.job.profile, budget);
+  const applyLimits = (record: JobRecord, budget: ReturnType<typeof limitsOf>) => {
+    const capped = capJobResources(
+      { memoryMb: record.requestedMemoryMb, cpuPercent: record.requestedCpuPercent },
+      budget,
+    );
     record.job = {
       ...record.job,
-      memoryLimitBytes: limits.memoryBytes,
-      cpuLimitPercent: sandbox.enforcement === "cgroup" ? limits.cpuPercent : null,
+      memoryLimitBytes: capped.memoryBytes,
+      cpuLimitPercent: capped.cpuPercent,
     };
   };
 
@@ -215,7 +237,7 @@ const make = Effect.gen(function* () {
   const buildSnapshot = (settings: LocalJobSettings): LocalJobQueueSnapshot => {
     const queue = queuedInOrder();
     const active = running();
-    const budget = budgetOf(settings);
+    const effective = limitsOf(settings);
     const finished = [...records.values()]
       .filter(isFinished)
       .sort((left, right) => right.seq - left.seq)
@@ -223,17 +245,17 @@ const make = Effect.gen(function* () {
     return {
       enforcement: sandbox.enforcement,
       paused: settings.paused,
-      maxConcurrentJobs: settings.maxConcurrentJobs,
-      memoryBudgetBytes: budget.memoryBudgetBytes,
+      maxConcurrentJobs: effective.maxConcurrentJobs,
+      memoryBudgetBytes: effective.memoryBudgetBytes,
       memoryReservedBytes: active.reduce(
         (sum, record) => sum + (record.job.memoryLimitBytes ?? 0),
         0,
       ),
-      cpuBudgetPercent: budget.cpuBudgetPercent,
-      cpuReservedPercent:
-        sandbox.enforcement === "cgroup"
-          ? active.reduce((sum, record) => sum + (record.job.cpuLimitPercent ?? 0), 0)
-          : 0,
+      cpuBudgetPercent: effective.cpuBudgetPercent,
+      cpuReservedPercent: active.reduce(
+        (sum, record) => sum + (record.job.cpuLimitPercent ?? 0),
+        0,
+      ),
       memoryGuard: {
         limitPercent: settings.memoryGuardPercent,
         usedPercent: memoryUsedPercent === null ? null : Math.round(memoryUsedPercent),
@@ -290,13 +312,24 @@ const make = Effect.gen(function* () {
     }
   };
 
-  const sampleMemory = hostHealth.latest.pipe(
-    Effect.map(({ memory }) =>
-      memory.totalBytes > 0
-        ? ((memory.totalBytes - memory.availableBytes) / memory.totalBytes) * 100
-        : null,
+  const sampleHostHealth = hostHealth.latest.pipe(
+    Effect.tap((health) =>
+      Effect.sync(() => {
+        const total = health.memory.totalBytes;
+        memoryUsedPercent =
+          total > 0 ? ((total - health.memory.availableBytes) / total) * 100 : null;
+        liveHost = {
+          totalMemoryBytes: total > 0 ? total : NodeOS.totalmem(),
+          availableMemoryBytes: total > 0 ? health.memory.availableBytes : null,
+          cpuCores:
+            health.metadata.cpuCores > 0
+              ? health.metadata.cpuCores
+              : Math.max(1, NodeOS.cpus().length),
+          cpuUtilizationPercent: health.cpu.utilizationPercent,
+          sampledAtMs: health.sampledAt > 0 ? health.sampledAt : null,
+        };
+      }),
     ),
-    Effect.tap((percent) => Effect.sync(() => (memoryUsedPercent = percent))),
     Effect.ignore,
   );
 
@@ -308,7 +341,7 @@ const make = Effect.gen(function* () {
     record.stoppedBy?.by !== "agent" &&
     record.stoppedBy?.by !== "thread";
 
-  const announce = (record: JobRecord, job: LocalJob) => {
+  const announce = (record: JobRecord, job: LocalJob, memoryBudgetBytes: number | null) => {
     const delivered = Effect.sync(() => pendingWakes.delete(job.id)).pipe(
       Effect.flatMap((removed) => (removed ? publish : Effect.void)),
     );
@@ -317,7 +350,7 @@ const make = Effect.gen(function* () {
       ? PubSub.publish(completionsHub, {
           job,
           sourceRunId: record.sourceRunId,
-          report: jobReport(job, record.log),
+          report: jobReport(job, record.log, memoryBudgetBytes),
           delivered,
         })
       : delivered;
@@ -333,6 +366,7 @@ const make = Effect.gen(function* () {
     },
   ) {
     const endedAt = yield* nowIso;
+    const settings = yield* readSettings;
     const job = yield* lock.withPermits(1)(
       Effect.sync(() => {
         // A job interrupted before its fiber started is finished by `cancel` instead.
@@ -345,7 +379,7 @@ const make = Effect.gen(function* () {
     );
     if (job === null) return;
     yield* Deferred.succeed(record.ended, job);
-    yield* announce(record, job);
+    yield* announce(record, job, limitsOf(settings).memoryBudgetBytes);
   });
 
   const runJob = Effect.fn("LocalJobRunner.runJob")(function* (record: JobRecord) {
@@ -447,26 +481,50 @@ const make = Effect.gen(function* () {
       Effect.forkIn(layerScope),
     );
 
-  /** Starts every job the limits allow, head of the queue first. */
+  /** Starts every job the machine can fit, backfilling smaller same-priority jobs safely. */
   const pump = Effect.gen(function* () {
     const settings = yield* readSettings;
+    yield* sandbox.configureSlice({ cpuQuotaPercent: settings.cpuBudgetPercent });
+    const nowMs = yield* Clock.currentTimeMillis;
     const startedAt = yield* nowIso;
     // Forked under the lock, so `cancel` never sees a running job without its fiber.
     yield* lock.withPermits(1)(
       Effect.gen(function* () {
-        const budget = budgetOf(settings);
+        const effective = limitsOf(settings);
         const limits = {
           paused: settings.paused,
           guardTripped: guardTripped(settings),
-          maxConcurrentJobs: settings.maxConcurrentJobs,
-          ...budget,
+          maxConcurrentJobs: effective.maxConcurrentJobs,
+          memoryBudgetBytes: effective.memoryBudgetBytes,
+          memoryBudgetExplicit: effective.memoryBudgetExplicit,
+          cpuBudgetPercent: effective.cpuBudgetPercent,
+          cpuBudgetExplicit: effective.cpuBudgetExplicit,
+          memoryGuardPercent: settings.memoryGuardPercent,
+          host: liveHost,
+          nowMs,
         };
         const queue = queuedInOrder();
-        for (const record of queue) applyLimits(record, budget);
-        for (const head of queue) {
-          if (!headMayStart(reservation(head), running().map(reservation), limits)) break;
-          head.job = { ...head.job, status: "running", startedAt };
-          head.fiber = yield* launch(head);
+        for (const record of queue) applyLimits(record, effective);
+        const entries = queue.map((record) => ({
+          record,
+          priority: record.job.priority,
+          seq: record.seq,
+          promotedSeq: record.promotedSeq,
+          backfillSkips: record.backfillSkips,
+          ...reservation(record),
+        }));
+        const active = running().map((record) => ({
+          ...reservation(record),
+          startedAtMs: record.startedAtMs,
+        }));
+        const { start, skipped } = selectJobsToStart(entries, active, limits);
+        for (const [entry, count] of skipped) {
+          entry.record.backfillSkips += count;
+        }
+        for (const entry of start) {
+          entry.record.job = { ...entry.record.job, status: "running", startedAt };
+          entry.record.startedAtMs = nowMs;
+          entry.record.fiber = yield* launch(entry.record);
         }
       }),
     );
@@ -488,11 +546,17 @@ const make = Effect.gen(function* () {
     function* (input) {
       const settings = yield* readSettings;
       const createdAt = yield* nowIso;
-      const profile = input.profile ?? "medium";
-      if (memoryUsedPercent === null) yield* sampleMemory;
+      if (memoryUsedPercent === null) yield* sampleHostHealth;
+      const requested = resolveRequestedResources({
+        memoryGb: input.memoryGb,
+        cpuCores: input.cpuCores,
+        profile: input.profile,
+      });
       const id = LocalJobId.make(`job_${NodeCrypto.randomUUID()}`);
       const ended = yield* Deferred.make<LocalJob>();
       const record: JobRecord = {
+        requestedMemoryMb: requested.memoryMb,
+        requestedCpuPercent: requested.cpuPercent,
         sourceRunId: input.sourceRunId,
         job: {
           id,
@@ -500,7 +564,7 @@ const make = Effect.gen(function* () {
           label: input.label?.trim() || null,
           cwd: input.cwd,
           priority: input.priority ?? "interactive",
-          profile,
+          profile: requested.profile,
           status: "queued",
           endReason: null,
           threadId: input.threadId ?? null,
@@ -517,6 +581,7 @@ const make = Effect.gen(function* () {
         },
         seq: ++seq,
         promotedSeq: null,
+        backfillSkips: 0,
         log: new JobLog(LOG_LIMIT_BYTES),
         ended,
         fiber: null,
@@ -524,14 +589,18 @@ const make = Effect.gen(function* () {
         stoppedBy: null,
         waiters: input.waitFor === undefined ? 0 : 1,
       };
-      applyLimits(record, budgetOf(settings));
+      applyLimits(record, limitsOf(settings));
       yield* lock.withPermits(1)(
         Effect.sync(() => {
           records.set(id, record);
           if (input.threadId) pendingWakes.set(id, input.threadId);
         }),
       );
-      yield* Effect.annotateCurrentSpan({ "job.id": id, "job.profile": profile });
+      yield* Effect.annotateCurrentSpan({
+        "job.id": id,
+        "job.memoryMb": requested.memoryMb,
+        "job.cpuPercent": requested.cpuPercent,
+      });
       yield* pumpAndPublish;
       if (input.waitFor !== undefined) yield* holdUntilEnd(record, input.waitFor);
       return yield* lock.withPermits(1)(Effect.sync(() => viewOne(record)));
@@ -569,6 +638,7 @@ const make = Effect.gen(function* () {
     by: LocalJobCanceller,
   ) {
     const endedAt = yield* nowIso;
+    const settings = yield* readSettings;
     // Remove the entire thread's queue before interrupting a process can free a slot.
     const stopped = yield* lock.withPermits(1)(
       Effect.sync(() => {
@@ -584,6 +654,7 @@ const make = Effect.gen(function* () {
         return open;
       }),
     );
+    const memoryBudgetBytes = limitsOf(settings).memoryBudgetBytes;
     yield* Effect.forEach(
       stopped,
       (record) =>
@@ -591,7 +662,7 @@ const make = Effect.gen(function* () {
           if (record.job.startedAt === null) {
             const job = viewOne(record);
             yield* Deferred.succeed(record.ended, job);
-            yield* announce(record, job);
+            yield* announce(record, job, memoryBudgetBytes);
           } else if (record.fiber !== null) {
             yield* Fiber.interrupt(record.fiber);
             yield* finish(record, {
@@ -649,7 +720,8 @@ const make = Effect.gen(function* () {
   const report: LocalJobRunner["Service"]["report"] = Effect.fn("LocalJobRunner.report")(
     function* (jobId) {
       const record = yield* find(jobId);
-      return jobReport(yield* get(jobId), record.log);
+      const settings = yield* readSettings;
+      return jobReport(yield* get(jobId), record.log, limitsOf(settings).memoryBudgetBytes);
     },
   );
 
@@ -670,14 +742,14 @@ const make = Effect.gen(function* () {
     yield* stopJobs((record) => record.job.threadId === threadId, "thread");
   });
 
-  // Host memory and settings can let a waiting job start; recheck while any job waits.
+  // Live host CPU/memory and settings can let a waiting job start; recheck while any job waits.
   yield* Effect.gen(function* () {
     const waiting = yield* lock.withPermits(1)(
       Effect.sync(() => [...records.values()].some((record) => record.job.status === "queued")),
     );
     const settings = yield* readSettings;
     if (!waiting && settings.memoryGuardPercent === null) return;
-    yield* sampleMemory;
+    yield* sampleHostHealth;
     // With nothing waiting this only shows the guard tripping or clearing.
     yield* pumpAndPublish;
   }).pipe(Effect.repeat(Schedule.spaced(TICK_INTERVAL)), Effect.forkScoped);
@@ -764,6 +836,7 @@ const make = Effect.gen(function* () {
       }),
     ),
     snapshot,
+    hostResources: Effect.sync(() => liveHost),
     subscribe: subscribeBeforeSnapshotWithoutMutex(changes, snapshot),
     completions: Stream.fromPubSub(completionsHub),
   });

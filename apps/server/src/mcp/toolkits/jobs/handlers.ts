@@ -27,6 +27,16 @@ import { JobsToolkit } from "./tools.ts";
 
 const WAIT_LIMIT = Duration.minutes(10);
 const DEFAULT_TAIL_LINES = 200;
+const GiB = 1024 ** 3;
+
+const round1 = (value: number) => Math.round(value * 10) / 10;
+
+const allocationLabel = (job: LocalJob): string => {
+  const parts: Array<string> = [];
+  if (job.memoryLimitBytes !== null) parts.push(`${round1(job.memoryLimitBytes / GiB)} GB`);
+  if (job.cpuLimitPercent !== null) parts.push(`${round1(job.cpuLimitPercent / 100)} CPU`);
+  return parts.length === 0 ? "" : ` (${parts.join(", ")})`;
+};
 
 const invalid = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });
@@ -91,6 +101,8 @@ export const layer = McpToolAccess.toLayer(JobsToolkit, {
         command: input.command,
         cwd,
         label: input.label,
+        memoryGb: input.memoryGb,
+        cpuCores: input.cpuCores,
         profile: input.profile,
         priority: (yield* isScheduledRun(caller.threads, thread).pipe(Effect.mapError(unavailable)))
           ? "scheduled"
@@ -107,18 +119,19 @@ export const layer = McpToolAccess.toLayer(JobsToolkit, {
           .pipe(Effect.orElseSucceed(() => jobOutcomeLine(submitted)));
         return { job: summary(submitted), message: report };
       }
+      const allocation = allocationLabel(submitted);
       if (input.wait === true) {
         return {
           job: summary(submitted),
-          message: `Job ${submitted.id} is still ${submitted.status}. iglo.code wakes this thread when it ends; don't poll.`,
+          message: `Job ${submitted.id}${allocation} is still ${submitted.status}. iglo.code wakes this thread when it ends; don't poll.`,
         };
       }
       return {
         job: summary(submitted),
         message:
           submitted.status === "queued"
-            ? `Job ${submitted.id} is queued at position ${submitted.queuePosition}. iglo.code wakes this thread when it ends; don't poll or sleep.`
-            : `Job ${submitted.id} is running. iglo.code wakes this thread when it ends; don't poll or sleep.`,
+            ? `Job ${submitted.id}${allocation} is queued at position ${submitted.queuePosition}. iglo.code wakes this thread when it ends; don't poll or sleep.`
+            : `Job ${submitted.id}${allocation} is running. iglo.code wakes this thread when it ends; don't poll or sleep.`,
       };
     }),
   ),
@@ -131,6 +144,7 @@ export const layer = McpToolAccess.toLayer(JobsToolkit, {
       const runner = yield* LocalJobRunner.LocalJobRunner;
       if (input.action === "list") {
         const snapshot = yield* runner.snapshot;
+        const host = yield* runner.hostResources;
         const jobs = yield* runner.threadJobs(thread.id);
         return {
           jobs: jobs.map(summary),
@@ -139,6 +153,16 @@ export const layer = McpToolAccess.toLayer(JobsToolkit, {
             queued: snapshot.queued.length,
             maxConcurrentJobs: snapshot.maxConcurrentJobs,
             paused: snapshot.paused,
+            memoryBudgetGb:
+              snapshot.memoryBudgetBytes === null ? null : round1(snapshot.memoryBudgetBytes / GiB),
+            memoryReservedGb: round1(snapshot.memoryReservedBytes / GiB),
+            cpuBudgetCores:
+              snapshot.cpuBudgetPercent === null ? null : round1(snapshot.cpuBudgetPercent / 100),
+            cpuReservedCores: round1(snapshot.cpuReservedPercent / 100),
+            hostMemoryAvailableGb:
+              host.availableMemoryBytes === null ? null : round1(host.availableMemoryBytes / GiB),
+            hostCpuUtilizationPercent:
+              host.cpuUtilizationPercent === null ? null : Math.round(host.cpuUtilizationPercent),
           },
         };
       }

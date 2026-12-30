@@ -80,9 +80,13 @@ describe("storage cleanup settings", () => {
 });
 
 describe("local job queue settings", () => {
-  it("patches only the limits it names, so toggling pause keeps custom limits", () => {
+  it("defaults maxConcurrentJobs to auto (null) and patches only named limits", () => {
+    expect(decodeServerSettings({}).localJobs.maxConcurrentJobs).toBeNull();
     expect(decodeServerSettingsPatch({ localJobs: { paused: true } })).toEqual({
       localJobs: { paused: true },
+    });
+    expect(decodeServerSettingsPatch({ localJobs: { maxConcurrentJobs: null } })).toEqual({
+      localJobs: { maxConcurrentJobs: null },
     });
   });
 });

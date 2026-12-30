@@ -22,7 +22,7 @@ export type LocalJobPriority = typeof LocalJobPriority.Type;
 export const LocalJobProfile = Schema.Literals(["small", "medium", "large"]);
 export type LocalJobProfile = typeof LocalJobProfile.Type;
 
-/** What a profile reserves of the machine's budget, and its hard cgroup limits on Linux. */
+/** Legacy preset sizes; agents prefer granular `memoryGb` and `cpuCores`. */
 export const LOCAL_JOB_PROFILES: Readonly<
   Record<LocalJobProfile, { readonly memoryMb: number; readonly cpuPercent: number }>
 > = {
@@ -31,7 +31,11 @@ export const LOCAL_JOB_PROFILES: Readonly<
   large: { memoryMb: 12288, cpuPercent: 400 },
 };
 
-/** `cgroup`: systemd user scopes enforce memory and CPU. `count`: only the job count is limited. */
+export const DEFAULT_LOCAL_JOB_MEMORY_MB = 4096;
+export const DEFAULT_LOCAL_JOB_CPU_PERCENT = 200;
+export const DEFAULT_LOCAL_JOB_MEMORY_BUDGET_RATIO = 0.75;
+
+/** `cgroup`: systemd user scopes enforce memory and CPU weights. `count`: advisory scheduling only. */
 export const LocalJobEnforcement = Schema.Literals(["cgroup", "count"]);
 export type LocalJobEnforcement = typeof LocalJobEnforcement.Type;
 
@@ -70,8 +74,9 @@ export const LocalJob = Schema.Struct({
   /** 1 is next; null unless queued. */
   queuePosition: Schema.NullOr(PositiveInt),
   promoted: Schema.Boolean,
-  /** The hard limit applied; null when this machine does not enforce one. */
+  /** Effective memory reservation (and hard cgroup limit on Linux); null from older count-only peers. */
   memoryLimitBytes: Schema.NullOr(NonNegativeInt),
+  /** Effective CPU share in percent (100 = 1 core); null from older count-only peers. */
   cpuLimitPercent: Schema.NullOr(NonNegativeInt),
   timeoutMinutes: PositiveInt,
   exitCode: Schema.NullOr(Schema.Int),
@@ -87,7 +92,7 @@ export const LocalJobQueueSnapshot = Schema.Struct({
   enforcement: LocalJobEnforcement,
   paused: Schema.Boolean,
   maxConcurrentJobs: PositiveInt,
-  /** Null with `count` enforcement. */
+  /** Null only from older count-only peers. */
   memoryBudgetBytes: Schema.NullOr(NonNegativeInt),
   memoryReservedBytes: NonNegativeInt,
   cpuBudgetPercent: Schema.NullOr(NonNegativeInt),
@@ -153,12 +158,11 @@ export class LocalJobError extends Schema.TaggedError<LocalJobError>()("LocalJob
   }
 }
 
-const MAX_LOCAL_JOB_CONCURRENCY = 32;
-const DEFAULT_LOCAL_JOB_MAX_CONCURRENT = 2;
+export const MAX_LOCAL_JOB_CONCURRENCY = 32;
 const DEFAULT_LOCAL_JOB_MEMORY_GUARD_PERCENT = 90;
 
-const MaxConcurrentJobs = Schema.Int.check(
-  Schema.isBetween({ minimum: 1, maximum: MAX_LOCAL_JOB_CONCURRENCY }),
+const MaxConcurrentJobs = Schema.NullOr(
+  Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_LOCAL_JOB_CONCURRENCY })),
 );
 const MemoryBudgetMb = Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(512)));
 const CpuBudgetPercent = Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(50)));
@@ -166,11 +170,9 @@ const MemoryGuardPercent = Schema.NullOr(
   Schema.Int.check(Schema.isBetween({ minimum: 50, maximum: 99 })),
 );
 
-/** This machine's queue limits. Null budgets follow the machine: half its RAM, no CPU cap. */
+/** This machine's queue limits. Null values follow the machine: CPU-scaled slots, 75% RAM, 100% CPUs. */
 export const LocalJobSettings = Schema.Struct({
-  maxConcurrentJobs: MaxConcurrentJobs.pipe(
-    Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_LOCAL_JOB_MAX_CONCURRENT)),
-  ),
+  maxConcurrentJobs: MaxConcurrentJobs.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   memoryBudgetMb: MemoryBudgetMb.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   cpuBudgetPercent: CpuBudgetPercent.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /** New jobs wait while host memory use is above this percent; null is off. */

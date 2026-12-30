@@ -19,9 +19,22 @@ export const OrchestratorMcpJobRunInput = Schema.Struct({
   cwd: Schema.optional(
     Schema.String.annotate({ description: "Absolute. Default: your worktree." }),
   ),
+  memoryGb: Schema.optional(
+    Schema.Number.check(Schema.isBetween({ minimum: 0.25, maximum: 512 })).annotate({
+      description:
+        "RAM in GB (0.25–512) to fit the command (e.g. 0.5–1 lint/unit, 2–4 build/pkg tests, 8–16 full verify). Default 4.",
+    }),
+  ),
+  cpuCores: Schema.optional(
+    Schema.Number.check(Schema.isBetween({ minimum: 0.25, maximum: 128 })).annotate({
+      description:
+        "Expected CPU cores (0.25–128) for scheduling & CPU share; idle cores are not throttled. Default 2.",
+    }),
+  ),
   profile: Schema.optional(
     LocalJobProfile.annotate({
-      description: "small 2 GB/1 CPU, medium 6 GB/2 (default), large 12 GB/4.",
+      description:
+        "Legacy preset (small 2G/1c, medium 6G/2c, large 12G/4c). Prefer memoryGb + cpuCores.",
     }),
   ),
   timeoutMinutes: Schema.optional(
@@ -79,6 +92,12 @@ export const OrchestratorMcpJobResult = Schema.Struct({
       queued: NonNegativeInt,
       maxConcurrentJobs: PositiveInt,
       paused: Schema.Boolean,
+      memoryBudgetGb: Schema.optional(Schema.NullOr(Schema.Number)),
+      memoryReservedGb: Schema.optional(Schema.Number),
+      cpuBudgetCores: Schema.optional(Schema.NullOr(Schema.Number)),
+      cpuReservedCores: Schema.optional(Schema.Number),
+      hostMemoryAvailableGb: Schema.optional(Schema.NullOr(Schema.Number)),
+      hostCpuUtilizationPercent: Schema.optional(Schema.NullOr(Schema.Number)),
     }),
   ),
   job: Schema.optional(OrchestratorMcpJobSummary),

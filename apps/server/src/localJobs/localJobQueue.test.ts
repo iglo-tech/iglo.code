@@ -1,10 +1,25 @@
 import { describe, expect, it } from "@effect/vitest";
-import { type LocalJob, LocalJobId } from "@t3tools/contracts/localJobs";
+import { type LocalJob, LocalJobId, LocalJobSettings } from "@t3tools/contracts/localJobs";
+import * as Schema from "effect/Schema";
 
 import { scopeProperties } from "./LocalJobSandbox.ts";
-import { compareQueued, headMayStart, JobLog, jobReport, profileLimits } from "./localJobQueue.ts";
+import {
+  capJobResources,
+  compareQueued,
+  effectiveHostLimits,
+  JOB_WARMUP_MS,
+  JobLog,
+  jobMayStart,
+  jobReport,
+  MAX_BACKFILL_SKIPS,
+  nextMemoryGbSuggestion,
+  profileLimits,
+  resolveRequestedResources,
+  selectJobsToStart,
+} from "./localJobQueue.ts";
 
 const GiB = 1024 ** 3;
+const decodeLocalJobSettings = Schema.decodeSync(LocalJobSettings);
 
 describe("queue order", () => {
   it("runs promoted jobs first, then by priority, then in order of submission", () => {
@@ -31,67 +46,239 @@ describe("queue order", () => {
   });
 });
 
-describe("admission", () => {
-  const limits = {
-    paused: false,
-    guardTripped: false,
-    maxConcurrentJobs: 2,
-    memoryBudgetBytes: 8 * GiB,
-    cpuBudgetPercent: null,
-  };
-  const job = (gib: number) => ({ memoryBytes: gib * GiB, cpuPercent: 200 });
-
-  it.each([
-    ["an idle machine takes any job", job(8), [], limits, true],
-    ["a job that fits the memory budget starts", job(2), [job(6)], limits, true],
-    ["a job over the memory budget waits", job(6), [job(6)], limits, false],
-    ["the job count caps a cgroup machine too", job(1), [job(1), job(1)], limits, false],
-    [
-      "a count-only machine ignores memory",
-      { memoryBytes: null, cpuPercent: null },
-      [{ memoryBytes: null, cpuPercent: null }],
-      { ...limits, memoryBudgetBytes: null },
-      true,
-    ],
-    ["pause holds an idle machine", job(1), [], { ...limits, paused: true }, false],
-    ["the memory guard holds the queue", job(1), [], { ...limits, guardTripped: true }, false],
-    [
-      "a CPU budget waits like memory",
-      job(1),
-      [job(1)],
-      { ...limits, cpuBudgetPercent: 300 },
-      false,
-    ],
-  ] as const)("%s", (_name, head, running, admission, expected) => {
-    expect(headMayStart(head, running, admission)).toBe(expected);
+describe("granular resources and host limits", () => {
+  it("resolves granular memoryGb and cpuCores, falling back to legacy profile and lean defaults", () => {
+    expect(resolveRequestedResources({})).toEqual({
+      memoryMb: 4096,
+      cpuPercent: 200,
+      profile: "medium",
+    });
+    expect(resolveRequestedResources({ memoryGb: 1, cpuCores: 4 })).toEqual({
+      memoryMb: 1024,
+      cpuPercent: 400,
+      profile: "small",
+    });
+    expect(resolveRequestedResources({ memoryGb: 16, cpuCores: 1.5 })).toEqual({
+      memoryMb: 16384,
+      cpuPercent: 150,
+      profile: "large",
+    });
+    expect(resolveRequestedResources({ profile: "small", cpuCores: 3 })).toEqual({
+      memoryMb: 2048,
+      cpuPercent: 300,
+      profile: "small",
+    });
   });
 
-  it("caps a profile to the machine's budget so it can still run alone", () => {
+  it("scales null settings to host RAM (75%) and logical CPUs, while honoring explicit caps", () => {
+    const defaults = decodeLocalJobSettings({});
+    expect(effectiveHostLimits(defaults, { totalMemoryBytes: 32 * GiB, cpuCores: 12 })).toEqual({
+      maxConcurrentJobs: 12,
+      memoryBudgetBytes: 24 * GiB,
+      memoryBudgetExplicit: false,
+      cpuBudgetPercent: 1200,
+      cpuBudgetExplicit: false,
+    });
+
+    const explicit = decodeLocalJobSettings({
+      maxConcurrentJobs: 4,
+      memoryBudgetMb: 10240,
+      cpuBudgetPercent: 600,
+    });
+    expect(effectiveHostLimits(explicit, { totalMemoryBytes: 32 * GiB, cpuCores: 12 })).toEqual({
+      maxConcurrentJobs: 4,
+      memoryBudgetBytes: 10 * GiB,
+      memoryBudgetExplicit: true,
+      cpuBudgetPercent: 600,
+      cpuBudgetExplicit: true,
+    });
+  });
+
+  it("caps requests to the machine budget so an oversized job can still run alone", () => {
+    expect(
+      capJobResources(
+        { memoryMb: 32768, cpuPercent: 1600 },
+        { memoryBudgetBytes: 24 * GiB, cpuBudgetPercent: 1200 },
+      ),
+    ).toEqual({
+      memoryBytes: 24 * GiB,
+      cpuPercent: 1200,
+    });
     expect(profileLimits("large", { memoryBudgetBytes: 8 * GiB, cpuBudgetPercent: 200 })).toEqual({
       memoryBytes: 8 * GiB,
       cpuPercent: 200,
     });
-    expect(profileLimits("small", { memoryBudgetBytes: null, cpuBudgetPercent: null })).toEqual({
-      memoryBytes: null,
-      cpuPercent: 100,
-    });
+  });
+});
+
+describe("admission", () => {
+  const limits = {
+    paused: false,
+    guardTripped: false,
+    maxConcurrentJobs: 4,
+    memoryBudgetBytes: 12 * GiB,
+    memoryBudgetExplicit: true,
+    cpuBudgetPercent: 800,
+    cpuBudgetExplicit: true,
+  };
+  const job = (gib: number, cpu = 200) => ({ memoryBytes: gib * GiB, cpuPercent: cpu });
+
+  it.each([
+    ["an idle machine takes any job", job(12), [], limits, true],
+    ["a job that fits the memory and CPU budgets starts", job(4, 200), [job(6, 400)], limits, true],
+    ["a job over an explicit memory budget waits", job(8, 200), [job(6, 200)], limits, false],
+    ["a job over an explicit CPU budget waits", job(2, 400), [job(2, 600)], limits, false],
+    [
+      "the job count caps admission too",
+      job(1, 100),
+      [job(1, 100), job(1, 100), job(1, 100), job(1, 100)],
+      limits,
+      false,
+    ],
+    ["pause holds an idle machine", job(1), [], { ...limits, paused: true }, false],
+    ["the memory guard holds the queue", job(1), [], { ...limits, guardTripped: true }, false],
+  ] as const)("%s", (_name, head, running, admission, expected) => {
+    expect(jobMayStart(head, running, admission)).toBe(expected);
   });
 
-  it("allows up to 1 GiB of swap alongside a job's RAM and CPU limits", () => {
+  it("elastically admits beyond automatic reservations when warm jobs leave live headroom", () => {
+    const nowMs = 100_000;
+    const warmStart = nowMs - JOB_WARMUP_MS - 5_000;
+    const freshSample = nowMs - 2_000;
+    const autoLimits = {
+      paused: false,
+      guardTripped: false,
+      maxConcurrentJobs: 12,
+      memoryBudgetBytes: 24 * GiB,
+      memoryBudgetExplicit: false,
+      cpuBudgetPercent: 1200,
+      cpuBudgetExplicit: false,
+      memoryGuardPercent: 90,
+      nowMs,
+      host: {
+        totalMemoryBytes: 32 * GiB,
+        availableMemoryBytes: 22 * GiB,
+        cpuCores: 12,
+        cpuUtilizationPercent: 25,
+        sampledAtMs: freshSample,
+      },
+    };
+    const threeWarmJobs = [
+      { memoryBytes: 8 * GiB, cpuPercent: 400, startedAtMs: warmStart },
+      { memoryBytes: 8 * GiB, cpuPercent: 400, startedAtMs: warmStart },
+      { memoryBytes: 8 * GiB, cpuPercent: 400, startedAtMs: warmStart },
+    ];
+    // Static budget is 100% reserved (24/24 GiB, 12/12 CPU), yet live CPU is 25% and 22 GiB is free.
+    expect(jobMayStart(job(6, 400), threeWarmJobs, autoLimits)).toBe(true);
+
+    // If a running job is still warming up, do not overcommit (prevents thundering herd).
+    const withColdJob = [
+      ...threeWarmJobs.slice(0, 2),
+      { memoryBytes: 8 * GiB, cpuPercent: 400, startedAtMs: nowMs - 5_000 },
+    ];
+    expect(jobMayStart(job(6, 400), withColdJob, autoLimits)).toBe(false);
+
+    // If live CPU is already busy (80%), wait.
     expect(
-      scopeProperties({ memoryBytes: 6 * GiB, cpuPercent: 200, supportsOomPolicy: true }),
+      jobMayStart(job(4, 200), threeWarmJobs, {
+        ...autoLimits,
+        host: { ...autoLimits.host, cpuUtilizationPercent: 80 },
+      }),
+    ).toBe(false);
+
+    // If live free RAM is tight, wait.
+    expect(
+      jobMayStart(job(6, 200), threeWarmJobs, {
+        ...autoLimits,
+        host: { ...autoLimits.host, availableMemoryBytes: 8 * GiB },
+      }),
+    ).toBe(false);
+
+    // Explicit budgets never overcommit even when live headroom exists.
+    expect(
+      jobMayStart(job(6, 400), threeWarmJobs, {
+        ...autoLimits,
+        memoryBudgetExplicit: true,
+        cpuBudgetExplicit: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("backfills smaller same-priority jobs without starving a large head or bypassing priority/promote", () => {
+    const baseLimits = {
+      paused: false,
+      guardTripped: false,
+      maxConcurrentJobs: 6,
+      memoryBudgetBytes: 12 * GiB,
+      memoryBudgetExplicit: true,
+      cpuBudgetPercent: 800,
+      cpuBudgetExplicit: true,
+      nowMs: 10_000,
+    };
+    const running = [{ memoryBytes: 6 * GiB, cpuPercent: 400, startedAtMs: 0 }];
+    const makeQueued = (
+      id: string,
+      gib: number,
+      cpu: number,
+      overrides: Partial<{
+        priority: "interactive" | "workflow" | "scheduled";
+        promotedSeq: number | null;
+        backfillSkips: number;
+      }> = {},
+    ) => ({
+      id,
+      priority: overrides.priority ?? ("interactive" as const),
+      seq: 1,
+      promotedSeq: overrides.promotedSeq ?? null,
+      backfillSkips: overrides.backfillSkips ?? 0,
+      memoryBytes: gib * GiB,
+      cpuPercent: cpu,
+    });
+
+    const large = makeQueued("large", 10, 400);
+    const small1 = makeQueued("small1", 2, 100);
+    const small2 = makeQueued("small2", 2, 100);
+    const scheduled = makeQueued("sched", 1, 100, { priority: "scheduled" });
+    const picked = selectJobsToStart([large, small1, small2, scheduled], running, baseLimits);
+    expect(picked.start.map((item) => item.id)).toEqual(["small1", "small2"]);
+    expect(picked.skipped.get(large)).toBe(2);
+
+    // Once the large head hits MAX_BACKFILL_SKIPS, further small jobs wait so it never starves.
+    const starvingLarge = makeQueued("large", 10, 400, { backfillSkips: MAX_BACKFILL_SKIPS });
+    expect(selectJobsToStart([starvingLarge, small1], running, baseLimits).start).toEqual([]);
+
+    // A promoted head is never jumped.
+    const promotedLarge = makeQueued("large", 10, 400, { promotedSeq: 99 });
+    expect(selectJobsToStart([promotedLarge, small1], running, baseLimits).start).toEqual([]);
+  });
+});
+
+describe("systemd scope properties", () => {
+  it("uses proportional CPUWeight instead of hard CPUQuota, with bounded swap", () => {
+    expect(
+      scopeProperties({
+        memoryBytes: 6 * GiB,
+        cpuPercent: 200,
+        supportsOomPolicy: true,
+        supportsCpuWeight: true,
+      }),
     ).toEqual([
       "--property=TimeoutStopSec=5s",
       `--property=MemoryMax=${6 * GiB}`,
       `--property=MemorySwapMax=${GiB}`,
-      "--property=CPUQuota=200%",
+      "--property=CPUWeight=200",
       "--property=OOMPolicy=kill",
     ]);
   });
 
-  it("keeps swap within half the effective RAM limit on a smaller machine", () => {
+  it("keeps swap within half the effective RAM limit and omits CPUWeight when unsupported", () => {
     expect(
-      scopeProperties({ memoryBytes: GiB, cpuPercent: null, supportsOomPolicy: false }),
+      scopeProperties({
+        memoryBytes: GiB,
+        cpuPercent: 400,
+        supportsOomPolicy: false,
+        supportsCpuWeight: false,
+      }),
     ).toEqual([
       "--property=TimeoutStopSec=5s",
       `--property=MemoryMax=${GiB}`,
@@ -102,7 +289,7 @@ describe("admission", () => {
   it("leaves swap alone when there is no RAM limit", () => {
     expect(
       scopeProperties({ memoryBytes: null, cpuPercent: 100, supportsOomPolicy: false }),
-    ).toEqual(["--property=TimeoutStopSec=5s", "--property=CPUQuota=100%"]);
+    ).toEqual(["--property=TimeoutStopSec=5s", "--property=CPUWeight=100"]);
   });
 });
 
@@ -131,7 +318,7 @@ describe("job log and report", () => {
     projectId: null,
     queuePosition: null,
     promoted: false,
-    memoryLimitBytes: 6 * GiB,
+    memoryLimitBytes: 4 * GiB,
     cpuLimitPercent: 200,
     timeoutMinutes: 60,
     exitCode: 1,
@@ -154,13 +341,20 @@ describe("job log and report", () => {
     expect(report).toContain("action `log`, jobId `job_test`");
   });
 
-  it("asks for a larger profile after an OOM kill, and less work once at the largest", () => {
+  it("suggests a higher granular memoryGb after OOM, capped to the machine budget", () => {
     const log = new JobLog(1024);
-    expect(jobReport(failed({ endReason: "oom", exitCode: null }), log)).toContain(
-      'Retry with `profile: "large"`',
+    expect(nextMemoryGbSuggestion(4 * GiB, 24 * GiB)).toBe(8);
+    expect(nextMemoryGbSuggestion(16 * GiB, 24 * GiB)).toBe(24);
+    expect(nextMemoryGbSuggestion(24 * GiB, 24 * GiB)).toBeNull();
+    expect(jobReport(failed({ endReason: "oom", exitCode: null }), log, 24 * GiB)).toContain(
+      "Retry with `memoryGb: 8`",
     );
-    expect(jobReport(failed({ endReason: "oom", profile: "large" }), log)).toContain(
-      "run less at once",
-    );
+    expect(
+      jobReport(
+        failed({ endReason: "oom", exitCode: null, memoryLimitBytes: 24 * GiB }),
+        log,
+        24 * GiB,
+      ),
+    ).toContain("run less at once");
   });
 });

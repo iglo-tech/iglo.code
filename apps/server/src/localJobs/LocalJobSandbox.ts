@@ -23,7 +23,8 @@ export interface SandboxedCommand {
 
 /**
  * Where a job's processes run. On Linux with a systemd user manager each job gets its own scope
- * whose cgroup enforces its memory and CPU limits; elsewhere jobs run as plain process groups.
+ * whose cgroup enforces its memory limit and proportional CPU weight (allowing bursts onto idle
+ * cores); elsewhere jobs run as plain process groups under advisory queue scheduling.
  */
 export class LocalJobSandbox extends Context.Service<
   LocalJobSandbox,
@@ -35,6 +36,10 @@ export class LocalJobSandbox extends Context.Service<
       readonly memoryBytes: number | null;
       readonly cpuPercent: number | null;
     }) => SandboxedCommand;
+    /** Applies or clears an aggregate host CPU cap on the job slice when explicitly configured. */
+    readonly configureSlice: (input: {
+      readonly cpuQuotaPercent: number | null;
+    }) => Effect.Effect<void>;
     /**
      * Whether the kernel killed a process in the job's scope for memory. Ask before `stop`, while
      * the scope still exists. `sigkill` says the job itself ended by SIGKILL (or a shell's 137).
@@ -64,11 +69,18 @@ function swapLimitBytes(memoryBytes: number): number {
   return Math.min(Math.floor(memoryBytes / 2), 1024 ** 3);
 }
 
+/** Maps a requested CPU percent (100 = 1 core) to a cgroup v2 CPUWeight (10–10000). */
+function cpuPercentToWeight(cpuPercent: number | null): number | null {
+  return cpuPercent === null ? null : Math.max(10, Math.min(10000, Math.round(cpuPercent)));
+}
+
 export function scopeProperties(input: {
   readonly memoryBytes: number | null;
   readonly cpuPercent: number | null;
   readonly supportsOomPolicy: boolean;
+  readonly supportsCpuWeight?: boolean | undefined;
 }): ReadonlyArray<string> {
+  const cpuWeight = input.supportsCpuWeight === false ? null : cpuPercentToWeight(input.cpuPercent);
   return [
     "--property=TimeoutStopSec=5s",
     ...(input.memoryBytes === null
@@ -77,7 +89,7 @@ export function scopeProperties(input: {
           `--property=MemoryMax=${input.memoryBytes}`,
           `--property=MemorySwapMax=${swapLimitBytes(input.memoryBytes)}`,
         ]),
-    ...(input.cpuPercent === null ? [] : [`--property=CPUQuota=${input.cpuPercent}%`]),
+    ...(cpuWeight === null ? [] : [`--property=CPUWeight=${cpuWeight}`]),
     ...(input.supportsOomPolicy ? ["--property=OOMPolicy=kill"] : []),
   ];
 }
@@ -99,13 +111,14 @@ const OUTCOME_POLL_ATTEMPTS = 20;
 const countOnly = LocalJobSandbox.of({
   enforcement: "count",
   wrap: ({ command }) => ({ command: SHELL, args: ["-c", command] }),
+  configureSlice: Effect.fn("LocalJobSandbox.configureSlice")(() => Effect.void),
   oomKilled: Effect.fn("LocalJobSandbox.oomKilled")((_unit: string, _sigkill: boolean) =>
     Effect.succeed(false),
   ),
   stop: Effect.fn("LocalJobSandbox.stop")(() => Effect.void),
 });
 
-/** Count-only limits, as on macOS. */
+/** Advisory scheduling without cgroup limits, as on macOS. */
 export const layerCount = Layer.succeed(LocalJobSandbox, countOnly);
 
 const make = Effect.gen(function* () {
@@ -165,17 +178,37 @@ const make = Effect.gen(function* () {
       ),
     );
   const memoryProperty = `--property=MemoryMax=${PROBE_MEMORY_BYTES}`;
-  // Scopes take OOMPolicy from systemd 253; older managers still enforce the limits.
-  const supportsOomPolicy = yield* probe([memoryProperty, "--property=OOMPolicy=kill"]);
-  if (!supportsOomPolicy && !(yield* probe([memoryProperty]))) {
-    yield* Effect.logInfo(
-      "Local jobs are limited by count only: no systemd user manager with memory control",
-    );
-    return countOnly;
+  let supportsOomPolicy = false;
+  let supportsCpuWeight = false;
+  if (yield* probe([memoryProperty, "--property=OOMPolicy=kill", "--property=CPUWeight=100"])) {
+    supportsOomPolicy = true;
+    supportsCpuWeight = true;
+  } else {
+    // Scopes take OOMPolicy from systemd 253; older managers or partial delegations still enforce RAM.
+    supportsOomPolicy = yield* probe([memoryProperty, "--property=OOMPolicy=kill"]);
+    if (!supportsOomPolicy && !(yield* probe([memoryProperty]))) {
+      yield* Effect.logInfo(
+        "Local jobs run without cgroups: no systemd user manager with memory control",
+      );
+      return countOnly;
+    }
+    supportsCpuWeight = yield* probe([memoryProperty, "--property=CPUWeight=100"]);
   }
   yield* Effect.logInfo("Local jobs run in memory-limited systemd scopes", {
     slice,
     oomPolicy: supportsOomPolicy,
+    cpuWeight: supportsCpuWeight,
+  });
+
+  let appliedSliceCpuQuota: number | null | undefined = undefined;
+  const configureSlice = Effect.fn("LocalJobSandbox.configureSlice")(function* (input: {
+    readonly cpuQuotaPercent: number | null;
+  }) {
+    if (input.cpuQuotaPercent === appliedSliceCpuQuota) return;
+    const property =
+      input.cpuQuotaPercent === null ? "CPUQuota=" : `CPUQuota=${input.cpuQuotaPercent}%`;
+    yield* run(systemctl, ["--user", "set-property", "--runtime", slice, property]);
+    appliedSliceCpuQuota = input.cpuQuotaPercent;
   });
 
   const show = (unit: string) =>
@@ -240,7 +273,12 @@ const make = Effect.gen(function* () {
           "--quiet",
           `--slice=${slice}`,
           `--unit=${unit}`,
-          ...scopeProperties({ memoryBytes, cpuPercent, supportsOomPolicy }),
+          ...scopeProperties({
+            memoryBytes,
+            cpuPercent,
+            supportsOomPolicy,
+            supportsCpuWeight,
+          }),
           "--",
           SHELL,
           "-c",
@@ -250,6 +288,7 @@ const make = Effect.gen(function* () {
         unit,
       };
     },
+    configureSlice,
     oomKilled,
     stop,
   });
