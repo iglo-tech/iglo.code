@@ -12,6 +12,7 @@ import {
   jobMayStart,
   jobReport,
   MAX_BACKFILL_SKIPS,
+  MAX_HOST_SAMPLE_AGE_MS,
   nextMemoryGbSuggestion,
   profileLimits,
   resolveRequestedResources,
@@ -200,6 +201,14 @@ describe("admission", () => {
         ...autoLimits,
         memoryBudgetExplicit: true,
         cpuBudgetExplicit: true,
+      }),
+    ).toBe(false);
+
+    // Stale host telemetry never authorizes elastic overcommit.
+    expect(
+      jobMayStart(job(6, 400), threeWarmJobs, {
+        ...autoLimits,
+        host: { ...autoLimits.host, sampledAtMs: nowMs - MAX_HOST_SAMPLE_AGE_MS - 1_000 },
       }),
     ).toBe(false);
   });

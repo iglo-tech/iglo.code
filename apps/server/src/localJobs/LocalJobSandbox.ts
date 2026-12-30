@@ -80,6 +80,8 @@ export function scopeProperties(input: {
   readonly supportsOomPolicy: boolean;
   readonly supportsCpuWeight?: boolean | undefined;
 }): ReadonlyArray<string> {
+  // When CPUWeight is unavailable (e.g. cpu controller not delegated), leave CPU uncapped rather
+  // than falling back to hard per-job CPUQuota throttling.
   const cpuWeight = input.supportsCpuWeight === false ? null : cpuPercentToWeight(input.cpuPercent);
   return [
     "--property=TimeoutStopSec=5s",
@@ -207,8 +209,16 @@ const make = Effect.gen(function* () {
     if (input.cpuQuotaPercent === appliedSliceCpuQuota) return;
     const property =
       input.cpuQuotaPercent === null ? "CPUQuota=" : `CPUQuota=${input.cpuQuotaPercent}%`;
-    yield* run(systemctl, ["--user", "set-property", "--runtime", slice, property]);
-    appliedSliceCpuQuota = input.cpuQuotaPercent;
+    const result = yield* run(systemctl, ["--user", "set-property", "--runtime", slice, property]);
+    if (result._tag === "Some" && result.value.code === 0) {
+      appliedSliceCpuQuota = input.cpuQuotaPercent;
+      return;
+    }
+    yield* Effect.logWarning("Failed to update local job slice CPUQuota; will retry", {
+      slice,
+      property,
+      code: result._tag === "Some" ? result.value.code : null,
+    });
   });
 
   const show = (unit: string) =>

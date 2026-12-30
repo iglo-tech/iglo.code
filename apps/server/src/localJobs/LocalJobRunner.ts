@@ -546,7 +546,9 @@ const make = Effect.gen(function* () {
     function* (input) {
       const settings = yield* readSettings;
       const createdAt = yield* nowIso;
-      if (memoryUsedPercent === null) yield* sampleHostHealth;
+      // Reading HostHealthService.latest is an in-memory ref read; refresh before admission even if
+      // the memory guard is off and the periodic tick was skipped while idle.
+      yield* sampleHostHealth;
       const requested = resolveRequestedResources({
         memoryGb: input.memoryGb,
         cpuCores: input.cpuCores,
@@ -836,7 +838,10 @@ const make = Effect.gen(function* () {
       }),
     ),
     snapshot,
-    hostResources: Effect.sync(() => liveHost),
+    hostResources: sampleHostHealth.pipe(
+      Effect.as(undefined),
+      Effect.flatMap(() => Effect.sync(() => liveHost)),
+    ),
     subscribe: subscribeBeforeSnapshotWithoutMutex(changes, snapshot),
     completions: Stream.fromPubSub(completionsHub),
   });

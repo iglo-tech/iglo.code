@@ -80,8 +80,11 @@ describe("storage cleanup settings", () => {
 });
 
 describe("local job queue settings", () => {
-  it("defaults maxConcurrentJobs to auto (null) and patches only named limits", () => {
+  it("defaults maxConcurrentJobs to auto (null), preserves numeric overrides, and patches only named limits", () => {
     expect(decodeServerSettings({}).localJobs.maxConcurrentJobs).toBeNull();
+    expect(
+      decodeServerSettings({ localJobs: { maxConcurrentJobs: 2 } }).localJobs.maxConcurrentJobs,
+    ).toBe(2);
     expect(decodeServerSettingsPatch({ localJobs: { paused: true } })).toEqual({
       localJobs: { paused: true },
     });

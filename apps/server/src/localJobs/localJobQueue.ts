@@ -23,6 +23,7 @@ const GiB = 1024 * MiB;
 
 export const JOB_WARMUP_MS = 20_000;
 const HOST_SAMPLE_FRESHNESS_MS = 5_000;
+export const MAX_HOST_SAMPLE_AGE_MS = 30_000;
 export const MAX_BACKFILL_SKIPS = 3;
 const ELASTIC_MEMORY_OVERCOMMIT_FACTOR = 1.5;
 const ELASTIC_CPU_OVERCOMMIT_FACTOR = 2;
@@ -175,6 +176,15 @@ const isWarmingUp = (entry: RunningEntry, limits: AdmissionLimits): boolean => {
   return sampledAtMs === null || sampledAtMs < entry.startedAtMs + HOST_SAMPLE_FRESHNESS_MS;
 };
 
+const hasFreshHostSample = (limits: AdmissionLimits): boolean => {
+  const sampledAtMs = limits.host?.sampledAtMs ?? null;
+  return (
+    sampledAtMs !== null &&
+    limits.nowMs !== undefined &&
+    limits.nowMs - sampledAtMs <= MAX_HOST_SAMPLE_AGE_MS
+  );
+};
+
 /**
  * Whether `candidate` may start alongside `running`. Uses static reservations up to the budget;
  * when a budget is automatic (not explicitly locked by the user) and running jobs have warmed up,
@@ -194,7 +204,7 @@ export function jobMayStart(
     const reserved = running.reduce((sum, entry) => sum + (entry.memoryBytes ?? 0), 0);
     const needed = candidate.memoryBytes ?? 0;
     if (reserved + needed <= limits.memoryBudgetBytes) return true;
-    if (limits.memoryBudgetExplicit === true) return false;
+    if (limits.memoryBudgetExplicit === true || !hasFreshHostSample(limits)) return false;
     const host = limits.host;
     if (host === undefined || host.availableMemoryBytes === null || host.totalMemoryBytes <= 0) {
       return false;
@@ -225,7 +235,7 @@ export function jobMayStart(
     const reserved = running.reduce((sum, entry) => sum + (entry.cpuPercent ?? 0), 0);
     const needed = candidate.cpuPercent ?? 0;
     if (reserved + needed <= limits.cpuBudgetPercent) return true;
-    if (limits.cpuBudgetExplicit === true) return false;
+    if (limits.cpuBudgetExplicit === true || !hasFreshHostSample(limits)) return false;
     const host = limits.host;
     if (host === undefined || host.cpuUtilizationPercent === null || host.cpuCores <= 0) {
       return false;
