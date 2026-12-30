@@ -17,6 +17,7 @@ import { providerInstanceEntriesFor } from "../../providerInstances";
 import { useTextGenerationTargets } from "../../textGenerators";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { resolveBotModelPickerState } from "./botPickers.logic";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { Select, SelectTrigger, SelectPopup, SelectItem } from "../ui/select";
 import { Button } from "../ui/button";
@@ -105,12 +106,15 @@ function ModelControl({
     selections: [value],
   });
   const entries = router ? targets.entries : providerInstanceEntriesFor(providers, settings, null);
-  const entry = entries.find((e) => e.instanceId === value?.instanceId);
-  const seed = entry ?? entries[0];
-  const model = value?.model ?? seed?.models[0]?.slug ?? "";
+  const { entry, seed, model, optionsModel } = resolveBotModelPickerState({ entries, value });
   const options = router
-    ? getTextGenerationModelOptionsByInstance(settings, targets.providers, seed?.instanceId, model)
-    : getCustomModelOptionsByInstance(settings, providers, seed?.instanceId, model);
+    ? getTextGenerationModelOptionsByInstance(
+        settings,
+        targets.providers,
+        seed?.instanceId,
+        optionsModel,
+      )
+    : getCustomModelOptionsByInstance(settings, providers, seed?.instanceId, optionsModel);
   const label = router ? gt`Router model` : gt`Primary model`;
   return (
     <>
