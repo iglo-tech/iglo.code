@@ -11,7 +11,12 @@ import {
   usageProbeTime,
   usageReports,
 } from "@t3tools/provider-core/server/usageLimits";
-import { exhaustedUsageWindow, instanceHubs } from "@t3tools/shared/usageLimits";
+import {
+  applicableUsageWindows,
+  exhaustedUsageWindow,
+  hubRoutes,
+  instanceHubs,
+} from "@t3tools/shared/usageLimits";
 import { hubPoolDeadline } from "../usage/UsageLimitSources.ts";
 import {
   refusedContinuationRetryAt,
@@ -60,12 +65,177 @@ type Candidate = ProjectionStore.ProjectionLimitRecoveryCandidate;
 export const failedAt = (thread: Candidate) =>
   thread.latestRunCompletedAt ?? thread.latestRunRequestedAt ?? thread.updatedAt;
 
+export interface RefusalProbeWindowSnapshot {
+  readonly usedPercent: number;
+  readonly resetsAtMs: number | null;
+}
+
+export interface RefusalProbeBaseline {
+  readonly checkedAtMs: number;
+  readonly windows: ReadonlyMap<string, RefusalProbeWindowSnapshot>;
+}
+
+const REFILL_DROP_PERCENT = 5;
+
+function freshApplicableReadings(
+  provider: ServerProvider,
+  sources: readonly UsageLimitSourceSnapshot[],
+  model: string,
+  stopped: number,
+) {
+  const hubs = instanceHubs(provider, sources);
+  if (hubs.length) {
+    const routes = hubRoutes(hubs, provider.driver, model);
+    const windows: Array<{
+      readonly key: string;
+      readonly checkedAtMs: number;
+      readonly window: ServerProvider["models"] extends unknown
+        ? NonNullable<ServerProvider["usageLimits"]>["windows"][number]
+        : never;
+    }> = [];
+    for (const source of hubs) {
+      if (source.error && source.accounts.length === 0) continue;
+      for (const account of source.accounts.filter(routes)) {
+        const limits = account.usageLimits;
+        const checkedMs = Date.parse(limits.checkedAt);
+        if (
+          !(checkedMs > stopped) ||
+          limits.stale ||
+          limits.unavailable ||
+          limits.windows.length === 0
+        )
+          continue;
+        const applicable = applicableUsageWindows(
+          { driver: account.driver, models: provider.models, usageLimits: limits },
+          model,
+        );
+        for (const window of applicable) {
+          windows.push({
+            key: `${source.id}:${account.id}:${window.id}`,
+            checkedAtMs: checkedMs,
+            window,
+          });
+        }
+      }
+    }
+    return windows;
+  }
+  const report = usageReports(provider).at(-1);
+  const limits = report?.usageLimits;
+  const checkedMs = Date.parse(limits?.checkedAt ?? "");
+  if (
+    !report ||
+    report.partial ||
+    !limits?.windows.length ||
+    !(checkedMs > stopped) ||
+    limits.stale ||
+    limits.unavailable ||
+    provider.usageLimits?.stale ||
+    provider.usageLimits?.unavailable
+  )
+    return [];
+  return applicableUsageWindows(report, model).map((window) => ({
+    key: window.id,
+    checkedAtMs: checkedMs,
+    window,
+  }));
+}
+
+export function snapshotRefusalProbe(
+  provider: ServerProvider | undefined,
+  sources: readonly UsageLimitSourceSnapshot[],
+  model: string,
+  _stopped = 0,
+): RefusalProbeBaseline | undefined {
+  if (!provider) return undefined;
+  // Capture the latest non-stale reading (including pre-failure) so a refill is still detected
+  // even if the first fresh post-failure probe arrives after the quota has already reset.
+  const entries = freshApplicableReadings(provider, sources, model, 0);
+  if (entries.length === 0) return undefined;
+  let checkedAtMs = 0;
+  const windows = new Map<string, RefusalProbeWindowSnapshot>();
+  for (const { key, checkedAtMs: checked, window } of entries) {
+    if (checked > checkedAtMs) checkedAtMs = checked;
+    const resetsAtMs = window.resetsAt ? Date.parse(window.resetsAt) : NaN;
+    windows.set(key, {
+      usedPercent: window.usedPercent ?? 0,
+      resetsAtMs: Number.isFinite(resetsAtMs) ? resetsAtMs : null,
+    });
+  }
+  return { checkedAtMs, windows };
+}
+
+export function soonestApplicableWindowReset(
+  provider: ServerProvider | undefined,
+  sources: readonly UsageLimitSourceSnapshot[],
+  model: string,
+  nowMs: number,
+  stopped = 0,
+): number | undefined {
+  if (!provider) return undefined;
+  let soonest = Infinity;
+  for (const { window } of freshApplicableReadings(provider, sources, model, 0)) {
+    const resetMs = window.resetsAt ? Date.parse(window.resetsAt) : NaN;
+    if (Number.isFinite(resetMs) && resetMs > nowMs) {
+      soonest = Math.min(soonest, resetMs);
+    } else if (
+      !Number.isFinite(resetMs) &&
+      (window.usedPercent ?? 0) === 0 &&
+      stopped > 0 &&
+      window.windowDurationMins !== undefined &&
+      window.windowDurationMins > 0
+    ) {
+      const fullRolloverMs = stopped + window.windowDurationMins * 60_000;
+      if (fullRolloverMs > nowMs) soonest = Math.min(soonest, fullRolloverMs);
+    }
+  }
+  return Number.isFinite(soonest) ? soonest : undefined;
+}
+
+function quotaRefreshedSinceRefusal(
+  provider: ServerProvider,
+  sources: readonly UsageLimitSourceSnapshot[],
+  model: string,
+  stopped: number,
+  nowMs: number,
+  baseline: RefusalProbeBaseline | undefined,
+): boolean {
+  const entries = freshApplicableReadings(provider, sources, model, stopped);
+  for (const { key, checkedAtMs, window } of entries) {
+    const resetsAtMs = window.resetsAt ? Date.parse(window.resetsAt) : NaN;
+    const hasReset = Number.isFinite(resetsAtMs);
+    if (window.windowDurationMins !== undefined && window.windowDurationMins > 0) {
+      const durationMs = window.windowDurationMins * 60_000;
+      if (hasReset && resetsAtMs - durationMs > stopped) return true;
+      // An untouched bucket (e.g. Antigravity epoch reset_time) reports 0% used with no resetsAt.
+      if (!hasReset && (window.usedPercent ?? 0) === 0 && nowMs - stopped >= durationMs) {
+        return true;
+      }
+    }
+    if (!baseline || !(checkedAtMs > baseline.checkedAtMs)) continue;
+    const previous = baseline.windows.get(key);
+    if (!previous) continue;
+    const used = window.usedPercent ?? 0;
+    if (
+      previous.usedPercent - used >= REFILL_DROP_PERCENT ||
+      (previous.usedPercent > 0 && used === 0)
+    )
+      return true;
+    if (previous.resetsAtMs !== null) {
+      if (hasReset && resetsAtMs > previous.resetsAtMs) return true;
+      if (nowMs >= previous.resetsAtMs && checkedAtMs > previous.resetsAtMs) return true;
+    }
+  }
+  return false;
+}
+
 export function resolveLimit(
   thread: Candidate & { readonly latestRunModel: string },
   provider: ServerProvider | undefined,
   sources: readonly UsageLimitSourceSnapshot[],
   nowMs: number,
   switchedAt = 0,
+  refusalBaseline?: RefusalProbeBaseline,
 ): Candidate {
   const failure = failedAt(thread);
   const stopped = DateTime.toEpochMillis(failure);
@@ -106,12 +276,14 @@ export function resolveLimit(
   if (deadline === undefined && (fallback > stopped || !canProbe)) return thread;
   const at = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
   if (deadline === 0) {
-    // A complete, unchanged 'available' reading cannot overrule repeated API refusals.
+    // A complete, unchanged 'available' reading cannot overrule repeated API refusals;
+    // a rolled-over or refilled quota window since the refusal can.
     if (
       thread.refusals &&
       !switched &&
       previous?.live !== "blocked" &&
-      previous?.live !== "cleared"
+      previous?.live !== "cleared" &&
+      !quotaRefreshedSinceRefusal(provider, sources, model, stopped, nowMs, refusalBaseline)
     ) {
       const retry = refusedContinuationRetryAt(failure, thread.refusals);
       if (retry) return { ...thread, live: "retry", usageLimitResetAt: retry };

@@ -79,7 +79,9 @@ export function AgentElapsed({
 }) {
   const m = useMessages();
   const format = compact ? formatCompactElapsedSeconds : formatElapsedSeconds;
-  const live = isOrchestrationV2WorkActive(agent.status);
+  const live =
+    isOrchestrationV2WorkActive(agent.status) &&
+    !(agent.status === "waiting" && agent.completedAt !== null);
   const { status, startedAt, completedAt } = agent;
   if (deriveSubagentElapsedMs(agent, 0) === null) {
     return null;

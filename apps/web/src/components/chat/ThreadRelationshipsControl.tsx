@@ -24,7 +24,10 @@ import {
   type ThreadRelationshipEdge,
   type ThreadRelationshipWalkRow,
 } from "@t3tools/client-runtime/state/thread-relationships";
-import { isPreferredRemoteSubagent } from "@t3tools/client-runtime/state/thread-subagents";
+import {
+  isPreferredRemoteSubagent,
+  isSubagentShellQuotaPaused,
+} from "@t3tools/client-runtime/state/thread-subagents";
 import {
   canDetachThreadProviderSession,
   resolveLatestMergeBackRun,
@@ -965,10 +968,12 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
     const isSubagent = edge.kind === "subagent";
     const isMergeTarget = threadId === mergeTargetThreadId;
     const isParent = isParentThreadRelationship(edge, props.threadId);
-    const rowStatus =
-      (isParent && threadId === parentRef?.threadId
-        ? (node?.thread?.activityRunStatus ?? parentNativeStatus)
-        : undefined) ?? threadRelationshipRowStatus(graph, { threadId, edge });
+    const quotaPaused = isSubagent && !isParent && isSubagentShellQuotaPaused(childThread);
+    const rowStatus = quotaPaused
+      ? "waiting"
+      : ((isParent && threadId === parentRef?.threadId
+          ? (node?.thread?.activityRunStatus ?? parentNativeStatus)
+          : undefined) ?? threadRelationshipRowStatus(graph, { threadId, edge }));
     const RelationshipIcon = isParent
       ? CornerLeftUpIcon
       : isSubagent
@@ -983,9 +988,9 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
     const agent = workflowGroup
       ? projectedAgent
       : (reconcileProjectedSubagent(projectedAgent, childThread) ?? undefined);
-    const failed = rowStatus === "failed" || rowStatus === "error";
-    // A parked agent is idle but alive; it reads as waiting instead of its finished time.
-    const parked = projectedAgent?.parked === true;
+    const failed = !quotaPaused && (rowStatus === "failed" || rowStatus === "error");
+    // A parked or quota-paused agent is alive but not actively running; read as waiting.
+    const parked = projectedAgent?.parked === true || quotaPaused;
     const canStop =
       agent &&
       (agent.origin === "app_owned" ||

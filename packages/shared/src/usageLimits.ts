@@ -54,6 +54,63 @@ export function windowLimitsModel(
   return model !== null && scopeToken(model).includes(window.id.slice(SCOPED_WINDOW_PREFIX.length));
 }
 
+/** Plan windows that meter `model` for `provider` (excluding overage-allowed and Claude extra spend). */
+export function applicableUsageWindows(
+  provider: Pick<ServerProvider, "driver" | "models" | "usageLimits"> | undefined,
+  model: string,
+): ReadonlyArray<ServerProviderUsageWindow> {
+  const windows = planUsageWindows(provider?.driver, provider?.usageLimits?.windows ?? []);
+  // Claude's monthly spend cap covers extra usage when the account has plan windows.
+  const hasClaudePlanWindows =
+    provider?.driver === "claudeAgent" &&
+    windows.some((window) => window.id === "five_hour" || window.id === "seven_day");
+  const eligible = windows.filter(
+    (window) =>
+      !(hasClaudePlanWindows && window.id === "monthly_spend") &&
+      window.overageAllowed !== true &&
+      (window.modelIds === undefined || window.modelIds.includes(model)) &&
+      (window.providerIds === undefined || window.providerIds.includes(model.split("/")[0] ?? "")),
+  );
+  switch (provider?.driver) {
+    case "claudeAgent":
+      return eligible.filter((window) => windowLimitsModel(window, model));
+    case "cursor": {
+      const hasSplit =
+        windows.some(({ id }) => id === "apiPercentUsed") &&
+        windows.some(({ id }) => id === "autoPercentUsed");
+      if (!hasSplit) return eligible.filter((window) => window.id === "totalPercentUsed");
+      if (!/^(auto|default|grok|composer)/.test(model)) {
+        return eligible.filter((window) => window.id === "apiPercentUsed");
+      }
+      return eligible.filter(
+        (window) => window.id === "apiPercentUsed" || window.id === "autoPercentUsed",
+      );
+    }
+    case "antigravity": {
+      const slug =
+        provider.models.find((entry) => entry.aliases?.includes(model))?.slug ??
+        model.slice(model.lastIndexOf("/") + 1);
+      const family = slug.match(/^(gemini|claude|gpt)-/)?.[1];
+      const detailed = windows.some((w) => w.id.includes("argon") || w.id.includes("carbon"));
+      return eligible.filter((window) => {
+        if (detailed) return antigravityWindowLimitsModel(window, slug);
+        const pool = window.id.match(/^(gemini|3p)-/)?.[1];
+        return (
+          pool === undefined ||
+          family === undefined ||
+          (pool === "gemini") === (family === "gemini")
+        );
+      });
+    }
+    case "opencode":
+      return eligible.filter(
+        (window) => !window.id.startsWith("go_") || model.startsWith("opencode-go/"),
+      );
+    default:
+      return eligible;
+  }
+}
+
 export function exhaustedUsageWindow(
   provider: Pick<ServerProvider, "driver" | "models" | "usageLimits"> | undefined,
   now: number,

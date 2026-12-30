@@ -2662,6 +2662,53 @@ describe("AcpAdapter", () => {
       }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect(
+    "defers session-scoped provider_thread.updated for an uncommitted ensureThread replacement until startTurn",
+    () =>
+      Effect.gen(function* () {
+        let sessionCounter = 0;
+        const threadId = ThreadId.make("thread:acp:uncommitted-replacement");
+        const acp = yield* openAcpHarness({
+          threadId,
+          runtime: () => ({
+            sessionId: `mock-replacement-session-${++sessionCounter}`,
+            onNewSession: () =>
+              Effect.succeed(acpStartResult(`mock-replacement-session-${++sessionCounter}`)),
+          }),
+        });
+        yield* acp.thread.turn("turn 1");
+        const beforeReplacement = acp.harness.eventsOf("provider_thread.updated").length;
+        const freshThread = yield* acp.harness.session.ensureThread({
+          threadId,
+          modelSelection: acp.modelSelection,
+          runtimePolicy: acp.runtimePolicy,
+          existingProviderThread: { ...acp.thread.currentProviderThread(), nativeThreadRef: null },
+          forceNewNativeThread: true,
+        });
+        const replacementId = freshThread.nativeThreadRef!.nativeId;
+        yield* emit(acp.controller(), {
+          sessionUpdate: "usage_update",
+          used: 321,
+          size: 1000,
+        });
+        yield* Effect.yieldNow;
+        assert.equal(
+          acp.harness
+            .eventsOf("provider_thread.updated")
+            .slice(beforeReplacement)
+            .filter((event) => event.providerThread.nativeThreadRef?.nativeId === replacementId)
+            .length,
+          0,
+        );
+        yield* acp.harness.session.startTurn(yield* acp.turnInputFor(freshThread, "turn 2", 2));
+        yield* acp.harness.awaitEventOf("turn.terminal", (e) => e.runOrdinal === 2);
+        const published = acp.harness
+          .eventsOf("provider_thread.updated")
+          .findLast((event) => event.providerThread.nativeThreadRef?.nativeId === replacementId);
+        assert.equal(published?.providerThread.contextUsage?.usedTokens, 321);
+      }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("projects ACP v2 fidelity updates and terminalizes empty successful Bash tools", () =>
     Effect.gen(function* () {
       const readCases = [

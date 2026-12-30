@@ -684,6 +684,7 @@ export const layer = Layer.effect(
         });
         if (
           candidate?.latestRunId !== latestRunId ||
+          candidate.limitRecovery?.live === "retry" ||
           (!candidate.limitRecovery?.autoResume && candidate.workflowRun === undefined)
         )
           return false;
@@ -831,6 +832,8 @@ export const layer = Layer.effect(
         if (sourceId === undefined || run.freshContext === true) return;
         if (mode === "retry") {
           const thread = yield* projections.getThread(run.threadId);
+          if (thread.limitRecovery?.runId === sourceId && thread.limitRecovery.live === "retry")
+            return;
           const model = yield* selection(thread);
           if (!model) return;
           if (model.model.instanceId === run.providerInstanceId) {

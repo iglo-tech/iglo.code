@@ -303,6 +303,48 @@ describe("Antigravity usage limits", () => {
       }).pipe(Effect.scoped),
     );
 
+    it.effect("treats <0.5% remaining (displayed as 0% left) as 100% exhausted", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const payload = {
+          ...USAGE_OUTPUT,
+          command: {
+            ...USAGE_OUTPUT.command,
+            data: {
+              groups: [
+                {
+                  name: "Gemini Models",
+                  buckets: [
+                    {
+                      id: "gemini-5h",
+                      name: "Five Hour Limit Remaining",
+                      window: "5h",
+                      remaining_fraction: 0.004,
+                      reset_time: "2026-12-02T20:37:12Z",
+                    },
+                    {
+                      id: "gemini-weekly",
+                      name: "Weekly Limit Remaining",
+                      window: "weekly",
+                      remaining_fraction: 0.006,
+                      reset_time: "2026-12-08T06:54:52Z",
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        };
+        const limits = yield* probeWith({
+          script: `printf '%s' ${shellQuote(JSON.stringify(payload))}`,
+        });
+        expect(limits.windows).toEqual([
+          expect.objectContaining({ id: "gemini-5h", usedPercent: 100 }),
+          expect.objectContaining({ id: "gemini-weekly", usedPercent: expect.closeTo(99.4, 2) }),
+        ]);
+      }).pipe(Effect.scoped),
+    );
+
     it.effect(
       "isolates extra instances on macOS with file storage, usage-home symlink, and no Keychain fallback",
       () =>

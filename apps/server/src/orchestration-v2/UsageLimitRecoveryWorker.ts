@@ -1,6 +1,7 @@
 import { historicalMessage } from "@t3tools/provider-core/server/handoffBudget";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { instanceHubs } from "@t3tools/shared/usageLimits";
@@ -30,7 +31,10 @@ import {
   limitRecoveryCommand,
   continuationSource,
   quotaRetryTime,
+  snapshotRefusalProbe,
+  soonestApplicableWindowReset,
   workflowMessage,
+  type RefusalProbeBaseline,
 } from "./usageLimitRecovery.ts";
 
 // Events that can make a thread a candidate or change its command; streaming items cannot.
@@ -82,6 +86,7 @@ const makeSweep = Effect.gen(function* () {
     yield* Effect.serviceOption(DelegateLaunches.DelegateLaunches),
   );
   const nextPoll = new Map<ProviderInstanceId, number>();
+  const refusalBaselines = new Map<RunId, RefusalProbeBaseline>();
   const logins = new Map<ProviderInstanceId, { auth: ServerProvider["auth"]; at: number }>();
   const switchedAt = new Map<ProviderInstanceId, number>();
   if (providers) {
@@ -148,21 +153,55 @@ const makeSweep = Effect.gen(function* () {
       ]),
     );
     const hubs = sources ? yield* sources.current : [];
-    const candidates = rows.map((row) =>
-      resolveLimit(
+    const activeRefusalRunIds = new Set<RunId>();
+    const candidates = rows.map((row) => {
+      const provider = snapshots.get(row.providerInstanceId);
+      const baseline = row.latestRunId ? refusalBaselines.get(row.latestRunId) : undefined;
+      const resolved = resolveLimit(
         row,
-        snapshots.get(row.providerInstanceId),
+        provider,
         hubs,
         nowMs,
         switchedAt.get(row.providerInstanceId),
-      ),
-    );
+        baseline,
+      );
+      if (
+        row.latestRunId !== null &&
+        row.refusals &&
+        (resolved.live === "retry" || resolved.live === "waiting")
+      ) {
+        activeRefusalRunIds.add(row.latestRunId);
+        if (!baseline) {
+          const captured = snapshotRefusalProbe(
+            provider,
+            hubs,
+            row.latestRunModel,
+            DateTime.toEpochMillis(failedAt(row)),
+          );
+          if (captured) refusalBaselines.set(row.latestRunId, captured);
+        }
+      }
+      return { thread: resolved, model: row.latestRunModel };
+    });
+    for (const runId of refusalBaselines.keys()) {
+      if (!activeRefusalRunIds.has(runId)) refusalBaselines.delete(runId);
+    }
     const waiting = new Set(launches ? yield* launches.waitingInstances : []);
     let nextWake = Infinity;
     let acted = false;
-    for (const thread of candidates) {
+    for (const { thread, model } of candidates) {
       const reset = Date.parse(thread.usageLimitResetAt ?? "");
       if (reset > nowMs) nextWake = Math.min(nextWake, reset);
+      if (thread.live === "waiting") {
+        const windowReset = soonestApplicableWindowReset(
+          snapshots.get(thread.providerInstanceId),
+          hubs,
+          model,
+          nowMs,
+          DateTime.toEpochMillis(failedAt(thread)),
+        );
+        if (windowReset !== undefined) nextWake = Math.min(nextWake, windowReset);
+      }
       if (
         thread.live === "waiting" ||
         reset > nowMs ||
@@ -247,6 +286,7 @@ const makeSweep = Effect.gen(function* () {
       const resumeAtMs = quotaRetryTime(candidate);
       if (
         candidate.latestRunId === null ||
+        candidate.limitRecovery?.live === "retry" ||
         !(candidate.limitRecovery?.autoResume || candidate.workflowRun !== undefined) ||
         !Number.isFinite(resumeAtMs) ||
         !(resumeAtMs > nowMs)

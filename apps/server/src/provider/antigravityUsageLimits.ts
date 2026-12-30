@@ -152,6 +152,8 @@ function antigravityUsageOutputToLimits(
         Option.isSome(reset) && DateTime.toEpochMillis(reset.value) > 0
           ? DateTime.formatIso(reset.value)
           : undefined;
+      // Treat <0.5% remaining (displayed as 0% left) as exhausted so recovery waits for reset.
+      const used = clampPercent((1 - fraction) * 100);
       windows.push({
         id: bucket.id,
         kind: window?.kind ?? "other",
@@ -159,7 +161,7 @@ function antigravityUsageOutputToLimits(
           window && family.toLowerCase() === "gemini"
             ? window.label
             : `${family} ${window?.kind ?? (bucket.name?.trim() || "quota")}`,
-        usedPercent: clampPercent((1 - fraction) * 100),
+        usedPercent: used >= 99.5 ? 100 : used,
         ...(resetsAt ? { resetsAt } : {}),
         ...(window ? { windowDurationMins: window.mins } : {}),
       });

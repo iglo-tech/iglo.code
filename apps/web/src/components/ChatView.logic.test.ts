@@ -1289,4 +1289,36 @@ describe("reconcileProjectedSubagent", () => {
     expect(reconciled?.completedAt).toBe("2026-03-29T00:00:20.000Z");
     expect(reconciled?.result).toBeNull();
   });
+
+  it("reconciles an active subagent paused on a usage limit to waiting with frozen stop time", () => {
+    const runningAgent = {
+      ...settledAgent,
+      status: "running" as const,
+      completedAt: null,
+      result: null,
+    };
+    const paused = reconcileProjectedSubagent(runningAgent, {
+      status: "failed",
+      activityRunStatus: null,
+      lastErrorClass: "usage_limit",
+      latestRunCompletedAt: DateTime.makeUnsafe("2026-03-29T00:25:00.000Z"),
+    });
+    expect(paused?.status).toBe("waiting");
+    expect(paused?.completedAt).toBe("2026-03-29T00:25:00.000Z");
+
+    const parked = reconcileProjectedSubagent(runningAgent, {
+      status: "starting",
+      activityRunStatus: "starting",
+      delegateQuotaPaused: true,
+    });
+    expect(parked?.status).toBe("waiting");
+    expect(parked?.completedAt).toBe(runningAgent.startedAt);
+
+    const resumed = reconcileProjectedSubagent(runningAgent, {
+      status: "running",
+      activityRunStatus: "running",
+      lastErrorClass: null,
+    });
+    expect(resumed).toBe(runningAgent);
+  });
 });

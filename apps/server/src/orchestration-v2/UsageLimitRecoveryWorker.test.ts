@@ -65,7 +65,7 @@ import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
-import { resolveLimit, limitRecoveryCommand } from "./usageLimitRecovery.ts";
+import { resolveLimit, limitRecoveryCommand, snapshotRefusalProbe } from "./usageLimitRecovery.ts";
 import * as ServerConfig from "../config.ts";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
@@ -748,6 +748,104 @@ it("requires a fresh full reading, and caps refused continuations until the limi
       fresh,
       [],
       nowMs,
+    ).live,
+    "cleared",
+  );
+
+  // A refused thread stuck in waiting wakes when an applicable window rolls over or refills.
+  const waitingRefused = {
+    ...refused,
+    latestRunModel: "gemini-4-neon",
+    failedProvider: "antigravity_firmowy",
+    usageLimitResetAt: null,
+    limitRecovery: {
+      runId: thread.latestRunId!,
+      autoResume: true,
+      resetAt: DateTime.formatIso(thread.latestRunCompletedAt!),
+      live: "waiting" as const,
+    },
+  };
+  const stoppedMs = DateTime.toEpochMillis(thread.latestRunCompletedAt!);
+  const agyReading = (
+    checkedAtMs: number,
+    usedPercent: number,
+    resetsAtMs: number,
+    windowDurationMins?: number,
+  ): ServerProvider => ({
+    ...fresh,
+    instanceId: ProviderInstanceId.make("antigravity_firmowy"),
+    driver: ProviderDriverKind.make("antigravity"),
+    auth: { status: "authenticated", email: "work@example.com" },
+    checkedAt: DateTime.formatIso(DateTime.makeUnsafe(checkedAtMs)),
+    usageLimits: {
+      checkedAt: DateTime.formatIso(DateTime.makeUnsafe(checkedAtMs)),
+      windows: [
+        {
+          id: "gemini-5h",
+          kind: "session",
+          label: "Session",
+          usedPercent,
+          resetsAt: DateTime.formatIso(DateTime.makeUnsafe(resetsAtMs)),
+          ...(windowDurationMins === undefined ? {} : { windowDurationMins }),
+        },
+      ],
+    },
+  });
+  const unchanged = agyReading(stoppedMs + 60_000, 98, stoppedMs + 4 * HOUR_MS, 300);
+  assert.equal(resolveLimit(waitingRefused, unchanged, [], nowMs).live, "waiting");
+  const baseline = snapshotRefusalProbe(unchanged, [], "gemini-4-neon", stoppedMs);
+  assert.isDefined(baseline);
+  // Same reading at a later poll stays waiting.
+  const stillUnchanged = agyReading(stoppedMs + 10 * 60_000, 98, stoppedMs + 4 * HOUR_MS, 300);
+  assert.equal(
+    resolveLimit(waitingRefused, stillUnchanged, [], nowMs, 0, baseline).live,
+    "waiting",
+  );
+  // Baseline detects an early refill even without windowDurationMins.
+  const refilled = agyReading(stoppedMs + 15 * 60_000, 4, stoppedMs + 4 * HOUR_MS);
+  assert.equal(resolveLimit(waitingRefused, refilled, [], nowMs, 0, baseline).live, "cleared");
+  // Pre-failure baseline still catches a refill when the first post-failure probe is after reset.
+  const preFailure = agyReading(stoppedMs - 60_000, 95, stoppedMs + 4 * HOUR_MS);
+  const preBaseline = snapshotRefusalProbe(preFailure, [], "gemini-4-neon", stoppedMs);
+  assert.isDefined(preBaseline);
+  assert.equal(resolveLimit(waitingRefused, refilled, [], nowMs, 0, preBaseline).live, "cleared");
+  // Stateless window rollover (new 5h window started after failure) wakes even without a baseline.
+  const rolledOver = agyReading(stoppedMs + 6 * HOUR_MS, 4, stoppedMs + 10 * HOUR_MS, 300);
+  assert.equal(
+    resolveLimit(waitingRefused, rolledOver, [], stoppedMs + 6 * HOUR_MS).live,
+    "cleared",
+  );
+  // Untouched post-reset bucket (0% used, no resetsAt) wakes once a full window duration has elapsed.
+  const untouchedBucket = (checkedAtMs: number): ServerProvider => ({
+    ...fresh,
+    instanceId: ProviderInstanceId.make("antigravity_firmowy"),
+    driver: ProviderDriverKind.make("antigravity"),
+    auth: { status: "authenticated", email: "work@example.com" },
+    checkedAt: DateTime.formatIso(DateTime.makeUnsafe(checkedAtMs)),
+    usageLimits: {
+      checkedAt: DateTime.formatIso(DateTime.makeUnsafe(checkedAtMs)),
+      windows: [
+        {
+          id: "gemini-5h",
+          kind: "session",
+          label: "Session",
+          usedPercent: 0,
+          windowDurationMins: 300,
+        },
+      ],
+    },
+  });
+  assert.equal(
+    resolveLimit(waitingRefused, untouchedBucket(stoppedMs + HOUR_MS), [], stoppedMs + HOUR_MS)
+      .live,
+    "waiting",
+  );
+  assert.equal(
+    resolveLimit(
+      waitingRefused,
+      untouchedBucket(stoppedMs + 5 * HOUR_MS),
+      [],
+      stoppedMs + 5 * HOUR_MS,
     ).live,
     "cleared",
   );

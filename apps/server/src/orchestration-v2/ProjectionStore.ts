@@ -3542,6 +3542,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     type TimelineIndexRun = Pick<OrchestrationV2Run, "id" | "status" | "ordinal"> & {
       /** Read only for cancelled and rolled-back runs, whose visibility depends on it. */
       readonly startedAt: string | null;
+      readonly usageLimitContinuationOfRunId?: RunId;
     };
     type TimelineIndexAttempt = Pick<
       OrchestrationV2RunAttempt,
@@ -11339,14 +11340,23 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     )(
       function* (threadId: ThreadId, seen: ReadonlySet<ThreadId>, includeAttempts = false) {
         // Independent reads go to the worker together instead of one round trip each.
-        const [{ thread }, runs, attempts, [packed]] = yield* Effect.all(
+        const [{ thread }, rawRuns, attempts, [packed]] = yield* Effect.all(
           [
             readCanonicalProjection(threadId, undefined, []),
             // A fork reads a rolled-back run with a cancelled attempt as cancelled, so both need startedAt.
-            sql<TimelineIndexRun>`
+            sql<{
+              readonly id: RunId;
+              readonly status: OrchestrationV2Run["status"];
+              readonly ordinal: number;
+              readonly startedAt: string | null;
+              readonly usageLimitContinuationOfRunId: RunId | null;
+            }>`
               SELECT run_id AS id, status, ordinal,
                 CASE WHEN status IN ('cancelled', 'rolled_back')
-                  THEN json_extract(payload_json, '$.startedAt') END AS startedAt
+                  THEN json_extract(payload_json, '$.startedAt') END AS startedAt,
+                CASE WHEN json_valid(payload_json)
+                  THEN json_extract(payload_json, '$.usageLimitContinuationOfRunId')
+                END AS usageLimitContinuationOfRunId
               FROM orchestration_v2_projection_runs
               WHERE thread_id = ${threadId}
               ORDER BY ordinal ASC`,
@@ -11372,6 +11382,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               )`,
           ],
           { concurrency: "unbounded" },
+        );
+        const runs: ReadonlyArray<TimelineIndexRun> = rawRuns.map(
+          ({ usageLimitContinuationOfRunId, ...rest }) =>
+            usageLimitContinuationOfRunId === null
+              ? rest
+              : { ...rest, usageLimitContinuationOfRunId },
         );
         const records = { thread, runs, attempts };
         const rows = unpackTimelineRows(packed?.items ?? "[]");
@@ -11696,35 +11712,44 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       const inheritsHistory = inheritedRunFork(records.thread) !== null;
       if (inheritsHistory && !allowInherited) return null;
       // Only these runs and attempts can hide rows, and their columns are all visibility reads.
-      const [hidingRuns, superseded] = yield* Effect.all([
+      const [hidingRuns, continuationRuns, superseded] = yield* Effect.all([
         sql<{ id: RunId; status: OrchestrationV2Run["status"] }>`
           SELECT run_id AS id, status FROM orchestration_v2_projection_runs
             INDEXED BY orchestration_v2_projection_runs_hidden_items_idx
           WHERE thread_id = ${threadId} AND status IN ('rolled_back', 'queued', 'cancelled')
             AND (status <> 'cancelled' OR json_extract(payload_json, '$.startedAt') IS NULL)`,
+        sql<{
+          id: RunId;
+          status: OrchestrationV2Run["status"];
+          usageLimitContinuationOfRunId: RunId;
+        }>`
+          SELECT run_id AS id, status,
+            json_extract(payload_json, '$.usageLimitContinuationOfRunId') AS usageLimitContinuationOfRunId
+          FROM orchestration_v2_projection_runs
+          WHERE thread_id = ${threadId}
+            AND status <> 'rolled_back'
+            AND json_valid(payload_json)
+            AND json_extract(payload_json, '$.usageLimitContinuationOfRunId') IS NOT NULL`,
         sql<{ runId: RunId; rootNodeId: NodeId; status: "superseded" }>`
           SELECT run_id AS runId, root_node_id AS rootNodeId, status
           FROM orchestration_v2_projection_run_attempts
           WHERE thread_id = ${threadId} AND status = 'superseded'`,
       ]);
+      const continuedRetryIds = new Set(
+        continuationRuns.map((run) => String(run.usageLimitContinuationOfRunId)),
+      );
+      const supersededFailedRetries = continuationRuns
+        .filter((run) => run.status === "failed" && continuedRetryIds.has(String(run.id)))
+        .map((run) => String(run.id));
       const stopRequests =
         superseded.length === 0
           ? []
           : yield* sql<{ run_id: string | null }>`
               SELECT DISTINCT run_id FROM orchestration_v2_projection_turn_items
               WHERE thread_id = ${threadId} AND type = 'run_interrupt_request' AND status <> 'cancelled'`;
-      const isVisible = createOrchestrationV2TurnItemVisibility({
-        runs: hidingRuns,
-        attempts: superseded,
-        items: stopRequests.map((row) => ({
-          type: "run_interrupt_request" as const,
-          runId: row.run_id === null ? null : RunId.make(row.run_id),
-          nodeId: null,
-        })),
-      });
-      // Only these runs can hide rows: every row of a rolled-back run, the queued turn of a
-      // queued run or a cancelled one that never started, and the stop result of a replaced attempt.
-      // So the hidden rows are found without reading the thread.
+      // Only these runs can hide rows: every row of a rolled-back run, superseded empty
+      // usage-limit retries, the queued turn of a queued run or a cancelled one that never
+      // started, and the stop result of a replaced attempt.
       const stoppedRuns = new Set(stopRequests.map((row) => row.run_id));
       const runsWithStatus = (...statuses: ReadonlyArray<OrchestrationV2Run["status"]>) =>
         hidingRuns.flatMap((run) => (statuses.includes(run.status) ? [String(run.id)] : []));
@@ -11738,18 +11763,27 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         run_id: string;
         node_id: string | null;
         type: OrchestrationV2TurnItem["type"];
+        status: OrchestrationV2TurnItem["status"];
         ordinal: number;
         input_intent: NonNullable<TimelineIndexItem["inputIntent"]> | null;
       };
       const candidateColumns = sql`item.turn_item_id, item.run_id, item.node_id, item.type,
-        item.ordinal, CASE WHEN item.type = 'user_message'
+        item.status, item.ordinal, CASE WHEN item.type = 'user_message'
           THEN json_extract(item.payload_json, '$.inputIntent') END AS input_intent`;
-      const [rolledBackRows, conversationRows] = yield* Effect.all([
+      const [rolledBackRows, retryRows, conversationRows] = yield* Effect.all([
         rolledBack.length === 0
           ? Effect.succeed([])
           : sql<HiddenCandidate>`
               SELECT ${candidateColumns}
               FROM json_each(${encodeIdList(rolledBack)}) AS wanted
+              CROSS JOIN orchestration_v2_projection_turn_items AS item
+                INDEXED BY orchestration_v2_projection_turn_items_thread_run_idx
+                ON item.thread_id = ${threadId} AND item.run_id = wanted.value`,
+        supersededFailedRetries.length === 0
+          ? Effect.succeed([])
+          : sql<HiddenCandidate>`
+              SELECT ${candidateColumns}
+              FROM json_each(${encodeIdList(supersededFailedRetries)}) AS wanted
               CROSS JOIN orchestration_v2_projection_turn_items AS item
                 INDEXED BY orchestration_v2_projection_turn_items_thread_run_idx
                 ON item.thread_id = ${threadId} AND item.run_id = wanted.value`,
@@ -11770,7 +11804,25 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               WHERE item.thread_id = ${threadId} AND item.type = 'run_interrupt_result'
                 AND item.run_id IN (SELECT value FROM json_each(${encodeIdList(steered)}))`,
       ]);
-      const hidden = [...rolledBackRows, ...conversationRows].filter(
+      const isVisible = createOrchestrationV2TurnItemVisibility({
+        runs: [...hidingRuns, ...continuationRuns],
+        attempts: superseded,
+        items: [
+          ...stopRequests.map((row) => ({
+            type: "run_interrupt_request" as const,
+            runId: row.run_id === null ? null : RunId.make(row.run_id),
+            nodeId: null,
+          })),
+          ...retryRows.map((row) => ({
+            type: row.type,
+            status: row.status,
+            runId: RunId.make(row.run_id),
+            nodeId: row.node_id === null ? null : NodeId.make(row.node_id),
+            ...(row.input_intent === null ? {} : { inputIntent: row.input_intent }),
+          })),
+        ],
+      });
+      const hidden = [...rolledBackRows, ...retryRows, ...conversationRows].filter(
         (row) =>
           !isVisible({
             type: row.type,
@@ -13939,6 +13991,33 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         )
     )`;
 
+    // Matches supersededEmptyUsageLimitRetryRunIds in @t3tools/shared/orchestrationV2Timeline.
+    const isSupersededEmptyRetryRun = sql`
+      r.status = 'failed'
+      AND json_valid(r.payload_json)
+      AND json_extract(r.payload_json, '$.usageLimitContinuationOfRunId') IS NOT NULL
+      AND EXISTS (
+        SELECT 1 FROM orchestration_v2_projection_runs next_run
+        WHERE next_run.thread_id = r.thread_id
+          AND next_run.status <> 'rolled_back'
+          AND json_valid(next_run.payload_json)
+          AND json_extract(next_run.payload_json, '$.usageLimitContinuationOfRunId') = r.run_id
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM orchestration_v2_projection_turn_items item
+        WHERE item.thread_id = r.thread_id
+          AND item.run_id = r.run_id
+          AND NOT (
+            item.type IN ('error', 'checkpoint', 'handoff', 'compaction')
+            OR (
+              item.type = 'user_message'
+              AND json_valid(item.payload_json)
+              AND json_extract(item.payload_json, '$.inputIntent') = 'turn_start'
+            )
+          )
+      )
+    `;
+
     // Siblings share one range read, through the last run any of them inherits.
     const selectShellForkRuns = (forks: ReadonlyArray<ShellForkRow>) => {
       const limits = new Map<string, number>();
@@ -13951,6 +14030,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         SELECT r.thread_id, r.run_id, r.ordinal,
           CASE WHEN r.status = 'rolled_back' THEN r.completed_at END AS rolled_back_at,
           counts.item_count - CASE
+            WHEN ${isSupersededEmptyRetryRun} THEN counts.item_count
             -- A cancelled run can still hold queued input after rollback.
             WHEN r.status IN ('queued', 'cancelled') OR (
               r.status = 'rolled_back' AND EXISTS (
@@ -13980,6 +14060,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               ON counts.thread_id = r.thread_id AND counts.run_key = r.run_id
             WHERE r.thread_id = totals.thread_id
               AND r.status IN ('rolled_back', 'queued', 'cancelled')
+          ), 0) - COALESCE((
+            SELECT SUM(counts.item_count)
+            FROM orchestration_v2_projection_runs r
+              INDEXED BY orchestration_v2_projection_runs_thread_status_idx
+            JOIN orchestration_v2_projection_turn_item_counts counts
+              ON counts.thread_id = r.thread_id AND counts.run_key = r.run_id
+            WHERE r.thread_id = totals.thread_id
+              AND ${isSupersededEmptyRetryRun}
           ), 0) AS item_count
         FROM orchestration_v2_projection_thread_item_counts totals
         WHERE totals.thread_id IN (SELECT value FROM json_each(${encodeIdList(threadIds)}))

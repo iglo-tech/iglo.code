@@ -295,8 +295,12 @@ export function normalizeSubagentStatus(
 }
 
 function shellSubagentStatus(
-  shell: Pick<OrchestrationV2ThreadShell, "activityRunStatus" | "status">,
+  shell: Pick<
+    OrchestrationV2ThreadShell,
+    "activityRunStatus" | "status" | "lastErrorClass" | "delegateQuotaPaused"
+  >,
 ): OrchestrationV2TurnItemStatus {
+  if (isSubagentShellQuotaPaused(shell)) return "waiting";
   return normalizeSubagentStatus(
     shell.activityRunStatus ?? (shell.status === "queued" ? "pending" : shell.status),
   );
@@ -320,6 +324,26 @@ export interface SubagentShellTimingSource {
   readonly latestRunStartedAt?: DateTime.Utc | null | undefined;
   readonly latestRunCompletedAt?: DateTime.Utc | null | undefined;
   readonly updatedAt?: DateTime.Utc | null | undefined;
+  readonly lastErrorClass?: string | null | undefined;
+  readonly delegateQuotaPaused?: boolean | undefined;
+}
+
+export function isSubagentShellQuotaPaused(
+  childShell:
+    | Pick<
+        SubagentShellTimingSource,
+        "status" | "activityRunStatus" | "lastErrorClass" | "delegateQuotaPaused"
+      >
+    | null
+    | undefined,
+): boolean {
+  if (childShell == null) return false;
+  if (childShell.delegateQuotaPaused === true) return true;
+  return (
+    childShell.activityRunStatus == null &&
+    childShell.status === "failed" &&
+    childShell.lastErrorClass === "usage_limit"
+  );
 }
 
 export function resolveShellReconciledSubagentTiming(
@@ -355,12 +379,20 @@ export function reconcileProjectedSubagentWithShell(
   subagent: Subagent,
   childShell: SubagentShellTimingSource | null,
 ): Subagent {
-  if (
-    childShell === null ||
-    subagent.workflow !== undefined ||
-    isActiveSubagentStatus(subagent.status)
-  ) {
+  if (childShell === null || subagent.workflow !== undefined) {
     return subagent;
+  }
+  if (isActiveSubagentStatus(subagent.status)) {
+    if (!isSubagentShellQuotaPaused(childShell)) return subagent;
+    return {
+      ...subagent,
+      status: "waiting",
+      completedAt:
+        childShell.latestRunCompletedAt ??
+        (childShell.delegateQuotaPaused === true
+          ? (subagent.startedAt ?? childShell.latestRunRequestedAt ?? null)
+          : subagent.completedAt),
+    };
   }
   const timing = resolveShellReconciledSubagentTiming(
     dateTimeMillis(subagent.completedAt ?? subagent.updatedAt ?? subagent.startedAt),
@@ -846,18 +878,26 @@ export function deriveThreadSubagentsOverview(input: {
         : childShell !== null
           ? shellSubagentStatus(childShell)
           : "idle";
+    const shellQuotaPaused = isSubagentShellQuotaPaused(childShell);
     const active = isOrchestrationV2WorkActive(status);
     const startedAt =
       reconciled !== null
         ? reconciled.startedAt
-        : active
+        : active && !shellQuotaPaused
           ? (childShell?.activityRunStartedAt ?? null)
-          : (childShell?.latestRunStartedAt ?? childShell?.createdAt ?? null);
-    const completedAt = active
-      ? null
-      : reconciled !== null
-        ? reconciled.completedAt
-        : (childShell?.latestRunCompletedAt ?? null);
+          : (childShell?.latestRunStartedAt ??
+            childShell?.activityRunStartedAt ??
+            childShell?.createdAt ??
+            null);
+    const completedAt =
+      active && !(status === "waiting" && (reconciled?.completedAt != null || shellQuotaPaused))
+        ? null
+        : reconciled !== null
+          ? reconciled.completedAt
+          : (childShell?.latestRunCompletedAt ??
+            (childShell?.delegateQuotaPaused === true
+              ? (startedAt ?? childShell.latestRunRequestedAt ?? null)
+              : null));
     const updatedAt =
       childShell?.updatedAt ??
       completedAt ??
