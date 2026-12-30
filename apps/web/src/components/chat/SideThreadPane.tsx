@@ -5,6 +5,7 @@ import { sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import { selectLatestSubagentsByChildThread } from "@t3tools/client-runtime/state/thread-relationships";
 import {
+  isSubagentShellQuotaPaused,
   normalizeSubagentStatus,
   reconcileProjectedSubagentWithShell,
 } from "@t3tools/client-runtime/state/thread-subagents";
@@ -277,6 +278,7 @@ export default function SideThreadPane(props: {
     ? undefined
     : selectLatestSubagentsByChildThread(ownerParentProjection?.subagents ?? []).get(threadId);
   const timingSource = shell?.source ?? projectionToTimingSource(projection);
+  const quotaPaused = !isSideChat && isSubagentShellQuotaPaused(timingSource);
   const reconciledSubagent =
     matchedSubagent === undefined
       ? null
@@ -285,12 +287,14 @@ export default function SideThreadPane(props: {
     ? null
     : reconciledSubagent !== null
       ? normalizeSubagentStatus(reconciledSubagent.status)
-      : timingSource !== null
-        ? normalizeSubagentStatus(
-            timingSource.activityRunStatus ??
-              (timingSource.status === "queued" ? "pending" : timingSource.status),
-          )
-        : null;
+      : quotaPaused
+        ? "waiting"
+        : timingSource !== null
+          ? normalizeSubagentStatus(
+              timingSource.activityRunStatus ??
+                (timingSource.status === "queued" ? "pending" : timingSource.status),
+            )
+          : null;
   const subagentRunning = subagentStatus !== null && isOrchestrationV2WorkActive(subagentStatus);
   const subagentProviderInstanceId =
     thread?.modelSelection.instanceId ?? matchedSubagent?.providerInstanceId;
@@ -331,6 +335,8 @@ export default function SideThreadPane(props: {
     }
   };
 
+  const fallbackStartedAt =
+    timingSource?.activityRunStartedAt ?? timingSource?.latestRunStartedAt ?? null;
   const subagentTiming =
     subagentStatus === null
       ? null
@@ -339,12 +345,25 @@ export default function SideThreadPane(props: {
           startedAt:
             reconciledSubagent !== null
               ? reconciledSubagent.startedAt
-              : (timingSource?.activityRunStartedAt ?? timingSource?.latestRunStartedAt ?? null),
-          completedAt: subagentRunning
-            ? null
-            : reconciledSubagent !== null
-              ? reconciledSubagent.completedAt
-              : (timingSource?.latestRunCompletedAt ?? null),
+              : quotaPaused
+                ? (timingSource?.latestRunStartedAt ?? timingSource?.activityRunStartedAt ?? null)
+                : fallbackStartedAt,
+          completedAt:
+            subagentRunning &&
+            !(
+              subagentStatus === "waiting" &&
+              (reconciledSubagent?.completedAt != null || quotaPaused)
+            )
+              ? null
+              : reconciledSubagent !== null
+                ? reconciledSubagent.completedAt
+                : (timingSource?.latestRunCompletedAt ??
+                  (timingSource?.delegateQuotaPaused === true
+                    ? (timingSource.latestRunStartedAt ??
+                      timingSource.activityRunStartedAt ??
+                      timingSource.latestRunRequestedAt ??
+                      null)
+                    : null)),
         });
   const showSubagentElapsed =
     subagentTiming !== null && deriveSubagentElapsedMs(subagentTiming, 0) !== null;
@@ -433,11 +452,14 @@ export default function SideThreadPane(props: {
                 <span className="flex shrink-0 items-center gap-1 text-2xs tabular-nums text-muted-foreground">
                   <span
                     className={
-                      subagentRunning
-                        ? "text-info"
-                        : subagentStatus === "failed"
-                          ? "text-destructive"
-                          : undefined
+                      subagentStatus === "waiting" &&
+                      (reconciledSubagent?.completedAt != null || quotaPaused)
+                        ? "text-warning"
+                        : subagentRunning
+                          ? "text-info"
+                          : subagentStatus === "failed"
+                            ? "text-destructive"
+                            : undefined
                     }
                   >
                     {threadRelationshipStatusLabel(subagentStatus, m)}

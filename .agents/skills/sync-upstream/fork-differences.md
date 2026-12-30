@@ -136,6 +136,10 @@ current when an authorized change replaces a decision.
   `auth.email` read from its `usage-home` token copy (`readAccountEmail`, `clearUsage`,
   `pendingAccountClears` in `AntigravityProvider.ts`, #53053); that stays out, so keep the fork's
   `AntigravityProvider.ts`, `antigravityUsageLimits.ts`, and their tests on conflict.
+  Treat `<0.5%` remaining (displayed as `0%` left) in `agy usage` as `100%` exhausted, wake
+  refused `"waiting"` usage-limit threads when an applicable quota window rolls over or refills,
+  and hide superseded empty `usageLimitContinuation` retries in timeline visibility and
+  `ProjectionStore` paging counts.
 - **Telemetry goes only to an endpoint the user sets.** Upstream's levels (Off, Minimal, Full; #56412)
   post to its own ingest and default to Minimal. Here `AnalyticsService.ts` resolves a locked
   `off` (`lockDetail` names `IGLO_CODE_POSTHOG_HOST`) whenever no endpoint is set, so Settings shows
@@ -903,6 +907,10 @@ current when an authorized change replaces a decision.
   Checkpoints build their own history text, so apply what upstream adds to handoff messages
   (such as `pastedTextSources` and `attachedContext`) there too. Delivery looks attachments up by
   item ID, because a checkpoint can drop messages from the list `selectHistory` picks from.
+  Skip auxiliary checkpoint preparation and rotation on `live: "retry"` backoff pauses, and defer
+  session-scoped ACP `provider_thread.updated` emissions for uncommitted `ensureThread`
+  replacements until `startTurn` so the turn-start fingerprint re-check sees the committed native
+  session ID.
 - **Context-ratio compaction and rotation.** `contextRotationRatio` (server
   setting, 0.5–0.95, default 0.78, null off; schema in
   [forkContextRotation.ts](../../../packages/contracts/src/forkContextRotation.ts),

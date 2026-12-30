@@ -184,6 +184,97 @@ describe.each([
       ).toBe(row.visible);
     }
   });
+
+  it("hides superseded empty usage-limit retry runs while keeping the latest retry, runs with work, and user steers", () => {
+    const run1 = RunId.make("run:orig");
+    const run2 = RunId.make("run:retry-1");
+    const run3 = RunId.make("run:retry-2-worked");
+    const run4 = RunId.make("run:retry-3-empty");
+    const run5 = RunId.make("run:retry-4-steered");
+    const run6 = RunId.make("run:retry-5-latest");
+    const runs = [
+      { id: run1, status: "failed" as const },
+      { id: run2, status: "failed" as const, usageLimitContinuationOfRunId: run1 },
+      { id: run3, status: "failed" as const, usageLimitContinuationOfRunId: run2 },
+      { id: run4, status: "failed" as const, usageLimitContinuationOfRunId: run3 },
+      { id: run5, status: "failed" as const, usageLimitContinuationOfRunId: run4 },
+      { id: run6, status: "failed" as const, usageLimitContinuationOfRunId: run5 },
+    ];
+    const items = [
+      {
+        id: "r1-msg",
+        type: "user_message" as const,
+        inputIntent: "turn_start" as const,
+        runId: run1,
+        nodeId,
+      },
+      { id: "r1-err", type: "error" as const, runId: run1, nodeId },
+      {
+        id: "r2-msg",
+        type: "user_message" as const,
+        inputIntent: "turn_start" as const,
+        runId: run2,
+        nodeId,
+      },
+      { id: "r2-handoff", type: "handoff" as const, runId: run2, nodeId },
+      { id: "r2-err", type: "error" as const, runId: run2, nodeId },
+      {
+        id: "r3-msg",
+        type: "user_message" as const,
+        inputIntent: "turn_start" as const,
+        runId: run3,
+        nodeId,
+      },
+      { id: "r3-tool", type: "command_execution" as const, runId: run3, nodeId },
+      { id: "r3-err", type: "error" as const, runId: run3, nodeId },
+      {
+        id: "r4-msg",
+        type: "user_message" as const,
+        inputIntent: "turn_start" as const,
+        runId: run4,
+        nodeId,
+      },
+      { id: "r4-compact", type: "compaction" as const, runId: run4, nodeId },
+      { id: "r4-err", type: "error" as const, runId: run4, nodeId },
+      {
+        id: "r5-msg",
+        type: "user_message" as const,
+        inputIntent: "turn_start" as const,
+        runId: run5,
+        nodeId,
+      },
+      {
+        id: "r5-steer",
+        type: "user_message" as const,
+        inputIntent: "steer" as const,
+        runId: run5,
+        nodeId,
+      },
+      { id: "r5-err", type: "error" as const, runId: run5, nodeId },
+      {
+        id: "r6-msg",
+        type: "user_message" as const,
+        inputIntent: "turn_start" as const,
+        runId: run6,
+        nodeId,
+      },
+      { id: "r6-err", type: "error" as const, runId: run6, nodeId },
+    ];
+    expect(
+      items.filter((item) => isVisible({ item, runs, attempts: [], items })).map((item) => item.id),
+    ).toEqual([
+      "r1-msg",
+      "r1-err",
+      "r3-msg",
+      "r3-tool",
+      "r3-err",
+      "r5-msg",
+      "r5-steer",
+      "r5-err",
+      "r6-msg",
+      "r6-err",
+    ]);
+  });
 });
 
 describe("looksLikeInterimNarration", () => {

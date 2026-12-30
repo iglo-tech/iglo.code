@@ -3180,6 +3180,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const providerThreadByNativeSessionId = yield* Ref.make(
           new Map<string, OrchestrationV2ProviderThread>(),
         );
+        // Fresh sessions opened by ensureThread wait for startTurn before publishing session-scoped
+        // provider_thread.updated events so checkpoint rotation checks see the committed native id.
+        const uncommittedReplacementSessionIds = new Set<string>();
         const nativeBuildConfigurationBySessionId = new Map<string, AcpNativeBuildConfiguration>();
         const plansBySessionId = new Map<string, ActiveAcpTurn["plans"]>();
         const initialSessionActivationFailure = yield* Ref.make<{
@@ -4012,6 +4015,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           sessionId: string,
           context: ActiveAcpTurn | null,
         ) {
+          if (context === null && uncommittedReplacementSessionIds.has(sessionId)) return;
           const knownProviderThread = (yield* Ref.get(providerThreadByNativeSessionId)).get(
             sessionId,
           );
@@ -10288,6 +10292,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         });
 
         const clearConversationState = Effect.gen(function* () {
+          uncommittedReplacementSessionIds.clear();
           yield* Ref.set(resumedSessionAwaitingFirstPrompt, null);
           yield* Ref.set(activeSelection, null);
           yield* Ref.set(activeInteractionMode, null);
@@ -12770,6 +12775,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               yield* Ref.set(prewarmedSession, null);
               requestedSessionId = yield* nativeThreadId(driver, turnInput.providerThread);
             }
+            uncommittedReplacementSessionIds.delete(requestedSessionId);
             const restartAfterInterrupt = yield* restartRuntimeAfterTeardownIfRequired(
               turnInput.threadId,
             );
@@ -13861,6 +13867,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     threadInput.existingProviderThread !== undefined
                       ? { ...created, contextUsage, id: threadInput.existingProviderThread.id }
                       : { ...created, contextUsage };
+                  if (
+                    threadInput.forceNewNativeThread === true ||
+                    threadInput.existingProviderThread?.nativeThreadRef === null
+                  ) {
+                    uncommittedReplacementSessionIds.add(sessionId);
+                  }
                   yield* Ref.update(providerThreadByNativeSessionId, (current) =>
                     new Map(current).set(sessionId, providerThread),
                   );
@@ -13923,6 +13935,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     yield* Ref.set(activeInteractionMode, nextRuntimePolicy.interactionMode);
                   }
                   yield* restoreDeliveredInstructions(sessionId, threadInput.providerThread);
+                  uncommittedReplacementSessionIds.delete(sessionId);
                   const now = yield* DateTime.now;
                   // The load itself can report a compaction, so the record may already be lost.
                   resumedProviderThread = withDeliveredInstructions({

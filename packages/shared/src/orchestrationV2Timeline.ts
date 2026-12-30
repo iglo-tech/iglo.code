@@ -24,12 +24,77 @@ export function withPreviousProviderTurnUsage(
 
 type TimelineRun = Pick<OrchestrationV2Run, "id" | "status"> & {
   readonly startedAt?: OrchestrationV2Run["startedAt"] | string;
+  readonly usageLimitContinuationOfRunId?: OrchestrationV2Run["usageLimitContinuationOfRunId"];
 };
 type TimelineRunAttempt = Pick<OrchestrationV2RunAttempt, "runId" | "rootNodeId" | "status">;
 type TimelineTurnItem = Pick<OrchestrationV2TurnItem, "type" | "runId" | "nodeId"> & {
   readonly status?: OrchestrationV2TurnItem["status"];
   readonly inputIntent?: OrchestrationV2UserMessageInputIntent;
 };
+
+const NON_SUBSTANTIVE_RETRY_ITEM_TYPES: ReadonlySet<OrchestrationV2TurnItem["type"]> = new Set([
+  "error",
+  "checkpoint",
+  "handoff",
+  "compaction",
+]);
+
+function isNonSubstantiveRetryItem(item: TimelineTurnItem): boolean {
+  if (item.type === "user_message") {
+    return item.inputIntent === "turn_start";
+  }
+  return NON_SUBSTANTIVE_RETRY_ITEM_TYPES.has(item.type);
+}
+
+function isSupersededEmptyUsageLimitRetry(input: {
+  readonly run: TimelineRun;
+  readonly runs: ReadonlyArray<TimelineRun>;
+  readonly items: ReadonlyArray<TimelineTurnItem>;
+}): boolean {
+  const { run } = input;
+  if (run.status !== "failed" || run.usageLimitContinuationOfRunId === undefined) return false;
+  if (
+    !input.runs.some(
+      (candidate) =>
+        candidate.status !== "rolled_back" && candidate.usageLimitContinuationOfRunId === run.id,
+    )
+  ) {
+    return false;
+  }
+  return !input.items.some(
+    (candidate) => candidate.runId === run.id && !isNonSubstantiveRetryItem(candidate),
+  );
+}
+
+function supersededEmptyUsageLimitRetryRunIds(
+  runs: ReadonlyArray<TimelineRun>,
+  items: ReadonlyArray<TimelineTurnItem>,
+): Set<TimelineRun["id"]> {
+  const continuedFrom = new Set<TimelineRun["id"]>();
+  for (const run of runs) {
+    if (run.status !== "rolled_back" && run.usageLimitContinuationOfRunId !== undefined) {
+      continuedFrom.add(run.usageLimitContinuationOfRunId);
+    }
+  }
+  const hidden = new Set<TimelineRun["id"]>();
+  for (const run of runs) {
+    if (
+      run.status === "failed" &&
+      run.usageLimitContinuationOfRunId !== undefined &&
+      continuedFrom.has(run.id)
+    ) {
+      hidden.add(run.id);
+    }
+  }
+  if (hidden.size === 0) return hidden;
+  for (const item of items) {
+    if (item.runId !== null && hidden.has(item.runId) && !isNonSubstantiveRetryItem(item)) {
+      hidden.delete(item.runId);
+      if (hidden.size === 0) break;
+    }
+  }
+  return hidden;
+}
 
 function isOrchestrationV2SupersededInterrupt(input: {
   readonly item: TimelineTurnItem;
@@ -76,6 +141,12 @@ export function isOrchestrationV2TurnItemVisible(input: {
   // Runs are in ordinal order, so a streaming item's run is usually the last one.
   const run = item.runId === null ? undefined : input.runs.findLast(({ id }) => id === item.runId);
   if (run?.status === "rolled_back") return false;
+  if (
+    run !== undefined &&
+    isSupersededEmptyUsageLimitRetry({ run, runs: input.runs, items: input.items })
+  ) {
+    return false;
+  }
 
   // A steer can return to the queue before delivery. Keep its retained item out
   // of conversation history until its run starts; cancelled undelivered inputs stay hidden.
@@ -105,6 +176,7 @@ export function createOrchestrationV2TurnItemVisibility(input: {
     if (run.status === "rolled_back" || isHeldRun(run)) statuses.set(run.id, run.status);
     else statuses.delete(run.id);
   }
+  const supersededEmptyRetries = supersededEmptyUsageLimitRetryRunIds(input.runs, input.items);
   const supersededRoots = new Map<
     TimelineRunAttempt["runId"],
     Set<TimelineRunAttempt["rootNodeId"]>
@@ -115,7 +187,9 @@ export function createOrchestrationV2TurnItemVisibility(input: {
     if (roots === undefined) supersededRoots.set(attempt.runId, (roots = new Set()));
     roots.add(attempt.rootNodeId);
   }
-  if (statuses.size === 0 && supersededRoots.size === 0) return () => true;
+  if (statuses.size === 0 && supersededEmptyRetries.size === 0 && supersededRoots.size === 0) {
+    return () => true;
+  }
   const interruptRuns = new Set<TimelineTurnItem["runId"]>();
   if (supersededRoots.size > 0) {
     for (const item of input.items) {
@@ -127,6 +201,7 @@ export function createOrchestrationV2TurnItemVisibility(input: {
   return (item) => {
     const status = item.runId === null ? undefined : statuses.get(item.runId);
     if (status === "rolled_back") return false;
+    if (item.runId !== null && supersededEmptyRetries.has(item.runId)) return false;
     if (
       (status === "queued" || status === "cancelled") &&
       item.type === "user_message" &&

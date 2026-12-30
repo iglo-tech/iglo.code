@@ -30,4 +30,12 @@ describe("deriveSubagentElapsedMs", () => {
       deriveSubagentElapsedMs({ status: "running", startedAt: null, completedAt: null }, now),
     ).toBeNull();
   });
+  it("freezes elapsed time for quota-paused waiting subagents with a stop timestamp", () => {
+    expect(deriveSubagentElapsedMs({ status: "waiting", startedAt, completedAt }, now)).toBe(
+      10_000,
+    );
+    expect(deriveSubagentElapsedMs({ status: "waiting", startedAt, completedAt: null }, now)).toBe(
+      3_600_000,
+    );
+  });
 });

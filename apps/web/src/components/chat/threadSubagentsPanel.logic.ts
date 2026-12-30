@@ -2,6 +2,7 @@ import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import type { RuntimeSubagent } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
   isSubagentShellActive,
+  isSubagentShellQuotaPaused,
   resolveOverviewSubagentStopTarget,
   resolveShellReconciledSubagentTiming,
   type OverviewSubagentStopTarget,
@@ -16,6 +17,7 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItemStatus,
 } from "@t3tools/contracts/orchestrationV2";
+import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
 import * as DateTime from "effect/DateTime";
 
 export type PanelSubagentStopTarget = OverviewSubagentStopTarget;
@@ -33,7 +35,12 @@ export function toSubagentElapsedInput(input: {
 }
 
 export function projectionToTimingSource(
-  projection: Pick<ThreadStructure, "runs"> | null | undefined,
+  projection:
+    | (Pick<ThreadStructure, "runs"> & {
+        readonly turnItems?: ThreadStructure["turnItems"];
+      })
+    | null
+    | undefined,
 ): SubagentShellTimingSource | null {
   if (projection == null) return null;
   const liveRun = resolveActiveThreadRun(projection);
@@ -41,6 +48,10 @@ export function projectionToTimingSource(
     (best, run) => (best === null || run.ordinal >= best.ordinal ? run : best),
     null,
   );
+  const lastErrorClass =
+    liveRun === null && latestRun?.status === "failed" && projection.turnItems !== undefined
+      ? (latestRootProviderFailure(latestRun, projection.turnItems)?.class ?? null)
+      : null;
   return {
     status: liveRun?.status ?? latestRun?.status ?? "idle",
     activityRunStatus: liveRun?.status ?? null,
@@ -48,6 +59,7 @@ export function projectionToTimingSource(
     latestRunRequestedAt: latestRun?.requestedAt ?? null,
     latestRunStartedAt: latestRun?.startedAt ?? null,
     latestRunCompletedAt: latestRun?.completedAt ?? null,
+    lastErrorClass,
     updatedAt:
       liveRun?.startedAt ??
       latestRun?.completedAt ??
@@ -66,7 +78,24 @@ export function reconcileProjectedSubagent<
   agent: Agent | null | undefined,
   childShell: SubagentShellTimingSource | null | undefined,
 ): Agent | null {
-  if (!agent || !childShell || isOrchestrationV2WorkActive(agent.status)) return agent ?? null;
+  if (!agent || !childShell) return agent ?? null;
+  if (isOrchestrationV2WorkActive(agent.status)) {
+    if (!isSubagentShellQuotaPaused(childShell)) return agent;
+    const frozenAt =
+      childShell.latestRunCompletedAt !== undefined && childShell.latestRunCompletedAt !== null
+        ? DateTime.formatIso(childShell.latestRunCompletedAt)
+        : childShell.delegateQuotaPaused === true
+          ? (agent.startedAt ??
+            (childShell.latestRunRequestedAt
+              ? DateTime.formatIso(childShell.latestRunRequestedAt)
+              : null))
+          : agent.completedAt;
+    return {
+      ...agent,
+      status: "waiting",
+      completedAt: frozenAt,
+    };
+  }
   const parsed = Date.parse(agent.completedAt ?? agent.updatedAt ?? agent.startedAt ?? "");
   const timing = resolveShellReconciledSubagentTiming(
     Number.isFinite(parsed) ? parsed : 0,

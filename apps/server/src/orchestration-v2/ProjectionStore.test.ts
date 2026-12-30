@@ -16076,4 +16076,250 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         assert.deepStrictEqual(yield* countFts, [0, 0]);
       }),
   );
+
+  it.effect(
+    "excludes superseded empty usage-limit retries consistently across shell counts, local paging, and full timeline index",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* ProjectionStore.ProjectionStoreV2;
+        const threadId = ThreadId.make("thread:hidden-empty-limit-retries");
+        const t0 = DateTime.makeUnsafe("2026-12-29T23:00:00.000Z");
+        const t1 = DateTime.makeUnsafe("2026-12-29T23:02:00.000Z");
+        const t2 = DateTime.makeUnsafe("2026-12-29T23:07:00.000Z");
+        const t3 = DateTime.makeUnsafe("2026-12-29T23:12:00.000Z");
+        const run1 = RunId.make("run:hidden-retries:1");
+        const run2 = RunId.make("run:hidden-retries:2");
+        const run3 = RunId.make("run:hidden-retries:3");
+        const run4 = RunId.make("run:hidden-retries:4");
+        yield* store.apply(
+          threadCreatedEvent("event:hidden-retries:create", makeThread(threadId, t0)),
+        );
+        yield* store.apply(
+          runEvent(
+            "event:hidden-retries:r1",
+            "run.created",
+            makeRun(threadId, run1, t0, { ordinal: 1, status: "failed", completedAt: t0 }),
+            t0,
+          ),
+        );
+        yield* store.apply(
+          turnItemUpdatedEvent("event:hidden-retries:r1:msg", {
+            ...makeDynamicToolItem(threadId, TurnItemId.make("item:hidden-retries:r1:msg"), t0, {
+              runId: run1,
+              ordinal: 1,
+            }),
+            createdBy: "user",
+            creationSource: "web",
+            inputIntent: "turn_start",
+            type: "user_message",
+            messageId: MessageId.make("msg:hidden-retries:r1"),
+            text: "Original task",
+            attachments: [],
+          }),
+        );
+        yield* store.apply(
+          turnItemUpdatedEvent("event:hidden-retries:r1:err", {
+            ...makeDynamicToolItem(threadId, TurnItemId.make("item:hidden-retries:r1:err"), t0, {
+              runId: run1,
+              ordinal: 2,
+              status: "failed",
+            }),
+            type: "error",
+            failure: {
+              class: "usage_limit",
+              message: "Usage limit reached",
+              code: null,
+              retryable: true,
+              resetAt: null,
+            },
+          }),
+        );
+        yield* store.apply(
+          runEvent(
+            "event:hidden-retries:r2",
+            "run.created",
+            makeRun(threadId, run2, t1, {
+              ordinal: 2,
+              status: "failed",
+              completedAt: t1,
+              usageLimitContinuationOfRunId: run1,
+            }),
+            t1,
+          ),
+        );
+        yield* store.apply(
+          turnItemUpdatedEvent("event:hidden-retries:r2:msg", {
+            ...makeDynamicToolItem(threadId, TurnItemId.make("item:hidden-retries:r2:msg"), t1, {
+              runId: run2,
+              ordinal: 3,
+            }),
+            createdBy: "system",
+            creationSource: "server",
+            inputIntent: "turn_start",
+            type: "user_message",
+            messageId: MessageId.make("msg:hidden-retries:r2"),
+            text: "Continue where you left off.",
+            attachments: [],
+          }),
+        );
+        yield* store.apply(
+          turnItemUpdatedEvent("event:hidden-retries:r2:err", {
+            ...makeDynamicToolItem(threadId, TurnItemId.make("item:hidden-retries:r2:err"), t1, {
+              runId: run2,
+              ordinal: 4,
+              status: "failed",
+            }),
+            type: "error",
+            failure: {
+              class: "usage_limit",
+              message: "Usage limit reached",
+              code: null,
+              retryable: true,
+              resetAt: null,
+            },
+          }),
+        );
+        yield* store.apply(
+          runEvent(
+            "event:hidden-retries:r3",
+            "run.created",
+            makeRun(threadId, run3, t2, {
+              ordinal: 3,
+              status: "failed",
+              completedAt: t2,
+              usageLimitContinuationOfRunId: run2,
+            }),
+            t2,
+          ),
+        );
+        yield* store.apply(
+          turnItemUpdatedEvent("event:hidden-retries:r3:msg", {
+            ...makeDynamicToolItem(threadId, TurnItemId.make("item:hidden-retries:r3:msg"), t2, {
+              runId: run3,
+              ordinal: 5,
+            }),
+            createdBy: "system",
+            creationSource: "server",
+            inputIntent: "turn_start",
+            type: "user_message",
+            messageId: MessageId.make("msg:hidden-retries:r3"),
+            text: "Continue where you left off.",
+            attachments: [],
+          }),
+        );
+        yield* store.apply(
+          turnItemUpdatedEvent("event:hidden-retries:r3:steer", {
+            ...makeDynamicToolItem(threadId, TurnItemId.make("item:hidden-retries:r3:steer"), t2, {
+              runId: run3,
+              ordinal: 6,
+            }),
+            createdBy: "user",
+            creationSource: "web",
+            inputIntent: "steer",
+            type: "user_message",
+            messageId: MessageId.make("msg:hidden-retries:r3:steer"),
+            text: "Also check edge cases",
+            attachments: [],
+          }),
+        );
+        yield* store.apply(
+          turnItemUpdatedEvent("event:hidden-retries:r3:err", {
+            ...makeDynamicToolItem(threadId, TurnItemId.make("item:hidden-retries:r3:err"), t2, {
+              runId: run3,
+              ordinal: 7,
+              status: "failed",
+            }),
+            type: "error",
+            failure: {
+              class: "usage_limit",
+              message: "Usage limit reached",
+              code: null,
+              retryable: true,
+              resetAt: null,
+            },
+          }),
+        );
+        yield* store.apply(
+          runEvent(
+            "event:hidden-retries:r4",
+            "run.created",
+            makeRun(threadId, run4, t3, {
+              ordinal: 4,
+              status: "failed",
+              completedAt: t3,
+              usageLimitContinuationOfRunId: run3,
+            }),
+            t3,
+          ),
+        );
+        yield* store.apply(
+          turnItemUpdatedEvent("event:hidden-retries:r4:msg", {
+            ...makeDynamicToolItem(threadId, TurnItemId.make("item:hidden-retries:r4:msg"), t3, {
+              runId: run4,
+              ordinal: 8,
+            }),
+            createdBy: "system",
+            creationSource: "server",
+            inputIntent: "turn_start",
+            type: "user_message",
+            messageId: MessageId.make("msg:hidden-retries:r4"),
+            text: "Continue where you left off.",
+            attachments: [],
+          }),
+        );
+        yield* store.apply(
+          turnItemUpdatedEvent("event:hidden-retries:r4:err", {
+            ...makeDynamicToolItem(threadId, TurnItemId.make("item:hidden-retries:r4:err"), t3, {
+              runId: run4,
+              ordinal: 9,
+              status: "failed",
+            }),
+            type: "error",
+            failure: {
+              class: "usage_limit",
+              message: "Usage limit reached",
+              code: null,
+              retryable: true,
+              resetAt: null,
+            },
+          }),
+        );
+
+        const expectedIds = [
+          "item:hidden-retries:r1:msg",
+          "item:hidden-retries:r1:err",
+          "item:hidden-retries:r3:msg",
+          "item:hidden-retries:r3:steer",
+          "item:hidden-retries:r3:err",
+          "item:hidden-retries:r4:msg",
+          "item:hidden-retries:r4:err",
+        ];
+        const shell = (yield* store.getShellSnapshot({ threadIds: [threadId] })).threads[0]!;
+        assert.strictEqual(shell.itemCount, expectedIds.length);
+        const projection = yield* store.getThreadProjection(threadId);
+        assert.deepStrictEqual(
+          projection.visibleTurnItems.map((row) => String(row.item.id)),
+          expectedIds,
+        );
+        const localPage = yield* store.getTimelinePage(threadId, {
+          view: "activity",
+          limit: 10,
+        });
+        assert.strictEqual(localPage.totalItems, expectedIds.length);
+        assert.deepStrictEqual(
+          localPage.items.map((row) => String(row.item.id)),
+          expectedIds,
+        );
+        // Force the full timeline index path (`readTimelineIndex`, skipping `openLocalTimeline`).
+        const indexedPage = yield* store.getTimelinePage(threadId, {
+          view: "activity",
+          limit: Number.POSITIVE_INFINITY,
+        });
+        assert.strictEqual(indexedPage.totalItems, expectedIds.length);
+        assert.deepStrictEqual(
+          indexedPage.items.map((row) => String(row.item.id)),
+          expectedIds,
+        );
+      }),
+  );
 });
