@@ -39,6 +39,10 @@ function formatJobDuration(seconds: number): string {
 const secondsBetween = (from: string, to: number) =>
   Math.max(0, Math.round((to - Date.parse(from)) / 1000));
 
+function formatCpuCores(percent: number): string {
+  return String(Math.round((percent / 100) * 10) / 10);
+}
+
 /** One line for a host card: how busy its queue is. */
 export function LocalJobsLine({ host }: { readonly host: FleetHost }) {
   const gt = useGT();
@@ -98,8 +102,8 @@ export function LocalJobsCard({ host }: { readonly host: FleetHost }) {
           <span className="whitespace-normal">
             {" "}
             {jobs.enforcement === "cgroup"
-              ? gt`Memory and CPU limits enforced by systemd`
-              : gt`Limited by job count`}
+              ? gt`Memory limits and CPU shares enforced by systemd`
+              : gt`Scheduled by memory and CPU estimates`}
           </span>
         }
       />
@@ -165,7 +169,7 @@ function QueueMeters({ jobs }: { readonly jobs: LocalJobQueueSnapshot }) {
         <HealthCard.Meter
           label={gt`CPU reserved`}
           percent={(jobs.cpuReservedPercent / Math.max(1, jobs.cpuBudgetPercent)) * 100}
-          value={`${jobs.cpuReservedPercent}% / ${jobs.cpuBudgetPercent}%`}
+          value={gt`${{ reserved: formatCpuCores(jobs.cpuReservedPercent) }} / ${{ budget: formatCpuCores(jobs.cpuBudgetPercent) }} CPU`}
           fillClassName={HEALTH_TONES.cpu.swatch}
           trackClassName={HEALTH_TONES.cpu.track}
         />
@@ -220,7 +224,7 @@ function QueueControls({
       {editing ? (
         <LimitsForm
           settings={settings}
-          enforcement={jobs.enforcement}
+          effectiveMaxConcurrent={jobs.maxConcurrentJobs}
           onSave={async (patch) => {
             const result = await save(patch);
             if (result._tag === "Success") setEditing(false);
@@ -240,15 +244,17 @@ const parseOptionalInt = (text: string): number | null | "invalid" => {
 
 function LimitsForm({
   settings,
-  enforcement,
+  effectiveMaxConcurrent,
   onSave,
 }: {
   readonly settings: LocalJobSettings;
-  readonly enforcement: LocalJobQueueSnapshot["enforcement"];
+  readonly effectiveMaxConcurrent: number;
   readonly onSave: (patch: Partial<LocalJobSettings>) => Promise<void>;
 }) {
   const gt = useGT();
-  const [maxConcurrent, setMaxConcurrent] = useState(String(settings.maxConcurrentJobs));
+  const [maxConcurrent, setMaxConcurrent] = useState(
+    settings.maxConcurrentJobs === null ? "" : String(settings.maxConcurrentJobs),
+  );
   const initialMemoryGb =
     settings.memoryBudgetMb === null ? "" : String(Math.round(settings.memoryBudgetMb / 1024));
   const [memoryGb, setMemoryGb] = useState(initialMemoryGb);
@@ -265,9 +271,9 @@ function LimitsForm({
     memoryGuardPercent: parseOptionalInt(guard),
   };
   const valid =
-    typeof parsed.maxConcurrentJobs === "number" &&
-    parsed.maxConcurrentJobs >= 1 &&
-    parsed.maxConcurrentJobs <= 32 &&
+    parsed.maxConcurrentJobs !== "invalid" &&
+    (parsed.maxConcurrentJobs === null ||
+      (parsed.maxConcurrentJobs >= 1 && parsed.maxConcurrentJobs <= 32)) &&
     parsed.memoryGb !== "invalid" &&
     (parsed.memoryGb === null || parsed.memoryGb >= 1) &&
     parsed.cpuBudgetPercent !== "invalid" &&
@@ -293,37 +299,39 @@ function LimitsForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!valid) return;
-        const cgroup = enforcement === "cgroup";
         // The budget field shows whole GB; an untouched field keeps the exact saved value.
         const memoryEdited = memoryGb.trim() !== initialMemoryGb;
         void onSave({
-          maxConcurrentJobs: parsed.maxConcurrentJobs as number,
+          maxConcurrentJobs: parsed.maxConcurrentJobs as number | null,
           memoryGuardPercent: parsed.memoryGuardPercent as number | null,
-          ...(cgroup && memoryEdited
+          ...(memoryEdited
             ? {
                 memoryBudgetMb:
                   parsed.memoryGb === null ? null : (parsed.memoryGb as number) * 1024,
               }
             : {}),
-          ...(cgroup ? { cpuBudgetPercent: parsed.cpuBudgetPercent as number | null } : {}),
+          cpuBudgetPercent: parsed.cpuBudgetPercent as number | null,
         });
       }}
     >
-      {field(gt`Jobs at once`, "2", maxConcurrent, setMaxConcurrent)}
+      {field(
+        gt`Jobs at once`,
+        gt`Auto (${{ count: effectiveMaxConcurrent }})`,
+        maxConcurrent,
+        setMaxConcurrent,
+      )}
       {field(gt`Memory guard (%)`, gt`Off`, guard, setGuard)}
-      {enforcement === "cgroup" ? (
-        <>
-          {field(gt`Memory budget (GB)`, gt`Half of RAM`, memoryGb, setMemoryGb)}
-          {field(gt`CPU budget (%)`, gt`No limit`, cpuPercent, setCpuPercent)}
-        </>
-      ) : null}
+      {field(gt`Memory budget (GB)`, gt`75% of RAM`, memoryGb, setMemoryGb)}
+      {field(gt`CPU budget (%)`, gt`100% of CPUs`, cpuPercent, setCpuPercent)}
       <div className="flex items-center gap-2 @md:col-span-2">
         <Button size="xs" type="submit" disabled={!valid}>
           <T>Save limits</T>
         </Button>
         {valid ? null : (
           <span className="text-2xs text-destructive-foreground">
-            <T>Jobs at once: 1–32. Memory guard: 50–99. CPU budget: at least 50.</T>
+            <T>
+              Jobs at once: 1–32 or blank for auto. Memory guard: 50–99. CPU budget: at least 50.
+            </T>
           </span>
         )}
       </div>
@@ -420,8 +428,10 @@ function JobRow({
           </Tooltip>
           <p className="wrap-anywhere text-2xs text-muted-foreground">
             {[
-              job.profile,
-              job.memoryLimitBytes === null ? null : formatBytes(job.memoryLimitBytes),
+              job.memoryLimitBytes === null ? job.profile : formatBytes(job.memoryLimitBytes),
+              job.cpuLimitPercent === null
+                ? null
+                : gt`${{ cores: formatCpuCores(job.cpuLimitPercent) }} CPU`,
               when,
               job.priority === "interactive" ? null : job.priority,
             ]

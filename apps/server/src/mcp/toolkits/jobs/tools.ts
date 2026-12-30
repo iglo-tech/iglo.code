@@ -26,7 +26,7 @@ const dependencies = [
 
 const JobRunTool = Tool.make("job_run", {
   description:
-    "Queue a heavy shell command (full tests, `scripts/verify`, build, typecheck) on this machine's job queue, which runs a few at once within memory limits. Returns at once; iglo.code wakes this thread with the result and error lines. Out of memory: retry with a larger `profile`.",
+    "Queue a heavy shell command (full tests, `scripts/verify`, build, typecheck) on this machine's job queue. Size `memoryGb` and `cpuCores` to the command so jobs pack onto this host's hardware; idle cores stay unthrottled. Returns at once and wakes this thread on end. Out of memory: retry with a higher `memoryGb`.",
   parameters: OrchestratorMcpJobRunInput,
   success: OrchestratorMcpJobRunResult,
   failure: OrchestratorMcpFailure,

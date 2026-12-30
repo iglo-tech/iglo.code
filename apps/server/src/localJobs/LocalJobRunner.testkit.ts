@@ -10,10 +10,22 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as LocalJobRunner from "./LocalJobRunner.ts";
 import * as LocalJobSandbox from "./LocalJobSandbox.ts";
 
+const GiB = 1024 ** 3;
+const testSnapshot = {
+  ...makeSnapshot(0),
+  memory: {
+    totalBytes: 32 * GiB,
+    usedBytes: 8 * GiB,
+    availableBytes: 24 * GiB,
+    swapTotalBytes: 0,
+    swapUsedBytes: 0,
+  },
+};
+
 const health = HostHealthService.layer.pipe(
   Layer.provide(
     Layer.succeed(HostHealthCollector.HostHealthCollector, {
-      collect: Effect.succeed(makeSnapshot(0)),
+      collect: Effect.succeed(testSnapshot),
     }),
   ),
   Layer.provide(HostHealthStore.layerMemory),
@@ -22,6 +34,12 @@ const health = HostHealthService.layer.pipe(
 export const layerJobs = LocalJobRunner.layer.pipe(
   Layer.provide(LocalJobSandbox.layerCount),
   Layer.provide(ServerSettings.layerTest({ localJobs: { maxConcurrentJobs: 1 } })),
+  Layer.provide(health),
+  Layer.provide(NodeServices.layer),
+);
+export const layerJobsAuto = LocalJobRunner.layer.pipe(
+  Layer.provide(LocalJobSandbox.layerCount),
+  Layer.provide(ServerSettings.layerTest({})),
   Layer.provide(health),
   Layer.provide(NodeServices.layer),
 );

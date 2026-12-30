@@ -1218,11 +1218,17 @@ current when an authorized change replaces a decision.
 - **Local job queue.** Fork-only: `apps/server/src/localJobs/` (`LocalJobRunner`,
   `LocalJobSandbox`, `LocalJobWakeReactor`) runs heavy commands that agents hand to
   `job_run` / `job` (`mcp/toolkits/jobs/`), one queue per server.
+  Agents pass granular `memoryGb` and `cpuCores` (with legacy `profile` fallback).
   On Linux with a working `systemd-run --user` each job gets a transient scope under
-  `app-iglocode-jobs-<hash>.slice` with `MemoryMax`, `CPUQuota` and `OOMPolicy=kill` where
-  supported. Keep `MemorySwapMax` at half the job's RAM limit, capped at 1 GiB. A zero
-  limit breaks commands that deliberately page out memory. The queue admits by RAM
-  budget on these hosts and by job count elsewhere. Finished jobs wake their thread
+  `app-iglocode-jobs-<hash>.slice` with `MemoryMax`, proportional `CPUWeight` (so
+  jobs can burst onto idle cores instead of hard per-job `CPUQuota` throttling), and
+  `OOMPolicy=kill` where supported; an explicit host `cpuBudgetPercent` applies an
+  aggregate runtime `CPUQuota` on the slice. Keep `MemorySwapMax` at half the job's
+  RAM limit, capped at 1 GiB. A zero limit breaks commands that deliberately page out
+  memory. Default queue limits scale to the machine (CPU-count concurrency, 75% RAM,
+  100% CPUs) across all hosts (advisory when without cgroups), with bounded
+  starvation-free backfilling and live host CPU/RAM headroom admission after a
+  warmup window when budgets are automatic. Finished jobs wake their thread
   through `message.dispatch` with a command notification. Active, queued, and
   wake-pending jobs also surface in `pendingBackgroundTasks`
   (`orchestrationV2PendingBackgroundWork.ts`, `ProjectionStore.ts`, `ShellStream.ts`,
