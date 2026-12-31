@@ -838,11 +838,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       yield* (yield* LocalJobWakeReactor.LocalJobWakeReactor).start();
     }),
   ).pipe(Layer.provide(LocalJobWakeReactor.layer)),
-  Layer.effectDiscard(
-    Effect.gen(function* () {
-      yield* (yield* OrchestrationMilestones.OrchestrationMilestones).start();
-    }),
-  ).pipe(Layer.provide(OrchestrationMilestones.layer), Layer.provide(ProjectionStoreV2.layer)),
+  OrchestrationMilestones.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
   ProviderUsageLimitsIngestion.layer,
   ProviderInstallation.layer,
   ReplayMarkers.layer,

@@ -1583,6 +1583,12 @@ describe("limitRecoveryCommand arming", () => {
             // Until its resume is called off, a limited child reports nothing to the parent.
             const resumeOf = (yield* orchestrator.getThreadProjection(childThreadId)).thread
               .limitRecovery!;
+            const reported = yield* watch(
+              (event) =>
+                event.type === "run.updated" &&
+                event.payload.id === parentRun.id &&
+                event.payload.delegatedCompletion?.delivery != null,
+            );
             yield* orchestrator.dispatch({
               type: "thread.metadata.update",
               threadId: childThreadId,
@@ -1593,6 +1599,7 @@ describe("limitRecoveryCommand arming", () => {
                 autoResume: false,
               },
             });
+            yield* Fiber.join(reported);
             const parent = yield* orchestrator.getThreadProjection(parentThreadId);
             const delivery = parent.runs[0]!.delegatedCompletion!.delivery!;
             yield* orchestrator.dispatch({
