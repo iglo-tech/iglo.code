@@ -1687,13 +1687,39 @@ describe("sidebar bots", () => {
     expect(screen.getByRole("link", { name: /Idle desk/ }).element().textContent).toBe(
       "BOTIdle desk",
     );
-    await screen.getByRole("button", { name: "alpha", exact: true }).click();
+    await screen.getByRole("button", { name: "alpha, working", exact: true }).click();
     await expect.element(screen.getByRole("link", { name: /Idle desk/ })).not.toBeInTheDocument();
     await expect
       .element(screen.getByRole("link", { name: /Unassigned desk/ }))
       .not.toBeInTheDocument();
     expect(folder()?.textContent).toContain("alpha");
     await expect.element(legacy).toBeInTheDocument();
+  });
+
+  it("marks the Bots rail button, project rail, and collapsed project folder as working when bots run with no open cards", async () => {
+    using stack = new DisposableStack();
+    const expanded = useUiStateStore.getState().projectExpandedById;
+    stack.defer(() => useUiStateStore.setState({ projectExpandedById: expanded }));
+    stack.defer(() => void vi.mocked(useActiveBotCards).mockReset());
+    const ui = mixedSidebar(stack);
+    vi.mocked(useActiveBots).mockReturnValue([{ ...bot, projectRepo: "alpha", openCardCount: 0 }]);
+    vi.mocked(useActiveBotCards).mockReturnValue({
+      cards: [],
+      refresh: () => {},
+      setStatus: async () => {},
+    });
+    await using screen = await render(ui);
+    await expect
+      .element(screen.getByRole("button", { name: "Bots, working", exact: true }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "alpha, working", exact: true }))
+      .toBeVisible();
+    const folder = screen.container.querySelector("[data-project-folder]") as HTMLButtonElement;
+    expect(folder).not.toBeNull();
+    await userEvent.click(folder);
+    await expect.poll(() => folder.getAttribute("aria-expanded")).toBe("false");
+    expect(folder.textContent).toContain(", working");
   });
 
   it("filters in place until a bot is opened and restores threads from the rail", async () => {

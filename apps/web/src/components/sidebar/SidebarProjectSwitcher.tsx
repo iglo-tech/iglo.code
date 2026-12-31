@@ -41,6 +41,7 @@ export interface SidebarProjectSwitcherProps {
   readonly workflowAskProjectKeys: ReadonlyArray<string | null>;
   readonly onSelectAttention: () => void;
   readonly botCount: number;
+  readonly botsWorking?: boolean;
   readonly botsSelected: boolean;
   readonly onSelectBots: () => void;
   readonly onSelectAll: () => void;
@@ -53,6 +54,9 @@ export interface SidebarProjectSwitcherProps {
     settled: boolean,
   ) => void;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  /** Full thread shells including bot workers, for project recency and auto-settle. */
+  readonly activityThreads?: ReadonlyArray<EnvironmentThreadShell>;
+  readonly botWorkingProjectKeys?: ReadonlySet<string>;
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly isThreadWorking: SidebarThreadIsWorking;
 }
@@ -75,6 +79,7 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
   workflowAskProjectKeys,
   onSelectAttention,
   botCount,
+  botsWorking = false,
   botsSelected,
   onSelectBots,
   onSelectAll,
@@ -82,6 +87,8 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
   onToggleProject,
   onContextMenu,
   threads,
+  activityThreads,
+  botWorkingProjectKeys,
   delegatedUnderParent,
   isThreadWorking,
 }: SidebarProjectSwitcherProps) {
@@ -118,11 +125,18 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
       ).length;
       return [
         project.projectKey,
-        { ...activity, needsYouCount: activity.needsYouCount + asks },
+        {
+          ...activity,
+          working: activity.working || (botWorkingProjectKeys?.has(project.projectKey) ?? false),
+          needsYouCount: activity.needsYouCount + asks,
+        },
       ] as const;
     }),
   );
-  const lastActivityByProjectKey = resolveProjectLastActivity(projectGroups, threads);
+  const lastActivityByProjectKey = resolveProjectLastActivity(
+    projectGroups,
+    activityThreads ?? threads,
+  );
   const settledProjectKeys = resolveSettledProjectKeys({
     groups: projectGroups,
     activityByProjectKey: lastActivityByProjectKey,
@@ -260,7 +274,7 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
             render={
               <button
                 type="button"
-                aria-label={gt`Bots`}
+                aria-label={botCount === 0 && botsWorking ? gt`Bots, working` : gt`Bots`}
                 aria-pressed={botsSelected}
                 onClick={onSelectBots}
                 className={cn(
@@ -275,6 +289,11 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
                   <span className="pointer-events-none absolute -right-1 -bottom-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-3xs font-semibold text-white tabular-nums ring-2 ring-sidebar">
                     {botCount}
                   </span>
+                ) : botsWorking ? (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
+                  />
                 ) : null}
               </button>
             }
@@ -285,6 +304,7 @@ export const SidebarProjectSwitcher = memo(function SidebarProjectSwitcher({
                 <T>Bots</T>
               </span>
               <span className="text-2xs text-muted-foreground">
+                {botsWorking ? `${gt`Working`} • ` : ""}
                 <T>All Bots</T>
               </span>
             </div>

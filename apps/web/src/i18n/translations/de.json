@@ -13817,5 +13817,9 @@
   "a3465e1a52e056e9": "Ausblenden erschöpfter Modelle auf Standard zurücksetzen",
   "6158976851be8f9a": "Behält erschöpfte Modelle verfügbar, wenn ihr Kontingent innerhalb dieser Minuten zurückgesetzt wird. Auf 0 setzen, um sofort auszublenden.",
   "ca68e4b8fc4b9eed": "Nutzung Kontingent Rate Limit Reset nicht verfügbar Kulanzzeit Modelle Agenten ausblenden",
-  "d46261c01d354c94": "Kontingent Kulanzzeit Minuten Reset nicht verfügbar Modelle ausblenden"
+  "d46261c01d354c94": "Kontingent Kulanzzeit Minuten Reset nicht verfügbar Modelle ausblenden",
+  "b16f1ddf4e1e9704": [
+    ["count", "plural", { "one": [["count"], " laufender Thread verwendet einen Anbieter, der aktualisiert wird, und blockiert diese Aktualisierung bis zum Abschluss."], "other": [["count"], " laufende Threads verwenden Anbieter, die aktualisiert werden, und blockieren diese Aktualisierungen bis zum Abschluss."] }]
+  ],
+  "cc0496faddf2cca5": "Bots, arbeitet"
 }

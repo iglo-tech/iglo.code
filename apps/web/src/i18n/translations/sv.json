@@ -13311,5 +13311,7 @@
   "a3465e1a52e056e9": "Återställ dölj modeller med slut kvot till standard",
   "6158976851be8f9a": "Behåll förbrukade modeller tillgängliga när kvoten återställs inom så här många minuter. Ange 0 för att dölja direkt.",
   "ca68e4b8fc4b9eed": "användning kvot gräns återställ otillgänglig marginal dölj modeller agenter",
-  "d46261c01d354c94": "kvot marginal minuter återställ otillgänglig dölj modeller"
+  "d46261c01d354c94": "kvot marginal minuter återställ otillgänglig dölj modeller",
+  "b16f1ddf4e1e9704": [["count", "plural", { "one": [["count"], " pågående tråd använder en leverantör som uppdateras och blockerar den uppdateringen tills den är klar."], "other": [["count"], " pågående trådar använder leverantörer som uppdateras och blockerar dessa uppdateringar tills de är klara."] }]],
+  "cc0496faddf2cca5": "Botar, arbetar"
 }

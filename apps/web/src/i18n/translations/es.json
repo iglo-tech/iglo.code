@@ -13582,5 +13582,9 @@
   "a3465e1a52e056e9": "Restablecer ocultar modelos con cuota agotada al valor predeterminado",
   "6158976851be8f9a": "Mantiene disponibles los modelos agotados si su cuota se restablece dentro de estos minutos. Establécelo en 0 para ocultarlos de inmediato.",
   "ca68e4b8fc4b9eed": "uso cuota límite velocidad restablecer no disponible margen ocultar modelos agentes",
-  "d46261c01d354c94": "cuota margen minutos restablecer no disponible ocultar modelos"
+  "d46261c01d354c94": "cuota margen minutos restablecer no disponible ocultar modelos",
+  "b16f1ddf4e1e9704": [
+    ["count", "plural", { "one": [["count"], " hilo en ejecución usa un proveedor que se está actualizando y bloqueará esa actualización hasta que termine."], "other": [["count"], " hilos en ejecución usan proveedores que se están actualizando y bloquearán esas actualizaciones hasta que terminen."] }]
+  ],
+  "cc0496faddf2cca5": "Bots, trabajando"
 }

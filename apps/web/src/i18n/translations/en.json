@@ -13022,5 +13022,7 @@
   "a3465e1a52e056e9": "Reset hide quota-exhausted models to default",
   "6158976851be8f9a": "Keep exhausted models available when their quota resets within this many minutes. Set to 0 to hide immediately.",
   "ca68e4b8fc4b9eed": "usage quota rate limit reset unavailable grace window hide models agents",
-  "d46261c01d354c94": "quota grace window minutes reset unavailable hide models"
+  "d46261c01d354c94": "quota grace window minutes reset unavailable hide models",
+  "b16f1ddf4e1e9704": [["count", "plural", { "one": [["count"], " running thread uses a provider being updated and will block that update until it finishes."], "other": [["count"], " running threads use providers being updated and will block those updates until they finish."] }]],
+  "cc0496faddf2cca5": "Bots, working"
 }

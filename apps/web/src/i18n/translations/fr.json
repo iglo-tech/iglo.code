@@ -13624,5 +13624,7 @@
   "a3465e1a52e056e9": "Réinitialiser le masquage des modèles à quota épuisé par défaut",
   "6158976851be8f9a": "Garde les modèles épuisés disponibles lorsque leur quota se réinitialise dans ce délai. Définissez 0 pour masquer immédiatement.",
   "ca68e4b8fc4b9eed": "utilisation quota limite réinitialisation indisponible délai grâce masquer modèles agents",
-  "d46261c01d354c94": "quota délai grâce minutes réinitialisation indisponible masquer modèles"
+  "d46261c01d354c94": "quota délai grâce minutes réinitialisation indisponible masquer modèles",
+  "b16f1ddf4e1e9704": [["count", "plural", { "one": [["count"], " fil en cours utilise un fournisseur en cours de mise à jour et bloquera cette mise à jour jusqu'à sa fin."], "other": [["count"], " fils en cours utilisent des fournisseurs en cours de mise à jour et bloqueront ces mises à jour jusqu'à leur fin."] }]],
+  "cc0496faddf2cca5": "Bots, en cours"
 }

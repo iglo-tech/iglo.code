@@ -155,6 +155,30 @@ function workerTree<T extends WorkerLink>(threads: readonly T[]) {
   return tree;
 }
 
+export function collectWorkingBotProjectKeys(
+  workingThreads: ReturnType<typeof selectWorkingBotThreads>,
+  bots: readonly BotRecord[],
+  projectGroups: readonly SidebarProjectSnapshot[],
+): ReadonlySet<string> {
+  const keys = new Set<string>();
+  const botById = new Map(bots.map((bot) => [bot.id, bot]));
+  const projectKeyByMember = new Map<string, string>();
+  for (const group of projectGroups) {
+    for (const ref of group.memberProjectRefs) {
+      projectKeyByMember.set(`${ref.environmentId}:${ref.projectId}`, group.projectKey);
+    }
+  }
+  for (const row of workingThreads) {
+    if (!row.working) continue;
+    const bot = botById.get(row.botId);
+    const matched = bot ? matchBotProjectKey(bot, projectGroups) : null;
+    if (matched !== null) keys.add(matched);
+    const byThread = projectKeyByMember.get(`${row.thread.environmentId}:${row.thread.projectId}`);
+    if (byThread !== undefined) keys.add(byThread);
+  }
+  return keys;
+}
+
 export function hideBotWorkerThreads<T extends WorkerLink>(threads: readonly T[]): T[] {
   const tree = workerTree(threads);
   return threads.filter((t) => !tree.has(threadKey(t)));
