@@ -8,7 +8,9 @@ import {
   isAbsolutePath,
   isExplicitRelativePath,
   isHostPath,
+  isNetworkPath,
   ensureBrowseDirectoryPath,
+  normalizeProjectPathForDispatch,
   workspaceRelativeFilePath,
 } from "./path.ts";
 
@@ -31,7 +33,11 @@ export function getAddProjectInitialQuery(baseDirectory: string | null | undefin
  * so this is the `/`-separated folder the project opens at once cloned ("" when none).
  */
 export function projectSubdirectory(repositoryRoot: string | undefined, workspaceRoot: string) {
-  const relative = workspaceRelativeFilePath(workspaceRoot, repositoryRoot);
+  // `workspaceRelativeFilePath` only folds case on a forward-slash UNC root when the path uses `\\`.
+  const project = normalizeProjectPathForDispatch(
+    isNetworkPath(workspaceRoot) ? `\\\\${workspaceRoot.slice(2)}` : workspaceRoot,
+  );
+  const relative = workspaceRelativeFilePath(project, repositoryRoot);
   return relative === null || relative === "." ? "" : relative;
 }
 

@@ -12,6 +12,8 @@ To free a default shortcut, choose **Unassign** from its row menu (**Reset to de
 
 `mod+f` searches the focused thread, diff, PDF or browser tab. Only loaded diff files are searched. `mod+shift+c` copies the open PR URL or thread link. `mod+shift+k` copies the PR number.
 
+In the command palette, `mod+c` copies the highlighted thread link and closes the palette. If you select any search text, `mod+c` copies just that text and leaves the palette open.
+
 Set **Settings → Chat → Send shortcut** for Enter. Shift+Enter inserts a newline. On touch-first devices, and while the on-screen keyboard is open, send shortcuts are off, so use the send button. `ctrl+shift+,` and `ctrl+shift+.` lower and raise the model's effort (Control on Mac too). See [queueing and steering](./composer.md#send-while-the-agent-is-working).
 
 ## Edit the configuration file

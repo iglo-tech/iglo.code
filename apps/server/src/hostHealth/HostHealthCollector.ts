@@ -20,6 +20,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { fileSystemBlockSize } from "../fileSystemBlockSize.ts";
 import { HostSystemProbes } from "../resourceTelemetry/HostResources.ts";
 import * as ResourceMonitorBinary from "../resourceTelemetry/ResourceMonitorBinary.ts";
 import {
@@ -298,7 +299,8 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
       ),
     );
     if (stats === null) return [];
-    const kib = (blocks: number) => Math.ceil((blocks * stats.bsize) / 1024);
+    const blockSize = fileSystemBlockSize(stats);
+    const kib = (blocks: number) => Math.ceil((blocks * blockSize) / 1024);
     return [
       {
         filesystem: source,

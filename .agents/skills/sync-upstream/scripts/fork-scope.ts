@@ -68,6 +68,7 @@ export const REMOVED_PATHS = [
   // Check CI, npm publishing, and the Node compile and task caches.
   ".github/actions",
   ".github/scripts/check-nightly-release.*",
+  ".github/scripts/co-author-credit.*",
   ".github/scripts/fork-archives.*",
   ".github/scripts/ghostty-binaries.*",
   ".github/scripts/mirror-play-apk.*",
