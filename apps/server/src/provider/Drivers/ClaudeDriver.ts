@@ -696,6 +696,9 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         Effect.map((allowed): ServerProvider => {
           if (allowed || provider.auth.workspaceId === undefined) return provider;
           const { workspaceId: _hidden, ...auth } = provider.auth;
+          // Limits are held per token, and the key follows the auth object.
+          const credential = usageCredentialKeys.get(provider.auth);
+          if (credential) usageCredentialKeys.set(auth, credential);
           return { ...provider, auth };
         }),
       );
