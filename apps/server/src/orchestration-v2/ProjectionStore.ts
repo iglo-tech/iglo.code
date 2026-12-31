@@ -13987,7 +13987,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 WHERE stop_request.thread_id = t.thread_id AND stop_request.run_id = presented.run_id
                   AND stop_request.type = 'run_interrupt_request' AND stop_request.status <> 'cancelled'
                   -- An idle stop ends leftover work; nobody stopped the run.
-                  AND json_extract(stop_request.payload_json, '$.idleStop') IS NULL
+                  AND json_extract(${readableRunPayload("stop_request")}, '$.idleStop') IS NULL
               ) AS latest_run_stop_requested,
               ${isBackgroundWakeShellRun("presented")} AS latest_run_background_wake,
               ${quietShellRunTools("presented")} AS latest_run_quiet_tools_json,
@@ -14044,7 +14044,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 WHERE stop_request.thread_id = t.thread_id AND stop_request.run_id = blocked.run_id
                   AND stop_request.type = 'run_interrupt_request' AND stop_request.status <> 'cancelled'
                   -- An idle stop ends leftover work; nobody stopped the run.
-                  AND json_extract(stop_request.payload_json, '$.idleStop') IS NULL
+                  AND json_extract(${readableRunPayload("stop_request")}, '$.idleStop') IS NULL
               ) AS blocking_run_stop_requested,
               ${isBackgroundWakeShellRun("blocked")} AS blocking_run_background_wake,
               (
