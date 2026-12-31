@@ -8,7 +8,7 @@ With an endpoint set, choose a level in **Settings → General → Privacy & tel
 
 - **Minimal** (default) sends individual events with device and app details, provider, catalog model, permissions, outcomes, timings and token counts. Custom model names become labels.
 - **Full** adds custom model names, changed setting names, tool counts, performance and automatic error reports. **Assume a custom name can identify your company or deployment.**
-- **Off** stops usage events, error reports and agent feedback delivery. Queued events are dropped.
+- **Off** stops usage events and error reports. Queued events are dropped.
 
 Lowering the level applies to every connected server you can change. Raising a server from Off asks first. Check offline or read-only servers directly.
 
@@ -24,16 +24,6 @@ Precedence, highest first:
 4. `IGLO_CODE_TELEMETRY_TIER` (`off`, `minimal` or `full`, invalid values mean Off)
 5. `IGLO_CODE_TELEMETRY_ENABLED=true` (can override saved Off)
 6. CI detection (Off), then saved choice
-
-## Agent feedback
-
-Agent feedback reports problems with iglo.code's own tools and commands. In **Settings → Maintenance → Agent feedback** choose:
-
-- **When I ask** (default): the agent drafts a report when you ask. A card shows exactly what would be sent, and nothing leaves until you press **Send**. **Include the conversation** adds up to 16 KB of text. Review redactions first; iglo.code can't recognize your code or a name in a sentence.
-- **Off**: agents don't see the feedback tools.
-- **Automatic**: agents also report on their own without asking. These reports omit conversation and free-form text but include the tool or command, error code, provider and model.
-
-Reports are saved locally first and leave your machine only when `IGLO_CODE_POSTHOG_HOST` is set and usage data is not Off. Inspect them with `iglo.code feedback list`.
 
 ## Export diagnostics to your own OpenTelemetry receiver
 

@@ -4,7 +4,7 @@ Open **Usage** from the sidebar or with `mod+u`.
 
 ## Understand your usage
 
-iglo.code reads local history, and for some providers sign-in data, for every agent you have turned on; no prompt asks first. Turn off **Show in Usage** for an agent in **Settings → Providers** to stop. This also hides limits that need its sign-in. Costs estimate API prices and can differ from your bill. `/wrapped` shows your year and compares it with people who use T3 Code; the rankings are looked up on your device, so it sends no numbers.
+iglo.code reads local history, and for some providers sign-in data, for every agent you have turned on; no prompt asks first. Turn off **Show in Usage** for an agent in **Settings → Providers** to stop. This also hides limits that need its sign-in. Costs estimate API prices and can differ from your bill.
 
 Custom homes follow the account's setting or its `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GROK_HOME`, `COPILOT_HOME` or `VIBE_HOME`. Mistral Vibe history appears when you configure a Vibe agent, with each session counted on the day of its last update. In a container, persist the iglo.code home, which holds `usage-host-id`, to keep the machine's usage identity.
 

@@ -59,7 +59,7 @@ const SIGNS_IN_TO_VENDOR: Readonly<Record<string, (type: string | undefined) => 
 // A custom endpoint serves whatever names its owner chose, and so can one that could not be read.
 // A list that is not from a complete, ready probe can still hold such names: the registry keeps
 // earlier models when a probe fails.
-export const listsVendorModels = ({ driver, auth, status, modelsIncomplete }: ServerProvider) =>
+const listsVendorModels = ({ driver, auth, status, modelsIncomplete }: ServerProvider) =>
   status === "ready" &&
   modelsIncomplete !== true &&
   auth.endpoint === undefined &&
@@ -120,7 +120,7 @@ export function modelLabel(
 }
 
 /** The ids a catalog can list a reported model under: without its vendor, date or effort. */
-export function modelIdCandidates(model: string): ReadonlyArray<string> {
+function modelIdCandidates(model: string): ReadonlyArray<string> {
   const leaf = model.slice(model.lastIndexOf("/") + 1);
   return [model, leaf, leaf.replace(DATED_SNAPSHOT, ""), leaf.replace(EFFORT_SUFFIX, "")];
 }

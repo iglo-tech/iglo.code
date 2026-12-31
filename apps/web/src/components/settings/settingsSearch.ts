@@ -80,7 +80,6 @@ export interface SettingsSearchItem {
   readonly deleteOldToolCallsOnly?: boolean;
   /** Listed only while the hidden Labs section shows. */
   readonly hiddenOnly?: boolean;
-  readonly agentFeedbackOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
@@ -99,7 +98,6 @@ export interface SettingsSearchAvailability {
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   readonly hasDeleteOldToolCallsEnvironment?: boolean;
   readonly hiddenSettingsVisible?: boolean;
-  readonly hasAgentFeedbackEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
@@ -1300,16 +1298,6 @@ const SETTINGS_ROWS = [
     ],
   },
   {
-    id: "agent-feedback",
-    title: msg("Agent feedback"),
-    to: "/settings/maintenance",
-    scope: "environment-defaults",
-    agentFeedbackOnly: true,
-    searchTerms: [
-      msg("report bug problem t3 team send feedback agents tools automatic when i ask"),
-    ],
-  },
-  {
     id: "open-source-licenses",
     title: msg("Open source licenses"),
     to: "/settings/about",
@@ -1995,7 +1983,7 @@ const SETTINGS_SUBSECTIONS = {
     title: msg("Background activity"),
     rows: ["background-activity", "keep-awake-while-agents-work", "git-fetch-interval"],
   },
-  "diagnostics-section": { title: msg("Diagnostics"), rows: ["agent-feedback", "diagnostics"] },
+  "diagnostics-section": { title: msg("Diagnostics"), rows: ["diagnostics"] },
   browser: {
     title: msg("Browsing"),
     rows: [
@@ -2214,7 +2202,6 @@ export function getSettingsSearchTargetScope(targetId: string) {
         title: item.title,
         scope: item.scope ?? SETTINGS_CATEGORY_SCOPES[item.to],
         ...(item.requiresThreadAutoSettlement ? { requiresThreadAutoSettlement: true } : {}),
-        ...(item.agentFeedbackOnly ? { agentFeedbackOnly: true } : {}),
       }
     : null;
 }
@@ -2309,7 +2296,6 @@ export function filterAvailableSettingsSearchItems(
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.deleteOldToolCallsOnly || availability.hasDeleteOldToolCallsEnvironment === true) &&
       (!item.hiddenOnly || availability.hiddenSettingsVisible === true) &&
-      (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true),
   );

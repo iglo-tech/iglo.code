@@ -532,7 +532,7 @@ describe("AcpMcpStdioBridge", () => {
 
   it.effect("keeps the server's JSON-RPC error on a failed tool call", () =>
     Effect.gen(function* () {
-      const rpcError = { code: -32602, message: "Tool 'feedback' not found" };
+      const rpcError = { code: -32602, message: "Tool 'missing' not found" };
       const error = yield* mcpToolSession({
         endpoint: "http://127.0.0.1:1/mcp",
         authorization: "Bearer bridge-test",
@@ -547,7 +547,7 @@ describe("AcpMcpStdioBridge", () => {
           return Response.json({ jsonrpc: "2.0", id: message.id, error: rpcError });
         },
       }).pipe(
-        Effect.flatMap((session) => session.call("feedback", {})),
+        Effect.flatMap((session) => session.call("missing", {})),
         Effect.scoped,
         Effect.asVoid,
         Effect.flip,

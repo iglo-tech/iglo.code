@@ -31,7 +31,6 @@ const shared = [
   "storageCleanup",
   "fastWorktreeCheckout",
   "responseStreamingMode",
-  "agentFeedback",
   "enableProviderUpdateChecks",
   "continueThreadsAfterServerUpdate",
   "keepAwakeWhileAgentsWork",

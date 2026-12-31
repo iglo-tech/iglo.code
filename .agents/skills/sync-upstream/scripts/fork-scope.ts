@@ -194,9 +194,22 @@ export const REMOVED_PATHS = [
   // Upstream's logo; the fork draws IgloCodeIcon.
   "apps/web/src/components/T3Wordmark.tsx",
   "apps/web/src/components/t3WordmarkPath.ts",
-  // Wrapped bundled for the native mobile apps' web view.
-  "apps/web/src/components/wrapped/mobileWrapped*",
+  // Upstream's yearly Wrapped story, which ranks people against T3 Code users.
+  "apps/web/src/components/wrapped",
+  "apps/web/src/routes/wrapped.tsx",
+  "apps/web/src/state/wrapped*",
+  "apps/server/src/wrapped",
+  "packages/client-runtime/src/state/wrapped*",
+  "packages/contracts/src/wrapped.ts",
+  "packages/shared/src/wrapped*",
   "scripts/generate-mobile-wrapped.*",
+  // Agent feedback, which files bug reports from the chat with the T3 team.
+  "apps/server/src/feedback",
+  "apps/server/src/cli/feedback.ts",
+  "apps/server/src/mcp/toolkits/feedback",
+  "apps/web/src/components/chat/FeedbackRequestCard.tsx",
+  "packages/client-runtime/src/feedbackRequest.ts",
+  "evals/mcp-tool-use/cases/agent-feedback.ndjson",
   // Old project filter combobox row replaced by Discord project switcher rail.
   "apps/web/src/components/ProjectComboboxRow.tsx",
   "apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx",

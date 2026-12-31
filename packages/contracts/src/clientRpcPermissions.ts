@@ -135,7 +135,6 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.threadHandoffCancel]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadHandoffAdopt]: AuthOrchestrationOperateScope,
   // Send stores and sends a report from a thread's turn: the bar of running that thread.
-  [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
   // Writes .agent/ and .gitattributes into the project's repository.
   [WS_METHODS.memoryInitProject]: AuthFilesystemWriteScope,
   // Download and run a binary on this host, the same bar as `memory.managedInstall`.

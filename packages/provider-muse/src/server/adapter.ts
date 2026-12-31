@@ -271,7 +271,6 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
       let relaunchable = false;
       let nativeSessionId: string | undefined;
       let thread: OrchestrationV2ProviderThread | undefined;
-      let hasT3Mcp = false;
       let hasMemoryTools = false;
       let hasBrowserTools = false;
       let active: ActiveTurn | undefined;
@@ -2021,7 +2020,6 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
                 createdAt,
                 updatedAt: createdAt,
               };
-          hasT3Mcp = mcpSession !== undefined;
           hasMemoryTools = mcpSession?.capabilities?.has("memory") === true;
           hasBrowserTools = mcpSession?.capabilities?.has("preview") === true;
           session = {
@@ -2212,7 +2210,6 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
                     type: "text",
                     text:
                       buildRuntimeInstructions({
-                        agentFeedback: hasT3Mcp ? (turnInput.agentFeedback ?? "off") : "off",
                         memoryTools: hasMemoryTools,
                         harness: "Muse Code",
                         model: session.model ?? undefined,

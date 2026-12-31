@@ -1098,7 +1098,6 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       readonly deviceToolsAvailable: boolean;
       readonly browserToolsAvailable?: boolean;
       readonly memoryToolsAvailable?: boolean;
-      readonly agentFeedback?: "off" | "on-request" | "auto";
     }) => {
       const opts = ClaudeAdapter.makeClaudeQueryOptions({
         modelSelection: {
@@ -1114,7 +1113,6 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         deviceToolsAvailable: input.deviceToolsAvailable,
         browserToolsAvailable: input.browserToolsAvailable ?? false,
         memoryToolsAvailable: input.memoryToolsAvailable ?? false,
-        agentFeedback: input.agentFeedback ?? "off",
         environment: {},
       });
       return Promise.all(
@@ -1170,12 +1168,6 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         browserToolsAvailable: true,
       }),
       [],
-    );
-    assert.notInclude(
-      encodeJsonString(
-        await subagentContext({ mcp: true, deviceToolsAvailable: true, agentFeedback: "auto" }),
-      ),
-      "feedback",
     );
     // Memory guidance reaches native subagents only with the memory capability.
     const withMemory = { mcp: true, deviceToolsAvailable: false, memoryToolsAvailable: true };

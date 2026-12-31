@@ -470,14 +470,14 @@ current when an authorized change replaces a decision.
   **Link several…** and the map's code-only drop notice are removed;
   `AddEnvironmentDialog` stays only for **Add route** and a linked thread's
   pairing fallback. Keep them out on sync.
-- **Wrapped.** Upstream's yearly story (`/wrapped`) ships as iglo.code Wrapped: the start page and share
-  card draw `IGLO_MARK` ([scene.ts](../../../apps/web/src/components/wrapped/scene.ts), `IgloCodeIcon` as
-  filled outlines) and the iglo.code name. Copy about the person's own work says iglo.code, while the
-  comparisons with other people keep naming T3 Code, because the bundled cutoffs
-  (`wrappedEveryone.ts`) were measured among its users. Its start page neither asks for usage access
-  (only an explicit `denied` leaves an agent out) nor looks for T3 Connect machines. The phone bundle
-  (`mobileWrapped*`, `generate-mobile-wrapped`, `wrappedWebDocument`) stays removed. The gift sits in
-  the sidebar footer with the other view buttons.
+- **No Wrapped.** Upstream's yearly story is removed whole: the `/wrapped` page and command, the sidebar
+  gift, the palette entry, `server.getWrappedHistory` and the bundled rankings. Keep it out on sync.
+- **No agent feedback.** Upstream lets agents file bug reports with the T3 team from the chat. Removed: the
+  `feedback` MCP tool and CLI command, the approval card, the `agentFeedback` setting and capability, its
+  prompt lines, `agentFeedback.answerRequest` and the `agent.feedback` event. Kept so existing data loads:
+  both migrations, the `feedback_request` turn item schema (the timeline skips it), the retired prompt lines
+  that `isT3RuntimeBlock` strips from replayed turns, and dropping `agentFeedback` from managed policies
+  (`withRetiredSettings`). Codex's own `/feedback`, which uploads to OpenAI, stays.
 - **Fleet page.** `/fleet` is fork-only: read-only health for every connected or linked
   machine. Its overview is a map of servers only, with no browser or route column
   (that stays in the Settings map): each card branches off one backbone from a
@@ -1099,8 +1099,7 @@ current when an authorized change replaces a decision.
   as a plain thread. On upstream syncs keep these hooks in `runtimeInstructions.ts`,
   `CodexAdapter.ts`, `ClaudeAdapter.ts`, the Pi extension, and `runtimeLayer.ts`. Upstream's
   `isT3RuntimeBlock` (`orchestrationInstructions.ts`), which strips a runtime block an ACP agent
-  replays after a follow-up, also accepts the fork's memory note and a trailing `<bot>` block, and
-  reads `AGENT_FEEDBACK_INSTRUCTIONS` lazily because `runtimeInstructions.ts` imports it back. `thread_launch`
+  replays after a follow-up, also accepts the fork's memory note and a trailing `<bot>` block. `thread_launch`
   and `create_threads` stamp `launchedByThreadId` with their caller (server-only:
   `withCreationProvenance` strips it from clients; forks drop it but stay bots, subagent children
   drop it and `bot`). Keep legacy `isBot` on the wire and in `ChatView.logic.ts`. Historical threads
