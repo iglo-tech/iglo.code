@@ -10997,6 +10997,7 @@
   "3e1a1303f43f8f8d": [["count", "plural", { "one": [["count"], " pågående tråd avbryts och kan återupptas efter omstarten."], "other": [["count"], " pågående trådar avbryts och kan återupptas efter omstarten."] }]],
   "e28909c9679de967": [["count", "plural", { "one": [["count"], " pågående tråd avbryts."], "other": [["count"], " pågående trådar avbryts."] }]],
   "aca4c889e5db3cb9": [["count", "plural", { "one": [["count"], " kan återupptas efter omstarten."], "other": [["count"], " kan återupptas efter omstarten."] }]],
+  "436b7627b2c8f7c8": [["count", "plural", { "one": [["count"], " pågående tråd använder en leverantör som ska uppdateras."], "other": [["count"], " pågående trådar använder leverantörer som ska uppdateras."] }]],
   "14eb31f3eb6dda11": "Uppdatera",
   "c8bac68c57d8335f": ["Servrar till", " ", { "t": "span", "i": 1, "c": { "i": 2, "v": "v" } }],
   "3d9a2f6b9c114039": "Leverantörer",
@@ -13312,6 +13313,5 @@
   "6158976851be8f9a": "Behåll förbrukade modeller tillgängliga när kvoten återställs inom så här många minuter. Ange 0 för att dölja direkt.",
   "ca68e4b8fc4b9eed": "användning kvot gräns återställ otillgänglig marginal dölj modeller agenter",
   "d46261c01d354c94": "kvot marginal minuter återställ otillgänglig dölj modeller",
-  "b16f1ddf4e1e9704": [["count", "plural", { "one": [["count"], " pågående tråd använder en leverantör som uppdateras och blockerar den uppdateringen tills den är klar."], "other": [["count"], " pågående trådar använder leverantörer som uppdateras och blockerar dessa uppdateringar tills de är klara."] }]],
   "cc0496faddf2cca5": "Botar, arbetar"
 }

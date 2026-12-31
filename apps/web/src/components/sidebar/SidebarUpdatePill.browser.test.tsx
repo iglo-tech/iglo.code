@@ -225,11 +225,7 @@ describe("SidebarUpdatePill update everything", () => {
       await expect.element(page.getByText("2 running")).toBeVisible();
       await expect.element(page.getByText("1 running")).not.toBeInTheDocument();
       await expect
-        .element(
-          page.getByText(
-            "2 running threads use providers being updated and will block those updates until they finish.",
-          ),
-        )
+        .element(page.getByText("2 running threads use providers being updated."))
         .toBeVisible();
     } finally {
       mocks.threadsByEnv.clear();

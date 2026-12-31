@@ -11209,6 +11209,7 @@
   "3e1a1303f43f8f8d": [["count", "plural", { "one": [["count"], " thread em execução será interrompida e pode ser retomada após a reinicialização."], "other": [["count"], " threads em execução serão interrompidas e podem ser retomadas após a reinicialização."] }]],
   "e28909c9679de967": [["count", "plural", { "one": [["count"], " thread em execução será interrompida."], "other": [["count"], " threads em execução serão interrompidas."] }]],
   "aca4c889e5db3cb9": [["count", "plural", { "one": [["count"], " pode retomar após a reinicialização."], "other": [["count"], " podem retomar após a reinicialização."] }]],
+  "436b7627b2c8f7c8": [["count", "plural", { "one": [["count"], " thread em execução usa um provedor que será atualizado."], "other": [["count"], " threads em execução usam provedores que serão atualizados."] }]],
   "14eb31f3eb6dda11": "Atualizar",
   "c8bac68c57d8335f": ["Servidores para", " ", { "t": "span", "i": 1, "c": { "i": 2, "v": "v" } }],
   "3d9a2f6b9c114039": "Provedores",
@@ -13522,6 +13523,5 @@
   "6158976851be8f9a": "Mantém modelos esgotados disponíveis quando a cota reinicia dentro deste número de minutos. Defina como 0 para ocultar imediatamente.",
   "ca68e4b8fc4b9eed": "uso cota limite taxa reinício indisponível tolerância ocultar modelos agentes",
   "d46261c01d354c94": "cota tolerância minutos reinício indisponível ocultar modelos",
-  "b16f1ddf4e1e9704": [["count", "plural", { "one": [["count"], " thread em execução usa um provedor em atualização e bloqueará essa atualização até terminar."], "other": [["count"], " threads em execução usam provedores em atualização e bloquearão essas atualizações até terminarem."] }]],
   "cc0496faddf2cca5": "Bots, trabalhando"
 }

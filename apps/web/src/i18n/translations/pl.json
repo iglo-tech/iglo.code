@@ -11956,6 +11956,18 @@
   ],
   "e28909c9679de967": [["count", "plural", { "few": [["count"], " działające wątki zostaną przerwane."], "many": [["count"], " działających wątków zostanie przerwanych."], "one": [["count"], " działający wątek zostanie przerwany."], "other": [["count"], " działających wątków zostanie przerwanych."] }]],
   "aca4c889e5db3cb9": [["count", "plural", { "few": [["count"], " będzie można wznowić po restarcie."], "many": [["count"], " będzie można wznowić po restarcie."], "one": [["count"], " będzie można wznowić po restarcie."], "other": [["count"], " będzie można wznowić po restarcie."] }]],
+  "436b7627b2c8f7c8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " działający wątek korzysta z aktualizowanego dostawcy."],
+        "few": [["count"], " działające wątki korzystają z aktualizowanych dostawców."],
+        "many": [["count"], " działających wątków korzysta z aktualizowanych dostawców."],
+        "other": [["count"], " działającego wątku korzysta z aktualizowanych dostawców."]
+      }
+    ]
+  ],
   "14eb31f3eb6dda11": "Aktualizuj",
   "c8bac68c57d8335f": ["Serwery do", " ", { "t": "span", "i": 1, "c": { "i": 2, "v": "v" } }],
   "3d9a2f6b9c114039": "Dostawcy",
@@ -14418,17 +14430,5 @@
   "6158976851be8f9a": "Pozostawia wyczerpane modele dostępne, jeśli ich limit zresetuje się w ciągu tylu minut. Ustaw 0, aby ukrywać natychmiast.",
   "ca68e4b8fc4b9eed": "użycie limit kwota reset niedostępne okno karencji ukrywaj modele agenci",
   "d46261c01d354c94": "limit kwota okno karencji minuty reset niedostępne ukrywaj modele",
-  "b16f1ddf4e1e9704": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " działające wątki korzystają z aktualizowanych dostawców i zablokują te aktualizacje do czasu zakończenia."],
-        "many": [["count"], " działających wątków korzysta z aktualizowanych dostawców i zablokuje te aktualizacje do czasu zakończenia."],
-        "one": [["count"], " działający wątek korzysta z aktualizowanego dostawcy i zablokuje tę aktualizację do czasu zakończenia."],
-        "other": [["count"], " działających wątków korzysta z aktualizowanych dostawców i zablokuje te aktualizacje do czasu zakończenia."]
-      }
-    ]
-  ],
-  "cc0496faddf2cca5": "Boty, pracuje"
+  "cc0496faddf2cca5": "Boty, pracują"
 }

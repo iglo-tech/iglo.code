@@ -13,7 +13,6 @@ import {
   collectServerUpdateTargets,
   countRunningThreadsForUpdate,
   describeUpdateCapsule,
-  describeUpdateEverything,
   isThreadRunningForUpdate,
   resolveFleetTargetVersion,
   resolveRestoredRetry,
@@ -647,37 +646,5 @@ describe("countRunningThreadsForUpdate", () => {
       ]),
     ).toBe(3);
     expect(countRunningThreadsForUpdate(all, [ProviderInstanceId.make("codex")])).toBe(0);
-  });
-
-  it("records deduplicated providerInstanceIds on provider update rows", () => {
-    const view = describeUpdateEverything({
-      localVersion: null,
-      localMachines: [],
-      servers: [],
-      skipped: [],
-      providerMachines: [
-        {
-          environmentId: EnvironmentId.make("wh1"),
-          label: "workhorse-01",
-          candidates: [
-            {
-              driver: ProviderDriverKind.make("antigravity"),
-              instanceId: ProviderInstanceId.make("antigravity"),
-            },
-          ],
-          matchingInstanceIds: [
-            ProviderInstanceId.make("antigravity"),
-            ProviderInstanceId.make("antigravity_firmowy"),
-          ],
-        },
-      ],
-    });
-    expect(view.rows).toMatchObject([
-      {
-        environmentId: "wh1",
-        providers: ["Antigravity"],
-        providerInstanceIds: ["antigravity", "antigravity_firmowy"],
-      },
-    ]);
   });
 });

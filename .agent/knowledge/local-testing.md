@@ -12,6 +12,7 @@ Causes of local failures that are not regressions. The commands are in
 - **macOS file names.** The default file system ignores case, so tests of Linux path casing can fail there.
 - **Slow disk sync.** `Workflows.test.ts` commits to a real SQLite file thousands of times and can pass its time limit on a disk with slow `fsync`. Rerun it with `TMPDIR` on `/dev/shm`. Keep `TMPDIR` short: tests that open Unix sockets fail with `EINVAL` when the path passes 107 bytes.
 - **Load.** Browser tests can time out or report no tests while another suite runs. Rerun the file alone before you treat it as a regression.
+- **Containers starting or stopping.** Each virtual network interface they add or remove makes Chromium abort open requests, so browser tests fail with `Failed to fetch dynamically imported module` and no failed assertion. `DEBUG=pw:protocol` shows `net::ERR_NETWORK_CHANGED`. Rerun once the containers settle.
 
 Before you blame a branch, run the same file on `main`. Do not keep a list of known failures: it goes stale within days.
 

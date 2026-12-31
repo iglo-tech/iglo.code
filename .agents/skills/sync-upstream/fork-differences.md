@@ -397,8 +397,10 @@ current when an authorized change replaces a decision.
   threads awaiting non-subagent background work such as local jobs, and
   unrepresented native subagents, excluding PR watches and quota-paused
   delegates) for provider-only machine rows filtered by the updating provider
-  instances (including sibling instances sharing a driver), warning when active
-  threads would block those provider updates.
+  instances (including sibling instances sharing a driver). Its text only says they
+  use those providers: only Codex holds its installation while running, so never
+  claim they block the update. **Update when idle** also waits for queued and
+  running local jobs, which a restart would kill.
   Update everything advances each host after its own providers finish. The
   bounded drain wait is upstream's (`drainTimeout`/`onTimeout` in
   ProviderInstallationGate); preserve the fork's blockedByActiveWork flag on its

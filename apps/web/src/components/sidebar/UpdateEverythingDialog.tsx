@@ -6,6 +6,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, Var } from "gt-react";
 import { Fragment, type ReactNode, type RefObject, useRef } from "react";
 
+import { cn } from "~/lib/utils";
 import { environmentThreadShells } from "~/state/threads";
 import {
   AlertDialog,
@@ -154,7 +155,7 @@ function UpdateEverythingDialogContent({
   const running = stopped + continuing;
   const restarting = new Set(restarts.map((machine) => machine.environmentId));
   const updating = rows.filter((row) => row.app !== null || row.providers.length > 0);
-  const providerBlocked = useAtomValue(
+  const usingProviders = useAtomValue(
     runningThreadCountAtom(
       updating
         .flatMap((row) =>
@@ -168,6 +169,7 @@ function UpdateEverythingDialogContent({
     ),
   );
   const skipped = rows.filter((row) => row.skipped !== null);
+  const showsApp = updating.some((row) => row.app !== null || row.skipped !== null);
   const hasNothingToUpdate = title === undefined && updating.length === 0;
   const hasBody =
     notes.length > 0 || updating.length > 0 || skipped.length > 0 || releaseNotes !== null;
@@ -234,7 +236,12 @@ function UpdateEverythingDialogContent({
             {updating.length > 0 ? (
               <div
                 role="table"
-                className="grid grid-cols-[minmax(4rem,max-content)_max-content_minmax(min-content,1fr)_max-content] gap-x-4 text-sm"
+                className={cn(
+                  "grid gap-x-4 text-sm",
+                  showsApp
+                    ? "grid-cols-[minmax(4rem,max-content)_max-content_minmax(min-content,1fr)_max-content]"
+                    : "grid-cols-[minmax(4rem,max-content)_minmax(min-content,1fr)_max-content]",
+                )}
               >
                 <div
                   role="row"
@@ -243,7 +250,7 @@ function UpdateEverythingDialogContent({
                   <span role="columnheader">
                     <T>Machine</T>
                   </span>
-                  <span role="columnheader">iglo.code</span>
+                  {showsApp ? <span role="columnheader">iglo.code</span> : null}
                   <span role="columnheader">
                     <T>Providers</T>
                   </span>
@@ -259,19 +266,21 @@ function UpdateEverythingDialogContent({
                       <span className="sr-only">{row.label}</span>
                       <MiddleTruncate value={row.label} aria-hidden />
                     </span>
-                    <span role="cell">
-                      {row.app !== null ? m(APP_LABELS[row.app]) : null}
-                      {row.app === null && row.skipped !== null ? (
-                        <span className="text-muted-foreground">
-                          <T>Skipped</T>
-                        </span>
-                      ) : null}
-                      {row.app === "this-app" ? (
-                        <span className="block text-muted-foreground text-xs">
-                          <T>restarts last</T>
-                        </span>
-                      ) : null}
-                    </span>
+                    {showsApp ? (
+                      <span role="cell">
+                        {row.app !== null ? m(APP_LABELS[row.app]) : null}
+                        {row.app === null && row.skipped !== null ? (
+                          <span className="text-muted-foreground">
+                            <T>Skipped</T>
+                          </span>
+                        ) : null}
+                        {row.app === "this-app" ? (
+                          <span className="block text-muted-foreground text-xs">
+                            <T>restarts last</T>
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : null}
                     <span role="cell">
                       {row.providers.map((provider, index) => (
                         <Fragment key={provider}>
@@ -342,7 +351,7 @@ function UpdateEverythingDialogContent({
           <p className="self-center text-sm max-sm:order-1 max-sm:text-center sm:flex-1">
             {disabledReason}
           </p>
-        ) : running > 0 || providerBlocked > 0 ? (
+        ) : running > 0 || usingProviders > 0 ? (
           <p className="self-center text-muted-foreground text-sm max-sm:order-1 max-sm:text-center sm:flex-1">
             {[
               running > 0
@@ -376,12 +385,12 @@ function UpdateEverythingDialogContent({
                         },
                       )}`}`
                 : null,
-              providerBlocked > 0
+              usingProviders > 0
                 ? gt`${plural(
-                    { count: providerBlocked },
+                    { count: usingProviders },
                     {
-                      one: part`${{ count: providerBlocked }} running thread uses a provider being updated and will block that update until it finishes.`,
-                      other: part`${{ count: providerBlocked }} running threads use providers being updated and will block those updates until they finish.`,
+                      one: part`${{ count: usingProviders }} running thread uses a provider being updated.`,
+                      other: part`${{ count: usingProviders }} running threads use providers being updated.`,
                     },
                   )}`
                 : null,
