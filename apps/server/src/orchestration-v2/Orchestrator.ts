@@ -9748,7 +9748,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       projection = yield* getProjectionWithPendingEvents(command.threadId, events);
     }
-    let limitedInstanceId: ProviderInstanceId | undefined;
     if (command.manualContinuationOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.manualContinuationOfRunId);
       const failure = latestRootProviderFailure(source ?? null, projection.turnItems);
@@ -9769,7 +9768,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: "This thread can no longer be resumed from that run.",
         });
       }
-      if (failure?.class === "usage_limit") limitedInstanceId = source.providerInstanceId;
     }
     if (command.usageLimitContinuationOfRunId !== undefined) {
       const run = usageLimitBlockedRun(projection.runs, projection.turnItems, null);
@@ -10806,9 +10804,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         : [];
     const releasedAt = yield* DateTime.now;
     const movedRuns =
-      limitedInstanceId === undefined
+      command.manualContinuationOfRunId === undefined
         ? []
-        : queuedRunsMovedOffLimit(projection, [limitedInstanceId], modelSelection);
+        : queuedRunsMovedOffLimit(
+            projection,
+            yield* limitedQueueInstances(command, projection, command.modelSelection),
+            modelSelection,
+          );
     const releasedRuns = [
       ...heldRunsToRelease.map((held) => ({
         ...(movedRuns.find(({ id }) => id === held.id) ?? held),
@@ -15424,6 +15426,31 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       turnItemRunId: latest.id,
     });
     return usageLimitHoldsQueue({ ...failure, runs }, instanceId, automaticStartAt);
+  });
+
+  /** The usage-limited instances that queued runs wait for, other than the one picked. */
+  const limitedQueueInstances = Effect.fnUntraced(function* (
+    command: OrchestrationV2ServerCommand,
+    projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages">,
+    explicitPick: ModelSelection | undefined,
+  ) {
+    const pick = explicitPick ?? projection.thread.modelSelection;
+    const instanceIds = new Set(
+      projection.runs
+        .filter((run) => run.status === "queued")
+        .map((run) => queuedRunModelSelection(projection, run).instanceId)
+        .filter((id) => id !== pick.instanceId),
+    );
+    if (instanceIds.size === 0) return [];
+    // An explicit pick also moves runs whose limit an earlier turn on another provider hides.
+    const pickedAt = explicitPick === undefined ? undefined : yield* DateTime.now;
+    const runs =
+      pickedAt === undefined
+        ? projection.runs
+        : (yield* loadProjectionForCommand(command, ["runs"])).runs;
+    return yield* Effect.filter(instanceIds, (instanceId) =>
+      queueInstanceLimited(command, runs, instanceId, pickedAt),
+    );
   });
 
   const ensureQueueProviderAvailable = Effect.fnUntraced(function* (
@@ -21215,25 +21242,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ? projection.thread.providerInstanceId
             : queuedRunModelSelection(projection, nextRun).instanceId;
         const pick = command.modelSelection ?? projection.thread.modelSelection;
-        const now = yield* DateTime.now;
-        const otherInstanceIds = new Set(
-          [
-            boundInstanceId,
-            ...queued.map((run) => queuedRunModelSelection(projection, run).instanceId),
-          ].filter((id) => id !== pick.instanceId),
+        const limitedInstanceIds = yield* limitedQueueInstances(
+          command,
+          projection,
+          command.modelSelection,
         );
-        // An explicit pick also moves runs whose limit an earlier turn on another provider hides.
-        const pickedAt = command.modelSelection === undefined ? undefined : now;
-        const limitRuns =
-          pickedAt === undefined || otherInstanceIds.size === 0
-            ? runs
-            : (yield* loadProjectionForCommand(command, ["runs"])).runs;
-        const limitedInstanceIds: Array<ProviderInstanceId> = [];
-        for (const instanceId of otherInstanceIds) {
-          if (yield* queueInstanceLimited(command, limitRuns, instanceId, pickedAt)) {
-            limitedInstanceIds.push(instanceId);
-          }
-        }
         const movedRuns = queuedRunsMovedOffLimit(
           projection,
           limitedInstanceIds,
@@ -21255,6 +21268,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: "Retry worktree setup or choose a workspace before resuming the queue.",
           });
         }
+        const now = yield* DateTime.now;
         if (movesNext && nextRun !== undefined && nextMessage?.followsThreadSelection === true) {
           const { followsThreadSelection: _, ...pinnedMessage } = nextMessage;
           yield* emit(
