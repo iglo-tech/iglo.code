@@ -3,10 +3,13 @@ import * as Schema from "effect/Schema";
 export const Decision = Schema.Union([
   Schema.Struct({
     decision: Schema.Literal("existing"),
-    threadId: Schema.String,
+    threadId: Schema.optional(Schema.NullOr(Schema.String)),
     confidence: Schema.Literals(["high", "low"]),
   }),
-  Schema.Struct({ decision: Schema.Literal("new"), title: Schema.NonEmptyString }),
+  Schema.Struct({
+    decision: Schema.Literal("new"),
+    title: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
 ]);
 export function route(
   input: typeof B.IntakeInput.Type,
@@ -33,7 +36,7 @@ export function route(
   return {
     target: undefined,
     title:
-      (decision?.decision === "new" ? decision.title.trim() : "") ||
+      (decision?.decision === "new" ? decision.title?.trim() : "") ||
       input.text.trim().split("\n")[0]?.slice(0, 100) ||
       "New task",
   };

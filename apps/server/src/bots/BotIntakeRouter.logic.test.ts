@@ -47,6 +47,8 @@ it.effect(
       assert.equal((yield* send(input)).threadId, "t1");
       reply = JSON.stringify({ decision: "existing", confidence: "low", threadId: "t1" });
       assert.equal((yield* send(input)).routedTo, "new");
-      assert.equal(calls, 2);
+      reply = JSON.stringify({ decision: "new" });
+      assert.equal((yield* send(input)).title, "Help");
+      assert.equal(calls, 3);
     }).pipe(Effect.provide(layer)),
 );

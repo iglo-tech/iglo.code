@@ -40,7 +40,7 @@ it.effect.each([
   {
     name: "the chosen thread is unknown",
     answer: Effect.succeed('{"decision":"existing","threadId":"gone","confidence":"high"}'),
-    reason: "does not exist",
+    reason: "did not name one existing thread",
   },
 ])("sends nothing and reports why when $name", ({ answer, reason }) =>
   Effect.gen(function* () {

@@ -30,7 +30,7 @@ export const make = Effect.gen(function* () {
     Effect.timeout("30 seconds"),
     Effect.mapError((error) =>
       failure(
-        error._tag === "TextGenerationError"
+        error._tag === "TextGenerationError" || error._tag === "TextGeneratorRequestError"
           ? error.detail
           : error._tag === "TimeoutError"
             ? "The model did not answer within 30 seconds."

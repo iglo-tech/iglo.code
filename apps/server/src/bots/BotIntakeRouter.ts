@@ -49,7 +49,7 @@ export const make = Effect.fn("BotIntakeRouter.make")(function* (
       // Guessing a thread would hide a broken router, so the sender keeps the message and decides.
       const routerFailure = (detail: string) =>
         failure(
-          `Router failed, message not sent. ${detail.replace(/[.\s]*$/, ".")} Retry, pick another router model in bot settings, or turn on New thread.`,
+          `Router failed, message not sent. ${detail.slice(0, 300).replace(/[.\s]*$/, ".")} Retry, pick another router model in bot settings, or turn on New thread.`,
         );
       const answer = yield* generate(bot, prompt).pipe(
         Effect.mapError((error) => routerFailure(error.message)),
@@ -60,9 +60,9 @@ export const make = Effect.fn("BotIntakeRouter.make")(function* (
       if (
         decision.decision === "existing" &&
         decision.confidence === "high" &&
-        !active.some((row) => row.threadId === decision.threadId)
+        active.filter((row) => row.threadId === decision.threadId).length !== 1
       )
-        return yield* routerFailure("The model chose a thread that does not exist.");
+        return yield* routerFailure("The model did not name one existing thread.");
       result = route(input, active, decision)!;
     }
     const { target, title } = result;
