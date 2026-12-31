@@ -1161,7 +1161,7 @@ function OpenCommandPaletteDialog(props: {
     ? `thread:${activeThread.environmentId}:${activeThread.id}`
     : null;
   const recentThreadItems = allThreadItems
-    .filter((item) => item.value !== activeThreadValue)
+    .filter((item) => !item.unlisted && item.value !== activeThreadValue)
     .toSorted(
       (left, right) =>
         (right.threadSearch ? threadRecentUse(right.threadSearch) : 0) -

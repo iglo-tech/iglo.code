@@ -276,7 +276,10 @@ export type ProjectionLimitRecoveryCandidate = Pick<
   | "snoozedUntil"
   | "lineage"
 > & {
+  /** Consecutive continuations refused without a later reset. */
   readonly refusals?: number;
+  /** The failed run was itself a usage-limit continuation. */
+  readonly continuation?: boolean;
   readonly live?: NonNullable<OrchestrationV2ThreadShell["limitRecovery"]>["live"];
   readonly failedProvider?: string;
   /** A continuation rejected by the provider. */
@@ -7836,7 +7839,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       AND json_extract(t.payload_json, '$.limitRecovery.autoResume') = 1
     )`;
     // The refused continuation `from` retried, when it was one too; mirrors usageLimitRecoveryResetAt.
-    const refusedSourceOf = (alias: string, from: string, trackLive: boolean) => {
+    const refusedSourceOf = (alias: string, from: string) => {
       const run = sql.literal(alias);
       return sql`LEFT JOIN orchestration_v2_projection_runs ${run}
         ON ${run}.run_id = json_extract(${sql.literal(from)}.payload_json, '$.usageLimitContinuationOfRunId')
@@ -7845,8 +7848,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         AND json_extract(${run}.payload_json, '$.usageLimitContinuationOfRunId') IS NOT NULL
         AND COALESCE((
           SELECT json_extract(error.payload_json, '$.failure.class') = 'usage_limit'
-            AND (${booleanInt(trackLive)} OR NOT COALESCE(julianday(json_extract(error.payload_json, '$.failure.resetAt'))
-              > julianday(COALESCE(${run}.completed_at, ${run}.requested_at)), 0))
+            AND NOT COALESCE(julianday(json_extract(error.payload_json, '$.failure.resetAt'))
+              > julianday(COALESCE(${run}.completed_at, ${run}.requested_at)), 0)
           FROM orchestration_v2_projection_turn_items error
           WHERE error.thread_id = t.thread_id AND error.run_id = ${run}.run_id
             AND error.type = 'error' AND error.status = 'failed'
@@ -7885,7 +7888,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             json_extract(r.payload_json, '$.modelSelection.model') AS run_model,
             item.payload_json AS failure_payload_json,
             json_extract(r.payload_json, '$.usageLimitContinuationOfRunId') AS continuation_of_run_id,
-            CASE WHEN ${refusedContinuation} OR (${booleanInt(trackLive)} AND json_extract(r.payload_json, '$.usageLimitContinuationOfRunId') IS NOT NULL)
+            CASE WHEN ${refusedContinuation}
               THEN 1 + (c1.run_id IS NOT NULL) + (c2.run_id IS NOT NULL) + (c3.run_id IS NOT NULL)
               ELSE 0
             END AS refusals,
@@ -7922,9 +7925,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             ORDER BY error.updated_at DESC, error.ordinal DESC, error.turn_item_id DESC
             LIMIT 1
           )
-          ${refusedSourceOf("c1", "r", trackLive)}
-          ${refusedSourceOf("c2", "c1", trackLive)}
-          ${refusedSourceOf("c3", "c2", trackLive)}
+          ${refusedSourceOf("c1", "r")}
+          ${refusedSourceOf("c2", "c1")}
+          ${refusedSourceOf("c3", "c2")}
           WHERE t.deleted_at IS NULL
             AND ${options.threadId === undefined ? sql`1` : sql`t.thread_id = ${options.threadId}`}
             AND (
@@ -8054,7 +8057,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               : null;
           candidates.push({
             id: thread.id,
-            ...(trackLive ? { failedProvider: row.failed_provider, refusals: row.refusals } : {}),
+            ...(trackLive && {
+              failedProvider: row.failed_provider,
+              refusals: row.refusals,
+              continuation: row.continuation_of_run_id !== null,
+            }),
             ...(thread.workflowRun === undefined ? {} : { workflowRun: thread.workflowRun }),
             providerInstanceId: thread.providerInstanceId,
             status: "failed",

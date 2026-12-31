@@ -666,6 +666,8 @@ export function Dashboard({
                   </MenuPopup>
                 </Menu>
               )}
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
               {canEdit &&
                 !error &&
                 (bot ? (

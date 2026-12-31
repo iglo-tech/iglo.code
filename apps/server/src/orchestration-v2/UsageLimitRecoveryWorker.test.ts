@@ -64,6 +64,7 @@ import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import { applyUsageLimitsUpdate } from "@t3tools/provider-core/server/usageLimits";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import { resolveLimit, limitRecoveryCommand, snapshotRefusalProbe } from "./usageLimitRecovery.ts";
 import * as ServerConfig from "../config.ts";
@@ -763,8 +764,8 @@ it("requires a fresh full reading, and caps refused continuations until the limi
     },
   };
   assert.equal(resolveLimit(old, fresh, [], nowMs).live, "cleared");
-  const refused = { ...thread, refusals: 4 };
-  assert.equal(resolveLimit({ ...thread, refusals: 1 }, fresh, [], nowMs).live, "retry");
+  const refused = { ...thread, usageLimitResetAt: null, continuation: true, refusals: 4 };
+  assert.equal(resolveLimit({ ...refused, refusals: 1 }, fresh, [], nowMs).live, "retry");
   assert.equal(resolveLimit(refused, fresh, [], nowMs).live, "waiting");
   assert.equal(resolveLimit(refused, fresh, [], nowMs, nowMs).live, "cleared");
   assert.equal(
@@ -882,6 +883,92 @@ it("requires a fresh full reading, and caps refused continuations until the limi
     ).live,
     "cleared",
   );
+});
+
+it("keeps a confirmed deadline until a newer full reading replaces it", () => {
+  const stoppedMs = nowMs - 2 * HOUR_MS;
+  const confirmedAt = DateTime.formatIso(DateTime.makeUnsafe(stoppedMs + 48 * HOUR_MS));
+  const armed = (live: "blocked" | "cleared" | "waiting") => ({
+    ...failedThread(2 * HOUR_MS, HOUR_MS),
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    latestRunModel: "gpt-5.4",
+    failedProvider: "codex",
+    limitRecovery: {
+      runId: RunId.make("run:limited"),
+      resetAt: confirmedAt,
+      autoResume: true,
+      live,
+    },
+  });
+  const full = reading(stoppedMs + HOUR_MS, 100, stoppedMs + 48 * HOUR_MS);
+  const preFailure = reading(stoppedMs - HOUR_MS, 0, stoppedMs + HOUR_MS);
+  const limits = preFailure.usageLimits!;
+  const partial = {
+    ...preFailure,
+    usageLimits: applyUsageLimitsUpdate({
+      previous: limits,
+      update: { windows: [{ ...limits.windows[0]!, usedPercent: 3 }] },
+      checkedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+    })!,
+  };
+  const unreadable: ReadonlyArray<ServerProvider | undefined> = [
+    undefined,
+    preFailure,
+    partial,
+    { ...full, usageLimits: { ...full.usageLimits!, stale: { since: full.checkedAt } } },
+    {
+      ...full,
+      usageLimits: {
+        checkedAt: full.checkedAt,
+        windows: [],
+        unavailable: { reason: "probeFailed" },
+      },
+    },
+  ];
+  for (const provider of unreadable) {
+    const blocked = resolveLimit(armed("blocked"), provider, [], nowMs);
+    assert.equal(blocked.live, "blocked");
+    assert.equal(blocked.usageLimitResetAt, confirmedAt);
+    assert.isNull(limitRecoveryCommand(blocked, true, nowMs));
+    assert.equal(resolveLimit(armed("cleared"), provider, [], nowMs).live, "cleared");
+    assert.equal(resolveLimit(armed("waiting"), provider, [], nowMs).live, "waiting");
+  }
+  const refilled = reading(nowMs, 0, nowMs + 48 * HOUR_MS);
+  assert.equal(resolveLimit(armed("blocked"), refilled, [], nowMs).live, "cleared");
+
+  // A tick on one window does not hide the full reading behind it.
+  const ticked = {
+    ...full,
+    usageLimits: applyUsageLimitsUpdate({
+      previous: full.usageLimits,
+      update: { windows: [{ ...full.usageLimits!.windows[0]!, usedPercent: 3 }] },
+      checkedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+    })!,
+  };
+  const behindTick = resolveLimit({ ...armed("blocked"), limitRecovery: null }, ticked, [], nowMs);
+  assert.equal(behindTick.live, "blocked");
+  assert.equal(behindTick.usageLimitResetAt, confirmedAt);
+});
+
+it("holds a refused continuation until the reset its refusal named", () => {
+  const resetMs = nowMs + 3 * HOUR_MS;
+  const refused = {
+    ...failedThread(60_000, -3 * HOUR_MS),
+    latestRunModel: "gpt-5.4",
+    failedProvider: "codex",
+    continuation: true,
+    refusals: 0,
+  };
+  const available = (at: number, used = 99) => reading(at, used, nowMs + 48 * HOUR_MS);
+  const held = resolveLimit(refused, available(nowMs), [], nowMs);
+  assert.isUndefined(held.live);
+  assert.equal(Date.parse(held.usageLimitResetAt!), resetMs);
+  assert.equal(resolveLimit(refused, available(resetMs + 1), [], resetMs + 1).live, "cleared");
+  // A refill since the refusal, or another login, still wakes it early.
+  const baseline = snapshotRefusalProbe(available(nowMs), [], "gpt-5.4");
+  const refill = available(nowMs + HOUR_MS, 0);
+  assert.equal(resolveLimit(refused, refill, [], nowMs + HOUR_MS, 0, baseline).live, "cleared");
+  assert.equal(resolveLimit(refused, available(nowMs), [], nowMs, nowMs).live, "cleared");
 });
 
 it("probes undated usage_limit failures when externalUsage coexists with live windows, but not when external-only", () => {

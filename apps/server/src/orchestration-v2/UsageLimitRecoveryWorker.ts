@@ -167,8 +167,9 @@ const makeSweep = Effect.gen(function* () {
       );
       if (
         row.latestRunId !== null &&
-        row.refusals &&
-        (resolved.live === "retry" || resolved.live === "waiting")
+        row.continuation &&
+        resolved.live !== "blocked" &&
+        resolved.live !== "cleared"
       ) {
         activeRefusalRunIds.add(row.latestRunId);
         if (!baseline) {

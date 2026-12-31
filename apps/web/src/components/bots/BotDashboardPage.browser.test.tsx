@@ -588,6 +588,21 @@ it("keeps the active comment through background reordering until an explicit top
   await expect.element(screen.getByRole("heading", { name: "New blocker" })).toBeVisible();
 });
 
+it("keeps Settings fully visible beside a long bot name on a phone", async () => {
+  await page.viewport(390, 844);
+  const data = {
+    ...fixture([card("a"), card("b", { status: "dismissed" })]),
+    bots: [{ ...bot, name: "Release desk for the desktop and server builds" }],
+  };
+  await using _screen = await render(<Dashboard data={data} botId={bot.id} />);
+  const settings = button("Settings").element();
+  const box = settings.getBoundingClientRect();
+  expect(box.width).toBeGreaterThan(0);
+  expect(
+    document.elementFromPoint(box.right - 2, box.top + box.height / 2)?.closest("button"),
+  ).toBe(settings);
+});
+
 it("keeps a new task focused when the first card arrives in the background", async () => {
   await page.viewport(390, 844);
   const data = fixture([]);
