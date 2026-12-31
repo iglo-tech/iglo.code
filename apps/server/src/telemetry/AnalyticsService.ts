@@ -52,7 +52,6 @@ interface BufferedAnalyticsEvent {
   readonly tier: SendingTier;
   readonly properties: Readonly<Record<string, unknown>>;
   readonly capturedAt: string;
-  /** Events without an install ID are sent alone and omit the host context. */
   readonly installId: string;
 }
 
