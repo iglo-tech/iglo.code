@@ -140,8 +140,9 @@ current when an authorized change replaces a decision.
   can belong to an earlier prompt, and a planner can quote the same warning.
 - **Limit recovery keeps confirmed readings.** `resolveLimit` holds a deadline or refill that a full
   reading confirmed for the failed run until a newer full reading or a login switch replaces it, so
-  partial, stale and missing readings change nothing. A continuation refused with its own later reset
-  waits for that reset. Only refusals without one use the 2/5/15-minute backoff.
+  partial, stale and missing readings change nothing. A continuation refused with a reset more
+  than 15 minutes ahead waits for that reset. Refusals with a nearer one, or none, count toward the
+  2/5/15-minute backoff, because rate limits keep naming resets seconds ahead.
 - **Antigravity limits pool by account.** `agy usage` reports no account, so a successful quota read sets
   `credentialFingerprint` to a SHA-256 of the e-mail in the session's stored sign-in (extra
   instances on Linux and macOS: the profile's `antigravity-oauth-token`, never falling back to the

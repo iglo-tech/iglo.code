@@ -109,6 +109,8 @@ export interface RefusalProbeBaseline {
 }
 
 const REFILL_DROP_PERCENT = 5;
+// Hubs derive a reset from their response time, so an unchanged one moves slightly between probes.
+const RESET_JITTER_MS = 60_000;
 
 function freshApplicableReadings(
   provider: ServerProvider,
@@ -236,13 +238,17 @@ function quotaRefreshedSinceRefusal(
   for (const { key, checkedAtMs, window } of entries) {
     const resetsAtMs = window.resetsAt ? Date.parse(window.resetsAt) : NaN;
     const hasReset = Number.isFinite(resetsAtMs);
-    if (window.windowDurationMins !== undefined && window.windowDurationMins > 0) {
-      const durationMs = window.windowDurationMins * 60_000;
-      if (hasReset && resetsAtMs - durationMs > stopped) return true;
-      // An untouched bucket (e.g. Antigravity epoch reset_time) reports 0% used with no resetsAt.
-      if (!hasReset && (window.usedPercent ?? 0) === 0 && nowMs - stopped >= durationMs) {
+    const durationMs = (window.windowDurationMins ?? 0) * 60_000;
+    // An untouched bucket reports 0% used with no resetsAt (Antigravity epoch reset_time) or
+    // one that slides with every probe, so its reset says nothing about a refill.
+    const idle =
+      (window.usedPercent ?? 0) === 0 &&
+      (!hasReset || (durationMs > 0 && resetsAtMs - durationMs >= checkedAtMs - RESET_JITTER_MS));
+    if (durationMs > 0) {
+      if (
+        idle ? nowMs - stopped >= durationMs : resetsAtMs - durationMs > stopped + RESET_JITTER_MS
+      )
         return true;
-      }
     }
     if (!baseline || !(checkedAtMs > baseline.checkedAtMs)) continue;
     const previous = baseline.windows.get(key);
@@ -254,7 +260,7 @@ function quotaRefreshedSinceRefusal(
     )
       return true;
     if (previous.resetsAtMs !== null) {
-      if (hasReset && resetsAtMs > previous.resetsAtMs) return true;
+      if (!idle && hasReset && resetsAtMs > previous.resetsAtMs + RESET_JITTER_MS) return true;
       if (nowMs >= previous.resetsAtMs && checkedAtMs > previous.resetsAtMs) return true;
     }
   }
@@ -285,7 +291,7 @@ export function resolveLimit(
   const unconfirmed: Candidate =
     previous?.live === "blocked" || previous?.live === "cleared"
       ? { ...thread, live: previous.live, usageLimitResetAt: previous.resetAt }
-      : previous?.live === "waiting"
+      : previous?.live === "waiting" && (!(fallback > stopped) || thread.refusals)
         ? { ...thread, live: "waiting", usageLimitResetAt: null }
         : thread;
   if (!provider) return unconfirmed;
@@ -335,10 +341,15 @@ export function resolveLimit(
       previous?.live !== "cleared" &&
       !quotaRefreshedSinceRefusal(provider, sources, model, stopped, nowMs, refusalBaseline)
     ) {
-      // The refusal named its own reset: hold until then, and let it clear once it passes.
+      // The refusal named a reset beyond the backoff: hold until then, and let it clear after.
       if (!thread.refusals) return fallback > nowMs ? thread : cleared;
       const retry = refusedContinuationRetryAt(failure, thread.refusals);
-      if (retry) return { ...thread, live: "retry", usageLimitResetAt: retry };
+      if (retry)
+        return {
+          ...thread,
+          live: "retry",
+          usageLimitResetAt: fallback > Date.parse(retry) ? thread.usageLimitResetAt : retry,
+        };
       return { ...thread, live: "waiting", usageLimitResetAt: null };
     }
     return cleared;
