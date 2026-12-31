@@ -238,6 +238,8 @@ export interface CommandPaletteItem {
   /** Thread rows rank by this, with use history, instead of by `searchTerms`. */
   readonly threadSearch?: ThreadSearchSubject;
   readonly threadRef?: ScopedThreadRef;
+  /** A hidden thread: search finds it, but it is not offered as recent. */
+  readonly unlisted?: boolean;
   /** Shown in place of the description when the match is not in the title. */
   readonly matchHint?: SearchMatchHint;
   readonly icon: ReactNode;
@@ -504,6 +506,7 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
 ): CommandPaletteActionItem[] {
   // Callers order these: recents by last use, search results by rank.
   const visibleThreads = filterSearchableThreads(input.threads, true);
+  const listedThreads = new Set(filterSearchableThreads(input.threads));
 
   return visibleThreads.map((thread) => {
     const project = input.projectByKey.get(`${thread.environmentId}:${thread.projectId}`);
@@ -555,6 +558,7 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
       trailingContent ? { titleTrailingContent: trailingContent } : {},
       // Last in its group: picking the thread already open does nothing.
       isCurrent ? { secondary: true } : {},
+      listedThreads.has(thread) ? {} : { unlisted: true },
       {
         run: async () => {
           await input.runThread(thread);

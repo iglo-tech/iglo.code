@@ -20089,7 +20089,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (
       settings.autoResumeLimitedThreads &&
       thread.limitRecovery?.runId !== run.id &&
-      !summary.usageLimitResetAt
+      // Recovery can give up on a refused continuation even when the refusal named a reset.
+      (!summary.usageLimitResetAt || run.usageLimitContinuationOfRunId !== undefined)
     ) {
       const candidate = yield* pendingRecovery(thread.id, now, true, false);
       if (candidate?.latestRunId === run.id)

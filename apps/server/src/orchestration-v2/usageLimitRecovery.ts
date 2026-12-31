@@ -91,6 +91,10 @@ export function checkedAt(provider: UsageReport) {
 
 type Candidate = ProjectionStore.ProjectionLimitRecoveryCandidate;
 
+// A streamed partial reading covers some windows only, so the last full probe stays authoritative.
+const fullReport = (provider: ServerProvider) =>
+  usageReports(provider).findLast((report) => !report.partial);
+
 export const failedAt = (thread: Candidate) =>
   thread.latestRunCompletedAt ?? thread.latestRunRequestedAt ?? thread.updatedAt;
 
@@ -105,6 +109,8 @@ export interface RefusalProbeBaseline {
 }
 
 const REFILL_DROP_PERCENT = 5;
+// Hubs derive a reset from their response time, so an unchanged one moves slightly between probes.
+const RESET_JITTER_MS = 60_000;
 
 function freshApplicableReadings(
   provider: ServerProvider,
@@ -149,12 +155,11 @@ function freshApplicableReadings(
     }
     return windows;
   }
-  const report = usageReports(provider).at(-1);
+  const report = fullReport(provider);
   const limits = report?.usageLimits;
   const checkedMs = Date.parse(limits?.checkedAt ?? "");
   if (
     !report ||
-    report.partial ||
     !limits?.windows.length ||
     !(checkedMs > stopped) ||
     limits.stale ||
@@ -233,13 +238,17 @@ function quotaRefreshedSinceRefusal(
   for (const { key, checkedAtMs, window } of entries) {
     const resetsAtMs = window.resetsAt ? Date.parse(window.resetsAt) : NaN;
     const hasReset = Number.isFinite(resetsAtMs);
-    if (window.windowDurationMins !== undefined && window.windowDurationMins > 0) {
-      const durationMs = window.windowDurationMins * 60_000;
-      if (hasReset && resetsAtMs - durationMs > stopped) return true;
-      // An untouched bucket (e.g. Antigravity epoch reset_time) reports 0% used with no resetsAt.
-      if (!hasReset && (window.usedPercent ?? 0) === 0 && nowMs - stopped >= durationMs) {
+    const durationMs = (window.windowDurationMins ?? 0) * 60_000;
+    // An untouched bucket reports 0% used with no resetsAt (Antigravity epoch reset_time) or
+    // one that slides with every probe, so its reset says nothing about a refill.
+    const idle =
+      (window.usedPercent ?? 0) === 0 &&
+      (!hasReset || (durationMs > 0 && resetsAtMs - durationMs >= checkedAtMs - RESET_JITTER_MS));
+    if (durationMs > 0) {
+      if (
+        idle ? nowMs - stopped >= durationMs : resetsAtMs - durationMs > stopped + RESET_JITTER_MS
+      )
         return true;
-      }
     }
     if (!baseline || !(checkedAtMs > baseline.checkedAtMs)) continue;
     const previous = baseline.windows.get(key);
@@ -251,11 +260,27 @@ function quotaRefreshedSinceRefusal(
     )
       return true;
     if (previous.resetsAtMs !== null) {
-      if (hasReset && resetsAtMs > previous.resetsAtMs) return true;
+      if (!idle && hasReset && resetsAtMs > previous.resetsAtMs + RESET_JITTER_MS) return true;
       if (nowMs >= previous.resetsAtMs && checkedAtMs > previous.resetsAtMs) return true;
     }
   }
   return false;
+}
+
+/**
+ * Holds a counted refusal until its backoff and any reset it named pass. After the last step it
+ * waits for a refill, or gives up when no reading can ever report one.
+ */
+function refusalBackoff(thread: Candidate, refusals: number, canProbe: boolean): Candidate {
+  const retry = refusedContinuationRetryAt(failedAt(thread), refusals);
+  if (!retry)
+    return { ...thread, usageLimitResetAt: null, ...(canProbe && { live: "waiting" as const }) };
+  const named = Date.parse(thread.usageLimitResetAt ?? "");
+  return {
+    ...thread,
+    live: "retry",
+    usageLimitResetAt: named > Date.parse(retry) ? thread.usageLimitResetAt : retry,
+  };
 }
 
 export function resolveLimit(
@@ -273,19 +298,37 @@ export function resolveLimit(
   // Never resurrect long-abandoned work on the first successful probe after an upgrade.
   if (!previous && nowMs - (fallback > stopped ? fallback : stopped) > MAX_OVERDUE_ARM_MS)
     return thread;
-  if (!provider || (thread.failedProvider && thread.failedProvider !== provider.instanceId))
+  if (
+    thread.failedProvider &&
+    thread.failedProvider !== (provider?.instanceId ?? thread.providerInstanceId)
+  )
     return thread;
+  const hubs = provider ? instanceHubs(provider, sources) : [];
+  const canProbe =
+    hubs.length > 0 ||
+    (provider?.usageLimits !== undefined &&
+      provider.usageLimits.unavailable?.reason !== "unsupported" &&
+      !provider.usageLimits.needsUsageAccess &&
+      (!provider.usageLimits.externalUsage || provider.usageLimits.windows.length > 0));
+  // Only a newer full reading or a login switch may replace what one confirmed for this run.
+  const unconfirmed: Candidate =
+    previous?.live === "blocked" || previous?.live === "cleared"
+      ? { ...thread, live: previous.live, usageLimitResetAt: previous.resetAt }
+      : previous?.live === "waiting" && (!(fallback > stopped) || thread.refusals)
+        ? { ...thread, live: "waiting", usageLimitResetAt: null }
+        : thread.refusals
+          ? refusalBackoff(thread, thread.refusals, canProbe)
+          : thread;
+  if (!provider) return unconfirmed;
   const model = thread.latestRunModel;
-  const hubs = instanceHubs(provider, sources);
   const switched = switchedAt > stopped;
-  const report = usageReports(provider).at(-1);
+  const report = fullReport(provider);
   const limits = report?.usageLimits;
   let deadline: number | undefined;
   if (switched) deadline = 0;
   else if (hubs.length) deadline = hubPoolDeadline(hubs, provider.driver, model, nowMs, stopped);
   else if (
     report &&
-    !report.partial &&
     limits?.windows.length &&
     Date.parse(limits.checkedAt) > stopped &&
     !limits.stale &&
@@ -296,34 +339,32 @@ export function resolveLimit(
     const window = exhaustedUsageWindow(report, nowMs, model);
     deadline = window ? Date.parse(window.resetsAt ?? "") || Infinity : 0;
   }
-  const canProbe =
-    hubs.length > 0 ||
-    (provider.usageLimits &&
-      provider.usageLimits.unavailable?.reason !== "unsupported" &&
-      !provider.usageLimits.needsUsageAccess &&
-      (!provider.usageLimits.externalUsage || provider.usageLimits.windows.length > 0));
-  if (deadline === undefined && (fallback > stopped || !canProbe)) return thread;
+  if (deadline === undefined && previous?.live === "waiting" && !canProbe)
+    return thread.refusals ? refusalBackoff(thread, thread.refusals, canProbe) : thread;
+  if (deadline === undefined && (unconfirmed !== thread || fallback > stopped || !canProbe))
+    return unconfirmed;
   const at = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
   if (deadline === 0) {
-    // A complete, unchanged 'available' reading cannot overrule repeated API refusals;
-    // a rolled-over or refilled quota window since the refusal can.
-    if (
-      thread.refusals &&
-      !switched &&
-      previous?.live !== "blocked" &&
-      previous?.live !== "cleared" &&
-      !quotaRefreshedSinceRefusal(provider, sources, model, stopped, nowMs, refusalBaseline)
-    ) {
-      const retry = refusedContinuationRetryAt(failure, thread.refusals);
-      if (retry) return { ...thread, live: "retry", usageLimitResetAt: retry };
-      return { ...thread, live: "waiting", usageLimitResetAt: null };
-    }
-    return {
+    const cleared: Candidate = {
       ...thread,
       live: "cleared",
       usageLimitResetAt:
         previous?.live === "cleared" ? previous.resetAt : at(Math.max(stopped + 1, nowMs)),
     };
+    // A complete, unchanged 'available' reading cannot overrule repeated API refusals;
+    // a rolled-over or refilled quota window since the refusal can.
+    if (
+      thread.continuation &&
+      !switched &&
+      previous?.live !== "blocked" &&
+      previous?.live !== "cleared" &&
+      !quotaRefreshedSinceRefusal(provider, sources, model, stopped, nowMs, refusalBaseline)
+    ) {
+      // The refusal named a reset beyond the backoff: hold until then, and let it clear after.
+      if (!thread.refusals) return fallback > nowMs ? thread : cleared;
+      return refusalBackoff(thread, thread.refusals, canProbe);
+    }
+    return cleared;
   }
   if (deadline === undefined || !Number.isFinite(deadline))
     return { ...thread, live: "waiting", usageLimitResetAt: null };

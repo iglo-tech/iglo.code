@@ -234,7 +234,12 @@ describe("CommandPalette open intents", () => {
     });
     setup({ threads: [{ ...worker, botId: "release", archivedAt: worker.updatedAt }] });
     await using screen = await render(<CommandPalette>{null}</CommandPalette>);
-    openCommandPalette({ query: "backlog" });
+    openCommandPalette();
+    await expect.element(page.getByRole("option").first()).toBeVisible();
+    await expect
+      .element(page.getByRole("option", { name: /Scan release backlog/ }))
+      .not.toBeInTheDocument();
+    await userEvent.keyboard("backlog");
     await page.getByRole("option", { name: /Scan release backlog/ }).click();
     await expect.poll(() => screen.router!.state.location.pathname).toBe("/peer/worker");
   });
