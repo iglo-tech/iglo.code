@@ -29,3 +29,37 @@ it.effect.each([
     assert.equal(calls, initial === "My desk" ? 0 : 1);
   }).pipe(Effect.provide(layer)),
 );
+
+it.effect.each([
+  {
+    name: "the router model fails",
+    answer: Effect.fail(failure("Antigravity: Your usage limit has been reached.")),
+    reason: "Your usage limit has been reached.",
+  },
+  { name: "the answer is not a decision", answer: Effect.succeed("Sure!"), reason: "unusable" },
+  {
+    name: "the chosen thread is unknown",
+    answer: Effect.succeed('{"decision":"existing","threadId":"gone","confidence":"high"}'),
+    reason: "does not exist",
+  },
+])("sends nothing and reports why when $name", ({ answer, reason }) =>
+  Effect.gen(function* () {
+    const client = yield* WorkerdBotsClient;
+    yield* client.register(bot.id, { ...target, title: "Current work" });
+    const delivered: string[] = [];
+    const send = yield* make(
+      {
+        launch: () => Effect.sync(() => delivered.push("launch")).pipe(Effect.as(target)),
+        send: () => Effect.sync(() => void delivered.push("send")),
+      },
+      () => answer,
+    );
+    const error = yield* send({ botId: bot.id, text: "Continue" }).pipe(Effect.flip);
+    assert.include(error.message, "message not sent");
+    assert.include(error.message, reason);
+    assert.deepEqual(delivered, []);
+
+    yield* send({ botId: bot.id, text: "Continue", forceNewThread: true });
+    assert.deepEqual(delivered, ["launch", "send"]);
+  }).pipe(Effect.provide(layer)),
+);

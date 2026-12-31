@@ -11,7 +11,7 @@ export const Decision = Schema.Union([
 export function route(
   input: typeof B.IntakeInput.Type,
   active: readonly B.BotThreadRecord[],
-  decision?: typeof Decision.Type | null,
+  decision?: typeof Decision.Type,
 ) {
   if (input.targetThread)
     return {
@@ -25,7 +25,7 @@ export function route(
     };
   if (!input.forceNewThread && active.length) {
     if (decision === undefined) return null;
-    if (decision?.decision === "existing" && decision.confidence === "high") {
+    if (decision.decision === "existing" && decision.confidence === "high") {
       const matches = active.filter((t) => t.threadId === decision.threadId);
       if (matches.length === 1) return { target: matches[0], title: matches[0]!.title };
     }

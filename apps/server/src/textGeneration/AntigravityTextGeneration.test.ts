@@ -331,6 +331,20 @@ it.layer(NodeServices.layer)("AntigravityTextGeneration", (it) => {
     }),
   );
 
+  it.effect("reports the reason agy gives for refusing a request", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture({
+        outputs: ["\n⚠ Your usage limit has been reached. Contact your administrator.\n"],
+      });
+      const error = yield* fixture.textGeneration
+        .generateThreadTitle(fixture.titleInput)
+        .pipe(Effect.flip);
+      expect(error.detail).toBe(
+        "Antigravity: Your usage limit has been reached. Contact your administrator.",
+      );
+    }),
+  );
+
   it.effect("aborts on tool_call even without a permission request", () =>
     Effect.gen(function* () {
       const fixture = yield* makeFixture({

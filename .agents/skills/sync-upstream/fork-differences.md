@@ -1073,7 +1073,8 @@ current when an authorized change replaces a decision.
   Keep results self-contained in the dashboard. Explicit messages and answers go directly to threads. Preserve image-only and
   mixed messages in task and reply drafts. Claim chat uploads locally or relay images through signed
   peer uploads before closing a card. Keep image data out of Fleet. First intake names new
-  bots and ambiguous intake uses a router model. Card actions read
+  bots and ambiguous intake uses a router model. A failed router sends nothing and returns its
+  reason; never fall back to a new thread, which hides that routing is broken. Card actions read
   history without waking workers. Fleet owns cards and thread summaries.
   Keep the attention-only /bots inbox and /bots/$botId dashboard in apps/web, with the displayed open card pinned by ?card across inbox refreshes and reloads, the Dismissed header menu, shared thread snooze presets and the combined Snoozed shelf (Fleet retains the later status and wakes timed cards before version checks),
   forward-compatible bot read schemas in `packages/contracts/src/bots.ts` (unknown card kinds decode to `reply` while `PostInput` stays strict, and unreadable cards/items/enrichments/answers/bots/threads are isolated instead of failing the list) with a Reload recovery prompt in `BotDashboardPage` and clean query formatting when a stale web tab hits a schema decode error,

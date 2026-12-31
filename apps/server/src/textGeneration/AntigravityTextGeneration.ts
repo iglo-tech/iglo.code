@@ -246,6 +246,13 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
             detail: "Antigravity returned empty text generation output.",
           });
         }
+        // agy reports a refused request, such as an exhausted quota, as an answer behind this sign.
+        if (rawResult.startsWith("⚠")) {
+          return yield* new TextGenerationError({
+            operation,
+            detail: `Antigravity: ${rawResult.replace(/^⚠\uFE0F?\s*/u, "").slice(0, 300)}`,
+          });
+        }
         return yield* TextGenerationOperations.decodeJsonReply(input, "Antigravity", rawResult);
       }).pipe(
         Effect.scoped,
