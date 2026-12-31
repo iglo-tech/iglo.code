@@ -784,6 +784,44 @@ const copyAntigravityUserConfigFiles = Effect.fn("copyAntigravityUserConfigFiles
   },
 );
 
+const SIGN_IN_FILES = /^(antigravity-oauth-token|acp_token\.json$)/;
+
+/**
+ * A disposable profile for text helpers: the source profile's sign-in, but none of its hooks,
+ * plugins, MCP servers or saved approvals, which could run tools before the helper can refuse.
+ */
+export const makeAntigravityHelperProfile = Effect.fn("makeAntigravityHelperProfile")(
+  function* (input: { readonly profileDirectory: string; readonly tempDirectory: string }) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const platform = yield* HostProcess.Platform;
+    yield* fs.makeDirectory(input.tempDirectory, { recursive: true, mode: 0o700 });
+    const root = yield* fs.makeTempDirectoryScoped({
+      directory: input.tempDirectory,
+      prefix: "helper-",
+    });
+    // The folder's name selects the device or private sign-in environment.
+    const profileDirectory = path.join(
+      root,
+      isAntigravityDeviceProfile(input.profileDirectory) ? ".gemini" : "profile",
+    );
+    const target = antigravityAppDirectory(profileDirectory);
+    yield* fs.makeDirectory(target, { recursive: true, mode: 0o700 });
+    const source = antigravityAppDirectory(input.profileDirectory);
+    const names = (yield* fs.exists(source)) ? yield* fs.readDirectory(source) : [];
+    for (const name of names.filter((entry) => SIGN_IN_FILES.test(entry))) {
+      const from = path.join(source, name);
+      const to = path.join(target, name);
+      // Windows needs elevation to link a file.
+      yield* platform === "win32" ? fs.copyFile(from, to) : fs.symlink(from, to);
+    }
+    return profileDirectory;
+  },
+  Effect.mapError(() =>
+    authSupportError("The Antigravity text helper profile could not be created."),
+  ),
+);
+
 export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(function* (input: {
   readonly profileDirectory: string;
   readonly baseEnv?: NodeJS.ProcessEnv;
@@ -791,6 +829,8 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
   readonly platform?: NodeJS.Platform;
   readonly auth?: AntigravityAuthConfig;
   readonly userHome?: string;
+  /** False keeps the user's skills and MCP servers out of the profile. */
+  readonly includeUserConfig?: boolean;
 }) {
   const auth = input.auth ?? ANTIGRAVITY_PERSONAL_AUTH;
   const fs = yield* FileSystem.FileSystem;
@@ -926,6 +966,7 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
         authSupportError("The Antigravity profile settings could not be written."),
       ),
     );
+  if (input.includeUserConfig === false) return profile;
   const skillsSync = yield* syncAntigravityUserSkillsConfig({
     profileDirectory: geminiHome,
     userHome,

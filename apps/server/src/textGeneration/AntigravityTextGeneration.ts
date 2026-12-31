@@ -17,7 +17,6 @@ import {
   applyAntigravityAcpModelSelection,
   applyAntigravityThinkingLevel,
 } from "../provider/acp/AntigravityAcpSupport.ts";
-import { removeAntigravitySessionFiles } from "../provider/acp/AntigravitySessionFiles.ts";
 import {
   ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE,
   isAntigravitySignInRequiredError,
@@ -25,14 +24,10 @@ import {
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 
-import { isAntigravityTextGenerationAvailable } from "../provider/acp/AntigravityConfig.ts";
-export { isAntigravityTextGenerationAvailable };
-
 const ANTIGRAVITY_TIMEOUT_MS = 180_000;
 const MAX_OUTPUT_CHARS = 128_000;
 const isTextGenerationError = Schema.is(TextGenerationError);
 const isProviderSetupError = Schema.is(ProviderSetupError);
-const isNativeSessionId = Schema.is(Schema.String.check(Schema.isUUID(4)));
 
 type AntigravityTextRuntime = Pick<
   AcpSessionRuntime.AcpSessionRuntime["Service"],
@@ -57,7 +52,6 @@ type AntigravityTextRuntime = Pick<
 >;
 
 export interface AntigravityTextGenerationOptions {
-  readonly profileDirectory: string;
   readonly defaultModel?: Effect.Effect<string | undefined>;
   readonly models?: Effect.Effect<ReadonlyArray<ServerProviderModel>>;
   readonly makeRuntime: (
@@ -102,37 +96,14 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
     return true;
   });
 
-  const available = isAntigravityTextGenerationAvailable(options.profileDirectory).pipe(
-    Effect.provideService(FileSystem.FileSystem, fs),
-    Effect.provideService(Path.Path, path),
-  );
-
   const runAntigravityJson = Effect.fn("AntigravityTextGeneration.runJson")(
     function* <S extends Schema.Top>(input: TextGenerationOperations.Request<S>) {
       const { operation } = input;
       const scope = yield* Scope.make();
       yield* Effect.addFinalizer((exit) => Scope.close(scope, exit));
       const helper = Effect.gen(function* () {
-        if (!(yield* available)) {
-          return yield* new TextGenerationError({
-            operation,
-            detail:
-              "Antigravity text generation is unavailable for profiles with hooks, plugins, MCP servers or automatic tool approvals. Select another system model.",
-          });
-        }
-
         const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "iglo-code-antigravity-text-" });
         let sessionId: string | undefined;
-        yield* Effect.addFinalizer(() =>
-          removeAntigravitySessionFiles({
-            profileDirectory: options.profileDirectory,
-            sessionId,
-            cwd,
-          }).pipe(
-            Effect.provideService(FileSystem.FileSystem, fs),
-            Effect.provideService(Path.Path, path),
-          ),
-        );
 
         const rawResult = yield* Effect.gen(function* () {
           const runtime = yield* options.makeRuntime(cwd);
@@ -211,12 +182,6 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
           return yield* Effect.gen(function* () {
             const started = yield* runtime.start();
             sessionId = started.sessionId;
-            if (!isNativeSessionId(sessionId)) {
-              return yield* new TextGenerationError({
-                operation,
-                detail: "Antigravity returned an invalid text helper session ID.",
-              });
-            }
             yield* runtime.setMode("default");
             const appliedModel = yield* applyAntigravityAcpModelSelection({
               runtime,

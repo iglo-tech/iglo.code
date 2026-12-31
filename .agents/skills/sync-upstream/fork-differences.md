@@ -133,6 +133,10 @@ current when an authorized change replaces a decision.
   profile copies its conversation (`prepareAntigravityResume`), and `NativeChildWorkQuery` still
   reads the old profile first. Do not restore eager `authenticate`, `SSH_CONNECTION`, or unconditional
   file storage for the device profile on Linux. See 03_providers.md.
+- **Antigravity text helpers use a disposable profile.** `makeAntigravityHelperProfile` links only the
+  sign-in files, so Antigravity stays in every text generation picker, including the bot router.
+  Upstream instead drops the provider when its profile has hooks, plugins, MCP servers or approvals
+  (`isAntigravityTextGenerationAvailable`); keep that check and its `supportsTextGeneration` option out.
 - **Antigravity quota warnings stay out of chat.** Keep the ACP `messageFailure` hook and
   `AntigravityTurnOutcome`'s check of the live warning's exact native step. Bun on macOS
   can refuse a read-only baseline on a closed WAL database. In that case, use the

@@ -273,7 +273,6 @@ interface AntigravityProviderOptions {
     EffectAcpSchema.InitializeResponse & { readonly invalidatedVersion?: string },
     EffectAcpErrors.AcpError | ProviderSetupError | AntigravityProbeIncompatibility
   >;
-  readonly supportsTextGeneration: Effect.Effect<boolean>;
   readonly probeUsage?: Effect.Effect<ServerProviderUsageLimits>;
   /** Whether the user lets `probeUsage` read the sign-in. Absent means not allowed. */
   readonly usageAccess?: Effect.Effect<boolean>;
@@ -499,8 +498,6 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
             : failure
               ? "Antigravity could not complete its local health check."
               : `Antigravity did not respond to its local health check within ${timeoutMs / 1_000} seconds.`;
-    const supportsTextGeneration =
-      initialized !== undefined ? yield* options.supportsTextGeneration : false;
     const updatedAt = DateTime.formatIso(yield* DateTime.now);
     const applyCheck = (state: AntigravityProviderState) => {
       if (state.authRevision !== before.authRevision) return state;
@@ -536,8 +533,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
             : {}),
           ...(initialized !== undefined
             ? {
-                supportsTextGeneration:
-                  supportsTextGeneration && draft.auth.status !== "unauthenticated",
+                supportsTextGeneration: draft.auth.status !== "unauthenticated",
               }
             : {}),
           ...(message ? { message } : {}),
@@ -604,7 +600,6 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     if (fresh && modelSlug) defaultModelSlug = modelSlug;
     observeThinkingLevels(started.sessionSetupResult.configOptions, authoritative);
     const before = yield* SubscriptionRef.get(metadata);
-    const supportsTextGeneration = yield* options.supportsTextGeneration;
     const updatedAt = DateTime.formatIso(yield* DateTime.now);
     const supportedRuntimeModes = antigravityRuntimeModes(started.sessionSetupResult);
     const previousModes = yield* SubscriptionRef.modify(metadata, (state) => {
@@ -637,7 +632,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
             supportsAudioInput,
           }),
           supportedRuntimeModes,
-          supportsTextGeneration,
+          supportsTextGeneration: true,
           ...(cwd
             ? {
                 workspaceSnapshots: [
