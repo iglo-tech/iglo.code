@@ -2,91 +2,42 @@
 
 ## What is iglo.code?
 
-A personal fork of [T3 Code](https://t3.codes). It keeps only the server and
-the web client that the server hosts; there is no native app, hosted web app, or
-tunnel service. It uses its own command, home directory, and port, so it can run
-next to an installed copy of the original. [Install](./install.md)
+A personal fork of [T3 Code](https://t3.codes). It keeps only the server and the web client that the server hosts; there is no native app, hosted web app or tunnel service. It uses its own command, home directory and port, so it can run next to the original.
 
-## Is iglo.code a harness?
+It is not a harness. Agents such as Claude Code and Codex give the model its tools; iglo.code gives those agents one interface and does not work without one.
 
-No. A harness is what turns an LLM into an agent: it gives the model tools, runs
-them, and hands the results back. Claude Code and Codex each pair an interface
-with a harness underneath. iglo.code uses those harnesses; it does not work
-without one.
+## What do I pay for?
 
-Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google
-Antigravity, Kiro, Pi, Muse Code, fx, or GitHub Copilot. [Provider setup](./install.md#providers)
-
-## Can I use it with my Claude Code subscription?
-
-Yes. Providers use the CLIs and logins you already have.
-
-## How much does it cost?
-
-Nothing. It is open source (MIT). You still pay your provider as usual.
+iglo.code is free and open source (MIT). Use your existing Claude Code subscription or another [provider account](./install.md#providers). You still pay your provider as usual.
 
 ## Why is my Claude 5-hour limit draining so fast?
 
-iglo.code drives Claude through Anthropic's Agent SDK, and Agent SDK usage drains
-5-hour limits faster than using Claude Code directly. Weekly limits are not
-affected. This is a known issue on Anthropic's side.
+iglo.code drives Claude through Anthropic's Agent SDK, which drains 5-hour limits faster than using Claude Code directly. Weekly limits are not affected. This is a known issue on Anthropic's side.
 
-## How do I use it remotely?
+## How do I use it from another device or my phone?
 
-Your agents run wherever iglo.code runs: a desktop, a server, a VPS. Run
-`iglo.code up` on that machine to publish it on your tailnet with Tailscale, then
-pair your other devices. [Remote access](./remote-access.md)
-
-## How do I use it on my phone?
-
-Open the web app in your phone's browser over Tailscale, and pair
-with a link from `iglo.code pair`. Add it to your home screen to use it like an
-app. The phone is a remote: your computer does the work and needs to stay on.
-[Remote access](./remote-access.md) · [Install the web app](./install.md#install-the-web-app)
+Run `iglo.code up` on the machine with your code to publish it on your Tailscale network. Then open its address in the other device's browser and pair with a link from `iglo.code pair`. The host does the work and must stay awake. See [Remote access](./remote-access.md) and [Install the web app](./install.md#install-the-web-app).
 
 ## Can I add a bunch of accounts for one provider?
 
-A separate work account is fine. Setup for two:
-[Codex](./providers-codex.md#use-multiple-accounts) ·
-[Claude](./providers-claude.md#separate-accounts-or-configurations). For a
-bigger pool, manage them outside iglo.code with a self-hosted proxy like
-[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI); iglo.code can show
-its pooled limits under Usage. [Connect a hub](./usage.md#connect-a-cliproxyapi-hub)
+Add separate work and personal accounts for [Codex](./providers-codex.md#use-multiple-accounts) or [Claude](./providers-claude.md#multiple-accounts-and-presets). For a bigger pool use a self-hosted proxy such as CLIProxyAPI. iglo.code can [show pooled limits](./usage.md#connect-a-cliproxyapi-hub) but won't rotate accounts for you. Check your provider's terms.
 
-## Can I use an API key or OpenRouter instead of a subscription?
+## Can I use local models or an API key?
 
-Yes. Add another provider instance in Settings and give it its own keys and
-endpoint. Claude has a full OpenRouter recipe. Your subscription setup stays
-untouched. [OpenRouter](./providers-claude.md#openrouter) ·
-[Provider instances](./install.md#providers)
+See [Claude routers](./providers-claude.md#openrouter-and-local-routers) and [text generation](./text-generation.md) for titles and summaries. Chat requires a configured agent.
 
-## Does my code leave my machine?
+## Where does my code go?
 
-Your code and prompts go from your machine to your provider (Anthropic, OpenAI,
-and so on). iglo.code sends no product usage events unless you configure your
-own endpoint. [Product usage data](./telemetry.md)
-
-## Worktrees are eating my disk. How do I clean them up?
-
-Open **Settings → Worktrees → Cleanup** and turn on automatic worktree cleanup.
-You can also run it now from there.
-[Storage cleanup](./project-settings.md#storage-cleanup)
-
-## Is there voice input?
-
-Yes. Choose an environment to transcribe on; the transcript goes into your draft
-for review. [Voice input](./voice-input.md)
+Your host runs the agent, which sends context to its provider. iglo.code sends no product usage events unless you configure [your own endpoint](./telemetry.md).
 
 ## Which systems are supported?
 
-macOS (Apple silicon and Intel, macOS 13 or newer) and Linux (x64 and arm64).
-Windows is not supported. Any device with a modern browser can connect.
-[Install](./install.md)
+The server runs on macOS (Apple silicon and Intel, macOS 13 or newer) and Linux (x64 and arm64). Windows is not supported. Any device with a modern browser can connect.
 
-## Why is my provider not showing up?
+## Why is my provider missing?
 
-Almost always, the CLI is not installed or not on the `PATH` of the machine that
-runs the server (not the device you browse from). Log in on that machine first,
-like `codex login` or `claude auth login`. Still missing? Point **Command**
-at it in provider settings. Version managers often cause this.
-[Provider setup](./install.md#providers)
+Check the CLI and sign-in on the machine that runs the server, not the device you browse from. Set its [Command](./install.md#providers) if the server uses a different `PATH`, which version managers often cause.
+
+## Open source licenses
+
+Open **Settings → About → Legal → Open source licenses → View licenses** to search the notices for third-party software, including device tools installed on demand. The [MIT license](https://github.com/iglo-tech/iglo.code/blob/main/LICENSE) covers source code. T3 Code's trademarks are [not included](https://github.com/iglo-tech/iglo.code/blob/main/TRADEMARK.md).

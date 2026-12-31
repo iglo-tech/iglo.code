@@ -1,25 +1,11 @@
 # Scripts
 
-Repository and package scripts are written in TypeScript with Effect and `effect/cli`, executed directly by Bun (`#!/usr/bin/env bun`, the version pinned in `.bun-version`). The fork keeps no Python. Do not route around Effect with plain glue scripts.
+Write repository and package scripts in TypeScript with `effect/cli` for arguments and Effect platform
+services for files, processes and config, run directly by the Bun version in `.bun-version`
+(`#!/usr/bin/env bun`). The fork keeps no Python. Scope resources and export testable
+[Effect functions](02_effect-services.md). Guard the main entry with `if (import.meta.main)`.
+Follow [resolve-nightly-release.ts](../../scripts/resolve-nightly-release.ts) and
+[build-cli-archive.ts](../../scripts/build-cli-archive.ts).
 
-## Rules
-
-- **CLI parsing with `effect/cli`.** Define commands, flags, and positional args with `Command.make`, `Flag`, and `Argument` (validating values with `Flag.withSchema`). Do not hand-roll `process.argv` parsers or add third-party CLI parsers.
-- **Platform services over raw Node built-ins.** Use Effect platform services—`FileSystem.FileSystem`, `Path.Path`, `ChildProcess` / `ChildProcessSpawner`, `Config`, `Console`, and `HttpClient`—provided via `@effect/platform-node/NodeServices`. Do not import `node:fs`, `node:child_process`, or read `process.env` directly, and do not suppress `nodeBuiltinImport` unless an external API genuinely requires it (with an explicit `-- <reason>` comment).
-- **Scoped resources and typed errors.** Follow [Effect services](./02_effect-services.md): subpath namespace imports (`import * as Effect from "effect/Effect"`), `Schema.TaggedError` for failures, `Effect.fn("...")` for reusable steps, and `Effect.scoped` (such as `fs.makeTempDirectoryScoped`) so temporary directories and child processes always clean up.
-- **Importable and testable entrypoints.** Export the core Effect functions and guard CLI execution behind `if (import.meta.main)`:
-
-  ```ts
-  if (import.meta.main) {
-    Command.run(command, { version: "0.0.0" }).pipe(
-      Effect.provide(NodeServices.layer),
-      NodeRuntime.runMain,
-    );
-  }
-  ```
-
-- **References:** [`scripts/resolve-nightly-release.ts`](../../scripts/resolve-nightly-release.ts) and [`scripts/build-cli-archive.ts`](../../scripts/build-cli-archive.ts).
-
-## Exceptions
-
-Thin bootstrap shims that run before dependencies exist (such as `scripts/install.sh`) do not use `effect/cli`.
+Exceptions are bootstrap shims that run before dependencies exist (such as `scripts/install.sh`) and
+workflow helpers in `.github/scripts/*.cjs`.

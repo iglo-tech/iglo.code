@@ -1,252 +1,84 @@
 # Running iglo.code in the background
 
-On Linux and macOS, iglo.code can run as a service for your user so you do not need
-to keep a terminal open.
-
 ## Manage the service
 
-Install the `iglo.code` command first ([Install iglo.code](./install.md#command-line)),
-then run these commands on the machine that will host iglo.code:
+Install the `iglo.code` command first ([Command line](./install.md#command-line)), then run these commands on the host machine:
 
-| Task                                  | Command                       |
-| ------------------------------------- | ----------------------------- |
-| Set up access from your other devices | `iglo.code up`                |
-| See how your other devices reach it   | `iglo.code status`            |
-| Install and start                     | `iglo.code service install`   |
-| Inspect status and log location       | `iglo.code service status`    |
-| Move to a newer release               | `iglo.code update`            |
-| Restart                               | `iglo.code service restart`   |
-| Stop and remove from startup          | `iglo.code service uninstall` |
+| Task                                    | Command                                                                 |
+| --------------------------------------- | ----------------------------------------------------------------------- |
+| Set up access from other devices        | `iglo.code up`                                                          |
+| Check how other devices reach it        | `iglo.code status`                                                      |
+| Install and start (or repair)           | `iglo.code service install`                                             |
+| Check status and log path               | `iglo.code service status`                                              |
+| Update to a newer release               | `iglo.code update`                                                      |
+| Restart                                 | `iglo.code service restart`                                             |
+| Stop and remove from startup            | `iglo.code service uninstall`                                           |
+| Remove service, launcher, and downloads | `iglo.code uninstall` (keeps `~/.iglo.code/userdata` and `service.env`) |
 
-Uninstalling the service leaves your projects, threads, and settings intact.
-Running `iglo.code service install` again repairs a service that `iglo.code service status`
-reports as broken.
-
-`iglo.code update` downloads the newest release on your channel and switches `iglo.code`
-and the service to it. Restarting interrupts running agent turns, terminals,
-and remote clients, so it asks first; answer no and the service keeps running
-the old version until you run `iglo.code service restart`. Pass `--yes` from a
-script. A server you started by hand is left running; stop and start it again
-to pick up the new version. Wait for any remote update already in progress
-before updating. See [Updating iglo.code](./updating.md).
-
-Pass an exact version (`iglo.code update 0.0.42`) to pin one, `--channel nightly` to
-switch channels, or `--allow-downgrade` to move backwards. `preview` is a
-maintainers' test channel: its builds can be broken and are never offered as
-updates, so the installer and `iglo.code update` ask for confirmation before
-installing one.
-
-`iglo.code uninstall` removes the background service, the `iglo.code` launcher, and the
-downloaded versions after showing you the list and asking once. Your projects,
-threads, and settings under `~/.iglo.code/userdata` are kept, along with `service.env`
-in the iglo.code home directory. Pass `--yes` from a script.
+- Pairing codes are never written to logs; run `iglo.code pair` or `iglo.code up` on the host to connect a device.
+- `iglo.code update` asks before restarting (pass `--yes` in scripts). Pin a version with `iglo.code update 0.0.42`, switch tracks with `--channel nightly`, or downgrade with `--allow-downgrade`. `preview` is a maintainers' test channel whose builds can be broken. See [Updating](./updating.md).
 
 ## Tailscale access
 
-The service listens only on this machine. Choose Tailscale in `iglo.code up` (or
-run `iglo.code up --tailscale`, which sets `IGLO_CODE_TAILSCALE_SERVE=true` in
-`service.env`) and the service publishes itself on your tailnet with Tailscale
-Serve when it starts, and removes that route when it stops. A pairing code is
-all that keeps other tailnet devices out. See [Remote access](./remote-access.md).
-
-The service never writes a pairing code to its log. To connect a device, run `iglo.code pair` on the host, or `iglo.code up` to set up access from your other devices.
+The service listens only on this machine. `iglo.code up --tailscale` sets `IGLO_CODE_TAILSCALE_SERVE=true` in `service.env`, so the service publishes itself on your tailnet when it starts and removes the route when it stops. A pairing code is all that keeps other tailnet devices out. See [Remote access](./remote-access.md).
 
 ## Configure the service environment
 
-Put custom environment variables in `service.env` in the service's iglo.code home
-directory, normally `~/.iglo.code/service.env`. This file survives service installation
-and updates. For example:
+Add `KEY=VALUE` entries to `service.env` in the iglo.code home directory (`~/.iglo.code/service.env` by default). Values are literal (quote spaces or `#`; no shell expansion) and survive installs and updates.
 
 ```dotenv
 IGLO_CODE_PORT=4773
-IGLO_CODE_HOST=127.0.0.1
+IGLO_CODE_TAILSCALE_SERVE=true
 ```
 
-Use `KEY=VALUE` entries, quoting values that contain spaces or `#`. Values are
-literal: shell commands and variable expansion are not evaluated. Entries
-override the inherited service environment, except for `PATH`, `IGLO_CODE_HOME`,
-`IGLO_CODE_BOOT_SERVICE_UNIT`, and `IGLO_CODE_SERVICE_LAUNCHER_CONTEXT` (including case variants).
+- `PATH`, `IGLO_CODE_HOME`, `IGLO_CODE_BOOT_SERVICE_UNIT`, and `IGLO_CODE_SERVICE_LAUNCHER_CONTEXT` cannot be overridden here.
+- Run `iglo.code service restart` after editing (and `chmod 600 ~/.iglo.code/service.env` if it holds secrets).
 
-Run `iglo.code service restart` after changing the file. Changes apply when the service
-starts again; switching the server version alone keeps the current values.
-For a service installed before env-file support, run `iglo.code service install` once
-with an up-to-date CLI.
-A missing file is ignored; other read failures stop service startup.
-If the file contains credentials, restrict access to that file with `chmod 600`
-(for the default home, `chmod 600 ~/.iglo.code/service.env`).
+If an agent is missing, set **Settings → Providers → Command** to its absolute path on the host. After restarting, check `iglo.code service status` and refresh the provider.
+
+## Keep running after logout
+
+- Linux needs systemd user services and lingering. For memory pressure run `iglo.code service protect` as your user, review the changes before granting sudo, then restart the service. Reverse with `iglo.code service protect --undo`.
+- On macOS stay logged in and lock the screen. If protected folders fail, grant Full Disk Access to the `iglo.code` path in `~/Library/LaunchAgents/code.iglo.service.plist`. That path stays the same across updates.
+
+The sidebar warns when a host is short on memory or disk, or overloaded. On Linux it names the agents using the most, and you can force stop one there.
 
 ## Keep macOS permissions across updates
 
-With a Developer ID Application certificate, you can have iglo.code sign each
-service update locally. Run `security find-identity -v -p codesigning` and set
-`IGLO_CODE_SERVICE_SIGN_IDENTITY` in `service.env` to the certificate's
-40-character fingerprint. Only enable this for releases you trust. Updates
-need access to the private key in your local keychain. The key stays on your Mac.
+The release signature can change with each build, which can reset macOS permissions. With a Developer ID Application certificate, iglo.code can sign each update locally. Only enable this for releases you trust. The key stays on your Mac.
 
-An SSH session may lack access to your signing key even when the Mac is
-unlocked. If an update installs the CLI but signing fails, unlock the login
-keychain and run the printed service install command in Terminal on the Mac.
-This finishes the update and restarts the service. Keep the signing identity
-configured so existing permissions continue to work.
+1. Run `security find-identity -v -p codesigning` and set `IGLO_CODE_SERVICE_SIGN_IDENTITY` in `service.env` to the certificate's 40-character fingerprint.
+2. Run `iglo.code service install` once with the updated CLI.
+3. Run `iglo.code service permissions` while signed in to the Mac. Approve the prompts for Accessibility, Screen & System Audio Recording and Full Disk Access. `--only accessibility`, `--only screen` or `--only files` opens one pane.
+4. Run `iglo.code service permissions --cleanup` to list old paths. Remove old versions under `runtime/versions` yourself and keep the launcher and any browser apps. The command never changes grants.
 
-Run `iglo.code service install` once with the updated CLI when ready to restart.
-Run `iglo.code service permissions` while signed in to the Mac. Approve the prompts
-and enable iglo.code in Privacy & Security under Accessibility, Screen & System
-Audio Recording, and Full Disk Access. macOS may ask for your password. To open
-one pane, add `--only accessibility`, `--only screen`, or `--only files`. The requests
-come from `~/.iglo.code/runtime/launcher/iglo.code` for the default home.
-The launcher and server both run there.
-
-When replacing a Mac service, iglo.code checks the running launcher for old
-permission entries. After installation, run `iglo.code service permissions --cleanup`
-to list old paths and open Privacy & Security for review. macOS can hide some
-records even with Full Disk Access. Use Show in Finder to check each entry.
-Remove old versions under `runtime/versions` with the minus button where available.
-Keep the launcher and any browser apps. This command never changes grants.
-
-Without this setting the service keeps the release signature, which can change
-with each build. Tools such as Ardia have their own approval rules.
-
-## Platform support
-
-Linux needs systemd user services. Setup enables lingering so iglo.code starts at
-boot and keeps running after logout. If this needs administrator permission,
-setup prints a recovery command before changing the service.
-
-macOS starts the service when you log in and stops it when you log out. Keep the
-Mac logged in and awake for unattended remote access. Installing over SSH while
-nobody is logged in at the Mac's screen can fail at the final start step; the
-service is still installed and will start at the next login.
-
-## Keep the server responsive when agents use all memory
-
-On Linux, agents already run with lower priority than the server. When they
-fill the machine's memory, though, the kernel may still slow down or stop the
-server, because only an administrator can reserve memory for it. Run, as your
-normal user:
-
-```sh
-iglo.code service protect
-```
-
-It shows the system settings it will change, asks before applying them, and
-then asks for your sudo password. If the machine runs Tailscale or SSH, it
-also offers to protect them, so you can still reach the machine. Memory
-protection takes effect at once. The server's protection from the kernel's
-out-of-memory killer takes effect after `iglo.code service restart`. `iglo.code service status` reports whether
-the protection is in place, and `iglo.code service protect --undo` removes it.
-
-When the host is in trouble, the sidebar says so: **Memory is slowing agents down** (this can happen before
-memory runs out), **Almost out of disk space** (where iglo.code keeps its data and
-worktrees), or **Machine overloaded** (work waiting for a CPU or for the disk).
-A machine that is merely busy shows nothing. With several machines in trouble,
-one notice covers them all. On Linux the warning names the agents using the most
-memory or CPU, and you can force stop one there to free the machine for the
-rest. Their threads also show a warning icon in the thread list.
-
-You can hide the notice until the problem clears, for an hour, or until tomorrow
-(on mobile, swipe the pill away to hide it until the problem clears). Hiding
-lasts only on that device, and a different problem always shows. A notice hidden
-until the problem clears also shows again if the problem comes back later, or if
-no device was connected to that machine for a while. The thread warning icons
-stay. A machine running an older T3
-Code can't tell when a problem clears, so there only the timed choices are
-offered and a swipe hides the pill for an hour.
+If signing fails over SSH, unlock the login keychain and run the printed install command in Terminal on the Mac.
 
 ## Troubleshooting
 
-Start with `iglo.code service status` on the host. It prints the log path and, on Linux,
-checks whether the installed service is running, enabled, and allowed to survive
-logout.
+Run `iglo.code service status` on the host to see the log path and health checks:
 
-If it stops when your SSH session closes, check for `linger-disabled`. An
-administrator can enable lingering with:
-
-```sh
-sudo loginctl enable-linger "$(id -un)"
-```
-
-To keep a large database small, turn on **Settings → Labs → Delete old tool calls** on
-each machine. Once its database passes 1 GiB, iglo.code permanently deletes tool calls,
-their output and reasoning that nobody has needed for a while:
-
-- **Subagents:** after 2 days without activity. The parent thread keeps the prompt and the answer.
-- **Other threads:** after 30 days without activity.
-- **Compacted threads:** 2 days after a compaction, long tool input and output from before it goes.
-  The calls stay with the start and end of a long input, and commands keep the last 2,000
-  characters of their output.
-
-Messages, answers, plans, failed steps, checkpoints, rendered pages, side chats and anything a
-live fork still shows stay. Turning it off stops the deletion but does not bring anything back.
-The provider's own session files are separate and are not changed. With or without it, very long
-tool input and output is shortened when it is saved.
-
-Over SSH, allow sudo to prompt:
-
-```sh
-ssh -t your-server 'sudo loginctl enable-linger "$(id -un)"'
-```
-
-Then retry service setup as your normal user. Run only the `loginctl` command
-with sudo; running iglo.code as root creates a separate installation. Without administrator access, run `iglo.code serve` in a terminal and keep
-that session open.
-
-| Status problem                          | Next step                                                                                                                      |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `linger-unavailable`                    | Run `loginctl show-user "$(id -un)" --property=Linger` and check that systemd-logind is available.                             |
-| `user-manager-unavailable`              | Run `systemctl --user status` in a login session for the service user; check your distribution's systemd user-session support. |
-| `service-disabled` or `service-stopped` | Read the log and `systemctl --user status iglo.code.service`, then use the repair command printed by iglo.code.                |
-| `restart-pending`                       | A newer version is installed but the service still runs the previous one. Run `iglo.code service restart`.                     |
-
-On macOS, check **System Settings → General → Login Items** if the service no
-longer starts at login. If agent work cannot access Desktop, Documents, or
-Downloads, it may need Full Disk Access for the `iglo.code` executable listed in
-`ProgramArguments` in
-`~/Library/LaunchAgents/code.iglo.service.plist`. That path stays the same across
-updates, so the grant carries over; a service installed by an older version moves
-to it on its next update and needs the grant once more.
+| Status                                 | Fix                                                                                                                                               |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `linger-disabled`                      | Run `sudo loginctl enable-linger "$(id -un)"` (or `ssh -t your-server '...'`), then retry setup as your normal user. Never run iglo.code as root. |
+| `linger-unavailable`                   | Check `loginctl show-user "$(id -un)" --property=Linger` and verify `systemd-logind`.                                                             |
+| `user-manager-unavailable`             | Run `systemctl --user status` in a login session to verify systemd user support.                                                                  |
+| `service-disabled` / `service-stopped` | Check the log and `systemctl --user status iglo.code.service`, then run `iglo.code service install`.                                              |
+| `restart-pending`                      | Run `iglo.code service restart` to switch to the newly installed version.                                                                         |
 
 ## Reclaim database space
 
-iglo.code removes internal history older than a day on its own while it runs;
-your conversations are kept. It returns the freed space to the disk in the
-background while you keep working. With 1 GiB or more to return, that takes
-minutes to a few hours. Databases created before this shrank automatically
-never shrink on their own until a one-time offline repair returns the space
-and turns on automatic shrinking. **Settings → Maintenance** offers the repair
-when at least 1 GiB can be reclaimed, also when you only want the space back
-at once.
+**Settings → Labs → Delete old tool calls** permanently removes older tool details and reasoning above 1 GiB, including inactive subagent output after two days and ordinary thread output after 30. Compaction can shorten older calls after two days. Messages remain. Turn this off on each host to stop deletion. Lost details stay lost and long outputs can still be truncated.
 
-When the background service runs iglo.code on that machine, select **Reclaim**
-in Settings. iglo.code checks for free disk
-space, then stops, repairs the database, and starts again. It is offline while
-the repair runs, and running agents stop. If the repair fails, Settings shows
-why.
+Space returns gradually. **Settings → Maintenance → Reclaim** appears when at least 1 GiB can be returned. It forces compaction and **stops running agents**. Older databases need this once before they shrink automatically.
 
-In other cases, such as a server you started by hand, run `iglo.code doctor` on the
-machine that hosts the environment. It reports the database size and the
-space it can reclaim, then asks which repairs to run;
-pass `--fix` to run the recommended ones without a prompt (for scripts), or
-`--dry-run` to only report. An installed background service for the same data
-directory is stopped for the repair and started again afterwards, also when
-the repair fails. Quit a server you started by hand first:
-the repair refuses to touch a database that is in use, and names the server
-process that holds it when it can tell. While the repair runs, a server started
-for the same data directory is refused until the repair ends. Use `--base-dir` for a different data
-directory.
+For manually started servers (or CLI use), stop any hand-started server and run:
 
-The repair's time grows with the size of the whole database, not only the
-space it reclaims, and can exceed an hour on a large database or a slow disk;
-`iglo.code doctor` shows each step as it runs. It rebuilds the database through a
-temporary copy, so it needs free space of about twice the data still in use
-(the database size minus the reclaimable space): once in the system temporary
-directory (on Linux and macOS, `TMPDIR`, or `/var/tmp` when it is not set) and
-once next to the database for its write-ahead log.
+```sh
+iglo.code doctor          # Interactive repair (auto-stops/restarts a background service)
+iglo.code doctor --dry-run
+iglo.code doctor --fix    # Non-interactive recommended repairs
+```
 
-If you upgraded from a version before 0.1.0, its database (`state.sqlite`) is
-still kept next to the current one so you can roll back. `iglo.code doctor` offers to
-delete it, but never selects that repair for you and `--fix` skips it: once it
-is gone, a version before 0.1.0 starts with no threads or settings. It does
-not offer to delete it while any project or thread you have not deleted is
-missing from the current database, so the old file stays available for
-recovery.
+- Needs free disk space of ~2× active data size (in `TMPDIR`/`/var/tmp` and beside the database). Large databases can take over an hour.
+- `iglo.code doctor` optionally offers to remove the legacy pre-0.1.0 `state.sqlite` backup only when all active projects and threads exist in the current database (`--fix` never deletes it automatically).

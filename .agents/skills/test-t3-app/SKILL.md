@@ -15,9 +15,9 @@ you verified and any gaps. Never use a personal login as a test fixture.
 
 ## Start the app
 
-Reuse this task's healthy dev server. Otherwise run `vp run dev` from the
-repository root and retain its terminal session. Use the worktree's ignored
-`.iglo.code` state and read the actual ports and pairing URL from the dev-runner output.
+Reuse this task's healthy dev server if it uses the checkout's isolated `.iglo.code`
+home. Otherwise run `vp run dev --home-dir .iglo.code` from the repo root and keep
+its terminal session. Read the actual ports and pairing URL from the output.
 Never run against `~/.iglo.code/userdata` or set `VITE_HTTP_URL` or `VITE_WS_URL`.
 
 Test with meaningful project and thread data. Read
@@ -44,10 +44,12 @@ when status reports `available: false` or `tabId: null`. Status can report
 unavailable simply because no tab exists yet; opening a tab needs no user action.
 If the panel is unavailable, use isolated browser tests for the affected flow.
 
-Navigate to the complete startup pairing URL once with
-`preview_navigate`, then use `preview_snapshot` and T3's interaction tools.
-If the token was consumed or expired, run `node apps/server/src/bin.ts pair`
-for a fresh one. Keep using the same tab.
+Use the dev server's startup URL once unless it belongs to the user. Never open
+the user's link. For a separate or replacement URL, run
+`node apps/server/src/bin.ts pair --base-dir .iglo.code` from the same repo root.
+Omitting the base directory in a plain clone can target the live database.
+Use `preview_navigate` once per link, then `preview_snapshot` and T3's interaction
+tools in the same tab.
 
 ## Verify and retain
 
@@ -59,6 +61,5 @@ the server and panel available when the user requests a live preview. Otherwise
 close test tabs and stop temporary servers after verification. Stop only processes you started,
 using retained terminal sessions or captured PIDs.
 
-When sharing is requested, start with `vp run dev --share` and give the user
-a fresh complete pairing URL that you have not consumed. Keep other credentials
-out of screenshots, commits, and replies.
+For sharing, follow [Dev servers and test data](../../../AGENTS.md#dev-servers-and-test-data).
+Keep other credentials out of screenshots, commits, and replies.

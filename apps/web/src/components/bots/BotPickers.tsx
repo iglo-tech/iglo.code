@@ -126,7 +126,7 @@ function ModelControl({
           lockedProvider={null}
           instanceEntries={entries}
           modelOptionsByInstance={options}
-          triggerAriaLabel={label}
+          settingLabel={label}
           {...(!value
             ? { triggerLabel: gt`Auto` }
             : !entry

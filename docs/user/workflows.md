@@ -1,21 +1,19 @@
 # Workflows
 
-A workflow is a TypeScript script that chains agents, plain code, schedules, webhooks, issue and pull request events, and questions to you into one durable run that survives server restarts. Each step's result is saved when it succeeds, so restarts pick up where the run left off and failures do not lose earlier work. Workflows are an early feature: start runs from the `iglo.code` CLI or a trigger, and follow them in the app.
-
-For one prompt on a timer or webhook, use a scheduled task. Use a workflow when work has stages, such as triage, a fix, your approval, and a release.
+For one prompt use a [scheduled task](./project-settings.md#scheduled-tasks). Workflows run TypeScript on your server and save completed steps across restarts. Only install workflows you trust.
 
 ## Turn on workflows
 
-Workflows are on by default. If they were disabled, turn on **Settings → Labs → Workflows** on the server that runs them. To do it without the app, set `"workflowsEnabled": true` in `userdata/settings.json` in the iglo.code home (`~/.iglo.code` by default). While off, nothing in the workflows folder runs and `iglo.code workflow` says how to turn it on; runs are kept and continue once it is on again.
+Workflows are on by default. If they were disabled, turn on **Settings → Labs → Workflows** on the server that will run them (or set `"workflowsEnabled": true` in `~/.iglo.code/userdata/settings.json` on headless servers). Existing runs pause while disabled and resume when re-enabled.
 
 ## Create a workflow
 
-Workflow files live in `~/.iglo.code/workflows/` (or wherever `IGLO_CODE_WORKFLOWS` points: a folder or a single file). The server watches the folder and reloads changes without a restart.
+Place `.ts` files in `~/.iglo.code/workflows/` (or the path in `IGLO_CODE_WORKFLOWS`). The server watches the folder and hot-reloads valid edits.
 
-- **Ask an agent (recommended):** copy the repository's [`t3-workflows` skill](../../skills/t3-workflows/SKILL.md) into your agent's skills folder (such as `~/.claude/skills/` or `~/.agents/skills/`) and describe what you want.
-- **Edit directly:** edit files in `~/.iglo.code/workflows/`, or use **Definitions** on the page of all runs (saving and deleting in the app require terminal access). Open that page with **Open all workflow runs** in the command palette.
+- **With an agent (recommended)**: Copy the [`t3-workflows` skill](../../skills/t3-workflows/SKILL.md) into your agent's skills folder (e.g. `~/.claude/skills/` or `~/.agents/skills/`) and describe what you want.
+- **Directly**: Edit files in `~/.iglo.code/workflows/` or use **Definitions** on the page of all runs (**Open all workflow runs** in the command palette; saving/deleting in the app requires terminal access).
 
-A small workflow, saved as `~/.iglo.code/workflows/release.ts`:
+Example (`~/.iglo.code/workflows/release.ts`):
 
 ```ts
 const { workflow, step, ask, stop, title } = T3;
@@ -36,23 +34,15 @@ export default workflow(
 );
 ```
 
-Start it with `iglo.code workflow start release --input '{"name":"v1.4"}' --key v1.4`, then answer its question in the app. `T3`, `Effect`, `Schema` and `Option` are provided (the global keeps upstream's name); a workflow file imports nothing from iglo.code or Effect. Name files with letters, digits, `-`, `_` and `.`; other names are skipped with a warning.
+- `T3`, `Effect`, `Schema`, and `Option` are globals—no imports needed (`T3` keeps upstream's name).
+- Filenames may use letters, digits, `-`, `_`, and `.`. Dot-files and subfolders are ignored (put shared helpers in a subfolder; edits to them reload the workflows that import them).
+- **Versioning**: Keep older workflow versions defined while they have unfinished runs; bump `version` to deploy new steps alongside active runs.
 
 ## Wait for delegated work
 
-If a later step needs the result of delegated work, give `T3.agent` a `returns` schema. In the `brief`, tell the agent to end its turn while it waits and call `submit_output` when the result arrives.
-
-Choose a `quiet` period longer than the expected wait. With `quiet: "20 minutes"`, the workflow can prompt the agent for a missing result after its thread has been idle for 20 minutes, even if a delegated task is still running. The `timeout: "45 minutes"` timer starts after the first turn launches and includes the wait for the result and any corrections.
-
-Without `quiet`, the workflow asks for a missing result as soon as the turn ends. Without `returns`, the step ignores `quiet` and returns the agent's last message when the first turn completes. If the agent sends no text, iglo.code supplies `Child task completed without an assistant result.` on the workflow server or an empty string in a linked environment.
+Give `T3.agent` a `returns` schema and ask the agent to call `submit_output` when the result arrives. Otherwise the first turn's last message ends the step. Set `quiet` longer than the expected wait to avoid early reminders. Include waiting and corrections in `timeout`.
 
 ## CLI commands
-
-Saving checks that the file loads, does not duplicate a workflow name and version, and does not remove a version with unfinished runs. A file that fails these checks keeps its last working version while the Workflows page (and the server log) shows why; other files are not affected. A change held back by unfinished runs goes in by itself once those runs end or are cancelled. Mistakes inside a workflow body surface when a run hits them and pauses. To change steps while runs are unfinished, add the new body under a higher `version` and keep the old one until those runs end.
-
-Dot-files and subfolders are ignored. Keep shared helpers in a subfolder; editing one reloads the workflows that import it.
-
-## Start and steer
 
 ```sh
 iglo.code workflow start <name> --input '<json>' --key <key>
@@ -69,118 +59,29 @@ iglo.code workflow store list
 iglo.code workflow store set <key> '<json>'
 ```
 
-Runs that have not finished are listed under **Workflows** in the sidebar; click one to open it, as you would a thread. When you filter by project, a run shows under the project of its subject, else of its agents' threads, else of the thread or run that started it. A run with no known project shows under every project.
+- `--key` deduplicates starts across retries and version bumps.
+- `signal` answers an open question or wakes a channel wait (signals sent before a channel wait are buffered for 7 days by default).
+- `withdraw` cancels an open question so `ask` returns `None`.
+- `store` reads/writes shared state persisted between runs.
 
-Every start needs a `--key`: starting twice with the same key returns the same run even after a version bump, so retries do not duplicate work. Use `signal` with `--run` and `--wait` to answer a question or wake a run, or with `--workflow` and `--channel` to wake whichever run waits on that channel. A signal for a question that is no longer open is kept for a later wait rather than refused, so check `iglo.code workflow questions` first. Use `withdraw` when a question no longer needs an answer: its `ask` returns `None`, as on a timeout, and the run goes on; the step records who withdrew it and why. A workflow does the same from a step with `withdraw({ run, name, reason })`. Use `store` to read or change state kept between runs.
+## Concurrency limits
 
-## Kinds of question and tags
-
-A workflow that asks more than one kind of question can name the kinds, so you can answer one kind at a time. List them in the workflow's options with the label to show, and give each `ask` its `kind`:
-
-```ts
-const { workflow, ask, tags, Issue } = T3;
-
-workflow(
-  "triage",
-  {
-    version: 1,
-    payload: Issue,
-    asks: { feature: "Feature wanted?", intended: "Bug or intended?" },
-  },
-  Effect.fn(function* (issue) {
-    yield* tags(["backlog"]);
-    yield* ask("wanted", {
-      kind: "feature",
-      title: `Build ${issue.title}?`,
-      choices: ["Yes", "No"],
-    });
-  }),
-);
-```
-
-Under **Needs you**, a picker then shows each kind with how many questions of it are open, and **Other** for the rest; your pick is remembered on that device. A question whose kind is not in the workflow's own `asks` is asked like any other and shows under **Other**, as do questions asked without a kind. `iglo.code workflow questions --kind feature` lists the questions asked with exactly that kind from the CLI.
-
-## Choices, reasons and links
-
-A choice can be plain text, or `{ value, description, requireReason }` to say what picking it does or to take it only with a reason. `links` puts what to look at before answering on the question:
-
-```ts
-yield *
-  ask("wanted", {
-    title: "Build this?",
-    links: [{ label: "The request", url: issue.url }],
-    choices: [
-      { value: "Yes", description: "Work starts on it" },
-      { value: "No", description: "It is closed with a note", requireReason: true },
-    ],
-  });
-```
-
-The app asks for the reason before it sends a choice that requires one, and `iglo.code workflow signal` refuses that choice without a `reason`. Links open in your browser and are part of `iglo.code workflow questions --json`. The answer also records when it was given and who sent it (`answeredAt`, `answeredBy`): the device's name as **Connections** lists it, the tool that sent it, or for `iglo.code workflow signal` run by an agent, that agent's thread. What a signal's own value says for these is ignored; a signal sent before its question opens answers it as whoever sent it, at the time it was received. The run shows both on the question's step, and says **You** only in the session that gave the answer; every other session, even another one on the same device, sees that device's name.
-
-`tags([...])` labels a run for `iglo.code workflow list --tag backlog`, whether or not it waits on anyone.
-
-## What a run is about
-
-A run can name the one thing it is about with `subject(...)`: an issue or pull request a trigger or listing gave it, `{ threadId }`, or a web address. Calling it again replaces the subject, and `start(workflow, payload, { key, subject })` gives a new run one from the start. A project cannot be a subject, and an issue or pull request built by hand needs its `projectId` and `host`.
-
-```ts
-const { workflow, subject, Issue } = T3;
-
-workflow("triage", { version: 1, payload: Issue }, (issue) => subject(issue));
-```
-
-The run lists, **Needs you** included, show the subject under the run and open it beside the run. An issue's or pull request's own view lists the runs about it and the runs that opened or touched it. `iglo.code workflow list --subject <url>` finds runs by their subject's web address, or by a thread id, and a step finds them with `runs({ subject })`. The subject is only a label with a link: nothing watches it.
-
-## Limit how much runs at once
-
-Wrap part of a run in a named pool to cap how many runs are inside it at once, across the whole server:
-
-```ts
-const { within, agent } = T3;
-
-yield* within("builders", { limit: 4 }, agent("fix", { ... }));
-```
-
-When all places are taken, later runs queue in the order they asked and show as **Queued** with their place in line; they count as running, not as needing you. A place is given back when the wrapped part ends, or when its run ends, is cancelled, or pauses. The place is handed on at once, so a step of a paused or cancelled run that is still finishing can overlap with the next run in. A resumed run goes ahead of the queue and takes back every place it held, in every pool, all at once; until they are all free it holds none of them and shows as **Queued**.
-
-`limit: 1` makes it a lock. When calls on the same pool name ask for different limits, a call goes in only while the pool holds fewer runs than its own limit and fewer than the smallest limit of those already inside, and nobody who asked after it goes in first. So a `limit: 1` call always runs alone, but it waits for whoever is inside to finish, two `limit: 2` calls included.
-
-A run can hold several places in one pool by calling `within` side by side, as in `Effect.all`. Calling `within` for a pool from inside that same pool pauses the run with an error, because it could end up waiting for itself; so does `within` on the workflow's own name when it has a `concurrency`. A run that `invoke`s another while holding a place the other needs can still wait forever, so keep `invoke` out of a lock the invoked workflow takes. Step names starting with `@pool:` are kept for the steps that queue; a step or wait of your own named that way pauses its run with an error.
-
-To cap whole runs, give the workflow `concurrency: 4` in its options: its runs share a pool named after the workflow, and each keeps its place until it ends, `onEnd` included.
+- **Whole-workflow cap**: Set `concurrency: 4` in workflow options.
+- **Step pools**: Wrap a section in `within("builders", { limit: 4 }, ...)` (`limit: 1` acts as a lock). Waiting runs show as **Queued** in FIFO order; resumed runs re-acquire their pools first.
+- Avoid nesting `within` on the same pool name (or a workflow's own concurrency pool), and avoid holding a lock across `invoke` if the child needs the same pool. Step names starting with `@pool:` are reserved.
 
 ## Triggers
 
-- **Schedules:** `every` runs on an interval, starting one interval after the workflow loads; `daily` runs at a local time of day (a time missed by more than 10 minutes while the server is down is skipped).
-- **Webhooks:** `iglo.code workflow hooks` prints each hook's path; prepend your server's address. The path contains the hook's secret, so share it only with the sender. A sender's retry that repeats its delivery header (such as GitHub's `X-GitHub-Delivery`) starts no second run, and bodies over 1 MiB are refused. A hook starts at most 60 runs a minute; requests past that get `429` and can be sent again a minute later. Organization policies blocking webhook tasks block workflow webhooks too.
-- **Issues and pull requests:** workflows can start on new issues or pull requests and read, comment on, or update them via **Settings → Source control & issues** — no webhook needed. iglo.code checks roughly once a minute, and only items opened after the workflow was first loaded start runs.
+- **Schedules**: `every` runs on an interval; `daily` runs at a local time of day (skipped if missed by >10 minutes while offline).
+- **Webhooks**: Run `iglo.code workflow hooks` to get each hook's secret path (prepend your server URL). Deduplicates retries by delivery header (e.g. `X-GitHub-Delivery`), rejects bodies >1 MiB, and rate-limits to 60 runs/min (`429`). Blocked if managed policy disables webhooks.
+- **Issues & PRs**: Triggers automatically on new issues or PRs via **Settings → Source control & issues** (polled ~every minute; only items opened after the workflow first loads).
 
-## Follow runs in the app
+## Follow runs and answer questions
 
-Click a run under **Workflows** in the sidebar to open it on its own: answer its question, read its steps and agent threads, open its linked issue or pull request, or resume or stop it (requires permission to operate threads). A run that finishes stays on screen until you leave it.
+Keep the original server online and Workflows enabled. Unfinished runs are listed under **Workflows** in the sidebar. Click one to answer its question, read its steps and agent threads, or resume or stop it. With a project filter, a run shows under its subject's project, else that of its threads or of whatever started it.
 
-To look through every run, choose **All workflow runs** under **Workflows** in the sidebar (there even when nothing is running), **All runs** at the top of an open run, or **Open all workflow runs** in the command palette; that entry shows once a connected server has workflows on. **Needs you** lists the questions waiting on you and moves to the next one once you answer; **All runs** lists recent runs, along with any older ones that still need you. Both cover every connected server, like your threads do: each run names its project and, where you have several servers, the one it runs on. If a server is not connected, the list says so and keeps showing the others. Pick a run to answer its question right there (press a number, then Enter), open its linked issue or pull request with L, or read the run with O. J and K move through the list.
+**All workflow runs** there, or **Open all workflow runs** in the command palette, covers every connected server. Press a choice number and Enter to answer, `L` to open the linked issue or pull request and `O` to read the run. An issue's or pull request's own view lists its runs too.
 
-Top-level skipped runs, such as webhook deliveries a workflow chose to ignore, do not keep the payload they started with. Each workflow keeps its latest 500 of them and deletes older ones about an hour after they end; change the number in **Settings → Labs → Skipped runs kept** (0 keeps none), or set `"workflowSkippedRunsKept"` in `userdata/settings.json`. Runs that did anything else are never deleted. Once a skipped run is deleted, a start with its key or a webhook retry with its delivery header starts a new run.
+An `agent` step can target a project on a [linked environment](./remote-access.md#link-another-environment). The run stays on the server that started it.
 
-### Agent threads
-
-Each `agent` step runs in an ordinary thread, left out of thread lists (including `iglo.code thread list`). Open it from the run to watch it live, read its transcript, or send follow-up messages; the thread links back to the run.
-
-An `agent` step can launch a new thread with its own `workspace` (such as a worktree), `runtimeMode`, `interactionMode`, `title`, and typed `returns`, or continue an earlier step's thread. Runs can set their display name with `title(text)`. An `agent` step can also target a project on a [linked environment](remote-access.md#link-another-environment); the run itself stays on the server that started it.
-
-### Failures, pause, and cancel
-
-A plain code step runs once unless it asks for retries. When a step fails, the run pauses there instead of losing earlier work:
-
-- **Code step failures** retry automatically after 5, 20, and 80 minutes by default, or immediately when you resume; only that step runs again.
-- **Agent failures** (when an agent ran and gave up or timed out) pause and wait for you to resume rather than retrying automatically. An agent that could not be started at all, for example because its environment was offline, retries on its own like a failed step.
-
-Cancelling a run stops its active agent turns and cancels child runs it invoked. A cancelled run cannot be resumed.
-
-## Limits
-
-- Runs live on the server that started them and only advance while it is running; use an always-on machine for schedules or webhooks you cannot miss.
-- Keep older workflow versions defined until their unfinished runs end or are cancelled.
-- Signals sent to a `channel` before a run waits on it are kept for 7 days by default.
+Failed code steps retry after 5, 20 and 80 minutes. Choose **Resume** to retry now or restart a failed agent step. Cancel permanently stops active turns and child runs.

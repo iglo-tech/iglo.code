@@ -25,6 +25,17 @@ import { trackPendingWorkspaceDefault } from "./draftWorkspaceDefaults";
 import { retargetDraftWorkspace } from "./retargetDraftWorkspace";
 import { seedDraftModelSelection } from "./seedDraftModelSelection";
 
+/** Whether a draft holds content, preparing images, pending keys or active dictation. */
+export function draftHasUnsentWork(draftId: DraftId): boolean {
+  const key = composerTargetKey(draftId);
+  return (
+    composerDraftHasUserContent(useComposerDraftStore.getState().getComposerDraft(draftId)) ||
+    countPreparingComposerImages(key) > 0 ||
+    hasPendingKeys(key) ||
+    hasActiveVoiceInput(key)
+  );
+}
+
 /**
  * Moves an unsent draft with content, preparing images, pending keys or active dictation to
  * `project`. For an empty draft with none of these, the caller should open the project's own
@@ -39,14 +50,7 @@ export function moveDraftToProject(
   const store = useComposerDraftStore.getState();
   const session = store.getDraftSession(draftId);
   const draft = store.getComposerDraft(draftId);
-  if (
-    session === null ||
-    session.promotedTo != null ||
-    (!composerDraftHasUserContent(draft) &&
-      countPreparingComposerImages(composerTargetKey(draftId)) === 0 &&
-      !hasPendingKeys(composerTargetKey(draftId)) &&
-      !hasActiveVoiceInput(composerTargetKey(draftId)))
-  ) {
+  if (session === null || session.promotedTo != null || !draftHasUnsentWork(draftId)) {
     return false;
   }
   const clientSettings = getClientSettings();

@@ -1,424 +1,75 @@
 # Messages and context
 
-Give the agent a task in the composer. Add files, quote a previous response, or
-include a skill when the task needs more context.
-
-Messages can contain up to 120,000 characters. Longer drafts stay in the composer
-so you can shorten them or split them into several messages.
-
-Pasting 32 KiB or more of text adds that fragment as a text-file attachment so
-the agent can inspect it without filling the model context. A smaller paste also
-becomes an attachment when inserting it would exceed the message limit. On a
-hardware keyboard, use `Cmd+Shift+V` on Apple devices or `Ctrl+Shift+V` elsewhere
-to keep a large paste editable in the composer instead.
-
-## Formatting
-
-The composer writes Markdown and shows it styled as you type. When your cursor
-is on styled text, its Markdown shows instead, such as `**bold**`, and the
-markers edit like any other text: delete them to remove the style, or change
-`**` to `*` for italic. The style updates when your cursor leaves. To write
-plain Markdown with no styling, list continuation or wrapping of selected text,
-turn off **Settings → Chat → Rich text composer**. Lines starting with `- `, `1. `, `- [ ] `, `> `, `# ` or `---`
-become lists, task lists, quotes, headings and rules; ` ``` ` followed by Enter
-opens a code block. What you typed is what the agent receives, markers and
-numbering included, and `#1234` without a space still looks up a pull request.
-
-Some styled text containing or touching literal Markdown characters, such as a
-bold `path\` or `2*3`, keeps its styling without showing markers. Use formatting
-shortcuts or turn off rich text to edit the formatting of those ranges.
-
-On phones and tablets that use touch as the primary input, Enter starts a new
-line. Tap **Send** to send your prompt, even with a keyboard attached.
-
-On desktop, Enter sends by default. In a list or quote, **Shift+Enter** continues it, and Shift+Enter
-on an empty line moves out one level, then leaves it; **Tab** nests a list item
-under the one above and **Shift+Tab** moves it back out. In a code block, Enter
-starts a new line at the current indentation, **Tab** and **Shift+Tab** indent
-the selected lines, and a closing ` ``` ` followed by Enter, or two blank lines
-at the end, leave the block. **Backspace** at the start of a code block turns it
-back into plain lines. Choose the language in a code block's corner to change
-it. Very large code blocks are shown without syntax highlighting.
-
 ## Attach files
 
-Attach up to 100 files per message. Each image can be up to 10 MiB, with at most
-80 MiB of images in one message. Other files, including videos, can be up to
-50 MiB each, subject to the environment's upload support and limit. An
-environment on this computer or one you reach directly over Tailscale takes
-files up to 2 GiB each. The agent
-receives them on the environment's machine. Provider and model limits still
-apply, including images already in the conversation. A video attachment gives
-the agent a file path; only [Antigravity](./providers-antigravity.md#skills-and-attachments)
-sends supported videos to Gemini models as video.
+Drag, paste or pick up to 100 files. Uploads start immediately on the thread's machine. Wait for them to finish before sending or reloading.
 
-Uploads begin when you add an attachment. All uploads must finish before the
-message can send. Retry or remove a failed upload. Reloading
-before an upload finishes requires you to attach that file again.
+- Images allow 10 MiB each and 80 MiB total. HEIC and HEIF photos are converted to JPEG, and larger photos are resized to fit. Other files allow 50 MiB each, up to 2 GiB for an environment on this computer or one you reach directly over Tailscale. Provider limits still apply. Most agents get a video path. [Antigravity](./providers-antigravity.md#skills-and-attachments) can send video to Gemini.
+- When answering an agent's **question**, choose **Attach files**, or paste an image. Only custom answers support files. The 100-file limit covers the entire set of answers. The agent gets saved paths.
+- Messages allow 120,000 characters. Pastes of 32 KiB or more become files. `Cmd/Ctrl+Shift+V` pastes inline and **skips [secret detection](./secrets.md)**.
 
-You can drag or paste images into the composer. HEIC and HEIF
-photos are converted to JPEG there; photos over the image limit are also resized
-to fit.
+Open a file chip to preview. **Unlock** uses the password on your device. Save a copy before the host file moves or disappears. Right-click media to save it or copy its path or URL. HTML and PDF files open as rendered pages, and a ZIP up to 50 MB opens as a folder list. Pause a video for **Copy video frame**.
 
-See [images and videos](#images-and-videos-in-messages) for previewing and saving media.
+## Reference work
+
+- Select text in one reply, an HTML preview or an expanded plan and choose **Cite**. Select the quote to add a comment. Change live formatting in **Settings → Chat → Rich text composer**.
+- Type `@` for a thread, project path or model. A mention leaves the workspace and model unchanged. Agents read referenced threads on demand. You can also drag threads from the sidebar onto the composer. A thread from an unlinked environment attaches a transcript instead.
+- Type `#` to browse the project's newest pull requests, or add a PR number or search term.
 
 ## Send while the agent is working
 
-Choose **Settings → Chat → Follow-up behavior** to queue
-new messages for a later turn or steer the running turn immediately. The setting
-applies to this client; already queued messages keep their place. Queued messages
-are saved on the server and can be edited or removed before they send.
-When Enter sends, `Cmd+Enter` on macOS or `Ctrl+Enter` on Windows and Linux uses
-the opposite action: it steers when your default is Queue and queues when your
-default is Steer.
-A slash command such as `/compact` or `/context` waits for the current turn to
-finish, because a command steered into a turn would replace the agent's task.
-Sending a queued command now moves it to the front of the queue. [Goal](#goals)
-commands are the exception: some can stop the current turn.
-If your **Send shortcut** requires `Cmd+Enter` or `Ctrl+Enter`, that shortcut uses
-your default follow-up behavior; add **Shift** to use the opposite action. This
-applies only to multiline messages when you choose the multiline send option.
+Choose **Settings → Chat → Follow-up behavior → Queue** for the next turn or **Steer** to change the current one where supported. For the opposite action, press `Cmd/Ctrl+Enter` (add Shift if that's your send shortcut). On touch-first devices Enter starts a new line, so tap **Send**.
 
-Use `Cmd+Shift+Enter` on macOS or `Ctrl+Shift+Enter` on Windows and Linux to send
-the oldest queued message as a steer. This leaves the current draft intact and
-requires an active turn that supports steering. `Ctrl+Enter` also sends the oldest
-queued message now from outside text inputs (and while typing on macOS, or with an
-empty composer on Windows and Linux); with no running turn it starts a turn. If that shortcut sends the opposite
-action for your draft, move focus outside the composer to steer the queued message. Change
-`thread.steerQueuedMessage` in **Settings → Keybindings** to use another shortcut. To make
-`Cmd+Enter` or `Ctrl+Enter` steer the oldest queued message when the composer is empty, add
-this rule to your [keybindings file](keybindings.md#edit-the-configuration-file):
+### Queued messages
 
-```json
-{
-  "key": "mod+enter",
-  "command": "thread.steerQueuedMessage",
-  "when": "composerFocus && turnRunning && composerEmpty"
-}
-```
+Find queued messages at the end of the conversation as dashed messages. **Edit** preserves your draft. **Remove** cancels. **Send now** steers immediately, except for slash commands that must wait. `Option/Alt+Up` at the start of the draft edits the newest queued message. `Ctrl+Enter` outside a text input sends the oldest one now.
 
-Press `Option+Up` on macOS or `Alt+Up` on Windows and Linux with the cursor at the
-start of the composer to edit the most recently queued message. Change
-`thread.editQueuedMessage` to use another shortcut.
-
-## Custom models
-
-Use Settings → Providers → **Models** to add an unlisted model with a custom
-name and options. Only options supported by the provider integration affect turns. Antigravity
-uses its account catalog and does not support custom models.
-
-To rename a built-in model on every client, edit the server's `settings.json` in its `userdata`
-directory. Add a custom model entry with the built-in model ID and a new name under that provider
-instance:
-
-```json
-{
-  "providerInstances": {
-    "codex": {
-      "driver": "codex",
-      "config": { "customModels": [{ "slug": "gpt-5.5", "name": "Team GPT" }] }
-    }
-  }
-}
-```
-
-## Model defaults
-
-iglo.code remembers your provider, model, and model options for new threads. A
-project's configured model takes precedence; resetting that project setting
-returns to the remembered selection.
-
-Leaving reasoning level or service tier unset uses the provider's own configuration.
-
-## Quote an assistant response
-
-Select text within one assistant response, an HTML preview in the chat, or an expanded proposed plan and choose
-**Cite** in the toolbar next to the selection. You can add a comment about the quote and write instructions
-around it.
-
-Select the quote in a draft or sent message to return to its source. If the source
-is unavailable or has changed, the saved quote remains readable.
-
-The chip shows your comment when it has one, or a short quote preview otherwise. Use the pencil
-button to add or change the comment. To remove the citation, place the caret beside its chip and
-delete it like other inline context. Copying, reloading, and restoring a
-[stashed prompt](#prompt-stash) keep each comment
-with its quote, and sending tells the agent which words were quoted and which comment you wrote.
-The quoted text and comment count toward the message limit.
-
-## Recall a sent prompt
-
-Press `ArrowUp` in an empty composer to recall earlier prompts in the thread. Older prompts load as you reach them. Press `ArrowDown` to move forward. Recall restores prompt text along with thread and machine mentions. Editing a recalled prompt turns it into a normal draft.
-
-## Suggested next prompt
-
-After a turn completes, the empty composer shows a predicted next message (tab complete) for providers that support it. It is on by default. Turn it off in **Settings → Threads → Suggest next prompt**. Each environment keeps its own setting.
-
-- Press `Tab` or `Right Arrow` to accept or `Escape` to dismiss.
-- Each suggestion uses one cached request against your plan's usage. Predictions never run tools.
-- Open threads may need a restart to pick up a change to the setting. Codex needs CLI version 0.165+ (update in **Settings → Providers**).
-
-## Edit an earlier prompt
-
-Choose **Edit from here** beneath a sent message to rewind
-the conversation to before that message. Choose **Revert and keep changes** to
-leave workspace files as they are, or **Revert files too** to put the workspace back
-to its checkpoint from before that message. That also undoes edits you made yourself.
-File restore is only offered for threads running in a worktree, and it is
-refused when another thread or agent session also uses that directory, a folder
-inside it, or a folder that contains it, since
-restoring would erase their changes. Completed subagents belonging to the reverting
-thread do not block restoring that same worktree, provided they have no queued or
-active work, pending requests, or background tasks. A thread that works in the project
-directory rewinds the conversation only. The selected prompt and its attachments return to the composer for editing and
-resending. Any unsent draft stays above the restored prompt.
-
-This removes the selected message and later conversation from the active thread
-and provider history. It does not undo external actions or separate provider
-memory. The action is available only when the provider supports rewind.
+After a stop, a restart, or **Edit from here** on a turn that hit a usage limit, queued messages keep their order and are held. Choose **Resume** in an empty composer to release them.
 
 ## Prompt stash
 
-Press `Cmd+S` on macOS or `Ctrl+S` on Windows and Linux to save
-the current prompt and its attachments for later. Wait for uploads to finish first.
-With an empty composer, the same shortcut restores a single stash or opens the
-stash menu when there are several.
+`Cmd/Ctrl+S` stashes a draft after uploads finish. Press it in an empty composer to restore. Uploaded files require the original environment and expire after 24 hours. Choose **Attach again** if needed. Use Up and Down in an empty composer to recall sent prompts.
 
-Stashes containing uploaded files must be restored in their original environment.
-Those files are retained for 24 hours. After an upload expires, restore the prompt
-and use **Attach again** or remove the missing file before sending.
+## Edit an earlier prompt
 
-The stash holds up to 100 prompts, and images take up most of its browser storage. When it is full,
-stashing leaves the composer as it is; restore or delete a stash to make room. Stashes are never
-discarded automatically.
-
-## Read replies aloud
-
-Choose a speech provider in **Settings → Voice → Read aloud**, then use **Read aloud**
-beside a completed assistant reply. Select it again to stop playback. Leaving the
-thread stops it; on mobile, screens opened over the thread, such as a file preview, keep it
-reading. Code blocks are skipped by default.
-
-The paragraph and the word being read are highlighted, and the thread scrolls along until
-you scroll away. ElevenLabs reports when each word is spoken. For Grok TTS, OpenRouter and local
-models, the highlighted word is an estimate unless you download **Word timing** (about 200 MB) in
-**Settings → Voice → Read aloud**. With it, your environment lines the reply's words up with the
-audio, and reading picked up at a word starts right on it rather than at its sentence. Words not
-written in the Latin alphabet are still estimated.
-
-While a reply is read, a small player above the composer pauses, stops, and changes the speed,
-and brings you back to the word being read after you scroll away. Click or tap any word in the
-reply to continue reading from it. You can also select text in a reply and choose **Read from
-here**.
-
-System voices run on your device. Grok TTS, OpenRouter, and ElevenLabs send the reply text
-through your selected environment and use API billing. They share the API keys saved for dictation. Choose a model and
-voice, then use the preview to try it. For OpenRouter, you can choose **Sign in with OpenRouter**
-instead of pasting a key: OpenRouter creates a key for your environment after you approve it. If
-your environment isn't reachable over HTTPS or on this computer, OpenRouter shows a code to paste
-back into iglo.code instead.
-
-**Local model** reads replies on your selected environment, so the text never leaves it.
-Download a model once from the same settings page. After an iglo.code update, the first playback
-may need an internet connection to update the speech engine. It reuses your downloaded models.
-The list starts filtered to your language, so clear the filter to see every model.
-Kokoro (about 220 MB) is the default, with natural English voices plus Spanish, French, Hindi,
-Italian, and Portuguese. Qwen3-TTS 1.7B (about 2.8 GB) sounds the most natural and reads numbers
-and units best in ten languages, but needs a GPU and about 7 GB of memory; Qwen3-TTS 0.6B (about
-2 GB) is close behind and lighter. Tiny models such as Kale TTS, Piper, Kitten TTS Mini, and
-Pocket TTS stay fast without a GPU, while the largest need a GPU and several gigabytes of memory.
-Models with recorded voices imitate speakers from LibriTTS-R audiobook recordings. A few models
-are licensed for non-commercial use only, and their descriptions say so. Like dictation models,
-they reuse a copy already in the Hugging Face cache, and on web or desktop you can paste the path
-of a copy elsewhere and choose **Use existing**. Local models use the GPU through Metal on Apple silicon Macs and Vulkan on Windows
-and Linux, and run on macOS, Windows, and Linux with glibc 2.28 or newer.
-
-On mobile, **Background playback** allows speech to continue while the app is in the background.
-
-## Voice input
-
-Use the composer's microphone or `mod+shift+d` to dictate into your draft. Audio
-is transcribed on an environment you choose in **Settings → Voice**; nothing is sent
-until you choose one.
-See [Voice input](./voice-input.md).
-
-## Queued messages
-
-The composer shows **Interrupt** while the agent is working and the draft is
-empty. Adding text or attachments replaces it with a send button that shows your
-[Follow-up behavior](#send-while-the-agent-is-working): a queue icon for Queue or a steer arrow for
-Steer. Click it or press your send shortcut to use that action. Hold `Cmd` on macOS or `Ctrl` on
-Windows and Linux to switch the button to the opposite action, then click, or use the opposite-action
-shortcut described above.
-
-Queued messages appear at the end of the thread as dashed messages that have
-not been sent yet. Each shows its text and any attached
-images. **Send now** sends a message right away, into the running turn if there is one. While a
-turn runs, a slash command moves to the front of the queue instead. You can also edit or
-remove it.
-
-If you stop the agent, the server restarts, or you use **Edit from here** on a turn that hit a
-usage limit, queued messages keep their order and are held.
-Press **Resume** in an empty composer to continue. For stopped runs and usage limits,
-this uses the provider's native continuation without sending a new prompt. If the provider
-does not support it, send a message to continue instead. If the original request never reached
-the provider, Resume sends that request again.
-
-Sending a new message also resumes the queue, unless it steers a turn that is already
-running. You can edit or remove held messages without starting them.
-
-The pencil on a queued message opens it in the composer for editing. The original message
-stays in the queue until you save, and it is highlighted while you edit. The message's
-attachments appear above the text with a remove control, and new images can be added the usual way.
-The checkmark saves the queued message in place; **Cancel** next to it leaves it unchanged. Whatever
-you had typed in the composer before starting the edit is restored afterwards. If the queued
-message starts or is removed while you are editing, the edit ends: changed content moves into the
-composer when it is empty, and is discarded otherwise.
+Choose **Edit from here** beneath a sent message. **Revert and keep changes** rewinds the conversation and preserves files. **Revert files too** restores the checkpoint, **discarding your own later edits**. It requires an unshared worktree. Rewind needs provider support and can't undo external actions.
 
 ## Commands and skills
 
-Type `/` for commands or `$` to add a skill from the selected environment and
-provider.
+Type `/` for commands or `$` for [skills](./tools.md). Use `:skill-name` to insert a local skill's instructions as editable text, and `$` for remote-only skills. Start provider commands at the beginning of a message.
 
-The slash menu also includes skills unless you turn off **Settings → Chat →
-Show skills in slash menu**, under Advanced. Only skills enabled for the provider are listed.
-
-Type `:skill-name` to insert a local skill’s instructions into your draft without its YAML metadata. You can edit the text before sending. If the file is unreadable or truncated, the draft stays unchanged. Use `$` for remote-only skills.
-
-After you add or change skills, plugins, or MCP servers, use **Restart agent
-session** in the command palette. The conversation continues,
-and your next message starts the agent again with the new setup.
-
-Provider commands must start the message to run. iglo.code commands such as
-`/model` and skill mentions work on any line.
-
-Send `/fork` to open a new thread with the conversation through the last completed
-agent reply.
-
-Send `/compact` in an existing conversation to reduce context usage when the
-provider supports it.
-
-Send `/clear` on its own, or pick it from the slash menu, to start a fresh session
-in the same thread. Your next message goes to a new provider session that doesn't see the
-earlier messages, and the thread marks where it began with **New session**.
-Earlier messages and diffs stay in the thread. Dismiss the notice above the
-composer to keep the current session instead.
-
-Turn on **Context window** in **Settings → Appearance →
-Thread details** to see context usage in the thread details card. It appears
-once the provider reports usage.
-
-Claude instances can also compact idle threads for you. See
-[compact long conversations](./providers-claude.md#compact-long-conversations).
+- `/compact` reduces context where supported. `/clear` starts a new session with earlier messages still visible.
+- `/fork` starts another thread through the last completed reply. Use [side chats](./thread-sidebar.md#side-chats) for a quick question.
+- If a tool change hasn't applied, run **Restart agent session** from the command palette.
+- Turn on **Context window** in **Settings → Appearance → Thread details** to see context usage.
 
 ## Goals
 
-With Codex, Claude, and OpenCode 2.2.5 or later, send `/goal` followed by what "done" means, for example
-`/goal all tests in packages/api pass`. The agent keeps working across turns
-until it judges the goal met. The thread shows **Goal** while it works, and a
-line at the end of the thread shows the goal and
-its progress.
+With Codex, Claude, and OpenCode 2.2.5+, send `/goal <criteria>` (for example, `/goal all tests in packages/api pass`) so the agent keeps working across turns until the goal is met.
 
-- `/goal` alone shows the current goal. `/goal clear` removes it.
-- Codex and OpenCode also support `/goal pause` and `/goal resume`. Stopping
-  their goal pauses it. Codex also pauses when its work ends without meeting the goal.
-- Stopping Claude ends the current turn, but the goal stays set. Claude checks it
-  again at the end of your next message.
-- Sending a new goal, or `/goal resume`, while the agent works stops the current
-  turn and starts the goal, unless you queue it. `/goal clear` and `/goal pause`
-  stop the turn only when it is working on the goal. Other goal commands wait for
-  the turn to end.
+- `/goal` shows the current goal; `/goal clear` removes it.
+- Codex and OpenCode support `/goal pause` and `/goal resume` (stopping pauses the goal).
+- On Claude, stopping ends the current turn but keeps the goal active for your next message.
+- Sending a new goal or `/goal resume` while working interrupts the current turn unless queued; `/goal clear` and `/goal pause` interrupt only when the agent is actively working on the goal.
 
-## Context in your message
+## Custom models and defaults
 
-Context you attach lands where your cursor is, as a chip inside your text: a terminal excerpt,
-a review comment from a diff or file, a preview annotation, or a file. You can type before and
-after a chip, move it by cutting and pasting, and delete it like a character. Hover a chip for
-its brief details. Select a terminal excerpt to open its captured output, or select a review
-comment, picked element, or preview annotation to open its full details. Chips read as "Terminal
-excerpt, Terminal 1 lines 3-4" and similar to screen readers.
+Choose a default in **Settings → Threads**. A project's available default takes priority over the environment's. Without either, iglo.code tries your last selection. Add unlisted models in the provider’s **Models** section under **Settings → Providers** except for Antigravity.
 
-A pull request appears as its icon and number. Its color reflects whether it was open, draft,
-merged, or closed when it was attached. Select it to inspect the captured title and branches,
-then choose **Open pull request** to visit the pull request. Type `#` to browse the newest
-pull requests in the current project's repository. Pull requests linked to the thread are included
-from any repository and listed first, after any exact number match. Continue typing digits to filter the recent list
-by any part of its pull request numbers. A complete number is also resolved directly, even when that
-pull request is older than the recent list. Type a single word after `#` to search pull requests in
-the repository by text. Choose a result to insert it as a chip.
+Use Tab or Right Arrow to accept a suggested prompt or Escape to dismiss. Suggestions use your plan. Disable **Settings → Threads → Suggest next prompt** to stop requests.
 
-Another thread can be context too. Type `@` followed by part of its title to pick one from
-the same server, or from a machine it links to while the Linked environments beta is on; those
-show the machine's name. You can also drag a thread out of the sidebar and
-drop it on the composer; a multi-selection drops together. On any client, **Copy thread** copies a
-link to the thread that pastes into a composer as its chip. The chip shows the thread's
-current title and opens it when selected. Your prompt only carries a reference: the agent reads the thread's
-history on demand, so attaching a long thread costs nothing until the agent looks. Attaching a
-thread does not change it, and the agent cannot send messages to it unless you ask.
+## Switch providers
 
-A thread from a linked machine, picked, pasted or dropped, stays a reference that the agent reads
-on that machine. A pasted link to a thread on any other machine stays a link. Dropping a thread
-from any other environment attaches a saved transcript file. The source
-environment must be connected and up to date. The transcript includes the visible history and
-saved text context at the time of the drop; later messages and the contents of attached files
-are not copied. The agent can read the saved transcript after the source disconnects. Normal
-file attachment limits apply.
+When switching providers or resuming a fork without native history, repeat essential constraints and reattach files. The new session gets selected history, prioritizing the original request and recent turns. It can retrieve older messages. Attachments and reasoning traces don't transfer. Set `IGLO_CODE_CONTEXT_HANDOFF_TOKEN_CAP` on the server to change the initial allowance (default 16,000 tokens, range 1,024–64,000).
 
-Type `@` and part of a model or provider name, such as `@opus`, to name that model for the
-agent, for example when delegating. It does not change the thread's model. Join words with
-`:`, `/` or `-`, as in `@opus:opencode`.
+If the chosen conversation has no room for the handoff, iglo.code starts a fresh provider conversation and sends your request there. Your request is never shortened. If it doesn't fit even then, shorten it or choose a model with a larger context. A [thread compaction model](./text-generation.md#carry-context-across-a-rate-limit-pause) can prepare a summary first.
 
-Images keep their thumbnail shelf above the text and also get a chip at your cursor, so you can
-say exactly which image you mean. Deleting an image chip leaves the image on the shelf; removing
-the thumbnail asks first when the image is still mentioned in your text, then removes both. Files
-exist only as chips: deleting a file's last chip removes the file from the message.
+## Activity log
 
-Copy text that holds chips and paste it into another draft, in the same thread or another one,
-and the chips come along with what they point to. Images and files are fetched again from the
-environment they came from; while that happens the chip shows a dashed outline, and if it cannot
-complete iglo.code tells you and leaves the chip for you to remove or replace. A chip whose
-context is no longer available shows the same dashed outline; hover it for what to do.
+Expand a step to inspect commands and output or **Open diff**. Under **Settings → Chat → Tool calls in chat**, hide successful calls or select **Zen** to hide intermediate messages too. Approvals, questions and errors remain visible. In summaries, waiting on a thread doesn't mean it finished, and an interrupt request doesn't mean it stopped.
 
-Copying a message with the copy button, or copying text out of it, gives other apps readable
-Markdown with a link in place of each chip. Older messages that were sent before chips still
-show their context. Stashing a prompt keeps its chips and what they point to; restoring brings
-them back.
+**Settings → Chat → Screen reader announcements** reads progress. **Screen reader window title** exposes thread and project names on shared screens.
 
-## Attached files
+## Read replies aloud
 
-Select a file chip in your draft or a sent message to preview it. Code and JSON use syntax
-highlighting; Markdown, HTML, CSV, and TSV offer rendered and raw views. Audio files have
-playback controls. Large text files show a limited preview; save the file to read it in full. Select
-**Load anyway** when a remote attachment exceeds the preview download limit.
-
-Files open beside the conversation with the same controls as a workspace
-file: a header row with the view toggle, **Copy contents** and **Save file**. A ZIP up to
-50 MB opens as a folder list.
-
-When a preview asks for a file password, enter it and select **Unlock**. iglo.code uses the password on your device. Supported PDF, ZIP, Office, and OpenDocument files can be unlocked. Ebooks protected by DRM need a compatible reader.
-
-## Images and videos in messages
-
-Select an image or video attachment or link to preview it. Playback support depends
-on your browser or device; save an unsupported video to open it in another app.
-
-Right-click media to save it or copy its path or URL.
-
-File links refer to the environment's machine, including when you connect remotely.
-Previews use the original file, even outside the workspace. Moving or deleting it
-can break the preview, so save a copy if you need to keep it.
-
-## Files outside the workspace
-
-Follow an agent's file link to read a report or other file outside the workspace.
-These files open read-only. An HTML file outside the workspace cannot load scripts,
-styles, or images from neighboring files.
-
-## HTML and PDF files in the file viewer
-
-HTML and PDF files open as rendered pages. Switch an HTML
-file to source view to read its markup; a link to a specific line opens source
-automatically. HTML previews cannot access your iglo.code session.
-
-The file viewer recognizes images, HTML, and PDF files by their filename extension,
-including filenames or folders containing `#` or `?`.
+In **Settings → Voice → Read aloud**, choose a device voice, download a model on the environment or select a paid provider. Cloud voices send reply text through your environment to that provider. Check local model licenses before commercial use. Choose **Read aloud** beside a reply to start or stop, or select text → **Read from here**. For dictation see [Voice input](./voice-input.md).

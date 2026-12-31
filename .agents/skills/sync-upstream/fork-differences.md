@@ -27,6 +27,14 @@ current when an authorized change replaces a decision.
   `autoResumeLimitedThreads` is off and the reset exceeds the grace window, badge
   quota-unavailable models in the composer model picker, and expose `delegateQuotaPaused` /
   `delegateQuotaResetAt` on MCP `task_status`, `thread_read`, and `thread_list` results.
+  `acquire` in `DelegateLaunches` applies upstream's five-minute cap only to callers that pass no
+  options; the fork's callers keep waits of any length visible. A start that may not wait
+  ends with `DelegateQuotaExceeded`, and a gateway refusal holds only the model it named.
+- **A limited child keeps its task open.** While a delegated child will resume at its reset, its
+  task stays `running` and its parent gets no result (`childAwaitsLimitResume`). Calling the
+  resume off, settling or archiving the child reports the outcome. Upstream reports the failure
+  at once and wraps the resume in a follow-up task, so its test expectations differ here
+  (`UsageLimitRecoveryWorker.test.ts`, `TaskCancelUsageLimit.integration.test.ts`).
 - **Workflow usage limits.** Only a step's open wait may resume its limited turn, including
   on a peer or a borrowed thread. Preserve the persisted workflow message keys and the
   continuation links. The general recovery worker must also skip old arms whose step

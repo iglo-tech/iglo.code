@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/node-builtin-import -- entrypoint detection is a Node filesystem boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- the CLI runs as a real process against real files.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -10,51 +10,14 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { describe, expect, it } from "vite-plus/test";
 
 import { renderBootServiceUnit } from "./cloud/bootService.ts";
-import { isEntrypoint } from "./entrypoint.ts";
 import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
-import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 
 const binPath = NodeURL.fileURLToPath(new URL("./bin.ts", import.meta.url));
 const isLinux = HostProcess.Platform.defaultValue() === "linux";
 
 const makeTempDir = () => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-entrypoint-test-"));
 
-describe("isEntrypoint", () => {
-  it("matches the entrypoint path when the runtime has no import.meta.main", () => {
-    // Node 22.16, 22.17 and 23.11 are inside `engines.node` but leave it undefined.
-    const dir = makeTempDir();
-    const entry = NodePath.join(dir, "bin.mjs");
-    NodeFS.writeFileSync(entry, "");
-
-    expect(
-      isEntrypoint({
-        moduleUrl: NodeURL.pathToFileURL(entry).href,
-        entryPath: entry,
-        runtimeMain: undefined,
-      }),
-    ).toBe(true);
-  });
-
-  it.skipIf(!symlinksSupported)(
-    "matches through a symlinked entrypoint, as npm and npx install it",
-    () => {
-      const dir = makeTempDir();
-      const real = NodePath.join(dir, "bin.mjs");
-      const link = NodePath.join(dir, "t3");
-      NodeFS.writeFileSync(real, "");
-      NodeFS.symlinkSync(real, link);
-
-      // macOS temp directories can be symlinks; Node resolves module URLs to real paths.
-      expect(
-        isEntrypoint({
-          moduleUrl: NodeURL.pathToFileURL(NodeFS.realpathSync(real)).href,
-          entryPath: link,
-          runtimeMain: undefined,
-        }),
-      ).toBe(true);
-    },
-  );
-
+describe("iglo.code CLI", () => {
   it.skipIf(!isLinux)(
     "sets /proc/<pid>/comm to iglo.code without overwriting /proc/<pid>/cmdline",
     () => {
@@ -106,9 +69,7 @@ describe("isEntrypoint", () => {
       }
     },
   );
-});
 
-describe("t3 CLI", () => {
   // regression: #62813
   it.skipIf(!isLinux)("doctor restarts the service when its terminal hangs up", () => {
     const dir = makeTempDir();
@@ -160,18 +121,15 @@ describe("t3 CLI", () => {
   it("reports an unexpected failure on stderr, so --json stdout stays empty", () => {
     const dir = makeTempDir();
     try {
-      const baseDir = NodePath.join(dir, "not-a-directory");
-      NodeFS.writeFileSync(baseDir, "");
-
       const result = NodeChildProcess.spawnSync(
         bunExecutable,
-        [binPath, "thread", "list", "--json", "--base-dir", baseDir],
-        { encoding: "utf8" },
+        [binPath, "thread", "list", "--json", "--base-dir", dir],
+        { encoding: "utf8", env: { ...process.env, IGLO_CODE_PORT: "not-a-port" } },
       );
 
       expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(1);
       expect(result.stdout).toBe("");
-      expect(result.stderr).toContain("ERROR");
+      expect(result.stderr).toContain("ConfigError");
     } finally {
       NodeFS.rmSync(dir, { recursive: true, force: true });
     }

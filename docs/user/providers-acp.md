@@ -1,131 +1,44 @@
 # ACP providers
 
-iglo.code can run installed ACP commands or coding agents from the official
-[ACP Registry](https://agentclientprotocol.com/get-started/registry). Registry agents bring their
-own models, tools, and sign-in, while iglo.code provides projects, threads, checkpoints, and task
-delegation.
+iglo.code can run any coding agent from the official [ACP Registry](https://agentclientprotocol.com/get-started/registry) or any local ACP-compatible command. Enable built-in providers such as Codex, Claude, Grok Build, OpenCode, Pi, GitHub Copilot, and Antigravity directly in **Settings → Providers**.
 
-Agents that iglo.code supports as their own providers, such as Codex, Claude, Grok Build, OpenCode,
-Pi, GitHub Copilot, and [Antigravity](./providers-antigravity.md), don't appear in the Registry list. Enable them in
-**Settings → Providers** instead.
-
-iglo.code prefers the current ACP v2 preview protocol and uses its richer messages, usage, plans,
-configuration, compaction, and agent-terminal updates when the agent supports them. It also
-negotiates ACP v1 for Registry agents that have not migrated yet, so they continue to work through
-the same generic integration.
-
-Claude Agent uses the ACP v2 preview by default for Registry and local `claude-agent-acp`
-commands. If you encounter preview issues, set `CLAUDE_AGENT_ACP_EXPERIMENTAL_V2=0` in the
-provider instance's environment overrides to use ACP v1.
+iglo.code negotiates ACP v2 preview when supported and falls back to ACP v1 automatically. For `claude-agent-acp`, set `CLAUDE_AGENT_ACP_EXPERIMENTAL_V2=0` in the instance's environment overrides if you need ACP v1.
 
 ## Add an agent
 
-1. Open **Settings → Providers**.
-2. Select **Add provider** and search under **More agents** for the agent.
-3. Select **Choose** on its result, then **Add provider**.
-4. Sign in on the agent's settings page, which opens next.
+- **From the ACP Registry**: Open **Settings → Providers → Add provider**, search under **More agents** for an agent compatible with your server, click **Choose**, then **Add provider**. iglo.code then opens its settings, where you sign in. Registry agents are third-party code—review an agent's source and license before adding it. Agents with their own provider, such as Codex or Antigravity, are not in this list.
+- **Local ACP command**: Choose **Add provider → Set up manually → Run a local command**, then enter the command, its literal arguments (one per row—no shell expansion; e.g., `dsh` with `--profile` and `acp`), and a display name.
 
-Search only shows agents that can run on the connected server. Registry agents are third-party
-code; review an agent's source and license before adding it.
+## Installation and updates
 
-## Add a local command
+Registry agents run on your iglo.code server (including when accessed remotely) and install under `tools/<agent-id>/<version>/` in the iglo.code home, with SHA-256 verification when the Registry provides it. `npx` and `uvx` packages use iglo.code's own directories at the exact published version. Removing an agent's last instance deletes its binaries but keeps package installs. iglo.code checks for Registry updates in the background and installs them on the next provider refresh, unless that agent is starting a session. Set **Executable override** to use your own local binary instead.
 
-Choose **Settings → Providers → Add provider → Set up manually → Run a local command**. Enter the executable
-name or path on the selected environment, add one literal argument per row, and choose a display
-name. For DeepSeek Harness, use `dsh` with arguments `--profile` and `acp`.
+## Sign in
 
-Local commands require no registry entry or download. Environment overrides apply to the command;
-credentials and skills remain managed by the installed agent or its wrapper. Models and reasoning
-options come from ACP, including model IDs that contain JSON. iglo.code launches the executable directly
-without expanding shell expressions.
+Open the agent's account section in **Settings → Providers** and click **Sign in** (choose an auth method if multiple are offered).
 
-## Where agents run
+- **Browser sign-in**: Opens the auth URL on your device while the agent runs on the server.
+- **Terminal sign-in**: Runs in an in-app terminal on the server. iglo.code reconnects and waits for the agent to confirm.
+- **API keys**: Add required variables in the instance's **Environment variables** and mark keys **Sensitive**.
 
-Registry agents always run on the machine that hosts your iglo.code server, even when you connect
-from another device.
+Credentials stay in the agent's own store; changing a shared login stops running threads for that agent on the server while keeping history.
 
-Agents install under `tools/<agent-id>/<version>/` inside the iglo.code home. iglo.code verifies SHA-256 when the Registry entry
-provides one; entries without a checksum retain the Registry's HTTPS distribution guarantee.
-Registry `npx` and `uvx` packages use iglo.code-owned npm prefixes and Python tool directories at the exact
-version published by the Registry. Their commands are available in a new server terminal for
-sign-in and direct use. Removing an agent's last provider instance removes iglo.code-managed binary files
-but keeps package installs. To use an existing local binary, set **Executable override** explicitly.
+## Models, commands, and native sessions
 
-iglo.code checks the Registry for new versions in the background and installs them for iglo.code-managed
-agents on the next provider check; a check is skipped while that agent is starting a session.
-Refreshing providers in Settings checks the Registry right away.
-
-## Signing in
-
-Open the agent's account section in **Settings → Providers**. Choose
-**Sign in** and, if the agent offers several methods, select one.
-
-Browser sign-in shows the agent's URL and waits for you to open or copy it before telling the
-agent to proceed. The page opens on your device, while the agent runs on the environment.
-Terminal methods run in an in-app terminal on that environment. iglo.code reconnects after terminal login and waits for the
-agent to confirm sign-in before reporting success. You can cancel or retry an expired attempt.
-
-Browser and terminal sign-in leave credentials in the agent's own store. Agents that use API keys
-through environment variables still take those keys in the instance's environment settings.
-A configured environment or agent home applies to both sign-in and chat.
-
-If the agent advertises logout, choose **Sign out**. Changing a shared agent login stops running
-threads for instances of that same agent on the environment. Thread history and workspace files
-are kept. ACP does not describe account isolation, so adding another instance does not guarantee
-a separate account; use the agent's own configuration to isolate accounts when supported.
-
-If an agent cannot complete its advertised flow remotely, its CLI remains available on the
-server. For example, Codex supports `codex login --device-auth`, and Grok Build supports
-`grok login --device-auth`.
-
-## Models and options
-
-The model picker lists the models the agent reports. If the agent reports none, or hides some, add
-your own model IDs under **Custom models** in the instance settings.
-
-Other settings the agent offers, such as reasoning effort or approval mode, appear in the
-composer's model picker, beside the model list, like they do for built-in providers. Models and options that change while an agent
-is running update the picker without waiting for another provider probe.
-
-## Commands and skills
-
-Slash commands the agent provides appear under **Provider** in the `/` menu while a session is
-running. Commands the agent names with a `$` prefix appear in iglo.code's `$` skill menu instead.
-
-## Native sessions
-
-When an agent advertises ACP session listing and import support, select it in **Settings → Providers**,
-choose a project, and select **List sessions**. Importing one creates a deterministic iglo.code thread
-backed by that native session. Importing the same agent session again returns the existing thread,
-including when another client performs the import.
-
-The thread keeps the native session's title and last-update value as provider metadata without
-overwriting a title you set in iglo.code. Agents that report ACP context usage drive the thread details
-context window and cumulative cost metadata. See
-[commands and skills](./composer.md#commands-and-skills) to show it.
-Text resources and links render as assistant output;
-binary resources, images, and audio that iglo.code cannot render yet appear as explicit placeholders
-instead of disappearing.
+- **Models & options**: Reported automatically by the agent in the model picker. Add unlisted model IDs under **Custom models**.
+- **Commands & skills**: Agent slash commands appear under **Provider** in `/`; `$`-prefixed commands appear in the `$` skill menu.
+- **Native sessions**: When supported by the agent, select it in **Settings → Providers**, choose a project, and select **List sessions** to import existing sessions into iglo.code threads.
+- **Text generation**: Select an ACP model in **Settings → Threads → Text generation model** to generate titles, commit messages, and PR descriptions.
 
 ## Permissions and terminals
 
-Registry agents read files, edit, and run commands themselves, under their own sandbox and
-approval rules. They start in their own default mode, and their mode picker in the model options
-menu switches it. How far an agent is confined depends on that mode and the agent's own settings,
-so use its sandbox and permission controls when that matters.
+Registry agents enforce their own sandbox and approval rules (switchable via their mode picker in model options). When an agent asks for approval, iglo.code answers according to the thread's [permission mode](./permission-modes.md):
 
-When a registry agent asks for approval, iglo.code answers by the thread's
-[permission mode](./permission-modes.md): **Supervised** shows the request in the conversation,
-**Auto-accept edits** approves edits inside the thread's folders and shows the rest, and **Auto** and **Full access** approve
-automatically. File reads and searches never wait for approval.
+- **Supervised**: Shows approval requests in chat.
+- **Auto-accept edits**: Auto-approves edits inside the thread's folders; asks for everything else.
+- **Auto** and **Full access**: Approves automatically.
 
-Devin runs its commands through iglo.code's terminals, and those commands follow the thread's
-permission mode. For other agents, iglo.code shows the command, output, and exit status the agent
-reports but does not run or stop their terminals.
-
-Registry agents can schedule work and use iglo.code's MCP tools. Child-task presentation depends on what
-the agent exposes: ACP has no portable native subagent-lineage contract, so richer delegation views
-remain agent-specific.
+File reads and searches never wait for approval. Registry agents can schedule work and use iglo.code's MCP tools. Devin runs commands in iglo.code terminals; other agents run their own terminals and report output/exit status.
 
 ## Token usage
 
@@ -133,19 +46,4 @@ iglo.code records per-turn token usage from any ACP agent that returns standard 
 
 ## Checkpoints
 
-Checkpoint rollback restores your files as usual. ACP agents cannot rewind their own conversation,
-so the next turn after a rollback starts a fresh agent session and iglo.code sends it the kept
-conversation, without the turns you rolled back.
-
-Select an ACP model in **Settings → Threads → Text generation model** to use it for generated text,
-such as thread titles, commit messages, and pull request descriptions. Branch names use this model
-unless a source-control writer model is configured. Each request opens a separate session outside
-the project checkout. iglo.code requests session deletion when the agent supports it. The agent controls
-whether it retains session history.
-
-## Advanced configuration
-
-- **Executable override** runs an existing local executable instead of the managed distribution,
-  keeping the registry-declared arguments and environment.
-- **Authentication method** picks a specific method when the agent advertises more than one.
-- **Custom models** adds model IDs the agent does not report.
+Checkpoint rollback restores workspace files as usual. Because ACP agents cannot rewind their own conversation, the next turn starts a fresh session with the kept conversation history.

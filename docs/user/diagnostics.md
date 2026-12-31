@@ -1,7 +1,5 @@
 # Maintenance, power, and diagnostics
 
-Control how aggressively iglo.code runs background checks, keep your computer awake while agents work, inspect server health, and analyze local trace files.
-
 ## Background activity and power
 
 Configure under **Settings → Maintenance** (per environment):
@@ -19,7 +17,7 @@ Open **Settings → Maintenance → Diagnostics** (select an environment) to ins
 - Live server logs and recent failures
 - Trace spans and CPU/memory resource history
 - Running child processes (with controls to signal or stop them)
-- **OpenTelemetry export** (OTLP HTTP endpoints; see [Export diagnostics](./telemetry.md#export-diagnostics-to-your-own-receiver))
+- **OpenTelemetry export** (OTLP HTTP endpoints; see [Export diagnostics](./telemetry.md#export-diagnostics-to-your-own-opentelemetry-receiver))
 
 ## Inspect local trace files (`iglo.code trace`)
 
@@ -32,3 +30,18 @@ iglo.code trace summary --since 2h --limit 50
 ```
 
 Pass `--base-dir <path>` (or set `IGLO_CODE_HOME`) for a non-default data directory.
+
+## Triage an issue
+
+Open the command palette (`Cmd/Ctrl+K`) → **Triage an issue**. Describe the problem in the new thread. The agent can inspect local logs and draft a bug report. It asks before it applies a fix or posts anything. It runs inside that server, so it gives you any restart steps instead of doing them. Check for private details before sharing.
+
+If the app won't start or in-app triage fails, run:
+
+```sh
+iglo.code triage
+# Or choose a specific CLI agent and model:
+iglo.code triage --agent codex --model <model-id>
+iglo.code triage --agent antigravity
+```
+
+Supports Claude Code, Codex, and standalone Antigravity (`agy` on `PATH` with its own sign-in; install it with Google's installer).

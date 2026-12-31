@@ -1,6 +1,8 @@
 import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
 import type {
+  OrchestrationV2AppThread,
   OrchestrationV2Command,
+  OrchestrationV2LimitRecovery,
   OrchestrationV2Run,
 } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
@@ -19,9 +21,16 @@ import {
 } from "@t3tools/shared/usageLimits";
 import { hubPoolDeadline } from "../usage/UsageLimitSources.ts";
 import {
+  isRefusedContinuationRetry,
+  REFUSED_CONTINUATION_BACKOFF_MINUTES,
   refusedContinuationRetryAt,
   USAGE_LIMIT_MAX_OVERDUE_ARM_MS,
 } from "@t3tools/shared/orchestrationV2ThreadError";
+import {
+  explicitlyRequested,
+  LIMIT_RECOVERY_ARM_ID_PREFIX,
+  LIMIT_RECOVERY_RESUME_ID_PREFIX,
+} from "./LimitRecoveryRequest.ts";
 import type * as ProjectionStore from "./ProjectionStore.ts";
 
 // A workflow can borrow an ordinary thread and a person can later use a workflow thread.
@@ -39,6 +48,26 @@ export const continuationSource = (run: OrchestrationV2Run) =>
   run.restartContinuationOfRunId ??
   run.usageLimitContinuationOfRunId ??
   run.manualContinuationOfRunId;
+
+/** Whether a step of a launched workflow thread, not a person's later turn, ended in `runId`. */
+export function workflowOwnsRun(
+  thread: Pick<OrchestrationV2AppThread, "lineage" | "workflowRun">,
+  runs: ReadonlyArray<OrchestrationV2Run>,
+  runId: OrchestrationV2Run["id"],
+): boolean {
+  if (!thread.lineage.workflowStep && thread.workflowRun === undefined) return false;
+  const seen = new Set<string>();
+  let id: OrchestrationV2Run["id"] | undefined = runId;
+  while (id !== undefined && !seen.has(id)) {
+    seen.add(id);
+    const current: string = id;
+    const run = runs.find((candidate) => candidate.id === current);
+    if (run === undefined || workflowMessage(run, true)) return true;
+    if (run.manualLimitResume || run.manualContinuationOfRunId !== undefined) return false;
+    id = continuationSource(run);
+  }
+  return false;
+}
 
 export const MAX_OVERDUE_ARM_MS = USAGE_LIMIT_MAX_OVERDUE_ARM_MS;
 
@@ -320,6 +349,34 @@ export function quotaRetryTime(
   return Math.max(resetMs, snoozeMs);
 }
 
+const resumeIdentity = (threadId: string, runId: string) => `${threadId}:${runId}:`;
+
+/** Whether the user chose the resume `recovery` holds. */
+export function explicitLimitResume(
+  recovery: OrchestrationV2LimitRecovery,
+  runs: ReadonlyArray<OrchestrationV2Run>,
+): boolean {
+  if (recovery.explicitResume !== undefined) return recovery.explicitResume;
+  // Older servers re-armed a refused resume under their own ID, whoever asked for it. The message
+  // that started the refused run still names the request before it.
+  let { runId, resetAt, requestId } = recovery;
+  for (let refusals = 0; refusals <= REFUSED_CONTINUATION_BACKOFF_MINUTES.length; refusals++) {
+    if (explicitlyRequested({ requestId })) return true;
+    const run = runs.find((candidate) => candidate.id === runId);
+    const sourceRunId = run?.usageLimitContinuationOfRunId;
+    if (!run || !sourceRunId || !isRefusedContinuationRetry(run, resetAt)) return false;
+    const prefix = LIMIT_RECOVERY_RESUME_ID_PREFIX + resumeIdentity(run.threadId, sourceRunId);
+    const request = run.userMessageId.startsWith(prefix)
+      ? /^(\d+):(.+)$/.exec(run.userMessageId.slice(prefix.length))
+      : null;
+    if (!request) return false;
+    runId = sourceRunId;
+    resetAt = DateTime.formatIso(DateTime.makeUnsafe(Number(request[1])));
+    requestId = CommandId.make(request[2]!);
+  }
+  return false;
+}
+
 export function limitRecoveryCommand(
   thread: ProjectionStore.ProjectionLimitRecoveryCandidate,
   autoResume: boolean,
@@ -345,7 +402,7 @@ export function limitRecoveryCommand(
   const resetMs = Date.parse(resetAt);
   if (!Number.isFinite(resetMs) || (!waiting && resetMs <= stopped)) return null;
   if (!current && !waiting && nowMs - resetMs > MAX_OVERDUE_ARM_MS) return null;
-  const identity = `${thread.id}:${thread.latestRunId}:${resetMs}`;
+  const identity = `${resumeIdentity(thread.id, thread.latestRunId)}${resetMs}`;
   const choice = current?.passive ? null : current;
   const resumes =
     choice?.autoResume ??
@@ -366,7 +423,7 @@ export function limitRecoveryCommand(
   ) {
     return {
       type: "thread.metadata.update",
-      commandId: CommandId.make(`limit-arm:${identity}`),
+      commandId: CommandId.make(`${LIMIT_RECOVERY_ARM_ID_PREFIX}${identity}`),
       threadId: thread.id,
       limitRecovery: {
         runId: thread.latestRunId,
@@ -392,8 +449,8 @@ export function limitRecoveryCommand(
   const deliveryIdentity = `${identity}:${current.requestId ?? "legacy"}`;
   return {
     type: "message.dispatch",
-    commandId: CommandId.make(`limit-resume:${deliveryIdentity}`),
-    messageId: MessageId.make(`limit-resume:${deliveryIdentity}`),
+    commandId: CommandId.make(`${LIMIT_RECOVERY_RESUME_ID_PREFIX}${deliveryIdentity}`),
+    messageId: MessageId.make(`${LIMIT_RECOVERY_RESUME_ID_PREFIX}${deliveryIdentity}`),
     threadId: thread.id,
     usageLimitContinuationOfRunId: thread.latestRunId,
     ...(current.requestId === undefined ? {} : { usageLimitRecoveryRequestId: current.requestId }),

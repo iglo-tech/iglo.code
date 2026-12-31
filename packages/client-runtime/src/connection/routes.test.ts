@@ -12,6 +12,7 @@ import {
 import { pullRequestRoutingConnectionKey } from "./pullRequestRoutingPermissions.ts";
 import { BearerConnectionTarget, RelayConnectionTarget } from "./model.ts";
 import {
+  canEditRouteAddress,
   connectionRouteId,
   connectionRouteKind,
   connectionRouteLabelText,
@@ -44,6 +45,15 @@ function direct(id: string, httpBaseUrl: string): ConnectionRoute {
         wsBaseUrl: httpBaseUrl.replace(/^http/, "ws"),
       }),
     ),
+  };
+}
+
+function learned(id: string, httpBaseUrl: string): ConnectionRoute {
+  const route = direct(id, httpBaseUrl);
+  const profile = Option.getOrThrow(route.profile) as BearerConnectionProfile;
+  return {
+    target: route.target,
+    profile: Option.some(new BearerConnectionProfile({ ...profile, learned: true })),
   };
 }
 
@@ -99,6 +109,16 @@ describe("connection routes", () => {
       return `[${english}]` as typeof english;
     };
     expect(connectionRouteLabelText(TAILNET, resolve)).toBe("[Tailscale HTTPS]");
+  });
+
+  it("lets only the typed address be edited, also when it is the first route", () => {
+    const entry = entryWithRoutes({ ...PUBLIC, enabled: true } as ConnectionCatalogEntry, [
+      PUBLIC,
+      learned("tailnet", "https://desk.tail1234.ts.net/"),
+    ]);
+    expect(canEditRouteAddress(entry, "public")).toBe(true);
+    expect(canEditRouteAddress(entry, "tailnet")).toBe(false);
+    expect(canEditRouteAddress(entryWithRoutes(entry, [PUBLIC, RELAY]), "public")).toBe(false);
   });
 
   it("places a new route after faster kinds and ahead of T3 Connect", () => {

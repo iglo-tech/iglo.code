@@ -235,7 +235,11 @@ const ThreadLaunchTool = Tool.make("thread_launch", {
         description: "First prompt. Omit it and `attachments` for idle.",
       }),
     ),
-    attachments: Schema.optional(Schema.Array(McpAttachmentInput).check(Schema.isMaxLength(8))),
+    attachments: Schema.optional(
+      Schema.Array(McpAttachmentInput).check(Schema.isMaxLength(8)).annotate({
+        description: "Fresh attachment_prepare_upload ids, not sent ones.",
+      }),
+    ),
     outputSchema: Schema.optional(
       Schema.Record(Schema.String, Schema.Json).annotate({
         description: "As in `thread_send`. Needs `message`.",
@@ -261,6 +265,7 @@ const ThreadLaunchTool = Tool.make("thread_launch", {
     modelSelection: ModelSelection,
     runId: Schema.NullOr(RunId),
     status: Schema.NullOr(OrchestrationV2RunStatus),
+    next: Schema.optional(Schema.String),
   }),
   dependencies: [
     ...shared.dependencies,

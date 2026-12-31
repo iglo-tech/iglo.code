@@ -13,6 +13,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as GlobalFlag from "effect/cli/GlobalFlag";
@@ -23,6 +24,7 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerConfig from "../config.ts";
 import * as ExternalLauncher from "../process/externalLauncher.ts";
 import { AGENT_THREAD_ENV } from "../preview/PortScanner.ts";
+import * as PreviewBrowser from "../preview/PreviewBrowser.ts";
 import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.ts";
 import { resolveBaseDir } from "../os-jank.ts";
 import { readLiveServerRuntimeState } from "../serverRuntimeState.ts";
@@ -42,7 +44,6 @@ import {
   desktopExecutable,
   desktopSetupNotice,
 } from "../preview/ArdiaCli.ts";
-import * as PreviewBrowser from "../preview/PreviewBrowser.ts";
 
 export class BrowserSetupStepError extends Schema.TaggedError<BrowserSetupStepError>()(
   "BrowserSetupStepError",
@@ -208,6 +209,14 @@ const installedBrowser = Effect.fn("browserSetup.installedBrowser")(function* (b
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = path.join(baseDir, "tools", PreviewBrowser.PREVIEW_BROWSER_TOOLS_DIRECTORY);
+  // Shared homes can retain an older release. Check the one the server launches first.
+  const release = PreviewBrowser.previewBrowserRelease("linux", yield* HostProcess.Architecture);
+  const releaseLayout = release && PreviewBrowser.previewBrowserLayout(release.platform);
+  if (release && releaseLayout) {
+    const current = path.join(root, release.platform, release.version, releaseLayout.executable);
+    if (yield* fs.exists(current).pipe(Effect.orElseSucceed(() => false)))
+      return Option.some(current);
+  }
   for (const platform of yield* fs.readDirectoryEntries(root).pipe(
     Effect.map(directoryCandidateNames),
     Effect.orElseSucceed(() => []),
@@ -446,6 +455,33 @@ const installArdia = Effect.fn("browserSetup.installArdia")(function* (desktop: 
   );
 }, Effect.scoped);
 
+const SANDBOX_UNVERIFIED =
+  "Could not verify Chrome's sandbox. Try opening a browser tab as the iglo.code server user.";
+
+// A profile on disk (even one loaded in a guest) doesn't prove the host permits Chrome's sandbox.
+const checkSandbox = Effect.fn("browserSetup.checkSandbox")(function* (
+  executable: string,
+  sudoUser: string | undefined,
+) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const args = ["--headless", "--dump-dom", "about:blank"];
+  const child = yield* spawner.spawn(
+    ChildProcess.make(
+      sudoUser ? "runuser" : executable,
+      sudoUser ? ["-u", sudoUser, "--", executable, ...args] : args,
+      { stdin: "ignore", forceKillAfter: "2 seconds" },
+    ),
+  );
+  const output = yield* child.all.pipe(Stream.decodeText(), Stream.mkString);
+  if (output.includes(PreviewBrowserHost.NO_SANDBOX_SIGNATURE)) {
+    return new PreviewBrowserHost.PreviewBrowserSandboxError({}).message;
+  }
+  const status = yield* child.exitStatus;
+  return status._tag === "Exited" && status.code === 0
+    ? "This host is ready for iglo.code's browser."
+    : SANDBOX_UNVERIFIED;
+});
+
 const browserSetupCommand = Command.make("setup", { baseDir: baseDirFlag }).pipe(
   Command.withDescription("Install Ardia and its CLI for the built-in browser."),
   Command.withHandler(({ baseDir }) =>
@@ -533,19 +569,13 @@ const renderSetupCommand = Command.make("render-setup", { baseDir: baseDirFlag }
           : [],
       );
       // Root, unless sudo came from another user, is likely the server's own account.
-      const rootWarning =
-        isRoot && (env.SUDO_USER ?? "root") === "root" && !PreviewBrowserHost.sandboxDisabled(env)
-          ? new PreviewBrowserHost.PreviewBrowserRootError().message
-          : undefined;
-
-      const restricted = yield* PreviewBrowserHost.usernsRestricted;
+      const sudoUser = isRoot && env.SUDO_USER !== "root" ? env.SUDO_USER : undefined;
+      const sandboxDisabled = PreviewBrowserHost.sandboxDisabled(env);
       // The kernel can lack a profile that is on disk, as on a host restored from an image,
       // and only root can read the loaded list, so root reloads it on every run.
-      const needsProfile = isRoot ? restricted : yield* PreviewBrowserHost.sandboxBlocked;
-      const reloadHint =
-        restricted && !isRoot
-          ? `\nIf the browser still reports a blocked sandbox, the AppArmor profile at ${PreviewBrowserHost.APPARMOR_PROFILE_PATH} is not loaded. To load it, run:\n\n  ${setupCommand}\n`
-          : "";
+      const needsProfile = yield* isRoot
+        ? PreviewBrowserHost.usernsRestricted
+        : PreviewBrowserHost.sandboxBlocked;
       const browser = yield* installedBrowser(baseDirPath);
       const missing = Option.isSome(browser)
         ? yield* PreviewBrowserHost.missingLibraries(browser.value)
@@ -561,21 +591,7 @@ const renderSetupCommand = Command.make("render-setup", { baseDir: baseDirFlag }
       const needsXvfb = plan.kind === "missing-xvfb";
       const hasApt = yield* fs.exists("/usr/bin/apt-get").pipe(Effect.orElseSucceed(() => false));
 
-      if (!needsProfile && missing.length === 0 && !needsFonts && !needsXvfb) {
-        return yield* Console.log(
-          rootWarning ??
-            (Option.isSome(browser)
-              ? "This host is ready for iglo.code's browser."
-              : "Chrome's sandbox is allowed here. iglo.code's browser installs on first use; if it then reports missing libraries, run this again.") +
-              reloadHint +
-              // Setup sees this shell's display, but a background service or VM server has none.
-              (xvfb === null
-                ? "\nA server started as a background service or without a display also needs Xvfb; run setup again from a shell without DISPLAY to install it."
-                : ""),
-        );
-      }
-
-      if (!isRoot) {
+      if (!isRoot && (needsProfile || missing.length > 0 || needsFonts || needsXvfb)) {
         if (needsProfile) {
           yield* Console.log(
             `This host blocks the sandbox iglo.code's browser runs in. Setup installs an AppArmor profile at ${PreviewBrowserHost.APPARMOR_PROFILE_PATH} that allows it.`,
@@ -625,9 +641,7 @@ const renderSetupCommand = Command.make("render-setup", { baseDir: baseDirFlag }
           PreviewBrowserHost.APPARMOR_PROFILE_PATH,
         ]);
         yield* Console.log(
-          profileOnDisk
-            ? `Reloaded the AppArmor profile at ${PreviewBrowserHost.APPARMOR_PROFILE_PATH} that allows Chrome's sandbox for iglo.code's browser.`
-            : `Wrote and loaded the AppArmor profile at ${PreviewBrowserHost.APPARMOR_PROFILE_PATH} that allows Chrome's sandbox for iglo.code's browser.`,
+          `${profileOnDisk ? "Reloaded" : "Wrote and loaded"} the AppArmor profile at ${PreviewBrowserHost.APPARMOR_PROFILE_PATH}.`,
         );
       }
 
@@ -709,7 +723,7 @@ const renderSetupCommand = Command.make("render-setup", { baseDir: baseDirFlag }
           ...XVFB_PACKAGES,
         ]);
         yield* Console.log(
-          "Installed Xvfb. The T3 server starts it on demand; no display needs configuring.",
+          "Installed Xvfb. The iglo.code server starts it on demand; no display needs configuring.",
         );
       }
 
@@ -726,11 +740,27 @@ const renderSetupCommand = Command.make("render-setup", { baseDir: baseDirFlag }
           );
         }
         yield* Console.log(
-          "Installed the browser's fonts. Restart the T3 server if browser tabs were already open.",
+          "Installed the browser's fonts. Restart the iglo.code server if browser tabs were already open.",
         );
       }
 
-      yield* Console.log(rootWarning ?? "This host is ready for iglo.code's browser.");
+      if (isRoot && !sudoUser && !sandboxDisabled) {
+        return yield* Console.log(new PreviewBrowserHost.PreviewBrowserRootError().message);
+      }
+      if (Option.isNone(browser)) {
+        return yield* Console.log(
+          "iglo.code's browser installs on first use. If it then reports missing libraries, run this again.",
+        );
+      }
+      if (sandboxDisabled) {
+        return yield* Console.log("Chrome's sandbox is disabled in this environment.");
+      }
+      const result = yield* checkSandbox(browser.value, sudoUser).pipe(
+        Effect.scoped,
+        Effect.timeout("15 seconds"),
+        Effect.orElseSucceed(() => SANDBOX_UNVERIFIED),
+      );
+      yield* Console.log(result);
     }),
   ),
 );

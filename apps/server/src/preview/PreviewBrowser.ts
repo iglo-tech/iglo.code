@@ -149,7 +149,7 @@ export class PreviewBrowserUnsupportedError extends Schema.TaggedError<PreviewBr
   { platform: Schema.String, arch: Schema.String },
 ) {
   override get message(): string {
-    return `T3's browser is not available on ${this.platform}-${this.arch}: Chrome for Testing has no build for it.`;
+    return `iglo.code's browser is not available on ${this.platform}-${this.arch}: Chrome for Testing has no build for it.`;
   }
 }
 

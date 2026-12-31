@@ -1,75 +1,30 @@
 # Secrets
 
-iglo.code can read credentials from a secret provider, so the credential stays in your password
-manager and iglo.code saves only a reference to it. Agents can also ask you for a secret in a
-private card instead of in the chat.
+## Connect 1Password
 
-The Secrets settings page is in preview and is not in every build yet. Secret requests from agents
-work everywhere.
+Install the [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) on the host, which is the remote machine when you use iglo.code from another device. An app sign-in asks for approval on that machine, so use [headless access](#headless-1password) for a host you can't reach. Sign in there or configure headless access below. In **Settings → Secrets → Add provider** enter a name and account ID or sign-in address without `https://`. This preview setting may be unavailable in some builds.
 
-## Secret providers
+Choose that provider in a credential field and enter `op://vault/item/field`. Use item IDs for titles with special characters. Click the check button to verify. If locked, unlock on the server and refresh the provider. Removing a provider clears references in iglo.code.
 
-1Password is the supported provider. iglo.code reads secrets with the
-[1Password CLI](https://developer.1password.com/docs/cli/) (`op`), so `op` must be installed and
-signed in on the machine that runs the iglo.code server. When you use iglo.code from another device,
-that is the remote machine, not the device in front of you.
+## Headless 1Password
 
-A 1Password app sign-in asks for approval on that machine, which a remote user cannot answer. On a remote
-or headless server, sign `op` in with a [service account](./secrets-1password-service-account.md) or a
-[Connect server](./secrets-1password-connect.md) instead.
+**Agents can read vaults accessible to the server token.** Grant only necessary vaults. Choose one method in the server environment or a [`service.env`](./background-service.md#configure-the-service-environment) file protected with `chmod 600`.
 
-To add one, open **Settings → Secrets**, select **Add provider**, and enter a name and the
-1Password account: the shorthand, sign-in address (without `https://`), or ID that
-`op account list` shows. Secret providers belong to the environment you are connected to. Each
-environment keeps its own list.
+- **Service account**. In 1Password → **Developer → Service Accounts** create a read-only account and save the one-time token as `OP_SERVICE_ACCOUNT_TOKEN`. Personal, Private and Employee vaults aren't available.
+- **1Password Connect**. Deploy the API and sync containers. Set `OP_CONNECT_HOST` to the reachable HTTPS URL and `OP_CONNECT_TOKEN` to the scoped token. Leave `OP_SERVICE_ACCOUNT_TOKEN` unset. Test `curl -fsS "$OP_CONNECT_HOST/health"`.
 
-## Use a secret reference
+Restart with `iglo.code service restart`. Add the provider as above using `my.1password.com` (ignored for token access). In a shell with the same variables, verify a real reference without printing it:
 
-Credential fields in Settings, such as provider environment variables and credentials, source
-control tokens, usage limit keys, and device host tokens, show a source picker next to the field.
-Pick **Value** to save the credential itself, or pick a secret provider and enter a reference such
-as `op://vault/item/field`. Copy the reference from 1Password with **Copy Secret Reference**.
-Select the check button next to a reference to read it now. If it reads, providers that use it
-start using the new value.
-
-iglo.code reads the secret when it needs it, for example when a provider starts. Change the
-credential in 1Password and refresh to use the new value.
-
-## When a secret cannot be read
-
-If 1Password is locked or signed out, the provider or feature that needs the secret shows an error
-naming the secret provider. Unlock 1Password on the server's machine, then select **Refresh** in
-**Settings → Providers**. iglo.code never replaces a saved credential it cannot read with another
-login.
-
-## Remove a secret provider
-
-When you remove a secret provider in **Settings → Secrets**, iglo.code lists the fields that read
-from it. Removing it clears those fields, so set them again before you need them. The secrets in
-1Password are not touched.
+```sh
+op read "op://Automation/provider-token/credential" >/dev/null && echo "Secret read"
+```
 
 ## When an agent asks for a secret
 
-An agent that needs a token or password shows a secret request card in the thread instead of asking
-you to paste it into the chat. Type or paste the value and select **Save securely**, or select
-**Decline**. You can answer from the web app.
+Use the private request card and choose **Save securely** or **Decline**. iglo.code tools can use a value directly. For shell commands the agent can read the temporary file for about 24 hours.
 
-If the environment has a secret provider, the card also lets you pick it and enter a reference
-instead of the value. Answering with a reference needs permission to manage providers, as saving a
-reference in Settings does; a session without it sees only the value field. iglo.code reads the secret once, when you answer. If 1Password is locked, the
-card says so and the request stays open: unlock it and try again, or enter the value.
+## Pasting API keys
 
-The value never appears in the conversation. Most requests keep it from the agent too: iglo.code
-passes it to the tool that needs it. When an agent has to run a command with the value, the card
-says so instead: the value goes into a private file that the agent's commands can read for about 24
-hours.
+Paste one key per line or `NAME=value`. Review every line before sending. Detection can miss keys and older servers paste plain text. `Cmd/Ctrl+Shift+V` bypasses detection.
 
-## When you paste API keys
-
-Paste one key per line, on its own or as `NAME=value`. Recognized keys appear as chips. Other lines stay in the draft, so check them before sending. Detection covers common key formats, including OpenRouter, Anthropic, OpenAI and GitHub. It can miss unfamiliar formats and keys embedded in prose. Public variables such as `VITE_*` are skipped. Older servers paste everything as text.
-
-- Select a chip to check the value, rename it or remove it. If two keys have the same name, rename one or choose **Replace existing** on the duplicate.
-- Choose **Secure key** or **Secure all** to save each key in a private file on the server. The agent can read the files for about 24 hours. Review your message before sending. It includes the names and file references. To switch machines, remove those references from the draft and secure the keys again on the new machine.
-- **Paste as is** puts the full key in your draft after confirmation. **Ctrl+Shift+V** (**Cmd+Shift+V** on macOS) skips detection entirely.
-- If the agent is asking for a secret, pasting a single key fills an empty hidden field on that request. You still choose whether to save it.
-- If a question requires a minimum number of selections, pasted keys stay in your thread draft. Review them after you answer the question.
+Choose **Secure key** or **Secure all** to give the agent file references for about 24 hours. Secure them again when switching machines. **Paste as is** puts the key in your message.

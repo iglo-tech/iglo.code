@@ -12,10 +12,16 @@ import {
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ProviderUsageAccess,
+} from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { AntigravitySettings } from "@t3tools/contracts/settings";
+import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { collectLimitNotices } from "@t3tools/shared/usageLimits";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -51,6 +57,7 @@ import { knownProviderFailureMessage } from "@t3tools/provider-core/server/failu
 import { resolveProviderCompatibility } from "../providerCompatibility.ts";
 import { AntigravityDriver } from "./AntigravityDriver.ts";
 import * as ProviderHostLive from "../ProviderHostLive.ts";
+import { makeProviderInstanceRegistry } from "../ProviderInstanceRegistry.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 
 const hostPlatform = HostProcess.Platform.defaultValue();
@@ -117,6 +124,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     readonly defaultChatModel?: string;
     /** Whether the user allows usage reads. Absent allows them, as an unanswered instance is read. */
     readonly usageAccess?: Effect.Effect<boolean>;
+    /** Creates the instance through the registry with this saved answer. */
+    readonly savedUsageAccess?: ProviderUsageAccess;
     /** Write a Google token so `agy usage` would run if the driver probed. */
     readonly signedIn?: boolean;
     /** Version reported by the acquired executable for usage-probe tests. */
@@ -385,12 +394,10 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     yield* fs.makeDirectory(path.dirname(tokenPath), { recursive: true });
     yield* fs.writeFileString(tokenPath, "fixture-token");
   }
-  const instance = yield* AntigravityDriver.create({
+  const createInput = {
     instanceId,
     displayName: "Google test account",
     enabled: true,
-    // iglo.code reads usage unless the user denied it, as the registry passes it.
-    usageAccess: options.usageAccess ?? Effect.succeed(true),
     config: { ...AntigravityDriver.defaultConfig(), ...options.config },
     environment: [
       { name: "PATH", value: instancePath },
@@ -406,7 +413,32 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       { name: "BROWSER", value: "must-not-run" },
       ...(options.environment ?? []),
     ].map((variable) => ({ ...variable, sensitive: false })),
-  }).pipe(
+  };
+  const { savedUsageAccess } = options;
+  const create =
+    savedUsageAccess === undefined
+      ? AntigravityDriver.create({
+          ...createInput,
+          // iglo.code reads usage unless the user denied it, as the registry passes it.
+          usageAccess: options.usageAccess ?? Effect.succeed(true),
+        })
+      : Effect.gen(function* () {
+          const { instanceId: _instanceId, ...entry } = createInput;
+          const { registry } = yield* makeProviderInstanceRegistry({
+            drivers: [AntigravityDriver],
+            configMap: {
+              [instanceId]: {
+                ...entry,
+                driver: AntigravityDriver.driverKind,
+                config: { ...entry.config, enabled: true },
+                usageAccess: savedUsageAccess,
+              },
+            },
+          });
+          const created = yield* registry.getInstance(instanceId);
+          return created ?? (yield* Effect.die("The registry did not create Antigravity."));
+        });
+  const instance = yield* create.pipe(
     Effect.provideService(AntigravityInstallation.AntigravityInstallation, installation),
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, observedSpawner),
     Effect.provideService(HostProcess.HomeDirectory, home),
@@ -497,6 +529,7 @@ const layerDeps = ServerConfig.layerTest(process.cwd(), {
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 const layerTest = ProviderHostLive.layer.pipe(
+  Layer.provideMerge(SecretResolver.layer({ drivers: [], secretProviders: Effect.succeed({}) })),
   Layer.provideMerge(ServerSecretStore.layer),
   Layer.provideMerge(layerDeps),
 );
@@ -1626,6 +1659,28 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       const snapshot = yield* usageLimitsMatching(h);
       expect(snapshot.usageLimits?.needsUsageAccess).toBe(true);
       expect(h.launches.filter((launch) => launch.args[0] === "usage")).toEqual([]);
+      yield* h.assertClosed;
+    }),
+  );
+
+  it.effect.skipIf(windowsHost)("shows no limits notice after the user turns usage off", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness({ savedUsageAccess: "denied" });
+      const provider = yield* h.instance.snapshot.refresh;
+      expect(provider).toMatchObject({ enabled: true, installed: true });
+      expect(
+        collectLimitNotices(
+          new Map([
+            [
+              EnvironmentId.make("env-a"),
+              {
+                entry: { target: { label: "Laptop" } },
+                serverConfig: { providers: [provider] },
+              },
+            ],
+          ]),
+        ),
+      ).toEqual([]);
       yield* h.assertClosed;
     }),
   );

@@ -1,18 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
+import { peerLinkStatusText } from "@t3tools/client-runtime/link-form";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import {
   isAtomCommandInterrupted,
   atomCommandFailureMessage,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  peerLinkHealth,
-  type PeerLinkHealth,
-  linkUnusableFromPage,
-} from "@t3tools/client-runtime/state/peerLinks";
+import { linkUnusableFromPage, peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import * as DateTime from "effect/DateTime";
-import { getMessages, useGT, useMessages, plural, part } from "gt-react";
+import { getMessages, part, plural, useGT, useMessages } from "gt-react";
 import { useState } from "react";
+import { flushSync } from "react-dom";
+import { cn } from "../../lib/utils";
 import { textDirection } from "../../textDirection";
 
 import { requestConfirmDialog } from "~/confirmDialog";
@@ -44,6 +43,9 @@ const failureToast = (title: string, description: string) =>
     }),
   );
 
+/** A machine that links to its short-lived VMs has thousands of links, too many rows to draw at once. */
+const LINKS_PER_PAGE = 100;
+
 export function LinkedEnvironmentsSettings({
   environmentId,
   environmentLabel,
@@ -72,6 +74,7 @@ export function LinkedEnvironmentsSettings({
       refreshOnShow: true,
     },
   );
+  const [shown, setShown] = useState(LINKS_PER_PAGE);
   const search = searchableSetting("linked-environments");
   return (
     <SettingsSection
@@ -98,13 +101,38 @@ export function LinkedEnvironmentsSettings({
           description={gt`Connect another machine running iglo.code, such as a VPS, so agents here can launch and drive threads there.`}
         />
       ) : (
-        links.data.links.map((link) => (
-          <LinkedEnvironmentRow
-            key={link.environmentId}
-            environmentId={environmentId}
-            link={link}
-          />
-        ))
+        <>
+          {links.data.links.slice(0, shown).map((link) => (
+            <LinkedEnvironmentRow
+              key={link.environmentId}
+              environmentId={environmentId}
+              link={link}
+            />
+          ))}
+          {links.data.links.length > shown ? (
+            <div className={cn(ITEM_ROW_CLASSNAME, "grid")}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={(event) => {
+                  const lastRow = event.currentTarget.parentElement?.previousElementSibling;
+                  flushSync(() => setShown(shown + LINKS_PER_PAGE));
+                  // The new rows are before the button, so without this Tab would skip them.
+                  const firstNewRow = lastRow?.nextElementSibling;
+                  if (firstNewRow instanceof HTMLElement) firstNewRow.focus();
+                }}
+              >
+                {gt`${plural(
+                  { count: links.data.links.length - shown },
+                  {
+                    one: part`Show more (${{ count: links.data.links.length - shown }} left)`,
+                    other: part`Show more (${{ count: links.data.links.length - shown }} left)`,
+                  },
+                )}`}
+              </Button>
+            </div>
+          ) : null}
+        </>
       )}
     </SettingsSection>
   );
@@ -124,9 +152,9 @@ function LinkedEnvironmentRow({
   const canUnlink = useAtomValue(peerLinkEnvironment.unlink.permissionAtom(environmentId));
   const { busy, forget } = useForgetPeerLink(environmentId, link);
   const checking = useCheckPeerLink(environmentId, link);
-  const status = peerLinkStatusText(health, gt);
+  const status = peerLinkStatusText(health, m);
   return (
-    <div className={ITEM_ROW_CLASSNAME}>
+    <div className={ITEM_ROW_CLASSNAME} tabIndex={-1}>
       <div className={ITEM_ROW_INNER_CLASSNAME}>
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex min-h-5 items-center gap-1.5">
@@ -182,25 +210,6 @@ function LinkedEnvironmentRow({
       </div>
     </div>
   );
-}
-
-/** What a link's health means for the user, in a sentence. */
-export function peerLinkStatusText(health: PeerLinkHealth, gt: ReturnType<typeof useGT>): string {
-  return health.kind === "expired"
-    ? gt`Expired. Link it again with a new pairing code.`
-    : health.kind === "unreachable"
-      ? (health.detail ?? gt`Not answering right now.`)
-      : health.kind === "failing"
-        ? health.detail
-        : health.expiresInDays !== null
-          ? gt`${plural(
-              { days: health.expiresInDays },
-              {
-                one: part`Expires in ${{ days: health.expiresInDays }} day. Link it again to renew.`,
-                other: part`Expires in ${{ days: health.expiresInDays }} days. Link it again to renew.`,
-              },
-            )}`
-          : gt`Reachable`;
 }
 
 /** Checks `link` from `environmentId` now; the list shows what came of it. */

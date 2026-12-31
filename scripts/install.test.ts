@@ -236,8 +236,9 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chan
   it.each([
     // regression: #32897
     ["stable", "1.2.3", 1],
+    ["nightly", "1.2.4-nightly.20261020.200", 0],
     ["preview", "1.2.4-preview.20261019.50", 0],
-  ])("finds %s %s behind nightlies and %i HTTP 504s", async (channel, version, failures) => {
+  ])("finds %s %s in minified releases after %i HTTP 504s", async (channel, version, failures) => {
     const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-index-"));
     const target = NodePath.join(root, "home/runtime/versions", version);
     const server = NodeHttp.createServer((request, response) => {
@@ -248,13 +249,13 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chan
         request.headers.accept === "application/json"
           ? { tag_name: "v1.2.3" }
           : url.pathname === "/repos/iglo-tech/iglo.code/releases"
-            ? { "1": nightlies, "2": [{ tag_name: `v${version}` }, { tag_name: "v1.2.3" }] }[
-                url.searchParams.get("page") ?? ""
-              ]
+            ? {
+                "1": nightlies,
+                "2": [{ tag_name: "v1.2.4-preview.20261019.50" }, { tag_name: "v1.2.3" }],
+              }[url.searchParams.get("page") ?? ""]
             : undefined;
       if (body === undefined) response.statusCode = 404;
-      // The API pretty-prints and the installer reads it line by line.
-      response.end(JSON.stringify(body ?? [], null, 2));
+      response.end(JSON.stringify(body ?? []));
     });
     try {
       // An existing completed install isolates release resolution from archive downloads.
@@ -443,6 +444,30 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
         expect(await NodeFSP.readFile(link, "utf8")).toBe(
           launcherScript(NodePath.join(home, "runtime/versions/1.2.3/iglo.code")),
         );
+      } finally {
+        await NodeFSP.rm(root, { recursive: true, force: true });
+      }
+    });
+
+    // regression: #67749
+    it("expands a home-relative IGLO_CODE_HOME the way the server does", async () => {
+      const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "iglo-install-tilde-"));
+      try {
+        const cwd = NodePath.join(root, "cwd");
+        const binDir = NodePath.join(root, "bin");
+        await NodeFSP.mkdir(cwd);
+        const installed = await installOver({
+          script: "install.sh",
+          home: NodePath.join(root, "iglo-data"),
+          binDir,
+          cwd,
+          env: { HOME: root, IGLO_CODE_HOME: "~/iglo-data" },
+        });
+        expect(installed.code, installed.output).toBe(0);
+        expect(await NodeFSP.readFile(NodePath.join(binDir, "iglo.code"), "utf8")).toBe(
+          launcherScript(NodePath.join(installed.target, "iglo.code")),
+        );
+        expect(await NodeFSP.readdir(cwd)).toEqual([]);
       } finally {
         await NodeFSP.rm(root, { recursive: true, force: true });
       }

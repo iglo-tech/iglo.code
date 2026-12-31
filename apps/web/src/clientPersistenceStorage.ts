@@ -7,6 +7,7 @@ import {
   FORK_CLIENT_DEFAULTS_VERSION,
   withForkClientDefaults,
 } from "@t3tools/contracts/forkSettingsDefaults";
+import { SavedClientSettings } from "@t3tools/shared/clientSettingsFile";
 import * as Schema from "effect/Schema";
 
 import {
@@ -43,7 +44,7 @@ export function readBrowserClientSettings(): ClientSettings | null {
     return null;
   }
 
-  const stored = getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, ClientSettingsSchema);
+  const stored = getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, SavedClientSettings);
   const advancedTypography = readLocalStorageValue(
     TYPOGRAPHY_ADVANCED_STORAGE_KEY,
     false,

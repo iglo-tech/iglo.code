@@ -167,7 +167,8 @@ const makeHandler = Effect.fnUntraced(function* (
             return Effect.succeed({
               _tag: "unavailable" as const,
               message:
-                error.cause instanceof Error && /^(?:No )?Ardia/.test(error.cause.message)
+                isHostPolicyError(error.cause) ||
+                (error.cause instanceof Error && /^(?:No )?Ardia/.test(error.cause.message))
                   ? error.cause.message
                   : "Ardia could not start. Run iglo.code browser setup and check the selected profile.",
             });
@@ -342,7 +343,7 @@ const makeHandler = Effect.fnUntraced(function* (
 });
 
 const hostSetup = (cause: unknown): PreviewStreamHostSetup | undefined =>
-  isSandboxError(cause)
+  isSandboxError(cause) && cause.setupCommand !== undefined
     ? { need: "sandbox", command: cause.setupCommand }
     : isLibrariesError(cause)
       ? { need: "libraries", command: cause.setupCommand }
@@ -352,6 +353,13 @@ const hostSetup = (cause: unknown): PreviewStreamHostSetup | undefined =>
 const isSandboxError = Schema.is(PreviewBrowserHost.PreviewBrowserSandboxError);
 const isLibrariesError = Schema.is(PreviewBrowserHost.PreviewBrowserLibrariesError);
 const isDisplayError = Schema.is(PreviewBrowserHost.PreviewBrowserDisplayError);
+// No setup command fixes these, so viewers get the reason instead.
+const isHostPolicyError = Schema.is(
+  Schema.Union([
+    PreviewBrowserHost.PreviewBrowserSandboxError,
+    PreviewBrowserHost.PreviewBrowserRootError,
+  ]),
+);
 const encodeHostSetupJson = Schema.encodeSync(Schema.fromJsonString(PreviewStreamHostSetup));
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 // ws throws on a close reason over 123 bytes, so a long install path falls back to the PATH command;

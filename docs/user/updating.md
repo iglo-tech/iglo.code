@@ -1,185 +1,85 @@
 # Updating iglo.code
 
-iglo.code installs from GitHub Releases on `iglo-tech/iglo.code`. Each machine
-follows a release channel: **stable** (the default) or **nightly**. A source
-checkout is updated with `git pull` and a rebuild instead; see
-[Run from source](./install.md#run-from-source).
+iglo.code installs from [GitHub Releases](https://github.com/iglo-tech/iglo.code/releases). Each machine follows a channel: **stable** (the default) or **nightly**. Update a [source checkout](./install.md#run-from-source) with `git pull` and a rebuild.
 
 ## Update a machine
-
-On the machine running iglo.code, run:
 
 ```sh
 iglo.code update
 ```
 
-It installs the newest release on the machine's channel. Pass an exact version,
-such as `iglo.code update 1.2.3`, to move to that release. If a background
-service is installed, the command asks before restarting it; pass `--yes` to
-restart without asking, or decline and run `iglo.code service restart` when you
-are ready. For a server you started by hand, stop it and start it again with
-your usual options such as `--host` or `--tailscale-serve`.
+Pass a version, such as `iglo.code update 1.2.3`, to pin one. The command asks before restarting a background service. Pass `--yes` to skip the question, or decline and run `iglo.code service restart` later. Stop and start a server you run by hand yourself. If a release has no archive for the machine, the update fails and changes nothing.
 
-On a machine that is always on (up about 22 hours a day for two of the last
-three days), the background service downloads updates in advance. On other
-machines, such as laptops and new installs, an update downloads when you choose
-to update. The server keeps running until you install it.
-
-If the fork has no matching archive for the machine, the update fails without
-downloading upstream releases.
+On a machine that is always on, the background service downloads updates in advance. It installs them only when you choose to.
 
 ## Switch between stable and nightly
 
-Pass `--channel` to move a machine to the other channel:
-
-```sh
-iglo.code update --channel nightly
-```
-
-The machine keeps following that channel for later updates. Moving back can
-mean an older version: when stable is older than the nightly you run, use
-`iglo.code update --channel stable --allow-downgrade`. Your threads, settings,
-and data stay.
+Run `iglo.code update --channel nightly`. The machine keeps following that channel. To return to an older stable release use `iglo.code update --channel stable --allow-downgrade`. A switch is blocked if the database has schema changes the target doesn't support yet.
 
 ## Update from the web app
 
-One web app can connect to several environments. When a connected server runs
-an older release than the server hosting your web app, the update button at the
-bottom of the sidebar and **Settings → Environments** offer to update it. The
-sidebar button updates outdated providers first, then every server that is
-behind. Hover it to see what it will update. A background service stays on its
-current release channel.
+Hover over **Update** in the sidebar to preview the outdated providers and servers it covers. Use **Settings → Environments** for a single server or **Settings → Providers → Update** for one agent. The confirmation counts the running threads that restarts will interrupt. Running chats keep their CLI until the session ends.
 
-Choose **Update when idle** to wait until agents on all listed update targets
-have stopped working. Keep the tab open. You can cancel the wait at the bottom
-of the sidebar. If a machine disconnects, the group waits for it to reconnect.
-Older servers may need an immediate **Update** before they support idle checks.
+- **Update when idle** waits until agents on all listed machines stop. Keep the tab open.
+- **Update server** works remotely for background services and rolls back if it fails.
+- **Copy update command** appears for a server started by hand. Stop it, run the command there and start it again with your usual options.
+- **Settings → Providers → Advanced → Automatically update provider CLIs** installs provider releases a day old when no agent is working. It needs provider update checks, which also download new model catalogs.
 
-| Action                  | What to do                                                                                                             |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| **Update server**       | Keep the web app open while it installs and reconnects. Background services update remotely.                           |
-| **Copy update command** | Stop the command-line server on the named host, run the copied command there, then restart it with your usual options. |
+## Continue threads after restarts
 
-Each server checks that it can install the release before it restarts. If it
-cannot, its update fails, the server keeps running, and you can retry. The
-confirmation lists each machine it skips and why, such as a machine that is
-offline or needs a manual update. The confirmation also counts the running
-threads that the restarts will interrupt, and how many can resume afterwards.
+**Settings → Maintenance → Continue threads after restarts** is enabled by default. After an update, crash, or reboot (once iglo.code starts again), supported active threads automatically resume—and threads waiting on subagents or monitors are woken and notified that background work stopped.
 
-## Before you update
+- Threads waiting for your approval/answer/secret—or archived, snoozed, or settled—are not auto-resumed.
+- After 3 consecutive crash recoveries of an unfinished turn, the thread waits for your next message.
 
-Server updates restart the connection and can interrupt active agents and
-terminal commands. Saved threads, settings, and project files remain.
+## Troubleshooting
 
-**Settings → Maintenance → Continue threads after restarts** is on by default.
-It resumes supported active threads after an update, crash, or machine
-restart. Changes are saved to connected environments that support this setting;
-update older servers first. If a supported environment was offline or has a
-different value, use **Apply to all** in Settings after it connects.
-iglo.code must start again on that machine;
-the setting does not enable automatic startup. Terminal commands may still be
-interrupted, and threads without saved provider resume state need a new message.
-A thread that finished its turn to wait on a subagent, a background task, a Claude
-monitor or `sleep` timer, or a command or other monitor the agent said it was waiting on is woken and told that this work
-stopped. Other background shells and monitors, such as a dev server and its
-watchdog, do not wake it; the thread learns about them with your next message.
-A thread is not resumed while it waits for your approval, answer, or secret, or
-while it is archived, snoozed, or settled. After three consecutive crash recoveries
-of an unfinished turn, the thread waits for your next message, even when crashes
-are more than five minutes apart. A completed turn or a planned shutdown resets
-that limit.
-
-Updates from the previous orchestration system preserve conversation transcripts but cannot carry
-every kind of runtime history forward. Read [Threads from older versions](./thread-migration.md)
-before continuing an important older thread.
-
-## When versions don't match
-
-A client and server must speak the same orchestration protocol. If they do not, the connection is
-refused rather than running half-upgraded:
-
-- A web app newer than the server is blocked before connecting, with a notice telling you to
-  update iglo.code on the machine named in the notice.
-- A server newer than your web app refuses the connection with an update message.
-
-Update the side the notice names, then reconnect.
-
-## If an update fails
-
-Keep the web app open until it reconnects or reports a failure. A failed service
-update rolls back to the previous version. If the update still fails:
-
-1. Retry once.
-2. Check that you updated the server's machine, not only the device you are using.
-3. For a command-line server, stop it and relaunch the exact version you want.
-
-Only one server can use an iglo.code home directory at a time. If startup
-reports that another server owns it, stop that server before retrying, or use a
-separate home directory and pair with the running server.
+For a version mismatch, update the side named in the notice and reload the web app. After a failed update, retry once and check that you updated the server's machine, not only the device you are using. Only one server can use an iglo.code home at a time.
 
 ### Update refused: old service launcher
 
-An update from the app replaces the server, but the background service's launcher
-keeps running until the service restarts. A launcher from an older version, or
-one whose version can't be checked, could damage the database if a long upgrade
-rolls back. iglo.code then refuses the update and leaves everything running.
+If the error gives an `iglo.code service restart` command, run it on the host including any `--base-dir`, wait for reconnect and retry the app update. Otherwise the running launcher could damage the database if a long upgrade rolls back, so update once by hand.
 
-**If the error names an `iglo.code service restart` command**, a safe launcher is
-already installed. Run that command on the server machine, wait for the app to
-reconnect, and update from the app again.
+**Manual updates make no automatic database backup.** Work from a terminal outside iglo.code. Stopping the service closes integrated terminals.
 
-**Otherwise, update once on the server machine.** This way makes no backup, so
-don't skip the copy. Use a terminal outside iglo.code, because stopping the
-service closes iglo.code's terminals.
-
-1. Find the iglo.code home. It is `~/.iglo.code` unless you set `IGLO_CODE_HOME` or
-   `--base-dir`; `iglo.code service status` shows the one the service uses. Replace
-   `~/.iglo.code` with it in the steps below.
-2. Stop the service and wait until it has exited.
-   - Linux: `systemctl --user stop iglo.code`, then check it with
-     `systemctl --user status iglo.code`.
-   - macOS: `launchctl bootout gui/$(id -u)/code.iglo.service`, then repeat
-     `launchctl print gui/$(id -u)/code.iglo.service` until it can't find the
-     service.
-   - If you run the launcher in a terminal yourself, press Ctrl+C there instead.
-3. Copy the database with any `-wal` and `-shm` files beside it. Use a new folder
-   if this one already exists:
+1. Identify the home with `iglo.code service status`. It is `~/.iglo.code` unless you set `IGLO_CODE_HOME` or `--base-dir`. Substitute that path throughout.
+2. Stop the service without uninstalling it. Wait for both launcher and server to exit.
+   - If you run the launcher in a terminal yourself, press `Ctrl-C` there.
+   - Linux: `systemctl --user stop iglo.code` then check `systemctl --user status iglo.code` for inactive.
+   - macOS: `launchctl bootout gui/$(id -u)/code.iglo.service` then wait until `launchctl print gui/$(id -u)/code.iglo.service` reports no service.
+3. Copy the database and any `-wal` and `-shm` files to a **new directory**. Verify all copies before proceeding.
 
    ```sh
    mkdir -m 700 ~/iglo-code-backup && cp ~/.iglo.code/userdata/statev2.sqlite* ~/iglo-code-backup/
    ```
 
-4. Update with `iglo.code update --yes --base-dir ~/.iglo.code`. The upgrade has no
-   time limit. Follow "Upgrading database (N of M)" in
-   `userdata/logs/boot-service.log` in that home, or in
-   `~/Library/Logs/iglo.code/boot-service.log` on macOS. If it is interrupted, finished
-   steps are kept.
-5. Check `iglo.code service status --base-dir ~/.iglo.code`. If the service isn't
-   running, run `iglo.code service install --base-dir ~/.iglo.code`.
+4. Run `iglo.code update --yes --base-dir ~/.iglo.code`. Add `--channel nightly` for Nightly. The upgrade has no time limit, and finished steps are kept if it is interrupted. Follow database progress in `userdata/logs/boot-service.log`, or `~/Library/Logs/iglo.code/boot-service.log` on macOS.
+5. Check `iglo.code service status --base-dir ~/.iglo.code`. If stopped, disabled or missing, run `iglo.code service install --base-dir ~/.iglo.code`.
 
-Later updates can run from the app again.
+## Recover V1 threads
 
-## Update providers
+First launch copies `state.sqlite` to `statev2.sqlite`. The V1 database is left unchanged and later changes don't sync. Messages and settings carry over. Live sessions, checkpoints, tool activity and approval history don't. Repeat key constraints on the next turn.
 
-**Settings → Providers** shows provider updates for the selected environment.
-**Update all** updates every outdated provider on every connected environment
-at once. Hover it to see which providers it will update. A provider is left out
-when any of its enabled, outdated instances offers only a manual update command,
-or when its instances use different update commands, such as two instances that
-run different CLI installs. Update those by hand, or point every instance of the
-provider at the same CLI.
+iglo.code does not have a whole-thread export command. Before a major server update, stop the server and back up your `userdata` directory (`~/.iglo.code/userdata` by default, or `<base-dir>/userdata`).
 
-After a successful provider CLI update, iglo.code refreshes model discovery for
-every enabled instance of that provider using its own configuration. Connected
-clients receive the refreshed catalogs automatically. Provider update checks
-must be enabled to download the latest model catalog.
+If a migrated transcript is missing, inspect your backup read-only without pointing a server at it:
 
-Turn on **Automatically update provider CLIs** in **Settings → Providers →
-Advanced** to install compatible updates per environment when no agent is working
-or waiting for your approval. A new release is installed once it has been out for
-a day, and a failed update is retried once a day later (requires provider update
-checks).
+```sh
+sqlite3 -readonly /path/to/recovery-copy/state.sqlite
+```
 
-Provider updates do not restart running chats. An existing session can keep
-using the previous CLI until it ends. If discovery fails, check the provider
-status and refresh it again.
+```sql
+-- List legacy threads
+.headers on
+.mode tabs
+SELECT thread_id, title, updated_at
+FROM projection_threads
+ORDER BY updated_at DESC;
+
+-- Print one transcript
+SELECT role, text, created_at
+FROM projection_thread_messages
+WHERE thread_id = '<thread-id>'
+  AND role IN ('user', 'assistant')
+ORDER BY created_at, message_id;
+```

@@ -128,6 +128,12 @@ it("advertises instanceId as a required string wherever an agent picks a model",
   }
 });
 
+it("tells agents which attachment ids thread_launch accepts", () => {
+  expect(advertisedOptions(ProjectToolkit.tools.thread_launch, ["attachments"])).toMatchObject({
+    description: expect.stringContaining("attachment_prepare_upload"),
+  });
+});
+
 it("advertises null for queue beforeRunId, which moves a queued message to the end", () => {
   const schema = advertisedJsonSchema(ThreadToolkit.tools.queue) as {
     properties: Record<string, unknown>;

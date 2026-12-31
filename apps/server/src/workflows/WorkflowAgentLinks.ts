@@ -401,6 +401,12 @@ export const make = Effect.gen(function* () {
           detail: error ? `${status}: ${error}` : status,
           reply: "",
           ...(limited ? { usageLimited: true } : {}),
+          // The thread's code is its latest run's, which may be a later turn than this one.
+          ...(status === "failed" &&
+          read.thread.latestRunId === turnId &&
+          read.thread.lastErrorCode === "refusal"
+            ? { refused: true }
+            : {}),
         };
       }
       // The wait answered for a turn that has not ended. Asking again at once would spin.

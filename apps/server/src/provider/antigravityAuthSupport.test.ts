@@ -27,6 +27,7 @@ import {
   antigravityLoginResponse,
   parseAntigravityAuthorizationUrl,
   prepareAntigravityProfile,
+  splitSessionEnvironment,
 } from "./antigravityAuthSupport.ts";
 
 const authorizationUrl =
@@ -206,6 +207,34 @@ describe("Antigravity process environment", () => {
     expect(deviceSpawn?.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBeUndefined();
     expect(deviceSpawn?.GEMINI_HOME).toBeUndefined();
     expect(deviceSpawn?.SSH_CONNECTION).toBe("127.0.0.1 0 127.0.0.1 0");
+  });
+
+  it("keeps every iglo.code variable of a thread out of a process its siblings share", () => {
+    const instance = { PATH: "/bin", IGLO_CODE_HOME: "/home/iglo", IGLO_CODE_THREAD_ID: "outer" };
+    const split = (thread: string) =>
+      splitSessionEnvironment(
+        {
+          ...instance,
+          PROJECT_VARIABLE: "same for the project",
+          IGLO_CODE_THREAD_ID: thread,
+          IGLO_CODE_ADDED_LATER: `owner ${thread}`,
+          IGLO_CODE_ACP_MCP_AUTHORIZATION: `Bearer ${thread}`,
+        },
+        instance,
+      );
+    expect(split("one").process).toEqual(split("two").process);
+    expect(split("one")).toEqual({
+      session: {
+        IGLO_CODE_THREAD_ID: "one",
+        IGLO_CODE_ADDED_LATER: "owner one",
+        IGLO_CODE_ACP_MCP_AUTHORIZATION: "Bearer one",
+      },
+      process: {
+        PATH: "/bin",
+        IGLO_CODE_HOME: "/home/iglo",
+        PROJECT_VARIABLE: "same for the project",
+      },
+    });
   });
 });
 

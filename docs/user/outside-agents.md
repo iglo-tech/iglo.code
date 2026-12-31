@@ -1,201 +1,57 @@
 # Outside agents
 
-Agents that iglo.code did not start can work with an environment through its MCP
-server. They can read projects and threads, start and message threads, and
-check which providers and models are available. This covers Claude Code or
-Codex in your own terminal, ChatGPT, and bots that support MCP. Each agent signs
-in once, and you choose what it may do.
+To let another app control iglo.code, run **Use iglo.code in another app (MCP)** from the command palette. For the reverse direction see [MCP servers and skills](./tools.md).
 
-## Get the MCP URL
+**Access covers the environment.** A project ID selects a target without restricting access to it. Don't authorize a client that should only see one project.
 
-In **Settings → Environments**, open a saved environment's menu and choose
-**Copy MCP URL**. The URL is the environment's address followed by `/mcp`, for
-example:
+Copy **MCP URL** in **Settings → Sharing & access** or run `iglo.code mcp url` on the host. OAuth needs HTTPS or localhost:
 
-```text
-https://<environment-address>/mcp
-```
+- **An agent on your own computers** can use `localhost` on the host or its [Tailscale HTTPS](./remote-access.md#tailscale-https) address. A plain `http` address can't finish signing in.
+- **A hosted agent**, such as ChatGPT, must reach the environment from the internet. iglo.code does not publish one for you, so put the environment behind your own public HTTPS address first.
 
-The copied URL uses the route this device is connected over, so an agent on
-the same device can reach it.
-For the environment you are connected to, **MCP URL** in **Settings → Sharing &
-access** copies the same address.
+## CLI clients and ChatGPT
 
-- **An agent on your own computers** can use `localhost` on the host or any
-  `https` address, such as
-  [Tailscale HTTPS](./remote-access.md#tailscale-https). Signing in sends the
-  agent's credentials to the environment, and agents only do that over `https`
-  or to `localhost`. A plain-`http` address, like
-  `http://100.x.y.z:4773`, lets an agent find the environment but not finish
-  signing in.
-- **A hosted agent**, such as ChatGPT or a bot running in the cloud, must reach
-  the environment from the internet over `https`. iglo.code does not publish
-  one for you; put the environment behind your own public HTTPS address first.
-  A Tailscale address only works from your own tailnet.
+- **Claude Code**:
+  ```sh
+  claude mcp add --transport http iglo-code https://<environment-address>/mcp
+  claude mcp login iglo-code   # add --no-browser on headless hosts
+  ```
+- **Codex**:
+  ```sh
+  codex mcp add iglo-code --url https://<environment-address>/mcp
+  codex mcp login iglo-code    # add --no-browser on headless hosts
+  ```
+- **ChatGPT / other OAuth MCP clients**: Add a custom remote MCP server pointing to `https://<environment-address>/mcp` with **OAuth** authentication (no client ID or secret needed).
 
-## Approve a sign-in
+## Approve access and permissions
 
-The first time an agent connects, it opens a sign-in page on the environment.
-The page names the agent and where its access goes:
+The first time an outside agent connects, approve its sign-in page (from a browser already allowed to manage access, which starts at **Read only**, or with a one-time pairing code from **Settings → Sharing & access** / `iglo.code auth pairing create`).
 
-- For an agent on your computer, approval returns to a `localhost` address on
-  the computer that opened the page.
-- For a hosted agent, approval goes to that service, such as `chatgpt.com`.
-  Anyone who runs that service gets the access.
+- **Read only**: Inspect projects, threads, providers, and models.
+- **Supervised → Full access**: Also launch, message, and stop threads up to the granted permission mode. Managing [workflow runs](./workflows.md) or using approval-skipping agent modes requires **Full access** (or your policy's maximum mode).
+- Sign-ins last **30 days**; revoke anytime in **Settings → Sharing & access**.
 
-Only approve a sign-in you just started. To approve, enter a pairing code from
-**Settings → Sharing & access** or from `iglo.code auth pairing create` on the host.
-Then choose what the agent may do: **Auto** is selected by default, or the
-closest lower mode allowed by your organization’s policy. A browser already
-signed in to the environment with permission to manage access can approve
-without a code; that starts at **Read only**:
+Call `thread_launch` with a `title`, a `message` and either `projectId` or `scratch: true`. Include a unique `clientRequestId` for recovery. Follow up with `thread_wait` or `thread_read`. Outside agents can't be woken automatically. Tools that act as a thread, such as subagents, secret requests, rendered HTML, the browser preview, devices and worktree handoff, only work inside iglo.code threads.
 
-- **Read only** lets the agent read projects and threads and see
-  the available providers and models. It cannot change anything.
-- **Supervised** through **Full access** also let it start, message and stop
-  threads in every project. A thread it starts or steers cannot run with more
-  permissions than the mode you chose. [Workflow runs](workflows.md) choose
-  their own modes, so only **Full access** (or the highest mode your
-  organization's policy allows) can start, answer, resume or cancel them,
-  change what workflows store, or read webhook paths. Lower modes can still
-  read runs.
+If a launch reply is lost, call `thread_list` in the same session and environment before retrying. Pass the original `clientRequestId` and `projectId`. For Scratch, replace `projectId` with `allProjects: true`.
 
-Some agents have modes of their own that skip approvals; only an agent with **Full access** can pick one.
+## Host scripts (`iglo.code thread`)
 
-## What outside agents can call
-
-Some tools only work for an agent running inside an iglo.code thread, because they act
-as that thread: subagents, secret requests, rendered HTML, the browser preview,
-devices, and worktree handoff. They still appear in an outside agent's tool
-list, but calling one returns an error saying it needs an agent running inside
-iglo.code.
-
-- To hand off work, start a thread with `thread_launch`, then follow it with
-  `thread_wait` or `thread_read`, instead of `create_threads` or
-  `delegate_task`.
-- If a launch reply is lost, call `thread_list` from the same session with the
-  original `clientRequestId`, project and environment (`allProjects: true` for
-  Scratch). An empty list can mean the launch is still in flight. Retrying
-  `thread_launch` can start work if the first request never arrived.
-- Tools that default to the caller's own project or thread need an explicit
-  `projectId` or `threadId`.
-- To list threads across projects, call `thread_list` with
-  `allProjects: true`, or use `thread_search`.
-
-## Claude Code
-
-```sh
-claude mcp add --transport http iglo-code https://<environment-address>/mcp
-claude mcp login iglo-code
-```
-
-`claude mcp login` opens the sign-in page in your browser. On a machine
-without a browser, add `--no-browser`, open the printed URL elsewhere, and
-paste the final URL back when asked. `claude mcp list` shows `iglo-code` as connected
-once you approve.
-
-## Codex
-
-```sh
-codex mcp add iglo-code --url https://<environment-address>/mcp
-codex mcp login iglo-code
-```
-
-`codex mcp login --no-browser` prints the sign-in URL instead of opening it.
-`codex mcp list` shows `iglo-code` with OAuth once you approve.
-
-## ChatGPT
-
-Add the environment as a custom MCP app in ChatGPT's apps settings:
-
-1. Create a new app or plugin with a custom MCP server.
-2. Set the server URL to `https://<environment-address>/mcp`, using the environment's
-   public HTTPS address.
-3. Choose **OAuth** for authentication. ChatGPT discovers the rest; you do not
-   need a client ID or secret.
-4. Create the app, then approve the sign-in page that opens.
-
-## Other agents and bots
-
-Any agent that supports remote MCP servers over HTTP with OAuth can connect. Give
-it the MCP URL and choose OAuth, and the agent finds the sign-in settings itself.
-Agents without OAuth support cannot connect.
-
-A bot that supports MCP Events (`io.modelcontextprotocol/events`) can learn
-when something happens without reading threads over and over: a turn ended, an
-agent waits on a person, a guest asked something, a watched pull request woke
-its thread. [Workflow runs](workflows.md) are events too: a run started, paused,
-resumed or ended, or waits on a person. A bot can poll, stream, or receive each
-event type by webhook, narrowed to projects and threads or to workflows and
-runs; runs another run started are left out unless asked for, as subagent
-threads are, and narrowing thread events to a run picks out its agent steps.
-The environment keeps its latest 1,000 milestones in memory, so a bot that was
-away longer, or reconnects after a restart, is told some may be missing and
-should reread what it cares about. Webhooks go only to public `https` addresses,
-a subscription lasts at most an hour before the bot must renew it, and signing
-the bot out ends its subscriptions. To test with a receiver on your own machine
-or network, start the environment with `IGLO_CODE_MCP_WEBHOOK_ALLOWED_HOSTS` set to
-its host names, for example `localhost,127.0.0.1`; those hosts may also use
-plain `http`.
-
-## Scripts on the host
-
-On the machine that runs the environment, `iglo.code thread` uses the same tools
-without a sign-in:
+On the server machine itself, drive threads directly without OAuth:
 
 ```sh
 id=$(iglo.code thread start . "Find why the tests are slow")
 iglo.code thread send "$id" "Now fix it" --wait
 iglo.code thread send "$id" "Start over: review the diff" --fresh
 iglo.code thread show "$id"
+iglo.code thread configure "$id" --provider codex --model gpt-5.5
 iglo.code thread settle "$id"
 iglo.code thread list
 ```
 
-`.` means the project that contains the current folder, or a git worktree of
-its repository; a project id also works. A new thread uses the project's
-default model and permission mode, and starts where the project's new threads do
-by default. Pass `--worktree <base-branch>` for a new worktree, or `--local` for the
-project folder even when that default is a new worktree. Its title is the message's first line, or
-`--title`; add `--generate-title` to have it named from the message, as threads
-started in the app are. `send` never interrupts: a busy thread gets the message
-as its next turn. Pass `-` as the message to read it from stdin.
-
-To choose the model, pass `--provider <instance-id> --model <slug>`. Add
-`--option id=value` for each model option. For reasoning effort, Codex uses
-`--option reasoningEffort=high`, while Claude uses `--option effort=high`.
-Option ids and allowed values depend on the provider and model; use those
-reported by `orchestrator_capabilities`. `true` and `false` set on/off options.
-
-`--wait` prints the agent's reply. It exits 1 when the run fails or stops, and
-2 when the agent waits for an answer you give in the app. Add `--json` for a
-result that always includes the thread id.
-
-`thread list` shows a thread that asked a question as `needs input`, and
-`thread send` answers that question instead of queuing a new turn. With
-`--fresh` it exits with an error until the question is answered.
-
-To start a fresh provider session in the same thread, pass `--fresh` to
-`thread send`. The composer's `/clear` does not work here: `thread send`
-passes it to the provider as ordinary message text.
-
-`iglo.code thread settle` moves a finished thread out of the active list, as Settle does in the app.
-A new message brings it back, or run `iglo.code thread unsettle`.
-
-`iglo.code thread show --json` gives each message `createdBy` (`user`, `agent`, or `system`),
-`creationSource`, and `senderThreadId`. `creationSource` records how the message reached the thread:
-`web` for the composer, `mcp` for another thread, an outside agent, or an `iglo.code thread` command,
-`provider`, or `server`, which can also be a person's answer to an agent's question. A `null`
-`createdBy` or `creationSource` means that detail is unknown. A `null` `senderThreadId` means no
-thread on this machine is recorded as the sender. A sender on a linked machine is not shown.
-
-`iglo.code thread configure <id>` prints a thread's provider and model. With
-`--provider` and `--model` (and `--option`), it saves them right away, as the
-`thread_configure` tool does. A running turn keeps its model, and the next turn
-uses the new one. A running turn blocks a provider change.
-
-## Remove an agent
-
-Approved agents appear under **Settings → Sharing & access** like other clients.
-Revoke one there to cut off its access immediately. A sign-in lasts 30 days;
-after that the agent asks you to approve it again.
+- Pass `--worktree <base-branch>`, `--title` / `--generate-title`, `--provider <id> --model <slug>`, `--option id=value` (e.g. `reasoningEffort=high` for Codex, `effort=high` for Claude), or `-` to read the prompt from stdin.
+- Without `--worktree`, a thread starts where the project's new threads do by default. Pass `--local` to start it in the project folder even when that default is a new worktree.
+- `--wait` prints the reply and exits `1` on failure/stop or `2` when waiting for user input. Add `--json` for structured output including the thread ID.
+- `configure <id>` alone prints the thread's provider and model. With options it changes the next turn's model. Wait for idle before switching providers.
+- `thread list` shows a thread that asked a question as `needs input`. `send` answers that question. Use `--fresh` for a new session after answering. Literal `/clear` here sends text.
+- Use `iglo.code thread unsettle` or send a message to reopen.

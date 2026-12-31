@@ -64,10 +64,13 @@ export const DEBIAN_PACKAGES: ReadonlyArray<ReadonlyArray<string>> = [
 
 export class PreviewBrowserSandboxError extends Schema.TaggedError<PreviewBrowserSandboxError>()(
   "PreviewBrowserSandboxError",
-  { setupCommand: Schema.String },
+  { setupCommand: Schema.optionalKey(Schema.String) },
 ) {
   override get message(): string {
-    return `This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Run \`${this.setupCommand}\` on the host once to allow it, then try again.`;
+    if (this.setupCommand === undefined) {
+      return `Chrome's sandbox cannot start. Check the host's user namespace policy. In Incus or LXC, check the container's host too. If AppArmor restricts user namespaces, ask the administrator to install iglo.code's profile on that host, then run apparmor_parser -r ${APPARMOR_PROFILE_PATH}.`;
+    }
+    return `This host blocks the sandbox iglo.code's browser runs in (AppArmor on Ubuntu 23.10+). Run \`${this.setupCommand}\` on the host once to allow it, then try again.`;
   }
 }
 
@@ -76,7 +79,7 @@ export class PreviewBrowserLibrariesError extends Schema.TaggedError<PreviewBrow
   { setupCommand: Schema.String, libraries: Schema.Array(Schema.String) },
 ) {
   override get message(): string {
-    return `This host is missing libraries T3's browser needs (${this.libraries.join(", ")}). Run \`${this.setupCommand}\` on the host to install them, then try again.`;
+    return `This host is missing libraries iglo.code's browser needs (${this.libraries.join(", ")}). Run \`${this.setupCommand}\` on the host to install them, then try again.`;
   }
 }
 
@@ -87,8 +90,8 @@ export class PreviewBrowserDisplayError extends Schema.TaggedError<PreviewBrowse
 ) {
   override get message(): string {
     return this.detail === undefined
-      ? `This Linux host has no display for T3's browser and no Xvfb to make one. Run \`${this.setupCommand}\` on the host to install Xvfb, then try again.`
-      : `This Linux host has no display for T3's browser (${this.detail}). Run \`${this.setupCommand}\` on the host to install Xvfb, then try again.`;
+      ? `This Linux host has no display for iglo.code's browser and no Xvfb to make one. Run \`${this.setupCommand}\` on the host to install Xvfb, then try again.`
+      : `This Linux host has no display for iglo.code's browser (${this.detail}). Run \`${this.setupCommand}\` on the host to install Xvfb, then try again.`;
   }
 }
 
@@ -121,9 +124,8 @@ export const diagnoseLaunchFailure = Effect.fn("PreviewBrowserHost.diagnoseLaunc
     if (input.output.includes(ROOT_SANDBOX_SIGNATURE)) return new PreviewBrowserRootError();
     if (input.output.includes(NO_SANDBOX_SIGNATURE)) {
       // Playwright reports Chrome's refusal to sandbox as root as a sandbox failure too.
-      return (yield* HostProcess.UserId) === 0
-        ? new PreviewBrowserRootError()
-        : new PreviewBrowserSandboxError({ setupCommand });
+      if ((yield* HostProcess.UserId) === 0) return new PreviewBrowserRootError();
+      return new PreviewBrowserSandboxError((yield* sandboxBlocked) ? { setupCommand } : {});
     }
     if ((yield* HostProcess.Platform) !== "linux") return undefined;
     const libraries = yield* missingLibraries(input.executable);

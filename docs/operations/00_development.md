@@ -28,14 +28,24 @@ gh repo set-default --view   # iglo-tech/iglo.code
 
 ## Running dev servers
 
-- `vp run dev` (server + web), `vp run dev:server`, `vp run dev:web`. Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/iglo-code-dev`, `--browser`).
+- `vp run dev` (server + web), `vp run dev:server`, `vp run dev:web`. Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/iglo-code-dev`, `--browser`). Use `vp run dev --help` for options and `vp run dev --dry-run` to check the selected ports and base directory without starting a server.
 - To stop a worktree's dev stack when its thread settles, import the **Dev** action from `iglo.code.json` (Settings > Projects > Actions); its `stopOnSettle` option stops the terminal and its children. `vp run dev` in an agent's own shell does not attach to this lifecycle.
-- **State and ports:** Linked worktrees default to `<worktree>/.iglo.code/userdata`, outranking `IGLO_CODE_HOME`. Any other checkout (main checkout, plain clone) uses `IGLO_CODE_HOME` when set, otherwise `~/.iglo.code/dev`, and checkouts sharing it share one database and can run one server at a time. An explicit `--home-dir` wins in both cases. A home of `~/.iglo.code` still selects `~/.iglo.code/dev`, because `~/.iglo.code/userdata` is the live install. Never run a dev server against it; see [test data](../../AGENTS.md#test-data).
+- **State and ports:** Linked worktrees default to `<worktree>/.iglo.code/userdata`, outranking `IGLO_CODE_HOME`. Any other checkout (main checkout, plain clone) uses `IGLO_CODE_HOME` when set, otherwise `~/.iglo.code/dev`, and checkouts sharing it share one database and can run one server at a time. An explicit `--home-dir` wins in both cases. A home of `~/.iglo.code` still selects `~/.iglo.code/dev`, because `~/.iglo.code/userdata` is the live install. Never run a dev server against it; see [test data](../../AGENTS.md#dev-servers-and-test-data).
 - **Seeding:** The first start in a worktree seeds its empty database from a read-only copy of `~/.iglo.code/userdata/statev2.sqlite` when it is at most 500 MiB (larger sources warn and start empty; `--no-seed` or `IGLO_CODE_DEV_SEED=0` skips). Seeding targets only a worktree's own `.iglo.code`. For a plain clone run `vp run migrate-dev-db --base-dir <clone>/.iglo.code`, then `vp run dev --home-dir <clone>/.iglo.code`. `vp run migrate-dev-db` with dev stopped refreshes manually and may use substantial disk before pruning.
 - **iglo.memory:** Dev servers do not install or update the managed `iglo.memory` copy on their own, so fresh worktrees skip the download; install it from Settings (`memory.install`) when a flow needs it.
 - Read actual ports from `[dev-runner]` output; worktrees derive stable preferences from their path and occupied ports shift them (`IGLO_CODE_PORT_OFFSET` / `IGLO_CODE_DEV_INSTANCE` override).
 - **Resource monitor:** First start builds `native/resource-monitor` via Cargo when missing; without Rust, dev starts with a warning and no process telemetry (`vp run build:resource-monitor` after installing Rust).
 - **Startup profiling:** `vp run profile:startup` captures the first 20 s of server processes under `.iglo.code/startup-profiles/<timestamp>`.
+
+### Dev state
+
+Never serve from `~/.iglo.code/userdata`. The [dev runner](../../scripts/dev-runner.ts) selects the home.
+The [server](../../apps/server/src/config.ts) chooses the state directory inside it.
+An isolated `--home-dir <home>` overrides both defaults and uses `<home>/userdata`. Only the linked worktree’s own `.iglo.code` home seeds automatically.
+
+- **Linked worktree** — the default `<worktree>/.iglo.code/userdata` takes precedence over `IGLO_CODE_HOME`. First start seeds an empty worktree from a read-only snapshot of the live database if it is at most 500 MiB. Use `--no-seed` or `IGLO_CODE_DEV_SEED=0` to skip.
+- **Plain clone or main checkout** — the default is `~/.iglo.code/dev`. Passing `~/.iglo.code/dev` as the home would add an extra directory.
+- **Manual refresh** — follow [the live-install rules](../../AGENTS.md#the-four-ways-to-hurt-yourself). The [migration](../../apps/server/scripts/migrate-dev-db.ts) replaces the destination and needs room for the full snapshot before pruning. Its `--base-dir` and the runner's `--home-dir` must name the same isolated home.
 
 ### Measure history reads locally
 

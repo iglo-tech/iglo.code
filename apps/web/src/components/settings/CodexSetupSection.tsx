@@ -80,10 +80,8 @@ interface CodexSetupSectionProps {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
   readonly provider: ServerProvider | undefined;
-  readonly mode: "managed" | "existing";
   readonly enabled: boolean;
   readonly readOnly?: boolean;
-  readonly onModeChange: (mode: "managed" | "existing") => void;
   readonly autoStart?: boolean;
   readonly onAutoStartConsumed?: () => void;
   readonly onSignInCancelled?: (() => void) | undefined;
@@ -91,21 +89,19 @@ interface CodexSetupSectionProps {
 
 export function CodexSetupSection(props: CodexSetupSectionProps) {
   const gt = useGT();
-  const content =
-    props.mode === "existing" ? null : !props.provider?.setup?.canAuthenticate ? (
-      <SettingsRow
-        title={gt`ChatGPT account`}
-        description={<SignInStatus busy>{gt`Preparing sign-in…`}</SignInStatus>}
-      />
-    ) : (
-      <ManagedCodexSetup
-        key={`${props.environmentId}:${props.instanceId}`}
-        {...props}
-        autoStart={props.autoStart === true}
-        onAutoStartConsumed={() => props.onAutoStartConsumed?.()}
-      />
-    );
-  return content;
+  return !props.provider?.setup?.canAuthenticate ? (
+    <SettingsRow
+      title={gt`ChatGPT account`}
+      description={<SignInStatus busy>{gt`Preparing sign-in…`}</SignInStatus>}
+    />
+  ) : (
+    <ManagedCodexSetup
+      key={`${props.environmentId}:${props.instanceId}`}
+      {...props}
+      autoStart={props.autoStart === true}
+      onAutoStartConsumed={() => props.onAutoStartConsumed?.()}
+    />
+  );
 }
 
 export function AddManagedCodexAccountDialog({
@@ -131,14 +127,11 @@ export function AddManagedCodexAccountDialog({
           environmentId={environmentId}
           instanceId={instanceId}
           provider={provider}
-          mode="managed"
           enabled
           readOnly={!canManageProviders}
           autoStart
           onAutoStartConsumed={noop}
-          onModeChange={noop}
           onSignInCancelled={onClose}
-          allowExistingCli={false}
         />
       )}
     />
@@ -151,15 +144,12 @@ function ManagedCodexSetup({
   provider,
   enabled,
   readOnly,
-  onModeChange,
   autoStart,
   onAutoStartConsumed,
-  allowExistingCli = true,
   onSignInCancelled,
 }: CodexSetupSectionProps & {
   readonly autoStart: boolean;
   readonly onAutoStartConsumed: () => void;
-  readonly allowExistingCli?: boolean;
 }) {
   const resolveMessage = useMessages();
   const gt = useGT();
@@ -878,16 +868,6 @@ function ManagedCodexSetup({
                 >
                   {hasSavedAccount ? gt`Reconnect account` : gt`Continue with ChatGPT`}
                 </ChatGptConnectionButton>
-                {allowExistingCli ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={readOnly || busy}
-                    onClick={() => onModeChange("existing")}
-                  >
-                    <T>Use existing CLI</T>
-                  </Button>
-                ) : null}
               </>
             )}
           </div>

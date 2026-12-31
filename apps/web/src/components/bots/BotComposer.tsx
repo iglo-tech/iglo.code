@@ -213,6 +213,7 @@ export function BotComposer({
 
   const { addComposerAttachments, removeComposerImage, foldPastedText } =
     useComposerAttachmentIntake({
+      isPasteAsTextShortcutTaken: () => false,
       activeThreadId: disabled || answered ? null : ThreadId.make(draftKey),
       activePendingProgress: null,
       activePendingIsResponding: false,

@@ -8,17 +8,10 @@ import * as NodeFS from "node:fs";
  * of evaluation) loads; everything else defers to the real CLI in ./binCli.ts.
  */
 import { MINIMUM_BUN_VERSION, isSupportedBunVersion } from "@t3tools/shared/bunRuntime";
-import { isEntrypoint } from "./entrypoint.ts";
 
 function ignoreOutputError(): void {}
 
-if (
-  isEntrypoint({
-    moduleUrl: import.meta.url,
-    entryPath: process.argv[1],
-    runtimeMain: import.meta.main,
-  })
-) {
+if (import.meta.main) {
   if (!isSupportedBunVersion(process.versions.bun)) {
     process.stderr.write(
       `iglo.code requires Bun ${MINIMUM_BUN_VERSION} or newer. Run this CLI with Bun.\n`,

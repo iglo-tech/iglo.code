@@ -211,13 +211,17 @@ export function decideFoldPastedComposerText(input: {
 export function notifyLargePasteAttached(
   attached: Pick<ComposerFileAttachment, "name" | "sizeBytes">,
   resolve: MessageResolver,
+  pasteAsTextShortcutTaken: boolean,
 ): void {
+  const size = formatAttachmentSize(attached.sizeBytes, resolve, getFormattingLocale());
   toastManager.add({
     type: "info",
     title: resolve(msg`Large paste attached as ${{ name: attached.name }}`),
-    description: resolve(
-      msg`${{ size: formatAttachmentSize(attached.sizeBytes, resolve, getFormattingLocale()) }} · Use ${{ shortcut: isMacPlatform(navigator.platform) ? "⌘⇧V" : "Ctrl+Shift+V" }} to keep a large paste inline.`,
-    ),
+    description: pasteAsTextShortcutTaken
+      ? size
+      : resolve(
+          msg`${{ size }} · Use ${{ shortcut: isMacPlatform(navigator.platform) ? "⌘⇧V" : "Ctrl+Shift+V" }} to keep a large paste inline.`,
+        ),
     data: { hideCopyButton: true },
   });
 }

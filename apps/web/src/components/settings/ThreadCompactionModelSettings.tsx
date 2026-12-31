@@ -82,7 +82,7 @@ export function ThreadCompactionModelSettings({
               instanceEntries={compactionTargets.entries}
               modelOptionsByInstance={compactionOptions}
               triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-              triggerAriaLabel={gt`Thread compaction model`}
+              settingLabel={gt`Thread compaction model`}
               {...(mixedCompactionModel
                 ? { triggerLabel: gt`Mixed` }
                 : compactionSelection === null

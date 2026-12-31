@@ -157,6 +157,17 @@ const RELEASED_MIGRATIONS = [
   [184, "ScopedMessageSearchThreadTriggers"],
   [185, "RefreshEscapeSearchText"],
   [186, "WorkflowStepMessage"],
+  [187, "DeletedThreadCleanupClaims"],
+  [188, "LatestAuthoredMessageIndex"],
+  [189, "FewerEventIndexWrites"],
+  [190, "ResumingMessageIndex"],
+  [191, "RunningNativeSubagentIndex"],
+  [192, "RefreshMultilineInlineCodeSearchText"],
+  [193, "SharedSessionSubagentIndexes"],
+  [194, "LaunchNotices"],
+  [195, "ShellLaunchOwners"],
+  [196, "DefaultBotInteractionMode"],
+  [197, "LaunchNoticeSourceRun"],
 ] as const;
 
 const layer = it.layer(Layer.mergeAll(NodeSqliteClient.layer({ filename: ":memory:" })));

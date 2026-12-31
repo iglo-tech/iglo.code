@@ -209,7 +209,6 @@ const preferences = [
   "sidebarRowLayout",
   "sidebarRowLayoutSetAt",
   "sidebarWorkingShelfEnabled",
-  "sidebarThreadGroupTint",
   "sidebarProjectGroupingMode",
   "sidebarProjectGroupingOverrides",
   "sidebarProjectSortOrder",

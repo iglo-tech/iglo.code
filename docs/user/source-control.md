@@ -1,259 +1,83 @@
-# Source control
-
-iglo.code integrates with GitHub, GitLab, Forgejo, Gitea, Bitbucket Cloud and Data Center, Azure DevOps, GitCafe, Cursor Origin, Linear, and Jira Cloud to clone/publish repos, review and merge pull requests, manage issues, and watch CI.
+# Git, diffs and pull requests
 
 ## Connect an account
 
-Install Git and authenticate on the machine running your iglo.code server (for remote environments, do this on the remote machine), then click **Rescan** in **Settings → Source control & issues**.
+Install Git and sign in on the machine running your agents. Enable the host in **Settings → Source control & issues** and choose **Rescan**. Git clone, fetch and push need their own SSH or HTTPS credentials.
 
-| Host                      | Setup                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **GitHub**                | 1) Save a token in **Settings → Source control & issues → GitHub**, 2) set `GH_TOKEN` (`GH_ENTERPRISE_TOKEN` + `GH_HOST` for Enterprise), or 3) sign in with [GitHub CLI](https://cli.github.com/) 2.81.0+ (`gh auth login`; use `--hostname` for Enterprise). Pick accounts or disable hosts in Settings when multiple `gh` logins exist.                                                                                         |
-| **GitLab**                | Install [GitLab CLI](https://gitlab.com/gitlab-org/cli) and run `glab auth login`. Images and videos uploaded to a private project's merge requests load through this login on GitLab 17.4+; older versions show them as unavailable.                                                                                                                                                                                              |
-| **Forgejo / Gitea**       | Install [`fj`](https://codeberg.org/forgejo-contrib/forgejo-cli) (`fj --host https://your-server auth add-token`) or [`gt`](https://gitea.com/gitea/cli) 2.0+ (`gt auth login --host https://your-server`; it replaces the archived `tea`, so sign in again). Prefers `fj`, falls back to `gt` (use `gt` for subpath-hosted servers). Use full URLs when multiple servers exist.                                                   |
-| **Bitbucket**             | Save a repo/project/workspace **Access token** or **Atlassian email + API token** (see [Bitbucket tokens](#bitbucket-tokens) for what access each token needs) in **Settings → Source control & issues → Bitbucket**, or set `IGLO_CODE_BITBUCKET_ACCESS_TOKEN` / `IGLO_CODE_BITBUCKET_EMAIL` + `IGLO_CODE_BITBUCKET_API_TOKEN` in the server env (or [`service.env`](./background-service.md#configure-the-service-environment)). |
-| **Bitbucket Data Center** | Save your **Server URL** and an **HTTP access token** in **Settings → Source control & issues → Bitbucket Data Center** (see [Bitbucket Data Center](#bitbucket-data-center)).                                                                                                                                                                                                                                                     |
-| **Azure DevOps**          | Install [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/), run `az extension add --name azure-devops`, then `az login`.                                                                                                                                                                                                                                                                                                    |
-| **GitCafe**               | Save a token in Settings, set `CAFE_TOKEN` (+ `CAFE_HOST`), or install `@gitcafe/cli` and run `cafe auth login --host https://git.cafe/api`. Line comments are not yet supported; stack merges/updates are native.                                                                                                                                                                                                                 |
-| **Cursor Origin**         | Install [Origin CLI](https://cursor.com/docs/origin/cli) and run `origin auth login` (`origin auth setup-git` if push prompts for credentials). Uses private HTTPS repos; GitHub-mirrored PRs stay on GitHub.                                                                                                                                                                                                                      |
-| **TanStack Source**       | Save a token in Settings, set `SRC_TOKEN`, or run `src auth login --web`. Supports live CI logs, private PRs on public repos, and issues.                                                                                                                                                                                                                                                                                          |
+| Host            | Sign in                                                                                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub          | [`gh`](https://cli.github.com/) 2.81.0+ → `gh auth login`, a saved token or `GH_TOKEN`. For Enterprise use `--hostname` or `GH_ENTERPRISE_TOKEN` and `GH_HOST`. |
+| GitLab          | [`glab auth login`](https://gitlab.com/gitlab-org/cli)                                                                                                          |
+| Forgejo / Gitea | `fj --host https://your-server auth add-token` or `gt auth login --host https://your-server`. See [Forgejo and Gitea](#forgejo-and-gitea).                      |
+| Bitbucket       | [Cloud token](#bitbucket-tokens) or [Data Center](#bitbucket-data-center)                                                                                       |
+| Azure DevOps    | `az extension add --name azure-devops` then `az login`                                                                                                          |
+| GitCafe         | Saved token, `CAFE_TOKEN` and `CAFE_HOST`, or `cafe auth login --host https://git.cafe/api`                                                                     |
+| Cursor Origin   | `origin auth login` then `origin auth setup-git` if push prompts                                                                                                |
+| TanStack Source | Saved token, `SRC_TOKEN` or `src auth login --web`                                                                                                              |
 
 ### Several GitHub accounts
 
-With more than one `gh` login on a host, pick a login per repository owner (such as your company's organization) under **Settings → Source control & issues → GitHub**, and per repository in a project's **Source control** settings. A repository's choice wins over its owner's, then the host's account, then the active `gh` login; a login `gh` no longer holds falls through to the next. A saved token or `GH_TOKEN` still wins over every choice. Choices are set in the web client.
+Update all clients first. Select a `gh` account per owner in **Source control & issues → GitHub** or per repository in project **Source control**. Saved tokens and `GH_TOKEN` override these choices. Otherwise iglo.code tries repository, owner, host, then active `gh` login.
 
-The choice covers iglo.code's own GitHub reads and writes, and agents: Codex, Claude, Antigravity, OpenCode, Pi, Muse, Kiro, and ACP registry agents get the chosen login's token as `GH_TOKEN` on github.com and GHE.com, so `gh` in their session acts as that account. Cursor and external OpenCode servers keep their own credentials, as does GitHub Copilot unless its instance sets `COPILOT_GITHUB_TOKEN`, and on GitHub Enterprise Server agents keep `gh`'s login for that host. A provider instance that sets its own `GH_TOKEN` or `GITHUB_TOKEN` keeps it. Claude picks up a changed choice on its next turn; other agents keep the token they started with until their session restarts, so stop the thread or restart the server after changing an account. Git clone, fetch, and push keep using Git's own credentials.
-
-Update the server and every connected client before using these choices: an older client can drop them when it changes a host's account.
-
-### Bitbucket tokens
-
-- **Access token**: Create it in the settings of the repository, project, or workspace it should reach. It reaches nothing else. Give it read and write access to repositories and pull requests. A read-only token can show pull requests but cannot open, comment on, or merge them. For agents to read the logs of a failed pipeline, also give it read access to Pipelines; to run the pipeline again, write access too. To publish new repositories, use a workspace access token and also give it the `repository:admin` scope. A repository or project access token cannot publish.
-- **Atlassian email + API token**: The token reaches every repository your Atlassian account can. Click **Create an API token** under the API token field. It opens Atlassian's token page with the Bitbucket app, every scope iglo.code uses, and a 30-day expiry already selected. You can change the expiry before you create the token. The scopes are `read:user`, `read:workspace`, `read:repository`, `write:repository`, `admin:repository`, `read:pullrequest`, `write:pullrequest`, `read:pipeline`, and `write:pipeline` (each ending in `:bitbucket`). `admin:repository` is only needed to publish new repositories. `read:pipeline` lets agents read the logs of a failed pipeline, and `write:pipeline` lets them run it again; a token created without them keeps working for everything else. Use the same scopes for a token you set in the server env. A saved access token wins over the API token, so clear the **Access token** field when you switch to an API token.
-
-### Bitbucket Data Center
-
-For a Bitbucket your company runs itself, version 8 or later. Bitbucket Cloud (`bitbucket.org`) has its own settings, and you can use both.
-
-- **Server URL**: The address you open Bitbucket at, such as `https://git.example.com` or `https://example.com/bitbucket`. The host can have any name. SSH remotes are recognized too, even when SSH uses another host name.
-- **HTTP access token**: In Bitbucket, open **Manage account → HTTP access tokens** and create one with write access to repositories. Everything you do from iglo.code is done as the account the token belongs to. Creating repositories in a project also needs admin access to that project.
-
-Name repositories as `PROJECT/repository`, or `~user/repository` for a personal one. Tasks show as unresolved comments, and resolving one completes the task. iglo.code connects to one Data Center server at a time.
-
-> Note: Git `push` and `clone` still require Git SSH/HTTPS credentials on the server, separate from API tokens.
-
-> Note: With several `gt` servers and no `fj` login, `owner/repo` and newly published repositories go to `gt`'s default server (`gt config set default_host https://your-server`). With several `gt` accounts on one server, pick one with `gt auth switch <user> --host https://your-server`. If an SSH remote uses a different host name than the server's web address, run `gt config set ssh_host <ssh-host> --host https://your-server`.
-
-## Show Git actions
-
-The web client hides **Git actions** by default, even after an update if you have no saved preference. To show the row, turn on **Git actions** in the thread details card's right-click menu or in **Settings → Appearance → Thread details**.
-
-Select **Cancel** during **Push** or **Commit & push** to stop the action. This keeps any completed commits and won't undo a push the remote already accepted.
-
-## Start, clone, or publish a project
-
-- **New project**: Run **New project** from the command palette (`Cmd/Ctrl+K`) or **Add Project** to initialize a new Git repo in `~/.iglo.code/projects/<slug>` with a README, icon, and first commit (optionally creating a private GitHub repo).
-- **Clone**: Use **Add Project** to pick a host (enable non-GitHub hosts in **Settings → Source control & issues**) or paste a Git URL or web page URL. Cloning runs in the background so you can draft your first prompt immediately; falls back to HTTPS if SSH auth fails, and to SSH if GitHub HTTPS auth fails. Enable **Clone into host folders** (**Settings → Threads**) for `ghq`-style `<host>/<owner>/<repo>` paths.
-- **Publish**: For a local repo without a remote, choose **Publish Repository** in [Git actions](#show-git-actions) to create the remote, add `origin`, and push commits.
-
-## Review turn changes
-
-A turn's changed files and diff show only the turn's own work. When a turn pulls, merges, or
-rebases, the files Git brought in are left out. A file stays in the list when the turn edited it,
-committed it, or fixed a conflict in it. Use the branch comparison to review everything that changed
-against your base branch. Restore still returns the complete saved workspace.
-
-In a [project with several repositories](multi-repo-projects.md),
-the Diff pane shows every repository the turn changed. Use the repository picker next to the source picker to narrow the diff to one of
-them. Paths in the diff start at the thread's folder, so the same file name in two repositories
-stays apart. This works when the project folder itself is not a Git repository; the branch
-comparison and uncommitted changes read one repository at a time, chosen from the same picker.
-
-The thread details panel lists each repository the thread has changed, most recent first, with its
-branch and uncommitted changes. Expand one to commit, push, or open a pull request in that
-repository; a pull request opened there, or already open for its branch when a turn ends, is linked
-to the thread. **Other repositories...** adds any other repository of the project to the list until you
-reload. In a worktree thread of a project with several repositories it adds a worktree of that
-repository to the thread instead; see [Worktree threads](multi-repo-projects.md#worktree-threads). A
-worktree thread of a single repository does not offer it.
-
-Open the Diff pane source picker and choose **Commits** to review one local
-commit at a time. The list shows the newest 100 commits in the branch comparison. A merge commit
-shows its changes against its first parent.
-
-A commit link from a supported code host opens in the Diff pane when the thread's repository has
-that commit locally, on any branch. Otherwise a pull request commit link opens the pull request. Other
-commit links follow your **Open links in** setting; on web, when that opens a new tab, iglo.code first
-shows an **Open link** button. Command/Ctrl+Click always opens the link in your browser. Commit links follow the **Open pull requests in iglo.code**
-setting in **Settings → Diffs**.
-
-## Connect an account
-
-Install Git and configure authentication on the machine running your iglo.code server. For a remote
-environment, do this on the remote machine. After signing in, open **Settings → Source control & issues**
-and choose **Rescan**.
-
-### GitHub
-
-iglo.code talks to GitHub's API directly and only needs a token. Any of these works, in this
-order of precedence:
-
-1. A token saved in **Settings → Source control & issues → GitHub**. It is kept in the server's secret
-   store, and works without the GitHub CLI.
-2. `GH_TOKEN` (`GH_ENTERPRISE_TOKEN` with `GH_HOST` for GitHub Enterprise Server) in the
-   server's environment.
-3. [GitHub CLI](https://cli.github.com/) 2.81.0 or newer, signed in with `gh auth login`.
-
-If `gh` is signed in to several accounts or hosts, expand **GitHub** in the same place to pick
-the account each host uses or turn a host off. A saved token or `GH_TOKEN` takes precedence
-over that choice; a host turned off stays off either way.
-
-For GitHub Enterprise, sign in with `gh auth login --hostname YOUR_HOST`. iglo.code treats a
-custom server name as GitHub once it has a credential for that host.
+Restart agent sessions after switching and verify the account before writing. Explicit provider credentials, external OpenCode, Grok Build, Copilot and Enterprise Server can use different logins. See [Copilot](./providers-copilot.md).
 
 ### Forgejo and Gitea
 
-Install [Forgejo CLI (`fj`)](https://codeberg.org/forgejo-contrib/forgejo-cli) or
-[Gitea CLI (`gt`)](https://gitea.com/gitea/cli) 2.0 or later on your iglo.code server.
-Sign in with `fj --host https://your-server auth add-token` or `gt auth login --host https://your-server`. `gt` replaces the archived `tea`, so sign in again if you used `tea` before.
-Repeat for each server you use, including Codeberg.
+Install [`fj`](https://codeberg.org/forgejo-contrib/forgejo-cli) or [`gt`](https://gitea.com/gitea/cli) 2.0+. `gt` replaces the archived `tea`, so sign in again if you used `tea`. iglo.code prefers a matching `fj` login and falls back to `gt`. Servers under a URL subpath always use `gt`.
 
-iglo.code prefers a matching `fj` login and falls back to `gt` when `fj` is unavailable
-or has no login for that server. Once an account is selected, failed actions stay on that
-account. Settings shows the detected CLI. Forgejo and Gitea share one integration entry.
-Servers hosted under a URL subpath, such as `https://example.com/forgejo`, use `gt` because
-fj does not preserve the subpath when checking its account.
+With several servers use full URLs. `owner/repo` and newly published repositories go to `gt`'s default server, set with `gt config set default_host https://your-server`. Select one of several accounts with `gt auth switch <user> --host https://your-server`.
 
-When cloning or publishing, use a full repository URL to select a specific server.
-You can use `owner/repo` when only one fj server is configured, or with your default `gt`
-server when fj is unavailable or unconfigured. With multiple fj servers, use the full URL.
-With several `gt` servers and no `fj` login, `owner/repo` and newly published repositories go to `gt`'s default server; set it with `gt config set default_host https://your-server`. If you have several `gt` accounts on one server, select one with
-`gt auth switch <user> --host https://your-server`. If an SSH remote uses a different host name than the server's web address, run `gt config set ssh_host <ssh-host> --host https://your-server`. Git push and clone also need Git credentials or an SSH key
-for that server.
+### Bitbucket tokens
 
-Open **Issues** from the sidebar utility row or **Open issues** in the command palette to browse, filter, search, save views, comment, edit, and transition issues across GitHub, GitLab, Azure DevOps, Forgejo, Linear, and Jira Cloud.
+In **Source control & issues → Bitbucket Cloud**, prefer a repository, project or workspace access token. Grant repository and PR read/write, pipeline read for logs or write for reruns. Publishing requires a workspace token with `repository:admin`.
 
-- **Linear**: Connect an API key in **Settings → Source control & issues** and bind one or more teams per project (supports multiple Linear accounts). Agents file new issues in the first bound team unless another is named. An issue linked by its full URL needs no binding: any thread, No project threads included, can open and change an issue from a connected workspace, as far as your Linear account allows.
-- **Jira Cloud**: Connect your site (`yourteam.atlassian.net`), account email, and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens) in **Settings → Source control & issues**, then bind Jira projects (supports multiple Jira sites and accounts). Issues move along their workflow's transitions; reactions and linked pull requests are not available, and new issues are filed as a Task. On a Jira Service Management issue, a comment is an **Internal note** the customer never sees unless you switch it to **Reply to customer** before sending.
-- **Link to threads**: Click **Link to this thread** on an issue beside a thread (or let agents call `link_issue`) to track it in **Linked items**.
-- Remote issue writes require the `source-control:write` scope.
+For account-wide access, clear **Access token** first and use your Atlassian email and **Create an API token**. Review the preselected permissions and expiry. Server equivalents are `IGLO_CODE_BITBUCKET_ACCESS_TOKEN` or `IGLO_CODE_BITBUCKET_EMAIL` and `IGLO_CODE_BITBUCKET_API_TOKEN`.
 
-## Troubleshooting
+### Bitbucket Data Center
 
-- **Not authenticated:** run the provider's login command on the server, then rescan. For Bitbucket,
-  check the credentials saved in Settings → Source control & issues, or confirm the running server received
-  the environment variables.
-- **GitHub sign-in cannot be verified:** update GitHub CLI to at least 2.81.0, or save a token in Settings → Source control & issues.
-- **Push fails despite a connected account:** check the Git remote's credentials. SSH and HTTPS
-  remotes can require separate setup from the hosting provider's API access.
-- **Background fetch or start from origin cannot authenticate, but `git fetch` works:** these fetches
-  never prompt, so iglo.code clears `GIT_ASKPASS` for them. If a helper that never opens a dialog or
-  waits for input supplies your credentials, set `IGLO_CODE_GIT_PRESERVE_ASKPASS=1` in the server's
-  environment (for the background service, in [`service.env`](./background-service.md#configure-the-service-environment)).
-- **A review cannot load:** open it on the host website while resolving connectivity, permissions,
-  or rate limits.
+For version 8+, save the server's web URL including any subpath and a repository-write token from **Manage account → HTTP access tokens**. Use `PROJECT/repository` or `~user/repository`. Creating repositories needs project admin access.
 
-## Linked pull requests
+## Show Git actions
 
-A thread can hold several pull requests, including reviews from another repository on the same host.
-Use **Link pull request** in the command palette or **Linked items** panel, or right-click a
-pull request link in the conversation. Creating a pull request from Git actions links it automatically,
-and so does an agent creating one with `gh pr create` or `glab mr create`. Agents can link other
-pull requests with the `link_pull_request` tool. For a custom review URL, give the agent the full URL, the
-repository path, and the numeric review ID. Without a supported hosting integration, the link is
-saved but its status cannot be tracked.
+**Git actions** are hidden by default. Enable **Settings → Appearance → Thread details → Git actions**. Canceling a push leaves completed commits and any accepted push in place.
 
-Agents can also read, open, update, reply on, and merge pull requests in the thread's repository
-through iglo.code's own tools, which use the same sign-in as the Pull requests page. An agent merges
-only the commit it last read: if someone pushed since, the merge is refused. On github.com an
-agent can also land a GitHub stack in one merge, like **Merge stack** below.
+## Start, clone, or publish a project
 
-Use **Link pull request to thread** in the command palette to keep a pull request with the thread. From a review
-on the Pull requests page, **Link to thread** lets you search for an active thread. The review header
-also lists the threads that link to it, including archived threads, so you can return to their context.
+Choose **Add Project** to select a host or paste a Git URL. **New project** initializes a repository under `~/.iglo.code/projects`. Enable **Settings → Threads → Clone into host folders** for `<host>/<owner>/<repo>` paths. For a local repo without a remote, **Git actions → Publish Repository** adds `origin` and pushes your commits.
 
-Thread badges show a stack's layer count or the current review number with a count of additional
-links. Clicking a badge with more than one review opens the **Linked items** panel.
-Linking and unlinking are available in the web app.
+## Review turn changes
 
-The **Linked items** panel lists every review and groups stacks. Unlink a review from its
-row menu. An unlinked stack layer stays out of later syncs. Open linked reviews refresh on the server;
-closed reviews refresh periodically so reopening one on the host is detected. Merged reviews refresh
-when requested. Settling a thread refreshes its open and closed reviews once; after that they stop refreshing until you unsettle it. With **Auto-settle merged threads** enabled, a thread can settle after every linked
-review is terminal. An open or unsynced link keeps it active.
+Open **Diff** in the right panel. In the source picker choose **Latest turn** or **Turn** and a number. Select lines and leave comments, then send the collected feedback from the composer. These comments go to the agent.
 
-Ask the agent to watch, monitor, or babysit a pull request and it calls `watch_pull_request`. While
-the thread is active, the server checks the pull request every two minutes and wakes the agent when a
-check fails or waits for a maintainer's approval, the required checks pass, the other checks finish after a failure, someone else comments or reviews, or the branch starts to
-conflict. On github.com it also wakes the agent, with GitHub's reason, when the merge queue drops
-the pull request without merging it. Threads in a project that watch the same pull request share one check. On hosts like Forgejo that
-report check results but send no live updates, it also polls running checks every 30 seconds. On GitHub, a check
-first asks whether anything changed and reads the pull request only when it did, which keeps
-watching inside GitHub's rate limit. Comments from your own account do not wake it. When the pull
-request merges or closes, watching ends, and the agent is woken once unless it merged or closed the
-pull request itself with the host's CLI. A reopened pull request needs a new watch. Watching also ends after 10 wakes in a row that bring only comments, after 8
-failed reads in a row, or when you press Stop on the thread. A rate limit only pauses watching.
-Settling or archiving a thread also ends all its watches. Unsettle the thread before starting a new
-watch. Watching a pull request again does not repeat check or conflict news its last
-watch already reported; unlinking the pull request clears that. Subagents cannot watch pull requests; the thread that delegated to them does. To start or stop
-it yourself, use the row menu in the **Linked items** panel. In the thread details card, a
-watched pull request shows an eye; click it to stop watching.
+- **Uncommitted** shows working changes. **Changes** compares against the base branch. **Commits** lists up to 100 recent local commits. Use the repository picker for [multi-repo projects](./multi-repo-projects.md).
+- Search loaded files with `Cmd/Ctrl+F`. Change layout, colors or whitespace handling in **Settings → Diffs & pull requests**.
+- Open workspace files from the diff or chat. Edits save automatically and require `filesystem:write` remotely. Outside files are read-only. If an agent changes a file while you edit it, iglo.code keeps both texts and asks which to use. Use **Open in panel** to keep a file beside chat, or change **Settings → Chat → Open file links in**.
 
-A watched thread counts as working while the pull request still has checks running, so it stays in
-the **Working** section, including after the agent pushes a fix. Once every check has finished,
-including review bots that report as checks, the thread returns to your inbox: what happens next is
-up to a person. That includes a workflow waiting for a maintainer to approve it, which runs only
-once someone does. If you ask the agent to act on the pull request itself, such as merging it once
-a teammate approves, the thread stays in **Working** until the pull request merges or closes. The
-watch stays on and still wakes the agent on new comments, failed checks or conflicts, and a watched
-thread never auto-settles.
+## Create, review, and merge pull requests
 
-Cross-repository links use a project on the same host. Azure DevOps reviews require a project checked
-out from the matching organization and repository.
+Use **Git actions** to commit, push and open a PR. In **Pull requests**, draft comments stay local until submitted. **Load new commits** before submitting or merging if the branch changed.
 
-## Issues
+- Enable **Settings → Source control & issues → Review guides**, then **Guide → Write guide** for a Claude or Codex walkthrough. Use **Rewrite guide** after pushes.
+- To route PRs through another machine signed into the same account, enable **Settings → Environments → Pull request sharing** on both. Grant **Read and act** only to machines you control.
 
-The Issues page lists the issues of every project whose remote is on GitHub, GitLab, Azure
-DevOps or Forgejo, grouped per tracker account. Open it from the sidebar's utility row or with
-**Open issues** in the command palette. Filter by open or closed, by your involvement
-(assigned, opened by you, mentioning you), and by tracker. Under **Projects**, uncheck the
-projects you do not want to see; the list remembers them, and a project you add later shows.
-The search box asks the tracker itself where it can search. Press **Load more** at the end of a group to read further back.
-The **Views** menu saves and restores a search, filter, and sort setup, as it does for pull
-requests.
+## Linked pull requests and watching
 
-To list Linear issues beside a project's, connect Linear with an API key under
-Settings → Source control & issues, then pick one or more teams for that project there. Pick
-another team at any time to add it; uncheck every team to unbind the project. Each team's
-issues appear in the Linear group of the issue list, sorted with the rest by last update, and
-each can be loaded further on its own. Agents file new issues in the first team picked unless you name another bound team. To
-connect another Linear workspace or user, add another account in the same place; each project
-reads its teams through the account you picked them under.
+Manage PRs in **Linked items**. Ask the parent agent to watch a PR or toggle the eye in thread details. Required checks passing, failures, approval requests, reviews, comments, conflicts and merge or closure can wake the agent. Toggle off to stop watching without stopping the thread.
 
-Select an issue to open it beside the list: description, comments, state changes, linked pull
-requests, labels, assignees, and reactions. Linked pull requests open in the same panel. You can
-comment, edit the title and description, change labels and assignees, react, and move it to
-another state when the tracker and your account allow it. Where a GitHub repository has issue
-statuses (Backlog, Todo, In progress, and so on), those are the states you move between, as a
-Linear team's workflow states are; elsewhere you close or reopen, with a close reason where the
-tracker records one. An issue read through a project that does not own its repository is shown read-only.
-
-An issue can be kept with a thread the way a pull request can: open it beside the thread (issue
-links in the conversation open there) and use **Link to this thread** in its header; **Unlink**
-undoes it. Click the issue badge in the thread sidebar to see its issues and pull requests in
-**Linked items**. Select an issue there to open it beside the thread. Agents link the issues they
-work on with the `link_issue` tool.
-
-Writing to a tracker over a remote connection requires the `source-control:write` scope.
+Watching also ends on merge, close, Stop, settlement, archive, ten consecutive comment-only wakes or eight consecutive read failures. Unsupported hosts can save links without tracking status. For a custom review URL, give the agent the full URL, repository path and numeric review ID.
 
 ## GitHub stacks
 
-The Pull requests page shows each PR's position in its GitHub stack. Open the stack badge in a
-review to navigate its layers. **Merge stack** submits the selected pull request and every unmerged
-layer below it to GitHub together, respecting branch rules and merge queues. The confirmation shows
-the scope and merge strategy. GitHub rebases the remaining stack after merging.
+**Merge stack** includes every open layer below the selected PR. **Rebase stack** rewrites remote branches bottom-up and can restart checks. It leaves your checkout alone.
 
-**Rebase stack** updates remote branches from bottom to top without changing your local checkout.
-It can rewrite history and restart checks. If a layer fails, earlier updates remain; resolve that
-layer before retrying. GitHub may require manual conflict resolution after a lower layer is amended,
-even when its changes look independent. Stack actions require an environment that supports them.
+## Issues
+
+Choose **Open issues** in the command palette and **Link to this thread** to track one. Remote writes require `source-control:write`. In **Settings → Source control & issues** connect:
+
+- **Linear** with an API key and project teams. New issues default to the first team. Full URLs can reach other issues your account can access.
+- **Jira Cloud** with site, email and [API token](https://id.atlassian.com/manage-profile/security/api-tokens), then bind projects. Service Management comments default to **Internal note**. Choose **Reply to customer** for a public reply.
+
+## Troubleshooting
+
+- **Background fetch or start from origin cannot authenticate, but `git fetch` works**: These fetches never prompt, so iglo.code clears `GIT_ASKPASS` for them. For a noninteractive helper, set both `GIT_ASKPASS` to the helper path and `IGLO_CODE_GIT_PRESERVE_ASKPASS=1` on the host, then restart. This preserves only Git’s helper. SSH prompts and interactive Git Credential Manager dialogs stay disabled. See [service.env](./background-service.md#configure-the-service-environment).
+- **Fork PR badge missing**: Set upstream with `git branch --set-upstream-to=<remote>/<branch>`.

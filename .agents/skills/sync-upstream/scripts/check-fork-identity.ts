@@ -17,6 +17,7 @@ const RULES: Rule[] = [
     pattern: /(?:process\.env\.|env\.|Config\.\w+\(\s*["'])T3_(?!ACP_)[A-Z0-9_]+/g,
   },
   { label: "~/.t3 or worktree .t3 path", pattern: /(?:^|[^A-Za-z0-9_.-])\.t3(?:\/|["'`]|$)/gm },
+  { label: "project folder .t3code", pattern: /(?:["'`/])\.t3code(?:\/|["'`]|$)/gm },
   { label: "git ref refs/t3", pattern: /refs\/t3/g },
   { label: "git config key t3-*", pattern: /[."]t3-merge-base/g },
   { label: "npx t3 command", pattern: /\b(?:npx|bunx) t3\b/g },
@@ -69,12 +70,7 @@ const TEST_ONLY_RULES = new Set(["env var T3_* read", "default port 3773"]);
 const TEST_PATH =
   /(?:\.test\.|\/test\/|\/testing\/|\/testkit\/|\/testFixtures\/|\/testUtils\/|\/fixtures\/|^apps\/server\/scripts\/|^scripts\/lib\/environment-smoke)/;
 
-const SKIP_PREFIXES = [
-  ".repos/",
-  ".agents/skills/sync-upstream/",
-  "pnpm-lock.yaml",
-  "docs/user/open-source-licenses.md",
-];
+const SKIP_PREFIXES = [".repos/", ".agents/skills/sync-upstream/", "pnpm-lock.yaml"];
 
 // Reviewed exceptions: [path prefix, rule label, why]. Keep each one justified.
 const ALLOW: [string, string, string][] = [
@@ -207,6 +203,11 @@ const ALLOW: [string, string, string][] = [
   ],
   [
     "docs/user/install.md",
+    "product name",
+    "the migration link names the upstream project users migrate from",
+  ],
+  [
+    "docs/user/README.md",
     "product name",
     "the migration link names the upstream project users migrate from",
   ],

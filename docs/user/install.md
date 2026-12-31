@@ -1,69 +1,32 @@
 # Install iglo.code
 
-iglo.code runs coding agents on your computer and lets you control them from a
-web app that the same server hosts. It is a [fork](./faq.md#what-is-iglocode) that installs
-side by side with the original: its own `iglo.code` command, `~/.iglo.code` home directory, and
-default port 4773. Set up the machine where the agents will work first.
+iglo.code runs coding agents on your computer and serves the web app that controls them. This [fork](./faq.md#what-is-iglocode) has its own `iglo.code` command, `~/.iglo.code` home directory and default port 4773, so it runs side by side with T3 Code.
+
+Install the command below on the computer with your code and run `iglo.code`. On the Welcome page choose **Set up** for one [provider](#providers), install it if needed and sign in. Choose **Start**, open a folder and select [New thread](./thread-sidebar.md#start-a-thread).
 
 ## Requirements
 
-Supported targets are macOS arm64, macOS x64 (Intel, macOS 13 or newer), Linux
-x64, and Linux arm64. Windows is not supported. Release archives include the Bun
-runtime for the server and its helpers; Node.js and npm are not required.
-Provider CLIs keep their own prerequisites.
-
-You need an installed, authenticated provider before starting a thread. You can
-launch iglo.code and configure providers afterwards.
+macOS 13 or newer (Apple silicon or Intel) or Linux (x64 or arm64). Windows is not supported. Release archives include the Bun runtime, so Node.js and npm are not required. Provider CLIs keep their own prerequisites.
 
 ## Command line
 
-On Apple Silicon Macs and Linux x64, install the [latest release](https://github.com/iglo-tech/iglo.code/releases/latest)
-with the command below. On Intel Macs and Linux arm64, [run from source](#run-from-source).
+On Apple Silicon Macs and Linux x64, install the [latest release](https://github.com/iglo-tech/iglo.code/releases/latest) to `~/.local/bin`. On Intel Macs and Linux arm64, [run from source](#run-from-source).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/iglo-tech/iglo.code/main/scripts/install.sh | sh
 ```
 
-This installs the `iglo.code` command to `~/.local/bin`. If that folder is not
-on your `PATH` yet, the installer says so and, for zsh, bash on Linux, and fish,
-prints a command to add it. If an `iglo.code` that the installer did not create
-is already there, it leaves that one alone and stops. Set
-`IGLO_CODE_CHANNEL=nightly` to install the nightly channel, or
-`IGLO_CODE_VERSION` to pin an exact version.
+Set `IGLO_CODE_CHANNEL=nightly` for nightly builds or `IGLO_CODE_VERSION=<ver>` to pin a version. The installer leaves an existing `iglo.code` that it did not create alone and stops.
 
-| Task                                             | Command                                                                        |
-| ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| Start the server and open the web app            | `iglo.code`                                                                    |
-| Start the server without a browser               | `iglo.code serve`                                                              |
-| Use it from your other devices                   | `iglo.code up` ([details](./remote-access.md))                                 |
-| Keep it running in the background (macOS, Linux) | `iglo.code service install` ([details](./background-service.md))               |
-| Move to the newest release                       | `iglo.code update` ([details](./updating.md))                                  |
-| Reclaim database space                           | `iglo.code doctor` ([details](./background-service.md#reclaim-database-space)) |
-| Remove it again                                  | `iglo.code uninstall`                                                          |
-
-Run `iglo.code help` or `iglo.code --help` for the full reference. To start in a
-new working directory, use an explicit path such as `iglo.code ./my-project`. A
-bare directory name is accepted only if it already exists.
-
-If `iglo.code` or `iglo.code start` reports an already running server, connect
-to that server instead. Stop it before starting a replacement, or use a
-different `--base-dir` for an independent server.
+Run `iglo.code` to open the web app, `iglo.code serve` for a headless server or [`iglo.code up`](./remote-access.md) for remote access. If a server already owns this data directory, use `iglo.code pair` to connect. Update with [`iglo.code update`](./updating.md). See the [CLI reference](./cli.md).
 
 ### Install the web app
 
-The web app can be installed as a standalone app window or home screen icon. In
-Chrome or Edge, use **Install** in the address bar or the browser menu. In
-Safari, use **File > Add to Dock** on macOS, or **Share > Add to Home Screen** on
-iOS.
-
-Browsers offer installation only over HTTPS or on `localhost`. To install on
-another device, connect through [Tailscale HTTPS](./remote-access.md#tailscale-https)
-rather than a plain HTTP address.
+In Chrome or Edge, use **Install** in the address bar or browser menu. In Safari, use **File → Add to Dock** on macOS or **Share → Add to Home Screen** on iOS. Browsers offer this only over HTTPS or on `localhost`, so on another device connect through [Tailscale HTTPS](./remote-access.md#tailscale-https).
 
 ### Run from source
 
-Install the Bun version named in the repository's `.bun-version` file and
-Vite+ for the contributor toolchain, then run:
+Install the Bun version named in `.bun-version` and [Vite+](../operations/00_development.md#first-checkout), then run:
 
 ```bash
 git clone https://github.com/iglo-tech/iglo.code.git
@@ -73,102 +36,37 @@ vp run --filter t3 build
 bun apps/server/src/bin.ts serve
 ```
 
-Add `--base-dir <dir>` to keep this server's data apart from an installed
-iglo.code, and `--no-browser` to skip opening the web app. For the development
-web client, use `vp run dev` and open its printed pairing URL. Vite+ and pnpm may
-use Node internally; that is separate from the Bun application runtime. See
-[Development](../operations/00_development.md) for setup.
-
-Source runs are updated with `git pull` and a rebuild; installed archives use
-`iglo.code update`.
+Add `--base-dir <dir>` to keep this server's data apart from an installed iglo.code and `--no-browser` to skip opening the web app. Update with `git pull` and a rebuild.
 
 ## Providers
 
-Open **Settings → Providers** in the web app, select the environment,
-and enable the provider you want. Installation, login, and configuration belong
-to that environment's machine, even when you connect from a phone or another
-computer.
+In **Settings → Providers**, select the machine running your agents. Choose **Add provider** for another account.
 
-| Provider            | Install and authenticate                                                                                                                |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Codex               | **Set up** on the Welcome page installs [Codex CLI](https://developers.openai.com/codex/cli) and signs in, or run `codex login`.        |
-| Claude              | **Set up** on the Welcome page installs [Claude Code](https://claude.com/product/claude-code) and signs in, or run `claude auth login`. |
-| Grok Build          | Enable Grok Build and sign in in Settings, or set `CURSOR_API_KEY`.                                                                     |
-| Kiro                | **Install** in Settings runs [Kiro CLI](https://kiro.dev/docs/cli/)'s installer (macOS and Linux), then run `kiro-cli login`.           |
-| OpenCode            | **Install** in Settings runs [OpenCode](https://opencode.ai)'s installer (macOS and Linux), then run `opencode auth login`.             |
-| Antigravity         | **Set up** on the Welcome page installs [`agy`](./providers-antigravity.md#install-and-update-agy) and signs in with Google.            |
-| Pi                  | Install [Pi](./providers-pi.md#set-up-pi) with Node.js 22.19 or newer, then run `pi` and `/login`.                                      |
-| Muse Code           | Install [Muse Code](https://dev.meta.ai/docs/muse-code) on the server, run `muse login`, then enable it in Settings → Providers.        |
-| fx                  | Install [fx](https://fx.sh) with `curl -fsSL https://fx.sh/setup.sh \| bash`, then run `fx login`.                                      |
-| GitHub Copilot      | Install the [Copilot CLI](./providers-copilot.md) with `curl -fsSL https://gh.io/copilot-install \| bash`, then sign in from Settings.  |
-| ACP Registry agents | Add other [ACP agents](./providers-acp.md#add-an-agent) from **Settings → Providers → Add provider → More agents**.                     |
+| Provider           | Install and authenticate                                                                                                                | Guide                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| **Codex**          | **Set up** on the Welcome page installs [Codex CLI](https://developers.openai.com/codex/cli) and signs in, or run `codex login`.        | [Codex](./providers-codex.md)             |
+| **Claude**         | **Set up** on the Welcome page installs [Claude Code](https://claude.com/product/claude-code) and signs in, or run `claude auth login`. | [Claude](./providers-claude.md)           |
+| **Grok Build**     | Enable Grok Build and sign in in Settings, or set `CURSOR_API_KEY`.                                                                     | [Grok Build](./providers-grok.md)         |
+| **Antigravity**    | **Set up** on the Welcome page installs Google's `agy` CLI and signs in with Google.                                                    | [Antigravity](./providers-antigravity.md) |
+| **OpenCode**       | **Install** in Settings runs [OpenCode](https://opencode.ai)'s installer, then run `opencode auth login`.                               | [OpenCode](./providers-opencode.md)       |
+| **Kiro**           | **Install** in Settings runs [Kiro CLI](https://kiro.dev/docs/cli/)'s installer, then run `kiro-cli login`.                             | [Kiro](./providers-kiro.md)               |
+| **Pi**             | Install [Pi](./providers-pi.md) (Node.js 22.19+) and run `pi` → `/login`.                                                               | [Pi](./providers-pi.md)                   |
+| **Muse Code**      | Install [Muse Code](https://dev.meta.ai/docs/muse-code) and run `muse login`.                                                           | [Muse Code](./providers-muse.md)          |
+| **fx**             | Install [fx](https://fx.sh) and run `fx login`.                                                                                         | [fx](./providers-fx.md)                   |
+| **GitHub Copilot** | **Install** in Settings runs GitHub's installer for the [Copilot CLI](./providers-copilot.md), then sign in from Settings.              | [GitHub Copilot](./providers-copilot.md)  |
+| **ACP Registry**   | Add other agents in **Settings → Providers → Add provider → More agents**.                                                              | [ACP](./providers-acp.md)                 |
 
-iglo.code has no install method of its own for provider CLIs. **Install** in a
-provider's settings, on the Welcome page, or from an agent runs the vendor's
-official installer on that machine (for example
-`curl -fsSL https://claude.ai/install.sh | bash`), shows the command and its
-output, and then links to the CLI where the installer put it. Each provider's
-settings show the path and version it links to.
+**Install** runs the vendor's official installer on that machine, shows the command and its output, and links to the CLI where the installer put it. Provider settings show that path and version. **Update** uses whatever installed the CLI (Homebrew, mise or a global package manager), or the CLI's own update command. Grok Build updates with iglo.code.
 
-iglo.code looks for provider CLIs on the server's `PATH`, plus `~/.local/bin`,
-mise shims, nvm's default Node, Bun, Volta, npm's `~/.npm-global`, and
-Homebrew, even when the server runs as a service with a shorter `PATH`. If it
-still cannot find one, set its **Command** in provider settings.
+iglo.code looks for CLIs on the server's `PATH`, plus `~/.local/bin`, mise shims, nvm's default Node, Bun, Volta, `~/.npm-global` and Homebrew. If it still can't find one, set **Command** to its absolute path on that machine.
 
-iglo.code warns when a provider version has known compatibility problems with
-your release. Check **Settings → Providers** on that environment for the
-recommended version or range. When its package manager supports installing a
-specific version, you can install the recommendation there. Otherwise use the
-provider's installer on the environment's machine. An unlisted version is
-unverified.
-
-When a provider CLI is behind its latest release, its page in **Settings → Providers** shows the
-available version. **Update** runs the installer that owns the CLI
-(Homebrew, mise, or a global npm, pnpm, Yarn, Bun, Volta, or Vite+ install), or
-the CLI's own update command when iglo.code cannot tell. Claude, Codex, and
-OpenCode installs iglo.code cannot identify stay manual: update them through the
-installer you used. iglo.code runs `mise upgrade`
-only for a tool your mise config requests as `latest` when the provider's binary
-path is a mise shim or under the tool's `installs/<tool>/latest` link; update a
-pinned version, or a path into one version's directory, through mise yourself.
-Update a CLI installed with Nix through Nix.
-Grok Build updates with iglo.code, and Antigravity's `agy` updates with
-`agy update`. Homebrew and Chocolatey installs
-compare against the version their package manager offers, which can trail the
-npm release; update Claude installed with Chocolatey through Chocolatey.
-
-Earlier iglo.code releases downloaded their own copies of Antigravity and of
-Codex for ChatGPT connections. When the CLI is not installed on the machine,
-iglo.code still runs such a copy, but it no longer updates it: provider settings
-say so and offer the official install. iglo.code never deletes these copies;
-remove the `tools/antigravity-acp` and `tools/codex` folders in iglo.code's home
-yourself once the device CLI works.
-
-Add another provider instance for a separate account or configuration. Each
-instance can have its own environment variables, such as API keys or a custom
-base URL. Mark secret values as sensitive; after saving, iglo.code does not
-display their original values.
-
-For provider-specific setup and accounts, see [Codex](./providers-codex.md),
-[Claude](./providers-claude.md), [OpenCode](./providers-opencode.md),
-[Antigravity](./providers-antigravity.md), [Kiro](./providers-kiro.md),
-[Pi](./providers-pi.md), [Muse Code](./providers-muse.md), [fx](./providers-fx.md),
-[GitHub Copilot](./providers-copilot.md), and
-[ACP Registry agents](./providers-acp.md).
+Earlier releases downloaded their own copies of Antigravity and Codex. Such a copy still runs when the CLI is missing, but no longer updates. Once the device CLI works you can delete `tools/antigravity-acp` and `tools/codex` in the iglo.code home.
 
 ### Set up providers from an agent or the command line
 
-An agent with full access can check, install, update, enable, and sign
-providers in or out for you, on this environment or on a [linked one](./remote-access.md#link-another-environment).
-Ask it, for example, to install Antigravity on your workstation. It cannot
-enter passwords or API keys: for a browser sign-in it gives you the link (and
-code) to open, and you hand back a code or redirect address if the sign-in
-page shows one. API keys stay in **Settings → Providers**. Signing a provider in
-or out stops its running threads, so an agent cannot change the sign-in of the
-provider it is running on.
+An agent with full access can check, install, update, enable, and sign providers in or out, here or on a [linked environment](./remote-access.md#link-another-environment). For a browser sign-in it gives you the link and code to open. It can't enter passwords or API keys, and can't change the sign-in of the provider it runs on, because that stops the provider's threads.
 
-From a terminal on the server, `iglo.code provider` does the same against the
-running server:
+From a terminal on the server:
 
 ```sh
 iglo.code provider list
@@ -177,74 +75,21 @@ iglo.code provider login antigravity
 iglo.code provider check antigravity
 ```
 
-Add `--environment <id>` to act on a linked environment, and `--json` for
-scripts. `enable`, `disable`, and `logout` do what their names say. `login --method <id>`
-picks a sign-in method; without it the provider's default is used, except
-that a provider whose methods include a terminal sign-in asks you to choose
-and names the ids. `login --paste` lets you
-paste the address a sign-in page redirected to when that page cannot load, as
-on a server on another machine. If `login` stops before it finishes, it cancels
-the sign-in so you can start again anywhere. Sign-ins that run in a terminal
-start only from **Settings → Providers**. `install` runs the vendor's installer on
-that machine and `update` runs the update its provider card offers (npm,
-Homebrew, mise, or the CLI's own updater). For a provider without an official
-installer, install the CLI on that machine and run `iglo.code provider check`.
+- `update`, `enable`, `disable` and `logout` also work. Add `--environment <id>` for a linked environment and `--json` for scripts.
+- `login --method <id>` picks a sign-in method. `login --paste` accepts the address of a redirect page that can't load, as on a remote server. Terminal sign-ins start only from **Settings → Providers**.
 
 ### See providers across linked environments
 
-Run `iglo.code provider fleet` (or ask an agent) to see every
-[linked environment](./remote-access.md#link-another-environment)'s providers:
-the CLI each links to, its version, and what still needs an install or a
-sign-in. Each machine installs and signs in on its own; then use
-`iglo.code provider install <id> --environment <id>` and
-`iglo.code provider login <id> --environment <id>`.
+Run `iglo.code provider fleet` or ask an agent to see the CLI, version and missing setup for every linked environment. Each machine installs and signs in on its own.
 
 ### Provider check timeouts
 
-If a provider works in its CLI but iglo.code reports a timeout while checking it,
-allow more time in the iglo.code server's environment. For example, give Codex and
-Claude readiness checks 60 seconds:
+If a working CLI times out, set `IGLO_CODE_CODEX_PROBE_TIMEOUT_MS=60000` on the server or in [`service.env`](./background-service.md#configure-the-service-environment) and restart. Replace `CODEX` with `CLAUDE`, `CURSOR` (Grok Build), `ANTIGRAVITY`, `KIRO`, `FX`, `PI`, `MUSE`, `OPENCODE`, `COPILOT` or `ACP_REGISTRY`.
 
-```bash
-IGLO_CODE_CODEX_PROBE_TIMEOUT_MS=60000 IGLO_CODE_CLAUDE_PROBE_TIMEOUT_MS=60000 iglo.code serve
-```
+## Import projects and conversations
 
-For a remote environment, set these on the machine running the iglo.code server.
-Keep them in your launcher or service configuration to retain them across
-updates, then restart the server. For systemd, add
-`Environment=IGLO_CODE_CODEX_PROBE_TIMEOUT_MS=60000` under `[Service]` in a service
-override, reload systemd, and restart the service. Provider instances can also
-set their own overrides in Settings → Providers.
+Open **Settings → Projects → Import projects and their threads** on the right environment, or **Settings → About → Welcome page → Open**. Choose **Review all** for Claude Code, Codex and Pi sessions active in the last 30 days. Enable Pi under **Add more agents** first. For your home, Downloads or temp directory, add the folder as a project first.
 
-Each variable extends that provider's readiness-probe deadlines; a phase whose
-default is already longer keeps its default. Providers with several phases can
-take longer than one deadline in total. Values must be whole milliseconds no
-greater than 2147483647; unset or invalid values keep the defaults.
+Repeat for more than 100 conversations or 4 GiB per project. Import skips duplicates and inactive sessions older than 30 days. It also skips sessions over 4 GiB, 100,000 records or 32 MiB of retained history. Imported threads keep the first prompt and recent messages (200 total), omitting attachments and tool activity. For an old V1 database, see [V1 recovery](./updating.md#recover-v1-threads).
 
-| Provider            | Environment variable                      |
-| ------------------- | ----------------------------------------- |
-| Codex               | `IGLO_CODE_CODEX_PROBE_TIMEOUT_MS`        |
-| Claude              | `IGLO_CODE_CLAUDE_PROBE_TIMEOUT_MS`       |
-| Grok Build          | `IGLO_CODE_CURSOR_PROBE_TIMEOUT_MS`       |
-| Antigravity         | `IGLO_CODE_ANTIGRAVITY_PROBE_TIMEOUT_MS`  |
-| Kiro                | `IGLO_CODE_KIRO_PROBE_TIMEOUT_MS`         |
-| fx                  | `IGLO_CODE_FX_PROBE_TIMEOUT_MS`           |
-| Pi                  | `IGLO_CODE_PI_PROBE_TIMEOUT_MS`           |
-| Muse Code           | `IGLO_CODE_MUSE_PROBE_TIMEOUT_MS`         |
-| OpenCode            | `IGLO_CODE_OPENCODE_PROBE_TIMEOUT_MS`     |
-| ACP Registry agents | `IGLO_CODE_ACP_REGISTRY_PROBE_TIMEOUT_MS` |
-
-Longer deadlines also take longer to report a stalled check. These overrides
-cover readiness and discovery, including OpenCode server startup. Usage and
-config enrichment retain their own shorter limits. Turn execution, package
-installation, update checks, and shutdown limits keep their existing behavior.
-
-## Next steps
-
-- [Working with threads](./thread-sidebar.md): start tasks and organize parallel work.
-- [Migrate from T3 Code](./migrate-from-t3-code.md): bring an existing T3 Code installation over.
-- [Permission modes](./permission-modes.md): choose when agents ask before acting.
-- [Remote access](./remote-access.md): connect from another device.
-- [Running in the background](./background-service.md): keep a Linux or macOS host available.
-- [Updating iglo.code](./updating.md): update the server and its providers.
-- [Managed policy](./managed-policy.md): configure iglo.code for everyone on a machine.
+The Welcome page appears on a new installation. To bring over an existing T3 Code installation, see [Migrate from T3 Code](./migrate-from-t3-code.md).

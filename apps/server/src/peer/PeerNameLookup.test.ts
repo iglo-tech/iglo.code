@@ -142,7 +142,11 @@ it("resolves names in a worker process, which is started again after it ends", a
   const resolver = PeerNameLookup.makeWorkerResolver({
     executable: bunExecutable,
     isExecutable: false,
-    environment: process.env,
+    // A preload from the user's NODE_OPTIONS can print to the worker's stdout before its replies.
+    environment: {
+      ...process.env,
+      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=data:text/javascript,console.log('preloaded')`,
+    },
     platform: "win32",
   });
   try {

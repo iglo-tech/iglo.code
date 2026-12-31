@@ -19,6 +19,7 @@ Lessons from past imports. The procedure is the
 - Run `bun apps/server/src/bin.ts --version` right after the merge. An import of a Node-only builtin such as `node:sea` stops the CLI at startup while type checks, lint and unit tests still pass.
 - Fork-only tests break without conflicts when upstream adds a service dependency, a required method or a stricter lint rule. List them by comparing `git ls-files` with `git ls-tree -r --name-only <upstream>`, run them, and run the full pre-push `vp run check`. A check of changed files misses a rule that now fails in an unchanged fork file.
 - Upstream dispatches its `__*` worker commands in `binMain.ts`, which `fork-scope.ts` prunes without a notice. Diff that file between the two upstream revisions and port each new command to `apps/server/src/bin.ts`. A missing one fails only when its worker runs.
+- An upstream test that starts the server with `process.execPath` runs it in Node, and the fork's CLI exits 1 there. Start it with `bun`.
 - When upstream code requires a service the fork removed, the type error can appear far away, where the server or CLI layers are composed. Look in the import for the new use of that service.
 
 ## Migrations
@@ -33,6 +34,7 @@ Lessons from past imports. The procedure is the
 
 - MCP tool names in regexes and prose, and quoted names of tool families its rule does not list. Fork tools have no prefix.
 - A bare `"t3-code"` in an array or constant (a new provider package brings its own `T3_MCP_SERVER`, which must be `iglo-code` or its tool approvals stop matching), and `t3code-` in regexes, systemd scope or slice names.
+- `t3_`-prefixed tool names inside recorded replay transcripts (`apps/server/testkit/fixtures/**/*.ndjson`). The replay then fails with a frame mismatch on the instruction text, or times out.
 - `T3_*` variables outside a direct environment read, such as in template strings, shell text and `vi.stubEnv`.
 - A bare `"t3"` file name in path joins, and `[\\/]t3` in regexes.
 - Release URLs, archive names and install commands that point at upstream, other than the `npx` and `bunx` forms.
