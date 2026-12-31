@@ -122,6 +122,168 @@ describe("Spec: Queue and Holds", () => {
     },
   );
 
+  it.effect.each(["Send now", "Resume queue", "Continue"] as const)(
+    "moves a limited provider's queue to the provider the user picked on %s",
+    (action) => {
+      const story = Story.make({
+        name: `queue-limit-pick-${action}`,
+        defaultModel: codexModel,
+        providers: {
+          codex: { driver: "codex" },
+          codex_alt: { driver: "codex" },
+        },
+      });
+      const { codex, codex_alt: alt } = story.providers;
+      const t1 = Thread.ref("limit-pick");
+      const first = action === "Send now" ? "queued-2" : action === "Continue" ? "" : "queued-1";
+      const rest = ["queued-1", "queued-2"].filter((text) => text !== first);
+      return story(
+        Story.when(Thread.create(t1, { modelSelection: codexModel })),
+        Story.when(Thread.send(t1, "limited")),
+        Story.turnStarts(t1, "limited"),
+        Story.when(
+          Thread.queue(t1, "queued-1", { modelSelection: codexModel }),
+          Thread.queue(t1, "queued-2"),
+        ),
+        Story.emit(
+          Provider.turnFailed(t1, {
+            message: "Usage limit reached",
+            class: "usage_limit",
+            code: "usage_limit",
+            resetInMs: 60 * 60_000,
+          }),
+        ),
+        Story.when(
+          action === "Send now"
+            ? Thread.startQueued(t1, 1, { modelSelection: altModel })
+            : action === "Resume queue"
+              ? Thread.resumeQueue(t1, { modelSelection: altModel })
+              : Thread.continue(t1, { modelSelection: altModel }),
+        ),
+        Story.call(codex.unloadThread, { threadId: t1 }),
+        Story.succeed(codex.unloadThread),
+        ...[first, ...rest].flatMap((text) => [
+          Story.call(alt.startTurn, { threadId: t1, text: new RegExp(text) }),
+          Story.succeed(alt.startTurn),
+          Story.emit(Provider.turnRunning(t1)),
+          Story.emit(Provider.turnCompleted(t1)),
+        ]),
+        Story.projection(t1, (p) => {
+          assert.isFalse(p.runs.some((run) => run.status === "queued"));
+          assert.deepEqual(
+            p.runs.filter((run) => run.status === "completed").map((run) => run.modelSelection),
+            [first, ...rest].map(() => altModel),
+          );
+        }),
+      );
+    },
+  );
+
+  it.effect.each([
+    { action: "Send now", index: 0 },
+    { action: "Send now on another provider's message", index: 1 },
+    { action: "Resume queue", index: null },
+  ] as const)(
+    "moves only the limited provider's messages after a turn on the picked provider on $action",
+    ({ index }) => {
+      const story = Story.make({
+        name: `queue-limit-pick-later-${index ?? "resume"}`,
+        defaultModel: codexModel,
+        providers: {
+          codex: { driver: "codex" },
+          codex_alt: { driver: "codex" },
+          claude: { driver: "claudeAgent" },
+        },
+      });
+      const { codex, codex_alt: alt, claude } = story.providers;
+      const t1 = Thread.ref("limit-pick-later");
+      const limitedMessage = { text: /queued-codex/, provider: alt, unloads: claude };
+      const otherMessage = { text: /queued-claude/, provider: claude, unloads: alt };
+      const order = index === 1 ? [otherMessage, limitedMessage] : [limitedMessage, otherMessage];
+      return story(
+        Story.when(Thread.create(t1, { modelSelection: codexModel })),
+        Story.when(Thread.send(t1, "limited")),
+        Story.turnStarts(t1, "limited"),
+        Story.when(
+          Thread.queue(t1, "queued-codex", { modelSelection: codexModel }),
+          Thread.queue(t1, "queued-claude", { modelSelection: claudeModel }),
+        ),
+        Story.emit(
+          Provider.turnFailed(t1, {
+            message: "Usage limit reached",
+            class: "usage_limit",
+            code: "usage_limit",
+            resetInMs: 60 * 60_000,
+          }),
+        ),
+        Story.when(Thread.send(t1, "alt-turn", { modelSelection: altModel })),
+        Story.call(codex.unloadThread, { threadId: t1 }),
+        Story.succeed(codex.unloadThread),
+        Story.turnStarts(t1, /alt-turn/, { provider: alt }),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.runs(t1, ["failed", "queued", "queued", "completed"]),
+
+        Story.when(
+          index === null
+            ? Thread.resumeQueue(t1, { modelSelection: altModel })
+            : Thread.startQueued(t1, index, { modelSelection: altModel }),
+        ),
+        ...order.flatMap(({ text, provider, unloads }, position) => [
+          ...(position === 0 && provider === alt
+            ? []
+            : [
+                Story.call(unloads.unloadThread, { threadId: t1 }),
+                Story.succeed(unloads.unloadThread),
+              ]),
+          Story.turnStarts(t1, text, { provider }),
+          Story.emit(Provider.turnCompleted(t1)),
+        ]),
+        Story.runs(t1, ["failed", "completed", "completed", "completed"]),
+      );
+    },
+  );
+
+  it.effect("moves every limited provider's queue on Continue after a second limit", () => {
+    const story = Story.make({
+      name: "queue-limit-continue-second",
+      defaultModel: codexModel,
+      providers: {
+        codex: { driver: "codex" },
+        codex_alt: { driver: "codex" },
+        claude: { driver: "claudeAgent" },
+      },
+    });
+    const { codex, codex_alt: alt, claude } = story.providers;
+    const t1 = Thread.ref("limit-continue-second");
+    const limitReached = Provider.turnFailed(t1, {
+      message: "Usage limit reached",
+      class: "usage_limit",
+      code: "usage_limit",
+      resetInMs: 60 * 60_000,
+    });
+    return story(
+      Story.when(Thread.create(t1, { modelSelection: codexModel })),
+      Story.when(Thread.send(t1, "limited")),
+      Story.turnStarts(t1, "limited"),
+      Story.when(Thread.queue(t1, "queued-codex", { modelSelection: codexModel })),
+      Story.emit(limitReached),
+      Story.when(Thread.send(t1, "alt-turn", { modelSelection: altModel })),
+      Story.call(codex.unloadThread, { threadId: t1 }),
+      Story.succeed(codex.unloadThread),
+      Story.turnStarts(t1, /alt-turn/, { provider: alt }),
+      Story.emit(limitReached),
+
+      Story.when(Thread.continue(t1, { modelSelection: claudeModel })),
+      Story.call(alt.unloadThread, { threadId: t1 }),
+      Story.succeed(alt.unloadThread),
+      Story.turnStarts(t1, undefined, { provider: claude }),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, /queued-codex/, { provider: claude }),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.runs(t1, ["failed", "failed", "completed", "completed"]),
+    );
+  });
+
   it.effect(
     "starts queued agent and scheduled deliveries on a model selection set while they waited",
     () => {

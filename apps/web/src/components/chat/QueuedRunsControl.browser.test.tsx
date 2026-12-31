@@ -1,6 +1,7 @@
 import { RegistryContext } from "@effect/atom-react";
 import type { EnvironmentThreadState } from "@t3tools/client-runtime/state/threads";
 import { CommandId, RunId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   SKILL_REQUIRES_NEW_TURN_CODE,
   OrchestrationV2DispatchCommandError,
@@ -231,6 +232,31 @@ it("keeps the send shortcut without sending while editing the first queued messa
   await expect.element(moveDown).toBeEnabled();
   await screen.rerender(<QueuedRunsControl {...baseProps} canOperateThread={false} />);
   await expect.element(moveDown).not.toBeInTheDocument();
+});
+
+it("starts a queued message with the composer's picked model", async () => {
+  setup();
+  const modelSelection = { instanceId: ProviderInstanceId.make("claudeAgent"), model: "opus" };
+  state.workflow = {
+    activeRun: null,
+    canSendNow: true,
+    queuedRuns: [
+      {
+        run: { id: "run:queued", userMessageId: "message:queued" },
+        text: "Run the tests next",
+        attachments: [],
+      },
+    ],
+  };
+  const ref = createRef<QueuedRunsControlHandle>();
+  await using _screen = await renderQueue({ ref, getModelSelection: () => modelSelection });
+
+  await act(async () => ref.current?.steerNext(false));
+
+  expect(state.command).toHaveBeenCalledExactlyOnceWith({
+    environmentId: "environment:test",
+    input: { threadId: "thread:test", runId: "run:queued", modelSelection },
+  });
 });
 
 it("keeps a blocked skill confirmation available and blocks edits during the send", async () => {

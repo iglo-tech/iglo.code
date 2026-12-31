@@ -212,7 +212,7 @@ export const Thread = {
       ),
   }),
 
-  continue: (threadId: ThreadId): CommandBuilder => ({
+  continue: (threadId: ThreadId, options: SendOptions = {}): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: "resume last interrupted or failed run",
     threadId,
@@ -223,7 +223,7 @@ export const Thread = {
         `Thread.continue: ${tid} has no interrupted or failed run`,
       );
       return {
-        ...dispatchMessage(ctx, tid, "continue", "", { type: "start_immediately" }, {}),
+        ...dispatchMessage(ctx, tid, "continue", "", { type: "start_immediately" }, options),
         manualContinuationOfRunId: source.id,
       };
     }),
@@ -334,7 +334,11 @@ export const Thread = {
     }),
   }),
 
-  startQueued: (threadId: ThreadId, indexOrRunId: number | RunId = 0): CommandBuilder => ({
+  startQueued: (
+    threadId: ThreadId,
+    indexOrRunId: number | RunId = 0,
+    options: Pick<SendOptions, "modelSelection"> = {},
+  ): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: `queued-run.start (${String(indexOrRunId)})`,
     threadId,
@@ -348,6 +352,7 @@ export const Thread = {
         commandId: ctx.nextCommandId("start-queued"),
         threadId: tid,
         runId,
+        ...options,
       };
     }),
   }),
@@ -393,7 +398,10 @@ export const Thread = {
     }),
   }),
 
-  resumeQueue: (threadId: ThreadId): CommandBuilder => ({
+  resumeQueue: (
+    threadId: ThreadId,
+    options: Pick<SendOptions, "modelSelection"> = {},
+  ): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: "queue.resume",
     threadId,
@@ -402,6 +410,7 @@ export const Thread = {
         type: "queue.resume",
         commandId: ctx.nextCommandId("resume-queue"),
         threadId: tid,
+        ...options,
       }),
   }),
 
