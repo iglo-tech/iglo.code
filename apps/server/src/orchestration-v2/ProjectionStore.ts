@@ -7952,7 +7952,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             AND json_extract(item.payload_json, '$.failure.class') = 'usage_limit'
             AND ${
               options.activeLimitsOnly
-                ? sql`(CASE WHEN json_extract(t.payload_json, '$.limitRecovery.runId') IS r.run_id AND json_extract(t.payload_json,'$.limitRecovery.live') IS NOT NULL
+                ? sql`(CASE WHEN NOT json_valid(t.payload_json) THEN 0
+              WHEN json_extract(t.payload_json, '$.limitRecovery.runId') IS r.run_id AND json_extract(t.payload_json,'$.limitRecovery.live') IS NOT NULL
               THEN json_extract(t.payload_json,'$.limitRecovery.live') = 'waiting' OR
                 (json_extract(t.payload_json,'$.limitRecovery.live') = 'blocked' AND julianday(json_extract(t.payload_json,'$.limitRecovery.resetAt')) > julianday(${DateTime.formatIso(options.now)}))
               ELSE julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(${DateTime.formatIso(options.now)})
