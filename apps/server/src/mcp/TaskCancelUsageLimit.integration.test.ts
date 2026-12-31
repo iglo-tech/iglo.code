@@ -811,215 +811,243 @@ it.effect("task_status from another thread names the thread that owns the task",
 );
 
 // The limit resets at night with no client connected: the server's own sweep resumes both.
-it.effect("a parent and its delegated child paused on a usage limit both resume at the reset", () =>
-  Effect.gen(function* () {
-    const cwd = yield* checkpointWorkspace("limit-parent-and-child");
-    const turns: Array<StartedTurn> = [];
-    const sweeps = new Map<string, Effect.Effect<void>>();
-    const layerTest = makeLayer(
-      makeAdapter(cwd, turns, () => Effect.void),
-      sweeps,
-    );
-
-    yield* Effect.gen(function* () {
-      const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-      const sweep = Effect.andThen(
-        Effect.suspend(() => sweeps.get("usage-limit-recovery")!),
-        worker.drain(),
+it.effect.each([
+  { ending: "the child finishes", refusal: null },
+  { ending: "the parent hears of undated refusals", refusal: "undated" },
+  { ending: "the parent hears of refusals naming near resets", refusal: "near" },
+] as const)(
+  "a parent and its delegated child both resume at the reset, then $ending",
+  ({ refusal }) =>
+    Effect.gen(function* () {
+      const cwd = yield* checkpointWorkspace("limit-parent-and-child");
+      const turns: Array<StartedTurn> = [];
+      const sweeps = new Map<string, Effect.Effect<void>>();
+      const layerTest = makeLayer(
+        makeAdapter(cwd, turns, () => Effect.void),
+        sweeps,
       );
-      const parentThreadId = ThreadId.make("thread:limit-parent");
-      const watch = (predicate: (event: OrchestrationV2DomainEvent) => boolean) =>
-        orchestrator.streamDomainEvents.pipe(
-          Stream.filter(predicate),
-          Stream.take(1),
-          Stream.runDrain,
-          Effect.forkScoped,
+
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const sweep = Effect.andThen(
+          Effect.suspend(() => sweeps.get("usage-limit-recovery")!),
+          worker.drain(),
         );
-      const turnRunning = (threadId: ThreadId) =>
-        watch(
-          (event) =>
-            event.type === "provider-turn.updated" &&
-            event.threadId === threadId &&
-            event.payload.status === "running",
-        );
-      const lastTurn = (threadId: ThreadId) =>
-        turns.findLast((entry) => entry.turn.threadId === threadId)!;
-      const limitAt = (resetAt: DateTime.Utc) =>
-        ({
-          class: "usage_limit",
-          message: "Claude API rate limit reached. Try again later.",
-          code: "api_error_429",
-          retryable: true,
-          resetAt: DateTime.formatIso(resetAt),
-        }) as const;
-      const endTurn = Effect.fn(function* (
-        threadId: ThreadId,
-        failure: ReturnType<typeof limitAt> | null,
-      ) {
-        const entry = lastTurn(threadId);
-        const providerTurn = (yield* orchestrator.getThreadProjection(threadId)).providerTurns.find(
-          (turn) => turn.runAttemptId === entry.turn.attemptId,
-        )!;
-        const now = yield* DateTime.now;
-        const ended = yield* watch(
-          (event) =>
-            event.type === "run.updated" &&
-            event.payload.id === entry.turn.runId &&
-            (event.payload.status === "failed" || event.payload.status === "completed"),
-        );
-        yield* Effect.forEach(
-          [
-            {
-              type: "provider_turn.updated",
-              driver,
-              providerTurn: {
-                ...providerTurn,
-                status: failure === null ? "completed" : "failed",
-                completedAt: now,
-              },
-            },
-            failure === null
-              ? {
-                  type: "turn.terminal",
-                  driver,
-                  providerThreadId: providerTurn.providerThreadId,
-                  providerTurnId: providerTurn.id,
-                  runOrdinal: entry.turn.runOrdinal,
-                  status: "completed",
-                  failure: null,
-                  threadDisposition: "reusable",
-                }
-              : {
-                  type: "turn.terminal",
-                  driver,
-                  providerThreadId: providerTurn.providerThreadId,
-                  providerTurnId: providerTurn.id,
-                  runOrdinal: entry.turn.runOrdinal,
-                  failureItemOrdinal: 1,
-                  status: "failed",
-                  failure,
-                  threadDisposition: "reusable",
+        const parentThreadId = ThreadId.make("thread:limit-parent");
+        const watch = (predicate: (event: OrchestrationV2DomainEvent) => boolean) =>
+          orchestrator.streamDomainEvents.pipe(
+            Stream.filter(predicate),
+            Stream.take(1),
+            Stream.runDrain,
+            Effect.forkScoped,
+          );
+        const turnRunning = (threadId: ThreadId) =>
+          watch(
+            (event) =>
+              event.type === "provider-turn.updated" &&
+              event.threadId === threadId &&
+              event.payload.status === "running",
+          );
+        const lastTurn = (threadId: ThreadId) =>
+          turns.findLast((entry) => entry.turn.threadId === threadId)!;
+        const limitAt = (resetAt: DateTime.Utc | null) =>
+          ({
+            class: "usage_limit",
+            message: "Claude API rate limit reached. Try again later.",
+            code: "api_error_429",
+            retryable: true,
+            resetAt: resetAt && DateTime.formatIso(resetAt),
+          }) as const;
+        const endTurn = Effect.fn(function* (
+          threadId: ThreadId,
+          failure: ReturnType<typeof limitAt> | null,
+        ) {
+          const entry = lastTurn(threadId);
+          const providerTurn = (yield* orchestrator.getThreadProjection(
+            threadId,
+          )).providerTurns.find((turn) => turn.runAttemptId === entry.turn.attemptId)!;
+          const now = yield* DateTime.now;
+          const ended = yield* watch(
+            (event) =>
+              event.type === "run.updated" &&
+              event.payload.id === entry.turn.runId &&
+              (event.payload.status === "failed" || event.payload.status === "completed"),
+          );
+          yield* Effect.forEach(
+            [
+              {
+                type: "provider_turn.updated",
+                driver,
+                providerTurn: {
+                  ...providerTurn,
+                  status: failure === null ? "completed" : "failed",
+                  completedAt: now,
                 },
-          ] satisfies ReadonlyArray<ProviderAdapter.ProviderAdapterEvent>,
-          (event) => Queue.offer(entry.events, event),
-          { discard: true },
-        );
-        yield* Fiber.join(ended);
-        yield* worker.drain();
-      });
-      const userTexts = (threadId: ThreadId) =>
-        Effect.map(orchestrator.getThreadProjection(threadId), (projection) =>
-          projection.messages.flatMap((message) => (message.role === "user" ? [message.text] : [])),
-        );
-      const sendParent = Effect.fn(function* (text: string, createdBy: "user" | "agent") {
-        const running = yield* turnRunning(parentThreadId);
+              },
+              failure === null
+                ? {
+                    type: "turn.terminal",
+                    driver,
+                    providerThreadId: providerTurn.providerThreadId,
+                    providerTurnId: providerTurn.id,
+                    runOrdinal: entry.turn.runOrdinal,
+                    status: "completed",
+                    failure: null,
+                    threadDisposition: "reusable",
+                  }
+                : {
+                    type: "turn.terminal",
+                    driver,
+                    providerThreadId: providerTurn.providerThreadId,
+                    providerTurnId: providerTurn.id,
+                    runOrdinal: entry.turn.runOrdinal,
+                    failureItemOrdinal: 1,
+                    status: "failed",
+                    failure,
+                    threadDisposition: "reusable",
+                  },
+            ] satisfies ReadonlyArray<ProviderAdapter.ProviderAdapterEvent>,
+            (event) => Queue.offer(entry.events, event),
+            { discard: true },
+          );
+          yield* Fiber.join(ended);
+          yield* worker.drain();
+        });
+        const userTexts = (threadId: ThreadId) =>
+          Effect.map(orchestrator.getThreadProjection(threadId), (projection) =>
+            projection.messages.flatMap((message) =>
+              message.role === "user" ? [message.text] : [],
+            ),
+          );
+        const sendParent = Effect.fn(function* (text: string, createdBy: "user" | "agent") {
+          const running = yield* turnRunning(parentThreadId);
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make(`send:${text}`),
+            threadId: parentThreadId,
+            messageId: MessageId.make(`message:${text}`),
+            text,
+            attachments: [],
+            dispatchMode: { type: "start_immediately" },
+            createdBy,
+            creationSource: createdBy === "user" ? "web" : "server",
+          });
+          yield* worker.drain();
+          yield* Fiber.join(running);
+        });
+
         yield* orchestrator.dispatch({
-          type: "message.dispatch",
-          commandId: CommandId.make(`send:${text}`),
+          type: "thread.create",
+          commandId: CommandId.make("create-parent"),
           threadId: parentThreadId,
-          messageId: MessageId.make(`message:${text}`),
-          text,
-          attachments: [],
-          dispatchMode: { type: "start_immediately" },
-          createdBy,
-          creationSource: createdBy === "user" ? "web" : "server",
+          projectId: ProjectId.make("project:limit-parent"),
+          title: "Parent",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: cwd,
+          createdBy: "user",
+          creationSource: "web",
+        });
+        yield* sendParent("Delegate a review", "user");
+        // An earlier limit already armed, resumed, and spent the parent's recovery.
+        yield* endTurn(parentThreadId, limitAt(DateTime.add(yield* DateTime.now, { hours: 1 })));
+        yield* sweep;
+        yield* TestClock.adjust("1 hour");
+        const resumed = yield* turnRunning(parentThreadId);
+        yield* sweep;
+        yield* Fiber.join(resumed);
+
+        const parentRun = (yield* orchestrator.getThreadProjection(parentThreadId)).runs.at(-1)!;
+        const childRunning = yield* watch(
+          (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+        );
+        yield* orchestrator.dispatch({
+          type: "delegated_task.request",
+          commandId: CommandId.make("delegate"),
+          parentThreadId,
+          parentRunId: parentRun.id,
+          parentNodeId: parentRun.rootNodeId!,
+          task: "Review the change",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          completionWake: "always",
+          createdBy: "agent",
+          creationSource: "mcp",
         });
         yield* worker.drain();
-        yield* Fiber.join(running);
-      });
+        yield* Fiber.join(childRunning);
+        const childThreadId = (yield* orchestrator.getThreadProjection(parentThreadId))
+          .subagents[0]!.childThreadId!;
+        yield* endTurn(parentThreadId, null);
 
-      yield* orchestrator.dispatch({
-        type: "thread.create",
-        commandId: CommandId.make("create-parent"),
-        threadId: parentThreadId,
-        projectId: ProjectId.make("project:limit-parent"),
-        title: "Parent",
-        modelSelection,
-        runtimeMode: "full-access",
-        interactionMode: "default",
-        branch: null,
-        worktreePath: cwd,
-        createdBy: "user",
-        creationSource: "web",
-      });
-      yield* sendParent("Delegate a review", "user");
-      // An earlier limit already armed, resumed, and spent the parent's recovery.
-      yield* endTurn(parentThreadId, limitAt(DateTime.add(yield* DateTime.now, { hours: 1 })));
-      yield* sweep;
-      yield* TestClock.adjust("1 hour");
-      const resumed = yield* turnRunning(parentThreadId);
-      yield* sweep;
-      yield* Fiber.join(resumed);
+        const resetAt = DateTime.add(yield* DateTime.now, { hours: 3 });
+        yield* endTurn(childThreadId, limitAt(resetAt));
+        yield* sweep;
+        // Something else wakes the parent into the same limit.
+        yield* sendParent("Pull request merged", "agent");
+        yield* endTurn(parentThreadId, limitAt(resetAt));
+        yield* sweep;
 
-      const parentRun = (yield* orchestrator.getThreadProjection(parentThreadId)).runs.at(-1)!;
-      const childRunning = yield* watch(
-        (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
-      );
-      yield* orchestrator.dispatch({
-        type: "delegated_task.request",
-        commandId: CommandId.make("delegate"),
-        parentThreadId,
-        parentRunId: parentRun.id,
-        parentNodeId: parentRun.rootNodeId!,
-        task: "Review the change",
-        modelSelection,
-        runtimeMode: "full-access",
-        interactionMode: "default",
-        completionWake: "always",
-        createdBy: "agent",
-        creationSource: "mcp",
-      });
-      yield* worker.drain();
-      yield* Fiber.join(childRunning);
-      const childThreadId = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]!
-        .childThreadId!;
-      yield* endTurn(parentThreadId, null);
+        // The paused child is still working, not a failure for its parent to act on.
+        const parentPaused = yield* orchestrator.getThreadProjection(parentThreadId);
+        assert.deepEqual(
+          parentPaused.subagents.map((task) => task.status),
+          ["running"],
+        );
+        assert.isFalse(
+          (yield* userTexts(parentThreadId)).some((text) => text.startsWith("Delegated task")),
+        );
 
-      const resetAt = DateTime.add(yield* DateTime.now, { hours: 3 });
-      yield* endTurn(childThreadId, limitAt(resetAt));
-      yield* sweep;
-      // Something else wakes the parent into the same limit.
-      yield* sendParent("Pull request merged", "agent");
-      yield* endTurn(parentThreadId, limitAt(resetAt));
-      yield* sweep;
+        yield* TestClock.adjust("3 hours");
+        const childResumed = yield* turnRunning(childThreadId);
+        yield* sweep;
+        yield* Fiber.join(childResumed);
+        assert.equal((yield* userTexts(childThreadId)).at(-1), "Continue where you left off.");
+        assert.equal((yield* userTexts(parentThreadId)).at(-1), "Continue where you left off.");
+        assert.equal(
+          (yield* orchestrator.getThreadProjection(parentThreadId)).runs.at(-1)?.status,
+          "running",
+        );
 
-      // The paused child is still working, not a failure for its parent to act on.
-      const parentPaused = yield* orchestrator.getThreadProjection(parentThreadId);
-      assert.deepEqual(
-        parentPaused.subagents.map((task) => task.status),
-        ["running"],
-      );
-      assert.isFalse(
-        (yield* userTexts(parentThreadId)).some((text) => text.startsWith("Delegated task")),
-      );
+        // This provider reports no usage, so only the retry steps bound the refusals.
+        const refuse = Effect.gen(function* () {
+          const near = DateTime.add(yield* DateTime.now, { seconds: 5 });
+          yield* endTurn(childThreadId, limitAt(refusal === "near" ? near : null));
+          yield* sweep;
+        });
+        if (refusal !== null) {
+          for (const minutes of [2, 5, 15]) {
+            yield* refuse;
+            assert.equal(
+              (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]?.status,
+              "running",
+            );
+            yield* TestClock.adjust(`${minutes} minutes`);
+            const retried = yield* turnRunning(childThreadId);
+            yield* sweep;
+            yield* Fiber.join(retried);
+          }
+        }
 
-      yield* TestClock.adjust("3 hours");
-      const childResumed = yield* turnRunning(childThreadId);
-      yield* sweep;
-      yield* Fiber.join(childResumed);
-      assert.equal((yield* userTexts(childThreadId)).at(-1), "Continue where you left off.");
-      assert.equal((yield* userTexts(parentThreadId)).at(-1), "Continue where you left off.");
-      assert.equal(
-        (yield* orchestrator.getThreadProjection(parentThreadId)).runs.at(-1)?.status,
-        "running",
-      );
-
-      // The child's resumed turn finishes the task it started.
-      const parentHeard = yield* watch(
-        (event) =>
-          event.type === "subagent.updated" &&
-          event.threadId === parentThreadId &&
-          event.payload.status !== "running",
-      );
-      yield* endTurn(childThreadId, null);
-      yield* Fiber.join(parentHeard);
-      assert.deepEqual(
-        (yield* orchestrator.getThreadProjection(parentThreadId)).subagents.map(
-          (task) => task.status,
-        ),
-        ["completed"],
-      );
-    }).pipe(Effect.provide(layerTest));
-  }),
+        // The child's last turn ends the task it started.
+        const parentHeard = yield* watch(
+          (event) =>
+            event.type === "subagent.updated" &&
+            event.threadId === parentThreadId &&
+            event.payload.status !== "running",
+        );
+        yield* refusal === null ? endTurn(childThreadId, null) : refuse;
+        yield* Fiber.join(parentHeard);
+        assert.deepEqual(
+          (yield* orchestrator.getThreadProjection(parentThreadId)).subagents.map(
+            (task) => task.status,
+          ),
+          [refusal === null ? "completed" : "failed"],
+        );
+      }).pipe(Effect.provide(layerTest));
+    }),
 );

@@ -1075,21 +1075,26 @@ it.effect("counts refusals that name a reset within the backoff, but not longer 
       const armed = expected[1] === "retry" || expected[1] === "waiting" ? expected[1] : undefined;
       // The cap must not depend on a reading newer than the refusal.
       for (const provider of [
-        undefined,
-        { ...available, usageLimits: undefined },
         {
           ...available,
           usageLimits: { ...available.usageLimits!, stale: { since: checkedAt } },
         },
         { ...available, ...reading(atMs - 1000, 50, atMs + 48 * HOUR_MS) },
-        {
-          ...available,
-          usageLimits: { checkedAt, windows: [], unavailable: { reason: "unsupported" as const } },
-        },
       ]) {
         assert.deepEqual(outcome(provider), expected);
         assert.deepEqual(outcome(provider, armed), expected);
       }
+      // Without readings no refill can end the wait, so the last step gives up instead.
+      const unprobed = armed === "waiting" ? [row!.refusals, undefined, null] : expected;
+      for (const provider of [
+        undefined,
+        { ...available, usageLimits: undefined },
+        {
+          ...available,
+          usageLimits: { checkedAt, windows: [], unavailable: { reason: "unsupported" as const } },
+        },
+      ])
+        assert.deepEqual(outcome(provider), unprobed);
       return expected;
     });
     yield* refuse(1, 5);

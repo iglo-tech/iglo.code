@@ -267,10 +267,14 @@ function quotaRefreshedSinceRefusal(
   return false;
 }
 
-/** Holds a counted refusal until its backoff and any reset it named pass, then parks it. */
-function refusalBackoff(thread: Candidate, refusals: number): Candidate {
+/**
+ * Holds a counted refusal until its backoff and any reset it named pass. After the last step it
+ * waits for a refill, or gives up when no reading can ever report one.
+ */
+function refusalBackoff(thread: Candidate, refusals: number, canProbe: boolean): Candidate {
   const retry = refusedContinuationRetryAt(failedAt(thread), refusals);
-  if (!retry) return { ...thread, live: "waiting", usageLimitResetAt: null };
+  if (!retry)
+    return { ...thread, usageLimitResetAt: null, ...(canProbe && { live: "waiting" as const }) };
   const named = Date.parse(thread.usageLimitResetAt ?? "");
   return {
     ...thread,
@@ -299,6 +303,13 @@ export function resolveLimit(
     thread.failedProvider !== (provider?.instanceId ?? thread.providerInstanceId)
   )
     return thread;
+  const hubs = provider ? instanceHubs(provider, sources) : [];
+  const canProbe =
+    hubs.length > 0 ||
+    (provider?.usageLimits !== undefined &&
+      provider.usageLimits.unavailable?.reason !== "unsupported" &&
+      !provider.usageLimits.needsUsageAccess &&
+      (!provider.usageLimits.externalUsage || provider.usageLimits.windows.length > 0));
   // Only a newer full reading or a login switch may replace what one confirmed for this run.
   const unconfirmed: Candidate =
     previous?.live === "blocked" || previous?.live === "cleared"
@@ -306,11 +317,10 @@ export function resolveLimit(
       : previous?.live === "waiting" && (!(fallback > stopped) || thread.refusals)
         ? { ...thread, live: "waiting", usageLimitResetAt: null }
         : thread.refusals
-          ? refusalBackoff(thread, thread.refusals)
+          ? refusalBackoff(thread, thread.refusals, canProbe)
           : thread;
   if (!provider) return unconfirmed;
   const model = thread.latestRunModel;
-  const hubs = instanceHubs(provider, sources);
   const switched = switchedAt > stopped;
   const report = fullReport(provider);
   const limits = report?.usageLimits;
@@ -329,14 +339,8 @@ export function resolveLimit(
     const window = exhaustedUsageWindow(report, nowMs, model);
     deadline = window ? Date.parse(window.resetsAt ?? "") || Infinity : 0;
   }
-  const canProbe =
-    hubs.length > 0 ||
-    (provider.usageLimits &&
-      provider.usageLimits.unavailable?.reason !== "unsupported" &&
-      !provider.usageLimits.needsUsageAccess &&
-      (!provider.usageLimits.externalUsage || provider.usageLimits.windows.length > 0));
   if (deadline === undefined && previous?.live === "waiting" && !canProbe)
-    return thread.refusals ? refusalBackoff(thread, thread.refusals) : thread;
+    return thread.refusals ? refusalBackoff(thread, thread.refusals, canProbe) : thread;
   if (deadline === undefined && (unconfirmed !== thread || fallback > stopped || !canProbe))
     return unconfirmed;
   const at = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
@@ -358,7 +362,7 @@ export function resolveLimit(
     ) {
       // The refusal named a reset beyond the backoff: hold until then, and let it clear after.
       if (!thread.refusals) return fallback > nowMs ? thread : cleared;
-      return refusalBackoff(thread, thread.refusals);
+      return refusalBackoff(thread, thread.refusals, canProbe);
     }
     return cleared;
   }

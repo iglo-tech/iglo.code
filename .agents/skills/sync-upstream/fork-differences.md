@@ -143,6 +143,8 @@ current when an authorized change replaces a decision.
   partial, stale and missing readings change nothing. A continuation refused with a reset more
   than 15 minutes ahead waits for that reset. Refusals with a nearer one, or none, count toward the
   2/5/15-minute backoff, because rate limits keep naming resets seconds ahead.
+  After the last step the thread waits for a refill, or gives up if its provider has no usage readings,
+  so a delegating parent hears the result.
 - **Antigravity limits pool by account.** `agy usage` reports no account, so a successful quota read sets
   `credentialFingerprint` to a SHA-256 of the e-mail in the session's stored sign-in (extra
   instances on Linux and macOS: the profile's `antigravity-oauth-token`, never falling back to the
