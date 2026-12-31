@@ -35,6 +35,8 @@ current when an authorized change replaces a decision.
   resume off, settling or archiving the child reports the outcome. Upstream reports the failure
   at once and wraps the resume in a follow-up task, so its test expectations differ here
   (`UsageLimitRecoveryWorker.test.ts`, `TaskCancelUsageLimit.integration.test.ts`).
+- **No `WatchWorker`.** Upstream's `process/WatchWorker.ts` and `watch.raw.cjs` work around a Windows
+  stall. The fork ships no Windows build and leaves them out.
 - **Workflow usage limits.** Only a step's open wait may resume its limited turn, including
   on a peer or a borrowed thread. Preserve the persisted workflow message keys and the
   continuation links. The general recovery worker must also skip old arms whose step

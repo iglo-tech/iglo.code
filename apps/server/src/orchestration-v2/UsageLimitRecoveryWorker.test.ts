@@ -208,7 +208,14 @@ it.effect("only the step resumes a workflow limit, including an arm persisted be
         const threadId = ThreadId.make(key);
         const runId = RunId.make("run:" + key);
         const thread = makeThread(threadId, now, {
-          ...(key === "normal" || key === "upgraded"
+          ...(key === "ended" && {
+            lineage: {
+              parentThreadId: ThreadId.make("normal"),
+              rootThreadId: ThreadId.make("normal"),
+              relationshipToParent: "subagent" as const,
+            },
+          }),
+          ...(key === "normal" || key === "upgraded" || key === "ended"
             ? {
                 workflowRun: {
                   environmentId: EnvironmentId.make("here"),
@@ -295,6 +302,15 @@ it.effect("only the step resumes a workflow limit, including an arm persisted be
       commandId: CommandId.make("resume-by-hand"),
       limitRecovery: { runId: chosen.runId, resetAt, autoResume: true },
     });
+    // No sweep arms a step whose wait has ended, so nothing may wait for its resume.
+    const ended = yield* seed("ended", "workflow:" + "f".repeat(64), false);
+    yield* threads.dispatch({
+      type: "thread.auto-settle",
+      threadId: ended.threadId,
+      commandId: CommandId.make("settle-ended"),
+      snapshotAt: yield* DateTime.now,
+    });
+    assert.equal((yield* threads.getThreadShell(ended.threadId))?.settledOverride, "settled");
     const settings = yield* ServerSettings.ServerSettingsService;
     yield* settings.updateSettings({ autoResumeLimitedThreads: false });
     assert.deepEqual(yield* threads.recoverWorkflowTurn(live), { status: "limited" });

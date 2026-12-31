@@ -20051,7 +20051,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     );
     if (candidate === undefined) return false;
     const { limitRecovery } = candidate;
-    if (limitRecovery?.autoResume && limitRecovery.runId === candidate.latestRunId) return true;
+    const armed = limitRecovery?.autoResume && limitRecovery.runId === candidate.latestRunId;
+    const { thread, runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"]);
+    // The sweep leaves a workflow step's turn to the step, which arms it while its wait is open.
+    if (workflowOwnsRun(thread, runs, limitedRunId))
+      return armed === true && explicitLimitResume(limitRecovery!, runs);
+    if (armed) return true;
     const arm = limitRecoveryCommand(
       candidate,
       settings.autoResumeLimitedThreads,
