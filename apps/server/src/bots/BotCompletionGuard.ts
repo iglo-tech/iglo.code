@@ -291,13 +291,21 @@ export const fromProjection = Effect.fn("BotCompletionGuard.fromProjection")(fun
   );
   const writesInThread = Effect.fn("BotCompletionGuard.writesInThread")(
     function* (id: B.BotTarget["threadId"]) {
-      const { messages } = yield* threads.getThreadRecords(id, ["messages"], {
+      const { thread, messages } = yield* threads.getThreadRecords(id, ["messages"], {
         messageRoles: ["user"],
         excludeWakes: true,
         recentMessageLimit: 6,
       });
-      const last = messages.findLast((m) => m.createdBy === "user" || m.context?.botReplyTo);
-      return last?.creationSource === "web" && !last.context?.botReplyTo;
+      const last = messages.findLast(
+        (m) => m.createdBy !== "agent" || m.creationSource !== "server",
+      );
+      return (
+        thread.bot?.botId !== undefined &&
+        last?.createdBy === "user" &&
+        last.creationSource === "web" &&
+        !last.scheduledTaskId &&
+        !last.context?.botReplyTo
+      );
     },
     Effect.mapError(() => failure("Cannot load recent requests.")),
   );

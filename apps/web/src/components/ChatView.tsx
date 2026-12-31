@@ -1192,7 +1192,9 @@ export default function ChatView(props: ChatViewProps) {
         environmentId,
       )
     : null;
-  const originBot = useBot(origin === null ? activeThread?.botId : undefined);
+  const originBot = useBot(
+    origin === null || origin.kind === "launched" ? activeThread?.botId : undefined,
+  );
   const originRef = origin === null || origin.kind === "workflow" ? null : origin.ref;
   const originTitle = useThreadTitle(originRef, environmentId);
   // Named beside the thread when it is on another machine.
@@ -3044,8 +3046,7 @@ export default function ChatView(props: ChatViewProps) {
     persistThreadSettingsForNextTurn,
   });
   const originLink = (() => {
-    if (origin === null) {
-      if (originBot === null) return null;
+    if (originBot !== null) {
       const { id: botId, name: title } = originBot;
       return {
         kind: "bot" as const,
@@ -3054,6 +3055,7 @@ export default function ChatView(props: ChatViewProps) {
         open: (): void => void navigate({ to: "/bots/$botId", params: { botId } }),
       };
     }
+    if (origin === null) return null;
     if (origin.kind === "workflow") {
       const { environmentId: env, runId: run, workflow, step } = origin.run;
       const title = `${workflow} · ${step}`;
@@ -4329,8 +4331,8 @@ export default function ChatView(props: ChatViewProps) {
               originDescription={originLink?.description ?? null}
               originIsBot={originLink?.kind === "bot"}
               onOpenOrigin={openOriginStable}
-              originThreadEnvironmentId={originRef?.environmentId}
-              originThreadId={originRef?.threadId}
+              originThreadEnvironmentId={originBot ? undefined : originRef?.environmentId}
+              originThreadId={originBot ? undefined : originRef?.threadId}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
               // A pop-out is pinned to its thread, so its project is a label there.
               {...(poppedOut ? {} : { onNewThreadInProject: handleNewThreadInActiveProjectStable })}

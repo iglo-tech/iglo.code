@@ -1065,7 +1065,7 @@ current when an authorized change replaces a decision.
   failure. Closing requires a verified completion for the latest request and no pending non-done
   cards other than legacy open automatic result replies (snoozed and explicit cards still block). Explicit
   `done` and `reply` posts dismiss legacy open automatic `result:*` reply cards on the same topic.
-  A `reply` card is refused while the user's last message was typed in the worker thread itself, so
+  A `reply` card is refused while the user's last message was typed in the worker thread itself (not scheduled or sent from the dashboard), so
   the answer stays there. The open worker thread names its bot in the chat header and stays listed
   under it in the sidebar, even when idle or settled.
   Dashboard cards are explicit-only via `bot_card_post`: plain assistant text, progress updates,

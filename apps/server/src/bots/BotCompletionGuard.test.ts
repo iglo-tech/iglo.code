@@ -11,6 +11,7 @@ import {
   NodeId,
   ProviderThreadId,
   RunId,
+  ScheduledTaskId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import * as Layer from "effect/Layer";
@@ -146,7 +147,10 @@ it.effect("checks live work inside the reporting turn and keeps requests across 
     yield* store.apply(
       F.threadCreatedEvent(
         "create",
-        F.makeThread(id, at, { activeProviderThreadId: providerThreadId }),
+        F.makeThread(id, at, {
+          activeProviderThreadId: providerThreadId,
+          bot: { botId: bot.id, brief: "Help" },
+        }),
       ),
     );
     yield* store.apply(F.runEvent("run", "run.created", run));
@@ -235,12 +239,30 @@ it.effect("checks live work inside the reporting turn and keeps requests across 
     assert.equal(calls, 1);
     const reply = { ...input, kind: "reply", title: "Status" } as const;
     assert.include((yield* Effect.flip(guard.post(reply))).message, "answer here");
-    const answered = F.makeMessage(id, MessageId.make("dashboard"), DateTime.makeUnsafe(20), {
-      role: "user",
-      creationSource: "server",
-    });
-    yield* store.apply(F.messageUpdatedEvent("dashboard", answered));
-    assert.equal((yield* guard.post(reply)).card.kind, "reply");
+    for (const [i, overrides] of [
+      { creationSource: "server" as const },
+      { scheduledTaskId: ScheduledTaskId.make("nightly") },
+      { createdBy: "agent" as const, creationSource: "mcp" as const },
+      {
+        context: {
+          version: 1 as const,
+          records: [],
+          botReplyTo: { intakeBotId: bot.id, cardIds: [], fleetVersion: 1 },
+        },
+      },
+    ].entries()) {
+      const message = F.makeMessage(
+        id,
+        MessageId.make("source-" + i),
+        DateTime.makeUnsafe(20 + i),
+        {
+          role: "user",
+          ...overrides,
+        },
+      );
+      yield* store.apply(F.messageUpdatedEvent("source-" + i, message));
+      assert.equal((yield* guard.post(reply)).card.kind, "reply");
+    }
   }).pipe(
     Effect.provide(
       Layer.merge(

@@ -393,7 +393,7 @@ export function selectWorkingBotThreads(
     const status = t.settledOverride === "settled" ? null : workerStatus(t);
     if (status === null && !open) continue;
     const superseded = status !== "working" && t !== root && supersededFailure(node, nowMs);
-    if (superseded && !t.runningSubagentCount) continue;
+    if (superseded && !t.runningSubagentCount && !open) continue;
     const group = groups.get(root) ?? {
       botId: root.botId,
       updatedAt: root.updatedAt,
