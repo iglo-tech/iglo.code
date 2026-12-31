@@ -1340,7 +1340,12 @@ const make = Effect.gen(function* () {
         }
       : {}),
   });
-  const runOperation = async (request: PreviewAutomationRequest, deadlineMs: number) => {
+  const runOperation = async (
+    request: PreviewAutomationRequest & {
+      readonly [PreviewAutomationBroker.onEvaluationTarget]?: (tabId: string) => void;
+    },
+    deadlineMs: number,
+  ) => {
     const agent = request.agentSessionId;
     if (request.operation === "status") {
       const tab =
@@ -1430,6 +1435,7 @@ const make = Effect.gen(function* () {
       );
     }
     const tab = await requireTab(request);
+    request[PreviewAutomationBroker.onEvaluationTarget]?.(tab.tabId);
     if (request.operation === "dialog" && tab.control.agentCanActNow(agent)) {
       const { dialogId } = request.input as PreviewAutomationDialogInput;
       await answerDialog(tab, dialogId, () => tab.page.operate(request, deadlineMs));

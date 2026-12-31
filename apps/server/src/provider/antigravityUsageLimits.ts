@@ -133,6 +133,7 @@ function antigravityUsageOutputToLimits(
     };
   }
   const windows: ServerProviderUsageWindow[] = [];
+  let skipped = false;
   for (const group of groups) {
     const name = group.name?.trim().replace(/^(gemini|claude and gpt)\s+models$/i, "$1");
     for (const bucket of group.buckets ?? []) {
@@ -152,6 +153,12 @@ function antigravityUsageOutputToLimits(
         Option.isSome(reset) && DateTime.toEpochMillis(reset.value) > 0
           ? DateTime.formatIso(reset.value)
           : undefined;
+      // Accounts without pooled quota, such as Pay-as-you-go, get a full per-model bucket with
+      // no window or reset for every model. Those rows measure nothing.
+      if (!bucket.window && !resetsAt && fraction >= 1) {
+        skipped = true;
+        continue;
+      }
       // Treat <0.5% remaining (displayed as 0% left) as exhausted so recovery waits for reset.
       const used = clampPercent((1 - fraction) * 100);
       windows.push({
@@ -169,11 +176,13 @@ function antigravityUsageOutputToLimits(
   }
   return windows.length > 0
     ? { checkedAt, windows: sortUsageWindows(ProviderDriverKind.make("antigravity"), windows) }
-    : makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "probeFailed",
-        message: "Antigravity did not return usable quota information.",
-      });
+    : skipped
+      ? makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" })
+      : makeUnavailableUsageLimits({
+          checkedAt,
+          reason: "probeFailed",
+          message: "Antigravity did not return usable quota information.",
+        });
 }
 
 export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(function* (input: {
@@ -308,7 +317,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     const { stdout, stderr, exitCode } = yield* run(["usage", "--json"]);
     if (exitCode === 0) {
       const limits = antigravityUsageOutputToLimits(stdout, checkedAt);
-      if (!limits.windows.length) return limits;
+      if (limits.unavailable?.reason === "probeFailed") return limits;
       // agy can keep the device's sign-in in a keyring or one of two files.
       const status = device
         ? yield* run(["login", "--status"]).pipe(
