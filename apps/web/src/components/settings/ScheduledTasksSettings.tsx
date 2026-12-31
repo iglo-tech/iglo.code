@@ -1747,14 +1747,14 @@ function ScheduledTaskEditorForm({
     ? environments.filter(isConnectedWithConfig)
     : scopedEnvironments;
   const navigate = useNavigate();
-  const [original] = useState(task);
+  const [openedTask] = useState(task);
   const canRemove = useAtomValue(
     serverEnvironment.deleteScheduledTask.permissionAtom(initialEnvironmentId),
   );
   const remove = useAtomCommand(serverEnvironment.deleteScheduledTask);
   const enable = useAtomCommand(serverEnvironment.setScheduledTaskEnabled);
   const [environmentId, setEnvironmentId] = useState(initialEnvironmentId);
-  const moving = original !== null && environmentId !== initialEnvironmentId;
+  const moving = openedTask !== null && environmentId !== initialEnvironmentId;
   const environment = useEnvironment(environmentId);
   // Older servers reject one-time schedules, so offer Once only where it can save.
   const offersOnce =
@@ -1802,6 +1802,8 @@ function ScheduledTaskEditorForm({
     return { task, base: opened, draft: opened };
   });
   const { base, draft } = session;
+  // Follows live edits like the draft, and stops while another environment is picked.
+  const original = session.task;
   const setDraft = (update: (current: DraftState) => DraftState) =>
     setSession((current) => ({ ...current, draft: update(current.draft) }));
   // Only a loaded list counts: while disconnected `liveTask` is the task as it was when opened.
@@ -1901,7 +1903,7 @@ function ScheduledTaskEditorForm({
   );
   const sourceThread = useScheduledTaskThread(
     initialEnvironmentId,
-    moving ? original.threadId : null,
+    moving ? (original?.threadId ?? null) : null,
   );
   const moveWarning = !moving
     ? null
@@ -1920,7 +1922,7 @@ function ScheduledTaskEditorForm({
     (!canRemove ||
       !selectedProject ||
       moveWarning !== null ||
-      (original.threadId !== null && !sourceThread));
+      (original?.threadId != null && !sourceThread));
   const submit = async () => {
     if (
       !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
@@ -2044,7 +2046,7 @@ function ScheduledTaskEditorForm({
       }
       return;
     }
-    if (moving) {
+    if (moving && original) {
       const id = result.value.task.id;
       const removed = await remove({
         environmentId: initialEnvironmentId,

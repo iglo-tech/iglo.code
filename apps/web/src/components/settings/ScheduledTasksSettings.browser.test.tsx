@@ -570,7 +570,11 @@ describe("ScheduledTasksSettings", () => {
         }),
       );
       state.conditionalDelete = supported;
-      await using _screen = await render(<ScheduledTasksSettings taskId={task.id} />);
+      await using screen = await render(<ScheduledTasksSettings taskId={task.id} />);
+      // The open form follows an edit from another client, so the move must too.
+      const updatedAt = "2026-08-01T00:00:00.000Z";
+      state.tasks = [{ ...task, updatedAt }];
+      await screen.rerender(<ScheduledTasksSettings taskId={task.id} />);
       await page.getByLabelText("Runs on").click();
       await page.getByRole("option", { name: /Secondary/ }).click();
       const save = page.getByRole("button", { name: "Save task" });
@@ -605,7 +609,7 @@ describe("ScheduledTasksSettings", () => {
       expect(state.upsert.mock.lastCall?.[1].input).not.toHaveProperty("id");
       expect(state.remove).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
         environmentId,
-        input: { id: task.id, expectedUpdatedAt: task.updatedAt },
+        input: { id: task.id, expectedUpdatedAt: updatedAt },
       });
       expect(state.upsert).toHaveBeenCalledBefore(state.remove);
       expect(state.remove).toHaveBeenCalledBefore(state.enable);
