@@ -300,6 +300,10 @@ current when an authorized change replaces a decision.
   from the installed application's runtime. Upstream's `packages/shared/src/nodeRuntime.ts`
   (helper Node lookup) is replaced by `resolveBunExecutable` in bunRuntime.ts and stays
   deleted; port its lookup fixes there (such as skipping PATH aliases of the standalone app).
+- **Own packages skip the release-age limit.** Keep the versionless `@igloczek/astro-bun-adapter`,
+  `astro-electron`, and `@iglo.tech/iglo.base` entries in `minimumReleaseAgeExclude`
+  (`pnpm-workspace.yaml`) even while nothing depends on them, and keep
+  `minimumReleaseAgeExcludePrune: false`, since pruning deletes them. Third-party packages keep pnpm's limit.
 - **Standalone distribution.** Keep Bun executable archives and the packaged
   `runtime/bun` interpreter for helpers. Installed execution works without system
   Node, npm, or Bun. Preserve shared source/compiled self-invocation and service
