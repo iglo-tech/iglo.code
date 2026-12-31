@@ -65,6 +65,7 @@ interface ChatHeaderProps {
   originTitle: string | null;
   /** How it came from there, for the link's tooltip and accessible name. */
   originDescription: string | null;
+  originIsBot?: boolean;
   onOpenOrigin: () => void;
   /** The origin thread, for its own menu. Omitted when the thread came from a workflow run. */
   originThreadEnvironmentId?: EnvironmentId | undefined;
@@ -95,6 +96,7 @@ export const ChatHeader = memo(function ChatHeader({
   activeProject,
   originTitle,
   originDescription,
+  originIsBot = false,
   onOpenOrigin,
   originThreadEnvironmentId,
   originThreadId,
@@ -380,12 +382,20 @@ export const ChatHeader = memo(function ChatHeader({
                     aria-label={originDescription ?? originTitle}
                     onClick={onOpenOrigin}
                     onContextMenu={handleOriginContextMenu}
-                    className="inline-flex min-w-0 max-w-full cursor-pointer items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className={cn(
+                      "inline-flex min-w-0 max-w-full cursor-pointer items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                      !collapseParentTitle && "gap-1.5",
+                    )}
                     data-abandons-rename
                   />
                 }
                 label={originDescription ?? originTitle}
               >
+                {originIsBot && (
+                  <Badge aria-hidden variant="secondary" size="sm">
+                    {gt`BOT`}
+                  </Badge>
+                )}
                 <WorkspaceBreadcrumbText
                   aria-hidden
                   dir={textDirection(originTitle)}
@@ -393,7 +403,7 @@ export const ChatHeader = memo(function ChatHeader({
                 >
                   {originTitle}
                 </WorkspaceBreadcrumbText>
-                {collapseParentTitle ? (
+                {collapseParentTitle && !originIsBot ? (
                   <span aria-hidden data-parent-breadcrumb-ellipsis>
                     ...
                   </span>

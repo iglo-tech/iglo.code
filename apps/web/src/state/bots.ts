@@ -76,6 +76,11 @@ export function useActiveBots() {
   const data = useEnvironmentQueryData(id ? list(target(id)) : null);
   return data?.bots.filter((bot) => !bot.archived) ?? [];
 }
+export function useBot(botId: string | undefined) {
+  const id = usePrimaryEnvironmentId();
+  const data = useEnvironmentQueryData(id && botId ? list(target(id)) : null);
+  return data?.bots.find((bot) => bot.id === botId) ?? null;
+}
 export function useActiveBotCards(enabled: boolean) {
   const id = usePrimaryEnvironmentId();
   const query = enabled && id ? cards(target(id)) : null;

@@ -8,6 +8,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { resolveThreadOrigin } from "@t3tools/client-runtime/thread-origin";
+import { useBot } from "../state/bots";
 import { useThreadTitle } from "../state/threadTitles";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import {
@@ -1191,6 +1192,7 @@ export default function ChatView(props: ChatViewProps) {
         environmentId,
       )
     : null;
+  const originBot = useBot(origin === null ? activeThread?.botId : undefined);
   const originRef = origin === null || origin.kind === "workflow" ? null : origin.ref;
   const originTitle = useThreadTitle(originRef, environmentId);
   // Named beside the thread when it is on another machine.
@@ -3042,7 +3044,16 @@ export default function ChatView(props: ChatViewProps) {
     persistThreadSettingsForNextTurn,
   });
   const originLink = (() => {
-    if (origin === null) return null;
+    if (origin === null) {
+      if (originBot === null) return null;
+      const { id: botId, name: title } = originBot;
+      return {
+        kind: "bot" as const,
+        title,
+        description: gt`Open bot: ${{ title }}`,
+        open: (): void => void navigate({ to: "/bots/$botId", params: { botId } }),
+      };
+    }
     if (origin.kind === "workflow") {
       const { environmentId: env, runId: run, workflow, step } = origin.run;
       const title = `${workflow} · ${step}`;
@@ -3083,7 +3094,10 @@ export default function ChatView(props: ChatViewProps) {
   const openOriginStable = useStableCallback(() => originLink?.open?.());
   // A fork names its source where it branched off, and a launch in its first message.
   const timelineOriginLink =
-    originLink === null || originLink.kind === "fork" || originLink.kind === "launched"
+    originLink === null ||
+    originLink.kind === "bot" ||
+    originLink.kind === "fork" ||
+    originLink.kind === "launched"
       ? null
       : {
           title: originLink.title,
@@ -4313,6 +4327,7 @@ export default function ChatView(props: ChatViewProps) {
               activeProject={activeProject ?? null}
               originTitle={originLink?.title ?? null}
               originDescription={originLink?.description ?? null}
+              originIsBot={originLink?.kind === "bot"}
               onOpenOrigin={openOriginStable}
               originThreadEnvironmentId={originRef?.environmentId}
               originThreadId={originRef?.threadId}

@@ -1,3 +1,4 @@
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { plainCardText } from "./botCardText";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
@@ -368,6 +369,7 @@ export function selectWorkingBotThreads(
   threads: readonly EnvironmentThreadShell[],
   botIds: ReadonlySet<string>,
   nowMs = Date.now(),
+  openThreadKey: string | null = null,
 ) {
   const tree = workerTree(threads);
   const counted = countedChildren(tree, nowMs);
@@ -379,22 +381,17 @@ export function selectWorkingBotThreads(
       members: Map<string, EnvironmentThreadShell>;
       active: EnvironmentThreadShell[];
       issue: WorkerIssue | null;
+      open: boolean;
     }
   >();
   for (const t of threads) {
     const node = tree.get(threadKey(t));
     if (!node) continue;
     const { root } = node;
-    if (
-      !root.botId ||
-      !botIds.has(root.botId) ||
-      isRemoved(root) ||
-      isRemoved(t) ||
-      t.settledOverride === "settled"
-    )
-      continue;
-    const status = workerStatus(t);
-    if (status === null) continue;
+    if (!root.botId || !botIds.has(root.botId) || isRemoved(root) || isRemoved(t)) continue;
+    const open = scopedThreadKey(scopeThreadRef(t.environmentId, t.id)) === openThreadKey;
+    const status = t.settledOverride === "settled" ? null : workerStatus(t);
+    if (status === null && !open) continue;
     const superseded = status !== "working" && t !== root && supersededFailure(node, nowMs);
     if (superseded && !t.runningSubagentCount) continue;
     const group = groups.get(root) ?? {
@@ -403,7 +400,11 @@ export function selectWorkingBotThreads(
       members: new Map<string, EnvironmentThreadShell>(),
       active: new Array<EnvironmentThreadShell>(),
       issue: null,
+      open: false,
     };
+    if (open) group.open = true;
+    groups.set(root, group);
+    if (status === null) continue;
     group.members.set(threadKey(t), t);
     if (status === "working") {
       if (!waitsOnlyForAgents(t)) group.active.push(t);
@@ -416,7 +417,6 @@ export function selectWorkingBotThreads(
       if (preferIssue(next, group.issue, root)) group.issue = next;
     }
     if (t.updatedAt > group.updatedAt) group.updatedAt = t.updatedAt;
-    groups.set(root, group);
   }
   return [...groups]
     .sort(
@@ -424,7 +424,7 @@ export function selectWorkingBotThreads(
         b[1].updatedAt.localeCompare(a[1].updatedAt) ||
         threadKey(a[0]).localeCompare(threadKey(b[0])),
     )
-    .map(([thread, { members, active, issue, botId, updatedAt }]) => {
+    .map(([thread, { members, active, issue, botId, updatedAt, open }]) => {
       const activeChildTitles = active.filter((t) => t !== thread).map((t) => t.title);
       let activeChildCount = activeChildTitles.length;
       for (const parent of members.values()) {
@@ -443,7 +443,9 @@ export function selectWorkingBotThreads(
         activeChildTitles,
         activeChildCount,
         working: active.length > 0 || activeChildCount > 0,
+        open,
       };
     })
-    .filter((row) => row.working || row.issue !== null);
+    .filter((row) => row.working || row.issue !== null || row.open)
+    .map(({ open: _open, ...row }) => row);
 }

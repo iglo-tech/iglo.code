@@ -2674,6 +2674,7 @@
   "730483f0d07d3c11": "Inmatningsfältet är upptaget; försök igen när det är redo.",
   "271a3606de81e9f3": "Meddelanden från appar kräver en startad tråd.",
   "94dd8557c6472b2a": "Kunde inte skicka appens meddelande.",
+  "718e2532f6c047c8": ["Öppna bot: ", ["title"]],
   "b0cfab8608b4fb40": ["Öppna arbetsflödeskörning: ", ["title"]],
   "06833c1a3d034eac": "Källtråd",
   "a3bf0c85c10be78d": "Sidochattar kan inte starta sidochattar.",

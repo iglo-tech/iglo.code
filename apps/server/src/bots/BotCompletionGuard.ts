@@ -50,6 +50,8 @@ export const make = Effect.fn("BotCompletionGuard.make")(function* (
   state: (id: B.BotTarget["threadId"]) => Effect.Effect<State, B.BotsError>,
   recent: (id: B.BotTarget["threadId"]) => Effect.Effect<readonly string[], B.BotsError>,
   generate: BotGeneration.Generate,
+  writesInThread: (id: B.BotTarget["threadId"]) => Effect.Effect<boolean, B.BotsError> = () =>
+    Effect.succeed(false),
 ) {
   const client = yield* WorkerdBotsClient;
   const ready = Effect.fn("BotCompletionGuard.ready")(function* ({ threadId }: Target) {
@@ -170,6 +172,10 @@ export const make = Effect.fn("BotCompletionGuard.make")(function* (
   const post = Effect.fn("BotCompletionGuard.post")(function* (
     input: Target & typeof B.PostInput.Type,
   ) {
+    if (input.kind === "reply" && (yield* writesInThread(input.threadId)))
+      return yield* failure(
+        "No card posted. The user wrote their last message in this thread, so answer here in plain text.",
+      );
     if (input.kind !== "done") {
       const posted = yield* client.post(input);
       if (input.kind === "reply") return yield* dismissOpenAutomaticReplies(input, posted);
@@ -283,7 +289,19 @@ export const fromProjection = Effect.fn("BotCompletionGuard.fromProjection")(fun
     },
     Effect.mapError(() => failure("Cannot load recent requests.")),
   );
-  return yield* make(state, recent, generate);
+  const writesInThread = Effect.fn("BotCompletionGuard.writesInThread")(
+    function* (id: B.BotTarget["threadId"]) {
+      const { messages } = yield* threads.getThreadRecords(id, ["messages"], {
+        messageRoles: ["user"],
+        excludeWakes: true,
+        recentMessageLimit: 6,
+      });
+      const last = messages.findLast((m) => m.createdBy === "user" || m.context?.botReplyTo);
+      return last?.creationSource === "web" && !last.context?.botReplyTo;
+    },
+    Effect.mapError(() => failure("Cannot load recent requests.")),
+  );
+  return yield* make(state, recent, generate, writesInThread);
 });
 export const layer = Layer.effect(
   BotCompletionGuard,

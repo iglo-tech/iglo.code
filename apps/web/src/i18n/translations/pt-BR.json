@@ -2862,6 +2862,7 @@
   "730483f0d07d3c11": "O editor de mensagens está ocupado; tente novamente quando estiver pronto.",
   "271a3606de81e9f3": "Mensagens de apps precisam de uma thread iniciada.",
   "94dd8557c6472b2a": "Não foi possível enviar a mensagem do app.",
+  "718e2532f6c047c8": ["Abrir bot: ", ["title"]],
   "b0cfab8608b4fb40": ["Abrir a execução do workflow: ", ["title"]],
   "06833c1a3d034eac": "Thread de origem",
   "a3bf0c85c10be78d": "Chats paralelos não podem iniciar chats paralelos.",

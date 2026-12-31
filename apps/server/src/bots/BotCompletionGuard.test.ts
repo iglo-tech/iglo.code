@@ -233,6 +233,14 @@ it.effect("checks live work inside the reporting turn and keeps requests across 
     assert.equal((yield* guard.post(input)).card.kind, "done");
     yield* guard.close(input);
     assert.equal(calls, 1);
+    const reply = { ...input, kind: "reply", title: "Status" } as const;
+    assert.include((yield* Effect.flip(guard.post(reply))).message, "answer here");
+    const answered = F.makeMessage(id, MessageId.make("dashboard"), DateTime.makeUnsafe(20), {
+      role: "user",
+      creationSource: "server",
+    });
+    yield* store.apply(F.messageUpdatedEvent("dashboard", answered));
+    assert.equal((yield* guard.post(reply)).card.kind, "reply");
   }).pipe(
     Effect.provide(
       Layer.merge(

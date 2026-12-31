@@ -16,6 +16,8 @@ Bots and the work they start use Default mode. You can still ask for a written p
 
 When a bot splits a request into independent tasks in the same project, each task has its own topic. You can follow active work under the bot in the sidebar. Only cards explicitly posted by a worker appear on the dashboard; plain assistant replies, progress updates, and internal coordination stay in the worker thread. Internal helpers stay grouped with the task they support.
 
+Open a task's thread to see the full conversation. The bot's name in the header leads back to its dashboard, and the thread stays listed under the bot while it is open. If you write in the thread, the bot answers there instead of posting a **Reply** card. Decisions, questions, blockers and finished work still appear on the dashboard.
+
 ## Answer cards
 
 Blockers come first, followed by decisions, questions, replies and completed work. Choose a card in the sidebar or use **@ Topic** on the dashboard. The **Replying to** line shows which task will receive your message.
