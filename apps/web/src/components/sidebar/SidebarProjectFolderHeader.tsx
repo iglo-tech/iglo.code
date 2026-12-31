@@ -46,15 +46,25 @@ export function sidebarFolderRowId(projectKey: string) {
   return `folder:${projectKey}`;
 }
 
+const FOLDER_DOT_RANK = {
+  attention: 4,
+  failed: 3,
+  unread: 2,
+  working: 1,
+} as const;
+
+type FolderDot = keyof typeof FOLDER_DOT_RANK;
+
 /**
  * A project folder in the boring sidebar. It reads like a shelf header: a trailing
  * count and chevron, with the count only while closed and a status dot whenever hidden
- * threads need you.
+ * threads or hidden bots need you or are working.
  */
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
   collapsed: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
+  hiddenBotDot?: FolderDot | null;
   isThreadWorking: SidebarThreadIsWorking;
   onDragProject: ((key: string | null) => void) | undefined;
   draggedProject: SidebarProjectSnapshot | undefined;
@@ -81,7 +91,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const rowId = sidebarFolderRowId(group.projectKey);
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const hasHiddenThreads = hiddenThreads.length > 0;
-  const dot = hasHiddenThreads
+  const threadDot = hasHiddenThreads
     ? resolveSidebarFolderDot(
         hiddenThreads.map((thread) => ({
           ...thread,
@@ -95,6 +105,15 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         props.isThreadWorking,
       )
     : null;
+  const botDot = props.hiddenBotDot ?? null;
+  const dot =
+    threadDot === null
+      ? botDot
+      : botDot === null
+        ? threadDot
+        : FOLDER_DOT_RANK[botDot] > FOLDER_DOT_RANK[threadDot]
+          ? botDot
+          : threadDot;
   const hasCount = collapsed && hiddenThreads.length > 0;
   return (
     <li

@@ -10,9 +10,14 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ServerSelfUpdateCapability } from "@t3tools/contracts/environment";
 import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerConfig, ServerProvider } from "@t3tools/contracts/server";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
+import {
+  backgroundWorkHoldsCompletion,
+  isPullRequestWatchTask,
+} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import { formatConjunctionList } from "@t3tools/client-runtime/list-format";
 import { isProviderUpdateActive } from "@t3tools/client-runtime/provider-update";
@@ -43,6 +48,58 @@ export interface UpdateEverythingMachine extends UpdatableMachine {
 export interface RestartingMachine {
   readonly environmentId: EnvironmentId;
   readonly continuesThreads: boolean;
+}
+
+const isRunningThreadStatus = (status: string) =>
+  status === "preparing" || status === "starting" || status === "running";
+
+export type UpdateActiveThreadShell = Pick<
+  OrchestrationV2ThreadShell,
+  | "activityRunStatus"
+  | "status"
+  | "delegateQuotaPaused"
+  | "pendingBackgroundTasks"
+  | "runningSubagentCount"
+  | "runningSubagentChildren"
+  | "archivedAt"
+  | "deletedAt"
+  | "providerInstanceId"
+>;
+
+/**
+ * Whether a thread has active work on its own machine: an active run, non-subagent awaited
+ * background work (such as a local job), or a provider-native subagent without its own child
+ * shell. Delegated child threads are counted on their own shells instead, avoiding double counts
+ * and quota-paused false positives.
+ */
+export function isThreadRunningForUpdate(thread: UpdateActiveThreadShell): boolean {
+  if (thread.deletedAt !== null || thread.delegateQuotaPaused) return false;
+  if (isRunningThreadStatus(thread.activityRunStatus ?? thread.status)) return true;
+  const tasks = (thread.pendingBackgroundTasks ?? []).filter(
+    (task) =>
+      !isPullRequestWatchTask(task) &&
+      (task.kind !== "subagent" ||
+        (task.childThreadId === undefined && task.remoteChild === undefined)),
+  );
+  if (backgroundWorkHoldsCompletion(tasks)) return true;
+  return (
+    thread.archivedAt === null &&
+    thread.runningSubagentChildren !== undefined &&
+    (thread.runningSubagentCount ?? 0) > thread.runningSubagentChildren.length
+  );
+}
+
+export function countRunningThreadsForUpdate(
+  threads: ReadonlyArray<UpdateActiveThreadShell>,
+  providerInstanceIds?: ReadonlyArray<ProviderInstanceId>,
+): number {
+  const instances = providerInstanceIds === undefined ? null : new Set(providerInstanceIds);
+  let count = 0;
+  for (const thread of threads) {
+    if (instances !== null && !instances.has(thread.providerInstanceId)) continue;
+    if (isThreadRunningForUpdate(thread)) count += 1;
+  }
+  return count;
 }
 
 export function collectRestartingMachines(
@@ -853,7 +910,11 @@ export interface UpdateEverythingPlan {
   readonly providerMachines: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly label: string;
-    readonly candidates: ReadonlyArray<{ readonly driver: ProviderDriverKind }>;
+    readonly candidates: ReadonlyArray<{
+      readonly driver: ProviderDriverKind;
+      readonly instanceId?: ProviderInstanceId;
+    }>;
+    readonly matchingInstanceIds?: ReadonlyArray<ProviderInstanceId>;
   }>;
   readonly skipped: ReadonlyArray<SkippedMachine>;
 }
@@ -864,6 +925,7 @@ export interface UpdateEverythingRow {
   readonly app: "this-app" | "server" | "desktop-app" | null;
   readonly skipped: string | null;
   readonly providers: ReadonlyArray<string>;
+  readonly providerInstanceIds?: ReadonlyArray<ProviderInstanceId>;
 }
 
 /** "Update this app, 2 servers, and 3 providers" as one sentence per combination; null when nothing. */
@@ -1095,7 +1157,18 @@ export function describeUpdateEverything(
       drivers.add(driver);
       return PROVIDER_DISPLAY_NAMES[driver] ?? driver;
     });
-    update(machine.environmentId, machine.label, { providers });
+    const providerInstanceIds = Array.from(
+      new Set([
+        ...(machine.matchingInstanceIds ?? []),
+        ...machine.candidates.flatMap(({ instanceId }) =>
+          instanceId === undefined ? [] : [instanceId],
+        ),
+      ]),
+    );
+    update(machine.environmentId, machine.label, {
+      providers,
+      ...(providerInstanceIds.length > 0 ? { providerInstanceIds } : {}),
+    });
   }
   for (const machine of plan.skipped) {
     update(machine.environmentId, machine.label, { skipped: machine.reason });

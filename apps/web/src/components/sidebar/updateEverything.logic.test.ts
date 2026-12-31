@@ -1,19 +1,23 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ServerSelfUpdateCapability } from "@t3tools/contracts/environment";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 import { mSource } from "gt-react";
 import * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import {
   collectChannelSwitchTargets,
   localSwitchBlockReason,
   collectServerUpdateTargets,
+  countRunningThreadsForUpdate,
   describeUpdateCapsule,
+  isThreadRunningForUpdate,
   resolveFleetTargetVersion,
   resolveRestoredRetry,
   runUpdateEverything,
+  type UpdateActiveThreadShell,
   type UpdateEverythingMachine,
   type UpdateRunMachine,
   activeProviderUpdateReason,
@@ -555,5 +559,92 @@ describe("resolveRestoredRetry", () => {
     expect(describeUpdateCapsule(run, [{ ...view, restoredRetry: null }], null, 0).action).toBe(
       "dismiss",
     );
+  });
+});
+
+describe("countRunningThreadsForUpdate", () => {
+  const now = DateTime.makeUnsafe("2026-12-30T10:00:00.000Z");
+  const thread = (overrides: Partial<UpdateActiveThreadShell> = {}): UpdateActiveThreadShell => ({
+    activityRunStatus: null,
+    status: "completed",
+    delegateQuotaPaused: undefined,
+    pendingBackgroundTasks: [],
+    runningSubagentCount: undefined,
+    runningSubagentChildren: undefined,
+    archivedAt: null,
+    deletedAt: null,
+    providerInstanceId: ProviderInstanceId.make("antigravity_firmowy"),
+    ...overrides,
+  });
+
+  it("counts active runs, awaited background work, and unrepresented native subagents without double-counting delegated children", () => {
+    const runningBot = thread({ activityRunStatus: "running", status: "running" });
+    const waitingOnLocalJob = thread({
+      status: "waiting",
+      pendingBackgroundTasks: [
+        { taskId: "job_1", kind: "background_task", awaited: true, description: "release:gate" },
+      ],
+    });
+    const nativeSubagent = thread({
+      status: "completed",
+      runningSubagentCount: 1,
+      runningSubagentChildren: [],
+    });
+    const quotaPausedChild = thread({
+      activityRunStatus: "starting",
+      status: "starting",
+      delegateQuotaPaused: true,
+    });
+    const parentWaitingOnChild = thread({
+      status: "waiting",
+      pendingBackgroundTasks: [
+        { taskId: "sub_1", kind: "subagent", childThreadId: ThreadId.make("child-1") },
+      ],
+      runningSubagentCount: 1,
+      runningSubagentChildren: [ThreadId.make("child-1")],
+    });
+    const prWatchOnly = thread({
+      status: "completed",
+      pendingBackgroundTasks: [
+        { taskId: "pull-request-watch:github/org/repo#1", kind: "monitor", awaited: true },
+      ],
+    });
+    const deletedRunning = thread({
+      activityRunStatus: "running",
+      status: "running",
+      deletedAt: now,
+    });
+    const claudeRunning = thread({
+      activityRunStatus: "running",
+      status: "running",
+      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+    });
+
+    expect(isThreadRunningForUpdate(runningBot)).toBe(true);
+    expect(isThreadRunningForUpdate(waitingOnLocalJob)).toBe(true);
+    expect(isThreadRunningForUpdate(nativeSubagent)).toBe(true);
+    expect(isThreadRunningForUpdate(quotaPausedChild)).toBe(false);
+    expect(isThreadRunningForUpdate(parentWaitingOnChild)).toBe(false);
+    expect(isThreadRunningForUpdate(prWatchOnly)).toBe(false);
+    expect(isThreadRunningForUpdate(deletedRunning)).toBe(false);
+
+    const all = [
+      runningBot,
+      waitingOnLocalJob,
+      nativeSubagent,
+      quotaPausedChild,
+      parentWaitingOnChild,
+      prWatchOnly,
+      deletedRunning,
+      claudeRunning,
+    ];
+    expect(countRunningThreadsForUpdate(all)).toBe(4);
+    expect(
+      countRunningThreadsForUpdate(all, [
+        ProviderInstanceId.make("antigravity"),
+        ProviderInstanceId.make("antigravity_firmowy"),
+      ]),
+    ).toBe(3);
+    expect(countRunningThreadsForUpdate(all, [ProviderInstanceId.make("codex")])).toBe(0);
   });
 });

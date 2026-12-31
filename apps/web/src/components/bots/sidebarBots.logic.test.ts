@@ -12,10 +12,12 @@ import {
   RuntimeRequestId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 import { bot, card } from "../../../test/fixtures/botFixtures";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
 import {
+  collectWorkingBotProjectKeys,
   hideBotWorkerThreads,
   selectWorkingBotThreads,
   matchBotProjectKey,
@@ -863,4 +865,57 @@ it("keeps a nested failed delivery only along the current chain of waits", () =>
   expect(selectWorkingBotThreads([newer(root), middle, failedWithNative], ids)).toMatchObject([
     { working: true, activeChildCount: 1, issue: null },
   ]);
+});
+
+it("collects working bot project keys from both bot repo matches and worker thread projects", () => {
+  const studio = projectGroups[0]!;
+  const matchedBot = { ...bot, id: "matched", projectRepo: "/work/studio" };
+  const unassignedBot = { ...bot, id: "free", projectRepo: null };
+  const failedBot = { ...bot, id: "failed", projectRepo: "/work/studio" };
+  const runningWorker = makeThreadFixture({
+    id: ThreadId.make("running"),
+    environmentId: EnvironmentId.make("local"),
+    projectId: ProjectId.make("other"),
+    botId: matchedBot.id,
+    remoteWorking: true,
+  });
+  const unassignedWorker = makeThreadFixture({
+    id: ThreadId.make("free-worker"),
+    environmentId: EnvironmentId.make("local"),
+    projectId: ProjectId.make("studio-id"),
+    botId: unassignedBot.id,
+    remoteWorking: true,
+  });
+  const failedWorker = makeThreadFixture({
+    id: ThreadId.make("failed-worker"),
+    environmentId: EnvironmentId.make("local"),
+    projectId: ProjectId.make("studio-id"),
+    botId: failedBot.id,
+    runtime: {
+      status: "failed",
+      activeRunId: null,
+      providerInstanceId: ProviderInstanceId.make("codex"),
+      providerName: null,
+      lastError: "boom",
+      lastErrorClass: "unknown",
+      lastErrorCode: null,
+      usageLimitResetAt: null,
+      updatedAt: "2026-01-01T00:00:00Z",
+    },
+  });
+  const workingOnlyMatched = selectWorkingBotThreads([runningWorker], new Set([matchedBot.id]));
+  expect([
+    ...collectWorkingBotProjectKeys(workingOnlyMatched, [matchedBot], projectGroups),
+  ]).toEqual([studio.projectKey]);
+
+  const workingByThreadProject = selectWorkingBotThreads(
+    [unassignedWorker],
+    new Set([unassignedBot.id]),
+  );
+  expect([
+    ...collectWorkingBotProjectKeys(workingByThreadProject, [unassignedBot], projectGroups),
+  ]).toEqual([studio.projectKey]);
+
+  const failedOnly = selectWorkingBotThreads([failedWorker], new Set([failedBot.id]));
+  expect([...collectWorkingBotProjectKeys(failedOnly, [failedBot], projectGroups)]).toEqual([]);
 });

@@ -29,6 +29,8 @@ import * as DesktopAppUpdate from "../desktopUpdate/DesktopAppUpdate.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import * as LocalJobRunner from "../localJobs/LocalJobRunner.ts";
+import { layerJobs } from "../localJobs/LocalJobRunner.testkit.ts";
 import * as ProviderMaintenanceRunner from "../provider/providerMaintenanceRunner.ts";
 import { makeProviderMaintenanceCommandCoordinator } from "../provider/providerMaintenanceCommandCoordinator.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -238,7 +240,7 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
   };
 });
 
-const layerTest = Layer.merge(NodeServices.layer, SqlitePersistence.layerMemory);
+const layerTest = Layer.mergeAll(NodeServices.layer, SqlitePersistence.layerMemory, layerJobs);
 it.layer(layerTest)("server self update", (it) => {
   it.effect.each([{ asset: "checksums", status: 504 }])(
     "reports an HTTP $status downloading $asset and allows retry",
@@ -445,6 +447,23 @@ it.layer(layerTest)("server self update", (it) => {
       yield* sql`UPDATE orchestration_v2_projection_provider_threads
         SET payload_json = '{"status":"idle","pendingBackgroundTasks":[]}'
         WHERE provider_thread_id = 'background-agent'`;
+      expect((yield* selfUpdate.checkIdle).idle).toBe(true);
+      expect((yield* selfUpdate.update(input)).updateId).toBe("launcher-id");
+    }),
+  );
+
+  it.effect("a local job blocks idle probes and restart until it ends", () =>
+    Effect.gen(function* () {
+      const { selfUpdate, order } = yield* makeHarness();
+      const jobs = yield* LocalJobRunner.LocalJobRunner;
+      const { serverVersion } = yield* selfUpdate.checkIdle;
+      const input = { targetVersion: "99.1.0", idleFromVersion: serverVersion };
+      const job = yield* jobs.submit({ command: "sleep 60", cwd: "/", timeoutMinutes: 5 });
+      expect((yield* selfUpdate.checkIdle).idle).toBe(false);
+      const refused = yield* selfUpdate.update(input).pipe(Effect.flip);
+      expect(refused.reason).toContain("agent started");
+      expect(order).not.toContain("accept");
+      yield* jobs.cancel(job.id, "user");
       expect((yield* selfUpdate.checkIdle).idle).toBe(true);
       expect((yield* selfUpdate.update(input)).updateId).toBe("launcher-id");
     }),

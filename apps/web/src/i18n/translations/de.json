@@ -11487,6 +11487,7 @@
   "3e1a1303f43f8f8d": [["count", "plural", { "one": [["count"], " laufender Thread wird unterbrochen und kann nach dem Neustart fortgesetzt werden."], "other": [["count"], " laufende Threads werden unterbrochen und können nach dem Neustart fortgesetzt werden."] }]],
   "e28909c9679de967": [["count", "plural", { "one": [["count"], " laufender Thread wird unterbrochen."], "other": [["count"], " laufende Threads werden unterbrochen."] }]],
   "aca4c889e5db3cb9": [["count", "plural", { "one": [["count"], " kann nach dem Neustart fortgesetzt werden."], "other": [["count"], " können nach dem Neustart fortgesetzt werden."] }]],
+  "436b7627b2c8f7c8": [["count", "plural", { "one": [["count"], " laufender Thread verwendet einen Anbieter, der aktualisiert wird."], "other": [["count"], " laufende Threads verwenden Anbieter, die aktualisiert werden."] }]],
   "14eb31f3eb6dda11": "Aktualisieren",
   "c8bac68c57d8335f": ["Server auf", " ", { "t": "span", "i": 1, "c": { "i": 2, "v": "v" } }],
   "3d9a2f6b9c114039": "Anbieter",
@@ -13817,5 +13818,6 @@
   "a3465e1a52e056e9": "Ausblenden erschöpfter Modelle auf Standard zurücksetzen",
   "6158976851be8f9a": "Behält erschöpfte Modelle verfügbar, wenn ihr Kontingent innerhalb dieser Minuten zurückgesetzt wird. Auf 0 setzen, um sofort auszublenden.",
   "ca68e4b8fc4b9eed": "Nutzung Kontingent Rate Limit Reset nicht verfügbar Kulanzzeit Modelle Agenten ausblenden",
-  "d46261c01d354c94": "Kontingent Kulanzzeit Minuten Reset nicht verfügbar Modelle ausblenden"
+  "d46261c01d354c94": "Kontingent Kulanzzeit Minuten Reset nicht verfügbar Modelle ausblenden",
+  "cc0496faddf2cca5": "Bots, arbeitet"
 }

@@ -131,7 +131,19 @@ export function useUpdateEverything(
       localMachines: machines.filter((machine) => machine.hostedByThisApp),
       servers: moving,
       skipped,
-      providerMachines: providers,
+      providerMachines: providers.map((machine) => {
+        const updatingDrivers = new Set(machine.candidates.map(({ driver }) => driver));
+        const allProviders = providersByEnvironment.get(machine.environmentId) ?? [];
+        const matchingInstanceIds = Array.from(
+          new Set([
+            ...machine.candidates.map(({ instanceId }) => instanceId),
+            ...allProviders
+              .filter((provider) => updatingDrivers.has(provider.driver))
+              .map((provider) => provider.instanceId),
+          ]),
+        );
+        return { ...machine, matchingInstanceIds };
+      }),
     },
     resolve,
   );

@@ -1,5 +1,8 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as Atom from "effect/reactivity/Atom";
 import { getMessages } from "gt-react";
 import type { CSSProperties } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -7,6 +10,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render, stubGlobal } from "../../../test/render";
+import { makeThreadFixture } from "../../test-fixtures";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import { SidebarChromeFooter } from "./SidebarChrome";
@@ -22,6 +26,7 @@ const mocks = vi.hoisted(() => {
     update: null as DesktopUpdateState | null,
     hasUpdates: false,
     rows: [] as ReadonlyArray<UpdateEverythingRow>,
+    threadsByEnv: new Map<string, ReadonlyArray<OrchestrationV2ThreadShell>>(),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -29,6 +34,17 @@ const mocks = vi.hoisted(() => {
     notify: () => {
       mocks.version += 1;
       for (const listener of listeners) listener();
+    },
+  };
+});
+vi.mock("~/state/threads", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("~/state/threads")>();
+  return {
+    ...actual,
+    environmentThreadShells: {
+      ...actual.environmentThreadShells,
+      environmentThreadsAtom: (environmentId: EnvironmentId) =>
+        Atom.make(() => mocks.threadsByEnv.get(environmentId) ?? []),
     },
   };
 });
@@ -145,6 +161,75 @@ describe("SidebarUpdatePill update everything", () => {
     await userEvent.click(idle);
     expect(queue).toHaveBeenCalledOnce();
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it("shows running agents (including bot threads and awaited background jobs) on provider-only updates", async () => {
+    const wh1 = EnvironmentId.make("wh1");
+    const wh2 = EnvironmentId.make("wh2");
+    const runningBot: OrchestrationV2ThreadShell = {
+      ...makeThreadFixture({ botId: "email-bot" }).source,
+      activityRunStatus: "running",
+      status: "running",
+      providerInstanceId: ProviderInstanceId.make("antigravity_firmowy"),
+    };
+    const waitingJob: OrchestrationV2ThreadShell = {
+      ...makeThreadFixture({ botId: "email-bot" }).source,
+      activityRunStatus: null,
+      status: "waiting",
+      pendingBackgroundTasks: [
+        { taskId: "job_1", kind: "background_task", awaited: true, description: "release:gate" },
+      ],
+      providerInstanceId: ProviderInstanceId.make("antigravity_firmowy"),
+    };
+    const unrelatedProvider: OrchestrationV2ThreadShell = {
+      ...makeThreadFixture().source,
+      activityRunStatus: "running",
+      status: "running",
+      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+    };
+    mocks.threadsByEnv.set(wh1, [runningBot, waitingJob]);
+    mocks.threadsByEnv.set(wh2, [unrelatedProvider]);
+    try {
+      await using _screen = await render(
+        <UpdateEverythingDialog
+          open
+          onOpenChange={vi.fn()}
+          version={null}
+          providerCount={1}
+          rows={[
+            {
+              environmentId: wh1,
+              label: "workhorse-01",
+              app: null,
+              skipped: null,
+              providers: ["Antigravity"],
+              providerInstanceIds: [
+                ProviderInstanceId.make("antigravity"),
+                ProviderInstanceId.make("antigravity_firmowy"),
+              ],
+            },
+            {
+              environmentId: wh2,
+              label: "workhorse-02",
+              app: null,
+              skipped: null,
+              providers: ["Antigravity"],
+              providerInstanceIds: [ProviderInstanceId.make("antigravity")],
+            },
+          ]}
+          restarts={[]}
+          onConfirm={vi.fn()}
+          onUpdateWhenIdle={vi.fn()}
+        />,
+      );
+      await expect.element(page.getByText("2 running")).toBeVisible();
+      await expect.element(page.getByText("1 running")).not.toBeInTheDocument();
+      await expect
+        .element(page.getByText("2 running threads use providers being updated."))
+        .toBeVisible();
+    } finally {
+      mocks.threadsByEnv.clear();
+    }
   });
 
   it("checks this app too when it has no update on offer", async () => {

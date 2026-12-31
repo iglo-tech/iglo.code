@@ -39,6 +39,7 @@ import { resolveMirrorVersion, resolveNewestVersion } from "../cli/update.ts";
 import * as ServerConfig from "../config.ts";
 import * as DesktopAppUpdate from "../desktopUpdate/DesktopAppUpdate.ts";
 import * as DesktopUpdateMarker from "../desktopUpdate/DesktopUpdateMarker.ts";
+import * as LocalJobRunner from "../localJobs/LocalJobRunner.ts";
 import { databaseMigrationHead } from "../persistence/databaseMigrationHead.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { managedUpdateMirror, managedUpdateRefusal } from "../policy/managedUpdates.ts";
@@ -198,6 +199,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
   const installing = yield* Ref.make(false);
   const sql = yield* SqlClient.SqlClient;
   const refusedUpdates = yield* RefusedUpdates;
+  const localJobs = yield* LocalJobRunner.LocalJobRunner;
 
   yield* pruneRuntimes({ baseDir: serverConfig.baseDir, managed: launcher.managed }).pipe(
     Effect.forkScoped,
@@ -211,7 +213,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
       : new ServerSelfUpdateError({ reason, cause });
 
   // Match the partial recovery indexes. Include silent runs and native subagents without runs.
-  const agentsIdle = sql<{ busy: number }>`
+  const noActiveRuns = sql<{ busy: number }>`
     SELECT ${activeAgentWork(sql)} OR EXISTS (
       SELECT 1 FROM orchestration_v2_projection_nodes
       WHERE status IN ('pending', 'starting', 'running', 'waiting')
@@ -221,6 +223,12 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
     Effect.map(([row]) => row?.busy === 0),
     Effect.mapError((cause) => failWith("Could not verify agent activity.", cause)),
   );
+  // A restart kills local jobs, and they exist only in this process, not in the projections.
+  const agentsIdle = Effect.gen(function* () {
+    if (!(yield* noActiveRuns)) return false;
+    const jobs = yield* localJobs.snapshot;
+    return jobs.running.length === 0 && jobs.queued.length === 0;
+  });
   const checkIdle = Effect.gen(function* () {
     const idle = (yield* agentsIdle) && !(yield* Ref.get(installing));
     return { idle, serverVersion: packageJson.version };

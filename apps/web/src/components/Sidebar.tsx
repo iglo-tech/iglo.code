@@ -288,6 +288,7 @@ import {
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
 import {
+  collectWorkingBotProjectKeys,
   partitionSidebarBots,
   hideBotWorkerThreads,
   selectWorkingBotThreads,
@@ -1334,10 +1335,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (nextCardWake !== null && cardWakeDue) refreshBotCards();
   }, [cardWakeDue, nextCardWake, refreshBotCards]);
   const openByBotId = Map.groupBy(cardsFor(botCards, "open", activeBotIds), (card) => card.botId);
-  const workingByBotId = Map.groupBy(
-    useWorkingBotThreads(rawThreads, activeBotIds, attentionWakeClock),
-    (worker) => worker.botId,
-  );
+  const workingBotThreads = useWorkingBotThreads(rawThreads, activeBotIds, attentionWakeClock);
+  const workingByBotId = Map.groupBy(workingBotThreads, (worker) => worker.botId);
+  const botsWorking = workingBotThreads.some((worker) => worker.working);
+  const botWorkingProjectKeys = collectWorkingBotProjectKeys(workingBotThreads, bots, scopeGroups);
   const threads = hideBotWorkerThreads(rawThreads);
   const nonWorkers = botsScope && isSearchingThreads ? new Set(threads) : null;
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
@@ -4189,12 +4190,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           onSelectAttention={selectAttentionScope}
           botsSelected={botsScope}
           botCount={bots.reduce((sum, bot) => sum + (bot.openCardCount ?? 0), 0)}
+          botsWorking={botsWorking}
           onSelectBots={selectBotsScope}
           onSelectAll={() => setProjectScopeKeys([])}
           onSelectProject={(key) => setProjectScopeKeys([key])}
           onToggleProject={toggleProjectScopeKey}
           onContextMenu={handleProjectFolderContextMenu}
           threads={threads}
+          activityThreads={rawThreads}
+          botWorkingProjectKeys={botWorkingProjectKeys}
           delegatedUnderParent={delegatedUnderParent}
           isThreadWorking={isSidebarThreadWorking}
         />
@@ -4774,12 +4778,39 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             for (const folder of projectFolders) {
                               const folderRow = sidebarFolderRowId(folder.group.projectKey);
                               const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
+                              const folderBots =
+                                botsByProjectKey.get(folder.group.projectKey) ?? [];
+                              const hiddenBots = folder.collapsed
+                                ? folderBots.filter((bot) => bot.id !== activeBotId)
+                                : [];
+                              const hiddenBotDot = hiddenBots.some(
+                                (bot) =>
+                                  (openByBotId.get(bot.id)?.length ?? 0) > 0 ||
+                                  workingByBotId
+                                    .get(bot.id)
+                                    ?.some((worker) => worker.issue?.kind === "limited"),
+                              )
+                                ? "attention"
+                                : hiddenBots.some((bot) =>
+                                      workingByBotId
+                                        .get(bot.id)
+                                        ?.some((worker) => worker.issue?.kind === "failed"),
+                                    )
+                                  ? "failed"
+                                  : hiddenBots.some((bot) =>
+                                        workingByBotId
+                                          .get(bot.id)
+                                          ?.some((worker) => worker.working),
+                                      )
+                                    ? "working"
+                                    : null;
                               items.push(
                                 <SidebarProjectFolderHeader
                                   key={`project-folder:${folder.group.projectKey}`}
                                   group={folder.group}
                                   collapsed={folder.collapsed}
                                   hiddenThreads={folder.hiddenThreads}
+                                  hiddenBotDot={hiddenBotDot}
                                   isThreadWorking={isSidebarThreadWorking}
                                   onDragProject={
                                     manualProjectOrder ? setDraggedProjectKey : undefined
@@ -4791,8 +4822,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   onContextMenu={handleProjectFolderContextMenu}
                                 />,
                               );
-                              const folderBots =
-                                botsByProjectKey.get(folder.group.projectKey) ?? [];
                               for (const bot of folderBots) {
                                 if (!folder.collapsed || bot.id === activeBotId)
                                   items.push(botRow(bot, "folder", folderRow));
