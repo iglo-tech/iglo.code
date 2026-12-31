@@ -1501,15 +1501,16 @@ function queuedRunModelSelection(
     : run.modelSelection;
 }
 
-/** The queued runs bound to a usage-limited instance, moved to the model the user continues on. */
+/** The queued runs bound to usage-limited instances, moved to the model the user continues on. */
 function queuedRunsMovedOffLimit(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,
-  limitedInstanceId: ProviderInstanceId,
+  limitedInstanceIds: ReadonlyArray<ProviderInstanceId>,
   modelSelection: ModelSelection,
   /** Starts next, so it moves even if it follows the thread, which later followers then do. */
   nextRunId?: RunId,
 ): ReadonlyArray<OrchestrationV2Run> {
-  if (modelSelection.instanceId === limitedInstanceId) return [];
+  const movedInstanceIds = limitedInstanceIds.filter((id) => id !== modelSelection.instanceId);
+  if (movedInstanceIds.length === 0) return [];
   return projection.runs.flatMap((run) => {
     if (run.status !== "queued") return [];
     const message = projection.messages.find((candidate) => candidate.id === run.userMessageId);
@@ -1523,7 +1524,7 @@ function queuedRunsMovedOffLimit(
     const moves =
       message.followsThreadSelection === true
         ? run.id === nextRunId
-        : run.providerInstanceId === limitedInstanceId;
+        : movedInstanceIds.includes(run.providerInstanceId);
     return !moves
       ? []
       : [{ ...run, modelSelection, providerInstanceId: modelSelection.instanceId }];
@@ -10807,7 +10808,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const movedRuns =
       limitedInstanceId === undefined
         ? []
-        : queuedRunsMovedOffLimit(projection, limitedInstanceId, modelSelection);
+        : queuedRunsMovedOffLimit(projection, [limitedInstanceId], modelSelection);
     const releasedRuns = [
       ...heldRunsToRelease.map((held) => ({
         ...(movedRuns.find(({ id }) => id === held.id) ?? held),
@@ -21214,11 +21215,31 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ? projection.thread.providerInstanceId
             : queuedRunModelSelection(projection, nextRun).instanceId;
         const pick = command.modelSelection ?? projection.thread.modelSelection;
-        const movedRuns =
-          pick.instanceId !== boundInstanceId &&
-          (yield* queueInstanceLimited(command, runs, boundInstanceId))
-            ? queuedRunsMovedOffLimit(projection, boundInstanceId, pick, nextRun?.id)
-            : [];
+        const now = yield* DateTime.now;
+        const otherInstanceIds = new Set(
+          [
+            boundInstanceId,
+            ...queued.map((run) => queuedRunModelSelection(projection, run).instanceId),
+          ].filter((id) => id !== pick.instanceId),
+        );
+        // An explicit pick also moves runs whose limit an earlier turn on another provider hides.
+        const pickedAt = command.modelSelection === undefined ? undefined : now;
+        const limitRuns =
+          pickedAt === undefined || otherInstanceIds.size === 0
+            ? runs
+            : (yield* loadProjectionForCommand(command, ["runs"])).runs;
+        const limitedInstanceIds: Array<ProviderInstanceId> = [];
+        for (const instanceId of otherInstanceIds) {
+          if (yield* queueInstanceLimited(command, limitRuns, instanceId, pickedAt)) {
+            limitedInstanceIds.push(instanceId);
+          }
+        }
+        const movedRuns = queuedRunsMovedOffLimit(
+          projection,
+          limitedInstanceIds,
+          pick,
+          limitedInstanceIds.includes(boundInstanceId) ? nextRun?.id : undefined,
+        );
         const movesNext = movedRuns.some((run) => run.id === nextRun?.id);
         const nextInstanceId = movesNext ? pick.instanceId : boundInstanceId;
         const nextMessage = messages.find(({ id }) => id === nextRun?.userMessageId);
@@ -21234,7 +21255,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: "Retry worktree setup or choose a workspace before resuming the queue.",
           });
         }
-        const now = yield* DateTime.now;
         if (movesNext && nextRun !== undefined && nextMessage?.followsThreadSelection === true) {
           const { followsThreadSelection: _, ...pinnedMessage } = nextMessage;
           yield* emit(
