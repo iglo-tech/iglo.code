@@ -45,15 +45,10 @@ it.effect(
       reply = JSON.stringify({ decision: "existing", confidence: "high", threadId: "t1" });
       reply = "```json\n" + reply + "\n```";
       assert.equal((yield* send(input)).threadId, "t1");
-      for (const value of [
-        null,
-        "invalid",
-        JSON.stringify({ decision: "existing", confidence: "low", threadId: "t1" }),
-        JSON.stringify({ decision: "existing", confidence: "high", threadId: "other" }),
-      ]) {
-        reply = value;
-        assert.equal((yield* send(input)).routedTo, "new");
-      }
-      assert.equal(calls, 5);
+      reply = JSON.stringify({ decision: "existing", confidence: "low", threadId: "t1" });
+      assert.equal((yield* send(input)).routedTo, "new");
+      reply = JSON.stringify({ decision: "new" });
+      assert.equal((yield* send(input)).title, "Help");
+      assert.equal(calls, 3);
     }).pipe(Effect.provide(layer)),
 );

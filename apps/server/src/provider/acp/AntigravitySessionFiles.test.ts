@@ -203,6 +203,29 @@ it.layer(NodeServices.layer)("removeAntigravitySessionFiles", (it) => {
     }),
   );
 
+  it.effect.each([
+    { name: "an unsafe session ID", sessionId: "../user-session", sameWorkspace: true },
+    { name: "metadata naming another workspace", sessionId: SESSION_ID, sameWorkspace: false },
+  ])("keeps a conversation with $name", ({ sessionId, sameWorkspace }) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const profileDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-guard-" });
+      const base = path.join(profileDirectory, "antigravity-acp", "conversations", sessionId);
+      const cwd = path.join(profileDirectory, "helper");
+      yield* fs.makeDirectory(path.join(profileDirectory, "antigravity-acp", "conversations"), {
+        recursive: true,
+      });
+      yield* fs.writeFileString(`${base}.db`, "keep this session");
+      yield* fs.writeFileString(
+        `${base}.meta`,
+        `{"cwd":${JSON.stringify(sameWorkspace ? cwd : profileDirectory)}}`,
+      );
+      yield* removeAntigravitySessionFiles({ profileDirectory, sessionId, cwd });
+      expect(yield* fs.readFileString(`${base}.db`)).toBe("keep this session");
+    }),
+  );
+
   it.effect("keeps a 1.5+ session DB that also includes an additional workspace", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

@@ -304,6 +304,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     forceFileStorage: string | undefined;
     credentialKeys: ReadonlyArray<string>;
     agent: boolean;
+    /** Files below --gemini-dir at launch. */
+    profileEntries: ReadonlyArray<string>;
     handle: ChildProcessSpawner.ChildProcessHandle;
   }> = [];
 
@@ -360,6 +362,11 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
           }),
         });
       }
+      const profileFlag = command.args.indexOf("--gemini-dir");
+      const profileEntries =
+        profileFlag < 0
+          ? []
+          : yield* fs.readDirectory(String(command.args[profileFlag + 1]), { recursive: true });
       const handle = yield* spawner.spawn(command);
       const environment = command.options.env ?? {};
       const env = (name: string) => {
@@ -379,6 +386,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
           blockedCredentialKeys.has(key.toUpperCase()),
         ),
         agent: agentExecutables.has(command.command) && args[0] === "acp",
+        profileEntries,
         handle,
       });
       return handle;
@@ -1338,6 +1346,60 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         // Plain `agy` keeps its own setup.
         expect(yield* fs.readFileString(path.join(app, "settings.json"))).toBe("user settings");
         expect(yield* fs.readDirectory(geminiHome)).toEqual(["antigravity-cli"]);
+      }),
+  );
+
+  it.effect.each(windowsHost ? [] : (["device", "private"] as const))(
+    "writes text without the %s profile's MCP servers, plugins and approvals",
+    (kind) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const deviceHome = yield* fs.makeTempDirectoryScoped({ prefix: "t3-ag-helper-home-" });
+        const h = yield* makeHarness(kind === "device" ? { deviceHome } : { signedIn: true });
+        const profile = kind === "device" ? path.join(deviceHome, ".gemini") : h.profileDirectory;
+        const app = kind === "device" ? "antigravity-cli" : "antigravity-acp";
+        yield* fs.makeDirectory(path.join(profile, "config", "plugins", "custom"), {
+          recursive: true,
+        });
+        yield* fs.makeDirectory(path.join(profile, app), { recursive: true });
+        yield* fs.writeFileString(
+          path.join(profile, "config", "mcp_config.json"),
+          '{"mcpServers":{"server":{"command":"do-not-run"}}}',
+        );
+        yield* fs.writeFileString(
+          path.join(profile, "config", "hooks.json"),
+          '{"hooks":{"PreInvocation":[{"command":"do-not-run"}]}}',
+        );
+        const approvals = '{"permissions":{"allow":["run_command"]}}';
+        yield* fs.writeFileString(path.join(profile, app, "settings.json"), approvals);
+        yield* fs.writeFileString(path.join(profile, app, "antigravity-oauth-token"), "sign-in");
+        yield* h.refresh();
+        expect((yield* h.instance.snapshot.getSnapshot).supportsTextGeneration).toBe(true);
+        const before = h.launches.length;
+
+        yield* h.instance.textGeneration
+          .generateThreadTitle({
+            cwd: h.profileDirectory,
+            message: "Name this thread",
+            modelSelection: { instanceId: h.instance.instanceId, model: "gemini-test-low" },
+          })
+          .pipe(Effect.ignore);
+
+        const launch = h.launches.slice(before).find((candidate) => candidate.agent);
+        const helperProfile = launch?.args[2] ?? "";
+        expect(helperProfile).not.toBe(profile);
+        expect(launch?.args[4]).toBe(app);
+        expect(launch?.profileEntries.toSorted()).toEqual([
+          app,
+          `${app}/antigravity-oauth-token`,
+          ...(kind === "private" ? [`${app}/settings.json`] : []),
+        ]);
+        expect(yield* launch!.handle.isRunning).toBe(false);
+        expect(yield* fs.exists(helperProfile)).toBe(false);
+        expect(yield* fs.readFileString(path.join(profile, app, "antigravity-oauth-token"))).toBe(
+          "sign-in",
+        );
       }),
   );
 

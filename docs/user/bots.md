@@ -10,7 +10,7 @@ Choose **Bots** on the rail, then **All Bots** (or **Open Bots** for your first 
 
 Use a project-relative path for notes in the project. For shared notes in another repository, enter the full path to the folder under `.agent`. Each machine that runs the bot needs read access to that folder.
 
-On the dashboard, type a request and press Enter. If you're replying to a card, choose **New task** first. The bot can continue existing work or start a new thread. Turn on **New thread** to start fresh for this request.
+On the dashboard, type a request and press Enter. If you're replying to a card, choose **New task** first. The bot can continue existing work or start a new thread. Turn on **New thread** to start fresh for this request. If the router model fails, the bot shows the reason and keeps your message in the composer, so you can retry or turn on **New thread** to skip routing.
 
 Bots and the work they start use Default mode. You can still ask for a written plan. Updating the server switches older bot conversations to Default without restarting their work, changing approval settings or moving cards out of Later. If you attach a schedule to an existing conversation, that conversation keeps its own mode.
 

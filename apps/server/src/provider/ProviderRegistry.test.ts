@@ -3694,7 +3694,6 @@ it.layer(
       const native = yield* makeAntigravityProvider(decodeAntigravitySettings({ enabled: true }), {
         stampIdentity: (draft) => Effect.succeed({ ...draft, instanceId, driver }),
         probe: Effect.succeed(initializeResult),
-        supportsTextGeneration: Effect.succeed(false),
       }).pipe(Effect.provide(TestProviderHost.layer({ runBackgroundWork: false })));
       const startSession = (version: string, scoped = true) =>
         native.onSessionStarted(
@@ -4101,7 +4100,6 @@ it.layer(
                         ...initializeResult,
                         agentInfo: { name: "fixture", version: revision },
                       }),
-                      supportsTextGeneration: Effect.succeed(false),
                     },
                   );
                   yield* native.snapshot.refresh;

@@ -3,15 +3,18 @@ import * as Schema from "effect/Schema";
 export const Decision = Schema.Union([
   Schema.Struct({
     decision: Schema.Literal("existing"),
-    threadId: Schema.String,
+    threadId: Schema.optional(Schema.NullOr(Schema.String)),
     confidence: Schema.Literals(["high", "low"]),
   }),
-  Schema.Struct({ decision: Schema.Literal("new"), title: Schema.NonEmptyString }),
+  Schema.Struct({
+    decision: Schema.Literal("new"),
+    title: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
 ]);
 export function route(
   input: typeof B.IntakeInput.Type,
   active: readonly B.BotThreadRecord[],
-  decision?: typeof Decision.Type | null,
+  decision?: typeof Decision.Type,
 ) {
   if (input.targetThread)
     return {
@@ -25,7 +28,7 @@ export function route(
     };
   if (!input.forceNewThread && active.length) {
     if (decision === undefined) return null;
-    if (decision?.decision === "existing" && decision.confidence === "high") {
+    if (decision.decision === "existing" && decision.confidence === "high") {
       const matches = active.filter((t) => t.threadId === decision.threadId);
       if (matches.length === 1) return { target: matches[0], title: matches[0]!.title };
     }
@@ -33,7 +36,7 @@ export function route(
   return {
     target: undefined,
     title:
-      (decision?.decision === "new" ? decision.title.trim() : "") ||
+      (decision?.decision === "new" ? decision.title?.trim() : "") ||
       input.text.trim().split("\n")[0]?.slice(0, 100) ||
       "New task",
   };

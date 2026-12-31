@@ -55,7 +55,6 @@ import {
   AntigravityProviderCapabilities,
   antigravitySessionMode,
   antigravitySharesProcess,
-  isAntigravityTextGenerationAvailable,
   legacyAntigravityFamily,
   OPEN_MODEL_ACCESS_RELEASE,
   antigravityServesIgloCode,
@@ -73,6 +72,7 @@ import {
   antigravityAuthUsesBrowser,
   buildAntigravityAcpSpawnInput,
   isAntigravitySignInRequiredError,
+  makeAntigravityHelperProfile,
   prepareAntigravityProfile,
   resolveAntigravityInstanceDirectories,
   splitSessionEnvironment,
@@ -596,6 +596,7 @@ export const AntigravityDriver: ProviderDriver<
       cwd: string,
       baseEnv: NodeJS.ProcessEnv,
       profileMcpLogFile?: string,
+      helperProfile?: string,
     ): Effect.fn.Return<
       {
         readonly executable: AntigravityInstallation.AntigravityExecutable;
@@ -625,10 +626,11 @@ export const AntigravityDriver: ProviderDriver<
         ),
       );
       const profile = yield* prepareAntigravityProfile({
-        profileDirectory,
+        profileDirectory: helperProfile ?? profileDirectory,
         baseEnv: processEnvironment,
         auth,
         userHome,
+        includeUserConfig: helperProfile === undefined,
       }).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
@@ -653,7 +655,7 @@ export const AntigravityDriver: ProviderDriver<
       );
       // Read after the profile is prepared: on Windows that copies the user's current mcp_config.json.
       const { readAntigravityProfileMcpNames } = yield* loadAcpSupport;
-      const profileMcpNames = yield* readAntigravityProfileMcpNames(profileDirectory).pipe(
+      const profileMcpNames = yield* readAntigravityProfileMcpNames(profile.geminiHome).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
         Effect.orElseSucceed((): ReadonlyArray<string> => []),
@@ -766,7 +768,7 @@ export const AntigravityDriver: ProviderDriver<
 
     const makeRuntime = Effect.fn("AntigravityDriver.makeRuntime")(function* (
       input: AntigravityAdapterRuntimeInput,
-      options?: { readonly shareProcess: boolean },
+      options?: { readonly shareProcess?: boolean; readonly helperProfile?: string },
     ): Effect.fn.Return<
       Effect.Success<ReturnType<AntigravityAdapterOptions["makeRuntime"]>>,
       AcpErrors.AcpError | ProviderSetupError,
@@ -781,6 +783,7 @@ export const AntigravityDriver: ProviderDriver<
           ? processEnvironment
           : { ...processEnvironment, ...threadEnvironment },
         profileMcpLogFile,
+        options?.helperProfile,
       );
       const { makeAntigravityAcpRuntime, spawnAcpAgent } = yield* loadAcpSupport;
       let sharedLogFile: string | undefined;
@@ -866,6 +869,8 @@ export const AntigravityDriver: ProviderDriver<
           startCompatible().pipe(
             Effect.tapError((cause): Effect.Effect<void> =>
               runtimeInput.onAuthorizationUrl === undefined &&
+              // Only the account's own profile proves that it is signed out.
+              options?.helperProfile === undefined &&
               isAntigravitySignInRequiredError(cause)
                 ? provider.onAuthRequired
                 : Effect.void,
@@ -1229,11 +1234,6 @@ export const AntigravityDriver: ProviderDriver<
           Effect.catch(() => Effect.logWarning("Could not save Antigravity permission modes.")),
         ),
       ...(rememberedMetadata ? { rememberedMetadata } : {}),
-      supportsTextGeneration: isAntigravityTextGenerationAvailable(profileDirectory).pipe(
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, path),
-        Effect.orElseSucceed(() => false),
-      ),
     }).pipe(
       Effect.mapError(
         (cause) =>
@@ -1331,15 +1331,21 @@ export const AntigravityDriver: ProviderDriver<
       load: Effect.promise(() => import("../../textGeneration/AntigravityTextGeneration.ts")).pipe(
         Effect.flatMap(({ makeAntigravityTextGeneration }) =>
           makeAntigravityTextGeneration({
-            profileDirectory,
             defaultModel,
             models,
             withProcess: authFlow.withProcess,
             makeRuntime: (cwd) =>
-              makeRuntime({
-                cwd,
-                mcpServers: [],
-              }),
+              makeAntigravityHelperProfile({
+                profileDirectory,
+                tempDirectory: directories.runtimeTemp,
+              }).pipe(
+                Effect.provideService(HostProcess.Platform, hostPlatform),
+                Effect.provideService(FileSystem.FileSystem, fileSystem),
+                Effect.provideService(Path.Path, path),
+                Effect.flatMap((helperProfile) =>
+                  makeRuntime({ cwd, mcpServers: [] }, { helperProfile }),
+                ),
+              ),
           }),
         ),
       ),
