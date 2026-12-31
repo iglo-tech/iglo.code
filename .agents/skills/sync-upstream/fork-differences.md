@@ -421,6 +421,9 @@ current when an authorized change replaces a decision.
   The update preflight ([servicePreflight.ts](../../../apps/server/src/cloud/servicePreflight.ts))
   asks the running launcher's executable for its version on Linux, because the unit names a fixed
   path, and compares it with fork versions (`FIRST_LAUNCHER_WITH_SAFE_ROLLBACK`), not upstream nightlies.
+  Release links in the web client default to this repository
+  (`DEFAULT_DESKTOP_RELEASE_REPOSITORY` in
+  [desktopUpdate.logic.ts](../../../apps/web/src/components/desktopUpdate.logic.ts)).
 - **Device and remote features.** Retain the Device panel, local/SSH device hosts,
   `expo-device-hub`, `agent-device`, provider helpers, Browser streams, and
   local and Tailscale connections. Device tool installation and execution
@@ -558,7 +561,8 @@ current when an authorized change replaces a decision.
   is removed and the server ignores any access a caller sends (the client
   RPC inputs keep an optional `access` that clients still send, because an older
   server requires it), while
-  an accepted reciprocal offer and stored rows keep an older peer's lower access. The offered link-back addresses
+  an accepted reciprocal offer and stored rows keep an older peer's lower access. Upstream's
+  requests for more access on a linked machine (#58152) are left out for the same reason. The offered link-back addresses
   are MagicDNS names probed to answer as this server, even when Serve was
   published by `pair` rather than the service, and the CLI reads the
   running server's bind and port from its runtime state; that self-probe waits

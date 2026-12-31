@@ -353,7 +353,8 @@ export async function runWebClientRegression(
       await sendMessage(page, "Cancel this controlled turn");
       await visible(page.getByText("Streaming from environment-a", { exact: true }).nth(1));
       await visible(page.getByRole("button", { name: "Stop generation", exact: true }));
-      await page.getByRole("button", { name: "Stop generation", exact: true }).click();
+      // A click this soon after Send, in the same spot, is ignored as the second half of a double click.
+      await page.getByRole("button", { name: "Stop generation", exact: true }).press("Enter");
       await page
         .getByRole("button", { name: "Stop generation", exact: true })
         .waitFor({ state: "hidden" });
