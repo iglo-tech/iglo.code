@@ -395,7 +395,7 @@ it.effect("only the step resumes a workflow limit, including an arm persisted be
     for (const count of [2, 3, 4]) {
       const current = (yield* runs(chosen)).at(-1)!;
       const at = yield* DateTime.now;
-      const reset = DateTime.formatIso(DateTime.add(at, { minutes: 2 }));
+      const reset = DateTime.formatIso(DateTime.add(at, { minutes: 20 }));
       yield* settings.updateSettings({ autoResumeLimitedThreads: count !== 4 });
       yield* sink.write({
         events: [
@@ -423,7 +423,7 @@ it.effect("only the step resumes a workflow limit, including an arm persisted be
         ],
       });
       yield* sweep;
-      yield* TestClock.adjust("3 minutes");
+      yield* TestClock.adjust("21 minutes");
       yield* sweep;
       yield* sweep;
       assert.lengthOf(yield* runs(chosen), count === 4 ? count : count + 1);
@@ -1062,9 +1062,35 @@ it.effect("counts refusals that name a reset within the backoff, but not longer 
         ...reading(atMs + 1000, 50, atMs + 48 * HOUR_MS),
         instanceId: row!.providerInstanceId,
       };
-      const resolved = resolveLimit(row!, available, [], atMs + 1000);
-      const waitMs = resolved.usageLimitResetAt && Date.parse(resolved.usageLimitResetAt) - atMs;
-      return [row!.refusals, resolved.live, waitMs];
+      const checkedAt = available.checkedAt;
+      const outcome = (provider: ServerProvider | undefined, live?: "retry" | "waiting") => {
+        const limitRecovery = live && { runId, resetAt: checkedAt, autoResume: true, live };
+        const thread = { ...row!, limitRecovery: limitRecovery ?? null };
+        const resolved = resolveLimit(thread, provider, [], atMs + 1000);
+        const waitMs = resolved.usageLimitResetAt && Date.parse(resolved.usageLimitResetAt) - atMs;
+        return [row!.refusals, resolved.live, waitMs];
+      };
+      const expected = outcome(available);
+      if (!row!.continuation) return expected;
+      const armed = expected[1] === "retry" || expected[1] === "waiting" ? expected[1] : undefined;
+      // The cap must not depend on a reading newer than the refusal.
+      for (const provider of [
+        undefined,
+        { ...available, usageLimits: undefined },
+        {
+          ...available,
+          usageLimits: { ...available.usageLimits!, stale: { since: checkedAt } },
+        },
+        { ...available, ...reading(atMs - 1000, 50, atMs + 48 * HOUR_MS) },
+        {
+          ...available,
+          usageLimits: { checkedAt, windows: [], unavailable: { reason: "unsupported" as const } },
+        },
+      ]) {
+        assert.deepEqual(outcome(provider), expected);
+        assert.deepEqual(outcome(provider, armed), expected);
+      }
+      return expected;
     });
     yield* refuse(1, 5);
     assert.deepEqual(yield* refuse(2, 5), [1, "retry", 2 * 60_000]);
@@ -3873,7 +3899,7 @@ it.effect.each([
           ],
         });
         if (scenario === "second-limit" || scenario === "human-history" || manyInstructions) {
-          const secondReset = DateTime.formatIso(DateTime.add(later, { minutes: 1 }));
+          const secondReset = DateTime.formatIso(DateTime.add(later, { minutes: 20 }));
           const secondFailure = Stream.runHead(
             orchestrator
               .streamDomainEventsFrom(before)
@@ -3919,7 +3945,7 @@ it.effect.each([
                 ),
               ),
           );
-          yield* TestClock.adjust("1 minute");
+          yield* TestClock.adjust("20 minutes");
           yield* sweep;
           yield* worker.drain();
           yield* sweep;

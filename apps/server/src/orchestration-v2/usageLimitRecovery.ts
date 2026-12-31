@@ -267,6 +267,18 @@ function quotaRefreshedSinceRefusal(
   return false;
 }
 
+/** Holds a counted refusal until its backoff and any reset it named pass, then parks it. */
+function refusalBackoff(thread: Candidate, refusals: number): Candidate {
+  const retry = refusedContinuationRetryAt(failedAt(thread), refusals);
+  if (!retry) return { ...thread, live: "waiting", usageLimitResetAt: null };
+  const named = Date.parse(thread.usageLimitResetAt ?? "");
+  return {
+    ...thread,
+    live: "retry",
+    usageLimitResetAt: named > Date.parse(retry) ? thread.usageLimitResetAt : retry,
+  };
+}
+
 export function resolveLimit(
   thread: Candidate & { readonly latestRunModel: string },
   provider: ServerProvider | undefined,
@@ -293,7 +305,9 @@ export function resolveLimit(
       ? { ...thread, live: previous.live, usageLimitResetAt: previous.resetAt }
       : previous?.live === "waiting" && (!(fallback > stopped) || thread.refusals)
         ? { ...thread, live: "waiting", usageLimitResetAt: null }
-        : thread;
+        : thread.refusals
+          ? refusalBackoff(thread, thread.refusals)
+          : thread;
   if (!provider) return unconfirmed;
   const model = thread.latestRunModel;
   const hubs = instanceHubs(provider, sources);
@@ -321,7 +335,8 @@ export function resolveLimit(
       provider.usageLimits.unavailable?.reason !== "unsupported" &&
       !provider.usageLimits.needsUsageAccess &&
       (!provider.usageLimits.externalUsage || provider.usageLimits.windows.length > 0));
-  if (deadline === undefined && previous?.live === "waiting" && !canProbe) return thread;
+  if (deadline === undefined && previous?.live === "waiting" && !canProbe)
+    return thread.refusals ? refusalBackoff(thread, thread.refusals) : thread;
   if (deadline === undefined && (unconfirmed !== thread || fallback > stopped || !canProbe))
     return unconfirmed;
   const at = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
@@ -343,14 +358,7 @@ export function resolveLimit(
     ) {
       // The refusal named a reset beyond the backoff: hold until then, and let it clear after.
       if (!thread.refusals) return fallback > nowMs ? thread : cleared;
-      const retry = refusedContinuationRetryAt(failure, thread.refusals);
-      if (retry)
-        return {
-          ...thread,
-          live: "retry",
-          usageLimitResetAt: fallback > Date.parse(retry) ? thread.usageLimitResetAt : retry,
-        };
-      return { ...thread, live: "waiting", usageLimitResetAt: null };
+      return refusalBackoff(thread, thread.refusals);
     }
     return cleared;
   }
