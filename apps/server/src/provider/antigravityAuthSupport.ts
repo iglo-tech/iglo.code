@@ -214,7 +214,7 @@ export interface AntigravityInstanceDirectories {
    * iglo.code's state, and the conversations from releases that ran it here.
    */
   readonly privateProfile: string;
-  /** Per-process temp folders from earlier releases; the driver only sweeps leftovers here. */
+  /** Text helper profiles; the driver sweeps leftovers here when it starts. */
   readonly runtimeTemp: string;
   /** Shell shims of running shared processes. */
   readonly shells: string;
@@ -796,10 +796,18 @@ export const makeAntigravityHelperProfile = Effect.fn("makeAntigravityHelperProf
     const path = yield* Path.Path;
     const platform = yield* HostProcess.Platform;
     yield* fs.makeDirectory(input.tempDirectory, { recursive: true, mode: 0o700 });
-    const root = yield* fs.makeTempDirectoryScoped({
-      directory: input.tempDirectory,
-      prefix: "helper-",
-    });
+    // A file still held at cleanup must not discard the helper's answer; the startup sweep retries.
+    const root = yield* Effect.acquireRelease(
+      fs.makeTempDirectory({ directory: input.tempDirectory, prefix: "helper-" }),
+      (directory) =>
+        fs
+          .remove(directory, { recursive: true, force: true })
+          .pipe(
+            Effect.catch(() =>
+              Effect.logWarning("Could not remove a temporary Antigravity helper profile."),
+            ),
+          ),
+    );
     // The folder's name selects the device or private sign-in environment.
     const profileDirectory = path.join(
       root,

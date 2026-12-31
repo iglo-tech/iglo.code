@@ -869,6 +869,7 @@ export const AntigravityDriver: ProviderDriver<
           startCompatible().pipe(
             Effect.tapError((cause): Effect.Effect<void> =>
               runtimeInput.onAuthorizationUrl === undefined &&
+              // Only the account's own profile proves that it is signed out.
               options?.helperProfile === undefined &&
               isAntigravitySignInRequiredError(cause)
                 ? provider.onAuthRequired

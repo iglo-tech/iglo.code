@@ -62,8 +62,8 @@ version-manager shim (mise) to the install it dispatches to, so its npm global u
   inheriting SSH variables hides desktop keyring accounts.
 - Without `SSH_CONNECTION`, ACP `authenticate` and `acp --login` open a browser, so the device profile
   skips `authenticate` and shadows `xdg-open`. Identify a device account with `agy login --status`.
-- Text helpers (titles, commit messages, bot routing) run in a disposable profile holding only links to
-  the stored sign-in. Hooks, plugins, MCP servers and saved approvals can run tools before a helper can
+- Text helpers (titles, commit messages, bot routing) run in a disposable profile that takes only
+  the stored sign-in from the real one, as links (Windows copies it). Hooks, plugins, MCP servers and saved approvals can run tools before a helper can
   refuse, and hiding the provider from text pickers because of them left users unable to pick it. The
   profile is named `.gemini` for the device account, since that name selects its sign-in environment.
 - ACP has no quota method, so limits come from `agy usage --json` run by the same executable with the
