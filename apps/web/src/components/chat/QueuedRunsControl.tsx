@@ -19,6 +19,7 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
 import type { EnvironmentId, MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ChatAttachment as ContractChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { KeybindingShortcut } from "@t3tools/contracts/keybindings";
 import { parseGoalCommand } from "@t3tools/contracts/orchestrationV2";
@@ -105,6 +106,8 @@ export function QueuedRunsControl({
   readonly optimisticMessages: ReadonlyArray<
     Pick<ChatMessage, "id" | "inputIntent" | "text" | "attachments">
   >;
+  /** The composer's pick, which a thread on another provider does not store until a turn starts. */
+  readonly getModelSelection?: () => ModelSelection | null | undefined;
   readonly editingRunId: RunId | null;
   readonly isSavingEdit?: boolean;
   readonly workspaceMissing?: boolean;
@@ -201,7 +204,14 @@ export function QueuedRunsControl({
       (entry) => entry.run.id === queuedRunId && entry.startsOwnTurn,
     );
     if (!canSendRun(startsOwnTurn)) return;
-    await sendQueuedRun(props.environmentId, props.threadId, queuedRunId, activeRun);
+    await sendQueuedRun(
+      props.environmentId,
+      props.threadId,
+      queuedRunId,
+      activeRun,
+      // While a queued message is edited, the composer shows that message's model.
+      props.editingRunId === null ? props.getModelSelection?.() : undefined,
+    );
   };
 
   useImperativeHandle(ref, () => ({

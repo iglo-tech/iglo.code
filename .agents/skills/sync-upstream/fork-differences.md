@@ -645,6 +645,10 @@ current when an authorized change replaces a decision.
   follow-up that was promoted"). The fork forks lazily and has the release also run the
   consumer's idempotent finalizers (`endPreviewActivity`, `eventSubscription.close`). Drop this
   when upstream fixes the reordering.
+- **A limited provider's queue follows the user's pick.** Send now, queue resume and Continue
+  move messages queued for a usage-limited provider to the other provider the user picked
+  (`queuedRunsMovedOffLimit` in `Orchestrator.ts`, optional `modelSelection` on `queue.resume`
+  and `queued-run.start`). Upstream refuses them until the limited provider itself continues.
 - **Agent messages wait behind a held queue.** After Stop, a message an agent queues
   (MCP send, scheduled task) joins the held queue instead of running on the idle thread;
   only the user's own message releases it, and provider wakes still bypass it

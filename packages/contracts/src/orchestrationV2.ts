@@ -4325,12 +4325,16 @@ export const OrchestrationV2Command = Schema.Union([
     type: Schema.Literal("queue.resume"),
     commandId: CommandId,
     threadId: ThreadId,
+    /** The model the user continues on. Queued runs of a usage-limited provider move to it. */
+    modelSelection: Schema.optional(ModelSelection),
   }),
   Schema.Struct({
     type: Schema.Literal("queued-run.start"),
     commandId: CommandId,
     threadId: ThreadId,
     runId: RunId,
+    /** The model the user continues on. Queued runs of a usage-limited provider move to it. */
+    modelSelection: Schema.optional(ModelSelection),
   }),
   Schema.Struct({
     type: Schema.Literal("queued-run.reorder"),

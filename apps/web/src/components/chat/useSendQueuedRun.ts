@@ -10,6 +10,7 @@ import {
 import { queuedSkillRestart } from "@t3tools/client-runtime/state/thread-execution";
 import type { ThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
 import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { msg, useMessages } from "gt-react";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -29,6 +30,7 @@ export function useSendQueuedRun() {
     threadId: ThreadId,
     queuedRunId: RunId,
     activeRun: ThreadQueueWorkflowState["activeRun"],
+    modelSelection?: ModelSelection | null,
   ) => {
     const key = scopedThreadKey({ environmentId, threadId });
     const busy = queueBusyRunAtom(key);
@@ -39,7 +41,10 @@ export function useSendQueuedRun() {
           environmentId,
           input: { threadId, queuedRunId, targetRunId: activeRun.id },
         })
-      : await resume({ environmentId, input: { threadId, runId: queuedRunId } });
+      : await resume({
+          environmentId,
+          input: { threadId, runId: queuedRunId, ...(modelSelection ? { modelSelection } : {}) },
+        });
     registry.set(busy, null);
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
     const error = squashAtomCommandFailure(result);

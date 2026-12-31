@@ -26,6 +26,8 @@ Find queued messages at the end of the conversation as dashed messages. **Edit**
 
 After a stop, a restart, or **Edit from here** on a turn that hit a usage limit, queued messages keep their order and are held. Choose **Resume** in an empty composer to release them.
 
+If a provider reaches its usage limit, pick a model from another provider and choose **Resume** or **Send now**. Messages queued for the limited provider then run on the one you picked.
+
 ## Prompt stash
 
 `Cmd/Ctrl+S` stashes a draft after uploads finish. Press it in an empty composer to restore. Uploaded files require the original environment and expire after 24 hours. Choose **Attach again** if needed. Use Up and Down in an empty composer to recall sent prompts.
