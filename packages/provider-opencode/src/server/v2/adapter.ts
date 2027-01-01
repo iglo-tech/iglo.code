@@ -4531,6 +4531,8 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       end: TurnTerminal,
       marker?: ExecutionMarker,
     ) {
+      // OpenCode's own run for a background report can end before this turn's message is sent.
+      if (turn.unsent && !turn.interrupted) return;
       if (end.status === "completed" && shouldHoldTurn(state, turn)) {
         yield* stopSteerReconciliation(turn);
         turn.heldEnd = marker === undefined ? end : { ...end, marker };
@@ -7177,6 +7179,10 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
 
     const runtime: ProviderAdapter.ProviderAdapterSessionRuntime = {
       retireProcess: Effect.suspend(() => connection.retire ?? Effect.void),
+      // A reconnect can move the session to a new owned process; an external server outlives T3.
+      ...(connection.processExit === undefined
+        ? {}
+        : { processExit: Effect.suspend(() => connection.processExit ?? Effect.never) }),
       instanceId,
       driver,
       providerSessionId: input.providerSessionId,

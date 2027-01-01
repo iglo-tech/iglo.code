@@ -82,6 +82,8 @@ interface UpdateEverythingDialogProps {
   readonly busy?: boolean;
   /** Machines are still looking for provider updates, so more rows can appear. */
   readonly checking?: boolean;
+  /** The last check for updates failed, so an empty list does not mean up to date. */
+  readonly checkFailed?: boolean;
 }
 
 type UpdateEverythingDialogContentProps = Omit<
@@ -133,6 +135,7 @@ function UpdateEverythingDialogContent({
   disabledReason = null,
   busy = false,
   checking = false,
+  checkFailed = false,
 }: UpdateEverythingDialogContentProps) {
   const gt = useGT();
   const m = useMessages();
@@ -184,7 +187,9 @@ function UpdateEverythingDialogContent({
                 ? gt`Checking for updates…`
                 : skipped.length > 0
                   ? gt`Nothing to update`
-                  : gt`Up to date`
+                  : checkFailed
+                    ? gt`Could not check for updates`
+                    : gt`Up to date`
               : gt`${plural(
                   { count: updating.length },
                   {

@@ -199,7 +199,7 @@ type PendingBackgroundWorkTurnItem = {
 type SubagentTarget = Pick<PendingBackgroundWorkTurnItem, "childThreadId" | "remoteChild">;
 
 /** Follow-ups sent to one child thread, here or on a linked environment, are one agent. */
-function subagentChildKey(item: SubagentTarget): string | null {
+export function subagentChildKey(item: SubagentTarget): string | null {
   if (item.childThreadId != null) return item.childThreadId;
   const remote = item.remoteChild;
   return remote === undefined ? null : `${remote.environmentId}\0${remote.threadId}`;

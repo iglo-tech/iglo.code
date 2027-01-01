@@ -26,7 +26,7 @@ Automatic cleanup is **on** by default. Worktrees become eligible after two days
 
 ## Keep the default branch current
 
-Enable **Settings → Source control & issues → Automatically pull** for clean default branches with an upstream. Local changes or commits block the fast-forward.
+Enable **Settings → Source control & issues → Automatically pull** for clean default branches with an upstream. Local changes or commits block the fast-forward, and so does an ignored file that the new commits would replace.
 
 ## Scheduled tasks
 

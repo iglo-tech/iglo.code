@@ -58,6 +58,8 @@ export const describeStep = (step: Step): string => {
       return `${step.threadId} focus=${String(step.expected)}`;
     case "FailWrites":
       return step.failing ? "event writes fail" : "event writes work again";
+    case "CloseSession":
+      return `${step.threadId} session closed by iglo.code`;
     case "ResumeQueuedRuns":
       return "resumeQueuedRuns";
     case "Advance":

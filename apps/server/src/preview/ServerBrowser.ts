@@ -490,6 +490,8 @@ const make = Effect.gen(function* () {
   // Agent recordings encode here, so they need the client's Browser recording frame rate. The
   // last report outlives the client, which lets agents record while no client is connected.
   let recordingFrameRate = DEFAULT_BROWSER_RECORDING_FRAME_RATE;
+  // New agent tabs open at the client's Default browser viewport, kept the same way.
+  let defaultViewport: PreviewViewportSetting = FILL_PREVIEW_VIEWPORT;
 
   // Each client reports only the profiles in its own settings, so the catalog is
   // their union while they stay connected. The last catalog stays usable after
@@ -542,6 +544,7 @@ const make = Effect.gen(function* () {
           Effect.sync(() => {
             if (input.recordingFrameRate !== undefined)
               recordingFrameRate = input.recordingFrameRate;
+            if (input.defaultViewport !== undefined) defaultViewport = input.defaultViewport;
             reportsByClient.delete(client);
             reportsByClient.set(client, input);
             rebuildReportedProfiles();
@@ -1414,6 +1417,7 @@ const make = Effect.gen(function* () {
               threadId: request.threadId,
               ...(url ? { url } : {}),
               profileId,
+              viewport: defaultViewport,
               runtime: "server",
               reveal: false,
               automationOwner: agent,
