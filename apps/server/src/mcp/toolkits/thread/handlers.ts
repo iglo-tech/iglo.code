@@ -21,7 +21,8 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { modelSelectionCommandType } from "@t3tools/shared/model";
+import { findProviderModel } from "@t3tools/shared/listedModels";
+import { findProviderOptionConflict, modelSelectionCommandType } from "@t3tools/shared/model";
 import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
 
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -40,6 +41,7 @@ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DelegateLaunches from "../../../orchestration-v2/DelegateLaunches.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as UsageLimitSources from "../../../usage/UsageLimitSources.ts";
+import { withVisibleDel } from "../../../orchestration-v2/ContextHandoffDelivery.ts";
 import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
@@ -61,7 +63,7 @@ export function queueEntry(
   const run = projection.runs.find((run) => run.id === runId && run.status === "queued");
   const message = projection.messages.find((message) => message.id === run?.userMessageId);
   if (run === undefined || message === undefined) return undefined;
-  return { queuedRunId: run.id, ...cutQueuedText(message.text, limit) };
+  return { queuedRunId: run.id, ...cutQueuedText(withVisibleDel(message.text), limit) };
 }
 const dispatch = Effect.fn("mcp.dispatchThreadCommand")(function* (
   threadId: ThreadId | undefined,
@@ -243,10 +245,15 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         .pipe(Effect.mapError(unavailable));
       return {
         currentThreadId: scope.thread?.threadId ?? null,
-        matches: matches.map((match) => ({
-          ...match,
-          link: McpInvocationContext.threadLinkFor(scope, match.threadId, match.title),
-        })),
+        matches: matches.map((match) => {
+          const title = withVisibleDel(match.title);
+          return {
+            ...match,
+            title,
+            link: McpInvocationContext.threadLinkFor(scope, match.threadId, title),
+            ...(match.snippet === undefined ? {} : { snippet: withVisibleDel(match.snippet) }),
+          };
+        }),
       };
     }),
   ),
@@ -332,8 +339,22 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         } = yield* readThread(input.threadId);
         const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
         const targetProvider = providers.find(
-          (provider) => provider.instanceId === modelSelection.instanceId,
+          (candidate) => candidate.instanceId === modelSelection.instanceId,
         );
+        const conflict =
+          targetProvider &&
+          findProviderOptionConflict(
+            findProviderModel(targetProvider, modelSelection.model)?.capabilities
+              ?.optionDescriptors ?? [],
+            modelSelection.options ?? [],
+          );
+        if (conflict) {
+          const [left, right] = conflict;
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: `Model ${modelSelection.model} rejected options: ${left.id}=${left.value} cannot run with ${right.id}=${right.value}.`,
+          });
+        }
         yield* refuseAgentModePick({
           callerRuntimeMode: (yield* readCaller()).limits.runtimeMode,
           picked: modelSelection.options,
@@ -495,6 +516,21 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           ),
         );
     }),
+  ),
+  thread_delegation_claims: McpToolAccess.writes(
+    (input) =>
+      Effect.gen(function* () {
+        const scope = yield* McpInvocationContext.McpInvocationContext;
+        if (scope.client?.linked !== true)
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: "Only a linked environment can review the threads that claim its parents.",
+          });
+        const remote = yield* RemoteDelegation.RemoteDelegation;
+        return yield* remote.delegationClaims(scope, input);
+      }),
+    // The service keeps a fenced link to the threads it started.
+    { linkedCallers: "allowed" },
   ),
   queue: McpToolAccess.either(
     (input) => input.action === "list" || input.action === "read",

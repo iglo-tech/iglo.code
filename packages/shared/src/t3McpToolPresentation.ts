@@ -479,6 +479,10 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Import", "Importing", "Imported", "a thread from another environment"],
     "thread-create",
   ),
+  thread_delegation_claims: tool(
+    ["Update", "Updating", "Updated", "iglo.code thread metadata"],
+    "thread-update",
+  ),
   project_list: tool(["List", "Listing", "Listed", "projects"], "project-list"),
   project_read: tool(["Read", "Reading", "Read", "a project"], "project-read"),
   project_create: tool(["Register", "Registering", "Registered", "a project"], "project-create"),

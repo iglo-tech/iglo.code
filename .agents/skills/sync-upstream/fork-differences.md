@@ -34,7 +34,8 @@ current when an authorized change replaces a decision.
   task stays `running` and its parent gets no result (`childAwaitsLimitResume`). Calling the
   resume off, settling or archiving the child reports the outcome. Upstream reports the failure
   at once and wraps the resume in a follow-up task, so its test expectations differ here
-  (`UsageLimitRecoveryWorker.test.ts`, `TaskCancelUsageLimit.integration.test.ts`).
+  (`UsageLimitRecoveryWorker.test.ts`, `TaskCancelUsageLimit.integration.test.ts`, and the
+  unarchive story in `ThreadLifecycle.story.ts`, where an archived thread never resumes).
 - **No `WatchWorker`.** Upstream's `process/WatchWorker.ts` and `watch.raw.cjs` work around a Windows
   stall. The fork ships no Windows build and leaves them out.
 - **Workflow usage limits.** Only a step's open wait may resume its limited turn, including
@@ -47,6 +48,9 @@ current when an authorized change replaces a decision.
   so runs journaled before it existed replay the same way.
   A turn whose result is lost here ends `unknown` and is stopped before the fallback. A linked
   machine out of reach ends `unreadable` after upstream's repeated reads, and its turn is left alone.
+- **Workflow agents in running counts.** Upstream's `runningSubagentCount` counts a workflow's agents,
+  each of which has its own shell. Code that subtracts child threads from the count (bot sidebar,
+  `isThreadRunningForUpdate`) reads the fork's `distinctRunningSubagentCount`, which counts a workflow once.
 - **Workflow visibility.** Preserve the collapsed, project-scoped Workflows shelf and its
   live subscription beyond the history window. A run belongs to its subject's project,
   else its step threads', else the one it was started from (`originProjectId`, which
@@ -133,6 +137,10 @@ current when an authorized change replaces a decision.
   profile copies its conversation (`prepareAntigravityResume`), and `NativeChildWorkQuery` still
   reads the old profile first. Do not restore eager `authenticate`, `SSH_CONNECTION`, or unconditional
   file storage for the device profile on Linux. See 03_providers.md.
+- **Antigravity text helpers use a disposable profile.** `makeAntigravityHelperProfile` links only the
+  sign-in files, so Antigravity stays in every text generation picker, including the bot router.
+  Upstream instead drops the provider when its profile has hooks, plugins, MCP servers or approvals
+  (`isAntigravityTextGenerationAvailable`); keep that check and its `supportsTextGeneration` option out.
 - **Antigravity quota warnings stay out of chat.** Keep the ACP `messageFailure` hook and
   `AntigravityTurnOutcome`'s check of the live warning's exact native step. Bun on macOS
   can refuse a read-only baseline on a closed WAL database. In that case, use the
@@ -296,6 +304,10 @@ current when an authorized change replaces a decision.
   from the installed application's runtime. Upstream's `packages/shared/src/nodeRuntime.ts`
   (helper Node lookup) is replaced by `resolveBunExecutable` in bunRuntime.ts and stays
   deleted; port its lookup fixes there (such as skipping PATH aliases of the standalone app).
+- **Own packages skip the release-age limit.** Keep the versionless `@igloczek/astro-bun-adapter`,
+  `astro-electron`, and `@iglo.tech/iglo.base` entries in `minimumReleaseAgeExclude`
+  (`pnpm-workspace.yaml`) even while nothing depends on them, and keep
+  `minimumReleaseAgeExcludePrune: false`, since pruning deletes them. Third-party packages keep pnpm's limit.
 - **Standalone distribution.** Keep Bun executable archives and the packaged
   `runtime/bun` interpreter for helpers. Installed execution works without system
   Node, npm, or Bun. Preserve shared source/compiled self-invocation and service
@@ -356,6 +368,9 @@ current when an authorized change replaces a decision.
   dispatcher, so upstream's peer-name lookup gate (`peer/PeerNameLookup.ts`) is inert here: peer
   requests resolve through Bun's fetch, `makeFetch` closes nothing, and the tests that prove
   the gate skip under Bun. `__peer-name-lookup` still dispatches from `bin.ts`.
+  Upstream's RPC frame batching (`rpcFrameSocket.ts`) extends `WebSocket` from `ws-rpc` here and is
+  passed to the server in `rpcHttpServer.ts`. Upstream's `NodeWS` import is Bun's shim, and its
+  `websocket` option in `server.ts` stays out.
   Upstream's `NodePtyAdapter` and its node-pty tests stay pruned in `fork-scope.ts`; terminals
   spawn through `BunPtyAdapter`.
   Upstream's Node watcher `apps/server/scripts/dev.ts` (and its test) stays pruned in `fork-scope.ts`;
@@ -923,6 +938,8 @@ current when an authorized change replaces a decision.
   if cancellation prevents invocation or the adapter confirms it dropped the prompt, while the
   attempt still owns the replacement.
   Accepted work, including non-compaction slash commands, can make a pending checkpoint stale.
+  A provider wake-up only drains the original session, so like a slash command it runs there and
+  never takes the checkpoint (`deferInline` in `ProviderTurnStartService.ts`).
   Manual and quota compaction after a dropped prompt should reuse the pending checkpoint. Make room
   for a retried correction by trimming older reports only when it fits with the recent tail.
   Preserve sender metadata in retry deltas. Keep intervening human corrections even when a
@@ -1048,7 +1065,9 @@ current when an authorized change replaces a decision.
   [appInit.tsx](../../../apps/web/src/appInit.tsx). A server advertises support by sending
   `clientPreferences`, even when empty. Import non-default browser keys only into missing
   slots under the server write lock. Replace whole values per preference, including empty
-  maps and explicit resets. Read-only sessions keep edits in memory. Manage host accounts
+  maps and explicit resets. Upstream combines patches still waiting to be saved: send the combined
+  patch to the server, and lay waiting patches over preferences a server pushes meanwhile
+  (`withQueuedClientSettingsPatches`). Read-only sessions keep edits in memory. Manage host accounts
   and access through the machine selector in Settings. Keep Fleet read-only.
 - **Bots v2.** Keep the Fleet-backed bots RPCs and worker tools alongside legacy bots.
   Keep cards, replies and card actions self-contained. Reject PR and issue references in visible card text before posting to Fleet, including for linked callers.
@@ -1069,7 +1088,8 @@ current when an authorized change replaces a decision.
   Keep results self-contained in the dashboard. Explicit messages and answers go directly to threads. Preserve image-only and
   mixed messages in task and reply drafts. Claim chat uploads locally or relay images through signed
   peer uploads before closing a card. Keep image data out of Fleet. First intake names new
-  bots and ambiguous intake uses a router model. Card actions read
+  bots and ambiguous intake uses a router model. A failed router sends nothing and returns its
+  reason; never fall back to a new thread, which hides that routing is broken. Card actions read
   history without waking workers. Fleet owns cards and thread summaries.
   Keep the attention-only /bots inbox and /bots/$botId dashboard in apps/web, with the displayed open card pinned by ?card across inbox refreshes and reloads, the Dismissed header menu, shared thread snooze presets and the combined Snoozed shelf (Fleet retains the later status and wakes timed cards before version checks),
   forward-compatible bot read schemas in `packages/contracts/src/bots.ts` (unknown card kinds decode to `reply` while `PostInput` stays strict, and unreadable cards/items/enrichments/answers/bots/threads are isolated instead of failing the list) with a Reload recovery prompt in `BotDashboardPage` and clean query formatting when a stale web tab hits a schema decode error,
@@ -1228,7 +1248,7 @@ current when an authorized change replaces a decision.
   through `systemPrompt.append` and the SubagentStart hook (ToolSearch variant), Codex in the
   `t3_code_tools` context entry, ACP drivers through `t3AcpPromptWithInstructions`
   (`hasMemoryTools`, proxy variant for deferred-proxy), Grok Build through
-  `t3OrchestrationPrompt`, OpenCode and GitHub Copilot through `t3OrchestrationSystemPrompt`, Pi through
+  `CursorDeliveredInstructions` (`memory` in its `ToolAccess`, next to upstream's `device` and `browser`), OpenCode and GitHub Copilot through `t3OrchestrationSystemPrompt`, Pi through
   `IGLO_CODE_PI_MEMORY_INSTRUCTIONS`, and Muse through `buildRuntimeInstructions`. Keep these
   hooks when upstream rewrites those adapters or the instruction builders. Upstream's
   browser block (capability `preview`) rides beside memory in the same builders: the fork
@@ -1252,7 +1272,9 @@ current when an authorized change replaces a decision.
   stays loopback (`loopbackByDefault`), is pruned in `fork-scope.ts` with its wiring. The wire schema still
   accepts `lan` endpoints and clients ignore them. Upstream's plain-http machine links to private LAN
   addresses (#52416, `isLanAddress` and `preferEncrypted` in `PeerLinks.ts`, their tests and docs) stay
-  out too: a peer address is https, loopback or a Tailscale name. `iglo.code up` offers Tailscale
+  out too: a peer address is https, loopback or a Tailscale name. Upstream's `ConnectionLifecycle` stories
+  about an unproven plain-http address (re-reading its descriptor before a credential) are dropped, since
+  HTTPS and loopback always keep their host; the others use loopback for the LAN address. `iglo.code up` offers Tailscale
   (`IGLO_CODE_TAILSCALE_SERVE`) instead of Local network, and `iglo.code pair` defaults to the
   Tailscale Serve URL (`--no-tailscale` for loopback). SSH device hosts stay.
 - **Local job queue.** Fork-only: `apps/server/src/localJobs/` (`LocalJobRunner`,

@@ -49,5 +49,7 @@ stays out. Clients load no analytics SDK.
   by outcome. These are Full counts at the caller. `delivery` distinguishes local and linked reads.
   On `thread_not_found`, `mode` describes the ID form when known. Minimal and inbound peer
   failures have no denominator. A missing shell can also mean the thread was deleted.
+- An MCP call without a calling thread has `callerProvider` `unknown`. Its `callerOrigin` says how
+  it connected: `cli`, `linked` or `mcp_client`.
 - Before downgrading to a build that ignores saved consent, set and verify
   `IGLO_CODE_TELEMETRY_ENABLED=false`.

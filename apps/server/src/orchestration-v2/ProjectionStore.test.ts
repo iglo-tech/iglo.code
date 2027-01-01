@@ -24,6 +24,7 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
+import { IssueTrackerKind } from "@t3tools/contracts/issue";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   type OrchestrationV2DelegatedFrom,
@@ -137,6 +138,27 @@ const traceSqlStatements = () => {
   });
   return { statements, tracer, queryTransactions };
 };
+
+/** Counts the times a read sends a query while none of its others is waiting for rows. */
+const countQueryWaits = <A, E, R>(read: Effect.Effect<A, E, R>) =>
+  Effect.suspend(() => {
+    let open = 0;
+    let waits = 0;
+    const tracer = Tracer.make({
+      span(options) {
+        const span = new Tracer.NativeSpan(options);
+        if (options.kind !== "client" || !/^SELECT\b|^sqlite\b/.test(options.name)) return span;
+        if (open++ === 0) waits++;
+        const end = span.end.bind(span);
+        span.end = (endTime, exit) => {
+          open--;
+          end(endTime, exit);
+        };
+        return span;
+      },
+    });
+    return Effect.map(Effect.withTracer(read, tracer), () => waits);
+  });
 
 /** The shell index flags every live shell and matches its shells on the fields subscriber trims read. */
 const assertShellIndexCoversShells = Effect.fnUntraced(function* () {
@@ -514,6 +536,17 @@ it.effect("routes full projection reads to readers and retains uncommitted write
     );
     assert.isAbove(queries.length, 1);
     assert.deepEqual([...new Set(queries.map((row) => row.connection))], ["reader"]);
+    // Independent reads wait for the event loop together, not one after another.
+    assert.deepEqual(
+      yield* Effect.all([
+        countQueryWaits(
+          store.getThreadRecords(parentId, ["runs", "attempts", "nodes", "messages", "plans"]),
+        ),
+        countQueryWaits(store.getTurnStartContext(parentId, parent.runs[0]!.id)),
+        countQueryWaits(store.getCheckpointContext(parentId)),
+      ]),
+      [2, 4, 1],
+    );
     const commitRequested = yield* Deferred.make<void>();
     const writer = yield* Deferred.await(commitRequested).pipe(
       Effect.andThen(
@@ -2299,7 +2332,10 @@ it.effect(
       yield* emitSubagentItem("b", "pending", b);
       yield* emitSubagentItem("idle", "idle", ThreadId.make("thread:running-subagent-count:idle"));
 
-      const assertCount = Effect.fnUntraced(function* (...children: ThreadId[]) {
+      const assertShell = Effect.fnUntraced(function* (
+        count: number,
+        children: ReadonlyArray<ThreadId>,
+      ) {
         const fromGet = yield* store.getThreadShell(threadId);
         const fromSnapshot = (yield* store.getShellSnapshot()).threads.find(
           (row) => row.id === threadId,
@@ -2310,16 +2346,62 @@ it.effect(
         for (const shell of [fromGet, fromSnapshot, fromMemory]) {
           assert.equal(shell?.status, "running");
           assert.deepEqual(shell?.pendingBackgroundTasks, []);
-          assert.equal(shell?.runningSubagentCount, children.length || undefined);
-          assert.sameMembers([...(shell?.runningSubagentChildren ?? [])], children);
+          assert.equal(shell?.runningSubagentCount, count || undefined);
+          assert.equal(
+            shell?.distinctRunningSubagentCount,
+            count === children.length ? undefined : children.length,
+          );
+          assert.sameMembers([...(shell?.runningSubagentChildren ?? [])], [...children]);
         }
       });
+      const assertCount = (...children: ThreadId[]) => assertShell(children.length, children);
 
       yield* assertCount(a, b);
       yield* emitSubagentItem("a", "completed", a);
       yield* assertCount(b);
       yield* emitSubagentItem("b", "completed", b);
       yield* assertCount();
+
+      const workflowThreadId = ThreadId.make("thread:running-subagent-count:workflow");
+      yield* emitSubagentItem("workflow", "running", workflowThreadId);
+      for (const [states, expected] of [
+        [["completed", "running", "queued", "running"], 3],
+        [["completed", "completed"], 1],
+      ] as const) {
+        yield* store.apply({
+          id: EventId.make(`event:running-subagent-count:workflow:${expected}`),
+          type: "subagent.updated",
+          threadId,
+          runId: activeRun.id,
+          occurredAt: at,
+          payload: {
+            id: NodeId.make("node:running-subagent-count:workflow"),
+            threadId,
+            runId: activeRun.id,
+            parentNodeId: NodeId.make("node:running-subagent-count:root"),
+            origin: "provider_native",
+            createdBy: "agent",
+            driver,
+            providerInstanceId,
+            providerThreadId: null,
+            childThreadId: workflowThreadId,
+            nativeTaskRef: null,
+            prompt: "Workflow",
+            title: "Workflow",
+            model: null,
+            workflow: {
+              phases: [],
+              agents: states.map((state, index) => ({ index, label: `agent ${index}`, state })),
+            },
+            status: "running",
+            result: null,
+            startedAt: at,
+            completedAt: null,
+            updatedAt: at,
+          },
+        });
+        yield* assertShell(expected, [workflowThreadId]);
+      }
     }).pipe(Effect.provide(layerTest)),
 );
 
@@ -2490,6 +2572,32 @@ const threadWorktreePathsIncludeArchivedOnRequest = Effect.gen(function* () {
       [ThreadId.make("thread:archived")]: "Title for thread:archived",
     },
   );
+
+  // A settle script may delete what a thread with an unknown worktree still uses.
+  const project = ProjectId.make("project:worktree-paths");
+  const elsewhere = ProjectId.make("project:elsewhere");
+  const damaged = [ThreadId.make("thread:active"), ThreadId.make("thread:local")];
+  const unknownIn = (projectId: ProjectId) =>
+    store
+      .getWorktreeUse(projectId, "/worktrees/none", () => false)
+      .pipe(Effect.map(({ unknownThreadIds }) => [...unknownThreadIds].sort()));
+  assert.deepEqual(yield* unknownIn(project), []);
+  yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json = '{}'
+    WHERE project_id = ${project}`;
+  // Without a stored project, the threads count for every project.
+  assert.deepEqual(yield* unknownIn(elsewhere), damaged);
+  yield* sql`INSERT INTO projection_projects
+    (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+    VALUES (${project}, 'Worktree paths', '/worktree-paths', '[]', '', '')`;
+  for (const payload of ['{"worktreePath":', '{"worktreePath":" \\t"}']) {
+    yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json = ${payload}
+      WHERE project_id = ${project}`;
+    assert.deepEqual(yield* unknownIn(project), damaged);
+  }
+  assert.deepEqual(yield* unknownIn(elsewhere), []);
+  // Later tests share this database.
+  yield* sql`DELETE FROM orchestration_v2_projection_threads WHERE project_id = ${project}`;
+  yield* sql`DELETE FROM projection_projects WHERE project_id = ${project}`;
 });
 
 const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
@@ -15545,6 +15653,18 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const sql = yield* SqlClient.SqlClient;
         const now = yield* DateTime.now;
         const threadId = ThreadId.make("thread:active-shell-delegated-from");
+        const issue = {
+          tracker: IssueTrackerKind.make("github"),
+          host: "github.com",
+          scope: "acme/widgets",
+          key: "42",
+          projectId: ProjectId.make("project:active-shell-delegated-from"),
+          url: "https://github.com/acme/widgets/issues/42",
+          source: "agent" as const,
+          linkedAt: DateTime.formatIso(now),
+          displayKey: "#42",
+          title: "Linked issue",
+        };
         const delegatedFrom = {
           environmentId: EnvironmentId.make("env:origin"),
           threadId: ThreadId.make("thread:origin"),
@@ -15554,7 +15674,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           threadCreatedEvent(
             "event:active-shell-delegated-from:created",
             makeThread(threadId, now, {
-              projectId: ProjectId.make("project:active-shell-delegated-from"),
+              projectId: issue.projectId,
+              issues: [issue],
               title: "Delegated child",
               lineage: {
                 parentThreadId: null,
@@ -15609,6 +15730,10 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           statement.includes("FROM orchestration_v2_projection_threads t"),
         );
         assert.isDefined(awarenessQuery);
+        const rows = yield* sql.unsafe<{ thread_id: string; payload_json: string }>(awarenessQuery);
+        const row = rows.find((candidate) => candidate.thread_id === threadId)!;
+        assert.notProperty(JSON.parse(row.payload_json), "issues");
+        assert.deepEqual((yield* store.getThreadShell(threadId))?.issues, [issue]);
         const awarenessPlan = (yield* sql.unsafe<{ readonly detail: string }>(
           `EXPLAIN QUERY PLAN ${awarenessQuery}`,
         ))

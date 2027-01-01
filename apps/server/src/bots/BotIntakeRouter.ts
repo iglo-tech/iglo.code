@@ -46,11 +46,23 @@ export const make = Effect.fn("BotIntakeRouter.make")(function* (
           threads: active.map(({ threadId, title, summary }) => ({ threadId, title, summary })),
           message: input.text,
         });
-      const decision = yield* generate(bot, prompt).pipe(
-        Effect.map(extractJsonObject),
-        Effect.flatMap(decodeDecision),
-        Effect.orElseSucceed(() => null),
+      // Guessing a thread would hide a broken router, so the sender keeps the message and decides.
+      const routerFailure = (detail: string) =>
+        failure(
+          `Router failed, message not sent. ${detail.slice(0, 300).replace(/[.\s]*$/, ".")} Retry, pick another router model in bot settings, or turn on New thread.`,
+        );
+      const answer = yield* generate(bot, prompt).pipe(
+        Effect.mapError((error) => routerFailure(error.message)),
       );
+      const decision = yield* decodeDecision(extractJsonObject(answer)).pipe(
+        Effect.mapError(() => routerFailure("The model returned an unusable answer.")),
+      );
+      if (
+        decision.decision === "existing" &&
+        decision.confidence === "high" &&
+        active.filter((row) => row.threadId === decision.threadId).length !== 1
+      )
+        return yield* routerFailure("The model did not name one existing thread.");
       result = route(input, active, decision)!;
     }
     const { target, title } = result;

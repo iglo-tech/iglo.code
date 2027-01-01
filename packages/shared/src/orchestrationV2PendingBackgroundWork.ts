@@ -4,6 +4,8 @@ import {
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
+  type OrchestrationV2Subagent,
+  type OrchestrationV2SubagentWorkflow,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
   isOrchestrationV2WorkActive,
@@ -429,6 +431,30 @@ export function deriveBackgroundWork(
   });
 }
 
+/** The agents inside each workflow, by the workflow's subagent id. */
+export type WorkflowAgentCounts = ReadonlyMap<
+  string,
+  { readonly live: number; readonly total: number }
+>;
+
+/** `live` applies while the workflow runs; between phases the workflow itself is the one agent. */
+function countWorkflowAgents(workflow: Pick<OrchestrationV2SubagentWorkflow, "agents">) {
+  const unfinished = workflow.agents.filter(
+    (agent) => agent.state === "queued" || (agent.state === "running" && agent.stopped !== true),
+  );
+  return { live: Math.max(1, unfinished.length), total: Math.max(1, workflow.agents.length) };
+}
+
+export function deriveWorkflowAgentCounts(
+  subagents: ReadonlyArray<Pick<OrchestrationV2Subagent, "id" | "workflow">>,
+): WorkflowAgentCounts {
+  const counts = new Map<string, ReturnType<typeof countWorkflowAgents>>();
+  for (const { id, workflow } of subagents) {
+    if (workflow !== undefined) counts.set(id, countWorkflowAgents(workflow));
+  }
+  return counts;
+}
+
 /** Active subagents currently running on a thread, whether or not the parent run is still active. */
 export function deriveRunningSubagents(input: {
   readonly latestRun?: PendingBackgroundWorkRun | null | undefined;
@@ -437,10 +463,12 @@ export function deriveRunningSubagents(input: {
   readonly activeProviderThreadId?: string | null;
   /** Excludes rolled-back runs; optional only when the caller already filtered them, as SQL shell reads do. */
   readonly runs?: ReadonlyArray<PendingBackgroundWorkRun>;
+  /** A running workflow counts as its unfinished agents. */
+  readonly workflowAgents?: ReadonlyMap<string, { readonly live: number }>;
 }) {
   const children: Array<ThreadId | ScopedThreadRef> = [];
   if (rollbackEndedBackgroundWork(input)) {
-    return { count: 0, children };
+    return { count: 0, distinct: 0, children };
   }
 
   const byTaskId = new Map<string, SubagentTarget>();
@@ -450,6 +478,7 @@ export function deriveRunningSubagents(input: {
       byTaskId.set(taskId, task);
     }
   };
+  const liveByTaskId = new Map<string, number>();
   const providerThreads =
     input.activeProviderThreadId === undefined || input.activeProviderThreadId === null
       ? input.providerThreads
@@ -468,23 +497,26 @@ export function deriveRunningSubagents(input: {
     if (item.type !== "subagent") {
       continue;
     }
-    record(nativeTaskIdFromTurnItem(item), item);
+    const taskId = nativeTaskIdFromTurnItem(item);
+    const live = item.subagentId && input.workflowAgents?.get(item.subagentId)?.live;
+    if (live) liveByTaskId.set(taskId, live);
+    record(taskId, item);
   }
 
-  const childKeys = new Set<string>();
-  let count = 0;
-  for (const task of byTaskId.values()) {
+  const liveByAgent = new Map<string, number>();
+  for (const [taskId, task] of byTaskId) {
     const childKey = subagentChildKey(task);
-    if (childKey !== null) {
-      if (childKeys.has(childKey)) continue;
-      childKeys.add(childKey);
+    const agent = childKey === null ? `task:${taskId}` : `child:${childKey}`;
+    if (childKey !== null && !liveByAgent.has(agent)) {
       const { childThreadId, remoteChild } = subagentTarget(task);
       if (childThreadId) children.push(childThreadId);
       else if (remoteChild) children.push(remoteChild);
     }
-    count += 1;
+    liveByAgent.set(agent, Math.max(liveByAgent.get(agent) ?? 1, liveByTaskId.get(taskId) ?? 1));
   }
-  return { count, children };
+  let count = 0;
+  for (const live of liveByAgent.values()) count += live;
+  return { count, distinct: liveByAgent.size, children };
 }
 
 export function pullRequestWatchTaskId(

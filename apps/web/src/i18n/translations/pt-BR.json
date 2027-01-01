@@ -1120,8 +1120,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [["total", "plural", { "one": [["live"], " de ", ["total"], " agente trabalhando"], "other": [["live"], " de ", ["total"], " agentes trabalhando"] }]],
-  "fdef871fce25764a": [["count", "plural", { "one": [["count"], " agente concluído"], "other": [["count"], " agentes concluídos"] }]],
   "7ac271fd763812bc": "Mensagem na fila",
   "45fefda8ed839d5d": "Não foi possível sincronizar a thread.",
   "da591440b6b0d949": "Não foi possível carregar a atividade anterior.",
@@ -8617,7 +8615,6 @@
   "5614b3a1b5f5225f": "Exclua permanentemente chamadas de ferramentas obsoletas de threads antigas.",
   "eaa192350a5a77de": "Checkout rápido de worktree",
   "5d4bc25be26e6736": "Excluir chamadas de ferramenta antigas",
-  "55be8820dd368b5b": "Ocultar novamente",
   "438623164fe8ee89": "Estes recursos são EXPERIMENTAIS.",
   "4ce090096269a1dc": "O que está aqui pode parar de funcionar, mudar ou desaparecer a qualquer momento",
   "9cab5bd6475291cf": "Verifique este endereço",
@@ -10140,7 +10137,7 @@
   "d368f8bcfca38fdd": "Instruções personalizadas de commits e pull requests",
   "dbfe853f1c951250": "Adiciona uma aba Guia aos pull requests. Um agente explica as alterações e aponta as decisões que precisam de revisão.",
   "1376d0133ea47960": "Guias de revisão",
-  "d5369c73812d6bce": "Precisa ser um agente de código: ele lê o pull request em várias etapas. Desativado usa o modelo de escrita, ou o Codex ou o Claude se esse modelo for um gerador de texto.",
+  "3340b7dfee1a3a28": "Precisa ser um agente de código: ele lê o pull request em várias etapas. Desativado usa o modelo de escrita, ou o Codex, o Claude ou o Grok Build se esse modelo for um gerador de texto.",
   "dec43e2a35a7a286": "Modelo do guia de revisão",
   "6250776b73dd2d26": "Modelo do guia de revisão não salvo",
   "74892f6cb1b355a4": "Usar um modelo separado para o guia de revisão",
@@ -13357,5 +13354,8 @@
   "6158976851be8f9a": "Mantém modelos esgotados disponíveis quando a cota reinicia dentro deste número de minutos. Defina como 0 para ocultar imediatamente.",
   "ca68e4b8fc4b9eed": "uso cota limite taxa reinício indisponível tolerância ocultar modelos agentes",
   "d46261c01d354c94": "cota tolerância minutos reinício indisponível ocultar modelos",
-  "cc0496faddf2cca5": "Bots, trabalhando"
+  "cc0496faddf2cca5": "Bots, trabalhando",
+  "3ec291a05872d6fc": "Segurar os alertas do celular enquanto você está no computador",
+  "cfeaffbcbdad649a": "Um turno concluído espera até dois minutos, e ler antes disso cancela o alerta. Aprovações, perguntas e falhas alertam na hora.",
+  "9323375520089c56": "celular móvel push notificação atraso silêncio silenciar lido ativo mesa ausente"
 }

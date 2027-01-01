@@ -273,6 +273,8 @@ export const OrchestrationV2AppThreadLineage = Schema.Struct({
   sideChatContextThreadId: Schema.optional(ThreadId),
   /** An agent step of a workflow run, which the thread's `workflowRun` names. */
   workflowStep: Schema.optional(Schema.Boolean),
+  /** A subagent delegated into a project chosen for it, where it stays when its parent moves. */
+  ownProject: Schema.optional(Schema.Boolean),
 });
 export type OrchestrationV2AppThreadLineage = typeof OrchestrationV2AppThreadLineage.Type;
 
@@ -891,15 +893,23 @@ export type OrchestrationV2GoalCommand =
   | { readonly type: "resume" }
   | { readonly type: "set"; readonly objective: string };
 
-/** Reads a `/goal` control message. Messages with attachments are ordinary prompts. */
-export function parseGoalCommand(message: {
-  readonly text: string;
-  readonly attachments?: ReadonlyArray<unknown> | undefined;
-}): OrchestrationV2GoalCommand | null {
+/**
+ * Reads a `/goal` control message. Messages with attachments are ordinary prompts.
+ * Pass `driver` to also read that provider's own spellings.
+ */
+export function parseGoalCommand(
+  message: {
+    readonly text: string;
+    readonly attachments?: ReadonlyArray<unknown> | undefined;
+  },
+  driver?: string,
+): OrchestrationV2GoalCommand | null {
   if ((message.attachments?.length ?? 0) > 0) return null;
   const match = /^\/goal(?:\s+([\s\S]*))?$/u.exec(message.text.trim());
   if (match === null) return null;
   const argument = (match[1] ?? "").trim();
+  // Grok Build documents `/goal status` as another way to show the goal.
+  if (driver === "cursor" && argument.toLowerCase() === "status") return { type: "show" };
   switch (argument.toLowerCase()) {
     case "":
     case "edit":
@@ -3057,6 +3067,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   ),
   /** Active subagents currently running on this thread, including during an active run. Absent when 0 with no pending subagent tasks, or from older servers. */
   runningSubagentCount: Schema.optional(NonNegativeInt),
+  /** The same agents with each workflow counted once. Absent when it equals the count. */
+  distinctRunningSubagentCount: Schema.optional(NonNegativeInt),
   /** Child threads included in a positive count. An empty list means no counted task has a child thread. */
   runningSubagentChildren: Schema.optional(Schema.Array(Schema.Union([ThreadId, ScopedThreadRef]))),
   providerInstanceHistory: Schema.optional(Schema.Array(ProviderInstanceId)).pipe(
@@ -3172,6 +3184,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   ),
   pendingBackgroundTasks: Schema.optionalKey(Schema.Array(OrchestrationV2PendingBackgroundTask)),
   runningSubagentCount: OrchestrationV2ThreadShell.fields.runningSubagentCount,
+  distinctRunningSubagentCount: OrchestrationV2ThreadShell.fields.distinctRunningSubagentCount,
   runningSubagentChildren: OrchestrationV2ThreadShell.fields.runningSubagentChildren,
   providerInstanceHistory: Schema.optionalKey(Schema.Array(ProviderInstanceId)),
   goal: OrchestrationV2ThreadShell.fields.goal,
@@ -4410,6 +4423,8 @@ export const OrchestrationV2Command = Schema.Union([
     ...OrchestrationV2CreationFields,
     commandId: CommandId,
     parentThreadId: ThreadId,
+    /** Set when the task runs in another project than its parent. */
+    projectId: Schema.optional(ProjectId),
     parentRunId: RunId,
     parentNodeId: NodeId,
     task: TrimmedNonEmptyString,
@@ -4504,6 +4519,8 @@ const OrchestrationV2InternalCommand = Schema.Union([
     worktreePath: Schema.NullOr(TrimmedNonEmptyString),
     expectedProjectId: ProjectId,
     expectedWorktreePath: Schema.NullOr(TrimmedNonEmptyString),
+    /** Set by ThreadWorkspaceService after verifying the side chat's folder is missing. */
+    recoverToScratch: Schema.optional(Schema.Literal(true)),
   }),
   /** Moves a thread to a project rooted at the folder it already works in, so its cwd never changes. */
   Schema.Struct({
@@ -4581,6 +4598,19 @@ const OrchestrationV2InternalCommand = Schema.Union([
     type: Schema.Literal("thread.link-origin.adopt"),
     commandId: CommandId,
     threadId: ThreadId,
+  }),
+  /**
+   * Turns a thread that claims a parent in `environmentId` into a thread of its own, launched
+   * from there. Changes nothing unless the claim still names that parent.
+   */
+  Schema.Struct({
+    type: Schema.Literal("thread.delegated-from.release"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    environmentId: EnvironmentId,
+    parentThreadId: ThreadId,
+    /** `environmentId` is this environment's own, which the orchestrator does not know. */
+    sameEnvironment: Schema.optional(Schema.Boolean),
   }),
   /**
    * Sets where a thread is in a move to a linked environment, or clears it

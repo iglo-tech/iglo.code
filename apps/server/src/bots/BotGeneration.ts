@@ -28,7 +28,15 @@ export const make = Effect.gen(function* () {
       return transcription;
     },
     Effect.timeout("30 seconds"),
-    Effect.mapError(() => failure("Bot generation failed or timed out.")),
+    Effect.mapError((error) =>
+      failure(
+        error._tag === "TextGenerationError" || error._tag === "TextGeneratorRequestError"
+          ? error.detail
+          : error._tag === "TimeoutError"
+            ? "The model did not answer within 30 seconds."
+            : "Bot generation failed.",
+      ),
+    ),
   );
 });
 export type Generate = Effect.Success<typeof make>;

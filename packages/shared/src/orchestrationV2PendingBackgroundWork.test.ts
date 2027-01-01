@@ -756,7 +756,11 @@ describe("deriveRunningSubagents", () => {
     expect(derivePendingBackgroundWork(input)).toMatchObject([
       { taskId: "follow-up-1", kind: "subagent", remoteChild },
     ]);
-    expect(deriveRunningSubagents(input)).toEqual({ count: 1, children: [remoteChild] });
+    expect(deriveRunningSubagents(input)).toEqual({
+      count: 1,
+      distinct: 1,
+      children: [remoteChild],
+    });
   });
 
   it("lists work the active provider kept running through a rollback", () => {

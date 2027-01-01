@@ -159,7 +159,6 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
   const savedRuntimeModes = yield* Ref.make<ReadonlyArray<ReadonlyArray<RuntimeMode>>>([]);
   const initialProbe = yield* Deferred.make<EffectAcpSchema.InitializeResponse, ProbeError>();
   const probeCalls = yield* Ref.make(0);
-  const safetyCalls = yield* Ref.make(0);
   const probe = yield* Ref.make<Effect.Effect<EffectAcpSchema.InitializeResponse, ProbeError>>(
     Deferred.await(initialProbe),
   );
@@ -179,7 +178,6 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
         Effect.andThen(Ref.get(probe)),
         Effect.flatten,
       ),
-      supportsTextGeneration: Ref.update(safetyCalls, (count) => count + 1).pipe(Effect.as(true)),
     },
   );
   const initialUpdate = yield* Stream.toPull(
@@ -200,7 +198,6 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     provider,
     probe,
     probeCalls,
-    safetyCalls,
     initialize,
     nextPublish,
     savedRuntimeModes,
@@ -293,7 +290,6 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         supportsTextGeneration: false,
       });
       expect(yield* Ref.get(harness.probeCalls)).toBe(0);
-      expect(yield* Ref.get(harness.safetyCalls)).toBe(0);
     }),
   );
 

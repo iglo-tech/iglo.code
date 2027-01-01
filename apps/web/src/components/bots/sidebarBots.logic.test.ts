@@ -617,6 +617,14 @@ it("keeps a native agent working alongside a failed remote delegate", () => {
   expect(selectWorkingBotThreads([both, live], ids)).toMatchObject([
     { working: true, activeChildCount: 2, issue: null },
   ]);
+  const workflow = presentThreadShell(environmentId, {
+    ...waiting.source,
+    runningSubagentCount: 3,
+    distinctRunningSubagentCount: 1,
+  });
+  expect(selectWorkingBotThreads([workflow, live], ids)).toMatchObject([
+    { working: true, activeChildCount: 1, issue: null },
+  ]);
 });
 
 it("keeps a future reset over a later untimed sibling and clears it on resume", () => {

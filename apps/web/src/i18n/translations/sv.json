@@ -1125,8 +1125,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [["total", "plural", { "one": [["live"], " av ", ["total"], " agent arbetar"], "other": [["live"], " av ", ["total"], " agenter arbetar"] }]],
-  "fdef871fce25764a": [["count", "plural", { "one": [["count"], " agent klar"], "other": [["count"], " agenter klara"] }]],
   "7ac271fd763812bc": "Köat meddelande",
   "45fefda8ed839d5d": "Kunde inte synkronisera tråden.",
   "da591440b6b0d949": "Kunde inte läsa in tidigare aktivitet.",
@@ -8403,7 +8401,6 @@
   "5614b3a1b5f5225f": "Radera föråldrade verktygsanrop permanent från gamla trådar.",
   "eaa192350a5a77de": "Snabb utcheckning av worktree",
   "5d4bc25be26e6736": "Ta bort gamla verktygsanrop",
-  "55be8820dd368b5b": "Dölj igen",
   "438623164fe8ee89": "Det här är EXPERIMENTELLA funktioner.",
   "4ce090096269a1dc": "Saker här kan när som helst sluta fungera, ändras eller försvinna",
   "9cab5bd6475291cf": "Kontrollera den här adressen",
@@ -9926,7 +9923,7 @@
   "d368f8bcfca38fdd": "Anpassade instruktioner för commits och pull requests",
   "dbfe853f1c951250": "Lägg till fliken Guide i pull requests. En agent förklarar ändringarna och pekar ut beslut som behöver granskas.",
   "1376d0133ea47960": "Granskningsguider",
-  "d5369c73812d6bce": "Måste vara en kodagent: den läser pull requesten i många steg. Av använder skrivmodellen, eller Codex eller Claude om den modellen är en textgenerator.",
+  "3340b7dfee1a3a28": "Måste vara en kodagent: den läser pull requesten i många steg. Av använder skrivmodellen, eller Codex, Claude eller Grok Build om den modellen är en textgenerator.",
   "dec43e2a35a7a286": "Modell för granskningsguider",
   "6250776b73dd2d26": "Modellen för granskningsguider sparades inte",
   "74892f6cb1b355a4": "Använd en separat modell för granskningsguider",
@@ -13147,5 +13144,8 @@
   "6158976851be8f9a": "Behåll förbrukade modeller tillgängliga när kvoten återställs inom så här många minuter. Ange 0 för att dölja direkt.",
   "ca68e4b8fc4b9eed": "användning kvot gräns återställ otillgänglig marginal dölj modeller agenter",
   "d46261c01d354c94": "kvot marginal minuter återställ otillgänglig dölj modeller",
-  "cc0496faddf2cca5": "Botar, arbetar"
+  "cc0496faddf2cca5": "Botar, arbetar",
+  "3ec291a05872d6fc": "Håll tillbaka mobilnotiser medan du är vid datorn",
+  "cfeaffbcbdad649a": "En avslutad tur väntar i upp till två minuter, och läser du den först skickas ingen notis. Godkännanden, frågor och fel meddelas direkt.",
+  "9323375520089c56": "mobil telefon push notis fördröjning tyst läst aktiv skrivbord borta"
 }

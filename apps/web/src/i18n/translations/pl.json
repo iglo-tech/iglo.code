@@ -1455,8 +1455,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [["total", "plural", { "few": [["live"], " z ", ["total"], " agentów pracuje"], "many": [["live"], " z ", ["total"], " agentów pracuje"], "one": [["live"], " z ", ["total"], " agenta pracuje"], "other": [["live"], " z ", ["total"], " agentów pracuje"] }]],
-  "fdef871fce25764a": [["count", "plural", { "few": [["count"], " agenci gotowi"], "many": [["count"], " agentów gotowych"], "one": [["count"], " agent gotowy"], "other": [["count"], " agentów gotowych"] }]],
   "7ac271fd763812bc": "Wiadomość w kolejce",
   "45fefda8ed839d5d": "Nie udało się zsynchronizować wątku.",
   "da591440b6b0d949": "Nie udało się wczytać wcześniejszej aktywności.",
@@ -9322,7 +9320,6 @@
   "5614b3a1b5f5225f": "Trwale usuwaj przestarzałe wywołania narzędzi ze starych wątków.",
   "eaa192350a5a77de": "Szybki checkout worktree",
   "5d4bc25be26e6736": "Usuwaj stare wywołania narzędzi",
-  "55be8820dd368b5b": "Ukryj ponownie",
   "438623164fe8ee89": "To są funkcje EKSPERYMENTALNE.",
   "4ce090096269a1dc": "To, co tu jest, może w każdej chwili przestać działać, zmienić się lub zniknąć",
   "9cab5bd6475291cf": "Sprawdź ten adres",
@@ -10832,7 +10829,7 @@
   "d368f8bcfca38fdd": "Niestandardowe instrukcje commitów i pull requestów",
   "dbfe853f1c951250": "Dodaje zakładkę Przewodnik do pull requestów. Agent wyjaśnia zmiany i wskazuje decyzje wymagające przeglądu.",
   "1376d0133ea47960": "Przewodniki przeglądu",
-  "d5369c73812d6bce": "Musi to być agent kodujący: czyta pull request wieloma krokami. Opcja Wył. używa modelu zapisu albo Codex lub Claude, jeśli ten model jest generatorem tekstu.",
+  "3340b7dfee1a3a28": "Musi to być agent kodujący: czyta pull request wieloma krokami. Opcja Wył. używa modelu zapisu albo Codex, Claude lub Grok Build, jeśli ten model jest generatorem tekstu.",
   "dec43e2a35a7a286": "Model przewodnika przeglądu",
   "6250776b73dd2d26": "Nie zapisano modelu przewodnika przeglądu",
   "74892f6cb1b355a4": "Użyj osobnego modelu przewodnika przeglądu",
@@ -14248,5 +14245,8 @@
   "6158976851be8f9a": "Pozostawia wyczerpane modele dostępne, jeśli ich limit zresetuje się w ciągu tylu minut. Ustaw 0, aby ukrywać natychmiast.",
   "ca68e4b8fc4b9eed": "użycie limit kwota reset niedostępne okno karencji ukrywaj modele agenci",
   "d46261c01d354c94": "limit kwota okno karencji minuty reset niedostępne ukrywaj modele",
-  "cc0496faddf2cca5": "Boty, pracują"
+  "cc0496faddf2cca5": "Boty, pracują",
+  "3ec291a05872d6fc": "Wstrzymuj alerty na telefonie, gdy jesteś przy komputerze",
+  "cfeaffbcbdad649a": "Zakończona tura czeka do dwóch minut, a przeczytanie jej wcześniej anuluje alert. Zatwierdzenia, pytania i niepowodzenia alarmują od razu.",
+  "9323375520089c56": "telefon komórka push powiadomienie opóźnienie cisza wycisz przeczytane aktywny biurko nieobecny"
 }

@@ -61,6 +61,14 @@ export class PeerMcpClient extends Context.Service<
   }
 >()("t3/peer/PeerMcpClient") {}
 
+/**
+ * Set around calls this server makes with no user behind them: neither they nor their handshake
+ * renew the link. Only for peers with the `delegationClaims` capability; older ones renew anyway.
+ */
+export const KeepLinkExpiry = Context.Reference<boolean>("t3/peer/PeerMcpClient/KeepLinkExpiry", {
+  defaultValue: () => false,
+});
+
 const ToolCallResponse = Schema.Struct({
   result: Schema.optional(
     Schema.Struct({
@@ -177,7 +185,7 @@ class PeerGatewayError extends Schema.TaggedError<PeerGatewayError>()("PeerGatew
 }) {}
 
 /** A peer link problem, as the agent that asked hears it. */
-const fromLinkError = (error: PeerLinkError) =>
+export const fromLinkError = (error: PeerLinkError) =>
   PeerLinks.isLinkedPeerSilent(error)
     ? // No address answered as this peer, so the token never left.
       PeerTransportFailure.from(
@@ -255,7 +263,7 @@ const make = Effect.gen(function* () {
   const openSession = Effect.fn("PeerMcpClient.openSession")(
     function* (
       { link, url, token }: PeerLinks.ResolvedPeerLink,
-      limitHeader: Record<string, string>,
+      callHeaders: Record<string, string>,
     ) {
       const initialized = yield* post(
         url,
@@ -270,7 +278,7 @@ const make = Effect.gen(function* () {
             clientInfo: { name: "t3code-peer", version: "1" },
           },
         },
-        limitHeader,
+        callHeaders,
       );
       const sessionId = initialized.headers["mcp-session-id"];
       if (initialized.status === 403) return yield* linkedEnvironmentsOffThere;
@@ -294,7 +302,7 @@ const make = Effect.gen(function* () {
         url,
         token,
         { jsonrpc: "2.0", method: "notifications/initialized" },
-        { ...limitHeader, "mcp-session-id": sessionId, "mcp-protocol-version": PROTOCOL_VERSION },
+        { ...callHeaders, "mcp-session-id": sessionId, "mcp-protocol-version": PROTOCOL_VERSION },
       );
       if (notified.status >= 500) {
         return yield* new PeerGatewayError({ status: notified.status, toolRequestSent: false });
@@ -388,8 +396,9 @@ const make = Effect.gen(function* () {
   const call: PeerMcpClient["Service"]["call"] = Effect.fn("PeerMcpClient.call")(
     function* (input) {
       const resolved = yield* links.resolve(input.environmentId);
-      const limitHeader = {
+      const callHeaders = {
         [McpInvocationContext.MODE_LIMIT_HEADER]: `${input.limits.runtimeMode}/${input.limits.interactionMode}`,
+        ...((yield* KeepLinkExpiry) ? { [McpInvocationContext.KEEP_LINK_EXPIRY_HEADER]: "1" } : {}),
       };
       const senderHeader =
         input.sender === undefined
@@ -413,7 +422,7 @@ const make = Effect.gen(function* () {
       };
       const response = yield* postInSession(
         resolved,
-        limitHeader,
+        callHeaders,
         {
           jsonrpc: "2.0",
           id: 1,

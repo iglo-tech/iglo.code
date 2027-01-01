@@ -570,6 +570,7 @@ describe("countRunningThreadsForUpdate", () => {
     delegateQuotaPaused: undefined,
     pendingBackgroundTasks: [],
     runningSubagentCount: undefined,
+    distinctRunningSubagentCount: undefined,
     runningSubagentChildren: undefined,
     archivedAt: null,
     deletedAt: null,
@@ -603,6 +604,11 @@ describe("countRunningThreadsForUpdate", () => {
       runningSubagentCount: 1,
       runningSubagentChildren: [ThreadId.make("child-1")],
     });
+    const parentOfWorkflow = thread({
+      runningSubagentCount: 3,
+      distinctRunningSubagentCount: 1,
+      runningSubagentChildren: [ThreadId.make("workflow")],
+    });
     const prWatchOnly = thread({
       status: "completed",
       pendingBackgroundTasks: [
@@ -625,6 +631,7 @@ describe("countRunningThreadsForUpdate", () => {
     expect(isThreadRunningForUpdate(nativeSubagent)).toBe(true);
     expect(isThreadRunningForUpdate(quotaPausedChild)).toBe(false);
     expect(isThreadRunningForUpdate(parentWaitingOnChild)).toBe(false);
+    expect(isThreadRunningForUpdate(parentOfWorkflow)).toBe(false);
     expect(isThreadRunningForUpdate(prWatchOnly)).toBe(false);
     expect(isThreadRunningForUpdate(deletedRunning)).toBe(false);
 

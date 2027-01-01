@@ -3,12 +3,6 @@ import type { AntigravityAuthMethod } from "@t3tools/contracts/settings";
 import { AcpProviderCapabilities } from "@t3tools/provider-acp/server/capabilities";
 import type { AcpSessionModeState } from "@t3tools/provider-acp/server/sessionConfig";
 import type * as EffectAcpSchema from "effect-acp/compat";
-import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Path from "effect/Path";
-import * as Schema from "effect/Schema";
-
-import { antigravityAppDirectory, isAntigravityDeviceProfile } from "./AntigravityProfilePaths.ts";
 
 export function parseAntigravityVersion(version: string | null | undefined) {
   const match = /^(?:v|agy_acp_server_)?(\d+)\.(\d+)\.(\d+)/.exec(version?.trim() ?? "");
@@ -38,7 +32,9 @@ export const antigravityServesIgloCode = (version: string) => {
 // 1.5.26 keeps each session's MCP headers apart, and 1.6.1 runs a resumed session's commands in its
 // new directory.
 const SHARED_PROCESS_RELEASE = [1, 6, 1] as const;
-const SWITCHED_OFF = ["0", "false", "no", "off"];
+// Opt-in: agy keeps some state per process, such as workspaces and MCP server names, so
+// sessions that share one can affect each other.
+const SWITCHED_ON = ["1", "true", "yes", "on"];
 
 /** Whether threads can share one `agy acp`. Windows has no shell shim for their variables. */
 export const antigravitySharesProcess = (input: {
@@ -51,7 +47,7 @@ export const antigravitySharesProcess = (input: {
   const parsed = parseAntigravityVersion(input.version);
   const setting = input.environment.IGLO_CODE_ANTIGRAVITY_SHARED_PROCESS?.trim().toLowerCase();
   return (
-    !SWITCHED_OFF.includes(setting ?? "") &&
+    SWITCHED_ON.includes(setting ?? "") &&
     input.platform !== "win32" &&
     // Its credentials once stopped working an hour after sign-in. Idle release hides that
     // in a process of one thread, but not in a shared one, and nobody has tried it there yet.
@@ -120,98 +116,6 @@ export const AntigravityProviderCapabilities = {
     supportsSubagents: true,
   },
 } satisfies OrchestrationV2ProviderCapabilities;
-
-const Configuration = Schema.Record(Schema.String, Schema.Unknown);
-const decodeConfiguration = Schema.decodeEffect(Schema.fromJsonString(Configuration));
-const decodeConfigurationObject = Schema.decodeUnknownEffect(Configuration);
-
-const PermissionRules = Schema.Struct({
-  allow: Schema.optional(Schema.Array(Schema.Unknown)),
-});
-const SharedPermissions = Schema.Struct({
-  globalPermissionGrants: Schema.optional(PermissionRules),
-  allowedCommands: Schema.optional(Schema.Array(Schema.Unknown)),
-  autoExecutionPolicy: Schema.optional(Schema.String),
-});
-const decodeHelperSettings = Schema.decodeOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      ...SharedPermissions.fields,
-      userSettings: Schema.optional(SharedPermissions),
-      permissions: Schema.optional(PermissionRules),
-      toolPermission: Schema.optional(Schema.String),
-    }),
-  ),
-);
-
-function mayRunCommands(settings: typeof SharedPermissions.Type) {
-  return Boolean(
-    settings.globalPermissionGrants?.allow?.length ||
-    settings.allowedCommands?.length ||
-    (settings.autoExecutionPolicy !== undefined &&
-      settings.autoExecutionPolicy !== "CASCADE_COMMANDS_AUTO_EXECUTION_OFF"),
-  );
-}
-
-/** Global hooks, plugins and saved approvals can run tools before a helper can deny a request. */
-export const isAntigravityTextGenerationAvailable = Effect.fn(
-  "isAntigravityTextGenerationAvailable",
-)(function* (profileDirectory: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  if (isAntigravityDeviceProfile(profileDirectory)) {
-    const config = path.join(profileDirectory, "config");
-    const plugins = path.join(config, "plugins");
-    if ((yield* fs.exists(plugins)) && (yield* fs.readDirectory(plugins)).length > 0) return false;
-    if (yield* fs.exists(path.join(config, "plugins.json"))) return false;
-    for (const file of [
-      path.join(config, "config.json"),
-      path.join(antigravityAppDirectory(profileDirectory), "settings.json"),
-    ]) {
-      if (!(yield* fs.exists(file))) continue;
-      const info = yield* fs.stat(file);
-      if (info.type !== "File" || info.size > 64_000n) return false;
-      const settings = decodeHelperSettings(yield* fs.readFileString(file));
-      if (
-        settings._tag === "None" ||
-        mayRunCommands(settings.value) ||
-        (settings.value.userSettings && mayRunCommands(settings.value.userSettings)) ||
-        settings.value.permissions?.allow?.length ||
-        (settings.value.toolPermission !== undefined &&
-          !["request-review", "strict"].includes(settings.value.toolPermission))
-      )
-        return false;
-    }
-  }
-  for (const name of ["hooks.json", "mcp_config.json"]) {
-    const configurationPath = path.join(profileDirectory, "config", name);
-    if (!(yield* fs.exists(configurationPath))) {
-      continue;
-    }
-    const info = yield* fs.stat(configurationPath);
-    if (info.type !== "File" || info.size > 64_000n) {
-      return false;
-    }
-    // CLI 1.5.8 writes a 0-byte mcp_config.json before any server exists.
-    const empty = yield* fs.readFileString(configurationPath).pipe(
-      Effect.flatMap((text) =>
-        text.trim().length === 0
-          ? Effect.succeed(true)
-          : decodeConfiguration(text).pipe(
-              Effect.flatMap((configuration) =>
-                decodeConfigurationObject(
-                  configuration[name === "hooks.json" ? "hooks" : "mcpServers"] ?? configuration,
-                ),
-              ),
-              Effect.map((configuration) => Object.keys(configuration).length === 0),
-            ),
-      ),
-      Effect.orElseSucceed(() => false),
-    );
-    if (!empty) return false;
-  }
-  return true;
-});
 
 /** Length-delimited fields only; varints and fixed values are skipped. */
 export function protoFields(bytes: Uint8Array): ReadonlyArray<readonly [number, Uint8Array]> {

@@ -240,6 +240,7 @@ export const REMOVED_PATHS = [
   "apps/web/src/components/GitHubStarPrompt.*",
   "packages/client-runtime/src/githubStarPrompt.*",
   "packages/client-runtime/src/appStore.*",
+  "packages/client-runtime/src/appCommit.*",
   // Fake GitHub dev host built on the removed metrics fixtures and e2e scenarios.
   "scripts/dev-fake-github.*",
   // Patches for the removed e2e scenarios and Playwright browser.

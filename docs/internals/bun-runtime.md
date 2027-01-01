@@ -37,7 +37,8 @@ Reopen when a supported Bun pin fixes both framing defects, using the qualifying
 RPC upgrades use the actual `ws` package through the fork-owned
 [rpcHttpServer.ts](../../apps/server/src/rpcHttpServer.ts) adapter; its package alias
 bypasses Bun 1.4.2's built-in `ws` shim, which ignores deflate negotiation. Browsers
-negotiate permessage-deflate without client changes. HTTP and non-RPC upgrades,
+negotiate permessage-deflate without client changes. Frame batching must extend the
+alias's `WebSocket` for the same reason. HTTP and non-RPC upgrades,
 including [Browser streams](../../apps/server/src/preview/ServerBrowserStream.ts),
 retain their platform: JPEG frames stay uncompressed, with bounded pending bytes
 and immediate slow-viewer cleanup.

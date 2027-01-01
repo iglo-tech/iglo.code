@@ -40,6 +40,7 @@ import {
   persistClientSettingsPatch,
   persistClientSettingsUpdate,
   prepareModelPreferencesPatch,
+  subscribeClientSettings,
 } from "./useSettings";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 
@@ -76,7 +77,9 @@ it("follows primary server pushes without echoing preferences back into browser 
     await drain();
     expect(getClientSettings().language).toBe("pl");
     expect(getClientSettings().wordWrap).toBe(false);
-    await persistClientSettingsPatch({ advancedTypography: true });
+    // Combined into one save while it waits; the server must get both.
+    void persistClientSettingsPatch({ advancedTypography: true });
+    await persistClientSettingsPatch({ glassOpacity: 90 });
     appAtomRegistry.set(settings, {
       ...DEFAULT_SERVER_SETTINGS,
       clientPreferences: { language: "de" },
@@ -84,6 +87,7 @@ it("follows primary server pushes without echoing preferences back into browser 
     await drain();
     expect(getClientSettings().language).toBe("de");
     expect(getClientSettings().advancedTypography).toBe(true);
+    expect(getClientSettings().glassOpacity).toBe(90);
     expect(getClientSettings().wordWrap).toBe(true);
     expect(persistenceMocks.setClientSettings).not.toHaveBeenCalled();
   } finally {
@@ -171,6 +175,51 @@ describe("client settings hydration", () => {
 });
 
 describe("persistClientSettingsPatch", () => {
+  it("does not replay older contrast values when a slow save catches up with a drag", async () => {
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    const started = Promise.withResolvers<void>();
+    const firstSave = Promise.withResolvers<void>();
+    persistenceMocks.setClientSettings.mockImplementationOnce(() => {
+      started.resolve();
+      return firstSave.promise;
+    });
+
+    const first = persistClientSettingsPatch({ appearanceContrast: 115 });
+    await started.promise;
+    const middle = persistClientSettingsPatch({ appearanceContrast: 95, glassOpacity: 90 });
+    const last = persistClientSettingsPatch({ appearanceContrast: 180 });
+    expect(getClientSettings().appearanceContrast).toBe(180);
+    const onChange = vi.fn();
+    const unsubscribe = subscribeClientSettings(onChange);
+    firstSave.resolve();
+    await Promise.all([first, middle, last]);
+    unsubscribe();
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(persistenceMocks.setClientSettings).toHaveBeenCalledTimes(2);
+    expect(persistenceMocks.setClientSettings).toHaveBeenLastCalledWith({
+      ...DEFAULT_CLIENT_SETTINGS,
+      appearanceContrast: 180,
+      glassOpacity: 90,
+    });
+  });
+
+  it("keeps the latest contrast visible across a queued settings update", async () => {
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    const first = persistClientSettingsPatch({ appearanceContrast: 95 });
+    const update = persistClientSettingsUpdate((current) => ({ ...current, wordWrap: false }));
+    const last = persistClientSettingsPatch({ appearanceContrast: 180 });
+    const seen: number[] = [];
+    const unsubscribe = subscribeClientSettings(() =>
+      seen.push(getClientSettings().appearanceContrast),
+    );
+    await Promise.all([first, update, last]);
+    unsubscribe();
+
+    expect(seen).toEqual([180]);
+    expect(getClientSettings().wordWrap).toBe(false);
+  });
+
   it("waits for settings writes in request order", async () => {
     __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
     let finishFirst!: () => void;

@@ -1106,8 +1106,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [["total", "plural", { "one": [["live"], " de ", ["total"], " agente trabajando"], "other": [["live"], " de ", ["total"], " agentes trabajando"] }]],
-  "fdef871fce25764a": [["count", "plural", { "one": [["count"], " agente terminado"], "other": [["count"], " agentes terminados"] }]],
   "7ac271fd763812bc": "Mensaje en cola",
   "45fefda8ed839d5d": "No se pudo sincronizar el hilo.",
   "da591440b6b0d949": "No se pudo cargar la actividad anterior.",
@@ -8656,7 +8654,6 @@
   "5614b3a1b5f5225f": "Elimina de forma permanente llamadas a herramientas obsoletas de hilos antiguos.",
   "eaa192350a5a77de": "Checkout rápido de worktrees",
   "5d4bc25be26e6736": "Eliminar llamadas a herramientas antiguas",
-  "55be8820dd368b5b": "Volver a ocultar",
   "438623164fe8ee89": "Estas funciones son EXPERIMENTALES.",
   "4ce090096269a1dc": "Lo que hay aquí puede fallar, cambiar o desaparecer en cualquier momento",
   "9cab5bd6475291cf": "Comprobar esta dirección",
@@ -10178,7 +10175,7 @@
   "d368f8bcfca38fdd": "Instrucciones personalizadas de commits y pull requests",
   "dbfe853f1c951250": "Añade una pestaña Guía a las pull requests. Un agente explica los cambios y señala las decisiones que requieren revisión.",
   "1376d0133ea47960": "Guías de revisión",
-  "d5369c73812d6bce": "Debe ser un agente de código: lee la pull request en muchos pasos. Desactivado usa el modelo de escritura, o Codex o Claude si ese modelo es un generador de texto.",
+  "3340b7dfee1a3a28": "Debe ser un agente de código: lee la pull request en muchos pasos. Desactivado usa el modelo de escritura, o Codex, Claude o Grok Build si ese modelo es un generador de texto.",
   "dec43e2a35a7a286": "Modelo de la guía de revisión",
   "6250776b73dd2d26": "No se guardó el modelo de la guía de revisión",
   "74892f6cb1b355a4": "Usar un modelo distinto para la guía de revisión",
@@ -13418,5 +13415,8 @@
   "6158976851be8f9a": "Mantiene disponibles los modelos agotados si su cuota se restablece dentro de estos minutos. Establécelo en 0 para ocultarlos de inmediato.",
   "ca68e4b8fc4b9eed": "uso cuota límite velocidad restablecer no disponible margen ocultar modelos agentes",
   "d46261c01d354c94": "cuota margen minutos restablecer no disponible ocultar modelos",
-  "cc0496faddf2cca5": "Bots, trabajando"
+  "cc0496faddf2cca5": "Bots, trabajando",
+  "3ec291a05872d6fc": "Retener los avisos del teléfono mientras estás en el ordenador",
+  "cfeaffbcbdad649a": "Un turno terminado espera hasta dos minutos y, si lo lees antes, no se envía el aviso. Las aprobaciones, preguntas y fallos avisan al instante.",
+  "9323375520089c56": "móvil teléfono push notificación retraso silencio silenciar leído activo escritorio ausente"
 }
