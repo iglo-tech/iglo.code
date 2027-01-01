@@ -931,6 +931,8 @@ current when an authorized change replaces a decision.
   if cancellation prevents invocation or the adapter confirms it dropped the prompt, while the
   attempt still owns the replacement.
   Accepted work, including non-compaction slash commands, can make a pending checkpoint stale.
+  A provider wake-up only drains the original session, so like a slash command it runs there and
+  never takes the checkpoint (`deferInline` in `ProviderTurnStartService.ts`).
   Manual and quota compaction after a dropped prompt should reuse the pending checkpoint. Make room
   for a retried correction by trimming older reports only when it fits with the recent tail.
   Preserve sender metadata in retry deltas. Keep intervening human corrections even when a

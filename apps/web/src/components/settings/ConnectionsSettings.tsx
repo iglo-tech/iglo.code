@@ -1,3 +1,4 @@
+import { routeHttpBaseUrl } from "@t3tools/client-runtime/connection";
 import {
   connectedPairingEndpoints,
   delegatableScopes,
@@ -37,6 +38,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
 
 import { isPinnedSectionBoundary } from "../../hooks/useEnvironmentPin";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
@@ -107,7 +109,9 @@ import {
   readEnvironmentScope,
   useEnvironmentScope,
   useEnvironmentSessionState,
+  usePreparedConnection,
 } from "~/state/session";
+import { relayEnvironmentDiscovery } from "~/state/relay";
 import { useEnvironmentQuery } from "~/state/query";
 import {
   desktopNetworkAccessStateAtom,
@@ -457,6 +461,15 @@ function ConnectionsSettingsContent({
   const canManageRelay = useEnvironmentScope(accessEnvironmentId, AuthRelayWriteScope);
   const canManageLocalBackend = isPrimaryAccess && !isLocalEnvironmentDisabled() && canMaintain;
   const showsAccess = view === "access";
+  const connectedAccessEnvironmentId = isPrimaryAccess ? null : accessEnvironmentId;
+  const accessPreparedConnection = Option.getOrNull(
+    usePreparedConnection(connectedAccessEnvironmentId),
+  );
+  const accessConnectHttpBaseUrl = useAtomValue(relayEnvironmentDiscovery.stateValueAtom, (state) =>
+    connectedAccessEnvironmentId === null
+      ? undefined
+      : state.environments.get(connectedAccessEnvironmentId)?.environment.endpoint.httpBaseUrl,
+  );
   const authAccessChanges = useEnvironmentQuery(
     showsAccess && canReadAccess && accessEnvironmentId !== null
       ? authEnvironment.accessChanges({
@@ -714,19 +727,22 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     ? endpointDefaultPreferenceKey(defaultDesktopAdvertisedEndpoint)
     : null;
   // The server reports its Tailscale address even when there is no desktop shell to offer one.
-  const usesReportedAddresses =
-    isPrimaryAccess &&
-    visibleDesktopAdvertisedEndpoints.every((endpoint) => endpoint.status === "unavailable") &&
-    !desktopServerExposureState?.endpointUrl &&
-    resolveCurrentOriginPairingUrl("", window.location.href) === null;
+  const usesConnectedAddresses =
+    !isPrimaryAccess ||
+    (visibleDesktopAdvertisedEndpoints.every((endpoint) => endpoint.status === "unavailable") &&
+      !desktopServerExposureState?.endpointUrl &&
+      resolveCurrentOriginPairingUrl("", window.location.href) === null);
   const pairingEndpoints =
-    usesReportedAddresses && accessEnvironment
+    usesConnectedAddresses && accessEnvironment
       ? connectedPairingEndpoints(
           {
             entry: accessEnvironment.entry,
             directEndpoints: accessEnvironment.serverConfig?.directEndpoints,
-            prepared: null,
-            connectHttpBaseUrl: undefined,
+            prepared: accessPreparedConnection,
+            connectHttpBaseUrl: accessConnectHttpBaseUrl,
+            hostOnlyHttpBaseUrl: isDesktopLocalConnectionTarget(accessEnvironment.entry.target)
+              ? routeHttpBaseUrl(accessEnvironment.entry)
+              : null,
           },
           m,
         )
