@@ -24,5 +24,5 @@ Choose **Settings → Threads → Thread compaction model** to let iglo.code sen
 
 ## Limitations
 
-- **Review guides** always require a coding agent (Codex or Claude), not a text generator—choose one under **Settings → Source control & issues → Review guide model**.
+- **Review guides** always require a coding agent (Codex, Claude or Grok Build), not a text generator—choose one under **Settings → Source control & issues → Review guide model**.
 - A [managed policy](./managed-policy.md) that restricts providers also disables text generators.

@@ -344,7 +344,7 @@ pnpmfileChecksum: sha256-G0L7+qfid3Wo9BlLIlMyF/+fqBnAnqHKSe0HlWAtlg8=
 
 patchedDependencies:
   '@base-ui/react@1.9.0': e830e9a15424f8f82054d6e1a60a297f7a2b855b7d9f9d2637e71327f33a552e
-  '@cursor/sdk@1.7.0': 47a9f46b03981430fe70c5ba27df1918bd979e5d93385d4e0f7898c6b46b6b12
+  '@cursor/sdk@1.7.0': a25403809114c05804fe3dfbe5bd6c750c715f955a15bbcb14db3312e86a32ab
   '@effect/platform-node-shared@4.2.2': fcdeac011196c7a38263bbcaa4942747bf32097422f4f394f0bee80eab24622c
   '@effect/vitest@4.2.0': ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0
   '@ff-labs/fff-node@0.11.0': 93f62a76399b435a76588b2bef237db0a1e85880c1ac0d0759c416e9cc579252
@@ -411,7 +411,7 @@ importers:
         version: 1.2.7
       '@cursor/sdk':
         specifier: 1.7.0
-        version: 1.7.0(patch_hash=47a9f46b03981430fe70c5ba27df1918bd979e5d93385d4e0f7898c6b46b6b12)(zod@4.6.7)
+        version: 1.7.0(patch_hash=a25403809114c05804fe3dfbe5bd6c750c715f955a15bbcb14db3312e86a32ab)(zod@4.6.7)
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
@@ -1343,7 +1343,7 @@ importers:
     dependencies:
       '@cursor/sdk':
         specifier: 1.7.0
-        version: 1.7.0(patch_hash=47a9f46b03981430fe70c5ba27df1918bd979e5d93385d4e0f7898c6b46b6b12)(zod@4.6.7)
+        version: 1.7.0(patch_hash=a25403809114c05804fe3dfbe5bd6c750c715f955a15bbcb14db3312e86a32ab)(zod@4.6.7)
       '@t3tools/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -8510,7 +8510,7 @@ snapshots:
   '@cursor/sdk-win32-x64@1.7.0':
     optional: true
 
-  '@cursor/sdk@1.7.0(patch_hash=47a9f46b03981430fe70c5ba27df1918bd979e5d93385d4e0f7898c6b46b6b12)(zod@4.6.7)':
+  '@cursor/sdk@1.7.0(patch_hash=a25403809114c05804fe3dfbe5bd6c750c715f955a15bbcb14db3312e86a32ab)(zod@4.6.7)':
     dependencies:
       '@statsig/js-client': 3.31.0
       zod: 4.6.7

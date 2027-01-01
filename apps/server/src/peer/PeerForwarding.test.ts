@@ -45,6 +45,7 @@ import {
   type CapturedTurn,
 } from "../../testkit/CapturingCodexAdapter.ts";
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
+import { makeUserSteer, turnItemUpdatedEvent } from "../../testkit/PersistenceFixtures.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import { makeRemote } from "../bots/BotThreads.ts";
@@ -87,6 +88,8 @@ const repositoryIdentity = {
 const worker = { botId: "triage", brief: "Triage issues", memoryPath: "triage/issues" };
 const boxThread = ThreadId.make("thread:box-auto");
 const boxRun = RunId.make("run:box-auto");
+const endlessRun = RunId.make("run:box-endless");
+const steeredThread = ThreadId.make("thread:laptop-steered");
 
 /** What B's thread service was asked to do. */
 interface Seen {
@@ -304,10 +307,14 @@ const wrapBoxThreads = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
           })),
         waitForThread: (input) =>
           Ref.update(seen, (current) => ({ ...current, waits: [...current.waits, input] })).pipe(
+            // A run that never ends, named by the tests that need one.
+            Effect.andThen(
+              input.runId === endlessRun && input.timeoutMs > 1 ? Effect.never : Effect.void,
+            ),
             Effect.as({
               threadId: input.threadId,
-              run: makeRun(input.threadId, "completed"),
-              timedOut: false,
+              run: makeRun(input.threadId, input.runId === endlessRun ? "running" : "completed"),
+              timedOut: input.runId === endlessRun,
             }),
           ),
       });
@@ -582,6 +589,7 @@ const seedLaptopThreads = Layer.effectDiscard(
       },
       liveThreadShell(ThreadId.make("thread:laptop-full"), { runtimeMode: "full-access" }),
       liveThreadShell(ThreadId.make("thread:laptop-other"), { runtimeMode: "full-access" }),
+      liveThreadShell(steeredThread, { runtimeMode: "full-access" }),
       liveThreadShell(ThreadId.make("thread:laptop-plan"), {
         runtimeMode: "full-access",
         interactionMode: "plan",
@@ -618,6 +626,14 @@ const seedLaptopThreads = Layer.effectDiscard(
             occurredAt: DateTime.makeUnsafe(0),
             payload: { ...makeRun(shell.id, "running"), id: runId },
           },
+          ...(shell.id === steeredThread
+            ? [
+                turnItemUpdatedEvent(
+                  "laptop-steer",
+                  makeUserSteer(shell.id, runId, DateTime.makeUnsafe(0)),
+                ),
+              ]
+            : []),
         ];
       }),
     });
@@ -988,6 +1004,16 @@ it.effect("keeps a forwarded wait short and its retries scoped to the caller", (
         timedOut: false,
       });
       expect((yield* Ref.get(seen)).waits.map(({ timeoutMs }) => timeoutMs)).toEqual([45_000]);
+
+      // The box cannot see that the user steered the caller here, so the wait there is cut short.
+      const steered = yield* a.call("thread:laptop-steered", "thread_wait", {
+        environmentId: box.environmentId,
+        threadId: boxThread,
+        runId: endlessRun,
+        timeoutMs: 45_000,
+      });
+      expect(steered.structuredContent).toMatchObject({ status: "running", timedOut: true });
+      expect((yield* Ref.get(seen)).waits.at(-1)?.timeoutMs).toBe(1);
 
       const send = (caller: string, clientRequestId: string) =>
         a.call(caller, "thread_send", {

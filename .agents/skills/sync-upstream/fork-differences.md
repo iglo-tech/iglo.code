@@ -34,7 +34,8 @@ current when an authorized change replaces a decision.
   task stays `running` and its parent gets no result (`childAwaitsLimitResume`). Calling the
   resume off, settling or archiving the child reports the outcome. Upstream reports the failure
   at once and wraps the resume in a follow-up task, so its test expectations differ here
-  (`UsageLimitRecoveryWorker.test.ts`, `TaskCancelUsageLimit.integration.test.ts`).
+  (`UsageLimitRecoveryWorker.test.ts`, `TaskCancelUsageLimit.integration.test.ts`, and the
+  unarchive story in `ThreadLifecycle.story.ts`, where an archived thread never resumes).
 - **No `WatchWorker`.** Upstream's `process/WatchWorker.ts` and `watch.raw.cjs` work around a Windows
   stall. The fork ships no Windows build and leaves them out.
 - **Workflow usage limits.** Only a step's open wait may resume its limited turn, including
@@ -1248,7 +1249,7 @@ current when an authorized change replaces a decision.
   through `systemPrompt.append` and the SubagentStart hook (ToolSearch variant), Codex in the
   `t3_code_tools` context entry, ACP drivers through `t3AcpPromptWithInstructions`
   (`hasMemoryTools`, proxy variant for deferred-proxy), Grok Build through
-  `t3OrchestrationPrompt`, OpenCode and GitHub Copilot through `t3OrchestrationSystemPrompt`, Pi through
+  `CursorDeliveredInstructions` (`memory` in its `ToolAccess`, next to upstream's `device` and `browser`), OpenCode and GitHub Copilot through `t3OrchestrationSystemPrompt`, Pi through
   `IGLO_CODE_PI_MEMORY_INSTRUCTIONS`, and Muse through `buildRuntimeInstructions`. Keep these
   hooks when upstream rewrites those adapters or the instruction builders. Upstream's
   browser block (capability `preview`) rides beside memory in the same builders: the fork
@@ -1272,7 +1273,9 @@ current when an authorized change replaces a decision.
   stays loopback (`loopbackByDefault`), is pruned in `fork-scope.ts` with its wiring. The wire schema still
   accepts `lan` endpoints and clients ignore them. Upstream's plain-http machine links to private LAN
   addresses (#52416, `isLanAddress` and `preferEncrypted` in `PeerLinks.ts`, their tests and docs) stay
-  out too: a peer address is https, loopback or a Tailscale name. `iglo.code up` offers Tailscale
+  out too: a peer address is https, loopback or a Tailscale name. Upstream's `ConnectionLifecycle` stories
+  about an unproven plain-http address (re-reading its descriptor before a credential) are dropped, since
+  HTTPS and loopback always keep their host; the others use loopback for the LAN address. `iglo.code up` offers Tailscale
   (`IGLO_CODE_TAILSCALE_SERVE`) instead of Local network, and `iglo.code pair` defaults to the
   Tailscale Serve URL (`--no-tailscale` for loopback). SSH device hosts stay.
 - **Local job queue.** Fork-only: `apps/server/src/localJobs/` (`LocalJobRunner`,

@@ -4,8 +4,11 @@ The web client has one connection owner per environment in `packages/client-runt
 
 - Only the [supervisor](../../packages/client-runtime/src/connection/supervisor.ts) retries transport.
   Reconnect over the last working route first, whatever the saved order, or a network the device has
-  left delays every reconnect. Connect a better route before replacing a live one. Probe first on network changes.
-  After suspension a socket can die silently, so a slow probe may race a replacement.
+  left delays every reconnect. Within an attempt, the [driver](../../packages/client-runtime/src/connection/driver.ts) tries a
+  failed route once more, but only while silent routes are still being checked.
+- Connect a better route before replacing a live one. On a network change, probe the live session
+  and dial a replacement beside it at once. After suspension a socket can die silently, so a slow
+  probe races a replacement too. A better route that connects beats one that is still dialing.
 - Mobile browsers can stop timers in the background. Suspend retries unless
   [background work](../../packages/client-runtime/src/connection/backgroundUse.ts) still needs the host.
 - Keep connection health separate from subscription freshness. HTTP renewal failures and

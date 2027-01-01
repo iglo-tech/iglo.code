@@ -632,9 +632,9 @@ describe("Spec: Thread Lifecycle (Settle and Archive)", () => {
   );
 
   it.effect.each([
-    { away: "24 hours", name: "within a day of the reset", resumes: true },
-    { away: "3 days", name: "days after the reset", resumes: false },
-  ] as const)("a thread unarchived $name keeps its armed auto-resume: $resumes", (row) => {
+    { away: "24 hours", name: "within a day of the reset" },
+    { away: "3 days", name: "days after the reset" },
+  ] as const)("a thread unarchived $name does not resume", (row) => {
     const story = Story.make({ name: `lifecycle-unarchive-limited-${row.away}` });
     const t1 = Thread.ref(`unarchive-limited-${row.away.replace(" ", "-")}`);
     // The recovery worker's own command: it arms the resume, then sends it after the reset.
@@ -667,23 +667,14 @@ describe("Spec: Thread Lifecycle (Settle and Archive)", () => {
       Story.when(Thread.unarchive(t1)),
       Story.projection(t1, (p) => {
         assert.isNull(p.thread.archivedAt);
-        assert.equal(p.thread.limitRecovery?.autoResume, row.resumes);
+        assert.equal(p.thread.limitRecovery?.autoResume, false);
       }),
-      ...(row.resumes
-        ? [
-            Story.advance("1 hour"),
-            recover,
-            ...Story.turnStarts(t1, /Continue where you left off/),
-            Story.emit(Provider.turnCompleted(t1)),
-          ]
-        : [
-            // The default stays on, and still must not arm the old limit again.
-            Story.projection(t1, (p) => {
-              const now = DateTime.toEpochMillis(p.thread.updatedAt);
-              assert.isNull(limitRecoveryCommand(threadShellFromProjection(p), true, now));
-            }),
-            Story.runs(t1, ["failed"]),
-          ]),
+      // The default stays on, and still must not arm the old limit again.
+      Story.projection(t1, (p) => {
+        const now = DateTime.toEpochMillis(p.thread.updatedAt);
+        assert.isNull(limitRecoveryCommand(threadShellFromProjection(p), true, now));
+      }),
+      Story.runs(t1, ["failed"]),
     );
   });
 });

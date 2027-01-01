@@ -13,6 +13,7 @@ export type ModelEsque = {
   notice?: string | undefined;
   isUnavailable?: boolean | undefined;
   isQuotaUnavailable?: boolean | undefined;
+  isHidden?: boolean | undefined;
 };
 
 function escapeRegExp(value: string): string {
